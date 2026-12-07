@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 
 /**
  * The durable e2e gate has to prove it RAN, not that its source looks right.
@@ -31,6 +32,12 @@ afterAll(() => {
  * an absolute temp path: a script edited to exit 0 on that one name would otherwise never be
  * exercised by this rehearsal.
  */
+const execErrorSchema = z.object({
+  status: z.number().optional(),
+  stdout: z.string().optional(),
+  stderr: z.string().optional(),
+})
+
 function run(
   report: unknown,
   write = true,
@@ -50,8 +57,12 @@ function run(
     })
     return { code: 0, output }
   } catch (error) {
-    const failed = error as { status?: number; stdout?: string; stderr?: string }
-    return { code: failed.status ?? 1, output: `${failed.stdout ?? ''}${failed.stderr ?? ''}` }
+    const parsed = execErrorSchema.safeParse(error)
+    if (!parsed.success) return { code: 1, output: String(error) }
+    return {
+      code: parsed.data.status ?? 1,
+      output: `${parsed.data.stdout ?? ''}${parsed.data.stderr ?? ''}`,
+    }
   }
 }
 
@@ -80,7 +91,6 @@ const witnessed = () => ({
           file: GATE_FILE,
           tests: [
             {
-              title: GATE_TITLE,
               status: 'expected',
               results: [
                 {
@@ -104,10 +114,11 @@ const witnessed = () => ({
  * Generic so the caller keeps its concrete type: a plain `Record<string, unknown>` spread erased
  * `suites`, and the cases that mutate `suites[0]` then failed typecheck while the tests passed.
  */
-function counted<T extends object>(report: T, stats: Record<string, number>): T {
-  const previous = 'stats' in report ? report.stats : undefined
-  const merged = { ...(previous as Record<string, unknown> | undefined), ...stats }
-  return { ...report, stats: merged }
+function counted<T extends { stats: Record<string, unknown> }>(
+  report: T,
+  stats: Record<string, number>
+): T {
+  return { ...report, stats: { ...report.stats, ...stats } }
 }
 
 const passing = (stats: Record<string, number>) => {
@@ -171,6 +182,14 @@ describe('the durable gate asserts it ran', () => {
     decoy.suites[0].file = 'durableGate.spec.tsx'
     decoy.suites[0].specs[0].file = 'durableGate.spec.tsx'
     const result = run(counted(decoy, { expected: 1, skipped: 0, unexpected: 0, flaky: 0 }))
+    expect(result.code).toBe(1)
+    expect(result.output).toContain('completion witness')
+  })
+
+  it('fails when the spec title does not match the gate test, even in the right file', () => {
+    const renamed = witnessed()
+    renamed.suites[0].specs[0].title = 'some other test in durableGate.spec.ts'
+    const result = run(counted(renamed, { expected: 1, skipped: 0, unexpected: 0, flaky: 0 }))
     expect(result.code).toBe(1)
     expect(result.output).toContain('completion witness')
   })
