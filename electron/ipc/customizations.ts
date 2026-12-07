@@ -24,6 +24,7 @@ interface CustomizationsIpcDeps {
   getCwd: () => string | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
   isWorkspaceTrusted: (cwd: string) => boolean
+  getActiveRuntime?: () => 'sdk' | 'durable' | null | undefined
   getRuntimePreference?: () => string | null | undefined
   confirmHighRiskMutation: (options: ConfirmMutationOptions) => Promise<boolean>
 }
@@ -36,7 +37,7 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
       cwd,
       agentDir: deps.getAgentDir(),
       workspaceTrusted: cwd ? deps.isWorkspaceTrusted(cwd) : false,
-      runtime: resolveRuntime(deps.getRuntimePreference?.()),
+      runtime: deps.getActiveRuntime?.() ?? resolveRuntime(deps.getRuntimePreference?.()),
     })
     return customizationsInventorySchema.parse(inventory)
   })

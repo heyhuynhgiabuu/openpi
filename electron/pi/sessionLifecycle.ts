@@ -252,6 +252,7 @@ export async function startSession(cwd: string, opts: StartOptions = {}): Promis
         }
       : null,
     thinkingLevel: (session.thinkingLevel as string | undefined) ?? null,
+    runtime: 'sdk',
   }
 
   send({ type: 'session_ready', requestId: opts.requestId, payload })

@@ -265,6 +265,17 @@ describe('extension classification', () => {
     expect(result.unknownEvents).toEqual(['session_start'])
   })
 
+  it('does not swallow hooks after numeric division on the same line', async () => {
+    const path = await writeExtension(
+      'division.ts',
+      "export default function (pi) { pi.registerProvider('p', {}); const ratio = 1 / 2; pi.on('tool_call', () => {}); }"
+    )
+    const result = classifyExtension(path, { scope: 'user' })
+    expect(result.apis).toEqual(['registerProvider', 'tool_call'])
+    expect(result.verdict).toBe('partial')
+    expect(result.blocking).toEqual(['tool_call'])
+  })
+
   it('reports a missing file instead of throwing', () => {
     const result = classifyExtension(join(dir, 'nope.ts'))
     expect(result.verdict).toBe('unsupported')

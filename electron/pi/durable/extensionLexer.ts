@@ -8,6 +8,7 @@
 
 export type SourceToken =
   | { kind: 'ident'; value: string }
+  | { kind: 'number'; value: string }
   | { kind: 'string'; value: string }
   | { kind: 'punct'; value: string }
 
@@ -25,6 +26,8 @@ const REGEX_PRECEDING_KEYWORDS = new Set([
 
 const IDENT_START = /[A-Za-z_$]/
 const IDENT_CONT = /[A-Za-z0-9_$]/
+const DIGIT = /[0-9]/
+const NUMBER_CONT = /[0-9A-Za-z_.]/
 
 function canStartRegex(prev: SourceToken | undefined): boolean {
   if (!prev) return true
@@ -150,6 +153,24 @@ function scanRange(
       let end = i + 1
       while (end < source.length && IDENT_CONT.test(source[end] ?? '')) end += 1
       out.push({ kind: 'ident', value: source.slice(i, end) })
+      i = end
+      continue
+    }
+    if (DIGIT.test(ch) || (ch === '.' && DIGIT.test(source[i + 1] ?? ''))) {
+      let end = i + 1
+      while (end < source.length) {
+        const cur = source[end] ?? ''
+        if (NUMBER_CONT.test(cur)) {
+          end += 1
+          continue
+        }
+        if ((cur === '+' || cur === '-') && (source[end - 1] === 'e' || source[end - 1] === 'E')) {
+          end += 1
+          continue
+        }
+        break
+      }
+      out.push({ kind: 'number', value: source.slice(i, end) })
       i = end
       continue
     }

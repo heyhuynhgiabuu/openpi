@@ -204,6 +204,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getCwd: () => threadCwdRegistry.resolveSafe() ?? getDeferredWorkspace(),
     getCustomizationsHost: deps.getCustomizationsHost,
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
+    getActiveRuntime: () => getSessionState()?.runtime,
     getRuntimePreference: () => deps.getSessionIndex()?.getPref(RUNTIME_PREF_KEY),
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
