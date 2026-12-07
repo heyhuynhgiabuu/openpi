@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { job, jobCondition, parseReleaseWorkflow } from './helpers/releaseYaml'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -98,16 +99,39 @@ const packageVersion = (
 ).version
 
 describe('release dry run', () => {
+  const parsed = parseReleaseWorkflow(workflow)
+
   it('publishes only for a real release, never for a dry run and never after a failure', () => {
     const publish = workflow.slice(workflow.indexOf('  publish:'))
+    // The whole condition, verbatim, read from the publish job's OWN `if:` -- not from any line
+    // between `publish:` and the end of the file, which a later job could satisfy while publish's
+    // own condition was weakened. An earlier version matched only `${{ .* }}`, which admits
+    // `|| true` or a widened event check: the exact fail-open class #84 is about.
+    expect(jobCondition(job(parsed, 'publish'))).toBe(
+      "${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && inputs.dry_run != true }}"
+    )
     // Anchored to the whole job-level line: trailing text outside `${{ }}` would turn the
     // condition into a non-empty string, which GitHub treats as true -- publishing always.
-    expect(publish).toMatch(/^    if: \$\{\{ inputs\.dry_run != true \}\}$/m)
     expect(publish).not.toMatch(/^    if: .*\}\}.*\S$/m)
     // A status function in the condition would both ignore `needs` and disable the
     // implicit success() check, publishing after a failed build.
     expect(publish).not.toMatch(/if:.*(always|failure|cancelled)\(/)
     expect(publish).toContain('needs: build')
+  })
+
+  it('refuses to publish unless a tag was pushed, not merely because dry_run is false', () => {
+    // The gate used to test only `inputs.dry_run`, which is fail-open: a `workflow_dispatch`
+    // with the box left unchecked on ANY branch evaluated true. What stopped it was the tag
+    // check in "Validate release version" happening to fail -- incidental, not designed, and
+    // one relaxation of that check away from publishing from a branch.
+    const publish = workflow.slice(workflow.indexOf('  publish:'))
+    const condition = publish.match(/^    if: (.*)$/m)?.[1] ?? ''
+    expect(condition).toContain("github.event_name == 'push'")
+    expect(condition).toContain("startsWith(github.ref, 'refs/tags/')")
+    expect(condition).toContain('inputs.dry_run != true')
+    // Every conjunct is required; assert there are exactly three of them so dropping one from
+    // the middle is caught too, not just dropping the last.
+    expect(condition.split('&&')).toHaveLength(3)
   })
 
   it('takes a boolean dry_run input', () => {
