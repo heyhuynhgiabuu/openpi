@@ -143,6 +143,28 @@ describe('merging a history page with live messages (#71)', () => {
     expect(cards.map((entry) => entry.output)).toEqual(['filled', 'kept'])
   })
 
+  it('preserves live tool details when the file copy lacks them', () => {
+    // JSONL history cards do not carry `details` (`task_id`/`phase` for pi-task rows), so merging
+    // over a live card must retain its metadata while keeping the file entry id and output.
+    const fromFile = assistantWith('entry-1', 1_000, [card('call-1', 'done', false)])
+    const live = {
+      ...assistantWith('a-1', 1_000, [card('call-1', 'done', false)]),
+      toolCards: [
+        {
+          ...card('call-1', 'done', false),
+          details: { task_id: 'task-42', phase: 'completed' },
+        },
+      ],
+    }
+
+    const [merged] = mergeHistoryPage([fromFile], [live])
+    const cards = merged?.role === 'assistant' ? merged.toolCards : []
+
+    expect(merged?.id).toBe('entry-1')
+    expect(cards[0]?.output).toBe('done')
+    expect(cards[0]?.details).toEqual({ task_id: 'task-42', phase: 'completed' })
+  })
+
   it('keeps a live message the page does not contain', () => {
     const merged = mergeHistoryPage(
       [user('entry-1', 'from file', 1_000)],

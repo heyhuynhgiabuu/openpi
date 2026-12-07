@@ -39,13 +39,15 @@ function withLiveToolState(message: Message, live: Message[]): Message {
     // Only onto a card that has nothing yet: marking a finished card streaming hides its output.
     const takeStreaming = empty && liveCard.streaming && !card.streaming
     const takeStart = card.startedAt === undefined && liveCard.startedAt !== undefined
-    if (!takeOutput && !takeError && !takeStreaming && !takeStart) return card
+    const takeDetails = card.details === undefined && liveCard.details !== undefined
+    if (!takeOutput && !takeError && !takeStreaming && !takeStart && !takeDetails) return card
     changed = true
     const next = { ...card }
     if (takeOutput) next.output = liveCard.output
     if (takeOutput || takeError) next.isError = liveCard.isError
     if (takeStreaming) next.streaming = true
     if (takeStart) next.startedAt = liveCard.startedAt
+    if (takeDetails) next.details = liveCard.details
     return next
   })
   return changed ? { ...message, toolCards } : message
