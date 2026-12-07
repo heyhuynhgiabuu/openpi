@@ -39,11 +39,14 @@ export interface ReleaseWorkflow {
 const SCOPE_VALUES = new Set(['read', 'write', 'none', 'read-all', 'write-all'])
 
 /**
- * The only structural line shape accepted: a plain unquoted `key: value` mapping entry, at one of
- * the indents this file uses for structure. Block-scalar bodies sit deeper than their key, so they
- * never reach this check.
+ * The only structural line shape accepted: a plain unquoted `key: value` mapping entry (no space
+ * before `:`), at one of the exact indents this file uses for structure (0, 2, or 4 spaces).
+ * Rejecting spaces before `:` prevents `permissions : write-all` from passing the shape check while
+ * being skipped by `permissionsAt`; rejecting odd indents (1 or 3 spaces) prevents a 3-space job
+ * from passing here while staying invisible to `parseReleaseWorkflow`. Block-scalar bodies sit
+ * deeper than their opening key, so they never reach this check.
  */
-const STRUCTURAL_KEY = /^ {0,4}([A-Za-z_][A-Za-z0-9_-]*)\s*:(\s.*)?$/
+const STRUCTURAL_KEY = /^(?:|  |    )([A-Za-z_][A-Za-z0-9_-]*):(\s.*)?$/
 
 function reject(detail: string): never {
   throw new Error(
@@ -60,14 +63,14 @@ function reject(detail: string): never {
  * checks; here they fail the shape before anything interprets them.
  */
 function assertPlainMappings(text: string): void {
-  let inBlockScalar = false
+  let blockIndent: number | null = null
   for (const line of text.split('\n')) {
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue
     const indent = line.length - line.trimStart().length
-    if (inBlockScalar) {
-      // A block scalar's body is free text; it ends at the first line indented 4 or less.
-      if (indent > 4) continue
-      inBlockScalar = false
+    if (blockIndent !== null) {
+      // A block scalar's body is free text; it ends at the first line at or above its opening key.
+      if (indent > blockIndent) continue
+      blockIndent = null
     }
     if (indent > 4) continue
     const match = line.match(STRUCTURAL_KEY)
@@ -82,7 +85,7 @@ function assertPlainMappings(text: string): void {
     }
     if (/^[&*]/.test(value)) reject(`anchor or alias at a structural indent (${line.trim()})`)
     // `run: |` and friends open a block scalar whose body must not be read as structure.
-    if (/^[|>][-+]?\s*(#.*)?$/.test(value)) inBlockScalar = true
+    if (/^[|>][-+]?\s*(#.*)?$/.test(value)) blockIndent = indent
   }
 }
 
