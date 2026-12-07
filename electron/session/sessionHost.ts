@@ -15,6 +15,7 @@ export type SessionState = {
   cwd: string
   sessionFile: string | null
   sessionId: string | null
+  runtime?: 'sdk' | 'durable'
 }
 
 export type StartSessionOptions = {
@@ -127,6 +128,7 @@ export function applySessionValues(ready: SessionReady): void {
     cwd: ready.cwd,
     sessionFile: ready.sessionFile,
     sessionId: ready.sessionId,
+    runtime: ready.runtime,
   }
   _deferredWorkspace = null
   if (ready.sessionId) {
@@ -158,10 +160,7 @@ export function clearSessionState(): void {
   if (_state?.sessionId) {
     const cwd = threadCwdRegistry.get(_state.sessionId)
     if (cwd?.worktreePath) {
-      // Fire-and-forget worktree cleanup.
-      removeWorktree(cwd.root, cwd.worktreePath).catch(() => {
-        /* cleanup best-effort */
-      })
+      removeWorktree(cwd.root, cwd.worktreePath).catch(() => undefined)
     }
     threadCwdRegistry.unregister(_state.sessionId)
   }

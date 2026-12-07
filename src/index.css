@@ -5557,6 +5557,12 @@ body.panel-dragging {
   font-size: 12.5px;
   line-height: 1.45;
 }
+.extension-card-warning {
+  margin: 6px 0 0;
+  color: var(--warn, #d97706);
+  font-size: 12px;
+  line-height: 1.4;
+}
 .extension-card-path {
   min-width: 0;
   display: flex;

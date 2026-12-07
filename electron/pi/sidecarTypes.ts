@@ -121,6 +121,7 @@ export type SessionReadyPayload = {
     contextWindow: number
   } | null
   thinkingLevel: string | null
+  runtime?: 'sdk' | 'durable'
 }
 
 export type SessionInfoPayload = {

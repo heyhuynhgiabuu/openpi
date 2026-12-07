@@ -173,6 +173,7 @@ export function createDurableSessions(deps: DurableSessionDeps): DurableSessions
         sessionName,
         model,
         thinkingLevel: agent.thinkingLevel,
+        runtime: 'durable',
       },
     })
     // After `session_ready`: the renderer resets conversation state on ready, so the snapshot the

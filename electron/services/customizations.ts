@@ -12,6 +12,7 @@ import type {
   PackageOperationResult,
 } from '../../src/lib/ipc'
 import { packageOperationResultSchema } from '../../src/lib/ipc'
+import type { RuntimePreference } from '../pi/runtimePreference'
 import {
   dedupeItems,
   discoverExtensionItems,
@@ -22,6 +23,7 @@ import {
   sourceFrom,
   toDiagnostic,
 } from './customizationHelpers'
+import { applyDurableExtensionStatus } from './durableExtensionStatus'
 
 type PackageOperationScope = Exclude<SourceScope, 'temporary'>
 
@@ -145,10 +147,11 @@ export async function discoverCustomizations(options: {
   cwd: string | null
   agentDir: string
   workspaceTrusted: boolean
+  runtime?: RuntimePreference
 }): Promise<CustomizationsInventory> {
-  const { cwd, agentDir, workspaceTrusted } = options
+  const { cwd, agentDir, workspaceTrusted, runtime = 'sdk' } = options
   if (!cwd) {
-    return { cwd: null, workspaceTrusted: false, items: [], diagnostics: [] }
+    return { cwd: null, workspaceTrusted: false, runtime, items: [], diagnostics: [] }
   }
 
   const settingsManager = SettingsManager.create(cwd, agentDir)
@@ -277,11 +280,14 @@ export async function discoverCustomizations(options: {
   // Merge saved extension enable/disable preferences
   const prefs = readExtensionPreferences(agentDir)
   const itemsWithPrefs = dedupedItems.map((item) => applyExtensionPreference(item, prefs))
+  const finalItems =
+    runtime === 'durable' ? itemsWithPrefs.map(applyDurableExtensionStatus) : itemsWithPrefs
 
   return {
     cwd,
     workspaceTrusted,
-    items: itemsWithPrefs,
+    runtime,
+    items: finalItems,
     diagnostics,
   }
 }
