@@ -1,6 +1,7 @@
 import type { ExtensionResponseMessage, Message, SystemMessage, ToolCard } from '../types/session'
 import type { SessionEvent } from './ipc'
 import { isNestedToolEvent } from './nestedToolEvents'
+import { patchToolCard } from './sessionToolPatch'
 import { numeric, parseUsage } from './usageParse'
 
 /** The two ctx.ui prompt events, as declared in sessionEventKnownSchema. */
@@ -167,49 +168,32 @@ export function applySessionEvent(
 
     case 'tool_execution_update': {
       // Also a hot path during long-running tool calls.
-      const last = messages.at(-1)
-      if (!last || last.role !== 'assistant') return messages
-      type AssistantMsg = { toolCards: ToolCard[] } & typeof last
-      const lastA = last as AssistantMsg
-      const toolCallId = event.toolCallId as string
       const output = resultText(event.partialResult)
       const partialDetails =
         event.details && typeof event.details === 'object'
           ? (event.details as Record<string, unknown>)
           : undefined
-      const next = [...messages]
-      next[next.length - 1] = {
-        ...lastA,
-        toolCards: lastA.toolCards.map((card) => {
-          if (card.toolCallId !== toolCallId) return card
-          if (!partialDetails) return { ...card, output }
-          return { ...card, output, details: { ...card.details, ...partialDetails } }
-        }),
-      }
-      return next
+      return (
+        patchToolCard(messages, event.toolCallId as string, (card) =>
+          partialDetails
+            ? { ...card, output, details: { ...card.details, ...partialDetails } }
+            : { ...card, output }
+        ) ?? messages
+      )
     }
 
     case 'tool_execution_end': {
-      const last = messages.at(-1)
-      if (!last || last.role !== 'assistant') return messages
-      type AssistantMsg = { toolCards: ToolCard[] } & typeof last
-      const lastA = last as AssistantMsg
-      const toolCallId = event.toolCallId as string
       const output = resultText(event.result)
       const endDetails =
         event.details && typeof event.details === 'object'
           ? (event.details as Record<string, unknown>)
           : undefined
-      const next = [...messages]
-      next[next.length - 1] = {
-        ...lastA,
-        toolCards: lastA.toolCards.map((card) => {
-          if (card.toolCallId !== toolCallId) return card
+      return (
+        patchToolCard(messages, event.toolCallId as string, (card) => {
           const base = { ...card, output, isError: !!event.isError, streaming: false }
           return endDetails ? { ...base, details: endDetails } : base
-        }),
-      }
-      return next
+        }) ?? messages
+      )
     }
 
     // ── Phase 3: compaction / retry system messages ──────────────────────────
