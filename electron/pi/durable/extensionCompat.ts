@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs'
-import ts from 'typescript'
 import { z } from 'zod'
+import { tokenizeSource } from './extensionLexer'
 
 /**
- * Phase 8.2d: extension compatibility gate for the durable runtime.
+ * Phase 8.2d / #91: extension compatibility classifier for the durable runtime.
  *
  * Pi extensions are TS modules against `ExtensionAPI` (tools, commands, shortcuts, providers,
- * session events, message injection). pi-durable's registry is a different surface — tools, prompt
- * sections, task hooks — so not every extension can run there, and pretending otherwise would
- * silently drop behaviour.
+ * session events, message injection). The durable runtime has no extension host (`noExtensions:
+ * true` in `durable/customizations.ts`; `durable/registry.ts` installs only customizations,
+ * `openpi.policy`, and `openpi.review`). The only third-party extension API that runs on durable
+ * today is `registerProvider` from user-global extensions (`durable/providers.ts`); project-local
+ * extensions are excluded there because `getModelRuntime()` is process-wide.
  *
- * The analysis parses the file with the TypeScript compiler instead of matching text, so comments
- * and string literals never count as calls, and the API object is tracked by the factory parameter
- * name rather than requiring it to be called `pi`.
+ * The analysis tokenizes the file instead of matching raw text, so comments, strings, and regex
+ * literals never count as calls, without pulling `typescript` into the Electron main bundle.
  */
 
 /** Every `ExtensionAPI` member this gate understands. */
@@ -33,15 +34,21 @@ export const extensionApis = [
 
 export type ExtensionApi = (typeof extensionApis)[number]
 
-/** How well one detected API maps onto the durable runtime. */
-const API_SUPPORT: Record<ExtensionApi, 'supported' | 'partial' | 'unsupported'> = {
-  registerTool: 'supported',
-  tool_call: 'supported',
-  context: 'partial',
-  resources_discover: 'partial',
+/**
+ * Actual support on the shipped durable runtime (for non-project extensions).
+ *
+ * Only `registerProvider` is drained (`durable/providers.ts`). Every other API — including
+ * `registerTool` and `tool_call` — has no host on durable and silently does nothing unless
+ * surfaced here.
+ */
+const API_SUPPORT: Record<ExtensionApi, 'supported' | 'unsupported'> = {
+  registerProvider: 'supported',
+  registerTool: 'unsupported',
+  tool_call: 'unsupported',
+  context: 'unsupported',
+  resources_discover: 'unsupported',
   registerCommand: 'unsupported',
   registerShortcut: 'unsupported',
-  registerProvider: 'unsupported',
   sendMessage: 'unsupported',
   appendEntry: 'unsupported',
   setActiveTools: 'unsupported',
@@ -76,7 +83,7 @@ export const extensionCompatSchema = z.object({
   apis: z.array(z.enum(extensionApis)),
   /** Overall verdict for running this extension on the durable runtime. */
   verdict: z.enum(['compatible', 'partial', 'unsupported']),
-  /** APIs with no durable equivalent; empty when fully compatible. */
+  /** APIs with no durable host; empty only when every detected API runs on durable. */
   blocking: z.array(z.enum(extensionApis)),
   /** Hook names the gate could not classify, for reporting rather than guessing. */
   unknownEvents: z.array(z.string()),
@@ -84,60 +91,65 @@ export const extensionCompatSchema = z.object({
 
 export type ExtensionCompat = z.infer<typeof extensionCompatSchema>
 
+export type ExtensionScope = 'user' | 'project' | 'temporary'
+
+export interface DurableExtensionDescription {
+  status: 'active' | 'partial' | 'inactive'
+  warning?: string
+}
+
 /**
  * Detect the APIs used anywhere in the module, without trying to model JavaScript scoping.
  *
- * This is a compatibility *gate*, so it must fail safe: a false "unsupported" costs a conversation
- * (the owner reviews it), while a false "compatible" silently loses behaviour after a runtime flip.
- * Emulating bindings and shadowing by hand produced a stream of false negatives (a block-scoped
- * `const` shadowing the factory, a named default declaration, a nested same-name helper), so the
- * whole module is scanned instead: any `x.registerCommand(...)` or `x.on('<event>')` counts,
- * whatever `x` is bound to.
+ * This is a compatibility *gate*, so it must fail safe: a false "unsupported" costs a review,
+ * while a false "compatible" silently loses behaviour on the durable runtime. Any
+ * `x.registerCommand(...)` or `x.on('<event>')` counts, whatever `x` is bound to.
  */
-/** Analyse a source string, returning the detected APIs and unknown hook names. */
 export function analyseSource(source: string): { apis: ExtensionApi[]; unknownEvents: string[] } {
-  const sourceFile = ts.createSourceFile(
-    'extension.ts',
-    source,
-    ts.ScriptTarget.ESNext,
-    true,
-    ts.ScriptKind.TS
-  )
+  const tokens = tokenizeSource(source)
   const found = new Set<ExtensionApi>()
   const unknownEvents = new Set<string>()
 
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      const method = node.expression.name.text
-      // Any receiver: see the note above `analyseSource`. Comments and strings never reach this walk.
-      {
-        const mapped = METHOD_API[method]
-        if (mapped) found.add(mapped)
-        if (method === 'on') {
-          const event = node.arguments[0]
-          if (event && ts.isStringLiteralLike(event)) {
-            const category = EVENT_API[event.text]
-            if (category) found.add(category)
-            else {
-              found.add('unknown_events')
-              unknownEvents.add(event.text)
-            }
-          } else {
-            // A computed event name cannot be classified.
-            found.add('unknown_events')
-          }
+  for (let i = 0; i + 2 < tokens.length; i += 1) {
+    const dot = tokens[i]
+    const name = tokens[i + 1]
+    const open = tokens[i + 2]
+    if (dot?.kind !== 'punct' || (dot.value !== '.' && dot.value !== '?.')) continue
+    if (name?.kind !== 'ident') continue
+    if (open?.kind !== 'punct' || open.value !== '(') continue
+
+    const mapped = METHOD_API[name.value]
+    if (mapped) found.add(mapped)
+
+    if (name.value === 'on') {
+      const firstArg = tokens[i + 3]
+      const afterArg = tokens[i + 4]
+      const isPlainLiteralArg =
+        firstArg?.kind === 'string' &&
+        afterArg?.kind === 'punct' &&
+        (afterArg.value === ',' || afterArg.value === ')')
+      if (isPlainLiteralArg) {
+        const category = EVENT_API[firstArg.value]
+        if (category) found.add(category)
+        else {
+          found.add('unknown_events')
+          unknownEvents.add(firstArg.value)
         }
+      } else {
+        // A computed event name cannot be classified.
+        found.add('unknown_events')
       }
     }
-    ts.forEachChild(node, visit)
   }
-  visit(sourceFile)
 
   return { apis: extensionApis.filter((api) => found.has(api)), unknownEvents: [...unknownEvents] }
 }
 
-/** Classify one extension file. A read or parse failure is reported, never thrown. */
-export function classifyExtension(filePath: string): ExtensionCompat {
+/** Classify one extension file against what the durable runtime actually executes. */
+export function classifyExtension(
+  filePath: string,
+  options?: { scope?: ExtensionScope }
+): ExtensionCompat {
   let source: string
   try {
     source = readFileSync(filePath, 'utf-8')
@@ -145,9 +157,65 @@ export function classifyExtension(filePath: string): ExtensionCompat {
     return { path: filePath, apis: [], verdict: 'unsupported', blocking: [], unknownEvents: [] }
   }
   const { apis, unknownEvents } = analyseSource(source)
+  if (options?.scope === 'project') {
+    return { path: filePath, apis, verdict: 'unsupported', blocking: [...apis], unknownEvents }
+  }
   const blocking = apis.filter((api) => API_SUPPORT[api] === 'unsupported')
-  const partial = apis.filter((api) => API_SUPPORT[api] === 'partial')
+  const hasProvider = apis.includes('registerProvider')
   const verdict: ExtensionCompat['verdict'] =
-    blocking.length > 0 ? 'unsupported' : partial.length > 0 ? 'partial' : 'compatible'
+    hasProvider && blocking.length === 0
+      ? 'compatible'
+      : hasProvider && blocking.length > 0
+        ? 'partial'
+        : 'unsupported'
   return { path: filePath, apis, verdict, blocking, unknownEvents }
+}
+
+function formatInactiveApis(compat: ExtensionCompat): string {
+  const labels: string[] = []
+  for (const api of compat.blocking) {
+    if (api === 'unknown_events') {
+      if (compat.unknownEvents.length > 0) labels.push(...compat.unknownEvents)
+      else labels.push('event hooks')
+    } else {
+      labels.push(api)
+    }
+  }
+  return labels.join(', ')
+}
+
+/** Honest per-extension status and warning copy for the durable runtime. */
+export function describeDurableExtension(
+  compat: ExtensionCompat,
+  scope: ExtensionScope
+): DurableExtensionDescription {
+  if (scope === 'project') {
+    return {
+      status: 'inactive',
+      warning:
+        'Inactive on the durable runtime: project-local extensions are not loaded on durable.',
+    }
+  }
+  if (compat.verdict === 'compatible') {
+    return { status: 'active' }
+  }
+  const inactiveList = formatInactiveApis(compat)
+  const hasToolCall = compat.blocking.includes('tool_call')
+  const reviewNote = hasToolCall
+    ? " OpenPi's built-in pre-apply review gate is separate and unaffected."
+    : ''
+
+  if (compat.verdict === 'partial') {
+    return {
+      status: 'partial',
+      warning: `Partially active on the durable runtime: model providers register, but ${inactiveList} do not run because durable has no extension host.${reviewNote}`,
+    }
+  }
+  const detail = inactiveList
+    ? `this extension's ${inactiveList} hooks/APIs do not run`
+    : 'this extension does not run'
+  return {
+    status: 'inactive',
+    warning: `Inactive on the durable runtime: durable has no extension host, so ${detail}.${reviewNote}`,
+  }
 }

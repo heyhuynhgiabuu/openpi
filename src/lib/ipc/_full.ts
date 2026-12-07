@@ -272,6 +272,8 @@ export const customizationItemSchema = z.object({
   lastModifiedAt: z.string().nullable().optional(),
   /** Risk classification: extensions/packages that run arbitrary code are 'high' */
   riskLevel: resourceRiskLevelSchema.optional(),
+  /** Effective status when the durable runtime is selected (omitted on the SDK path). */
+  durableStatus: z.enum(['active', 'partial', 'inactive']).optional(),
 })
 export type CustomizationItem = z.infer<typeof customizationItemSchema>
 
@@ -303,6 +305,7 @@ export type SetExtensionEnabledRequest = z.infer<typeof setExtensionEnabledReque
 export const customizationsInventorySchema = z.object({
   cwd: z.string().nullable(),
   workspaceTrusted: z.boolean(),
+  runtime: z.enum(['sdk', 'durable']).optional(),
   items: z.array(customizationItemSchema),
   diagnostics: z.array(customizationDiagnosticSchema),
 })

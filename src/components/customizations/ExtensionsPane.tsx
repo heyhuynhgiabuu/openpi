@@ -1,6 +1,7 @@
-import { Check, Copy, FolderOpen, Search, ShieldAlert, Wrench } from 'lucide-solid'
+import { Search, ShieldAlert, Wrench } from 'lucide-solid'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { CustomizationItem } from '../../lib/ipc'
+import { ExtensionCard } from './ExtensionCard'
 
 type ExtensionsPaneProps = {
   items: CustomizationItem[]
@@ -58,101 +59,6 @@ function groupMeta(id: ExtensionGroup['id']): Pick<ExtensionGroup, 'label' | 'de
         description: 'Loaded from settings.json paths, CLI additions, or other configured sources.',
       }
   }
-}
-
-function shortenPath(value: string | null | undefined): string {
-  if (!value) return 'No path available'
-  return value.replace(/^\/Users\/[^/]+\//, '~/')
-}
-
-function copyTarget(item: CustomizationItem): string | null {
-  return item.path ?? item.packageSource ?? item.source ?? null
-}
-
-function formatModifiedAt(value: string | null | undefined): string | null {
-  if (!value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return null
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
-function ExtensionCard(props: {
-  item: CustomizationItem
-  onToggle?: (id: string, enabled: boolean) => void
-}) {
-  const [busy, setBusy] = createSignal(false)
-  const [_needsRestart, setNeedsRestart] = createSignal(false)
-
-  const _handleToggle = () => {
-    if (busy()) return
-    const nextEnabled = !props.item.enabled
-    setBusy(true)
-    setNeedsRestart(true)
-    props.onToggle?.(props.item.id, nextEnabled)
-    // Simulate brief toggle feedback; real state syncs on next reload
-    setTimeout(() => setBusy(false), 300)
-  }
-  const [copied, setCopied] = createSignal(false)
-  const displayPath = () => copyTarget(props.item)
-
-  const copyPath = () => {
-    const value = displayPath()
-    if (!value) return
-    void navigator.clipboard.writeText(value).then(() => {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    })
-  }
-
-  return (
-    <article class="extension-card">
-      <div class="extension-card-body">
-        <div class="extension-card-title-row">
-          <h3>{props.item.name}</h3>
-          <div class="resource-provenance-chips">
-            <span
-              class={`resource-active-chip${props.item.enabled ? ' is-active' : ' is-inactive'}`}
-              title={
-                props.item.enabled
-                  ? 'Loaded by Pi'
-                  : 'Not loaded — enable workspace trust to activate'
-              }
-            >
-              {props.item.enabled ? 'Active' : 'Inactive'}
-            </span>
-            <span class={`resource-risk-chip risk-${props.item.riskLevel ?? 'low'}`}>
-              {props.item.riskLevel ?? 'low'} risk
-            </span>
-            <span class="resource-scope-chip">{props.item.scope}</span>
-          </div>
-          <button
-            type="button"
-            class={`extension-copy-btn${copied() ? ' is-copied' : ''}`}
-            onClick={copyPath}
-            title="Copy extension path"
-            aria-label={`Copy ${props.item.name} extension path`}
-          >
-            <Show when={copied()} fallback={<Copy size={13} />}>
-              <Check size={13} />
-            </Show>
-          </button>
-        </div>
-
-        <p class="extension-card-description">
-          {props.item.description ||
-            'TypeScript extension module that can register tools, commands, event hooks, and custom UI.'}
-        </p>
-
-        <div class="extension-card-path" title={displayPath() ?? undefined}>
-          <FolderOpen size={13} />
-          <span>{shortenPath(displayPath())}</span>
-        </div>
-        <Show when={formatModifiedAt(props.item.lastModifiedAt)}>
-          {(modified) => <div class="resource-modified">Modified {modified()}</div>}
-        </Show>
-      </div>
-    </article>
-  )
 }
 
 export function ExtensionsPane(props: ExtensionsPaneProps) {
@@ -318,9 +224,7 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
                     <span class="extension-group-count">{group.items.length}</span>
                   </div>
                   <div class="extension-group-list">
-                    <For each={group.items}>
-                      {(item) => <ExtensionCard item={item} onToggle={props.onToggleExtension} />}
-                    </For>
+                    <For each={group.items}>{(item) => <ExtensionCard item={item} />}</For>
                   </div>
                 </section>
               )}

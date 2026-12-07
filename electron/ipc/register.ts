@@ -49,6 +49,7 @@ import type { SessionIndexStore } from '../session/sessionIndex'
 import { threadCwdRegistry } from '../session/threadCwd'
 import { registerAgentReviewIpc } from './agentReview'
 import { registerCustomizationsIpc } from './customizations'
+import { RUNTIME_PREF_KEY } from '../pi/runtimePreference'
 import { registerDiagnosticsIpc } from './diagnostics'
 import { registerFileIpc } from './files'
 import { registerPreferencesIpc } from './preferences'
@@ -203,6 +204,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getCwd: () => threadCwdRegistry.resolveSafe() ?? getDeferredWorkspace(),
     getCustomizationsHost: deps.getCustomizationsHost,
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
+    getRuntimePreference: () => deps.getSessionIndex()?.getPref(RUNTIME_PREF_KEY),
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
   registerSessionsIpc({

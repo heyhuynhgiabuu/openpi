@@ -2,7 +2,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { analyseSource, classifyExtension } from '../electron/pi/durable/extensionCompat'
+import {
+  analyseSource,
+  classifyExtension,
+  describeDurableExtension,
+} from '../electron/pi/durable/extensionCompat'
 
 /**
  * Phase 8.2d: the compat gate reports what will not run on the durable runtime, so a cutover can
@@ -184,27 +188,70 @@ describe('extension API detection', () => {
   it('returns nothing for a source with no extension calls', () => {
     expect(analyseSource('export const x = 1').apis).toEqual([])
   })
+
+  it('ignores block comments, recognizes template literals, and treats computed event names as unknown', () => {
+    const { apis } = analyseSource(`
+      export default function (pi) {
+        /* pi.registerCommand('commented', {}) */
+        pi.on(\`tool_call\`, () => {});
+        pi.on('tool_' + 'call', () => {});
+      }
+    `)
+    expect(apis).toEqual(['tool_call', 'unknown_events'])
+  })
 })
 
 describe('extension classification', () => {
-  it('marks a tool-only extension compatible', async () => {
+  it('marks a global registerProvider-only extension compatible', async () => {
     const path = await writeExtension(
-      'tool.ts',
-      `export default function (pi) { pi.registerTool({ name: 'a' }) }`
+      'provider.ts',
+      `export default function (pi) { pi.registerProvider('custom', { baseUrl: 'https://x' }) }`
     )
-    const result = classifyExtension(path)
+    const result = classifyExtension(path, { scope: 'user' })
     expect(result.verdict).toBe('compatible')
     expect(result.blocking).toEqual([])
+    expect(describeDurableExtension(result, 'user')).toEqual({ status: 'active' })
   })
 
-  it('marks a partial extension and lists no blockers', async () => {
+  it('marks a project-local registerProvider extension unsupported on durable', async () => {
     const path = await writeExtension(
-      'ctx.ts',
-      `export default function (pi) { pi.registerTool({}); pi.on('context', () => {}) }`
+      'proj-provider.ts',
+      `export default function (pi) { pi.registerProvider('custom', { baseUrl: 'https://x' }) }`
     )
-    const result = classifyExtension(path)
+    const result = classifyExtension(path, { scope: 'project' })
+    expect(result.verdict).toBe('unsupported')
+    expect(result.blocking).toEqual(['registerProvider'])
+    const described = describeDurableExtension(result, 'project')
+    expect(described.status).toBe('inactive')
+    expect(described.warning).toContain('project-local extensions are not loaded')
+  })
+
+  it('marks a global extension mixing registerProvider and tool_call partial', async () => {
+    const path = await writeExtension(
+      'mixed.ts',
+      `export default function (pi) { pi.registerProvider('p', {}); pi.on('tool_call', () => {}) }`
+    )
+    const result = classifyExtension(path, { scope: 'user' })
     expect(result.verdict).toBe('partial')
-    expect(result.blocking).toEqual([])
+    expect(result.blocking).toEqual(['tool_call'])
+    const described = describeDurableExtension(result, 'user')
+    expect(described.status).toBe('partial')
+    expect(described.warning).toContain('tool_call')
+    expect(described.warning).toContain('pre-apply review gate is separate and unaffected')
+  })
+
+  it('marks a tool_call-only extension unsupported and names tool_call without blaming OpenPi review gate', async () => {
+    const path = await writeExtension(
+      'gate.ts',
+      `export default function (pi) { pi.on('tool_call', () => ({ block: true })) }`
+    )
+    const result = classifyExtension(path, { scope: 'user' })
+    expect(result.verdict).toBe('unsupported')
+    expect(result.blocking).toEqual(['tool_call'])
+    const described = describeDurableExtension(result, 'user')
+    expect(described.status).toBe('inactive')
+    expect(described.warning).toContain('tool_call')
+    expect(described.warning).toContain('pre-apply review gate is separate and unaffected')
   })
 
   it('marks an extension with unmappable APIs unsupported and names them', async () => {

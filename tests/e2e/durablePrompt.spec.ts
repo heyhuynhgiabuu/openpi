@@ -14,10 +14,10 @@ import { z } from 'zod'
  *
  * ## The model
  *
- * `electron/pi/durable/extensionCompat.ts:44` classifies `registerProvider` as unsupported on the
- * durable runtime, so the project-extension trick the `shippedPath*` suites use on the SDK path
- * cannot register a provider here, and production `durableHost.ts` never passes `registerProviders`
- * (that seam is for unit tests). The supported route is a provider declared in `models.json` over a
+ * `electron/pi/durable/providers.ts` excludes project-local extensions on the durable runtime
+ * (`projectTrusted: false`), so the project-extension trick the `shippedPath*` suites use on the
+ * SDK path cannot register a provider here, and production `durableHost.ts` never passes
+ * `registerProviders` (that seam is for unit tests). The supported route is a provider declared in `models.json` over a
  * compatible endpoint, so the sandbox gets a copy of the `hive` provider and `settings.json` pins it
  * as the default. `HIVE_API_KEY` comes from the environment and is never written to disk.
  *
