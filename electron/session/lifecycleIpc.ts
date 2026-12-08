@@ -197,7 +197,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
     })
     if (response.text) {
       const { clipboard } = await import('electron')
-      clipboard.writeText(response.text)
+      await clipboard.writeText(response.text)
     }
     return response.text
   })
