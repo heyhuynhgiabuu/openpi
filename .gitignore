@@ -27,6 +27,7 @@ builder-debug.yml
 builder-effective-config.yaml
 
 # ── Test / browser automation ──────────────────────────────────────────────
+.vitest/
 playwright-report/
 test-results/
 durable-gate.json

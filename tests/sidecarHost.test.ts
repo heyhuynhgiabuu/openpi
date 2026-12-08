@@ -40,7 +40,9 @@ const readyPayload = {
 
 describe('PiSidecarHost response routing', () => {
   let child: FakeChild
-  let onMessage: ReturnType<typeof vi.fn>
+  let onMessage: ReturnType<
+    typeof vi.fn<ConstructorParameters<typeof PiSidecarHost>[0]['onMessage']>
+  >
   let host: PiSidecarHost
 
   beforeEach(() => {

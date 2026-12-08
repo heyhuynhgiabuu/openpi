@@ -27,7 +27,9 @@ const { browserWindowMock, fakeWindow, navigationHandlers, popupHandler } = vi.h
     on: vi.fn(),
   }
   return {
-    browserWindowMock: vi.fn(() => fakeWindow),
+    browserWindowMock: vi.fn(function () {
+      return fakeWindow
+    }),
     fakeWindow,
     navigationHandlers,
     popupHandler,
