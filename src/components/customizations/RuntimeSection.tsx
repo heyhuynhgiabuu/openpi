@@ -16,6 +16,7 @@ interface RuntimeSectionProps {
 export function RuntimeSection(props: RuntimeSectionProps) {
   const [runtime, setRuntime] = createSignal<AgentRuntime>(DEFAULT_AGENT_RUNTIME)
   const [saved, setSaved] = createSignal(false)
+  let persistedRuntime: AgentRuntime = DEFAULT_AGENT_RUNTIME
   let reqId = 0
   let savedTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -24,6 +25,7 @@ export function RuntimeSection(props: RuntimeSectionProps) {
     void loadAgentRuntime()
       .then((value) => {
         if (id !== reqId) return
+        persistedRuntime = value
         setRuntime(value)
       })
       .catch((err) => {
@@ -37,20 +39,20 @@ export function RuntimeSection(props: RuntimeSectionProps) {
   })
 
   const saveRuntime = (next: AgentRuntime): void => {
-    const previous = runtime()
     setRuntime(next)
     const id = ++reqId
     void window.openpi
       .setPref(RUNTIME_PREF_KEY, next)
       .then(() => {
         if (id !== reqId) return
+        persistedRuntime = next
         setSaved(true)
         if (savedTimer) clearTimeout(savedTimer)
         savedTimer = setTimeout(() => setSaved(false), 1800)
       })
       .catch((err) => {
         if (id !== reqId) return
-        setRuntime(previous)
+        setRuntime(persistedRuntime)
         props.onError(err instanceof Error ? err.message : String(err))
       })
   }
