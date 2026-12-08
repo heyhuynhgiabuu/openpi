@@ -6,7 +6,8 @@ import { toView } from './view'
 export function subscribeConversationView(
   conversation: Conversation,
   ctx: Context,
-  onView: (view: DurableView) => void
+  onView: (view: DurableView) => void,
+  onError?: (error: unknown) => void
 ): () => void {
   let stopped = false
   let stopHandle: (() => void) | undefined
@@ -30,7 +31,9 @@ export function subscribeConversationView(
         onView(toView(call.value.conversation.id, call.value.entries))
       })
     })
-    .catch(() => undefined)
+    .catch((error: unknown) => {
+      if (!stopped) onError?.(error)
+    })
   return () => {
     stopped = true
     stopHandle?.()
@@ -40,7 +43,8 @@ export function subscribeConversationView(
 export function subscribeTaskGraph(
   harness: Harness,
   ctx: Context,
-  onGraph: (graph: TaskGraph) => void
+  onGraph: (graph: TaskGraph) => void,
+  onError?: (error: unknown) => void
 ): () => void {
   let stopped = false
   let stopHandle: (() => void) | undefined
@@ -64,7 +68,9 @@ export function subscribeTaskGraph(
         onGraph(call.value)
       })
     })
-    .catch(() => undefined)
+    .catch((error: unknown) => {
+      if (!stopped) onError?.(error)
+    })
   return () => {
     stopped = true
     stopHandle?.()

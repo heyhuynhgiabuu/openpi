@@ -155,6 +155,10 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     return answer === undefined ? { status: 'done' } : { status: 'done', answerText: answer }
   }
 
+  const warnWatch = (err: unknown): void => {
+    diagnostics.push({ type: 'warning', message: `Durable watch failed: ${String(err)}` })
+  }
+
   return {
     async prompt(text: string): Promise<DurableSubmitResult> {
       const submission = await root.submit({ type: 'input', content: text }, ctx)
@@ -216,13 +220,10 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
 
     promptCommands: () => slashCommandsOf(customizations),
 
-    watch(onView: (view: DurableView) => void): () => void {
-      return subscribeConversationView(root, ctx, onView)
-    },
-
-    watchTaskGraph(onGraph: (graph: TaskGraph) => void): () => void {
-      return subscribeTaskGraph(harness, ctx, onGraph)
-    },
+    watch: (onView: (view: DurableView) => void) =>
+      subscribeConversationView(root, ctx, onView, warnWatch),
+    watchTaskGraph: (onGraph: (graph: TaskGraph) => void) =>
+      subscribeTaskGraph(harness, ctx, onGraph, warnWatch),
 
     async snapshot(): Promise<DurableView> {
       const view = await root.context(ctx)

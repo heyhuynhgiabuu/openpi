@@ -217,6 +217,38 @@ describe('native openpi.subagents durable extension', () => {
       expect(duplicateResultJson).toContain('already running')
       expect(listRunningJson).toContain('\\"status\\":\\"running\\"')
       expect(listStoppedJson).toContain('\\"status\\":\\"stopped\\"')
+      expect(await harness.busy()).toBeUndefined()
+    } finally {
+      await harness.close()
+    }
+  })
+
+  it('keeps harness idle for navigation while a background subagent anchor is parked', async () => {
+    const { agentDir, workspace } = makeEnv()
+    const faux = fauxProvider()
+    faux.setResponses([
+      () =>
+        fauxAssistantMessage(
+          [fauxToolCall('subagent_spawn', { name: 'parked-worker', task: 'ping' }, { id: 'p1' })],
+          { stopReason: 'toolUse' as const }
+        ),
+      () => fauxAssistantMessage([fauxText('pong')], { stopReason: 'stop' as const }),
+      () => fauxAssistantMessage([fauxText('done')], { stopReason: 'stop' as const }),
+    ])
+    const harness = await openDurableHarness({
+      backend: 'memory',
+      model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+      registerProviders: (models) => models.setProvider(faux.provider),
+      userAgentDir: agentDir,
+      workspacePath: workspace,
+      projectTrusted: true,
+      codemode: false,
+    })
+    try {
+      const result = await harness.prompt('spawn parked worker')
+      expect(result.status).toBe('done')
+      await harness.waitIdle()
+      expect(await harness.busy()).toBeUndefined()
     } finally {
       await harness.close()
     }
