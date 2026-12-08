@@ -8,6 +8,7 @@ import { BooleanPreferenceSection } from './BooleanPreferenceSection'
 import { DiagnosticsSection } from './DiagnosticsSection'
 import type { GeneralPaneProps } from './generalPaneTypes'
 import { RemoteSection } from './RemoteSection'
+import { RuntimeSection } from './RuntimeSection'
 import { SoundSection } from './SoundSection'
 import { UpdateSection } from './UpdateSection'
 import { useGeneralPaneState } from './useGeneralPaneState'
@@ -105,6 +106,8 @@ export function GeneralPane(props: GeneralPaneProps) {
             onSave={savePolicyValue}
             onReset={resetPolicyValue}
           />
+
+          <RuntimeSection onError={props.onError} />
 
           <DiagnosticsSection
             diagnosticsOutput={diagnosticsOutput()}

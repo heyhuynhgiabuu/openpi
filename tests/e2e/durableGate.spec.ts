@@ -92,10 +92,8 @@ test('drives a shell turn through the renderer on the durable runtime', async ()
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] })
     }, workspace)
 
-    // Opt in through the app's own preference channel, before the session starts: that is when the
-    // sidecar reads it.
-    await page.evaluate(() => window.openpi.setPref('agent.runtime', 'durable'))
-    expect(await page.evaluate(() => window.openpi.getPref('agent.runtime'))).toBe('durable')
+    // Fresh profile has no stored preference; Phase 8.3 default routes it to durable automatically.
+    expect(await page.evaluate(() => window.openpi.getPref('agent.runtime'))).toBeNull()
 
     await page.evaluate(async () => {
       await window.openpi.pickWorkspace()
