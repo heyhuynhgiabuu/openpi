@@ -3,8 +3,9 @@
  * Current pi-task state comes from JSON history and sub-session JSONL.
  */
 
-import { CheckCircle2, Circle, CircleAlert, Loader2, Square, X } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import { CheckCircle2, Circle, CircleAlert, Loader2, Square, X } from '@/lib/icons'
+import type { JSX } from '@solidjs/web'
+import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { SubagentArtifact, TodoListFile } from '../lib/ipc'
 
 interface SubagentFileWidgetProps {
@@ -29,7 +30,7 @@ export function SubagentFileWidget(props: SubagentFileWidgetProps) {
   const [dismissed, setDismissed] = createSignal(false)
   let lastRunningKey = ''
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const key = props.artifacts
       .filter((a) => a.status === 'running')
       .map((a) => a.id)
@@ -81,7 +82,7 @@ export function SubagentFileWidget(props: SubagentFileWidgetProps) {
                   type="button"
                   class="subagent-file-widget__row"
                   onClick={() => toggle(artifact.id)}
-                  aria-expanded={expandedIds().has(artifact.id)}
+                  aria-expanded={expandedIds().has(artifact.id) ? 'true' : 'false'}
                 >
                   <span
                     class="subagent-file-widget__icon"

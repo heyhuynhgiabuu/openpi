@@ -1,4 +1,4 @@
-import { Check, Copy, FolderOpen, Search, ShieldAlert } from 'lucide-solid'
+import { Check, Copy, FolderOpen, Search, ShieldAlert } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { CustomizationItem } from '../../lib/ipc'
 
@@ -191,7 +191,7 @@ export function SkillsPane(props: SkillsPaneProps) {
                 class={`skill-filter-tab${filter() === entry ? ' is-active' : ''}`}
                 onClick={() => setFilter(entry)}
                 role="tab"
-                aria-selected={filter() === entry}
+                aria-selected={filter() === entry ? 'true' : 'false'}
               >
                 <span>{FILTER_LABELS[entry]}</span>
                 <span class="skill-filter-count">{counts()[entry]}</span>

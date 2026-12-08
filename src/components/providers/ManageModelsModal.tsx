@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- existing manage-models modal backdrop interaction is tracked separately from this release. */
-import { ChevronDown, ChevronRight, Plus, Search, X } from 'lucide-solid'
+import { ChevronDown, ChevronRight, Plus, Search, X } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { ModelInfo } from '../../lib/ipc'
 import { getProviderLabel } from '../../lib/providers'
@@ -147,7 +147,7 @@ export function ManageModelsModal(props: Props) {
                             <button
                               type="button"
                               role="switch"
-                              aria-checked={isVisible()}
+                              aria-checked={isVisible() ? 'true' : 'false'}
                               class={`mm-toggle ${isVisible() ? 'is-on' : ''}`}
                               onClick={() => props.onToggle(key)}
                               title={isVisible() ? 'Hide from picker' : 'Show in picker'}

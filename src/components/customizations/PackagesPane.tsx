@@ -1,4 +1,4 @@
-import { Download, ExternalLink, Loader2, ShieldAlert } from 'lucide-solid'
+import { Download, ExternalLink, Loader2, ShieldAlert } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { CustomizationItem, PackageOperationRequest } from '../../lib/ipc'
 import type { ParsedEntry, PkgSourceType } from './packageHelpers'

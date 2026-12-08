@@ -1,4 +1,4 @@
-import { batch, createSignal } from 'solid-js'
+import { createSignal } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, SkillItem } from '../lib/ipc'
@@ -170,13 +170,11 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
         removed: 0,
       }))
       const index = allFiles.indexOf(path)
-      batch(() => {
-        setCommitDiffHash(hash)
-        setActiveDiff(diff)
-        setDiffFiles(filesArray)
-        setDiffIndex(Math.max(0, index))
-        selectPreviewTab(makeDiffPreviewTab())
-      })
+      setCommitDiffHash(hash)
+      setActiveDiff(diff)
+      setDiffFiles(filesArray)
+      setDiffIndex(Math.max(0, index))
+      selectPreviewTab(makeDiffPreviewTab())
     })
   }
 
@@ -189,20 +187,16 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       ? await window.openpi.git.getCommitDiff(hash, file.path, options.cwd())
       : await window.openpi.git.getDiff(file.path, options.cwd())
     if (diff) {
-      batch(() => {
-        setActiveDiff(diff)
-        selectPreviewTab(makeDiffPreviewTab())
-      })
+      setActiveDiff(diff)
+      selectPreviewTab(makeDiffPreviewTab())
     }
   }
 
   const handleDiffOpen = (diff: GitFileDiff, files: GitChangedFile[], index: number) => {
-    batch(() => {
-      setActiveDiff(diff)
-      setDiffFiles(files)
-      setDiffIndex(index)
-      selectPreviewTab(makeDiffPreviewTab())
-    })
+    setActiveDiff(diff)
+    setDiffFiles(files)
+    setDiffIndex(index)
+    selectPreviewTab(makeDiffPreviewTab())
   }
 
   return {

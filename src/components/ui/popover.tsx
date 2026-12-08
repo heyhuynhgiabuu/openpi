@@ -1,5 +1,6 @@
 import { Popover as KPopover } from '@kobalte/core/popover'
-import type { Component, JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import type { Component } from 'solid-js'
 import { cn } from '@/lib/utils'
 
 export const Popover = KPopover

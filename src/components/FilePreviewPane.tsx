@@ -12,7 +12,7 @@
  */
 
 import type { EditorView } from '@codemirror/view'
-import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import { useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import type { NewFileLineComment } from '../lib/fileLineComments'
 import { useColorScheme } from '../lib/colorScheme'
@@ -38,7 +38,7 @@ export function SyntaxPreview(props: { name: string; contents: string }) {
   const [html, setHtml] = createSignal('')
   const colorScheme = useColorScheme()
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const name = props.name
     const contents = props.contents
     colorScheme()
@@ -54,9 +54,9 @@ export function SyntaxPreview(props: { name: string; contents: string }) {
         if (!cancelled) setHtml(`<pre>${escapeHtml(contents)}</pre>`)
       })
 
-    onCleanup(() => {
+    return () => {
       cancelled = true
-    })
+    }
   })
 
   return <div class="fv-code-preview" innerHTML={html()} />
@@ -121,7 +121,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   const [editorTheme, setEditorTheme] = createSignal<EditorThemeId>(readStoredEditorTheme())
   const [saveError, setSaveError] = createSignal<string | null>(null)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     window.localStorage.setItem(EDITOR_THEME_STORAGE_KEY, editorTheme())
   })
   const editorEl = (): HTMLElement | undefined => editorViewRef?.dom ?? undefined
@@ -141,7 +141,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     onFindOpened: props.onFindOpened,
   })
 
-  onMount(() => {
+  onSettled(() => {
     const handleFindShortcut = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'f' || !(event.metaKey || event.ctrlKey)) return
       const target = event.target
@@ -156,12 +156,12 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     }
 
     document.addEventListener('keydown', handleFindShortcut, true)
-    onCleanup(() => document.removeEventListener('keydown', handleFindShortcut, true))
+    return () => document.removeEventListener('keydown', handleFindShortcut, true)
   })
   const isDirty = createMemo(() => content() !== null && editBuffer() !== content())
 
   // Reset to edit mode (with live syntax highlighting) when switching to a different file
-  createEffect(() => {
+  createTrackedEffect(() => {
     void props.relativePath // track path changes
     if (!isImage()) setMode('edit')
   })
@@ -193,7 +193,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     })
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const relPath = props.relativePath
     if (!relPath || isImage()) return // guard: never call readFile with empty path
 
@@ -213,12 +213,12 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
       setLoading(false)
     })
 
-    onCleanup(() => {
+    return () => {
       cancelled = true
-    })
+    }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!props.background && mode() === 'edit' && !loading() && editorEl()) {
       setTimeout(() => editorEl()?.focus(), 30)
     }
@@ -270,7 +270,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     }
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (props.background) return
       if (e.key === 'Escape') {
@@ -315,7 +315,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
       }
     }
     window.addEventListener('keydown', handler)
-    onCleanup(() => window.removeEventListener('keydown', handler))
+    return () => window.removeEventListener('keydown', handler)
   })
 
   onCleanup(() => {

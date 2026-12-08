@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from 'lucide-solid'
+import { ArrowUp, Square } from '@/lib/icons'
 import { type Component, Show } from 'solid-js'
 
 interface SendButtonProps {

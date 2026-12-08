@@ -6,20 +6,19 @@
  * leaf, lists fork points, and filters entries by text. Data comes from main via
  * GET_SESSION_TREE — the renderer never parses JSONL or imports the Pi SDK.
  */
-import { Search, X } from 'lucide-solid'
+import { Search, X } from '@/lib/icons'
 import {
   type Component,
   createEffect,
   createMemo,
-  createResource,
   createSignal,
+  createTrackedEffect,
   For,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
+  untrack,
 } from 'solid-js'
-import type { TreeEntryNode } from '../../lib/ipc'
+import type { SessionTrajectoryResponse, SessionTreeResponse, TreeEntryNode } from '../../lib/ipc'
 import {
   BranchCard,
   countLabel,
@@ -48,21 +47,53 @@ export interface SessionMapProps {
 }
 
 export const SessionMap: Component<SessionMapProps> = (props) => {
-  const [tree, { refetch: refetchTree }] = createResource(
-    () => props.sessionPath,
-    (sessionPath) => window.openpi.getSessionTree(sessionPath, props.leafId ?? undefined)
-  )
-  const [trajectory, { refetch: refetchTrajectory }] = createResource(
-    () => props.sessionPath,
-    (sessionPath) => window.openpi.getSessionTrajectory(sessionPath, props.leafId ?? undefined)
-  )
-  // Reading an errored resource re-throws — guard like the tree above so a
-  // trajectory failure cannot break the overlay render.
-  const trajectoryRows = () => (trajectory.error ? [] : (trajectory()?.rows ?? []))
+  const [treeData, setTreeData] = createSignal<SessionTreeResponse | null>(null)
+  const [treeLoading, setTreeLoading] = createSignal(true)
+  const [treeError, setTreeError] = createSignal<unknown>(null)
+  const [trajectoryData, setTrajectoryData] = createSignal<SessionTrajectoryResponse | null>(null)
+  const [trajectoryError, setTrajectoryError] = createSignal<unknown>(null)
+
+  let treeReqId = 0
+  let trajectoryReqId = 0
+
+  const loadTree = async (sessionPath: string, leafId: string | undefined) => {
+    const id = ++treeReqId
+    setTreeLoading(true)
+    setTreeError(null)
+    try {
+      const next = await window.openpi.getSessionTree(sessionPath, leafId)
+      if (id === treeReqId) setTreeData(next)
+    } catch (error) {
+      if (id === treeReqId) setTreeError(error)
+    } finally {
+      if (id === treeReqId) setTreeLoading(false)
+    }
+  }
+
+  const loadTrajectory = async (sessionPath: string, leafId: string | undefined) => {
+    const id = ++trajectoryReqId
+    setTrajectoryError(null)
+    try {
+      const next = await window.openpi.getSessionTrajectory(sessionPath, leafId)
+      if (id === trajectoryReqId) setTrajectoryData(next)
+    } catch (error) {
+      if (id === trajectoryReqId) setTrajectoryError(error)
+    }
+  }
+
+  const refetchTree = () => loadTree(props.sessionPath, props.leafId ?? undefined)
+  const refetchTrajectory = () => loadTrajectory(props.sessionPath, props.leafId ?? undefined)
+
+  createTrackedEffect(() => {
+    const sessionPath = props.sessionPath
+    const leafId = untrack(() => props.leafId ?? undefined)
+    void loadTree(sessionPath, leafId)
+    void loadTrajectory(sessionPath, leafId)
+  })
+
+  const trajectoryRows = () => (trajectoryError() ? [] : (trajectoryData()?.rows ?? []))
   const [view, setView] = createSignal<'tree' | 'trajectory'>('tree')
-  // Reading the resource accessor re-throws its error, so the error state is
-  // read first and the rest of the component only ever sees loaded data.
-  const data = () => (tree.error ? null : (tree() ?? null))
+  const data = () => (treeError() ? null : treeData())
   const [query, setQuery] = createSignal('')
   const [cursor, setCursor] = createSignal(0)
   const [cursorMoved, setCursorMoved] = createSignal(false)
@@ -101,14 +132,12 @@ export const SessionMap: Component<SessionMapProps> = (props) => {
 
   // The session map is a live view: Pi keeps writing entries while it is open.
   createEffect(
-    on(
-      () => props.treeVersion,
-      () => {
-        void refetchTree()
-        void refetchTrajectory()
-      },
-      { defer: true }
-    )
+    () => props.treeVersion,
+    () => {
+      void refetchTree()
+      void refetchTrajectory()
+    },
+    { defer: true }
   )
 
   // The cursor sits on the leaf the session is at, or on the first match when a
@@ -120,23 +149,20 @@ export const SessionMap: Component<SessionMapProps> = (props) => {
   }
 
   createEffect(
-    on(
-      query,
-      () => {
-        setCursorMoved(false)
-        placeCursor()
-      },
-      { defer: true }
-    )
+    query,
+    () => {
+      setCursorMoved(false)
+      untrack(placeCursor)
+    },
+    { defer: true }
   )
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!data() || cursorMoved()) return
     placeCursor()
   })
 
-  createEffect(() => {
-    const index = cursor()
+  createEffect(cursor, (index) => {
     listRef?.querySelector(`[data-map-idx="${index}"]`)?.scrollIntoView({ block: 'nearest' })
   })
 
@@ -183,7 +209,7 @@ export const SessionMap: Component<SessionMapProps> = (props) => {
     setNotice(null)
   }
 
-  onMount(() => {
+  onSettled(() => {
     searchRef?.focus()
     // Capture phase: the overlay owns these keys while it is open, including
     // when focus sits outside it (the composer keeps focus when the map opens).
@@ -231,7 +257,7 @@ export const SessionMap: Component<SessionMapProps> = (props) => {
       }
     }
     document.addEventListener('keydown', onKeyDown, true)
-    onCleanup(() => document.removeEventListener('keydown', onKeyDown, true))
+    return () => document.removeEventListener('keydown', onKeyDown, true)
   })
 
   return (
@@ -267,7 +293,7 @@ export const SessionMap: Component<SessionMapProps> = (props) => {
             <button
               type="button"
               class={`session-map-view-btn${view() === 'tree' ? ' is-active' : ''}`}
-              aria-pressed={view() === 'tree'}
+              aria-pressed={view() === 'tree' ? 'true' : 'false'}
               onClick={() => setView('tree')}
             >
               Tree
@@ -275,7 +301,7 @@ export const SessionMap: Component<SessionMapProps> = (props) => {
             <button
               type="button"
               class={`session-map-view-btn${view() === 'trajectory' ? ' is-active' : ''}`}
-              aria-pressed={view() === 'trajectory'}
+              aria-pressed={view() === 'trajectory' ? 'true' : 'false'}
               onClick={() => setView('trajectory')}
             >
               Trajectory
@@ -291,10 +317,10 @@ export const SessionMap: Component<SessionMapProps> = (props) => {
           </div>
         </header>
 
-        <Show when={tree.loading}>
+        <Show when={treeLoading()}>
           <div class="session-map-empty">Loading session tree…</div>
         </Show>
-        <Show when={tree.error}>
+        <Show when={treeError()}>
           <div class="session-map-empty">Could not load the session tree.</div>
         </Show>
         <Show when={data()}>

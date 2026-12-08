@@ -2,8 +2,8 @@
  * TopBar — SolidJS version.
  * Three-zone header: homescreen + new session · session tabs · workspace + git + settings.
  */
-import { GitBranch, House, MonitorCog, Plus } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { GitBranch, House, MonitorCog, Plus } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
 import { isMacPlatform } from '../lib/shortcutFormat'
@@ -57,7 +57,7 @@ export function TopBar(props: Props) {
 
   const [openSessionPaths, setOpenSessionPaths] = createSignal<string[]>([])
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const activePath = props.activeSessionPath
     if (!activePath) return
     setOpenSessionPaths((paths) => (paths.includes(activePath) ? paths : [...paths, activePath]))

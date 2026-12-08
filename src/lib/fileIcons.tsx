@@ -5,8 +5,8 @@
  * and SVG glob table stay out of the renderer entry bundle.
  */
 
-import { File, Folder, FolderOpen } from 'lucide-solid'
-import { type Component, createEffect, createSignal, onCleanup, Show } from 'solid-js'
+import { File, Folder, FolderOpen } from '@/lib/icons'
+import { type Component, createTrackedEffect, createSignal, Show } from 'solid-js'
 
 type MaterialIconLoaderModule = typeof import('./materialIconLoader')
 
@@ -33,7 +33,7 @@ function useLazyIconUrl(
   resolveKey: (mod: MaterialIconLoaderModule) => string | null
 ): () => string | null {
   const [url, setUrl] = createSignal<string | null>(null)
-  createEffect(() => {
+  createTrackedEffect(() => {
     const mod = loaderModule()
     if (!mod) {
       void ensureLoaderModule()
@@ -53,9 +53,9 @@ function useLazyIconUrl(
     void mod.loadIconUrl(key).then((loaded) => {
       if (!cancelled) setUrl(loaded)
     })
-    onCleanup(() => {
+    return () => {
       cancelled = true
-    })
+    }
   })
   return url
 }
@@ -73,7 +73,7 @@ export const FileIcon: Component<FileIconProps> = (props) => {
   return (
     <span
       class={props.class}
-      aria-hidden
+      aria-hidden="true"
       style={{ display: 'inline-flex', 'align-items': 'center', 'flex-shrink': '0' }}
     >
       <Show when={src()} fallback={<File size={size()} />}>
@@ -98,7 +98,7 @@ export const FolderIcon: Component<{ name?: string; size?: number; open?: boolea
 
   return (
     <span
-      aria-hidden
+      aria-hidden="true"
       style={{ display: 'inline-flex', 'align-items': 'center', 'flex-shrink': '0' }}
     >
       <Show

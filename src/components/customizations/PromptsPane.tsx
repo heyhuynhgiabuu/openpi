@@ -1,4 +1,4 @@
-import { Check, Copy, FolderOpen, Search } from 'lucide-solid'
+import { Check, Copy, FolderOpen, Search } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { CustomizationItem } from '../../lib/ipc'
 
@@ -192,7 +192,7 @@ export function PromptsPane(props: PromptsPaneProps) {
                 class={`prompt-filter-tab${filter() === entry ? ' is-active' : ''}`}
                 onClick={() => setFilter(entry)}
                 role="tab"
-                aria-selected={filter() === entry}
+                aria-selected={filter() === entry ? 'true' : 'false'}
               >
                 <span>{FILTER_LABELS[entry]}</span>
                 <span class="prompt-filter-count">{counts()[entry]}</span>

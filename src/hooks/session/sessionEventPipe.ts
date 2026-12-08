@@ -4,7 +4,6 @@
  * owns subscriptions); wiring lives in useOpenPiSession.
  */
 
-import { batch } from 'solid-js'
 import type { SessionEvent } from '../../lib/ipc'
 import { isNestedToolEvent } from '../../lib/nestedToolEvents'
 import { asUiPromptEvent, applySessionEvent } from '../../lib/sessionEvents'
@@ -110,10 +109,8 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
 
     if (event.type === 'queue_update') {
       const e = event as { steering?: readonly string[]; followUp?: readonly string[] }
-      batch(() => {
-        deps.setSteeringQueue([...(e.steering ?? [])])
-        deps.setFollowUpQueue([...(e.followUp ?? [])])
-      })
+      deps.setSteeringQueue([...(e.steering ?? [])])
+      deps.setFollowUpQueue([...(e.followUp ?? [])])
       return
     }
     if (event.type === 'session_info_changed') {

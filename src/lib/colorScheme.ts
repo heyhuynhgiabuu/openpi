@@ -19,7 +19,6 @@ let subscriberCount = 0
 let stopSharedObserver: (() => void) | null = null
 
 function startSharedObserver(): void {
-  setSharedScheme(getActiveColorScheme())
   if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
   const sync = () => setSharedScheme(getActiveColorScheme())
   const observer = new MutationObserver(sync)
@@ -37,6 +36,11 @@ function startSharedObserver(): void {
     mql?.removeEventListener('change', sync)
     stopSharedObserver = null
   }
+  // Sync outside the owned component render scope so theme changes made while
+  // subscriberCount was 0 (e.g. cold start) propagate without REACTIVE_WRITE_IN_OWNED_SCOPE.
+  queueMicrotask(() => {
+    if (subscriberCount > 0) sync()
+  })
 }
 
 /**

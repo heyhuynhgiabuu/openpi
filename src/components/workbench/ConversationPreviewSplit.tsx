@@ -4,8 +4,8 @@
  * cache and the git-history data wiring — both are only used here.
  */
 
-import { lazy, Show, Suspense } from 'solid-js'
-import { GitBranch, X } from 'lucide-solid'
+import { lazy, Show, Loading } from 'solid-js'
+import { GitBranch, X } from '@/lib/icons'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
@@ -62,8 +62,8 @@ export function ConversationPreviewSplit(props: {
           <Show when={props.showGitHistory}>
             <div
               role="tab"
-              tabIndex={0}
-              aria-selected={props.historyActive()}
+              tabindex={0}
+              aria-selected={props.historyActive() ? 'true' : 'false'}
               class={`gh-btn${props.historyActive() ? ' gh-btn--active' : ''}`}
               title="Git History"
               onClick={() => props.setHistoryActive(true)}
@@ -103,7 +103,7 @@ export function ConversationPreviewSplit(props: {
             />
           </Show>
         </div>
-        <Suspense>
+        <Loading>
           <Show
             when={props.historyActive()}
             fallback={
@@ -150,7 +150,7 @@ export function ConversationPreviewSplit(props: {
               onSelectCommit={gitHistoryState.setSelectedCommit}
             />
           </Show>
-        </Suspense>
+        </Loading>
       </div>
     </>
   )

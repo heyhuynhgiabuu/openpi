@@ -9,7 +9,7 @@ import { Compartment, EditorState, Prec } from '@codemirror/state'
 import { EditorView, highlightTrailingWhitespace, keymap } from '@codemirror/view'
 import { vim } from '@replit/codemirror-vim'
 import { basicSetup } from 'codemirror'
-import { createEffect, createSignal, onCleanup, onMount } from 'solid-js'
+import { createTrackedEffect, createSignal, onSettled } from 'solid-js'
 import { useColorScheme } from '../lib/colorScheme'
 import { diagnosticsFor } from './editor/diagnostics'
 import { languageFor } from './editor/language'
@@ -61,7 +61,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   const vimCompartment = new Compartment()
   const qualityCompartment = new Compartment()
 
-  onMount(() => {
+  onSettled(() => {
     view = new EditorView({
       state: EditorState.create({
         doc: props.value,
@@ -123,14 +123,14 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     props.onViewInit?.(view)
     setReady(true)
 
-    onCleanup(() => {
+    return () => {
       view?.destroy()
       view = undefined
-    })
+    }
   })
 
   // Sync external value changes into editor (avoid loops — only when different)
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!view || !ready()) return
     const current = view.state.doc.toString()
     if (current !== props.value) {
@@ -140,7 +140,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!view || !ready()) return
     view.dispatch({
       effects: [
@@ -150,7 +150,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     })
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     colorScheme()
     if (!view || !ready()) return
     view.dispatch({
@@ -158,28 +158,28 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     })
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!view || !ready()) return
     view.dispatch({
       effects: wordWrapCompartment.reconfigure(props.wordWrap ? EditorView.lineWrapping : []),
     })
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!view || !ready()) return
     view.dispatch({
       effects: vimCompartment.reconfigure(props.vimMode ? vim() : []),
     })
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!view || !ready()) return
     view.dispatch({
       effects: qualityCompartment.reconfigure(highlightTrailingWhitespace()),
     })
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!view || !ready()) return
     view.dispatch({
       effects: searchHighlightCompartment.reconfigure(
@@ -195,7 +195,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     })
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!view || !ready()) return
     const match = getActiveSearchMatch({
       text: props.value,

@@ -1,4 +1,4 @@
-import { ChevronDown, FileCode, FilePen } from 'lucide-solid'
+import { ChevronDown, FileCode, FilePen } from '@/lib/icons'
 import { type Component, createSignal, For, Show } from 'solid-js'
 import type { SystemMessage } from '../../types/session'
 
@@ -36,7 +36,7 @@ export const SystemMsg: Component<SystemMsgProps> = (props) => {
             type="button"
             class={`system-msg-toggle${expanded() ? ' is-open' : ''}`}
             onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded()}
+            aria-expanded={expanded() ? 'true' : 'false'}
             title={expanded() ? 'Hide files' : 'Show files & changes'}
           >
             <span class="system-msg-file-count">

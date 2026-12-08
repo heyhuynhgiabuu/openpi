@@ -1,5 +1,5 @@
-import { type Component, createEffect, createMemo, For, Show } from 'solid-js'
-import { createStore, reconcile } from 'solid-js/store'
+import { type Component, createTrackedEffect, createMemo, For, Show } from 'solid-js'
+import { createStore, reconcile } from 'solid-js'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from '../../lib/displayPreferences'
 import type { SessionHistoryMessage } from '../../lib/ipc'
 import type { Message, SystemMessage, ToolCard } from '../../types/session'
@@ -95,13 +95,13 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
    * component on every delta. MarkdownContent.html() resets to '' → phase-1
    * plain-flash fires → visible flicker.
    *
-   * Fix: reconcile({ key: 'id', merge: true }) matches segments by their stable
-   * id and updates fields in-place on the same store proxy. <For> sees the same
-   * proxy reference → no unmount → MarkdownContent keeps its html() state.
+   * Fix: reconcile(..., 'id') matches segments by their stable id and updates
+   * fields in-place on the same store proxy. <For> sees the same proxy
+   * reference → no unmount → MarkdownContent keeps its html() state.
    */
   const [segments, setSegments] = createStore<Segment[]>([])
-  createEffect(() => {
-    setSegments(reconcile(buildSegments(props.messages), { key: 'id', merge: true }))
+  createTrackedEffect(() => {
+    setSegments(reconcile(buildSegments(props.messages), 'id'))
   })
 
   const hasContent = createMemo(() => segments.length > 0)

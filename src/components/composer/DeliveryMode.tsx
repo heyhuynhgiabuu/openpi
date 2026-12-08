@@ -1,4 +1,4 @@
-import { Clock, RotateCcw, Zap } from 'lucide-solid'
+import { Clock, RotateCcw, Zap } from '@/lib/icons'
 import { type Component, Show } from 'solid-js'
 import type { QueueMode } from './types'
 
@@ -16,7 +16,7 @@ export const DeliveryMode: Component<DeliveryModeProps> = (props) => {
           class={`delivery-btn${props.queueMode === 'steer' ? ' is-on' : ''}`}
           onClick={() => props.onQueueMode((m) => (m === 'steer' ? 'prompt' : 'steer'))}
           title="Interrupt — injected after current tool calls, before next LLM call"
-          aria-pressed={props.queueMode === 'steer'}
+          aria-pressed={props.queueMode === 'steer' ? 'true' : 'false'}
         >
           <Zap size={11} />
           <span>Interrupt</span>
@@ -26,7 +26,7 @@ export const DeliveryMode: Component<DeliveryModeProps> = (props) => {
           class={`delivery-btn is-queue-variant${props.queueMode === 'followup' ? ' is-on' : ''}`}
           onClick={() => props.onQueueMode((m) => (m === 'followup' ? 'prompt' : 'followup'))}
           title="Queue — delivered when agent fully stops"
-          aria-pressed={props.queueMode === 'followup'}
+          aria-pressed={props.queueMode === 'followup' ? 'true' : 'false'}
         >
           <Clock size={11} />
           <span>Queue</span>

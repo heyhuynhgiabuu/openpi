@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onMount } from 'solid-js'
+import { createMemo, createSignal, onSettled } from 'solid-js'
 import {
   type AppearancePreferences,
   applyAppearancePreferences,
@@ -18,7 +18,7 @@ export function useAppearancePrefs(config: UseAppearancePrefsConfig) {
     ...DEFAULT_APPEARANCE_PREFERENCES,
   })
 
-  onMount(() => {
+  onSettled(() => {
     void loadAppearancePreferences()
       .then((appearancePrefs) => {
         setAppearance(appearancePrefs)

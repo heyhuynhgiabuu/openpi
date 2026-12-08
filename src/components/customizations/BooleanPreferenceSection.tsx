@@ -1,4 +1,4 @@
-import { Check, RotateCcw } from 'lucide-solid'
+import { Check, RotateCcw } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 
 interface BooleanPreferenceItem<Key extends string> {
@@ -58,7 +58,7 @@ export function BooleanPreferenceSection<Key extends string>(
                   type="button"
                   onClick={() => props.onSave(field.key, !on())}
                   role="switch"
-                  aria-checked={on()}
+                  aria-checked={on() ? 'true' : 'false'}
                   aria-label={field.label}
                 >
                   <span class="osp-toggle-thumb" />

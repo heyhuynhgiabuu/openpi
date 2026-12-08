@@ -1,11 +1,11 @@
-import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
+import { createTrackedEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import type { OutputLine } from '../../lib/ipc'
 
 export function OutputPane() {
   const [lines, setLines] = createSignal<OutputLine[]>([])
   let bottomRef!: HTMLDivElement
 
-  onMount(() => {
+  onSettled(() => {
     // Pre-populate with lines emitted before this pane was mounted
     // (startup logs, sidecar stderr, crashes that happened while closed).
     void window.openpi.getOutputBuffer().then((buffered) => {
@@ -26,7 +26,7 @@ export function OutputPane() {
     }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     lines()
     bottomRef?.scrollIntoView({ behavior: 'instant' })
   })

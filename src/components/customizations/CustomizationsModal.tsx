@@ -1,4 +1,4 @@
-import { Dialog } from '@kobalte/core'
+import { Dialog } from '@kobalte/core/dialog'
 import {
   Blocks,
   FileText,
@@ -9,8 +9,8 @@ import {
   ToggleLeft,
   WandSparkles,
   Wrench,
-} from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+} from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type {
   CustomizationsInventory,
   CustomizationType,
@@ -99,7 +99,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
 
   // When the modal is (re-)opened with a specific initial tab, switch to it.
   // Used by slash commands like /settings to deep-link to a pane.
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.open && props.initialTab) {
       setActiveType(props.initialTab)
     }
@@ -118,7 +118,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
     }
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!props.open) return
     const timer = window.setTimeout(() => {
       void loadInventory()
@@ -128,7 +128,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
 
   // Reset scroll position when switching tabs so previous tab's scroll
   // offset does not carry over into the new tab.
-  createEffect(() => {
+  createTrackedEffect(() => {
     const tab = activeType()
     if (!props.open) return
     queueMicrotask(() => {
@@ -191,7 +191,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
 
   return (
     <>
-      <Dialog.Root open={props.open} onOpenChange={(isOpen) => !isOpen && props.onClose()}>
+      <Dialog open={props.open} onOpenChange={(isOpen) => !isOpen && props.onClose()}>
         <Dialog.Portal>
           <Dialog.Overlay class="customizations-overlay" />
           <Dialog.Content
@@ -404,7 +404,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
             </div>
           </Dialog.Content>
         </Dialog.Portal>
-      </Dialog.Root>
+      </Dialog>
       <ChangelogModal open={changelogOpen()} onClose={() => setChangelogOpen(false)} />
     </>
   )

@@ -1,5 +1,5 @@
-import { FolderOpen, Globe } from 'lucide-solid'
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { FolderOpen, Globe } from '@/lib/icons'
+import { createTrackedEffect, createSignal, For, onCleanup, Show } from 'solid-js'
 import type { PiSettings, SettingsResult } from '../../lib/ipc'
 import { SettingRow } from './SettingRow'
 import {
@@ -34,12 +34,12 @@ export function SettingsPane(props: SettingsPaneProps) {
     }
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     scope()
     const timer = window.setTimeout(() => {
       void load()
     }, 0)
-    onCleanup(() => window.clearTimeout(timer))
+    return () => window.clearTimeout(timer)
   })
 
   onCleanup(() => {

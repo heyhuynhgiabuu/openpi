@@ -1,4 +1,4 @@
-import { onMount } from 'solid-js'
+import { onSettled } from 'solid-js'
 
 interface ShimmerParams {
   base: string
@@ -36,7 +36,7 @@ function applyToolShimmer(params: ShimmerParams) {
 }
 
 export function ToolShimmerPane() {
-  onMount(() => applyToolShimmer(toolShimmer))
+  onSettled(() => applyToolShimmer(toolShimmer))
 
   return null
 }

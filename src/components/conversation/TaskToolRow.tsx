@@ -126,7 +126,7 @@ export const TaskToolRow: Component<TaskToolRowProps> = (props) => {
       <button
         type="button"
         class="tool-ran-header"
-        aria-expanded={open()}
+        aria-expanded={open() ? 'true' : 'false'}
         title={open() ? 'Hide task details' : 'Show task details'}
         onClick={() => setOpen((value) => !value)}
       >

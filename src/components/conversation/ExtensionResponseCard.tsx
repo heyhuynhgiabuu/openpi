@@ -1,4 +1,4 @@
-import { Terminal } from 'lucide-solid'
+import { Terminal } from '@/lib/icons'
 import { type Component, Show } from 'solid-js'
 import type { ExtensionResponseMessage } from '../../types/session'
 

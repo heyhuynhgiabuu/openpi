@@ -1,5 +1,5 @@
-import { Dialog } from '@kobalte/core'
-import { Info, X } from 'lucide-solid'
+import { Dialog } from '@kobalte/core/dialog'
+import { Info, X } from '@/lib/icons'
 import { createSignal } from 'solid-js'
 
 type Props = {
@@ -15,7 +15,7 @@ export function ArchiveConfirmModal(props: Props) {
   const [skipNext, setSkipNext] = createSignal(false)
 
   return (
-    <Dialog.Root open={props.open ?? true} onOpenChange={(open) => !open && props.onCancel()}>
+    <Dialog open={props.open ?? true} onOpenChange={(open) => !open && props.onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay class="arc-backdrop" />
         <Dialog.Content class="arc-dialog">
@@ -65,6 +65,6 @@ export function ArchiveConfirmModal(props: Props) {
           </div>
         </Dialog.Content>
       </Dialog.Portal>
-    </Dialog.Root>
+    </Dialog>
   )
 }

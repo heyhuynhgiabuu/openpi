@@ -4,7 +4,7 @@
  * code display, and the paired-device list with immediate revocation.
  * Render-only: every action is an IPC call; decisions live in main.
  */
-import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Show, createSignal, onSettled } from 'solid-js'
 import type { RemoteStatus } from '../../lib/ipc'
 
 interface PairingCode {
@@ -13,14 +13,36 @@ interface PairingCode {
 }
 
 export function RemoteSection(props: { onError: (message: string) => void }) {
-  const [status, { refetch }] = createResource<RemoteStatus>(window.openpi.remoteStatus)
+  const [status, setStatus] = createSignal<RemoteStatus | undefined>(undefined)
+  const [loading, setLoading] = createSignal(true)
   const [pairing, setPairing] = createSignal<PairingCode | null>(null)
   const [busy, setBusy] = createSignal(false)
   const [copied, setCopied] = createSignal(false)
   const [now, setNow] = createSignal(Date.now())
-  onMount(() => {
+  let reqId = 0
+
+  const refetch = async (): Promise<void> => {
+    const id = ++reqId
+    setLoading(true)
+    try {
+      const next = await window.openpi.remoteStatus()
+      if (id !== reqId) return
+      setStatus(next)
+    } catch (error) {
+      if (id !== reqId) return
+      props.onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (id === reqId) setLoading(false)
+    }
+  }
+
+  onSettled(() => {
+    void refetch()
     const timer = setInterval(() => setNow(Date.now()), 1000)
-    onCleanup(() => clearInterval(timer))
+    return () => {
+      reqId += 1
+      clearInterval(timer)
+    }
   })
 
   const run = async (action: () => Promise<void>): Promise<void> => {
@@ -95,7 +117,7 @@ export function RemoteSection(props: { onError: (message: string) => void }) {
         <div class="osp-row-right">
           <button
             class="osp-reset-btn"
-            disabled={busy() || status.loading}
+            disabled={busy() || loading()}
             onClick={() => setEnabled(!(status()?.enabled ?? false))}
           >
             {status()?.enabled ? 'Disable' : 'Enable'}

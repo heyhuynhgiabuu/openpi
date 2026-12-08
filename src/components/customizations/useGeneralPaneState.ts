@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from 'solid-js'
+import { createSignal, onCleanup, onSettled } from 'solid-js'
 import type { AppearancePreferences } from '../../lib/appearancePreferences'
 import {
   DEFAULT_DISPLAY_PREFERENCES,
@@ -70,7 +70,7 @@ export function useGeneralPaneState(props: GeneralPaneProps) {
   const [loading, setLoading] = createSignal(true)
   let savedTimer: ReturnType<typeof setTimeout> | undefined
 
-  onMount(() => {
+  onSettled(() => {
     void Promise.all([
       display.load(),
       notification.load(),

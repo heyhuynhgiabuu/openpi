@@ -15,8 +15,8 @@
  */
 
 /* oxlint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions, jsx-a11y/no-noninteractive-element-interactions -- existing search modal backdrop/panel interactions are tracked separately from this release. */
-import { Search } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { Search } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, onSettled, Show } from 'solid-js'
 import type { FffGrepMatch } from '../../lib/ipc'
 import { ModifierBtn } from './FileSearchHighlight'
 import { FileHitsList, TextResultsList } from './FileSearchResults'
@@ -47,16 +47,16 @@ export function FileSearchModal(props: FileSearchModalProps) {
   let inputRef!: HTMLInputElement
   let listRef!: HTMLDivElement
 
-  onMount(() => {
+  onSettled(() => {
     mounted = true
-    onCleanup(() => {
+    return () => {
       mounted = false
       if (debounceId) clearTimeout(debounceId)
       if (debounceGrepId) clearTimeout(debounceGrepId)
-    })
+    }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!props.cwd) return
 
     void window.openpi.fff
@@ -72,7 +72,7 @@ export function FileSearchModal(props: FileSearchModalProps) {
       .catch(() => setFiles([]))
   })
 
-  onMount(() => {
+  onSettled(() => {
     requestAnimationFrame(() => inputRef?.focus())
   })
 
@@ -124,7 +124,7 @@ export function FileSearchModal(props: FileSearchModalProps) {
     }, 300)
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     query()
     matchCase()
     wholeWord()
@@ -152,12 +152,12 @@ export function FileSearchModal(props: FileSearchModalProps) {
 
   const totalItems = createMemo(() => navIndex().length)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const total = totalItems()
     setActiveIdx((i) => (total > 0 ? Math.min(i, total - 1) : 0))
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const idx = activeIdx()
     listRef?.querySelector(`[data-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' })
   })
@@ -249,7 +249,7 @@ export function FileSearchModal(props: FileSearchModalProps) {
               type="button"
               class="fsearch-clear"
               onClick={() => handleQueryChange('')}
-              tabIndex={-1}
+              tabindex={-1}
             >
               ×
             </button>

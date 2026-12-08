@@ -8,7 +8,7 @@
  */
 
 import { FileDiff, type FileDiffOptions, parseDiffFromFile, parsePatchFiles } from '@pierre/diffs'
-import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
+import { createTrackedEffect, createSignal, onCleanup, Show } from 'solid-js'
 import type { GitChangedFile, GitFileDiff } from '../../lib/ipc'
 import { type ResolvedColorScheme, useColorScheme } from '../../lib/colorScheme'
 
@@ -60,7 +60,7 @@ function useKeyboardNav(
   onNavigate: (i: number) => void,
   onClose: () => void
 ) {
-  createEffect(() => {
+  createTrackedEffect(() => {
     const idx = currentIndex()
     const total = totalFiles()
     const handler = (e: KeyboardEvent) => {
@@ -72,7 +72,7 @@ function useKeyboardNav(
       if (e.key === 'ArrowRight' && idx < total - 1) onNavigate(idx + 1)
     }
     window.addEventListener('keydown', handler)
-    onCleanup(() => window.removeEventListener('keydown', handler))
+    return () => window.removeEventListener('keydown', handler)
   })
 }
 
@@ -126,7 +126,7 @@ function PierreDiffRenderer(props: { diff: GitFileDiff; diffStyle: DiffStyle }) 
   // Re-render when diff data or display options change.
   // Use containerWrapper (not fileContainer) so @pierre/diffs creates its own
   // <diffs-container> shadow host with the correct split/unified layout semantics.
-  createEffect(() => {
+  createTrackedEffect(() => {
     renderDiff(props.diff, props.diffStyle, colorScheme())
   })
 
@@ -146,7 +146,7 @@ export function DiffViewer(props: DiffViewerProps) {
   const [copyDone, setCopyDone] = createSignal(false)
   const [diffStyle, setDiffStyle] = createSignal<DiffStyle>(readDiffStyle())
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     window.localStorage.setItem(DIFF_STYLE_STORAGE_KEY, diffStyle())
   })
 
@@ -227,7 +227,7 @@ export function DiffViewer(props: DiffViewerProps) {
             <button
               type="button"
               class={`diff-toggle-btn${diffStyle() === 'split' ? ' is-active' : ''}`}
-              aria-pressed={diffStyle() === 'split'}
+              aria-pressed={diffStyle() === 'split' ? 'true' : 'false'}
               onClick={() => setDiffStyle('split')}
             >
               Split
@@ -235,7 +235,7 @@ export function DiffViewer(props: DiffViewerProps) {
             <button
               type="button"
               class={`diff-toggle-btn${diffStyle() === 'unified' ? ' is-active' : ''}`}
-              aria-pressed={diffStyle() === 'unified'}
+              aria-pressed={diffStyle() === 'unified' ? 'true' : 'false'}
               onClick={() => setDiffStyle('unified')}
             >
               Unified

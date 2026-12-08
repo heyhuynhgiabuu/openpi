@@ -1,4 +1,4 @@
-import { Check, Copy, FolderOpen } from 'lucide-solid'
+import { Check, Copy, FolderOpen } from '@/lib/icons'
 import { createSignal, Show } from 'solid-js'
 import type { CustomizationItem } from '../../lib/ipc'
 

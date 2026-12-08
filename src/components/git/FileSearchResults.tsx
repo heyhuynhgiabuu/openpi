@@ -29,7 +29,7 @@ export function FileHitsList(props: FileHitsListProps) {
               data-idx={idx()}
               class={`fsearch-result${idx() === props.activeIdx ? ' is-active' : ''}`}
               role="option"
-              aria-selected={idx() === props.activeIdx}
+              aria-selected={idx() === props.activeIdx ? 'true' : 'false'}
               onClick={() => props.onClick(hit.item.path)}
               onMouseEnter={() => props.onSelect(idx())}
             >
@@ -105,7 +105,7 @@ export function TextResultsList(props: TextResultsListProps) {
               const namePart = first?.fileName ?? first?.relativePath.split('/').pop() ?? ''
               return (
                 <div class="fsearch-file-group">
-                  <div class="fsearch-file-header" aria-hidden>
+                  <div class="fsearch-file-header" aria-hidden="true">
                     <span class="fsearch-file-header-icon">
                       <FileIcon name={namePart} size={12} />
                     </span>

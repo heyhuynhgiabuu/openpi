@@ -1,5 +1,5 @@
-import { ArrowLeft } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, lazy, Show, Suspense } from 'solid-js'
+import { ArrowLeft } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, lazy, Show, Loading } from 'solid-js'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
@@ -65,12 +65,12 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
 
   let lastReviewChangeCount = 0
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.showGitHistory) setHistoryActive(true)
     else setHistoryActive(false)
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const count = reviewChangeCount()
     if (count > lastReviewChangeCount) {
       setReviewSource('last-turn')
@@ -82,7 +82,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
     lastReviewChangeCount = count
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.fm.activeDiff()?.path) setReviewSource('git')
   })
 
@@ -190,7 +190,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           <Show when={props.session.taskNotification}>
             {(notif) => (
               <div
-                classList={{
+                class={{
                   'subagent-notification': true,
                   'subagent-notification--completed': notif().status === 'completed',
                   'subagent-notification--failed': notif().status === 'failed',
@@ -278,7 +278,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
 
       <Show when={sessionMapOpen() ? (props.session.ready?.sessionFile ?? null) : null}>
         {(sessionPath) => (
-          <Suspense>
+          <Loading>
             <SessionMap
               sessionPath={sessionPath()}
               leafId={props.branchLeafId}
@@ -288,7 +288,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               onNavigate={props.onNavigateToMessage}
               onBranchFrom={props.onBranchFrom}
             />
-          </Suspense>
+          </Loading>
         )}
       </Show>
     </div>

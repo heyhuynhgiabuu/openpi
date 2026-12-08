@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, SlidersHorizontal } from 'lucide-solid'
+import { ChevronDown, Plus, SlidersHorizontal } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { ModelInfo } from '../../lib/ipc'
 

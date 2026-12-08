@@ -5,9 +5,9 @@
  * Usage is identical to Radix except you use `class` instead of `className`
  * in SolidJS JSX.
  */
-import { Dialog } from '@kobalte/core'
+import { Dialog } from '@kobalte/core/dialog'
 
-export const DialogRoot = Dialog.Root
+export const DialogRoot = Dialog
 export const DialogTrigger = Dialog.Trigger
 export const DialogPortal = Dialog.Portal
 export const DialogCloseButton = Dialog.CloseButton

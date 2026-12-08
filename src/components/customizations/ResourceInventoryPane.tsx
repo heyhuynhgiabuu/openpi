@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Copy, FileCode2, FolderOpen } from 'lucide-solid'
+import { AlertTriangle, Check, Copy, FileCode2, FolderOpen } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { CustomizationItem, CustomizationType } from '../../lib/ipc'
 

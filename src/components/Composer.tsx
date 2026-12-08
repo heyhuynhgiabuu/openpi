@@ -1,12 +1,11 @@
-import { Paperclip } from 'lucide-solid'
+import { Paperclip } from '@/lib/icons'
 import {
   type Component,
-  createEffect,
+  createTrackedEffect,
   createMemo,
   createSignal,
   For,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
 } from 'solid-js'
 import { isMacPlatform } from '../lib/shortcutFormat'
@@ -164,7 +163,7 @@ export const Composer: Component<ComposerProps> = (props) => {
 
   // Allow external callers (e.g. /model slash command) to open the
   // model picker without threading state through the whole tree.
-  onMount(() => {
+  onSettled(() => {
     const onOpen = () => {
       setModelOpen(true)
       setThinkingOpen(false)
@@ -174,7 +173,7 @@ export const Composer: Component<ComposerProps> = (props) => {
       setTimeout(() => modelSearchRef?.focus(), 30)
     }
     document.addEventListener('openpi:open-model-picker', onOpen)
-    onCleanup(() => document.removeEventListener('openpi:open-model-picker', onOpen))
+    return () => document.removeEventListener('openpi:open-model-picker', onOpen)
   })
 
   // Thinking dropdown
@@ -208,7 +207,7 @@ export const Composer: Component<ComposerProps> = (props) => {
   // Close dropdowns on outside click
 
   // Close dropdowns on outside click
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!modelOpen() && !thinkingOpen() && !pickerOpen()) return
 
     const close = (e: MouseEvent) => {
@@ -221,7 +220,7 @@ export const Composer: Component<ComposerProps> = (props) => {
     }
 
     document.addEventListener('mousedown', close)
-    onCleanup(() => document.removeEventListener('mousedown', close))
+    return () => document.removeEventListener('mousedown', close)
   })
 
   const filteredModels = createMemo(() => {
@@ -381,7 +380,7 @@ export const Composer: Component<ComposerProps> = (props) => {
               </div>
 
               {/* Divider */}
-              <span class="composer-toolbar-divider" aria-hidden />
+              <span class="composer-toolbar-divider" aria-hidden="true" />
 
               <ModelPicker
                 modelOpen={modelOpen()}
@@ -426,7 +425,7 @@ export const Composer: Component<ComposerProps> = (props) => {
 
               {/* Context usage indicator */}
               <Show when={props.contextPercent !== null && props.contextPercent !== undefined}>
-                <span class="composer-toolbar-divider" aria-hidden />
+                <span class="composer-toolbar-divider" aria-hidden="true" />
                 <ContextUsageButton
                   percent={props.contextPercent as number}
                   stats={props.sessionStats}
@@ -443,7 +442,7 @@ export const Composer: Component<ComposerProps> = (props) => {
               <Show when={props.runUsage}>
                 {(usage) => (
                   <Show when={usage().turns > 0}>
-                    <span class="composer-toolbar-divider" aria-hidden />
+                    <span class="composer-toolbar-divider" aria-hidden="true" />
                     <RunUsageBadge usage={usage()} streaming={props.isStreaming} />
                   </Show>
                 )}
@@ -454,7 +453,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             <div class="composer-toolbar-right">
               <Show when={props.isStreaming}>
                 <DeliveryMode queueMode={props.queueMode} onQueueMode={props.onQueueMode} />
-                <span class="composer-toolbar-divider" aria-hidden />
+                <span class="composer-toolbar-divider" aria-hidden="true" />
               </Show>
 
               <SendButton
