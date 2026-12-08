@@ -65,8 +65,44 @@ describe('inspectMcpAndBuiltins', () => {
     const mcpBuiltin = status.builtins.find((b) => b.id === 'mcp')
     expect(mcpBuiltin?.enabled).toBe(true)
     expect(mcpBuiltin?.activeByDefault).toBe(true)
-    expect(mcpBuiltin?.note).toContain('2 active MCP servers')
+    expect(mcpBuiltin?.note).toContain('2 active MCP stdio servers')
     expect(mcpBuiltin?.note).toContain('durable bridges stdio servers')
+  })
+
+  it('disables SDK built-ins in untrusted workspaces and follows durable startup rules', () => {
+    const { agentDir, cwd } = makeEnv()
+    writeFileSync(
+      path.join(agentDir, 'settings.json'),
+      JSON.stringify({ extensions: ['-builtin:mcp', '-builtin:tool-search'] })
+    )
+    writeFileSync(
+      path.join(agentDir, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          docs: { command: 'global-docs' },
+          remoteHttp: { type: 'http', url: 'https://mcp.example.test' },
+        },
+      })
+    )
+    writeFileSync(
+      path.join(cwd, '.pi', 'mcp.json'),
+      JSON.stringify({ mcpServers: { docs: { enabled: false } } })
+    )
+
+    const untrustedSdk = mcpBuiltinStatusSchema.parse(
+      inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted: false, runtime: 'sdk' })
+    )
+    expect(untrustedSdk.builtins.every((b) => !b.enabled && !b.activeByDefault)).toBe(true)
+
+    const trustedDurable = mcpBuiltinStatusSchema.parse(
+      inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted: true, runtime: 'durable' })
+    )
+    // Durable ignores -builtin:mcp/-builtin:tool-search, rejects command-less overrides, and skips HTTP.
+    expect(trustedDurable.servers.find((s) => s.name === 'docs')?.enabled).toBe(true)
+    expect(trustedDurable.builtins.find((b) => b.id === 'mcp')?.activeByDefault).toBe(true)
+    expect(trustedDurable.builtins.find((b) => b.id === 'tool-search')?.activeByDefault).toBe(true)
+    expect(trustedDurable.builtins.find((b) => b.id === 'codemode')?.enabled).toBe(false)
+    expect(trustedDurable.errors.length).toBeGreaterThanOrEqual(2)
   })
 
   it('marks untrusted project servers blockedByTrust without hiding an active global server', () => {

@@ -1,0 +1,159 @@
+/**
+ * mcpConfigRead — secret-stripping config readers for `~/.pi/agent/mcp.json`,
+ * `<cwd>/.pi/mcp.json`, and Pi `settings.json` built-in/tool flags.
+ */
+
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { z } from 'zod'
+import type { McpServerStatus } from '../../src/lib/ipc/customizations'
+import type { RuntimePreference } from '../pi/runtimePreference'
+
+const rawExposureSchema = z.enum(['codemode', 'codemode-deferred', 'deferred', 'direct', 'hidden'])
+
+const rawMcpFileSchema = z.object({
+  mcpServers: z.record(z.string(), z.unknown()).optional(),
+  autoEnableCodemode: z.boolean().optional(),
+})
+
+const rawServerSchema = z.object({
+  type: z.string().optional(),
+  command: z.string().optional(),
+  url: z.string().optional(),
+  exposure: rawExposureSchema.optional(),
+  enabled: z.boolean().optional(),
+})
+
+const rawSettingsSchema = z.object({
+  extensions: z.array(z.string()).optional(),
+  defaultTools: z.array(z.string()).optional(),
+})
+
+export interface ParsedServerEntry {
+  server: McpServerStatus
+  isOverride: boolean
+  explicitExposure?: McpServerStatus['exposure']
+  explicitEnabled?: boolean
+}
+
+export interface LoadedMcpFile {
+  entries: ParsedServerEntry[]
+  autoEnableCodemode?: boolean
+}
+
+export interface SettingsFlags {
+  disabledBuiltins: Set<string>
+  enabledTools: Set<string>
+}
+
+function normalizeExposure(
+  raw: z.infer<typeof rawExposureSchema> | undefined
+): McpServerStatus['exposure'] | undefined {
+  if (raw === undefined) return undefined
+  return raw === 'codemode-deferred' ? 'codemode' : raw
+}
+
+function classifyTransport(raw: z.infer<typeof rawServerSchema>): McpServerStatus['transport'] {
+  if (raw.type === 'sse') return 'unknown'
+  if (
+    raw.type === 'http' ||
+    raw.type === 'streamable-http' ||
+    (raw.url && raw.url.trim().length > 0)
+  ) {
+    return 'http'
+  }
+  if (raw.command && raw.command.trim().length > 0) return 'stdio'
+  return 'unknown'
+}
+
+export function loadMcpFile(
+  filePath: string,
+  scope: 'global' | 'project',
+  blockedByTrust: boolean,
+  runtime: RuntimePreference,
+  errors: string[]
+): LoadedMcpFile {
+  if (!existsSync(filePath)) return { entries: [] }
+  const label = scope === 'global' ? 'global mcp.json' : 'project .pi/mcp.json'
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(readFileSync(filePath, 'utf-8'))
+  } catch (error) {
+    errors.push(
+      error instanceof SyntaxError ? `${label}: invalid JSON` : `${label}: unable to read file`
+    )
+    return { entries: [] }
+  }
+
+  const file = rawMcpFileSchema.safeParse(parsedJson)
+  if (!file.success) {
+    errors.push(`${label}: expected a JSON object with an optional "mcpServers" object`)
+    return { entries: [] }
+  }
+
+  const entries: ParsedServerEntry[] = []
+  for (const [name, value] of Object.entries(file.data.mcpServers ?? {})) {
+    const parsed = rawServerSchema.safeParse(value)
+    if (!parsed.success) {
+      errors.push(`${label}: server "${name}" has an invalid configuration`)
+      continue
+    }
+    const explicitExposure = normalizeExposure(parsed.data.exposure)
+    const transport = classifyTransport(parsed.data)
+    const isOverride =
+      parsed.data.command === undefined &&
+      parsed.data.url === undefined &&
+      parsed.data.type === undefined
+    if (transport === 'unknown' && !(scope === 'project' && isOverride && runtime === 'sdk')) {
+      errors.push(`${label}: server "${name}" has an unsupported or incomplete transport`)
+    } else if (runtime === 'durable' && !blockedByTrust && transport !== 'stdio') {
+      errors.push(`${label}: server "${name}" is not a supported stdio configuration for durable`)
+    }
+    const server: McpServerStatus = {
+      name,
+      scope,
+      transport,
+      exposure: explicitExposure ?? 'codemode',
+      enabled: parsed.data.enabled !== false,
+      blockedByTrust,
+    }
+    if (transport === 'stdio' && parsed.data.command) {
+      server.command = path.basename(parsed.data.command)
+    }
+    entries.push({ server, isOverride, explicitExposure, explicitEnabled: parsed.data.enabled })
+  }
+  return { entries, autoEnableCodemode: file.data.autoEnableCodemode }
+}
+
+export function readSettingsFlags(options: {
+  agentDir: string
+  cwd: string
+  workspaceTrusted: boolean
+}): SettingsFlags {
+  const disabledBuiltins = new Set<string>()
+  const enabledTools = new Set<string>()
+  const files = [path.join(options.agentDir, 'settings.json')]
+  if (options.workspaceTrusted) files.push(path.join(options.cwd, '.pi', 'settings.json'))
+
+  for (const filePath of files) {
+    if (!existsSync(filePath)) continue
+    try {
+      const parsed = rawSettingsSchema.safeParse(JSON.parse(readFileSync(filePath, 'utf-8')))
+      if (!parsed.success) continue
+      for (const ext of parsed.data.extensions ?? []) {
+        if (ext.startsWith('-builtin:')) disabledBuiltins.add(ext.slice('-builtin:'.length))
+        else if (ext.startsWith('+builtin:')) disabledBuiltins.delete(ext.slice('+builtin:'.length))
+      }
+      const tools = parsed.data.defaultTools ?? []
+      if (tools.some((t) => !t.startsWith('+') && !t.startsWith('-'))) enabledTools.clear()
+      for (const tool of tools) {
+        if (tool.startsWith('+')) enabledTools.add(tool.slice(1))
+        else if (tool.startsWith('-')) enabledTools.delete(tool.slice(1))
+        else enabledTools.add(tool)
+      }
+    } catch {
+      // Malformed settings.json is already surfaced by Pi's SettingsManager diagnostics.
+    }
+  }
+  return { disabledBuiltins, enabledTools }
+}
