@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ReviewHunkActions } from '../src/components/review/ReviewHunkActions'
@@ -42,7 +43,9 @@ describe('ReviewHunkActions', () => {
     ))
 
     fireEvent.click(getByText('▼ 2 hunks'))
+    flush()
     fireEvent.click(getAllByText('Keep')[1] as HTMLElement)
+    flush()
 
     expect(onKeepHunk).toHaveBeenCalledWith(1)
     expect(await vi.waitFor(() => getByText('Kept hunk.'))).toBeTruthy()
@@ -60,13 +63,16 @@ describe('ReviewHunkActions', () => {
     ))
 
     fireEvent.click(getAllByText('▼ 2 hunks')[0] as HTMLElement)
+    flush()
     fireEvent.click(getAllByText('Revert')[0] as HTMLElement)
+    flush()
 
     expect(confirmSpy).toHaveBeenCalled()
     expect(onRevertHunk).not.toHaveBeenCalled()
 
     confirmSpy.mockReturnValue(true)
     fireEvent.click(getAllByText('Revert')[0] as HTMLElement)
+    flush()
 
     expect(onRevertHunk).toHaveBeenCalledWith(0)
   })
@@ -81,7 +87,9 @@ describe('ReviewHunkActions', () => {
     ))
 
     fireEvent.click(getAllByText('▼ 2 hunks')[0] as HTMLElement)
+    flush()
     fireEvent.click(getAllByText('Keep')[0] as HTMLElement)
+    flush()
 
     expect(await vi.waitFor(() => getByText('Failed: Refusing hunk review'))).toBeTruthy()
   })

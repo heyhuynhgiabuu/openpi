@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js'
+import { createRoot, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   registerSessionIpc,
@@ -88,8 +88,8 @@ async function setup(): Promise<Stubs> {
   } satisfies SessionIpcWiringDeps
 
   createRoot(() => registerSessionIpc(deps))
-  // onMount subscribes after the root's first pass.
-  await Promise.resolve()
+  // onSettled subscribes after the root's flush.
+  flush()
 
   return {
     loadInitialMessages,
@@ -116,6 +116,7 @@ describe('session_ready history mode (#71)', () => {
     const stubs = await setup()
 
     stubs.fireReady(readyPayload())
+    flush()
 
     expect(stubs.loadInitialMessages.mock.calls).toEqual([['/tmp/s.jsonl', 'merge']])
   })
@@ -127,6 +128,7 @@ describe('session_ready history mode (#71)', () => {
     const stubs = await setup()
 
     stubs.fireReady(readyPayload())
+    flush()
 
     // Probe with a NON-empty list: an updater that merely returns an empty list for
     // an empty one (keep everything, keep some) would pass an empty-list probe while
@@ -150,6 +152,7 @@ describe('session_ready history mode (#71)', () => {
     const stubs = await setup()
 
     stubs.fireReady({ ...readyPayload(), sessionFile: null })
+    flush()
 
     expect(stubs.loadInitialMessages).not.toHaveBeenCalled()
   })

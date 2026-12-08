@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskToolRow } from '../src/components/conversation/TaskToolRow'
 import type { ToolCard } from '../src/types/session'
@@ -61,6 +62,7 @@ describe('TaskToolRow', () => {
     expect(queryByText(/phase done/)).toBeNull()
 
     fireEvent.click(header)
+    flush()
 
     expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(await findByText(/phase done/)).toBeTruthy()
@@ -71,6 +73,7 @@ describe('TaskToolRow', () => {
     const { getByRole, findByText, getByText } = renderRow()
 
     fireEvent.click(getByRole('button', { name: /Task · scout/ }))
+    flush()
 
     const facts = await findByText(/phase done/)
     expect(facts.textContent).toContain('foreground')
@@ -84,9 +87,11 @@ describe('TaskToolRow', () => {
     const { getByRole } = renderRow(taskCard(), onOpenSubSession)
 
     fireEvent.click(getByRole('button', { name: /Task · scout/ }))
+    flush()
     expect(onOpenSubSession).not.toHaveBeenCalled()
 
     fireEvent.click(getByRole('button', { name: /Open sub-session/ }))
+    flush()
     expect(onOpenSubSession).toHaveBeenCalledWith('m1abc-x1y2')
   })
 
@@ -97,6 +102,7 @@ describe('TaskToolRow', () => {
     )
 
     fireEvent.click(getByRole('button', { name: /Task · scout/ }))
+    flush()
 
     const preview = await findByText(/^x+…$/)
     expect(preview.textContent?.length).toBe(4001)
@@ -109,7 +115,9 @@ describe('TaskToolRow', () => {
     const { getByRole, findByText } = renderRow(backgroundCard(), undefined, onCancelTask)
 
     fireEvent.click(getByRole('button', { name: /Task · scout/ }))
+    flush()
     fireEvent.click(getByRole('button', { name: 'Cancel task' }))
+    flush()
 
     expect(confirm).toHaveBeenCalled()
     expect(onCancelTask).toHaveBeenCalledWith('m1abc-x1y2')
@@ -122,7 +130,9 @@ describe('TaskToolRow', () => {
     const { getByRole, queryByText } = renderRow(backgroundCard(), undefined, onCancelTask)
 
     fireEvent.click(getByRole('button', { name: /Task · scout/ }))
+    flush()
     fireEvent.click(getByRole('button', { name: 'Cancel task' }))
+    flush()
 
     expect(onCancelTask).not.toHaveBeenCalled()
     expect(queryByText('Cancel requested.')).toBeNull()
@@ -136,13 +146,16 @@ describe('TaskToolRow', () => {
     const running = renderRow(backgroundCard(), undefined, onCancelTask)
 
     fireEvent.click(running.getByRole('button', { name: /Task · scout/ }))
+    flush()
     fireEvent.click(running.getByRole('button', { name: 'Cancel task' }))
+    flush()
     expect(await running.findByText(/pi-task extension is not installed/)).toBeTruthy()
     running.unmount()
 
     // A finished task has nothing to cancel, even with the handler available.
     const done = renderRow(taskCard(), undefined, onCancelTask)
     fireEvent.click(done.getByRole('button', { name: /Task · scout/ }))
+    flush()
     expect(done.queryByRole('button', { name: 'Cancel task' })).toBeNull()
   })
 

@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { ProviderAuthBridge, providerLoginFailureEvent } from '../electron/pi/providerAuth'
 import { routeProviderLoginEvent } from '../electron/pi/providerEvents'
@@ -77,6 +77,7 @@ describe('provider authentication flow', () => {
       message: 'Select OpenAI Codex login method',
       options: [{ id: 'browser', label: 'Browser login' }],
     })
+    flush()
     expect(renderer.phase().phase).toBe('selecting')
 
     expect(bridge.resolve('openai-codex', 'browser')).toBe(true)
@@ -87,6 +88,7 @@ describe('provider authentication flow', () => {
       url: 'https://auth.openai.com/oauth',
       instructions: 'Continue in your browser.',
     })
+    flush()
 
     expect(messages).toHaveLength(2)
     expect(renderer.phase()).toMatchObject({
@@ -97,6 +99,7 @@ describe('provider authentication flow', () => {
     expect(renderer.openExternal).toHaveBeenCalledWith('https://auth.openai.com/oauth')
 
     renderer.route({ type: 'success' })
+    flush()
     expect(renderer.phase()).toEqual({ phase: 'idle' })
     expect(renderer.onConnected).toHaveBeenCalledOnce()
     expect(renderer.loadProviders).toHaveBeenCalledOnce()

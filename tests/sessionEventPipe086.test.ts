@@ -1,3 +1,4 @@
+import { createMemo } from 'solid-js'
 import { describe, expect, it } from 'vitest'
 import type { SessionEvent } from '../src/lib/ipc'
 import type { Message } from '../src/types/session'
@@ -62,8 +63,8 @@ function createPipeDeps(overrides: {
     refreshContextUsage: async () => {},
     remoteSync: { markLocalActivity: () => {} },
     agentRunMetrics: {
-      tps: () => null,
-      usage: () => EMPTY_RUN_USAGE,
+      tps: createMemo(() => null),
+      usage: createMemo(() => EMPTY_RUN_USAGE),
       start: () => {},
       addTurn: () => {},
       finish: () => {},
