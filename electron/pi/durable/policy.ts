@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import type { ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
+import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import { checkProtectedPath } from '../../services/protectedPaths'
 import { highRiskShellReason } from '../../services/highRisk'
 
@@ -12,10 +14,16 @@ export interface DurablePolicyOptions {
   fileTools?: readonly string[]
   /** Tool whose `command` argument is checked against the high-risk shell patterns. */
   shellTool?: string
+  /** Optional confirmation prompt for `soft` and `scope` protected-path violations. */
+  ask?: (request: ExtensionUiRequest, signal?: AbortSignal) => Promise<ExtensionUiResponse>
+  /** Confirmation timeout in ms (defaults to 10 minutes). */
+  timeoutMs?: number
 }
 
 const DEFAULT_FILE_TOOLS = ['write', 'edit', 'read']
+const DEFAULT_MUTATING_FILE_TOOLS = ['write', 'edit']
 const DEFAULT_SHELL_TOOL = 'bash'
+const DEFAULT_TIMEOUT_MS = 600_000
 
 /** Read a string argument without trusting the caller's shape. */
 function stringArg(args: Record<string, unknown>, key: string): string | undefined {
@@ -54,9 +62,8 @@ function pathForCall(name: string, args: Record<string, unknown>): string | unde
 }
 
 /**
- * `ToolTask.beforeTool` handler: block hard-protected paths unconditionally, and block
- * high-risk shell commands. Soft/scope protections are surfaced to the caller for
- * confirmation in a later slice instead of blocking silence-free.
+ * Synchronous `ToolTask.beforeTool` policy check: blocks hard-protected paths unconditionally and
+ * blocks high-risk shell commands. Soft/scope write/edit confirmations are handled in `evaluateToolPolicy`.
  */
 export function beforeToolPolicy(
   call: ToolHookCall,
@@ -88,10 +95,51 @@ export function beforeToolPolicy(
   return undefined
 }
 
+/**
+ * Async `ToolTask.beforeTool` policy gate: runs unconditional hard/high-risk blocks first, then
+ * prompts via `options.ask` for `soft`/`scope` protected-path violations (failing closed on deny/cancel).
+ */
+export async function evaluateToolPolicy(
+  call: ToolHookCall,
+  options: DurablePolicyOptions = {},
+  signal?: AbortSignal
+): Promise<{ block: string } | undefined> {
+  const hardDecision = beforeToolPolicy(call, options)
+  if (hardDecision) return hardDecision
+
+  if (!options.ask) return undefined
+  const confirmTools = options.fileTools ?? DEFAULT_MUTATING_FILE_TOOLS
+  if (!confirmTools.includes(call.name)) return undefined
+
+  const target = pathForCall(call.name, call.arguments ?? {})
+  if (!target) return undefined
+
+  const resolved = resolveToolPath(target, options.workspacePath)
+  const violation = checkProtectedPath(resolved, options.workspacePath ?? null)
+  if (!violation || (violation.level !== 'soft' && violation.level !== 'scope')) {
+    return undefined
+  }
+
+  const answer = await options.ask(
+    {
+      id: randomUUID(),
+      method: 'confirm',
+      title: `Confirm ${call.name} on protected path`,
+      message: `${violation.reason}\n\nPath: ${resolved}\nRule: ${violation.rule}`,
+      timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    },
+    signal
+  )
+  if (answer.cancelled !== true && answer.confirmed === true) return undefined
+  return {
+    block: `Blocked by desktop policy: ${violation.reason} (${violation.rule}) — confirmation denied`,
+  }
+}
+
 /** The `ToolTask` hook registration the durable registry installs. */
 export function policyToolHooks(options: DurablePolicyOptions = {}): ToolHooks {
   return {
-    beforeTool: (call) => beforeToolPolicy(call, options),
+    beforeTool: (call, _api, context) => evaluateToolPolicy(call, options, context.abortSignal),
     afterTool: () => undefined,
   }
 }

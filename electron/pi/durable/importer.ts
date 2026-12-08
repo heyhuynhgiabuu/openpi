@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import type { Message } from '@earendil-works/pi-ai'
 import type { Conversation } from '@earendil-works/pi-durable'
 import { z } from 'zod'
+import { commitImportedTimeline, type ImportedTimelineItem } from './importerCommit'
 
 /**
  * Phase 8.3: one-time import of Pi's JSONL v3 sessions into the durable store.
@@ -25,6 +26,10 @@ const messageEntry = baseEntry.extend({
   type: z.literal('message'),
   message: z.unknown(),
 })
+const compactionEntry = baseEntry.extend({
+  type: z.literal('compaction'),
+  summary: z.string().min(1),
+})
 const headerEntry = z.object({ type: z.literal('session') }).passthrough()
 const looseEntry = baseEntry.extend({ type: z.string() }).passthrough()
 
@@ -36,6 +41,8 @@ export interface ImportedMessage {
 export interface ImportResult {
   /** Messages in transcript order, along the leaf chain. */
   messages: ImportedMessage[]
+  /** Full chronological timeline including compaction summaries alongside messages. */
+  timeline?: ImportedTimelineItem[]
   /** Entry counts by kind, so a caller can report what was skipped. */
   counts: Record<string, number>
   /** Entries not imported, with the reason. */
@@ -177,8 +184,19 @@ export async function importSessionFile(filePath: string): Promise<ImportResult>
   chain.reverse()
 
   const messages: ImportedMessage[] = []
+  const timeline: ImportedTimelineItem[] = []
   for (const id of chain) {
     const entry = byId.get(id)
+    const compaction = compactionEntry.safeParse(entry)
+    if (compaction.success) {
+      const parsedTime = Date.parse(compaction.data.timestamp)
+      timeline.push({
+        kind: 'compaction',
+        summary: compaction.data.summary,
+        timestamp: Number.isFinite(parsedTime) ? parsedTime : 0,
+      })
+      continue
+    }
     const parsed = messageEntry.safeParse(entry)
     if (!parsed.success) continue
     const message = asMessage(parsed.data.message)
@@ -187,17 +205,17 @@ export async function importSessionFile(filePath: string): Promise<ImportResult>
       continue
     }
     messages.push({ role: message.role, message })
+    timeline.push({ kind: 'message', role: message.role, message })
   }
 
-  return { messages, counts, skipped, invalid: false }
+  return { messages, timeline, counts, skipped, invalid: false }
 }
 
 /**
  * Import one JSONL v3 session file into an open durable conversation as passive entries.
  *
- * A `write` submission per message keeps the history inert: it starts no generation and costs no
- * model call. Importing the same file twice appends the same messages again, so callers should
- * record which sessions were imported (the cutover slice owns that bookkeeping).
+ * Commits `user`, `assistant`, `toolResult`, and `compaction` entries atomically via
+ * `tx.appendEntry` without starting generation or modifying the source file.
  */
 export async function importSessionInto(
   conversation: Conversation,
@@ -205,18 +223,13 @@ export async function importSessionInto(
   context: Context
 ): Promise<ImportResult> {
   const result = await importSessionFile(filePath)
-  for (const message of result.messages) {
-    const kind =
-      message.role === 'assistant'
-        ? 'pi.assistant'
-        : message.role === 'user'
-          ? 'pi.user'
-          : undefined
-    if (!kind) {
-      result.skipped.push(`entry kind for role "${message.role}" has no durable equivalent`)
-      continue
-    }
-    await conversation.submit({ type: 'write', entry: { kind, model: [message.message] } }, context)
-  }
+  const timeline: ImportedTimelineItem[] =
+    result.timeline ??
+    result.messages.map((message) => ({
+      kind: 'message',
+      role: message.role,
+      message: message.message,
+    }))
+  await commitImportedTimeline(conversation, timeline, result.skipped, context)
   return result
 }

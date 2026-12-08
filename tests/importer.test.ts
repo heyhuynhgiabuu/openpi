@@ -213,6 +213,21 @@ describe('session importer', () => {
   })
 })
 
+async function openEmptyRoot() {
+  const faux = fauxProvider()
+  const models = createModels()
+  models.setProvider(faux.provider)
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { models, registry: createRegistry() },
+    BACKGROUND_CONTEXT
+  )
+  const root = await harness.root(BACKGROUND_CONTEXT, {
+    agent: { model: { provider: faux.getModel().provider, modelId: faux.getModel().id } },
+  })
+  return { faux, harness, root }
+}
+
 describe('session importer into a durable conversation', () => {
   it('writes the transcript as passive entries without running a model', async () => {
     await writeSession([
@@ -220,27 +235,62 @@ describe('session importer into a durable conversation', () => {
       userMessage('a1', null, 'hello'),
       assistantMessage('a2', 'a1', 'imported answer'),
     ])
-    const faux = fauxProvider()
-    const models = createModels()
-    models.setProvider(faux.provider)
-    const harness = await Harness.open(
-      new MemoryStorage(),
-      { models, registry: createRegistry() },
-      BACKGROUND_CONTEXT
-    )
+    const { faux, harness, root } = await openEmptyRoot()
     try {
-      const root = await harness.root(BACKGROUND_CONTEXT, {
-        agent: { model: { provider: faux.getModel().provider, modelId: faux.getModel().id } },
-      })
       const result = await importSessionInto(root, file, BACKGROUND_CONTEXT)
       expect(result.messages).toHaveLength(2)
-      // No provider request: a `write` submission is inert.
       expect(faux.state.callCount).toBe(0)
       const view = await root.context(BACKGROUND_CONTEXT)
       const kinds = view.entries.map((entry) => entry.kind)
       expect(kinds).toContain('pi.user')
       expect(kinds).toContain('pi.assistant')
       expect(JSON.stringify(view.entries)).toContain('imported answer')
+    } finally {
+      await harness.close(BACKGROUND_CONTEXT)
+    }
+  })
+
+  it('preserves toolResult and compaction entries via tx.appendEntry', async () => {
+    await writeSession([
+      header,
+      userMessage('a1', null, 'run check'),
+      entry('a2', 'a1', {
+        type: 'message',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'tc1', name: 'read', arguments: { path: 'x' } }],
+          timestamp: 2,
+        },
+      }),
+      entry('a3', 'a2', {
+        type: 'message',
+        message: {
+          role: 'toolResult',
+          toolCallId: 'tc1',
+          toolName: 'read',
+          content: [{ type: 'text', text: 'tool-output-body' }],
+          isError: false,
+          timestamp: 3,
+        },
+      }),
+      entry('a4', 'a3', { type: 'compaction', summary: 'Compacted summary text' }),
+      assistantMessage('a5', 'a4', 'after compaction'),
+    ])
+    const { faux, harness, root } = await openEmptyRoot()
+    try {
+      const result = await importSessionInto(root, file, BACKGROUND_CONTEXT)
+      expect(result.skipped).toEqual([])
+      expect(faux.state.callCount).toBe(0)
+      const all = await root.entries({}, 50, undefined, BACKGROUND_CONTEXT)
+      expect([...all.items].reverse().map((e) => e.kind)).toEqual([
+        'pi.user',
+        'pi.assistant',
+        'pi.tool-result',
+        'pi.compaction',
+        'pi.assistant',
+      ])
+      expect(JSON.stringify(all.items)).toContain('tool-output-body')
+      expect(JSON.stringify(all.items)).toContain('Compacted summary text')
     } finally {
       await harness.close(BACKGROUND_CONTEXT)
     }

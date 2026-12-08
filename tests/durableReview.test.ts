@@ -3,8 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { reviewGate } from '../electron/pi/durable/review'
+import { reviewGate, type ReviewDecision } from '../electron/pi/durable/review'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
+
+function blockOf(decision: ReviewDecision): string | undefined {
+  return decision && 'block' in decision ? decision.block : undefined
+}
 
 /**
  * Phase 8 item 9 Slice B: the durable runtime asks before a write, the way the SDK path's
@@ -77,8 +81,8 @@ describe('durable pre-apply review', () => {
 
     const decision = await gate.decide(call('write', { path: target, content: 'x' }))
 
-    expect(decision?.block).toContain('new.txt')
-    expect(decision?.block).toContain('review')
+    expect(blockOf(decision)).toContain('new.txt')
+    expect(blockOf(decision)).toContain('review')
   })
 
   it('treats a cancelled prompt as a denial', async () => {
@@ -88,7 +92,7 @@ describe('durable pre-apply review', () => {
 
     const decision = await gate.decide(call('write', { path: target, content: 'x' }))
 
-    expect(decision?.block).toBeTruthy()
+    expect(blockOf(decision)).toBeTruthy()
   })
 
   it('treats a response carrying no answer as a denial, rather than guessing it approved', async () => {
@@ -100,7 +104,7 @@ describe('durable pre-apply review', () => {
 
     const decision = await gate.decide(call('write', { path: target, content: 'x' }))
 
-    expect(decision?.block).toContain('not answered')
+    expect(blockOf(decision)).toContain('not answered')
   })
 
   it('never asks when the gate is off', async () => {
@@ -134,7 +138,7 @@ describe('durable pre-apply review', () => {
 
     expect(ui.asked).toHaveLength(1)
     expect(ui.asked[0]?.method).toBe('confirm')
-    expect(decision?.block).toContain('big.txt')
+    expect(blockOf(decision)).toContain('big.txt')
   })
 
   it('does not read an answer with neither field set as approval of a blind overwrite', async () => {
@@ -147,7 +151,7 @@ describe('durable pre-apply review', () => {
 
     const decision = await gate.decide(call('write', { path: target, content: 'CLOBBERED' }))
 
-    expect(decision?.block).toBeTruthy()
+    expect(blockOf(decision)).toBeTruthy()
   })
 
   it('still asks before overwriting a binary file it cannot read', async () => {
@@ -159,7 +163,7 @@ describe('durable pre-apply review', () => {
     const decision = await gate.decide(call('write', { path: target, content: 'text' }))
 
     expect(ui.asked).toHaveLength(1)
-    expect(decision?.block).toContain('blob.bin')
+    expect(blockOf(decision)).toContain('blob.bin')
   })
 
   it('reads a cancelled confirm as a denial even when it also carries an approval', async () => {
@@ -170,7 +174,7 @@ describe('durable pre-apply review', () => {
 
     const decision = await gate.decide(call('write', { path: target, content: 'CLOBBERED' }))
 
-    expect(decision?.block).toBeTruthy()
+    expect(blockOf(decision)).toBeTruthy()
   })
 
   it('asks before creating an empty file, which also has no diff to show', async () => {
@@ -194,7 +198,7 @@ describe('durable pre-apply review', () => {
       call('edit', { path: target, edits: [{ oldText: 'two', newText: 'TWO' }] })
     )
 
-    expect(decision?.block).toBeTruthy()
+    expect(blockOf(decision)).toBeTruthy()
   })
 
   it('shows an edit as a reviewable change instead of a bare confirm', async () => {
@@ -214,7 +218,7 @@ describe('durable pre-apply review', () => {
     expect(asked?.method === 'preapply_review' ? asked.review.path : '').toContain('existing.txt')
   })
 
-  it('says whether nothing was approved or only part of it, because the model reads this', async () => {
+  it('rewrites edit arguments to keep only approved hunks and blocks invalid indexes', async () => {
     const target = join(root, 'existing.txt')
     await writeFile(target, 'one\ntwo\nthree\n', 'utf8')
     const edit = {
@@ -226,14 +230,33 @@ describe('durable pre-apply review', () => {
     }
 
     const denied = reviewGate({ enabled: true, ask: answering(denyAll).ask, workspacePath: root })
-    expect((await denied.decide(call('edit', edit)))?.block).toContain('denied')
+    const deniedDecision = await denied.decide(call('edit', edit))
+    expect(deniedDecision && 'block' in deniedDecision ? deniedDecision.block : '').toContain(
+      'denied'
+    )
 
     const partial = reviewGate({
       enabled: true,
       ask: answering((request) => ({ id: request.id, approved: [0] })).ask,
       workspacePath: root,
     })
-    expect((await partial.decide(call('edit', edit)))?.block).toContain('all or none')
+    const partialDecision = await partial.decide(call('edit', edit))
+    expect(partialDecision).toEqual({
+      arguments: {
+        path: target,
+        edits: [{ oldText: 'one', newText: 'ONE' }],
+      },
+    })
+
+    const outOfRange = reviewGate({
+      enabled: true,
+      ask: answering((request) => ({ id: request.id, approved: [99] })).ask,
+      workspacePath: root,
+    })
+    const badDecision = await outOfRange.decide(call('edit', edit))
+    expect(badDecision && 'block' in badDecision ? badDecision.block : '').toContain(
+      'invalid hunk indexes'
+    )
   })
 
   it('blocks the edit when the review is not approved', async () => {
@@ -246,6 +269,6 @@ describe('durable pre-apply review', () => {
       call('edit', { path: target, edits: [{ oldText: 'two', newText: 'TWO' }] })
     )
 
-    expect(decision?.block).toContain('existing.txt')
+    expect(blockOf(decision)).toContain('existing.txt')
   })
 })
