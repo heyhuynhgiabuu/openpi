@@ -179,21 +179,23 @@ function scanSkills(
   roots: ResourceScanRoots,
   diagnostics: CustomizationDiagnostic[]
 ): ScannedSkill[] {
-  const byName = new Map<string, ScannedSkill>()
-  const seenPaths = new Set<string>()
+  const byCanonical = new Map<string, { filePath: string; root: SkillRoot }>()
   for (const root of skillRootsFor(roots)) {
     for (const filePath of collectSkillFiles(root.dir)) {
       const canonical = realPathOrResolved(filePath)
-      if (seenPaths.has(canonical)) continue
-      seenPaths.add(canonical)
-      const skill = readSkillFile(path.resolve(filePath), root)
-      if (!skill) continue
-      const key = skill.name.toLowerCase()
-      const previous = byName.get(key)
-      if (previous)
-        recordOverride(diagnostics, 'Skill', skill.name, skill.filePath, previous.filePath)
-      byName.set(key, skill)
+      byCanonical.delete(canonical)
+      byCanonical.set(canonical, { filePath: path.resolve(filePath), root })
     }
+  }
+  const byName = new Map<string, ScannedSkill>()
+  for (const { filePath, root } of byCanonical.values()) {
+    const skill = readSkillFile(filePath, root)
+    if (!skill) continue
+    const key = skill.name.toLowerCase()
+    const previous = byName.get(key)
+    if (previous)
+      recordOverride(diagnostics, 'Skill', skill.name, skill.filePath, previous.filePath)
+    byName.set(key, skill)
   }
   return [...byName.values()]
 }

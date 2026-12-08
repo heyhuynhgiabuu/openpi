@@ -8,15 +8,16 @@ export interface ParsedFrontmatter {
   body: string
 }
 
-function stripMatchingQuotes(value: string): string {
-  if (value.length >= 2) {
-    const first = value[0]
-    const last = value[value.length - 1]
-    if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-      return value.slice(1, -1)
-    }
+function parseFieldValue(raw: string): string {
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) return ''
+  const first = trimmed[0]
+  if (first === '"' || first === "'") {
+    const closing = trimmed.lastIndexOf(first)
+    if (closing > 0) return trimmed.slice(1, closing)
+    return trimmed
   }
-  return value
+  return trimmed.replace(/\s+#.*$/, '').trim()
 }
 
 /** Parse leading `---` frontmatter block and return lower-cased keys plus trimmed body. */
@@ -37,7 +38,7 @@ export function parseFrontmatter(source: string): ParsedFrontmatter {
     const idx = line.indexOf(':')
     if (idx <= 0) continue
     const key = line.slice(0, idx).trim().toLowerCase()
-    const value = stripMatchingQuotes(line.slice(idx + 1).trim())
+    const value = parseFieldValue(line.slice(idx + 1))
     if (key && value) fields[key] = value
   }
   return { fields, body }

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -41,9 +41,13 @@ describe('frontmatter helpers', () => {
     expect(parsed.body).toBe('Body text')
   })
 
-  it('preserves interior quotes and ignores non-fence triple dashes in frontmatter', () => {
-    const parsed = parseFrontmatter('---\ndescription: Say "hello"\n---\n\nBody\n---\nMore body\n')
+  it('preserves interior quotes, strips unquoted YAML comments, and ignores body triple dashes', () => {
+    const parsed = parseFrontmatter(
+      '---\ndescription: Say "hello"\ndisable-model-invocation: true # explicit use only\nlabel: "C# guide" # quoted hash\n---\n\nBody\n---\nMore body\n'
+    )
     expect(parsed.fields.description).toBe('Say "hello"')
+    expect(parseFrontmatterBoolean(parsed.fields['disable-model-invocation'])).toBe(true)
+    expect(parsed.fields.label).toBe('C# guide')
     expect(parsed.body).toBe('Body\n---\nMore body')
   })
 })
@@ -128,5 +132,31 @@ describe('scanDurableResources', () => {
     expect(
       result.diagnostics.some((d) => d.type === 'warning' && d.message.includes('array.json'))
     ).toBe(true)
+  })
+
+  it('keeps project skill precedence when home .agents/skills symlinks to the project skill', () => {
+    const { home, agentDir, workspace } = makeTree()
+    const projectSkillDir = path.join(workspace, '.pi', 'skills', 'shared')
+    mkdirSync(projectSkillDir, { recursive: true })
+    writeFileSync(
+      path.join(projectSkillDir, 'SKILL.md'),
+      '---\nname: shared\ndescription: Project\n---\nProject body\n'
+    )
+    mkdirSync(path.join(agentDir, 'skills', 'shared'), { recursive: true })
+    writeFileSync(
+      path.join(agentDir, 'skills', 'shared', 'SKILL.md'),
+      '---\nname: shared\ndescription: User\n---\nUser body\n'
+    )
+    mkdirSync(path.join(home, '.agents', 'skills'), { recursive: true })
+    symlinkSync(projectSkillDir, path.join(home, '.agents', 'skills', 'shared'), 'dir')
+
+    const result = scanDurableResources({
+      userAgentDir: agentDir,
+      workspacePath: workspace,
+      homeDir: home,
+    })
+    const shared = result.skills.find((s) => s.name === 'shared')
+    expect(shared?.scope).toBe('project')
+    expect(shared?.body).toBe('Project body')
   })
 })
