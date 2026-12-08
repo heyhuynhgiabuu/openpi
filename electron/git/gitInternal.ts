@@ -42,6 +42,14 @@ export function readWorkingText(cwd: string, filePath: string): string | null {
   }
 }
 
+async function resolveMergeBase(
+  git: ReturnType<typeof simpleGit>,
+  baseRef: string
+): Promise<string> {
+  const mergeBase = await git.raw(['merge-base', baseRef, 'HEAD']).catch(() => '')
+  return mergeBase.trim() || baseRef
+}
+
 export async function readDiffContents(
   cwd: string,
   git: ReturnType<typeof simpleGit>,
@@ -49,8 +57,15 @@ export async function readDiffContents(
   source: 'working' | 'index' | 'branch',
   baseRef?: string
 ): Promise<Pick<GitFileDiff, 'oldContent' | 'newContent'>> {
-  const oldRef = source === 'branch' && baseRef ? `${baseRef}:${filePath}` : `HEAD:${filePath}`
-  const oldContent = (await readGitText(git, oldRef)) ?? ''
+  if (source === 'branch') {
+    const base = baseRef ? await resolveMergeBase(git, baseRef) : 'HEAD'
+    const [oldContent, newContent] = await Promise.all([
+      readGitText(git, `${base}:${filePath}`),
+      readGitText(git, `HEAD:${filePath}`),
+    ])
+    return { oldContent: oldContent ?? '', newContent: newContent ?? '' }
+  }
+  const oldContent = (await readGitText(git, `HEAD:${filePath}`)) ?? ''
   const newContent =
     source === 'index'
       ? ((await readGitText(git, `:${filePath}`)) ?? '')
