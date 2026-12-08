@@ -6,14 +6,17 @@ Surface state of the desktop workbench as of the latest release. Not a rule surf
 
 OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-coding-agent`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.2.13)
+## Beta (v0.4.0)
 
 ### Shipped
 
 - Secure Electron main/preload boundary (Zod IPC, sandboxed renderer, main-owned FS/PTY/Git).
 - Pi session host: streaming conversation, model controls, steer/follow-up queues, abort, fork, rename.
 - Workspace/session sidebar: search/sort/group, pin/archive, token/cost badges, Git branch metadata.
-- Customizations: Extensions, Skills, Prompts, Themes, Packages, Settings, General, Keybindings; Pi 1.4.0 `ModelRuntime` authentication with API-key and supported account-login flows.
+- Customizations: Extensions (with per-extension durable compatibility status badges/warnings), Skills, Prompts, Themes, Packages, Settings, General (including **Agent runtime** selector: `Durable (default)` / `Pi SDK (legacy)`), Keybindings; Pi 1.8.0 `ModelRuntime` authentication with API-key and supported account-login flows.
+- **Durable runtime (Phase 8 default):** `@earendil-works/pi-durable` 1.8.0 with SQLite persistence, native `Conversation.watch()` live projection, crash-resumable runs, JSONL v3 import/export, MCP/codemode/tool-search parity, global extension providers, and `beforeTool` pre-apply review gate.
+- **UI & toolchain:** Tailwind CSS v4 design system with unified 4-engine Light/Dark theme (UI tokens, CodeMirror 6, xterm.js, `@pierre/diffs`), SolidJS 2.0.5 + Kobalte 2.1.0 + Virtua 0.56.0, Vite 8 (Rolldown) + `electron-vite` 6 + Vitest 5.
+- **Remote gate review (Phase 9 P0–P1):** opt-in authenticated HTTP + SSE server with installable PWA for read-only session watching and mobile gate/pre-apply approvals.
 - Command palette (`⇧⌘P`): commands, `fff` files, sessions.
 - Git panel, file tree/search, CM6 file viewer, split diff viewer (main-owned Git).
 - Terminal/output panel: multi-tab PTY, renameable tabs, exit indicators.
@@ -26,7 +29,7 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
  - Agent review: unified Review tab now has a source dropdown for `Git changes` vs `Last turn changes`; last-turn mode uses agent snapshots, file accordions, proper diff rendering, Keep/Revert/Revert all, coalesces repeated edits per file, and supports diff line comments with hover `+`, content-row multi-select, saved annotations, composer chips, and structured `<file_comment>` prompt context.
  - Pre-apply review (v0.2.11): opt-in gate (**Settings → General → Agent policy**, or `OPENPI_PREAPPLY_REVIEW=1`; the sidecar reads it at spawn, so it lands after an app restart) that stops Pi's `edit`/`write` before the write lands. Inside OpenPi an `edit` opens a hunk review where unselected hunks are dropped from the call, so Pi's own tool applies exactly what was kept; `write` is whole-file allow/deny through a text confirm; `bash` writes stay ungated.
  - Session map (v0.2.10): `/map` opens the whole session tree as an overlay — every root-to-leaf branch, the current-leaf marker, jump to an entry, text filter, branch switching through Pi's tree navigation, and live refresh while Pi writes entries.
- - CI: PR/main checks (lint, typecheck, tests on Ubuntu and Windows, build on four platforms, Electron launch smoke on Linux); tag-triggered beta releases (macOS/Windows/Linux). **Signing/notarization not configured.**
+ - CI: PR/main checks (lint, typecheck, 251 test files / 1,698 tests on Ubuntu and Windows, build on four platforms, Electron launch smoke + Playwright `durableGate.spec.ts` on Linux); tag-triggered beta releases (macOS/Windows/Linux, `dry_run` dispatch supported). **Signing/notarization not configured (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).**
 - **Phase 7 P0:** live token/cost per turn in the composer badge, hunk-level Keep/Revert for last-turn review, empty history page while Pi flushes a new session (#7).
 
 ### Next (Phase 7 — see ROADMAP)
@@ -68,8 +71,8 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 ## Known constraints
 
 - macOS primary; other platforms less tested.
-- Pi SDK pinned at 1.4.0. Pi 0.86 system-message patches and standalone usage entries are hidden from ordinary conversation rows while their prompt state and token/cost totals remain inspectable. The 0.85 `@earendil-works/pi-server` workaround is no longer required. Pi 0.99+ built-in codemode loads in the sidecar through the SDK resource loader as `builtin:codemode` (skipped by `-builtin:codemode` and in untrusted workspaces); its tool stays off unless `defaultTools` names `+codemode` or an MCP server is configured. Built-in MCP and tool-search load the same way (`builtin:mcp`, `builtin:tool-search`; skipped by `-builtin:<name>` and in untrusted workspaces): MCP reads `mcp.json` from the Pi agent dir and, for trusted workspaces only, `<cwd>/.pi/mcp.json`, and its tools are reached through codemode by default; `tool_search` stays off unless `defaultTools` names `+tool_search` or a server uses `deferred` exposure. Each session starts from a freshly loaded resource loader, because disposing a session invalidates the extension runtime its loader holds. OpenPi has no dedicated surface for codemode, MCP, or tool-search (no server manager, no OAuth sign-in UI).
-- Packaging via `electron-builder`; Pi package updates are limited to writable development installs because packaged `app.asar` bundles are read-only, while signed/notarized release artifacts remain required before broad rollout. Pi stopped publishing `npm-shrinkwrap.json` in 1.0.1 and 1.4.0 still ships none, so the npm path hoists `ws@8.21.1` from the root override instead of nesting a Pi-pinned `ws` under `@earendil-works/pi-coding-agent`.
+- Pi SDK and `pi-durable` pinned at 1.8.0; `durable` is the default runtime (`sdk` remains available as an explicit opt-out in **Settings → General → Agent runtime**). Pi 0.86 system-message patches and standalone usage entries are hidden from ordinary conversation rows while their prompt state and token/cost totals remain inspectable. Built-in codemode, MCP, and tool-search load through Pi's resource loader / durable bridges with workspace trust guards. OpenPi has no dedicated management surface for codemode, MCP, or tool-search (no server manager, no OAuth sign-in UI).
+- Packaging via `electron-builder` (`package-lock.json` is the single authoritative lockfile); Pi package updates are limited to writable development installs because packaged `app.asar` bundles are read-only, while signed/notarized release artifacts remain deferred (`CSC_IDENTITY_AUTO_DISCOVERY: "false"` until Apple Developer ID / Windows signing is configured).
 - Single-user, local-only, no cloud sync.
 - Pi defaults to **YOLO**; OpenPi adds **optional** desktop policy rails — users can still install Pi [example extensions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions) for TUI-style gates.
 
