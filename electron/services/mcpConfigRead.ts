@@ -7,7 +7,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import type { McpServerStatus } from '../../src/lib/ipc/customizations'
-import type { RuntimePreference } from '../pi/runtimePreference'
 
 const rawExposureSchema = z.enum(['codemode', 'codemode-deferred', 'deferred', 'direct', 'hidden'])
 
@@ -70,7 +69,6 @@ export function loadMcpFile(
   filePath: string,
   scope: 'global' | 'project',
   blockedByTrust: boolean,
-  runtime: RuntimePreference,
   errors: string[]
 ): LoadedMcpFile {
   if (!existsSync(filePath)) return { entries: [] }
@@ -104,10 +102,8 @@ export function loadMcpFile(
       parsed.data.command === undefined &&
       parsed.data.url === undefined &&
       parsed.data.type === undefined
-    if (transport === 'unknown' && !(scope === 'project' && isOverride && runtime === 'sdk')) {
+    if (transport === 'unknown' && !(scope === 'project' && isOverride)) {
       errors.push(`${label}: server "${name}" has an unsupported or incomplete transport`)
-    } else if (runtime === 'durable' && !blockedByTrust && transport !== 'stdio') {
-      errors.push(`${label}: server "${name}" is not a supported stdio configuration for durable`)
     }
     const server: McpServerStatus = {
       name,

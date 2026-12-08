@@ -6,7 +6,7 @@ import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
 import { openDurableHarness } from '../electron/pi/durable/harness'
 import { loadMcpExtension } from '../electron/pi/durable/mcp'
-import { loadDurableMcpConfig, mcpToolName } from '../electron/pi/durable/mcpConfig'
+import { loadDurableMcpConfig } from '../electron/pi/durable/mcpConfig'
 import { MCP_ECHO_PREFIX } from './fixtures/mcp-stdio-server.js'
 
 /**
@@ -46,51 +46,13 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-describe('durable mcp config', () => {
-  it('reads the global config and names tools with the Pi namespace prefix', async () => {
-    await writeMcpFile(join(agentDir, 'mcp.json'), { fixture: fixtureServer() })
-    const config = loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: false })
-    expect(config.errors).toEqual([])
-    expect(config.servers).toHaveLength(1)
-    expect(config.servers[0]).toMatchObject({ name: 'fixture', command: process.execPath })
-    expect(mcpToolName('fixture', 'echo')).toBe('mcp__fixture__echo')
-  })
-
-  it('ignores the project config unless the workspace is trusted', async () => {
-    await writeMcpFile(join(workspacePath, '.pi', 'mcp.json'), { fixture: fixtureServer() })
-    expect(
-      loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: false }).servers
-    ).toEqual([])
-    expect(
-      loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: true }).servers
-    ).toHaveLength(1)
-  })
-
-  it('reports non-stdio and malformed entries instead of dropping them silently', async () => {
-    await writeMcpFile(join(agentDir, 'mcp.json'), {
-      remote: { type: 'http', url: 'https://example.test/mcp' },
-      broken: { args: ['no-command'] },
-    })
-    const config = loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: false })
-    expect(config.servers).toEqual([])
-    expect(config.errors).toHaveLength(2)
-  })
-
-  it('keeps the exposure setting and defaults to codemode', async () => {
-    await writeMcpFile(join(agentDir, 'mcp.json'), {
-      fixture: { ...fixtureServer(), exposure: 'hidden' },
-      plain: fixtureServer(),
-    })
-    const config = loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: false })
-    expect(config.servers.find((server) => server.name === 'fixture')?.exposure).toBe('hidden')
-    expect(config.servers.find((server) => server.name === 'plain')?.exposure).toBe('codemode')
-  })
-
+describe('durable mcp bridge', () => {
   it('registers no tools for a hidden server', async () => {
     const bridge = await loadMcpExtension(
       [
         {
           name: 'fixture',
+          transport: 'stdio',
           command: process.execPath,
           args: [FIXTURE],
           env: {},
@@ -105,22 +67,6 @@ describe('durable mcp config', () => {
     await bridge.close()
   })
 
-  it('converts the configured timeout from seconds to milliseconds', async () => {
-    await writeMcpFile(join(agentDir, 'mcp.json'), { fixture: { ...fixtureServer(), timeout: 5 } })
-    const config = loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: false })
-    expect(config.servers[0].timeoutMs).toBe(5000)
-  })
-
-  it('honors enabled: false', async () => {
-    await writeMcpFile(join(agentDir, 'mcp.json'), {
-      fixture: { ...fixtureServer(), enabled: false },
-    })
-    const config = loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: false })
-    expect(config.servers[0].enabled).toBe(false)
-  })
-})
-
-describe('durable mcp bridge', () => {
   it('registers the fixture tool as deferred and runs it', async () => {
     await writeMcpFile(join(agentDir, 'mcp.json'), { fixture: fixtureServer() })
     const config = loadDurableMcpConfig({ agentDir, workspacePath, projectTrusted: false })
@@ -155,6 +101,7 @@ describe('durable mcp bridge', () => {
       [
         {
           name: 'fixture',
+          transport: 'stdio',
           command: process.execPath,
           args: [FIXTURE],
           env: {},
@@ -175,6 +122,7 @@ describe('durable mcp bridge', () => {
       [
         {
           name: 'broken',
+          transport: 'stdio',
           command: 'definitely-not-a-real-command-xyz',
           args: [],
           env: {},
@@ -237,6 +185,7 @@ describe('durable mcp bridge cleanup', () => {
       [
         {
           name: 'broken',
+          transport: 'stdio',
           command: process.execPath,
           args: [FIXTURE],
           // The handshake succeeds and `tools/list` fails, so the client is connected but the

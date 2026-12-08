@@ -1,70 +1,142 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { z } from 'zod'
+import {
+  isMcpServerOverride,
+  validateMcpServerConfig,
+  type McpProtocolMode,
+} from '@earendil-works/pi-mcp'
+import { bool, compile, obj, oneOf, opt, unknown } from '@earendil-works/pi-schema'
 
 /**
- * Phase 8.2c: `.mcp.json` configuration for the durable runtime.
+ * `.mcp.json` configuration for the durable runtime.
  *
- * Pi reads the same two files (`<agentDir>/mcp.json`, `<cwd>/.pi/mcp.json` when the project is
- * trusted) through `loadMcpConfig`, which is not publicly exported. This module re-implements only
- * the on-disk schema and the trust gate, with Zod validation, and nothing else.
+ * Uses `@earendil-works/pi-mcp`'s `validateMcpServerConfig` and `@earendil-works/pi-schema`
+ * to validate both `stdio` and Streamable `http` servers plus trusted project overrides.
+ * Untrusted workspaces never read `<cwd>/.pi/mcp.json`.
  */
 
-const exposureSchema = z.enum(['codemode', 'deferred', 'direct', 'hidden'])
+const rawExposureSchema = oneOf(['codemode', 'codemode-deferred', 'deferred', 'direct', 'hidden'])
+const exposureValidator = compile(rawExposureSchema)
+const overrideFieldsValidator = compile(
+  obj({ enabled: opt(bool()), exposure: opt(rawExposureSchema) }, { open: true })
+)
+const fileEnvelopeValidator = compile(
+  obj({ mcpServers: opt(unknown()), autoEnableCodemode: opt(bool()) }, { open: true })
+)
 
-const stdioServerSchema = z.object({
-  type: z.literal('stdio').optional(),
-  command: z.string().min(1),
-  args: z.array(z.string()).optional(),
-  env: z.record(z.string(), z.string()).optional(),
-  cwd: z.string().optional(),
-  exposure: exposureSchema.optional(),
-  description: z.string().optional(),
-  enabled: z.boolean().optional(),
-  timeout: z.number().positive().optional(),
-})
+export type DurableMcpExposure = 'codemode' | 'deferred' | 'direct' | 'hidden'
 
-/** Parsed view of one stdio MCP server (HTTP servers are out of scope for this slice). */
-export interface DurableMcpServer {
+interface DurableMcpServerBase {
   name: string
+  enabled: boolean
+  /** `hidden` registers no tools; other exposures are reachable via direct/tool_search/codemode. */
+  exposure: DurableMcpExposure
+  /** Per-request timeout in milliseconds; the config file states seconds. */
+  timeoutMs: number
+  protocol?: McpProtocolMode
+}
+
+export interface DurableStdioMcpServer extends DurableMcpServerBase {
+  transport: 'stdio'
   command: string
   args: string[]
   env: Record<string, string>
   cwd?: string
-  enabled: boolean
-  /** `hidden` registers no tools at all; the other exposures are all reachable (see mcp.ts). */
-  exposure: 'codemode' | 'deferred' | 'direct' | 'hidden'
-  /** Per-request timeout in milliseconds; the config file states seconds. */
-  timeoutMs: number
 }
+
+export interface DurableHttpMcpServer extends DurableMcpServerBase {
+  transport: 'http'
+  url: string
+  headers: Record<string, string>
+}
+
+export type DurableMcpServer = DurableStdioMcpServer | DurableHttpMcpServer
 
 export interface DurableMcpConfig {
   servers: DurableMcpServer[]
   errors: string[]
 }
 
-const fileSchema = z.object({
-  mcpServers: z.record(z.string(), z.unknown()).optional(),
-})
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
-function readFile(filePath: string, errors: string[]): z.infer<typeof fileSchema> | undefined {
+function normalizeExposure(raw: unknown): DurableMcpExposure | undefined {
+  if (raw === undefined) return undefined
+  if (!exposureValidator.check(raw)) return undefined
+  return raw === 'codemode-deferred' ? 'codemode' : raw
+}
+
+function readMcpFile(filePath: string, errors: string[]): Record<string, unknown> | undefined {
   if (!existsSync(filePath)) return undefined
   try {
-    const parsed = fileSchema.safeParse(JSON.parse(readFileSync(filePath, 'utf-8')))
-    if (!parsed.success) {
+    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf-8'))
+    if (!fileEnvelopeValidator.check(parsed)) {
       errors.push(`${filePath}: expected an object with an "mcpServers" object`)
       return undefined
     }
-    return parsed.data
+    if (parsed.mcpServers === undefined) return undefined
+    if (!isPlainObject(parsed.mcpServers)) {
+      errors.push(`${filePath}: expected "mcpServers" to be an object`)
+      return undefined
+    }
+    return parsed.mcpServers
   } catch (error) {
-    errors.push(`${filePath}: ${error instanceof Error ? error.message : String(error)}`)
+    errors.push(
+      error instanceof SyntaxError
+        ? `${filePath}: invalid JSON`
+        : `${filePath}: unable to read file`
+    )
     return undefined
   }
 }
 
+function parseServerEntry(
+  file: string,
+  name: string,
+  raw: unknown,
+  errors: string[]
+): DurableMcpServer | undefined {
+  const result = validateMcpServerConfig(name, raw)
+  if (result.kind === 'invalid') {
+    errors.push(`${file}: server "${name}": ${result.error}`)
+    return undefined
+  }
+  const rawExposure = result.config.exposure
+  const exposure = rawExposure === undefined ? 'codemode' : normalizeExposure(rawExposure)
+  if (exposure === undefined) {
+    errors.push(`${file}: server "${name}" has an invalid "exposure" value`)
+    return undefined
+  }
+  const base: DurableMcpServerBase = {
+    name,
+    enabled: result.config.enabled !== false,
+    exposure,
+    timeoutMs: (result.config.timeout ?? 60) * 1000,
+  }
+  if (result.config.protocol !== undefined) base.protocol = result.config.protocol
+  if (result.kind === 'stdio') {
+    const entry: DurableStdioMcpServer = {
+      ...base,
+      transport: 'stdio',
+      command: result.config.command,
+      args: result.config.args ? [...result.config.args] : [],
+      env: result.config.env ? { ...result.config.env } : {},
+    }
+    if (result.config.cwd !== undefined) entry.cwd = result.config.cwd
+    return entry
+  }
+  return {
+    ...base,
+    transport: 'http',
+    url: result.config.url,
+    headers: result.config.headers ? { ...result.config.headers } : {},
+  }
+}
+
 /**
- * Load global and (only when the project is trusted) project MCP configuration. A project entry
- * replaces the global server of the same name, matching `loadMcpConfig`.
+ * Load global and (only when trusted) project MCP configuration. A project entry either
+ * replaces the global server of the same name or overrides `enabled`/`exposure` on it.
  */
 export function loadDurableMcpConfig(options: {
   agentDir: string
@@ -72,33 +144,38 @@ export function loadDurableMcpConfig(options: {
   projectTrusted: boolean
 }): DurableMcpConfig {
   const errors: string[] = []
-  const files = [path.join(options.agentDir, 'mcp.json')]
-  if (options.projectTrusted) files.push(path.join(options.workspacePath, '.pi', 'mcp.json'))
+  const files: Array<{ file: string; scope: 'global' | 'project' }> = []
+  if (options.agentDir) {
+    files.push({ file: path.join(options.agentDir, 'mcp.json'), scope: 'global' })
+  }
+  if (options.projectTrusted) {
+    files.push({ file: path.join(options.workspacePath, '.pi', 'mcp.json'), scope: 'project' })
+  }
 
   const servers = new Map<string, DurableMcpServer>()
-  for (const file of files) {
-    const parsed = readFile(file, errors)
-    if (!parsed?.mcpServers) continue
-    for (const [name, raw] of Object.entries(parsed.mcpServers)) {
-      const server = stdioServerSchema.safeParse(raw)
-      if (!server.success) {
-        // HTTP servers and overrides are reported, never silently dropped.
-        errors.push(`${file}: server "${name}" is not a supported stdio configuration`)
+  for (const { file, scope } of files) {
+    const mcpServers = readMcpFile(file, errors)
+    if (!mcpServers) continue
+    for (const [name, raw] of Object.entries(mcpServers)) {
+      if (scope === 'project' && isPlainObject(raw) && isMcpServerOverride(raw)) {
+        const existing = servers.get(name)
+        if (!existing) {
+          errors.push(`${file}: server "${name}" overrides a global server that does not exist`)
+          continue
+        }
+        if (!overrideFieldsValidator.check(raw)) {
+          errors.push(`${file}: server "${name}" has an invalid override`)
+          continue
+        }
+        const exposure = raw.exposure !== undefined ? normalizeExposure(raw.exposure) : undefined
+        const updated: DurableMcpServer = { ...existing }
+        if (raw.enabled !== undefined) updated.enabled = raw.enabled
+        if (exposure !== undefined) updated.exposure = exposure
+        servers.set(name, updated)
         continue
       }
-      const value = server.data
-      const entry: DurableMcpServer = {
-        name,
-        command: value.command,
-        args: value.args ?? [],
-        env: value.env ?? {},
-        enabled: value.enabled !== false,
-        exposure: value.exposure ?? 'codemode',
-        // Pi's config uses seconds (default 60); MCP requests take milliseconds.
-        timeoutMs: (value.timeout ?? 60) * 1000,
-      }
-      if (value.cwd !== undefined) entry.cwd = value.cwd
-      servers.set(name, entry)
+      const entry = parseServerEntry(file, name, raw, errors)
+      if (entry) servers.set(name, entry)
     }
   }
   return { servers: [...servers.values()], errors }

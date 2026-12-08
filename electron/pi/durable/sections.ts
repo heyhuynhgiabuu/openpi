@@ -43,11 +43,24 @@ export function promptsSection(prompts: DurableCustomizations['prompts']): Promp
   })
 }
 
+/** Render discovered `AGENTS.md` / `CLAUDE.md` context files into a durable prompt section. */
+export function contextFilesSection(files: DurableCustomizations['contextFiles']): PromptSection {
+  return section('context_files', () => {
+    if (files.length === 0) return undefined
+    const blocks = files.map((file) => `## ${file.path}\n\n${file.content}`)
+    return `# Project Context\n\nProject-specific instructions and guidelines:\n\n${blocks.join('\n\n')}`
+  })
+}
+
 /** The customizations extension, built from already-discovered resources. */
 export function customizationsExtension(found: DurableCustomizations): Extension<ToolRegistration> {
   return defineExtension({
     name: 'openpi.customizations',
-    sections: [skillsSection(found.skills), promptsSection(found.prompts)],
+    sections: [
+      contextFilesSection(found.contextFiles),
+      skillsSection(found.skills),
+      promptsSection(found.prompts),
+    ],
   })
 }
 

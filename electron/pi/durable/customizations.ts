@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { DefaultResourceLoader, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { ResourceDiagnostic } from '@earendil-works/pi-coding-agent'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
+import { discoverContextFiles, type DurableContextFile } from './contextFiles'
 
 /**
  * Customizations discovery for the durable runtime (Phase 8.2a).
@@ -37,6 +38,7 @@ export interface DurablePromptTemplate {
 export interface DurableCustomizations {
   skills: DurableSkill[]
   prompts: DurablePromptTemplate[]
+  contextFiles: DurableContextFile[]
   diagnostics: CustomizationDiagnostic[]
 }
 
@@ -45,6 +47,8 @@ export interface CustomizationRoots {
   userAgentDir: string
   /** Active workspace root; omit for user-scope discovery only. */
   workspacePath?: string | null
+  /** Gates project/ancestor `AGENTS.md` / `CLAUDE.md` discovery. */
+  projectTrusted?: boolean
 }
 
 /** Strip a leading `---` frontmatter block; the sections render the body only. */
@@ -85,8 +89,13 @@ export async function discoverCustomizations(
   roots: CustomizationRoots
 ): Promise<DurableCustomizations> {
   const diagnostics: CustomizationDiagnostic[] = []
+  const contextFiles = discoverContextFiles({
+    userAgentDir: roots.userAgentDir,
+    workspacePath: roots.workspacePath,
+    projectTrusted: roots.projectTrusted,
+  })
   if (!roots.workspacePath) {
-    return { skills: [], prompts: [], diagnostics }
+    return { skills: [], prompts: [], contextFiles, diagnostics }
   }
   const settingsManager = SettingsManager.create(roots.workspacePath, roots.userAgentDir)
   const loader = new DefaultResourceLoader({
@@ -128,5 +137,5 @@ export async function discoverCustomizations(
     body: stripFrontmatter(prompt.content),
   }))
 
-  return { skills, prompts, diagnostics }
+  return { skills, prompts, contextFiles, diagnostics }
 }
