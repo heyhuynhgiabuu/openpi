@@ -23,7 +23,7 @@ import {
   sourceFrom,
   toDiagnostic,
 } from './customizationHelpers'
-import { applyDurableExtensionStatus } from './durableExtensionStatus'
+import { discoverDurableCustomizationsInventory } from './durableInventory'
 import { inspectMcpAndBuiltins } from './mcpStatus'
 
 type PackageOperationScope = Exclude<SourceScope, 'temporary'>
@@ -154,6 +154,15 @@ export async function discoverCustomizations(options: {
   if (!cwd) {
     return { cwd: null, workspaceTrusted: false, runtime, items: [], diagnostics: [] }
   }
+  if (runtime === 'durable') {
+    const prefs = readExtensionPreferences(agentDir)
+    return discoverDurableCustomizationsInventory({
+      cwd,
+      agentDir,
+      workspaceTrusted,
+      applyPreference: (item) => applyExtensionPreference(item, prefs),
+    })
+  }
 
   const settingsManager = SettingsManager.create(cwd, agentDir)
   const loader = new DefaultResourceLoader({
@@ -276,13 +285,9 @@ export async function discoverCustomizations(options: {
     })
   }
 
-  const dedupedItems = dedupeItems(items)
-
-  // Merge saved extension enable/disable preferences
   const prefs = readExtensionPreferences(agentDir)
-  const itemsWithPrefs = dedupedItems.map((item) => applyExtensionPreference(item, prefs))
-  const finalItems =
-    runtime === 'durable' ? itemsWithPrefs.map(applyDurableExtensionStatus) : itemsWithPrefs
+  const itemsWithPrefs = dedupeItems(items).map((item) => applyExtensionPreference(item, prefs))
+  const finalItems = itemsWithPrefs
 
   return {
     cwd,
