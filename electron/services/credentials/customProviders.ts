@@ -245,17 +245,16 @@ export interface LoadedCustomProviders {
 /** Load and validate custom providers from `~/.pi/agent/models.json` without executing shell commands. */
 export function loadCustomProviders(modelsJsonPath: string): LoadedCustomProviders {
   const diagnostics: CustomizationDiagnostic[] = []
+  const warn = (message: string): void => {
+    diagnostics.push({ type: 'warning', message, path: modelsJsonPath })
+  }
   if (!existsSync(modelsJsonPath)) return { providers: [], diagnostics }
 
   let rawText: string
   try {
     rawText = readFileSync(modelsJsonPath, 'utf-8')
   } catch {
-    diagnostics.push({
-      type: 'warning',
-      message: `Failed to read models.json`,
-      path: modelsJsonPath,
-    })
+    warn('Failed to read models.json')
     return { providers: [], diagnostics }
   }
 
@@ -264,21 +263,13 @@ export function loadCustomProviders(modelsJsonPath: string): LoadedCustomProvide
     parsedJson = JSON.parse(rawText)
   } catch {
     // Never interpolate JSON.parse SyntaxError.message: models.json may contain literal API keys.
-    diagnostics.push({
-      type: 'warning',
-      message: 'Failed to parse models.json: file is not valid JSON',
-      path: modelsJsonPath,
-    })
+    warn('Failed to parse models.json: file is not valid JSON')
     return { providers: [], diagnostics }
   }
 
   const root = modelsJsonSchema.safeParse(parsedJson)
   if (!root.success) {
-    diagnostics.push({
-      type: 'warning',
-      message: 'Invalid models.json: expected a top-level "providers" object',
-      path: modelsJsonPath,
-    })
+    warn('Invalid models.json: expected a top-level "providers" object')
     return { providers: [], diagnostics }
   }
 
@@ -286,11 +277,7 @@ export function loadCustomProviders(modelsJsonPath: string): LoadedCustomProvide
   for (const [providerId, rawConfig] of Object.entries(root.data.providers)) {
     const parsedConfig = customProviderConfigSchema.safeParse(rawConfig)
     if (!parsedConfig.success) {
-      diagnostics.push({
-        type: 'warning',
-        message: `[models.json] skipped invalid provider "${providerId}"`,
-        path: modelsJsonPath,
-      })
+      warn(`[models.json] skipped invalid provider "${providerId}"`)
       continue
     }
     const built = buildCustomProvider(providerId, parsedConfig.data, diagnostics, modelsJsonPath)
