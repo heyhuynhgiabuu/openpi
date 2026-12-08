@@ -207,7 +207,7 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
       cwd: workspacePath,
       workspaceTrusted: _sessionIndex?.isWorkspaceTrusted(workspacePath) ?? false,
       // Resolved in main: the sidecar has no preferences store, and the cutover gate needs the
-      // stored `agent.runtime` value to decide (default stays the Pi SDK path).
+      // stored `agent.runtime` value to decide (defaults to durable; `sdk` remains opt-out).
       runtimePreference: _sessionIndex?.getPref(RUNTIME_PREF_KEY) ?? undefined,
       sessionFile: options.sessionFile,
       forkEntryId: options.forkEntryId,

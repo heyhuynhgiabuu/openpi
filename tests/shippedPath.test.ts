@@ -206,7 +206,13 @@ afterAll(async () => {
 
 describe('shipped path: sidecar → Pi agent loop → workspace', () => {
   it('writes the scripted file, leaves other bytes identical, and persists the real session tree', async () => {
-    send({ type: 'start_session', cwd: workspace, workspaceTrusted: true, requestId: 's1' })
+    send({
+      type: 'start_session',
+      cwd: workspace,
+      workspaceTrusted: true,
+      runtimePreference: 'sdk',
+      requestId: 's1',
+    })
     const ready = await waitFor((message) => message.type === 'session_ready', 60_000)
     const payload = (ready as { payload: { sessionFile: string | null } }).payload
     expect(payload.sessionFile).toBeTruthy()

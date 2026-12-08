@@ -3,6 +3,7 @@ import { app, type IpcMain } from 'electron'
 import type { z } from 'zod'
 import { diagnosticsBundleSchema, IPC } from '../../src/lib/ipc'
 import type * as GitHost from '../git/gitHost'
+import { RUNTIME_PREF_KEY, resolveRuntime } from '../pi/runtimePreference'
 import type * as CustomizationsHost from '../services/customizations'
 import { redactObject } from '../services/secretRedact'
 import { getAgentDir, getAppInfo, safeFileStats } from '../services/shellEnv'
@@ -53,6 +54,9 @@ async function buildDiagnosticsBundle(
         cwd,
         agentDir: getAgentDir(),
         workspaceTrusted: deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
+        runtime:
+          sessionState?.runtime ??
+          resolveRuntime(deps.getSessionIndex()?.getPref(RUNTIME_PREF_KEY)),
       })
     }
   } catch (err) {

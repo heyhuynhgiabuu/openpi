@@ -4,10 +4,11 @@ import { resolveRuntime, type RuntimePreference } from './runtimePreference'
 /**
  * Phase 8.3 cutover gate.
  *
- * The durable runtime is opt-in (`runtimePreference.ts`), but opting in is not enough to switch:
- * a runtime may only serve a session when every capability the app depends on exists for it. This
- * module is the checklist that decision reads, so a half-migrated build cannot silently serve a
- * session with a broken sidebar, missing tool cards, or no customizations.
+ * The durable runtime is the default (`runtimePreference.ts`), while `sdk` remains available as an
+ * explicit opt-out. Even when durable is selected, a runtime may only serve a session when every
+ * capability the app depends on exists for it. This module is the checklist that decision reads,
+ * so a half-migrated build cannot silently serve a session with a broken sidebar, missing tool
+ * cards, or no customizations.
  *
  * Each capability is a fact reported by the wiring code — never inferred here.
  */
@@ -53,9 +54,9 @@ export type CutoverDecision = z.infer<typeof cutoverDecisionSchema>
 /**
  * Decide which runtime serves this session.
  *
- * Order matters: the preference is read first (so the default SDK path never pays for a capability
- * probe), then the build must support it, then every required capability must be present. Any gap
- * falls back to the SDK path with a reason the caller can surface.
+ * Order matters: the preference is read first (so an explicit SDK opt-out never pays for a
+ * capability probe), then the build must support durable, then every required capability must be
+ * present. Any gap falls back to the SDK path with a reason the caller can surface.
  */
 export function decideCutover(options: {
   stored: string | null | undefined

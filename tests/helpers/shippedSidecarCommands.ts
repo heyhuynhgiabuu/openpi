@@ -101,6 +101,7 @@ export function createCommands(
         type: 'start_session',
         cwd: session.workspace,
         workspaceTrusted: session.workspaceTrusted,
+        runtimePreference: 'sdk',
         requestId,
       }
       if (sessionFile) command.sessionFile = sessionFile

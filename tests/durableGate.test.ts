@@ -20,13 +20,15 @@ function decide(capabilities: readonly DurableCapability[]) {
 }
 
 describe('the durable cutover gate as shipped', () => {
-  it('is open: an opt-in session runs on the durable runtime', () => {
-    // Opened once the conditions blocking it were done and tested; see ROADMAP Phase 8 items 4 and 5.
+  it('is open and default: an unset preference runs on the durable runtime, and sdk opts out', () => {
+    // Phase 8.3 default flip: unset preference now routes to durable; explicit `sdk` opts out.
     expect(decide(SHIPPED).missing).toEqual([])
     expect(chooseSessionRuntime(decide(SHIPPED), {})).toEqual({ runtime: 'durable', start: 'new' })
-    // The default is untouched: without the preference stored, a session stays on the SDK path.
     expect(
       decideCutover({ stored: undefined, durableAvailable: true, capabilities: SHIPPED }).runtime
+    ).toBe('durable')
+    expect(
+      decideCutover({ stored: 'sdk', durableAvailable: true, capabilities: SHIPPED }).runtime
     ).toBe('sdk')
   })
 

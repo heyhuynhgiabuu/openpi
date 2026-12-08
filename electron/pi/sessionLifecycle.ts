@@ -37,25 +37,18 @@ import {
  *   serving, and a `/`-prompt expands through the harness (an unanswered one is reported in the
  *   transcript, as the SDK reports it) instead of being refused or sent as literal text.
  *
- * The gate is OPEN: an opted-in session runs on this runtime. The two conditions that blocked opening
- * are done and tested — a failed harness open releases what it started (`durable/release.ts`,
- * `connectServer` closing its client when a tool listing fails), and a restart during a run resumes
- * the in-flight prompt (a reopen waits for idle, which also enables scheduling, then exports).
+ * The gate is OPEN and durable is the default runtime (`runtimePreference.ts`); `agent.runtime=sdk`
+ * remains available as an explicit opt-out. Every Phase 8 cutover condition is resolved: a failed
+ * harness open releases what it started (`durable/release.ts`, `connectServer` closing its client
+ * when a tool listing fails), a restart during a run resumes the in-flight prompt, extension-provided
+ * model providers load from global extensions (`durable/providers.ts`), and OpenPi's pre-apply review
+ * gate runs via `beforeTool` (`durable/review.ts`). Third-party `tool_call` hooks and project-local
+ * extensions are still not loaded on durable.
  *
  * Two e2e specs are the witnesses, both gated on `OPENPI_E2E_DURABLE=1`. `durableGate.spec.ts`
- * drives a real session through the renderer (a shell turn, so no model) and runs on every PR in
- * CI's Linux build leg; `durablePrompt.spec.ts` drives a prompt turn through a real model and
- * asserts its answer on screen and in the exported tree, and stays a hand-run pre-release check
- * because it needs a model key and the developer's own `models.json` (ROADMAP Phase 8, item 8).
- * Those drives are what found the model-choice and no-default-model defects; keeping them is why
- * opening the gate was worth delaying.
- *
- * This does NOT flip the default: the runtime still needs the preference set to `durable`, and
- * anything without one keeps running on the SDK path. Flipping needs the remaining ROADMAP Phase 8
- * conditions — item 7 must be resolved or explicitly accepted (item 6 is done, item 8 now runs the
- * shell-turn witness in CI), and the rest of item 9: the pre-apply review gate is still missing. Extension-provided model providers are now
- * loaded (`durable/providers.ts`, global extensions only), which is why that capability is listed.
- * This runtime still loads no project extensions and no tool_call hooks.
+ * drives a real session through the renderer (a shell turn, so no model) on the default preference
+ * and runs on every PR in CI's Linux build leg; `durablePrompt.spec.ts` drives a prompt turn through
+ * a real model and stays a hand-run pre-release check (ROADMAP Phase 8, item 8).
  */
 export const WIRED_DURABLE_CAPABILITIES: readonly DurableCapability[] = [
   'adapter',
@@ -138,7 +131,6 @@ function restoreCandidate(cwd: string, opts: StartOptions): PreviousSession | un
     // ones this request named: that is where its conversations live, and trust decides whether
     // that workspace's MCP servers start.
     cwd: durableSessions.cwd() ?? cwd,
-    runtimePreference: opts.runtimePreference,
     reopenable: () => durableSessions.reopenable(),
   })
 }

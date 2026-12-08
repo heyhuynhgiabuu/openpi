@@ -42,7 +42,7 @@ import type {
 /**
  * The ONLY module allowed to drive @earendil-works/pi-durable (Phase 8 confinement rule, AGENTS.md).
  * Opens a Harness, runs conversations end-to-end, exposes structural views. Reached from the sidecar
- * when a session opts in to `agent.runtime=durable`; the SDK path is still the default.
+ * by default (`agent.runtime=durable`); `agent.runtime=sdk` remains available as an explicit opt-out.
  */
 
 const ctx: Context = BACKGROUND_CONTEXT

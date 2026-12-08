@@ -16,8 +16,9 @@ export interface PreviousSession {
   /** The same session in the durable runtime's terms, when that is what was running. */
   durable?: Reopenable
   /**
-   * The runtime preference the session was started under. Without it the gate sees no preference
-   * and reopens the session on the SDK path, which is not the runtime it came from.
+   * The explicit runtime preference the session was started under (`durable` or `sdk`). Always
+   * carried on restore so a failed replacement never relies on `DEFAULT_RUNTIME` and always
+   * reopens the previous session on the runtime it actually came from.
    */
   runtimePreference?: string
 }
@@ -29,8 +30,6 @@ export interface PreviousSession {
  */
 export interface ServingDurable {
   cwd: string
-  /** The preference the durable session is running under, so the restore reopens on it. */
-  runtimePreference?: string
   reopenable?: () => Reopenable | undefined
 }
 
@@ -59,15 +58,19 @@ export function previousSession(durable?: ServingDurable): PreviousSession | und
       workspaceTrusted: reopenable.workspaceTrusted,
       sessionFile: reopenable.sessionFile,
       durable: reopenable,
+      runtimePreference: 'durable',
     }
-    if (durable.runtimePreference) previous.runtimePreference = durable.runtimePreference
     return previous
   }
   const state = getState()
   if (!state) return undefined
-  // An SDK session restores on the SDK path: the durable preference belongs to a durable session,
-  // and carrying it here would send the SDK file through the durable gate.
-  const previous: PreviousSession = { cwd: state.cwd, workspaceTrusted: state.workspaceTrusted }
+  // An SDK session restores explicitly on the SDK path so flipping DEFAULT_RUNTIME to durable
+  // never sends a restored SDK session through the durable gate.
+  const previous: PreviousSession = {
+    cwd: state.cwd,
+    workspaceTrusted: state.workspaceTrusted,
+    runtimePreference: 'sdk',
+  }
   if (state.session.sessionFile) previous.sessionFile = state.session.sessionFile
   return previous
 }

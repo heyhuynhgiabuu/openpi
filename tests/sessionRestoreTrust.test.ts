@@ -40,6 +40,7 @@ describe('restoring an SDK session', () => {
     expect(start).toHaveBeenCalledWith('/untrusted', {
       sessionFile: '/s.jsonl',
       workspaceTrusted: false,
+      runtimePreference: 'sdk',
       restoring: true,
     })
   })
@@ -52,6 +53,10 @@ describe('restoring an SDK session', () => {
     const start = vi.fn(async () => undefined)
     await restoreSession(previous, start)
     // No file to reopen: the restore opens the same workspace fresh.
-    expect(start).toHaveBeenCalledWith('/trusted', { workspaceTrusted: true, restoring: true })
+    expect(start).toHaveBeenCalledWith('/trusted', {
+      workspaceTrusted: true,
+      runtimePreference: 'sdk',
+      restoring: true,
+    })
   })
 })

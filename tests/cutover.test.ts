@@ -7,9 +7,20 @@ import { REQUIRED_CAPABILITIES, chooseSessionRuntime, decideCutover } from '../e
  */
 
 describe('cutover decision', () => {
-  it('stays on the SDK path when nothing is stored', () => {
+  it('selects durable by default when nothing is stored and every capability is present', () => {
     const decision = decideCutover({
       stored: null,
+      durableAvailable: true,
+      capabilities: REQUIRED_CAPABILITIES,
+    })
+    expect(decision.runtime).toBe('durable')
+    expect(decision.missing).toEqual([])
+    expect(decision.reason).toBeUndefined()
+  })
+
+  it('stays on the SDK path when explicitly opted out', () => {
+    const decision = decideCutover({
+      stored: 'sdk',
       durableAvailable: true,
       capabilities: REQUIRED_CAPABILITIES,
     })
@@ -52,13 +63,13 @@ describe('cutover decision', () => {
     expect(decision.reason).toContain('does not include the durable runtime')
   })
 
-  it('treats an unreadable preference as the SDK default', () => {
+  it('treats an unreadable preference as the durable default', () => {
     const decision = decideCutover({
       stored: 'Durable',
       durableAvailable: true,
       capabilities: REQUIRED_CAPABILITIES,
     })
-    expect(decision.runtime).toBe('sdk')
+    expect(decision.runtime).toBe('durable')
   })
 
   it('reports only the capabilities the caller actually has', () => {
@@ -77,7 +88,7 @@ describe('per-session runtime choice', () => {
     durableAvailable: true,
     capabilities: REQUIRED_CAPABILITIES,
   })
-  const sdk = decideCutover({ stored: null, durableAvailable: true, capabilities: [] })
+  const sdk = decideCutover({ stored: 'sdk', durableAvailable: true, capabilities: [] })
 
   it('starts a new session on the durable runtime when the gate allows it', () => {
     expect(chooseSessionRuntime(durable, {})).toEqual({ runtime: 'durable', start: 'new' })
