@@ -17,7 +17,8 @@ import { answerText, toView } from './view'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
 import { installDurableMcp } from './mcpWiring'
-import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
+import { createDurableExecutionEnv } from './executionEnv'
+import { subscribeConversationView, subscribeTaskGraph } from './watchHelpers'
 import { attachDurableEvents } from './events'
 import { busyWith } from './activity'
 import { runCompaction } from './compaction'
@@ -36,6 +37,7 @@ import type {
   DurableSubmitResult,
   DurableView,
   DurableQueued,
+  TaskGraph,
 } from './types'
 
 /**
@@ -60,18 +62,26 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     userAgentDir: options.userAgentDir,
     workspacePath: options.workspacePath,
     projectTrusted: options.projectTrusted,
+    tools: options.tools,
+    subagents: options.subagents,
     policy: options.policy,
     review: options.review,
   })
   const { customizations, diagnostics } = prepared
+  const workspace = options.workspacePath ?? process.cwd()
+  const executionEnv = createDurableExecutionEnv({
+    cwd: workspace,
+    remote: options.remote,
+    useLocalDaemon: options.useLocalDaemon ?? backend !== 'memory',
+    onWarning: (message) => diagnostics.push({ type: 'warning', message }),
+  })
   const harness = await Harness.open(
     storage,
     {
       models,
       registry,
       settings: { compaction: options.compaction ?? {} },
-      env: ({ cwd }) =>
-        new NodeExecutionEnv({ cwd: cwd ?? options.workspacePath ?? process.cwd() }),
+      env: ({ cwd }) => executionEnv.envForCwd(cwd),
       onReport: (report) => options.onReport?.(report),
     },
     ctx
@@ -98,7 +108,11 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
       )
       closeMcp = mcp.close
     } catch (error) {
-      await releaseOnFailure({ closeCodemode: codemode.close, harness, storage }, ctx, error)
+      await releaseOnFailure(
+        { closeCodemode: codemode.close, closeEnv: executionEnv.close, harness, storage },
+        ctx,
+        error
+      )
     }
   }
   const agent: { model: typeof options.model; cwd?: string } = { model: options.model }
@@ -106,6 +120,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
   const closeExtras = async (): Promise<void> => {
     await closeMcp?.().catch(() => undefined)
     await codemode.close().catch(() => undefined)
+    await executionEnv.close().catch(() => undefined)
   }
   const branches = await openBranches(harness, options.conversationIds, closeExtras, ctx)
   if (branches.length === 0) {
@@ -113,7 +128,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
       branches.push(await harness.root(ctx, { agent }))
     } catch (error) {
       await releaseOnFailure(
-        { closeMcp, closeCodemode: codemode.close, harness, storage },
+        { closeMcp, closeCodemode: codemode.close, closeEnv: executionEnv.close, harness, storage },
         ctx,
         error
       )
@@ -122,8 +137,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
   let root = activeBranch(branches)
   const expand = (text: string): string =>
     customizations ? expandInput(text, customizations) : text
-  const workspace = options.workspacePath ?? process.cwd()
-  const bashRunner = createBashRunner(new NodeExecutionEnv({ cwd: workspace }), ctx)
+  const bashRunner = createBashRunner(executionEnv.envForCwd(workspace), ctx)
   const queued = createQueuedTexts()
   // Read once at the end of a run, so `agent_settled` can say whether the user stopped it.
   let abortRequested = false
@@ -139,6 +153,10 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     const view = await root.context(ctx)
     const answer = answerText(view.entries, settled.answer)
     return answer === undefined ? { status: 'done' } : { status: 'done', answerText: answer }
+  }
+
+  const warnWatch = (err: unknown): void => {
+    diagnostics.push({ type: 'warning', message: `Durable watch failed: ${String(err)}` })
   }
 
   return {
@@ -202,27 +220,10 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
 
     promptCommands: () => slashCommandsOf(customizations),
 
-    watch(onView: (view: DurableView) => void): () => void {
-      let stopped = false
-      let stopHandle: (() => void) | undefined
-      void root.watch(ctx).then((handle) => {
-        stopHandle = () => void handle.stop()
-        if (stopped) {
-          stopHandle()
-          return
-        }
-        onView(toView(handle.value.conversation.id, handle.value.entries))
-        if (stopped) return
-        handle.start(async (call) => {
-          if (call.kind !== 'value') return
-          onView(toView(call.value.conversation.id, call.value.entries))
-        })
-      })
-      return () => {
-        stopped = true
-        stopHandle?.()
-      }
-    },
+    watch: (onView: (view: DurableView) => void) =>
+      subscribeConversationView(root, ctx, onView, warnWatch),
+    watchTaskGraph: (onGraph: (graph: TaskGraph) => void) =>
+      subscribeTaskGraph(harness, ctx, onGraph, warnWatch),
 
     async snapshot(): Promise<DurableView> {
       const view = await root.context(ctx)
@@ -284,9 +285,11 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
 
     async close(): Promise<void> {
       bashRunner.cancelAll()
-      await closeMcp?.().catch(() => undefined)
-      await codemode.close().catch(() => undefined)
-      return harness.close(ctx)
+      try {
+        await harness.close(ctx)
+      } finally {
+        await closeExtras()
+      }
     },
   }
 }

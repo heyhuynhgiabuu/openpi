@@ -1,7 +1,8 @@
 import type { ModelThinkingLevel, Models, MutableModels } from '@earendil-works/pi-ai'
-import type { EntryRecord, Report } from '@earendil-works/pi-durable'
-export type { EntryRecord }
+import type { EntryRecord, Report, TaskGraph } from '@earendil-works/pi-durable'
+export type { EntryRecord, TaskGraph }
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
+import type { SshTarget } from './executionEnv'
 import type { DurablePolicyOptions } from './policy'
 import type { DurableReviewOptions } from './review'
 import type { SessionFileHeader, SessionFileResult } from './sessionFile'
@@ -98,6 +99,12 @@ export interface DurableHarnessOptions {
   mcp?: boolean
   /** Install `@earendil-works/pi-durable/codemode` (QuickJS sandbox). Defaults to true unless disabled in settings. */
   codemode?: boolean
+  /** Install native `openpi.subagents` durable extension. Defaults to true when `tools !== false`. */
+  subagents?: boolean
+  /** Optional SSH remote target for `@earendil-works/pi-env` `RemoteExecutionEnv`. */
+  remote?: SshTarget
+  /** Enable local `@earendil-works/pi-env` daemon (`LocalExecutionEnv`). Defaults to true for sqlite/jsonl, false for memory. */
+  useLocalDaemon?: boolean
   /** Whether the workspace is trusted, gating `.pi/mcp.json`, project `AGENTS.md`, and project extensions. */
   projectTrusted?: boolean
 }
@@ -175,6 +182,8 @@ export interface DurableHarness {
   promptCommands(): Array<{ name: string; description: string; argHint?: string }>
   /** Subscribe to structural views; returns the unsubscribe function. */
   watch(onView: (view: DurableView) => void): () => void
+  /** Watch the live task graph across all conversations (foreground & background subagents). */
+  watchTaskGraph(onGraph: (graph: TaskGraph) => void): () => void
   /** Current structural view of the root conversation. */
   snapshot(): Promise<DurableView>
   /** Non-fatal diagnostics from resource discovery (customizations), surfaced like the SDK path. */
