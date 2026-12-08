@@ -1,8 +1,16 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
+
+const nodeRequire = createRequire(import.meta.url)
+// SAFETY: Node >= 22.13 ships `node:sqlite` with `DatabaseSync`; `createRequire` avoids Vite 8
+// failing on static `import 'node:sqlite'` under Node 22 CI where it is absent from `builtinModules`.
+const { DatabaseSync } = nodeRequire('node:sqlite') as {
+  DatabaseSync: typeof NodeDatabaseSync
+}
 import {
   executeAuthJsonImport,
   previewAuthJsonImport,
@@ -16,9 +24,9 @@ import {
 import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheStore'
 
 const dirs: string[] = []
-const dbs: DatabaseSync[] = []
+const dbs: NodeDatabaseSync[] = []
 
-function openTestDb(): DatabaseSync {
+function openTestDb(): NodeDatabaseSync {
   const db = new DatabaseSync(':memory:')
   dbs.push(db)
   return db
@@ -143,42 +151,72 @@ describe('SafeStorageCredentialStore', () => {
     const blocker = new Promise<void>((resolve) => {
       release = resolve
     })
+    const events: string[] = []
 
-    const slow = store.modify('anthropic', async () => {
+    const slowA = store.modify('anthropic', async () => {
+      events.push('A-start')
       await blocker
+      events.push('A-end')
       throw new Error('refresh failed')
     })
     const ac = new AbortController()
-    const waiting = store.delete('anthropic', { signal: ac.signal })
+    const waitingB = store.delete('anthropic', { signal: ac.signal })
     ac.abort(new Error('cancelled'))
-    await expect(waiting).rejects.toThrow('cancelled')
+    await expect(waitingB).rejects.toThrow('cancelled')
+
+    // Operation C starts after B aborted, while A is still running — C MUST wait for A.
+    const afterC = store.modify('anthropic', async () => {
+      events.push('C-start')
+      return { type: 'api_key', key: 'ok' }
+    })
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(events).toEqual(['A-start'])
 
     release?.()
-    await expect(slow).rejects.toThrow('refresh failed')
+    await expect(slowA).rejects.toThrow('refresh failed')
+    await afterC
+    expect(events).toEqual(['A-start', 'A-end', 'C-start'])
 
-    // Queue must not be poisoned after rejection; subsequent write succeeds.
-    await store.modify('anthropic', async () => ({ type: 'api_key', key: 'ok' }))
     setAvailable(false)
     await expect(store.read('anthropic')).rejects.toThrow(/unavailable/)
   })
 })
 
 describe('SqliteModelsStore', () => {
-  it('round-trips and deletes cached provider catalogs', async () => {
+  it('round-trips non-empty catalogs, rejects corrupted model rows, and deletes entries', async () => {
     const db = openTestDb()
     const store = new SqliteModelsStore(db)
     expect(await store.read('openrouter')).toBeUndefined()
 
+    const sampleModel = {
+      id: 'claude-test',
+      name: 'Claude Test',
+      api: 'anthropic-messages' as const,
+      provider: 'openrouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      reasoning: true,
+      input: ['text' as const],
+      cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+      contextWindow: 200_000,
+      maxTokens: 8192,
+    }
     await store.write('openrouter', {
-      models: [],
+      models: [sampleModel],
       etag: '"abc"',
       checkedAt: 123456,
     })
     expect(await store.read('openrouter')).toEqual({
-      models: [],
+      models: [sampleModel],
       etag: '"abc"',
       checkedAt: 123456,
     })
+
+    // Corrupted model entry missing required fields must fail Zod validation -> undefined.
+    db.prepare('UPDATE provider_model_catalogs SET payload = ? WHERE provider_id = ?').run(
+      JSON.stringify({ models: [{}] }),
+      'openrouter'
+    )
+    expect(await store.read('openrouter')).toBeUndefined()
 
     await store.delete('openrouter')
     expect(await store.read('openrouter')).toBeUndefined()

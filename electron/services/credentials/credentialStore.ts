@@ -139,20 +139,17 @@ export class SafeStorageCredentialStore implements CredentialStore {
   ): Promise<T> {
     options?.signal?.throwIfAborted()
     const previous = this.chains.get(providerId) ?? Promise.resolve()
-    const run = waitForPrevious(previous, options?.signal).then(() => {
+    const callerPromise = waitForPrevious(previous, options?.signal).then(() => {
       options?.signal?.throwIfAborted()
       return task()
     })
-    const cleanup = run.then(
-      () => {
-        if (this.chains.get(providerId) === cleanup) this.chains.delete(providerId)
-      },
-      () => {
-        if (this.chains.get(providerId) === cleanup) this.chains.delete(providerId)
-      }
-    )
-    this.chains.set(providerId, cleanup)
-    return run
+    // Keep the queue tail waiting on both `previous` and `callerPromise` so aborting a queued
+    // waiter never lets a later caller jump ahead of still-running earlier work.
+    const tail = Promise.allSettled([previous, callerPromise]).then(() => {
+      if (this.chains.get(providerId) === tail) this.chains.delete(providerId)
+    })
+    this.chains.set(providerId, tail)
+    return callerPromise
   }
 
   private readSync(providerId: string): Credential | undefined {

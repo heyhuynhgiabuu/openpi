@@ -23,8 +23,59 @@ const payloadRowSchema = z.object({
   payload: z.string(),
 })
 
+const modelCostSchema = z
+  .object({
+    input: z.number(),
+    output: z.number(),
+    cacheRead: z.number(),
+    cacheWrite: z.number(),
+  })
+  .passthrough()
+
+const baseModelFields = {
+  id: z.string(),
+  name: z.string(),
+  api: z.string(),
+  provider: z.string(),
+  baseUrl: z.string(),
+  input: z.array(z.enum(['text', 'image'])),
+  cost: modelCostSchema,
+}
+
+const chatModelSchema = z
+  .object({
+    ...baseModelFields,
+    type: z.literal('chat').optional(),
+    reasoning: z.boolean(),
+    contextWindow: z.number(),
+    maxTokens: z.number(),
+  })
+  .passthrough()
+
+const imageModelSchema = z
+  .object({
+    ...baseModelFields,
+    type: z.literal('image'),
+    output: z.array(z.enum(['text', 'image'])),
+  })
+  .passthrough()
+
+const classifierModelSchema = z
+  .object({
+    ...baseModelFields,
+    type: z.literal('classifier'),
+    contextWindow: z.number(),
+  })
+  .passthrough()
+
+const anyModelSchema: z.ZodType<AnyModel> = z.union([
+  imageModelSchema,
+  classifierModelSchema,
+  chatModelSchema,
+]) as z.ZodType<AnyModel>
+
 const storedEntrySchema = z.object({
-  models: z.array(z.record(z.string(), z.unknown())),
+  models: z.array(anyModelSchema),
   lastModified: z.number().optional(),
   checkedAt: z.number().optional(),
   etag: z.string().optional(),
@@ -52,10 +103,7 @@ export class SqliteModelsStore implements ModelsStore {
     try {
       const parsed = storedEntrySchema.safeParse(JSON.parse(row.data.payload))
       if (!parsed.success) return undefined
-      const entry: ModelsStoreEntry = {
-        // SAFETY: `ModelsStoreEntry.models` was serialized verbatim by `write()` from `pi-ai` `AnyModel[]`.
-        models: parsed.data.models as unknown as readonly AnyModel[],
-      }
+      const entry: ModelsStoreEntry = { models: parsed.data.models }
       if (parsed.data.lastModified !== undefined) entry.lastModified = parsed.data.lastModified
       if (parsed.data.checkedAt !== undefined) entry.checkedAt = parsed.data.checkedAt
       if (parsed.data.etag !== undefined) entry.etag = parsed.data.etag
