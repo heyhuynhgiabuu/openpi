@@ -10,7 +10,10 @@
     "node_modules/ffi-rs/**",
     "node_modules/@yuuang/**",
     "node_modules/@lydell/**",
-    "node_modules/koffi/**"
+    "node_modules/koffi/**",
+    "node_modules/@earendil-works/pi-env/bin/**",
+    "node_modules/@earendil-works/pi-codemode/**",
+    "node_modules/quickjs-wasi/**"
   ],
   "npmRebuild": false,
   "directories": {

@@ -65,6 +65,7 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
     ),
     resolve(unpackedModules, '@yuuang', `ffi-rs-darwin-${arch}`, `ffi-rs.darwin-${arch}.node`),
     resolve(unpackedModules, 'better-sqlite3', 'prebuilds', `darwin-${arch}.node`),
+    resolve(unpackedModules, '@earendil-works', 'pi-env', 'bin', `pi-env-darwin-${arch}`, 'pi-env'),
   ]
 
   for (const path of nativeFiles) {
@@ -82,6 +83,17 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
   if (foreignSqlitePrebuilds.length > 0) {
     throw new Error(
       `Packaged application contains foreign better-sqlite3 prebuilds: ${foreignSqlitePrebuilds.join(', ')}`
+    )
+  }
+
+  const piEnvBinDir = resolve(unpackedModules, '@earendil-works', 'pi-env', 'bin')
+  const expectedPiEnvDir = `pi-env-darwin-${arch}`
+  const foreignPiEnvDirs = readdirSync(piEnvBinDir).filter(
+    (name) => name.startsWith('pi-env-') && name !== expectedPiEnvDir
+  )
+  if (foreignPiEnvDirs.length > 0) {
+    throw new Error(
+      `Packaged application contains foreign @earendil-works/pi-env binaries: ${foreignPiEnvDirs.join(', ')}`
     )
   }
 

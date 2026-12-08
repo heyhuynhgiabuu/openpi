@@ -11,12 +11,24 @@ interface PruneBetterSqliteHook {
     packager: { appInfo: { productFilename: string } }
   }): Promise<void>
   allowedPrebuilds: (platform: string, arch: number | string) => string[]
+  allowedPiEnvDirs: (platform: string, arch: number | string) => string[]
   prunePrebuildsDir: (
     prebuildsDir: string,
     platform: string,
     arch: number | string
   ) => PrunePrebuildsResult
+  prunePiEnvBinsDir: (
+    binDir: string,
+    platform: string,
+    arch: number | string
+  ) => PrunePrebuildsResult
   resolvePrebuildsDir: (context: {
+    appOutDir: string
+    electronPlatformName: string
+    arch: number | string
+    packager: { appInfo: { productFilename: string } }
+  }) => string
+  resolvePiEnvBinDir: (context: {
     appOutDir: string
     electronPlatformName: string
     arch: number | string

@@ -33,7 +33,22 @@ function allowedPrebuilds(platform, arch) {
   throw new Error(`Unsupported electron-builder platform: ${platform}`)
 }
 
-function resolvePrebuildsDir(context) {
+function allowedPiEnvDirs(platform, arch) {
+  const normalizedArch = normalizeArch(arch)
+  if (platform === 'darwin') {
+    if (normalizedArch === 'universal') return ['pi-env-darwin-arm64', 'pi-env-darwin-x64']
+    return [`pi-env-darwin-${normalizedArch}`]
+  }
+  if (platform === 'win32') {
+    return [`pi-env-windows-${normalizedArch}`]
+  }
+  if (platform === 'linux') {
+    return [`pi-env-linux-${normalizedArch}`]
+  }
+  throw new Error(`Unsupported electron-builder platform: ${platform}`)
+}
+
+function resolveUnpackedNodeModules(context) {
   if (context.electronPlatformName === 'darwin') {
     const productFilename = context.packager.appInfo.productFilename
     return path.join(
@@ -42,19 +57,18 @@ function resolvePrebuildsDir(context) {
       'Contents',
       'Resources',
       'app.asar.unpacked',
-      'node_modules',
-      'better-sqlite3',
-      'prebuilds'
+      'node_modules'
     )
   }
-  return path.join(
-    context.appOutDir,
-    'resources',
-    'app.asar.unpacked',
-    'node_modules',
-    'better-sqlite3',
-    'prebuilds'
-  )
+  return path.join(context.appOutDir, 'resources', 'app.asar.unpacked', 'node_modules')
+}
+
+function resolvePrebuildsDir(context) {
+  return path.join(resolveUnpackedNodeModules(context), 'better-sqlite3', 'prebuilds')
+}
+
+function resolvePiEnvBinDir(context) {
+  return path.join(resolveUnpackedNodeModules(context), '@earendil-works', 'pi-env', 'bin')
 }
 
 function prunePrebuildsDir(prebuildsDir, platform, arch) {
@@ -80,20 +94,48 @@ function prunePrebuildsDir(prebuildsDir, platform, arch) {
   return { kept, removed }
 }
 
+function prunePiEnvBinsDir(binDir, platform, arch) {
+  if (!fs.existsSync(binDir)) {
+    throw new Error(`Missing @earendil-works/pi-env bin directory: ${binDir}`)
+  }
+  const keep = new Set(allowedPiEnvDirs(platform, arch))
+  const entries = fs.readdirSync(binDir).filter((name) => name.startsWith('pi-env-'))
+  const entrySet = new Set(entries)
+  const missing = [...keep].filter((name) => !entrySet.has(name))
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required @earendil-works/pi-env binary dir(s) (${missing.join(', ')}) in ${binDir}`
+    )
+  }
+  const kept = entries.filter((name) => keep.has(name))
+  const removed = []
+  for (const name of entries) {
+    if (keep.has(name)) continue
+    fs.rmSync(path.join(binDir, name), { recursive: true, force: true })
+    removed.push(name)
+  }
+  return { kept, removed }
+}
+
 async function afterPack(context) {
   const prebuildsDir = resolvePrebuildsDir(context)
-  const { kept, removed } = prunePrebuildsDir(
-    prebuildsDir,
-    context.electronPlatformName,
-    context.arch
-  )
+  const sqlite = prunePrebuildsDir(prebuildsDir, context.electronPlatformName, context.arch)
   console.log(
-    `[pruneBetterSqlitePrebuilds] kept=${kept.join(',')} removed=${removed.length} in ${prebuildsDir}`
+    `[pruneBetterSqlitePrebuilds] kept=${sqlite.kept.join(',')} removed=${sqlite.removed.length} in ${prebuildsDir}`
+  )
+
+  const piEnvBinDir = resolvePiEnvBinDir(context)
+  const piEnv = prunePiEnvBinsDir(piEnvBinDir, context.electronPlatformName, context.arch)
+  console.log(
+    `[prunePiEnvBins] kept=${piEnv.kept.join(',')} removed=${piEnv.removed.length} in ${piEnvBinDir}`
   )
 }
 
 afterPack.allowedPrebuilds = allowedPrebuilds
+afterPack.allowedPiEnvDirs = allowedPiEnvDirs
 afterPack.prunePrebuildsDir = prunePrebuildsDir
+afterPack.prunePiEnvBinsDir = prunePiEnvBinsDir
 afterPack.resolvePrebuildsDir = resolvePrebuildsDir
+afterPack.resolvePiEnvBinDir = resolvePiEnvBinDir
 
 module.exports = afterPack
