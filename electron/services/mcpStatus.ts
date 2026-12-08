@@ -21,7 +21,7 @@ function mergeServers(
   globalEntries: ParsedServerEntry[],
   projectEntries: ParsedServerEntry[],
   workspaceTrusted: boolean,
-  runtime: RuntimePreference
+  errors: string[]
 ): McpServerStatus[] {
   if (!workspaceTrusted) {
     return [...globalEntries.map((e) => e.server), ...projectEntries.map((e) => e.server)]
@@ -29,12 +29,14 @@ function mergeServers(
   const byName = new Map<string, McpServerStatus>()
   for (const entry of globalEntries) byName.set(entry.server.name, entry.server)
   for (const entry of projectEntries) {
-    if (runtime === 'durable' && entry.server.transport !== 'stdio') {
-      // Matches loadDurableMcpConfig: rejected non-stdio/override project entries do not replace global servers.
-      continue
-    }
     const existing = byName.get(entry.server.name)
-    if (entry.isOverride && existing) {
+    if (entry.isOverride) {
+      if (!existing) {
+        errors.push(
+          `project .pi/mcp.json: server "${entry.server.name}" overrides a global server that does not exist`
+        )
+        continue
+      }
       byName.set(entry.server.name, {
         ...existing,
         scope: 'project',
@@ -48,7 +50,10 @@ function mergeServers(
   return [...byName.values()]
 }
 
-function buildDurableBuiltins(activeServers: McpServerStatus[]): BuiltinToolStatus[] {
+function buildDurableBuiltins(
+  activeServers: McpServerStatus[],
+  codemodeEnabled: boolean
+): BuiltinToolStatus[] {
   const activeCount = activeServers.length
   return [
     {
@@ -57,14 +62,16 @@ function buildDurableBuiltins(activeServers: McpServerStatus[]): BuiltinToolStat
       activeByDefault: activeCount > 0,
       note:
         activeCount > 0
-          ? `${activeCount} active MCP stdio server${activeCount === 1 ? '' : 's'} (durable bridges stdio servers).`
-          : 'Standby until a stdio server is configured in mcp.json.',
+          ? `${activeCount} active MCP server${activeCount === 1 ? '' : 's'} (stdio & HTTP bridged in durable).`
+          : 'Standby until a stdio or HTTP server is configured in mcp.json.',
     },
     {
       id: 'codemode',
-      enabled: false,
-      activeByDefault: false,
-      note: 'Unavailable in durable runtime (uses tool-search for deferred MCP tools).',
+      enabled: codemodeEnabled,
+      activeByDefault: codemodeEnabled,
+      note: codemodeEnabled
+        ? 'Active via durable codemode (QuickJS worker sandbox).'
+        : 'Disabled via -builtin:codemode in settings.json.',
     },
     {
       id: 'tool-search',
@@ -73,7 +80,7 @@ function buildDurableBuiltins(activeServers: McpServerStatus[]): BuiltinToolStat
       note:
         activeCount > 0
           ? 'Active for deferred MCP tool discovery.'
-          : 'Standby until an active stdio MCP server is configured.',
+          : 'Standby until an active MCP server is configured.',
     },
   ]
 }
@@ -85,18 +92,11 @@ export function inspectMcpAndBuiltins(options: {
   runtime: RuntimePreference
 }): McpBuiltinStatus {
   const errors: string[] = []
-  const globalFile = loadMcpFile(
-    path.join(options.agentDir, 'mcp.json'),
-    'global',
-    false,
-    options.runtime,
-    errors
-  )
+  const globalFile = loadMcpFile(path.join(options.agentDir, 'mcp.json'), 'global', false, errors)
   const projectFile = loadMcpFile(
     path.join(options.cwd, '.pi', 'mcp.json'),
     'project',
     !options.workspaceTrusted,
-    options.runtime,
     errors
   )
 
@@ -104,15 +104,19 @@ export function inspectMcpAndBuiltins(options: {
     globalFile.entries,
     projectFile.entries,
     options.workspaceTrusted,
-    options.runtime
+    errors
   )
-  const activeServers = servers.filter((s) => {
-    if (!s.enabled || s.blockedByTrust || s.exposure === 'hidden') return false
-    return options.runtime === 'durable' ? s.transport === 'stdio' : s.transport !== 'unknown'
-  })
+  const activeServers = servers.filter(
+    (s) => s.enabled && !s.blockedByTrust && s.exposure !== 'hidden' && s.transport !== 'unknown'
+  )
 
   if (options.runtime === 'durable') {
-    return { builtins: buildDurableBuiltins(activeServers), servers, errors }
+    const { disabledBuiltins } = readSettingsFlags(options)
+    return {
+      builtins: buildDurableBuiltins(activeServers, !disabledBuiltins.has('codemode')),
+      servers,
+      errors,
+    }
   }
 
   if (!options.workspaceTrusted) {

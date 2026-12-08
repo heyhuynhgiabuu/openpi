@@ -95,7 +95,9 @@ export interface DurableHarnessOptions {
   conversationIds?: number[]
   /** Read `.mcp.json` and bridge its servers (requires `projectTrusted` for the project file). */
   mcp?: boolean
-  /** Whether the workspace is trusted, gating `.pi/mcp.json` and project extensions. */
+  /** Install `@earendil-works/pi-durable/codemode` (QuickJS sandbox). Defaults to true unless disabled in settings. */
+  codemode?: boolean
+  /** Whether the workspace is trusted, gating `.pi/mcp.json`, project `AGENTS.md`, and project extensions. */
   projectTrusted?: boolean
 }
 

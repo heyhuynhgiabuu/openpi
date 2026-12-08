@@ -28,6 +28,7 @@ const found: DurableCustomizations = {
       body: 'Ship $ARGUMENTS now.',
     },
   ],
+  contextFiles: [],
   diagnostics: [],
 }
 

@@ -16,9 +16,7 @@ import { createQueuedTexts } from './queued'
 import { answerText, toView } from './view'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
-import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search'
-import { loadDurableMcpConfig } from './mcpConfig'
-import { loadMcpExtension } from './mcp'
+import { installDurableMcp } from './mcpWiring'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { attachDurableEvents } from './events'
 import { busyWith } from './activity'
@@ -28,6 +26,7 @@ import { writeSessionTree, type SessionFileHeader, type SessionFileResult } from
 import { openDurableStorage } from './storage'
 import { releaseOnFailure } from './release'
 import { prepareRegistry } from './registry'
+import { installDurableCodemode } from './codemodeWiring'
 import type {
   DurableHarness,
   DurableCompaction,
@@ -60,69 +59,67 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
   const prepared = await prepareRegistry(registry, {
     userAgentDir: options.userAgentDir,
     workspacePath: options.workspacePath,
+    projectTrusted: options.projectTrusted,
     policy: options.policy,
     review: options.review,
   })
   const { customizations, diagnostics } = prepared
-  // The built-in coding tools need an execution environment; without it every tool call would fail.
   const harness = await Harness.open(
     storage,
     {
       models,
       registry,
-      // An empty policy means pi-durable's defaults; a test overrides `keepRecentTokens` only.
       settings: { compaction: options.compaction ?? {} },
       env: ({ cwd }) =>
         new NodeExecutionEnv({ cwd: cwd ?? options.workspacePath ?? process.cwd() }),
-      // Without this, a task pi-durable parks (restart limit reached) or faults is dropped in
-      // silence: the user sees a prompt that never answers and no reason for it.
       onReport: (report) => options.onReport?.(report),
     },
     ctx
   )
   if (options.tools !== false) registry.install(CodingTools)
+  const codemode = installDurableCodemode(registry, {
+    enabled: options.codemode ?? options.tools !== false,
+    userAgentDir: options.userAgentDir,
+    workspacePath: options.workspacePath,
+    projectTrusted: options.projectTrusted,
+  })
 
-  // MCP tools are registered deferred and tool-only, so `tool_search` is what lets the model reach
-  // them — install it alongside rather than leaving the tools unreachable.
   let closeMcp: (() => Promise<void>) | undefined
   if (options.mcp && options.workspacePath) {
-    const config = loadDurableMcpConfig({
-      agentDir: options.userAgentDir ?? '',
-      workspacePath: options.workspacePath,
-      projectTrusted: options.projectTrusted === true,
-    })
-    diagnostics.push(...config.errors.map((message) => ({ type: 'warning' as const, message })))
-    const bridge = await loadMcpExtension(config.servers, options.workspacePath)
-    diagnostics.push(...bridge.errors.map((message) => ({ type: 'warning' as const, message })))
-    closeMcp = bridge.close
-    if (bridge.extension) {
-      try {
-        registry.install(bridge.extension)
-        registry.install(createToolSearchExtension())
-      } catch (error) {
-        // The install validates the extension and can throw (two servers can sanitize to the same
-        // tool name), and the bridge's servers are already spawned by now.
-        await releaseOnFailure({ closeMcp: bridge.close, harness, storage }, ctx, error)
-      }
+    try {
+      const mcp = await installDurableMcp(
+        registry,
+        {
+          agentDir: options.userAgentDir ?? '',
+          workspacePath: options.workspacePath,
+          projectTrusted: options.projectTrusted === true,
+        },
+        diagnostics
+      )
+      closeMcp = mcp.close
+    } catch (error) {
+      await releaseOnFailure({ closeCodemode: codemode.close, harness, storage }, ctx, error)
     }
   }
   const agent: { model: typeof options.model; cwd?: string } = { model: options.model }
   if (options.workspacePath) agent.cwd = options.workspacePath
-  // A forked or navigated session lives in its own conversations of the store; any other uses the
-  // root. Ids come from a session file now, so a wrong one closes what this open created.
-  const branches = await openBranches(harness, options.conversationIds, closeMcp, ctx)
+  const closeExtras = async (): Promise<void> => {
+    await closeMcp?.().catch(() => undefined)
+    await codemode.close().catch(() => undefined)
+  }
+  const branches = await openBranches(harness, options.conversationIds, closeExtras, ctx)
   if (branches.length === 0) {
     try {
       branches.push(await harness.root(ctx, { agent }))
     } catch (error) {
-      // Nothing holds a handle to what this open started, so release it on the way out.
-      await releaseOnFailure({ closeMcp, harness, storage }, ctx, error)
+      await releaseOnFailure(
+        { closeMcp, closeCodemode: codemode.close, harness, storage },
+        ctx,
+        error
+      )
     }
   }
-  // The active branch: the last. `navigate` moves it to a fork.
   let root = activeBranch(branches)
-
-  // `/template args` expands at invocation time, not in the prompt section.
   const expand = (text: string): string =>
     customizations ? expandInput(text, customizations) : text
   const workspace = options.workspacePath ?? process.cwd()
@@ -287,7 +284,8 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
 
     async close(): Promise<void> {
       bashRunner.cancelAll()
-      await closeMcp?.()
+      await closeMcp?.().catch(() => undefined)
+      await codemode.close().catch(() => undefined)
       return harness.close(ctx)
     },
   }

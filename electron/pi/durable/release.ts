@@ -19,6 +19,8 @@ import type { Harness, Storage } from '@earendil-works/pi-durable'
 export interface OpenResources {
   /** Closes the MCP bridge, once it exists. */
   closeMcp?: () => Promise<void>
+  /** Closes the QuickJS codemode sandbox, once it exists. */
+  closeCodemode?: () => Promise<void>
   /** The harness, once it exists. Closing it closes the store too. */
   harness?: Harness
   /** The store, as the final backstop for a harness whose own close threw. */
@@ -32,6 +34,7 @@ export async function releaseOnFailure(
   error: unknown
 ): Promise<never> {
   await resources.closeMcp?.().catch(() => undefined)
+  await resources.closeCodemode?.().catch(() => undefined)
   await resources.harness?.close(context).catch(() => undefined)
   await resources.storage?.close(context).catch(() => undefined)
   throw error

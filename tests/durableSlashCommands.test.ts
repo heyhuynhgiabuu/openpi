@@ -83,6 +83,7 @@ describe('what the durable harness offers as slash commands', () => {
           body: 'Audit $ARGUMENTS.',
         },
       ],
+      contextFiles: [],
       diagnostics: [],
     })
     expect(commands).toEqual([

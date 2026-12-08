@@ -27,6 +27,7 @@ export async function prepareRegistry(
   options: {
     userAgentDir?: string
     workspacePath?: string | null
+    projectTrusted?: boolean
     policy?: boolean
     review?: DurableReviewWiring
   }
@@ -37,6 +38,7 @@ export async function prepareRegistry(
     const loaded = await loadCustomizationsExtension({
       userAgentDir: options.userAgentDir,
       workspacePath: options.workspacePath,
+      projectTrusted: options.projectTrusted,
     })
     registry.install(loaded.extension)
     customizations = loaded.found

@@ -65,8 +65,8 @@ describe('inspectMcpAndBuiltins', () => {
     const mcpBuiltin = status.builtins.find((b) => b.id === 'mcp')
     expect(mcpBuiltin?.enabled).toBe(true)
     expect(mcpBuiltin?.activeByDefault).toBe(true)
-    expect(mcpBuiltin?.note).toContain('2 active MCP stdio servers')
-    expect(mcpBuiltin?.note).toContain('durable bridges stdio servers')
+    expect(mcpBuiltin?.note).toContain('2 active MCP servers')
+    expect(mcpBuiltin?.note).toContain('stdio & HTTP bridged in durable')
   })
 
   it('disables SDK built-ins in untrusted workspaces and follows durable startup rules', () => {
@@ -97,12 +97,28 @@ describe('inspectMcpAndBuiltins', () => {
     const trustedDurable = mcpBuiltinStatusSchema.parse(
       inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted: true, runtime: 'durable' })
     )
-    // Durable ignores -builtin:mcp/-builtin:tool-search, rejects command-less overrides, and skips HTTP.
-    expect(trustedDurable.servers.find((s) => s.name === 'docs')?.enabled).toBe(true)
+    // Durable supports HTTP MCP, project overrides (docs disabled), and Codemode.
+    expect(trustedDurable.servers.find((s) => s.name === 'docs')?.enabled).toBe(false)
+    expect(trustedDurable.servers.find((s) => s.name === 'remoteHttp')?.transport).toBe('http')
     expect(trustedDurable.builtins.find((b) => b.id === 'mcp')?.activeByDefault).toBe(true)
     expect(trustedDurable.builtins.find((b) => b.id === 'tool-search')?.activeByDefault).toBe(true)
-    expect(trustedDurable.builtins.find((b) => b.id === 'codemode')?.enabled).toBe(false)
-    expect(trustedDurable.errors.length).toBeGreaterThanOrEqual(2)
+    expect(trustedDurable.builtins.find((b) => b.id === 'codemode')?.enabled).toBe(true)
+    expect(trustedDurable.errors).toEqual([])
+  })
+
+  it('reports an error when a trusted project override targets a missing global server', () => {
+    const { agentDir, cwd } = makeEnv()
+    writeFileSync(
+      path.join(cwd, '.pi', 'mcp.json'),
+      JSON.stringify({ mcpServers: { ghost: { enabled: true } } })
+    )
+    const status = mcpBuiltinStatusSchema.parse(
+      inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted: true, runtime: 'durable' })
+    )
+    expect(status.servers).toEqual([])
+    expect(status.errors).toEqual([
+      'project .pi/mcp.json: server "ghost" overrides a global server that does not exist',
+    ])
   })
 
   it('marks untrusted project servers blockedByTrust without hiding an active global server', () => {
