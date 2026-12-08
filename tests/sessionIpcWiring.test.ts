@@ -1,4 +1,4 @@
-import { createRoot, flush } from 'solid-js'
+import { createRoot, createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   registerSessionIpc,
@@ -19,6 +19,7 @@ interface Stubs {
   loadInitialMessages: ReturnType<typeof vi.fn>
   reset: ReturnType<typeof vi.fn>
   setMessages: ReturnType<typeof vi.fn>
+  getLeafSeenAtLoad: () => string | null | undefined
   fireReady: (payload: SessionReady) => void
 }
 
@@ -47,7 +48,11 @@ async function setup(): Promise<Stubs> {
     },
   })
 
-  const loadInitialMessages = vi.fn()
+  const [branchLeafId, setBranchLeafId] = createSignal<string | null>('old-leaf')
+  let leafSeenAtLoad: string | null | undefined
+  const loadInitialMessages = vi.fn(() => {
+    leafSeenAtLoad = branchLeafId()
+  })
   const reset = vi.fn()
   const setMessages = vi.fn<(update: (previous: Message[]) => Message[]) => void>()
   const noop = vi.fn()
@@ -80,7 +85,7 @@ async function setup(): Promise<Stubs> {
     setCurrentModel: noop,
     setThinkingLevelState: noop,
     setIsStreaming: noop,
-    setBranchLeafId: noop,
+    setBranchLeafId,
     setContextPercent: noop,
     setWorkspaceSummary: noop,
     setGitBranch: noop,
@@ -95,6 +100,7 @@ async function setup(): Promise<Stubs> {
     loadInitialMessages,
     reset,
     setMessages,
+    getLeafSeenAtLoad: () => leafSeenAtLoad,
     fireReady: (payload) => {
       if (!onReady) throw new Error('onSessionReady was never subscribed')
       onReady(payload)
@@ -155,5 +161,13 @@ describe('session_ready history mode (#71)', () => {
     flush()
 
     expect(stubs.loadInitialMessages).not.toHaveBeenCalled()
+  })
+
+  it('flushes branchLeafId reset before reading initial history', async () => {
+    const stubs = await setup()
+
+    stubs.fireReady(readyPayload())
+
+    expect(stubs.getLeafSeenAtLoad()).toBeNull()
   })
 })

@@ -5,7 +5,7 @@
  * hook's reactive owner (uses onMount).
  */
 
-import { createEffect, onSettled } from 'solid-js'
+import { createEffect, flush, onSettled } from 'solid-js'
 import type { ModelInfo, SessionEvent, SessionReady, WorkspaceSummaryInfo } from '../../lib/ipc'
 import type { Message } from '../../types/session'
 import type { useRemoteSessionSync } from '../useRemoteSessionSync'
@@ -123,6 +123,8 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
         if (payload.thinkingLevel) deps.setThinkingLevelState(payload.thinkingLevel)
         // A leaf from the previous session must not leak into this one.
         deps.setBranchLeafId(null)
+        // Flush Solid 2's microtask-batched write so loadInitialMessages reads null, not the old leaf.
+        flush()
         deps.sessionHistory.reset(payload.sessionFile ?? null)
         deps.setContextPercent(null)
         deps.setWorkspaceSummary(null)
