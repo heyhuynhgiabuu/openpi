@@ -1,18 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-
-const require = createRequire(import.meta.url)
-const pruneHook = require('../scripts/pruneBetterSqlitePrebuilds.cjs') as {
-  allowedPrebuilds: (platform: string, arch: number | string) => string[]
-  prunePrebuildsDir: (
-    prebuildsDir: string,
-    platform: string,
-    arch: number | string
-  ) => { kept: string[]; removed: string[] }
-}
+import pruneHook from '../scripts/pruneBetterSqlitePrebuilds.cjs'
 
 const ALL_PREBUILDS = [
   'darwin-arm64.node',
@@ -66,10 +56,20 @@ describe('pruneBetterSqlitePrebuilds', () => {
     expect(readdirSync(dir).sort()).toEqual(['linux-x64.node', 'linuxmusl-x64.node'])
   })
 
-  it('throws if the target prebuild is missing', () => {
-    const dir = makePrebuildsDir(['linux-x64.node'])
-    expect(() => pruneHook.prunePrebuildsDir(dir, 'darwin', 3)).toThrow(
-      /Missing required better-sqlite3 prebuild/
+  it('throws if any required prebuild is missing (including either Linux libc variant)', () => {
+    const macDir = makePrebuildsDir(['linux-x64.node'])
+    expect(() => pruneHook.prunePrebuildsDir(macDir, 'darwin', 3)).toThrow(
+      /Missing required better-sqlite3 prebuild.*darwin-arm64\.node/
+    )
+
+    const linuxMissingGlibc = makePrebuildsDir(['linuxmusl-x64.node'])
+    expect(() => pruneHook.prunePrebuildsDir(linuxMissingGlibc, 'linux', 1)).toThrow(
+      /Missing required better-sqlite3 prebuild.*linux-x64\.node/
+    )
+
+    const linuxMissingMusl = makePrebuildsDir(['linux-x64.node'])
+    expect(() => pruneHook.prunePrebuildsDir(linuxMissingMusl, 'linux', 1)).toThrow(
+      /Missing required better-sqlite3 prebuild.*linuxmusl-x64\.node/
     )
   })
 })

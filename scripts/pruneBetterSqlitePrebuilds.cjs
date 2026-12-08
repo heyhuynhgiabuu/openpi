@@ -63,12 +63,14 @@ function prunePrebuildsDir(prebuildsDir, platform, arch) {
   }
   const keep = new Set(allowedPrebuilds(platform, arch))
   const entries = fs.readdirSync(prebuildsDir).filter((name) => name.endsWith('.node'))
-  const kept = entries.filter((name) => keep.has(name))
-  if (kept.length === 0) {
+  const entrySet = new Set(entries)
+  const missing = [...keep].filter((name) => !entrySet.has(name))
+  if (missing.length > 0) {
     throw new Error(
-      `Missing required better-sqlite3 prebuild(s) (${[...keep].join(', ')}) in ${prebuildsDir}`
+      `Missing required better-sqlite3 prebuild(s) (${missing.join(', ')}) in ${prebuildsDir}`
     )
   }
+  const kept = entries.filter((name) => keep.has(name))
   const removed = []
   for (const name of entries) {
     if (keep.has(name)) continue
