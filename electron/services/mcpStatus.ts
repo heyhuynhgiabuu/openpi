@@ -20,7 +20,8 @@ import { loadMcpFile, type ParsedServerEntry, readSettingsFlags } from './mcpCon
 function mergeServers(
   globalEntries: ParsedServerEntry[],
   projectEntries: ParsedServerEntry[],
-  workspaceTrusted: boolean
+  workspaceTrusted: boolean,
+  errors: string[]
 ): McpServerStatus[] {
   if (!workspaceTrusted) {
     return [...globalEntries.map((e) => e.server), ...projectEntries.map((e) => e.server)]
@@ -29,7 +30,13 @@ function mergeServers(
   for (const entry of globalEntries) byName.set(entry.server.name, entry.server)
   for (const entry of projectEntries) {
     const existing = byName.get(entry.server.name)
-    if (entry.isOverride && existing) {
+    if (entry.isOverride) {
+      if (!existing) {
+        errors.push(
+          `project .pi/mcp.json: server "${entry.server.name}" overrides a global server that does not exist`
+        )
+        continue
+      }
       byName.set(entry.server.name, {
         ...existing,
         scope: 'project',
@@ -93,7 +100,12 @@ export function inspectMcpAndBuiltins(options: {
     errors
   )
 
-  const servers = mergeServers(globalFile.entries, projectFile.entries, options.workspaceTrusted)
+  const servers = mergeServers(
+    globalFile.entries,
+    projectFile.entries,
+    options.workspaceTrusted,
+    errors
+  )
   const activeServers = servers.filter(
     (s) => s.enabled && !s.blockedByTrust && s.exposure !== 'hidden' && s.transport !== 'unknown'
   )

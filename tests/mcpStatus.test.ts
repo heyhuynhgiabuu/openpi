@@ -106,6 +106,21 @@ describe('inspectMcpAndBuiltins', () => {
     expect(trustedDurable.errors).toEqual([])
   })
 
+  it('reports an error when a trusted project override targets a missing global server', () => {
+    const { agentDir, cwd } = makeEnv()
+    writeFileSync(
+      path.join(cwd, '.pi', 'mcp.json'),
+      JSON.stringify({ mcpServers: { ghost: { enabled: true } } })
+    )
+    const status = mcpBuiltinStatusSchema.parse(
+      inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted: true, runtime: 'durable' })
+    )
+    expect(status.servers).toEqual([])
+    expect(status.errors).toEqual([
+      'project .pi/mcp.json: server "ghost" overrides a global server that does not exist',
+    ])
+  })
+
   it('marks untrusted project servers blockedByTrust without hiding an active global server', () => {
     const { agentDir, cwd } = makeEnv()
     writeFileSync(
