@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.0] - 2026-12-08
+
+- Opt-in mobile PWA prompt/steer/follow-up/abort controls (Phase 9.4), read-only MCP/codemode/tool-search status inspection, Electron 45.6.1 + N-API `better-sqlite3` 13.2.0 with single-architecture packaging, and Git branch-scope diff alignment.
+
+### Added
+
+- **Remote PWA prompt, steer, follow-up, and abort controls (Phase 9.4)** — opt-in mobile control toggle (`controlEnabled`, fail-closed on relaunch/disable) in **Settings → General → Remote**, paired-device `POST /api/session/prompt|steer|followup|abort` endpoints with live SSE `control_update` capabilities, and a mobile composer in the PWA (`docs/decisions/2026-12-08-remote-prompt-phase-9-4.md`) ([`#106`](https://github.com/heyhuynhgiabuu/openpi/pull/106), `66bdcc6`).
+- **Read-only MCP, codemode, and tool-search status inspection** — compact status card in **Customizations → Extensions** surfacing built-in status chips and configured `~/.pi/agent/mcp.json` / `<cwd>/.pi/mcp.json` servers with strict secret stripping (`env`, `headers`, `url`, `args`, and raw JSON parse snippets never cross IPC) and SDK/durable runtime-accurate trust gating ([`#108`](https://github.com/heyhuynhgiabuu/openpi/pull/108), `325c5b9`).
+
+### Fixed
+
+- **Git branch-scope diff consistency** — `branch` scope diff reads now resolve `git merge-base <base> HEAD` for `oldContent` and `HEAD:<path>` for `newContent`, matching `git diff <base>...HEAD` even when the working tree is dirty or the base branch has advanced ([`#116`](https://github.com/heyhuynhgiabuu/openpi/pull/116), `43380e8`).
+- **Electron 45 clipboard & unsigned macOS notifications** — awaited async `clipboard.writeText` in `COPY_LAST_ASSISTANT_TEXT` and hardened `showSystemNotification` with a `'failed'` listener and `try/catch` for unsigned macOS `UNNotification` builds ([`#112`](https://github.com/heyhuynhgiabuu/openpi/pull/112), `3c09a6b`).
+
+### Changed
+
+- **Electron 45.6.1 & `better-sqlite3` 13.2.0 (N-API)** — upgraded Electron from `41.6.0` to `45.6.1` and migrated `better-sqlite3` to `13.2.0` (`node-addon-api`), removing 24 transitive `prebuild-install` packages and the obsolete `electron-rebuild` `postinstall` step ([`#112`](https://github.com/heyhuynhgiabuu/openpi/pull/112), [`#114`](https://github.com/heyhuynhgiabuu/openpi/pull/114), `3c09a6b`, `38d45cc`).
+- **Single-architecture `better-sqlite3` packaging** — added an `electron-builder` `afterPack` hook (`scripts/pruneBetterSqlitePrebuilds.cjs`) and extended `scripts/verifyMacPackage.mjs` to ship only the target platform/arch `.node` prebuild (~14.5 MB saved per installer) ([`#114`](https://github.com/heyhuynhgiabuu/openpi/pull/114), `38d45cc`).
+- **300-LOC modularization** — split the top 10 oversized handwritten modules (`FileTree.tsx`, `electron/git/ipc.ts`, `keybindings.ts`, `Composer.tsx`, `sidecarHost.ts`, `FilePreviewPane.tsx`, `useComposerPickers.ts`, `SessionMap.tsx`, `CustomizationsModal.tsx`, `sessionEvents.ts`) into focused single-purpose files (`<= 300` LOC each) with zero behavior change ([`#110`](https://github.com/heyhuynhgiabuu/openpi/pull/110), [`#118`](https://github.com/heyhuynhgiabuu/openpi/pull/118), `f54c7e2`, `234ecad`).
+
 ## [0.4.0] - 2026-12-08
 
 - Default cutover to Pi 1.8.0's durable SQLite runtime with Settings runtime switching, a Tailwind v4 Light/Dark design system, Vite 8 + Vitest 5 toolchain, and SolidJS 2.0.5 + Kobalte 2.1.0.
