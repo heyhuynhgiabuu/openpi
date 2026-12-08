@@ -13,8 +13,13 @@
 
 export type RemoteHandlerId =
   | 'pair'
+  | 'capabilities'
   | 'session-list'
   | 'session'
+  | 'session-prompt'
+  | 'session-steer'
+  | 'session-follow-up'
+  | 'session-abort'
   | 'turn-changes'
   | 'gates'
   | 'gate-approve'
@@ -42,8 +47,18 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'GET', pattern: '/', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.js', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.css', handler: 'shell', auth: 'none' },
+  { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
   { method: 'GET', pattern: '/api/session-list', handler: 'session-list', auth: 'bearer' },
   { method: 'GET', pattern: '/api/session/:id', handler: 'session', auth: 'bearer' },
+  { method: 'POST', pattern: '/api/session/prompt', handler: 'session-prompt', auth: 'bearer' },
+  { method: 'POST', pattern: '/api/session/steer', handler: 'session-steer', auth: 'bearer' },
+  {
+    method: 'POST',
+    pattern: '/api/session/follow-up',
+    handler: 'session-follow-up',
+    auth: 'bearer',
+  },
+  { method: 'POST', pattern: '/api/session/abort', handler: 'session-abort', auth: 'bearer' },
   { method: 'GET', pattern: '/api/turn-changes', handler: 'turn-changes', auth: 'bearer' },
   { method: 'GET', pattern: '/api/gates', handler: 'gates', auth: 'bearer' },
   { method: 'POST', pattern: '/api/gates/:id/approve', handler: 'gate-approve', auth: 'bearer' },

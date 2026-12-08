@@ -161,10 +161,10 @@ describe('bearer auth', () => {
 
 describe('allowlist enforcement', () => {
   it('answers 501 for anything unmatched, without invoking handlers', async () => {
-    const response = await fetch(`${base}/api/session/prompt`, {
+    const response = await fetch(`${base}/api/pty/write`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: base },
-      body: JSON.stringify({ text: 'do things' }),
+      body: JSON.stringify({ data: 'do things' }),
     })
     expect(response.status).toBe(501)
     expect(await response.json()).toEqual({ error: 'not_in_allowlist' })

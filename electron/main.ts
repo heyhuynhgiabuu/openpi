@@ -8,7 +8,6 @@ import { IPC } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
 import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
-import { runGatedConfirm } from './remote/gateBridge'
 import type { SidecarCommand, SidecarMessage } from './pi/sidecar'
 import { checkPiUpdate } from './pi/updater'
 import { startArtifactWatcher } from './services/artifactWatcher'
@@ -51,6 +50,7 @@ import {
   setOnMaybeCheckPiUpdate,
   setOnOutputLine,
   setOnRestartGitMonitoring,
+  setOnSessionStateChanged,
   setOnSidecarMessage,
   setOnStopGitMonitoring,
   setSessionHostMainWindow,
@@ -131,7 +131,6 @@ async function maybeCheckPiUpdateOnStartup(): Promise<void> {
 }
 
 // ─── Session host ──────────────────────────────────────────────────────────────
-
 const handleSidecarMessage = createSidecarMessageHandler({
   getMainWindow: () => mainWindow,
   normalizeSessionReady,
@@ -179,14 +178,11 @@ function registerHandlers(): void {
     requestSidecar: <T extends SidecarMessage>(message: SidecarCommand & { requestId: string }) =>
       getPiSidecarHost()?.request<T>(message) ??
       Promise.reject(new Error('Pi sidecar not running')),
-    sendSidecar: (message: SidecarCommand) => {
-      getPiSidecarHost()?.send(message)
-    },
+    sendSidecar: (message: SidecarCommand) => getPiSidecarHost()?.send(message),
   })
 }
 
 // ─── Window ────────────────────────────────────────────────────────────────────
-
 function createWindow(): void {
   mainWindow = createMainWindow({
     currentDir,
@@ -222,6 +218,8 @@ app.whenReady().then(() => {
     getAgentDir,
     getSessionState,
     activeWorkspacePath,
+    sendSidecar: (cmd) => getPiSidecarHost()?.send(cmd) ?? false,
+    onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
     shellDir: defaultShellDir({
       packaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
@@ -231,6 +229,7 @@ app.whenReady().then(() => {
 
   // Wire sessionHost callbacks
   setOnSidecarMessage(handleSidecarMessage)
+  setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
   setOnOutputLine(emitOutputLine)
   setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
   setOnStopGitMonitoring(() => {

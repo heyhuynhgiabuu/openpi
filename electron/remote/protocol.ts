@@ -32,6 +32,24 @@ export const gateDecisionSchema = z
   .strict()
 export type GateDecision = z.infer<typeof gateDecisionSchema>
 
+/** Body of POST /api/session/prompt, /steer, and /follow-up (Phase 9.4). */
+export const remotePromptRequestSchema = z
+  .object({
+    text: z.string().trim().min(1).max(16_000),
+  })
+  .strict()
+export type RemotePromptRequest = z.infer<typeof remotePromptRequestSchema>
+
+/** Body of POST /api/session/abort (Phase 9.4). */
+export const remoteAbortRequestSchema = z.object({}).strict()
+export type RemoteAbortRequest = z.infer<typeof remoteAbortRequestSchema>
+
+/** Body of GET /api/capabilities and SSE `control_update` frames. */
+export interface RemoteCapabilities {
+  controlEnabled: boolean
+  hasActiveSession: boolean
+}
+
 /** Body of GET /api/session/:id — trajectory rows for one authorized session. */
 export interface RemoteSessionView {
   sessionPath: string

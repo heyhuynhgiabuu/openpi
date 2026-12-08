@@ -57,6 +57,7 @@ export const IPC = {
   SET_PREF: 'openpi:set-pref',
   REMOTE_STATUS: 'openpi:remote-status',
   REMOTE_SET_ENABLED: 'openpi:remote-set-enabled',
+  REMOTE_SET_CONTROL_ENABLED: 'openpi:remote-set-control-enabled',
   REMOTE_BEGIN_PAIRING: 'openpi:remote-begin-pairing',
   REMOTE_CANCEL_PAIRING: 'openpi:remote-cancel-pairing',
   REMOTE_REVOKE_DEVICE: 'openpi:remote-revoke-device',

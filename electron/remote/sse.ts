@@ -18,6 +18,7 @@
 
 import type { ServerResponse } from 'node:http'
 import type { GateRegistry, GateSnapshot } from './gates'
+import type { RemoteCapabilities } from './protocol'
 
 /** P0 event subset — mirroring the desktop envelope, nothing more. */
 const REMOTE_EVENT_TYPES = new Set<string>([
@@ -48,7 +49,8 @@ export class SseHub {
 
   constructor(
     private readonly registry: GateRegistry,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly getCapabilities?: () => RemoteCapabilities
   ) {}
 
   /** Wires gate registry changes into the stream; call once at server start. */
@@ -83,6 +85,9 @@ export class SseHub {
       client,
       formatFrame('gate_update', { gates: this.registry.pendingWithTokens(this.now()) })
     )
+    if (this.getCapabilities) {
+      this.writeFrame(client, formatFrame('control_update', this.getCapabilities()))
+    }
     if (this.clients.size === 1 && !this.keepalive) {
       this.keepalive = setInterval(() => this.keepaliveTick(), KEEPALIVE_MS)
       this.keepalive.unref()
@@ -101,6 +106,11 @@ export class SseHub {
     const type = event.type ?? ''
     if (!REMOTE_EVENT_TYPES.has(type)) return
     this.broadcast(type, event)
+  }
+
+  /** Broadcasts updated remote control capabilities to every connected SSE client. */
+  broadcastControl(capabilities: RemoteCapabilities): void {
+    this.broadcast('control_update', capabilities)
   }
 
   clientCount(): number {

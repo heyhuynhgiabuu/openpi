@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { matchRemoteRoute, REMOTE_ROUTES } from '../electron/remote/allowlist'
-import { gateDecisionSchema, pairRequestSchema } from '../electron/remote/protocol'
+import {
+  gateDecisionSchema,
+  pairRequestSchema,
+  remoteAbortRequestSchema,
+  remotePromptRequestSchema,
+} from '../electron/remote/protocol'
 
 describe('remote allowlist', () => {
   it('matches every declared route with its method', () => {
@@ -36,11 +41,8 @@ describe('remote allowlist', () => {
     expect(matchRemoteRoute('GET', '/api')).toBeNull()
   })
 
-  it('denies the deferred mutation surfaces by omission — 501, never a handler', () => {
+  it('denies non-allowlisted mutation surfaces by omission — 501, never a handler', () => {
     const forbidden = [
-      ['POST', '/api/session/prompt'],
-      ['POST', '/api/session/steer'],
-      ['POST', '/api/session/follow-up'],
       ['POST', '/api/pty/write'],
       ['POST', '/api/git/stage'],
       ['POST', '/api/git/commit'],
@@ -79,5 +81,15 @@ describe('remote protocol schemas', () => {
     expect(
       gateDecisionSchema.safeParse({ gateToken: 'a'.repeat(16), approvedIndexes: [-1] }).success
     ).toBe(false)
+  })
+
+  it('validates Phase 9.4 prompt and abort request bodies strictly', () => {
+    expect(remotePromptRequestSchema.safeParse({ text: '  run tests  ' }).success).toBe(true)
+    expect(remotePromptRequestSchema.safeParse({ text: '   ' }).success).toBe(false)
+    expect(remotePromptRequestSchema.safeParse({ text: 'x'.repeat(16_001) }).success).toBe(false)
+    expect(remotePromptRequestSchema.safeParse({ text: 'ok', extra: 1 }).success).toBe(false)
+
+    expect(remoteAbortRequestSchema.safeParse({}).success).toBe(true)
+    expect(remoteAbortRequestSchema.safeParse({ force: true }).success).toBe(false)
   })
 })

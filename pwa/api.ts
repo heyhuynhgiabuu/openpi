@@ -6,6 +6,8 @@
  * Nothing here is desktop code: plain fetch against same-origin /api routes.
  */
 
+import { z } from 'zod'
+
 const TOKEN_KEY = 'openpi-remote-token'
 
 export function storedToken(): string | null {
@@ -80,6 +82,12 @@ export interface RemoteGate {
   gateToken: string
 }
 
+export const remoteCapabilitiesSchema = z.object({
+  controlEnabled: z.boolean(),
+  hasActiveSession: z.boolean(),
+})
+export type RemoteCapabilities = z.infer<typeof remoteCapabilitiesSchema>
+
 export interface RemoteSessionItem {
   path: string
   title: string
@@ -109,7 +117,29 @@ export const api = {
     }
     return (await response.json()) as { deviceToken: string }
   },
+  capabilities: async (): Promise<RemoteCapabilities> =>
+    remoteCapabilitiesSchema.parse(await request<unknown>('/api/capabilities')),
   sessionList: () => request<{ sessions: RemoteSessionItem[] }>('/api/session-list'),
+  sendPrompt: (text: string) =>
+    request<{ ok: boolean }>('/api/session/prompt', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+  sendSteer: (text: string) =>
+    request<{ ok: boolean }>('/api/session/steer', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+  sendFollowUp: (text: string) =>
+    request<{ ok: boolean }>('/api/session/follow-up', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+  abortSession: () =>
+    request<{ ok: boolean }>('/api/session/abort', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
   gates: () => request<{ gates: RemoteGate[] }>('/api/gates'),
   turnChanges: () =>
     request<{

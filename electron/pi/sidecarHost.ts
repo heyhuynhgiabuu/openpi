@@ -229,8 +229,15 @@ export class PiSidecarHost {
     this.child = child
   }
 
-  send(command: SidecarCommand): void {
-    if (this.child) sendToSidecar(this.child, command)
+  send(command: SidecarCommand): boolean {
+    if (!this.child) return false
+    if ('connected' in this.child && this.child.connected === false) return false
+    try {
+      sendToSidecar(this.child, command)
+      return true
+    } catch {
+      return false
+    }
   }
 
   request<T extends SidecarMessage>(
