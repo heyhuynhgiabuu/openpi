@@ -65,14 +65,16 @@ export function playSoundEffectId(effect: SoundEffectId): void {
 // ── Module-level references ────────────────────────────────────────────────────
 // Setters avoid threading sessionIndex/mainWindow through every call site.
 
+type PrefReader = Pick<SessionIndexStore, 'getPref'>
+
 let _mainWindow: BrowserWindow | null = null
-let _sessionIndex: SessionIndexStore | null = null
+let _sessionIndex: PrefReader | null = null
 
 export function setMainWindow(win: BrowserWindow | null): void {
   _mainWindow = win
 }
 
-export function setSessionIndex(si: SessionIndexStore | null): void {
+export function setSessionIndex(si: PrefReader | null): void {
   _sessionIndex = si
 }
 
@@ -103,7 +105,15 @@ export function showSystemNotification(
   if (!notificationPref(key)) return
   if (!Notification.isSupported()) return
   if (_mainWindow?.isFocused()) return
-  new Notification({ title, body: notificationBody(body) }).show()
+  try {
+    const notification = new Notification({ title, body: notificationBody(body) })
+    notification.on('failed', (_event, error) => {
+      console.warn('[openpi:notification] delivery failed:', error)
+    })
+    notification.show()
+  } catch (error) {
+    console.warn('[openpi:notification] show threw:', error)
+  }
 }
 
 export function playSoundEffect(key: SoundPreferenceKey): void {
