@@ -1,4 +1,4 @@
-import { batch, createSignal, onCleanup, onMount } from 'solid-js'
+import { createSignal, onSettled } from 'solid-js'
 import type { AgentReviewChange, AgentReviewSummary } from '../lib/ipc'
 
 export function useAgentReviewChanges() {
@@ -6,10 +6,8 @@ export function useAgentReviewChanges() {
   const [error, setError] = createSignal<string | null>(null)
 
   const applySummary = (summary: AgentReviewSummary) => {
-    batch(() => {
-      setChanges(summary.changes)
-      setError(null)
-    })
+    setChanges(summary.changes)
+    setError(null)
   }
 
   /** Runs a review operation and applies the summary it returns; failures land in `error`. */
@@ -39,10 +37,10 @@ export function useAgentReviewChanges() {
   const revertAll = () => run(() => window.openpi.agentReview.revertAll())
   const clear = () => run(() => window.openpi.agentReview.clear())
 
-  onMount(() => {
+  onSettled(() => {
     const unsubscribe = window.openpi.agentReview.onChanged(applySummary)
     void refresh()
-    onCleanup(unsubscribe)
+    return unsubscribe
   })
 
   return {

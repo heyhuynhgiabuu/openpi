@@ -4,7 +4,7 @@
  * Shows the newest events first (phones scroll top-down); tool calls include
  * a one-line argument preview. The stream itself lives in sse.ts.
  */
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Show, createSignal, onSettled } from 'solid-js'
 import { openEventStream, type SseStatus } from './sse'
 
 interface LiveEvent {
@@ -50,7 +50,7 @@ export function LiveView() {
   const [status, setStatus] = createSignal<SseStatus>('connecting')
   let counter = 0
 
-  onMount(() => {
+  onSettled(() => {
     const close = openEventStream((frame) => {
       const data = (frame.data ?? {}) as Record<string, unknown>
       if (!VISIBLE.includes(frame.event)) return
@@ -59,7 +59,7 @@ export function LiveView() {
         [{ key: ++counter, type: frame.event, summary, detail }, ...previous].slice(0, 100)
       )
     }, setStatus)
-    onCleanup(close)
+    return close
   })
 
   return (
@@ -67,10 +67,9 @@ export function LiveView() {
       <div class="row">
         <h1>Live</h1>
         <span
-          class="badge"
+          class={status() === 'connected' ? 'badge live' : 'badge'}
           role="status"
           aria-live="polite"
-          classList={{ live: status() === 'connected' }}
         >
           {STATUS_LABEL[status()]}
         </span>

@@ -12,7 +12,7 @@
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import markedShiki from 'marked-shiki'
-import { type Component, createEffect, createSignal, onCleanup } from 'solid-js'
+import { type Component, createTrackedEffect, createSignal, onCleanup } from 'solid-js'
 import { useColorScheme } from '../../lib/colorScheme'
 import { activeShikiTheme, cachedCodeToHtml, ensureHighlighter, LANG_MAP } from '../../lib/shiki'
 
@@ -186,7 +186,7 @@ export const MarkdownContent: Component<Props> = (props) => {
   let renderTimer: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => clearTimeout(renderTimer))
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const text = props.text
     const isStreaming = props.streaming
     // Track color scheme so live dark <-> light switches re-highlight code blocks.
@@ -244,9 +244,9 @@ export const MarkdownContent: Component<Props> = (props) => {
       isStreaming ? 60 : 0
     )
 
-    onCleanup(() => {
+    return () => {
       cancelled = true
-    })
+    }
   })
 
   /**

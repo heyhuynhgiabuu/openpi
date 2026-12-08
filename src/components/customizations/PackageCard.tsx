@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Copy, ExternalLink, Loader2, Trash2 } from 'lucide-solid'
+import { AlertTriangle, Check, Copy, ExternalLink, Loader2, Trash2 } from '@/lib/icons'
 import { createSignal, Show } from 'solid-js'
 import type { ParsedEntry } from './packageHelpers'
 import { DISPLAY_SCOPE, formatModifiedAt, shortenPath } from './packageHelpers'

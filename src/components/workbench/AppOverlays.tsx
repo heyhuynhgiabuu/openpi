@@ -1,4 +1,4 @@
-import { createEffect, createSignal, lazy, Show, Suspense } from 'solid-js'
+import { createTrackedEffect, createSignal, lazy, Show, Loading } from 'solid-js'
 import type { ModelInfo } from '../../lib/ipc'
 import type { PaletteCommand } from '../CommandPalette'
 import type { ActiveTab } from '../customizations/CustomizationsModal'
@@ -59,24 +59,24 @@ interface AppOverlaysProps {
 
 export function AppOverlays(props: AppOverlaysProps) {
   const [customizationsMounted, setCustomizationsMounted] = createSignal(false)
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.customizationsOpen) setCustomizationsMounted(true)
   })
 
   return (
     <>
       <Show when={props.fileSearchOpen}>
-        <Suspense>
+        <Loading>
           <FileSearchModal
             cwd={props.cwd}
             onClose={props.onCloseFileSearch}
             onFileClick={props.onOpenFile}
           />
-        </Suspense>
+        </Loading>
       </Show>
 
       <Show when={props.commandPaletteOpen}>
-        <Suspense>
+        <Loading>
           <CommandPalette
             cwd={props.cwd}
             commands={props.commands}
@@ -85,11 +85,11 @@ export function AppOverlays(props: AppOverlaysProps) {
             onOpenFile={props.onOpenFile}
             onOpenSession={props.onOpenSession}
           />
-        </Suspense>
+        </Loading>
       </Show>
 
       <Show when={customizationsMounted()}>
-        <Suspense>
+        <Loading>
           <CustomizationsModal
             open={props.customizationsOpen}
             appName={props.appName}
@@ -102,16 +102,16 @@ export function AppOverlays(props: AppOverlaysProps) {
             cwd={props.cwd}
             initialTab={props.customizationsInitialTab}
           />
-        </Suspense>
+        </Loading>
       </Show>
 
       <Show when={props.connectProviderOpen}>
-        <Suspense>
+        <Loading>
           <ConnectProviderModal
             onClose={props.onCloseConnectProvider}
             onConnected={props.onProviderConnected}
           />
-        </Suspense>
+        </Loading>
       </Show>
 
       <Show when={props.archivePending}>
@@ -126,7 +126,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       </Show>
 
       <Show when={props.manageModelsOpen}>
-        <Suspense>
+        <Loading>
           <ManageModelsModal
             models={props.models}
             hiddenModels={props.hiddenModels}
@@ -134,7 +134,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             onClose={props.onCloseManageModels}
             onConnectProvider={props.onConnectProviderFromModels}
           />
-        </Suspense>
+        </Loading>
       </Show>
     </>
   )

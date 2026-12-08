@@ -1,4 +1,4 @@
-import { Code2, FileText, Keyboard, PanelRight, Save, Search, X } from 'lucide-solid'
+import { Code2, FileText, Keyboard, PanelRight, Save, Search, X } from '@/lib/icons'
 import { Show } from 'solid-js'
 import { isMacPlatform } from '../lib/shortcutFormat'
 import { EDITOR_THEMES, type EditorThemeId, isEditorThemeId } from './CodeMirrorEditor'
@@ -69,7 +69,7 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
             type="button"
             class={`fv-tb-btn${props.vimMode ? ' fv-tb-btn--active' : ''}`}
             title={props.vimMode ? 'Disable Vim mode' : 'Enable Vim mode'}
-            aria-pressed={props.vimMode}
+            aria-pressed={props.vimMode ? 'true' : 'false'}
             onClick={() => props.onVimModeToggle()}
           >
             <Keyboard size={14} strokeWidth={1.8} />

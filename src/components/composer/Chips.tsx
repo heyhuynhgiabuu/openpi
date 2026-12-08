@@ -1,4 +1,4 @@
-import { BookOpen, Bot, MessageSquare } from 'lucide-solid'
+import { BookOpen, Bot, MessageSquare } from '@/lib/icons'
 import type { Component } from 'solid-js'
 import { Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
@@ -22,7 +22,7 @@ export const FileChip: Component<FileChipProps> = (props) => {
         type="button"
         class="ctx-chip-remove"
         onClick={props.onRemove}
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={`Remove ${name}`}
       >
         ×
@@ -53,7 +53,7 @@ export const LineCommentChip: Component<LineCommentChipProps> = (props) => {
         type="button"
         class="ctx-chip-remove"
         onClick={props.onRemove}
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={`Remove comment on ${name} ${range()}`}
       >
         ×
@@ -91,7 +91,7 @@ export const AgentChip: Component<AgentChipProps> = (props) => {
         type="button"
         class="ctx-chip-remove"
         onClick={props.onRemove}
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={`Remove @${props.name}`}
       >
         ×
@@ -113,7 +113,7 @@ export const SkillChip: Component<SkillChipProps> = (props) => {
         type="button"
         class="ctx-chip-remove"
         onClick={props.onRemove}
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={`Remove skill ${props.skill.name}`}
       >
         ×

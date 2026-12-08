@@ -1,5 +1,5 @@
-import { Command, FileText, MessageCircle, Search, X } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { Command, FileText, MessageCircle, Search, X } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
 import type { FffFileResult, SessionListItem } from '../lib/ipc'
 import { formatKeyLabel, type KeybindingActionId } from '../lib/keybindings'
@@ -88,15 +88,15 @@ export function CommandPalette(props: CommandPaletteProps) {
   let mounted = true
   let fileSearchRequest = 0
 
-  onMount(() => {
+  onSettled(() => {
     mounted = true
     requestAnimationFrame(() => inputRef?.focus())
-    onCleanup(() => {
+    return () => {
       mounted = false
-    })
+    }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const q = query().trim()
     const requestId = ++fileSearchRequest
 
@@ -170,12 +170,12 @@ export function CommandPalette(props: CommandPaletteProps) {
 
   const flatResults = createMemo(() => sections().flatMap((section) => section.items))
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const total = flatResults().length
     setActiveIdx((idx) => (total > 0 ? Math.min(idx, total - 1) : 0))
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const idx = activeIdx()
     listRef?.querySelector(`[data-cpal-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' })
   })
@@ -256,7 +256,7 @@ export function CommandPalette(props: CommandPaletteProps) {
               class="cpal-clear"
               onClick={() => handleQuery('')}
               aria-label="Clear search"
-              tabIndex={-1}
+              tabindex={-1}
             >
               <X size={13} />
             </button>
@@ -286,7 +286,7 @@ export function CommandPalette(props: CommandPaletteProps) {
                           data-cpal-idx={idx()}
                           class={`cpal-item${isActive() ? ' is-active' : ''}`}
                           role="option"
-                          aria-selected={isActive()}
+                          aria-selected={isActive() ? 'true' : 'false'}
                           onMouseEnter={() => setActiveIdx(idx())}
                           onClick={() => {
                             setActiveIdx(idx())

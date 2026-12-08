@@ -98,7 +98,8 @@ describe('readWorkspaceBytes', () => {
     const realFstatSync = fs.fstatSync.bind(fs)
     const fstatSpy = vi.spyOn(fs, 'fstatSync').mockImplementation((descriptor) => {
       const stat = realFstatSync(descriptor)
-      Object.defineProperty(stat, 'ino', { value: stat.ino + 1 })
+      // NTFS 64-bit file IDs can exceed Number.MAX_SAFE_INTEGER, where `ino + 1 === ino`.
+      Object.defineProperty(stat, 'ino', { value: stat.ino === 0 ? 1 : 0 })
       return stat
     })
 

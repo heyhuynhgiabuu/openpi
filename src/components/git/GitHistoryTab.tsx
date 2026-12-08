@@ -1,4 +1,4 @@
-import { Search } from 'lucide-solid'
+import { Search } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { GitGraphColumn, GitHistoryCommit, GitHistoryResult } from '../../lib/ipc'
 import { GitHistoryDetailsPane } from './GitHistoryDetailsPane'

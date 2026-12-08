@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view'
-import { X } from 'lucide-solid'
+import { X } from '@/lib/icons'
 import { Show } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
 import { CodeMirrorEditor, type EditorThemeId } from './CodeMirrorEditor'

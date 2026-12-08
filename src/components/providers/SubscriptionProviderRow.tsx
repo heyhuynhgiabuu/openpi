@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, LogIn, LogOut } from 'lucide-solid'
+import { Check, Copy, ExternalLink, LogIn, LogOut } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { ProviderInfo } from '../../lib/ipc'
 import type { LoginPhase, SUBSCRIPTION_PROVIDERS } from './providerHelpers'

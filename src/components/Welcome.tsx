@@ -1,5 +1,5 @@
-import { ExternalLink, FolderOpen } from 'lucide-solid'
-import { createEffect, createSignal, Show } from 'solid-js'
+import { ExternalLink, FolderOpen } from '@/lib/icons'
+import { createTrackedEffect, createSignal, Show } from 'solid-js'
 import { OpenPiLogo } from './ui/logo'
 
 type WelcomeProps = {
@@ -12,7 +12,7 @@ type WelcomeProps = {
 export function Welcome(props: WelcomeProps) {
   const [firstRun, setFirstRun] = createSignal(false)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     void window.openpi.getFirstRun().then((isFirst) => setFirstRun(isFirst))
   })
 

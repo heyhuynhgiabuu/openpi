@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-solid'
+import { ChevronDown } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import { THINKING_LEVELS } from './helpers'
 

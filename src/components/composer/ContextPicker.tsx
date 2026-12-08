@@ -1,7 +1,7 @@
 /* oxlint-disable jsx-a11y/no-static-element-interactions -- existing composer picker markup is tracked separately from this release. */
-import { Search } from 'lucide-solid'
+import { Search } from '@/lib/icons'
 import type { Component } from 'solid-js'
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createTrackedEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
 import type { FffFileResult } from '../../lib/ipc'
 
@@ -21,12 +21,12 @@ export const ContextPicker: Component<ContextPickerProps> = (props) => {
   let listRef: HTMLDivElement | undefined
   let debounceRef: ReturnType<typeof setTimeout> | null = null
 
-  onMount(() => {
+  onSettled(() => {
     requestAnimationFrame(() => inputRef?.focus())
   })
 
   // Run fff file search on every query change (debounced 100 ms for non-empty queries)
-  createEffect(() => {
+  createTrackedEffect(() => {
     const q = query()
     if (debounceRef) clearTimeout(debounceRef)
     const cwd = props.cwd
@@ -42,20 +42,20 @@ export const ContextPicker: Component<ContextPickerProps> = (props) => {
         .catch(() => setResults([]))
     }, delay)
 
-    onCleanup(() => {
+    return () => {
       if (debounceRef) clearTimeout(debounceRef)
-    })
+    }
   })
 
   // Reset active idx when result set changes
-  createEffect(() => {
+  createTrackedEffect(() => {
     // eslint-disable-next-line no-unused-expressions -- Solid: tracks results() as a reactive dependency
     results().length
     setActiveIdx(0)
   })
 
   // Scroll active item into view
-  createEffect(() => {
+  createTrackedEffect(() => {
     const idx = activeIdx()
     listRef?.querySelector(`[data-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' })
   })

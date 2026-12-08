@@ -5,8 +5,8 @@
  * is open. Exposes a `registerToggle` prop so App can wire TopBar's branch
  * chip click directly to this component regardless of git panel state.
  */
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { Portal } from '@solidjs/web'
 import type { GitBranchRef, GitRefsResult, GitStashEntry } from '../../lib/ipc'
 
 interface RefsPickerPanelProps {
@@ -29,7 +29,7 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
   const [newBranchName, setNewBranchName] = createSignal('')
   const [busyAction, setBusyAction] = createSignal<string | null>(null)
 
-  onMount(() => {
+  onSettled(() => {
     props.registerToggle(() => void togglePicker())
     return () => {
       mounted = false

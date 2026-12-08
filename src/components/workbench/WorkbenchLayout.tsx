@@ -4,7 +4,7 @@
  * prop threading — state and actions are owned by App's hook composition.
  */
 
-import { createEffect, createSignal, lazy, Show, Suspense } from 'solid-js'
+import { createTrackedEffect, createSignal, lazy, Show, Loading } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../../lib/ipc'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
@@ -66,14 +66,14 @@ export function WorkbenchLayout(props: {
   const memos = props.memos
   const layout = props.layout
   const [terminalMounted, setTerminalMounted] = createSignal(false)
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.terminalOpen) setTerminalMounted(true)
   })
   return (
     <div class="workbench" ref={layout.setWorkbenchRef}>
       {/* ── Homescreen (full-width overlay) ── */}
       <Show when={props.homescreenOpen}>
-        <Suspense fallback={<div class="homescreen-loading">Loading sessions…</div>}>
+        <Loading fallback={<div class="homescreen-loading">Loading sessions…</div>}>
           <Homescreen
             sessions={props.session.sessions}
             workspaces={props.session.workspaces}
@@ -88,7 +88,7 @@ export function WorkbenchLayout(props: {
             onDeleteSession={props.requestDeleteSession}
             onClose={() => props.setHomescreenOpen(false)}
           />
-        </Suspense>
+        </Loading>
       </Show>
 
       {/* ── Normal workspace (hidden when homescreen is open) ── */}
@@ -109,7 +109,7 @@ export function WorkbenchLayout(props: {
 
         <div class="workbench-main">
           <Show when={props.gitPanelOpen && props.gitPanelSide === 'left'}>
-            <Suspense>
+            <Loading>
               <GitSidePanel
                 visible
                 side="left"
@@ -128,7 +128,7 @@ export function WorkbenchLayout(props: {
                 onSyncMessageChange={props.setGitSyncMessage}
                 onOpenHistory={() => props.setShowGitHistory(true)}
               />
-            </Suspense>
+            </Loading>
           </Show>
 
           <ConversationWorkspace
@@ -187,14 +187,14 @@ export function WorkbenchLayout(props: {
         </div>
 
         <Show when={terminalMounted()}>
-          <Suspense>
+          <Loading>
             <TerminalPanel
               cwd={memos.cwd()}
               isOpen={props.terminalOpen}
               newTerminalRequest={props.newTerminalRequest}
               onClose={() => props.setTerminalOpen(false)}
             />
-          </Suspense>
+          </Loading>
         </Show>
       </Show>
     </div>

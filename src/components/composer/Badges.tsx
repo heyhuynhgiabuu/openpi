@@ -1,4 +1,4 @@
-import { type Component, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { type Component, createSignal, onCleanup, onSettled, Show } from 'solid-js'
 import type { SessionStats } from '../../lib/ipc'
 import type { RunUsage } from '../../lib/runUsage'
 
@@ -44,7 +44,7 @@ export const ContextUsageButton: Component<{ percent: number; stats?: SessionSta
     }
   }
 
-  onMount(() => {
+  onSettled(() => {
     document.addEventListener('mousedown', close)
   })
   onCleanup(() => {
@@ -168,8 +168,7 @@ export const TpsBadge: Component<{ tps: number }> = (props) => (
  */
 export const RunUsageBadge: Component<{ usage: RunUsage; streaming: boolean }> = (props) => (
   <span
-    class="composer-run-usage-badge"
-    classList={{ 'is-idle': !props.streaming }}
+    class={`composer-run-usage-badge${!props.streaming ? ' is-idle' : ''}`}
     title={`${props.streaming ? 'This run' : 'Last run'}: ${props.usage.turns} turn(s) · ${props.usage.total.toLocaleString()} tokens · ${formatCost(props.usage.cost)}`}
   >
     <span>{props.usage.turns}t</span>

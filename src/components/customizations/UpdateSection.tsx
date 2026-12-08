@@ -1,4 +1,4 @@
-import { Check, ExternalLink, RotateCcw } from 'lucide-solid'
+import { Check, ExternalLink, RotateCcw } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { PiUpdateCheckResult } from '../../lib/ipc'
 import { UPDATE_PREFERENCES } from '../../lib/updatePreferences'
@@ -60,7 +60,7 @@ export function UpdateSection(props: UpdateSectionProps) {
                   type="button"
                   onClick={() => props.onToggle(field.key, !on())}
                   role="switch"
-                  aria-checked={on()}
+                  aria-checked={on() ? 'true' : 'false'}
                   aria-label={field.label}
                 >
                   <span class="osp-toggle-thumb" />

@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web'
 import { For, Show } from 'solid-js'
 import type { GitChangedFile } from '../../lib/ipc'
 import { GitFileRow } from './GitFileRow'
@@ -112,7 +113,7 @@ interface FileSectionProps {
   files: GitChangedFile[]
   loadingDiff: string | null
   className?: string
-  extraTitleContent?: import('solid-js').JSX.Element
+  extraTitleContent?: JSX.Element
   onFileClick: (file: GitChangedFile) => void
   onStageToggle: (file: GitChangedFile, event: Event) => void
 }

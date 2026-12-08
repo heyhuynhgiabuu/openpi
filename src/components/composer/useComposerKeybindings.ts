@@ -1,4 +1,4 @@
-import { type Accessor, createSignal, onCleanup, onMount } from 'solid-js'
+import { type Accessor, createSignal, onSettled } from 'solid-js'
 import {
   buildKeybindingEntries,
   eventMatchesBinding,
@@ -33,7 +33,7 @@ interface KeybindingConfig {
 export function useComposerKeybindings(config: KeybindingConfig): Accessor<KeybindingOverrides> {
   const [customKeybindings, setCustomKeybindings] = createSignal<KeybindingOverrides>({})
 
-  onMount(() => {
+  onSettled(() => {
     loadCustomKeybindings()
       .then(setCustomKeybindings)
       .catch(() => {})
@@ -119,10 +119,10 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
     }
 
     window.addEventListener('keydown', handler)
-    onCleanup(() => {
+    return () => {
       window.removeEventListener('keydown', handler)
       window.removeEventListener(KEYBINDINGS_CHANGED_EVENT, onKeybindingsChanged)
-    })
+    }
   })
 
   return customKeybindings

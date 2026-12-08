@@ -1,6 +1,6 @@
 import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { createEffect, createMemo, createSignal, type Setter } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, type Setter } from 'solid-js'
 import { collectCodeSearchMatches, isValidCodeSearchQuery } from '../lib/codeSearch'
 
 export interface UseFilePreviewFindOptions {
@@ -216,7 +216,7 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     setFindMatchIndex(0)
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const matches = findMatches()
     const idx = safeMatchIndex()
     if (matches.length === 0 || !findOpen()) return
@@ -228,7 +228,7 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     })
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!options.findOpen?.()) return
     openFindBar()
     options.onFindOpened?.()

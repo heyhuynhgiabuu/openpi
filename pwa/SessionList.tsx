@@ -1,15 +1,41 @@
 /**
  * pwa/SessionList — the read-only session index, grouped by workspace.
  */
-import { For, Show, createResource } from 'solid-js'
+import { createSignal, For, onSettled, Show } from 'solid-js'
 import { api, type RemoteSessionItem } from './api'
 
 export function SessionList() {
-  const [sessions, { refetch }] = createResource(api.sessionList)
+  const [sessions, setSessions] = createSignal<RemoteSessionItem[]>([])
+  const [loading, setLoading] = createSignal(true)
+  const [error, setError] = createSignal(false)
+  let reqId = 0
+
+  const refetch = async (): Promise<void> => {
+    const id = ++reqId
+    setLoading(true)
+    setError(false)
+    try {
+      const result = await api.sessionList()
+      if (id !== reqId) return
+      setSessions(result.sessions)
+    } catch {
+      if (id !== reqId) return
+      setError(true)
+    } finally {
+      if (id === reqId) setLoading(false)
+    }
+  }
+
+  onSettled(() => {
+    void refetch()
+    return () => {
+      reqId += 1
+    }
+  })
 
   const grouped = (): Array<[string, RemoteSessionItem[]]> => {
     const byWorkspace = new Map<string, RemoteSessionItem[]>()
-    for (const session of sessions()?.sessions ?? []) {
+    for (const session of sessions()) {
       const list = byWorkspace.get(session.workspacePath) ?? []
       list.push(session)
       byWorkspace.set(session.workspacePath, list)
@@ -25,7 +51,7 @@ export function SessionList() {
           Refresh
         </button>
       </div>
-      <Show when={!sessions.loading && sessions.error}>
+      <Show when={!loading() && error()}>
         <p class="error">Could not load sessions.</p>
       </Show>
       <For each={grouped()}>
@@ -49,7 +75,7 @@ export function SessionList() {
           </div>
         )}
       </For>
-      <Show when={(sessions()?.sessions ?? []).length === 0 && !sessions.loading}>
+      <Show when={sessions().length === 0 && !loading()}>
         <p class="muted">No sessions yet.</p>
       </Show>
     </div>

@@ -35,7 +35,7 @@ export function DiffScopeSwitcher(props: DiffScopeSwitcherProps) {
         class="diff-scope-trigger"
         onClick={() => setOpen(!open())}
         disabled={props.disabled}
-        aria-expanded={open()}
+        aria-expanded={open() ? 'true' : 'false'}
         aria-haspopup="listbox"
         title={currentOption().title}
       >
@@ -55,7 +55,7 @@ export function DiffScopeSwitcher(props: DiffScopeSwitcherProps) {
                   type="button"
                   class={`diff-scope-option${props.value === opt.value ? ' is-active' : ''}${isDisabled() ? ' is-disabled' : ''}`}
                   role="option"
-                  aria-selected={props.value === opt.value}
+                  aria-selected={props.value === opt.value ? 'true' : 'false'}
                   disabled={isDisabled()}
                   onClick={() => {
                     if (!isDisabled()) {

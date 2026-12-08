@@ -4,7 +4,7 @@
  * SessionMap owns the tree data, the cursor and the filtering; this file only
  * knows how to render a single branch and label an entry.
  */
-import { GitBranch } from 'lucide-solid'
+import { GitBranch } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { TreeEntryNode } from '../../lib/ipc'
 

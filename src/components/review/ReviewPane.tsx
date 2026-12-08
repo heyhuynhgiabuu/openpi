@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
 import type { AgentReviewChange, GitChangedFile } from '../../lib/ipc'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
@@ -94,7 +94,7 @@ export function ReviewPane(props: ReviewPaneProps) {
   const items = createMemo(() => (props.source === 'last-turn' ? agentItems() : gitItems()))
   const hasLastTurn = createMemo(() => props.agentReview.changes.length > 0)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.source !== 'git' || !props.cwd) return
     setGitLoading(true)
     setGitError(null)
@@ -105,14 +105,14 @@ export function ReviewPane(props: ReviewPaneProps) {
       .finally(() => setGitLoading(false))
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const path = props.requestedGitPath
     if (!path) return
     props.onSourceChange('git')
     setExpandedPaths(new Set([path]))
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const currentItems = items()
     setExpandedPaths((current) => {
       const available = new Set(currentItems.map((item) => item.path))
@@ -141,7 +141,7 @@ export function ReviewPane(props: ReviewPaneProps) {
       )
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.source !== 'git') return
     for (const path of expandedPaths()) ensureGitDiff(path)
   })

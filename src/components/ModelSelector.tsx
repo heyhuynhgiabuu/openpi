@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-solid'
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { ChevronDown } from '@/lib/icons'
+import { createTrackedEffect, createSignal, For, Show } from 'solid-js'
 import type { ModelInfo, SessionReady } from '../lib/ipc'
 
 type ModelSelectorProps = {
@@ -12,14 +12,14 @@ export function ModelSelector(props: ModelSelectorProps) {
   const [open, setOpen] = createSignal(false)
   let ref!: HTMLDivElement
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!open()) return
     const close = (event: MouseEvent) => {
       const target = event.target as Node | null
       if (!ref?.contains(target ?? null)) setOpen(false)
     }
     document.addEventListener('mousedown', close)
-    onCleanup(() => document.removeEventListener('mousedown', close))
+    return () => document.removeEventListener('mousedown', close)
   })
 
   return (

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { GitHunkActions } from '../src/components/git/GitHunkActions'
 import type { GitFileDiff } from '../src/lib/ipc'
@@ -62,6 +63,7 @@ describe('GitHunkActions per-hunk counts', () => {
     const { getByTitle, container } = renderActions()
 
     fireEvent.click(getByTitle('Expand hunks'))
+    flush()
 
     // Read per row: a swapped pairing of hunks and counts would still satisfy a
     // text-only query, and the sum below is order-independent.
@@ -73,6 +75,7 @@ describe('GitHunkActions per-hunk counts', () => {
     const { getByTitle, container } = renderActions()
 
     fireEvent.click(getByTitle('Expand hunks'))
+    flush()
 
     const sums = rowCounts(container).reduce(
       (total, text) => {

@@ -8,8 +8,8 @@
 
 import type { FileContents } from '@pierre/diffs'
 import { UnresolvedFile } from '@pierre/diffs'
-import { X } from 'lucide-solid'
-import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
+import { X } from '@/lib/icons'
+import { createTrackedEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { useColorScheme } from '../../lib/colorScheme'
 
 interface ConflictResolverModalProps {
@@ -27,7 +27,7 @@ function ConflictRenderer(props: {
   let instance: UnresolvedFile | null = null
   const colorScheme = useColorScheme()
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const scheme = colorScheme()
     if (!containerRef) return
     const opts = {
@@ -62,7 +62,7 @@ export function ConflictResolverModal(props: ConflictResolverModalProps) {
   const [saving, setSaving] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const path = props.path
     let cancelled = false
     setLoading(true)
@@ -87,9 +87,9 @@ export function ConflictResolverModal(props: ConflictResolverModalProps) {
         if (!cancelled) setLoading(false)
       })
 
-    onCleanup(() => {
+    return () => {
       cancelled = true
-    })
+    }
   })
 
   const saveResolved = async () => {

@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from 'solid-js'
+import { createSignal, onCleanup, onSettled } from 'solid-js'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../lib/extensionUiTypes'
 import { extensionUiRequestSchema } from '../lib/extensionUiTypes'
 import { asUiPromptEvent } from '../lib/sessionEvents'
@@ -16,7 +16,7 @@ export function useExtensionUiDialog() {
 
   const dismiss = () => respond({ cancelled: true })
 
-  onMount(() => {
+  onSettled(() => {
     const unsubRequest = window.openpi.onExtensionUiRequest((raw) => {
       const parsed = extensionUiRequestSchema.safeParse(raw)
       if (!parsed.success) {
@@ -36,8 +36,10 @@ export function useExtensionUiDialog() {
       if (current && current.id === prompt.id) setRequest(null)
     })
 
-    onCleanup(unsubRequest)
-    onCleanup(unsubEvent)
+    return () => {
+      unsubRequest()
+      unsubEvent()
+    }
   })
 
   onCleanup(() => {

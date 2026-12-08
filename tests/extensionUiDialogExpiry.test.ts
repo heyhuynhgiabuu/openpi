@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js'
+import { createRoot, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useExtensionUiDialog } from '../src/hooks/useExtensionUiDialog'
 import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
@@ -27,8 +27,8 @@ function stubBridge() {
 async function setup() {
   const bridge = stubBridge()
   const root = createRoot((dispose) => ({ dialog: useExtensionUiDialog(), dispose }))
-  // onMount subscribes after the root's first pass.
-  await Promise.resolve()
+  // onSettled subscribes after the root's flush.
+  flush()
   return { bridge, root }
 }
 
@@ -41,9 +41,11 @@ describe('extension ui dialog lifecycle', () => {
     const { bridge, root } = await setup()
 
     bridge.request({ id: 'a', method: 'confirm', title: 'Allow?' })
+    flush()
     expect(root.dialog.request()?.id).toBe('a')
 
     bridge.event({ type: 'ui_prompt_end', id: 'a', kind: 'confirm', title: 'Allow?' })
+    flush()
 
     expect(root.dialog.request()).toBeNull()
     root.dispose()
@@ -53,7 +55,9 @@ describe('extension ui dialog lifecycle', () => {
     const { bridge, root } = await setup()
 
     bridge.request({ id: 'a', method: 'confirm', title: 'Allow?' })
+    flush()
     bridge.event({ type: 'ui_prompt_end', id: 'other', kind: 'confirm', title: 'Other?' })
+    flush()
 
     expect(root.dialog.request()?.id).toBe('a')
     root.dispose()
@@ -63,7 +67,9 @@ describe('extension ui dialog lifecycle', () => {
     const { bridge, root } = await setup()
 
     bridge.request({ id: 'a', method: 'confirm', title: 'Allow?' })
+    flush()
     bridge.event({ type: 'turn_end', turnIndex: 1, message: {}, toolResults: [] })
+    flush()
 
     expect(root.dialog.request()?.id).toBe('a')
     root.dispose()

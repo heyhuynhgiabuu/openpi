@@ -1,6 +1,6 @@
-import { Bot, Shield } from 'lucide-solid'
+import { Bot, Shield } from '@/lib/icons'
 import type { Component } from 'solid-js'
-import { createEffect, For, Show } from 'solid-js'
+import { createTrackedEffect, For, Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
 import type { FffFileResult } from '../../lib/ipc'
 import type { AgentMentionOption } from './useComposerPickers'
@@ -29,7 +29,7 @@ function countItems(props: MentionPickerProps): number {
 export const MentionPicker: Component<MentionPickerProps> = (props) => {
   let listRef: HTMLDivElement | undefined
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const idx = props.activeIdx
     listRef?.querySelector(`[data-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' })
   })
@@ -63,7 +63,7 @@ export const MentionPicker: Component<MentionPickerProps> = (props) => {
                     data-idx={globalIdx}
                     class={`file-mention-item${isActive() ? ' is-active' : ''}`}
                     role="option"
-                    aria-selected={isActive()}
+                    aria-selected={isActive() ? 'true' : 'false'}
                     onClick={() => props.onSelectAgent(agent.name)}
                     onMouseEnter={() => props.onSetActiveIdx(globalIdx)}
                   >
@@ -113,7 +113,7 @@ export const MentionPicker: Component<MentionPickerProps> = (props) => {
                     data-idx={globalIdx}
                     class={`file-mention-item${isActive() ? ' is-active' : ''}${already() ? ' is-attached' : ''}`}
                     role="option"
-                    aria-selected={isActive()}
+                    aria-selected={isActive() ? 'true' : 'false'}
                     disabled={already()}
                     onClick={() => {
                       if (!already()) props.onSelectFile(f)

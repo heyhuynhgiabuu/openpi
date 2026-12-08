@@ -5,7 +5,7 @@
  * hook's reactive owner (uses onMount).
  */
 
-import { batch, createEffect, on, onCleanup, onMount } from 'solid-js'
+import { createEffect, flush, onSettled } from 'solid-js'
 import type { ModelInfo, SessionEvent, SessionReady, WorkspaceSummaryInfo } from '../../lib/ipc'
 import type { Message } from '../../types/session'
 import type { useRemoteSessionSync } from '../useRemoteSessionSync'
@@ -61,7 +61,8 @@ export function registerRefreshEffects(deps: {
   sessionIndex: ReturnType<typeof useSessionIndex>
 }): void {
   createEffect(
-    on(deps.ready, (r) => {
+    () => deps.ready(),
+    (r) => {
       if (!r) return
       if (r.model) {
         window.openpi
@@ -77,27 +78,26 @@ export function registerRefreshEffects(deps: {
 
       // Focus composer when a session opens
       deps.setTextareaFocus()
-    })
+    }
   )
 
   createEffect(
-    on(
+    () =>
       [
-        deps.sessionIndex.sessionQuery,
-        deps.sessionIndex.sortBy,
-        deps.sessionIndex.groupBy,
-        deps.sessionIndex.showRecent,
+        deps.sessionIndex.sessionQuery(),
+        deps.sessionIndex.sortBy(),
+        deps.sessionIndex.groupBy(),
+        deps.sessionIndex.showRecent(),
       ] as const,
-      () => {
-        void deps.sessionIndex.loadSessionIndex()
-      },
-      { defer: true }
-    )
+    (_next, prev) => {
+      if (prev === undefined) return
+      void deps.sessionIndex.loadSessionIndex()
+    }
   )
 }
 
 export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
-  onMount(() => {
+  onSettled(() => {
     const unsubs: Array<() => void> = []
 
     unsubs.push(window.openpi.onSessionEvent(deps.handleEvent))
@@ -106,28 +106,28 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
 
     unsubs.push(
       window.openpi.onSessionReady((payload) => {
-        batch(() => {
-          deps.setReady(payload)
-          deps.sessionIndex.setSelectedWorkspacePath(payload.cwd)
-          deps.setMessages(() => [])
-          deps.setError(null)
-          deps.setSteeringQueue([])
-          deps.setFollowUpQueue([])
-          deps.setAwaitingPrompt(null)
-          deps.setSessionNameState(payload.sessionName ?? null)
-          // Clear extension trackers on new session
-          deps.trackers.clearAll()
-          if (payload.model) {
-            deps.setCurrentModel(payload.model)
-            deps.refs.currentModelName = payload.model.name
-          }
-          if (payload.thinkingLevel) deps.setThinkingLevelState(payload.thinkingLevel)
-          // A leaf from the previous session must not leak into this one.
-          deps.setBranchLeafId(null)
-          deps.sessionHistory.reset(payload.sessionFile ?? null)
-          deps.setContextPercent(null)
-          deps.setWorkspaceSummary(null)
-        })
+        deps.setReady(payload)
+        deps.sessionIndex.setSelectedWorkspacePath(payload.cwd)
+        deps.setMessages(() => [])
+        deps.setError(null)
+        deps.setSteeringQueue([])
+        deps.setFollowUpQueue([])
+        deps.setAwaitingPrompt(null)
+        deps.setSessionNameState(payload.sessionName ?? null)
+        // Clear extension trackers on new session
+        deps.trackers.clearAll()
+        if (payload.model) {
+          deps.setCurrentModel(payload.model)
+          deps.refs.currentModelName = payload.model.name
+        }
+        if (payload.thinkingLevel) deps.setThinkingLevelState(payload.thinkingLevel)
+        // A leaf from the previous session must not leak into this one.
+        deps.setBranchLeafId(null)
+        // Flush Solid 2's microtask-batched write so loadInitialMessages reads null, not the old leaf.
+        flush()
+        deps.sessionHistory.reset(payload.sessionFile ?? null)
+        deps.setContextPercent(null)
+        deps.setWorkspaceSummary(null)
 
         const summaryCwd = payload.cwd
         window.openpi
@@ -155,10 +155,8 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
 
     unsubs.push(
       window.openpi.onSessionError((err) => {
-        batch(() => {
-          deps.setError(err.message)
-          deps.setIsStreaming(false)
-        })
+        deps.setError(err.message)
+        deps.setIsStreaming(false)
       })
     )
 
@@ -182,8 +180,8 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
     // Initial load
     void deps.sessionIndex.loadSessionIndex()
 
-    onCleanup(() => {
+    return () => {
       for (const u of unsubs) u()
-    })
+    }
   })
 }

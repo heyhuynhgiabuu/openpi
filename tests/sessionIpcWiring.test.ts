@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js'
+import { createRoot, createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   registerSessionIpc,
@@ -19,6 +19,7 @@ interface Stubs {
   loadInitialMessages: ReturnType<typeof vi.fn>
   reset: ReturnType<typeof vi.fn>
   setMessages: ReturnType<typeof vi.fn>
+  getLeafSeenAtLoad: () => string | null | undefined
   fireReady: (payload: SessionReady) => void
 }
 
@@ -47,7 +48,11 @@ async function setup(): Promise<Stubs> {
     },
   })
 
-  const loadInitialMessages = vi.fn()
+  const [branchLeafId, setBranchLeafId] = createSignal<string | null>('old-leaf')
+  let leafSeenAtLoad: string | null | undefined
+  const loadInitialMessages = vi.fn(() => {
+    leafSeenAtLoad = branchLeafId()
+  })
   const reset = vi.fn()
   const setMessages = vi.fn<(update: (previous: Message[]) => Message[]) => void>()
   const noop = vi.fn()
@@ -80,7 +85,7 @@ async function setup(): Promise<Stubs> {
     setCurrentModel: noop,
     setThinkingLevelState: noop,
     setIsStreaming: noop,
-    setBranchLeafId: noop,
+    setBranchLeafId,
     setContextPercent: noop,
     setWorkspaceSummary: noop,
     setGitBranch: noop,
@@ -88,13 +93,14 @@ async function setup(): Promise<Stubs> {
   } satisfies SessionIpcWiringDeps
 
   createRoot(() => registerSessionIpc(deps))
-  // onMount subscribes after the root's first pass.
-  await Promise.resolve()
+  // onSettled subscribes after the root's flush.
+  flush()
 
   return {
     loadInitialMessages,
     reset,
     setMessages,
+    getLeafSeenAtLoad: () => leafSeenAtLoad,
     fireReady: (payload) => {
       if (!onReady) throw new Error('onSessionReady was never subscribed')
       onReady(payload)
@@ -116,6 +122,7 @@ describe('session_ready history mode (#71)', () => {
     const stubs = await setup()
 
     stubs.fireReady(readyPayload())
+    flush()
 
     expect(stubs.loadInitialMessages.mock.calls).toEqual([['/tmp/s.jsonl', 'merge']])
   })
@@ -127,6 +134,7 @@ describe('session_ready history mode (#71)', () => {
     const stubs = await setup()
 
     stubs.fireReady(readyPayload())
+    flush()
 
     // Probe with a NON-empty list: an updater that merely returns an empty list for
     // an empty one (keep everything, keep some) would pass an empty-list probe while
@@ -150,7 +158,16 @@ describe('session_ready history mode (#71)', () => {
     const stubs = await setup()
 
     stubs.fireReady({ ...readyPayload(), sessionFile: null })
+    flush()
 
     expect(stubs.loadInitialMessages).not.toHaveBeenCalled()
+  })
+
+  it('flushes branchLeafId reset before reading initial history', async () => {
+    const stubs = await setup()
+
+    stubs.fireReady(readyPayload())
+
+    expect(stubs.getLeafSeenAtLoad()).toBeNull()
   })
 })

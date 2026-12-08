@@ -2,7 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
-import { createEffect, createSignal, onCleanup, onMount } from 'solid-js'
+import { createTrackedEffect, createSignal, onSettled } from 'solid-js'
 import {
   APPEARANCE_PREFERENCES_CHANGED_EVENT,
   type AppearancePreferences,
@@ -47,7 +47,7 @@ export function TerminalPane(props: Props) {
   const [terminalReady, setTerminalReady] = createSignal(false)
   const colorScheme = useColorScheme()
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const scheme = colorScheme()
     if (terminalReady() && term) {
       term.options.theme = terminalThemeFor(scheme)
@@ -72,21 +72,21 @@ export function TerminalPane(props: Props) {
       publishTerminalSnippet(props.id, snippet)
     }
   }
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!props.isVisible || !terminalReady()) return
     publishSnapshot()
     const sampler = setInterval(publishSnapshot, 2_000)
-    onCleanup(() => {
+    return () => {
       clearInterval(sampler)
       // Hand the snippet over: a hidden tab must not speak for the workbench.
       if (lastPublished !== null) {
         lastPublished = null
         publishTerminalSnippet(props.id, null)
       }
-    })
+    }
   })
 
-  onMount(() => {
+  onSettled(() => {
     let disposed = false
     let onDataDisposable: { dispose: () => void } | null = null
     let unsubData: (() => void) | null = null
@@ -196,7 +196,7 @@ export function TerminalPane(props: Props) {
 
     void startTerminal()
 
-    onCleanup(() => {
+    return () => {
       disposed = true
       onDataDisposable?.dispose()
       unsubData?.()
@@ -211,10 +211,10 @@ export function TerminalPane(props: Props) {
       term = null
       fitAddon = null
       setTerminalReady(false)
-    })
+    }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!props.isVisible || !terminalReady() || !fitAddon || !term) return
 
     const fit = () => {
@@ -238,11 +238,11 @@ export function TerminalPane(props: Props) {
       observer.observe(containerRef.parentElement)
     }
 
-    onCleanup(() => {
+    return () => {
       cancelAnimationFrame(animationFrame)
       clearTimeout(timer)
       observer.disconnect()
-    })
+    }
   })
 
   return (

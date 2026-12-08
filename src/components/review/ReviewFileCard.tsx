@@ -1,6 +1,6 @@
 import type { DiffLineAnnotation, FileDiff, SelectedLineRange } from '@pierre/diffs'
-import { ChevronDown, ChevronRight } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { ChevronDown, ChevronRight } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import {
   type ReviewLineAnnotationMeta,
   useReviewLineComments,
@@ -146,7 +146,7 @@ export function ReviewFileCard(props: ReviewFileCardProps) {
 
   // Sync Pierre's selection to the controller's draft so the selected
   // line(s) are highlighted in the diff.
-  createEffect(() => {
+  createTrackedEffect(() => {
     const instance = diffInstance()
     const draft = controller.draft()
     if (!instance) return
@@ -172,7 +172,7 @@ export function ReviewFileCard(props: ReviewFileCardProps) {
         type="button"
         class="review-file-row"
         onClick={props.onToggle}
-        aria-expanded={props.expanded}
+        aria-expanded={props.expanded ? 'true' : 'false'}
       >
         <span class="review-file-chevron">
           <Show when={props.expanded} fallback={<ChevronRight size={13} />}>

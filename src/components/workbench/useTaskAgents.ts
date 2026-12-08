@@ -5,13 +5,13 @@
  * refetches; main owns the discovery root.
  */
 
-import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js'
+import { createTrackedEffect, createSignal, type Accessor } from 'solid-js'
 import type { AgentMentionOption } from '../composer/useComposerPickers'
 
 export function useTaskAgents(cwd: Accessor<string>) {
   const [taskAgents, setTaskAgents] = createSignal<AgentMentionOption[]>([])
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     void cwd()
     let cancelled = false
     void window.openpi
@@ -22,9 +22,9 @@ export function useTaskAgents(cwd: Accessor<string>) {
       .catch(() => {
         if (!cancelled) setTaskAgents([])
       })
-    onCleanup(() => {
+    return () => {
       cancelled = true
-    })
+    }
   })
 
   return taskAgents

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { GitHistoryCommit } from '../../lib/ipc'
 import { parseFileStats, parseGitHubUrl } from './gitHelpers'
 
@@ -25,7 +25,7 @@ export function GitHistoryDetailsPane(props: GitHistoryDetailsPaneProps) {
   const [gitHubBaseUrl, setGitHubBaseUrl] = createSignal<string | null>(null)
   const [remoteLoaded, setRemoteLoaded] = createSignal(false)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!remoteLoaded()) {
       void window.openpi.getGitRemoteUrl().then((url) => {
         if (url) setGitHubBaseUrl(parseGitHubUrl(url))

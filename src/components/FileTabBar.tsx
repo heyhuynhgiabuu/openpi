@@ -5,7 +5,7 @@
  * Authority: purely presentational; parent owns the open-file and search state.
  */
 
-import { Plus, X } from 'lucide-solid'
+import { Plus, X } from '@/lib/icons'
 import { For } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
 import { diffPreviewPath, isDiffPreviewTab } from '../lib/previewTabs'
@@ -41,8 +41,8 @@ export function FileTabBar(props: FileTabBarProps) {
           {(file, i) => (
             <div
               role="tab"
-              tabIndex={0}
-              aria-selected={i() === props.activeIndex}
+              tabindex={0}
+              aria-selected={i() === props.activeIndex ? 'true' : 'false'}
               class={`ftb-tab${i() === props.activeIndex ? ' is-active' : ''}`}
               onClick={() => props.onSelect(i())}
               onKeyDown={(e) => {

@@ -1,4 +1,4 @@
-import { Check, Plus, X } from 'lucide-solid'
+import { Check, Plus, X } from '@/lib/icons'
 import { Show } from 'solid-js'
 import type { ProviderInfo } from '../../lib/ipc'
 import { getProviderLabel } from '../../lib/providers'

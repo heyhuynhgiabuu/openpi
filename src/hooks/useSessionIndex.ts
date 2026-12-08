@@ -1,4 +1,4 @@
-import { batch, createSignal } from 'solid-js'
+import { createSignal } from 'solid-js'
 import type { SessionListItem, SessionListOptions, WorkspaceInfo } from '../lib/ipc'
 import type { GroupMode, SortMode } from '../types/session'
 
@@ -30,14 +30,12 @@ export function useSessionIndex(getFallbackWorkspacePath: () => string | null) {
       window.openpi.getWorkspaces(),
       window.openpi.getSessions(options),
     ])
-    batch(() => {
-      setWorkspaces(workspaceList)
-      setSessions(sessionList)
-      if (!selectedWorkspacePath()) {
-        const fallback = workspacePath ?? workspaceList[0]?.path ?? null
-        if (fallback) setSelectedWorkspacePath(fallback)
-      }
-    })
+    setWorkspaces(workspaceList)
+    setSessions(sessionList)
+    if (!selectedWorkspacePath()) {
+      const fallback = workspacePath ?? workspaceList[0]?.path ?? null
+      if (fallback) setSelectedWorkspacePath(fallback)
+    }
   }
 
   const selectWorkspace = async (workspacePath: string) => {

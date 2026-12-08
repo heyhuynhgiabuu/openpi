@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from 'solid-js'
+import { createRoot, createSignal, flush } from 'solid-js'
 import { describe, expect, it } from 'vitest'
 import {
   normalizeRange,
@@ -35,39 +35,41 @@ describe('review line comment ranges', () => {
   })
 
   it('tracks updated comments from the parent store', () => {
-    createRoot((dispose) => {
-      const [comments, setComments] = createSignal<FileLineComment[]>([])
-      const controller = useReviewLineComments({
+    const [comments, setComments] = createSignal<FileLineComment[]>([])
+    const { controller, dispose } = createRoot((dispose) => ({
+      controller: useReviewLineComments({
         filePath: 'src/App.tsx',
         fileContent: () => null,
         comments,
         onAdd: () => {},
         onRemove: () => {},
-      })
+      }),
+      dispose,
+    }))
 
-      expect(controller.annotations()).toEqual([])
-      setComments([
-        {
-          id: 'comment-1',
-          path: 'src/App.tsx',
-          startLine: 4,
-          endLine: 5,
-          side: 'additions',
-          source: 'review',
-          comment: 'Looks wrong',
-          snippet: 'const value = 1',
-        },
-      ])
-      expect(controller.annotations()).toHaveLength(2)
-      dispose()
-    })
+    expect(controller.annotations()).toEqual([])
+    setComments([
+      {
+        id: 'comment-1',
+        path: 'src/App.tsx',
+        startLine: 4,
+        endLine: 5,
+        side: 'additions',
+        source: 'review',
+        comment: 'Looks wrong',
+        snippet: 'const value = 1',
+      },
+    ])
+    flush()
+    expect(controller.annotations()).toHaveLength(2)
+    dispose()
   })
 
   it('uses file content loaded after selection when saving a draft', () => {
-    createRoot((dispose) => {
-      const [fileContent, setFileContent] = createSignal<string | null>(null)
-      const saved: NewFileLineComment[] = []
-      const controller = useReviewLineComments({
+    const [fileContent, setFileContent] = createSignal<string | null>(null)
+    const saved: NewFileLineComment[] = []
+    const { controller, dispose } = createRoot((dispose) => ({
+      controller: useReviewLineComments({
         filePath: 'src/App.tsx',
         fileContent,
         comments: () => [],
@@ -75,14 +77,17 @@ describe('review line comment ranges', () => {
           saved.push(comment)
         },
         onRemove: () => {},
-      })
+      }),
+      dispose,
+    }))
 
-      controller.handleLineSelected({ start: 2, end: 3, side: 'additions' })
-      setFileContent('line one\nline two\nline three\nline four')
-      controller.saveDraft('Please check this')
+    controller.handleLineSelected({ start: 2, end: 3, side: 'additions' })
+    setFileContent('line one\nline two\nline three\nline four')
+    flush()
+    controller.saveDraft('Please check this')
+    flush()
 
-      expect(saved[0]?.snippet).toBe('line two\nline three')
-      dispose()
-    })
+    expect(saved[0]?.snippet).toBe('line two\nline three')
+    dispose()
   })
 })

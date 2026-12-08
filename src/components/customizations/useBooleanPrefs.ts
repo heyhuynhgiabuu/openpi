@@ -22,7 +22,7 @@ interface UseBooleanPrefsOptions<Key extends string> {
  * repeating the same load/save/reset trio.
  */
 export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOptions<Key>) {
-  const [values, setValues] = createSignal<Record<Key, boolean>>({ ...options.defaults })
+  const [values, setValues] = createSignal<Record<Key, boolean>>(() => ({ ...options.defaults }))
 
   const save = (key: Key, value: boolean) => {
     const meta = options.metas.find((item) => item.key === key)

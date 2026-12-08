@@ -1,17 +1,18 @@
 import { Tabs as KTabs } from '@kobalte/core/tabs'
-import type { Component, JSX } from 'solid-js'
-import { splitProps } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import type { Component } from 'solid-js'
+import { omit } from 'solid-js'
 import { cn } from '@/lib/utils'
 
 export const Tabs = KTabs
 
 export const TabsList: Component<JSX.HTMLAttributes<HTMLDivElement>> = (props) => {
-  const [local, others] = splitProps(props, ['class'])
+  const others = omit(props, 'class')
   return (
     <KTabs.List
       class={cn(
         'inline-flex items-center gap-1 rounded-[var(--r-md)] border border-[var(--hairline)] bg-[var(--surface-soft)] p-0.5',
-        local.class
+        props.class
       )}
       {...others}
     />

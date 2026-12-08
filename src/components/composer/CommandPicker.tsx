@@ -1,6 +1,6 @@
-import { BookOpen } from 'lucide-solid'
+import { BookOpen } from '@/lib/icons'
 import type { Component } from 'solid-js'
-import { createEffect, For, Show } from 'solid-js'
+import { createTrackedEffect, For, Show } from 'solid-js'
 import type { SkillItem } from '../../lib/ipc'
 import type { SlashCommand } from './types'
 
@@ -14,7 +14,7 @@ type SlashCommandPickerProps = {
 export const SlashCommandPicker: Component<SlashCommandPickerProps> = (props) => {
   let listRef: HTMLDivElement | undefined
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     listRef
       ?.querySelector(`[data-slash-idx="${props.activeIdx}"]`)
       ?.scrollIntoView({ block: 'nearest' })
@@ -69,7 +69,7 @@ type SkillPickerProps = {
 export const SkillPicker: Component<SkillPickerProps> = (props) => {
   let listRef: HTMLDivElement | undefined
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     listRef
       ?.querySelector(`[data-skill-idx="${props.activeIdx}"]`)
       ?.scrollIntoView({ block: 'nearest' })

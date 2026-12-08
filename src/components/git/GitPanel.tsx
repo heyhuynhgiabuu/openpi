@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createTrackedEffect, createSignal, onSettled, Show } from 'solid-js'
 import { useGitPanelDerived } from '../../hooks/useGitPanelDerived'
 import type { GitChangedFile, GitStatusResult, GitSyncAction } from '../../lib/ipc'
 import type { DiffScope } from './DiffScopeSwitcher'
@@ -21,13 +21,13 @@ export function GitPanel(props: GitPanelProps) {
   const [hasBaseBranch, setHasBaseBranch] = createSignal(false)
 
   // Phase 3: auto-detect base branch for scope switcher
-  onMount(async () => {
-    try {
-      const result = await window.openpi.git.getGitBranchBase(props.cwd ?? undefined)
-      if (result?.base) setHasBaseBranch(true)
-    } catch {
-      // no base branch available
-    }
+  onSettled(() => {
+    void window.openpi.git
+      .getGitBranchBase(props.cwd ?? undefined)
+      .then((result) => {
+        if (result?.base) setHasBaseBranch(true)
+      })
+      .catch(() => {})
   })
 
   const [commitOptionsOpen, setCommitOptionsOpen] = createSignal(false)
@@ -53,7 +53,7 @@ export function GitPanel(props: GitPanelProps) {
     setLocalActiveTab(tab)
   }
 
-  onMount(() => {
+  onSettled(() => {
     window.openpi.notifyGitPanelMounted()
     // Listen for agent-changed-files events from main process
     const unsub = window.openpi.git.onAgentChangedFiles((payload) => {
@@ -64,21 +64,21 @@ export function GitPanel(props: GitPanelProps) {
   })
 
   // Surface branch + upstream labels up to the parent (→ TopBar via App).
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.onBranchLabelChange?.(derived.branchLabel())
   })
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.onSyncLabelChange?.(derived.syncLabel())
   })
   // Surface sync action + message to the parent shell.
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.onSyncActionChange?.(syncingAction())
   })
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.onSyncMessageChange?.(syncMessage())
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const cwd = props.cwd
     mounted = true
 
@@ -91,10 +91,10 @@ export function GitPanel(props: GitPanelProps) {
       if (nextStatus && mounted) setStatus(nextStatus)
     })
 
-    onCleanup(() => {
+    return () => {
       mounted = false
       unsub()
-    })
+    }
   })
 
   const handleFileClick = async (file: GitChangedFile) => {

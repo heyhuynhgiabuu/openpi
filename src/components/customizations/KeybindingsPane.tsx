@@ -1,5 +1,5 @@
-import { Keyboard, RotateCcw, Search, X } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { Keyboard, RotateCcw, Search, X } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import {
   buildKeybindingEntries,
   CATEGORY_LABELS,
@@ -26,7 +26,7 @@ export function KeybindingsPane() {
   const [resetConfirm, setResetConfirm] = createSignal(false)
   let searchInputRef: HTMLInputElement | undefined
 
-  onMount(() => {
+  onSettled(() => {
     void loadCustomKeybindings()
       .then(setCustomBindings)
       .catch((err) => setSaveError(err instanceof Error ? err.message : String(err)))
@@ -129,13 +129,13 @@ export function KeybindingsPane() {
     setRecordingId(null)
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!recordingId()) return
     window.addEventListener('keydown', handleKeyDown, true)
-    onCleanup(() => window.removeEventListener('keydown', handleKeyDown, true))
+    return () => window.removeEventListener('keydown', handleKeyDown, true)
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (
         (event.ctrlKey || event.metaKey) &&
@@ -148,7 +148,7 @@ export function KeybindingsPane() {
       }
     }
     window.addEventListener('keydown', handler)
-    onCleanup(() => window.removeEventListener('keydown', handler))
+    return () => window.removeEventListener('keydown', handler)
   })
 
   const resetBinding = (id: KeybindingActionId) => {

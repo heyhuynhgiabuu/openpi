@@ -41,7 +41,7 @@ export function PreapplyReview(props: Props) {
         <div class="preapply-hunks">
           <For each={props.review.hunks}>
             {(hunk, index) => (
-              <label class="preapply-hunk" classList={{ 'is-off': !selected().includes(index()) }}>
+              <label class={`preapply-hunk${!selected().includes(index()) ? ' is-off' : ''}`}>
                 <span class="preapply-hunk-head">
                   <input
                     type="checkbox"
@@ -54,11 +54,7 @@ export function PreapplyReview(props: Props) {
                   <For each={hunk.diff.split('\n')}>
                     {(line) => (
                       <span
-                        class="preapply-hunk-line"
-                        classList={{
-                          'diff-added': line.startsWith('+'),
-                          'diff-removed': line.startsWith('-'),
-                        }}
+                        class={`preapply-hunk-line${line.startsWith('+') ? ' diff-added' : line.startsWith('-') ? ' diff-removed' : ''}`}
                       >
                         {`${line}\n`}
                       </span>

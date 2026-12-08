@@ -1,4 +1,4 @@
-import { type Component, createEffect, createSignal, Show } from 'solid-js'
+import { type Component, createTrackedEffect, createSignal, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
@@ -15,7 +15,7 @@ export const ShellToolRow: Component<ShellToolRowProps> = (props) => {
   const [manualToggle, setManualToggle] = createSignal(false)
 
   // Sync preference → open state, but only while the user hasn't manually toggled this card
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!manualToggle()) setOpen(props.displayPreferences.expandShellToolParts)
   })
 

@@ -4,7 +4,7 @@
  * feeds the steering context prefix.
  */
 
-import { createEffect } from 'solid-js'
+import { createTrackedEffect } from 'solid-js'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
 import { terminalSnippet } from '../lib/terminalSnippet'
@@ -13,7 +13,7 @@ export function useWorkbenchContextBridge(
   fm: ReturnType<typeof useAppFileManager>,
   session: ReturnType<typeof useOpenPiSession>
 ): void {
-  createEffect(() => {
+  createTrackedEffect(() => {
     const files = fm.openFiles()
     const idx = fm.activeFileIdx()
     const relPath = files[idx]

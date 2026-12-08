@@ -1,4 +1,5 @@
 import { render } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SubagentWidget } from '../src/components/SubagentWidget'
 import type { TrackedTask } from '../src/lib/extensionTrackers'
@@ -52,10 +53,12 @@ describe('SubagentWidget', () => {
     const elapsed = (): string | null | undefined =>
       container.querySelector('[data-slot="subagent-item-elapsed"]')?.textContent
     vi.advanceTimersByTime(1_000)
+    flush()
     const afterOneSecond = elapsed()
     expect(afterOneSecond).toBe('1.0s')
 
     vi.advanceTimersByTime(61_000)
+    flush()
     expect(elapsed()).not.toBe(afterOneSecond)
     expect(elapsed()).toBe('1m 2s')
   })

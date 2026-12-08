@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- pre-existing tool-card file chip pattern. */
-import { type Component, createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { type Component, createTrackedEffect, createSignal, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { FileIcon } from '../../lib/fileIcons'
 import { labelForTool } from '../../lib/sessionView'
@@ -20,19 +20,19 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
   // Auto-switch between split (wide) and unified (narrow) diff view
   const [diffWidth, setDiffWidth] = createSignal(0)
   let diffContainerEl: HTMLDivElement | undefined
-  createEffect(() => {
+  createTrackedEffect(() => {
     const el = diffContainerEl
     if (!el) return
     const ro = new ResizeObserver((entries) => {
       for (const e of entries) setDiffWidth(e.contentRect.width)
     })
     ro.observe(el)
-    onCleanup(() => ro.disconnect())
+    return () => ro.disconnect()
   })
   const diffMode = () => (diffWidth() >= 500 ? 'split' : 'unified')
 
   // Sync preference → open state, but only while the user hasn't manually toggled this card
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!manualToggle()) setOpen(props.displayPreferences.expandEditToolParts)
   })
 

@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 
 export function HighlightedText(props: { text: string; ranges?: readonly [number, number][] }) {
   const nodes: (string | JSX.Element)[] = []
@@ -27,8 +27,8 @@ export function ModifierBtn(props: {
       class={`fsearch-modifier-btn${props.active ? ' is-active' : ''}`}
       title={props.title}
       onClick={props.onToggle}
-      tabIndex={-1}
-      aria-pressed={props.active}
+      tabindex={-1}
+      aria-pressed={props.active ? 'true' : 'false'}
     >
       {props.label}
     </button>
