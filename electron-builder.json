@@ -4,6 +4,7 @@
   "productName": "OpenPi",
   "artifactName": "${productName}-${version}-${arch}.${ext}",
   "asar": true,
+  "afterPack": "scripts/pruneBetterSqlitePrebuilds.cjs",
   "asarUnpack": [
     "node_modules/@ff-labs/**",
     "node_modules/ffi-rs/**",
