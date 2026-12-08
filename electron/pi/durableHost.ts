@@ -110,6 +110,10 @@ async function open(
     workspacePath: cwd,
     projectTrusted: workspaceTrusted,
     mcp: true,
+    policy: {
+      ask: askReview,
+      timeoutMs: REVIEW_TIMEOUT_MS,
+    },
     // The pre-apply review gate. pi-durable has no extension host, so the gate's decision lives on
     // `beforeTool` (see `durable/review.ts`) and the prompt travels the same sidecar ->
     // renderer -> sidecar round trip every other extension dialog uses. The app hands the policy in

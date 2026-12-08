@@ -2,6 +2,7 @@ import type { ModelThinkingLevel, Models, MutableModels } from '@earendil-works/
 import type { EntryRecord, Report } from '@earendil-works/pi-durable'
 export type { EntryRecord }
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
+import type { DurablePolicyOptions } from './policy'
 import type { DurableReviewOptions } from './review'
 import type { SessionFileHeader, SessionFileResult } from './sessionFile'
 import type { BashResult } from './bash'
@@ -78,7 +79,7 @@ export interface DurableHarnessOptions {
   /** Active workspace root: project customizations and out-of-workspace policy checks. */
   workspacePath?: string | null
   /** Install the desktop policy gate (`beforeTool`) on tool calls. Defaults to true. */
-  policy?: boolean
+  policy?: boolean | DurablePolicyWiring
   /**
    * Install the pre-apply review gate (`beforeTool`) on file-changing tool calls. Omit when the
    * user has not enabled it: the hook then never asks, so leaving it installed costs nothing.
@@ -100,6 +101,9 @@ export interface DurableHarnessOptions {
   /** Whether the workspace is trusted, gating `.pi/mcp.json`, project `AGENTS.md`, and project extensions. */
   projectTrusted?: boolean
 }
+
+/** Everything the policy hook needs except the cwd, which the harness supplies. */
+export type DurablePolicyWiring = Pick<DurablePolicyOptions, 'ask' | 'timeoutMs'>
 
 /** Everything the review hook needs except the cwd, which the harness supplies. */
 export type DurableReviewWiring = Omit<DurableReviewOptions, 'workspacePath'>

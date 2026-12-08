@@ -17,17 +17,15 @@
  * whose hook throws. A gate that fails open would be worse than no gate, because the user believes
  * it is on.
  *
- * Limits, stated because they are visible to the user:
- * - approval is all-or-nothing. The SDK path drops the hunks the user did not approve and lets Pi
- *   apply the rest; a `beforeTool` can only block or replace the call's arguments wholesale, and
- *   rebuilding `edit` arguments would mean reshaping a JSON value this module has no schema for. A
- *   partial approval is therefore a denial, with a reason that says so rather than silently
- *   applying a subset nobody approved;
+ * Scope:
+ * - `edit` supports partial hunk approval by rewriting `call.arguments.edits` to the approved subset;
+ *   `write` remains all-or-nothing;
  * - only `write`/`edit` are gated, matching the SDK gate: a `bash` command that writes a file is
  *   reviewed on neither runtime.
  */
 import { randomUUID } from 'node:crypto'
-import type { ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
+import type { JsonObject, ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
+import { z } from 'zod'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import {
   asRecord,
@@ -71,8 +69,10 @@ function denial(shownPath: string, reason: string): { block: string } {
  * reads only the context's abort signal. Keeping the decision separate is what lets it be tested
  * without fabricating SDK objects, and `reviewToolHooks` adapts it to the hook shape.
  */
+export type ReviewDecision = { block: string } | { arguments: JsonObject } | undefined
+
 export interface ReviewGate {
-  decide(call: ToolHookCall, signal?: AbortSignal): Promise<{ block: string } | undefined>
+  decide(call: ToolHookCall, signal?: AbortSignal): Promise<ReviewDecision>
 }
 
 export function reviewGate(options: DurableReviewOptions): ReviewGate {
@@ -80,10 +80,7 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const cwd = options.workspacePath ?? process.cwd()
 
-  async function decide(
-    call: ToolHookCall,
-    signal?: AbortSignal
-  ): Promise<{ block: string } | undefined> {
+  async function decide(call: ToolHookCall, signal?: AbortSignal): Promise<ReviewDecision> {
     if (!options.enabled) return undefined
     if (!reviewTools.includes(call.name)) return undefined
     const input = asRecord(call.arguments)
@@ -138,27 +135,57 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
       },
       signal
     )
-    return verdict(shownPath, answer, hunks.length)
+    return editVerdict(shownPath, answer, hunks.length, call.arguments)
   }
 
   return { decide }
 }
 
-/** Reads an answer as approve-or-refuse; a partial approval is a refusal (see the header). */
+const editArgsSchema = z.object({
+  path: z.string(),
+  edits: z.array(z.object({ oldText: z.string(), newText: z.string() })),
+})
+
+/** Reads an answer for `edit`: supports full approval or partial hunk rewriting via `{ arguments }`. */
+function editVerdict(
+  shownPath: string,
+  answer: ExtensionUiResponse,
+  hunkCount: number,
+  rawArgs: unknown
+): ReviewDecision {
+  if (answer.cancelled === true || answer.approved === undefined)
+    return denial(shownPath, 'the review was not answered')
+  if (answer.approved.length === 0) return denial(shownPath, 'the user denied the change')
+
+  const uniqueSorted = [...new Set(answer.approved)].sort((a, b) => a - b)
+  const validIndices = uniqueSorted.every(
+    (index) => Number.isInteger(index) && index >= 0 && index < hunkCount
+  )
+  if (!validIndices) return denial(shownPath, 'the review returned invalid hunk indexes')
+  if (uniqueSorted.length === hunkCount) return undefined
+
+  const parsed = editArgsSchema.safeParse(rawArgs)
+  if (!parsed.success || parsed.data.edits.length !== hunkCount) {
+    return denial(shownPath, 'partial approval is unavailable for this edit payload')
+  }
+  const keptEdits = uniqueSorted.map((index) => parsed.data.edits[index])
+  const rewritten: JsonObject = { path: parsed.data.path, edits: keptEdits }
+  return { arguments: rewritten }
+}
+
+/** Reads an answer for `write` as approve-or-refuse (whole-file writes are all or nothing). */
 function verdict(
   shownPath: string,
   answer: ExtensionUiResponse,
   hunkCount: number
 ): { block: string } | undefined {
-  // Cancellation wins over any approval in the same answer: a cancelled prompt was withdrawn, so
-  // an `approved` list beside it belongs to a dialog the user no longer had.
   if (answer.cancelled === true || answer.approved === undefined)
     return denial(shownPath, 'the review was not answered')
   if (answer.approved.length === 0) return denial(shownPath, 'the user denied the change')
   if (answer.approved.length < hunkCount)
     return denial(
       shownPath,
-      'the user approved only some of the changes, and this runtime applies all or none'
+      'the user approved only some of the changes, and whole-file writes apply all or none'
     )
   return undefined
 }

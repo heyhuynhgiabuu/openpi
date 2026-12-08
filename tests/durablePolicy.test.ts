@@ -1,6 +1,7 @@
 import type { ToolCall } from '@earendil-works/pi-ai'
-import { describe, expect, it } from 'vitest'
-import { beforeToolPolicy } from '../electron/pi/durable/policy'
+import { describe, expect, it, vi } from 'vitest'
+import { beforeToolPolicy, evaluateToolPolicy } from '../electron/pi/durable/policy'
+import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
 
 /** Phase 8.2b: the durable runtime blocks what the desktop policy blocks in the SDK path. */
 
@@ -42,5 +43,59 @@ describe('durable tool policy', () => {
   it('tolerates non-string and missing arguments without throwing', () => {
     expect(beforeToolPolicy(call('write', { path: 42 }))).toBeUndefined()
     expect(beforeToolPolicy(call('write', {}))).toBeUndefined()
+  })
+
+  it('prompts for soft and scope protected paths when ask is wired and fails closed on deny/cancel', async () => {
+    const asked: ExtensionUiRequest[] = []
+    const approve = vi.fn(async (req: ExtensionUiRequest) => {
+      asked.push(req)
+      return { id: req.id, confirmed: true }
+    })
+    const deny = vi.fn(async (req: ExtensionUiRequest) => ({ id: req.id, confirmed: false }))
+    const cancel = vi.fn(async (req: ExtensionUiRequest) => ({
+      id: req.id,
+      cancelled: true,
+      confirmed: true,
+    }))
+
+    // Hard rules remain unconditionally blocked without invoking `ask`.
+    const hard = await evaluateToolPolicy(call('write', { path: '~/.ssh/id_rsa' }), {
+      workspacePath: '/tmp/ws',
+      ask: approve,
+    })
+    expect(hard?.block).toContain('desktop policy')
+    expect(approve).not.toHaveBeenCalled()
+
+    // Soft rule (~/.zshrc) approved -> allowed; denied/cancelled -> blocked.
+    expect(
+      await evaluateToolPolicy(call('write', { path: '~/.zshrc' }), {
+        workspacePath: '/tmp/ws',
+        ask: approve,
+      })
+    ).toBeUndefined()
+    expect(asked[0]?.method).toBe('confirm')
+
+    const deniedSoft = await evaluateToolPolicy(call('write', { path: '~/.zshrc' }), {
+      workspacePath: '/tmp/ws',
+      ask: deny,
+    })
+    expect(deniedSoft?.block).toContain('confirmation denied')
+
+    // Out-of-workspace `read` (e.g. global skills) is not prompted by soft/scope rules,
+    // while `hard` rules still block `read` on ~/.ssh.
+    expect(
+      await evaluateToolPolicy(call('read', { path: '/tmp/other-project/SKILL.md' }), {
+        workspacePath: '/tmp/ws',
+        ask: approve,
+      })
+    ).toBeUndefined()
+    expect(approve).toHaveBeenCalledTimes(1)
+
+    // Scope rule (outside workspace) cancelled -> fails closed even if confirmed: true is present.
+    const cancelledScope = await evaluateToolPolicy(
+      call('write', { path: '/tmp/other-project/file.txt' }),
+      { workspacePath: '/tmp/ws', ask: cancel }
+    )
+    expect(cancelledScope?.block).toContain('confirmation denied')
   })
 })

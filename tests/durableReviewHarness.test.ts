@@ -223,4 +223,47 @@ describe('durable pre-apply review, through a real harness', () => {
       await harness.close()
     }
   })
+
+  it('applies only approved hunks when the user partially approves an edit', async () => {
+    const setup = fauxSetup()
+    const target = join(workspace, 'partial.txt')
+    await writeFile(target, 'one\ntwo\nthree\n', 'utf8')
+    setup.faux.setResponses([
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            'edit',
+            {
+              path: target,
+              edits: [
+                { oldText: 'one', newText: 'ONE' },
+                { oldText: 'three', newText: 'THREE' },
+              ],
+            },
+            { id: 'c1' }
+          ),
+        ],
+        { stopReason: 'toolUse' as const }
+      ),
+      fauxAssistantMessage([fauxText('applied')], { stopReason: 'stop' as const }),
+    ])
+
+    const harness = await openDurableHarness({
+      backend: 'memory',
+      model: setup.model,
+      registerProviders: setup.registerProviders,
+      workspacePath: workspace,
+      review: {
+        enabled: true,
+        ask: (request) => Promise.resolve({ id: request.id, approved: [0] }),
+      },
+    })
+    try {
+      const result = await harness.prompt('apply two edits')
+      expect(result.status).toBe('done')
+      expect(await readFile(target, 'utf8')).toBe('ONE\ntwo\nthree\n')
+    } finally {
+      await harness.close()
+    }
+  })
 })

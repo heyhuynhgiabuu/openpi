@@ -5,7 +5,7 @@ import { loadCustomizationsExtension } from './sections'
 import type { DurableCustomizations } from './customizations'
 import { policyToolHooks } from './policy'
 import { reviewToolHooks } from './review'
-import type { DurableReviewWiring } from './types'
+import type { DurablePolicyWiring, DurableReviewWiring } from './types'
 
 /**
  * The extensions an open installs before the harness exists, and the customizations they came from.
@@ -28,7 +28,7 @@ export async function prepareRegistry(
     userAgentDir?: string
     workspacePath?: string | null
     projectTrusted?: boolean
-    policy?: boolean
+    policy?: boolean | DurablePolicyWiring
     review?: DurableReviewWiring
   }
 ): Promise<PreparedRegistry> {
@@ -45,14 +45,20 @@ export async function prepareRegistry(
     diagnostics.push(...loaded.found.diagnostics)
   }
   if (options.policy !== false) {
+    const policyWiring = typeof options.policy === 'object' ? options.policy : {}
     registry.install(
       defineExtension({
         name: 'openpi.policy',
-        hooks: [hook(ToolTask, policyToolHooks({ workspacePath: options.workspacePath }))],
+        hooks: [
+          hook(
+            ToolTask,
+            policyToolHooks({ ...policyWiring, workspacePath: options.workspacePath })
+          ),
+        ],
       })
     )
   }
-  // Separate extension on purpose: the policy hook blocks without asking, the review hook asks.
+  // Separate extension on purpose: policy guards protected paths/shell, review guards diffs.
   // Installed only when the caller passes wiring, so the gate stays off unless the user opted in.
   if (options.review) {
     registry.install(

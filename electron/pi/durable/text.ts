@@ -31,6 +31,10 @@ export function isSummaryWrapped(text: string | undefined): boolean {
   )
 }
 
+export function wrapSummary(summary: string): string {
+  return `The conversation history before this point was compacted into the following summary:\n\n${SUMMARY_OPEN}\n${summary}\n${SUMMARY_CLOSE}`
+}
+
 /**
  * The raw summary inside pi-durable's wrapper `…<summary>\n{summary}\n</summary>`. Strips only the
  * outer pair (first open, last close): the summary may itself quote either tag.
