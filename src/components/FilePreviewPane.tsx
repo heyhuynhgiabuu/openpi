@@ -12,75 +12,25 @@
  */
 
 import type { EditorView } from '@codemirror/view'
-import { createTrackedEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, onCleanup } from 'solid-js'
 import { useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import type { NewFileLineComment } from '../lib/fileLineComments'
-import { useColorScheme } from '../lib/colorScheme'
-import { ensureHighlighter, highlightCode } from '../lib/shiki'
-import { type EditorThemeId, isEditorThemeId } from './CodeMirrorEditor'
+import type { EditorThemeId } from './CodeMirrorEditor'
 import type { ViewMode } from './FilePreviewBody'
 import { FilePreviewBody } from './FilePreviewBody'
 import { FilePreviewFindBar } from './FilePreviewFindBar'
 import { FilePreviewToolbar } from './FilePreviewToolbar'
+import {
+  createScrollSync,
+  EDITOR_THEME_STORAGE_KEY,
+  isImageFile,
+  isMarkdownFile,
+  localFileUrl,
+  readStoredEditorTheme,
+  useFilePreviewHotkeys,
+} from './filePreviewHelpers'
 
-const EDITOR_THEME_STORAGE_KEY = 'openpi:file-preview-editor-theme'
-
-function readStoredEditorTheme(): EditorThemeId {
-  const stored = window.localStorage.getItem(EDITOR_THEME_STORAGE_KEY)
-  return stored && isEditorThemeId(stored) ? stored : 'github'
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-export function SyntaxPreview(props: { name: string; contents: string }) {
-  const [html, setHtml] = createSignal('')
-  const colorScheme = useColorScheme()
-
-  createTrackedEffect(() => {
-    const name = props.name
-    const contents = props.contents
-    colorScheme()
-    let cancelled = false
-
-    setHtml(`<pre>${escapeHtml(contents)}</pre>`)
-
-    void ensureHighlighter()
-      .then(() => {
-        if (!cancelled) setHtml(highlightCode(contents, name))
-      })
-      .catch(() => {
-        if (!cancelled) setHtml(`<pre>${escapeHtml(contents)}</pre>`)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  })
-
-  return <div class="fv-code-preview" innerHTML={html()} />
-}
-
-const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'svg', 'avif'])
-const MD_EXTS = new Set(['md', 'mdx', 'markdown'])
-
-function isImageFile(name: string): boolean {
-  return IMAGE_EXTS.has(name.split('.').pop()?.toLowerCase() ?? '')
-}
-
-function isMarkdownFile(name: string): boolean {
-  return MD_EXTS.has(name.split('.').pop()?.toLowerCase() ?? '')
-}
-
-function localFileUrl(absPath: string): string {
-  return `localfile://${absPath
-    .split('/')
-    .map((s) => encodeURIComponent(s))
-    .join('/')}`
-}
-
-/* LINE_HEIGHT_PX and PADDING_TOP_PX removed with LineNumberedEditor */
+export { SyntaxPreview } from './filePreviewHelpers'
 
 interface FilePreviewPaneProps {
   relativePath: string
@@ -128,9 +78,12 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   let paneRef: HTMLElement | undefined
   let previewScrollRef: HTMLDivElement | undefined
   let saveStatusTimer: ReturnType<typeof setTimeout> | undefined
-  let isSyncingScroll = false
-
   let editorViewRef: EditorView | undefined
+
+  const { syncEditorToPreview, syncPreviewToEditor } = createScrollSync({
+    getEditorEl: () => editorViewRef?.dom,
+    getPreviewEl: () => previewScrollRef,
+  })
 
   const find = useFilePreviewFind({
     getEditBuffer: editBuffer,
@@ -141,23 +94,6 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     onFindOpened: props.onFindOpened,
   })
 
-  onSettled(() => {
-    const handleFindShortcut = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'f' || !(event.metaKey || event.ctrlKey)) return
-      const target = event.target
-      const activeElement = document.activeElement
-      const eventStartedInPane = target instanceof Node && paneRef?.contains(target)
-      const focusInsidePane = activeElement instanceof Node && paneRef?.contains(activeElement)
-      if (eventStartedInPane || focusInsidePane) {
-        event.preventDefault()
-        event.stopPropagation()
-        find.openFindBar()
-      }
-    }
-
-    document.addEventListener('keydown', handleFindShortcut, true)
-    return () => document.removeEventListener('keydown', handleFindShortcut, true)
-  })
   const isDirty = createMemo(() => content() !== null && editBuffer() !== content())
 
   // Reset to edit mode (with live syntax highlighting) when switching to a different file
@@ -165,33 +101,6 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     void props.relativePath // track path changes
     if (!isImage()) setMode('edit')
   })
-
-  const syncEditorToPreview = () => {
-    const el = editorViewRef?.dom
-    if (!el || !previewScrollRef || isSyncingScroll) return
-    const maxA = el.scrollHeight - el.clientHeight
-    if (maxA <= 0) return
-    const pct = el.scrollTop / maxA
-    isSyncingScroll = true
-    previewScrollRef.scrollTop =
-      pct * (previewScrollRef.scrollHeight - previewScrollRef.clientHeight)
-    requestAnimationFrame(() => {
-      isSyncingScroll = false
-    })
-  }
-
-  const syncPreviewToEditor = () => {
-    const el = editorViewRef?.dom
-    if (!el || !previewScrollRef || isSyncingScroll) return
-    const maxB = previewScrollRef.scrollHeight - previewScrollRef.clientHeight
-    if (maxB <= 0) return
-    const pct = previewScrollRef.scrollTop / maxB
-    isSyncingScroll = true
-    el.scrollTop = pct * (el.scrollHeight - el.clientHeight)
-    requestAnimationFrame(() => {
-      isSyncingScroll = false
-    })
-  }
 
   createTrackedEffect(() => {
     const relPath = props.relativePath
@@ -255,67 +164,12 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     }
   }
 
-  /** Run Biome format on the current file (does not save). */
-  const _handleFormat = async () => {
-    if (isImage() || content() === null) return
-
-    try {
-      const formatted = await window.openpi.formatFile(normalizedPath())
-      setEditBuffer(formatted)
-      setContent(formatted)
-    } catch (err) {
-      setSaveStatus('error')
-      setSaveError(err instanceof Error ? err.message : String(err))
-    } finally {
-    }
-  }
-
-  createTrackedEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (props.background) return
-      if (e.key === 'Escape') {
-        if (find.findOpen()) {
-          find.closeFindBar()
-          return
-        }
-        props.onClose()
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault()
-        void handleSave()
-      }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-        e.preventDefault()
-        find.openFindBar(true) // Cmd+Shift+F → find with replace (like VS Code/Zed)
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault()
-        if (e.altKey) {
-          find.openFindBar(true) // Cmd+Alt+F → open with replace
-        } else {
-          find.openFindBar()
-        }
-      }
-      if (find.findOpen() && e.altKey) {
-        if (e.key.toLowerCase() === 'c') {
-          e.preventDefault()
-          find.setFindCaseSensitive((v) => !v)
-          find.setFindMatchIndex(0)
-        }
-        if (e.key.toLowerCase() === 'w') {
-          e.preventDefault()
-          find.setFindWholeWord((v) => !v)
-          find.setFindMatchIndex(0)
-        }
-        if (e.key.toLowerCase() === 'r') {
-          e.preventDefault()
-          find.setFindRegex((v) => !v)
-          find.setFindMatchIndex(0)
-        }
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+  useFilePreviewHotkeys({
+    getPaneRef: () => paneRef,
+    isBackground: () => Boolean(props.background),
+    find,
+    onSave: handleSave,
+    onClose: () => props.onClose(),
   })
 
   onCleanup(() => {

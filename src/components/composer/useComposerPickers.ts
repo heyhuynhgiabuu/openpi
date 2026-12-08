@@ -1,29 +1,15 @@
 import fuzzysort from 'fuzzysort'
-import { createTrackedEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, onSettled } from 'solid-js'
 import { mergeSlashCommandsForPicker } from '../../lib/composerSlashCommands'
 import type { CoreSlashCommand } from '../../lib/coreCommands'
 import { findCoreCommand } from '../../lib/coreCommands'
-import {
-  type FileMentionTrigger,
-  findFileMentionTrigger,
-  removeFileMentionToken,
-} from '../../lib/fileMentions'
+import type { FileMentionTrigger } from '../../lib/fileMentions'
 import type { FffFileResult, SkillItem, SlashCommandItem } from '../../lib/ipc'
 import { formatSlashCommandInput } from './helpers'
 import type { SlashCommand } from './types'
+import { type AgentMentionOption, useComposerMentions } from './useComposerMentions'
 
-/** One delegate offered by the @mention picker. Display-only: authority stays
- * with pi-task's own enforcement, never these labels. */
-export interface AgentMentionOption {
-  name: string
-  description: string
-  /** pi-task provenance: bundled agent, user-global, or project-local. */
-  source?: 'bundled' | 'user' | 'project'
-  readonly?: boolean
-  proactive?: boolean
-  /** Explicit `tools:` allowlist; absent/empty = the default toolset. */
-  tools?: string[]
-}
+export type { AgentMentionOption } from './useComposerMentions'
 
 export interface ComposerPickers {
   /** Slash command picker */
@@ -154,7 +140,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
 
   const applySlashCommand = (cmd: SlashCommand) => {
     setSlashOpen(false)
-    setFileMentionOpen(false)
+    mentions.setFileMentionOpen(false)
 
     // Core commands are handled by OpenPi itself (not by Pi). They run their
     // action and clear the input. We do NOT submit them through session.prompt.
@@ -260,136 +246,25 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
   const applySkill = (skill: SkillItem) => {
     config.onInput('')
     setSkillOpen(false)
-    closeFileMentionPicker()
+    mentions.closeFileMentionPicker()
     config.onAddSkill(skill)
     requestAnimationFrame(() => config.textareaEl?.()?.focus())
   }
 
-  // ─ File mention picker state ─────────────────────────────────────────────
-  const [fileMentionOpen, setFileMentionOpen] = createSignal(false)
-  const [fileMentionTrigger, setFileMentionTrigger] = createSignal<FileMentionTrigger | null>(null)
-  const [fileMentionResults, setFileMentionResults] = createSignal<FffFileResult[]>([])
-  const [fileMentionActiveIdx, setFileMentionActiveIdx] = createSignal(0)
-  let fileMentionDebounceRef: ReturnType<typeof setTimeout> | null = null
-
-  // Agent mention chips (local state — encodes @mentions visible in the input text)
-  const [agentMentions, setAgentMentions] = createSignal<AgentMentionOption[]>([])
-
-  // Filtered agent types for @mention autocomplete
-  const filteredAgents = createMemo(() => {
-    const types = config.availableAgentTypes
-    if (!types || types.length === 0) return []
-    const trigger = fileMentionTrigger()
-    const query = (trigger?.query ?? '').toLowerCase()
-    if (!query) return types
-    return types.filter(
-      (a) => a.name.toLowerCase().includes(query) || a.description.toLowerCase().includes(query)
-    )
+  const mentions = useComposerMentions({
+    getCwd: () => config.cwd,
+    input: config.input,
+    shellMode: config.shellMode,
+    onInput: config.onInput,
+    attachedPaths: config.attachedPaths,
+    onAddFile: config.onAddFile,
+    getAvailableAgentTypes: () => config.availableAgentTypes,
+    textareaEl: config.textareaEl,
+    onCloseOtherPickers: () => {
+      setSlashOpen(false)
+      setSkillOpen(false)
+    },
   })
-
-  const closeFileMentionPicker = () => {
-    setFileMentionOpen(false)
-    setFileMentionTrigger(null)
-    setFileMentionResults([])
-    setFileMentionActiveIdx(0)
-  }
-
-  const updateFileMentionPicker = (value: string, cursor: number) => {
-    const trigger = findFileMentionTrigger(value, cursor)
-    if (!trigger || config.shellMode()) {
-      closeFileMentionPicker()
-      return null
-    }
-
-    setFileMentionTrigger(trigger)
-    setFileMentionOpen(true)
-    setFileMentionActiveIdx(0)
-    setSlashOpen(false)
-    setSkillOpen(false)
-    return trigger
-  }
-
-  createTrackedEffect(() => {
-    const trigger = fileMentionTrigger()
-    if (fileMentionDebounceRef) clearTimeout(fileMentionDebounceRef)
-    const cwd = config.cwd
-    if (!fileMentionOpen() || !trigger || !cwd) return
-
-    const query = trigger.query
-    const delay = query.trim() ? 80 : 0
-    fileMentionDebounceRef = setTimeout(() => {
-      void window.openpi.fff
-        .fileSearch(query, 12, cwd)
-        .then((items) => setFileMentionResults(items))
-        .catch(() => setFileMentionResults([]))
-    }, delay)
-  })
-
-  onCleanup(() => {
-    if (fileMentionDebounceRef) clearTimeout(fileMentionDebounceRef)
-  })
-
-  const applyFileMention = (file: FffFileResult) => {
-    const trigger = fileMentionTrigger()
-    if (!trigger) return
-
-    if (!config.attachedPaths().has(file.relativePath)) {
-      config.onAddFile(file.relativePath)
-    }
-
-    const next = removeFileMentionToken(config.input(), trigger)
-    config.onInput(next.text)
-    closeFileMentionPicker()
-    requestAnimationFrame(() => {
-      const el = config.textareaEl?.()
-      if (!el) return
-      el.style.height = 'auto'
-      el.style.height = `${Math.min(el.scrollHeight, 200)}px`
-      el.setSelectionRange(next.cursor, next.cursor)
-      el.focus()
-    })
-  }
-
-  const applyAgentMention = (name: string) => {
-    const trigger = fileMentionTrigger()
-    if (!trigger) return
-
-    // Add chip state — do NOT insert @name into the input text; the chip IS the visual
-    const agentType = config.availableAgentTypes?.find((a) => a.name === name)
-    const description = agentType?.description ?? `${name} subagent`
-    setAgentMentions((prev) => {
-      if (prev.some((a) => a.name === name)) return prev
-      return [
-        ...prev,
-        {
-          name,
-          description,
-          source: agentType?.source,
-          readonly: agentType?.readonly,
-        },
-      ]
-    })
-
-    const next = removeFileMentionToken(config.input(), trigger)
-    config.onInput(next.text)
-    closeFileMentionPicker()
-    requestAnimationFrame(() => {
-      const el = config.textareaEl?.()
-      if (!el) return
-      el.style.height = 'auto'
-      el.style.height = `${Math.min(el.scrollHeight, 200)}px`
-      el.setSelectionRange(next.cursor, next.cursor)
-      el.focus()
-    })
-  }
-
-  const removeAgentMention = (name: string) => {
-    setAgentMentions((prev) => prev.filter((a) => a.name !== name))
-  }
-
-  const clearAgentMentions = () => {
-    setAgentMentions([])
-  }
 
   return {
     slashOpen,
@@ -408,18 +283,18 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
     setSkillActiveIdx,
     filteredSkills,
     applySkill,
-    agentMentions,
-    fileMentionOpen,
-    fileMentionTrigger,
-    fileMentionResults,
-    fileMentionActiveIdx,
-    setFileMentionActiveIdx,
-    filteredAgents,
-    updateFileMentionPicker,
-    closeFileMentionPicker,
-    applyFileMention,
-    applyAgentMention,
-    removeAgentMention,
-    clearAgentMentions,
+    agentMentions: mentions.agentMentions,
+    fileMentionOpen: mentions.fileMentionOpen,
+    fileMentionTrigger: mentions.fileMentionTrigger,
+    fileMentionResults: mentions.fileMentionResults,
+    fileMentionActiveIdx: mentions.fileMentionActiveIdx,
+    setFileMentionActiveIdx: mentions.setFileMentionActiveIdx,
+    filteredAgents: mentions.filteredAgents,
+    updateFileMentionPicker: mentions.updateFileMentionPicker,
+    closeFileMentionPicker: mentions.closeFileMentionPicker,
+    applyFileMention: mentions.applyFileMention,
+    applyAgentMention: mentions.applyAgentMention,
+    removeAgentMention: mentions.removeAgentMention,
+    clearAgentMentions: mentions.clearAgentMentions,
   }
 }
