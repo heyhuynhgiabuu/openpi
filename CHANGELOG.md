@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.0] - 2026-12-08
+
+- Default cutover to Pi 1.8.0's durable SQLite runtime with Settings runtime switching, a Tailwind v4 Light/Dark design system, Vite 8 + Vitest 5 toolchain, and SolidJS 2.0.5 + Kobalte 2.1.0.
+
+### Added
+
+- **Durable runtime (`@earendil-works/pi-durable` 1.8.0)** — SQLite-backed durable conversations with native `Conversation.watch()` live projection, crash-resumable runs, JSONL v3 import/export, MCP/codemode/tool-search parity, global extension model providers, and `beforeTool` pre-apply review gating (`#34`, `#36`–`#70`, `#79`, `#90`, `#97`).
+- **Default runtime cutover & Settings selector** — new sessions now run on the durable runtime by default, with an honest **Settings → General → Agent runtime** selector (`Durable (default)` / `Pi SDK (legacy)`) and per-extension durable compatibility badges/warnings in **Customizations → Extensions** (`#91`, `#95`, `#101`, `#102`).
+- **Tailwind CSS v4 design system & unified 4-engine theme** — rebuilt renderer styling on Tailwind v4 with reactive Light/Dark synchronization across UI tokens, CodeMirror 6, xterm.js, and `@pierre/diffs`, plus Light Mode and UX polish (`#96`, `#97`).
+
+### Fixed
+
+- **Streaming & tool-card integrity** — preserved live messages when initial history loads merge over streaming events, patched tool cards by call ID, and surfaced refused tool calls as visible cards (`#71`, `#72`, `#73`, `#74`, `#76`, `#94`).
+- **Packaging, restore, and cross-platform stability** — shipped the pre-apply review gate to packed installs, pinned explicit runtime preference on session restore, refused Windows reserved device store IDs, flushed Solid 2 `branchLeafId` reset before history loads on session ready, and fixed 64-bit Windows NTFS `ino` test precision (`#77`, `#80`, `#81`, `#100`, `#102`).
+- **Release workflow hardening** — gated publishing strictly on pushed tags with scoped `publish` write permissions, added `dry_run` workflow dispatch, and migrated macOS arm64 builds off retired `macos-14` runners to `macos-15` (`#75`, `#82`, `#83`, `#84`, `#85`, `#92`).
+
+### Changed
+
+- **Pi 1.8.0 family upgrade** — upgraded `@earendil-works/pi-coding-agent`, `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-agent-core`, and `@earendil-works/pi-tui` to `1.8.0` (`#24`, `#96`, `#97`).
+- **SolidJS 2.0.5 & Kobalte 2.1.0 migration** — migrated renderer and PWA to `solid-js@2.0.5`, `@solidjs/web@2.0.5`, `@kobalte/core@2.1.0`, `virtua@0.56.0`, `@solidjs/vite-plugin@3.0.1`, and an internal Lucide icon wrapper (`src/lib/icons.tsx`) (`#98`, `#100`).
+- **Vite 8 Rolldown toolchain & bundle diet** — upgraded to Vite 8, `electron-vite` 6, and Vitest 5; cut the initial renderer entry bundle by >80% via lazy loading and domain-split IPC schemas; added automated Linux `durableGate.spec.ts` E2E verification in CI (`#86`, `#87`, `#88`, `#93`, `#96`, `#97`).
+
 ## [0.3.0] - 2026-10-02
 
 - Review agent gates from a phone with the read-only remote PWA, and ride Pi 1.0.0 with built-in MCP, codemode, and tool-search under the hood.

@@ -26,9 +26,9 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.2.14
+## Current Status (beta) — v0.4.0
 
-**Direction (2026-10-27):** Phase 8 (durable runtime migration) and Phase 9 (SSH + mobile remote surfaces) are approved and sequenced after the current beta blockers. The pi-coding-agent SDK path remains the shipped runtime until the Phase 8 cutover gate passes.
+**Direction (2026-10-27; default cutover 2026-12-08):** Phase 8 (durable runtime migration) default has flipped to `@earendil-works/pi-durable` 1.8.0 (with **Settings → General → Agent runtime** opt-out to `Pi SDK (legacy)` until Phase 8.4 cleanup); Phase 9 P0–P1 (read-only PWA + mobile gate approvals) shipped in `v0.3.0`, with Phase 9.4 (mobile prompt/steer/abort) next.
 
 Done so far:
 - Electron shell with secure preload bridge, Zod-backed IPC contracts, sandboxed renderer, and main-owned authority for filesystem, PTY, Git, and app metadata.
@@ -58,7 +58,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is no longer the blocker it was: 948 tests across 132 files plus the shipped-path sidecar e2e run in CI on every push; remaining coverage gaps are tracked in `STATUS.md` (pre-apply `write` routing, review-flow leg of the e2e).
+Test posture is no longer the blocker it was: 1,698 tests across 251 files plus the shipped-path sidecar e2e and automated Linux Playwright `durableGate.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
@@ -136,7 +136,7 @@ Roadmap implications:
 
 ---
 
-## Pi Integration Reality (v1.4.0)
+## Pi Integration Reality (v1.8.0)
 
 These facts must drive implementation. Do not guess or approximate.
 
@@ -153,7 +153,7 @@ await session.prompt("...");
 
 Facts verified 2026-10-27 against <https://github.com/earendil-works/pi/blob/main/packages/durable/README.md> and the npm registry. Do not guess beyond them.
 
-- **First-party and lockstep-versioned** (`packages/durable` in `earendil-works/pi`, 1.4.0 alongside pi-coding-agent 1.4.0) but marked **Experimental: "The API changes without notice between releases."** Pin the exact version; confine every import to adapter modules.
+- **First-party and lockstep-versioned** (`packages/durable` in `earendil-works/pi`, 1.8.0 alongside pi-coding-agent 1.8.0) but marked **Experimental: "The API changes without notice between releases."** Pin the exact version; confine every import to adapter modules.
 - **Model:** `Harness.open(storage)` → durable `Conversation`s of immutable `Entry`s, atomic `commit()`, typed `Document`s (`pi.agent`, `pi.live`, `pi.inbox`, `pi.usage`), and crash-resumable `Task`s (restart limits, parked tasks, `retryTask`). Storage: Node SQLite (WAL), JSONL, Cloudflare DO, IndexedDB, Memory.
 - **Viewer story is first-class:** `readOnly: true` sessions for processes that only display; `watch()` streams the structural view plus folded commit ops — the README's own example forwards them "to a remote client that applies them". This is the substrate for Phase 9.
 - **Parity with what OpenPi consumes today:** `CodingTools` (read/write/edit/bash, env-scoped), codemode (`@earendil-works/pi-durable/codemode`, QuickJS, restart-safe), `tool_search` + deferred tools, MCP as namespaced tools via `api.executeTool` bridges, forks, compaction, subagents, per-conversation agent choices.
