@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- preserves existing provider modal backdrop click behavior. */
-import { Search, Sparkles, X } from 'lucide-solid'
+import { Search, Sparkles, X } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { CustomProviderInfo, ProviderInfo } from '../../lib/ipc'
 import { BuiltInProviderRow } from './BuiltInProviderRow'

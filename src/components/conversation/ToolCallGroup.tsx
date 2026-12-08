@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronRight, Wrench } from 'lucide-solid'
-import { type Component, createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { ChevronDown, ChevronRight, Wrench } from '@/lib/icons'
+import { type Component, createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { isBackgroundHandoff, isValidPiTaskId, parseTaskDetails } from '../../lib/taskToolHelpers'
 import type { ToolCard } from '../../types/session'
@@ -63,7 +63,7 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
   const [userToggled, setUserToggled] = createSignal(false)
   const [expanded, setExpanded] = createSignal(true)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (userToggled()) return
     if (!foldable()) {
       setExpanded(true)
@@ -91,7 +91,7 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
         <button
           type="button"
           class={`tool-group-summary${hasError() ? ' has-error' : ''}`}
-          aria-expanded={expanded()}
+          aria-expanded={expanded() ? 'true' : 'false'}
           onClick={toggle}
         >
           <span class="tool-group-summary-icon" aria-hidden="true">

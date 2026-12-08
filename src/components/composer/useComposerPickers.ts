@@ -1,5 +1,5 @@
 import fuzzysort from 'fuzzysort'
-import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import { mergeSlashCommandsForPicker } from '../../lib/composerSlashCommands'
 import type { CoreSlashCommand } from '../../lib/coreCommands'
 import { findCoreCommand } from '../../lib/coreCommands'
@@ -85,15 +85,15 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
   const [sessionSlashCommands, setSessionSlashCommands] = createSignal<SlashCommand[]>([])
   const [slashCommandsReloadNonce, setSlashCommandsReloadNonce] = createSignal(0)
 
-  onMount(() => {
+  onSettled(() => {
     const unsub = window.openpi.onSessionReady(() => {
       setSlashCommandsReloadNonce((n) => n + 1)
     })
-    onCleanup(unsub)
+    return unsub
   })
 
   // Pi session commands: extension registerCommand and prompt templates (not TUI-only builtins or skills).
-  createEffect(() => {
+  createTrackedEffect(() => {
     void config.cwd
     void slashCommandsReloadNonce()
 
@@ -147,7 +147,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
   })
 
   // Reset active index when filtered set changes
-  createEffect(() => {
+  createTrackedEffect(() => {
     filteredCmds()
     setSlashActiveIdx(0)
   })
@@ -205,7 +205,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
   const [skillsLoaded, setSkillsLoaded] = createSignal(false)
 
   // Lazy-load skills when skill picker first opens
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (skillOpen() && !skillsLoaded()) {
       void window.openpi
         .listSkills()
@@ -218,7 +218,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
   })
 
   // Reload skills when cwd changes
-  createEffect(() => {
+  createTrackedEffect(() => {
     const currentCwd = config.cwd
     void currentCwd
     setSkillsLoaded(false)
@@ -252,7 +252,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
     return [...prefix, ...fuzzy].slice(0, 14)
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     filteredSkills()
     setSkillActiveIdx(0)
   })
@@ -309,7 +309,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
     return trigger
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const trigger = fileMentionTrigger()
     if (fileMentionDebounceRef) clearTimeout(fileMentionDebounceRef)
     const cwd = config.cwd

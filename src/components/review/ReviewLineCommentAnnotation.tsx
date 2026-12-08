@@ -1,5 +1,6 @@
-import { Check, X } from 'lucide-solid'
-import { createSignal, type JSX, Show } from 'solid-js'
+import { Check, X } from '@/lib/icons'
+import type { JSX } from '@solidjs/web'
+import { createSignal, Show } from 'solid-js'
 import { formatFileLineCommentSideLabel } from '../../lib/fileLineComments'
 
 export interface ReviewLineCommentAnnotationProps {

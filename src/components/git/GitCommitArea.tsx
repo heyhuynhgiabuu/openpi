@@ -1,6 +1,6 @@
-import { ArrowUp, ArrowUpDown, ChevronDown, GitBranch, Sparkles } from 'lucide-solid'
+import { ArrowUp, ArrowUpDown, ChevronDown, GitBranch, Sparkles } from '@/lib/icons'
 import { createSignal, Show } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { Portal } from '@solidjs/web'
 import type { GitSyncAction } from '../../lib/ipc'
 
 interface GitCommitAreaProps {
@@ -72,7 +72,7 @@ export function GitCommitArea(props: GitCommitAreaProps) {
               disabled={props.syncBlocked}
               title={props.syncingAction ? 'Syncing…' : 'Sync remote'}
               aria-label="Sync with remote"
-              aria-expanded={syncMenuOpen()}
+              aria-expanded={syncMenuOpen() ? 'true' : 'false'}
               onClick={() => {
                 setSyncMenuAnchor(syncBtnRef?.getBoundingClientRect() ?? null)
                 setSyncMenuOpen((value) => !value)
@@ -160,7 +160,7 @@ export function GitCommitArea(props: GitCommitAreaProps) {
               disabled={commitDisabled()}
               title="Commit options"
               aria-label="Commit options"
-              aria-expanded={props.commitOptionsOpen}
+              aria-expanded={props.commitOptionsOpen ? 'true' : 'false'}
               onClick={() => props.onCommitOptionsOpenChange(!props.commitOptionsOpen)}
             >
               <ChevronDown size={14} />

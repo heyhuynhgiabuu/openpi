@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal } from 'solid-js'
 import type { GitGraphColumn, GitHistoryCommit, GitHistoryResult } from '../lib/ipc'
 
 type GitHistoryLoaderTab = 'changes' | 'history'
@@ -29,7 +29,7 @@ export function useGitHistoryState(config: UseGitHistoryStateConfig) {
     }
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (config.activeTab() === 'history' && config.cwd()) void loadHistory()
   })
 

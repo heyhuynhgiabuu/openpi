@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onMount } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import type { CustomProviderInfo, ProviderInfo } from '../../lib/ipc'
 import { getProviderLabel } from '../../lib/providers'
 import { CustomProviderFormView } from './CustomProviderFormView'
@@ -58,7 +58,7 @@ export function ConnectProviderModal(props: Props) {
     setCustomProviders(custom)
   }
 
-  onMount(() => {
+  onSettled(() => {
     void loadProviders()
     const unsub = window.openpi.onProviderLoginEvent((event) =>
       handleProviderLoginEvent({
@@ -73,7 +73,7 @@ export function ConnectProviderModal(props: Props) {
     return () => unsub()
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (view() === 'list') setTimeout(() => searchRef?.focus(), 50)
   })
 

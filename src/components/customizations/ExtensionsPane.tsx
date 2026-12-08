@@ -1,4 +1,4 @@
-import { Search, ShieldAlert, Wrench } from 'lucide-solid'
+import { Search, ShieldAlert, Wrench } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { CustomizationItem } from '../../lib/ipc'
 import { ExtensionCard } from './ExtensionCard'
@@ -151,7 +151,7 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
                 class={`extension-filter-tab${filter() === entry ? ' is-active' : ''}`}
                 onClick={() => setFilter(entry)}
                 role="tab"
-                aria-selected={filter() === entry}
+                aria-selected={filter() === entry ? 'true' : 'false'}
               >
                 <span>{FILTER_LABELS[entry]}</span>
                 <span class="extension-filter-count">{counts()[entry]}</span>

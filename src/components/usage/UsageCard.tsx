@@ -5,8 +5,8 @@
  * grid and the activity and provider panels are separate components.
  */
 
-import { createMemo, createResource, createSignal, For, Show } from 'solid-js'
-import type { UsageModelBucket } from '../../lib/ipc'
+import { createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
+import type { UsageModelBucket, UsageSummary } from '../../lib/ipc'
 import {
   cacheHitRate,
   formatRelativeGenerated,
@@ -37,14 +37,31 @@ export function UsageCard(props: Props) {
 
   const usageDays = createMemo(() => rangeToDays(range()))
 
-  const [usageSummary] = createResource(
-    () => ({
-      workspacePath: props.workspacePath ?? undefined,
-      revision: props.refreshRevision,
-      days: usageDays(),
-    }),
-    ({ workspacePath, days }) => window.openpi.getUsageSummary({ workspacePath, days })
-  )
+  const [usageSummary, setUsageSummary] = createSignal<UsageSummary | undefined>(undefined)
+  const [usageLoading, setUsageLoading] = createSignal(true)
+  const [usageError, setUsageError] = createSignal<unknown>(null)
+
+  let requestId = 0
+  const loadUsage = async (workspacePath: string | undefined, days: number) => {
+    const id = ++requestId
+    setUsageLoading(true)
+    setUsageError(null)
+    try {
+      const res = await window.openpi.getUsageSummary({ workspacePath, days })
+      if (id === requestId) setUsageSummary(res)
+    } catch (error) {
+      if (id !== requestId) return
+      setUsageSummary(undefined)
+      setUsageError(error)
+    } finally {
+      if (id === requestId) setUsageLoading(false)
+    }
+  }
+
+  createTrackedEffect(() => {
+    void props.refreshRevision
+    void loadUsage(props.workspacePath ?? undefined, usageDays())
+  })
 
   const filteredDaily = createMemo(() => usageSummary()?.daily ?? [])
   const filteredModels = createMemo(() => usageSummary()?.models ?? [])
@@ -64,26 +81,23 @@ export function UsageCard(props: Props) {
   const providerBuckets = createMemo(() => aggregateProviders(filteredModels()))
 
   const rangeTotals = createMemo(() => {
-    const days = filteredDaily()
-    return days.reduce(
-      (acc, d) => {
-        acc.totalTokens += d.totalTokens
-        acc.inputTokens += d.inputTokens
-        acc.cacheReadTokens += d.cacheReadTokens
-        acc.turns += d.turnCount
-        acc.sessions += d.sessionCount
-        acc.cost += d.cost
-        return acc
-      },
-      {
-        totalTokens: 0,
-        inputTokens: 0,
-        cacheReadTokens: 0,
-        turns: 0,
-        sessions: 0,
-        cost: 0,
-      }
-    )
+    const acc = {
+      totalTokens: 0,
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      turns: 0,
+      sessions: 0,
+      cost: 0,
+    }
+    for (const d of filteredDaily()) {
+      acc.totalTokens += d.totalTokens
+      acc.inputTokens += d.inputTokens
+      acc.cacheReadTokens += d.cacheReadTokens
+      acc.turns += d.turnCount
+      acc.sessions += d.sessionCount
+      acc.cost += d.cost
+    }
+    return acc
   })
 
   const rangeCacheHitRate = createMemo(() =>
@@ -91,21 +105,13 @@ export function UsageCard(props: Props) {
   )
   const rangeCacheSavingsUsd = createMemo(() => sumCacheSavingsForModels(filteredModels()))
 
-  const providerTrendWeeks = createMemo(() => {
-    const r = range()
-    if (r === '7d') return 4
-    if (r === '30d') return 8
-    if (r === '90d') return 14
-    return 26
-  })
+  const providerTrendWeeks = createMemo(() =>
+    range() === '7d' ? 4 : range() === '30d' ? 8 : range() === '90d' ? 14 : 26
+  )
 
   const rangeDateSpan = createMemo(() => formatRangeSpan(filteredDaily(), range()))
 
-  const rangeSessionCount = createMemo(() => {
-    const s = usageSummary()
-    if (!s) return 0
-    return rangeTotals().sessions
-  })
+  const rangeSessionCount = createMemo(() => (usageSummary() ? rangeTotals().sessions : 0))
 
   const scopeLabel = createMemo(
     () => props.workspaceLabel?.trim() || workspaceScopeFromPath(props.workspacePath)
@@ -166,10 +172,10 @@ export function UsageCard(props: Props) {
         when={usageSummary()}
         fallback={
           <Show
-            when={usageSummary.loading}
+            when={usageLoading()}
             fallback={
               <div class="usage-card-empty">
-                {usageSummary.error ? 'Usage unavailable' : 'No usage yet'}
+                {usageError() ? 'Usage unavailable' : 'No usage yet'}
               </div>
             }
           >
@@ -199,7 +205,7 @@ export function UsageCard(props: Props) {
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={activeTab() === 'activity'}
+                    aria-selected={activeTab() === 'activity' ? 'true' : 'false'}
                     class={activeTab() === 'activity' ? 'is-active' : ''}
                     onClick={() => setActiveTab('activity')}
                   >
@@ -208,7 +214,7 @@ export function UsageCard(props: Props) {
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={activeTab() === 'models'}
+                    aria-selected={activeTab() === 'models' ? 'true' : 'false'}
                     class={activeTab() === 'models' ? 'is-active' : ''}
                     onClick={() => setActiveTab('models')}
                   >
@@ -217,7 +223,7 @@ export function UsageCard(props: Props) {
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={activeTab() === 'providers'}
+                    aria-selected={activeTab() === 'providers' ? 'true' : 'false'}
                     class={activeTab() === 'providers' ? 'is-active' : ''}
                     onClick={() => setActiveTab('providers')}
                   >

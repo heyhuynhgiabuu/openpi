@@ -5,10 +5,12 @@
  * schemes and custom Pi themes stay consistent without hardcoded utility colors.
  */
 
-import { Button as KButton } from '@kobalte/core/button'
+import { Button as KButton, type ButtonRootProps } from '@kobalte/core/button'
+import type { OverrideProps } from '@kobalte/core/polymorphic'
 import { cva, type VariantProps } from 'class-variance-authority'
-import type { Component, JSX } from 'solid-js'
-import { splitProps } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import type { Component } from 'solid-js'
+import { omit } from 'solid-js'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
@@ -34,12 +36,15 @@ const buttonVariants = cva(
   }
 )
 
-export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> &
+export type ButtonProps = OverrideProps<
+  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  ButtonRootProps<'button'>
+> &
   VariantProps<typeof buttonVariants>
 
 export const Button: Component<ButtonProps> = (props) => {
-  const [local, others] = splitProps(props, ['class', 'variant'])
-  return <KButton class={cn(buttonVariants({ variant: local.variant }), local.class)} {...others} />
+  const others = omit(props, 'class', 'variant')
+  return <KButton class={cn(buttonVariants({ variant: props.variant }), props.class)} {...others} />
 }
 
 export { buttonVariants }

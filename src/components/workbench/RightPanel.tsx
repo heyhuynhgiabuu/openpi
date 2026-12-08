@@ -1,7 +1,7 @@
 /**
  * RightPanel — source control + file tree tabs.
  */
-import { createSignal, lazy, Show, Suspense } from 'solid-js'
+import { createSignal, lazy, Show, Loading } from 'solid-js'
 import type { GitChangedFile, GitFileDiff, GitSyncAction } from '../../lib/ipc'
 
 const FileTree = lazy(() => import('../git/FileTree').then((m) => ({ default: m.FileTree })))
@@ -52,7 +52,7 @@ export function RightPanel(props: Props) {
 
         <div class="rp-sidebar-content">
           <Show when={sidebarTab() === 'changes'}>
-            <Suspense>
+            <Loading>
               <GitPanel
                 cwd={props.cwd}
                 activeTab="changes"
@@ -66,18 +66,18 @@ export function RightPanel(props: Props) {
                 onSyncMessageChange={props.onSyncMessageChange}
                 onOpenHistory={props.onOpenHistory}
               />
-            </Suspense>
+            </Loading>
           </Show>
 
           <Show when={sidebarTab() === 'files'}>
-            <Suspense>
+            <Loading>
               <FileTree
                 cwd={props.cwd}
                 onFileClick={(path) => props.onFileClick(path)}
                 onFileDeleted={props.onFileDeleted}
                 onFileRenamed={props.onFileRenamed}
               />
-            </Suspense>
+            </Loading>
           </Show>
         </div>
       </Show>

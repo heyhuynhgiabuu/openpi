@@ -1,4 +1,4 @@
-import { Clock, Zap } from 'lucide-solid'
+import { Clock, Zap } from '@/lib/icons'
 import { type Component, createMemo, For, Show } from 'solid-js'
 import { truncate } from './helpers'
 

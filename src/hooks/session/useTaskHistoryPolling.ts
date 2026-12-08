@@ -7,7 +7,7 @@
  * artifact watcher, so no live event fires when the task id lands.
  */
 
-import { createEffect, on, onCleanup } from 'solid-js'
+import { createEffect } from 'solid-js'
 import type { SessionReady } from '../../lib/ipc'
 import type { TaskHistoryEntry } from '../../lib/taskHistory'
 
@@ -22,8 +22,8 @@ export function useTaskHistoryPolling(
   setTaskHistory: (entries: TaskHistoryEntry[]) => void
 ): void {
   createEffect(
-    on(ready, (r) => {
-      const cwd = r?.cwd
+    () => ready()?.cwd,
+    (cwd) => {
       let disposed = false
       let signature = ''
 
@@ -54,10 +54,10 @@ export function useTaskHistoryPolling(
         void refresh()
       }, 1000)
 
-      onCleanup(() => {
+      return () => {
         disposed = true
         window.clearInterval(timer)
-      })
-    })
+      }
+    }
   )
 }

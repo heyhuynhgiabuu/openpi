@@ -1,4 +1,4 @@
-import { Check, Trash2 } from 'lucide-solid'
+import { Check, Trash2 } from '@/lib/icons'
 import type { CustomProviderInfo } from '../../lib/ipc'
 
 interface CustomProviderRowProps {

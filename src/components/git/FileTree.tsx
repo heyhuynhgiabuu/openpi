@@ -6,8 +6,8 @@
  */
 
 import { ContextMenu as KContextMenu } from '@kobalte/core/context-menu'
-import { MoreHorizontal } from 'lucide-solid'
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { MoreHorizontal } from '@/lib/icons'
+import { createTrackedEffect, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 import { FileIcon, FolderIcon } from '../../lib/fileIcons'
 import type { FileTreeNode, FileTreeResult } from '../../lib/ipc'
 
@@ -342,7 +342,7 @@ export function FileTree(props: FileTreeProps) {
       }
     }
   }
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener('keydown', handleTreeKeydown)
   })
   onCleanup(() => {
@@ -387,21 +387,21 @@ export function FileTree(props: FileTreeProps) {
     setLoadError('Could not load file tree')
   }
 
-  onMount(() => {
+  onSettled(() => {
     mounted = true
-    onCleanup(() => {
+    return () => {
       mounted = false
-    })
+    }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const trigger = props.triggerCollapseAll
     if (trigger !== undefined && trigger > 0) {
       void Promise.resolve().then(() => setExpanded(new Set<string>()))
     }
   })
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const cwd = props.cwd
     if (!cwd) {
       setTree(null)
@@ -415,7 +415,7 @@ export function FileTree(props: FileTreeProps) {
     const unsubscribe = window.openpi.git.onFileTreeChanged(() => {
       void refreshTree(false)
     })
-    onCleanup(unsubscribe)
+    return unsubscribe
   })
 
   const toggle = (path: string) => {

@@ -1,5 +1,5 @@
-import { AlertTriangle, Check, RotateCcw } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js'
+import { AlertTriangle, Check, RotateCcw } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import type { CustomizationItem, CustomizationScope, ThemeColors } from '../../lib/ipc'
 import { applyThemeTokens, isThemeApplied, resetTheme } from '../../lib/themeApply'
 
@@ -45,7 +45,7 @@ function ThemeCard(props: {
   const [applying, setApplying] = createSignal(false)
   const [applied, setApplied] = createSignal(false)
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const path = props.item.path
     if (!path) {
       setColors(null)
@@ -153,7 +153,7 @@ export function ThemesPane(props: ThemesPaneProps) {
   const [activeTheme, setActiveTheme] = createSignal<string | null>(null)
   const [hasCustomTheme, setHasCustomTheme] = createSignal(isThemeApplied())
 
-  onMount(() => {
+  onSettled(() => {
     void window.openpi.getSettings().then((result) => {
       const theme = (result.effective as Record<string, unknown>)?.theme
       if (typeof theme === 'string') setActiveTheme(theme)

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, PanelBottomOpen, Replace, ReplaceAll, X } from 'lucide-solid'
+import { ChevronDown, ChevronUp, PanelBottomOpen, Replace, ReplaceAll, X } from '@/lib/icons'
 import { Show } from 'solid-js'
 import { isMacPlatform } from '../lib/shortcutFormat'
 

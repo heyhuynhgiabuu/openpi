@@ -7,8 +7,8 @@
  * stays open across tabs so gate snapshots stay current.
  */
 import type { Component } from 'solid-js'
-import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
-import { render } from 'solid-js/web'
+import { createTrackedEffect, createSignal, Show } from 'solid-js'
+import { render } from '@solidjs/web'
 import { api, clearToken, storedToken, type RemoteGate } from './api'
 import { GateCards } from './GateCards'
 import { LiveView } from './LiveView'
@@ -38,7 +38,7 @@ const App: Component = () => {
 
   // Stream lifecycle follows pairing: revoked (401) closes the stream and
   // drops back to the pair screen; a fresh pair opens a fresh stream.
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!paired()) return
     void refreshGates()
     const close = openEventStream((frame) => {
@@ -50,7 +50,7 @@ const App: Component = () => {
       if (frame.event === 'gate_update')
         setGates((frame.data as { gates?: RemoteGate[] }).gates ?? [])
     })
-    onCleanup(close)
+    return close
   })
 
   const loadTurns = async (): Promise<void> => {
@@ -86,16 +86,19 @@ const App: Component = () => {
         }
       >
         <div class="tabs">
-          <button classList={{ active: tab() === 'live' }} onClick={() => selectTab('live')}>
+          <button class={tab() === 'live' ? 'active' : undefined} onClick={() => selectTab('live')}>
             Live
           </button>
           <button
-            classList={{ active: tab() === 'sessions' }}
+            class={tab() === 'sessions' ? 'active' : undefined}
             onClick={() => selectTab('sessions')}
           >
             Sessions
           </button>
-          <button classList={{ active: tab() === 'turns' }} onClick={() => selectTab('turns')}>
+          <button
+            class={tab() === 'turns' ? 'active' : undefined}
+            onClick={() => selectTab('turns')}
+          >
             Changes
           </button>
         </div>

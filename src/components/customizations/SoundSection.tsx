@@ -1,4 +1,4 @@
-import { Check, RotateCcw } from 'lucide-solid'
+import { Check, RotateCcw } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type {
   SoundEffectId,
@@ -60,7 +60,7 @@ export function SoundSection(props: SoundSectionProps) {
                     class="osp-sound-trigger"
                     type="button"
                     aria-haspopup="listbox"
-                    aria-expanded={isOpen()}
+                    aria-expanded={isOpen() ? 'true' : 'false'}
                     aria-label={`${field.label} sound effect`}
                     onMouseDown={(event) => event.stopPropagation()}
                     onClick={() => props.onOpenSoundMenu(isOpen() ? null : field.key)}
@@ -84,7 +84,7 @@ export function SoundSection(props: SoundSectionProps) {
                               class={`osp-sound-option${optionSelected() ? ' is-selected' : ''}`}
                               type="button"
                               role="option"
-                              aria-selected={optionSelected()}
+                              aria-selected={optionSelected() ? 'true' : 'false'}
                               title={option.description}
                               onMouseDown={(event) => event.stopPropagation()}
                               onMouseEnter={() => props.onPreview(option.value)}

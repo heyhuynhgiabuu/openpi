@@ -1,4 +1,4 @@
-import { Check } from 'lucide-solid'
+import { Check } from '@/lib/icons'
 import { Show } from 'solid-js'
 
 interface DiagnosticsSectionProps {

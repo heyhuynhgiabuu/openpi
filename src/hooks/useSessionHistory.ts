@@ -1,5 +1,5 @@
 import type { Setter } from 'solid-js'
-import { batch, createSignal } from 'solid-js'
+import { createSignal } from 'solid-js'
 import type { Message } from '../types/session'
 
 const HISTORY_PAGE_LIMIT = 200
@@ -138,12 +138,10 @@ export function useSessionHistory(options: SessionHistoryOptions) {
       })
       .then((page) => {
         if (latestSessionFile !== sessionFile) return
-        batch(() => {
-          if (mode === 'replace') options.setMessages(page.messages)
-          else options.setMessages((previous) => mergeHistoryPage(page.messages, previous))
-          setHasMoreHistoryBefore(page.hasMoreBefore)
-          setHistoryBeforeEntryId(page.nextBeforeEntryId)
-        })
+        if (mode === 'replace') options.setMessages(page.messages)
+        else options.setMessages((previous) => mergeHistoryPage(page.messages, previous))
+        setHasMoreHistoryBefore(page.hasMoreBefore)
+        setHistoryBeforeEntryId(page.nextBeforeEntryId)
       })
       .catch((err: unknown) => options.setError(err instanceof Error ? err.message : String(err)))
   }

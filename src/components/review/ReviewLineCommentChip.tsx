@@ -1,5 +1,5 @@
-import { X } from 'lucide-solid'
-import type { JSX } from 'solid-js'
+import { X } from '@/lib/icons'
+import type { JSX } from '@solidjs/web'
 import { Show } from 'solid-js'
 import {
   type FileLineComment,

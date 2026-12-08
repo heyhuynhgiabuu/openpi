@@ -1,4 +1,4 @@
-import { TerminalSquare } from 'lucide-solid'
+import { TerminalSquare } from '@/lib/icons'
 import { type Component, Show } from 'solid-js'
 
 interface ShellBannerProps {

@@ -1,7 +1,7 @@
-import { Dialog } from '@kobalte/core'
-import { X } from 'lucide-solid'
+import { Dialog } from '@kobalte/core/dialog'
+import { X } from '@/lib/icons'
 import { marked } from 'marked'
-import { createResource, Show, Suspense } from 'solid-js'
+import { createSignal, createTrackedEffect, Show } from 'solid-js'
 
 type ChangelogModalProps = {
   open: boolean
@@ -9,22 +9,35 @@ type ChangelogModalProps = {
 }
 
 export function ChangelogModal(props: ChangelogModalProps) {
-  const [html] = createResource(
-    () => props.open,
-    async (isOpen) => {
-      if (!isOpen) return null
+  const [html, setHtml] = createSignal<string | null>(null)
+  const [loading, setLoading] = createSignal(false)
+
+  createTrackedEffect(() => {
+    if (!props.open) {
+      setHtml(null)
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    void (async () => {
       try {
         const raw = await window.openpi.getChangelog()
-        if (!raw) return '<p>Changelog not available.</p>'
-        return await marked.parse(raw)
+        const next = raw ? await marked.parse(raw) : '<p>Changelog not available.</p>'
+        if (!cancelled) setHtml(next)
       } catch {
-        return '<p>Could not load changelog.</p>'
+        if (!cancelled) setHtml('<p>Could not load changelog.</p>')
+      } finally {
+        if (!cancelled) setLoading(false)
       }
+    })()
+    return () => {
+      cancelled = true
     }
-  )
+  })
 
   return (
-    <Dialog.Root open={props.open} onOpenChange={(v) => !v && props.onClose()}>
+    <Dialog open={props.open} onOpenChange={(v) => !v && props.onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay class="changelog-modal-overlay" />
         <Dialog.Content class="changelog-modal">
@@ -36,17 +49,17 @@ export function ChangelogModal(props: ChangelogModalProps) {
           </div>
 
           <div class="changelog-modal-body">
-            <Suspense fallback={<div class="changelog-loading">Loading…</div>}>
+            <Show when={!loading()} fallback={<div class="changelog-loading">Loading…</div>}>
               <Show when={html()} keyed>
                 {(content) => (
                   // eslint-disable-next-line solid/no-innerhtml
                   <div class="changelog-content markdown-body" innerHTML={content} />
                 )}
               </Show>
-            </Suspense>
+            </Show>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
-    </Dialog.Root>
+    </Dialog>
   )
 }

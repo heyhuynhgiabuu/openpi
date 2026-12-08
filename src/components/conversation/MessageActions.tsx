@@ -1,4 +1,4 @@
-import { Check, Copy, GitBranch } from 'lucide-solid'
+import { Check, Copy, GitBranch } from '@/lib/icons'
 import { createSignal, onCleanup, Show } from 'solid-js'
 
 interface MessageActionsProps {

@@ -1,4 +1,4 @@
-import { Check } from 'lucide-solid'
+import { Check } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import { BUILT_IN_THEME_OPTIONS } from './generalPaneTypes'
 

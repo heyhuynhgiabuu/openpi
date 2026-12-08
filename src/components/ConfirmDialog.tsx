@@ -1,4 +1,4 @@
-import { createEffect, Show } from 'solid-js'
+import { createTrackedEffect, Show } from 'solid-js'
 
 type Props = {
   open: boolean
@@ -13,7 +13,7 @@ type Props = {
 export function ConfirmDialog(props: Props) {
   let dialog: HTMLDialogElement | undefined
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.open && !dialog?.open) dialog?.showModal()
     if (!props.open && dialog?.open) dialog.close()
   })

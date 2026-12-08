@@ -3,7 +3,7 @@
  * Left: Projects (workspaces) + Settings/Help. Right: Search + Grouped sessions.
  */
 import fuzzysort from 'fuzzysort'
-import { FolderOpen, Search, Trash2 } from 'lucide-solid'
+import { FolderOpen, Search, Trash2 } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { SessionListItem, WorkspaceInfo } from '../lib/ipc'
 import { formatRelativeTime, groupSessions } from '../lib/sessionView'

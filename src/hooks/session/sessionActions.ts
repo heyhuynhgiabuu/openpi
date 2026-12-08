@@ -4,7 +4,6 @@
  * dispatch into window.openpi; state folding lives in the event pipe.
  */
 
-import { batch } from 'solid-js'
 import type { BashExecutionResult, ModelInfo } from '../../lib/ipc'
 import { buildSessionPromptPayload } from '../../lib/sessionPrompt'
 import { taskCancelCommand } from '../../lib/taskToolHelpers'
@@ -123,10 +122,8 @@ export function createSessionActions(deps: SessionActionDeps) {
   }
 
   const selectModel = async (model: ModelInfo) => {
-    batch(() => {
-      deps.setCurrentModel(model)
-      refs.currentModelName = model.name
-    })
+    deps.setCurrentModel(model)
+    refs.currentModelName = model.name
     await window.openpi.setModel({ provider: model.provider, modelId: model.id })
   }
 
@@ -171,11 +168,9 @@ export function createSessionActions(deps: SessionActionDeps) {
     if (!sessionFile) throw new Error('No open session to navigate.')
     const result = await window.openpi.navigateSessionTree({ path: sessionFile, entryId })
     if (result.cancelled) return
-    batch(() => {
-      deps.setBranchLeafId(result.leafId)
-      // Pi hands back the target user message so it can be edited and resent.
-      if (result.editorText !== undefined) deps.setInput(result.editorText)
-    })
+    deps.setBranchLeafId(result.leafId)
+    // Pi hands back the target user message so it can be edited and resent.
+    if (result.editorText !== undefined) deps.setInput(result.editorText)
     // The list still holds the abandoned branch; merging would keep it on screen.
     deps.sessionHistory.loadInitialMessages(sessionFile, 'replace')
   }

@@ -4,7 +4,7 @@
  * like /resume or /settings open overlays without threading props.
  */
 
-import { onMount } from 'solid-js'
+import { onSettled } from 'solid-js'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppKeybindings } from '../hooks/useAppKeybindings'
 import type { useAppPrefs } from '../hooks/useAppPrefs'
@@ -23,7 +23,7 @@ export interface AppGlobalListenerDeps {
 }
 
 export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
-  onMount(() => {
+  onSettled(() => {
     // Load persisted prefs
     deps.archive.loadPersistedPrefs()
     window.openpi

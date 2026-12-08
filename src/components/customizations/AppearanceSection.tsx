@@ -1,4 +1,4 @@
-import { Check, RotateCcw } from 'lucide-solid'
+import { Check, RotateCcw } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import { COLOR_SCHEME_OPTIONS } from '../../lib/appearancePreferences'
 

@@ -1,4 +1,4 @@
-import { createSignal, onMount } from 'solid-js'
+import { createSignal, onSettled } from 'solid-js'
 import { DEFAULT_GIT_PANEL_SIDE, type GitPanelSide, parseGitPanelSide } from '../lib/panelLayout'
 
 const GIT_PANEL_DEFAULT = 260
@@ -48,7 +48,7 @@ export function useWorkbenchLayout() {
     window.addEventListener('mouseup', onUp)
   }
 
-  onMount(() => {
+  onSettled(() => {
     window.openpi
       .getPref('panel.git_panel_width')
       .then((value) => {

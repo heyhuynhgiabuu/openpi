@@ -1,7 +1,14 @@
 import { OpenPiLogo } from '../ui/logo'
-import { ArrowDown, Clock3, FolderOpen, GitBranch } from 'lucide-solid'
-import { type Component, createEffect, createMemo, createSignal, Show } from 'solid-js'
-import { createStore, reconcile } from 'solid-js/store'
+import { ArrowDown, Clock3, FolderOpen, GitBranch } from '@/lib/icons'
+import {
+  type Component,
+  createEffect,
+  createMemo,
+  createSignal,
+  createTrackedEffect,
+  Show,
+} from 'solid-js'
+import { createStore, reconcile } from 'solid-js'
 import { VList, type VListHandle } from 'virtua/solid'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { SessionHistoryMessage, WorkspaceSummaryInfo } from '../../lib/ipc'
@@ -20,6 +27,7 @@ type AssistantGroup = {
 
 type OtherEntry = {
   kind: 'other'
+  id: string
   message: Message
 }
 
@@ -44,7 +52,7 @@ function groupMessages(messages: Message[]): RenderItem[] {
         id: group[0].id,
       })
     } else {
-      result.push({ kind: 'other', message: messages[i] })
+      result.push({ kind: 'other', id: messages[i].id, message: messages[i] })
       i++
     }
   }
@@ -138,13 +146,13 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
    * Without reconcile: every text_delta → new messages signal → new RenderItem[]
    * → <For> sees new array → destroys + recreates every AssistantMessageGroup.
    *
-   * With reconcile(key:'id', merge:true): items matched by their stable id are
-   * updated in-place. The group's `messages` field updates, but the component
-   * instance is kept alive → its internal segment-store handles the delta.
+   * With reconcile(..., keyFn): items matched by their stable id are updated
+   * in-place. The group's `messages` field updates, but the component instance
+   * is kept alive → its internal segment-store handles the delta.
    */
   const [items, setItems] = createStore<RenderItem[]>([])
-  createEffect(() => {
-    setItems(reconcile(groupMessages(props.messages), { key: 'id', merge: true }))
+  createTrackedEffect(() => {
+    setItems(reconcile(groupMessages(props.messages), 'id'))
   })
 
   let listRef: VListHandle | undefined
@@ -173,7 +181,7 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
   // ── Auto-scroll: follow new content only while at bottom ─────────────────
   // Use instant (not smooth) so rapid token updates never conflict with each
   // other or with user scroll gestures.
-  createEffect(() => {
+  createTrackedEffect(() => {
     // eslint-disable-next-line no-unused-expressions -- Solid: tracks messages as a reactive dependency
     props.messages.length
     if (!isAtBottom()) return
@@ -186,7 +194,7 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
   })
 
   // ── When a new session is loaded, jump straight to the bottom ────────────
-  createEffect(() => {
+  createTrackedEffect(() => {
     // eslint-disable-next-line no-unused-expressions -- Solid: tracks activeSessionPath as a reactive dependency
     props.activeSessionPath
     setIsAtBottom(true)
@@ -199,12 +207,12 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
   // ── When streaming starts, re-engage auto-scroll ─────────────────────────
   // This lets the user scroll up to review context while idle, then when the
   // agent responds the view snaps back so they see the answer arrive.
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (props.isStreaming) setIsAtBottom(true)
   })
 
   // ── Scroll to a specific message by ID (triggered from tree view) ────
-  createEffect(() => {
+  createTrackedEffect(() => {
     const rawTarget = props.scrollToMessageId
     if (!rawTarget || !listRef) return
 
@@ -225,6 +233,13 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
       listRef.scrollToIndex(index, { align: 'start', smooth: true })
     }
   })
+
+  createEffect(
+    () => props.messages.length > 0,
+    (hasMessages) => {
+      if (hasMessages && listRef) queueMicrotask(updateScrollState)
+    }
+  )
 
   const scrollToBottom = () => {
     setIsAtBottom(true)
@@ -326,10 +341,7 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
             data={items}
             bufferSize={300}
             onScroll={updateScrollState}
-            ref={(handle) => {
-              listRef = handle
-              if (handle) queueMicrotask(updateScrollState)
-            }}
+            ref={listRef}
           >
             {(item, index) => (
               <div

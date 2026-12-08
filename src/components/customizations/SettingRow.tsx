@@ -1,4 +1,4 @@
-import { Check, RotateCcw } from 'lucide-solid'
+import { Check, RotateCcw } from '@/lib/icons'
 import { createSignal, For, Show } from 'solid-js'
 import { type ChoiceField, effectiveChoiceIndex, type SettingField } from './settingsHelpers'
 
@@ -83,7 +83,7 @@ function FieldControl(props: {
         class={`osp-toggle${on() ? ' is-on' : ''}`}
         onClick={() => props.onChange(!on())}
         role="switch"
-        aria-checked={on()}
+        aria-checked={on() ? 'true' : 'false'}
         aria-label={props.field.label}
       >
         <span class="osp-toggle-thumb" />

@@ -5,7 +5,7 @@ import {
   parsePatchFiles,
   type SelectedLineRange,
 } from '@pierre/diffs'
-import { createEffect, onCleanup } from 'solid-js'
+import { createTrackedEffect, onCleanup } from 'solid-js'
 import type { AgentReviewChange, GitFileDiff } from '../../lib/ipc'
 import { type ResolvedColorScheme, useColorScheme } from '../../lib/colorScheme'
 import { installReviewContentLineSelection } from './reviewContentLineSelection'
@@ -90,7 +90,7 @@ export function AgentDiffRenderer(props: {
   let diffInstance: FileDiff<undefined> | null = null
   const colorScheme = useColorScheme()
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const change = props.change
     const scheme = colorScheme()
     if (!containerRef) return
@@ -138,7 +138,7 @@ export function GitDiffRenderer(props: {
   let diffInstance: FileDiff<undefined> | null = null
   const colorScheme = useColorScheme()
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const state = props.state
     const scheme = colorScheme()
     if (!containerRef) return

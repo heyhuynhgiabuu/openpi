@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
+import { createTrackedEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { isMacPlatform } from '../../lib/shortcutFormat'
 import { OutputPane } from './OutputPane'
 import { terminalCwdLabel } from './shellIntegration'
@@ -35,7 +35,7 @@ export function TerminalPanel(props: Props) {
   let lastTerminalRequest = 0
   let renameInputRef: HTMLInputElement | undefined
 
-  onMount(() => {
+  onSettled(() => {
     void window.openpi.getPref(PREF_KEY).then((v) => {
       if (v) {
         const n = Number.parseInt(v, 10)
@@ -82,7 +82,7 @@ export function TerminalPanel(props: Props) {
     setActiveTab(id)
   }
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const req = props.newTerminalRequest
     if (req > lastTerminalRequest) {
       lastTerminalRequest = req
