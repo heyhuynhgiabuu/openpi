@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js'
+import { createRoot, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBooleanPrefs } from '../src/components/customizations/useBooleanPrefs'
 import { POLICY_PREFERENCES, DEFAULT_POLICY_PREFERENCES } from '../src/lib/policyPreferences'
@@ -50,6 +50,7 @@ describe('useBooleanPrefs', () => {
     const { prefs, writes, markSaved, onChange, dispose } = setup()
 
     prefs.save('preApplyReview', true)
+    flush()
 
     expect(prefs.values()).toEqual({ preApplyReview: true })
     expect(onChange).toHaveBeenCalledWith({ preApplyReview: true })
@@ -63,6 +64,7 @@ describe('useBooleanPrefs', () => {
 
     prefs.save('preApplyReview', true)
     prefs.reset('preApplyReview')
+    flush()
 
     expect(prefs.values()).toEqual({ preApplyReview: false })
     await vi.waitFor(() => expect(writes.at(-1)).toEqual(['policy.pre_apply_review', 'false']))
@@ -73,6 +75,7 @@ describe('useBooleanPrefs', () => {
     const { prefs, dispose } = setup({ load: true })
 
     await prefs.load()
+    flush()
 
     expect(prefs.values()).toEqual({ preApplyReview: true })
     dispose()

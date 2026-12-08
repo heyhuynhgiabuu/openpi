@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
-import { createSignal } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SessionMap } from '../src/components/map/SessionMap'
@@ -139,8 +139,11 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.keyDown(getByRole('dialog'), { key: 'a' })
+    flush()
     fireEvent.keyDown(getByRole('dialog'), { key: 'Escape' })
+    flush()
     fireEvent.click(getByLabelText('Close session map'))
+    flush()
 
     expect(onClose).toHaveBeenCalledTimes(2)
   })
@@ -155,14 +158,19 @@ describe('SessionMap', () => {
 
     const dialog = getByRole('dialog')
     fireEvent.keyDown(dialog, { key: 'ArrowUp' })
+    flush()
     expect(cursorIdx()).toBe('2')
     fireEvent.keyDown(dialog, { key: 'Home' })
+    flush()
     expect(cursorIdx()).toBe('0')
     fireEvent.keyDown(dialog, { key: 'ArrowUp' })
+    flush()
     expect(cursorIdx()).toBe('0')
     fireEvent.keyDown(dialog, { key: 'End' })
+    flush()
     expect(cursorIdx()).toBe('3')
     fireEvent.keyDown(dialog, { key: 'ArrowDown' })
+    flush()
     expect(cursorIdx()).toBe('3')
   })
 
@@ -172,6 +180,7 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter' })
+    flush()
 
     expect(onNavigate).toHaveBeenCalledWith('leaf-2')
     expect(onClose).toHaveBeenCalled()
@@ -182,12 +191,15 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter' })
+    flush()
     expect(onNavigate).not.toHaveBeenCalled()
     expect(getByText(/Not loaded in the conversation yet/)).toBeTruthy()
 
     // Cursor up to the compaction entry, which never has a conversation row.
     fireEvent.keyDown(getByRole('dialog'), { key: 'ArrowUp' })
+    flush()
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter' })
+    flush()
     expect(getByText('This entry has no message in the conversation.')).toBeTruthy()
   })
 
@@ -198,6 +210,7 @@ describe('SessionMap', () => {
     const [firstNode] = getAllByText('You')
     if (!firstNode) throw new Error('expected the root entry to render in both branches')
     fireEvent.click(firstNode)
+    flush()
 
     expect(onNavigate).toHaveBeenCalledWith('root')
   })
@@ -207,6 +220,7 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.input(getByLabelText('Filter session entries'), { target: { value: 'second' } })
+    flush()
 
     // The meta line is assembled from several text nodes, so read it as one string.
     expect(container.querySelector('.session-map-meta')?.textContent).toContain(
@@ -224,6 +238,7 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.input(getByLabelText('Filter session entries'), { target: { value: 'zzz' } })
+    flush()
 
     expect(await findByText('No entries match “zzz”.')).toBeTruthy()
     expect(container.querySelectorAll('.session-map-node')).toHaveLength(0)
@@ -236,9 +251,12 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.input(getByLabelText('Filter session entries'), { target: { value: 'second' } })
+    flush()
     expect(container.querySelector('.session-map-meta')?.textContent).toContain('1 match')
 
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter' })
+
+    flush()
     expect(onNavigate).toHaveBeenCalledWith('leaf-2')
   })
 
@@ -248,13 +266,18 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.input(getByLabelText('Filter session entries'), { target: { value: 'zzz' } })
+    flush()
     await findByText('No entries match “zzz”.')
 
     fireEvent.keyDown(getByRole('dialog'), { key: 'Escape' })
+
+    flush()
     expect(onClose).not.toHaveBeenCalled()
     expect(queryByText('No entries match “zzz”.')).toBeNull()
 
     fireEvent.keyDown(getByRole('dialog'), { key: 'Escape' })
+
+    flush()
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -263,6 +286,7 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter', shiftKey: true })
+    flush()
 
     expect(getByText(/Continue from this assistant entry\?/)).toBeTruthy()
     expect(onBranchFrom).not.toHaveBeenCalled()
@@ -274,7 +298,9 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter', shiftKey: true })
+    flush()
     fireEvent.click(getByText('Branch here'))
+    flush()
 
     await vi.waitFor(() => expect(onBranchFrom).toHaveBeenCalledWith('leaf-2'))
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -293,7 +319,9 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter', shiftKey: true })
+    flush()
     fireEvent.click(getByText('Branch here'))
+    flush()
 
     expect(await findByText(/Wait for the current response to finish/)).toBeTruthy()
     expect(onClose).not.toHaveBeenCalled()
@@ -305,9 +333,12 @@ describe('SessionMap', () => {
 
     await findByText('2 branches · 1 fork')
     fireEvent.keyDown(getByRole('dialog'), { key: 'Enter', shiftKey: true })
+    flush()
     await findByText(/Continue from this assistant entry\?/)
 
     fireEvent.keyDown(getByRole('dialog'), { key: 'Escape' })
+
+    flush()
     expect(queryByText(/Continue from this assistant entry\?/)).toBeNull()
     expect(onClose).not.toHaveBeenCalled()
   })
@@ -320,6 +351,7 @@ describe('SessionMap', () => {
     const button = cursorRow?.querySelector('.session-map-node-branch')
     if (!button) throw new Error('expected a branch action on the cursor row')
     fireEvent.click(button)
+    flush()
 
     expect(getByText(/Continue from this assistant entry\?/)).toBeTruthy()
   })
@@ -359,9 +391,12 @@ describe('SessionMap', () => {
     await findByText('2 branches · 1 fork')
     // Move the cursor off the active leaf before the session writes anything.
     fireEvent.keyDown(getByRole('dialog'), { key: 'Home' })
+    flush()
     expect(cursorIndex(container)).toBe('0')
 
     setVersion(2)
+
+    flush()
     expect(await findByText('third prompt')).toBeTruthy()
     expect(getSessionTree).toHaveBeenCalledTimes(2)
     expect(cursorIndex(container)).toBe('0')

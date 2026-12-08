@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { answerApiKeyPrompt, toProviderPromptEvent } from '../electron/pi/providerAuth'
 import {
@@ -78,6 +78,7 @@ describe('Pi 0.82 provider integration', () => {
       onConnected: vi.fn(),
       loadProviders: vi.fn(),
     })
+    flush()
 
     expect(phase()).toMatchObject({
       phase: 'connecting',
@@ -106,6 +107,7 @@ describe('Pi 0.82 provider integration', () => {
       onConnected: vi.fn(),
       loadProviders: vi.fn(),
     })
+    flush()
 
     expect(phase()).toEqual({
       phase: 'connecting',

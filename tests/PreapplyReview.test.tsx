@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PreapplyReview } from '../src/components/PreapplyReview'
 import type { PreapplyReview as Review } from '../src/lib/extensionUiTypes'
@@ -43,19 +44,23 @@ describe('PreapplyReview', () => {
     const boxes = getAllByRole<HTMLInputElement>('checkbox')
 
     fireEvent.click(boxes[0]!)
+    flush()
     expect(getByText('Apply 1 of 2')).toBeTruthy()
 
     fireEvent.click(getByText('Apply 1 of 2'))
+    flush()
     expect(onApply).toHaveBeenCalledWith([1], false)
   })
 
   it('denies through the same answer as an approval', () => {
     const { getByText, onApply, container, getByLabelText } = setup()
     for (const box of hunkBoxes(container)) fireEvent.click(box)
+    flush()
 
     const apply = getByText('Apply 0 of 2')
     expect(apply.hasAttribute('disabled')).toBe(true)
     fireEvent.click(apply)
+    flush()
     expect(onApply).not.toHaveBeenCalled()
 
     // Nothing selected means there is nothing to skip reviewing later.
@@ -64,6 +69,7 @@ describe('PreapplyReview', () => {
     )
 
     fireEvent.click(getByText('Deny all'))
+    flush()
     expect(onApply).toHaveBeenCalledWith([], false)
   })
 
@@ -71,7 +77,9 @@ describe('PreapplyReview', () => {
     const { getByLabelText, getByText, onApply } = setup()
 
     fireEvent.click(getByLabelText('Skip review for the rest of this turn'))
+    flush()
     fireEvent.click(getByText('Apply 2 of 2'))
+    flush()
 
     expect(onApply).toHaveBeenCalledWith([0, 1], true)
   })
@@ -81,8 +89,11 @@ describe('PreapplyReview', () => {
     const boxes = getAllByRole<HTMLInputElement>('checkbox')
 
     fireEvent.click(boxes[1]!)
+    flush()
     fireEvent.click(boxes[1]!)
+    flush()
     fireEvent.click(getByText('Apply 2 of 2'))
+    flush()
 
     expect(onApply).toHaveBeenCalledWith([0, 1], false)
   })
