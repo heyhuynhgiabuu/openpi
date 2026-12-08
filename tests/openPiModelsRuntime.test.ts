@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import {
   SafeStorageCredentialStore,
   type CredentialCipher,
@@ -12,11 +13,10 @@ import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheS
 import { createOpenPiModels } from '../electron/services/credentials/modelsRuntime'
 
 const nodeRequire = createRequire(import.meta.url)
-// SAFETY: Node >= 22.13 ships `node:sqlite` with `DatabaseSync`; `createRequire` avoids Vite 8
-// failing on static `import 'node:sqlite'` under Node 22 CI where it is absent from `builtinModules`.
-const { DatabaseSync } = nodeRequire('node:sqlite') as {
-  DatabaseSync: typeof NodeDatabaseSync
-}
+const sqliteModuleSchema = z.object({
+  DatabaseSync: z.custom<typeof NodeDatabaseSync>((value) => typeof value === 'function'),
+})
+const { DatabaseSync } = sqliteModuleSchema.parse(nodeRequire('node:sqlite'))
 
 const dirs: string[] = []
 const dbs: NodeDatabaseSync[] = []

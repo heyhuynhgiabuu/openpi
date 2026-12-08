@@ -42,6 +42,7 @@ const customModelSchema = z.object({
 })
 
 const customProviderConfigSchema = z.object({
+  name: z.string().min(1).optional(),
   baseUrl: z.string().min(1),
   api: supportedApiSchema.optional(),
   apiKey: z.string().optional(),
@@ -128,7 +129,8 @@ function buildCustomProvider(
   modelsJsonPath: string
 ): Provider | undefined {
   let apiKeySpec = config.apiKey
-  if (apiKeySpec !== undefined && isShellCommandRef(apiKeySpec)) {
+  const rejectedApiKey = apiKeySpec !== undefined && isShellCommandRef(apiKeySpec)
+  if (rejectedApiKey) {
     diagnostics.push({
       type: 'warning',
       message: `[models.json] provider "${providerId}" apiKey: ${SHELL_COMMAND_WARNING}`,
@@ -186,30 +188,30 @@ function buildCustomProvider(
   }
 
   if (models.length === 0) return undefined
-
-  const keyless = config.authHeader === false && apiKeySpec === undefined
+  const keyless = config.authHeader === false && apiKeySpec === undefined && !rejectedApiKey
+  const headerOnlyAllowed = apiKeySpec === undefined && !rejectedApiKey
   return createProvider({
     id: providerId,
-    name: providerId,
+    name: config.name ?? providerId,
     baseUrl: config.baseUrl,
     models,
     api: apiMap,
     auth: {
       apiKey: {
-        name: `${providerId} API key`,
+        name: `${config.name ?? providerId} API key`,
         login: async (interaction) => {
           const key = await interaction.prompt({
             type: 'secret',
-            message: `Enter API key for ${providerId}`,
+            message: `Enter API key for ${config.name ?? providerId}`,
           })
           return { type: 'api_key', key: key.trim() }
         },
         resolve: async ({ ctx, credential }) => {
           const baseHeaders = await resolveHeaderMap(safeProviderHeaders, ctx)
-          const withAuthHeader = (apiKey: string): ProviderHeaders | undefined => {
-            if (config.authHeader !== true) return baseHeaders
-            return { Authorization: `Bearer ${apiKey}`, ...baseHeaders }
-          }
+          const withAuthHeader = (apiKey: string): ProviderHeaders | undefined =>
+            config.authHeader === true
+              ? { Authorization: `Bearer ${apiKey}`, ...baseHeaders }
+              : baseHeaders
           if (credential?.key) {
             return {
               auth: { apiKey: credential.key, headers: withAuthHeader(credential.key) },
@@ -225,7 +227,7 @@ function buildCustomProvider(
               }
             }
           }
-          if (keyless) {
+          if (keyless || (headerOnlyAllowed && baseHeaders !== undefined)) {
             return { auth: { headers: baseHeaders }, source: 'models.json' }
           }
           return undefined
@@ -251,7 +253,7 @@ export function loadCustomProviders(modelsJsonPath: string): LoadedCustomProvide
   } catch {
     diagnostics.push({
       type: 'warning',
-      message: `Failed to read models.json at ${modelsJsonPath}`,
+      message: `Failed to read models.json`,
       path: modelsJsonPath,
     })
     return { providers: [], diagnostics }

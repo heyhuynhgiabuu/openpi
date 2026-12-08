@@ -101,6 +101,34 @@ describe('loadCustomProviders (models.json)', () => {
     expect(auth?.auth.headers).toEqual({ Authorization: 'Bearer gw-key' })
   })
 
+  it('supports header-only custom providers and preserves human-readable provider name', async () => {
+    const filePath = makeModelsFile(
+      JSON.stringify({
+        providers: {
+          'corp-gw': {
+            name: 'Corporate Gateway',
+            baseUrl: 'https://corp.example.com/v1',
+            api: 'openai-completions',
+            headers: { 'X-Corp-Token': '$CORP_TOKEN' },
+            models: [{ id: 'corp-1' }],
+          },
+        },
+      })
+    )
+    const loaded = loadCustomProviders(filePath)
+    expect(loaded.diagnostics).toEqual([])
+    const provider = loaded.providers[0]
+    expect(provider?.name).toBe('Corporate Gateway')
+    const auth = await provider?.auth.apiKey?.resolve({
+      ctx: makeAuthCtx({ CORP_TOKEN: 'tok-999' }),
+      signal: new AbortController().signal,
+    })
+    expect(auth).toEqual({
+      auth: { headers: { 'X-Corp-Token': 'tok-999' } },
+      source: 'models.json',
+    })
+  })
+
   it('rejects !command shell refs in apiKey and headers with warnings and never executes them', async () => {
     const filePath = makeModelsFile(
       JSON.stringify({
