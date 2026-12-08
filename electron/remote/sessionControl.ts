@@ -22,7 +22,8 @@ export type RemotePromptMode = 'prompt' | 'steer' | 'follow_up'
 export interface RemoteSessionControlDeps {
   isControlEnabled: () => boolean
   hasActiveSession: () => boolean
-  sendSidecar: (command: SidecarCommand) => void
+  /** Returns true when the command was delivered to a connected sidecar child. */
+  sendSidecar: (command: SidecarCommand) => boolean
   onAudit?: (line: string) => void
 }
 
@@ -52,7 +53,9 @@ export function handleRemotePromptAction(
   if (!deps.hasActiveSession()) {
     return { status: 409, body: { error: 'no_active_session' } }
   }
-  deps.sendSidecar({ type: mode, text: decoded.data.text })
+  if (!deps.sendSidecar({ type: mode, text: decoded.data.text })) {
+    return { status: 503, body: { error: 'sidecar_unavailable' } }
+  }
   deps.onAudit?.(`[openpi:remote] ${mode} from device #${context.deviceId}`)
   return { ok: true }
 }
@@ -71,7 +74,9 @@ export function handleRemoteAbort(
   if (!deps.hasActiveSession()) {
     return { status: 409, body: { error: 'no_active_session' } }
   }
-  deps.sendSidecar({ type: 'abort' })
+  if (!deps.sendSidecar({ type: 'abort' })) {
+    return { status: 503, body: { error: 'sidecar_unavailable' } }
+  }
   deps.onAudit?.(`[openpi:remote] abort from device #${context.deviceId}`)
   return { ok: true }
 }

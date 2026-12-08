@@ -18,10 +18,11 @@ afterEach(async () => {
   activeHost = null
 })
 
-async function bootRemote(options: { hasSession: boolean }) {
+async function bootRemote(options: { hasSession: boolean; sidecarConnected?: boolean }) {
   const db = new Database(':memory:')
   const commands: SidecarCommand[] = []
   const auditLines: string[] = []
+  let connected = options.sidecarConnected ?? true
   let activeSession: SessionState | null = options.hasSession
     ? ({ cwd: '/tmp/ws', sessionId: 's1' } as SessionState)
     : null
@@ -35,7 +36,11 @@ async function bootRemote(options: { hasSession: boolean }) {
       activeWorkspacePath: () => activeSession?.cwd ?? null,
     },
     port: 0,
-    sendSidecar: (cmd) => commands.push(cmd),
+    sendSidecar: (cmd) => {
+      if (!connected) return false
+      commands.push(cmd)
+      return true
+    },
     onAudit: (line) => auditLines.push(line),
   })
   activeHost = host
@@ -208,6 +213,33 @@ describe('Phase 9.4 remote prompt/steer/follow-up/abort controls', () => {
     expect(env.auditLines.join('\n')).not.toContain('SECRET_PROMPT_TEXT')
     expect(env.auditLines[0]).toMatch(/^\[openpi:remote\] prompt from device #\d+$/)
     expect(env.auditLines[3]).toMatch(/^\[openpi:remote\] abort from device #\d+$/)
+  })
+
+  it('returns 503 sidecar_unavailable without audit log when sidecar is disconnected', async () => {
+    const env = await bootRemote({ hasSession: true, sidecarConnected: false })
+    env.host.setControlEnabled(true)
+
+    const headers = {
+      'content-type': 'application/json',
+      origin: env.base,
+      authorization: `Bearer ${env.token}`,
+    }
+    const promptRes = await fetch(`${env.base}/api/session/prompt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: 'hello' }),
+    })
+    const abortRes = await fetch(`${env.base}/api/session/abort`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    })
+    expect(promptRes.status).toBe(503)
+    expect(await promptRes.json()).toEqual({ error: 'sidecar_unavailable' })
+    expect(abortRes.status).toBe(503)
+    expect(await abortRes.json()).toEqual({ error: 'sidecar_unavailable' })
+    expect(env.commands).toEqual([])
+    expect(env.auditLines).toEqual([])
   })
 
   it('emits control_update SSE frames on attach, toggle, and session-ready notifications', async () => {

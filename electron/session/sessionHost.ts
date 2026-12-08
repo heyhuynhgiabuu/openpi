@@ -61,25 +61,24 @@ let _onRestartGitMonitoring: ((cwd: string) => void) | null = null
 let _onStopGitMonitoring: (() => void) | null = null
 let _onMaybeCheckPiUpdate: (() => void) | null = null
 let _onSidecarMessage: ((msg: SidecarMessage) => void) | null = null
-
+let _onSessionStateChanged: (() => void) | null = null
 export function setOnOutputLine(fn: (line: OutputLine) => void): void {
   _onOutputLine = fn
 }
-
 export function setOnRestartGitMonitoring(fn: (cwd: string) => void): void {
   _onRestartGitMonitoring = fn
 }
-
 export function setOnStopGitMonitoring(fn: () => void): void {
   _onStopGitMonitoring = fn
 }
-
 export function setOnMaybeCheckPiUpdate(fn: () => void): void {
   _onMaybeCheckPiUpdate = fn
 }
-
 export function setOnSidecarMessage(fn: (msg: SidecarMessage) => void): void {
   _onSidecarMessage = fn
+}
+export function setOnSessionStateChanged(fn: () => void): void {
+  _onSessionStateChanged = fn
 }
 
 // ─── Getters for main.ts ───────────────────────────────────────────────────────
@@ -154,6 +153,7 @@ export function restoreSessionValues(state: SessionState): void {
     threadCwdRegistry.setActive(state.sessionId)
   }
   _onRestartGitMonitoring?.(state.cwd)
+  _onSessionStateChanged?.()
 }
 
 export function clearSessionState(): void {
@@ -167,6 +167,7 @@ export function clearSessionState(): void {
   _state = null
   _deferredWorkspace = null
   threadCwdRegistry.clearActive()
+  _onSessionStateChanged?.()
 }
 
 export function applySessionReady(ready: SessionReady, _cwd: string): void {

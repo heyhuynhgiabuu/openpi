@@ -6,6 +6,8 @@
  * Nothing here is desktop code: plain fetch against same-origin /api routes.
  */
 
+import { z } from 'zod'
+
 const TOKEN_KEY = 'openpi-remote-token'
 
 export function storedToken(): string | null {
@@ -80,10 +82,11 @@ export interface RemoteGate {
   gateToken: string
 }
 
-export interface RemoteCapabilities {
-  controlEnabled: boolean
-  hasActiveSession: boolean
-}
+export const remoteCapabilitiesSchema = z.object({
+  controlEnabled: z.boolean(),
+  hasActiveSession: z.boolean(),
+})
+export type RemoteCapabilities = z.infer<typeof remoteCapabilitiesSchema>
 
 export interface RemoteSessionItem {
   path: string
@@ -114,7 +117,8 @@ export const api = {
     }
     return (await response.json()) as { deviceToken: string }
   },
-  capabilities: () => request<RemoteCapabilities>('/api/capabilities'),
+  capabilities: async (): Promise<RemoteCapabilities> =>
+    remoteCapabilitiesSchema.parse(await request<unknown>('/api/capabilities')),
   sessionList: () => request<{ sessions: RemoteSessionItem[] }>('/api/session-list'),
   sendPrompt: (text: string) =>
     request<{ ok: boolean }>('/api/session/prompt', {

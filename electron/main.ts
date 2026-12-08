@@ -50,6 +50,7 @@ import {
   setOnMaybeCheckPiUpdate,
   setOnOutputLine,
   setOnRestartGitMonitoring,
+  setOnSessionStateChanged,
   setOnSidecarMessage,
   setOnStopGitMonitoring,
   setSessionHostMainWindow,
@@ -133,10 +134,7 @@ async function maybeCheckPiUpdateOnStartup(): Promise<void> {
 const handleSidecarMessage = createSidecarMessageHandler({
   getMainWindow: () => mainWindow,
   normalizeSessionReady,
-  applySessionReady: (ready, cwd) => {
-    applySessionReady(ready, cwd)
-    remoteHost?.notifyCapabilities()
-  },
+  applySessionReady,
   refreshSessionIndex,
   resolveActiveCwd,
   showSystemNotification,
@@ -220,7 +218,7 @@ app.whenReady().then(() => {
     getAgentDir,
     getSessionState,
     activeWorkspacePath,
-    sendSidecar: (cmd) => getPiSidecarHost()?.send(cmd),
+    sendSidecar: (cmd) => getPiSidecarHost()?.send(cmd) ?? false,
     onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
     shellDir: defaultShellDir({
       packaged: app.isPackaged,
@@ -231,6 +229,7 @@ app.whenReady().then(() => {
 
   // Wire sessionHost callbacks
   setOnSidecarMessage(handleSidecarMessage)
+  setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
   setOnOutputLine(emitOutputLine)
   setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
   setOnStopGitMonitoring(() => {

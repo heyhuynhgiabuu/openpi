@@ -40,6 +40,10 @@ export function RemoteComposer(props: RemoteComposerProps) {
       setFeedback({ kind: 'err', text: 'No active session on desktop.' })
       return
     }
+    if (err instanceof ApiError && err.code === 'sidecar_unavailable') {
+      setFeedback({ kind: 'err', text: 'Agent sidecar is unavailable on desktop.' })
+      return
+    }
     setFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Request failed' })
   }
 

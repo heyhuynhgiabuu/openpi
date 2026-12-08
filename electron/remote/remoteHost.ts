@@ -39,7 +39,7 @@ export interface RemoteHostDeps {
   /** Directory of the built PWA shell; shell routes 404 when absent. */
   shellDir?: string
   /** Optional Phase 9.4 sidecar command sink; absent keeps remote control unavailable. */
-  sendSidecar?: (command: SidecarCommand) => void
+  sendSidecar?: (command: SidecarCommand) => boolean
   /** Optional sanitized audit log sink for remote control commands. */
   onAudit?: (line: string) => void
 }
@@ -267,7 +267,7 @@ export interface RemoteHostFactoryDeps {
   getSessionState: () => SessionAuthDeps['getSessionState'] extends () => infer T ? T : never
   activeWorkspacePath: () => string | null
   shellDir?: string
-  sendSidecar?: (command: SidecarCommand) => void
+  sendSidecar?: (command: SidecarCommand) => boolean
   onAudit?: (line: string) => void
 }
 
