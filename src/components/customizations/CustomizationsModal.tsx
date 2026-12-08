@@ -1,16 +1,5 @@
 import { Dialog } from '@kobalte/core/dialog'
-import {
-  Blocks,
-  FileText,
-  Keyboard,
-  Package,
-  Palette,
-  SlidersHorizontal,
-  ToggleLeft,
-  WandSparkles,
-  Wrench,
-} from '@/lib/icons'
-import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
 import type {
   CustomizationsInventory,
   CustomizationType,
@@ -19,6 +8,7 @@ import type {
 } from '../../lib/ipc'
 import { ChangelogModal } from '../ChangelogModal'
 import { Badge } from '../common/Badge'
+import { CustomizationsRail, WorkspaceTrustBanner } from './CustomizationsChrome'
 import { ExtensionsPane } from './ExtensionsPane'
 import { GeneralPane } from './GeneralPane'
 import { KeybindingsPane } from './KeybindingsPane'
@@ -43,41 +33,6 @@ type CustomizationsModalProps = {
   /** When the modal opens, switch to this tab. Defaults to whatever was active last. */
   initialTab?: ActiveTab
 }
-
-type NavItem = {
-  type: ActiveTab
-  label: string
-  icon: typeof Wrench
-}
-
-type NavGroup = {
-  label: string
-  items: NavItem[]
-}
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    label: 'Resources',
-    items: [
-      { type: 'extensions', label: 'Extensions', icon: Wrench },
-      { type: 'skills', label: 'Skills', icon: Blocks },
-      { type: 'prompts', label: 'Prompts', icon: WandSparkles },
-      { type: 'themes', label: 'Themes', icon: Palette },
-      { type: 'packages', label: 'Packages', icon: Package },
-    ],
-  },
-  {
-    label: 'Pi',
-    items: [{ type: 'settings', label: 'Settings', icon: SlidersHorizontal }],
-  },
-  {
-    label: 'Desktop',
-    items: [
-      { type: 'general', label: 'General', icon: ToggleLeft },
-      { type: 'keybindings', label: 'Keybindings', icon: Keyboard },
-    ],
-  },
-]
 
 const VISUALLY_HIDDEN_STYLE = {
   position: 'absolute',
@@ -155,11 +110,11 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
     return (inventory()?.items ?? []).filter((item) => item.type === activeType())
   })
 
-  const projectExtensionCount = createMemo(() => {
-    return (inventory()?.items ?? []).filter(
+  const projectExtensions = createMemo(() =>
+    (inventory()?.items ?? []).filter(
       (item) => item.type === 'extensions' && item.scope === 'project'
-    ).length
-  })
+    )
+  )
 
   const themeItems = createMemo(() =>
     (inventory()?.items ?? []).filter((item) => item.type === 'themes')
@@ -203,66 +158,14 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
               Manage Pi resources and settings for this workspace.
             </Dialog.Description>
 
-            <aside class="customizations-rail">
-              <nav class="customizations-nav" aria-label="Customization sections">
-                <For each={NAV_GROUPS}>
-                  {(group) => (
-                    <section class="customizations-nav-group">
-                      <div class="customizations-nav-group-label">{group.label}</div>
-                      <div class="customizations-nav-group-items">
-                        <For each={group.items}>
-                          {(item) => {
-                            const Icon = item.icon
-                            const count = () =>
-                              item.type === 'settings' ||
-                              item.type === 'general' ||
-                              item.type === 'keybindings'
-                                ? null
-                                : counts()[item.type as CustomizationType]
-                            const active = () => item.type === activeType()
-                            return (
-                              <button
-                                type="button"
-                                class={
-                                  active() ? 'customizations-tab is-active' : 'customizations-tab'
-                                }
-                                onClick={() => setActiveType(item.type)}
-                              >
-                                <span class="customizations-tab-main">
-                                  <Icon size={15} />
-                                  <span>{item.label}</span>
-                                </span>
-                                <Show when={count() != null}>
-                                  <Badge>{count() as number}</Badge>
-                                </Show>
-                              </button>
-                            )
-                          }}
-                        </For>
-                      </div>
-                    </section>
-                  )}
-                </For>
-                <div class="customizations-rail-brand">
-                  <div>
-                    <span class="customizations-rail-brand-name">{props.appName}</span>
-                    <Show when={props.appVersionLabel}>
-                      {(versionLabel) => (
-                        <span class="customizations-rail-brand-version">{versionLabel()}</span>
-                      )}
-                    </Show>
-                  </div>
-                  <button
-                    type="button"
-                    class="customizations-whats-new"
-                    onClick={() => setChangelogOpen(true)}
-                  >
-                    <FileText size={13} />
-                    What's New
-                  </button>
-                </div>
-              </nav>
-            </aside>
+            <CustomizationsRail
+              activeType={activeType()}
+              counts={counts()}
+              appName={props.appName}
+              appVersionLabel={props.appVersionLabel}
+              onSelectTab={setActiveType}
+              onOpenChangelog={() => setChangelogOpen(true)}
+            />
 
             <div class="customizations-main">
               <main
@@ -272,77 +175,17 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                 class="customizations-content"
               >
                 <div class={`customizations-page-shell customizations-page-shell-${activeType()}`}>
-                  <Show
-                    when={
+                  <WorkspaceTrustBanner
+                    visible={
                       activeType() === 'extensions' &&
-                      projectExtensionCount() > 0 &&
+                      projectExtensions().length > 0 &&
                       inventory()?.workspaceTrusted === false
                     }
-                  >
-                    <div class="trust-banner">
-                      <Wrench size={16} />
-                      <div>
-                        <strong>Project-local extensions are discoverable but not trusted</strong>
-                        <span>
-                          {projectExtensionCount()} extension
-                          {projectExtensionCount() === 1 ? '' : 's'} can execute arbitrary Node
-                          code. OpenPi will not load workspace extensions until you explicitly trust
-                          this workspace.
-                        </span>
-                      </div>
-                      <Show
-                        when={pendingTrustConfirm()}
-                        fallback={
-                          <button
-                            type="button"
-                            class="trust-banner-action"
-                            onClick={() => void trustWorkspace()}
-                          >
-                            Trust workspace
-                          </button>
-                        }
-                      >
-                        <div class="trust-confirm-panel">
-                          <p class="trust-confirm-warning">
-                            ⚠ The following extensions will be granted full system permissions (file
-                            system, network, shell). Review source before trusting.
-                          </p>
-                          <ul class="trust-confirm-list">
-                            <For
-                              each={(inventory()?.items ?? []).filter(
-                                (item) => item.type === 'extensions' && item.scope === 'project'
-                              )}
-                            >
-                              {(ext) => (
-                                <li>
-                                  <strong>{ext.name}</strong>
-                                  <span class="trust-confirm-path">
-                                    {ext.path?.replace(/^\/Users\/[^/]+\//, '~/')}
-                                  </span>
-                                </li>
-                              )}
-                            </For>
-                          </ul>
-                          <div class="trust-confirm-actions">
-                            <button
-                              type="button"
-                              class="trust-banner-action trust-banner-action-danger"
-                              onClick={() => void trustWorkspace()}
-                            >
-                              Confirm trust
-                            </button>
-                            <button
-                              type="button"
-                              class="trust-banner-action trust-banner-action-cancel"
-                              onClick={() => setPendingTrustConfirm(false)}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      </Show>
-                    </div>
-                  </Show>
+                    projectExtensions={projectExtensions()}
+                    pendingConfirm={pendingTrustConfirm()}
+                    onTrust={() => void trustWorkspace()}
+                    onCancelConfirm={() => setPendingTrustConfirm(false)}
+                  />
 
                   <Show when={activeType() === 'settings'}>
                     <SettingsPane hasCwd={Boolean(props.cwd)} onError={props.onError} />
