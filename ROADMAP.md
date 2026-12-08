@@ -550,7 +550,7 @@ Item 7 was the final gate before flipping the default; the owner explicitly acce
 1. **9.1 — Host feed:** Electron main exposes the durable `watch()` op stream to paired clients over SSH forwarding (loopback bind + forwarded socket; `pi-server`/`pi-client` evaluated first, OpenPi-owned WebSocket fallback). Read-only by construction: no remote call may mutate.
 2. **9.2 — PWA mobile client (read-only):** session list, live conversation watch (tool cards, streaming text), token/cost. PWA, not a native app; no relay service.
 3. **9.3 — Approvals from mobile (P1):** high-risk confirms and the pre-apply gate resolve from the phone; a deny is final and logged. Nothing applies without an explicit approve.
-4. **9.4 — Prompt/steer from mobile (P2, separate design sign-off):** typed input and steer/abort over the paired channel, policy-gated identically to desktop.
+4. **9.4 — Prompt/steer from mobile (P2, shipped behind opt-in desktop toggle):** typed input (`prompt` / `steer` / `follow-up`) and `abort` over the paired channel, gated by a separate fail-closed `controlEnabled` toggle in Settings → General → Remote (always resets OFF on relaunch/disable) and policy-gated identically to desktop. See `docs/decisions/2026-12-08-remote-prompt-phase-9-4.md`.
 
 **Explicitly out of scope:** Android/Termux local agent execution (the termux fork's embedding model), IM/Telegram-style agents, cloud relay, multi-user.
 

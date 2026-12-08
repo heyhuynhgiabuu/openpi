@@ -64,6 +64,13 @@ export function RemoteSection(props: { onError: (message: string) => void }) {
     })
   }
 
+  const setControlEnabled = (enabled: boolean): void => {
+    void run(async () => {
+      await window.openpi.remoteSetControlEnabled(enabled)
+      await refetch()
+    })
+  }
+
   const beginPairing = (): void => {
     void run(async () => {
       setPairing(await window.openpi.remoteBeginPairing())
@@ -126,6 +133,25 @@ export function RemoteSection(props: { onError: (message: string) => void }) {
       </div>
 
       <Show when={status()?.enabled}>
+        <div class="osp-row">
+          <div class="osp-row-left">
+            <div class="osp-row-name">Remote control (prompt, steer, abort)</div>
+            <div class="osp-row-desc">
+              Off by default on every launch. Lets paired devices send prompts, steer, follow up, or
+              abort the active session; desktop policy and pre-apply review gates still apply.
+            </div>
+          </div>
+          <div class="osp-row-right">
+            <button
+              class="osp-reset-btn"
+              disabled={busy()}
+              onClick={() => setControlEnabled(!(status()?.controlEnabled ?? false))}
+            >
+              {status()?.controlEnabled ? 'Disable' : 'Enable'}
+            </button>
+          </div>
+        </div>
+
         <div class="osp-row">
           <div class="osp-row-left">
             <div class="osp-row-name">Pair a device</div>

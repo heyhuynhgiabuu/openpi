@@ -9,7 +9,7 @@
 import type { Component } from 'solid-js'
 import { createTrackedEffect, createSignal, Show } from 'solid-js'
 import { render } from '@solidjs/web'
-import { api, clearToken, storedToken, type RemoteGate } from './api'
+import { api, clearToken, storedToken, type RemoteCapabilities, type RemoteGate } from './api'
 import { GateCards } from './GateCards'
 import { LiveView } from './LiveView'
 import { openEventStream } from './sse'
@@ -25,6 +25,10 @@ const App: Component = () => {
   const [paired, setPaired] = createSignal(Boolean(storedToken()))
   const [tab, setTab] = createSignal<'live' | 'sessions' | 'turns'>('live')
   const [gates, setGates] = createSignal<RemoteGate[]>([])
+  const [capabilities, setCapabilities] = createSignal<RemoteCapabilities>({
+    controlEnabled: false,
+    hasActiveSession: false,
+  })
   const [turns, setTurns] = createSignal<TurnChanges | null>(null)
   const [unpairNotice, setUnpairNotice] = createSignal('')
 
@@ -36,11 +40,20 @@ const App: Component = () => {
     }
   }
 
+  const refreshCapabilities = async (): Promise<void> => {
+    try {
+      setCapabilities(await api.capabilities())
+    } catch {
+      // The stream refresh will correct the snapshot.
+    }
+  }
+
   // Stream lifecycle follows pairing: revoked (401) closes the stream and
   // drops back to the pair screen; a fresh pair opens a fresh stream.
   createTrackedEffect(() => {
     if (!paired()) return
     void refreshGates()
+    void refreshCapabilities()
     const close = openEventStream((frame) => {
       if (frame.event === 'unauthorized') {
         setUnpairNotice('This device was revoked on the desktop.')
@@ -49,6 +62,13 @@ const App: Component = () => {
       }
       if (frame.event === 'gate_update')
         setGates((frame.data as { gates?: RemoteGate[] }).gates ?? [])
+      if (frame.event === 'control_update') {
+        const next = frame.data as Partial<RemoteCapabilities>
+        setCapabilities({
+          controlEnabled: Boolean(next.controlEnabled),
+          hasActiveSession: Boolean(next.hasActiveSession),
+        })
+      }
     })
     return close
   })
@@ -109,7 +129,11 @@ const App: Component = () => {
         />
 
         <Show when={tab() === 'live'}>
-          <LiveView />
+          <LiveView
+            controlEnabled={capabilities().controlEnabled}
+            hasActiveSession={capabilities().hasActiveSession}
+            onUnauthenticated={() => setPaired(false)}
+          />
         </Show>
         <Show when={tab() === 'sessions'}>
           <SessionList />

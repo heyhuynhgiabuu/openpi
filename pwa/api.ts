@@ -80,6 +80,11 @@ export interface RemoteGate {
   gateToken: string
 }
 
+export interface RemoteCapabilities {
+  controlEnabled: boolean
+  hasActiveSession: boolean
+}
+
 export interface RemoteSessionItem {
   path: string
   title: string
@@ -109,7 +114,28 @@ export const api = {
     }
     return (await response.json()) as { deviceToken: string }
   },
+  capabilities: () => request<RemoteCapabilities>('/api/capabilities'),
   sessionList: () => request<{ sessions: RemoteSessionItem[] }>('/api/session-list'),
+  sendPrompt: (text: string) =>
+    request<{ ok: boolean }>('/api/session/prompt', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+  sendSteer: (text: string) =>
+    request<{ ok: boolean }>('/api/session/steer', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+  sendFollowUp: (text: string) =>
+    request<{ ok: boolean }>('/api/session/follow-up', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+  abortSession: () =>
+    request<{ ok: boolean }>('/api/session/abort', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
   gates: () => request<{ gates: RemoteGate[] }>('/api/gates'),
   turnChanges: () =>
     request<{

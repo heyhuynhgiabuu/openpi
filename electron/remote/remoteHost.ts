@@ -11,6 +11,7 @@
  */
 
 import path from 'node:path'
+import type { SidecarCommand } from '../pi/sidecar'
 import type { SessionAuthDeps } from '../session/sessionAuth'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { RemoteAuth } from './auth'
@@ -24,6 +25,7 @@ import {
   type ExtensionUiRelay,
 } from './extensionUiBridge'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
+import type { RemoteCapabilities } from './protocol'
 import { createRemoteHandlers } from './handlers'
 import { SseHub } from './sse'
 import { startRemoteServer, type RunningRemoteServer } from './server'
@@ -36,6 +38,10 @@ export interface RemoteHostDeps {
   port?: number
   /** Directory of the built PWA shell; shell routes 404 when absent. */
   shellDir?: string
+  /** Optional Phase 9.4 sidecar command sink; absent keeps remote control unavailable. */
+  sendSidecar?: (command: SidecarCommand) => void
+  /** Optional sanitized audit log sink for remote control commands. */
+  onAudit?: (line: string) => void
 }
 
 export interface RemoteToggleResult {
@@ -45,6 +51,7 @@ export interface RemoteToggleResult {
 export interface RemoteStatus {
   enabled: boolean
   port: number | null
+  controlEnabled: boolean
 }
 
 export class RemoteHost {
@@ -53,6 +60,7 @@ export class RemoteHost {
   private registry: GateRegistry | null = null
   private auth: RemoteAuth | null = null
   private deviceStore: RemoteDeviceStore | null = null
+  private controlEnabled = false
   private starting: Promise<RemoteToggleResult> | null = null
 
   constructor(private readonly deps: RemoteHostDeps) {}
@@ -83,6 +91,7 @@ export class RemoteHost {
     this.registry = null
     this.auth = null
     this.deviceStore = null
+    this.controlEnabled = false
     hub?.stop()
     await server?.stop()
   }
@@ -105,9 +114,27 @@ export class RemoteHost {
   }
 
   // ── Settings UI surface ─────────────────────────────────────────────
-
   status(): RemoteStatus {
-    return { enabled: this.server !== null, port: this.server?.port ?? null }
+    return {
+      enabled: this.server !== null,
+      port: this.server?.port ?? null,
+      controlEnabled: this.capabilities().controlEnabled,
+    }
+  }
+  setControlEnabled(enabled: boolean): void {
+    if (enabled) this.requireEnabled()
+    this.controlEnabled = enabled && this.server !== null
+    this.notifyCapabilities()
+  }
+  notifyCapabilities(): void {
+    this.hub?.broadcastControl(this.capabilities())
+  }
+
+  private capabilities(): RemoteCapabilities {
+    return {
+      controlEnabled: this.server !== null && this.controlEnabled && Boolean(this.deps.sendSidecar),
+      hasActiveSession: this.deps.sessionAuth.getSessionState() !== null,
+    }
   }
 
   /** Shows the one 6-digit code; any previous pending pairing is replaced. */
@@ -192,11 +219,20 @@ export class RemoteHost {
       const store = new RemoteDeviceStore(index.database)
       const auth = new RemoteAuth(store)
       const registry = new GateRegistry()
-      const hub = new SseHub(registry)
+      const hub = new SseHub(registry, Date.now, () => this.capabilities())
+      const control = this.deps.sendSidecar
+        ? {
+            isControlEnabled: () => this.server !== null && this.controlEnabled,
+            hasActiveSession: () => this.deps.sessionAuth.getSessionState() !== null,
+            sendSidecar: this.deps.sendSidecar,
+            onAudit: this.deps.onAudit,
+          }
+        : undefined
       const handlers = createRemoteHandlers({
         auth: this.deps.sessionAuth,
         sessionIndex: this.deps.sessionIndex,
         registry,
+        control,
       })
       const server = await startRemoteServer({
         auth,
@@ -231,6 +267,8 @@ export interface RemoteHostFactoryDeps {
   getSessionState: () => SessionAuthDeps['getSessionState'] extends () => infer T ? T : never
   activeWorkspacePath: () => string | null
   shellDir?: string
+  sendSidecar?: (command: SidecarCommand) => void
+  onAudit?: (line: string) => void
 }
 
 export function createRemoteHost(deps: RemoteHostFactoryDeps): RemoteHost {
@@ -243,6 +281,8 @@ export function createRemoteHost(deps: RemoteHostFactoryDeps): RemoteHost {
       activeWorkspacePath: deps.activeWorkspacePath,
     },
     shellDir: deps.shellDir,
+    sendSidecar: deps.sendSidecar,
+    onAudit: deps.onAudit,
   })
 }
 

@@ -12,6 +12,9 @@ export const remoteApi = {
   remoteSetEnabled: (enabled: boolean): Promise<RemoteStatus> =>
     ipcRenderer.invoke(IPC.REMOTE_SET_ENABLED, { enabled }),
 
+  remoteSetControlEnabled: (enabled: boolean): Promise<RemoteStatus> =>
+    ipcRenderer.invoke(IPC.REMOTE_SET_CONTROL_ENABLED, { enabled }),
+
   remoteBeginPairing: (): Promise<RemotePairStart> => ipcRenderer.invoke(IPC.REMOTE_BEGIN_PAIRING),
 
   remoteCancelPairing: (): Promise<void> => ipcRenderer.invoke(IPC.REMOTE_CANCEL_PAIRING),

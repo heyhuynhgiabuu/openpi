@@ -5,6 +5,7 @@
  * a one-line argument preview. The stream itself lives in sse.ts.
  */
 import { For, Show, createSignal, onSettled } from 'solid-js'
+import { RemoteComposer } from './RemoteComposer'
 import { openEventStream, type SseStatus } from './sse'
 
 interface LiveEvent {
@@ -14,7 +15,13 @@ interface LiveEvent {
   detail?: string
 }
 
-const VISIBLE = ['agent_start', 'agent_end', 'tool_execution_start', 'tool_execution_end']
+const VISIBLE = [
+  'agent_start',
+  'agent_end',
+  'tool_execution_start',
+  'tool_execution_end',
+  'queue_update',
+]
 
 function summarize(
   type: string,
@@ -45,7 +52,13 @@ const STATUS_LABEL: Record<SseStatus, string> = {
   closed: 'offline',
 }
 
-export function LiveView() {
+interface LiveViewProps {
+  controlEnabled: boolean
+  hasActiveSession: boolean
+  onUnauthenticated: () => void
+}
+
+export function LiveView(props: LiveViewProps) {
   const [events, setEvents] = createSignal<LiveEvent[]>([])
   const [status, setStatus] = createSignal<SseStatus>('connecting')
   let counter = 0
@@ -74,6 +87,11 @@ export function LiveView() {
           {STATUS_LABEL[status()]}
         </span>
       </div>
+      <RemoteComposer
+        controlEnabled={props.controlEnabled}
+        hasActiveSession={props.hasActiveSession}
+        onUnauthenticated={props.onUnauthenticated}
+      />
       <Show when={events().length === 0}>
         <p class="muted">Waiting for agent activity…</p>
       </Show>

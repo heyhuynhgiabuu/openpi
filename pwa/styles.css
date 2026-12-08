@@ -173,3 +173,30 @@ input {
 .diff .del {
   color: var(--danger);
 }
+textarea {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+  width: 100%;
+  resize: vertical;
+  margin: 8px 0;
+}
+.composer-modes {
+  display: flex;
+  gap: 6px;
+}
+.composer-modes button {
+  flex: 1;
+  margin-right: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.composer-modes button.active {
+  outline: 2px solid var(--accent);
+}
+.composer-actions {
+  margin-top: 4px;
+}

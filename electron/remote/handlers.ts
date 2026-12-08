@@ -14,12 +14,19 @@ import type { SessionIndexStore } from '../session/sessionIndex'
 import type { GateRegistry, GateSnapshot } from './gates'
 import { gateDecisionSchema } from './protocol'
 import { remoteSessionList, remoteSessionView, remoteTurnChanges } from './readModels'
+import {
+  handleRemoteAbort,
+  handleRemotePromptAction,
+  readRemoteCapabilities,
+  type RemoteSessionControlDeps,
+} from './sessionControl'
 import type { RemoteHandlers, RemoteRequestContext } from './server'
 
 export interface RemoteHandlersDeps {
   auth: SessionAuthDeps
   sessionIndex: () => SessionIndexStore | null
   registry: GateRegistry
+  control?: RemoteSessionControlDeps
 }
 
 /** Handler results may carry an explicit status (404/400); plain values are 200. */
@@ -28,8 +35,14 @@ export type RemoteHandlerResult = { status: number; body: unknown } | object
 export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
   const readDeps = { auth: deps.auth, sessionIndex: deps.sessionIndex }
   return {
+    capabilities: async () => readRemoteCapabilities(deps.control),
     'session-list': async () => remoteSessionList(readDeps),
     session: async (context) => remoteSessionView(readDeps, context.params.id ?? ''),
+    'session-prompt': async (context) => handleRemotePromptAction('prompt', deps.control, context),
+    'session-steer': async (context) => handleRemotePromptAction('steer', deps.control, context),
+    'session-follow-up': async (context) =>
+      handleRemotePromptAction('follow_up', deps.control, context),
+    'session-abort': async (context) => handleRemoteAbort(deps.control, context),
     'turn-changes': async () => remoteTurnChanges(),
     gates: async () => ({ gates: deps.registry.pendingWithTokens() }),
     'gate-approve': async (context) => decideGate(deps.registry, context, true),
