@@ -131,7 +131,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
 
   // Sync external value changes into editor (avoid loops — only when different)
   createTrackedEffect(() => {
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     const current = view.state.doc.toString()
     if (current !== props.value) {
       view.dispatch({
@@ -141,7 +141,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   })
 
   createTrackedEffect(() => {
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     view.dispatch({
       effects: [
         languageCompartment.reconfigure(languageFor(props.filename)),
@@ -152,35 +152,35 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
 
   createTrackedEffect(() => {
     colorScheme()
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     view.dispatch({
       effects: themeCompartment.reconfigure(codeMirrorThemeForCurrentAppTheme(props.editorTheme)),
     })
   })
 
   createTrackedEffect(() => {
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     view.dispatch({
       effects: wordWrapCompartment.reconfigure(props.wordWrap ? EditorView.lineWrapping : []),
     })
   })
 
   createTrackedEffect(() => {
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     view.dispatch({
       effects: vimCompartment.reconfigure(props.vimMode ? vim() : []),
     })
   })
 
   createTrackedEffect(() => {
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     view.dispatch({
       effects: qualityCompartment.reconfigure(highlightTrailingWhitespace()),
     })
   })
 
   createTrackedEffect(() => {
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     view.dispatch({
       effects: searchHighlightCompartment.reconfigure(
         searchHighlightExtension({
@@ -196,7 +196,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   })
 
   createTrackedEffect(() => {
-    if (!view || !ready()) return
+    if (!ready() || !view) return
     const match = getActiveSearchMatch({
       text: props.value,
       query: props.searchQuery,
