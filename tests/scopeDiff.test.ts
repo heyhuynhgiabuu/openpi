@@ -82,14 +82,31 @@ describe('getGitFileDiff scope parameter (integration)', () => {
     expect(diff.newContent).toContain('line 3') // not "unstaged line 3"
   })
 
-  it('branch scope: returns working tree vs base branch', async () => {
+  it('branch scope: returns HEAD vs merge-base(base, HEAD) even when working tree is dirty or base moved forward', async () => {
     const filePath = path.join(cwd, 'src', 'foo.ts')
-    // Create a feature branch with a change
     const git = simpleGit({ baseDir: cwd })
     await git.checkoutLocalBranch('feature')
     fs.writeFileSync(filePath, ['line 1', 'FEATURE line 2', 'line 3', ''].join('\n'), 'utf-8')
     await git.add('src/foo.ts')
     await git.commit('feature change')
+
+    // Advance main after branching so main's tip diverges from the merge-base.
+    await git.checkout('main')
+    fs.writeFileSync(
+      filePath,
+      ['MAIN TIP line 1', 'original line 2', 'line 3', ''].join('\n'),
+      'utf-8'
+    )
+    await git.add('src/foo.ts')
+    await git.commit('advance main')
+
+    // Return to feature and dirty the working tree with uncommitted edits.
+    await git.checkout('feature')
+    fs.writeFileSync(
+      filePath,
+      ['line 1', 'FEATURE line 2', 'DIRTY UNCOMMITTED line 3', ''].join('\n'),
+      'utf-8'
+    )
 
     const diff = await getGitFileDiff(cwd, 'src/foo.ts', {
       scope: 'branch',
@@ -97,9 +114,13 @@ describe('getGitFileDiff scope parameter (integration)', () => {
     })
     expect(diff.rawPatch).toContain('original line 2')
     expect(diff.rawPatch).toContain('FEATURE line 2')
-    // newContent is the working tree (feature branch version)
+    expect(diff.rawPatch).not.toContain('DIRTY UNCOMMITTED line 3')
+    // oldContent matches the merge-base (not main's newer tip).
+    expect(diff.oldContent).toContain('line 1')
+    expect(diff.oldContent).not.toContain('MAIN TIP line 1')
+    // newContent matches HEAD (not the uncommitted dirty working tree).
     expect(diff.newContent).toContain('FEATURE line 2')
-    expect(diff.newContent).not.toContain('original line 2')
+    expect(diff.newContent).not.toContain('DIRTY UNCOMMITTED line 3')
   })
 
   it('auto scope (default): falls back to staged when unstaged is empty', async () => {

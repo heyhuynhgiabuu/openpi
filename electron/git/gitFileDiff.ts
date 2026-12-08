@@ -9,6 +9,43 @@ import { countContentLines, countDiffLines } from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
 import { effectiveStatus, readDiffContents, readWorkingText } from './gitInternal'
 
+function emptyFileDiff(filePath: string): GitFileDiff {
+  return {
+    path: filePath,
+    rawPatch: '',
+    totalAdded: 0,
+    totalRemoved: 0,
+    isNew: false,
+    isDeleted: false,
+  }
+}
+
+async function readUntrackedFileDiff(
+  cwd: string,
+  git: ReturnType<typeof simpleGit>,
+  filePath: string
+): Promise<GitFileDiff> {
+  const status = await git.status().catch(() => null)
+  const isUntracked =
+    status?.files.some(
+      (file) => file.path === filePath && effectiveStatus(file.index, file.working_dir) === '?'
+    ) ?? false
+  const workingContent = readWorkingText(cwd, filePath)
+  if (isUntracked && workingContent !== null) {
+    return {
+      path: filePath,
+      rawPatch: '',
+      oldContent: '',
+      newContent: workingContent,
+      totalAdded: countContentLines(workingContent),
+      totalRemoved: 0,
+      isNew: true,
+      isDeleted: false,
+    }
+  }
+  return emptyFileDiff(filePath)
+}
+
 export async function getGitFileDiff(
   cwd: string,
   filePath: string,
@@ -18,7 +55,7 @@ export async function getGitFileDiff(
     const git = simpleGit({ baseDir: cwd })
     const scope = options.scope ?? 'auto'
     try {
-      // ─── Branch scope: working tree vs base branch ──────────────────────
+      // ─── Branch scope: merge-base(base, HEAD) vs HEAD ───────────────────
       if (scope === 'branch') {
         const base = options.baseBranch ?? 'main'
         const raw = await git.raw([
@@ -29,16 +66,7 @@ export async function getGitFileDiff(
           '--',
           filePath,
         ])
-        if (!raw.trim()) {
-          return {
-            path: filePath,
-            rawPatch: '',
-            totalAdded: 0,
-            totalRemoved: 0,
-            isNew: false,
-            isDeleted: false,
-          }
-        }
+        if (!raw.trim()) return emptyFileDiff(filePath)
         const { added, removed } = countDiffLines(raw)
         const contents = await readDiffContents(cwd, git, filePath, 'branch', base)
         return {
@@ -55,16 +83,7 @@ export async function getGitFileDiff(
       // ─── Staged scope: index vs HEAD ─────────────────────────────────────
       if (scope === 'staged') {
         const raw = await git.raw(['diff', '--no-color', '--staged', '--unified=3', '--', filePath])
-        if (!raw.trim()) {
-          return {
-            path: filePath,
-            rawPatch: '',
-            totalAdded: 0,
-            totalRemoved: 0,
-            isNew: false,
-            isDeleted: false,
-          }
-        }
+        if (!raw.trim()) return emptyFileDiff(filePath)
         const { added, removed } = countDiffLines(raw)
         return {
           path: filePath,
@@ -80,35 +99,7 @@ export async function getGitFileDiff(
       // ─── Unstaged scope: working tree vs index ───────────────────────────
       if (scope === 'unstaged') {
         const raw = await git.raw(['diff', '--no-color', '--unified=3', '--', filePath])
-        if (!raw.trim()) {
-          const status = await git.status().catch(() => null)
-          const isUntracked =
-            status?.files.some(
-              (file) =>
-                file.path === filePath && effectiveStatus(file.index, file.working_dir) === '?'
-            ) ?? false
-          const workingContent = readWorkingText(cwd, filePath)
-          if (isUntracked && workingContent !== null) {
-            return {
-              path: filePath,
-              rawPatch: '',
-              oldContent: '',
-              newContent: workingContent,
-              totalAdded: countContentLines(workingContent),
-              totalRemoved: 0,
-              isNew: true,
-              isDeleted: false,
-            }
-          }
-          return {
-            path: filePath,
-            rawPatch: '',
-            totalAdded: 0,
-            totalRemoved: 0,
-            isNew: false,
-            isDeleted: false,
-          }
-        }
+        if (!raw.trim()) return readUntrackedFileDiff(cwd, git, filePath)
         const { added, removed } = countDiffLines(raw)
         return {
           path: filePath,
@@ -132,35 +123,7 @@ export async function getGitFileDiff(
           '--',
           filePath,
         ])
-        if (!stagedRaw.trim()) {
-          const status = await git.status().catch(() => null)
-          const isUntracked =
-            status?.files.some(
-              (file) =>
-                file.path === filePath && effectiveStatus(file.index, file.working_dir) === '?'
-            ) ?? false
-          const workingContent = readWorkingText(cwd, filePath)
-          if (isUntracked && workingContent !== null) {
-            return {
-              path: filePath,
-              rawPatch: '',
-              oldContent: '',
-              newContent: workingContent,
-              totalAdded: countContentLines(workingContent),
-              totalRemoved: 0,
-              isNew: true,
-              isDeleted: false,
-            }
-          }
-          return {
-            path: filePath,
-            rawPatch: '',
-            totalAdded: 0,
-            totalRemoved: 0,
-            isNew: false,
-            isDeleted: false,
-          }
-        }
+        if (!stagedRaw.trim()) return readUntrackedFileDiff(cwd, git, filePath)
         const { added, removed } = countDiffLines(stagedRaw)
         return {
           path: filePath,
