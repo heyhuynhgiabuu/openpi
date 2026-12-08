@@ -160,7 +160,7 @@ export const KEYBINDING_CONFIG = {
     label: 'New Worktree Session',
     description: 'Start a new session in an isolated Git worktree',
     category: 'session',
-    defaultKeys: 'Mod+Alt+Shift+N',
+    defaultKeys: 'Alt+Shift+Cmd+N',
   },
   nextMessage: {
     label: 'Next Message',
@@ -352,7 +352,7 @@ export function splitKeyCombo(keys: string): string[] {
 export function normalizeBinding(keys: string): string {
   if (keys === 'Unassigned') return keys
 
-  const parts = splitKeyCombo(keys)
+  const parts = splitKeyCombo(keys).map((part) => (part === 'Mod' ? 'Cmd' : part))
   const key = parts.at(-1) ?? ''
   const modifiers = new Set(parts.slice(0, -1))
   const orderedModifiers = ['Ctrl', 'Alt', 'Shift', 'Cmd'].filter((modifier) =>
@@ -364,6 +364,7 @@ export function normalizeBinding(keys: string): string {
 
 export function formatKeyLabel(keys: string): string {
   return keys
+    .replace(/Mod/g, '⌘')
     .replace(/Ctrl/g, '⌃')
     .replace(/Shift/g, '⇧')
     .replace(/Alt/g, '⌥')

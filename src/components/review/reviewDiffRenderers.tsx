@@ -7,6 +7,7 @@ import {
 } from '@pierre/diffs'
 import { createEffect, onCleanup } from 'solid-js'
 import type { AgentReviewChange, GitFileDiff } from '../../lib/ipc'
+import { type ResolvedColorScheme, useColorScheme } from '../../lib/colorScheme'
 import { installReviewContentLineSelection } from './reviewContentLineSelection'
 import { applyReviewDiffTheme } from './reviewDiffTheme'
 import {
@@ -26,12 +27,13 @@ export interface DiffRenderHandlers {
 
 export function diffOptions(
   diffStyle: DiffStyle,
-  handlers: DiffRenderHandlers = {}
+  handlers: DiffRenderHandlers = {},
+  colorScheme: ResolvedColorScheme = 'dark'
 ): FileDiffOptions<undefined, undefined> {
   return {
     diffStyle,
-    theme: 'pierre-dark',
-    themeType: 'dark',
+    theme: colorScheme === 'light' ? 'pierre-light' : 'pierre-dark',
+    themeType: colorScheme,
     preferredHighlighter: 'shiki-js',
     disableFileHeader: true,
     disableLineNumbers: false,
@@ -86,9 +88,11 @@ export function AgentDiffRenderer(props: {
 }) {
   let containerRef!: HTMLDivElement
   let diffInstance: FileDiff<undefined> | null = null
+  const colorScheme = useColorScheme()
 
   createEffect(() => {
     const change = props.change
+    const scheme = colorScheme()
     if (!containerRef) return
     try {
       containerRef.replaceChildren()
@@ -100,8 +104,11 @@ export function AgentDiffRenderer(props: {
         },
         { name: change.path, contents: change.afterContent ?? '', cacheKey: `${change.id}:after` }
       )
-      if (!diffInstance) diffInstance = new FileDiff(diffOptions(props.diffStyle, props.handlers))
-      else diffInstance.setOptions(diffOptions(props.diffStyle, props.handlers))
+      if (!diffInstance) {
+        diffInstance = new FileDiff(diffOptions(props.diffStyle, props.handlers, scheme))
+      } else {
+        diffInstance.setOptions(diffOptions(props.diffStyle, props.handlers, scheme))
+      }
       diffInstance.render({ fileDiff, containerWrapper: containerRef, forceRender: true })
       props.handlers.onInstance?.(diffInstance)
     } catch {
@@ -129,9 +136,11 @@ export function GitDiffRenderer(props: {
 }) {
   let containerRef!: HTMLDivElement
   let diffInstance: FileDiff<undefined> | null = null
+  const colorScheme = useColorScheme()
 
   createEffect(() => {
     const state = props.state
+    const scheme = colorScheme()
     if (!containerRef) return
     if (!state || state.status === 'loading') {
       containerRef.textContent = 'Loading diff…'
@@ -163,8 +172,11 @@ export function GitDiffRenderer(props: {
         props.handlers.onInstance?.(null)
         return
       }
-      if (!diffInstance) diffInstance = new FileDiff(diffOptions(props.diffStyle, props.handlers))
-      else diffInstance.setOptions(diffOptions(props.diffStyle, props.handlers))
+      if (!diffInstance) {
+        diffInstance = new FileDiff(diffOptions(props.diffStyle, props.handlers, scheme))
+      } else {
+        diffInstance.setOptions(diffOptions(props.diffStyle, props.handlers, scheme))
+      }
       diffInstance.render({ fileDiff, containerWrapper: containerRef, forceRender: true })
       props.handlers.onInstance?.(diffInstance)
     } catch {

@@ -10,6 +10,7 @@
 import { FileDiff, type FileDiffOptions, parseDiffFromFile, parsePatchFiles } from '@pierre/diffs'
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 import type { GitChangedFile, GitFileDiff } from '../../lib/ipc'
+import { type ResolvedColorScheme, useColorScheme } from '../../lib/colorScheme'
 
 interface DiffViewerProps {
   diff: GitFileDiff
@@ -27,11 +28,14 @@ function readDiffStyle(): DiffStyle {
   return window.localStorage.getItem(DIFF_STYLE_STORAGE_KEY) === 'unified' ? 'unified' : 'split'
 }
 
-function diffOptions(diffStyle: DiffStyle): FileDiffOptions<undefined, undefined> {
+function diffOptions(
+  diffStyle: DiffStyle,
+  colorScheme: ResolvedColorScheme = 'dark'
+): FileDiffOptions<undefined, undefined> {
   return {
     diffStyle,
-    theme: 'pierre-dark',
-    themeType: 'dark',
+    theme: colorScheme === 'light' ? 'pierre-light' : 'pierre-dark',
+    themeType: colorScheme,
     preferredHighlighter: 'shiki-js',
     disableFileHeader: true,
     disableLineNumbers: false,
@@ -77,8 +81,9 @@ function useKeyboardNav(
 function PierreDiffRenderer(props: { diff: GitFileDiff; diffStyle: DiffStyle }) {
   let containerRef!: HTMLDivElement
   let diffInstance: FileDiff<undefined> | null = null
+  const colorScheme = useColorScheme()
 
-  const renderDiff = (diff: GitFileDiff, style: DiffStyle) => {
+  const renderDiff = (diff: GitFileDiff, style: DiffStyle, scheme: ResolvedColorScheme) => {
     if (!containerRef) return
 
     let fileDiff: ReturnType<typeof parsePatchFiles>[number]['files'][number] | undefined
@@ -103,7 +108,7 @@ function PierreDiffRenderer(props: { diff: GitFileDiff; diffStyle: DiffStyle }) 
       return
     }
 
-    const options = diffOptions(style)
+    const options = diffOptions(style, scheme)
     if (!diffInstance) {
       diffInstance = new FileDiff(options)
     } else {
@@ -122,7 +127,7 @@ function PierreDiffRenderer(props: { diff: GitFileDiff; diffStyle: DiffStyle }) 
   // Use containerWrapper (not fileContainer) so @pierre/diffs creates its own
   // <diffs-container> shadow host with the correct split/unified layout semantics.
   createEffect(() => {
-    renderDiff(props.diff, props.diffStyle)
+    renderDiff(props.diff, props.diffStyle, colorScheme())
   })
 
   onCleanup(() => {

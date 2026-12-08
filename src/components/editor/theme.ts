@@ -7,6 +7,7 @@ import { nord } from '@uiw/codemirror-theme-nord'
 import { tokyoNight } from '@uiw/codemirror-theme-tokyo-night'
 import { vscodeDark } from '@uiw/codemirror-theme-vscode'
 import { xcodeDark, xcodeLight } from '@uiw/codemirror-theme-xcode'
+import { getActiveColorScheme } from '../../lib/colorScheme'
 
 export const EDITOR_THEMES = [
   { id: 'github', label: 'GitHub' },
@@ -25,7 +26,7 @@ export function isEditorThemeId(value: string): value is EditorThemeId {
 }
 
 export function codeMirrorThemeForCurrentAppTheme(themeId: EditorThemeId = 'github'): Extension {
-  const isLight = document.documentElement.getAttribute('data-theme') === 'light'
+  const isLight = getActiveColorScheme() === 'light'
 
   switch (themeId) {
     case 'github':

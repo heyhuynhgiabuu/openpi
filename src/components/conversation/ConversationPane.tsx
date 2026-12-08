@@ -1,4 +1,4 @@
-import logoUrl from '@icons/icon.svg'
+import { OpenPiLogo } from '../ui/logo'
 import { ArrowDown, Clock3, FolderOpen, GitBranch } from 'lucide-solid'
 import { type Component, createEffect, createMemo, createSignal, Show } from 'solid-js'
 import { createStore, reconcile } from 'solid-js/store'
@@ -279,7 +279,7 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
             <div class="empty-conversation">
               <section class="empty-session-hero" aria-label="New session workspace summary">
                 <span class="empty-session-logo-frame" aria-hidden="true">
-                  <img src={logoUrl} alt="" />
+                  <OpenPiLogo class="empty-state-logo" aria-hidden="true" />
                 </span>
                 <h1 class="empty-session-title">Build anything your way</h1>
                 <button

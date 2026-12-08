@@ -73,13 +73,6 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
     package: props.items.filter((item) => item.origin === 'package').length,
   }))
 
-  // Project-scope extensions that are inactive because the workspace is not yet trusted
-  const untrustedProjectItems = createMemo(() =>
-    props.items.filter(
-      (item) => item.type === 'extensions' && item.scope === 'project' && !item.enabled
-    )
-  )
-
   const filteredItems = createMemo(() => {
     let next = props.items
     if (filter() === 'project')
@@ -143,30 +136,11 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
         <ShieldAlert size={14} />
         <p>
           Review source before enabling: extensions may execute shell commands, read files, mutate
-          tool calls, intercept prompts, and prompt users through <code>ctx.ui</code>. MCP server
-          integration requires an extension or Pi package — Pi does not natively embed MCP.
+          tool calls, intercept prompts, and prompt users through <code>ctx.ui</code>. MCP servers
+          are supported natively via <code>.pi/mcp.json</code> or can be extended through Pi
+          packages.
         </p>
       </section>
-
-      {/* Inline trust banner — only shown when there are untrusted project extensions */}
-      <Show when={untrustedProjectItems().length > 0 && props.workspaceTrusted === false}>
-        <div class="trust-banner">
-          <Wrench size={16} />
-          <div>
-            <strong>Project extensions are inactive</strong>
-            <span>
-              {untrustedProjectItems().length} project extension
-              {untrustedProjectItems().length === 1 ? '' : 's'} found in .pi/extensions but not
-              loaded — they require explicit workspace trust.
-            </span>
-          </div>
-          <Show when={props.onTrustWorkspace}>
-            <button type="button" class="trust-banner-action" onClick={props.onTrustWorkspace}>
-              Trust workspace
-            </button>
-          </Show>
-        </div>
-      </Show>
 
       <div class="extension-toolbar">
         <div class="extension-filter-tabs" role="tablist" aria-label="Extension scope filter">

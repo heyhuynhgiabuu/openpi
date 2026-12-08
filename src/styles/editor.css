@@ -1,0 +1,1351 @@
+/* ─── File preview pane ─────────────────────────────────────────────────────── */
+
+.file-preview-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.fv-modal {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--canvas);
+  border: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: none;
+}
+.fv-modal--embedded {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ─── Top bar ──────────────────────────────────────────────────────────────── */
+.fv-topbar {
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 12px;
+  background: var(--surface-soft);
+  gap: 8px;
+}
+.fv-topbar-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.fv-topbar-filename {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.fv-topbar-sep {
+  font-size: 12px;
+  color: var(--hairline-strong);
+  flex-shrink: 0;
+  user-select: none;
+}
+.fv-topbar-parent {
+  font-size: 12px;
+  color: var(--ash);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fv-topbar-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface-raised);
+  color: var(--warning, #eab308);
+  border: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+.fv-topbar-badge--dirty {
+  color: var(--warning, #eab308);
+}
+.fv-topbar-badge--saved {
+  color: var(--success, #22c55e);
+}
+.fv-topbar-badge--error {
+  color: var(--danger, #f87171);
+}
+.fv-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.fv-theme-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--ash);
+  font-size: 11px;
+  line-height: 1;
+}
+.fv-theme-select:hover {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+.fv-theme-select-label {
+  color: inherit;
+  font-weight: 500;
+}
+.fv-theme-select select {
+  max-width: 118px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+  cursor: pointer;
+}
+.fv-theme-select select:focus-visible {
+  outline: 1px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+
+.fv-tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ash);
+  cursor: pointer;
+  transition:
+    background 80ms,
+    color 80ms;
+}
+.fv-tb-btn:hover {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+.fv-tb-btn--active,
+.fv-tb-btn--dirty {
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+.fv-tb-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.fv-tb-btn--close:hover {
+  color: var(--danger, #f87171);
+  background: rgba(248, 113, 113, 0.08);
+}
+.fv-tb-divider {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  background: var(--hairline);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* ─── Body ─────────────────────────────────────────────────────────────────── */
+.fv-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── Find bar (Cmd+F) ────────────────────────────────────────────────────── */
+.fv-find-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--surface-soft);
+  flex-shrink: 0;
+  height: 34px;
+  box-sizing: border-box;
+}
+
+.fv-find-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-inset);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-xs);
+  padding: 3px 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  outline: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.fv-find-input:focus {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.18);
+}
+.fv-find-input--error,
+.fv-find-input--error:focus {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18);
+}
+
+/* ── Option toggles (Aa, Wd, .*) ── */
+.fv-find-toggles {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+}
+.fv-find-toggle {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-family: 'Berkeley Mono', 'IBM Plex Mono', ui-monospace, monospace;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--ash);
+  border: 1px solid transparent;
+  transition:
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
+  user-select: none;
+}
+.fv-find-toggle:hover {
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+}
+.fv-find-toggle.is-active {
+  background: rgba(59, 130, 246, 0.14);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.32);
+}
+.fv-find-toggle.is-active:hover {
+  background: rgba(59, 130, 246, 0.22);
+}
+
+/* ── Separator between toggles and navigation ── */
+.fv-find-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--hairline-strong);
+  flex-shrink: 0;
+  margin: 0 4px;
+}
+
+/* ── Match counter ── */
+.fv-find-count {
+  font-size: 11px;
+  color: var(--ash);
+  white-space: nowrap;
+  min-width: 56px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Nav chevrons ── */
+.fv-find-nav {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-xs);
+  color: var(--ash);
+  transition:
+    background 0.1s,
+    color 0.1s;
+}
+.fv-find-nav:hover:not(:disabled) {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.fv-find-nav:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+/* ── Close ── */
+.fv-find-close {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-xs);
+  color: var(--ash);
+  margin-left: 2px;
+  transition:
+    background 0.1s,
+    color 0.1s;
+}
+.fv-find-close:hover {
+  background: var(--surface-soft);
+  color: var(--graphite);
+}
+
+/* ─── Replace row ───────────────────────────────────────────────────────── */
+.fv-find-replace-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--hairline-strong);
+  height: 34px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.fv-find-replace-indent {
+  width: 20px;
+  flex-shrink: 0;
+}
+.fv-find-replace-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.fv-find-replace-btn {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 3px;
+  color: var(--graphite);
+  transition:
+    background 0.1s,
+    color 0.1s;
+}
+.fv-find-replace-btn:hover:not(:disabled) {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.fv-find-replace-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.fv-find-replace-note {
+  font-size: 11px;
+  color: var(--ash);
+  white-space: nowrap;
+  padding-left: 4px;
+  font-style: italic;
+}
+
+/* Toggle-replace chevron (animates on open) */
+.fv-find-replace-toggle {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  color: var(--ash);
+  flex-shrink: 0;
+  transition:
+    color 0.1s,
+    background 0.1s;
+}
+.fv-find-replace-toggle:hover {
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+}
+.fv-find-replace-toggle.is-active {
+  color: #60a5fa;
+}
+/* Disabled toggle state */
+.fv-find-toggle:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+/* Disabled replace input */
+.fv-find-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ─── Line-numbered editor ─────────────────────────────────────────────────── */
+
+/*
+  Layout: flex row.
+  Gutter: fixed-width, overflow:hidden (scrolled by JS to match textarea).
+  Textarea: fills remaining space, scrolls naturally.
+  Both share identical font/line-height so lines align 1:1 at 12.5px * 1.6 = 20px/line.
+*/
+.fv-le-wrap {
+  display: flex;
+  flex-direction: column; /* column so sticky header sits above editor row */
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-family: 'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+/* Row inside fv-le-wrap that holds the gutter + textarea side-by-side */
+.fv-le-row {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ─── Sticky scroll breadcrumb ────────────────────────────────────────────────── */
+.fv-le-sticky {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--surface-soft) 80%, var(--canvas) 20%);
+  backdrop-filter: blur(4px);
+}
+.fv-le-sticky-line {
+  display: flex;
+  align-items: center;
+  height: 20px; /* must match LINE_HEIGHT_PX in component */
+  cursor: pointer;
+  user-select: none;
+  transition: background 60ms;
+}
+.fv-le-sticky-line:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* ─ Heading-level accent colors in sticky breadcrumb ── */
+.fv-le-sticky-line[data-level='1'] .fv-le-sticky-text {
+  color: #f0ece6;
+  font-weight: 650;
+}
+.fv-le-sticky-line[data-level='2'] .fv-le-sticky-text {
+  color: #60a5fa;
+  font-weight: 600;
+}
+.fv-le-sticky-line[data-level='3'] .fv-le-sticky-text {
+  color: #a78bfa;
+}
+.fv-le-sticky-line[data-level='4'] .fv-le-sticky-text {
+  color: #34d399;
+}
+.fv-le-sticky-line[data-level='5'] .fv-le-sticky-text {
+  color: #fbbf24;
+}
+.fv-le-sticky-line[data-level='6'] .fv-le-sticky-text {
+  color: #fb7185;
+}
+.fv-le-sticky-line[data-level='1'] .fv-le-sticky-ln {
+  color: #f0ece6;
+}
+.fv-le-sticky-line[data-level='2'] .fv-le-sticky-ln {
+  color: #60a5fa;
+}
+.fv-le-sticky-line[data-level='3'] .fv-le-sticky-ln {
+  color: #a78bfa;
+}
+.fv-le-sticky-line[data-level='4'] .fv-le-sticky-ln {
+  color: #34d399;
+}
+.fv-le-sticky-line[data-level='5'] .fv-le-sticky-ln {
+  color: #fbbf24;
+}
+.fv-le-sticky-line[data-level='6'] .fv-le-sticky-ln {
+  color: #fb7185;
+}
+.fv-le-sticky-ln {
+  flex-shrink: 0;
+  width: 52px; /* matches gutter width */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 10px;
+  font-size: 11px;
+  color: var(--ash);
+  background: color-mix(in srgb, var(--canvas) 70%, var(--surface-soft) 30%);
+  border-right: 1px solid var(--hairline);
+  height: 100%;
+  box-sizing: border-box;
+}
+.fv-le-sticky-text {
+  padding-left: 12px;
+  padding-right: 12px;
+  font-size: 12.5px;
+  color: var(--graphite);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.fv-le-sticky-line:hover .fv-le-sticky-text {
+  color: var(--ink);
+}
+
+/* ─── Minimap ──────────────────────────────────────────────────────────────── */
+.fv-minimap {
+  flex-shrink: 0;
+  width: 80px;
+  height: 100%;
+  overflow-y: hidden;
+  overflow-x: hidden;
+  position: relative;
+  background: color-mix(in srgb, var(--canvas) 70%, var(--surface-soft) 30%);
+  border-left: 1px solid var(--hairline);
+  cursor: pointer;
+  user-select: none;
+  /* smooth-scroll the internal scroll position */
+  scroll-behavior: auto;
+}
+.fv-minimap-canvas {
+  display: block;
+  width: 80px;
+  image-rendering: pixelated;
+}
+.fv-minimap-viewport {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  pointer-events: none;
+  transition:
+    top 60ms linear,
+    height 60ms linear;
+}
+.fv-minimap:hover .fv-minimap-viewport {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+/* ─── File Tab Bar ──────────────────────────────────────────────────────────── */
+
+.ftb-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  flex-shrink: 0;
+  height: 40px;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  background: var(--surface-soft);
+  gap: 0;
+}
+.ftb-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.ftb-tabs {
+  padding: 8px 8px 0;
+  gap: 8px;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  max-width: calc(100% - 32px);
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ftb-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ftb-search {
+  margin: 8px 0 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 40px;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--graphite);
+  cursor: pointer;
+}
+.ftb-search:hover {
+  background: var(--surface-card);
+  color: var(--ink);
+}
+
+.ftb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px 0 10px;
+  height: 100%;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ash);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-family: inherit;
+  transition:
+    background 80ms,
+    color 80ms;
+  position: relative;
+  box-sizing: border-box;
+  outline: none;
+}
+.ftb-tab:hover {
+  background: var(--surface-card);
+  color: var(--ink-soft);
+}
+.ftb-tab.is-active {
+  color: var(--ink);
+  background: var(--surface-card);
+}
+
+.ftb-tab:focus-visible {
+  outline: 1px solid var(--hairline-strong);
+  outline-offset: -1px;
+}
+
+.ftb-tab-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ftb-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  transition:
+    opacity 80ms,
+    background 80ms,
+    color 80ms;
+}
+.ftb-tab:hover .ftb-tab-close,
+.ftb-tab.is-active .ftb-tab-close,
+.gh-btn:hover .ftb-tab-close,
+.gh-btn--active .ftb-tab-close {
+  opacity: 0.7;
+}
+.ftb-tab:hover .ftb-tab-close:hover,
+.ftb-tab.is-active .ftb-tab-close:hover,
+.gh-btn:hover .ftb-tab-close:hover,
+.gh-btn--active .ftb-tab-close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+
+.fv-le-gutter {
+  flex-shrink: 0;
+  width: 52px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--canvas) 70%, var(--surface-soft) 30%);
+  border-right: 1px solid var(--hairline);
+  user-select: none;
+}
+.fv-le-gutter-inner {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.fv-le-ln {
+  position: relative;
+  height: 20px; /* = 12.5px font-size × 1.6 line-height — must match LINE_HEIGHT_PX in FilePreviewPane.tsx */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 10px;
+  font-size: 11px;
+  color: var(--ash);
+  box-sizing: border-box;
+}
+/* Modified line: yellow bar */
+.fv-le-ln.is-modified::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #eab308;
+  border-radius: 0 2px 2px 0;
+}
+/* Added line: green bar */
+.fv-le-ln.is-added::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #4ade80;
+  border-radius: 0 2px 2px 0;
+}
+
+/* ─── Heading-level gutter colors ───────────────────────────────────────────── */
+/* Each heading line in the gutter gets a vivid colored line number + left accent */
+.fv-le-ln.is-h1 {
+  color: #e8e3dc;
+  font-weight: 650;
+}
+.fv-le-ln.is-h2 {
+  color: #60a5fa;
+}
+.fv-le-ln.is-h3 {
+  color: #a78bfa;
+}
+.fv-le-ln.is-h4 {
+  color: #34d399;
+}
+.fv-le-ln.is-h5 {
+  color: #f59e0b;
+}
+.fv-le-ln.is-h6 {
+  color: #f87171;
+}
+
+/* Thin accent bar on the left edge of heading lines */
+.fv-le-ln.is-h1::before,
+.fv-le-ln.is-h2::before,
+.fv-le-ln.is-h3::before,
+.fv-le-ln.is-h4::before,
+.fv-le-ln.is-h5::before,
+.fv-le-ln.is-h6::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+}
+.fv-le-ln.is-h1::before {
+  background: #e8e3dc;
+}
+.fv-le-ln.is-h2::before {
+  background: #60a5fa;
+}
+.fv-le-ln.is-h3::before {
+  background: #a78bfa;
+}
+.fv-le-ln.is-h4::before {
+  background: #34d399;
+}
+.fv-le-ln.is-h5::before {
+  background: #f59e0b;
+}
+.fv-le-ln.is-h6::before {
+  background: #f87171;
+}
+
+/* Modified/added bars re-declared after heading rules so they win for heading lines too */
+.fv-le-ln.is-modified::before {
+  background: #eab308;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+}
+.fv-le-ln.is-added::before {
+  background: #4ade80;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+}
+
+/* ─── Sticky breadcrumb heading-level colors ────────────────────────────────── */
+.fv-le-sticky-line[data-level='1'] .fv-le-sticky-text {
+  color: #e8e3dc;
+  font-weight: 600;
+}
+.fv-le-sticky-line[data-level='2'] .fv-le-sticky-text {
+  color: #60a5fa;
+}
+.fv-le-sticky-line[data-level='3'] .fv-le-sticky-text {
+  color: #a78bfa;
+}
+.fv-le-sticky-line[data-level='4'] .fv-le-sticky-text {
+  color: #34d399;
+}
+.fv-le-sticky-line[data-level='5'] .fv-le-sticky-text {
+  color: #f59e0b;
+}
+.fv-le-sticky-line[data-level='6'] .fv-le-sticky-text {
+  color: #f87171;
+}
+
+/* Sticky line number tinted to match heading level */
+.fv-le-sticky-line[data-level='1'] .fv-le-sticky-ln {
+  color: color-mix(in srgb, #e8e3dc 60%, var(--stone));
+}
+.fv-le-sticky-line[data-level='2'] .fv-le-sticky-ln {
+  color: color-mix(in srgb, #60a5fa 60%, var(--stone));
+}
+.fv-le-sticky-line[data-level='3'] .fv-le-sticky-ln {
+  color: color-mix(in srgb, #a78bfa 60%, var(--stone));
+}
+.fv-le-sticky-line[data-level='4'] .fv-le-sticky-ln {
+  color: color-mix(in srgb, #34d399 60%, var(--stone));
+}
+.fv-le-sticky-line[data-level='5'] .fv-le-sticky-ln {
+  color: color-mix(in srgb, #f59e0b 60%, var(--stone));
+}
+.fv-le-sticky-line[data-level='6'] .fv-le-sticky-ln {
+  color: color-mix(in srgb, #f87171 60%, var(--stone));
+}
+
+/* Content wrap — positions highlight pre and textarea on top of each other */
+.fv-le-content-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* ─── Syntax highlight overlay (VS Code-style mirror behind transparent textarea) ── */
+.fv-le-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.fv-le-highlight-inner {
+  /* transform driven by JS: translateY(-scrollTop) to mirror textarea scroll */
+  transform-origin: top left;
+}
+/* Must exactly match .fv-le-textarea padding/font so tokens align 1:1 */
+.fv-le-highlight .shiki,
+.fv-le-highlight pre {
+  margin: 0;
+  padding: 14px 16px 14px 12px;
+  font-family: 'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre;
+  overflow: visible;
+}
+
+/* ─── Search match overlay ────────────────────────────────────────────── */
+/* Sits above syntax layer (z-1) and below textarea (z-1) interaction areas */
+.fv-le-search-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2; /* above syntax (0) and textarea (1) but pointer-events:none */
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+/* Must be pixel-identical to .fv-le-textarea for marks to land on the right chars */
+.fv-le-search-pre {
+  margin: 0;
+  padding: 14px 16px 14px 12px;
+  font-family: 'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre;
+  overflow: visible;
+  color: transparent; /* hide text — only mark backgrounds show */
+  transform-origin: top left;
+}
+.fv-search-mark {
+  background: rgba(255, 214, 0, 0.28);
+  border-radius: 2px;
+  color: transparent; /* keep text invisible, show only background */
+  outline: 1px solid rgba(255, 214, 0, 0.4);
+}
+.fv-search-mark--current {
+  background: rgba(255, 148, 30, 0.6);
+  outline: 1.5px solid rgba(255, 160, 30, 0.95);
+  border-radius: 2px;
+}
+.fv-le-textarea {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  flex: none;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--ink);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  padding: 14px 16px 14px 12px;
+  box-sizing: border-box;
+  tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.fv-le-textarea::selection {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink-soft) 28%, transparent);
+}
+
+.fv-le-ln.is-comment-target {
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--ink-soft) 14%, transparent);
+}
+
+.fv-le-ln.is-comment-target::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 4px;
+  border-left: 2px solid color-mix(in srgb, var(--ink-soft) 72%, transparent);
+  pointer-events: none;
+}
+
+.fv-line-comment-highlight {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  background: color-mix(in srgb, var(--ink-soft) 13%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--ink-soft) 64%, transparent);
+  pointer-events: none;
+}
+
+.fv-line-comment-btn {
+  position: absolute;
+  left: 8px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--ink-soft) 42%, var(--hairline));
+  border-radius: 6px;
+  color: var(--ink-soft);
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  transform: translateY(-1px);
+}
+
+.fv-line-comment-btn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink-soft) 16%, var(--surface-raised));
+}
+
+.fv-line-comment-popover {
+  position: absolute;
+  left: 36px;
+  right: 16px;
+  z-index: 4;
+  padding: 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 10px;
+  background: var(--canvas);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.38);
+}
+
+.fv-line-comment-input {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  border: 1px solid color-mix(in srgb, var(--ink-soft) 55%, var(--hairline-strong));
+  border-radius: 7px;
+  padding: 9px 10px;
+  color: var(--ink);
+  background: var(--canvas);
+  font: inherit;
+  outline: none;
+}
+
+.fv-line-comment-input:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink-soft) 24%, transparent);
+}
+
+.fv-line-comment-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--ash);
+  font-size: 12px;
+}
+
+.fv-line-comment-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.fv-line-comment-secondary,
+.fv-line-comment-primary {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.fv-line-comment-secondary {
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  background: transparent;
+}
+
+.fv-line-comment-primary {
+  border: 1px solid color-mix(in srgb, var(--ink-soft) 44%, var(--hairline));
+  color: var(--canvas);
+  background: var(--ink-soft);
+}
+
+.fv-line-comment-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.line-comment-chip {
+  max-width: min(560px, 100%);
+}
+
+.line-comment-chip .ctx-chip-icon {
+  color: var(--ink-soft);
+}
+
+.line-comment-chip-meta {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+
+.line-comment-chip-meta::after {
+  content: '·';
+  margin: 0 2px 0 6px;
+  color: var(--ash);
+}
+
+.line-comment-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+/* ─── Fold UI ──────────────────────────────────────────────────────────────── */
+
+/* Fold-toggle chevron button — lives inside .fv-le-ln for foldable headings */
+.fv-le-fold-btn {
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 13px;
+  height: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 7px;
+  line-height: 1;
+  color: var(--ash);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    color 0.12s;
+  border-radius: 2px;
+  z-index: 2;
+}
+/* Show fold button when hovering the gutter OR when section is already collapsed */
+.fv-le-gutter:hover .fv-le-ln.is-foldable .fv-le-fold-btn,
+.fv-le-ln.is-foldable .fv-le-fold-btn.is-collapsed {
+  opacity: 1;
+}
+.fv-le-fold-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+/* Fold placeholder row in the gutter — shown instead of collapsed lines */
+.fv-le-fold-placeholder-ln {
+  justify-content: center;
+  padding-right: 0;
+  cursor: pointer;
+  color: var(--ash);
+}
+.fv-le-fold-placeholder-ln:hover {
+  color: var(--graphite);
+  background: rgba(255, 255, 255, 0.04);
+}
+.fv-le-fold-dots {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: inherit;
+}
+
+/* Textarea when read-only due to collapsed sections */
+.fv-le-textarea--folded {
+  cursor: default;
+}
+
+/* Word wrap for long lines in the editor */
+.fv-le-textarea--wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: hidden;
+}
+
+/* ─── Code / markdown preview ──────────────────────────────────────────────── */
+.fv-code-preview {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--shiki-color-background);
+  color: var(--shiki-color-text);
+  box-sizing: border-box;
+}
+.fv-code-preview .shiki,
+.fv-code-preview pre {
+  min-height: 100%;
+  margin: 0;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  background: var(--shiki-color-background);
+  color: var(--shiki-color-text);
+  font-family: 'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre;
+  overflow: hidden;
+}
+.fv-code-preview .shiki code,
+.fv-code-preview pre code {
+  display: block;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+.fv-code-preview .line {
+  display: block;
+  min-height: 1lh;
+}
+
+.fv-md-preview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 24px 32px;
+  max-width: 760px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ─── State messages ───────────────────────────────────────────────────────── */
+.fv-state-msg {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--ash);
+  padding: 40px 24px;
+  text-align: center;
+}
+.fv-state-msg--error {
+  color: var(--danger, #f87171);
+}
+
+/* ─── Split view (editor left + preview right) ─────────────────────────────── */
+.fv-split-wrap {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: row;
+}
+.fv-split-editor {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fv-split-divider {
+  width: 1px;
+  flex-shrink: 0;
+  background: var(--hairline);
+}
+.fv-split-preview {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.fv-split-preview-header {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  border-left: 1px solid var(--hairline);
+}
+.fv-split-preview-title {
+  flex: 1;
+  font-size: 12px;
+  color: var(--ash);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.fv-split-preview-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto; /* this div IS the scroll container for sync */
+  overflow-x: auto;
+  border-left: 1px solid var(--hairline);
+  background: var(--shiki-color-background);
+}
+/* reuse previews but let the split pane's outer container own scrolling for sync */
+.fv-split-preview-content .fv-code-preview {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+.fv-split-preview-content .fv-md-preview {
+  flex: none;
+  overflow: visible; /* outer .fv-split-preview-content handles scrolling */
+  max-width: none;
+  padding: 20px 24px;
+  margin: 0;
+}
+
+/* ─── Image viewer ─────────────────────────────────────────────────────────── */
+.fv-image-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: var(--surface-inset);
+  overflow: auto;
+}
+.fv-image {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: var(--r-sm);
+}
+
+/* ── Model dropdown with search + icon buttons ─────────────────────────────── */
+.composer-model-dropdown {
+  min-width: 280px;
+  padding-bottom: 4px;
+}
+.cmd-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 4px;
+  border-bottom: 1px solid var(--hairline);
+}
+.cmd-search-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.cmd-search {
+  width: 100%;
+  border: none;
+  background: var(--surface-soft);
+  border-radius: var(--r-sm);
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--ink);
+  outline: none;
+}
+.cmd-search::placeholder {
+  color: var(--ash);
+}
+.cmd-icon-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ash);
+}
+.cmd-icon-btn:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.cmd-empty {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--ash);
+  text-align: center;
+}

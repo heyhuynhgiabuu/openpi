@@ -43,7 +43,11 @@ export function useGitPanelDerived(config: {
         (f) => !f.staged && f.status !== 'U'
       ) ?? []
   )
-  const totalChanged = createMemo(() => status()?.files.length ?? 0)
+  const totalChanged = createMemo(() => {
+    const files = status()?.files
+    if (!files || files.length === 0) return 0
+    return new Set(files.map((file) => file.path)).size
+  })
 
   const branchLabel = createMemo(() => {
     const current = status()

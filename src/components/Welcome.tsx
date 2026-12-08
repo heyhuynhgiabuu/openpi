@@ -1,6 +1,6 @@
-import logoUrl from '@icons/icon.svg'
 import { ExternalLink, FolderOpen } from 'lucide-solid'
 import { createEffect, createSignal, Show } from 'solid-js'
+import { OpenPiLogo } from './ui/logo'
 
 type WelcomeProps = {
   appName: string
@@ -19,7 +19,7 @@ export function Welcome(props: WelcomeProps) {
   return (
     <div class="welcome-screen">
       <div class="welcome-logo-stage">
-        <img class="welcome-logo" src={logoUrl} alt="OpenPi" />
+        <OpenPiLogo class="welcome-logo" aria-label="OpenPi" />
         <span class="welcome-logo-scan" aria-hidden="true" />
       </div>
       <div class="eyebrow">{props.appName}</div>
