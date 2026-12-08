@@ -1,4 +1,4 @@
-import type { Context } from '@earendil-works/chord'
+import type { Context } from '@earendil-works/chord/context'
 import type { Harness } from '@earendil-works/pi-durable'
 
 /** pi-durable's task kind for a compaction (a conversation can keep working while it summarizes). */

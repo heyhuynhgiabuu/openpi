@@ -2,7 +2,7 @@ import type { UserMessage } from '@earendil-works/pi-ai'
 import { describe, expect, it } from 'vitest'
 import { lineIdFor } from '../electron/pi/durable/sessionItems'
 import { leafOf, placeTree } from '../electron/pi/durable/sessionTree'
-import type { EntryRecord } from '../electron/pi/durable/wire'
+import type { EntryRecord } from '../electron/pi/durable/types'
 import { assistant, conversationId, entryId } from './helpers/wireEvents'
 
 /**

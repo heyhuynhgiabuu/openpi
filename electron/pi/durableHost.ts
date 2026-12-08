@@ -97,10 +97,10 @@ async function open(
   if (!model) throw new Error(`default model ${provider}/${modelId} is not available`)
 
   const harness = await openDurableHarness({
-    backend: 'jsonl',
+    backend: 'sqlite',
     directory: join(agentDir, 'durable', identity.storeId ?? identity.sessionId),
-    // Resuming must fail loudly when the store is gone: the jsonl backend creates an empty
-    // directory, and the export after it would then replace the session's history with nothing.
+    // Resuming must fail loudly when the store is gone: opening an empty store would cause
+    // the export after it to replace the session's history with nothing.
     requireStore: identity.storeId !== undefined,
     conversationIds: identity.conversationIds,
     model: { provider, modelId },
@@ -121,11 +121,10 @@ async function open(
     },
     // A task that faulted or hit the restart limit must say so: the prompt would otherwise just
     // stop answering, with nothing in the transcript to explain why.
-    onReport: (error, info) => {
-      outputLine(
-        info.type === 'task_parked' ? 'warn' : 'error',
-        `[durable] ${info.type}: ${error instanceof Error ? error.message : String(error)}`
-      )
+    onReport: (report) => {
+      const level = report.kind === 'task_interrupted' ? 'warn' : 'error'
+      const detail = report.error instanceof Error ? report.error.message : String(report.error)
+      outputLine(level, `[durable] ${report.kind}: ${detail}`)
     },
   })
   return {

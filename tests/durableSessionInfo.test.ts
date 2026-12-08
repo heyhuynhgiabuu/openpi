@@ -52,7 +52,11 @@ describe('durable session info', () => {
       await t.sessions.handleCommand({ type: 'copy_last_assistant_text', requestId: 'c2' })
 
       const stats = reply(t.sent, 'stats_result')?.stats
-      expect(Number(stats?.inputTokens)).toBeGreaterThan(0)
+      const promptTokens =
+        Number(stats?.inputTokens) +
+        Number(stats?.cacheWriteTokens) +
+        Number(stats?.cacheReadTokens)
+      expect(promptTokens).toBeGreaterThan(0)
       expect(Number(stats?.outputTokens)).toBeGreaterThan(0)
       expect(Number(stats?.contextTokens)).toBeGreaterThan(0)
       expect(Number(stats?.contextUsagePercent)).toBeGreaterThan(0)

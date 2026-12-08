@@ -1,4 +1,4 @@
-import { NOTHING_TO_COMPACT } from './durable/wireCompaction'
+import { NOTHING_TO_COMPACT } from './durable/compaction'
 import type { DurableHarness } from './durable/types'
 import type { SidecarCommand, SidecarMessage } from './sidecarTypes'
 

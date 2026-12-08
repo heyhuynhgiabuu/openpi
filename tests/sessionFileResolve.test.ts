@@ -1,6 +1,6 @@
 import type { AssistantMessage, UserMessage } from '@earendil-works/pi-ai'
 import { describe, expect, it } from 'vitest'
-import type { EntryRecord } from '../electron/pi/durable/wire'
+import type { EntryRecord } from '../electron/pi/durable/types'
 import { lineIdFor } from '../electron/pi/durable/sessionItems'
 import { resolveLineEntry } from '../electron/pi/durable/sessionFile'
 import { assistant, conversationId, entryId } from './helpers/wireEvents'

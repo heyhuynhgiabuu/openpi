@@ -95,9 +95,9 @@ describe('durable model choice against the SDK oracle (#37 item 7)', () => {
   it('agrees with the SDK when a usable default is stored', async () => {
     // Deliberately not `gpt-5.5`, which is openai's table default. With this two-provider fixture
     // an SDK ignoring `settings.json` picks anthropic either way, so that is not what the choice is
-    // for: what only `o4-mini` catches is an SDK that keeps the stored provider and substitutes
-    // that provider's table default.
-    const stored = { defaultProvider: 'openai', defaultModel: 'o4-mini' }
+    // for: what only a non-default model like `gpt-4.1-mini` catches is an SDK that keeps the
+    // stored provider and substitutes that provider's table default.
+    const stored = { defaultProvider: 'openai', defaultModel: 'gpt-4.1-mini' }
     const home = await agentDir(stored)
     const models = await runtime(home)
 

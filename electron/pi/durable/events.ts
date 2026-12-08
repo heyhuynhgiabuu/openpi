@@ -1,17 +1,21 @@
-import type { Context } from '@earendil-works/chord'
-import type { AgentEvent, ConversationId, Harness } from '@earendil-works/pi-durable'
-import { watchEvents } from '@earendil-works/pi-durable'
-import { createWireTranslator, type WireEvent, type WireOptions } from './wire'
+import type { Context } from '@earendil-works/chord/context'
+import type {
+  Conversation,
+  ConversationView,
+  EntryRecord,
+  TranscriptView,
+} from '@earendil-works/pi-durable'
+import { ConversationTranscript } from '@earendil-works/pi-durable'
+import { createLiveProjection, type LiveProjectionOptions, type WireEvent } from './liveProjection'
 
 /**
- * Phase 8.3d: durable agent events for the renderer.
+ * Native pi-durable 1.8 event stream over `Conversation.watch()` + `ConversationTranscript`.
  *
- * `watchEvents()` speaks pi-durable's vocabulary, which shares names with the coding agent's but
- * not shapes (see `wire.ts`). Each event is translated into the renderer's before it reaches the
- * sink, which is what the sidecar sends as `session_event`.
+ * `pi-durable@1.5+` removed `watchEvents()` in favor of structural `ConversationView` snapshots
+ * (`entries` + `LiveDoc` + `InboxDoc`). `ConversationTranscript` merges windowed entries without
+ * losing history across window slides, and `createLiveProjection` derives the renderer events.
  */
 
-/** Minimal sink shape; the sidecar passes `send({ type: 'session_event', event })`. */
 export interface EventSink {
   (event: WireEvent): void
 }
@@ -21,39 +25,64 @@ export interface DurableEventsHandle {
   stop: () => Promise<void>
 }
 
-/**
- * Attach to a conversation and forward every translated event to `sink`.
- *
- * The initial `snapshot` is fed to the translator too: it seeds the in-flight message and the queue
- * depth, so attaching mid-run still produces coherent `message_update`s and `agent_settled`.
- */
 export async function attachDurableEvents(
-  harness: Harness,
-  conversationId: ConversationId,
+  conversation: Conversation,
   context: Context,
   sink: EventSink,
-  options: WireOptions = {}
+  options: LiveProjectionOptions = {}
 ): Promise<DurableEventsHandle> {
-  const stream = await watchEvents(harness, conversationId, context)
-  const translate = createWireTranslator(options)
+  const handle = await conversation.watch(context, { min: 50, max: 100 })
+  const transcript = new ConversationTranscript(
+    (query, limit, loadCtx) => conversation.entries(query, limit, undefined, loadCtx),
+    { pageSize: 100 }
+  )
+  const project = createLiveProjection(options)
+  const seenEntries = new Set<number>()
   let stopped = false
 
-  const forward = (event: AgentEvent): void => {
+  const emitFromTranscript = (merged: TranscriptView, seedOnly: boolean): void => {
     if (stopped) return
-    for (const wire of translate(event)) sink(wire)
+    const entries: EntryRecord[] = []
+    for (const item of merged.items) {
+      if (item.kind !== 'entry') continue
+      const id = Number(item.entry.id)
+      if (seenEntries.has(id)) continue
+      seenEntries.add(id)
+      entries.push(item.entry)
+    }
+    const events = seedOnly ? project(merged.docs, [], entries) : project(merged.docs, entries)
+    for (const event of events) {
+      if (stopped) return
+      sink(event)
+    }
   }
 
-  forward(stream.snapshot)
-  stream.start(async (events: readonly AgentEvent[]) => {
+  const processView = async (view: ConversationView, seedOnly: boolean): Promise<void> => {
     if (stopped) return
-    for (const event of events) forward(event)
+    let merged = transcript.merge(view)
+    // Backfill any gap caused by a burst > 50 entries between watch ticks.
+    for (const item of merged.items) {
+      if (stopped) return
+      if (item.kind === 'gap') {
+        merged = await transcript.fillGap(item, context)
+      }
+    }
+    emitFromTranscript(merged, seedOnly)
+  }
+
+  await processView(handle.value, true)
+  handle.start(async (call) => {
+    if (stopped) return
+    if (call.kind === 'value') {
+      await processView(call.value, false)
+    }
   })
 
   return {
     async stop(): Promise<void> {
       if (stopped) return
       stopped = true
-      await stream.stop()
+      await handle.stop()
     },
   }
 }

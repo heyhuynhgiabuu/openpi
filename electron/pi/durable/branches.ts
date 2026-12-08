@@ -1,4 +1,4 @@
-import type { Context } from '@earendil-works/chord'
+import type { Context } from '@earendil-works/chord/context'
 import type { Conversation, Harness } from '@earendil-works/pi-durable'
 import { conversationIdOf } from './ids'
 import { readHistory } from './history'

@@ -4,7 +4,7 @@ import {
   toLlmContent,
   type StdioTransportOptions,
 } from '@earendil-works/pi-mcp'
-import { Type } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import type { Extension, ToolRegistration } from '@earendil-works/pi-durable'
 import { mcpToolName, type DurableMcpServer } from './mcpConfig'

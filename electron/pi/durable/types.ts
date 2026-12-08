@@ -1,5 +1,6 @@
 import type { ModelThinkingLevel, Models, MutableModels } from '@earendil-works/pi-ai'
-import type { ReportInfo } from '@earendil-works/pi-durable'
+import type { EntryRecord, Report } from '@earendil-works/pi-durable'
+export type { EntryRecord }
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import type { DurableReviewOptions } from './review'
 import type { SessionFileHeader, SessionFileResult } from './sessionFile'
@@ -34,8 +35,8 @@ export interface DurableSubmitResult {
   reason?: string
 }
 
-/** Storage backend for the durable store. SQLite arrives in a later slice behind a capability check. */
-export type DurableBackend = 'jsonl' | 'memory'
+/** Storage backend for the durable store. */
+export type DurableBackend = 'jsonl' | 'sqlite' | 'memory'
 
 /** Outcome of a manual compaction. `nothing` means the conversation was too small to summarize. */
 export type DurableCompaction =
@@ -49,13 +50,13 @@ export interface DurableQueued {
 }
 
 export interface DurableHarnessOptions {
-  /** Directory for the JSONL store; required for the `jsonl` backend, ignored for `memory`. */
+  /** Directory for the SQLite or JSONL store; required for `sqlite`/`jsonl`, ignored for `memory`. */
   directory?: string
   /**
-   * Reports that a task faulted or was parked at the restart limit. Forwarded from pi-durable
-   * because a parked task is otherwise invisible: the prompt simply stops answering.
+   * Reports that a task faulted, was interrupted, or storage failed. Forwarded from pi-durable
+   * because a faulted task is otherwise invisible: the prompt simply stops answering.
    */
-  onReport?: (error: unknown, info: ReportInfo) => void
+  onReport?: (report: Report) => void
   backend?: DurableBackend
   /**
    * Reopening an existing session: fail when the store directory is missing instead of letting the
