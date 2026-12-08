@@ -1,10 +1,12 @@
 import { Search, ShieldAlert, Wrench } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import type { CustomizationItem } from '../../lib/ipc'
+import type { CustomizationItem, McpBuiltinStatus } from '../../lib/ipc'
 import { ExtensionCard } from './ExtensionCard'
+import { McpStatusSection } from './McpStatusSection'
 
 type ExtensionsPaneProps = {
   items: CustomizationItem[]
+  mcpStatus?: McpBuiltinStatus
   loading: boolean
   workspaceTrusted?: boolean
   onTrustWorkspace?: () => void
@@ -141,6 +143,8 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
           packages.
         </p>
       </section>
+
+      <McpStatusSection status={props.mcpStatus} />
 
       <div class="extension-toolbar">
         <div class="extension-filter-tabs" role="tablist" aria-label="Extension scope filter">

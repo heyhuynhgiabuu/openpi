@@ -58,10 +58,37 @@ export const setExtensionEnabledRequestSchema = z.object({
 })
 export type SetExtensionEnabledRequest = z.infer<typeof setExtensionEnabledRequestSchema>
 
+export const mcpServerStatusSchema = z.object({
+  name: z.string(),
+  scope: z.enum(['global', 'project']),
+  transport: z.enum(['stdio', 'http', 'unknown']),
+  exposure: z.enum(['codemode', 'deferred', 'direct', 'hidden']),
+  enabled: z.boolean(),
+  blockedByTrust: z.boolean(),
+  command: z.string().optional(),
+})
+export type McpServerStatus = z.infer<typeof mcpServerStatusSchema>
+
+export const builtinToolStatusSchema = z.object({
+  id: z.enum(['mcp', 'codemode', 'tool-search']),
+  enabled: z.boolean(),
+  activeByDefault: z.boolean(),
+  note: z.string(),
+})
+export type BuiltinToolStatus = z.infer<typeof builtinToolStatusSchema>
+
+export const mcpBuiltinStatusSchema = z.object({
+  builtins: z.array(builtinToolStatusSchema),
+  servers: z.array(mcpServerStatusSchema),
+  errors: z.array(z.string()),
+})
+export type McpBuiltinStatus = z.infer<typeof mcpBuiltinStatusSchema>
+
 export const customizationsInventorySchema = z.object({
   cwd: z.string().nullable(),
   workspaceTrusted: z.boolean(),
   runtime: z.enum(['sdk', 'durable']).optional(),
+  mcpStatus: mcpBuiltinStatusSchema.optional(),
   items: z.array(customizationItemSchema),
   diagnostics: z.array(customizationDiagnosticSchema),
 })

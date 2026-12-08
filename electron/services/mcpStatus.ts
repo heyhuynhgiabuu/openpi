@@ -1,0 +1,180 @@
+/**
+ * mcpStatus — read-only main-process inspector for Pi built-in extensions
+ * (`mcp`, `codemode`, `tool-search`) and configured MCP servers.
+ *
+ * Security boundary: NEVER forward `env` values, HTTP `headers`, `url` strings,
+ * `args`, or raw `JSON.parse`/`fs` error messages over IPC. Only server names,
+ * scope, transport kind, exposure, enabled/trust status, `path.basename(command)`,
+ * and static error labels cross to the renderer.
+ */
+
+import path from 'node:path'
+import type {
+  BuiltinToolStatus,
+  McpBuiltinStatus,
+  McpServerStatus,
+} from '../../src/lib/ipc/customizations'
+import type { RuntimePreference } from '../pi/runtimePreference'
+import { loadMcpFile, type ParsedServerEntry, readSettingsFlags } from './mcpConfigRead'
+
+function mergeServers(
+  globalEntries: ParsedServerEntry[],
+  projectEntries: ParsedServerEntry[],
+  workspaceTrusted: boolean,
+  runtime: RuntimePreference
+): McpServerStatus[] {
+  if (!workspaceTrusted) {
+    return [...globalEntries.map((e) => e.server), ...projectEntries.map((e) => e.server)]
+  }
+  const byName = new Map<string, McpServerStatus>()
+  for (const entry of globalEntries) byName.set(entry.server.name, entry.server)
+  for (const entry of projectEntries) {
+    if (runtime === 'durable' && entry.server.transport !== 'stdio') {
+      // Matches loadDurableMcpConfig: rejected non-stdio/override project entries do not replace global servers.
+      continue
+    }
+    const existing = byName.get(entry.server.name)
+    if (entry.isOverride && existing) {
+      byName.set(entry.server.name, {
+        ...existing,
+        scope: 'project',
+        enabled: entry.explicitEnabled ?? existing.enabled,
+        exposure: entry.explicitExposure ?? existing.exposure,
+      })
+    } else {
+      byName.set(entry.server.name, entry.server)
+    }
+  }
+  return [...byName.values()]
+}
+
+function buildDurableBuiltins(activeServers: McpServerStatus[]): BuiltinToolStatus[] {
+  const activeCount = activeServers.length
+  return [
+    {
+      id: 'mcp',
+      enabled: true,
+      activeByDefault: activeCount > 0,
+      note:
+        activeCount > 0
+          ? `${activeCount} active MCP stdio server${activeCount === 1 ? '' : 's'} (durable bridges stdio servers).`
+          : 'Standby until a stdio server is configured in mcp.json.',
+    },
+    {
+      id: 'codemode',
+      enabled: false,
+      activeByDefault: false,
+      note: 'Unavailable in durable runtime (uses tool-search for deferred MCP tools).',
+    },
+    {
+      id: 'tool-search',
+      enabled: true,
+      activeByDefault: activeCount > 0,
+      note:
+        activeCount > 0
+          ? 'Active for deferred MCP tool discovery.'
+          : 'Standby until an active stdio MCP server is configured.',
+    },
+  ]
+}
+
+export function inspectMcpAndBuiltins(options: {
+  agentDir: string
+  cwd: string
+  workspaceTrusted: boolean
+  runtime: RuntimePreference
+}): McpBuiltinStatus {
+  const errors: string[] = []
+  const globalFile = loadMcpFile(
+    path.join(options.agentDir, 'mcp.json'),
+    'global',
+    false,
+    options.runtime,
+    errors
+  )
+  const projectFile = loadMcpFile(
+    path.join(options.cwd, '.pi', 'mcp.json'),
+    'project',
+    !options.workspaceTrusted,
+    options.runtime,
+    errors
+  )
+
+  const servers = mergeServers(
+    globalFile.entries,
+    projectFile.entries,
+    options.workspaceTrusted,
+    options.runtime
+  )
+  const activeServers = servers.filter((s) => {
+    if (!s.enabled || s.blockedByTrust || s.exposure === 'hidden') return false
+    return options.runtime === 'durable' ? s.transport === 'stdio' : s.transport !== 'unknown'
+  })
+
+  if (options.runtime === 'durable') {
+    return { builtins: buildDurableBuiltins(activeServers), servers, errors }
+  }
+
+  if (!options.workspaceTrusted) {
+    const blockedNote =
+      'Blocked until workspace is trusted (SDK disables extensions in untrusted workspaces).'
+    return {
+      builtins: [
+        { id: 'mcp', enabled: false, activeByDefault: false, note: blockedNote },
+        { id: 'codemode', enabled: false, activeByDefault: false, note: blockedNote },
+        { id: 'tool-search', enabled: false, activeByDefault: false, note: blockedNote },
+      ],
+      servers,
+      errors,
+    }
+  }
+
+  const autoEnableCodemode = projectFile.autoEnableCodemode ?? globalFile.autoEnableCodemode ?? true
+  const { disabledBuiltins, enabledTools } = readSettingsFlags(options)
+  const mcpEnabled = !disabledBuiltins.has('mcp')
+  const codemodeEnabled = !disabledBuiltins.has('codemode')
+  const toolSearchEnabled = !disabledBuiltins.has('tool-search')
+  const codemodeActive =
+    codemodeEnabled &&
+    (enabledTools.has('codemode') ||
+      (autoEnableCodemode && mcpEnabled && activeServers.some((s) => s.exposure === 'codemode')))
+  const toolSearchActive =
+    toolSearchEnabled &&
+    (enabledTools.has('tool_search') ||
+      (mcpEnabled && activeServers.some((s) => s.exposure === 'deferred')))
+
+  const builtins: BuiltinToolStatus[] = [
+    {
+      id: 'mcp',
+      enabled: mcpEnabled,
+      activeByDefault: mcpEnabled && activeServers.length > 0,
+      note: !mcpEnabled
+        ? 'Disabled via -builtin:mcp in settings.json.'
+        : activeServers.length > 0
+          ? `${activeServers.length} active MCP server${activeServers.length === 1 ? '' : 's'}.`
+          : 'Standby until a server is configured in mcp.json.',
+    },
+    {
+      id: 'codemode',
+      enabled: codemodeEnabled,
+      activeByDefault: codemodeActive,
+      note: !codemodeEnabled
+        ? 'Disabled via -builtin:codemode in settings.json.'
+        : codemodeActive
+          ? 'Active via defaultTools (+codemode) or codemode-exposed MCP servers.'
+          : 'Standby until defaultTools includes +codemode or an MCP server uses codemode.',
+    },
+    {
+      id: 'tool-search',
+      enabled: toolSearchEnabled,
+      activeByDefault: toolSearchActive,
+      note: !toolSearchEnabled
+        ? 'Disabled via -builtin:tool-search in settings.json.'
+        : toolSearchActive
+          ? 'Active for deferred tool discovery.'
+          : 'Standby until defaultTools includes +tool_search or deferred MCP servers exist.',
+    },
+  ]
+
+  return { builtins, servers, errors }
+}

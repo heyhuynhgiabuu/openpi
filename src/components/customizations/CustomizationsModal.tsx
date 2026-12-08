@@ -373,6 +373,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                   <Show when={activeType() === 'extensions'}>
                     <ExtensionsPane
                       items={activeItems()}
+                      mcpStatus={inventory()?.mcpStatus}
                       loading={loading()}
                       workspaceTrusted={inventory()?.workspaceTrusted}
                       onTrustWorkspace={props.cwd ? () => void trustWorkspace() : undefined}

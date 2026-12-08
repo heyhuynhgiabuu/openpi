@@ -24,6 +24,7 @@ import {
   toDiagnostic,
 } from './customizationHelpers'
 import { applyDurableExtensionStatus } from './durableExtensionStatus'
+import { inspectMcpAndBuiltins } from './mcpStatus'
 
 type PackageOperationScope = Exclude<SourceScope, 'temporary'>
 
@@ -287,6 +288,7 @@ export async function discoverCustomizations(options: {
     cwd,
     workspaceTrusted,
     runtime,
+    mcpStatus: inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted, runtime }),
     items: finalItems,
     diagnostics,
   }
