@@ -6,7 +6,7 @@
 
 ### Added
 
-- **Remote PWA prompt, steer, follow-up, and abort controls (Phase 9.4)** — opt-in mobile control toggle (`controlEnabled`, fail-closed on relaunch/disable) in **Settings → General → Remote**, paired-device `POST /api/session/prompt|steer|followup|abort` endpoints with live SSE `control_update` capabilities, and a mobile composer in the PWA (`docs/decisions/2026-12-08-remote-prompt-phase-9-4.md`) ([`#106`](https://github.com/heyhuynhgiabuu/openpi/pull/106), `66bdcc6`).
+- **Remote PWA prompt, steer, follow-up, and abort controls (Phase 9.4)** — opt-in mobile control toggle (`controlEnabled`, fail-closed on relaunch/disable) in **Settings → General → Remote**, paired-device `POST /api/session/prompt|steer|follow-up|abort` endpoints with live SSE `control_update` capabilities, and a mobile composer in the PWA (`docs/decisions/2026-12-08-remote-prompt-phase-9-4.md`) ([`#106`](https://github.com/heyhuynhgiabuu/openpi/pull/106), `66bdcc6`).
 - **Read-only MCP, codemode, and tool-search status inspection** — compact status card in **Customizations → Extensions** surfacing built-in status chips and configured `~/.pi/agent/mcp.json` / `<cwd>/.pi/mcp.json` servers with strict secret stripping (`env`, `headers`, `url`, `args`, and raw JSON parse snippets never cross IPC) and SDK/durable runtime-accurate trust gating ([`#108`](https://github.com/heyhuynhgiabuu/openpi/pull/108), `325c5b9`).
 
 ### Fixed
