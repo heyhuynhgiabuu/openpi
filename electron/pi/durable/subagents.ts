@@ -1,0 +1,96 @@
+import {
+  AssistantEntry,
+  configure,
+  defineExtension,
+  defineTool,
+  type Extension,
+  type ToolRegistration,
+} from '@earendil-works/pi-durable'
+import { num, obj, opt, str } from '@earendil-works/pi-schema'
+import {
+  buildChildAgentChange,
+  SUBAGENTS_EXTENSION_NAME,
+  type SubagentPreset,
+} from './subagentAgents'
+import {
+  createBackgroundSubagentTools,
+  findSubagentPreset,
+  SubagentAnchorTask,
+  SubagentRegistryDoc,
+} from './subagentBackground'
+import { messageText } from './text'
+
+export { SubagentAnchorTask, SubagentRegistryDoc }
+
+const runParams = obj({
+  task: str({ description: 'Task prompt for the foreground subagent', minLength: 1 }),
+  preset: opt(str({ description: 'Optional agent preset name from .pi/agents/*.md' })),
+})
+const runOutput = obj({ status: str(), conversationId: num(), answer: str() })
+
+/**
+ * Native Durable subagents extension (`openpi.subagents`):
+ * - `subagent_run`: foreground task-owned child conversation (aborts bottom-up with parent).
+ * - `subagent_spawn` / `subagent_message` / `subagent_stop` / `subagent_list`: persistent
+ *   background subagents anchored on a `{ background: true }` task boundary.
+ */
+export function createSubagentsExtension(
+  presets: readonly SubagentPreset[] = []
+): Extension<ToolRegistration> {
+  const runTool = defineTool({
+    name: 'subagent_run',
+    description: 'Run a foreground subagent in a child conversation and wait for its answer.',
+    parameters: runParams,
+    structuredOutputSchema: runOutput,
+    replay: 'safe',
+    execute: async (args, api, context) => {
+      const preset = findSubagentPreset(presets, args.preset)
+      if (args.preset && !preset) {
+        return {
+          output: [{ type: 'text', text: `Unknown subagent preset: ${args.preset}` }],
+          isError: true,
+        }
+      }
+      const parentAgent = await api.agent(context)
+      const childId = await api.commit(async (tx) => {
+        const existing = (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0]
+        if (existing !== undefined) return existing.id
+        const created = await tx.createConversation({
+          ownership: { kind: 'task', taskId: api.taskId },
+        })
+        await configure(tx, created.id, buildChildAgentChange(preset, parentAgent))
+        return created.id
+      }, context)
+
+      await api.details({ conversationId: childId }, context)
+      const child = await api.conversation(childId, context)
+      if (!child) {
+        return {
+          output: [{ type: 'text', text: `Child conversation ${childId} not found` }],
+          isError: true,
+        }
+      }
+      const submission = await child.submit(
+        { type: 'input', content: args.task, requestId: `subagent:${api.taskId}` },
+        context
+      )
+      const settled = await submission.wait(context)
+      let answer = ''
+      if (settled.status === 'done' && settled.type === 'input') {
+        const entry = await api.commit((tx) => tx.entry(AssistantEntry, settled.answer), context)
+        answer = messageText(entry?.model?.[0]) ?? ''
+      }
+      const payload = { status: settled.status, conversationId: childId, answer }
+      return {
+        output: [{ type: 'text', text: answer || settled.status }],
+        structuredOutput: payload,
+      }
+    },
+  })
+
+  return defineExtension({
+    name: SUBAGENTS_EXTENSION_NAME,
+    tasks: [SubagentAnchorTask],
+    tools: [runTool, ...createBackgroundSubagentTools(presets)],
+  })
+}

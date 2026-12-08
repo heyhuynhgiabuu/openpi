@@ -5,6 +5,8 @@ import { loadCustomizationsExtension } from './sections'
 import type { DurableCustomizations } from './customizations'
 import { policyToolHooks } from './policy'
 import { reviewToolHooks } from './review'
+import { discoverSubagentPresets } from './subagentAgents'
+import { createSubagentsExtension } from './subagents'
 import type { DurablePolicyWiring, DurableReviewWiring } from './types'
 
 /**
@@ -28,6 +30,8 @@ export async function prepareRegistry(
     userAgentDir?: string
     workspacePath?: string | null
     projectTrusted?: boolean
+    tools?: boolean
+    subagents?: boolean
     policy?: boolean | DurablePolicyWiring
     review?: DurableReviewWiring
   }
@@ -72,6 +76,14 @@ export async function prepareRegistry(
         ],
       })
     )
+  }
+  if (options.tools !== false && options.subagents !== false) {
+    const presets = discoverSubagentPresets({
+      userAgentDir: options.userAgentDir,
+      workspacePath: options.workspacePath,
+      projectTrusted: options.projectTrusted,
+    })
+    registry.install(createSubagentsExtension(presets))
   }
   return { customizations, diagnostics }
 }

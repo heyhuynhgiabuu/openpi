@@ -21,6 +21,8 @@ export interface OpenResources {
   closeMcp?: () => Promise<void>
   /** Closes the QuickJS codemode sandbox, once it exists. */
   closeCodemode?: () => Promise<void>
+  /** Closes the pi-env execution environment connection, once it exists. */
+  closeEnv?: () => Promise<void>
   /** The harness, once it exists. Closing it closes the store too. */
   harness?: Harness
   /** The store, as the final backstop for a harness whose own close threw. */
@@ -35,6 +37,7 @@ export async function releaseOnFailure(
 ): Promise<never> {
   await resources.closeMcp?.().catch(() => undefined)
   await resources.closeCodemode?.().catch(() => undefined)
+  await resources.closeEnv?.().catch(() => undefined)
   await resources.harness?.close(context).catch(() => undefined)
   await resources.storage?.close(context).catch(() => undefined)
   throw error
