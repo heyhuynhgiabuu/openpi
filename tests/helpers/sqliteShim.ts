@@ -1,4 +1,15 @@
-import { DatabaseSync } from 'node:sqlite'
+import { createRequire } from 'node:module'
+import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
+
+// Node 22.19 omits experimental `node:sqlite` from `module.builtinModules`, so Vitest 5's
+// external list misses it and Vite 8 rejects static `import 'node:sqlite'` in transformed
+// test helpers. Loading it through `createRequire` bypasses Vite bundling while using the
+// real built-in engine at runtime.
+const nodeRequire = createRequire(import.meta.url)
+// SAFETY: Node >= 22.13 ships `node:sqlite` with `DatabaseSync`; `import type` keeps the type contract.
+const { DatabaseSync } = nodeRequire('node:sqlite') as {
+  DatabaseSync: typeof NodeDatabaseSync
+}
 
 /**
  * A `better-sqlite3` stand-in for tests that need real SQL.
