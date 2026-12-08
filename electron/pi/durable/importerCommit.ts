@@ -6,11 +6,24 @@ import {
   ToolResultEntry,
   UserEntry,
   type Conversation,
+  type EntryId,
 } from '@earendil-works/pi-durable'
+import { wrapSummary } from './text'
 
 export type ImportedTimelineItem =
-  | { kind: 'message'; role: 'user' | 'assistant' | 'toolResult' | 'system'; message: Message }
-  | { kind: 'compaction'; summary: string; timestamp: number }
+  | {
+      kind: 'message'
+      sourceId?: string
+      role: 'user' | 'assistant' | 'toolResult' | 'system'
+      message: Message
+    }
+  | {
+      kind: 'compaction'
+      sourceId?: string
+      summary: string
+      timestamp: number
+      firstKeptEntryId?: string
+    }
 
 /**
  * Commit parsed JSONL v3 timeline items directly into a durable conversation in one atomic
@@ -34,30 +47,45 @@ export async function commitImportedTimeline(
   if (toCommit.length === 0) return
 
   await conversation.commit(async (tx) => {
+    const sourceToDurableId = new Map<string, EntryId>()
     for (const item of toCommit) {
+      let committedId: EntryId | undefined
       if (item.kind === 'compaction') {
-        await tx.appendEntry(CompactionEntry, conversation.id, {
+        const keptHead =
+          item.firstKeptEntryId !== undefined
+            ? sourceToDurableId.get(item.firstKeptEntryId)
+            : undefined
+        const record = await tx.appendEntry(CompactionEntry, conversation.id, {
           model: [
             {
               role: 'user',
-              content: [{ type: 'text', text: item.summary }],
+              content: [{ type: 'text', text: wrapSummary(item.summary) }],
               timestamp: item.timestamp,
             },
           ],
           data: { reason: 'manual' },
-          head: 'self',
+          head: keptHead ?? 'self',
         })
-        continue
-      }
-      if (item.role === 'user') {
-        await tx.appendEntry(UserEntry, conversation.id, { model: [item.message] })
+        committedId = record.id
+      } else if (item.role === 'user') {
+        const record = await tx.appendEntry(UserEntry, conversation.id, {
+          model: [item.message],
+        })
+        committedId = record.id
       } else if (item.role === 'assistant') {
-        await tx.appendEntry(AssistantEntry, conversation.id, { model: [item.message] })
+        const record = await tx.appendEntry(AssistantEntry, conversation.id, {
+          model: [item.message],
+        })
+        committedId = record.id
       } else if (item.role === 'toolResult') {
-        await tx.appendEntry(ToolResultEntry, conversation.id, {
+        const record = await tx.appendEntry(ToolResultEntry, conversation.id, {
           model: [item.message],
           data: { diagnostics: [] },
         })
+        committedId = record.id
+      }
+      if (item.sourceId !== undefined && committedId !== undefined) {
+        sourceToDurableId.set(item.sourceId, committedId)
       }
     }
   }, context)

@@ -31,19 +31,16 @@ function entry(id: string, parentId: string | null, extra: Record<string, unknow
   return { id, parentId, timestamp: '2026-10-01T00:00:01.000Z', ...extra }
 }
 
-function userMessage(id: string, parentId: string | null, text: string) {
+function msg(id: string, parentId: string | null, role: 'user' | 'assistant', text: string) {
   return entry(id, parentId, {
     type: 'message',
-    message: { role: 'user', content: [{ type: 'text', text }], timestamp: 1 },
+    message: { role, content: [{ type: 'text', text }], timestamp: role === 'user' ? 1 : 2 },
   })
 }
-
-function assistantMessage(id: string, parentId: string | null, text: string) {
-  return entry(id, parentId, {
-    type: 'message',
-    message: { role: 'assistant', content: [{ type: 'text', text }], timestamp: 2 },
-  })
-}
+const userMessage = (id: string, parentId: string | null, text: string) =>
+  msg(id, parentId, 'user', text)
+const assistantMessage = (id: string, parentId: string | null, text: string) =>
+  msg(id, parentId, 'assistant', text)
 
 async function writeSession(lines: unknown[]): Promise<void> {
   file = join(dir, 'session.jsonl')
@@ -53,7 +50,6 @@ async function writeSession(lines: unknown[]): Promise<void> {
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'openpi-import-'))
 })
-
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
@@ -273,7 +269,11 @@ describe('session importer into a durable conversation', () => {
           timestamp: 3,
         },
       }),
-      entry('a4', 'a3', { type: 'compaction', summary: 'Compacted summary text' }),
+      entry('a4', 'a3', {
+        type: 'compaction',
+        summary: 'Before <summary>inner</summary> after',
+        firstKeptEntryId: 'a2',
+      }),
       assistantMessage('a5', 'a4', 'after compaction'),
     ])
     const { faux, harness, root } = await openEmptyRoot()
@@ -282,15 +282,18 @@ describe('session importer into a durable conversation', () => {
       expect(result.skipped).toEqual([])
       expect(faux.state.callCount).toBe(0)
       const all = await root.entries({}, 50, undefined, BACKGROUND_CONTEXT)
-      expect([...all.items].reverse().map((e) => e.kind)).toEqual([
+      const asc = [...all.items].reverse()
+      expect(asc.map((e) => e.kind)).toEqual([
         'pi.user',
         'pi.assistant',
         'pi.tool-result',
         'pi.compaction',
         'pi.assistant',
       ])
-      expect(JSON.stringify(all.items)).toContain('tool-output-body')
-      expect(JSON.stringify(all.items)).toContain('Compacted summary text')
+      // `firstKeptEntryId: 'a2'` maps to the durable entry ID of the assistant toolCall entry.
+      expect(asc[3]?.head).toBe(asc[1]?.id)
+      expect(JSON.stringify(asc)).toContain('tool-output-body')
+      expect(JSON.stringify(asc)).toContain('Before <summary>inner</summary> after')
     } finally {
       await harness.close(BACKGROUND_CONTEXT)
     }

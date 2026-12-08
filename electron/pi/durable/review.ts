@@ -25,6 +25,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { JsonObject, ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
+import { z } from 'zod'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import {
   asRecord,
@@ -134,18 +135,23 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
       },
       signal
     )
-    return editVerdict(shownPath, answer, hunks.length, input)
+    return editVerdict(shownPath, answer, hunks.length, call.arguments)
   }
 
   return { decide }
 }
+
+const editArgsSchema = z.object({
+  path: z.string(),
+  edits: z.array(z.object({ oldText: z.string(), newText: z.string() })),
+})
 
 /** Reads an answer for `edit`: supports full approval or partial hunk rewriting via `{ arguments }`. */
 function editVerdict(
   shownPath: string,
   answer: ExtensionUiResponse,
   hunkCount: number,
-  input: Record<string, unknown>
+  rawArgs: unknown
 ): ReviewDecision {
   if (answer.cancelled === true || answer.approved === undefined)
     return denial(shownPath, 'the review was not answered')
@@ -158,14 +164,13 @@ function editVerdict(
   if (!validIndices) return denial(shownPath, 'the review returned invalid hunk indexes')
   if (uniqueSorted.length === hunkCount) return undefined
 
-  const rawEdits = input.edits
-  if (!Array.isArray(rawEdits) || rawEdits.length !== hunkCount) {
+  const parsed = editArgsSchema.safeParse(rawArgs)
+  if (!parsed.success || parsed.data.edits.length !== hunkCount) {
     return denial(shownPath, 'partial approval is unavailable for this edit payload')
   }
-  const keptEdits = uniqueSorted.map((index) => rawEdits[index])
-  // SAFETY: `input` originates from `ToolHookCall.arguments` (`JsonObject`), and `keptEdits` is a
-  // subset of its JSON array `edits`, so `{ ...input, edits: keptEdits }` remains a valid JsonObject.
-  return { arguments: { ...input, edits: keptEdits } as JsonObject }
+  const keptEdits = uniqueSorted.map((index) => parsed.data.edits[index])
+  const rewritten: JsonObject = { path: parsed.data.path, edits: keptEdits }
+  return { arguments: rewritten }
 }
 
 /** Reads an answer for `write` as approve-or-refuse (whole-file writes are all or nothing). */

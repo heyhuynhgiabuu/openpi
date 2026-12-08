@@ -29,6 +29,7 @@ const messageEntry = baseEntry.extend({
 const compactionEntry = baseEntry.extend({
   type: z.literal('compaction'),
   summary: z.string().min(1),
+  firstKeptEntryId: z.string().optional(),
 })
 const headerEntry = z.object({ type: z.literal('session') }).passthrough()
 const looseEntry = baseEntry.extend({ type: z.string() }).passthrough()
@@ -190,11 +191,16 @@ export async function importSessionFile(filePath: string): Promise<ImportResult>
     const compaction = compactionEntry.safeParse(entry)
     if (compaction.success) {
       const parsedTime = Date.parse(compaction.data.timestamp)
-      timeline.push({
+      const item: ImportedTimelineItem = {
         kind: 'compaction',
+        sourceId: id,
         summary: compaction.data.summary,
         timestamp: Number.isFinite(parsedTime) ? parsedTime : 0,
-      })
+      }
+      if (compaction.data.firstKeptEntryId !== undefined) {
+        item.firstKeptEntryId = compaction.data.firstKeptEntryId
+      }
+      timeline.push(item)
       continue
     }
     const parsed = messageEntry.safeParse(entry)
@@ -205,7 +211,7 @@ export async function importSessionFile(filePath: string): Promise<ImportResult>
       continue
     }
     messages.push({ role: message.role, message })
-    timeline.push({ kind: 'message', role: message.role, message })
+    timeline.push({ kind: 'message', sourceId: id, role: message.role, message })
   }
 
   return { messages, timeline, counts, skipped, invalid: false }
