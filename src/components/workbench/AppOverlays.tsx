@@ -1,4 +1,4 @@
-import { lazy, Show, Suspense } from 'solid-js'
+import { createEffect, createSignal, lazy, Show, Suspense } from 'solid-js'
 import type { ModelInfo } from '../../lib/ipc'
 import type { PaletteCommand } from '../CommandPalette'
 import type { ActiveTab } from '../customizations/CustomizationsModal'
@@ -58,6 +58,11 @@ interface AppOverlaysProps {
 }
 
 export function AppOverlays(props: AppOverlaysProps) {
+  const [customizationsMounted, setCustomizationsMounted] = createSignal(false)
+  createEffect(() => {
+    if (props.customizationsOpen) setCustomizationsMounted(true)
+  })
+
   return (
     <>
       <Show when={props.fileSearchOpen}>
@@ -83,7 +88,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         </Suspense>
       </Show>
 
-      <Show when={props.customizationsOpen}>
+      <Show when={customizationsMounted()}>
         <Suspense>
           <CustomizationsModal
             open={props.customizationsOpen}

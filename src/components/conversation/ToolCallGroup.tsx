@@ -1,12 +1,41 @@
 import { ChevronDown, ChevronRight, Wrench } from 'lucide-solid'
 import { type Component, createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
+import { isBackgroundHandoff, isValidPiTaskId, parseTaskDetails } from '../../lib/taskToolHelpers'
 import type { ToolCard } from '../../types/session'
 import { ToolCardView } from './ToolCardView'
 
 type TaskStatus = 'running' | 'done' | 'error'
+type CardRunState = 'running' | 'error' | 'done'
 
 const FOLD_THRESHOLD = 3
+
+function resolveCardState(
+  card: ToolCard,
+  resolveTaskId?: (card: ToolCard) => string | null,
+  resolveTaskStatus?: (taskId: string | null) => TaskStatus | null
+): CardRunState {
+  if (card.toolName === 'task') {
+    const details = parseTaskDetails(card.args, card.details)
+    const candidateId = details.task_id ?? resolveTaskId?.(card) ?? null
+    const id = candidateId && isValidPiTaskId(candidateId) ? candidateId : null
+    const artifact = id ? (resolveTaskStatus?.(id) ?? null) : null
+    if (artifact === 'error') return 'error'
+    if (artifact === 'done') return 'done'
+    if (artifact === 'running') return 'running'
+    if (card.isError) return 'error'
+    if (
+      card.streaming ||
+      (isBackgroundHandoff(details, card.output ?? '', card.streaming) && !details.phase)
+    ) {
+      return 'running'
+    }
+    return 'done'
+  }
+  if (card.streaming) return 'running'
+  if (card.isError) return 'error'
+  return 'done'
+}
 
 export interface ToolCallGroupProps {
   cards: ToolCard[]
@@ -24,8 +53,11 @@ export interface ToolCallGroupProps {
  * while keeping running or errored runs expanded automatically.
  */
 export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
-  const hasRunning = createMemo(() => props.cards.some((card) => card.streaming))
-  const hasError = createMemo(() => props.cards.some((card) => card.isError))
+  const cardState = (card: ToolCard) =>
+    resolveCardState(card, props.resolveTaskId, props.resolveTaskStatus)
+  const hasRunning = createMemo(() => props.cards.some((card) => cardState(card) === 'running'))
+  const failedCount = createMemo(() => props.cards.filter((c) => cardState(c) === 'error').length)
+  const hasError = createMemo(() => failedCount() > 0)
   const foldable = createMemo(() => props.cards.length >= FOLD_THRESHOLD)
 
   const [userToggled, setUserToggled] = createSignal(false)
@@ -48,7 +80,7 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
   const label = createMemo(() => {
     const count = props.cards.length
     if (hasRunning()) return `Running ${count} tools…`
-    const failed = props.cards.filter((c) => c.isError).length
+    const failed = failedCount()
     if (failed > 0) return `Used ${count} tools · ${failed} failed`
     return `Used ${count} tools`
   })

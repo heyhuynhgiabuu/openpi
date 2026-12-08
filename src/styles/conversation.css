@@ -92,10 +92,13 @@
   place-items: center;
   color: var(--ink);
 }
-.empty-session-logo-frame img {
+.empty-session-logo-frame img,
+.empty-session-logo-frame svg {
   width: 42px;
   height: 42px;
   opacity: 0.9;
+}
+.empty-session-logo-frame img {
   filter: grayscale(1) contrast(1.05);
 }
 .empty-session-title {
