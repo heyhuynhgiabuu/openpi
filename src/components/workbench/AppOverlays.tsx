@@ -1,11 +1,24 @@
-import { Show } from 'solid-js'
+import { lazy, Show, Suspense } from 'solid-js'
 import type { ModelInfo } from '../../lib/ipc'
-import { CommandPalette, type PaletteCommand } from '../CommandPalette'
-import { type ActiveTab, CustomizationsModal } from '../customizations/CustomizationsModal'
-import { FileSearchModal } from '../git/FileSearchModal'
-import { ConnectProviderModal } from '../providers/ConnectProviderModal'
-import { ManageModelsModal } from '../providers/ManageModelsModal'
+import type { PaletteCommand } from '../CommandPalette'
+import type { ActiveTab } from '../customizations/CustomizationsModal'
 import { ArchiveConfirmModal } from '../sidebar/ArchiveConfirmModal'
+
+const CommandPalette = lazy(() =>
+  import('../CommandPalette').then((m) => ({ default: m.CommandPalette }))
+)
+const CustomizationsModal = lazy(() =>
+  import('../customizations/CustomizationsModal').then((m) => ({ default: m.CustomizationsModal }))
+)
+const FileSearchModal = lazy(() =>
+  import('../git/FileSearchModal').then((m) => ({ default: m.FileSearchModal }))
+)
+const ConnectProviderModal = lazy(() =>
+  import('../providers/ConnectProviderModal').then((m) => ({ default: m.ConnectProviderModal }))
+)
+const ManageModelsModal = lazy(() =>
+  import('../providers/ManageModelsModal').then((m) => ({ default: m.ManageModelsModal }))
+)
 
 interface ArchivePending {
   label: string
@@ -48,42 +61,52 @@ export function AppOverlays(props: AppOverlaysProps) {
   return (
     <>
       <Show when={props.fileSearchOpen}>
-        <FileSearchModal
-          cwd={props.cwd}
-          onClose={props.onCloseFileSearch}
-          onFileClick={props.onOpenFile}
-        />
+        <Suspense>
+          <FileSearchModal
+            cwd={props.cwd}
+            onClose={props.onCloseFileSearch}
+            onFileClick={props.onOpenFile}
+          />
+        </Suspense>
       </Show>
 
       <Show when={props.commandPaletteOpen}>
-        <CommandPalette
-          cwd={props.cwd}
-          commands={props.commands}
-          sessions={props.sessions}
-          onClose={props.onCloseCommandPalette}
-          onOpenFile={props.onOpenFile}
-          onOpenSession={props.onOpenSession}
-        />
+        <Suspense>
+          <CommandPalette
+            cwd={props.cwd}
+            commands={props.commands}
+            sessions={props.sessions}
+            onClose={props.onCloseCommandPalette}
+            onOpenFile={props.onOpenFile}
+            onOpenSession={props.onOpenSession}
+          />
+        </Suspense>
       </Show>
 
-      <CustomizationsModal
-        open={props.customizationsOpen}
-        appName={props.appName}
-        appVersionLabel={props.appVersionLabel}
-        models={props.models}
-        currentModel={props.currentModel}
-        onSelectModel={props.onSelectModel}
-        onClose={props.onCloseCustomizations}
-        onError={props.onError}
-        cwd={props.cwd}
-        initialTab={props.customizationsInitialTab}
-      />
+      <Show when={props.customizationsOpen}>
+        <Suspense>
+          <CustomizationsModal
+            open={props.customizationsOpen}
+            appName={props.appName}
+            appVersionLabel={props.appVersionLabel}
+            models={props.models}
+            currentModel={props.currentModel}
+            onSelectModel={props.onSelectModel}
+            onClose={props.onCloseCustomizations}
+            onError={props.onError}
+            cwd={props.cwd}
+            initialTab={props.customizationsInitialTab}
+          />
+        </Suspense>
+      </Show>
 
       <Show when={props.connectProviderOpen}>
-        <ConnectProviderModal
-          onClose={props.onCloseConnectProvider}
-          onConnected={props.onProviderConnected}
-        />
+        <Suspense>
+          <ConnectProviderModal
+            onClose={props.onCloseConnectProvider}
+            onConnected={props.onProviderConnected}
+          />
+        </Suspense>
       </Show>
 
       <Show when={props.archivePending}>
@@ -98,13 +121,15 @@ export function AppOverlays(props: AppOverlaysProps) {
       </Show>
 
       <Show when={props.manageModelsOpen}>
-        <ManageModelsModal
-          models={props.models}
-          hiddenModels={props.hiddenModels}
-          onToggle={props.onToggleHiddenModel}
-          onClose={props.onCloseManageModels}
-          onConnectProvider={props.onConnectProviderFromModels}
-        />
+        <Suspense>
+          <ManageModelsModal
+            models={props.models}
+            hiddenModels={props.hiddenModels}
+            onToggle={props.onToggleHiddenModel}
+            onClose={props.onCloseManageModels}
+            onConnectProvider={props.onConnectProviderFromModels}
+          />
+        </Suspense>
       </Show>
     </>
   )

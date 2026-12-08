@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SubagentArtifact } from '../src/lib/ipc/_full'
+import type { SubagentArtifact } from '../src/lib/ipc'
 import { SubagentFileTracker } from '../src/lib/subagentFileTracker'
 
 function makeArtifact(overrides: Partial<SubagentArtifact> = {}): SubagentArtifact {

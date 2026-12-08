@@ -4,18 +4,25 @@
  * cache and the git-history data wiring — both are only used here.
  */
 
-import { Show } from 'solid-js'
+import { lazy, Show, Suspense } from 'solid-js'
 import { GitBranch, X } from 'lucide-solid'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
-import { FilePreviewPane } from '../FilePreviewPane'
 import { FileTabBar } from '../FileTabBar'
-import { GitHistoryTab } from '../git/GitHistoryTab'
-import { ReviewPane } from '../review/ReviewPane'
 import { ResizeHandle } from '../ResizeHandle'
 import { isDiffPreviewTab } from '../../lib/previewTabs'
+
+const FilePreviewPane = lazy(() =>
+  import('../FilePreviewPane').then((m) => ({ default: m.FilePreviewPane }))
+)
+const GitHistoryTab = lazy(() =>
+  import('../git/GitHistoryTab').then((m) => ({ default: m.GitHistoryTab }))
+)
+const ReviewPane = lazy(() =>
+  import('../review/ReviewPane').then((m) => ({ default: m.ReviewPane }))
+)
 
 type Fm = ReturnType<typeof useAppFileManager>
 type AgentReview = ReturnType<typeof useAgentReviewChanges>
@@ -96,52 +103,54 @@ export function ConversationPreviewSplit(props: {
             />
           </Show>
         </div>
-        <Show
-          when={props.historyActive()}
-          fallback={
-            <Show
-              when={isDiffPreviewTab(props.activePreviewTab())}
-              fallback={
-                <FilePreviewPane
-                  relativePath={props.activePreviewTab()}
+        <Suspense>
+          <Show
+            when={props.historyActive()}
+            fallback={
+              <Show
+                when={isDiffPreviewTab(props.activePreviewTab())}
+                fallback={
+                  <FilePreviewPane
+                    relativePath={props.activePreviewTab()}
+                    cwd={props.cwd}
+                    workspaceName={props.workspaceName}
+                    background={fm.fileSearchOpen()}
+                    findOpen={fm.fileFindOpen()}
+                    onFindOpened={props.onFindOpened}
+                    onAddLineComment={fm.addLineComment}
+                    onClose={() => fm.closeFile(fm.activeFileIdx())}
+                  />
+                }
+              >
+                <ReviewPane
                   cwd={props.cwd}
-                  workspaceName={props.workspaceName}
-                  background={fm.fileSearchOpen()}
-                  findOpen={fm.fileFindOpen()}
-                  onFindOpened={props.onFindOpened}
-                  onAddLineComment={fm.addLineComment}
-                  onClose={() => fm.closeFile(fm.activeFileIdx())}
+                  source={props.reviewSource()}
+                  onSourceChange={props.setReviewSource}
+                  agentReview={props.agentReview}
+                  requestedGitPath={fm.activeDiff()?.path ?? null}
+                  comments={fm.lineComments()}
+                  onAddComment={fm.addLineComment}
+                  onRemoveComment={fm.removeLineComment}
+                  fileContentFor={fileCache.fileContentFor}
+                  ensureFileContent={fileCache.ensureFileContent}
                 />
-              }
-            >
-              <ReviewPane
-                cwd={props.cwd}
-                source={props.reviewSource()}
-                onSourceChange={props.setReviewSource}
-                agentReview={props.agentReview}
-                requestedGitPath={fm.activeDiff()?.path ?? null}
-                comments={fm.lineComments()}
-                onAddComment={fm.addLineComment}
-                onRemoveComment={fm.removeLineComment}
-                fileContentFor={fileCache.fileContentFor}
-                ensureFileContent={fileCache.ensureFileContent}
-              />
-            </Show>
-          }
-        >
-          <GitHistoryTab
-            history={gitHistoryState.history()}
-            historyQuery={gitHistoryState.historyQuery()}
-            historyLoading={gitHistoryState.historyLoading()}
-            historyError={gitHistoryState.historyError()}
-            selectedCommit={gitHistoryState.selectedCommit()}
-            graphColumnsByHash={gitHistoryState.graphColumnsByHash()}
-            maxGraphColumns={gitHistoryState.maxGraphColumns()}
-            onHistoryQueryChange={gitHistoryState.setHistoryQuery}
-            onLoadHistory={(query) => void gitHistoryState.loadHistory(query)}
-            onSelectCommit={gitHistoryState.setSelectedCommit}
-          />
-        </Show>
+              </Show>
+            }
+          >
+            <GitHistoryTab
+              history={gitHistoryState.history()}
+              historyQuery={gitHistoryState.historyQuery()}
+              historyLoading={gitHistoryState.historyLoading()}
+              historyError={gitHistoryState.historyError()}
+              selectedCommit={gitHistoryState.selectedCommit()}
+              graphColumnsByHash={gitHistoryState.graphColumnsByHash()}
+              maxGraphColumns={gitHistoryState.maxGraphColumns()}
+              onHistoryQueryChange={gitHistoryState.setHistoryQuery}
+              onLoadHistory={(query) => void gitHistoryState.loadHistory(query)}
+              onSelectCommit={gitHistoryState.setSelectedCommit}
+            />
+          </Show>
+        </Suspense>
       </div>
     </>
   )

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { startArtifactWatcher } from '../electron/services/artifactWatcher'
-import { IPC } from '../src/lib/ipc/_full'
+import { IPC } from '../src/lib/ipc'
 
 describe('artifactWatcher', () => {
   it('emits TODO files', () => {

@@ -9,9 +9,10 @@
  * instead of css-variables — css-variables is NOT bundled in shiki v3 and
  * causes createHighlighter to reject, silently breaking all highlighting.
  */
-import type { createHighlighter } from 'shiki'
+import type { HighlighterCore } from 'shiki/core'
+import { getActiveColorScheme } from './colorScheme'
 
-type HighlighterInstance = Awaited<ReturnType<typeof createHighlighter>>
+type HighlighterInstance = HighlighterCore
 
 let _highlighter: HighlighterInstance | null = null
 // Do NOT cache rejected promises — reset to null so the next call retries.
@@ -21,38 +22,45 @@ export async function ensureHighlighter(): Promise<HighlighterInstance> {
   if (_highlighter) return _highlighter
 
   if (!_highlighterPromise) {
-    _highlighterPromise = import('shiki')
-      .then(({ createHighlighter, createJavaScriptRegexEngine }) =>
-        createHighlighter({
-          // Use the JS regex engine — no WebAssembly needed, works under any CSP.
-          // Falls back gracefully on grammars that use Oniguruma-only features.
-          engine: createJavaScriptRegexEngine(),
-          // css-variables is NOT a bundled shiki v3 theme — do not include it.
-          // github-dark-dimmed  → dark UI, github-light → light UI.
-          themes: ['github-dark-dimmed', 'github-light'],
-          langs: [
-            'typescript',
-            'javascript',
-            'tsx',
-            'jsx',
-            'css',
-            'scss',
-            'html',
-            'json',
-            'bash',
-            'python',
-            'rust',
-            'go',
-            'yaml',
-            'markdown',
-            'sql',
-            'toml',
-            'ruby',
-            'php',
-            'graphql',
-            'plaintext',
-          ],
-        })
+    _highlighterPromise = Promise.all([
+      import('shiki/core'),
+      import('shiki/engine/javascript'),
+      import('@shikijs/themes/github-dark-dimmed'),
+      import('@shikijs/themes/github-light'),
+      import('@shikijs/langs/typescript'),
+      import('@shikijs/langs/javascript'),
+      import('@shikijs/langs/tsx'),
+      import('@shikijs/langs/jsx'),
+      import('@shikijs/langs/css'),
+      import('@shikijs/langs/scss'),
+      import('@shikijs/langs/html'),
+      import('@shikijs/langs/json'),
+      import('@shikijs/langs/bash'),
+      import('@shikijs/langs/python'),
+      import('@shikijs/langs/rust'),
+      import('@shikijs/langs/go'),
+      import('@shikijs/langs/yaml'),
+      import('@shikijs/langs/markdown'),
+      import('@shikijs/langs/sql'),
+      import('@shikijs/langs/toml'),
+      import('@shikijs/langs/ruby'),
+      import('@shikijs/langs/php'),
+      import('@shikijs/langs/graphql'),
+    ])
+      .then(
+        ([
+          { createHighlighterCore },
+          { createJavaScriptRegexEngine },
+          githubDarkDimmed,
+          githubLight,
+          ...langModules
+        ]) =>
+          createHighlighterCore({
+            // Use the JS regex engine — no WebAssembly needed, works under any CSP.
+            engine: createJavaScriptRegexEngine(),
+            themes: [githubDarkDimmed.default, githubLight.default],
+            langs: langModules.map((m) => m.default),
+          })
       )
       .then((h) => {
         _highlighter = h
@@ -117,14 +125,10 @@ export function extToLang(filename: string): string | null {
 }
 
 /**
- * Select the shiki theme that matches the current app theme.
- * Reads the data-theme attribute on :root (set by OpenPi's theme system).
+ * Select the shiki theme that matches the current app color scheme.
  */
 export function activeShikiTheme(): 'github-dark-dimmed' | 'github-light' {
-  if (typeof document === 'undefined') return 'github-dark-dimmed'
-  return document.documentElement.getAttribute('data-theme') === 'light'
-    ? 'github-light'
-    : 'github-dark-dimmed'
+  return getActiveColorScheme() === 'light' ? 'github-light' : 'github-dark-dimmed'
 }
 
 /**

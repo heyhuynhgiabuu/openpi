@@ -5,8 +5,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
-import type { ArtifactUpdate, TodoListFile } from '../../src/lib/ipc/_full'
-import { IPC } from '../../src/lib/ipc/_full'
+import type { ArtifactUpdate, TodoListFile } from '../../src/lib/ipc'
+import { IPC } from '../../src/lib/ipc'
 
 const POLL_MS = 2000
 

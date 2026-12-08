@@ -4,7 +4,7 @@
  * prop threading — state and actions are owned by App's hook composition.
  */
 
-import { Show, Suspense, lazy } from 'solid-js'
+import { createEffect, createSignal, lazy, Show, Suspense } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../../lib/ipc'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
@@ -12,13 +12,16 @@ import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 import type { useWorkbenchLayout } from '../../hooks/useWorkbenchLayout'
 import type { AppSessionMemos } from '../../app/appSessionMemos'
-import { GitSidePanel } from './GitSidePanel'
+import type { GitSidePanel as GitSidePanelType } from './GitSidePanel'
 import { RightPanel } from './RightPanel'
-import { TerminalPanel } from '../terminal/TerminalPanel'
 import { ConversationWorkspace } from './ConversationWorkspace'
 import { ResizeHandle } from '../ResizeHandle'
 
 const Homescreen = lazy(() => import('../Homescreen').then((m) => ({ default: m.Homescreen })))
+const GitSidePanel = lazy(() => import('./GitSidePanel').then((m) => ({ default: m.GitSidePanel })))
+const TerminalPanel = lazy(() =>
+  import('../terminal/TerminalPanel').then((m) => ({ default: m.TerminalPanel }))
+)
 
 type Session = ReturnType<typeof useOpenPiSession>
 type Fm = ReturnType<typeof useAppFileManager>
@@ -52,7 +55,7 @@ export function WorkbenchLayout(props: {
   setShowGitHistory: (value: boolean) => void
   setGitSyncLabel: (value: string) => void
   setGitSyncAction: (
-    value: Parameters<NonNullable<Parameters<typeof GitSidePanel>[0]['onSyncActionChange']>>[0]
+    value: Parameters<NonNullable<Parameters<typeof GitSidePanelType>[0]['onSyncActionChange']>>[0]
   ) => void
   setGitSyncMessage: (value: string | null) => void
   requestDeleteSession: (sessionPath: string) => void
@@ -62,6 +65,10 @@ export function WorkbenchLayout(props: {
   const fm = props.fm
   const memos = props.memos
   const layout = props.layout
+  const [terminalMounted, setTerminalMounted] = createSignal(false)
+  createEffect(() => {
+    if (props.terminalOpen) setTerminalMounted(true)
+  })
   return (
     <div class="workbench" ref={layout.setWorkbenchRef}>
       {/* ── Homescreen (full-width overlay) ── */}
@@ -101,24 +108,28 @@ export function WorkbenchLayout(props: {
         </Show>
 
         <div class="workbench-main">
-          <GitSidePanel
-            visible={props.gitPanelOpen && props.gitPanelSide === 'left'}
-            side="left"
-            cwd={memos.cwd()}
-            width={props.gitPanelWidth}
-            activeTab={props.gitPanelTab}
-            onActiveTabChange={props.setGitPanelTab}
-            onDragStart={layout.startGitDrag}
-            onResize={layout.resizeGitPanel}
-            onRequestFileSearch={() => props.setFileSearchOpen(true)}
-            onDiffOpen={fm.handleDiffOpen}
-            onCommitFileClick={fm.openCommitDiff}
-            onFileClick={fm.openFile}
-            onSyncLabelChange={props.setGitSyncLabel}
-            onSyncActionChange={props.setGitSyncAction}
-            onSyncMessageChange={props.setGitSyncMessage}
-            onOpenHistory={() => props.setShowGitHistory(true)}
-          />
+          <Show when={props.gitPanelOpen && props.gitPanelSide === 'left'}>
+            <Suspense>
+              <GitSidePanel
+                visible
+                side="left"
+                cwd={memos.cwd()}
+                width={props.gitPanelWidth}
+                activeTab={props.gitPanelTab}
+                onActiveTabChange={props.setGitPanelTab}
+                onDragStart={layout.startGitDrag}
+                onResize={layout.resizeGitPanel}
+                onRequestFileSearch={() => props.setFileSearchOpen(true)}
+                onDiffOpen={fm.handleDiffOpen}
+                onCommitFileClick={fm.openCommitDiff}
+                onFileClick={fm.openFile}
+                onSyncLabelChange={props.setGitSyncLabel}
+                onSyncActionChange={props.setGitSyncAction}
+                onSyncMessageChange={props.setGitSyncMessage}
+                onOpenHistory={() => props.setShowGitHistory(true)}
+              />
+            </Suspense>
+          </Show>
 
           <ConversationWorkspace
             session={props.session}
@@ -175,12 +186,16 @@ export function WorkbenchLayout(props: {
           </Show>
         </div>
 
-        <TerminalPanel
-          cwd={memos.cwd()}
-          isOpen={props.terminalOpen}
-          newTerminalRequest={props.newTerminalRequest}
-          onClose={() => props.setTerminalOpen(false)}
-        />
+        <Show when={terminalMounted()}>
+          <Suspense>
+            <TerminalPanel
+              cwd={memos.cwd()}
+              isOpen={props.terminalOpen}
+              newTerminalRequest={props.newTerminalRequest}
+              onClose={() => props.setTerminalOpen(false)}
+            />
+          </Suspense>
+        </Show>
       </Show>
     </div>
   )

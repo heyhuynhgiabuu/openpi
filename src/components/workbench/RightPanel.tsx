@@ -1,10 +1,11 @@
 /**
  * RightPanel — source control + file tree tabs.
  */
-import { createSignal, Show } from 'solid-js'
+import { createSignal, lazy, Show, Suspense } from 'solid-js'
 import type { GitChangedFile, GitFileDiff, GitSyncAction } from '../../lib/ipc'
-import { FileTree } from '../git/FileTree'
-import { GitPanel } from '../git/GitPanel'
+
+const FileTree = lazy(() => import('../git/FileTree').then((m) => ({ default: m.FileTree })))
+const GitPanel = lazy(() => import('../git/GitPanel').then((m) => ({ default: m.GitPanel })))
 
 interface Props {
   visible: boolean
@@ -51,28 +52,32 @@ export function RightPanel(props: Props) {
 
         <div class="rp-sidebar-content">
           <Show when={sidebarTab() === 'changes'}>
-            <GitPanel
-              cwd={props.cwd}
-              activeTab="changes"
-              hideHeader
-              side="right"
-              style={{ height: '100%', width: '100%', border: '0' }}
-              onDiffOpen={props.onDiffOpen}
-              onCommitFileClick={props.onCommitFileClick}
-              onSyncLabelChange={props.onSyncLabelChange}
-              onSyncActionChange={props.onSyncActionChange}
-              onSyncMessageChange={props.onSyncMessageChange}
-              onOpenHistory={props.onOpenHistory}
-            />
+            <Suspense>
+              <GitPanel
+                cwd={props.cwd}
+                activeTab="changes"
+                hideHeader
+                side="right"
+                style={{ height: '100%', width: '100%', border: '0' }}
+                onDiffOpen={props.onDiffOpen}
+                onCommitFileClick={props.onCommitFileClick}
+                onSyncLabelChange={props.onSyncLabelChange}
+                onSyncActionChange={props.onSyncActionChange}
+                onSyncMessageChange={props.onSyncMessageChange}
+                onOpenHistory={props.onOpenHistory}
+              />
+            </Suspense>
           </Show>
 
           <Show when={sidebarTab() === 'files'}>
-            <FileTree
-              cwd={props.cwd}
-              onFileClick={(path) => props.onFileClick(path)}
-              onFileDeleted={props.onFileDeleted}
-              onFileRenamed={props.onFileRenamed}
-            />
+            <Suspense>
+              <FileTree
+                cwd={props.cwd}
+                onFileClick={(path) => props.onFileClick(path)}
+                onFileDeleted={props.onFileDeleted}
+                onFileRenamed={props.onFileRenamed}
+              />
+            </Suspense>
           </Show>
         </div>
       </Show>
