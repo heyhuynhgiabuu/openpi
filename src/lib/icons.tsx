@@ -77,7 +77,24 @@ export interface LucideIconProps extends JSX.SvgSVGAttributes<SVGSVGElement> {
   absoluteStrokeWidth?: boolean
 }
 
+type SupportedSvgTag = 'path' | 'circle' | 'rect' | 'line' | 'polyline' | 'polygon' | 'ellipse'
+
+function isSupportedSvgTag(tag: string): tag is SupportedSvgTag {
+  return (
+    tag === 'path' ||
+    tag === 'circle' ||
+    tag === 'rect' ||
+    tag === 'line' ||
+    tag === 'polyline' ||
+    tag === 'polygon' ||
+    tag === 'ellipse'
+  )
+}
+
 function renderNode([tag, attrs]: IconNode[number]): JSX.Element {
+  if (!isSupportedSvgTag(tag)) {
+    throw new Error(`Unsupported Lucide SVG tag: ${tag}`)
+  }
   switch (tag) {
     case 'path':
       return <path {...attrs} />
@@ -93,8 +110,10 @@ function renderNode([tag, attrs]: IconNode[number]): JSX.Element {
       return <polygon {...attrs} />
     case 'ellipse':
       return <ellipse {...attrs} />
-    default:
-      return null
+    default: {
+      const exhaustive: never = tag
+      return exhaustive
+    }
   }
 }
 
