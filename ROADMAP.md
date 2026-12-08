@@ -26,9 +26,9 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.4.0
+## Current Status (beta) — v0.5.0
 
-**Direction (2026-10-27; default cutover 2026-12-08):** Phase 8 (durable runtime migration) default has flipped to `@earendil-works/pi-durable` 1.8.0 (with **Settings → General → Agent runtime** opt-out to `Pi SDK (legacy)` until Phase 8.4 cleanup); Phase 9 P0–P1 (read-only PWA + mobile gate approvals) shipped in `v0.3.0`, with Phase 9.4 (mobile prompt/steer/abort) next.
+**Direction (2026-10-27; default cutover 2026-12-08; Durable-native decision 2026-12-08):** Phase 8 (durable runtime migration) default has flipped to `@earendil-works/pi-durable` 1.8.0 (with **Settings → General → Agent runtime** opt-out to `Pi SDK (legacy)` until Stage 4 / Phase 8.4 deletion); Phase 9 P0–P2 (read-only PWA, mobile gate approvals, and opt-in fail-closed prompt/steer/follow-up/abort) shipped in `v0.5.0`. Next: 4-stage Durable-native migration removing `@earendil-works/pi-coding-agent` completely and adopting `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, and `@earendil-works/pi-env` (see `docs/decisions/2026-12-08-durable-native-architecture.md`).
 
 Done so far:
 - Electron shell with secure preload bridge, Zod-backed IPC contracts, sandboxed renderer, and main-owned authority for filesystem, PTY, Git, and app metadata.
@@ -519,7 +519,7 @@ Acceptance criteria:
 1. **8.1 — Parallel prototype (no user switch):** a `Harness` over Node SQLite in Electron main driving one conversation end-to-end (prompt → tool call → answer) through adapter modules only; `watch()` ops mapped onto the existing tool-card renderer. Shipped-path test drives both runtimes.
 2. **8.2 — Parity:** customizations (skills/prompts/themes → prompt sections and tools reading the existing Pi directories), extension compat loader (user/project `.ts` extensions → registry installs), `.pi/mcp.json` → MCP bridges with namespaces + deferred tools, trust/policy gates via `beforeTool` block hooks (pre-apply review equivalent), session index reading the durable store.
 3. **8.3 — Cutover gate:** one-time importer JSONL v3 → durable conversations (originals never rewritten); runtime choice behind a setting, default flips only when the parity matrix and shipped-path suites pass on all platforms.
-4. **8.4 — Cleanup:** remove the SDK sidecar path one full release cycle after cutover; keep the JSONL reader for export/archive.
+4. **8.4 — Durable-native cutover & cleanup:** execute the 4-stage migration in `docs/decisions/2026-12-08-durable-native-architecture.md` (Stage 1 durable parity → Stage 2 `pi-ai` + `safeStorage` auth/models/FS customizations → Stage 3 Main-process `Harness` + unified `openpi.sqlite` + `OpenPiConversationView` → Stage 4 remove `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, and `better-sqlite3`). Keep the JSONL v3 reader/writer strictly for one-time import and `/export-session`.
 
 **Acceptance:** same user-visible features on both runtimes (session sidebar, tool cards, steer/follow-up/abort, customizations, MCP/codemode, pre-apply gate, Git review flow); no session history lost across the import; pin + adapter test suite runs on every pi-durable bump.
 
@@ -547,7 +547,7 @@ Item 7 was the final gate before flipping the default; the owner explicitly acce
 
 **Goal:** let an owner monitor and gate OpenPi from their phone. The desktop is the **host** and stays the single authority; the phone is an **untrusted renderer** with the same main-process policy as the desktop renderer. Security requirements from `2026-09-13-remote-access-deferred.md` apply in full, plus the termux-audit negative checklist: **no tokens in query strings, no wildcard-interface binds, no static shared secrets; per-device pairing, revocable.**
 
-1. **9.1 — Host feed:** Electron main exposes the durable `watch()` op stream to paired clients over SSH forwarding (loopback bind + forwarded socket; `pi-server`/`pi-client` evaluated first, OpenPi-owned WebSocket fallback). Read-only by construction: no remote call may mutate.
+1. **9.1 — Host feed & SSH execution:** Electron main exposes the durable `watch()` op stream to paired clients over loopback + SSH forwarding (shipped via `electron/remote`), and remote SSH workspaces use `@earendil-works/pi-env` (`RemoteExecutionEnv` + `scanHostKey`/`acceptHostKey`, keeping `Harness`, SQLite, and credentials local on desktop; see `docs/decisions/2026-12-08-durable-native-architecture.md`). Read-only by construction unless the owner opts into approvals/controls.
 2. **9.2 — PWA mobile client (read-only):** session list, live conversation watch (tool cards, streaming text), token/cost. PWA, not a native app; no relay service.
 3. **9.3 — Approvals from mobile (P1):** high-risk confirms and the pre-apply gate resolve from the phone; a deny is final and logged. Nothing applies without an explicit approve.
 4. **9.4 — Prompt/steer from mobile (P2, shipped behind opt-in desktop toggle):** typed input (`prompt` / `steer` / `follow-up`) and `abort` over the paired channel, gated by a separate fail-closed `controlEnabled` toggle in Settings → General → Remote (always resets OFF on relaunch/disable) and policy-gated identically to desktop. See `docs/decisions/2026-12-08-remote-prompt-phase-9-4.md`.

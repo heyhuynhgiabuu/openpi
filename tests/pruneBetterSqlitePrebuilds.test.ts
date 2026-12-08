@@ -73,3 +73,58 @@ describe('pruneBetterSqlitePrebuilds', () => {
     )
   })
 })
+
+const ALL_PI_ENV_DIRS = [
+  'pi-env-android-arm64',
+  'pi-env-android-x64',
+  'pi-env-darwin-arm64',
+  'pi-env-darwin-x64',
+  'pi-env-linux-arm64',
+  'pi-env-linux-x64',
+  'pi-env-windows-arm64',
+  'pi-env-windows-x64',
+]
+
+function makePiEnvBinDir(subDirs = ALL_PI_ENV_DIRS): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'openpi-prune-pienv-'))
+  dirs.push(root)
+  const binDir = path.join(root, 'bin')
+  mkdirSync(binDir, { recursive: true })
+  for (const name of subDirs) {
+    const dir = path.join(binDir, name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, name.includes('windows') ? 'pi-env.exe' : 'pi-env'), 'stub')
+  }
+  return binDir
+}
+
+describe('prunePiEnvBinsDir', () => {
+  it('keeps only pi-env-darwin-arm64 on macOS arm64', () => {
+    const binDir = makePiEnvBinDir()
+    const result = pruneHook.prunePiEnvBinsDir(binDir, 'darwin', 3)
+    expect(result.kept).toEqual(['pi-env-darwin-arm64'])
+    expect(result.removed).toHaveLength(7)
+    expect(readdirSync(binDir)).toEqual(['pi-env-darwin-arm64'])
+  })
+
+  it('keeps only pi-env-windows-x64 on Windows x64', () => {
+    const binDir = makePiEnvBinDir()
+    const result = pruneHook.prunePiEnvBinsDir(binDir, 'win32', 1)
+    expect(result.kept).toEqual(['pi-env-windows-x64'])
+    expect(readdirSync(binDir)).toEqual(['pi-env-windows-x64'])
+  })
+
+  it('keeps only pi-env-linux-x64 on Linux x64', () => {
+    const binDir = makePiEnvBinDir()
+    const result = pruneHook.prunePiEnvBinsDir(binDir, 'linux', 1)
+    expect(result.kept).toEqual(['pi-env-linux-x64'])
+    expect(readdirSync(binDir)).toEqual(['pi-env-linux-x64'])
+  })
+
+  it('throws when the target platform binary directory is missing', () => {
+    const binDir = makePiEnvBinDir(['pi-env-linux-x64'])
+    expect(() => pruneHook.prunePiEnvBinsDir(binDir, 'darwin', 3)).toThrow(
+      /Missing required @earendil-works\/pi-env binary dir.*pi-env-darwin-arm64/
+    )
+  })
+})
