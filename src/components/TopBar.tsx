@@ -7,6 +7,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
 import { isMacPlatform } from '../lib/shortcutFormat'
+import { formatSessionTabTitle } from '../lib/sessionTitle'
 import { SessionProgressDot } from './conversation/SessionProgressDot'
 
 interface Props {
@@ -71,9 +72,10 @@ export function TopBar(props: Props) {
 
     return paths.map((path) => {
       const session = props.sessions.find((item) => item.path === path)
+      const rawTitle = session?.title || (path === activePath ? props.sessionName : '')
       return {
         path,
-        title: session?.title || (path === activePath ? props.sessionName : 'session'),
+        title: formatSessionTabTitle(rawTitle),
       }
     })
   })

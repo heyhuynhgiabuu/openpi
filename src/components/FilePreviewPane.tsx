@@ -15,6 +15,7 @@ import type { EditorView } from '@codemirror/view'
 import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
 import { useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import type { NewFileLineComment } from '../lib/fileLineComments'
+import { useColorScheme } from '../lib/colorScheme'
 import { ensureHighlighter, highlightCode } from '../lib/shiki'
 import { type EditorThemeId, isEditorThemeId } from './CodeMirrorEditor'
 import type { ViewMode } from './FilePreviewBody'
@@ -35,10 +36,12 @@ function escapeHtml(value: string): string {
 
 export function SyntaxPreview(props: { name: string; contents: string }) {
   const [html, setHtml] = createSignal('')
+  const colorScheme = useColorScheme()
 
   createEffect(() => {
     const name = props.name
     const contents = props.contents
+    colorScheme()
     let cancelled = false
 
     setHtml(`<pre>${escapeHtml(contents)}</pre>`)

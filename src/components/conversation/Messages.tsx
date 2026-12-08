@@ -7,6 +7,7 @@ import { ExtensionResponseCard } from './ExtensionResponseCard'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions } from './MessageActions'
 import { SystemMsg } from './SystemMessage'
+import { ToolCallGroup } from './ToolCallGroup'
 import { ToolCardView } from './ToolCardView'
 import { UserMessage } from './UserMessage'
 import { aggregateUsage, LiveUsageRow, UsageRow, usageTotal } from './usage'
@@ -129,22 +130,16 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
           {(segment) => {
             if (segment.kind === 'rail') {
               return (
-                <div class="tool-group-rail">
-                  <For each={segment.cards}>
-                    {(card) => (
-                      <ToolCardView
-                        card={card}
-                        shimmerActive={shouldShimmerTool(card)}
-                        onFileClick={props.onFileClick}
-                        onOpenSubSession={props.onOpenSubSession}
-                        onCancelTask={props.onCancelTask}
-                        resolveTaskId={props.resolveTaskId}
-                        resolveTaskStatus={props.resolveTaskStatus}
-                        displayPreferences={props.displayPreferences}
-                      />
-                    )}
-                  </For>
-                </div>
+                <ToolCallGroup
+                  cards={segment.cards}
+                  shouldShimmerTool={shouldShimmerTool}
+                  onFileClick={props.onFileClick}
+                  onOpenSubSession={props.onOpenSubSession}
+                  onCancelTask={props.onCancelTask}
+                  resolveTaskId={props.resolveTaskId}
+                  resolveTaskStatus={props.resolveTaskStatus}
+                  displayPreferences={props.displayPreferences}
+                />
               )
             }
 

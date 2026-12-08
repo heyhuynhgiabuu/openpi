@@ -1,6 +1,8 @@
-import type { Context } from '@earendil-works/chord'
+import type { Context } from '@earendil-works/chord/context'
 import type { Conversation, Harness } from '@earendil-works/pi-durable'
 import type { DurableCompaction } from './types'
+
+export const NOTHING_TO_COMPACT = 'Nothing to compact (session too small)'
 
 /** Run a manual compaction to its end and say what came of it. */
 export async function runCompaction(

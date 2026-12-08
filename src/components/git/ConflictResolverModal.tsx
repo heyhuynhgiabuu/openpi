@@ -10,6 +10,7 @@ import type { FileContents } from '@pierre/diffs'
 import { UnresolvedFile } from '@pierre/diffs'
 import { X } from 'lucide-solid'
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
+import { useColorScheme } from '../../lib/colorScheme'
 
 interface ConflictResolverModalProps {
   path: string
@@ -24,19 +25,24 @@ function ConflictRenderer(props: {
 }) {
   let containerRef!: HTMLDivElement
   let instance: UnresolvedFile | null = null
+  const colorScheme = useColorScheme()
 
   createEffect(() => {
+    const scheme = colorScheme()
     if (!containerRef) return
+    const opts = {
+      theme: scheme === 'light' ? ('pierre-light' as const) : ('pierre-dark' as const),
+      themeType: scheme,
+      disableFileHeader: true,
+      mergeConflictActionsType: 'default' as const,
+      onMergeConflictResolve(file: FileContents) {
+        props.onResolvedContent(file.contents)
+      },
+    }
     if (!instance) {
-      instance = new UnresolvedFile({
-        theme: 'pierre-dark',
-        themeType: 'dark',
-        disableFileHeader: true,
-        mergeConflictActionsType: 'default',
-        onMergeConflictResolve(file) {
-          props.onResolvedContent(file.contents)
-        },
-      })
+      instance = new UnresolvedFile(opts)
+    } else {
+      instance.setOptions(opts)
     }
     instance.render({ file: props.file, containerWrapper: containerRef, forceRender: true })
   })

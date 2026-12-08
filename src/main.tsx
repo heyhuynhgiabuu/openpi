@@ -1,7 +1,7 @@
 /* @refresh reload */
 import { render } from 'solid-js/web'
 import App from './App'
-import './index.css'
+import './styles/main.css'
 import '@xterm/xterm/css/xterm.css'
 
 const root = document.getElementById('root')

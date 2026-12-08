@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'electron-vite'
 import solidPlugin from 'vite-plugin-solid'
 
@@ -8,6 +9,7 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig({
   main: {
     build: {
+      externalizeDeps: false,
       outDir: 'out/main',
       rollupOptions: {
         input: {
@@ -26,6 +28,7 @@ export default defineConfig({
   },
   preload: {
     build: {
+      externalizeDeps: false,
       outDir: 'out/preload',
       rollupOptions: {
         input: {
@@ -40,7 +43,7 @@ export default defineConfig({
   },
   renderer: {
     root: '.',
-    plugins: [solidPlugin()],
+    plugins: [tailwindcss(), solidPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(rootDir, 'src'),

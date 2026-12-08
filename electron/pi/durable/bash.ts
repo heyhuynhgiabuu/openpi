@@ -1,4 +1,4 @@
-import type { Context } from '@earendil-works/chord'
+import type { Context } from '@earendil-works/chord/context'
 import { withCancel } from '@earendil-works/chord/context'
 import { OutputBuffer } from '@earendil-works/chord/output'
 import type { Conversation, EntryDraft } from '@earendil-works/pi-durable'

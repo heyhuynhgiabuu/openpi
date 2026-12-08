@@ -5,7 +5,7 @@
  * plus sub-session JSONL. This tracker remains for compatibility with
  * older artifact payloads but no longer reads TASKS markdown.
  */
-import type { SubagentArtifact } from './ipc/_full'
+import type { SubagentArtifact } from './ipc'
 
 export class SubagentFileTracker {
   private byId = new Map<string, SubagentArtifact>()

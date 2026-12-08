@@ -10,6 +10,7 @@ import { EditorView, highlightTrailingWhitespace, keymap } from '@codemirror/vie
 import { vim } from '@replit/codemirror-vim'
 import { basicSetup } from 'codemirror'
 import { createEffect, createSignal, onCleanup, onMount } from 'solid-js'
+import { useColorScheme } from '../lib/colorScheme'
 import { diagnosticsFor } from './editor/diagnostics'
 import { languageFor } from './editor/language'
 import { getActiveSearchMatch, searchHighlightExtension } from './editor/search'
@@ -51,6 +52,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   let editorRef!: HTMLDivElement
   let view: EditorView | undefined
   const [ready, setReady] = createSignal(false)
+  const colorScheme = useColorScheme()
   const languageCompartment = new Compartment()
   const diagnosticsCompartment = new Compartment()
   const themeCompartment = new Compartment()
@@ -118,21 +120,10 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
       parent: editorRef,
     })
 
-    const themeObserver = new MutationObserver(() => {
-      view?.dispatch({
-        effects: themeCompartment.reconfigure(codeMirrorThemeForCurrentAppTheme(props.editorTheme)),
-      })
-    })
-    themeObserver.observe(document.documentElement, {
-      attributeFilter: ['data-theme'],
-      attributes: true,
-    })
-
     props.onViewInit?.(view)
     setReady(true)
 
     onCleanup(() => {
-      themeObserver.disconnect()
       view?.destroy()
       view = undefined
     })
@@ -160,6 +151,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   })
 
   createEffect(() => {
+    colorScheme()
     if (!view || !ready()) return
     view.dispatch({
       effects: themeCompartment.reconfigure(codeMirrorThemeForCurrentAppTheme(props.editorTheme)),

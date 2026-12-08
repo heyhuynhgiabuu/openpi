@@ -5,7 +5,7 @@
 
 import { CheckCircle2, Circle, CircleAlert, Loader2, Square, X } from 'lucide-solid'
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
-import type { SubagentArtifact, TodoListFile } from '../lib/ipc/_full'
+import type { SubagentArtifact, TodoListFile } from '../lib/ipc'
 
 interface SubagentFileWidgetProps {
   artifacts: SubagentArtifact[]

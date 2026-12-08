@@ -16,12 +16,12 @@ export default defineConfig({
   build: {
     outDir: path.resolve(rootDir, 'out/pwa'),
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         entryFileNames: 'app.js',
         assetFileNames: 'app.css',
         chunkFileNames: 'app.js',
-        inlineDynamicImports: true,
+        codeSplitting: false,
       },
     },
   },

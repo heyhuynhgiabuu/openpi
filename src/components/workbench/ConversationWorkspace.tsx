@@ -1,19 +1,19 @@
 import { ArrowLeft } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, lazy, Show, Suspense } from 'solid-js'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
-import type { ModelInfo, SkillItem } from '../../lib/ipc'
-import type { AgentMentionOption } from '../composer/useComposerPickers'
+import type { ModelInfo } from '../../lib/ipc'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
-import { SessionMap } from '../map/SessionMap'
 import { SubagentFileWidget, TodoListTray } from '../SubagentFileWidget'
 import { SubagentWidget } from '../SubagentWidget'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { useCoreSlashCommands } from './useCoreSlashCommands'
 import { useTaskAgents } from './useTaskAgents'
+
+const SessionMap = lazy(() => import('../map/SessionMap').then((m) => ({ default: m.SessionMap })))
 
 type OpenPiSession = ReturnType<typeof useOpenPiSession>
 type AgentReview = ReturnType<typeof useAgentReviewChanges>
@@ -278,15 +278,17 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
 
       <Show when={sessionMapOpen() ? (props.session.ready?.sessionFile ?? null) : null}>
         {(sessionPath) => (
-          <SessionMap
-            sessionPath={sessionPath()}
-            leafId={props.branchLeafId}
-            treeVersion={props.treeVersion}
-            onClose={() => setSessionMapOpen(false)}
-            isEntryLoaded={(entryId) => props.messages.some((message) => message.id === entryId)}
-            onNavigate={props.onNavigateToMessage}
-            onBranchFrom={props.onBranchFrom}
-          />
+          <Suspense>
+            <SessionMap
+              sessionPath={sessionPath()}
+              leafId={props.branchLeafId}
+              treeVersion={props.treeVersion}
+              onClose={() => setSessionMapOpen(false)}
+              isEntryLoaded={(entryId) => props.messages.some((message) => message.id === entryId)}
+              onNavigate={props.onNavigateToMessage}
+              onBranchFrom={props.onBranchFrom}
+            />
+          </Suspense>
         )}
       </Show>
     </div>

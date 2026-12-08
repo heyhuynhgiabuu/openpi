@@ -1,0 +1,193 @@
+@import 'tailwindcss';
+
+/*
+ * OpenPi Design System Tokens (Tailwind CSS v4 @theme + hairline discipline)
+ * Editorial restraint, monochrome action language, 1px hairlines, tonal elevation,
+ * symmetrical dark/light tokens, and preserved OPENPI_OWN_VARS for Pi themeApply.ts.
+ */
+@theme {
+  --color-canvas: var(--canvas);
+  --color-canvas-warm: var(--canvas-warm);
+  --color-surface: var(--surface-soft);
+  --color-surface-card: var(--surface-card);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-inset: var(--surface-inset);
+  --color-border: var(--hairline);
+  --color-border-soft: var(--hairline-soft);
+  --color-border-strong: var(--hairline-strong);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-muted: var(--mute);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-status-added: var(--status-added);
+  --color-status-modified: var(--status-modified);
+  --color-status-deleted: var(--status-deleted);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+}
+
+:root {
+  color-scheme: light dark;
+
+  --primary: #f4f1ec;
+  --primary-active: #ffffff;
+  --on-primary: #141414;
+
+  --canvas: #111111;
+  --canvas-warm: #161514;
+  --surface-soft: #1b1a19;
+  --surface-card: #242321;
+  --surface-raised: #2e2c2a;
+  --surface-inset: #0d0d0d;
+  --scrim: #101010;
+  --footer: #080808;
+
+  --hairline: #2a2927;
+  --hairline-soft: #20201f;
+  --hairline-strong: #494744;
+
+  --ink: #f7f3ee;
+  --ink-soft: #ded8d1;
+  --graphite: #b9b1aa;
+  --slate: #969da4;
+  --slate-soft: #7f858b;
+  --mute: #817a73;
+  --stone: #68625d;
+  --ash: #514d49;
+  --on-dark: #141414;
+
+  --danger: #f2b8b5;
+  --success: #d8e8d0;
+  --warning: #ead7b1;
+  --error: var(--danger);
+  --error-soft: #211615;
+  --error-line: #5a3936;
+  --success-soft: #1c2a18;
+  --success-line: #3d6a3a;
+
+  /* Git / diff status tokens calibrated per color scheme */
+  --status-added: #6ee7b7;
+  --status-modified: #fbbf24;
+  --status-deleted: #fca5a5;
+  --status-untracked: #93c5fd;
+
+  --accent: #3b82f6;
+  --focus-ring: #f4f1ec;
+
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+
+  --r-none: 0px;
+  --r-xs: 2px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-pill: 9999px;
+
+  /* Literal hex defaults required by Shiki css-variables theme (overwritten by themeApply.ts) */
+  --shiki-color-background: #1b1a19;
+  --shiki-color-text: #f7f3ee;
+  --shiki-token-keyword: #3b82f6;
+  --shiki-token-string: #86efac;
+  --shiki-token-string-expression: #86efac;
+  --shiki-token-comment: #68625d;
+  --shiki-token-function: #60a5fa;
+  --shiki-token-constant: #fb923c;
+  --shiki-token-parameter: #b9b1aa;
+  --shiki-token-link: #60a5fa;
+  --shiki-token-punctuation: #817a73;
+
+  --font-ui:
+    'abcNormal', 'abcNormal Fallback', Inter, 'Helvetica Neue', Arial, 'Segoe UI', sans-serif;
+  --font-code:
+    'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular,
+    Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --font-terminal:
+    'Berkeley Mono', 'NerdFontsSymbols Nerd Font', 'Symbols Nerd Font Mono', 'Symbols Nerd Font',
+    'MesloLGS NF', 'MesloLGM Nerd Font Mono', 'JetBrains Mono', 'IBM Plex Mono', ui-monospace,
+    monospace;
+
+  --tool-shimmer-base: rgba(148, 163, 184, 0.28);
+  --tool-shimmer-highlight: rgba(248, 250, 252, 0.9);
+  --tool-shimmer-accent: rgba(203, 213, 225, 0.56);
+  --tool-shimmer-angle: 105deg;
+  --tool-shimmer-speed: 2.4s;
+  --tool-shimmer-size: 210%;
+  --tool-shimmer-enabled: running;
+  --tool-shimmer-opacity: 0.9;
+}
+
+:root[data-color-scheme='dark'] {
+  color-scheme: dark;
+}
+
+:root[data-color-scheme='light'] {
+  color-scheme: light;
+
+  --primary: #171513;
+  --primary-active: #000000;
+  --on-primary: #faf7f2;
+  --canvas: #f4f1ec;
+  --canvas-warm: #eee9e1;
+  --surface-soft: #ebe6dd;
+  --surface-card: #e5dfd5;
+  --surface-raised: #dbd4c8;
+  --surface-inset: #fbf8f2;
+  --scrim: #f8f4ed;
+  --footer: #ebe6dd;
+  --hairline: #d4cdc2;
+  --hairline-soft: #e2dcd2;
+  --hairline-strong: #b6ada0;
+  --ink: #171513;
+  --ink-soft: #2e2a25;
+  --graphite: #524b43;
+  --slate: #525962;
+  --slate-soft: #666e77;
+  --mute: #665e55;
+  --stone: #7c7368;
+  --ash: #948b7f;
+  --on-dark: #f8f4ed;
+  --danger: #a61c1c;
+  --success: #1f6b32;
+  --warning: #8a5600;
+  --error: var(--danger);
+  --error-soft: #fae8e6;
+  --error-line: #e4b2ad;
+  --success-soft: #e6f4e4;
+  --success-line: #add4a8;
+
+  /* High-contrast Light Mode Git/diff status tokens (>= 4.5:1 on #f4f1ec) */
+  --status-added: #166534;
+  --status-modified: #92400e;
+  --status-deleted: #991b1b;
+  --status-untracked: #1d4ed8;
+
+  --accent: #2563eb;
+  --focus-ring: #171513;
+
+  --shiki-color-background: #fbf8f2;
+  --shiki-color-text: #171513;
+  --shiki-token-keyword: #1d4ed8;
+  --shiki-token-string: #15803d;
+  --shiki-token-string-expression: #15803d;
+  --shiki-token-comment: #6e665c;
+  --shiki-token-function: #1e40af;
+  --shiki-token-constant: #b45309;
+  --shiki-token-parameter: #4a433c;
+  --shiki-token-link: #1d4ed8;
+  --shiki-token-punctuation: #5e564d;
+
+  --tool-shimmer-base: rgba(82, 75, 67, 0.2);
+  --tool-shimmer-highlight: rgba(23, 21, 19, 0.72);
+  --tool-shimmer-accent: rgba(82, 75, 67, 0.36);
+}

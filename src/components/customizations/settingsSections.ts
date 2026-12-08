@@ -215,13 +215,6 @@ export const SECTIONS: SettingSection[] = [
         default: false,
       },
       {
-        key: 'enableInstallTelemetry',
-        type: 'boolean',
-        label: 'Install Telemetry',
-        description: 'Send an anonymous install/update ping to pi.dev',
-        default: true,
-      },
-      {
         key: 'doubleEscapeAction',
         type: 'select',
         label: 'Double Escape Action',

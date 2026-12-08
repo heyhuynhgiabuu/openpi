@@ -1,4 +1,4 @@
-import type { Context } from '@earendil-works/chord'
+import type { Context } from '@earendil-works/chord/context'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import {
   createModels,
@@ -76,7 +76,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
         new NodeExecutionEnv({ cwd: cwd ?? options.workspacePath ?? process.cwd() }),
       // Without this, a task pi-durable parks (restart limit reached) or faults is dropped in
       // silence: the user sees a prompt that never answers and no reason for it.
-      onReport: (error, info) => options.onReport?.(error, info),
+      onReport: (report) => options.onReport?.(report),
     },
     ctx
   )
@@ -216,8 +216,9 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
         }
         onView(toView(handle.value.conversation.id, handle.value.entries))
         if (stopped) return
-        handle.start(async (value) => {
-          onView(toView(value.conversation.id, value.entries))
+        handle.start(async (call) => {
+          if (call.kind !== 'value') return
+          onView(toView(call.value.conversation.id, call.value.entries))
         })
       })
       return () => {
@@ -236,7 +237,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     async watchEvents(
       onEvent: (event: Record<string, unknown>) => void
     ): Promise<() => Promise<void>> {
-      const handle = await attachDurableEvents(harness, root.id, ctx, onEvent, {
+      const handle = await attachDurableEvents(root, ctx, onEvent, {
         queuedText: queued.textFor,
         consumeAborted: () => {
           const aborted = abortRequested

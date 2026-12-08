@@ -86,6 +86,7 @@ export default function App() {
     setFileSearchOpen: fileManager.setFileSearchOpen,
     setFileFindOpen: fileManager.setFileFindOpen,
     setCustomizationsOpen,
+    toggleSidebar: () => setHomescreenOpen((prev) => !prev),
     openFiles: fileManager.openFiles,
     activeFileIdx: fileManager.activeFileIdx,
     closeFile: fileManager.closeFile,

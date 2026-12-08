@@ -1,9 +1,19 @@
 /**
  * IPC domain barrel — re-exports from ipc/ submodules.
- *
- * Currently re-exports from the full preserved source.
- * As sections are extracted into domain files, they are imported
- * here instead of _full to reduce the monolithic file.
  */
-export * from './_full'
+export * from './agentReview'
+export * from './app'
+export * from './artifacts'
+export * from './channels'
+export * from './customizations'
+export * from './files'
+export * from './git'
+export * from './gitDiff'
+export * from './providers'
+export * from './session'
+export * from './sessionEvents'
+export * from './sessionHistory'
+export * from './sessionTree'
+export * from './terminal'
 export * from './usage'
+export * from './workspace'

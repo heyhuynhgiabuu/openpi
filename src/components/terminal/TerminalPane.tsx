@@ -10,6 +10,8 @@ import {
   loadAppearancePreferences,
 } from '../../lib/appearancePreferences'
 import { parseTerminalIntegrationData } from './shellIntegration'
+import { terminalThemeFor } from './terminalTheme'
+import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
 import { publishTerminalSnippet, snippetFromLines } from '../../lib/terminalSnippet'
 import 'nerdfonts-web/nf.css'
 
@@ -43,6 +45,14 @@ export function TerminalPane(props: Props) {
   let fitAddon: FitAddon | null = null
   let ptyId: string | null = null
   const [terminalReady, setTerminalReady] = createSignal(false)
+  const colorScheme = useColorScheme()
+
+  createEffect(() => {
+    const scheme = colorScheme()
+    if (terminalReady() && term) {
+      term.options.theme = terminalThemeFor(scheme)
+    }
+  })
 
   // Workbench context bridge: while this pane is the visible one, periodically
   // publish its last lines as the terminal snippet for steering context. The
@@ -84,29 +94,7 @@ export function TerminalPane(props: Props) {
 
     const fontSize = TERMINAL_FONT_SIZE
     const nextTerm = new Terminal({
-      theme: {
-        background: '#070706',
-        foreground: '#e9e1d6',
-        cursor: '#f5efe6',
-        cursorAccent: '#070706',
-        selectionBackground: 'rgba(245, 239, 230, 0.18)',
-        black: '#161514',
-        brightBlack: '#5c5751',
-        red: '#e06c75',
-        brightRed: '#e06c75',
-        green: '#98c379',
-        brightGreen: '#98c379',
-        yellow: '#e5c07b',
-        brightYellow: '#e5c07b',
-        blue: '#61afef',
-        brightBlue: '#61afef',
-        magenta: '#c678dd',
-        brightMagenta: '#c678dd',
-        cyan: '#56b6c2',
-        brightCyan: '#56b6c2',
-        white: '#d8d1c8',
-        brightWhite: '#fff8ef',
-      },
+      theme: terminalThemeFor(getActiveColorScheme()),
       fontFamily: buildTerminalFontStack(''),
       fontSize,
       lineHeight: 1.12,

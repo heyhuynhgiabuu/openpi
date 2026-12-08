@@ -237,7 +237,7 @@ export function ReviewFileCard(props: ReviewFileCardProps) {
               <div class="diff-git-actions">
                 <GitHunkActions
                   diff={loadedGitDiff()!}
-                  scope={props.diffScope ?? 'unstaged'}
+                  scope={props.diffScope ?? (props.isStaged ? 'staged' : 'unstaged')}
                   isStaged={props.isStaged ?? false}
                   confirm={(action, detail) => window.confirm(`${action}\n\n${detail}`)}
                   onStageFile={() => props.onStageFile?.()}

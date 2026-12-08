@@ -13,6 +13,7 @@ import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import markedShiki from 'marked-shiki'
 import { type Component, createEffect, createSignal, onCleanup } from 'solid-js'
+import { useColorScheme } from '../../lib/colorScheme'
 import { activeShikiTheme, cachedCodeToHtml, ensureHighlighter, LANG_MAP } from '../../lib/shiki'
 
 type Props = { text: string; streaming?: boolean }
@@ -179,6 +180,7 @@ function mdCachePut(text: string, theme: string, html: string): void {
 
 export const MarkdownContent: Component<Props> = (props) => {
   const [html, setHtml] = createSignal('')
+  const colorScheme = useColorScheme()
   // Timer lives on the component instance, not inside the effect closure,
   // so clearing works correctly across consecutive effect runs.
   let renderTimer: ReturnType<typeof setTimeout> | undefined
@@ -187,6 +189,8 @@ export const MarkdownContent: Component<Props> = (props) => {
   createEffect(() => {
     const text = props.text
     const isStreaming = props.streaming
+    // Track color scheme so live dark <-> light switches re-highlight code blocks.
+    colorScheme()
     let cancelled = false
 
     // Fast path: completed render already cached (e.g. VList remount after scroll).

@@ -1,8 +1,8 @@
 /**
  * button.tsx — reusable Button primitive built on @kobalte/core Button.
  *
- * SolidJS: no forwardRef, no React.ButtonHTMLAttributes.
- * Props are typed via JSX.IntrinsicElements + cva variants.
+ * Uses OpenPi semantic design tokens (Tailwind CSS v4 @theme) so dark/light
+ * schemes and custom Pi themes stay consistent without hardcoded utility colors.
  */
 
 import { Button as KButton } from '@kobalte/core/button'
@@ -12,12 +12,20 @@ import { splitProps } from 'solid-js'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 rounded-[var(--r-md)] text-sm font-medium transition-colors duration-[var(--duration-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
-        default: 'bg-sky-500 px-4 py-2 text-slate-950 hover:bg-sky-400',
-        outline: 'border border-slate-700 bg-slate-900 px-4 py-2 text-slate-100 hover:bg-slate-800',
+        default:
+          'bg-[var(--primary)] px-3.5 py-1.5 text-[var(--on-primary)] hover:bg-[var(--primary-active)]',
+        secondary:
+          'border border-[var(--hairline)] bg-[var(--surface-soft)] px-3.5 py-1.5 text-[var(--ink)] hover:bg-[var(--surface-card)]',
+        outline:
+          'border border-[var(--hairline-strong)] bg-transparent px-3.5 py-1.5 text-[var(--ink)] hover:bg-[var(--surface-soft)]',
+        ghost:
+          'bg-transparent px-3 py-1.5 text-[var(--ink-soft)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]',
+        danger:
+          'border border-[var(--error-line)] bg-[var(--error-soft)] px-3.5 py-1.5 text-[var(--danger)] hover:brightness-110',
       },
     },
     defaultVariants: {

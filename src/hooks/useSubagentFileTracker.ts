@@ -6,7 +6,7 @@
  * snapshot as a Solid signal.
  */
 import { createSignal, onCleanup } from 'solid-js'
-import type { SubagentArtifact, TodoListFile } from '../lib/ipc/_full'
+import type { SubagentArtifact, TodoListFile } from '../lib/ipc'
 import { SubagentFileTracker } from '../lib/subagentFileTracker'
 
 export function useSubagentFileTracker() {

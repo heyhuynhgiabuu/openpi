@@ -17,6 +17,7 @@ interface UseAppKeybindingsOptions {
   setFileSearchOpen: (open: boolean) => void
   setFileFindOpen: (open: boolean) => void
   setCustomizationsOpen: (open: boolean) => void
+  toggleSidebar: () => void
   openFiles: () => string[]
   activeFileIdx: () => number
   closeFile: (idx: number) => void
@@ -64,7 +65,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       command('openCustomizations', () => options.setCustomizationsOpen(true)),
       command('openProject', () => void options.openWorkspace()),
       command('renameSession', () => options.triggerRename?.()),
-      command('toggleSidebar', () => {}),
+      command('toggleSidebar', () => options.toggleSidebar()),
       command('toggleGitPanel', () => options.setRightPanelOpen((prev) => !prev)),
       command('toggleFileTree', () => options.setRightPanelOpen((prev) => !prev)),
       command('toggleTerminal', () => {
@@ -126,6 +127,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       }
       if (eventMatchesBinding(event, binding('toggleSidebar'))) {
         event.preventDefault()
+        options.toggleSidebar()
         return
       }
       if (eventMatchesBinding(event, binding('toggleGitPanel'))) {

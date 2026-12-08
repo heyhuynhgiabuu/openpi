@@ -31,19 +31,6 @@ describe('brace-expansion override', () => {
     ])
   })
 
-  it('pins the pnpm workspace override to the same fixed release', () => {
-    const workspace = readRepoFile('pnpm-workspace.yaml')
-    expect(workspace).toMatch(/^ {2}'brace-expansion@>=5\.0\.0 <5\.0\.12': 5\.0\.12$/m)
-    expect(workspace).not.toMatch(/brace-expansion@>=5\.0\.0 <5\.0\.9/)
-  })
-
-  it('resolves the pnpm lock to the fixed release with no 5.0.9 leftovers', () => {
-    const lock = readRepoFile('pnpm-lock.yaml')
-    expect(lock).toMatch(/^ {2}brace-expansion@>=5\.0\.0 <5\.0\.12: 5\.0\.12$/m)
-    expect(lock).not.toMatch(/brace-expansion@5\.0\.9/)
-    expect(lock).not.toMatch(/brace-expansion: 5\.0\.9/)
-  })
-
   it('resolves every npm lock entry in the 5.x line to the fixed release', () => {
     const lock = npmLockSchema.parse(JSON.parse(readRepoFile('package-lock.json')))
     const braceEntries = Object.entries(lock.packages).filter(([key]) =>

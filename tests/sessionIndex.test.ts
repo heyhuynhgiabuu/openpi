@@ -18,7 +18,7 @@ const { databaseConstructor, databases } = vi.hoisted(() => {
     transaction: ReturnType<typeof vi.fn>
     statements: PreparedStatement[]
   }> = []
-  const databaseConstructor = vi.fn(() => {
+  const databaseConstructor = vi.fn(function () {
     const statements: PreparedStatement[] = []
     const db = {
       pragma: vi.fn(),
