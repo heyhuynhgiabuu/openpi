@@ -1,0 +1,194 @@
+import type { JSX } from '@solidjs/web'
+import {
+  AlertTriangle as AlertTriangleNode,
+  ArrowDown as ArrowDownNode,
+  ArrowLeft as ArrowLeftNode,
+  ArrowUpDown as ArrowUpDownNode,
+  ArrowUp as ArrowUpNode,
+  Blocks as BlocksNode,
+  BookOpen as BookOpenNode,
+  Bot as BotNode,
+  CheckCircle2 as CheckCircle2Node,
+  Check as CheckNode,
+  ChevronDown as ChevronDownNode,
+  ChevronRight as ChevronRightNode,
+  ChevronUp as ChevronUpNode,
+  CircleAlert as CircleAlertNode,
+  Circle as CircleNode,
+  Clock3 as Clock3Node,
+  Clock as ClockNode,
+  Code2 as Code2Node,
+  Command as CommandNode,
+  Copy as CopyNode,
+  Download as DownloadNode,
+  ExternalLink as ExternalLinkNode,
+  FileCode2 as FileCode2Node,
+  FileCode as FileCodeNode,
+  File as FileNode,
+  FilePen as FilePenNode,
+  FileText as FileTextNode,
+  Folder as FolderNode,
+  FolderOpen as FolderOpenNode,
+  GitBranch as GitBranchNode,
+  Globe as GlobeNode,
+  GripVertical as GripVerticalNode,
+  House as HouseNode,
+  type IconNode,
+  Info as InfoNode,
+  Keyboard as KeyboardNode,
+  Loader2 as Loader2Node,
+  LogIn as LogInNode,
+  LogOut as LogOutNode,
+  MessageCircle as MessageCircleNode,
+  MessageSquare as MessageSquareNode,
+  MonitorCog as MonitorCogNode,
+  MoreHorizontal as MoreHorizontalNode,
+  Package as PackageNode,
+  Palette as PaletteNode,
+  PanelBottomOpen as PanelBottomOpenNode,
+  PanelRight as PanelRightNode,
+  Paperclip as PaperclipNode,
+  Plus as PlusNode,
+  ReplaceAll as ReplaceAllNode,
+  Replace as ReplaceNode,
+  RotateCcw as RotateCcwNode,
+  Save as SaveNode,
+  Search as SearchNode,
+  ShieldAlert as ShieldAlertNode,
+  Shield as ShieldNode,
+  SlidersHorizontal as SlidersHorizontalNode,
+  Sparkles as SparklesNode,
+  Square as SquareNode,
+  Terminal as TerminalNode,
+  TerminalSquare as TerminalSquareNode,
+  ToggleLeft as ToggleLeftNode,
+  Trash2 as Trash2Node,
+  WandSparkles as WandSparklesNode,
+  Wrench as WrenchNode,
+  X as XNode,
+  Zap as ZapNode,
+} from 'lucide'
+import { type Component, omit } from 'solid-js'
+
+export interface LucideIconProps extends JSX.SvgSVGAttributes<SVGSVGElement> {
+  size?: number | string
+  color?: string
+  strokeWidth?: number | string
+  absoluteStrokeWidth?: boolean
+}
+
+function renderNode([tag, attrs]: IconNode[number]): JSX.Element {
+  switch (tag) {
+    case 'path':
+      return <path {...attrs} />
+    case 'circle':
+      return <circle {...attrs} />
+    case 'rect':
+      return <rect {...attrs} />
+    case 'line':
+      return <line {...attrs} />
+    case 'polyline':
+      return <polyline {...attrs} />
+    case 'polygon':
+      return <polygon {...attrs} />
+    case 'ellipse':
+      return <ellipse {...attrs} />
+    default:
+      return null
+  }
+}
+
+function createIcon(iconNode: IconNode): Component<LucideIconProps> {
+  return (props) => {
+    const rest = omit(props, 'size', 'color', 'strokeWidth', 'absoluteStrokeWidth', 'class')
+    const size = () => props.size ?? 24
+    const strokeWidth = () => {
+      const width = Number(props.strokeWidth ?? 2)
+      return props.absoluteStrokeWidth ? (width * 24) / Number(size()) : width
+    }
+    return (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width={size()}
+        height={size()}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={props.color ?? 'currentColor'}
+        stroke-width={strokeWidth()}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class={props.class ? `lucide ${props.class}` : 'lucide'}
+        {...rest}
+      >
+        {iconNode.map(renderNode)}
+      </svg>
+    )
+  }
+}
+
+export const AlertTriangle = createIcon(AlertTriangleNode)
+export const ArrowDown = createIcon(ArrowDownNode)
+export const ArrowLeft = createIcon(ArrowLeftNode)
+export const ArrowUp = createIcon(ArrowUpNode)
+export const ArrowUpDown = createIcon(ArrowUpDownNode)
+export const Blocks = createIcon(BlocksNode)
+export const BookOpen = createIcon(BookOpenNode)
+export const Bot = createIcon(BotNode)
+export const Check = createIcon(CheckNode)
+export const CheckCircle2 = createIcon(CheckCircle2Node)
+export const ChevronDown = createIcon(ChevronDownNode)
+export const ChevronRight = createIcon(ChevronRightNode)
+export const ChevronUp = createIcon(ChevronUpNode)
+export const Circle = createIcon(CircleNode)
+export const CircleAlert = createIcon(CircleAlertNode)
+export const Clock = createIcon(ClockNode)
+export const Clock3 = createIcon(Clock3Node)
+export const Code2 = createIcon(Code2Node)
+export const Command = createIcon(CommandNode)
+export const Copy = createIcon(CopyNode)
+export const Download = createIcon(DownloadNode)
+export const ExternalLink = createIcon(ExternalLinkNode)
+export const File = createIcon(FileNode)
+export const FileCode = createIcon(FileCodeNode)
+export const FileCode2 = createIcon(FileCode2Node)
+export const FilePen = createIcon(FilePenNode)
+export const FileText = createIcon(FileTextNode)
+export const Folder = createIcon(FolderNode)
+export const FolderOpen = createIcon(FolderOpenNode)
+export const GitBranch = createIcon(GitBranchNode)
+export const Globe = createIcon(GlobeNode)
+export const GripVertical = createIcon(GripVerticalNode)
+export const House = createIcon(HouseNode)
+export const Info = createIcon(InfoNode)
+export const Keyboard = createIcon(KeyboardNode)
+export const Loader2 = createIcon(Loader2Node)
+export const LogIn = createIcon(LogInNode)
+export const LogOut = createIcon(LogOutNode)
+export const MessageCircle = createIcon(MessageCircleNode)
+export const MessageSquare = createIcon(MessageSquareNode)
+export const MonitorCog = createIcon(MonitorCogNode)
+export const MoreHorizontal = createIcon(MoreHorizontalNode)
+export const Package = createIcon(PackageNode)
+export const Palette = createIcon(PaletteNode)
+export const PanelBottomOpen = createIcon(PanelBottomOpenNode)
+export const PanelRight = createIcon(PanelRightNode)
+export const Paperclip = createIcon(PaperclipNode)
+export const Plus = createIcon(PlusNode)
+export const Replace = createIcon(ReplaceNode)
+export const ReplaceAll = createIcon(ReplaceAllNode)
+export const RotateCcw = createIcon(RotateCcwNode)
+export const Save = createIcon(SaveNode)
+export const Search = createIcon(SearchNode)
+export const Shield = createIcon(ShieldNode)
+export const ShieldAlert = createIcon(ShieldAlertNode)
+export const SlidersHorizontal = createIcon(SlidersHorizontalNode)
+export const Sparkles = createIcon(SparklesNode)
+export const Square = createIcon(SquareNode)
+export const Terminal = createIcon(TerminalNode)
+export const TerminalSquare = createIcon(TerminalSquareNode)
+export const ToggleLeft = createIcon(ToggleLeftNode)
+export const Trash2 = createIcon(Trash2Node)
+export const WandSparkles = createIcon(WandSparklesNode)
+export const Wrench = createIcon(WrenchNode)
+export const X = createIcon(XNode)
+export const Zap = createIcon(ZapNode)

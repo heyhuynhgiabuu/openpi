@@ -2,7 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'electron-vite'
-import solidPlugin from 'vite-plugin-solid'
+import solidPlugin from '@solidjs/vite-plugin'
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url))
 
@@ -48,7 +48,6 @@ export default defineConfig({
       alias: {
         '@': path.resolve(rootDir, 'src'),
         '@icons': path.resolve(rootDir, 'icons'),
-        'virtua/solid': path.resolve(rootDir, 'node_modules/virtua/lib/solid/index.js'),
       },
     },
     build: {
