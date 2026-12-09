@@ -28,6 +28,7 @@ import {
   listSessions as _listSessions,
   listWorkspaces as _listWorkspaces,
   loadAllPrefs,
+  loadSessionTitles,
   loadTrustedWorkspaces,
   setPref as _setPref,
   setWorkspaceTrust as _setWorkspaceTrust,
@@ -49,6 +50,7 @@ export class SessionIndexStore {
   private readonly ownsDb: boolean
   private readonly prefsCache = new Map<string, string>()
   private readonly trustedWorkspaces = new Set<string>()
+  private readonly sessionTitles = new Map<string, string>()
   private readonly MAX_CACHE_ENTRIES = 8
   private readonly messageCache = new Map<string, { mtime: number; page: SessionHistoryPage }>()
 
@@ -86,14 +88,17 @@ export class SessionIndexStore {
   }
 
   private async hydrateCaches(): Promise<void> {
-    const [prefs, trusted] = await Promise.all([
+    const [prefs, trusted, titles] = await Promise.all([
       loadAllPrefs(this.db),
       loadTrustedWorkspaces(this.db),
+      loadSessionTitles(this.db),
     ])
     this.prefsCache.clear()
     for (const [k, v] of prefs) this.prefsCache.set(k, v)
     this.trustedWorkspaces.clear()
     for (const cwd of trusted) this.trustedWorkspaces.add(cwd)
+    this.sessionTitles.clear()
+    for (const [p, title] of titles) this.sessionTitles.set(p, title)
   }
 
   async close(): Promise<void> {
@@ -144,6 +149,9 @@ export class SessionIndexStore {
     })
 
     await _deleteMissingSessions(this.db, seen, workspacePath)
+    const titles = await loadSessionTitles(this.db)
+    this.sessionTitles.clear()
+    for (const [p, title] of titles) this.sessionTitles.set(p, title)
     return this.listSessions({}, activeSessionPath, workspacePath)
   }
 
@@ -163,6 +171,7 @@ export class SessionIndexStore {
 
   async upsertDurableSession(input: DurableSessionIndexInput): Promise<void> {
     await this.db.transaction((tx) => upsertDurableSessionRow(tx, input))
+    this.sessionTitles.set(input.path, input.title)
   }
 
   async markDurableSessionsArchived(
@@ -214,12 +223,8 @@ export class SessionIndexStore {
     return row?.workspace_path ?? null
   }
 
-  async getSessionTitle(sessionPath: string): Promise<string | null> {
-    const row = await this.db.get<{ title: string }>(
-      'select title from sessions where path = ?',
-      sessionPath
-    )
-    return row?.title ?? null
+  getSessionTitle(sessionPath: string): string | null {
+    return this.sessionTitles.get(sessionPath) ?? null
   }
 
   async getSessionMessages(

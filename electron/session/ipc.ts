@@ -63,7 +63,7 @@ interface SessionsIpcDeps {
   buildWorkbenchContextPrefix: () => string | null
   confirmHighRiskMutation: (options: ConfirmMutationOptions) => Promise<boolean>
   refreshSessionIndex: () => Promise<void>
-  normalizeSessionReady: (payload: SessionReady) => SessionReady | Promise<SessionReady>
+  normalizeSessionReady: (payload: SessionReady) => SessionReady
   applySessionValues: (ready: SessionReady) => void
   suspendSessionValues: () => void
   restoreSessionValues: (state: SessionState) => void

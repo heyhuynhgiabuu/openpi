@@ -18,7 +18,7 @@ import { isStaleExtensionCtxEvent } from './staleCtx'
 
 interface SidecarMessageDeps {
   getMainWindow: () => BrowserWindow | null
-  normalizeSessionReady: (payload: SessionReady) => SessionReady | Promise<SessionReady>
+  normalizeSessionReady: (payload: SessionReady) => SessionReady
   applySessionReady: (ready: SessionReady, cwd: string) => void
   refreshSessionIndex: () => Promise<void>
   resolveActiveCwd: () => string | null
@@ -61,16 +61,8 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
         return
 
       case 'session_ready': {
-        void Promise.resolve(deps.normalizeSessionReady(msg.payload))
-          .then((ready) => {
-            deps.applySessionReady(ready, ready.cwd)
-          })
-          .catch((error: unknown) => {
-            deps.emitSessionError(
-              error instanceof Error ? error.message : String(error),
-              'session_ready_normalize_failed'
-            )
-          })
+        const ready = deps.normalizeSessionReady(msg.payload)
+        deps.applySessionReady(ready, ready.cwd)
         return
       }
 

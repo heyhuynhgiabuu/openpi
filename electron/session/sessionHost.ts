@@ -180,11 +180,11 @@ export function resolveActiveCwd(): string {
 
 // ─── Session lifecycle ─────────────────────────────────────────────────────────
 
-export async function normalizeSessionReady(payload: SessionReady): Promise<SessionReady> {
+export function normalizeSessionReady(payload: SessionReady): SessionReady {
   return {
     ...payload,
     sessionName: payload.sessionFile
-      ? ((await _sessionIndex?.getSessionTitle(payload.sessionFile)) ?? payload.sessionName ?? null)
+      ? (_sessionIndex?.getSessionTitle(payload.sessionFile) ?? payload.sessionName ?? null)
       : (payload.sessionName ?? null),
   }
 }
@@ -197,11 +197,11 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   // Clear the privileged active cwd synchronously before any await so concurrent IPC handlers
   // cannot act on the previous workspace while replacement is in flight.
   suspendSessionValues()
-  const workspacePath = _sessionIndex ? await _sessionIndex.upsertWorkspace(cwd) : cwd
 
   const requestId = createRequestId()
   let response: Extract<SidecarMessage, { type: 'session_ready' }>
   try {
+    const workspacePath = _sessionIndex ? await _sessionIndex.upsertWorkspace(cwd) : cwd
     response = await ensurePiSidecarStarted().request<
       Extract<SidecarMessage, { type: 'session_ready' }>
     >({
@@ -221,8 +221,7 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   }
 
   if (generation !== _replacementGeneration) return
-  const ready = await normalizeSessionReady(response.payload as SessionReady)
-  if (generation !== _replacementGeneration) return
+  const ready = normalizeSessionReady(response.payload as SessionReady)
   applySessionValues(ready)
 
   // Worktree mode: correct registry entry to reflect root repo + worktree path.

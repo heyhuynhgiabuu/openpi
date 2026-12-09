@@ -45,7 +45,7 @@ interface SessionLifecycleIpcDeps extends SessionAuthDeps {
     message: SidecarCommand & { requestId: string }
   ) => Promise<T>
   refreshSessionIndex: () => Promise<void>
-  normalizeSessionReady: (payload: SessionReady) => SessionReady | Promise<SessionReady>
+  normalizeSessionReady: (payload: SessionReady) => SessionReady
   applySessionValues: (ready: SessionReady) => void
   suspendSessionValues: () => void
   restoreSessionValues: (state: SessionState) => void
@@ -113,7 +113,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
         entryId,
         workspaceTrusted,
       })
-      const ready = await deps.normalizeSessionReady(response.payload as SessionReady)
+      const ready = deps.normalizeSessionReady(response.payload as SessionReady)
       deps.applySessionValues(ready)
       await deps.refreshSessionIndex()
     } catch (error) {
@@ -172,7 +172,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
       type: 'reload_session',
       requestId: deps.createRequestId(),
     })
-    const ready = await deps.normalizeSessionReady(response.payload as SessionReady)
+    const ready = deps.normalizeSessionReady(response.payload as SessionReady)
     deps.applySessionValues(ready)
     await deps.refreshSessionIndex()
   })

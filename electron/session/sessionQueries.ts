@@ -95,6 +95,15 @@ export async function loadTrustedWorkspaces(db: SqliteDatabase): Promise<Set<str
   return new Set(rows.map((row) => row.path))
 }
 
+export async function loadSessionTitles(db: SqliteDatabase): Promise<Map<string, string>> {
+  const rows = await db.all<{ path: string; title: string }>(
+    'select path, title from sessions where deleted_at is null'
+  )
+  const map = new Map<string, string>()
+  for (const row of rows) map.set(row.path, row.title)
+  return map
+}
+
 export async function getLastWorkspace(db: SqliteDatabase): Promise<string | null> {
   const row = await db.get<{ path: string }>(
     `select path from workspaces
