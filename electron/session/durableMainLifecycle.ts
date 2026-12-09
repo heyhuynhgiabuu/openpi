@@ -2,8 +2,10 @@ import path from 'node:path'
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
 import { readPolicyPreferences } from '../../src/lib/policyPreferences'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import type { RemotePlatform, SshConnectOptions } from '../pi/durable/remoteEnvManager'
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
 import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
@@ -39,6 +41,11 @@ export function openMainMultiHarness(deps: {
   getAgentDir: () => string
   runtime: OpenPiModelsRuntime
   uiGate: MainExtensionUiGate
+  resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
+  resolveRemoteBinary?: (
+    remote: Pick<RemotePlatform, 'platform' | 'arch'>,
+    defaultPackagedPath: string
+  ) => string
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }): Promise<MultiDurableHarness> {
   return openMultiDurableHarness({
@@ -46,6 +53,8 @@ export function openMainMultiHarness(deps: {
     models: deps.runtime.models,
     userAgentDir: deps.getAgentDir(),
     isWorkspaceTrusted: (cwd) => deps.sessionIndex.isWorkspaceTrusted(cwd),
+    resolveSshTarget: deps.resolveSshTarget,
+    resolveRemoteBinary: deps.resolveRemoteBinary,
     policy: { ask: deps.uiGate.ask, timeoutMs: DURABLE_REVIEW_TIMEOUT_MS },
     review: {
       enabled: false,
@@ -212,10 +221,11 @@ export async function resolveAndAttachDurableSession(deps: {
   attach: (params: AttachConversationParams) => Promise<SessionReady>
 }): Promise<SessionReady> {
   const { cwd, sessionFile, agentDir, sessionIndex, harness, runtime, attach } = deps
+  const remote = isRemoteWorkspaceKey(cwd)
   const settings = createOpenPiSettingsStore({
     agentDir,
-    cwd,
-    projectTrusted: sessionIndex.isWorkspaceTrusted(cwd),
+    cwd: remote ? undefined : cwd,
+    projectTrusted: remote ? false : sessionIndex.isWorkspaceTrusted(cwd),
   })
   const choice = await runtime.chooseModel(settings)
   if (!choice) throw new Error('no model has credentials; sign in to one in settings')

@@ -11,6 +11,10 @@ import {
   workspaceTrustRequestSchema,
   workspaceTrustResultSchema,
 } from '../../src/lib/ipc'
+import {
+  displayNameForWorkspaceLocation,
+  isRemoteWorkspaceKey,
+} from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import type * as CustomizationsHost from '../services/customizations'
 import { checkProtectedPath } from '../services/protectedPaths'
@@ -34,11 +38,22 @@ interface WorkspacesIpcDeps {
 }
 
 async function authorizeWorkspace(deps: WorkspacesIpcDeps, submittedCwd: string): Promise<string> {
+  if (isRemoteWorkspaceKey(submittedCwd)) {
+    const active = deps.getCwd()
+    if (active === submittedCwd) return active
+    const workspaces = (await deps.getSessionIndex()?.listWorkspaces()) ?? []
+    const known = workspaces.find((workspace) => workspace.path === submittedCwd)
+    if (known) return known.path
+    throw new Error('Unknown workspace')
+  }
   const candidate = path.resolve(submittedCwd)
   const active = deps.getCwd()
-  if (active && path.resolve(active) === candidate) return active
+  if (active && !isRemoteWorkspaceKey(active) && path.resolve(active) === candidate) return active
   const workspaces = (await deps.getSessionIndex()?.listWorkspaces()) ?? []
-  const known = workspaces.find((workspace) => path.resolve(workspace.path) === candidate)
+  const known = workspaces.find(
+    (workspace) =>
+      !isRemoteWorkspaceKey(workspace.path) && path.resolve(workspace.path) === candidate
+  )
   if (known) return known.path
   throw new Error('Unknown workspace')
 }
@@ -47,6 +62,7 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
   deps.ipcMain.handle(IPC.GET_GIT_BRANCH, async (_event, raw: unknown): Promise<GitBranchInfo> => {
     const parsed = gitBranchSchema.parse(raw)
     const cwd = await authorizeWorkspace(deps, parsed.cwd)
+    if (isRemoteWorkspaceKey(cwd)) return { branch: null }
     try {
       const { default: simpleGit } = await import('simple-git')
       const branch = await simpleGit({ baseDir: cwd }).branch(['--no-color'])
@@ -61,6 +77,15 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
     async (_event, raw: unknown): Promise<WorkspaceSummaryInfo> => {
       const parsed = workspaceSummaryRequestSchema.parse(raw)
       const cwd = await authorizeWorkspace(deps, parsed.cwd)
+      if (isRemoteWorkspaceKey(cwd)) {
+        return workspaceSummaryInfoSchema.parse({
+          cwd,
+          name: displayNameForWorkspaceLocation(cwd),
+          isRepo: false,
+          branch: null,
+          changedCount: 0,
+        })
+      }
       const git = await deps.getGitHost()
       return workspaceSummaryInfoSchema.parse(await git.getWorkspaceSummary(cwd))
     }
@@ -74,6 +99,9 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
       const { trusted } = parsed
       const sessionIndex = deps.getSessionIndex()
       if (!sessionIndex) throw new Error('Session index is not ready')
+      if (isRemoteWorkspaceKey(cwd)) {
+        return workspaceTrustResultSchema.parse(await sessionIndex.setWorkspaceTrust(cwd, trusted))
+      }
       if (trusted && !sessionIndex.isWorkspaceTrusted(cwd)) {
         const { discoverCustomizations } = await deps.getCustomizationsHost()
         const inventory = await discoverCustomizations({
@@ -111,6 +139,14 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
     const workspacePath = submittedWorkspace
       ? await authorizeWorkspace(deps, submittedWorkspace)
       : deps.getCwd()
+    if (workspacePath && isRemoteWorkspaceKey(workspacePath)) {
+      return pathProtectionResultSchema.parse({
+        protected: false,
+        level: null,
+        rule: null,
+        reason: null,
+      })
+    }
     const violation = checkProtectedPath(targetPath, workspacePath)
     return pathProtectionResultSchema.parse({
       protected: violation !== null,

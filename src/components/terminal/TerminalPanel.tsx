@@ -1,5 +1,6 @@
 import { createTrackedEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { isMacPlatform } from '../../lib/shortcutFormat'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { OutputPane } from './OutputPane'
 import { terminalCwdLabel } from './shellIntegration'
 import { TerminalPane } from './TerminalPane'
@@ -208,9 +209,16 @@ export function TerminalPanel(props: Props) {
             }}
           </For>
 
-          <button type="button" class="terminal-tab-add" onClick={addTerminal} title="New terminal">
-            +
-          </button>
+          <Show when={!isRemoteWorkspaceKey(props.cwd)}>
+            <button
+              type="button"
+              class="terminal-tab-add"
+              onClick={addTerminal}
+              title="New terminal"
+            >
+              +
+            </button>
+          </Show>
 
           <div style={{ flex: '1' }} />
 
@@ -225,6 +233,12 @@ export function TerminalPanel(props: Props) {
         </div>
 
         <div class="terminal-content">
+          <Show when={isRemoteWorkspaceKey(props.cwd) && activeTab() !== 'output'}>
+            <div class="p-4 text-xs opacity-75">
+              Remote SSH workspace — integrated terminal is unavailable in Phase 9.1. Use agent bash
+              commands for remote operations.
+            </div>
+          </Show>
           <Show when={activeTab() === 'output'}>
             <OutputPane />
           </Show>

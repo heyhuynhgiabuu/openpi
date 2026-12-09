@@ -8,11 +8,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { shell, type IpcMain } from 'electron'
 import { deleteFileRequestSchema, deleteFileResultSchema, IPC } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import { checkProtectedPath } from '../services/protectedPaths'
 import { moveWorkspaceEntryNoReplace, resolveWorkspacePath } from '../services/workspacePath'
 import { identityChanged, isGitMetadataPath } from './fileGuards'
 import type { FileIpcDeps } from './files'
+import { REMOTE_FILE_MUTATION_ERROR } from './remoteFiles'
 
 export function registerDeleteFileIpc(deps: FileIpcDeps): void {
   deps.ipcMain.handle(IPC.DELETE_FILE, async (_event, raw: unknown): Promise<unknown> => {
@@ -22,6 +24,7 @@ export function registerDeleteFileIpc(deps: FileIpcDeps): void {
       console.warn(`[openpi:fs] DELETE_FILE no cwd (path=${parsed.path})`)
       throw new Error('No active workspace')
     }
+    if (isRemoteWorkspaceKey(cwd)) throw new Error(REMOTE_FILE_MUTATION_ERROR)
     const { path: relPath } = parsed
     const full = resolveWorkspacePath(cwd, relPath, 'delete')
 

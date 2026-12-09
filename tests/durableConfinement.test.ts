@@ -16,7 +16,7 @@ import { z } from 'zod'
 const ROOT = join(import.meta.dirname, '..')
 const ALLOWED_DIR = 'electron/pi/durable'
 const IMPORT_DURABLE_RE =
-  /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/pi-durable/
+  /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/(?:pi-durable|pi-env)/
 const BANNED_PACKAGES = [
   '@earendil-works/pi-coding-agent',
   '@earendil-works/pi-tui',

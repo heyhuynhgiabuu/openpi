@@ -1,5 +1,6 @@
 import type { BrowserWindow, IpcMain } from 'electron'
 import type { OutputLine } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import { registerGitIpc } from '../git/ipc'
 import { registerExtensionUiHandlers } from '../pi/extensionUiHost'
@@ -31,6 +32,7 @@ import { registerSessionArchiveIpc } from '../session/archiveIpc'
 import { parseDurableSessionPath } from '../session/durablePath'
 import { registerSessionsIpc } from '../session/ipc'
 import * as sessionHost from '../session/sessionHost'
+import type { RemoteTargetStore } from '../session/remoteTargetStore'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { threadCwdRegistry } from '../session/threadCwd'
 import { registerAgentReviewIpc } from './agentReview'
@@ -40,6 +42,7 @@ import { registerDiagnosticsIpc } from './diagnostics'
 import { registerFileIpc } from './files'
 import { registerPreferencesIpc } from './preferences'
 import { registerPtyIpc } from './pty'
+import { registerRemoteTargetsIpc } from './remoteTargets'
 import { registerResourcesIpc } from './resources'
 import { createAuthorizedIpcMain } from './safeIpc'
 import { registerSearchIpc } from './search'
@@ -57,6 +60,7 @@ interface RegisterMainIpcHandlersDeps {
   getMainWindow: () => BrowserWindow | null
   outputBuffer: OutputLine[]
   getSessionIndex: () => SessionIndexStore | null
+  getRemoteTargetStore?: () => RemoteTargetStore | null
   getRemoteHost: () => RemoteHost | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
   getFffHost: () => Promise<typeof FffHost>
@@ -135,6 +139,12 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getPref: (key) => deps.getSessionIndex()?.getPref(key) ?? null,
     setPref: (key, value) => deps.getSessionIndex()?.setPref(key, value),
   })
+  registerRemoteTargetsIpc({
+    ipcMain: deps.ipcMain,
+    getRemoteTargetStore: deps.getRemoteTargetStore ?? (() => null),
+    getDurableMainHost: sessionHost.getDurableMainHost,
+    refreshSessionIndex: sessionHost.refreshSessionIndex,
+  })
   registerSoundIpc({ ipcMain: deps.ipcMain, playSoundEffectId })
   registerWorkbenchIpc({
     ipcMain: deps.ipcMain,
@@ -142,14 +152,16 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     updateTerminalOutput,
     updateVisibleFile,
   })
+  const localOnly = (cwd: string | null): string | null =>
+    cwd && !isRemoteWorkspaceKey(cwd) ? cwd : null
   registerAgentReviewIpc({
     ipcMain: deps.ipcMain,
-    getCwd: () => threadCwdRegistry.resolveSafe(),
+    getCwd: () => localOnly(threadCwdRegistry.resolveSafe()),
   })
   registerGitIpc({
     ipcMain: deps.ipcMain,
-    getCwd: () => threadCwdRegistry.resolveSafe(),
-    getDeferredWorkspace: sessionHost.getDeferredWorkspace,
+    getCwd: () => localOnly(threadCwdRegistry.resolveSafe()),
+    getDeferredWorkspace: () => localOnly(sessionHost.getDeferredWorkspace()),
     getGitHost: deps.getGitHost,
     restartGitMonitoring: deps.restartGitMonitoring,
     filterBlockedPaths,
@@ -161,24 +173,25 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getMainWindow: deps.getMainWindow,
     getGitHost: deps.getGitHost,
+    getDurableMainHost: sessionHost.getDurableMainHost,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
   registerSettingsIpc({
     ipcMain: deps.ipcMain,
     getAgentDir,
-    getCwd: () => threadCwdRegistry.resolveSafe(),
+    getCwd: () => localOnly(threadCwdRegistry.resolveSafe()),
     getSettings,
     saveSettings: writeSettings,
   })
   registerSearchIpc({
     ipcMain: deps.ipcMain,
-    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
+    getCwd: () => localOnly(threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace()),
     ensureFffInitialized: deps.ensureFffInitialized,
   })
   registerResourcesIpc({
     ipcMain: deps.ipcMain,
     activeWorkspacePath: sessionHost.activeWorkspacePath,
-    getCwd: () => threadCwdRegistry.resolveSafe(),
+    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getDurableMainHost: sessionHost.getDurableMainHost,
   })
   registerConversationViewIpc({
@@ -188,7 +201,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   registerCustomizationsIpc({
     ipcMain: deps.ipcMain,
     getAgentDir,
-    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
+    getCwd: () => localOnly(threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace()),
     getCustomizationsHost: deps.getCustomizationsHost,
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,

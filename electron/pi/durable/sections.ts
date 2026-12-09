@@ -1,5 +1,11 @@
+import type { Context } from '@earendil-works/chord/context'
 import { defineExtension, section } from '@earendil-works/pi-durable'
-import type { Extension, PromptSection, ToolRegistration } from '@earendil-works/pi-durable'
+import type {
+  DocumentReader,
+  Extension,
+  PromptSection,
+  ToolRegistration,
+} from '@earendil-works/pi-durable'
 import { expandPromptTemplateText } from '../../../src/lib/sessionPrompt'
 import type { DurableCustomizations } from './customizations'
 
@@ -66,19 +72,30 @@ export function customizationsExtension(found: DurableCustomizations): Extension
 
 /** Dynamic per-conversation customizations extension for a shared multi-conversation Harness. */
 export function dynamicCustomizationsExtension(
-  resolve: (cwd?: string) => Promise<DurableCustomizations>
+  resolve: (
+    cwd?: string,
+    meta?: { conversationId: number; read: DocumentReader; context: Context }
+  ) => Promise<DurableCustomizations>
 ): Extension<ToolRegistration> {
   return defineExtension({
     name: 'openpi.customizations',
     sections: [
-      section('context_files', async (input) => {
-        const found = await resolve(input.agent.cwd)
+      section('context_files', async (input, context) => {
+        const found = await resolve(input.agent.cwd, {
+          conversationId: Number(input.conversationId),
+          read: input.read,
+          context,
+        })
         if (found.contextFiles.length === 0) return undefined
         const blocks = found.contextFiles.map((file) => `## ${file.path}\n\n${file.content}`)
         return `# Project Context\n\nProject-specific instructions and guidelines:\n\n${blocks.join('\n\n')}`
       }),
-      section('skills', async (input) => {
-        const found = await resolve(input.agent.cwd)
+      section('skills', async (input, context) => {
+        const found = await resolve(input.agent.cwd, {
+          conversationId: Number(input.conversationId),
+          read: input.read,
+          context,
+        })
         const skills = found.skills.filter((skill) => !skill.slashOnly)
         if (skills.length === 0) return undefined
         const body = skills
@@ -89,8 +106,12 @@ export function dynamicCustomizationsExtension(
           .join('\n\n')
         return `Load a skill when its description matches the task.\n\n${body}`
       }),
-      section('prompts', async (input) => {
-        const found = await resolve(input.agent.cwd)
+      section('prompts', async (input, context) => {
+        const found = await resolve(input.agent.cwd, {
+          conversationId: Number(input.conversationId),
+          read: input.read,
+          context,
+        })
         if (found.prompts.length === 0) return undefined
         const lines = found.prompts.map((prompt) => {
           const hint = prompt.argumentHint ? ` ${prompt.argumentHint}` : ''

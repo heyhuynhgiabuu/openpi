@@ -19,6 +19,9 @@ const ConnectProviderModal = lazy(() =>
 const ManageModelsModal = lazy(() =>
   import('../providers/ManageModelsModal').then((m) => ({ default: m.ManageModelsModal }))
 )
+const SshWorkspaceModal = lazy(() =>
+  import('../remote/SshWorkspaceModal').then((m) => ({ default: m.SshWorkspaceModal }))
+)
 
 interface ArchivePending {
   label: string
@@ -33,6 +36,7 @@ interface AppOverlaysProps {
   customizationsInitialTab?: ActiveTab
   connectProviderOpen: boolean
   manageModelsOpen: boolean
+  sshModalOpen: boolean
   archivePending: ArchivePending | null
   commands: PaletteCommand[]
   sessions: Parameters<typeof CommandPalette>[0]['sessions']
@@ -55,6 +59,8 @@ interface AppOverlaysProps {
   onToggleHiddenModel: (key: string) => void
   onCloseManageModels: () => void
   onConnectProviderFromModels: () => void
+  onCloseSshModal: () => void
+  onOpenRemoteWorkspace: (workspaceKey: string) => void
 }
 
 export function AppOverlays(props: AppOverlaysProps) {
@@ -133,6 +139,15 @@ export function AppOverlays(props: AppOverlaysProps) {
             onToggle={props.onToggleHiddenModel}
             onClose={props.onCloseManageModels}
             onConnectProvider={props.onConnectProviderFromModels}
+          />
+        </Loading>
+      </Show>
+
+      <Show when={props.sshModalOpen}>
+        <Loading>
+          <SshWorkspaceModal
+            onClose={props.onCloseSshModal}
+            onOpenRemoteWorkspace={props.onOpenRemoteWorkspace}
           />
         </Loading>
       </Show>

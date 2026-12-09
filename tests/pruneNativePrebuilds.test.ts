@@ -52,6 +52,13 @@ describe('pruneNativePrebuilds', () => {
     })
 
     expect(fs.readdirSync(binDir)).toEqual(['pi-env-darwin-arm64'])
+    const daemonsDir = path.join(appOutDir, 'OpenPi.app', 'Contents', 'Resources', 'pi-env-daemons')
+    expect(fs.readdirSync(daemonsDir).sort()).toEqual([
+      'pi-env-darwin-arm64.gz',
+      'pi-env-darwin-x64.gz',
+      'pi-env-linux-x64.gz',
+      'pi-env-windows-x64.gz',
+    ])
   })
 
   it('keeps both darwin arches for a macOS universal build', () => {

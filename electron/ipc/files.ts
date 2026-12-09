@@ -11,9 +11,12 @@ import {
   renameFileRequestSchema,
   writeFileRequestSchema,
 } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
+import type { DurableMainHost } from '../session/durableMainHost'
 import { identityChanged, isGitMetadataPath } from './fileGuards'
 import { registerDeleteFileIpc } from './fileDelete'
+import { readRemoteWorkspaceFile, REMOTE_FILE_MUTATION_ERROR } from './remoteFiles'
 import { checkProtectedPath } from '../services/protectedPaths'
 import {
   moveWorkspaceEntryNoReplace,
@@ -35,55 +38,67 @@ export interface FileIpcDeps {
   getCwd: () => string | null
   getMainWindow: () => BrowserWindow | null
   getGitHost: () => Promise<typeof GitHost>
+  getDurableMainHost?: () => DurableMainHost | null
   confirmHighRiskMutation: (options: ConfirmMutationOptions) => Promise<boolean>
 }
 
 export function registerFileIpc(deps: FileIpcDeps): void {
-  registerDeleteFileIpc(deps)
-  deps.ipcMain.handle(IPC.READ_FILE, (_event, raw: unknown): FileContent | null => {
-    const parsed = readFileRequestSchema.parse(raw)
+  const requireLocalCwd = (op: string, targetPath: string): string => {
     const cwd = deps.getCwd()
     if (!cwd) {
-      console.warn(`[openpi:fs] READ_FILE no cwd (path=${parsed.path})`)
-      return null
+      console.warn(`[openpi:fs] ${op} no cwd (path=${targetPath})`)
+      throw new Error('No active workspace')
     }
-    const { path: relPath } = parsed
-    let full: string
-    try {
-      full = resolveWorkspacePath(cwd, relPath, 'read')
-    } catch (err) {
-      console.warn(
-        `[openpi:fs] READ_FILE outside workspace (cwd=${cwd} path=${relPath}): ${(err as Error).message}`
-      )
-      return null
-    }
-    try {
-      const rawContent = readWorkspaceFile(full, cwd)
-      const size = Buffer.byteLength(rawContent, 'utf-8')
-      const limit = 500_000
-      if (size > limit) {
-        return {
-          content: `${rawContent.slice(0, limit)}\n… [file truncated]`,
-          size,
-          truncated: true,
-        }
+    if (isRemoteWorkspaceKey(cwd)) throw new Error(REMOTE_FILE_MUTATION_ERROR)
+    return cwd
+  }
+  registerDeleteFileIpc(deps)
+  deps.ipcMain.handle(
+    IPC.READ_FILE,
+    (_event, raw: unknown): FileContent | null | Promise<FileContent | null> => {
+      const parsed = readFileRequestSchema.parse(raw)
+      const cwd = deps.getCwd()
+      if (!cwd) {
+        console.warn(`[openpi:fs] READ_FILE no cwd (path=${parsed.path})`)
+        return null
       }
-      return { content: rawContent, size, truncated: false }
-    } catch (err) {
-      console.warn(
-        `[openpi:fs] READ_FILE read error (cwd=${cwd} path=${relPath}): ${(err as Error).message}`
-      )
-      return null
+      if (isRemoteWorkspaceKey(cwd)) {
+        return readRemoteWorkspaceFile(deps.getDurableMainHost?.() ?? null, cwd, parsed.path)
+      }
+      const { path: relPath } = parsed
+      let full: string
+      try {
+        full = resolveWorkspacePath(cwd, relPath, 'read')
+      } catch (err) {
+        console.warn(
+          `[openpi:fs] READ_FILE outside workspace (cwd=${cwd} path=${relPath}): ${(err as Error).message}`
+        )
+        return null
+      }
+      try {
+        const rawContent = readWorkspaceFile(full, cwd)
+        const size = Buffer.byteLength(rawContent, 'utf-8')
+        const limit = 500_000
+        if (size > limit) {
+          return {
+            content: `${rawContent.slice(0, limit)}\n… [file truncated]`,
+            size,
+            truncated: true,
+          }
+        }
+        return { content: rawContent, size, truncated: false }
+      } catch (err) {
+        console.warn(
+          `[openpi:fs] READ_FILE read error (cwd=${cwd} path=${relPath}): ${(err as Error).message}`
+        )
+        return null
+      }
     }
-  })
+  )
 
   deps.ipcMain.handle(IPC.WRITE_FILE, async (_event, raw: unknown): Promise<void> => {
     const parsed = writeFileRequestSchema.parse(raw)
-    const cwd = deps.getCwd()
-    if (!cwd) {
-      console.warn(`[openpi:fs] WRITE_FILE no cwd (path=${parsed.path})`)
-      throw new Error('No active workspace')
-    }
+    const cwd = requireLocalCwd('WRITE_FILE', parsed.path)
     const { path: relPath, content } = parsed
     const full = resolveWorkspacePath(cwd, relPath, 'write')
     const initialStat = fs.existsSync(full) ? fs.lstatSync(full) : null
@@ -125,11 +140,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
 
   deps.ipcMain.handle(IPC.RENAME_FILE, async (_event, raw: unknown): Promise<string> => {
     const parsed = renameFileRequestSchema.parse(raw)
-    const cwd = deps.getCwd()
-    if (!cwd) {
-      console.warn(`[openpi:fs] RENAME_FILE no cwd (path=${parsed.path})`)
-      throw new Error('No active workspace')
-    }
+    const cwd = requireLocalCwd('RENAME_FILE', parsed.path)
     const { path: relPath, newName } = parsed
     if (newName.includes('/') || newName.includes('\\') || newName === '.' || newName === '..') {
       throw new Error(`Invalid name: ${newName}`)
@@ -187,11 +198,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
 
   deps.ipcMain.handle(IPC.COPY_FILE, async (_event, raw: unknown): Promise<string> => {
     const parsed = copyFileRequestSchema.parse(raw)
-    const cwd = deps.getCwd()
-    if (!cwd) {
-      console.warn(`[openpi:fs] COPY_FILE no cwd (path=${parsed.path})`)
-      throw new Error('No active workspace')
-    }
+    const cwd = requireLocalCwd('COPY_FILE', parsed.path)
     const { path: relPath, target: relTarget } = parsed
     const src = resolveWorkspacePath(cwd, relPath, 'copy')
     let dest: string
@@ -248,11 +255,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
 
   deps.ipcMain.handle(IPC.FORMAT_FILE, async (_event, raw: unknown): Promise<string> => {
     const parsed = formatFileRequestSchema.parse(raw)
-    const cwd = deps.getCwd()
-    if (!cwd) {
-      console.warn(`[openpi:fs] FORMAT_FILE no cwd (path=${parsed.path})`)
-      throw new Error('No active workspace')
-    }
+    const cwd = requireLocalCwd('FORMAT_FILE', parsed.path)
     const { path: relPath } = parsed
     const full = resolveWorkspacePath(cwd, relPath, 'format')
     const formatViolation = checkProtectedPath(full, cwd)

@@ -3,6 +3,7 @@
  */
 import { createSignal, lazy, Show, Loading } from 'solid-js'
 import type { GitChangedFile, GitFileDiff, GitSyncAction } from '../../lib/ipc'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 
 const FileTree = lazy(() => import('../git/FileTree').then((m) => ({ default: m.FileTree })))
 const GitPanel = lazy(() => import('../git/GitPanel').then((m) => ({ default: m.GitPanel })))
@@ -51,33 +52,43 @@ export function RightPanel(props: Props) {
         </div>
 
         <div class="rp-sidebar-content">
-          <Show when={sidebarTab() === 'changes'}>
-            <Loading>
-              <GitPanel
-                cwd={props.cwd}
-                activeTab="changes"
-                hideHeader
-                side="right"
-                style={{ height: '100%', width: '100%', border: '0' }}
-                onDiffOpen={props.onDiffOpen}
-                onCommitFileClick={props.onCommitFileClick}
-                onSyncLabelChange={props.onSyncLabelChange}
-                onSyncActionChange={props.onSyncActionChange}
-                onSyncMessageChange={props.onSyncMessageChange}
-                onOpenHistory={props.onOpenHistory}
-              />
-            </Loading>
-          </Show>
+          <Show
+            when={!isRemoteWorkspaceKey(props.cwd)}
+            fallback={
+              <div class="p-4 text-xs opacity-75">
+                Remote SSH workspace — local Git and file tree are unavailable in Phase 9.1. Use
+                agent bash commands for remote operations.
+              </div>
+            }
+          >
+            <Show when={sidebarTab() === 'changes'}>
+              <Loading>
+                <GitPanel
+                  cwd={props.cwd}
+                  activeTab="changes"
+                  hideHeader
+                  side="right"
+                  style={{ height: '100%', width: '100%', border: '0' }}
+                  onDiffOpen={props.onDiffOpen}
+                  onCommitFileClick={props.onCommitFileClick}
+                  onSyncLabelChange={props.onSyncLabelChange}
+                  onSyncActionChange={props.onSyncActionChange}
+                  onSyncMessageChange={props.onSyncMessageChange}
+                  onOpenHistory={props.onOpenHistory}
+                />
+              </Loading>
+            </Show>
 
-          <Show when={sidebarTab() === 'files'}>
-            <Loading>
-              <FileTree
-                cwd={props.cwd}
-                onFileClick={(path) => props.onFileClick(path)}
-                onFileDeleted={props.onFileDeleted}
-                onFileRenamed={props.onFileRenamed}
-              />
-            </Loading>
+            <Show when={sidebarTab() === 'files'}>
+              <Loading>
+                <FileTree
+                  cwd={props.cwd}
+                  onFileClick={(path) => props.onFileClick(path)}
+                  onFileDeleted={props.onFileDeleted}
+                  onFileRenamed={props.onFileRenamed}
+                />
+              </Loading>
+            </Show>
           </Show>
         </div>
       </Show>

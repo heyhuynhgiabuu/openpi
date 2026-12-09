@@ -10,6 +10,7 @@
  */
 
 import path from 'node:path'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { AgentReviewSummary, SessionListItem } from '../../src/lib/ipc'
 import { getAgentReviewSummary } from '../services/agentReviewStore'
 import { authorizedSessionPath, type SessionAuthDeps } from '../session/sessionAuth'
@@ -65,7 +66,8 @@ function resolveSessionPath(deps: RemoteReadModelDeps, id: string): string | nul
   const agentDir = deps.auth.getAgentDir()
   const roots = [path.join(agentDir, 'sessions')]
   const workspace = deps.auth.activeWorkspacePath()
-  if (workspace) roots.push(path.join(workspace, '.pi', 'artifacts'))
+  if (workspace && !isRemoteWorkspaceKey(workspace))
+    roots.push(path.join(workspace, '.pi', 'artifacts'))
   for (const root of roots) {
     try {
       return authorizedSessionPath(deps.auth, path.join(root, `${id}.jsonl`))

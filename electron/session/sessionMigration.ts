@@ -25,6 +25,8 @@ export const ADDITIVE_COLUMNS: Array<[string, string]> = [
   ['session_entries', "add column model text not null default ''"],
   ['session_entries', "add column provider text not null default ''"],
   ['workspaces', 'add column trusted_at text'],
+  ['workspaces', 'add column remote_target_id text'],
+  ['workspaces', 'add column remote_cwd text'],
 ]
 
 export async function runMigrations(db: SqliteDatabase): Promise<void> {
@@ -32,7 +34,25 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
     create table if not exists workspaces (
       path text primary key,
       display_name text not null,
-      last_opened_at text
+      last_opened_at text,
+      trusted_at text,
+      remote_target_id text,
+      remote_cwd text
+    );
+
+    create table if not exists remote_targets (
+      id text primary key,
+      label text not null,
+      host text not null,
+      user text,
+      port integer,
+      identity_file text,
+      config_file text,
+      login_shell integer not null default 1,
+      host_key_alias text not null,
+      detected_platform_json text,
+      created_at text not null,
+      last_connected_at text
     );
 
     create table if not exists sessions (

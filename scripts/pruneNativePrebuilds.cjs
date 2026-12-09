@@ -2,6 +2,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const zlib = require('node:zlib')
 
 const ARCH_BY_CODE = {
   0: 'ia32',
@@ -29,23 +30,51 @@ function allowedPiEnvDirs(platform, arch) {
   throw new Error(`Unsupported electron-builder platform: ${platform}`)
 }
 
-function resolveUnpackedNodeModules(context) {
+function resolveResourcesDir(context) {
   if (context.electronPlatformName === 'darwin') {
     const productFilename = context.packager.appInfo.productFilename
-    return path.join(
-      context.appOutDir,
-      `${productFilename}.app`,
-      'Contents',
-      'Resources',
-      'app.asar.unpacked',
-      'node_modules'
-    )
+    return path.join(context.appOutDir, `${productFilename}.app`, 'Contents', 'Resources')
   }
-  return path.join(context.appOutDir, 'resources', 'app.asar.unpacked', 'node_modules')
+  return path.join(context.appOutDir, 'resources')
+}
+
+function resolveUnpackedNodeModules(context) {
+  return path.join(resolveResourcesDir(context), 'app.asar.unpacked', 'node_modules')
 }
 
 function resolvePiEnvBinDir(context) {
   return path.join(resolveUnpackedNodeModules(context), '@earendil-works', 'pi-env', 'bin')
+}
+
+function resolvePiEnvDaemonsDir(context) {
+  return path.join(resolveResourcesDir(context), 'pi-env-daemons')
+}
+
+/**
+ * Compress every shipped `@earendil-works/pi-env` remote daemon binary into non-executable `.gz`
+ * archives under `<Resources>/pi-env-daemons/` before pruning foreign unpacked binaries. This
+ * keeps cross-OS SSH deployment working in packaged builds without exposing foreign Mach-O/ELF/PE
+ * executables inside `app.asar.unpacked` (preserving macOS codesign/notarization cleanliness).
+ */
+function archivePiEnvDaemons(binDir, outDir) {
+  if (!fs.existsSync(binDir)) {
+    throw new Error(`Missing @earendil-works/pi-env bin directory: ${binDir}`)
+  }
+  fs.mkdirSync(outDir, { recursive: true })
+  const entries = fs.readdirSync(binDir).filter((name) => name.startsWith('pi-env-'))
+  const archived = []
+  for (const dirName of entries) {
+    const isWindows = dirName.includes('-windows-')
+    const candidate = path.join(binDir, dirName, isWindows ? 'pi-env.exe' : 'pi-env')
+    const fallback = path.join(binDir, dirName, 'pi-env')
+    const sourceFile = fs.existsSync(candidate) ? candidate : fallback
+    if (!fs.existsSync(sourceFile)) continue
+    const raw = fs.readFileSync(sourceFile)
+    const gz = zlib.gzipSync(raw, { level: 9 })
+    fs.writeFileSync(path.join(outDir, `${dirName}.gz`), gz)
+    archived.push(`${dirName}.gz`)
+  }
+  return archived
 }
 
 function prunePiEnvBinsDir(binDir, platform, arch) {
@@ -73,14 +102,18 @@ function prunePiEnvBinsDir(binDir, platform, arch) {
 
 async function afterPack(context) {
   const piEnvBinDir = resolvePiEnvBinDir(context)
+  const daemonsDir = resolvePiEnvDaemonsDir(context)
+  const archived = archivePiEnvDaemons(piEnvBinDir, daemonsDir)
   const piEnv = prunePiEnvBinsDir(piEnvBinDir, context.electronPlatformName, context.arch)
   console.log(
-    `[pruneNativePrebuilds] kept=${piEnv.kept.join(',')} removed=${piEnv.removed.length} in ${piEnvBinDir}`
+    `[pruneNativePrebuilds] archived=${archived.length} kept=${piEnv.kept.join(',')} removed=${piEnv.removed.length} in ${piEnvBinDir}`
   )
 }
 
 afterPack.allowedPiEnvDirs = allowedPiEnvDirs
+afterPack.archivePiEnvDaemons = archivePiEnvDaemons
 afterPack.prunePiEnvBinsDir = prunePiEnvBinsDir
 afterPack.resolvePiEnvBinDir = resolvePiEnvBinDir
+afterPack.resolvePiEnvDaemonsDir = resolvePiEnvDaemonsDir
 
 module.exports = afterPack

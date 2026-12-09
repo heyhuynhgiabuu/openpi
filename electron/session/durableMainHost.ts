@@ -1,4 +1,3 @@
-import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
@@ -8,6 +7,7 @@ import {
   SafeStorageCredentialStore,
 } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { buildAttachedConversationState } from './durableMainAttach'
 import { dispatchDurableCommand, type ActiveDurableContext } from './durableMainCommands'
 import {
   exportDurableConversationFile,
@@ -20,15 +20,12 @@ import {
   type AttachConversationParams,
 } from './durableMainLifecycle'
 import { authorizeDurableSubagent, stopAuthorizedSubagent } from './durableSubagentAuth'
-import { createDurableMainProviders, toModelInfo } from './durableMainProviders'
+import { createDurableMainProviders } from './durableMainProviders'
 import type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
 import { createMainExtensionUiGate } from './durableMainUiGate'
 import { createDurableMainViewManager } from './durableMainViews'
-import { durableSessionPath } from './durablePath'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
-
-/** Main-process owner of the single multi-conversation Durable Harness (Stage 3.3). */
 
 export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHost {
   const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
@@ -62,7 +59,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     assertOpen()
     return (harnessPromise ??= getModelsRuntime().then((runtime) => {
       assertOpen()
-      return openMainMultiHarness({ unifiedDb, sessionIndex, getAgentDir, runtime, uiGate, log })
+      return openMainMultiHarness({ ...deps, runtime, uiGate })
     }))
   }
   const runMigrationsOnce = () =>
@@ -87,45 +84,14 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     const gen = ++attachGeneration
     await stopEvents()
     const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
-    const [agent, stats] = await Promise.all([
-      harness.agentState(params.conversationId),
-      harness.stats(params.conversationId),
-    ])
-    const resolvedModel = agent.model
-      ? runtime.models.getModel(agent.model.provider, agent.model.modelId)
-      : undefined
-    const model = resolvedModel ? toModelInfo(resolvedModel) : null
-    const indexedTitle = deps.sessionIndex.getSessionTitle(
-      durableSessionPath(params.conversationId)
+    const { ready, nextActive } = await buildAttachedConversationState(
+      params,
+      harness,
+      runtime,
+      deps.sessionIndex
     )
-    const sessionName =
-      stats.sessionName ??
-      (indexedTitle && indexedTitle !== 'Untitled session' ? indexedTitle : null)
-    const ownerTaskId = params.ownerTaskId ?? null
-    const ready: SessionReady = {
-      cwd: params.cwd,
-      sessionFile: durableSessionPath(params.conversationId),
-      sessionId: params.sessionId,
-      sessionName,
-      model,
-      thinkingLevel: agent.thinkingLevel,
-      runtime: 'durable',
-      isSubSession: ownerTaskId !== null,
-    }
     if (closed || gen !== attachGeneration) return ready
-    active = {
-      conversationId: params.conversationId,
-      rootConversationId: params.rootConversationId,
-      ownerTaskId,
-      sessionId: params.sessionId,
-      cwd: params.cwd,
-      startedAt: params.startedAt,
-      sessionName,
-      model,
-      thinkingLevel: agent.thinkingLevel,
-      thinkingLevels: resolvedModel ? getSupportedThinkingLevels(resolvedModel) : [],
-      streaming: false,
-    }
+    active = nextActive
     await syncActiveSessionRow()
     const stop = await harness.subscribeEvents(params.conversationId, (event) => {
       if (active && active.conversationId === params.conversationId) {
@@ -283,6 +249,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     authorizeSubagentConversation,
     stopSubagent: async (parentId, selector) =>
       stopAuthorizedSubagent(parentId, selector, await getHarness(), sessionIndex),
+    getRemoteExecutionEnv: async (targetId, remoteCwd) =>
+      (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),
+    evictRemoteTarget: (targetId) => {
+      if (harnessPromise)
+        void harnessPromise.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)
+    },
     async close(): Promise<void> {
       closed = true
       attachGeneration += 1

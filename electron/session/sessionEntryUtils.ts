@@ -5,6 +5,10 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import {
+  displayNameForWorkspaceLocation,
+  isRemoteWorkspaceKey,
+} from '../../src/lib/workspaceLocation'
 import type { SessionEntry } from './sessionEntries'
 
 export function contentToText(content: unknown): string {
@@ -89,6 +93,7 @@ export function truncate(value: string, length: number): string {
 }
 
 export function canonicalizePath(value: string): string {
+  if (isRemoteWorkspaceKey(value)) return value
   try {
     return fs.realpathSync.native(value)
   } catch {
@@ -97,6 +102,7 @@ export function canonicalizePath(value: string): string {
 }
 
 export function displayNameForPath(value: string): string {
+  if (isRemoteWorkspaceKey(value)) return displayNameForWorkspaceLocation(value)
   return path.basename(value) || value
 }
 
