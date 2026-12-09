@@ -4,17 +4,17 @@ Surface state of the desktop workbench as of the latest release. Not a rule surf
 
 ## Mission
 
-OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-coding-agent`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
+OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
 ## Beta (v0.5.0)
 
 ### Shipped
 
-- Secure Electron 45.6.1 main/preload boundary (Zod IPC, sandboxed renderer, main-owned FS/PTY/Git, N-API `better-sqlite3@13.2.0` with pruned single-architecture prebuilds).
-- Pi session host: streaming conversation, model controls, steer/follow-up queues, abort, fork, rename.
+- Secure Electron 45.6.1 main/preload boundary (Zod IPC, sandboxed renderer, main-owned FS/PTY/Git, unified `openpi.sqlite` on Node built-in `node:sqlite` via `@earendil-works/chord/sqlite/node`, zero `better-sqlite3`).
+- Pi session host: streaming conversation via `OpenPiConversationView` + `@earendil-works/chord/delta` patches (Desktop IPC + Phase 9 PWA SSE), model controls, steer/follow-up queues, abort, fork, rename.
 - Workspace/session sidebar: search/sort/group, pin/archive, token/cost badges, Git branch metadata.
-- Customizations: Extensions (with per-extension durable compatibility status badges/warnings and read-only MCP / codemode / tool-search status inspection), Skills, Prompts, Themes, Packages, Settings, General (including **Agent runtime** selector: `Durable (default)` / `Pi SDK (legacy)`), Keybindings; Pi 1.8.0 `ModelRuntime` authentication with API-key and supported account-login flows.
-- **Durable runtime (Phase 8 default):** `@earendil-works/pi-durable` 1.8.0 with SQLite persistence, native `Conversation.watch()` live projection, crash-resumable runs, JSONL v3 import/export, MCP/codemode/tool-search parity, global extension providers, and `beforeTool` pre-apply review gate.
+- Customizations: pure FS scanner for Skills, Prompts, Themes, Context files (`AGENTS.md`/`CLAUDE.md`), read-only MCP / codemode / tool-search status inspection, Settings, General, Keybindings; direct `@earendil-works/pi-ai` provider/model registry with Electron `safeStorage` encrypted credentials (`SafeStorageCredentialStore` + one-way `auth.json` import) and Zod `models.json` custom provider overlay.
+- **Durable-native runtime (Stage 4 complete — zero `pi-coding-agent`, zero `pi-tui`, zero sidecar):** single multi-conversation `@earendil-works/pi-durable@1.8.0` `Harness` in Electron main, crash-resumable runs, one-time idempotent JSONL v3 import + explicit `/export-session` export, native Codemode, MCP stdio + HTTP, `beforeTool` policy & partial-hunk pre-apply review gate, and native durable subagents (`openpi.subagents`).
 - **UI & toolchain:** Tailwind CSS v4 design system with unified 4-engine Light/Dark theme (UI tokens, CodeMirror 6, xterm.js, `@pierre/diffs`), SolidJS 2.0.5 + Kobalte 2.1.0 + Virtua 0.56.0, Vite 8 (Rolldown) + `electron-vite` 6 + Vitest 5.
 - **Remote surfaces (Phase 9 P0–P2):** opt-in authenticated HTTP + SSE server with installable PWA for read-only session watching, mobile gate/pre-apply approvals, and fail-closed opt-in prompt/steer/follow-up/abort controls (`controlEnabled`).
 - Command palette (`⇧⌘P`): commands, `fff` files, sessions.

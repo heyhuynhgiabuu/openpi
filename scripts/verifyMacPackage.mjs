@@ -64,7 +64,6 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
       'pty.node'
     ),
     resolve(unpackedModules, '@yuuang', `ffi-rs-darwin-${arch}`, `ffi-rs.darwin-${arch}.node`),
-    resolve(unpackedModules, 'better-sqlite3', 'prebuilds', `darwin-${arch}.node`),
     resolve(unpackedModules, '@earendil-works', 'pi-env', 'bin', `pi-env-darwin-${arch}`, 'pi-env'),
   ]
 
@@ -73,17 +72,6 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
       throw new Error(`Missing ${arch} native dependency: ${path}`)
     }
     assertMachOArchitecture(path, arch)
-  }
-
-  const sqlitePrebuildsDir = resolve(unpackedModules, 'better-sqlite3', 'prebuilds')
-  const expectedSqlitePrebuild = `darwin-${arch}.node`
-  const foreignSqlitePrebuilds = readdirSync(sqlitePrebuildsDir).filter(
-    (name) => name.endsWith('.node') && name !== expectedSqlitePrebuild
-  )
-  if (foreignSqlitePrebuilds.length > 0) {
-    throw new Error(
-      `Packaged application contains foreign better-sqlite3 prebuilds: ${foreignSqlitePrebuilds.join(', ')}`
-    )
   }
 
   const piEnvBinDir = resolve(unpackedModules, '@earendil-works', 'pi-env', 'bin')
