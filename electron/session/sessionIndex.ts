@@ -149,8 +149,8 @@ export class SessionIndexStore {
     })
 
     await _deleteMissingSessions(this.db, seen, workspacePath)
-    const titles = await loadSessionTitles(this.db)
-    this.sessionTitles.clear()
+    const titles = await loadSessionTitles(this.db, workspacePath)
+    if (!workspacePath) this.sessionTitles.clear()
     for (const [p, title] of titles) this.sessionTitles.set(p, title)
     return this.listSessions({}, activeSessionPath, workspacePath)
   }

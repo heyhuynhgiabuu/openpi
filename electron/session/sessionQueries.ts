@@ -95,10 +95,18 @@ export async function loadTrustedWorkspaces(db: SqliteDatabase): Promise<Set<str
   return new Set(rows.map((row) => row.path))
 }
 
-export async function loadSessionTitles(db: SqliteDatabase): Promise<Map<string, string>> {
-  const rows = await db.all<{ path: string; title: string }>(
-    'select path, title from sessions where deleted_at is null'
-  )
+export async function loadSessionTitles(
+  db: SqliteDatabase,
+  workspacePath?: string
+): Promise<Map<string, string>> {
+  const rows = workspacePath
+    ? await db.all<{ path: string; title: string }>(
+        'select path, title from sessions where deleted_at is null and workspace_path = ?',
+        workspacePath
+      )
+    : await db.all<{ path: string; title: string }>(
+        'select path, title from sessions where deleted_at is null'
+      )
   const map = new Map<string, string>()
   for (const row of rows) map.set(row.path, row.title)
   return map
