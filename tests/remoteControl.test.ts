@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SidecarCommand } from '../electron/pi/sidecar'
+import type { SidecarCommand } from '../electron/pi/hostProtocol'
 import { RemoteHost } from '../electron/remote/remoteHost'
 import type { SessionState } from '../electron/session/sessionHost'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'

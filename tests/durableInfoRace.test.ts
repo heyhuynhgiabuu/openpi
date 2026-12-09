@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { answerInfoCommand, type InfoSource } from '../electron/pi/durableInfo'
 import type { DurableStats } from '../electron/pi/durable/stats'
-import type { SidecarMessage } from '../electron/pi/sidecarTypes'
+import type { SidecarMessage } from '../electron/pi/hostProtocol'
 
 /**
  * The reply must describe the session as it is when the stats are ready, not as it was when the

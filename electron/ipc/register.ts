@@ -4,7 +4,7 @@ import type * as GitHost from '../git/gitHost'
 import { registerGitIpc } from '../git/ipc'
 import { registerExtensionUiHandlers } from '../pi/extensionUiHost'
 import { registerProviderHandlers } from '../pi/providerHost'
-import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
+import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import { checkPiUpdate, installPiUpdate } from '../pi/updater'
 import type * as CustomizationsHost from '../services/customizations'
 import type * as FffHost from '../services/fffHost'
@@ -36,7 +36,6 @@ import { threadCwdRegistry } from '../session/threadCwd'
 import { registerAgentReviewIpc } from './agentReview'
 import { registerConversationViewIpc } from './conversationView'
 import { registerCustomizationsIpc } from './customizations'
-import { RUNTIME_PREF_KEY } from '../pi/runtimePreference'
 import { registerDiagnosticsIpc } from './diagnostics'
 import { registerFileIpc } from './files'
 import { registerPreferencesIpc } from './preferences'
@@ -72,11 +71,6 @@ interface RegisterMainIpcHandlersDeps {
     detail: string
   }) => Promise<boolean>
   emitOutputLine: (line: OutputLine) => void
-  createRequestId: () => string
-  requestSidecar: <T extends SidecarMessage>(
-    message: SidecarCommand & { requestId: string }
-  ) => Promise<T>
-  sendSidecar: (message: SidecarCommand) => void
 }
 
 async function getCommitAgentContext(
@@ -175,10 +169,6 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getCwd: () => threadCwdRegistry.resolveSafe(),
     getSettings,
     saveSettings: writeSettings,
-    createRequestId: deps.createRequestId,
-    requestSidecar: deps.requestSidecar,
-    sendSidecar: deps.sendSidecar,
-    useSdkSidecar: sessionHost.isSdkRuntimeSelected,
   })
   registerSearchIpc({
     ipcMain: deps.ipcMain,
@@ -188,12 +178,8 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   registerResourcesIpc({
     ipcMain: deps.ipcMain,
     activeWorkspacePath: sessionHost.activeWorkspacePath,
-    createRequestId: sessionHost.createRequestId,
-    requestSidecar: async (message) => sessionHost.requirePiSidecar().request(message),
-    isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
     getCwd: () => threadCwdRegistry.resolveSafe(),
     getDurableMainHost: sessionHost.getDurableMainHost,
-    useSdkSidecar: sessionHost.isSdkRuntimeSelected,
   })
   registerConversationViewIpc({
     ipcMain: deps.ipcMain,
@@ -205,34 +191,17 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getCustomizationsHost: deps.getCustomizationsHost,
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
-    getActiveRuntime: () => sessionHost.getSessionState()?.runtime,
-    getRuntimePreference: () => deps.getSessionIndex()?.getPref(RUNTIME_PREF_KEY),
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
-  const useDurableForActive = (): boolean => {
-    const rt = sessionHost.getSessionState()?.runtime
-    return (
-      sessionHost.getDurableMainHost() !== null &&
-      (rt ? rt === 'durable' : !sessionHost.isSdkRuntimeSelected())
-    )
-  }
   const dispatchSend = (message: SidecarCommand): void => {
-    if (useDurableForActive()) {
-      sessionHost.getDurableMainHost()?.sendCommand(message)
-      return
-    }
-    if (message.type === 'prompt') {
-      sessionHost.ensurePiSidecarStarted().send(message)
-      return
-    }
-    sessionHost.requirePiSidecar().send(message)
+    sessionHost.getDurableMainHost()?.sendCommand(message)
   }
   const dispatchRequest = async <T extends SidecarMessage>(
     message: SidecarCommand & { requestId: string }
   ): Promise<T> => {
-    const durable = useDurableForActive() ? sessionHost.getDurableMainHost() : null
-    if (durable) return durable.requestCommand<T>(message)
-    return sessionHost.requirePiSidecar().request<T>(message)
+    const durable = sessionHost.getDurableMainHost()
+    if (!durable) throw new Error('Durable runtime host is not initialized')
+    return durable.requestCommand<T>(message)
   }
   registerSessionsIpc({
     ipcMain: deps.ipcMain,
@@ -285,6 +254,5 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getSessionIndex: deps.getSessionIndex,
     getCustomizationsHost: deps.getCustomizationsHost,
     getGitHost: deps.getGitHost,
-    getPiSidecarHost: sessionHost.getPiSidecarHost,
   })
 }

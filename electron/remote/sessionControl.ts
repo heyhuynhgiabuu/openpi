@@ -9,7 +9,7 @@
  *      review gates apply identically, and emit a sanitized audit line without prompt text.
  */
 
-import type { SidecarCommand } from '../pi/sidecar'
+import type { SidecarCommand } from '../pi/hostProtocol'
 import {
   remoteAbortRequestSchema,
   remotePromptRequestSchema,

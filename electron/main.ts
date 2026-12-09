@@ -6,7 +6,6 @@ import { IPC } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
 import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
-import type { SidecarCommand, SidecarMessage } from './pi/sidecar'
 import { checkPiUpdate } from './pi/updater'
 import { startArtifactWatcher } from './services/artifactWatcher'
 import { createHighRiskConfirm } from './services/highRiskConfirm'
@@ -117,16 +116,7 @@ const handleSidecarMessage = createSidecarMessageHandler({
   emitSessionEvent: emitSessionEventToRemote,
   bridgeExtensionUi: (request, relay) => remoteHost?.bridgeExtensionUi(request, relay) ?? false,
   sendExtensionUiResponse: (response) => {
-    if (durableMainHost?.resolveExtensionUi(response)) return
-    sessionHost.getPiSidecarHost()?.send({
-      type: 'extension_ui_response',
-      id: response.id,
-      cancelled: response.cancelled,
-      confirmed: response.confirmed,
-      value: response.value,
-      approved: response.approved,
-      remember: response.remember,
-    })
+    durableMainHost?.resolveExtensionUi(response)
   },
 })
 
@@ -146,11 +136,6 @@ function registerHandlers(): void {
     confirmHighRiskMutation,
     getRemoteHost: () => remoteHost,
     emitOutputLine,
-    createRequestId: sessionHost.createRequestId,
-    requestSidecar: <T extends SidecarMessage>(message: SidecarCommand & { requestId: string }) =>
-      sessionHost.getPiSidecarHost()?.request<T>(message) ??
-      Promise.reject(new Error('Pi sidecar not running')),
-    sendSidecar: (message: SidecarCommand) => sessionHost.getPiSidecarHost()?.send(message),
   })
 }
 
@@ -162,11 +147,7 @@ function createWindow(): void {
     getPtyHost,
     getSessionIndex: () => sessionIndex,
     onWindowReady: () => {
-      if (sessionHost.isSdkRuntimeSelected()) {
-        sessionHost.ensurePiSidecarStarted()
-      } else {
-        void durableMainHost?.warmup().then(() => sessionHost.refreshSessionIndex())
-      }
+      void durableMainHost?.warmup().then(() => sessionHost.refreshSessionIndex())
     },
     showDeferredWorkspace: sessionHost.showDeferredWorkspace,
     refreshSessionIndex: sessionHost.refreshSessionIndex,
@@ -210,13 +191,7 @@ app.whenReady().then(async () => {
       durableMainHost
         ? durableMainHost.subscribeActiveConversationView(listener)
         : Promise.resolve(null),
-    sendSidecar: (cmd) => {
-      const rt = sessionHost.getSessionState()?.runtime
-      if (durableMainHost && (rt ? rt === 'durable' : !sessionHost.isSdkRuntimeSelected())) {
-        return durableMainHost.sendCommand(cmd)
-      }
-      return sessionHost.getPiSidecarHost()?.send(cmd) ?? false
-    },
+    sendSidecar: (cmd) => durableMainHost?.sendCommand(cmd) ?? false,
     onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
     shellDir: defaultShellDir({
       packaged: app.isPackaged,
@@ -226,9 +201,7 @@ app.whenReady().then(async () => {
   })
 
   // Wire sessionHost callbacks
-  sessionHost.setOnSidecarMessage(handleSidecarMessage)
   sessionHost.setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
-  sessionHost.setOnOutputLine(emitOutputLine)
   sessionHost.setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
   sessionHost.setOnStopGitMonitoring(() => {
     void getGitHost().then((host) => {
@@ -259,7 +232,6 @@ app.whenReady().then(async () => {
   startStatusWatchers({
     getMainWindow: () => mainWindow,
     getSessionIndex: () => sessionIndex,
-    getPiSidecarHost: sessionHost.getPiSidecarHost,
     checkForAppUpdate,
   })
 
@@ -290,7 +262,6 @@ registerUnifiedShutdown(
         g.stopFileTreeWatch()
       })
     if (hasFffHost()) void getFffHost().then((host) => host.destroyFff())
-    if (sessionHost.getPiSidecarHost()) void sessionHost.getPiSidecarHost()?.stop()
     sessionHost.clearSessionState()
     if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())
     void remoteHost?.disable()

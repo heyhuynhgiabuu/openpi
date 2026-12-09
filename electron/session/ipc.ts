@@ -23,7 +23,7 @@ import {
   sessionListOptionsSchema,
   sessionPromptSchema,
 } from '../../src/lib/ipc'
-import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
+import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import { highRiskShellReason } from '../services/highRisk'
 import { registerSessionInspectionIpc } from './inspectionIpc'
 import { registerSessionLifecycleIpc } from './lifecycleIpc'

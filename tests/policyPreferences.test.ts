@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { isPreApplyReviewEnabled } from '../.pi/extensions/openpi-preapply-review/index'
-import { sidecarPolicyEnv } from '../electron/pi/sidecarPolicyEnv'
 import {
   DEFAULT_POLICY_PREFERENCES,
   POLICY_PREFERENCES,
@@ -30,21 +28,5 @@ describe('policy preferences', () => {
     expect(readPolicyPreferences(prefs({ 'policy.pre_apply_review': 'false' }))).toEqual({
       preApplyReview: false,
     })
-  })
-})
-
-describe('sidecar policy environment', () => {
-  it('sets nothing while the policy is off', () => {
-    expect(sidecarPolicyEnv({ preApplyReview: false })).toEqual({})
-  })
-
-  it('sets the variable the pre-apply gate reads', () => {
-    const env = sidecarPolicyEnv({ preApplyReview: true })
-
-    expect(env).toEqual({ OPENPI_PREAPPLY_REVIEW: '1' })
-    // The extension decides with this exact environment, so a rename on either
-    // side of the boundary fails here instead of silently disabling the gate.
-    expect(isPreApplyReviewEnabled(env)).toBe(true)
-    expect(isPreApplyReviewEnabled({})).toBe(false)
   })
 })

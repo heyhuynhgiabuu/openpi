@@ -19,7 +19,7 @@ import {
   setSessionNameSchema,
 } from '../../src/lib/ipc'
 import { createWorktree, generateWorktreePath, getCurrentBranch } from '../git/worktree'
-import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
+import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { SessionState } from './sessionHost'
 import {
   authorizedSessionPath,

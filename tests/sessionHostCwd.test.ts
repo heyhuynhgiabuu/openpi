@@ -1,20 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DurableMainHost } from '../electron/session/durableMainHost'
+import type { SessionReady } from '../src/lib/ipc'
 
-const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }))
+const { startSessionMock } = vi.hoisted(() => ({ startSessionMock: vi.fn() }))
 
 vi.mock('electron', () => ({}))
-vi.mock('../electron/pi/sidecarHost', () => ({
-  PiSidecarHost: class {
-    request = requestMock
-    start(): void {}
-  },
-}))
 vi.mock('../electron/services/notificationHost', () => ({ emitSessionError: vi.fn() }))
 vi.mock('../electron/git/worktree', () => ({ removeWorktree: vi.fn() }))
 
 import {
   applySessionValues,
   clearSessionState,
+  setSessionHostDurableHost,
   setSessionHostSessionIndex,
   startSession,
 } from '../electron/session/sessionHost'
@@ -22,24 +19,27 @@ import { threadCwdRegistry } from '../electron/session/threadCwd'
 
 describe('session host cwd lifecycle', () => {
   beforeEach(() => {
-    requestMock.mockReset()
+    startSessionMock.mockReset()
     clearSessionState()
     threadCwdRegistry.clearActive()
     setSessionHostSessionIndex(null)
+    // SAFETY: startSession only invokes durableMainHost.startSession in this test.
+    setSessionHostDurableHost({ startSession: startSessionMock } as unknown as DurableMainHost)
   })
 
   it('clears the privileged active cwd while a replacement is pending', async () => {
     applySessionValues({
       cwd: '/old-workspace',
-      sessionFile: '/old-workspace/session.jsonl',
-      sessionId: 'old-session',
+      sessionFile: 'durable://1',
+      sessionId: 'durable-1',
       sessionName: null,
       model: null,
       thinkingLevel: 'off',
+      runtime: 'durable',
     })
-    let resolveRequest: ((value: unknown) => void) | undefined
-    requestMock.mockReturnValue(
-      new Promise((resolve) => {
+    let resolveRequest: ((value: SessionReady) => void) | undefined
+    startSessionMock.mockReturnValue(
+      new Promise<SessionReady>((resolve) => {
         resolveRequest = resolve
       })
     )
@@ -47,18 +47,15 @@ describe('session host cwd lifecycle', () => {
     const replacement = startSession('/new-workspace')
     expect(threadCwdRegistry.resolveSafe()).toBeNull()
 
-    if (!resolveRequest) throw new Error('Expected pending sidecar request')
+    if (!resolveRequest) throw new Error('Expected pending durable startSession call')
     resolveRequest({
-      type: 'session_ready',
-      requestId: 'request-1',
-      payload: {
-        cwd: '/new-workspace',
-        sessionFile: '/new-workspace/session.jsonl',
-        sessionId: 'new-session',
-        sessionName: null,
-        model: null,
-        thinkingLevel: 'off',
-      },
+      cwd: '/new-workspace',
+      sessionFile: 'durable://2',
+      sessionId: 'durable-2',
+      sessionName: null,
+      model: null,
+      thinkingLevel: 'off',
+      runtime: 'durable',
     })
     await replacement
     expect(threadCwdRegistry.resolveSafe()).toBe('/new-workspace')

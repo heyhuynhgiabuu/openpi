@@ -68,9 +68,6 @@ describe('main IPC sender authorization', () => {
       getPtyHost: vi.fn(),
       confirmHighRiskMutation: vi.fn(),
       emitOutputLine: vi.fn(),
-      createRequestId: vi.fn(() => 'request-1'),
-      requestSidecar: vi.fn(),
-      sendSidecar: vi.fn(),
     })
 
     const handler = handlers.get(IPC.GET_PREF)

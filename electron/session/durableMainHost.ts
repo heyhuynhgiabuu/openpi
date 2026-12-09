@@ -2,7 +2,7 @@ import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
-import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
+import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import {
   createElectronSafeStorageCipher,
   SafeStorageCredentialStore,

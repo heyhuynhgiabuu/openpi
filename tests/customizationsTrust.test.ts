@@ -45,8 +45,8 @@ describe('customization workspace trust inventory', () => {
     expect(trusted.workspaceTrusted).toBe(true)
     expect(trustedExtension).toMatchObject({
       name: 'danger',
-      enabled: true,
-      warning: undefined,
+      enabled: false,
     })
+    expect(trustedExtension?.warning).toContain('durable')
   })
 })

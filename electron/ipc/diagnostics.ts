@@ -3,7 +3,6 @@ import { app, type IpcMain } from 'electron'
 import type { z } from 'zod'
 import { diagnosticsBundleSchema, IPC } from '../../src/lib/ipc'
 import type * as GitHost from '../git/gitHost'
-import { RUNTIME_PREF_KEY, resolveRuntime } from '../pi/runtimePreference'
 import type * as CustomizationsHost from '../services/customizations'
 import { redactObject } from '../services/secretRedact'
 import { getAgentDir, getAppInfo, safeFileStats } from '../services/shellEnv'
@@ -17,7 +16,6 @@ interface DiagnosticsIpcDeps {
   getSessionIndex: () => SessionIndexStore | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
   getGitHost: () => Promise<typeof GitHost>
-  getPiSidecarHost: () => unknown | null
 }
 
 function redactDiagnosticPaths<T>(value: T, workspacePath?: string | null): T {
@@ -54,9 +52,7 @@ async function buildDiagnosticsBundle(
         cwd,
         agentDir: getAgentDir(),
         workspaceTrusted: deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
-        runtime:
-          sessionState?.runtime ??
-          resolveRuntime(deps.getSessionIndex()?.getPref(RUNTIME_PREF_KEY)),
+        runtime: 'durable',
       })
     }
   } catch (err) {
@@ -92,7 +88,7 @@ async function buildDiagnosticsBundle(
       trusted: cwd ? (deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false) : false,
     },
     sidecar: {
-      hostCreated: deps.getPiSidecarHost() !== null,
+      hostCreated: false,
       activeSession: sessionState !== null,
     },
     resources,

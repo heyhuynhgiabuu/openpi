@@ -1,6 +1,6 @@
 import type { DurableStats } from './durable/stats'
 import type { DurableHarness } from './durable/types'
-import type { SessionReadyPayload, SidecarCommand, SidecarMessage } from './sidecarTypes'
+import type { SessionReadyPayload, SidecarCommand, SidecarMessage } from './hostProtocol'
 
 /**
  * Phase 8.3i: the sidecar payloads for `get_stats` and `get_session_info` on a durable session,
