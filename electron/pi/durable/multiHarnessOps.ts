@@ -8,9 +8,11 @@ import {
 } from '@earendil-works/pi-durable'
 import { runAndRecord, type BashRunner } from './bash'
 import { forkAtLine, navigate, readAll } from './branches'
+import { conversationIdOf } from './ids'
 import { runCompaction } from './compaction'
 import type { QueuedTexts } from './queued'
 import { writeSessionTree, type SessionFileHeader } from './sessionFile'
+import { buildDurableSessionTrajectory, buildDurableSessionTree } from './sessionMapProjection'
 import { computeStats, SESSION_NAME_KIND } from './stats'
 import type { DurableModelRef, DurableSubmitResult } from './types'
 import { answerText } from './view'
@@ -159,6 +161,72 @@ export async function navigateTrackedConversation(
   return { result, activeConversationId: Number(nextActive.id) }
 }
 
+export async function hydrateBranchConversations(
+  harness: Harness,
+  activeConv: Conversation,
+  branchConversationIds: readonly number[] | undefined,
+  currentBranches: readonly Conversation[] | undefined,
+  ctx: Context
+): Promise<Conversation[]> {
+  const activeId = Number(activeConv.id)
+  const orderedIds: number[] = []
+  const seen = new Set<number>()
+  for (const id of branchConversationIds ?? []) {
+    if (id === activeId || seen.has(id)) continue
+    seen.add(id)
+    orderedIds.push(id)
+  }
+  for (const branch of currentBranches ?? []) {
+    const id = Number(branch.id)
+    if (id === activeId || seen.has(id)) continue
+    seen.add(id)
+    orderedIds.push(id)
+  }
+  const byId = new Map<number, Conversation>()
+  for (const branch of currentBranches ?? []) byId.set(Number(branch.id), branch)
+  const hydrated: Conversation[] = []
+  for (const id of orderedIds) {
+    const found = byId.get(id) ?? (await harness.conversation(conversationIdOf(id), ctx))
+    if (found) hydrated.push(found)
+  }
+  hydrated.push(activeConv)
+  return hydrated
+}
+
+export async function openTrackedConversation(
+  harness: Harness,
+  tracked: Map<number, TrackedConversation>,
+  input: { conversationId: number; cwd: string; branchConversationIds?: number[] },
+  register: (conv: Conversation, cwd: string, branches?: Conversation[]) => TrackedConversation,
+  ctx: Context
+): Promise<TrackedConversation> {
+  const existing = tracked.get(input.conversationId)
+  if (existing) {
+    existing.cwd = input.cwd
+    if (input.branchConversationIds?.length) {
+      existing.branches = await hydrateBranchConversations(
+        harness,
+        existing.conversation,
+        input.branchConversationIds,
+        existing.branches,
+        ctx
+      )
+    }
+    return existing
+  }
+  const conv = await harness.conversation(conversationIdOf(input.conversationId), ctx)
+  if (!conv) throw new Error(`Durable conversation ${input.conversationId} not found in store`)
+  const branches = await hydrateBranchConversations(
+    harness,
+    conv,
+    input.branchConversationIds,
+    undefined,
+    ctx
+  )
+  harness.resume()
+  return register(conv, input.cwd, branches)
+}
+
 export async function exportTrackedConversation(
   entry: TrackedConversation,
   targetPath: string,
@@ -166,4 +234,34 @@ export async function exportTrackedConversation(
   ctx: Context
 ) {
   return writeSessionTree(targetPath, header, await readAll(entry.branches, ctx))
+}
+
+export async function treeForTrackedConversation(
+  entry: TrackedConversation,
+  sessionPath: string,
+  header: SessionFileHeader,
+  leafId: string | undefined,
+  ctx: Context
+) {
+  return buildDurableSessionTree({
+    sessionPath,
+    header,
+    histories: await readAll(entry.branches, ctx),
+    leafId,
+  })
+}
+
+export async function trajectoryForTrackedConversation(
+  entry: TrackedConversation,
+  sessionPath: string,
+  header: SessionFileHeader,
+  leafId: string | undefined,
+  ctx: Context
+) {
+  return buildDurableSessionTrajectory({
+    sessionPath,
+    header,
+    histories: await readAll(entry.branches, ctx),
+    leafId,
+  })
 }

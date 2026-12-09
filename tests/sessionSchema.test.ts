@@ -130,6 +130,7 @@ describe('ADDITIVE_COLUMNS', () => {
       'sessions.archived_at',
       'sessions.deleted_at',
       'sessions.imported_from_jsonl',
+      'sessions.is_branch_head',
       'session_entries.input_tokens',
       'session_entries.output_tokens',
       'session_entries.cache_read_tokens',

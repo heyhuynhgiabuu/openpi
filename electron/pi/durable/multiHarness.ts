@@ -4,7 +4,6 @@ import { Harness, type Conversation } from '@earendil-works/pi-durable'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
 import { slashCommandsOf } from './commands'
 import { attachDurableEvents } from './events'
-import { conversationIdOf } from './ids'
 import { importSessionInto } from './importer'
 import {
   bashInConversation,
@@ -13,10 +12,13 @@ import {
   exportTrackedConversation,
   forkTrackedConversation,
   navigateTrackedConversation,
+  openTrackedConversation,
   promptConversation,
   queueConversation,
   setConversationName,
   statsForConversation,
+  trajectoryForTrackedConversation,
+  treeForTrackedConversation,
   type TrackedConversation,
 } from './multiHarnessOps'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
@@ -97,7 +99,19 @@ export async function openMultiDurableHarness(
     const existing = tracked.get(id)
     if (existing) {
       existing.cwd = cwd
-      if (branches) existing.branches = branches
+      if (branches && branches.length > 0) {
+        // Merge branches without shrinking previously hydrated siblings; active stays last.
+        const merged: Conversation[] = []
+        const seen = new Set<number>()
+        for (const branch of [...existing.branches, ...branches]) {
+          const bid = Number(branch.id)
+          if (bid === id || seen.has(bid)) continue
+          seen.add(bid)
+          merged.push(branch)
+        }
+        merged.push(existing.conversation)
+        existing.branches = merged
+      }
       return existing
     }
     const entry: TrackedConversation = {
@@ -128,15 +142,10 @@ export async function openMultiDurableHarness(
 
   return {
     async createConversation(input: CreateConversationInput): Promise<ManagedConversationState> {
-      const agent: {
-        model: CreateConversationInput['model']
-        cwd: string
-        thinkingLevel?: CreateConversationInput['thinkingLevel']
-      } = {
-        model: input.model,
-        cwd: input.cwd,
-      }
-      if (input.thinkingLevel !== undefined) agent.thinkingLevel = input.thinkingLevel
+      const agent =
+        input.thinkingLevel !== undefined
+          ? { model: input.model, cwd: input.cwd, thinkingLevel: input.thinkingLevel }
+          : { model: input.model, cwd: input.cwd }
       const conversation = await harness.createConversation(
         { ownership: { kind: 'ownerless' }, agent },
         ctx
@@ -144,29 +153,14 @@ export async function openMultiDurableHarness(
       return toState(registerConversation(conversation, input.cwd))
     },
 
-    async openConversation(input: OpenConversationInput): Promise<ManagedConversationState> {
-      const existing = tracked.get(input.conversationId)
-      if (existing) {
-        existing.cwd = input.cwd
-        return toState(existing)
-      }
-      const conversation = await harness.conversation(conversationIdOf(input.conversationId), ctx)
-      if (!conversation) {
-        throw new Error(`Durable conversation ${input.conversationId} not found in store`)
-      }
-      const entry = registerConversation(conversation, input.cwd)
-      harness.resume()
-      return toState(entry)
-    },
+    openConversation: async (input: OpenConversationInput): Promise<ManagedConversationState> =>
+      toState(await openTrackedConversation(harness, tracked, input, registerConversation, ctx)),
 
     async importJsonlConversation(
       input: ImportJsonlConversationInput
     ): Promise<ImportJsonlConversationResult> {
       const conversation = await harness.createConversation(
-        {
-          ownership: { kind: 'ownerless' },
-          agent: { model: input.model, cwd: input.cwd },
-        },
+        { ownership: { kind: 'ownerless' }, agent: { model: input.model, cwd: input.cwd } },
         ctx
       )
       const importResult = await importSessionInto(conversation, input.filePath, ctx)
@@ -212,20 +206,21 @@ export async function openMultiDurableHarness(
         requireTracked(id),
         lineId,
         header,
-        (nextConv, cwd, branches) => {
-          registerConversation(nextConv, cwd, branches)
-        },
+        registerConversation,
         ctx
       ),
     exportSession: (id, targetPath, header) =>
       exportTrackedConversation(requireTracked(id), targetPath, header, ctx),
-    async renderInput(conversationId: number, text: string): Promise<string> {
-      if (!options.userAgentDir) return text
-      return expandInput(text, await env.resolveCustomizations(requireTracked(conversationId).cwd))
-    },
-    async promptCommands(cwd?: string) {
-      return options.userAgentDir ? slashCommandsOf(await env.resolveCustomizations(cwd)) : []
-    },
+    getSessionTree: (id, sessionPath, header, leafId) =>
+      treeForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
+    getSessionTrajectory: (id, sessionPath, header, leafId) =>
+      trajectoryForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
+    renderInput: async (id, text) =>
+      options.userAgentDir
+        ? expandInput(text, await env.resolveCustomizations(requireTracked(id).cwd))
+        : text,
+    promptCommands: async (cwd) =>
+      options.userAgentDir ? slashCommandsOf(await env.resolveCustomizations(cwd)) : [],
     diagnostics: () => env.diagnostics,
     getConversationSnapshot: (id, meta, limit) => {
       const entry = requireTracked(id)
@@ -240,7 +235,6 @@ export async function openMultiDurableHarness(
     },
     loadOlderEntries: (id, beforeEntryId, limit) =>
       loadOlderConversationEntries(requireTracked(id).conversation, beforeEntryId, ctx, limit),
-
     async subscribeView(conversationId, getMeta, listener, subOptions) {
       const entry = requireTracked(conversationId)
       const sub = await attachLiveViewSubscription({

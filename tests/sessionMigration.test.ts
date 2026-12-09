@@ -121,7 +121,7 @@ describe('runMigrations — existing database', () => {
     await runMigrations(db)
     const { columnNames } = schemaProbe(db)
     const before = await columnNames('sessions')
-    expect(before).toHaveLength(27)
+    expect(before).toHaveLength(28)
     await expect(runMigrations(db)).resolves.toBeUndefined()
     expect(await columnNames('sessions')).toEqual(before)
     expect(await columnNames('session_entries')).toEqual(ENTRY_COLUMNS)
@@ -209,6 +209,7 @@ describe('runMigrations — existing database', () => {
     // Drop indexes referencing additive columns so SQLite permits dropping those columns.
     await db.exec(`
       drop index if exists idx_sessions_durable_conv;
+      drop index if exists idx_sessions_root_conv;
       drop index if exists idx_sessions_owner_task;
     `)
 

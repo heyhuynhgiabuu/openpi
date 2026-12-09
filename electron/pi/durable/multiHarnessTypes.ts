@@ -5,6 +5,8 @@ import type {
   ConversationViewPatch,
   CustomizationDiagnostic,
   OpenPiConversationView,
+  SessionTrajectoryResponse,
+  SessionTreeResponse,
 } from '../../../src/lib/ipc'
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
@@ -71,6 +73,8 @@ export interface CreateConversationInput {
 export interface OpenConversationInput {
   conversationId: number
   cwd: string
+  /** All known sibling branch conversation IDs sharing this session root (oldest first). */
+  branchConversationIds?: number[]
 }
 
 export interface ImportJsonlConversationInput {
@@ -123,6 +127,18 @@ export interface MultiDurableHarness {
     targetPath: string,
     header: SessionFileHeader
   ): Promise<SessionFileResult>
+  getSessionTree(
+    conversationId: number,
+    sessionPath: string,
+    header: SessionFileHeader,
+    leafId?: string
+  ): Promise<SessionTreeResponse>
+  getSessionTrajectory(
+    conversationId: number,
+    sessionPath: string,
+    header: SessionFileHeader,
+    leafId?: string
+  ): Promise<SessionTrajectoryResponse>
 
   renderInput(conversationId: number, text: string): Promise<string>
   promptCommands(

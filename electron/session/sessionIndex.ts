@@ -24,10 +24,12 @@ import { canonicalizePath } from './sessionEntryUtils'
 import { runMigrations } from './sessionMigration'
 import {
   listArchivedDurableSessions as _listArchivedDurableSessions,
+  listDurableBranchIds as _listDurableBranchIds,
   listDurableDeletionTargets as _listDurableDeletionTargets,
   loadDurableSessionMeta,
   markDurableSessionsArchived as _markDurableSessionsArchived,
   markDurableSessionsDeleted as _markDurableSessionsDeleted,
+  setDurableBranchHead as _setDurableBranchHead,
   type DurableSessionMeta,
 } from './durableSessionQueries'
 import {
@@ -200,6 +202,12 @@ export class SessionIndexStore {
   getDurableRootConversationId(sessionPath: string): number | null {
     return this.durableMeta.get(sessionPath)?.rootConversationId ?? null
   }
+  setDurableBranchHead(rootId: number, activeId: number) {
+    return _setDurableBranchHead(this.db, rootId, activeId)
+  }
+  listDurableBranchIds(rootId: number) {
+    return _listDurableBranchIds(this.db, rootId)
+  }
   markDurableSessionsArchived(paths: readonly string[], archivedAt: string | null) {
     return _markDurableSessionsArchived(this.db, paths, archivedAt)
   }
@@ -211,7 +219,6 @@ export class SessionIndexStore {
   listDurableDeletionTargets(paths: readonly string[]): Promise<number[]> {
     return _listDurableDeletionTargets(this.db, paths)
   }
-
   async findDurableSessionByJsonl(jsonlPath: string): Promise<number | null> {
     const row = await this.db.get<{ durable_conversation_id: number | null }>(
       'select durable_conversation_id from sessions where imported_from_jsonl = ? and deleted_at is null limit 1',
@@ -219,13 +226,9 @@ export class SessionIndexStore {
     )
     return row?.durable_conversation_id != null ? Number(row.durable_conversation_id) : null
   }
-
   listArchivedDurableSessions() {
     return _listArchivedDurableSessions(this.db)
   }
-
-  // ── Individual session queries ───────────────────────────────────────────────
-
   async getSessionWorkspace(sessionPath: string): Promise<string | null> {
     const row = await this.db.get<{ workspace_path: string }>(
       'select workspace_path from sessions where path = ?',
@@ -233,7 +236,6 @@ export class SessionIndexStore {
     )
     return row?.workspace_path ?? null
   }
-
   getSessionTitle(sessionPath: string): string | null {
     return this.sessionTitles.get(sessionPath) ?? null
   }

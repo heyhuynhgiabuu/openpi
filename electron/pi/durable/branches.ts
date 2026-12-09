@@ -98,7 +98,11 @@ export async function navigate(
     message ? placed.find((node) => node.lineId === target.parent) : target
   )
   const current = leafOf(placed, branches.length - 1)
-  const outcome: DurableNavigation = { switched: false, leafLineId: leaf?.lineId ?? null }
+  const outcome: DurableNavigation = {
+    switched: false,
+    leafLineId: leaf?.lineId ?? null,
+    leafEntryId: leaf ? String(leaf.item.source) : null,
+  }
   if (message?.item.text !== undefined) outcome.editorText = message.item.text
   if ((leaf?.lineId ?? null) === (current?.lineId ?? null)) return outcome
 

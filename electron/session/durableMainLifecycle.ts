@@ -125,6 +125,21 @@ export async function syncDurableSessionRow(
   })
 }
 
+export async function openConversationWithBranches(
+  conversationId: number,
+  harness: MultiDurableHarness,
+  sessionIndex: SessionIndexStore,
+  fallbackCwd: string | null
+): Promise<{ cwd: string; rootConversationId: number }> {
+  const sessionPath = durableSessionPath(conversationId)
+  const cwd = (await sessionIndex.getSessionWorkspace(sessionPath)) ?? fallbackCwd ?? process.cwd()
+  const rootConversationId =
+    sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
+  const branchConversationIds = await sessionIndex.listDurableBranchIds(rootConversationId)
+  await harness.openConversation({ conversationId, cwd, branchConversationIds })
+  return { cwd, rootConversationId }
+}
+
 export async function exportDurableConversationFile(
   conversationId: number,
   targetPath: string,
@@ -132,13 +147,12 @@ export async function exportDurableConversationFile(
   sessionIndex: SessionIndexStore,
   fallbackCwd: string | null
 ): Promise<void> {
-  const cwd =
-    (await sessionIndex.getSessionWorkspace(durableSessionPath(conversationId))) ??
-    fallbackCwd ??
-    process.cwd()
-  if (!harness.hasConversation(conversationId)) {
-    await harness.openConversation({ conversationId, cwd })
-  }
+  const { cwd } = await openConversationWithBranches(
+    conversationId,
+    harness,
+    sessionIndex,
+    fallbackCwd
+  )
   await harness.exportSession(conversationId, targetPath, {
     sessionId: `durable-${conversationId}`,
     cwd,
@@ -204,10 +218,11 @@ export async function resolveAndAttachDurableSession(deps: {
   if (!choice) throw new Error('no model has credentials; sign in to one in settings')
 
   const openExisting = async (conversationId: number): Promise<SessionReady> => {
-    await harness.openConversation({ conversationId, cwd })
     const rootConversationId =
       sessionIndex.getDurableRootConversationId(durableSessionPath(conversationId)) ??
       conversationId
+    const branchConversationIds = await sessionIndex.listDurableBranchIds(rootConversationId)
+    await harness.openConversation({ conversationId, cwd, branchConversationIds })
     return attach({
       conversationId,
       rootConversationId,
