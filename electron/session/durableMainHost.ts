@@ -19,6 +19,7 @@ import {
   syncDurableSessionRow,
   type AttachConversationParams,
 } from './durableMainLifecycle'
+import { authorizeDurableSubagent, stopAuthorizedSubagent } from './durableSubagentAuth'
 import { createDurableMainProviders, toModelInfo } from './durableMainProviders'
 import type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
 import { createMainExtensionUiGate } from './durableMainUiGate'
@@ -40,7 +41,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   let attachGeneration = 0
   let closed = false
   let commandChain: Promise<void> = Promise.resolve()
-  const assertOpen = (): void => {
+  const assertOpen = () => {
     if (closed) throw new Error('DurableMainHost is closed')
   }
   const uiGate = createMainExtensionUiGate({ emitSidecarMessage, log })
@@ -78,29 +79,29 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   const metaForConversation = (id: number) => metaForDurableConversation(id, active, sessionIndex)
   const syncActiveSessionRow = (target?: ActiveDurableContext) =>
     syncDurableSessionRow(target ?? active, getHarness, sessionIndex)
-
-  const stopEvents = async (): Promise<void> => {
+  const stopEvents = async () => {
     if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
     stopActiveEvents = null
   }
-
   async function attachActiveConversation(params: AttachConversationParams): Promise<SessionReady> {
     const gen = ++attachGeneration
     await stopEvents()
     const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
-    const agent = await harness.agentState(params.conversationId)
+    const [agent, stats] = await Promise.all([
+      harness.agentState(params.conversationId),
+      harness.stats(params.conversationId),
+    ])
     const resolvedModel = agent.model
       ? runtime.models.getModel(agent.model.provider, agent.model.modelId)
       : undefined
     const model = resolvedModel ? toModelInfo(resolvedModel) : null
-    const stats = await harness.stats(params.conversationId)
     const indexedTitle = deps.sessionIndex.getSessionTitle(
       durableSessionPath(params.conversationId)
     )
     const sessionName =
       stats.sessionName ??
       (indexedTitle && indexedTitle !== 'Untitled session' ? indexedTitle : null)
-
+    const ownerTaskId = params.ownerTaskId ?? null
     const ready: SessionReady = {
       cwd: params.cwd,
       sessionFile: durableSessionPath(params.conversationId),
@@ -109,12 +110,13 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       model,
       thinkingLevel: agent.thinkingLevel,
       runtime: 'durable',
+      isSubSession: ownerTaskId !== null,
     }
     if (closed || gen !== attachGeneration) return ready
-
     active = {
       conversationId: params.conversationId,
       rootConversationId: params.rootConversationId,
+      ownerTaskId,
       sessionId: params.sessionId,
       cwd: params.cwd,
       startedAt: params.startedAt,
@@ -125,7 +127,6 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       streaming: false,
     }
     await syncActiveSessionRow()
-
     const stop = await harness.subscribeEvents(params.conversationId, (event) => {
       if (active && active.conversationId === params.conversationId) {
         if (event.type === 'agent_start') active.streaming = true
@@ -151,24 +152,21 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     emitLoginEvent,
     onError: (msg) => log('warn', msg),
   })
+  const authorizeSubagentConversation = async (conversationId: number) =>
+    authorizeDurableSubagent(conversationId, await getHarness(), sessionIndex, active?.cwd ?? null)
   const views = createDurableMainViewManager({
     getHarness,
     sessionIndex,
     getActiveCwd: () => active?.cwd ?? null,
     metaForConversation,
+    authorizeSubagent: authorizeSubagentConversation,
   })
-
-  const attachBranch = async (
-    conversationId: number,
-    rootConversationId: number,
-    cwd: string,
-    emitReady: boolean
-  ): Promise<SessionReady> => {
+  const attachBranch = async (id: number, rootId: number, cwd: string, emitReady: boolean) => {
     const ready = await attachActiveConversation({
-      conversationId,
-      rootConversationId,
+      conversationId: id,
+      rootConversationId: rootId,
       cwd,
-      sessionId: `durable-${conversationId}`,
+      sessionId: `durable-${id}`,
       startedAt: new Date().toISOString(),
     })
     if (emitReady) deps.emitSidecarMessage({ type: 'session_ready', payload: ready })
@@ -282,6 +280,9 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
         : views.subscribeListener(active.conversationId, listener),
     loadOlderEntries: views.loadOlderEntries,
     cleanupSender: views.cleanupSender,
+    authorizeSubagentConversation,
+    stopSubagent: async (parentId, selector) =>
+      stopAuthorizedSubagent(parentId, selector, await getHarness(), sessionIndex),
     async close(): Promise<void> {
       closed = true
       attachGeneration += 1

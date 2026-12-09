@@ -26,6 +26,7 @@ interface SessionNavigationDeps {
 export function createSessionNavigation(deps: SessionNavigationDeps) {
   const openWorkspace = async () => {
     deps.setError(null)
+    deps.setParentStack([])
     await deps.api.pickWorkspace()
     await deps.sessionIndex.loadSessionIndex()
   }
@@ -46,7 +47,9 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
     const current = deps.getReady()
     const cwd = current?.cwd
     if (!cwd || !taskId) return false
-    const sessionPath = await deps.api.resolveSubSessionPath({ cwd, taskId })
+    const sessionPath = taskId.startsWith('durable://')
+      ? taskId
+      : await deps.api.resolveSubSessionPath({ cwd, taskId })
     if (!sessionPath) return false
     const stack = deps.getParentStack()
     const currentPath = current.sessionFile
@@ -81,6 +84,7 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
 
   const createNewSession = async (mode?: 'local' | 'worktree', baseBranch?: string) => {
     deps.setError(null)
+    deps.setParentStack([])
     const cwd = deps.sessionIndex.selectedWorkspaceForQuery() ?? deps.getReady()?.cwd
     if (!cwd) return
     await deps.api.newSession(cwd, mode, baseBranch)

@@ -1,13 +1,13 @@
-import type { JsonObject, TaskGraph, TaskGraphNode } from '@earendil-works/pi-durable'
+import type { JsonObject } from '@earendil-works/pi-durable'
 import { z } from 'zod'
 import type {
   OpenPiCompactionStatus,
   OpenPiLiveState,
   OpenPiNestedToolSlot,
-  OpenPiSubagentNode,
   OpenPiToolSlot,
 } from '../../../src/lib/ipc/conversationView'
 import { extractTextContent } from './viewEntryProjection'
+export { projectSubagents } from './viewSubagentProjection'
 
 /**
  * Pure projection of pi-durable `LiveDoc`, `InboxDoc`, and `TaskGraph` into OpenPi-owned
@@ -225,53 +225,4 @@ export function projectInboxQueue(
     else followUp.push(text)
   }
   return { steering, followUp }
-}
-
-export function projectSubagents(
-  rootConversationId: number,
-  taskGraph?: TaskGraph
-): OpenPiSubagentNode[] {
-  if (!taskGraph) return []
-  const nodes = Object.values(taskGraph.tasks)
-  const ownedConvs = new Set<number>([rootConversationId])
-
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const node of nodes) {
-      if (ownedConvs.has(Number(node.conversationId))) {
-        for (const childConv of node.conversations) {
-          const cid = Number(childConv)
-          if (!ownedConvs.has(cid)) {
-            ownedConvs.add(cid)
-            changed = true
-          }
-        }
-      }
-    }
-  }
-
-  const subagents: OpenPiSubagentNode[] = []
-  for (const node of nodes) {
-    const convId = Number(node.conversationId)
-    if (!ownedConvs.has(convId)) continue
-    if (!isSubagentTaskNode(node)) continue
-    const projected: OpenPiSubagentNode = {
-      taskId: Number(node.id),
-      kind: node.kind,
-      conversationId: convId,
-      childConversationIds: node.conversations.map((c) => Number(c)),
-      status: node.state.status,
-      background: node.background,
-      abortRequested: node.abortRequested,
-    }
-    if (node.owner !== undefined) projected.ownerTaskId = Number(node.owner)
-    if ('phase' in node.state) projected.phase = node.state.phase
-    subagents.push(projected)
-  }
-  return subagents.sort((a, b) => a.taskId - b.taskId)
-}
-
-function isSubagentTaskNode(node: TaskGraphNode): boolean {
-  return node.kind.startsWith('openpi.subagent') || node.conversations.length > 0
 }

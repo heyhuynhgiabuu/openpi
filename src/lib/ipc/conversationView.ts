@@ -138,8 +138,30 @@ export const openPiSubagentNodeSchema = z.object({
   phase: z.string().optional(),
   background: z.boolean(),
   abortRequested: z.boolean(),
+  name: z.string().optional(),
+  preset: z.string().nullable().optional(),
+  childStatus: z.enum(['idle', 'running']).optional(),
+  startedAt: z.number().optional(),
 })
 export type OpenPiSubagentNode = z.infer<typeof openPiSubagentNodeSchema>
+
+export const stopSubagentRequestSchema = z
+  .object({
+    parentConversationId: z.number().int().positive(),
+    name: z.string().min(1).optional(),
+    childConversationId: z.number().int().positive().optional(),
+  })
+  .refine((v) => v.name !== undefined || v.childConversationId !== undefined, {
+    message: 'name or childConversationId is required',
+  })
+export type StopSubagentRequest = z.infer<typeof stopSubagentRequestSchema>
+
+export const stopSubagentResultSchema = z.object({
+  stopped: z.boolean(),
+  name: z.string().optional(),
+  conversationId: z.number().int().optional(),
+})
+export type StopSubagentResult = z.infer<typeof stopSubagentResultSchema>
 
 export const openPiConversationViewSchema = z.object({
   conversationId: z.number().int(),

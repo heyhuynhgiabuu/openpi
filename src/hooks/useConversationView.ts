@@ -175,6 +175,7 @@ export function selectActiveConversationSignals(
     sessionName: createMemo(() =>
       isDurable() ? (view.sessionName() ?? legacy.sessionName()) : legacy.sessionName()
     ),
+    subagents: createMemo(() => (isDurable() ? view.subagents() : [])),
     hasMoreHistoryBefore: createMemo(() =>
       isDurable() ? view.hasMoreBefore() : legacy.hasMoreBefore()
     ),

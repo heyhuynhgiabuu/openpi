@@ -15,12 +15,14 @@ import {
   openTrackedConversation,
   promptConversation,
   queueConversation,
+  resolveSubagentOwnershipInStore,
   setConversationName,
   statsForConversation,
   trajectoryForTrackedConversation,
   treeForTrackedConversation,
   type TrackedConversation,
 } from './multiHarnessOps'
+import { stopBackgroundSubagent } from './subagentControl'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
 import type {
   CreateConversationInput,
@@ -272,6 +274,8 @@ export async function openMultiDurableHarness(
       return stop
     },
     clearCaches: () => env.clearCaches(),
+    resolveSubagentOwnership: (id) => resolveSubagentOwnershipInStore(options.storage, id, ctx),
+    stopSubagent: (parentId, selector) => stopBackgroundSubagent(harness, parentId, selector, ctx),
     waitIdle: () => harness.waitForIdle(ctx),
     async close(): Promise<void> {
       env.cancelAllBash()

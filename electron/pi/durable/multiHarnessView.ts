@@ -1,5 +1,11 @@
 import type { Context } from '@earendil-works/chord/context'
-import type { Conversation, ConversationView, Harness, TaskGraph } from '@earendil-works/pi-durable'
+import type {
+  Conversation,
+  ConversationView,
+  DocumentWatch,
+  Harness,
+  TaskGraph,
+} from '@earendil-works/pi-durable'
 import type {
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
@@ -7,6 +13,7 @@ import type {
   OpenPiConversationView,
 } from '../../../src/lib/ipc'
 import { entryIdOf } from './ids'
+import { SubagentRegistryDoc, type SubagentRegistryState } from './subagentControl'
 import { projectEntryRecord } from './viewEntryProjection'
 import {
   createConversationDeltaBroadcaster,
@@ -31,23 +38,22 @@ export async function snapshotConversationView(
   limit?: number
 ): Promise<OpenPiConversationView> {
   const watch = await conversation.watch(ctx, limit ? { min: limit } : undefined)
+  let graphWatch: Awaited<ReturnType<Harness['watchTaskGraph']>> | undefined
   try {
-    const view = watch.value
-    const graphWatch = await harness.watchTaskGraph(ctx)
-    let taskGraph: TaskGraph | undefined
-    try {
-      taskGraph = graphWatch.value
-    } finally {
-      await graphWatch.stop().catch(() => undefined)
-    }
+    graphWatch = await harness.watchTaskGraph(ctx)
+    const registry = await harness.snapshot(SubagentRegistryDoc, conversation.id, ctx)
     return projectConversationView({
-      conversationView: view,
-      taskGraph,
+      conversationView: watch.value,
+      taskGraph: graphWatch.value,
+      subagentRegistry: registry?.agents,
       meta,
       queuedTextFor,
     })
   } finally {
-    await watch.stop().catch(() => undefined)
+    await Promise.all([
+      graphWatch?.stop().catch(() => undefined),
+      watch.stop().catch(() => undefined),
+    ])
   }
 }
 
@@ -97,57 +103,122 @@ export async function attachLiveViewSubscription(params: {
   flushMs?: number
 }): Promise<LiveViewSubscription> {
   const { harness, conversation, getMeta, queuedTextFor, listener, onWarn, ctx, flushMs } = params
-  const [convWatch, graphWatch] = await Promise.all([
-    conversation.watch(ctx),
-    harness.watchTaskGraph(ctx),
-  ])
+  let convWatch: Awaited<ReturnType<Conversation['watch']>> | undefined
+  let graphWatch: Awaited<ReturnType<Harness['watchTaskGraph']>> | undefined
+  let registryWatch: DocumentWatch<SubagentRegistryState> | undefined
+  try {
+    const [convRes, graphRes, regRes] = await Promise.allSettled([
+      conversation.watch(ctx),
+      harness.watchTaskGraph(ctx),
+      harness.watchDoc(SubagentRegistryDoc, conversation.id, ctx),
+    ])
+    if (convRes.status === 'fulfilled') convWatch = convRes.value
+    if (graphRes.status === 'fulfilled') graphWatch = graphRes.value
+    if (regRes.status === 'fulfilled') registryWatch = regRes.value
+    if (convRes.status === 'rejected') throw convRes.reason
+    if (graphRes.status === 'rejected') throw graphRes.reason
+    if (regRes.status === 'rejected') throw regRes.reason
+    if (!convWatch || !graphWatch) throw new Error('Failed to acquire durable conversation watches')
 
-  let latestView: ConversationView = convWatch.value
-  let latestGraph: TaskGraph = graphWatch.value
+    let latestView: ConversationView = convWatch.value
+    let latestGraph: TaskGraph = graphWatch.value
+    let latestRegistry: SubagentRegistryState | undefined = registryWatch?.value
 
-  const project = (): OpenPiConversationView =>
-    projectConversationView({
-      conversationView: latestView,
-      taskGraph: latestGraph,
-      meta: getMeta(),
-      queuedTextFor,
+    const project = (): OpenPiConversationView =>
+      projectConversationView({
+        conversationView: latestView,
+        taskGraph: latestGraph,
+        subagentRegistry: latestRegistry?.agents,
+        meta: getMeta(),
+        queuedTextFor,
+      })
+
+    const broadcaster: ConversationDeltaBroadcaster = createConversationDeltaBroadcaster(
+      project(),
+      { flushMs }
+    )
+    const removeListener = broadcaster.subscribe(listener)
+
+    let stopped = false
+    let acquiringRegistry = false
+
+    const startRegistryWatch = (watch: DocumentWatch<SubagentRegistryState>): void => {
+      watch.start(async (call) => {
+        if (stopped || call.kind !== 'value') return
+        try {
+          latestRegistry = call.value
+          broadcaster.update(project())
+        } catch (err) {
+          onWarn(err)
+        }
+      })
+    }
+
+    const ensureRegistryWatch = async (): Promise<void> => {
+      if (stopped || registryWatch || acquiringRegistry) return
+      acquiringRegistry = true
+      try {
+        // `watchDoc` is non-creating: lazily attach once `subagent_spawn` first creates the doc.
+        const acquired = await harness.watchDoc(SubagentRegistryDoc, conversation.id, ctx)
+        if (!acquired) return
+        if (stopped) {
+          await acquired.stop().catch(() => undefined)
+          return
+        }
+        registryWatch = acquired
+        latestRegistry = acquired.value
+        startRegistryWatch(acquired)
+        broadcaster.update(project())
+      } catch (err) {
+        onWarn(err)
+      } finally {
+        acquiringRegistry = false
+      }
+    }
+
+    if (registryWatch) startRegistryWatch(registryWatch)
+
+    convWatch.start(async (call) => {
+      if (stopped || call.kind !== 'value') return
+      try {
+        latestView = call.value
+        broadcaster.update(project())
+      } catch (err) {
+        onWarn(err)
+      }
+    })
+    graphWatch.start(async (call) => {
+      if (stopped || call.kind !== 'value') return
+      try {
+        latestGraph = call.value
+        if (!registryWatch && Object.keys(latestGraph.tasks).length > 0) {
+          void ensureRegistryWatch()
+        }
+        broadcaster.update(project())
+      } catch (err) {
+        onWarn(err)
+      }
     })
 
-  const broadcaster: ConversationDeltaBroadcaster = createConversationDeltaBroadcaster(project(), {
-    flushMs,
-  })
-  const removeListener = broadcaster.subscribe(listener)
-
-  let stopped = false
-  convWatch.start(async (call) => {
-    if (stopped || call.kind !== 'value') return
-    try {
-      latestView = call.value
-      broadcaster.update(project())
-    } catch (err) {
-      onWarn(err)
+    return {
+      async unsubscribe(): Promise<void> {
+        if (stopped) return
+        stopped = true
+        removeListener()
+        broadcaster.close()
+        await Promise.all([
+          convWatch?.stop().catch(() => undefined),
+          graphWatch?.stop().catch(() => undefined),
+          registryWatch?.stop().catch(() => undefined),
+        ])
+      },
     }
-  })
-  graphWatch.start(async (call) => {
-    if (stopped || call.kind !== 'value') return
-    try {
-      latestGraph = call.value
-      broadcaster.update(project())
-    } catch (err) {
-      onWarn(err)
-    }
-  })
-
-  return {
-    async unsubscribe(): Promise<void> {
-      if (stopped) return
-      stopped = true
-      removeListener()
-      broadcaster.close()
-      await Promise.all([
-        convWatch.stop().catch(() => undefined),
-        graphWatch.stop().catch(() => undefined),
-      ])
-    },
+  } catch (err) {
+    await Promise.all([
+      convWatch?.stop().catch(() => undefined),
+      graphWatch?.stop().catch(() => undefined),
+      registryWatch?.stop().catch(() => undefined),
+    ])
+    throw err
   }
 }

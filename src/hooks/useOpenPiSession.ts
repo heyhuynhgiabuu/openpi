@@ -41,7 +41,9 @@ export function useOpenPiSession() {
   const [queueMode, setQueueMode] = createSignal<QueueMode>('prompt')
   const [parentStack, setParentStack] = createSignal<Array<ParentStackEntry>>([])
   const [taskHistory] = createSignal<TaskHistoryEntry[]>([])
-  const isSubSession = createMemo<boolean>(() => isSubSessionPath(ready()?.sessionFile))
+  const isSubSession = createMemo<boolean>(
+    () => isSubSessionPath(ready()?.sessionFile) || ready()?.isSubSession === true
+  )
   const [currentModel, setCurrentModel] = createSignal<ModelInfo | null>(null)
   const [thinkingLevel, setThinkingLevelState] = createSignal<string>('medium')
   const sessionIndex = useSessionIndex(() => ready()?.cwd ?? null)
@@ -58,17 +60,12 @@ export function useOpenPiSession() {
   const [sessionName, setSessionNameState] = createSignal<string | null>(null)
   const [contextPercent, setContextPercent] = createSignal<number | null>(null)
   const [sessionStats, setSessionStats] = createSignal<SessionStats | null>(null)
-  // ── Extension trackers (ask / subagents) ──────────────────────────
   const trackers = useExtensionTrackers()
   const subagentFiles = useSubagentFileTracker()
   const agentRunMetrics = useAgentRunMetrics()
   const [branchLeafId, setBranchLeafId] = createSignal<string | null>(null)
   const [treeVersion, setTreeVersion] = createSignal(0)
-  const sessionHistory = useSessionHistory({
-    setMessages,
-    setError,
-    getLeafId: branchLeafId,
-  })
+  const sessionHistory = useSessionHistory({ setMessages, setError, getLeafId: branchLeafId })
   const durableConversationId = createMemo<number | null>(() =>
     ready()?.runtime === 'durable' ? parseDurableConversationId(ready()?.sessionFile) : null
   )
@@ -234,6 +231,17 @@ export function useOpenPiSession() {
       openWorkspace,
       openExistingSession,
       openSubSession,
+      openDurableSubSession: (childConversationId: number) =>
+        openSubSession(`durable://${childConversationId}`),
+      stopSubagent: async (selector: { name?: string; childConversationId?: number }) => {
+        const parentId = durableConversationId()
+        if (parentId === null) return
+        const res = await window.openpi.stopSubagent({
+          parentConversationId: parentId,
+          ...selector,
+        })
+        if (!res.stopped) setError('Subagent could not be stopped or is no longer running.')
+      },
       popToParent,
       createNewSession,
       selectWorkspace: sessionIndex.selectWorkspace,
@@ -279,6 +287,7 @@ export function useOpenPiSession() {
       hasMoreHistoryBefore: activeView.hasMoreHistoryBefore,
       isLoadingOlderHistory: activeView.isLoadingOlderHistory,
       tasks: trackers.tasks,
+      subagents: activeView.subagents,
       taskNotification: trackers.taskNotification,
       artifacts: subagentFiles.artifacts,
       todoFiles: subagentFiles.todoFiles,

@@ -21,6 +21,8 @@ import {
   resolveSubSessionPathSchema,
   sessionMessagesRequestSchema,
   sessionTreeRequestSchema,
+  stopSubagentRequestSchema,
+  stopSubagentResultSchema,
   usageSummaryRequestSchema,
 } from '../../src/lib/ipc'
 import { buildSessionExportBundle, SessionExportError } from '../services/sessionExport'
@@ -50,7 +52,13 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
         beforeEntryId,
         leafId,
       } = sessionMessagesRequestSchema.parse(raw)
-      const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
+      const submittedId = parseDurableSessionPath(submittedPath)
+      const sessionPath =
+        submittedId !== null &&
+        !deps.getSessionIndex()?.isAuthorizedDurableSession(submittedPath) &&
+        (await deps.getDurableMainHost?.()?.authorizeSubagentConversation(submittedId))
+          ? submittedPath
+          : authorizedSessionPathIfPresent(deps, submittedPath)
       // No file yet means the session has no persisted history to load.
       if (!sessionPath) return emptyHistoryPage(limit ?? 0)
       const durableId = parseDurableSessionPath(sessionPath)
@@ -72,7 +80,13 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
     IPC.GET_SESSION_TREE,
     async (_event, raw: unknown): Promise<SessionTreeResponse> => {
       const { path: submittedPath, leafId } = sessionTreeRequestSchema.parse(raw)
-      const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
+      const submittedId = parseDurableSessionPath(submittedPath)
+      const sessionPath =
+        submittedId !== null &&
+        !deps.getSessionIndex()?.isAuthorizedDurableSession(submittedPath) &&
+        (await deps.getDurableMainHost?.()?.authorizeSubagentConversation(submittedId))
+          ? submittedPath
+          : authorizedSessionPathIfPresent(deps, submittedPath)
       if (!sessionPath) {
         return {
           sessionPath: path.resolve(submittedPath),
@@ -104,7 +118,13 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
     IPC.GET_SESSION_TRAJECTORY,
     async (_event, raw: unknown): Promise<SessionTrajectoryResponse> => {
       const { path: submittedPath, leafId } = sessionTreeRequestSchema.parse(raw)
-      const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
+      const submittedId = parseDurableSessionPath(submittedPath)
+      const sessionPath =
+        submittedId !== null &&
+        !deps.getSessionIndex()?.isAuthorizedDurableSession(submittedPath) &&
+        (await deps.getDurableMainHost?.()?.authorizeSubagentConversation(submittedId))
+          ? submittedPath
+          : authorizedSessionPathIfPresent(deps, submittedPath)
       if (!sessionPath) {
         return {
           sessionPath: path.resolve(submittedPath),
@@ -147,6 +167,17 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
     const parsed = resolveSubSessionPathSchema.parse(raw)
     await authorizedWorkspacePath(deps, parsed.cwd)
     return null
+  })
+
+  deps.ipcMain.handle(IPC.STOP_SUBAGENT, async (_event, raw: unknown) => {
+    const parsed = stopSubagentRequestSchema.parse(raw)
+    const durableHost = deps.getDurableMainHost?.()
+    if (!durableHost) return stopSubagentResultSchema.parse({ stopped: false })
+    const result = await durableHost.stopSubagent(parsed.parentConversationId, {
+      name: parsed.name,
+      childConversationId: parsed.childConversationId,
+    })
+    return stopSubagentResultSchema.parse(result)
   })
 
   deps.ipcMain.handle(IPC.READ_TASK_SESSION_HISTORY, async (_event, raw: unknown) => {

@@ -20,6 +20,8 @@ import {
 } from '../../src/lib/ipc'
 import { createWorktree, generateWorktreePath, getCurrentBranch } from '../git/worktree'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
+import type { DurableMainHost } from './durableMainHost'
+import { parseDurableSessionPath } from './durablePath'
 import type { SessionState } from './sessionHost'
 import {
   authorizedSessionPath,
@@ -30,6 +32,7 @@ import {
 
 interface SessionLifecycleIpcDeps extends SessionAuthDeps {
   ipcMain: IpcMain
+  getDurableMainHost?: () => DurableMainHost | null
   startSession: (
     cwd: string,
     options?: {
@@ -54,6 +57,13 @@ interface SessionLifecycleIpcDeps extends SessionAuthDeps {
 export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void {
   deps.ipcMain.handle(IPC.OPEN_SESSION, async (_event, raw: unknown) => {
     const { path: submittedPath } = openSessionSchema.parse(raw)
+    const durableId = parseDurableSessionPath(submittedPath)
+    if (durableId !== null && !deps.getSessionIndex()?.isAuthorizedDurableSession(submittedPath)) {
+      const subagent = await deps.getDurableMainHost?.()?.authorizeSubagentConversation(durableId)
+      if (!subagent) throw new Error(`Unauthorized or unknown durable session: ${submittedPath}`)
+      await deps.startSession(subagent.cwd, { sessionFile: submittedPath })
+      return
+    }
     const sessionPath = authorizedSessionPath(deps, submittedPath)
     const cwd =
       (await deps.getSessionIndex()?.getSessionWorkspace(sessionPath)) ??

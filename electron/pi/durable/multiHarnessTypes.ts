@@ -7,6 +7,7 @@ import type {
   OpenPiConversationView,
   SessionTrajectoryResponse,
   SessionTreeResponse,
+  StopSubagentResult,
 } from '../../../src/lib/ipc'
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
@@ -168,6 +169,13 @@ export interface MultiDurableHarness {
   ): Promise<() => Promise<void>>
 
   clearCaches(): void
+  resolveSubagentOwnership(
+    conversationId: number
+  ): Promise<{ rootConversationId: number; ownerTaskId: number } | null>
+  stopSubagent(
+    parentConversationId: number,
+    selector: { name?: string; childConversationId?: number }
+  ): Promise<StopSubagentResult>
   waitIdle(): Promise<void>
   close(): Promise<void>
 }

@@ -1,77 +1,14 @@
-import {
-  configure,
-  defineDoc,
-  defineSignal,
-  defineTask,
-  defineTool,
-  type ConversationId,
-  type TaskId,
-  type ToolRegistration,
-} from '@earendil-works/pi-durable'
+import { configure, defineTool, type ToolRegistration } from '@earendil-works/pi-durable'
 import { arr, num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { buildChildAgentChange, type SubagentPreset } from './subagentAgents'
+import {
+  StopSubagentSignal,
+  SubagentAnchorTask,
+  SubagentRegistryDoc,
+  type BackgroundSubagentEntry,
+} from './subagentControl'
 
-export type BackgroundSubagentEntry = {
-  name: string
-  conversationId: ConversationId
-  anchorTaskId: TaskId
-  spawnTaskId: TaskId
-  preset: string | null
-  status: 'running' | 'stopped'
-}
-
-type SubagentRegistryState = {
-  agents: Record<string, BackgroundSubagentEntry>
-}
-
-/** Conversation-scoped registry of background subagents spawned by this conversation. */
-export const SubagentRegistryDoc = defineDoc<SubagentRegistryState>({
-  kind: 'openpi.subagents.registry',
-  version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ agents: {} }),
-  checkpointWhen: () => false,
-})
-
-export const StopSubagentSignal = defineSignal({
-  name: 'openpi.subagent.stop',
-  version: 1,
-  schema: obj({ reason: str() }),
-})
-
-/**
- * Long-lived background anchor task owning a background subagent's child conversation so
- * aborting the parent conversation does not kill background subagents unless explicitly stopped.
- */
-export const SubagentAnchorTask = defineTask<{ name: string }, { phase: 'parked' }, null>({
-  name: 'openpi.subagent.anchor',
-  version: 1,
-  initial: () => ({ phase: 'parked' }),
-  phases: {
-    parked: async (_task, runtime, context) => {
-      const stopSignal = await runtime.readSignal(StopSubagentSignal, 'stop', context)
-      if (stopSignal?.kind === 'value') {
-        await runtime.commit(
-          () => ({ status: 'terminal', outcome: { status: 'completed', result: null } }),
-          context
-        )
-        return
-      }
-      await runtime.commit(
-        () => ({
-          status: 'sleeping',
-          signals: [StopSubagentSignal.key('stop')],
-          checkpoint: { phase: 'parked' },
-        }),
-        context
-      )
-    },
-  },
-  abort: (_task, runtime, context) =>
-    runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
-})
+export { StopSubagentSignal, SubagentAnchorTask, SubagentRegistryDoc, type BackgroundSubagentEntry }
 
 const spawnParams = obj({
   name: str({ description: 'Unique name for the background subagent', minLength: 1 }),
@@ -148,6 +85,7 @@ export function createBackgroundSubagentTools(
           spawnTaskId: api.taskId,
           preset: preset ? preset.name : null,
           status: 'running',
+          startedAt: Date.now(),
         }
         reg.agents[args.name] = entry
         return { entry, alreadyRunning: false }
@@ -166,6 +104,13 @@ export function createBackgroundSubagentTools(
       }
 
       const created = outcome.entry
+      const liveDetails = {
+        name: created.name,
+        conversationId: Number(created.conversationId),
+        preset: created.preset,
+        status: 'starting',
+      }
+      await api.details(liveDetails, context)
       const child = await api.conversation(created.conversationId, context)
       if (!child) {
         return {
@@ -179,7 +124,7 @@ export function createBackgroundSubagentTools(
       )
       const payload = {
         name: created.name,
-        conversationId: created.conversationId,
+        conversationId: Number(created.conversationId),
         status: 'started',
       }
       return {
@@ -189,6 +134,7 @@ export function createBackgroundSubagentTools(
             text: `Spawned background subagent "${created.name}" (conversation ${created.conversationId}).`,
           },
         ],
+        details: { ...payload, preset: created.preset },
         structuredOutput: payload,
       }
     },
@@ -224,13 +170,15 @@ export function createBackgroundSubagentTools(
         },
         context
       )
+      const payload = {
+        name: target.name,
+        conversationId: Number(target.conversationId),
+        status: 'queued',
+      }
       return {
         output: [{ type: 'text', text: `Queued message for "${target.name}".` }],
-        structuredOutput: {
-          name: target.name,
-          conversationId: target.conversationId,
-          status: 'queued',
-        },
+        details: payload,
+        structuredOutput: payload,
       }
     },
   })
@@ -257,13 +205,15 @@ export function createBackgroundSubagentTools(
         const existing = Object.hasOwn(doc.agents, args.name) ? doc.agents[args.name] : undefined
         if (existing) existing.status = 'stopped'
       }, context)
+      const payload = {
+        name: target.name,
+        conversationId: Number(target.conversationId),
+        status: 'stopped',
+      }
       return {
         output: [{ type: 'text', text: `Stopped background subagent "${target.name}".` }],
-        structuredOutput: {
-          name: target.name,
-          conversationId: target.conversationId,
-          status: 'stopped',
-        },
+        details: payload,
+        structuredOutput: payload,
       }
     },
   })
@@ -279,7 +229,7 @@ export function createBackgroundSubagentTools(
       const subagents = Object.values(reg?.agents ?? {}).map((entry) => {
         const item: { name: string; conversationId: number; status: string; preset?: string } = {
           name: entry.name,
-          conversationId: entry.conversationId,
+          conversationId: Number(entry.conversationId),
           status: entry.status,
         }
         if (entry.preset !== null) item.preset = entry.preset
@@ -287,6 +237,7 @@ export function createBackgroundSubagentTools(
       })
       return {
         output: [{ type: 'text', text: JSON.stringify(subagents) }],
+        details: { subagents },
         structuredOutput: { subagents },
       }
     },

@@ -1,34 +1,125 @@
 import { createSignal, For, onCleanup, Show } from 'solid-js'
 import type { TrackedTask } from '../lib/extensionTrackers'
+import type { OpenPiSubagentNode } from '../lib/ipc'
 import { formatTaskDurationMs } from '../lib/taskToolHelpers'
 
-/**
- * Live tasks tray — follows opencode-desktop v2 minimal style:
- * - No chrome (no card, no border) — sits inline in the conversation
- * - Trigger-level: `agent · elapsed · description`
- * - Compact single line per task, monospace ids
- */
-export function SubagentWidget(props: { tasks: TrackedTask[] }) {
-  const active = () => props.tasks.filter((t) => t.status === 'running' || t.status === 'queued')
+export interface SubagentWidgetProps {
+  tasks: TrackedTask[]
+  subagents?: OpenPiSubagentNode[]
+  onOpenSubagent?: (childConversationId: number) => void
+  onStopSubagent?: (selector: { name?: string; childConversationId?: number }) => Promise<void>
+}
 
-  // Elapsed time only recomputes when something reactive changes, so without a
-  // tick the shown duration freezes at first render. One-second cadence matches
-  // the displayed precision; when no task is active nothing subscribes, so the
-  // updates are idle churn at worst.
+/**
+ * Live tasks / native durable subagents tray:
+ * - Compact single line per active task or durable subagent
+ * - Shows mode (`foreground`/`background`), name/preset, status, elapsed time, and Open/Stop actions
+ */
+export function SubagentWidget(props: SubagentWidgetProps) {
+  const activeTasks = () =>
+    props.tasks.filter((t) => t.status === 'running' || t.status === 'queued')
+  const activeSubagents = () =>
+    (props.subagents ?? []).filter(
+      (node) => !node.abortRequested && node.childConversationIds.length > 0
+    )
+  const totalCount = () => activeTasks().length + activeSubagents().length
+
   const [now, setNow] = createSignal(Date.now())
+  const [stoppingId, setStoppingId] = createSignal<number | null>(null)
+  const [stopError, setStopError] = createSignal<string | null>(null)
   const tick = setInterval(() => setNow(Date.now()), 1_000)
   onCleanup(() => clearInterval(tick))
 
+  const handleStop = async (node: OpenPiSubagentNode) => {
+    const childId = node.childConversationIds[0]
+    if (!props.onStopSubagent || (node.name === undefined && childId === undefined)) return
+    const label = node.name ?? `#${childId ?? node.taskId}`
+    if (!window.confirm(`Stop background subagent "${label}"?`)) return
+    setStoppingId(node.taskId)
+    setStopError(null)
+    try {
+      await props.onStopSubagent(
+        childId !== undefined ? { childConversationId: childId } : { name: node.name }
+      )
+    } catch (err) {
+      setStopError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setStoppingId(null)
+    }
+  }
+
   return (
-    <Show when={active().length > 0}>
+    <Show when={totalCount() > 0}>
       <div data-component="subagent-widget" data-pending>
         <div data-slot="subagent-header">
-          <span data-slot="subagent-title">Tasks</span>
-          <span data-slot="subagent-count">{active().length}</span>
+          <span data-slot="subagent-title">Subagents</span>
+          <span data-slot="subagent-count">{totalCount()}</span>
         </div>
 
+        <Show when={stopError()}>{(msg) => <div class="task-tool-notice">{msg()}</div>}</Show>
+
         <div data-slot="subagent-list">
-          <For each={active()}>
+          <For each={activeSubagents()}>
+            {(node) => {
+              const childId = () => node.childConversationIds[0]
+              const displayStatus = () => node.childStatus ?? node.status
+              const label = () =>
+                node.name ?? node.preset ?? node.kind.replace('openpi.subagent.', '')
+              return (
+                <div
+                  data-slot="subagent-item"
+                  data-status={displayStatus()}
+                  data-bg={node.background || undefined}
+                >
+                  <span data-slot="subagent-item-mode" data-bg={node.background || undefined}>
+                    {node.background ? 'background' : 'foreground'}
+                  </span>
+
+                  <span data-slot="subagent-item-agent">{label()}</span>
+
+                  <Show when={node.preset && node.name}>
+                    <span data-slot="subagent-item-sep">·</span>
+                    <span data-slot="subagent-item-desc">{node.preset}</span>
+                  </Show>
+
+                  <span data-slot="subagent-item-sep">·</span>
+                  <span data-slot="subagent-item-id">{displayStatus()}</span>
+
+                  <Show when={node.startedAt !== undefined}>
+                    <span data-slot="subagent-item-elapsed">
+                      {formatTaskDurationMs(Math.max(0, now() - (node.startedAt ?? now())))}
+                    </span>
+                  </Show>
+
+                  <Show when={childId() !== undefined && props.onOpenSubagent}>
+                    <button
+                      type="button"
+                      class="task-tool-open"
+                      onClick={() => {
+                        const id = childId()
+                        if (id !== undefined) props.onOpenSubagent?.(id)
+                      }}
+                    >
+                      Open ›
+                    </button>
+                  </Show>
+
+                  <Show when={node.background && props.onStopSubagent}>
+                    <button
+                      type="button"
+                      class="task-tool-cancel"
+                      disabled={stoppingId() === node.taskId}
+                      onClick={() => void handleStop(node)}
+                    >
+                      {stoppingId() === node.taskId ? 'Stopping…' : 'Stop'}
+                    </button>
+                  </Show>
+                </div>
+              )
+            }}
+          </For>
+
+          <For each={activeTasks()}>
             {(task) => (
               <div
                 data-slot="subagent-item"

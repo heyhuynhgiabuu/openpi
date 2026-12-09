@@ -17,6 +17,7 @@ import { durableSessionPath } from './durablePath'
 export interface ActiveDurableContext {
   conversationId: number
   rootConversationId: number
+  ownerTaskId: number | null
   sessionId: string
   cwd: string
   startedAt: string

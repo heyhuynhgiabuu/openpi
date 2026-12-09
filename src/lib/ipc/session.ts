@@ -133,6 +133,7 @@ export const sessionReadySchema = z.object({
   model: modelInfoSchema.nullable(),
   thinkingLevel: z.string().nullable(),
   runtime: z.enum(['sdk', 'durable']).optional(),
+  isSubSession: z.boolean().optional(),
 })
 export type SessionReady = z.infer<typeof sessionReadySchema>
 

@@ -5,6 +5,7 @@
  */
 
 import { flush } from 'solid-js'
+import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
 import type { BashExecutionResult, ModelInfo } from '../../lib/ipc'
 import { buildSessionPromptPayload } from '../../lib/sessionPrompt'
 import { taskCancelCommand } from '../../lib/taskToolHelpers'
@@ -190,6 +191,24 @@ export function createSessionActions(deps: SessionActionDeps) {
    * it, because an unknown slash text would go to the model as a prompt.
    */
   const cancelTask = async (taskId: string) => {
+    if (taskId.startsWith('durable-subagent:')) {
+      const parentId = parseDurableConversationId(deps.ready()?.sessionFile)
+      if (parentId === null) throw new Error('No active durable parent session.')
+      if (taskId.startsWith('durable-subagent:name:')) {
+        await window.openpi.stopSubagent({
+          parentConversationId: parentId,
+          name: taskId.slice('durable-subagent:name:'.length),
+        })
+        return
+      }
+      if (taskId.startsWith('durable-subagent:id:')) {
+        await window.openpi.stopSubagent({
+          parentConversationId: parentId,
+          childConversationId: Number(taskId.slice('durable-subagent:id:'.length)),
+        })
+        return
+      }
+    }
     const commands = await window.openpi.listSlashCommands()
     const text = taskCancelCommand(taskId, commands)
     if (!text) {
