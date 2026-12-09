@@ -29,6 +29,8 @@ export interface SessionPipeRefs {
 
 export interface SessionEventPipeDeps {
   refs: SessionPipeRefs
+  isDurableViewActive?: () => boolean
+  onDurableExtensionError?: (message: Message) => void
   refreshContextUsage: () => Promise<void>
   remoteSync: Pick<ReturnType<typeof useRemoteSessionSync>, 'markLocalActivity'>
   agentRunMetrics: ReturnType<typeof useAgentRunMetrics>
@@ -57,8 +59,9 @@ const APPEND_EVENTS = new Set([
 export function createSessionEventHandle(deps: SessionEventPipeDeps) {
   const { refs } = deps
   return (event: SessionEvent): void => {
+    const durableActive = deps.isDurableViewActive?.() === true
     if (event.type === 'agent_start') {
-      deps.setIsStreaming(true)
+      if (!durableActive) deps.setIsStreaming(true)
       deps.remoteSync.markLocalActivity()
       deps.agentRunMetrics.start()
       // Auto-activate steer mode ONLY when the user explicitly sent a fresh
@@ -81,7 +84,7 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
       void deps.refreshContextUsage()
     }
     if (event.type === 'agent_end') {
-      deps.setIsStreaming(false)
+      if (!durableActive) deps.setIsStreaming(false)
       deps.setAwaitingPrompt(null)
       deps.setQueueMode('prompt')
       refs.currentTurnStartMs = null
@@ -108,6 +111,7 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
       deps.setTreeVersion((version) => version + 1)
 
     if (event.type === 'queue_update') {
+      if (durableActive) return
       const e = event as { steering?: readonly string[]; followUp?: readonly string[] }
       deps.setSteeringQueue([...(e.steering ?? [])])
       deps.setFollowUpQueue([...(e.followUp ?? [])])
@@ -122,6 +126,20 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
     const prompt = asUiPromptEvent(event)
     if (prompt) {
       deps.setAwaitingPrompt(prompt.type === 'ui_prompt_start' ? { title: prompt.title } : null)
+      return
+    }
+
+    if (durableActive) {
+      if (event.type === 'extension_error') {
+        const e = event as { extensionPath?: string; error?: string }
+        deps.onDurableExtensionError?.({
+          id: `ext-err-${Date.now()}`,
+          role: 'system',
+          kind: 'extension',
+          text: `Extension issue: ${e.extensionPath ?? 'unknown'} — ${e.error ?? 'error'}`,
+          done: true,
+        })
+      }
       return
     }
 

@@ -120,8 +120,11 @@ test('drives a shell turn through the renderer on the durable runtime', async ()
     await composer.fill(command)
     await composer.press('Enter')
 
-    // The marker only appears in the command's *output* (see `command` above), so this waits for
-    // the shell to have finished rather than for the composer echo.
+    // The shell card renders collapsed by default (`expandShellToolParts: false`); the chevron
+    // appears only once output has arrived and streaming has finished, then expanding reveals it.
+    const shellHeader = page.locator('.message-list .tool-ran-header').first()
+    await expect(shellHeader.locator('.tool-chevron')).toBeVisible({ timeout: 30_000 })
+    await shellHeader.click()
     await expect(page.locator('.message-list')).toContainText(marker, { timeout: 30_000 })
 
     // Stage 3.3: default durable mode runs directly in Electron Main with ZERO sidecar processes.

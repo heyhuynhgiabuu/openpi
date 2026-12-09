@@ -156,6 +156,7 @@ function registerHandlers(): void {
 
 // ─── Window ────────────────────────────────────────────────────────────────────
 function createWindow(): void {
+  let windowWebContentsId: number | null = null
   mainWindow = createMainWindow({
     currentDir,
     getPtyHost,
@@ -170,18 +171,15 @@ function createWindow(): void {
     showDeferredWorkspace: sessionHost.showDeferredWorkspace,
     refreshSessionIndex: sessionHost.refreshSessionIndex,
     onClosed: () => {
-      const closedId = mainWindow?.webContents.id
       mainWindow = null
-      if (closedId !== undefined) void durableMainHost?.cleanupSender(closedId)
+      if (windowWebContentsId !== null) void durableMainHost?.cleanupSender(windowWebContentsId)
     },
   })
+  windowWebContentsId = mainWindow.webContents.id
 }
 
 // Register localfile:// before app ready so the sandboxed renderer can load local images.
 registerLocalFileScheme()
-
-// ─── App lifecycle ─────────────────────────────────────────────────────────────────────────────────
-
 app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock?.setIcon(dockIconPath())
 
@@ -198,6 +196,7 @@ app.whenReady().then(async () => {
     getAgentDir,
     emitSidecarMessage: handleSidecarMessage,
     emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
+    onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
     log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
   })
   sessionHost.setSessionHostDurableHost(durableMainHost)
@@ -207,6 +206,10 @@ app.whenReady().then(async () => {
     getAgentDir,
     getSessionState: sessionHost.getSessionState,
     activeWorkspacePath: sessionHost.activeWorkspacePath,
+    subscribeView: (listener) =>
+      durableMainHost
+        ? durableMainHost.subscribeActiveConversationView(listener)
+        : Promise.resolve(null),
     sendSidecar: (cmd) => {
       const rt = sessionHost.getSessionState()?.runtime
       if (durableMainHost && (rt ? rt === 'durable' : !sessionHost.isSdkRuntimeSelected())) {

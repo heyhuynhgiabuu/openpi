@@ -17,8 +17,13 @@
  */
 
 import type { ServerResponse } from 'node:http'
+import type { ConversationViewPatch } from '../../src/lib/ipc/conversationView'
 import type { GateRegistry, GateSnapshot } from './gates'
 import type { RemoteCapabilities } from './protocol'
+
+export type RemoteViewSubscriber = (
+  listener: (patch: ConversationViewPatch) => void
+) => Promise<(() => Promise<void>) | null>
 
 /** P0 event subset — mirroring the desktop envelope, nothing more. */
 const REMOTE_EVENT_TYPES = new Set<string>([
@@ -36,10 +41,14 @@ const REMOTE_EVENT_TYPES = new Set<string>([
 const KEEPALIVE_MS = 15_000
 /** A write backlog beyond this marks the consumer as slow; the stream is dropped. */
 const MAX_BUFFERED_BYTES = 512 * 1024
+/** Hard ceiling for a single frame (e.g. large base ConversationView snapshot) on an idle socket. */
+const MAX_SINGLE_FRAME_BYTES = 16 * 1024 * 1024
 
 interface SseClient {
   response: ServerResponse
   deviceId: number
+  viewGeneration: number
+  stopView: (() => Promise<void>) | null
 }
 
 export class SseHub {
@@ -50,7 +59,8 @@ export class SseHub {
   constructor(
     private readonly registry: GateRegistry,
     private readonly now: () => number = Date.now,
-    private readonly getCapabilities?: () => RemoteCapabilities
+    private readonly getCapabilities?: () => RemoteCapabilities,
+    private readonly subscribeView?: RemoteViewSubscriber
   ) {}
 
   /** Wires gate registry changes into the stream; call once at server start. */
@@ -75,11 +85,11 @@ export class SseHub {
    * opens with one gate snapshot so a reconnecting client is current at once.
    */
   attach(response: ServerResponse, deviceId: number): void {
-    const client: SseClient = { response, deviceId }
+    const client: SseClient = { response, deviceId, viewGeneration: 0, stopView: null }
     response.write('retry: 3000\n\n')
     this.clients.add(client)
     response.on('close', () => {
-      this.clients.delete(client)
+      this.cleanupClient(client)
     })
     this.writeFrame(
       client,
@@ -88,9 +98,17 @@ export class SseHub {
     if (this.getCapabilities) {
       this.writeFrame(client, formatFrame('control_update', this.getCapabilities()))
     }
+    this.attachView(client)
     if (this.clients.size === 1 && !this.keepalive) {
       this.keepalive = setInterval(() => this.keepaliveTick(), KEEPALIVE_MS)
       this.keepalive.unref()
+    }
+  }
+
+  /** Re-subscribes every attached client when the desktop switches active conversation. */
+  refreshViewSubscriptions(): void {
+    for (const client of [...this.clients]) {
+      this.attachView(client)
     }
   }
 
@@ -124,9 +142,12 @@ export class SseHub {
     }
   }
 
-  /** Node owns the queue; bound it in bytes without skipping deltas. */
+  /** Node owns the queue; bound backlog for slow consumers while permitting large single base snapshots on idle sockets. */
   private writeFrame(client: SseClient, frame: string): void {
-    if (client.response.writableLength + Buffer.byteLength(frame) > MAX_BUFFERED_BYTES) {
+    const frameBytes = Buffer.byteLength(frame)
+    const queuedBytes = client.response.writableLength
+    const exceedsBacklog = queuedBytes > 0 && queuedBytes + frameBytes > MAX_BUFFERED_BYTES
+    if (frameBytes > MAX_SINGLE_FRAME_BYTES || exceedsBacklog) {
       this.detach(client)
       return
     }
@@ -143,8 +164,46 @@ export class SseHub {
     }
   }
 
-  private detach(client: SseClient): void {
+  private attachView(client: SseClient): void {
+    const gen = ++client.viewGeneration
+    const prevStop = client.stopView
+    client.stopView = null
+    if (prevStop) void prevStop().catch(() => undefined)
+    if (!this.subscribeView) {
+      if (this.clients.has(client)) this.writeFrame(client, formatFrame('view_reset', {}))
+      return
+    }
+    void this.subscribeView((patch) => {
+      if (this.clients.has(client) && client.viewGeneration === gen) {
+        this.writeFrame(client, formatFrame('view_patch', patch))
+      }
+    })
+      .then((stop) => {
+        if (!stop) {
+          if (this.clients.has(client) && client.viewGeneration === gen) {
+            this.writeFrame(client, formatFrame('view_reset', {}))
+          }
+          return
+        }
+        if (!this.clients.has(client) || client.viewGeneration !== gen) {
+          void stop().catch(() => undefined)
+          return
+        }
+        client.stopView = stop
+      })
+      .catch(() => undefined)
+  }
+
+  private cleanupClient(client: SseClient): void {
     this.clients.delete(client)
+    client.viewGeneration += 1
+    const stop = client.stopView
+    client.stopView = null
+    if (stop) void stop().catch(() => undefined)
+  }
+
+  private detach(client: SseClient): void {
+    this.cleanupClient(client)
     try {
       client.response.destroy()
     } catch {
