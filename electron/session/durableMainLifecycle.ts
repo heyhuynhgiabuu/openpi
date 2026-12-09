@@ -1,0 +1,200 @@
+import { safeStorage } from 'electron'
+import type { SessionReady } from '../../src/lib/ipc'
+import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
+import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { createOpenPiSettingsStore } from '../services/settingsStore'
+import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
+import { durableSessionPath, parseDurableSessionPath } from './durablePath'
+import type { ActiveDurableContext } from './durableMainCommands'
+import type { ConversationViewMeta } from '../pi/durable/viewProjector'
+import type { SessionIndexStore } from './sessionIndex'
+
+/**
+ * Startup migration runner and session-resolution helper for `DurableMainHost`.
+ */
+
+export interface AttachConversationParams {
+  conversationId: number
+  rootConversationId: number
+  cwd: string
+  sessionId: string
+  startedAt: string
+}
+
+export function metaForDurableConversation(
+  conversationId: number,
+  active: ActiveDurableContext | null,
+  sessionIndex: SessionIndexStore
+): ConversationViewMeta {
+  if (active && active.conversationId === conversationId) {
+    return {
+      sessionId: active.sessionId,
+      sessionName: active.sessionName,
+      cwd: active.cwd,
+      model: active.model
+        ? {
+            provider: active.model.provider,
+            modelId: active.model.id,
+            name: active.model.name,
+            reasoning: active.model.reasoning,
+            contextWindow: active.model.contextWindow,
+          }
+        : null,
+      thinkingLevel: active.thinkingLevel,
+    }
+  }
+  return {
+    sessionId: `durable-${conversationId}`,
+    sessionName: sessionIndex.getSessionTitle(durableSessionPath(conversationId)),
+    cwd: '',
+    model: null,
+    thinkingLevel: null,
+  }
+}
+
+export async function syncDurableSessionRow(
+  active: ActiveDurableContext | null,
+  getHarness: () => Promise<MultiDurableHarness>,
+  sessionIndex: SessionIndexStore
+): Promise<void> {
+  if (!active) return
+  const harness = await getHarness()
+  const stats = await harness.stats(active.conversationId)
+  await sessionIndex.upsertDurableSession({
+    path: durableSessionPath(active.conversationId),
+    sessionId: active.sessionId,
+    cwd: active.cwd,
+    title: stats.sessionName || active.sessionName || 'Untitled session',
+    createdAt: active.startedAt,
+    updatedAt: new Date().toISOString(),
+    durableConversationId: active.conversationId,
+    rootConversationId: active.rootConversationId,
+    lastModel: active.model?.id ?? '',
+    messageCount: stats.messageCount,
+  })
+}
+
+export async function exportDurableConversationFile(
+  conversationId: number,
+  targetPath: string,
+  harness: MultiDurableHarness,
+  sessionIndex: SessionIndexStore,
+  fallbackCwd: string | null
+): Promise<void> {
+  const cwd =
+    (await sessionIndex.getSessionWorkspace(durableSessionPath(conversationId))) ??
+    fallbackCwd ??
+    process.cwd()
+  if (!harness.hasConversation(conversationId)) {
+    await harness.openConversation({ conversationId, cwd })
+  }
+  await harness.exportSession(conversationId, targetPath, {
+    sessionId: `durable-${conversationId}`,
+    cwd,
+    startedAt: new Date().toISOString(),
+  })
+}
+
+export async function runDurableStartupMigrations(deps: {
+  getAgentDir: () => string
+  sessionIndex: SessionIndexStore
+  getCredentialStore: () => Promise<SafeStorageCredentialStore>
+  getModelsRuntime: () => Promise<OpenPiModelsRuntime>
+  getHarness: () => Promise<MultiDurableHarness>
+  log: (level: 'info' | 'warn' | 'error', text: string) => void
+}): Promise<void> {
+  try {
+    const credentialStore = await deps.getCredentialStore()
+    await migrateAuthJsonOnce({
+      agentDir: deps.getAgentDir(),
+      sessionIndex: deps.sessionIndex,
+      credentialStore,
+      safeStorageAvailable: safeStorage.isEncryptionAvailable(),
+      emitWarning: (msg) => deps.log('warn', `[auth-import] ${msg}`),
+    })
+    const runtime = await deps.getModelsRuntime()
+    const settings = createOpenPiSettingsStore({ agentDir: deps.getAgentDir() })
+    const chosen = await runtime.chooseModel(settings)
+    const fallbackModel = chosen
+      ? { provider: chosen.provider, modelId: chosen.modelId }
+      : { provider: 'anthropic', modelId: 'claude-sonnet-4-20250514' }
+    const harness = await deps.getHarness()
+    await migrateJsonlSessionsOnce({
+      agentDir: deps.getAgentDir(),
+      sessionIndex: deps.sessionIndex,
+      multiHarness: harness,
+      defaultModel: fallbackModel,
+      log: (level, text) => deps.log(level, text),
+    })
+  } catch (error) {
+    deps.log(
+      'warn',
+      `[migration] startup migration error: ${error instanceof Error ? error.message : String(error)}`
+    )
+  }
+}
+
+export async function resolveAndAttachDurableSession(deps: {
+  cwd: string
+  sessionFile?: string
+  agentDir: string
+  sessionIndex: SessionIndexStore
+  harness: MultiDurableHarness
+  runtime: OpenPiModelsRuntime
+  attach: (params: AttachConversationParams) => Promise<SessionReady>
+}): Promise<SessionReady> {
+  const { cwd, sessionFile, agentDir, sessionIndex, harness, runtime, attach } = deps
+  const settings = createOpenPiSettingsStore({
+    agentDir,
+    cwd,
+    projectTrusted: sessionIndex.isWorkspaceTrusted(cwd),
+  })
+  const choice = await runtime.chooseModel(settings)
+  if (!choice) throw new Error('no model has credentials; sign in to one in settings')
+
+  const openExisting = async (conversationId: number): Promise<SessionReady> => {
+    await harness.openConversation({ conversationId, cwd })
+    const rootConversationId =
+      sessionIndex.getDurableRootConversationId(durableSessionPath(conversationId)) ??
+      conversationId
+    return attach({
+      conversationId,
+      rootConversationId,
+      cwd,
+      sessionId: `durable-${conversationId}`,
+      startedAt: new Date().toISOString(),
+    })
+  }
+
+  if (sessionFile) {
+    const durableId = parseDurableSessionPath(sessionFile)
+    if (durableId !== null) return openExisting(durableId)
+    const alreadyImported = await sessionIndex.findDurableSessionByJsonl(sessionFile)
+    if (alreadyImported !== null) return openExisting(alreadyImported)
+    const imported = await harness.importJsonlConversation({
+      filePath: sessionFile,
+      cwd,
+      model: { provider: choice.provider, modelId: choice.modelId },
+    })
+    return attach({
+      conversationId: imported.conversationId,
+      rootConversationId: imported.conversationId,
+      cwd,
+      sessionId: `durable-${imported.conversationId}`,
+      startedAt: new Date().toISOString(),
+    })
+  }
+
+  const created = await harness.createConversation({
+    cwd,
+    model: { provider: choice.provider, modelId: choice.modelId },
+  })
+  return attach({
+    conversationId: created.conversationId,
+    rootConversationId: created.conversationId,
+    cwd,
+    sessionId: `durable-${created.conversationId}`,
+    startedAt: new Date().toISOString(),
+  })
+}

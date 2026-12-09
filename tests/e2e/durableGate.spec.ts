@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { _electron as electron, expect, test } from '@playwright/test'
 
 /**
@@ -123,25 +124,36 @@ test('drives a shell turn through the renderer on the durable runtime', async ()
     // the shell to have finished rather than for the composer echo.
     await expect(page.locator('.message-list')).toContainText(marker, { timeout: 30_000 })
 
-    // The export is the sidebar's contract: SDK JSONL shape plus the durable stamp.
+    // Stage 3.3: default durable mode runs directly in Electron Main with ZERO sidecar processes.
+    const diagnostics = await page.evaluate(() => window.openpi.getDiagnosticsBundle())
+    expect(diagnostics.sidecar.hostCreated).toBe(false)
+    expect(diagnostics.sidecar.activeSession).toBe(true)
+
+    // Unified openpi.sqlite holds both `pi_entries` and durable `sessions` rows; no legacy per-session durable/ dir.
     const agentDir = path.join(home, '.pi', 'agent')
-    expect(fs.existsSync(path.join(agentDir, 'durable'))).toBe(true)
-    const sessionsDir = path.join(agentDir, 'sessions')
-    const exportedOf = (): string => {
-      const dirs = fs.existsSync(sessionsDir)
-        ? fs.readdirSync(sessionsDir, { recursive: true, encoding: 'utf8' })
-        : []
-      const file = dirs.filter((entry) => entry.endsWith('.jsonl'))[0]
-      return file ? fs.readFileSync(path.join(sessionsDir, file), 'utf8') : ''
+    expect(fs.existsSync(path.join(agentDir, 'durable'))).toBe(false)
+
+    const dbPath = path.join(profile, 'user-data', 'openpi.sqlite')
+    const queryPersistedMarker = (): { hasMarker: boolean; durableSessions: number } => {
+      if (!fs.existsSync(dbPath)) return { hasMarker: false, durableSessions: 0 }
+      const db = new DatabaseSync(dbPath, { readOnly: true })
+      const entryRow = db
+        .prepare('SELECT count(*) AS cnt FROM pi_entries WHERE record LIKE ?')
+        .get(`%${marker}%`) as { cnt: number } | undefined
+      const sessionRow = db
+        .prepare(
+          'SELECT count(*) AS cnt FROM sessions WHERE durable_conversation_id IS NOT NULL AND cwd = ?'
+        )
+        .get(workspace) as { cnt: number } | undefined
+      db.close()
+      return {
+        hasMarker: Number(entryRow?.cnt ?? 0) > 0,
+        durableSessions: Number(sessionRow?.cnt ?? 0),
+      }
     }
-    // A new session writes no file until its first export, so poll the listing and the contents
-    // together rather than racing the write.
-    await expect.poll(exportedOf, { timeout: 30_000 }).toContain(marker)
-    const exported = exportedOf()
-    const header = JSON.parse(exported.split('\n')[0] ?? '{}')
-    expect(header.type).toBe('session')
-    expect(header['openpi.durable']).toMatchObject({ conversationIds: [1] })
-    expect(exported).toContain(marker)
+    await expect
+      .poll(() => queryPersistedMarker(), { timeout: 30_000 })
+      .toEqual({ hasMarker: true, durableSessions: 1 })
     // Proof that this body reached its end. Playwright reports an early `return` as a pass, so
     // its counters cannot tell "the gate ran" from "the gate returned early" -- but this
     // annotation is only written if the line above is reached. scripts/assertGateRan.mjs

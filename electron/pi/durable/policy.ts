@@ -10,6 +10,8 @@ import { highRiskShellReason } from '../../services/highRisk'
 export interface DurablePolicyOptions {
   /** Active workspace root; paths outside it are scope violations. */
   workspacePath?: string | null
+  /** Optional dynamic workspace resolver for a multi-conversation Harness. */
+  resolveWorkspace?: (conversationId: number) => string | null
   /** Tools whose file arguments are checked against protected paths. */
   fileTools?: readonly string[]
   /** Tool whose `command` argument is checked against the high-risk shell patterns. */
@@ -139,7 +141,16 @@ export async function evaluateToolPolicy(
 /** The `ToolTask` hook registration the durable registry installs. */
 export function policyToolHooks(options: DurablePolicyOptions = {}): ToolHooks {
   return {
-    beforeTool: (call, _api, context) => evaluateToolPolicy(call, options, context.abortSignal),
+    beforeTool: (call, api, context) => {
+      const resolvedWorkspace = options.resolveWorkspace
+        ? options.resolveWorkspace(Number(api.conversationId))
+        : options.workspacePath
+      return evaluateToolPolicy(
+        call,
+        { ...options, workspacePath: resolvedWorkspace },
+        context.abortSignal
+      )
+    },
     afterTool: () => undefined,
   }
 }

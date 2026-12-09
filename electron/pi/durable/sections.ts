@@ -64,6 +64,45 @@ export function customizationsExtension(found: DurableCustomizations): Extension
   })
 }
 
+/** Dynamic per-conversation customizations extension for a shared multi-conversation Harness. */
+export function dynamicCustomizationsExtension(
+  resolve: (cwd?: string) => Promise<DurableCustomizations>
+): Extension<ToolRegistration> {
+  return defineExtension({
+    name: 'openpi.customizations',
+    sections: [
+      section('context_files', async (input) => {
+        const found = await resolve(input.agent.cwd)
+        if (found.contextFiles.length === 0) return undefined
+        const blocks = found.contextFiles.map((file) => `## ${file.path}\n\n${file.content}`)
+        return `# Project Context\n\nProject-specific instructions and guidelines:\n\n${blocks.join('\n\n')}`
+      }),
+      section('skills', async (input) => {
+        const found = await resolve(input.agent.cwd)
+        const skills = found.skills.filter((skill) => !skill.slashOnly)
+        if (skills.length === 0) return undefined
+        const body = skills
+          .map(
+            (skill) =>
+              `## ${skill.name}\n${skill.description}\nBase directory: ${skill.baseDir}\n\n${skill.body}`
+          )
+          .join('\n\n')
+        return `Load a skill when its description matches the task.\n\n${body}`
+      }),
+      section('prompts', async (input) => {
+        const found = await resolve(input.agent.cwd)
+        if (found.prompts.length === 0) return undefined
+        const lines = found.prompts.map((prompt) => {
+          const hint = prompt.argumentHint ? ` ${prompt.argumentHint}` : ''
+          const description = prompt.description ? ` — ${prompt.description}` : ''
+          return `- /${prompt.name}${hint}${description}`
+        })
+        return `The user can invoke these prompt templates by name:\n\n${lines.join('\n')}`
+      }),
+    ],
+  })
+}
+
 /** Discover, then build the extension. Kept together so callers cannot forget the await. */
 export async function loadCustomizationsExtension(
   roots: Parameters<typeof import('./customizations').discoverCustomizations>[0]

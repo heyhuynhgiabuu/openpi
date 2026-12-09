@@ -28,26 +28,13 @@ import {
 import { registerRemoteIpc } from '../remote/settingsIpc'
 import type { RemoteHost } from '../remote/remoteHost'
 import { registerSessionArchiveIpc } from '../session/archiveIpc'
+import { parseDurableSessionPath } from '../session/durablePath'
 import { registerSessionsIpc } from '../session/ipc'
-import {
-  activeWorkspacePath,
-  applySessionValues,
-  createRequestId,
-  ensureActiveSession,
-  ensurePiSidecarStarted,
-  getDeferredWorkspace,
-  getPiSidecarHost,
-  getSessionState,
-  normalizeSessionReady,
-  refreshSessionIndex,
-  requirePiSidecar,
-  restoreSessionValues,
-  startSession,
-  suspendSessionValues,
-} from '../session/sessionHost'
+import * as sessionHost from '../session/sessionHost'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { threadCwdRegistry } from '../session/threadCwd'
 import { registerAgentReviewIpc } from './agentReview'
+import { registerConversationViewIpc } from './conversationView'
 import { registerCustomizationsIpc } from './customizations'
 import { RUNTIME_PREF_KEY } from '../pi/runtimePreference'
 import { registerDiagnosticsIpc } from './diagnostics'
@@ -95,10 +82,17 @@ interface RegisterMainIpcHandlersDeps {
 async function getCommitAgentContext(
   sessionIndex: SessionIndexStore | null
 ): Promise<string | undefined> {
-  const sessionFile = getSessionState()?.sessionFile
-  if (!sessionFile || !sessionIndex) return undefined
+  const sessionFile = sessionHost.getSessionState()?.sessionFile
+  if (!sessionFile) return undefined
   try {
-    const page = await sessionIndex.getSessionMessages(sessionFile, { limit: 10 })
+    const durableId = parseDurableSessionPath(sessionFile)
+    const page =
+      durableId !== null
+        ? await sessionHost.getDurableMainHost()?.getSessionHistoryPage(durableId, { limit: 10 })
+        : sessionIndex
+          ? await sessionIndex.getSessionMessages(sessionFile, { limit: 10 })
+          : undefined
+    if (!page) return undefined
     for (let index = page.messages.length - 1; index >= 0; index--) {
       const message = page.messages[index]
       if (message?.role === 'assistant' && message.text) return message.text
@@ -132,7 +126,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   })
   registerPtyIpc({
     ipcMain: deps.ipcMain,
-    getCwd: () => threadCwdRegistry.resolveSafe() ?? getDeferredWorkspace(),
+    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     hasPtyHost: deps.hasPtyHost,
     getPtyHost: deps.getPtyHost,
   })
@@ -161,7 +155,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   registerGitIpc({
     ipcMain: deps.ipcMain,
     getCwd: () => threadCwdRegistry.resolveSafe(),
-    getDeferredWorkspace,
+    getDeferredWorkspace: sessionHost.getDeferredWorkspace,
     getGitHost: deps.getGitHost,
     restartGitMonitoring: deps.restartGitMonitoring,
     filterBlockedPaths,
@@ -170,7 +164,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   })
   registerFileIpc({
     ipcMain: deps.ipcMain,
-    getCwd: () => threadCwdRegistry.resolveSafe() ?? getDeferredWorkspace(),
+    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getMainWindow: deps.getMainWindow,
     getGitHost: deps.getGitHost,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
@@ -184,61 +178,88 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     createRequestId: deps.createRequestId,
     requestSidecar: deps.requestSidecar,
     sendSidecar: deps.sendSidecar,
+    useSdkSidecar: sessionHost.isSdkRuntimeSelected,
   })
   registerSearchIpc({
     ipcMain: deps.ipcMain,
-    getCwd: () => threadCwdRegistry.resolveSafe() ?? getDeferredWorkspace(),
+    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     ensureFffInitialized: deps.ensureFffInitialized,
   })
   registerResourcesIpc({
     ipcMain: deps.ipcMain,
-    activeWorkspacePath,
-    createRequestId,
-    requestSidecar: async (message) => requirePiSidecar().request(message),
+    activeWorkspacePath: sessionHost.activeWorkspacePath,
+    createRequestId: sessionHost.createRequestId,
+    requestSidecar: async (message) => sessionHost.requirePiSidecar().request(message),
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
     getCwd: () => threadCwdRegistry.resolveSafe(),
+    getDurableMainHost: sessionHost.getDurableMainHost,
+    useSdkSidecar: sessionHost.isSdkRuntimeSelected,
+  })
+  registerConversationViewIpc({
+    ipcMain: deps.ipcMain,
+    getDurableMainHost: sessionHost.getDurableMainHost,
   })
   registerCustomizationsIpc({
     ipcMain: deps.ipcMain,
     getAgentDir,
-    getCwd: () => threadCwdRegistry.resolveSafe() ?? getDeferredWorkspace(),
+    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getCustomizationsHost: deps.getCustomizationsHost,
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
-    getActiveRuntime: () => getSessionState()?.runtime,
+    getActiveRuntime: () => sessionHost.getSessionState()?.runtime,
     getRuntimePreference: () => deps.getSessionIndex()?.getPref(RUNTIME_PREF_KEY),
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
+  const useDurableForActive = (): boolean => {
+    const rt = sessionHost.getSessionState()?.runtime
+    return (
+      sessionHost.getDurableMainHost() !== null &&
+      (rt ? rt === 'durable' : !sessionHost.isSdkRuntimeSelected())
+    )
+  }
+  const dispatchSend = (message: SidecarCommand): void => {
+    if (useDurableForActive()) {
+      sessionHost.getDurableMainHost()?.sendCommand(message)
+      return
+    }
+    if (message.type === 'prompt') {
+      sessionHost.ensurePiSidecarStarted().send(message)
+      return
+    }
+    sessionHost.requirePiSidecar().send(message)
+  }
+  const dispatchRequest = async <T extends SidecarMessage>(
+    message: SidecarCommand & { requestId: string }
+  ): Promise<T> => {
+    const durable = useDurableForActive() ? sessionHost.getDurableMainHost() : null
+    if (durable) return durable.requestCommand<T>(message)
+    return sessionHost.requirePiSidecar().request<T>(message)
+  }
   registerSessionsIpc({
     ipcMain: deps.ipcMain,
     getMainWindow: deps.getMainWindow,
     getAgentDir,
     outputBuffer: deps.outputBuffer,
-    startSession,
+    startSession: sessionHost.startSession,
     emitSessionError,
-    ensureActiveSession,
-    getSessionState,
+    ensureActiveSession: sessionHost.ensureActiveSession,
+    getSessionState: sessionHost.getSessionState,
     getSessionIndex: deps.getSessionIndex,
-    activeWorkspacePath,
-    createRequestId,
-    sendSidecar: (message) => {
-      if (message.type === 'prompt') {
-        ensurePiSidecarStarted().send(message)
-        return
-      }
-      requirePiSidecar().send(message)
-    },
-    requestSidecar: async (message) => requirePiSidecar().request(message),
+    getDurableMainHost: sessionHost.getDurableMainHost,
+    activeWorkspacePath: sessionHost.activeWorkspacePath,
+    createRequestId: sessionHost.createRequestId,
+    sendSidecar: dispatchSend,
+    requestSidecar: dispatchRequest,
     buildWorkbenchContextPrefix,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
-    refreshSessionIndex,
-    normalizeSessionReady,
-    applySessionValues,
-    suspendSessionValues,
-    restoreSessionValues,
+    refreshSessionIndex: sessionHost.refreshSessionIndex,
+    normalizeSessionReady: sessionHost.normalizeSessionReady,
+    applySessionValues: sessionHost.applySessionValues,
+    suspendSessionValues: sessionHost.suspendSessionValues,
+    restoreSessionValues: sessionHost.restoreSessionValues,
   })
   registerWorkspacesIpc({
     ipcMain: deps.ipcMain,
-    getCwd: () => threadCwdRegistry.resolveSafe() ?? getDeferredWorkspace(),
+    getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getGitHost: deps.getGitHost,
     getSessionIndex: deps.getSessionIndex,
     getCustomizationsHost: deps.getCustomizationsHost,
@@ -248,20 +269,22 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   registerSessionArchiveIpc({
     ipcMain: deps.ipcMain,
     getAgentDir,
-    getActiveSessionFile: () => getSessionState()?.sessionFile ?? null,
+    getSessionIndex: deps.getSessionIndex,
+    getDurableMainHost: sessionHost.getDurableMainHost,
+    getActiveSessionFile: () => sessionHost.getSessionState()?.sessionFile ?? null,
     getActiveCwd: () => threadCwdRegistry.resolveSafe(),
-    startSession,
-    refreshSessionIndex,
+    startSession: sessionHost.startSession,
+    refreshSessionIndex: sessionHost.refreshSessionIndex,
     emitOutputLine: deps.emitOutputLine,
   })
   registerThemeIpc(deps.ipcMain)
   registerDiagnosticsIpc({
     ipcMain: deps.ipcMain,
-    getSessionState,
-    getDeferredWorkspace,
+    getSessionState: sessionHost.getSessionState,
+    getDeferredWorkspace: sessionHost.getDeferredWorkspace,
     getSessionIndex: deps.getSessionIndex,
     getCustomizationsHost: deps.getCustomizationsHost,
     getGitHost: deps.getGitHost,
-    getPiSidecarHost,
+    getPiSidecarHost: sessionHost.getPiSidecarHost,
   })
 }

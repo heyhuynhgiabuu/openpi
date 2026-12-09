@@ -9,11 +9,16 @@ import {
   IPC,
   unarchiveSessionsRequestSchema,
 } from '../../src/lib/ipc'
+import type { DurableMainHost } from './durableMainHost'
+import { isDurableSessionPath, parseDurableSessionPath } from './durablePath'
+import type { SessionIndexStore } from './sessionIndex'
 import { moveSessionFileNoReplace, resolveAuthorizedSessionFile } from './sessionPath'
 
 interface SessionArchiveIpcDeps {
   ipcMain: IpcMain
   getAgentDir: () => string
+  getSessionIndex?: () => SessionIndexStore | null
+  getDurableMainHost?: () => DurableMainHost | null
   getActiveSessionFile: () => string | null
   getActiveCwd: () => string | null
   startSession: (cwd: string) => Promise<void>
@@ -40,7 +45,12 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         }
       }
 
+      const durablePaths: string[] = []
       for (const submittedPath of paths) {
+        if (isDurableSessionPath(submittedPath)) {
+          durablePaths.push(submittedPath)
+          continue
+        }
         try {
           const filePath = resolveAuthorizedSessionFile(deps.getAgentDir(), submittedPath, [
             '.jsonl',
@@ -57,21 +67,45 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           })
         }
       }
+      if (durablePaths.length > 0) {
+        const index = deps.getSessionIndex?.()
+        if (index) {
+          const changed = await index.markDurableSessionsArchived(
+            durablePaths,
+            new Date().toISOString()
+          )
+          archived += changed
+          skipped += Math.max(0, durablePaths.length - changed)
+        } else {
+          skipped += durablePaths.length
+        }
+      }
 
       await deps.refreshSessionIndex()
       return { archived, skipped }
     }
   )
 
-  deps.ipcMain.handle(IPC.LIST_ARCHIVED_SESSIONS, (): ArchivedSessionItem[] => {
+  deps.ipcMain.handle(IPC.LIST_ARCHIVED_SESSIONS, async (): Promise<ArchivedSessionItem[]> => {
     const sessionsDir = path.join(deps.getAgentDir(), 'sessions')
     const results: ArchivedSessionItem[] = []
+
+    const durableArchived = (await deps.getSessionIndex?.()?.listArchivedDurableSessions()) ?? []
+    for (const item of durableArchived) {
+      const parsedTime = Date.parse(item.archivedAt)
+      results.push({
+        archivedPath: item.path,
+        originalPath: item.path,
+        workspaceName: path.basename(item.workspacePath) || item.workspacePath,
+        archivedAt: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+      })
+    }
 
     let subdirs: string[]
     try {
       subdirs = fs.readdirSync(sessionsDir)
     } catch {
-      return []
+      return results.sort((a, b) => b.archivedAt - a.archivedAt)
     }
 
     for (const dirName of subdirs) {
@@ -117,7 +151,12 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
 
   deps.ipcMain.handle(IPC.UNARCHIVE_SESSIONS, async (_event, raw: unknown): Promise<void> => {
     const { paths } = unarchiveSessionsRequestSchema.parse(raw)
+    const durablePaths: string[] = []
     for (const submittedPath of paths) {
+      if (isDurableSessionPath(submittedPath)) {
+        durablePaths.push(submittedPath)
+        continue
+      }
       try {
         const archivedPath = resolveAuthorizedSessionFile(deps.getAgentDir(), submittedPath, [
           '.jsonl.archived',
@@ -128,6 +167,9 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         /* skip */
       }
     }
+    if (durablePaths.length > 0) {
+      await deps.getSessionIndex?.()?.markDurableSessionsArchived(durablePaths, null)
+    }
     await deps.refreshSessionIndex()
   })
 
@@ -137,8 +179,13 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       const { paths } = deleteSessionsRequestSchema.parse(raw)
       let deleted = 0
       let failed = 0
+      const durablePaths: string[] = []
 
       for (const submittedPath of paths) {
+        if (isDurableSessionPath(submittedPath)) {
+          durablePaths.push(submittedPath)
+          continue
+        }
         try {
           const filePath = resolveAuthorizedSessionFile(deps.getAgentDir(), submittedPath, [
             '.jsonl.archived',
@@ -148,6 +195,28 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         } catch (err) {
           console.warn(`[delete-sessions] failed to trash ${submittedPath}: ${String(err)}`)
           failed++
+        }
+      }
+      if (durablePaths.length > 0) {
+        const activeFile = deps.getActiveSessionFile()
+        const activeCwd = deps.getActiveCwd()
+        for (const dp of durablePaths) {
+          const id = parseDurableSessionPath(dp)
+          if (id !== null) await deps.getDurableMainHost?.()?.abortConversation(id)
+        }
+        if (activeFile && durablePaths.includes(activeFile) && activeCwd) {
+          await deps.startSession(activeCwd).catch(() => undefined)
+        }
+        const index = deps.getSessionIndex?.()
+        if (index) {
+          const changed = await index.markDurableSessionsDeleted(
+            durablePaths,
+            new Date().toISOString()
+          )
+          deleted += changed
+          failed += Math.max(0, durablePaths.length - changed)
+        } else {
+          failed += durablePaths.length
         }
       }
       await deps.refreshSessionIndex()
@@ -161,6 +230,28 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       const { path: sessionPath } = deleteSessionRequestSchema.parse(raw)
       let deleted = 0
       let failed = 0
+
+      if (isDurableSessionPath(sessionPath)) {
+        const id = parseDurableSessionPath(sessionPath)
+        if (id !== null) await deps.getDurableMainHost?.()?.abortConversation(id)
+        const activeCwd = deps.getActiveCwd()
+        if (deps.getActiveSessionFile() === sessionPath && activeCwd) {
+          await deps.startSession(activeCwd).catch(() => undefined)
+        }
+        const sessionIndex = deps.getSessionIndex?.()
+        if (sessionIndex) {
+          const changed = await sessionIndex.markDurableSessionsDeleted(
+            [sessionPath],
+            new Date().toISOString()
+          )
+          if (changed > 0) deleted += 1
+          else failed += 1
+        } else {
+          failed++
+        }
+        await deps.refreshSessionIndex()
+        return { deleted, failed }
+      }
 
       try {
         const filePath = resolveAuthorizedSessionFile(deps.getAgentDir(), sessionPath, [

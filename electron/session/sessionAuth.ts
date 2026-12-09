@@ -8,6 +8,7 @@
 import path from 'node:path'
 import type { SessionState } from './sessionHost'
 import type { SessionIndexStore } from './sessionIndex'
+import { parseDurableSessionPath } from './durablePath'
 import { resolveAuthorizedFile } from './sessionPath'
 
 export interface SessionAuthDeps {
@@ -31,6 +32,12 @@ export async function authorizedWorkspacePath(
 }
 
 export function authorizedSessionPath(deps: SessionAuthDeps, submittedPath: string): string {
+  if (parseDurableSessionPath(submittedPath) !== null) {
+    if (!deps.getSessionIndex()?.isAuthorizedDurableSession(submittedPath)) {
+      throw new Error(`Unauthorized or unknown durable session: ${submittedPath}`)
+    }
+    return submittedPath
+  }
   const workspaceRoots = [deps.getSessionState()?.cwd, deps.activeWorkspacePath()]
     .filter((root): root is string => typeof root === 'string')
     .map((root) => ({ anchor: root, root: path.join(root, '.pi', 'artifacts') }))

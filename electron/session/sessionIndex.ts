@@ -23,6 +23,13 @@ import {
 import { canonicalizePath } from './sessionEntryUtils'
 import { runMigrations } from './sessionMigration'
 import {
+  listArchivedDurableSessions as _listArchivedDurableSessions,
+  loadDurableSessionMeta,
+  markDurableSessionsArchived as _markDurableSessionsArchived,
+  markDurableSessionsDeleted as _markDurableSessionsDeleted,
+  type DurableSessionMeta,
+} from './durableSessionQueries'
+import {
   deleteMissingSessions as _deleteMissingSessions,
   getLastWorkspace as _getLastWorkspace,
   listSessions as _listSessions,
@@ -51,6 +58,7 @@ export class SessionIndexStore {
   private readonly prefsCache = new Map<string, string>()
   private readonly trustedWorkspaces = new Set<string>()
   private readonly sessionTitles = new Map<string, string>()
+  private readonly durableMeta = new Map<string, DurableSessionMeta>()
   private readonly MAX_CACHE_ENTRIES = 8
   private readonly messageCache = new Map<string, { mtime: number; page: SessionHistoryPage }>()
 
@@ -88,10 +96,11 @@ export class SessionIndexStore {
   }
 
   private async hydrateCaches(): Promise<void> {
-    const [prefs, trusted, titles] = await Promise.all([
+    const [prefs, trusted, titles, durable] = await Promise.all([
       loadAllPrefs(this.db),
       loadTrustedWorkspaces(this.db),
       loadSessionTitles(this.db),
+      loadDurableSessionMeta(this.db),
     ])
     this.prefsCache.clear()
     for (const [k, v] of prefs) this.prefsCache.set(k, v)
@@ -99,6 +108,8 @@ export class SessionIndexStore {
     for (const cwd of trusted) this.trustedWorkspaces.add(cwd)
     this.sessionTitles.clear()
     for (const [p, title] of titles) this.sessionTitles.set(p, title)
+    this.durableMeta.clear()
+    for (const [p, meta] of durable) this.durableMeta.set(p, meta)
   }
 
   async close(): Promise<void> {
@@ -172,37 +183,34 @@ export class SessionIndexStore {
   async upsertDurableSession(input: DurableSessionIndexInput): Promise<void> {
     await this.db.transaction((tx) => upsertDurableSessionRow(tx, input))
     this.sessionTitles.set(input.path, input.title)
-  }
-
-  async markDurableSessionsArchived(
-    paths: readonly string[],
-    archivedAt: string | null
-  ): Promise<void> {
-    if (paths.length === 0) return
-    const ph = paths.map(() => '?').join(', ')
-    await this.db.run(
-      `update sessions set archived_at = ? where path in (${ph})`,
-      archivedAt,
-      ...paths
-    )
-  }
-
-  async markDurableSessionsDeleted(paths: readonly string[], deletedAt: string): Promise<void> {
-    if (paths.length === 0) return
-    const ph = paths.map(() => '?').join(', ')
-    await this.db.transaction(async (tx) => {
-      await tx.run(
-        `update sessions set deleted_at = ?
-         where path in (${ph})
-            or root_conversation_id in (
-              select durable_conversation_id from sessions
-              where path in (${ph}) and durable_conversation_id is not null
-            )`,
-        deletedAt,
-        ...paths,
-        ...paths
-      )
+    const existing = this.durableMeta.get(input.path)
+    this.durableMeta.set(input.path, {
+      rootConversationId:
+        existing?.rootConversationId ?? input.rootConversationId ?? input.durableConversationId,
+      ownerTaskId: input.ownerTaskId ?? null,
+      deleted: existing?.deleted ?? false,
     })
+  }
+
+  isAuthorizedDurableSession(sessionPath: string): boolean {
+    const meta = this.durableMeta.get(sessionPath)
+    return meta !== undefined && !meta.deleted && meta.ownerTaskId === null
+  }
+
+  getDurableRootConversationId(sessionPath: string): number | null {
+    return this.durableMeta.get(sessionPath)?.rootConversationId ?? null
+  }
+
+  markDurableSessionsArchived(paths: readonly string[], archivedAt: string | null) {
+    return _markDurableSessionsArchived(this.db, paths, archivedAt)
+  }
+
+  async markDurableSessionsDeleted(paths: readonly string[], deletedAt: string): Promise<number> {
+    const changes = await _markDurableSessionsDeleted(this.db, paths, deletedAt)
+    for (const [p, meta] of await loadDurableSessionMeta(this.db)) {
+      this.durableMeta.set(p, meta)
+    }
+    return changes
   }
 
   async findDurableSessionByJsonl(jsonlPath: string): Promise<number | null> {
@@ -211,6 +219,10 @@ export class SessionIndexStore {
       jsonlPath
     )
     return row?.durable_conversation_id != null ? Number(row.durable_conversation_id) : null
+  }
+
+  listArchivedDurableSessions() {
+    return _listArchivedDurableSessions(this.db)
   }
 
   // ── Individual session queries ───────────────────────────────────────────────

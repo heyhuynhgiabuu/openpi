@@ -104,7 +104,7 @@ describe('session archive path authorization', () => {
     expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true)
   })
 
-  it('does not list archived sessions through a symlinked directory', () => {
+  it('does not list archived sessions through a symlinked directory', async () => {
     const outsideDir = path.join(tempDir, 'outside-sessions')
     fs.mkdirSync(outsideDir)
     fs.writeFileSync(path.join(outsideDir, 'leaked.jsonl.archived'), '{}\n')
@@ -113,7 +113,7 @@ describe('session archive path authorization', () => {
     const listArchived = handlers.get(IPC.LIST_ARCHIVED_SESSIONS)
     if (!listArchived) throw new Error('Expected LIST_ARCHIVED_SESSIONS handler')
 
-    expect(listArchived({})).toEqual([])
+    expect(await listArchived({})).toEqual([])
   })
 
   it('does not overwrite an existing live session when unarchiving', async () => {

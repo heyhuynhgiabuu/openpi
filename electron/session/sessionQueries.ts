@@ -207,7 +207,12 @@ export async function listSessions(
   const offset = options.offset ? Math.max(options.offset, 0) : 0
 
   // Invariant #4: hide subagent child conversations (`owner_task_id IS NOT NULL`), plus archived/deleted.
-  const where: string[] = ['owner_task_id is null', 'deleted_at is null', 'archived_at is null']
+  const where: string[] = [
+    'owner_task_id is null',
+    'deleted_at is null',
+    'archived_at is null',
+    'path not in (select imported_from_jsonl from sessions where imported_from_jsonl is not null and deleted_at is null)',
+  ]
   const params: SqliteValue[] = []
 
   if (workspacePath) {

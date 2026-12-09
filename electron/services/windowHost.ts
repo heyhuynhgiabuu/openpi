@@ -14,7 +14,7 @@ interface CreateWindowOptions {
   currentDir: string
   getPtyHost: () => Promise<PtyHostInstance>
   getSessionIndex: () => SessionIndexStore | null
-  ensurePiSidecarStarted: () => unknown
+  onWindowReady: () => void
   showDeferredWorkspace: (workspacePath: string) => void | Promise<void>
   refreshSessionIndex: () => Promise<void>
   onClosed: () => void
@@ -108,7 +108,7 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
   }
 
   mainWindow.webContents.once('did-finish-load', () => {
-    options.ensurePiSidecarStarted()
+    options.onWindowReady()
     void options.getPtyHost().then((pty) => pty.setSender(mainWindow.webContents))
 
     mainWindow.webContents.send(IPC.SESSION_INDEX_UPDATED)
