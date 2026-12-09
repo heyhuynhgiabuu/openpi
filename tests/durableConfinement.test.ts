@@ -30,6 +30,9 @@ async function walkSources(dir: string, out: string[] = []): Promise<string[]> {
   return out
 }
 
+const IMPORT_DURABLE_RE =
+  /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/pi-durable/
+
 describe('pi-durable import confinement', () => {
   it('keeps pi-durable imports inside electron/pi/durable/', async () => {
     const violations: string[] = []
@@ -39,7 +42,7 @@ describe('pi-durable import confinement', () => {
         const path = repoPath(file)
         if (path.startsWith(`${ALLOWED_DIR}/`)) continue
         const source = await readFile(file, 'utf8')
-        if (source.includes('@earendil-works/pi-durable')) violations.push(path)
+        if (IMPORT_DURABLE_RE.test(source)) violations.push(path)
       }
     }
     expect(violations).toEqual([])

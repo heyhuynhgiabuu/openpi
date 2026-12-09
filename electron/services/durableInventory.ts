@@ -10,8 +10,19 @@ import {
   mtimeIso,
   riskLevelForType,
 } from './customizationHelpers'
-import { applyDurableExtensionStatus } from './durableExtensionStatus'
 import { inspectMcpAndBuiltins } from './mcpStatus'
+
+function markLegacyExtensionInactive(item: CustomizationItem): CustomizationItem {
+  if (item.type !== 'extensions') return item
+  const note =
+    'Inactive on the durable runtime: CLI .ts extensions are not loaded in Durable-native OpenPi.'
+  return {
+    ...item,
+    enabled: false,
+    durableStatus: 'inactive',
+    warning: item.warning ? `${item.warning} ${note}` : note,
+  }
+}
 
 /**
  * Pure filesystem customizations inventory for the durable runtime.
@@ -105,7 +116,7 @@ export function discoverDurableCustomizationsInventory(options: {
     })
   }
 
-  const finalItems = dedupeItems(items).map(applyPreference).map(applyDurableExtensionStatus)
+  const finalItems = dedupeItems(items).map(applyPreference).map(markLegacyExtensionInactive)
   return {
     cwd,
     workspaceTrusted,

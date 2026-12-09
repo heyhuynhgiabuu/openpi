@@ -38,7 +38,7 @@ describe('packaged Pi updater', () => {
     getAppPath.mockReturnValue(appRoot)
     fs.writeFileSync(
       path.join(appRoot, 'package.json'),
-      JSON.stringify({ dependencies: { '@earendil-works/pi-coding-agent': '0.99.2' } })
+      JSON.stringify({ dependencies: { '@earendil-works/pi-durable': '0.99.2' } })
     )
     vi.stubGlobal(
       'fetch',
@@ -65,7 +65,7 @@ describe('packaged Pi updater', () => {
     getAppPath.mockReturnValue(appRoot)
     fs.writeFileSync(
       path.join(appRoot, 'package.json'),
-      JSON.stringify({ dependencies: { '@earendil-works/pi-coding-agent': '0.99.2' } })
+      JSON.stringify({ dependencies: { '@earendil-works/pi-durable': '0.99.2' } })
     )
     vi.stubGlobal(
       'fetch',

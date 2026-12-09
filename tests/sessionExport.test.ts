@@ -107,7 +107,7 @@ describe('buildSessionExportBundle', () => {
   // The export authorizes against the PI agent dir (~/.pi/agent), not $HOME.
   const fixtureAgentDir = (fixture: Fixture): string => path.join(fixture.home, '.pi', 'agent')
 
-  it('copies the session and its sub-session byte-identically with a checksummed manifest', () => {
+  it('copies the session byte-identically with a checksummed manifest and warns on legacy task ids', () => {
     const fixture = writeFixture()
     const bundle = buildSessionExportBundle({
       agentDir: fixtureAgentDir(fixture),
@@ -118,15 +118,9 @@ describe('buildSessionExportBundle', () => {
 
     const copied = fs.readFileSync(path.join(bundle.outDir, 'session.jsonl'))
     expect(copied.equals(fs.readFileSync(fixture.sessionFile))).toBe(true)
-    const subCopied = fs.readFileSync(path.join(bundle.outDir, 'sub-sessions', 'task-1abc.jsonl'))
-    expect(subCopied.equals(fs.readFileSync(fixture.subSessionFile))).toBe(true)
-
     expect(bundle.sessionId).toBe(SESSION_ID)
-    expect(bundle.subSessionTaskIds).toEqual(['task-1abc'])
-    expect(bundle.files.map((f) => f.name).sort()).toEqual([
-      'session.jsonl',
-      'sub-sessions/task-1abc.jsonl',
-    ])
+    expect(bundle.subSessionTaskIds).toEqual([])
+    expect(bundle.files.map((f) => f.name)).toEqual(['session.jsonl'])
 
     const manifest = JSON.parse(
       fs.readFileSync(path.join(bundle.outDir, 'manifest.json'), 'utf8')
@@ -139,9 +133,9 @@ describe('buildSessionExportBundle', () => {
     expect(manifest.exportVersion).toBe(1)
     expect(manifest.source.sessionId).toBe(SESSION_ID)
     expect(manifest.source.sha256).toBe(sha256(SESSION_LINES))
-    expect(manifest.subSessions[0]?.taskId).toBe('task-1abc')
-    expect(manifest.subSessions[0]?.sha256).toBe(sha256(fs.readFileSync(fixture.subSessionFile)))
+    expect(manifest.subSessions).toEqual([])
     expect(manifest.warnings.some((w) => /secrets/i.test(w))).toBe(true)
+    expect(manifest.warnings.some((w) => w.includes('task-1abc'))).toBe(true)
     expect(fs.existsSync(path.join(bundle.outDir, 'README.txt'))).toBe(true)
   })
 
@@ -202,23 +196,13 @@ describe('buildSessionExportBundle', () => {
     }
   })
 
-  it('exports multiple sub-sessions without clobbering (each is named session.jsonl upstream)', () => {
+  it('skips multiple legacy pi-task references with warnings without clobbering session export', () => {
     const fixture = writeFixture()
     const sessionFile = path.join(path.dirname(fixture.sessionFile), 'multi.jsonl')
     fs.writeFileSync(
       sessionFile,
       SESSION_LINES.replace('Task ID: task-1abc', 'Task ID: task-1abc and Task ID: task-2def')
     )
-    const subDir2 = path.join(
-      fixture.workspace,
-      '.pi',
-      'artifacts',
-      'tasks',
-      'sessions',
-      'task-2def'
-    )
-    fs.mkdirSync(subDir2, { recursive: true })
-    fs.writeFileSync(path.join(subDir2, 'session.jsonl'), '{"marker":"BBB"}\n')
 
     const bundle = buildSessionExportBundle({
       agentDir: fixtureAgentDir(fixture),
@@ -227,17 +211,10 @@ describe('buildSessionExportBundle', () => {
       outRoot: tmpDir('out-multi'),
     })
 
-    const names = bundle.files.map((f) => f.name).sort()
-    expect(names).toEqual([
-      'session.jsonl',
-      'sub-sessions/task-1abc.jsonl',
-      'sub-sessions/task-2def.jsonl',
-    ])
-    const first = fs.readFileSync(path.join(bundle.outDir, 'sub-sessions', 'task-1abc.jsonl'))
-    const second = fs.readFileSync(path.join(bundle.outDir, 'sub-sessions', 'task-2def.jsonl'))
-    expect(first.equals(fs.readFileSync(fixture.subSessionFile))).toBe(true)
-    expect(second.equals(Buffer.from('{"marker":"BBB"}\n'))).toBe(true)
-    expect(bundle.subSessionTaskIds.sort()).toEqual(['task-1abc', 'task-2def'])
+    expect(bundle.files.map((f) => f.name)).toEqual(['session.jsonl'])
+    expect(bundle.subSessionTaskIds).toEqual([])
+    expect(bundle.warnings.some((w) => w.includes('task-1abc'))).toBe(true)
+    expect(bundle.warnings.some((w) => w.includes('task-2def'))).toBe(true)
   })
 
   it('skips a symlinked sub-session directory with a warning instead of failing', () => {

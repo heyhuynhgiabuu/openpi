@@ -8,7 +8,6 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
 /** Lines of diff shown in the dialog before it is cut off. */
 const MAX_PREVIEW_LINES = 120

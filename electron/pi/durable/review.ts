@@ -36,7 +36,7 @@ import {
   previewForWrite,
   str,
   writeReviewParts,
-} from '../../../.pi/extensions/openpi-preapply-review/preview'
+} from './reviewPreview'
 
 export interface DurableReviewOptions {
   /** Mirrors `OPENPI_PREAPPLY_REVIEW=1`; off means this hook never asks. */

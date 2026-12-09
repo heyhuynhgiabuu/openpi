@@ -40,14 +40,14 @@ function getBundledPiVersion(): string {
       appRoot,
       'node_modules',
       '@earendil-works',
-      'pi-coding-agent',
+      'pi-durable',
       'package.json'
     )
     const bundledVersion = readPackageVersion(bundledManifest)
     if (bundledVersion != null) return bundledVersion
 
     const appManifest = readJsonObject(path.join(appRoot, 'package.json'))
-    const declaredVersion = appManifest?.dependencies?.['@earendil-works/pi-coding-agent']
+    const declaredVersion = appManifest?.dependencies?.['@earendil-works/pi-durable']
     if (typeof declaredVersion === 'string') return declaredVersion
   }
 
@@ -126,7 +126,7 @@ export async function checkPiUpdate(): Promise<PiUpdateCheckResult> {
     }
     const latestVersion = typeof data.version === 'string' ? data.version : null
     const packageName =
-      typeof data.packageName === 'string' ? data.packageName : '@earendil-works/pi-coding-agent'
+      typeof data.packageName === 'string' ? data.packageName : '@earendil-works/pi-durable'
     const newerVersion = latestVersion != null && compareSemver(latestVersion, currentVersion) > 0
     const supportedUpdate = latestVersion != null && isSupportedPiVersion(latestVersion)
     const compatibleVersion = newerVersion && supportedUpdate && !app.isPackaged
@@ -159,16 +159,8 @@ export async function checkPiUpdate(): Promise<PiUpdateCheckResult> {
 }
 
 /**
- * Update the bundled Pi SDK by installing matching `pi-coding-agent`, `pi-ai`, and
- * `pi-tui` versions in one package-manager transaction. A full app restart is required
- * to pick up the new SDK code.
- *
- * OpenPi does not depend on a global `pi` CLI (it imports the SDK directly),
- * so `pi update --self` does not apply to the bundled install — running it
- * for a user without a separately-installed `pi` CLI surfaces
- * 'This installation is not managed by a global npm install' and
- * nothing changes on disk. We instead drive the package manager
- * OpenPi itself was installed with.
+ * Update the bundled Pi durable runtime family in one package-manager transaction.
+ * A full app restart is required to pick up the updated packages.
  */
 export async function installPiUpdate(latestVersion: string): Promise<PiUpdateInstallResult> {
   if (!isSupportedPiVersion(latestVersion)) {

@@ -23,13 +23,7 @@ import {
   sessionTreeRequestSchema,
   usageSummaryRequestSchema,
 } from '../../src/lib/ipc'
-import {
-  readTaskSessionHistory,
-  resolveMostRecentSubSessionPath,
-  resolveSubSessionPath,
-} from '../services/piTaskArtifacts'
 import { buildSessionExportBundle, SessionExportError } from '../services/sessionExport'
-import { resolveWorkspacePath } from '../services/workspacePath'
 import type { DurableMainHost } from './durableMainHost'
 import { parseDurableSessionPath } from './durablePath'
 import {
@@ -136,23 +130,20 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
 
   deps.ipcMain.handle(IPC.RESOLVE_SUB_SESSION_PATH, async (_event, raw: unknown) => {
     const parsed = resolveSubSessionPathSchema.parse(raw)
-    const cwd = await authorizedWorkspacePath(deps, parsed.cwd)
-    const { taskId } = parsed
-    const artifactsDir = resolveWorkspacePath(cwd, '.pi/artifacts', 'read task artifacts')
-    return resolveSubSessionPath(artifactsDir, taskId)
+    await authorizedWorkspacePath(deps, parsed.cwd)
+    return null
   })
 
   deps.ipcMain.handle(IPC.READ_TASK_SESSION_HISTORY, async (_event, raw: unknown) => {
     const parsed = readTaskSessionHistorySchema.parse(raw)
-    const cwd = await authorizedWorkspacePath(deps, parsed.cwd)
-    return readTaskSessionHistory(cwd)
+    await authorizedWorkspacePath(deps, parsed.cwd)
+    return []
   })
 
   deps.ipcMain.handle(IPC.RESOLVE_MOST_RECENT_SUB_SESSION_PATH, async (_event, raw: unknown) => {
     const parsed = readTaskSessionHistorySchema.parse(raw)
-    const cwd = await authorizedWorkspacePath(deps, parsed.cwd)
-    const artifactsDir = resolveWorkspacePath(cwd, '.pi/artifacts', 'read task artifacts')
-    return resolveMostRecentSubSessionPath(artifactsDir)
+    await authorizedWorkspacePath(deps, parsed.cwd)
+    return null
   })
 
   deps.ipcMain.handle(IPC.EXPORT_SESSION_BUNDLE, async () => {
