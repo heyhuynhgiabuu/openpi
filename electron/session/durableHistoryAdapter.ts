@@ -1,9 +1,22 @@
+import { z } from 'zod'
 import type {
   OpenPiConversationEntry,
   SessionHistoryMessage,
   SessionHistoryPage,
   SessionHistoryToolCard,
 } from '../../src/lib/ipc'
+
+const recordSchema = z.record(z.string(), z.unknown())
+const contentPartSchema = z
+  .object({
+    type: z.string(),
+    text: z.string().optional(),
+    thinking: z.string().optional(),
+    id: z.string().optional(),
+    name: z.string().optional(),
+    arguments: z.unknown().optional(),
+  })
+  .passthrough()
 
 /**
  * Adapts `OpenPiConversationEntry` lists into `SessionHistoryPage` so `IPC.GET_SESSION_MESSAGES`
@@ -22,22 +35,20 @@ function extractTextAndThinking(content: unknown): {
   const thinkingParts: string[] = []
   const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
   for (const part of content) {
-    if (typeof part !== 'object' || part === null) continue
-    const rec = part as Record<string, unknown>
-    if (rec.type === 'text' && typeof rec.text === 'string') {
+    const parsed = contentPartSchema.safeParse(part)
+    if (!parsed.success) continue
+    const rec = parsed.data
+    if (rec.type === 'text' && rec.text !== undefined) {
       textParts.push(rec.text)
-    } else if (rec.type === 'thinking' && typeof rec.thinking === 'string') {
+    } else if (rec.type === 'thinking' && rec.thinking !== undefined) {
       thinkingParts.push(rec.thinking)
-    } else if (
-      rec.type === 'toolCall' &&
-      typeof rec.id === 'string' &&
-      typeof rec.name === 'string'
-    ) {
-      const args =
-        typeof rec.arguments === 'object' && rec.arguments !== null
-          ? (rec.arguments as Record<string, unknown>)
-          : {}
-      toolCalls.push({ id: rec.id, name: rec.name, args })
+    } else if (rec.type === 'toolCall' && rec.id !== undefined && rec.name !== undefined) {
+      const parsedArgs = recordSchema.safeParse(rec.arguments)
+      toolCalls.push({
+        id: rec.id,
+        name: rec.name,
+        args: parsedArgs.success ? parsedArgs.data : {},
+      })
     }
   }
   const thinking = thinkingParts.join('\n')

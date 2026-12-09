@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
@@ -8,12 +7,12 @@ import {
   createElectronSafeStorageCipher,
   SafeStorageCredentialStore,
 } from '../services/credentials/credentialStore'
-import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
-import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { dispatchDurableCommand, type ActiveDurableContext } from './durableMainCommands'
 import {
   exportDurableConversationFile,
   metaForDurableConversation,
+  openMainModelsRuntime,
   openMainMultiHarness,
   resolveAndAttachDurableSession,
   runDurableStartupMigrations,
@@ -61,15 +60,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   }
   const getModelsRuntime = () => {
     assertOpen()
-    return (modelsRuntimePromise ??= Promise.all([
-      getCredentialStore(),
-      SqliteModelsStore.open(deps.unifiedDb.db),
-    ]).then(([credentials, modelsStore]) =>
-      createOpenPiModels({
+    return (modelsRuntimePromise ??= getCredentialStore().then((credentials) =>
+      openMainModelsRuntime({
+        unifiedDb: deps.unifiedDb,
         credentials,
-        modelsStore,
-        modelsJsonPath: path.join(deps.getAgentDir(), 'models.json'),
-        onDiagnostic: (diag) => deps.log(diag.type === 'info' ? 'info' : 'warn', diag.message),
+        getAgentDir: deps.getAgentDir,
+        log: deps.log,
       })
     ))
   }
@@ -232,17 +228,23 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       })
     },
     sendCommand(cmd: SidecarCommand): boolean {
-      if (!active || closed) return false
+      const target = active
+      if (!target || closed) return false
+      const targetDeps = {
+        ...commandDeps,
+        getActive: () => (active?.conversationId === target.conversationId ? active : target),
+      }
       commandChain = commandChain.then(() =>
-        dispatchDurableCommand(cmd, commandDeps).then(
-          () => undefined,
-          (error) => {
-            deps.log(
-              'error',
-              `[durable] command ${cmd.type} failed: ${error instanceof Error ? error.message : String(error)}`
+        closed
+          ? undefined
+          : dispatchDurableCommand(cmd, targetDeps).then(
+              () => undefined,
+              (err) =>
+                deps.log(
+                  'error',
+                  `[durable] command ${cmd.type} failed: ${err instanceof Error ? err.message : String(err)}`
+                )
             )
-          }
-        )
       )
       return true
     },

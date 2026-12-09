@@ -189,7 +189,6 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
         sessionFile: options.sessionFile,
       })
     } else {
-      await _durableMainHost?.detachForeground()
       const response = await ensurePiSidecarStarted().request<
         Extract<SidecarMessage, { type: 'session_ready' }>
       >({
@@ -202,6 +201,7 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
         forkEntryId: options.forkEntryId,
       })
       readyPayload = response.payload as SessionReady
+      await _durableMainHost?.detachForeground()
     }
   } catch (error) {
     if (generation === _replacementGeneration && previous) restoreSessionValues(previous)

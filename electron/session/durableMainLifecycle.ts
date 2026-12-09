@@ -1,10 +1,12 @@
+import path from 'node:path'
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
 import { readPolicyPreferences } from '../../src/lib/policyPreferences'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
-import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
+import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
@@ -14,6 +16,21 @@ import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
 import type { SessionIndexStore } from './sessionIndex'
+
+export async function openMainModelsRuntime(deps: {
+  unifiedDb: UnifiedDatabase
+  credentials: SafeStorageCredentialStore
+  getAgentDir: () => string
+  log: (level: 'info' | 'warn' | 'error', text: string) => void
+}): Promise<OpenPiModelsRuntime> {
+  const modelsStore = await SqliteModelsStore.open(deps.unifiedDb.db)
+  return createOpenPiModels({
+    credentials: deps.credentials,
+    modelsStore,
+    modelsJsonPath: path.join(deps.getAgentDir(), 'models.json'),
+    onDiagnostic: (diag) => deps.log(diag.type === 'info' ? 'info' : 'warn', diag.message),
+  })
+}
 
 export function openMainMultiHarness(deps: {
   unifiedDb: UnifiedDatabase
