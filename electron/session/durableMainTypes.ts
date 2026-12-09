@@ -8,6 +8,7 @@ import type {
   SessionReady,
   SessionTrajectoryResponse,
   SessionTreeResponse,
+  StopSubagentResult,
 } from '../../src/lib/ipc'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { UnifiedDatabase } from '../services/unifiedDb'
@@ -54,5 +55,12 @@ export interface DurableMainHost {
     limit?: number
   ): Promise<ConversationViewLoadOlderResult>
   cleanupSender(senderId: number): Promise<void>
+  authorizeSubagentConversation(
+    conversationId: number
+  ): Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>
+  stopSubagent(
+    parentConversationId: number,
+    selector: { name?: string; childConversationId?: number }
+  ): Promise<StopSubagentResult>
   close(): Promise<void>
 }

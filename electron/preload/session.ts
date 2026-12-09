@@ -24,6 +24,8 @@ import type {
   SessionTreeResponse,
   SessionTrajectoryResponse,
   SetModel,
+  StopSubagentRequest,
+  StopSubagentResult,
   UsageSummary,
   UsageSummaryRequest,
   WorkspaceInfo,
@@ -72,6 +74,8 @@ export const sessionApi = {
     ipcRenderer.invoke(IPC.OPEN_SESSION, payload),
   resolveSubSessionPath: (payload: ResolveSubSessionPathPayload): Promise<string | null> =>
     ipcRenderer.invoke(IPC.RESOLVE_SUB_SESSION_PATH, payload),
+  stopSubagent: (payload: StopSubagentRequest): Promise<StopSubagentResult> =>
+    ipcRenderer.invoke(IPC.STOP_SUBAGENT, payload),
   resolveMostRecentSubSessionPath: (
     payload: ReadTaskSessionHistoryPayload
   ): Promise<string | null> =>

@@ -1,4 +1,3 @@
-import { ArrowLeft } from '@/lib/icons'
 import { createTrackedEffect, createMemo, createSignal, lazy, Show, Loading } from 'solid-js'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
@@ -10,6 +9,7 @@ import { ConversationPane } from '../conversation/ConversationPane'
 import { SubagentFileWidget, TodoListTray } from '../SubagentFileWidget'
 import { SubagentWidget } from '../SubagentWidget'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
+import { SubSessionBreadcrumb } from './SubSessionBreadcrumb'
 import { useCoreSlashCommands } from './useCoreSlashCommands'
 import { useTaskAgents } from './useTaskAgents'
 
@@ -98,36 +98,16 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
       >
         <div class="main-panel-conversation">
           <Show when={props.session.isSubSession()}>
-            <nav
-              class="sub-session-breadcrumb"
-              data-component="sub-session-breadcrumb"
-              data-has-parent={props.session.parentStack().length > 0 || undefined}
-            >
-              <button
-                type="button"
-                class="sub-session-breadcrumb-back"
-                data-slot="sub-session-breadcrumb-back"
-                disabled={props.session.parentStack().length === 0}
-                title={
-                  props.session.parentStack().length === 0
-                    ? 'Sub-session — no parent in stack'
-                    : 'Back to parent session'
-                }
-                onClick={() => {
-                  void props.session.popToParent()
-                }}
-              >
-                <ArrowLeft size={12} />
-                <span data-slot="sub-session-breadcrumb-label">
-                  <Show when={props.session.parentStack().length > 0} fallback={<>Sub-session</>}>
-                    Back to {props.session.parentStack().at(-1)?.name ?? 'parent'}
-                  </Show>
-                </span>
-              </button>
-              <span data-slot="sub-session-breadcrumb-tag" class="sub-session-breadcrumb-tag">
-                sub-session
-              </span>
-            </nav>
+            <SubSessionBreadcrumb
+              parentStack={props.session.parentStack()}
+              onPopToParent={() => {
+                void props.session
+                  .popToParent()
+                  .catch((err) =>
+                    props.session.setError(err instanceof Error ? err.message : String(err))
+                  )
+              }}
+            />
           </Show>
           <ConversationPane
             messages={props.messages}
@@ -151,7 +131,18 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           />
 
           <div class="widget-tray">
-            <SubagentWidget tasks={props.session.tasks} />
+            <SubagentWidget
+              tasks={props.session.tasks}
+              subagents={props.session.subagents}
+              onOpenSubagent={(childId) =>
+                void props.session
+                  .openDurableSubSession(childId)
+                  .catch((err) =>
+                    props.session.setError(err instanceof Error ? err.message : String(err))
+                  )
+              }
+              onStopSubagent={(selector) => props.session.stopSubagent(selector)}
+            />
             <SubagentFileWidget
               artifacts={props.session.artifacts}
               onDismiss={() => props.session.clearArtifacts()}

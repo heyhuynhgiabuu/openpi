@@ -15,6 +15,7 @@ import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
+import { authorizeDurableSubagent } from './durableSubagentAuth'
 import type { SessionIndexStore } from './sessionIndex'
 
 export async function openMainModelsRuntime(deps: {
@@ -67,6 +68,7 @@ export function openMainMultiHarness(deps: {
 export interface AttachConversationParams {
   conversationId: number
   rootConversationId: number
+  ownerTaskId?: number | null
   cwd: string
   sessionId: string
   startedAt: string
@@ -108,7 +110,8 @@ export async function syncDurableSessionRow(
   getHarness: () => Promise<MultiDurableHarness>,
   sessionIndex: SessionIndexStore
 ): Promise<void> {
-  if (!active) return
+  // Invariant #4: never insert task-owned subagent children into `sessions`.
+  if (!active || active.ownerTaskId !== null) return
   const harness = await getHarness()
   const stats = await harness.stats(active.conversationId)
   await sessionIndex.upsertDurableSession({
@@ -218,14 +221,30 @@ export async function resolveAndAttachDurableSession(deps: {
   if (!choice) throw new Error('no model has credentials; sign in to one in settings')
 
   const openExisting = async (conversationId: number): Promise<SessionReady> => {
+    const sessionPath = durableSessionPath(conversationId)
+    if (!sessionIndex.isAuthorizedDurableSession(sessionPath)) {
+      const subagent = await authorizeDurableSubagent(conversationId, harness, sessionIndex, cwd)
+      if (!subagent) {
+        throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
+      }
+      await harness.openConversation({ conversationId, cwd: subagent.cwd })
+      return attach({
+        conversationId,
+        rootConversationId: subagent.rootConversationId,
+        ownerTaskId: subagent.ownerTaskId,
+        cwd: subagent.cwd,
+        sessionId: `durable-${conversationId}`,
+        startedAt: new Date().toISOString(),
+      })
+    }
     const rootConversationId =
-      sessionIndex.getDurableRootConversationId(durableSessionPath(conversationId)) ??
-      conversationId
+      sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
     const branchConversationIds = await sessionIndex.listDurableBranchIds(rootConversationId)
     await harness.openConversation({ conversationId, cwd, branchConversationIds })
     return attach({
       conversationId,
       rootConversationId,
+      ownerTaskId: null,
       cwd,
       sessionId: `durable-${conversationId}`,
       startedAt: new Date().toISOString(),

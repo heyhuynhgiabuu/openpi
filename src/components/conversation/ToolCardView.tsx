@@ -6,12 +6,20 @@ import { FileToolRow } from './FileToolRow'
 import { GenericToolRow } from './GenericToolRow'
 
 import { ShellToolRow } from './ShellToolRow'
+import { SubagentToolRow } from './SubagentToolRow'
 import { TaskToolRow } from './TaskToolRow'
 
 const SHELL_TOOLS = new Set(['bash', 'sh', 'computer_bash', 'run_command'])
 const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'patch', 'apply_patch'])
 const FILE_TOOLS = new Set(['read'])
 const TASK_TOOLS = new Set(['task'])
+const SUBAGENT_TOOLS = new Set([
+  'subagent_run',
+  'subagent_spawn',
+  'subagent_message',
+  'subagent_stop',
+  'subagent_list',
+])
 
 export interface ToolCardViewProps {
   card: ToolCard
@@ -45,6 +53,17 @@ export const ToolCardView: Component<ToolCardViewProps> = (props) => {
           shimmerActive={props.shimmerActive}
           onFileClick={props.onFileClick}
           displayPreferences={props.displayPreferences}
+        />
+      </div>
+    )
+  }
+  if (SUBAGENT_TOOLS.has(props.card.toolName)) {
+    return (
+      <div class={shimmerClass()}>
+        <SubagentToolRow
+          card={props.card}
+          onOpenSubSession={props.onOpenSubSession}
+          onCancelTask={props.onCancelTask}
         />
       </div>
     )

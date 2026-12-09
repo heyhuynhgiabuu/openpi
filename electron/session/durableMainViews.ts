@@ -47,6 +47,9 @@ export function createDurableMainViewManager(deps: {
   sessionIndex: SessionIndexStore
   getActiveCwd: () => string | null
   metaForConversation: (conversationId: number) => ConversationViewMeta
+  authorizeSubagent?: (
+    conversationId: number
+  ) => Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>
 }): DurableMainViewManager {
   const viewSubs = new Map<string, () => Promise<void>>()
   const listenerSubs = new Set<() => Promise<void>>()
@@ -61,16 +64,21 @@ export function createDurableMainViewManager(deps: {
 
   async function ensureOpen(harness: MultiDurableHarness, conversationId: number) {
     const sessionPath = durableSessionPath(conversationId)
-    if (!deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
-      throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
+    let cwd: string
+    if (deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
+      cwd =
+        (await deps.sessionIndex.getSessionWorkspace(sessionPath)) ??
+        deps.getActiveCwd() ??
+        process.cwd()
+      const rootId = deps.sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
+      const branchConversationIds = await deps.sessionIndex.listDurableBranchIds(rootId)
+      await harness.openConversation({ conversationId, cwd, branchConversationIds })
+    } else {
+      const subagent = await deps.authorizeSubagent?.(conversationId)
+      if (!subagent) throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
+      cwd = subagent.cwd
+      await harness.openConversation({ conversationId, cwd })
     }
-    const cwd =
-      (await deps.sessionIndex.getSessionWorkspace(sessionPath)) ??
-      deps.getActiveCwd() ??
-      process.cwd()
-    const rootId = deps.sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
-    const branchConversationIds = await deps.sessionIndex.listDurableBranchIds(rootId)
-    await harness.openConversation({ conversationId, cwd, branchConversationIds })
     return {
       sessionPath,
       header: {

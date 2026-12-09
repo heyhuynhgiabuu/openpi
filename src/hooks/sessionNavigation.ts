@@ -26,7 +26,8 @@ interface SessionNavigationDeps {
 export function createSessionNavigation(deps: SessionNavigationDeps) {
   const openWorkspace = async () => {
     deps.setError(null)
-    await deps.api.pickWorkspace()
+    const picked = await deps.api.pickWorkspace()
+    if (!picked.cancelled) deps.setParentStack([])
     await deps.sessionIndex.loadSessionIndex()
   }
 
@@ -46,7 +47,9 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
     const current = deps.getReady()
     const cwd = current?.cwd
     if (!cwd || !taskId) return false
-    const sessionPath = await deps.api.resolveSubSessionPath({ cwd, taskId })
+    const sessionPath = taskId.startsWith('durable://')
+      ? taskId
+      : await deps.api.resolveSubSessionPath({ cwd, taskId })
     if (!sessionPath) return false
     const stack = deps.getParentStack()
     const currentPath = current.sessionFile
@@ -80,10 +83,17 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
   }
 
   const createNewSession = async (mode?: 'local' | 'worktree', baseBranch?: string) => {
+    const previousStack = deps.getParentStack()
     deps.setError(null)
     const cwd = deps.sessionIndex.selectedWorkspaceForQuery() ?? deps.getReady()?.cwd
     if (!cwd) return
-    await deps.api.newSession(cwd, mode, baseBranch)
+    deps.setParentStack([])
+    try {
+      await deps.api.newSession(cwd, mode, baseBranch)
+    } catch (error) {
+      deps.setParentStack(previousStack)
+      throw error
+    }
   }
 
   return { openWorkspace, openExistingSession, openSubSession, popToParent, createNewSession }
