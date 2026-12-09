@@ -41,6 +41,7 @@ export async function listArchivedDurableSessions(
      where durable_conversation_id is not null
        and archived_at is not null
        and deleted_at is null
+       and is_branch_head = 1
      order by archived_at desc`
   )
   return rows.map((row) => ({
@@ -57,13 +58,18 @@ export async function markDurableSessionsArchived(
 ): Promise<number> {
   if (paths.length === 0) return 0
   const ph = paths.map(() => '?').join(', ')
+  // Cascade only to non-head sibling branches (`is_branch_head = 0`) so pre-migration forks
+  // that still share a legacy `root_conversation_id` with `is_branch_head = 1` stay independent.
   return db.runCounted(
     `update sessions set archived_at = ?
      where durable_conversation_id is not null and deleted_at is null and (
        path in (${ph})
-       or coalesce(root_conversation_id, durable_conversation_id) in (
-         select coalesce(root_conversation_id, durable_conversation_id) from sessions
-         where path in (${ph}) and durable_conversation_id is not null
+       or (
+         is_branch_head = 0
+         and coalesce(root_conversation_id, durable_conversation_id) in (
+           select coalesce(root_conversation_id, durable_conversation_id) from sessions
+           where path in (${ph}) and durable_conversation_id is not null
+         )
        )
      )`,
     archivedAt,
@@ -82,9 +88,12 @@ export async function listDurableDeletionTargets(
     `select distinct durable_conversation_id from sessions
      where durable_conversation_id is not null and deleted_at is null and (
        path in (${ph})
-       or coalesce(root_conversation_id, durable_conversation_id) in (
-         select coalesce(root_conversation_id, durable_conversation_id) from sessions
-         where path in (${ph}) and durable_conversation_id is not null
+       or (
+         is_branch_head = 0
+         and coalesce(root_conversation_id, durable_conversation_id) in (
+           select coalesce(root_conversation_id, durable_conversation_id) from sessions
+           where path in (${ph}) and durable_conversation_id is not null
+         )
        )
      )`,
     ...paths,
@@ -106,9 +115,12 @@ export async function markDurableSessionsDeleted(
       `update sessions set deleted_at = ?
        where durable_conversation_id is not null and deleted_at is null and (
          path in (${ph})
-         or coalesce(root_conversation_id, durable_conversation_id) in (
-           select coalesce(root_conversation_id, durable_conversation_id) from sessions
-           where path in (${ph}) and durable_conversation_id is not null
+         or (
+           is_branch_head = 0
+           and coalesce(root_conversation_id, durable_conversation_id) in (
+             select coalesce(root_conversation_id, durable_conversation_id) from sessions
+             where path in (${ph}) and durable_conversation_id is not null
+           )
          )
        )`,
       deletedAt,

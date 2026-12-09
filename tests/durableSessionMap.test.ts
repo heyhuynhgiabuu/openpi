@@ -146,8 +146,8 @@ describe('buildDurableSessionTree & buildDurableSessionTrajectory', () => {
 
 describe('durable session map multi-branch persistence across restarts', () => {
   it('hydrates sibling branches across restart, hides old branch heads, and isolates forks', async () => {
-    const dir = fs.realpathSync(makeTempDir('openpi-durable-map-'))
-    const workspace = fs.realpathSync(makeTempDir('openpi-ws-'))
+    const dir = fs.realpathSync.native(makeTempDir('openpi-durable-map-'))
+    const workspace = fs.realpathSync.native(makeTempDir('openpi-ws-'))
     const dbPath = path.join(dir, 'openpi.sqlite')
     const faux = fauxProvider()
     faux.setResponses([
@@ -180,47 +180,56 @@ describe('durable session map multi-branch persistence across restarts', () => {
         durableConversationId: convId,
         rootConversationId: root,
       })
-
-    const created = await harness1.createConversation({ cwd: workspace, model })
-    const rootId = created.conversationId
-    await upsertRow(index1, rootId, rootId, 'Root session')
-
     const h = (id: number) => ({
       sessionId: `durable-${id}`,
       cwd: workspace,
       startedAt: new Date().toISOString(),
     })
-    await harness1.prompt(rootId, 'turn 1')
-    await harness1.prompt(rootId, 'turn 2')
-    const initialTree = await harness1.getSessionTree(rootId, durableSessionPath(rootId), h(rootId))
-    const firstAssistant = initialTree.branches[0]?.nodes.find((n) => n.role === 'assistant')
-    if (!firstAssistant) throw new Error('expected firstAssistant node')
 
-    const nav = await harness1.navigate(rootId, firstAssistant.id, h(rootId))
-    expect(nav.result.switched).toBe(true)
-    expect(nav.result.leafEntryId).toBe(firstAssistant.id)
-    const branchId = nav.activeConversationId
-    expect(branchId).not.toBe(rootId)
+    let rootId = 0
+    let branchId = 0
+    let forkedId = 0
+    let firstAssistantId = ''
+    try {
+      const created = await harness1.createConversation({ cwd: workspace, model })
+      rootId = created.conversationId
+      await upsertRow(index1, rootId, rootId, 'Root session')
 
-    await harness1.prompt(branchId, 'branch turn')
-    await upsertRow(index1, branchId, rootId, 'Root session')
-    await index1.setDurableBranchHead(rootId, branchId)
+      await harness1.prompt(rootId, 'turn 1')
+      await harness1.prompt(rootId, 'turn 2')
+      const initialTree = await harness1.getSessionTree(
+        rootId,
+        durableSessionPath(rootId),
+        h(rootId)
+      )
+      const firstAssistant = initialTree.branches[0]?.nodes.find((n) => n.role === 'assistant')
+      if (!firstAssistant) throw new Error('expected firstAssistant node')
+      firstAssistantId = firstAssistant.id
 
-    // Sidebar lists only the active branch head, while old branch stays authorized.
-    const listedBeforeFork = await index1.listSessions({}, null, workspace)
-    expect(listedBeforeFork.map((s) => s.path)).toEqual([durableSessionPath(branchId)])
-    expect(index1.isAuthorizedDurableSession(durableSessionPath(rootId))).toBe(true)
+      const nav = await harness1.navigate(rootId, firstAssistant.id, h(rootId))
+      expect(nav.result.switched).toBe(true)
+      expect(nav.result.leafEntryId).toBe(firstAssistant.id)
+      branchId = nav.activeConversationId
+      expect(branchId).not.toBe(rootId)
 
-    const forkedId = await harness1.fork(branchId, firstAssistant.id, h(branchId))
-    await upsertRow(index1, forkedId, forkedId, 'Forked session')
-    const listedAfterFork = await index1.listSessions({}, null, workspace)
-    expect(listedAfterFork.map((s) => s.path).sort()).toEqual(
-      [durableSessionPath(branchId), durableSessionPath(forkedId)].sort()
-    )
+      await harness1.prompt(branchId, 'branch turn')
+      await upsertRow(index1, branchId, rootId, 'Root session')
+      await index1.setDurableBranchHead(rootId, branchId)
 
-    // Close everything and reopen from disk to verify cross-restart branch hydration.
-    await harness1.close()
-    await unified1.close()
+      const listedBeforeFork = await index1.listSessions({}, null, workspace)
+      expect(listedBeforeFork.map((s) => s.path)).toEqual([durableSessionPath(branchId)])
+      expect(index1.isAuthorizedDurableSession(durableSessionPath(rootId))).toBe(true)
+
+      forkedId = await harness1.fork(branchId, firstAssistant.id, h(branchId))
+      await upsertRow(index1, forkedId, forkedId, 'Forked session')
+      const listedAfterFork = await index1.listSessions({}, null, workspace)
+      expect(listedAfterFork.map((s) => s.path).sort()).toEqual(
+        [durableSessionPath(branchId), durableSessionPath(forkedId)].sort()
+      )
+    } finally {
+      await harness1.close()
+      await unified1.close()
+    }
 
     const unified2 = await openUnifiedDatabase(dbPath)
     const index2 = await SessionIndexStore.open(unified2.db)
@@ -231,64 +240,62 @@ describe('durable session map multi-branch persistence across restarts', () => {
       policy: false,
       useLocalDaemon: false,
     })
+    try {
+      const siblingIds = await index2.listDurableBranchIds(rootId)
+      expect(siblingIds).toEqual([rootId, branchId])
+      await harness2.openConversation({
+        conversationId: branchId,
+        cwd: workspace,
+        branchConversationIds: siblingIds,
+      })
+      const reopenedTree = await harness2.getSessionTree(
+        branchId,
+        durableSessionPath(branchId),
+        h(branchId)
+      )
+      expect(reopenedTree.branches).toHaveLength(2)
+      expect(reopenedTree.forkPoints).toHaveLength(1)
+      expect(reopenedTree.forkPoints[0]?.entryId).toBe(firstAssistantId)
+      expect(reopenedTree.activeLeafId).not.toBeNull()
 
-    const siblingIds = await index2.listDurableBranchIds(rootId)
-    expect(siblingIds).toEqual([rootId, branchId])
-    await harness2.openConversation({
-      conversationId: branchId,
-      cwd: workspace,
-      branchConversationIds: siblingIds,
-    })
-    const reopenedTree = await harness2.getSessionTree(
-      branchId,
-      durableSessionPath(branchId),
-      h(branchId)
-    )
-    expect(reopenedTree.branches).toHaveLength(2)
-    expect(reopenedTree.forkPoints).toHaveLength(1)
-    expect(reopenedTree.forkPoints[0]?.entryId).toBe(firstAssistant.id)
-    expect(reopenedTree.activeLeafId).not.toBeNull()
+      await upsertRow(index2, rootId, rootId, 'Late sync on old branch')
+      const listedAfterLateSync = await index2.listSessions({}, null, workspace)
+      expect(listedAfterLateSync.map((s) => s.path)).not.toContain(durableSessionPath(rootId))
 
-    // Late upsert on an abandoned branch must NOT flip is_branch_head back to 1.
-    await upsertRow(index2, rootId, rootId, 'Late sync on old branch')
-    const listedAfterLateSync = await index2.listSessions({}, null, workspace)
-    expect(listedAfterLateSync.map((s) => s.path)).not.toContain(durableSessionPath(rootId))
+      const firstUser = reopenedTree.branches[0]?.nodes.find((n) => n.role === 'user')
+      if (!firstUser) throw new Error('expected firstUser node')
+      const rootNav = await harness2.navigate(branchId, firstUser.id, h(branchId))
+      expect(rootNav.result.switched).toBe(true)
+      expect(rootNav.result.leafEntryId).toBeNull()
+      expect(rootNav.result.editorText).toBe('turn 1')
 
-    // Navigating to the very first user message creates a new root branch with leafEntryId === null.
-    const firstUser = reopenedTree.branches[0]?.nodes.find((n) => n.role === 'user')
-    if (!firstUser) throw new Error('expected firstUser node')
-    const rootNav = await harness2.navigate(branchId, firstUser.id, h(branchId))
-    expect(rootNav.result.switched).toBe(true)
-    expect(rootNav.result.leafEntryId).toBeNull()
-    expect(rootNav.result.editorText).toBe('turn 1')
+      const emptyId = rootNav.activeConversationId
+      const emptyTree = await harness2.getSessionTree(
+        emptyId,
+        durableSessionPath(emptyId),
+        h(emptyId)
+      )
+      const emptyTraj = await harness2.getSessionTrajectory(
+        emptyId,
+        durableSessionPath(emptyId),
+        h(emptyId)
+      )
+      expect(emptyTree.activeLeafId).toBeNull()
+      expect(emptyTraj.activeLeafId).toBeNull()
+      expect(emptyTraj.rows).toEqual([])
 
-    const emptyId = rootNav.activeConversationId
-    const emptyTree = await harness2.getSessionTree(
-      emptyId,
-      durableSessionPath(emptyId),
-      h(emptyId)
-    )
-    const emptyTraj = await harness2.getSessionTrajectory(
-      emptyId,
-      durableSessionPath(emptyId),
-      h(emptyId)
-    )
-    expect(emptyTree.activeLeafId).toBeNull()
-    expect(emptyTraj.activeLeafId).toBeNull()
-    expect(emptyTraj.rows).toEqual([])
-
-    // Deleting the navigated branch head must include rootId + branchId and spare independent fork.
-    const targets = await index2.listDurableDeletionTargets([durableSessionPath(branchId)])
-    expect(targets.sort((a, b) => a - b)).toEqual([rootId, branchId].sort((a, b) => a - b))
-    await index2.markDurableSessionsDeleted(
-      [durableSessionPath(branchId)],
-      new Date().toISOString()
-    )
-    expect(index2.isAuthorizedDurableSession(durableSessionPath(rootId))).toBe(false)
-    expect(index2.isAuthorizedDurableSession(durableSessionPath(branchId))).toBe(false)
-    expect(index2.isAuthorizedDurableSession(durableSessionPath(forkedId))).toBe(true)
-
-    await harness2.close()
-    await unified2.close()
+      const targets = await index2.listDurableDeletionTargets([durableSessionPath(branchId)])
+      expect(targets.sort((a, b) => a - b)).toEqual([rootId, branchId].sort((a, b) => a - b))
+      await index2.markDurableSessionsDeleted(
+        [durableSessionPath(branchId)],
+        new Date().toISOString()
+      )
+      expect(index2.isAuthorizedDurableSession(durableSessionPath(rootId))).toBe(false)
+      expect(index2.isAuthorizedDurableSession(durableSessionPath(branchId))).toBe(false)
+      expect(index2.isAuthorizedDurableSession(durableSessionPath(forkedId))).toBe(true)
+    } finally {
+      await harness2.close()
+      await unified2.close()
+    }
   })
 })
