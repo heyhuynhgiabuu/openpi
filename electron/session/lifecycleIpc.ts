@@ -45,7 +45,7 @@ interface SessionLifecycleIpcDeps extends SessionAuthDeps {
     message: SidecarCommand & { requestId: string }
   ) => Promise<T>
   refreshSessionIndex: () => Promise<void>
-  normalizeSessionReady: (payload: SessionReady) => SessionReady
+  normalizeSessionReady: (payload: SessionReady) => SessionReady | Promise<SessionReady>
   applySessionValues: (ready: SessionReady) => void
   suspendSessionValues: () => void
   restoreSessionValues: (state: SessionState) => void
@@ -56,7 +56,8 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
     const { path: submittedPath } = openSessionSchema.parse(raw)
     const sessionPath = authorizedSessionPath(deps, submittedPath)
     const cwd =
-      deps.getSessionIndex()?.getSessionWorkspace(sessionPath) ?? deps.getSessionState()?.cwd
+      (await deps.getSessionIndex()?.getSessionWorkspace(sessionPath)) ??
+      deps.getSessionState()?.cwd
     if (!cwd) return
     await deps.startSession(cwd, { sessionFile: sessionPath })
   })
@@ -64,9 +65,9 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
   deps.ipcMain.handle(IPC.NEW_SESSION, async (_event, raw: unknown) => {
     const { cwd, mode, baseBranch } = newSessionSchema.parse(raw)
     const submittedWorkspace =
-      cwd ?? deps.getSessionState()?.cwd ?? deps.getSessionIndex()?.getLastWorkspace()
+      cwd ?? deps.getSessionState()?.cwd ?? (await deps.getSessionIndex()?.getLastWorkspace())
     const workspacePath = submittedWorkspace
-      ? authorizedWorkspacePath(deps, submittedWorkspace)
+      ? await authorizedWorkspacePath(deps, submittedWorkspace)
       : null
     if (!workspacePath) return
 
@@ -112,7 +113,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
         entryId,
         workspaceTrusted,
       })
-      const ready = deps.normalizeSessionReady(response.payload as SessionReady)
+      const ready = await deps.normalizeSessionReady(response.payload as SessionReady)
       deps.applySessionValues(ready)
       await deps.refreshSessionIndex()
     } catch (error) {
@@ -171,7 +172,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
       type: 'reload_session',
       requestId: deps.createRequestId(),
     })
-    const ready = deps.normalizeSessionReady(response.payload as SessionReady)
+    const ready = await deps.normalizeSessionReady(response.payload as SessionReady)
     deps.applySessionValues(ready)
     await deps.refreshSessionIndex()
   })

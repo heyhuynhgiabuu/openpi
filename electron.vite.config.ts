@@ -17,6 +17,7 @@ export default defineConfig({
           piSidecar: path.resolve(rootDir, 'electron/pi/sidecar.ts'),
         },
         external: [
+          'node:sqlite',
           '@lydell/node-pty',
           'better-sqlite3',
           '@earendil-works/pi-coding-agent',

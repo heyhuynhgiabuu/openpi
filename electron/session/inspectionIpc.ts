@@ -122,7 +122,7 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
 
   deps.ipcMain.handle(IPC.RESOLVE_SUB_SESSION_PATH, async (_event, raw: unknown) => {
     const parsed = resolveSubSessionPathSchema.parse(raw)
-    const cwd = authorizedWorkspacePath(deps, parsed.cwd)
+    const cwd = await authorizedWorkspacePath(deps, parsed.cwd)
     const { taskId } = parsed
     const artifactsDir = resolveWorkspacePath(cwd, '.pi/artifacts', 'read task artifacts')
     return resolveSubSessionPath(artifactsDir, taskId)
@@ -130,13 +130,13 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
 
   deps.ipcMain.handle(IPC.READ_TASK_SESSION_HISTORY, async (_event, raw: unknown) => {
     const parsed = readTaskSessionHistorySchema.parse(raw)
-    const cwd = authorizedWorkspacePath(deps, parsed.cwd)
+    const cwd = await authorizedWorkspacePath(deps, parsed.cwd)
     return readTaskSessionHistory(cwd)
   })
 
   deps.ipcMain.handle(IPC.RESOLVE_MOST_RECENT_SUB_SESSION_PATH, async (_event, raw: unknown) => {
     const parsed = readTaskSessionHistorySchema.parse(raw)
-    const cwd = authorizedWorkspacePath(deps, parsed.cwd)
+    const cwd = await authorizedWorkspacePath(deps, parsed.cwd)
     const artifactsDir = resolveWorkspacePath(cwd, '.pi/artifacts', 'read task artifacts')
     return resolveMostRecentSubSessionPath(artifactsDir)
   })

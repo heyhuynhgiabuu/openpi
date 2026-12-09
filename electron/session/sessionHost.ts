@@ -180,11 +180,11 @@ export function resolveActiveCwd(): string {
 
 // ─── Session lifecycle ─────────────────────────────────────────────────────────
 
-export function normalizeSessionReady(payload: SessionReady): SessionReady {
+export async function normalizeSessionReady(payload: SessionReady): Promise<SessionReady> {
   return {
     ...payload,
     sessionName: payload.sessionFile
-      ? (_sessionIndex?.getSessionTitle(payload.sessionFile) ?? payload.sessionName ?? null)
+      ? ((await _sessionIndex?.getSessionTitle(payload.sessionFile)) ?? payload.sessionName ?? null)
       : (payload.sessionName ?? null),
   }
 }
@@ -193,9 +193,11 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   const generation = ++_replacementGeneration
   const previous = _state
   _deferredWorkspace = null
-  const workspacePath = _sessionIndex?.upsertWorkspace(cwd) ?? cwd
 
+  // Clear the privileged active cwd synchronously before any await so concurrent IPC handlers
+  // cannot act on the previous workspace while replacement is in flight.
   suspendSessionValues()
+  const workspacePath = _sessionIndex ? await _sessionIndex.upsertWorkspace(cwd) : cwd
 
   const requestId = createRequestId()
   let response: Extract<SidecarMessage, { type: 'session_ready' }>
@@ -219,7 +221,8 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   }
 
   if (generation !== _replacementGeneration) return
-  const ready = normalizeSessionReady(response.payload as SessionReady)
+  const ready = await normalizeSessionReady(response.payload as SessionReady)
+  if (generation !== _replacementGeneration) return
   applySessionValues(ready)
 
   // Worktree mode: correct registry entry to reflect root repo + worktree path.
@@ -250,8 +253,10 @@ export function activeWorkspacePath(): string | null {
   return _state?.cwd ?? _deferredWorkspace ?? null
 }
 
-export function showDeferredWorkspace(cwd: string): void {
-  const workspacePath = _sessionIndex?.upsertWorkspace(cwd) ?? cwd
+export async function showDeferredWorkspace(cwd: string): Promise<void> {
+  const generation = _replacementGeneration
+  const workspacePath = (await _sessionIndex?.upsertWorkspace(cwd)) ?? cwd
+  if (generation !== _replacementGeneration || _state !== null) return
   _deferredWorkspace = workspacePath
   const ready: SessionReady = {
     cwd: workspacePath,
@@ -291,10 +296,3 @@ export async function refreshSessionIndex(): Promise<void> {
 
   return _refreshInFlight
 }
-
-// ─── Registration in registerHandlers ──────────────────────────────────────────
-// This is called from main.ts and returns an object of handlers rather than
-// having main.ts import each one individually.
-//
-// For now main.ts continues using the individual function exports above.
-// If this module grows further, consider switching to a handler-bundle pattern.

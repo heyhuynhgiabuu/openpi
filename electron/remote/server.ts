@@ -131,7 +131,7 @@ async function handleRequest(
       body = parsed.body
     }
 
-    const device = authenticate(options, request)
+    const device = await authenticate(options, request)
     if (!device) {
       // Operationally visible, never in the response body: no token material.
       console.warn(
@@ -207,7 +207,7 @@ async function handlePair(
     return
   }
   const ip = request.socket.remoteAddress ?? 'unknown'
-  const result = options.auth.pair(decoded.data.code, decoded.data.name, ip)
+  const result = await options.auth.pair(decoded.data.code, decoded.data.name, ip)
   if (!result.ok) {
     // bad_code answers byte-identically whatever the truth was; rate limits
     // get their own status so clients can back off.
@@ -225,15 +225,15 @@ async function handlePair(
 
 // ── auth and origin ──────────────────────────────────────────────────────────
 
-function authenticate(
+async function authenticate(
   options: RemoteServerOptions,
   request: IncomingMessage
-): { id: number } | null {
+): Promise<{ id: number } | null> {
   const header = request.headers.authorization
   if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null
   const token = header.slice('Bearer '.length)
   if (token.length === 0 || token.length > 512) return null
-  const device = options.auth.verify(token)
+  const device = await options.auth.verify(token)
   return device ? { id: device.id } : null
 }
 

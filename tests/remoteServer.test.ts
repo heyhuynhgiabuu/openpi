@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomBytes } from 'node:crypto'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
 import {
@@ -8,24 +10,15 @@ import {
   type RunningRemoteServer,
 } from '../electron/remote/server'
 
-// better-sqlite3 is a native module rebuilt for Electron's ABI; tests run on
-// the node:sqlite shim behind the same tiny surface.
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
-
-import Database from 'better-sqlite3'
-
-let db: Database.Database
+let db: SqliteDatabase
 let auth: RemoteAuth
 let running: RunningRemoteServer
 let base: string
 let handlers: RemoteHandlers
 
 beforeEach(async () => {
-  db = new Database(':memory:')
-  const store = new RemoteDeviceStore(db)
+  db = await openNodeSqliteDatabase(':memory:')
+  const store = await RemoteDeviceStore.open(db)
   auth = new RemoteAuth(store)
   handlers = {}
   running = await startRemoteServer({ auth, handlers, port: 0, host: '127.0.0.1' })
@@ -34,7 +27,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await running.stop()
-  db.close()
+  await db.close()
 })
 
 function pairHeader(): Record<string, string> {

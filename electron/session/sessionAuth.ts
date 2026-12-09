@@ -17,14 +17,15 @@ export interface SessionAuthDeps {
   activeWorkspacePath: () => string | null
 }
 
-export function authorizedWorkspacePath(deps: SessionAuthDeps, submittedCwd: string): string {
+export async function authorizedWorkspacePath(
+  deps: SessionAuthDeps,
+  submittedCwd: string
+): Promise<string> {
   const candidate = path.resolve(submittedCwd)
   const active = deps.activeWorkspacePath()
   if (active && path.resolve(active) === candidate) return active
-  const known = deps
-    .getSessionIndex()
-    ?.listWorkspaces()
-    .find((workspace) => path.resolve(workspace.path) === candidate)
+  const workspaces = (await deps.getSessionIndex()?.listWorkspaces()) ?? []
+  const known = workspaces.find((workspace) => path.resolve(workspace.path) === candidate)
   if (known) return known.path
   throw new Error('Unknown workspace')
 }

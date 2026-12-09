@@ -4,7 +4,7 @@ import { getPrefSchema, IPC, setPrefSchema } from '../../src/lib/ipc'
 interface PreferencesIpcDeps {
   ipcMain: IpcMain
   getPref: (key: string) => string | null
-  setPref: (key: string, value: string) => void
+  setPref: (key: string, value: string) => void | Promise<void>
 }
 
 export function registerPreferencesIpc(deps: PreferencesIpcDeps): void {
@@ -13,8 +13,8 @@ export function registerPreferencesIpc(deps: PreferencesIpcDeps): void {
     return deps.getPref(key)
   })
 
-  deps.ipcMain.handle(IPC.SET_PREF, (_event, raw: unknown): void => {
+  deps.ipcMain.handle(IPC.SET_PREF, async (_event, raw: unknown): Promise<void> => {
     const { key, value } = setPrefSchema.parse(raw)
-    deps.setPref(key, value)
+    await deps.setPref(key, value)
   })
 }

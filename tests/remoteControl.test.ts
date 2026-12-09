@@ -1,25 +1,24 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { SidecarCommand } from '../electron/pi/sidecar'
 import { RemoteHost } from '../electron/remote/remoteHost'
 import type { SessionState } from '../electron/session/sessionHost'
-
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
-
-import Database from 'better-sqlite3'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
 let activeHost: RemoteHost | null = null
+let activeDb: SqliteDatabase | null = null
 
 afterEach(async () => {
   await activeHost?.disable()
   activeHost = null
+  await activeDb?.close()
+  activeDb = null
 })
 
 async function bootRemote(options: { hasSession: boolean; sidecarConnected?: boolean }) {
-  const db = new Database(':memory:')
+  const db = await openNodeSqliteDatabase(':memory:')
+  activeDb = db
   const commands: SidecarCommand[] = []
   const auditLines: string[] = []
   let connected = options.sidecarConnected ?? true

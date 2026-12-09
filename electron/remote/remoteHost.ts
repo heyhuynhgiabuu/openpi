@@ -107,8 +107,8 @@ export class RemoteHost {
   }
 
   /** Kills a device's access instantly: revocation plus any live SSE streams. */
-  revokeDevice(deviceId: number): boolean {
-    const revoked = this.auth?.revokeDevice(deviceId) ?? false
+  async revokeDevice(deviceId: number): Promise<boolean> {
+    const revoked = (await this.auth?.revokeDevice(deviceId)) ?? false
     this.hub?.dropDevice(deviceId)
     return revoked
   }
@@ -147,8 +147,9 @@ export class RemoteHost {
   }
 
   /** Device rows WITHOUT token material — this crosses the IPC boundary. */
-  devices(): Array<Omit<RemoteDeviceRow, 'tokenHash'>> {
-    return (this.deviceStore?.list() ?? []).map(({ tokenHash: _hash, ...row }) => row)
+  async devices(): Promise<Array<Omit<RemoteDeviceRow, 'tokenHash'>>> {
+    const rows = (await this.deviceStore?.list()) ?? []
+    return rows.map(({ tokenHash: _hash, ...row }) => row)
   }
 
   private requireEnabled(): RemoteAuth {
@@ -216,7 +217,7 @@ export class RemoteHost {
 
   private async doEnable(index: SessionIndexStore): Promise<RemoteToggleResult> {
     try {
-      const store = new RemoteDeviceStore(index.database)
+      const store = await RemoteDeviceStore.open(index.database)
       const auth = new RemoteAuth(store)
       const registry = new GateRegistry()
       const hub = new SseHub(registry, Date.now, () => this.capabilities())

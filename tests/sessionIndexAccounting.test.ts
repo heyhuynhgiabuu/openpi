@@ -1,12 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { getDefaultSessionDir, listSessionInfos } from '../electron/session/sessionEntries'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
@@ -98,21 +93,20 @@ describe('SessionIndexStore usage accounting', () => {
     const cwd = fs.realpathSync.native(workspacePath)
     const sessionPath = writeSession(cwd)
     expect(listSessionInfos(cwd)).toHaveLength(1)
-    const store = new SessionIndexStore(path.join(homeDir, 'index.sqlite'))
+    const store = await SessionIndexStore.openPath(path.join(homeDir, 'index.sqlite'))
 
     try {
       await store.refreshSessions(null, cwd)
 
-      const rows = store.database
-        .prepare(
-          'select entry_id, type, total_tokens, cost from session_entries where session_path = ? order by entry_id'
-        )
-        .all(sessionPath) as Array<{
+      const rows = await store.database.all<{
         entry_id: string
         type: string
         total_tokens: number
         cost: number
-      }>
+      }>(
+        'select entry_id, type, total_tokens, cost from session_entries where session_path = ? order by entry_id',
+        sessionPath
+      )
       expect(rows.map((row) => [row.entry_id, row.type])).toEqual([
         ['assistant-1', 'message'],
         ['system-1', 'system'],
@@ -123,12 +117,12 @@ describe('SessionIndexStore usage accounting', () => {
       expect(rows.reduce((total, row) => total + row.total_tokens, 0)).toBe(67)
       expect(rows.reduce((total, row) => total + row.cost, 0)).toBeCloseTo(0.6)
 
-      const lifetime = store.getUsageSummary().lifetime
+      const lifetime = (await store.getUsageSummary()).lifetime
       expect(lifetime.turnCount).toBe(1)
       expect(lifetime.totalTokens).toBe(67)
       expect(lifetime.cost).toBeCloseTo(0.6)
     } finally {
-      store.close()
+      await store.close()
     }
   })
 })

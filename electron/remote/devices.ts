@@ -7,7 +7,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 
 export interface RemoteDeviceRow {
   id: number
@@ -39,67 +39,75 @@ const CREATE_TABLE = `
 `
 
 export class RemoteDeviceStore {
-  private db: Database.Database
+  private readonly db: SqliteDatabase
 
-  constructor(db: Database.Database) {
+  private constructor(db: SqliteDatabase) {
     this.db = db
-    db.exec(CREATE_TABLE)
   }
 
-  create(name: string, tokenHash: string, now: Date): number {
-    // last_insert_rowid()/changes() instead of the run() result: the test shim
-    // (node:sqlite) and better-sqlite3 both answer these, and the store is
-    // tested through the shim.
-    this.db
-      .prepare('insert into remote_devices (name, token_hash, created_at) values (?, ?, ?)')
-      .run(name, tokenHash, now.toISOString())
-    const row = this.db.prepare('select last_insert_rowid() as id').get() as { id: number }
-    return row.id
+  static async open(db: SqliteDatabase): Promise<RemoteDeviceStore> {
+    await db.exec(CREATE_TABLE)
+    return new RemoteDeviceStore(db)
   }
 
-  list(): RemoteDeviceRow[] {
-    return this.db
-      .prepare(
-        `select id,
-               name,
-               token_hash as tokenHash,
-               created_at as createdAt,
-               last_seen_at as lastSeenAt,
-               revoked_at as revokedAt
-        from remote_devices
-        order by id`
+  async create(name: string, tokenHash: string, now: Date): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      await tx.run(
+        'insert into remote_devices (name, token_hash, created_at) values (?, ?, ?)',
+        name,
+        tokenHash,
+        now.toISOString()
       )
-      .all() as RemoteDeviceRow[]
+      const row = await tx.get<{ id: number }>('select last_insert_rowid() as id')
+      if (!row) throw new Error('Failed to read inserted remote device id')
+      return Number(row.id)
+    })
+  }
+
+  async list(): Promise<RemoteDeviceRow[]> {
+    const rows = await this.db.all<RemoteDeviceRow>(
+      `select id,
+              name,
+              token_hash as tokenHash,
+              created_at as createdAt,
+              last_seen_at as lastSeenAt,
+              revoked_at as revokedAt
+       from remote_devices
+       order by id`
+    )
+    return rows.map((row) => ({ ...row, id: Number(row.id) }))
   }
 
   /** Active (non-revoked) device for a token hash, or null. */
-  findActiveByHash(tokenHash: string): RemoteDeviceRow | null {
-    const row = this.db
-      .prepare(
-        `select id,
-               name,
-               token_hash as tokenHash,
-               created_at as createdAt,
-               last_seen_at as lastSeenAt,
-               revoked_at as revokedAt
-        from remote_devices
-        where token_hash = ? and revoked_at is null`
-      )
-      .get(tokenHash) as RemoteDeviceRow | undefined
-    return row ?? null
+  async findActiveByHash(tokenHash: string): Promise<RemoteDeviceRow | null> {
+    const row = await this.db.get<RemoteDeviceRow>(
+      `select id,
+              name,
+              token_hash as tokenHash,
+              created_at as createdAt,
+              last_seen_at as lastSeenAt,
+              revoked_at as revokedAt
+       from remote_devices
+       where token_hash = ? and revoked_at is null`,
+      tokenHash
+    )
+    return row ? { ...row, id: Number(row.id) } : null
   }
 
-  touch(id: number, now: Date): void {
-    this.db
-      .prepare('update remote_devices set last_seen_at = ? where id = ?')
-      .run(now.toISOString(), id)
+  async touch(id: number, now: Date): Promise<void> {
+    await this.db.run(
+      'update remote_devices set last_seen_at = ? where id = ?',
+      now.toISOString(),
+      id
+    )
   }
 
-  revoke(id: number, now: Date): boolean {
-    this.db
-      .prepare('update remote_devices set revoked_at = ? where id = ? and revoked_at is null')
-      .run(now.toISOString(), id)
-    const row = this.db.prepare('select changes() as changes').get() as { changes: number }
-    return row.changes > 0
+  async revoke(id: number, now: Date): Promise<boolean> {
+    const changes = await this.db.runCounted(
+      'update remote_devices set revoked_at = ? where id = ? and revoked_at is null',
+      now.toISOString(),
+      id
+    )
+    return changes > 0
   }
 }

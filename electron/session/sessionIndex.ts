@@ -1,6 +1,6 @@
 import fs from 'node:fs'
-import path from 'node:path'
-import Database from 'better-sqlite3'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import type {
   SessionHistoryPage,
   SessionListItem,
@@ -13,97 +13,115 @@ import type {
   WorkspaceTrustResult,
 } from '../../src/lib/ipc'
 import {
-  conversationMessageCount,
   emptyHistoryPage,
-  firstUserMessage,
   historyPageCacheKey,
-  latestModel,
-  normalizeHistoryLimit,
-  latestSessionName,
   listSessionInfos,
-  parseSessionFile,
+  normalizeHistoryLimit,
   readSessionHistoryPage,
   type SessionHistoryPageOptions,
-  type SessionInfo,
-  usageTotals,
-  usageIndexEntryType,
 } from './sessionEntries'
-import { canonicalizePath, displayNameForPath, toIso, truncate } from './sessionEntryUtils'
+import { canonicalizePath } from './sessionEntryUtils'
 import { runMigrations } from './sessionMigration'
 import {
   deleteMissingSessions as _deleteMissingSessions,
   getLastWorkspace as _getLastWorkspace,
-  getPref as _getPref,
-  isWorkspaceTrusted as _isWorkspaceTrusted,
   listSessions as _listSessions,
   listWorkspaces as _listWorkspaces,
+  loadAllPrefs,
+  loadTrustedWorkspaces,
   setPref as _setPref,
   setWorkspaceTrust as _setWorkspaceTrust,
   upsertWorkspace as _upsertWorkspace,
 } from './sessionQueries'
-import { countBranches } from './sessionTree'
 import { buildSessionTree } from './sessionTreeBuilder'
 import { buildSessionTrajectory } from './sessionTrajectory'
-import { getUsageSummary as _getUsageSummary, usageMetricsByEntryId } from './sessionUsage'
+import {
+  upsertDurableSessionRow,
+  upsertJsonlSessionRow,
+  type DurableSessionIndexInput,
+} from './sessionUpsert'
+import { getUsageSummary as _getUsageSummary } from './sessionUsage'
 
-// Bump when the usage computation changes, so stored rows are recomputed.
-// 4: summarization usage (compaction, branch_summary) counts in the totals.
-// 5: a summarization call is its own row under the model that generated it.
-// 6: a toolResult's nested usage is its own row and counts in the totals.
-// 7: branch_summary usage resolves from its fromId source chain.
-// 8: Pi 0.86 standalone usage entries (cache warm) count in totals and get
-//    their own non-turn rows.
-// 9: system message metadata is indexed as a non-turn row.
-// 10: all non-assistant message roles are indexed as non-turn rows.
 export const USAGE_INDEX_VERSION = 10
 
 export class SessionIndexStore {
-  private readonly db: Database.Database
-
-  /** Read-only handle for sibling stores in the same database (e.g. remote devices). */
-  get database(): Database.Database {
-    return this.db
-  }
+  private readonly db: SqliteDatabase
+  private readonly ownsDb: boolean
+  private readonly prefsCache = new Map<string, string>()
+  private readonly trustedWorkspaces = new Set<string>()
   private readonly MAX_CACHE_ENTRIES = 8
-
-  /** mtime-keyed bounded page cache — never retains full large transcripts in main */
   private readonly messageCache = new Map<string, { mtime: number; page: SessionHistoryPage }>()
 
-  constructor(dbPath: string) {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true })
-    this.db = new Database(dbPath)
-    this.db.pragma('journal_mode = WAL')
-    this.db.pragma('synchronous = NORMAL') // safe + fast with WAL
-    this.db.pragma('foreign_keys = ON') // enforce FK constraints
-    this.db.pragma('busy_timeout = 5000') // wait up to 5 s instead of failing immediately
-    runMigrations(this.db)
+  private constructor(db: SqliteDatabase, ownsDb: boolean) {
+    this.db = db
+    this.ownsDb = ownsDb
   }
 
-  close(): void {
+  /** Open over an existing unified `SqliteDatabase` adapter (does not close `db` on `close()`). */
+  static async open(db: SqliteDatabase): Promise<SessionIndexStore> {
+    await runMigrations(db)
+    const store = new SessionIndexStore(db, false)
+    await store.hydrateCaches()
+    return store
+  }
+
+  /** Standalone open for isolated tests and tools that own the database file lifecycle. */
+  static async openPath(dbPath: string): Promise<SessionIndexStore> {
+    const db = await openNodeSqliteDatabase(dbPath)
     try {
-      // Flush WAL frames to the main DB file before closing so a hard-kill
-      // between close() and the OS journal cleanup cannot lose committed rows.
-      this.db.pragma('wal_checkpoint(TRUNCATE)')
-    } catch {
-      // Non-fatal: WAL auto-recovery handles this on next open.
+      await db.exec('PRAGMA foreign_keys = ON')
+      await runMigrations(db)
+      const store = new SessionIndexStore(db, true)
+      await store.hydrateCaches()
+      return store
+    } catch (error) {
+      await db.close().catch(() => undefined)
+      throw error
     }
-    this.db.close()
   }
 
-  // ── Workspace methods (delegated to sessionQueries) ─────────────────────────
-  upsertWorkspace(cwd: string): string {
+  /** Shared handle for sibling stores in the same unified `openpi.sqlite` (e.g. remote devices). */
+  get database(): SqliteDatabase {
+    return this.db
+  }
+
+  private async hydrateCaches(): Promise<void> {
+    const [prefs, trusted] = await Promise.all([
+      loadAllPrefs(this.db),
+      loadTrustedWorkspaces(this.db),
+    ])
+    this.prefsCache.clear()
+    for (const [k, v] of prefs) this.prefsCache.set(k, v)
+    this.trustedWorkspaces.clear()
+    for (const cwd of trusted) this.trustedWorkspaces.add(cwd)
+  }
+
+  async close(): Promise<void> {
+    if (this.ownsDb) await this.db.close()
+  }
+
+  // ── Workspace methods ───────────────────────────────────────────────────────
+
+  async upsertWorkspace(cwd: string): Promise<string> {
     return _upsertWorkspace(this.db, cwd)
   }
-  setWorkspaceTrust(cwd: string, trusted: boolean): WorkspaceTrustResult {
-    return _setWorkspaceTrust(this.db, cwd, trusted)
+
+  async setWorkspaceTrust(cwd: string, trusted: boolean): Promise<WorkspaceTrustResult> {
+    const result = await _setWorkspaceTrust(this.db, cwd, trusted)
+    if (trusted) this.trustedWorkspaces.add(result.cwd)
+    else this.trustedWorkspaces.delete(result.cwd)
+    return result
   }
+
   isWorkspaceTrusted(cwd: string): boolean {
-    return _isWorkspaceTrusted(this.db, cwd)
+    return this.trustedWorkspaces.has(canonicalizePath(cwd))
   }
-  getLastWorkspace(): string | null {
+
+  async getLastWorkspace(): Promise<string | null> {
     return _getLastWorkspace(this.db)
   }
-  listWorkspaces(): WorkspaceInfo[] {
+
+  async listWorkspaces(): Promise<WorkspaceInfo[]> {
     return _listWorkspaces(this.db)
   }
 
@@ -116,45 +134,91 @@ export class SessionIndexStore {
     const infos = listSessionInfos(workspacePath)
     const seen = new Set<string>()
 
-    const tx = this.db.transaction((sessions: SessionInfo[]) => {
-      for (const info of sessions) {
+    await this.db.transaction(async (tx) => {
+      for (const info of infos) {
         seen.add(info.path)
-        this.upsertSession(info)
+        await upsertJsonlSessionRow(tx, info, USAGE_INDEX_VERSION, (p) =>
+          this.invalidateMessageCache(p)
+        )
       }
     })
-    tx(infos)
 
-    // Remove missing sessions only from the refreshed scope.
-    _deleteMissingSessions(this.db, seen, workspacePath)
-
+    await _deleteMissingSessions(this.db, seen, workspacePath)
     return this.listSessions({}, activeSessionPath, workspacePath)
   }
 
-  listSessions(
+  async listSessions(
     options: SessionListOptions = {},
     activeSessionPath?: string | null,
     workspacePath?: string
-  ): SessionListItem[] {
+  ): Promise<SessionListItem[]> {
     return _listSessions(this.db, options, activeSessionPath, workspacePath)
   }
 
-  getUsageSummary(request: UsageSummaryRequest = {}): UsageSummary {
+  async getUsageSummary(request: UsageSummaryRequest = {}): Promise<UsageSummary> {
     return _getUsageSummary(this.db, request)
+  }
+
+  // ── Durable session index helpers ───────────────────────────────────────────
+
+  async upsertDurableSession(input: DurableSessionIndexInput): Promise<void> {
+    await this.db.transaction((tx) => upsertDurableSessionRow(tx, input))
+  }
+
+  async markDurableSessionsArchived(
+    paths: readonly string[],
+    archivedAt: string | null
+  ): Promise<void> {
+    if (paths.length === 0) return
+    const ph = paths.map(() => '?').join(', ')
+    await this.db.run(
+      `update sessions set archived_at = ? where path in (${ph})`,
+      archivedAt,
+      ...paths
+    )
+  }
+
+  async markDurableSessionsDeleted(paths: readonly string[], deletedAt: string): Promise<void> {
+    if (paths.length === 0) return
+    const ph = paths.map(() => '?').join(', ')
+    await this.db.transaction(async (tx) => {
+      await tx.run(
+        `update sessions set deleted_at = ?
+         where path in (${ph})
+            or root_conversation_id in (
+              select durable_conversation_id from sessions
+              where path in (${ph}) and durable_conversation_id is not null
+            )`,
+        deletedAt,
+        ...paths,
+        ...paths
+      )
+    })
+  }
+
+  async findDurableSessionByJsonl(jsonlPath: string): Promise<number | null> {
+    const row = await this.db.get<{ durable_conversation_id: number | null }>(
+      'select durable_conversation_id from sessions where imported_from_jsonl = ? limit 1',
+      jsonlPath
+    )
+    return row?.durable_conversation_id != null ? Number(row.durable_conversation_id) : null
   }
 
   // ── Individual session queries ───────────────────────────────────────────────
 
-  getSessionWorkspace(sessionPath: string): string | null {
-    const row = this.db
-      .prepare('select workspace_path from sessions where path = ?')
-      .get(sessionPath) as { workspace_path: string } | undefined
+  async getSessionWorkspace(sessionPath: string): Promise<string | null> {
+    const row = await this.db.get<{ workspace_path: string }>(
+      'select workspace_path from sessions where path = ?',
+      sessionPath
+    )
     return row?.workspace_path ?? null
   }
 
-  getSessionTitle(sessionPath: string): string | null {
-    const row = this.db.prepare('select title from sessions where path = ?').get(sessionPath) as
-      | { title: string }
-      | undefined
+  async getSessionTitle(sessionPath: string): Promise<string | null> {
+    const row = await this.db.get<{ title: string }>(
+      'select title from sessions where path = ?',
+      sessionPath
+    )
     return row?.title ?? null
   }
 
@@ -171,16 +235,11 @@ export class SessionIndexStore {
         options.leafId
       )
       const cached = this.messageCache.get(cacheKey)
-      if (cached && cached.mtime >= stat.mtimeMs) {
-        return cached.page
-      }
+      if (cached && cached.mtime >= stat.mtimeMs) return cached.page
 
-      // Evict oldest entries when cache exceeds bound
       if (this.messageCache.size >= this.MAX_CACHE_ENTRIES) {
-        for (const key of this.messageCache.keys()) {
-          this.messageCache.delete(key)
-          break
-        }
+        const firstKey = this.messageCache.keys().next().value
+        if (firstKey !== undefined) this.messageCache.delete(firstKey)
       }
 
       const page = await readSessionHistoryPage(sessionPath, options)
@@ -192,6 +251,7 @@ export class SessionIndexStore {
   }
 
   // ── Session tree ────────────────────────────────────────────────────────────
+
   getSessionTree(sessionPath: string, leafId?: string): SessionTreeResponse {
     return buildSessionTree(sessionPath, leafId)
   }
@@ -200,175 +260,21 @@ export class SessionIndexStore {
     return buildSessionTrajectory(sessionPath, leafId)
   }
 
-  // ── Preferences (delegated to sessionQueries) ───────────────────────────────
+  // ── Preferences (write-through cache over single SqliteDatabase queue) ──────
+
   getPref(key: string): string | null {
-    return _getPref(this.db, key)
-  }
-  setPref(key: string, value: string): void {
-    _setPref(this.db, key, value)
+    return this.prefsCache.get(key) ?? null
   }
 
-  // ── Private helpers ─────────────────────────────────────────────────────────
+  async setPref(key: string, value: string): Promise<void> {
+    await _setPref(this.db, key, value)
+    this.prefsCache.set(key, value)
+  }
 
   private invalidateMessageCache(sessionPath: string): void {
     const prefix = `${sessionPath}\u0000`
     for (const key of this.messageCache.keys()) {
       if (key.startsWith(prefix)) this.messageCache.delete(key)
     }
-  }
-
-  private upsertSession(info: SessionInfo): void {
-    const newMtime = info.modified.getTime()
-
-    // Fast path: skip full JSONL parse when the file hasn't changed.
-    const existing = this.db
-      .prepare('select file_mtime, usage_index_version from sessions where path = ?')
-      .get(info.path) as { file_mtime: number; usage_index_version: number } | undefined
-    if (
-      existing &&
-      existing.file_mtime >= newMtime &&
-      existing.usage_index_version >= USAGE_INDEX_VERSION
-    ) {
-      return
-    }
-
-    // Invalidate bounded history page cache for this session — it changed.
-    this.invalidateMessageCache(info.path)
-
-    const parsed = parseSessionFile(info.path)
-    const header = parsed.header
-    const entries = parsed.entries
-    const headerCwd = typeof header?.cwd === 'string' ? header.cwd : ''
-    const cwd = info.cwd || headerCwd
-    const workspacePath = cwd ? canonicalizePath(cwd) : ''
-    if (workspacePath) {
-      this.db
-        .prepare(`
-        insert into workspaces(path, display_name, last_opened_at)
-        values (@path, @displayName, coalesce((select last_opened_at from workspaces where path = @path), null))
-        on conflict(path) do update set display_name = excluded.display_name
-      `)
-        .run({ path: workspacePath, displayName: displayNameForPath(workspacePath) })
-    }
-
-    const sessionName = latestSessionName(entries)
-    const firstMessage = info.firstMessage || firstUserMessage(entries)
-    const usage = usageTotals(entries)
-    const title = sessionName || info.name || truncate(firstMessage, 70) || 'Untitled session'
-    const branchCount = countBranches(entries)
-    const lastModelId = latestModel(entries)
-
-    this.db
-      .prepare(`
-        insert into sessions(
-          path, session_id, cwd, workspace_path, title, created_at, updated_at,
-          message_count, first_message, all_messages_text, parent_session_path,
-          input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-          cost, entry_count, branch_count, last_model, file_mtime, usage_index_version
-        ) values (
-          @path, @sessionId, @cwd, @workspacePath, @title, @createdAt, @updatedAt,
-          @messageCount, @firstMessage, @allMessagesText, @parentSessionPath,
-          @inputTokens, @outputTokens, @cacheReadTokens, @cacheWriteTokens,
-          @cost, @entryCount, @branchCount, @lastModel, @fileMtime, @usageIndexVersion
-        )
-        on conflict(path) do update set
-          session_id = excluded.session_id,
-          cwd = excluded.cwd,
-          workspace_path = excluded.workspace_path,
-          title = excluded.title,
-          created_at = excluded.created_at,
-          updated_at = excluded.updated_at,
-          message_count = excluded.message_count,
-          first_message = excluded.first_message,
-          all_messages_text = excluded.all_messages_text,
-          parent_session_path = excluded.parent_session_path,
-          input_tokens = excluded.input_tokens,
-          output_tokens = excluded.output_tokens,
-          cache_read_tokens = excluded.cache_read_tokens,
-          cache_write_tokens = excluded.cache_write_tokens,
-          cost = excluded.cost,
-          entry_count = excluded.entry_count,
-          branch_count = excluded.branch_count,
-          last_model = excluded.last_model,
-          file_mtime = excluded.file_mtime,
-          usage_index_version = excluded.usage_index_version
-      `)
-
-      .run({
-        path: info.path,
-        sessionId:
-          info.id || (typeof header?.id === 'string' ? header.id : path.basename(info.path)),
-        cwd,
-        workspacePath,
-        title,
-        createdAt: toIso(info.created),
-        updatedAt: toIso(info.modified),
-        messageCount: info.messageCount || conversationMessageCount(entries),
-        firstMessage,
-        allMessagesText: '',
-        parentSessionPath:
-          info.parentSessionPath ??
-          (typeof header?.parentSession === 'string' ? header.parentSession : null),
-        ...usage,
-        entryCount: entries.length,
-        branchCount,
-        lastModel: lastModelId,
-        fileMtime: newMtime,
-        usageIndexVersion: USAGE_INDEX_VERSION,
-      })
-
-    // Index entries for tree traversal and usage capture.
-    const usageByEntryId = usageMetricsByEntryId(entries)
-    const upsertEntry = this.db.prepare(`
-          insert into session_entries(
-            session_path, entry_id, parent_id, type, timestamp,
-            input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-          total_tokens, duration_ms, cost, model, provider
-        ) values (
-          @sessionPath, @entryId, @parentId, @type, @timestamp,
-          @inputTokens, @outputTokens, @cacheReadTokens, @cacheWriteTokens,
-          @totalTokens, @durationMs, @cost, @model, @provider
-        )
-          on conflict(session_path, entry_id) do update set
-
-            parent_id = excluded.parent_id,
-            type = excluded.type,
-            timestamp = excluded.timestamp,
-            input_tokens = excluded.input_tokens,
-            output_tokens = excluded.output_tokens,
-            cache_read_tokens = excluded.cache_read_tokens,
-            cache_write_tokens = excluded.cache_write_tokens,
-            total_tokens = excluded.total_tokens,
-            duration_ms = excluded.duration_ms,
-            cost = excluded.cost,
-            model = excluded.model,
-            provider = excluded.provider
-      `)
-
-    const insertMany = this.db.transaction(() => {
-      for (const entry of entries) {
-        const usage = usageByEntryId.get(entry.id)
-        upsertEntry.run({
-          sessionPath: info.path,
-          entryId: entry.id,
-          parentId: entry.parentId ?? null,
-          // Attached usage can override the base role classification (a
-          // toolResult's nested usage row is `tool_result`); all non-assistant
-          // message roles stay out of the turn count.
-          type: usage?.rowType ?? usageIndexEntryType(entry),
-          timestamp: entry.timestamp ?? new Date().toISOString(),
-          inputTokens: usage?.inputTokens ?? 0,
-          outputTokens: usage?.outputTokens ?? 0,
-          cacheReadTokens: usage?.cacheReadTokens ?? 0,
-          cacheWriteTokens: usage?.cacheWriteTokens ?? 0,
-          totalTokens: usage?.totalTokens ?? 0,
-          durationMs: usage?.durationMs ?? 0,
-          cost: usage?.cost ?? 0,
-          model: usage?.model ?? '',
-          provider: usage?.provider ?? '',
-        })
-      }
-    })
-    insertMany()
   }
 }

@@ -1,14 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RemoteHost } from '../electron/remote/remoteHost'
 import { GateRegistry } from '../electron/remote/gates'
 import { runGatedConfirm } from '../electron/remote/gateBridge'
-
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
-
-import Database from 'better-sqlite3'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
 const sessionAuth = {
@@ -18,7 +13,7 @@ const sessionAuth = {
   activeWorkspacePath: () => null,
 }
 
-let db: Database.Database
+let db: SqliteDatabase
 
 function stubIndex(): SessionIndexStore {
   return { database: db } as unknown as SessionIndexStore
@@ -97,7 +92,7 @@ describe('bridged confirm over real HTTP (shipped path)', () => {
   let token = ''
 
   beforeEach(async () => {
-    db = new Database(':memory:')
+    db = await openNodeSqliteDatabase(':memory:')
     host = new RemoteHost({ sessionIndex: () => stubIndex(), sessionAuth, port: 0 })
     const { port } = await host.enable()
     base = `http://127.0.0.1:${port}`
@@ -113,7 +108,7 @@ describe('bridged confirm over real HTTP (shipped path)', () => {
 
   afterEach(async () => {
     await host.disable()
-    db.close()
+    await db.close()
   })
 
   it('pair → served gate token → HTTP approval settles the desktop confirm', async () => {

@@ -1,9 +1,11 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import type { Storage } from '@earendil-works/pi-durable'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { openNodeJsonlStorage } from '@earendil-works/pi-durable/storage/jsonl/node'
+import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import type { DurableBackend } from './types'
 
@@ -53,4 +55,16 @@ export async function openDurableStorage(
     return openNodeJsonlStorage(options.directory, context)
   }
   return openNodeSqliteStorage(sqlitePath)
+}
+
+/**
+ * Open durable storage on an existing shared `SqliteDatabase` adapter (unified `openpi.sqlite`)
+ * with an isolated table prefix (`pi_` by default). Callers must pass a non-closing adapter view
+ * if host tables share the same underlying SQLite connection.
+ */
+export async function openSharedSqliteStorage(
+  db: SqliteDatabase,
+  prefix = 'pi_'
+): Promise<Storage> {
+  return SqliteStorage.open(db, { prefix })
 }

@@ -1,3 +1,5 @@
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 import { GateRegistry, type OpenedGate } from '../electron/remote/gates'
@@ -8,13 +10,6 @@ import {
   resolveFromRenderer,
   withdrawFromPromptEnd,
 } from '../electron/remote/extensionUiBridge'
-
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
-
-import Database from 'better-sqlite3'
 import { RemoteHost } from '../electron/remote/remoteHost'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
@@ -83,13 +78,13 @@ describe('extension prompt lifecycle', () => {
 })
 
 describe('shipped prompt lifecycle', () => {
-  let db: Database.Database
+  let db: SqliteDatabase
   let host: RemoteHost
   let base = ''
   let token = ''
 
   beforeEach(async () => {
-    db = new Database(':memory:')
+    db = await openNodeSqliteDatabase(':memory:')
     host = new RemoteHost({
       sessionIndex: () => ({ database: db }) as SessionIndexStore,
       sessionAuth,
@@ -108,7 +103,7 @@ describe('shipped prompt lifecycle', () => {
 
   afterEach(async () => {
     await host.disable()
-    db.close()
+    await db.close()
   })
 
   it('withdraws the cached gate and returns 409 to a late approval', async () => {

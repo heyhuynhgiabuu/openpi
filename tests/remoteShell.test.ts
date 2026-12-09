@@ -1,32 +1,26 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import fs from 'node:fs'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
 import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
-
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
-
-import Database from 'better-sqlite3'
 
 const shellDir = mkdtempSync(path.join(tmpdir(), 'openpi-shell-'))
 writeFileSync(path.join(shellDir, 'index.html'), '<!doctype html><title>OpenPi</title>')
 writeFileSync(path.join(shellDir, 'app.js'), 'console.log(1)')
 writeFileSync(path.join(shellDir, 'app.css'), 'body{}')
 
-let db: Database.Database
+let db: SqliteDatabase
 let auth: RemoteAuth
 let running: RunningRemoteServer
 let base: string
 
 beforeEach(async () => {
-  db = new Database(':memory:')
-  auth = new RemoteAuth(new RemoteDeviceStore(db))
+  db = await openNodeSqliteDatabase(':memory:')
+  auth = new RemoteAuth(await RemoteDeviceStore.open(db))
   running = await startRemoteServer({
     auth,
     handlers: {},
@@ -39,7 +33,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await running.stop()
-  db.close()
+  await db.close()
 })
 
 afterAll(() => {

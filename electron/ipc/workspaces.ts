@@ -33,14 +33,12 @@ interface WorkspacesIpcDeps {
   confirmHighRiskMutation: (options: ConfirmMutationOptions) => Promise<boolean>
 }
 
-function authorizeWorkspace(deps: WorkspacesIpcDeps, submittedCwd: string): string {
+async function authorizeWorkspace(deps: WorkspacesIpcDeps, submittedCwd: string): Promise<string> {
   const candidate = path.resolve(submittedCwd)
   const active = deps.getCwd()
   if (active && path.resolve(active) === candidate) return active
-  const known = deps
-    .getSessionIndex()
-    ?.listWorkspaces()
-    .find((workspace) => path.resolve(workspace.path) === candidate)
+  const workspaces = (await deps.getSessionIndex()?.listWorkspaces()) ?? []
+  const known = workspaces.find((workspace) => path.resolve(workspace.path) === candidate)
   if (known) return known.path
   throw new Error('Unknown workspace')
 }
@@ -48,7 +46,7 @@ function authorizeWorkspace(deps: WorkspacesIpcDeps, submittedCwd: string): stri
 export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
   deps.ipcMain.handle(IPC.GET_GIT_BRANCH, async (_event, raw: unknown): Promise<GitBranchInfo> => {
     const parsed = gitBranchSchema.parse(raw)
-    const cwd = authorizeWorkspace(deps, parsed.cwd)
+    const cwd = await authorizeWorkspace(deps, parsed.cwd)
     try {
       const { default: simpleGit } = await import('simple-git')
       const branch = await simpleGit({ baseDir: cwd }).branch(['--no-color'])
@@ -62,7 +60,7 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
     IPC.GET_WORKSPACE_SUMMARY,
     async (_event, raw: unknown): Promise<WorkspaceSummaryInfo> => {
       const parsed = workspaceSummaryRequestSchema.parse(raw)
-      const cwd = authorizeWorkspace(deps, parsed.cwd)
+      const cwd = await authorizeWorkspace(deps, parsed.cwd)
       const git = await deps.getGitHost()
       return workspaceSummaryInfoSchema.parse(await git.getWorkspaceSummary(cwd))
     }
@@ -72,7 +70,7 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
     IPC.SET_WORKSPACE_TRUST,
     async (_event, raw: unknown): Promise<WorkspaceTrustResult> => {
       const parsed = workspaceTrustRequestSchema.parse(raw)
-      const cwd = authorizeWorkspace(deps, parsed.cwd)
+      const cwd = await authorizeWorkspace(deps, parsed.cwd)
       const { trusted } = parsed
       const sessionIndex = deps.getSessionIndex()
       if (!sessionIndex) throw new Error('Session index is not ready')
@@ -97,7 +95,9 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
           }
         }
       }
-      const result = workspaceTrustResultSchema.parse(sessionIndex.setWorkspaceTrust(cwd, trusted))
+      const result = workspaceTrustResultSchema.parse(
+        await sessionIndex.setWorkspaceTrust(cwd, trusted)
+      )
       // Mirror the decision into the bridge's trust file so Pi's
       // project_trust event handler can defer to the OpenPi UI.
       setWorkspaceTrustSync(cwd, trusted ? 'trusted' : 'untrusted')
@@ -105,11 +105,11 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
     }
   )
 
-  deps.ipcMain.handle(IPC.CHECK_PATH_PROTECTION, (_event, raw: unknown) => {
+  deps.ipcMain.handle(IPC.CHECK_PATH_PROTECTION, async (_event, raw: unknown) => {
     const { path: targetPath, workspacePath: submittedWorkspace } =
       pathProtectionRequestSchema.parse(raw)
     const workspacePath = submittedWorkspace
-      ? authorizeWorkspace(deps, submittedWorkspace)
+      ? await authorizeWorkspace(deps, submittedWorkspace)
       : deps.getCwd()
     const violation = checkProtectedPath(targetPath, workspacePath)
     return pathProtectionResultSchema.parse({

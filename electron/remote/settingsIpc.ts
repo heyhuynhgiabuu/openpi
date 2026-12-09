@@ -18,7 +18,7 @@ export interface RemoteIpcDeps {
   ipcMain: IpcMain
   getHost: () => RemoteHost | null
   getPref: (key: string) => string | null
-  setPref: (key: string, value: string) => void
+  setPref: (key: string, value: string) => void | Promise<void>
 }
 
 export function registerRemoteIpc(deps: RemoteIpcDeps): void {
@@ -31,7 +31,7 @@ export function registerRemoteIpc(deps: RemoteIpcDeps): void {
   deps.ipcMain.handle(IPC.REMOTE_STATUS, async (): Promise<RemoteStatus> => {
     const host = deps.getHost()
     if (!host) return { enabled: false, port: null, controlEnabled: false, devices: [] }
-    return { ...host.status(), devices: host.devices() }
+    return { ...host.status(), devices: await host.devices() }
   })
 
   deps.ipcMain.handle(
@@ -46,8 +46,8 @@ export function registerRemoteIpc(deps: RemoteIpcDeps): void {
         host.cancelPairing()
       }
       // Recorded for UX hints only; never auto-applied at launch.
-      deps.setPref(REMOTE_ENABLED_PREF, enabled ? 'true' : 'false')
-      return { ...host.status(), devices: host.devices() }
+      await deps.setPref(REMOTE_ENABLED_PREF, enabled ? 'true' : 'false')
+      return { ...host.status(), devices: await host.devices() }
     }
   )
 
@@ -57,7 +57,7 @@ export function registerRemoteIpc(deps: RemoteIpcDeps): void {
       const { enabled } = remoteSetEnabledRequestSchema.parse(raw)
       const host = requireHost()
       host.setControlEnabled(enabled)
-      return { ...host.status(), devices: host.devices() }
+      return { ...host.status(), devices: await host.devices() }
     }
   )
 
@@ -71,6 +71,6 @@ export function registerRemoteIpc(deps: RemoteIpcDeps): void {
 
   deps.ipcMain.handle(IPC.REMOTE_REVOKE_DEVICE, async (_event, raw: unknown): Promise<void> => {
     const { id } = remoteRevokeRequestSchema.parse(raw)
-    requireHost().revokeDevice(id)
+    await requireHost().revokeDevice(id)
   })
 }

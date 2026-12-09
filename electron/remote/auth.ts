@@ -59,7 +59,7 @@ export class RemoteAuth {
     return { code, expiresAt: this.pending.expiresAt }
   }
 
-  pair(code: string, deviceName: string, ip: string): PairResult {
+  async pair(code: string, deviceName: string, ip: string): Promise<PairResult> {
     if (this.isRateLimited(ip)) return { ok: false, reason: 'rate_limited' }
     this.recordAttempt(ip)
 
@@ -79,20 +79,20 @@ export class RemoteAuth {
     this.pending = null
     const deviceToken = generateDeviceToken()
     const tokenHash = hashDeviceToken(deviceToken)
-    const id = this.store.create(deviceName, tokenHash, new Date(this.now()))
-    const device = this.store.list().find((row) => row.id === id)
+    const id = await this.store.create(deviceName, tokenHash, new Date(this.now()))
+    const device = (await this.store.list()).find((row) => row.id === id)
     if (!device) return { ok: false, reason: 'bad_code' }
     return { ok: true, deviceToken, device }
   }
 
   /** Verifies a bearer token and touches the device's last-seen stamp. */
-  verify(token: string): RemoteDeviceRow | null {
+  async verify(token: string): Promise<RemoteDeviceRow | null> {
     const tokenHash = createHash('sha256').update(token, 'utf8').digest()
-    for (const row of this.store.list()) {
+    for (const row of await this.store.list()) {
       if (row.revokedAt !== null) continue
       const stored = Buffer.from(row.tokenHash, 'hex')
       if (stored.length === tokenHash.length && timingSafeEqual(stored, tokenHash)) {
-        this.store.touch(row.id, new Date(this.now()))
+        await this.store.touch(row.id, new Date(this.now()))
         // Fresh read so the returned row carries the new last-seen stamp.
         return this.store.findActiveByHash(tokenHash.toString('hex'))
       }
@@ -106,7 +106,7 @@ export class RemoteAuth {
   }
 
   /** Revokes a paired device immediately; its token stops verifying. */
-  revokeDevice(deviceId: number): boolean {
+  async revokeDevice(deviceId: number): Promise<boolean> {
     return this.store.revoke(deviceId, new Date(this.now()))
   }
 

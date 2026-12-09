@@ -1,20 +1,20 @@
-import { describe, expect, it, vi } from 'vitest'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterEach, describe, expect, it } from 'vitest'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
 import { RemoteHost, REMOTE_PORT } from '../electron/remote/remoteHost'
-
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
-
-import Database from 'better-sqlite3'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
 // RemoteHost owns the full enable/disable lifecycle: device store over the
 // shared SQLite handle, auth, registry, SSE hub, handlers, and the port. This
 // suite proves the toggle semantics on a real socket with a stub index store.
-let db: Database.Database
+let db: SqliteDatabase | null = null
+
+afterEach(async () => {
+  await db?.close()
+  db = null
+})
 
 function stubIndex(): SessionIndexStore {
   return {
@@ -31,7 +31,7 @@ const sessionAuth = {
 
 describe('RemoteHost lifecycle', () => {
   it('is inert until enabled and reports inactive after disable', async () => {
-    db = new Database(':memory:')
+    db = await openNodeSqliteDatabase(':memory:')
     const host = new RemoteHost({
       sessionIndex: () => stubIndex(),
       sessionAuth,
@@ -50,7 +50,7 @@ describe('RemoteHost lifecycle', () => {
   })
 
   it('is idempotent: double enable binds once, double disable is safe', async () => {
-    db = new Database(':memory:')
+    db = await openNodeSqliteDatabase(':memory:')
     const host = new RemoteHost({
       sessionIndex: () => stubIndex(),
       sessionAuth,
@@ -66,7 +66,7 @@ describe('RemoteHost lifecycle', () => {
   })
 
   it('refuses to start without the session index store', async () => {
-    db = new Database(':memory:')
+    db = await openNodeSqliteDatabase(':memory:')
     const host = new RemoteHost({
       sessionIndex: () => null,
       sessionAuth,
@@ -81,7 +81,7 @@ describe('RemoteHost lifecycle', () => {
   })
 
   it('pairs and serves requests through the enabled host, then dies on disable', async () => {
-    db = new Database(':memory:')
+    db = await openNodeSqliteDatabase(':memory:')
     const host = new RemoteHost({
       sessionIndex: () => stubIndex(),
       sessionAuth,
@@ -92,7 +92,7 @@ describe('RemoteHost lifecycle', () => {
 
     // A pairing code minted outside the host's own auth instance must be
     // rejected — pairing secrets are not portable across RemoteAuth instances.
-    const foreign = new RemoteAuth(new RemoteDeviceStore(db))
+    const foreign = new RemoteAuth(await RemoteDeviceStore.open(db))
     const { code } = foreign.beginPairing()
     // The host has its own auth/store; pair through HTTP instead.
     const pairResponse = await fetch(`${base}/api/pair`, {

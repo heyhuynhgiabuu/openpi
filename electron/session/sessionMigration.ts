@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 
 /**
  * Columns added to tables that predate them. Exported so a test can walk the
@@ -8,6 +8,12 @@ export const ADDITIVE_COLUMNS: Array<[string, string]> = [
   ['sessions', "add column last_model text not null default ''"],
   ['sessions', 'add column file_mtime integer not null default 0'],
   ['sessions', 'add column usage_index_version integer not null default 0'],
+  ['sessions', 'add column durable_conversation_id integer'],
+  ['sessions', 'add column root_conversation_id integer'],
+  ['sessions', 'add column owner_task_id integer'],
+  ['sessions', 'add column archived_at text'],
+  ['sessions', 'add column deleted_at text'],
+  ['sessions', 'add column imported_from_jsonl text'],
   ['session_entries', 'add column input_tokens integer not null default 0'],
   ['session_entries', 'add column output_tokens integer not null default 0'],
   ['session_entries', 'add column cache_read_tokens integer not null default 0'],
@@ -20,8 +26,8 @@ export const ADDITIVE_COLUMNS: Array<[string, string]> = [
   ['workspaces', 'add column trusted_at text'],
 ]
 
-export function runMigrations(db: Database.Database): void {
-  db.exec(`
+export async function runMigrations(db: SqliteDatabase): Promise<void> {
+  await db.exec(`
     create table if not exists workspaces (
       path text primary key,
       display_name text not null,
@@ -45,37 +51,40 @@ export function runMigrations(db: Database.Database): void {
       cache_read_tokens integer not null default 0,
       cache_write_tokens integer not null default 0,
       cost real not null default 0,
-        entry_count integer not null default 0,
-        branch_count integer not null default 0,
-        last_model text not null default '',
-        file_mtime integer not null default 0,
-        usage_index_version integer not null default 0,
-        foreign key(workspace_path) references workspaces(path)
-      );
+      entry_count integer not null default 0,
+      branch_count integer not null default 0,
+      last_model text not null default '',
+      file_mtime integer not null default 0,
+      usage_index_version integer not null default 0,
+      durable_conversation_id integer,
+      root_conversation_id integer,
+      owner_task_id integer,
+      archived_at text,
+      deleted_at text,
+      imported_from_jsonl text,
+      foreign key(workspace_path) references workspaces(path)
+    );
 
-      create table if not exists session_entries (
-        session_path text not null,
-        entry_id text not null,
-        parent_id text,
-        type text not null,
-        timestamp text not null,
-        input_tokens integer not null default 0,
-        output_tokens integer not null default 0,
-        cache_read_tokens integer not null default 0,
-        cache_write_tokens integer not null default 0,
-        total_tokens integer not null default 0,
-          duration_ms integer not null default 0,
-          cost real not null default 0,
-        model text not null default '',
-        provider text not null default '',
-        primary key(session_path, entry_id),
+    create table if not exists session_entries (
+      session_path text not null,
+      entry_id text not null,
+      parent_id text,
+      type text not null,
+      timestamp text not null,
+      input_tokens integer not null default 0,
+      output_tokens integer not null default 0,
+      cache_read_tokens integer not null default 0,
+      cache_write_tokens integer not null default 0,
+      total_tokens integer not null default 0,
+      duration_ms integer not null default 0,
+      cost real not null default 0,
+      model text not null default '',
+      provider text not null default '',
+      primary key(session_path, entry_id),
+      foreign key(session_path) references sessions(path) on delete cascade
+    );
 
-
-        foreign key(session_path) references sessions(path) on delete cascade
-      );
-
-      create index if not exists idx_sessions_workspace on sessions(workspace_path);
-
+    create index if not exists idx_sessions_workspace on sessions(workspace_path);
     create index if not exists idx_sessions_created on sessions(created_at);
     create index if not exists idx_sessions_updated on sessions(updated_at);
     create index if not exists idx_session_entries_parent on session_entries(session_path, parent_id);
@@ -87,12 +96,17 @@ export function runMigrations(db: Database.Database): void {
   `)
 
   // Additive migrations — safe to run on existing DBs.
-  // Each block uses try/catch so they are idempotent on re-open.
   for (const [table, clause] of ADDITIVE_COLUMNS) {
     try {
-      db.exec(`alter table ${table} ${clause}`)
+      await db.exec(`alter table ${table} ${clause}`)
     } catch {
       // column already exists — safe to ignore
     }
   }
+
+  // Create indexes on additive columns after alter table ensures they exist.
+  await db.exec(`
+    create index if not exists idx_sessions_durable_conv on sessions(durable_conversation_id);
+    create index if not exists idx_sessions_owner_task on sessions(owner_task_id);
+  `)
 }
