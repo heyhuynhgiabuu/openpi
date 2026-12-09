@@ -18,8 +18,6 @@ export default defineConfig({
         external: [
           'node:sqlite',
           '@lydell/node-pty',
-          'better-sqlite3',
-          '@earendil-works/pi-coding-agent',
           /^@earendil-works\/pi-codemode(\/.*)?$/,
           /^@earendil-works\/pi-env(\/.*)?$/,
           /^@earendil-works\/pi-images(\/.*)?$/,

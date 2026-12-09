@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DefaultResourceLoader } from '@earendil-works/pi-coding-agent'
 import { describe, expect, it } from 'vitest'
+import { scanDurableResources } from '../electron/pi/durable/resourceScanner'
 import { formatSlashCommandInput } from '../src/components/Composer'
 import {
   buildPromptTextWithContext,
@@ -68,11 +68,9 @@ describe('session prompt text', () => {
       'utf-8'
     )
 
-    const loader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true })
-    await loader.reload()
-
-    const review = loader.getPrompts().prompts.find((prompt) => prompt.name === 'review')
+    const scanned = scanDurableResources({ userAgentDir: agentDir, workspacePath: cwd })
+    const review = scanned.prompts.find((prompt) => prompt.name === 'review')
     expect(review?.description).toBe('Project review')
-    expect(review?.content.trim()).toBe('PROJECT REVIEW TEMPLATE')
+    expect(review?.body.trim()).toBe('PROJECT REVIEW TEMPLATE')
   })
 })
