@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type {
   ConversationViewLoadOlderResult,
+  ConversationViewPatch,
   ProviderLoginEvent,
   SessionHistoryPage,
   SessionReady,
@@ -17,6 +18,7 @@ export interface DurableMainHostDeps {
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
+  onActiveConversationChanged?: () => void
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
@@ -39,6 +41,9 @@ export interface DurableMainHost {
     sender: WebContents
   ): Promise<{ conversationId: number; subscribed: boolean }>
   unsubscribeConversationView(conversationId: number, senderId: number): Promise<void>
+  subscribeActiveConversationView(
+    listener: (patch: ConversationViewPatch) => void
+  ): Promise<(() => Promise<void>) | null>
   loadOlderEntries(
     conversationId: number,
     beforeEntryId: number,

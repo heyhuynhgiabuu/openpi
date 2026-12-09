@@ -1,12 +1,6 @@
-/**
- * useOpenPiSession — SolidJS reactive session hook.
- *
- * Signals are exposed as getters (consumers write `session.ready`, not
- * `session.ready()`) so JSX/createEffect reads stay reactively tracked.
- * Behavior blocks live in ./session/: sessionEventPipe, sessionActions,
- * sessionIpcWiring, useTaskHistoryPolling.
- */
+/** useOpenPiSession — SolidJS reactive session hook (getter-based signals). */
 import { createMemo, createSignal } from 'solid-js'
+import { parseDurableConversationId } from '../lib/conversationViewAdapter'
 import type { ModelInfo, SessionReady, SessionStats, WorkspaceSummaryInfo } from '../lib/ipc'
 import { buildSessionPromptText } from '../lib/sessionPrompt'
 import { isSubSessionPath } from '../lib/subSessionNavigation'
@@ -20,6 +14,7 @@ import { createTaskCardResolvers } from './session/taskCardResolvers'
 import { applyGetters } from './session/getters'
 import { useTaskHistoryPolling } from './session/useTaskHistoryPolling'
 import { useAgentRunMetrics } from './useAgentRunMetrics'
+import { selectActiveConversationSignals, useConversationView } from './useConversationView'
 import { useExtensionTrackers } from './useExtensionTrackers'
 
 export { isSubSessionPath }
@@ -40,8 +35,6 @@ export function useOpenPiSession() {
   const [messages, setMessages] = createSignal<Message[]>([])
   const [isStreaming, setIsStreaming] = createSignal(false)
   const [isShellRunning, setIsShellRunning] = createSignal(false)
-  // Set by Pi 0.85 ui_prompt_start/end events: the agent is blocked on a
-  // ctx.ui prompt instead of streaming ("working" vs "awaiting response").
   const [awaitingPrompt, setAwaitingPrompt] = createSignal<AwaitingPrompt | null>(null)
   const [input, setInput] = createSignal('')
   const [models, setModels] = createSignal<ModelInfo[]>([])
@@ -70,19 +63,32 @@ export function useOpenPiSession() {
   const trackers = useExtensionTrackers()
   const subagentFiles = useSubagentFileTracker()
   const agentRunMetrics = useAgentRunMetrics()
-  // Pi's branch switch moves the leaf without writing an entry; remember where
-  // it landed (the file's last line is stale until the next append).
   const [branchLeafId, setBranchLeafId] = createSignal<string | null>(null)
-  // Bumped on entry-appending events, so file-backed views (session map) can
-  // refresh while open. Not per token.
   const [treeVersion, setTreeVersion] = createSignal(0)
   const sessionHistory = useSessionHistory({
     setMessages,
     setError,
     getLeafId: branchLeafId,
   })
+  const durableConversationId = createMemo<number | null>(() =>
+    ready()?.runtime === 'durable' ? parseDurableConversationId(ready()?.sessionFile) : null
+  )
+  const activeView = selectActiveConversationSignals(
+    durableConversationId,
+    useConversationView(durableConversationId),
+    {
+      messages,
+      isStreaming,
+      steeringQueue,
+      followUpQueue,
+      sessionName,
+      hasMoreBefore: sessionHistory.hasMoreHistoryBefore,
+      isLoadingOlder: sessionHistory.isLoadingOlderHistory,
+      loadOlder: sessionHistory.loadOlderSessionMessages,
+    }
+  )
   const remoteSync = useRemoteSessionSync({
-    isStreaming,
+    isStreaming: activeView.isStreaming,
     isReady: () => ready() !== null,
     setError,
   })
@@ -112,6 +118,7 @@ export function useOpenPiSession() {
 
   const handleEvent = createSessionEventHandle({
     refs,
+    isDurableViewActive: () => durableConversationId() !== null,
     refreshContextUsage,
     remoteSync,
     agentRunMetrics,
@@ -203,9 +210,7 @@ export function useOpenPiSession() {
       sessionIndex,
     })
 
-  // ── Return (getter-based: callers write session.ready, not session.ready()) ──
-  // Getters are DEFINED on the returned object (never spread a getter-bearing
-  // object — spread snapshots getter values and freezes them).
+  // Getters are defined on the returned object (never spread a getter-bearing object).
   return applyGetters(
     {
       dismissTaskNotification: () => trackers.dismissTaskNotification(),
@@ -237,7 +242,7 @@ export function useOpenPiSession() {
       popToParent,
       createNewSession,
       selectWorkspace: sessionIndex.selectWorkspace,
-      loadOlderSessionMessages: sessionHistory.loadOlderSessionMessages,
+      loadOlderSessionMessages: activeView.loadOlderSessionMessages,
       ...actions,
       clearTasks: () => {
         trackers.clearAll()
@@ -249,8 +254,8 @@ export function useOpenPiSession() {
     },
     {
       ready,
-      messages,
-      isStreaming,
+      messages: activeView.messages,
+      isStreaming: activeView.isStreaming,
       awaitingPrompt,
       agentTps: agentRunMetrics.tps,
       runUsage: agentRunMetrics.usage,
@@ -266,18 +271,18 @@ export function useOpenPiSession() {
       gitBranch,
       workspaceSummary,
       gitStats,
-      steeringQueue,
-      followUpQueue,
+      steeringQueue: activeView.steeringQueue,
+      followUpQueue: activeView.followUpQueue,
       remoteSessionStatus: remoteSync.remoteSessionStatus,
       remoteSessionMessages: remoteSync.remoteSessionMessages,
       remoteSessionUpdatedAt: remoteSync.remoteSessionUpdatedAt,
       localActivityAt: remoteSync.localActivityAt,
-      sessionName,
+      sessionName: activeView.sessionName,
       contextPercent,
       sessionStats,
       thinkingLevel,
-      hasMoreHistoryBefore: sessionHistory.hasMoreHistoryBefore,
-      isLoadingOlderHistory: sessionHistory.isLoadingOlderHistory,
+      hasMoreHistoryBefore: activeView.hasMoreHistoryBefore,
+      isLoadingOlderHistory: activeView.isLoadingOlderHistory,
       tasks: trackers.tasks,
       taskNotification: trackers.taskNotification,
       artifacts: subagentFiles.artifacts,

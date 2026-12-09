@@ -1,14 +1,4 @@
-/**
- * remote/remoteHost — the remote P0 surface's owner in Electron main.
- *
- * The server exists only while the user has Remote enabled this session: off
- * until enabled in Settings, never auto-starts (a relaunch starts OFF, by
- * design — see the Settings amendment in the remote design doc), stopped by
- * the kill switch. This module owns the single
- * start/stop instance plus its collaborators: a device store over the shared
- * SQLite handle, auth, the gate registry, the SSE hub, and the read-model
- * handlers. The desktop Settings UI toggles enable/disable; nothing else may.
- */
+/** remote/remoteHost — owns the opt-in remote HTTP/SSE server and device/gate collaborators in Electron main. */
 
 import path from 'node:path'
 import type { SidecarCommand } from '../pi/sidecar'
@@ -27,7 +17,7 @@ import {
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type { RemoteCapabilities } from './protocol'
 import { createRemoteHandlers } from './handlers'
-import { SseHub } from './sse'
+import { SseHub, type RemoteViewSubscriber } from './sse'
 import { startRemoteServer, type RunningRemoteServer } from './server'
 
 export const REMOTE_PORT = 8787
@@ -42,6 +32,8 @@ export interface RemoteHostDeps {
   sendSidecar?: (command: SidecarCommand) => boolean
   /** Optional sanitized audit log sink for remote control commands. */
   onAudit?: (line: string) => void
+  /** Optional durable ConversationView delta subscriber for SSE `view_patch` frames. */
+  subscribeView?: RemoteViewSubscriber
 }
 
 export interface RemoteToggleResult {
@@ -128,6 +120,9 @@ export class RemoteHost {
   }
   notifyCapabilities(): void {
     this.hub?.broadcastControl(this.capabilities())
+  }
+  notifyActiveConversationChanged(): void {
+    this.hub?.refreshViewSubscriptions()
   }
 
   private capabilities(): RemoteCapabilities {
@@ -220,7 +215,7 @@ export class RemoteHost {
       const store = await RemoteDeviceStore.open(index.database)
       const auth = new RemoteAuth(store)
       const registry = new GateRegistry()
-      const hub = new SseHub(registry, Date.now, () => this.capabilities())
+      const hub = new SseHub(registry, Date.now, () => this.capabilities(), this.deps.subscribeView)
       const control = this.deps.sendSidecar
         ? {
             isControlEnabled: () => this.server !== null && this.controlEnabled,
@@ -270,6 +265,7 @@ export interface RemoteHostFactoryDeps {
   shellDir?: string
   sendSidecar?: (command: SidecarCommand) => boolean
   onAudit?: (line: string) => void
+  subscribeView?: RemoteViewSubscriber
 }
 
 export function createRemoteHost(deps: RemoteHostFactoryDeps): RemoteHost {
@@ -284,6 +280,7 @@ export function createRemoteHost(deps: RemoteHostFactoryDeps): RemoteHost {
     shellDir: deps.shellDir,
     sendSidecar: deps.sendSidecar,
     onAudit: deps.onAudit,
+    subscribeView: deps.subscribeView,
   })
 }
 

@@ -143,8 +143,8 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
             deps.setGitBranch(null)
           })
 
-        if (payload.sessionFile) {
-          // Messages were just cleared, so anything here came from the live stream.
+        if (payload.sessionFile && payload.runtime !== 'durable') {
+          // Legacy SDK path: hydrate history from JSONL; durable sessions stream OpenPiConversationView patches.
           deps.sessionHistory.loadInitialMessages(payload.sessionFile, 'merge')
         }
 

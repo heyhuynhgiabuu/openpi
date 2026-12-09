@@ -18,7 +18,7 @@ export interface SessionActionDeps {
   refs: SessionPipeRefs
   input: () => string
   setInput: (value: string) => void
-  ready: () => { sessionFile: string | null } | null
+  ready: () => { sessionFile: string | null; runtime?: 'sdk' | 'durable' } | null
   queueMode: () => QueueMode
   isShellRunning: () => boolean
   setIsShellRunning: (value: boolean) => void
@@ -86,37 +86,40 @@ export function createSessionActions(deps: SessionActionDeps) {
     const r = deps.ready()
     if (!command || !r || deps.isShellRunning()) return
 
+    const durable = r.runtime === 'durable'
     const id = `bash-${Date.now()}`
     deps.setInput('')
     if (refs.textareaEl) refs.textareaEl.style.height = 'auto'
     deps.setIsShellRunning(true)
-    deps.setMessages((previous) => [
-      ...previous,
-      {
-        id,
-        role: 'assistant',
-        text: '',
-        toolCards: [
-          {
-            toolCallId: id,
-            toolName: 'bash',
-            args: { command },
-            output: '',
-            isError: false,
-            streaming: true,
-          },
-        ],
-      },
-    ])
+    if (!durable) {
+      deps.setMessages((previous) => [
+        ...previous,
+        {
+          id,
+          role: 'assistant',
+          text: '',
+          toolCards: [
+            {
+              toolCallId: id,
+              toolName: 'bash',
+              args: { command },
+              output: '',
+              isError: false,
+              streaming: true,
+            },
+          ],
+        },
+      ])
+    }
 
     try {
       const result = await window.openpi.bash(command)
-      updateShellMessage(id, result)
+      if (!durable) updateShellMessage(id, result)
       void deps.refreshContextUsage()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       deps.setError(message)
-      updateShellMessage(id, null, message)
+      if (!durable) updateShellMessage(id, null, message)
     } finally {
       deps.setIsShellRunning(false)
     }
@@ -174,8 +177,10 @@ export function createSessionActions(deps: SessionActionDeps) {
     if (result.editorText !== undefined) deps.setInput(result.editorText)
     // Flush Solid 2's microtask-batched write so loadInitialMessages reads the new branchLeafId.
     flush()
-    // The list still holds the abandoned branch; merging would keep it on screen.
-    deps.sessionHistory.loadInitialMessages(sessionFile, 'replace')
+    // Durable sessions receive the navigated branch via OpenPiConversationView patches.
+    if (deps.ready()?.runtime !== 'durable') {
+      deps.sessionHistory.loadInitialMessages(sessionFile, 'replace')
+    }
   }
 
   /**

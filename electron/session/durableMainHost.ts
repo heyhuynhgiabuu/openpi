@@ -27,14 +27,10 @@ import { durableSessionPath } from './durablePath'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
 
-/**
- * Main-process owner of the single multi-conversation Durable Harness (Stage 3.3).
- * Wires unified `openpi.sqlite`, `SafeStorageCredentialStore`, `OpenPiModelsRuntime`,
- * one-time migrations, extension UI / review gates, and `IPC.CONVERSATION_VIEW_*` with
- * ZERO sidecar processes spawned.
- */
+/** Main-process owner of the single multi-conversation Durable Harness (Stage 3.3). */
 
 export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHost {
+  const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
   let modelsRuntimePromise: Promise<OpenPiModelsRuntime> | null = null
   let credentialStorePromise: Promise<SafeStorageCredentialStore> | null = null
   let harnessPromise: Promise<MultiDurableHarness> | null = null
@@ -47,64 +43,50 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   const assertOpen = (): void => {
     if (closed) throw new Error('DurableMainHost is closed')
   }
-  const uiGate = createMainExtensionUiGate({
-    emitSidecarMessage: deps.emitSidecarMessage,
-    log: deps.log,
-  })
+  const uiGate = createMainExtensionUiGate({ emitSidecarMessage, log })
   const getCredentialStore = () => {
     assertOpen()
     return (credentialStorePromise ??= SafeStorageCredentialStore.open(
-      deps.unifiedDb.db,
+      unifiedDb.db,
       createElectronSafeStorageCipher(safeStorage)
     ))
   }
   const getModelsRuntime = () => {
     assertOpen()
     return (modelsRuntimePromise ??= getCredentialStore().then((credentials) =>
-      openMainModelsRuntime({
-        unifiedDb: deps.unifiedDb,
-        credentials,
-        getAgentDir: deps.getAgentDir,
-        log: deps.log,
-      })
+      openMainModelsRuntime({ unifiedDb, credentials, getAgentDir, log })
     ))
   }
   const getHarness = () => {
     assertOpen()
     return (harnessPromise ??= getModelsRuntime().then((runtime) => {
       assertOpen()
-      return openMainMultiHarness({
-        unifiedDb: deps.unifiedDb,
-        sessionIndex: deps.sessionIndex,
-        getAgentDir: deps.getAgentDir,
-        runtime,
-        uiGate,
-        log: deps.log,
-      })
+      return openMainMultiHarness({ unifiedDb, sessionIndex, getAgentDir, runtime, uiGate, log })
     }))
   }
   const runMigrationsOnce = () =>
     closed
       ? Promise.resolve()
       : (migrationsPromise ??= runDurableStartupMigrations({
-          getAgentDir: deps.getAgentDir,
-          sessionIndex: deps.sessionIndex,
+          getAgentDir,
+          sessionIndex,
           getCredentialStore,
           getModelsRuntime,
           getHarness,
-          log: deps.log,
+          log,
         }))
-  const metaForConversation = (id: number) =>
-    metaForDurableConversation(id, active, deps.sessionIndex)
+  const metaForConversation = (id: number) => metaForDurableConversation(id, active, sessionIndex)
   const syncActiveSessionRow = (target?: ActiveDurableContext) =>
-    syncDurableSessionRow(target ?? active, getHarness, deps.sessionIndex)
+    syncDurableSessionRow(target ?? active, getHarness, sessionIndex)
+
+  const stopEvents = async (): Promise<void> => {
+    if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
+    stopActiveEvents = null
+  }
 
   async function attachActiveConversation(params: AttachConversationParams): Promise<SessionReady> {
     const gen = ++attachGeneration
-    if (stopActiveEvents) {
-      await stopActiveEvents().catch(() => undefined)
-      stopActiveEvents = null
-    }
+    await stopEvents()
     const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
     const agent = await harness.agentState(params.conversationId)
     const resolvedModel = agent.model
@@ -159,24 +141,24 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return ready
     }
     stopActiveEvents = stop
+    deps.onActiveConversationChanged?.()
     return ready
   }
 
   const providers = createDurableMainProviders({
-    getAgentDir: deps.getAgentDir,
+    getAgentDir,
     getModelsRuntime,
-    emitLoginEvent: deps.emitLoginEvent,
-    onError: (msg) => deps.log('warn', msg),
+    emitLoginEvent,
+    onError: (msg) => log('warn', msg),
   })
-
   const views = createDurableMainViewManager({
     getHarness,
-    sessionIndex: deps.sessionIndex,
+    sessionIndex,
     getActiveCwd: () => active?.cwd ?? null,
     metaForConversation,
   })
 
-  const attachForkOrBranch = async (
+  const attachBranch = async (
     conversationId: number,
     rootConversationId: number,
     cwd: string,
@@ -201,15 +183,20 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     log: deps.log,
     syncActiveSessionRow,
     openForkedConversation: (id: number, rootId: number, cwd: string) =>
-      attachForkOrBranch(id, rootId, cwd, false),
+      attachBranch(id, rootId, cwd, false),
     switchActiveBranch: (id: number, rootId: number, cwd: string) =>
-      attachForkOrBranch(id, rootId, cwd, true),
+      attachBranch(id, rootId, cwd, true),
     reloadActive: async () => {
       if (!active) throw new Error('No active durable session to reload')
       ;(await getHarness()).clearCaches()
       return attachActiveConversation({ ...active })
     },
   }
+  const onCmdError = (type: string, err: unknown) =>
+    deps.log(
+      'error',
+      `[durable] command ${type} failed: ${err instanceof Error ? err.message : String(err)}`
+    )
   return {
     providers,
     warmup: () => runMigrationsOnce(),
@@ -239,11 +226,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
           ? undefined
           : dispatchDurableCommand(cmd, targetDeps).then(
               () => undefined,
-              (err) =>
-                deps.log(
-                  'error',
-                  `[durable] command ${cmd.type} failed: ${err instanceof Error ? err.message : String(err)}`
-                )
+              (err) => onCmdError(cmd.type, err)
             )
       )
       return true
@@ -259,23 +242,24 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     resolveExtensionUi: (response) => uiGate.resolve(response),
     async detachForeground(): Promise<void> {
       attachGeneration += 1
-      if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
-      stopActiveEvents = null
+      await stopEvents()
       active = null
+      deps.onActiveConversationChanged?.()
     },
     async abortConversation(conversationId: number): Promise<void> {
-      if (active?.conversationId === conversationId) {
-        if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
-        stopActiveEvents = null
+      const wasActive = active?.conversationId === conversationId
+      if (wasActive) {
+        await stopEvents()
         active = null
       }
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       if (harness?.hasConversation(conversationId))
         await harness.abort(conversationId).catch(() => undefined)
+      if (wasActive) deps.onActiveConversationChanged?.()
     },
-    exportConversation: async (conversationId, targetPath) =>
+    exportConversation: async (id, targetPath) =>
       exportDurableConversationFile(
-        conversationId,
+        id,
         targetPath,
         await getHarness(),
         deps.sessionIndex,
@@ -284,6 +268,10 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     getSessionHistoryPage: views.getSessionHistoryPage,
     subscribeConversationView: views.subscribeConversationView,
     unsubscribeConversationView: views.unsubscribeConversationView,
+    subscribeActiveConversationView: (listener) =>
+      closed || !active
+        ? Promise.resolve(null)
+        : views.subscribeListener(active.conversationId, listener),
     loadOlderEntries: views.loadOlderEntries,
     cleanupSender: views.cleanupSender,
     async close(): Promise<void> {
@@ -292,8 +280,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       providers.cancelAllLogins()
       uiGate.cancelAll()
       await views.closeAll()
-      if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
-      stopActiveEvents = null
+      await stopEvents()
       active = null
       await Promise.allSettled([migrationsPromise, modelsRuntimePromise, credentialStorePromise])
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null

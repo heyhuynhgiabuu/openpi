@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import {
   IPC,
   type ConversationViewLoadOlderResult,
+  type ConversationViewPatch,
   type SessionHistoryPage,
 } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
@@ -24,6 +25,10 @@ export interface DurableMainViewManager {
     sender: WebContents
   ): Promise<{ conversationId: number; subscribed: boolean }>
   unsubscribeConversationView(conversationId: number, senderId: number): Promise<void>
+  subscribeListener(
+    conversationId: number,
+    listener: (patch: ConversationViewPatch) => void
+  ): Promise<() => Promise<void>>
   loadOlderEntries(
     conversationId: number,
     beforeEntryId: number,
@@ -40,6 +45,7 @@ export function createDurableMainViewManager(deps: {
   metaForConversation: (conversationId: number) => ConversationViewMeta
 }): DurableMainViewManager {
   const viewSubs = new Map<string, () => Promise<void>>()
+  const listenerSubs = new Set<() => Promise<void>>()
   const subGenerations = new Map<string, number>()
   let closed = false
 
@@ -132,6 +138,31 @@ export function createDurableMainViewManager(deps: {
       await stop().catch(() => undefined)
     },
 
+    async subscribeListener(conversationId, listener) {
+      if (closed) return async () => {}
+      const harness = await deps.getHarness()
+      await ensureOpen(harness, conversationId)
+      if (closed) return async () => {}
+      const rawStop = await harness.subscribeView(
+        conversationId,
+        () => deps.metaForConversation(conversationId),
+        listener
+      )
+      if (closed) {
+        await rawStop().catch(() => undefined)
+        return async () => {}
+      }
+      let stopped = false
+      const stop = async (): Promise<void> => {
+        if (stopped) return
+        stopped = true
+        listenerSubs.delete(stop)
+        await rawStop().catch(() => undefined)
+      }
+      listenerSubs.add(stop)
+      return stop
+    },
+
     async loadOlderEntries(conversationId, beforeEntryId, limit) {
       const harness = await deps.getHarness()
       await ensureOpen(harness, conversationId)
@@ -155,8 +186,12 @@ export function createDurableMainViewManager(deps: {
 
     async closeAll(): Promise<void> {
       closed = true
-      await Promise.all([...viewSubs.values()].map((s) => s().catch(() => undefined)))
+      await Promise.all([
+        ...[...viewSubs.values()].map((s) => s().catch(() => undefined)),
+        ...[...listenerSubs].map((s) => s().catch(() => undefined)),
+      ])
       viewSubs.clear()
+      listenerSubs.clear()
       subGenerations.clear()
     },
   }
