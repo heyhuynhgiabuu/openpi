@@ -1,7 +1,7 @@
 /** remote/remoteHost — owns the opt-in remote HTTP/SSE server and device/gate collaborators in Electron main. */
 
 import path from 'node:path'
-import type { SidecarCommand } from '../pi/sidecar'
+import type { SidecarCommand } from '../pi/hostProtocol'
 import type { SessionAuthDeps } from '../session/sessionAuth'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { RemoteAuth } from './auth'

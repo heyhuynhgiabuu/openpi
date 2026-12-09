@@ -2,7 +2,6 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
-import { SessionManager } from '@earendil-works/pi-coding-agent'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { openDurableHarness } from '../electron/pi/durable/harness'
@@ -129,21 +128,6 @@ describe('export across a compaction', () => {
       const kept = all.find((line) => line.id === compaction?.firstKeptEntryId)
       expect(kept?.type).toBe('message')
       expect(kept ? textOf(kept) : '').toContain('answer two')
-    } finally {
-      await h.close()
-    }
-  })
-
-  it('is rebuilt by the real SDK into the same compacted context', async () => {
-    const { h, path } = await compacted()
-    try {
-      const context = SessionManager.open(path, undefined, '/work').buildSessionContext()
-      const text = JSON.stringify(context.messages)
-      expect(text).toContain('SUMMARY OF WORK')
-      expect(text).toContain('answer two')
-      // Compacted away: still on disk, but not in the context the model would get.
-      expect(text).not.toContain('q one')
-      expect(text).not.toContain('answer one')
     } finally {
       await h.close()
     }

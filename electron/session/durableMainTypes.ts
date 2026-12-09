@@ -7,7 +7,7 @@ import type {
   SessionHistoryPage,
   SessionReady,
 } from '../../src/lib/ipc'
-import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
+import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { DurableMainProviders } from './durableMainProviders'
 import type { SessionIndexStore } from './sessionIndex'

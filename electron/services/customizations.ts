@@ -12,7 +12,6 @@ import type {
   PackageOperationResult,
 } from '../../src/lib/ipc'
 import { packageOperationResultSchema } from '../../src/lib/ipc'
-import type { RuntimePreference } from '../pi/runtimePreference'
 import {
   dedupeItems,
   discoverExtensionItems,
@@ -148,9 +147,9 @@ export async function discoverCustomizations(options: {
   cwd: string | null
   agentDir: string
   workspaceTrusted: boolean
-  runtime?: RuntimePreference
+  runtime?: 'sdk' | 'durable'
 }): Promise<CustomizationsInventory> {
-  const { cwd, agentDir, workspaceTrusted, runtime = 'sdk' } = options
+  const { cwd, agentDir, workspaceTrusted, runtime = 'durable' } = options
   if (!cwd) {
     return { cwd: null, workspaceTrusted: false, runtime, items: [], diagnostics: [] }
   }

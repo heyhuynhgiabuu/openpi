@@ -2,7 +2,6 @@ import { type IpcMain, shell } from 'electron'
 import { z } from 'zod'
 import type { PiSettings, SettingsResult } from '../../src/lib/ipc'
 import { IPC, saveSettingsSchema } from '../../src/lib/ipc'
-import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
 import type {
   saveSettings as persistSettings,
   getSettings as readSettings,
@@ -15,12 +14,6 @@ interface SettingsIpcDeps {
   getCwd: () => string | null
   getSettings: typeof readSettings
   saveSettings: typeof persistSettings
-  createRequestId: () => string
-  requestSidecar: <T extends SidecarMessage>(
-    message: SidecarCommand & { requestId: string }
-  ) => Promise<T>
-  sendSidecar: (message: SidecarCommand) => void
-  useSdkSidecar?: () => boolean
 }
 
 const defaultProjectTrustSchema = z.enum(['ask', 'always', 'never'])
@@ -38,16 +31,7 @@ export function registerSettingsIpc(deps: SettingsIpcDeps): void {
   deps.ipcMain.handle(
     IPC.GET_DEFAULT_PROJECT_TRUST,
     async (): Promise<'ask' | 'always' | 'never'> => {
-      if (deps.useSdkSidecar && !deps.useSdkSidecar()) {
-        return createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).getDefaultProjectTrust()
-      }
-      const response = await deps.requestSidecar<
-        Extract<SidecarMessage, { type: 'default_project_trust_result' }>
-      >({
-        type: 'get_default_project_trust',
-        requestId: deps.createRequestId(),
-      })
-      return defaultProjectTrustSchema.parse(response.defaultProjectTrust)
+      return createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).getDefaultProjectTrust()
     }
   )
 
@@ -57,13 +41,9 @@ export function registerSettingsIpc(deps: SettingsIpcDeps): void {
       const { defaultProjectTrust } = z
         .object({ defaultProjectTrust: defaultProjectTrustSchema })
         .parse(raw)
-      if (deps.useSdkSidecar && !deps.useSdkSidecar()) {
-        createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultProjectTrust(
-          defaultProjectTrust
-        )
-        return
-      }
-      deps.sendSidecar({ type: 'set_default_project_trust', defaultProjectTrust })
+      createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultProjectTrust(
+        defaultProjectTrust
+      )
     }
   )
 

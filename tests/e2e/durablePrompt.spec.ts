@@ -179,7 +179,6 @@ test('runs a prompt turn through the model on the durable runtime', async () => 
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] })
     }, workspace)
 
-    await page.evaluate(() => window.openpi.setPref('agent.runtime', 'durable'))
     await page.evaluate(async () => {
       await window.openpi.pickWorkspace()
     })

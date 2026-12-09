@@ -89,9 +89,8 @@ describe('customizations durable extension compatibility (#91)', () => {
     expect(projectExt?.warning).toContain('project-local extensions are not loaded')
   })
 
-  it('uses the active session serving runtime before falling back to saved preference', async () => {
+  it('serves durable customizations inventory over IPC', async () => {
     const { cwd, agentDir } = makeFixture()
-    let activeRuntime: 'sdk' | 'durable' | undefined = 'sdk'
     const handlers = new Map<string, () => Promise<unknown>>()
     const fakeIpcMain: Pick<Electron.IpcMain, 'handle'> = {
       handle: (channel, listener) => {
@@ -105,23 +104,12 @@ describe('customizations durable extension compatibility (#91)', () => {
       getCwd: () => cwd,
       getCustomizationsHost: async () => customizationsHost,
       isWorkspaceTrusted: () => true,
-      getActiveRuntime: () => activeRuntime,
-      getRuntimePreference: () => 'durable',
       confirmHighRiskMutation: async () => false,
     })
 
     const getCustomizations = handlers.get(IPC.GET_CUSTOMIZATIONS)
     expect(getCustomizations).toBeDefined()
 
-    // Session is actually served by SDK even though `agent.runtime` pref is `durable`.
-    const sdkInventory = customizationsInventorySchema.parse(await getCustomizations?.())
-    expect(sdkInventory.runtime).toBe('sdk')
-    const sdkGate = sdkInventory.items.find((item) => item.name === 'tool-gate')
-    expect(sdkGate?.enabled).toBe(true)
-    expect(sdkGate?.durableStatus).toBeUndefined()
-
-    // No session active -> falls back to the stored `durable` preference.
-    activeRuntime = undefined
     const durableInventory = customizationsInventorySchema.parse(await getCustomizations?.())
     expect(durableInventory.runtime).toBe('durable')
     const durableGate = durableInventory.items.find((item) => item.name === 'tool-gate')

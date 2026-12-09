@@ -14,8 +14,9 @@ import type {
   McpBuiltinStatus,
   McpServerStatus,
 } from '../../src/lib/ipc/customizations'
-import type { RuntimePreference } from '../pi/runtimePreference'
 import { loadMcpFile, type ParsedServerEntry, readSettingsFlags } from './mcpConfigRead'
+
+type RuntimePreference = 'sdk' | 'durable'
 
 function mergeServers(
   globalEntries: ParsedServerEntry[],

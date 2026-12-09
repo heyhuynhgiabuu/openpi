@@ -4,13 +4,11 @@ import path from 'node:path'
 import { app, type BrowserWindow } from 'electron'
 import type { RemoteSessionUpdate } from '../../src/lib/ipc'
 import { IPC } from '../../src/lib/ipc'
-import type { PiSidecarHost } from '../pi/sidecarHost'
 import type { SessionIndexStore } from '../session/sessionIndex'
 
 interface StatusWatcherDeps {
   getMainWindow: () => BrowserWindow | null
   getSessionIndex: () => SessionIndexStore | null
-  getPiSidecarHost: () => PiSidecarHost | null
   checkForAppUpdate: () => Promise<unknown>
 }
 
@@ -69,22 +67,6 @@ export function startStatusWatchers(deps: StatusWatcherDeps): void {
         sessionFile?: string | null
         timestamp?: number
       }
-      if (data.pid && deps.getPiSidecarHost()?.workerPid === data.pid) {
-        if (remoteRunning) {
-          deps.getMainWindow()?.webContents.send(IPC.REMOTE_SESSION_STATUS, {
-            app: data.app ?? 'openpi',
-            status: 'idle',
-            pid: data.pid,
-            sessionFile: null,
-          })
-        }
-        remoteRunning = false
-        remoteSessionFile = null
-        remoteSessionMtime = 0
-        remoteSessionSize = 0
-        return
-      }
-
       const isStale = Boolean(data.timestamp && Date.now() - data.timestamp > 10_000)
       const nextSessionFile = normalizeRemoteSessionFile(data.sessionFile, sessionRoot)
 

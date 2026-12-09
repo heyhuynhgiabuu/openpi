@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { type BrowserWindow, shell } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { z } from 'zod'
 import type { OutputLine, SessionReady } from '../../src/lib/ipc'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
@@ -12,9 +12,7 @@ import type {
   showSystemNotification as notifySystem,
   playSoundEffect as playSound,
 } from '../services/notificationHost'
-import { routeProviderLoginEvent } from './providerEvents'
-import { sidecarMessageSchema } from './sidecarContracts'
-import { isStaleExtensionCtxEvent } from './staleCtx'
+import type { SidecarMessage } from './hostProtocol'
 
 interface SidecarMessageDeps {
   getMainWindow: () => BrowserWindow | null
@@ -34,7 +32,7 @@ interface SidecarMessageDeps {
     request: ExtensionUiRequest,
     relay: (response: ExtensionUiResponse) => void
   ) => boolean
-  /** Sends an extension response to the sidecar (used by the remote hop). */
+  /** Sends an extension response back to the active durable host (used by the remote hop). */
   sendExtensionUiResponse?: (response: ExtensionUiResponse) => void
 }
 
@@ -51,10 +49,7 @@ interface SessionEventSummary {
 }
 
 export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
-  return function handleSidecarMessage(raw: unknown): void {
-    const parsedMessage = sidecarMessageSchema.safeParse(raw)
-    if (!parsedMessage.success) return
-    const msg = parsedMessage.data
+  return function handleSidecarMessage(msg: SidecarMessage): void {
     switch (msg.type) {
       case 'ready':
       case 'stopped':
@@ -69,7 +64,6 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
       case 'session_event': {
         const parsedEvent = sessionEventSchema.safeParse(msg.event)
         if (!parsedEvent.success) return
-        if (isStaleExtensionCtxEvent(parsedEvent.data)) return
 
         const event = parsedEvent.data as SessionEventSummary
         const window = deps.getMainWindow()
@@ -152,21 +146,11 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
         void deps.refreshSessionIndex()
         return
 
-      case 'provider_login_event':
-        routeProviderLoginEvent(msg.event, {
-          openExternal: (url) => shell.openExternal(url),
-          emit: (event) => deps.getMainWindow()?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
-          emitError: (message) => deps.emitSessionError(message),
-        })
-        return
-
       case 'output_append':
         deps.emitOutputLine(msg.line as OutputLine)
         return
 
       case 'extension_ui_request': {
-        // Remote hop: bridged prompts hold their sidecar response until the
-        // desktop dialog or a paired device settles the gate (first wins).
         const bridged = extensionUiRequestSchema.safeParse(msg.request)
         if (bridged.success) {
           deps.bridgeExtensionUi?.(bridged.data, (response) => {

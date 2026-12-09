@@ -9,7 +9,6 @@ import {
   packageOperationResultSchema,
   setExtensionEnabledRequestSchema,
 } from '../../src/lib/ipc'
-import { resolveRuntime } from '../pi/runtimePreference'
 import type * as CustomizationsHost from '../services/customizations'
 
 interface ConfirmMutationOptions {
@@ -24,8 +23,6 @@ interface CustomizationsIpcDeps {
   getCwd: () => string | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
   isWorkspaceTrusted: (cwd: string) => boolean
-  getActiveRuntime?: () => 'sdk' | 'durable' | null | undefined
-  getRuntimePreference?: () => string | null | undefined
   confirmHighRiskMutation: (options: ConfirmMutationOptions) => Promise<boolean>
 }
 
@@ -37,7 +34,7 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
       cwd,
       agentDir: deps.getAgentDir(),
       workspaceTrusted: cwd ? deps.isWorkspaceTrusted(cwd) : false,
-      runtime: deps.getActiveRuntime?.() ?? resolveRuntime(deps.getRuntimePreference?.()),
+      runtime: 'durable',
     })
     return customizationsInventorySchema.parse(inventory)
   })

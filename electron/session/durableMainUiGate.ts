@@ -1,6 +1,6 @@
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import { createReviewAsk } from '../pi/durable/reviewAsk'
-import type { SidecarMessage } from '../pi/sidecar'
+import type { SidecarMessage } from '../pi/hostProtocol'
 
 /**
  * Main-process extension UI / pre-apply review prompt gate for `DurableMainHost`.

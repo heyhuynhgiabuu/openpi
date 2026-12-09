@@ -1,11 +1,9 @@
+import type { ExtensionUiRequest } from '../../src/lib/extensionUiTypes'
+import type { NavigateSessionTreeResult, ProviderLoginEvent } from '../../src/lib/ipc'
+
 /**
- * piSidecarTypes.ts — Shared types for the Pi SDK sidecar process.
- *
- * These types define the IPC protocol between the Electron main process
- * (piSidecarHost.ts) and the sidecar child process (piSidecar.ts).
- *
- * Extracted from piSidecar.ts because they are imported by many modules
- * and keep the runtime sidecar module focused on implementation.
+ * Shared command & event protocol types between Electron IPC / RemoteHost
+ * and `DurableMainHost`. Pure TypeScript types — zero Electron or SDK imports.
  */
 
 export type SidecarCommand =
@@ -16,7 +14,6 @@ export type SidecarCommand =
       forkEntryId?: string
       requestId?: string
       workspaceTrusted?: boolean
-      runtimePreference?: string
     }
   | { type: 'prompt'; text: string; contextPrefix?: string }
   | { type: 'steer'; text: string; contextPrefix?: string }
@@ -76,11 +73,7 @@ export type SidecarMessage =
   | { type: 'models_result'; requestId: string; models: unknown[] }
   | { type: 'bash_result'; requestId: string; result: unknown }
   | { type: 'compact_result'; requestId: string }
-  | {
-      type: 'navigate_tree_result'
-      requestId: string
-      result: import('../../src/lib/ipc').NavigateSessionTreeResult
-    }
+  | { type: 'navigate_tree_result'; requestId: string; result: NavigateSessionTreeResult }
   | { type: 'session_info_result'; requestId: string; info: SessionInfoPayload }
   | { type: 'last_assistant_text_result'; requestId: string; text: string | null }
   | { type: 'settings_result'; requestId: string; result: unknown }
@@ -95,16 +88,9 @@ export type SidecarMessage =
   | { type: 'slash_commands_result'; requestId: string; commands: unknown[] }
   | { type: 'skills_result'; requestId: string; skills: unknown[] }
   | { type: 'skill_file_result'; requestId: string; content: string | null }
-  | {
-      type: 'provider_login_event'
-      requestId: string
-      event: import('../../src/lib/ipc').ProviderLoginEvent
-    }
+  | { type: 'provider_login_event'; requestId: string; event: ProviderLoginEvent }
   | { type: 'output_append'; line: { level: string; text: string; ts: number } }
-  | {
-      type: 'extension_ui_request'
-      request: import('../../src/lib/extensionUiTypes').ExtensionUiRequest
-    }
+  | { type: 'extension_ui_request'; request: ExtensionUiRequest }
   | { type: 'error'; requestId?: string; message: string }
   | { type: 'stopped' }
 
