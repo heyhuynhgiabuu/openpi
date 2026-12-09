@@ -41,8 +41,13 @@ describe('remote policy, review, and branch/subagent WorkspaceEnvDoc inheritance
     ).toBeUndefined()
     expect(ask).not.toHaveBeenCalled()
 
-    // Traversal bypass attempts must hit hard blocks.
-    for (const bypass of ['/tmp/../etc/shadow', '//etc/passwd', '/srv/app/../../etc/sudoers']) {
+    // Traversal bypass attempts and .git/objects must hit hard blocks.
+    for (const bypass of [
+      '/tmp/../etc/shadow',
+      '//etc/passwd',
+      '/srv/app/../../etc/sudoers',
+      '.git/objects/pack/example.pack',
+    ]) {
       const blocked = await evaluateToolPolicy(
         { type: 'toolCall', id: '3', name: 'read', arguments: { path: bypass } },
         { workspacePath: remoteWs, isRemote: true, ask }

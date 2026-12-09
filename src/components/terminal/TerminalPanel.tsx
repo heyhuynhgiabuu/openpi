@@ -243,29 +243,31 @@ export function TerminalPanel(props: Props) {
             <OutputPane />
           </Show>
 
-          <For each={terminalIds()}>
-            {(id) => {
-              const tab = () => terminalById(id)
-              return (
-                <div
-                  style={{
-                    display: activeTab() === id ? 'flex' : 'none',
-                    flex: '1',
-                    'min-height': '0',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <TerminalPane
-                    id={id}
-                    cwd={tab()?.cwd ?? props.cwd}
-                    isVisible={activeTab() === id && props.isOpen}
-                    onExit={onTerminalExit}
-                    onCwdChange={onTerminalCwdChange}
-                  />
-                </div>
-              )
-            }}
-          </For>
+          <Show when={!isRemoteWorkspaceKey(props.cwd)}>
+            <For each={terminalIds()}>
+              {(id) => {
+                const tab = () => terminalById(id)
+                return (
+                  <div
+                    style={{
+                      display: activeTab() === id ? 'flex' : 'none',
+                      flex: '1',
+                      'min-height': '0',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <TerminalPane
+                      id={id}
+                      cwd={tab()?.cwd ?? props.cwd}
+                      isVisible={activeTab() === id && props.isOpen}
+                      onExit={onTerminalExit}
+                      onCwdChange={onTerminalCwdChange}
+                    />
+                  </div>
+                )
+              }}
+            </For>
+          </Show>
         </div>
       </div>
     </Show>

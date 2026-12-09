@@ -9,6 +9,7 @@ import {
   toSshTargetConfig,
 } from '../electron/session/remoteTargetStore'
 import { runMigrations } from '../electron/session/sessionMigration'
+import { upsertWorkspace } from '../electron/session/sessionQueries'
 import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
 let db: SqliteDatabase
@@ -90,5 +91,13 @@ describe('remoteTargetStore', () => {
       remote_target_id: saved.id,
       remote_cwd: '/srv/openpi',
     })
+
+    // Re-opening the remote workspace via upsertWorkspace must preserve the target-qualified label.
+    await upsertWorkspace(db, key)
+    const afterReopen = await db.get<{ display_name: string }>(
+      'select display_name from workspaces where path = ?',
+      key
+    )
+    expect(afterReopen?.display_name).toBe('Build:openpi')
   })
 })
