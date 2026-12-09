@@ -201,4 +201,37 @@ describe('SseHub view_patch streaming', () => {
     expect(frames.some((f) => f.event === 'view_reset')).toBe(true)
     hub.stop()
   })
+
+  it('delivers large >512 KiB base view_patch frames on an idle socket without disconnecting', async () => {
+    const bigText = 'x'.repeat(600 * 1024)
+    const largeView = makeView(1, {
+      entries: [
+        {
+          id: 1,
+          kind: 'user',
+          role: 'user',
+          timestamp: 100,
+          content: [{ type: 'text', text: bigText }],
+        },
+      ],
+    })
+    const broadcaster = createConversationDeltaBroadcaster(largeView, { flushMs: 0 })
+    const hub = new SseHub(new GateRegistry(), Date.now, undefined, async (listener) => {
+      const stop = broadcaster.subscribe(listener)
+      return async () => stop()
+    })
+
+    const fake = createFakeResponse()
+    hub.attach(fake.response, 9)
+    await Promise.resolve()
+
+    expect(fake.isDestroyed()).toBe(false)
+    const patches = parseViewPatches(fake.chunks)
+    expect(patches).toHaveLength(1)
+    expect(patches[0].isBase).toBe(true)
+    expect(createConversationViewClient().apply(patches[0])).toEqual(largeView)
+
+    hub.stop()
+    broadcaster.close()
+  })
 })

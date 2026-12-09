@@ -73,20 +73,17 @@ export function useOpenPiSession() {
   const durableConversationId = createMemo<number | null>(() =>
     ready()?.runtime === 'durable' ? parseDurableConversationId(ready()?.sessionFile) : null
   )
-  const activeView = selectActiveConversationSignals(
-    durableConversationId,
-    useConversationView(durableConversationId),
-    {
-      messages,
-      isStreaming,
-      steeringQueue,
-      followUpQueue,
-      sessionName,
-      hasMoreBefore: sessionHistory.hasMoreHistoryBefore,
-      isLoadingOlder: sessionHistory.isLoadingOlderHistory,
-      loadOlder: sessionHistory.loadOlderSessionMessages,
-    }
-  )
+  const conversationView = useConversationView(durableConversationId)
+  const activeView = selectActiveConversationSignals(durableConversationId, conversationView, {
+    messages,
+    isStreaming,
+    steeringQueue,
+    followUpQueue,
+    sessionName,
+    hasMoreBefore: sessionHistory.hasMoreHistoryBefore,
+    isLoadingOlder: sessionHistory.isLoadingOlderHistory,
+    loadOlder: sessionHistory.loadOlderSessionMessages,
+  })
   const remoteSync = useRemoteSessionSync({
     isStreaming: activeView.isStreaming,
     isReady: () => ready() !== null,
@@ -119,6 +116,7 @@ export function useOpenPiSession() {
   const handleEvent = createSessionEventHandle({
     refs,
     isDurableViewActive: () => durableConversationId() !== null,
+    onDurableExtensionError: conversationView.appendEphemeralMessage,
     refreshContextUsage,
     remoteSync,
     agentRunMetrics,

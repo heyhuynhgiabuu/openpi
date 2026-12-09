@@ -228,4 +228,54 @@ describe('useConversationView', () => {
 
     dispose()
   })
+
+  it('preserves entries evicted while the first loadOlder request is still pending', async () => {
+    const b = createConversationDeltaBroadcaster(
+      makeView(1, [makeEntry(3, 'e3'), makeEntry(4, 'e4')], {
+        hasMoreBefore: true,
+        beforeEntryId: 3,
+      }),
+      { flushMs: 0 }
+    )
+    const deferred: { resolve: ((res: ConversationViewLoadOlderResult) => void) | null } = {
+      resolve: null,
+    }
+    loadOlderSpy.mockImplementationOnce(
+      () =>
+        new Promise<ConversationViewLoadOlderResult>((resolve) => {
+          deferred.resolve = resolve
+        })
+    )
+
+    const { hook, dispose } = createRoot((dispose) => ({
+      hook: useConversationView(() => 1),
+      dispose,
+    }))
+    flush()
+    const stop = b.subscribe(emitPatch)
+    flush()
+
+    const loadPromise = hook.loadOlder()
+    // Live window slides forward BEFORE the first loadOlder resolves, evicting entry 3.
+    b.update(
+      makeView(1, [makeEntry(4, 'e4'), makeEntry(5, 'e5')], {
+        hasMoreBefore: true,
+        beforeEntryId: 4,
+      })
+    )
+    flush()
+
+    deferred.resolve?.({
+      entries: [makeEntry(1, 'e1'), makeEntry(2, 'e2')],
+      hasMoreBefore: false,
+      beforeEntryId: null,
+    })
+    await loadPromise
+    flush()
+
+    expect(hook.messages().map((m) => m.id)).toEqual(['1', '2', '3', '4', '5'])
+    stop()
+    b.close()
+    dispose()
+  })
 })

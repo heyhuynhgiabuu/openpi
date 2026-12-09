@@ -41,6 +41,8 @@ const REMOTE_EVENT_TYPES = new Set<string>([
 const KEEPALIVE_MS = 15_000
 /** A write backlog beyond this marks the consumer as slow; the stream is dropped. */
 const MAX_BUFFERED_BYTES = 512 * 1024
+/** Hard ceiling for a single frame (e.g. large base ConversationView snapshot) on an idle socket. */
+const MAX_SINGLE_FRAME_BYTES = 16 * 1024 * 1024
 
 interface SseClient {
   response: ServerResponse
@@ -140,9 +142,12 @@ export class SseHub {
     }
   }
 
-  /** Node owns the queue; bound it in bytes without skipping deltas. */
+  /** Node owns the queue; bound backlog for slow consumers while permitting large single base snapshots on idle sockets. */
   private writeFrame(client: SseClient, frame: string): void {
-    if (client.response.writableLength + Buffer.byteLength(frame) > MAX_BUFFERED_BYTES) {
+    const frameBytes = Buffer.byteLength(frame)
+    const queuedBytes = client.response.writableLength
+    const exceedsBacklog = queuedBytes > 0 && queuedBytes + frameBytes > MAX_BUFFERED_BYTES
+    if (frameBytes > MAX_SINGLE_FRAME_BYTES || exceedsBacklog) {
       this.detach(client)
       return
     }

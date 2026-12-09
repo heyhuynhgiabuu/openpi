@@ -19,16 +19,20 @@ export function useConversationView(getConversationId: () => number | null) {
     beforeEntryId: number | null
   } | null>(null)
   const [isLoadingOlder, setIsLoadingOlder] = createSignal(false)
+  const [ephemeralMessages, setEphemeralMessages] = createSignal<Message[]>([])
   let baseEpoch = 0
+  let loadingOlderInFlight = false
 
   createEffect(
     () => getConversationId(),
     (conversationId) => {
       baseEpoch += 1
+      loadingOlderInFlight = false
       setView(null)
       setOlderEntries([])
       setOlderCursor(null)
       setIsLoadingOlder(false)
+      setEphemeralMessages([])
       if (conversationId === null) return
 
       const client = createConversationViewClient()
@@ -45,7 +49,10 @@ export function useConversationView(getConversationId: () => number | null) {
             setOlderCursor(null)
           } else if (
             prevView &&
-            (olderEntries().length > 0 || olderCursor() !== null) &&
+            (olderEntries().length > 0 ||
+              olderCursor() !== null ||
+              loadingOlderInFlight ||
+              isLoadingOlder()) &&
             next.entries.length > 0
           ) {
             // Preserve entries evicted from the live sliding window so loaded history has no gap.
@@ -95,8 +102,9 @@ export function useConversationView(getConversationId: () => number | null) {
 
   const messages = createMemo(() => {
     const current = view()
-    if (!current) return []
-    return conversationViewToMessages(current, olderEntries())
+    const base = current ? conversationViewToMessages(current, olderEntries()) : []
+    const extra = ephemeralMessages()
+    return extra.length > 0 ? [...base, ...extra] : base
   })
 
   const derived = createMemo(() => extractViewDerivedState(view()))
@@ -104,8 +112,9 @@ export function useConversationView(getConversationId: () => number | null) {
   const loadOlder = async (): Promise<void> => {
     const conversationId = getConversationId()
     const beforeId = nextBeforeEntryId()
-    if (conversationId === null || beforeId === null || isLoadingOlder()) return
+    if (conversationId === null || beforeId === null || loadingOlderInFlight) return
     const requestEpoch = baseEpoch
+    loadingOlderInFlight = true
     setIsLoadingOlder(true)
     try {
       const page = await window.openpi.loadOlderConversationEntries(
@@ -122,6 +131,7 @@ export function useConversationView(getConversationId: () => number | null) {
       }
       setOlderCursor({ hasMore: page.hasMoreBefore, beforeEntryId: page.beforeEntryId })
     } finally {
+      loadingOlderInFlight = false
       setIsLoadingOlder(false)
     }
   }
@@ -137,6 +147,8 @@ export function useConversationView(getConversationId: () => number | null) {
     hasMoreBefore,
     isLoadingOlder,
     loadOlder,
+    appendEphemeralMessage: (message: Message) =>
+      setEphemeralMessages((prev) => [...prev, message]),
   }
 }
 

@@ -30,6 +30,7 @@ export interface SessionPipeRefs {
 export interface SessionEventPipeDeps {
   refs: SessionPipeRefs
   isDurableViewActive?: () => boolean
+  onDurableExtensionError?: (message: Message) => void
   refreshContextUsage: () => Promise<void>
   remoteSync: Pick<ReturnType<typeof useRemoteSessionSync>, 'markLocalActivity'>
   agentRunMetrics: ReturnType<typeof useAgentRunMetrics>
@@ -128,7 +129,19 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
       return
     }
 
-    if (durableActive) return
+    if (durableActive) {
+      if (event.type === 'extension_error') {
+        const e = event as { extensionPath?: string; error?: string }
+        deps.onDurableExtensionError?.({
+          id: `ext-err-${Date.now()}`,
+          role: 'system',
+          kind: 'extension',
+          text: `Extension issue: ${e.extensionPath ?? 'unknown'} — ${e.error ?? 'error'}`,
+          done: true,
+        })
+      }
+      return
+    }
 
     deps.setMessages((previous) =>
       applySessionEvent(previous, event, refs.currentModelName, refs.currentTurnStartMs)
