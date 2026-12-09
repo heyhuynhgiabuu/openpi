@@ -1,5 +1,5 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
-import type { SettingsManager } from '@earendil-works/pi-coding-agent'
+import type { OpenPiSettingsReader } from '../services/settingsStore'
 
 /**
  * Which model a durable session runs.
@@ -46,7 +46,7 @@ export interface ModelChoice {
  * credentials, and no model with credentials at all.
  */
 export function chooseDurableModel(
-  settings: Pick<SettingsManager, 'getDefaultProvider' | 'getDefaultModel'>,
+  settings: Pick<OpenPiSettingsReader, 'getDefaultProvider' | 'getDefaultModel'>,
   models: ModelRuntimeView
 ): ModelChoice | undefined {
   const provider = settings.getDefaultProvider()

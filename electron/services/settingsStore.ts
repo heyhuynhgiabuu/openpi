@@ -1,0 +1,201 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { z } from 'zod'
+
+/**
+ * Pure JSON + Zod settings store for `~/.pi/agent/settings.json` (global) and
+ * `<cwd>/.pi/settings.json` (project, gated by `projectTrusted`).
+ * Zero legacy SDK dependency.
+ */
+
+export const defaultProjectTrustSchema = z.enum(['never', 'ask', 'always'])
+export type DefaultProjectTrust = z.infer<typeof defaultProjectTrustSchema>
+
+const rawRecordSchema = z.record(z.string(), z.unknown())
+const stringArraySchema = z.array(z.string())
+
+export interface OpenPiSettings {
+  defaultProvider?: string
+  defaultModel?: string
+  defaultProjectTrust?: DefaultProjectTrust
+  extensions?: string[]
+}
+
+export interface OpenPiSettingsReader {
+  getGlobalSettings(): OpenPiSettings
+  getProjectSettings(): OpenPiSettings
+  getDefaultProvider(): string | undefined
+  getDefaultModel(): string | undefined
+  getDefaultProjectTrust(): DefaultProjectTrust
+}
+
+export interface OpenPiSettingsStore extends OpenPiSettingsReader {
+  getEffectiveSettings(): OpenPiSettings
+  setDefaultProjectTrust(value: DefaultProjectTrust): void
+  saveSettings(scope: 'global' | 'project', settings: OpenPiSettings): void
+}
+
+export interface SettingsStoreOptions {
+  agentDir: string
+  cwd?: string | null
+  /** When false, project `.pi/settings.json` is ignored on read and refused on write. */
+  projectTrusted?: boolean
+}
+
+export interface SettingsSnapshot {
+  global: OpenPiSettings
+  project: OpenPiSettings
+  effective: OpenPiSettings
+}
+
+type RawSettingsRecord = Record<string, unknown>
+
+function normalizeSettingsRecord(raw: RawSettingsRecord): OpenPiSettings & RawSettingsRecord {
+  const out: OpenPiSettings & RawSettingsRecord = { ...raw }
+  if ('defaultProvider' in raw) {
+    const parsed = z.string().safeParse(raw.defaultProvider)
+    if (parsed.success) out.defaultProvider = parsed.data
+    else delete out.defaultProvider
+  }
+  if ('defaultModel' in raw) {
+    const parsed = z.string().safeParse(raw.defaultModel)
+    if (parsed.success) out.defaultModel = parsed.data
+    else delete out.defaultModel
+  }
+  if ('defaultProjectTrust' in raw) {
+    const parsed = defaultProjectTrustSchema.safeParse(raw.defaultProjectTrust)
+    if (parsed.success) out.defaultProjectTrust = parsed.data
+    else delete out.defaultProjectTrust
+  }
+  if ('extensions' in raw) {
+    const parsed = stringArraySchema.safeParse(raw.extensions)
+    if (parsed.success) out.extensions = parsed.data
+    else delete out.extensions
+  }
+  return out
+}
+
+function readRawSettingsFile(
+  filePath: string
+): { ok: true; data: OpenPiSettings & RawSettingsRecord } | { ok: false } {
+  if (!existsSync(filePath)) return { ok: true, data: {} }
+  try {
+    const parsed = rawRecordSchema.safeParse(JSON.parse(readFileSync(filePath, 'utf-8')))
+    if (!parsed.success) return { ok: false }
+    return { ok: true, data: normalizeSettingsRecord(parsed.data) }
+  } catch {
+    return { ok: false }
+  }
+}
+
+function isPlainRecord(value: unknown): value is RawSettingsRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function mergeSettingsRecords(
+  base: RawSettingsRecord,
+  override: RawSettingsRecord
+): RawSettingsRecord {
+  const result: RawSettingsRecord = { ...base }
+  for (const [key, value] of Object.entries(override)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+    const baseValue = result[key]
+    if (isPlainRecord(baseValue) && isPlainRecord(value)) {
+      result[key] = mergeSettingsRecords(baseValue, value)
+    } else if (value !== undefined) {
+      result[key] = value
+    }
+  }
+  return result
+}
+
+function readSettingsFile(filePath: string): OpenPiSettings & RawSettingsRecord {
+  const result = readRawSettingsFile(filePath)
+  return result.ok ? result.data : {}
+}
+
+function writeSettingsFileAtomic(filePath: string, settings: OpenPiSettings): void {
+  const dir = path.dirname(filePath)
+  mkdirSync(dir, { recursive: true })
+  const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    writeFileSync(tempPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf-8')
+    renameSync(tempPath, filePath)
+  } catch (error) {
+    try {
+      unlinkSync(tempPath)
+    } catch {
+      // Ignore cleanup errors when atomic write fails.
+    }
+    throw error
+  }
+}
+
+/** Read global, project (when trusted), and merged effective settings without throwing. */
+export function readSettingsSnapshot(options: SettingsStoreOptions): SettingsSnapshot {
+  const globalPath = path.join(options.agentDir, 'settings.json')
+  const global = readSettingsFile(globalPath)
+  const project =
+    options.cwd && options.projectTrusted !== false
+      ? readSettingsFile(path.join(options.cwd, '.pi', 'settings.json'))
+      : {}
+  return {
+    global,
+    project,
+    effective: mergeSettingsRecords(global, project),
+  }
+}
+
+/** Save global or project `settings.json` atomically after Zod validation. */
+export function saveSettings(options: {
+  agentDir: string
+  cwd?: string | null
+  scope: 'global' | 'project'
+  settings: OpenPiSettings
+}): void {
+  const parsed = rawRecordSchema.parse(options.settings)
+  const validated = normalizeSettingsRecord(parsed)
+  if (options.scope === 'project' && !options.cwd) {
+    throw new Error('Cannot save project settings without an active workspace directory')
+  }
+  const targetPath =
+    options.scope === 'global'
+      ? path.join(options.agentDir, 'settings.json')
+      : path.join(options.cwd ?? options.agentDir, '.pi', 'settings.json')
+  writeSettingsFileAtomic(targetPath, validated)
+}
+
+/** Create a pure JSON settings store matching the structural contract used by OpenPi hosts. */
+export function createOpenPiSettingsStore(options: SettingsStoreOptions): OpenPiSettingsStore {
+  const readSnapshot = (): SettingsSnapshot => readSettingsSnapshot(options)
+
+  return {
+    getGlobalSettings: () => readSnapshot().global,
+    getProjectSettings: () => readSnapshot().project,
+    getEffectiveSettings: () => readSnapshot().effective,
+    getDefaultProvider: () => readSnapshot().effective.defaultProvider,
+    getDefaultModel: () => readSnapshot().effective.defaultModel,
+    getDefaultProjectTrust: () => readSnapshot().global.defaultProjectTrust ?? 'ask',
+    setDefaultProjectTrust(value: DefaultProjectTrust): void {
+      const validated = defaultProjectTrustSchema.parse(value)
+      const globalPath = path.join(options.agentDir, 'settings.json')
+      const existing = readRawSettingsFile(globalPath)
+      if (!existing.ok) {
+        throw new Error(`Refusing to overwrite malformed global settings.json at ${globalPath}`)
+      }
+      writeSettingsFileAtomic(globalPath, { ...existing.data, defaultProjectTrust: validated })
+    },
+    saveSettings(scope: 'global' | 'project', settings: OpenPiSettings): void {
+      if (scope === 'project' && options.projectTrusted === false) {
+        throw new Error('Cannot save project settings for an untrusted workspace')
+      }
+      saveSettings({
+        agentDir: options.agentDir,
+        cwd: options.cwd,
+        scope,
+        settings,
+      })
+    },
+  }
+}

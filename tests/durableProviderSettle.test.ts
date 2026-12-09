@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { settleProviders, type ProviderRegistrar } from '../electron/pi/durable/providerSettle'
+import { settleProviders, type ProviderRegistrar } from '../electron/pi/legacyProviderSettle'
 
 /**
  * The wait for extension providers to become usable, tested on its own because it has two hazards

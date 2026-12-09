@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CustomizationDiagnostic } from '../src/lib/ipc'
-import { registerExtensionProviders } from '../electron/pi/durable/providers'
+import { registerExtensionProviders } from '../electron/pi/legacyExtensionProviders'
 import {
   agentWithProvider,
   dirs,
