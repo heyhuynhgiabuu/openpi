@@ -59,6 +59,32 @@ describe('settingsStore', () => {
     expect(untrusted.effective.extensions).toBeUndefined()
   })
 
+  it('deep-merges nested objects while replacing arrays when applying project overrides', () => {
+    const { agentDir, cwd } = makeEnv()
+    writeFileSync(
+      path.join(agentDir, 'settings.json'),
+      JSON.stringify({
+        compaction: { enabled: true, reserveTokens: 8192 },
+        extensions: ['./global.ts'],
+      }),
+      'utf-8'
+    )
+    writeFileSync(
+      path.join(cwd, '.pi', 'settings.json'),
+      JSON.stringify({
+        compaction: { enabled: false },
+        extensions: ['./project.ts'],
+      }),
+      'utf-8'
+    )
+
+    const snapshot = readSettingsSnapshot({ agentDir, cwd, projectTrusted: true })
+    expect(snapshot.effective).toMatchObject({
+      compaction: { enabled: false, reserveTokens: 8192 },
+      extensions: ['./project.ts'],
+    })
+  })
+
   it('degrades gracefully on missing or malformed settings.json and refuses to clobber it on write', () => {
     const { agentDir, cwd } = makeEnv()
     writeFileSync(path.join(agentDir, 'settings.json'), '{not-json', 'utf-8')

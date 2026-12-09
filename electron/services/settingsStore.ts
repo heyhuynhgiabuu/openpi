@@ -89,7 +89,28 @@ function readRawSettingsFile(
   }
 }
 
-function readSettingsFile(filePath: string): OpenPiSettings {
+function isPlainRecord(value: unknown): value is RawSettingsRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function mergeSettingsRecords(
+  base: RawSettingsRecord,
+  override: RawSettingsRecord
+): RawSettingsRecord {
+  const result: RawSettingsRecord = { ...base }
+  for (const [key, value] of Object.entries(override)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+    const baseValue = result[key]
+    if (isPlainRecord(baseValue) && isPlainRecord(value)) {
+      result[key] = mergeSettingsRecords(baseValue, value)
+    } else if (value !== undefined) {
+      result[key] = value
+    }
+  }
+  return result
+}
+
+function readSettingsFile(filePath: string): OpenPiSettings & RawSettingsRecord {
   const result = readRawSettingsFile(filePath)
   return result.ok ? result.data : {}
 }
@@ -122,7 +143,7 @@ export function readSettingsSnapshot(options: SettingsStoreOptions): SettingsSna
   return {
     global,
     project,
-    effective: { ...global, ...project },
+    effective: mergeSettingsRecords(global, project),
   }
 }
 
