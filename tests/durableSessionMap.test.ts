@@ -43,26 +43,19 @@ function user(id: number, text: string, ts = id * 1000): EntryRecord {
 }
 
 function reply(id: number, text: string, ts = id * 1000): EntryRecord {
+  const usage = {
+    input: 100,
+    output: 40,
+    cacheRead: 10,
+    cacheWrite: 5,
+    totalTokens: 155,
+    cost: { input: 0.001, output: 0.002, cacheRead: 0, cacheWrite: 0, total: 0.003 },
+  }
   return {
     id: entryId(id),
     conversationId: conversationId(1),
     kind: 'pi.assistant',
-    model: [
-      {
-        ...assistant(text),
-        provider: 'faux',
-        model: 'faux-1',
-        timestamp: ts,
-        usage: {
-          input: 100,
-          output: 40,
-          cacheRead: 10,
-          cacheWrite: 5,
-          totalTokens: 155,
-          cost: { input: 0.001, output: 0.002, cacheRead: 0, cacheWrite: 0, total: 0.003 },
-        },
-      },
-    ],
+    model: [{ ...assistant(text), provider: 'faux', model: 'faux-1', timestamp: ts, usage }],
   }
 }
 
@@ -159,15 +152,17 @@ describe('durable session map multi-branch persistence across restarts', () => {
     models.setProvider(faux.provider)
     const model = { provider: faux.provider.id, modelId: faux.models[0].id }
 
+    const openHarness = (storage: Awaited<ReturnType<typeof openUnifiedDatabase>>['storage']) =>
+      openMultiDurableHarness({
+        storage,
+        models,
+        tools: false,
+        policy: false,
+        useLocalDaemon: false,
+      })
     const unified1 = await openUnifiedDatabase(dbPath)
     const index1 = await SessionIndexStore.open(unified1.db)
-    const harness1 = await openMultiDurableHarness({
-      storage: unified1.storage,
-      models,
-      tools: false,
-      policy: false,
-      useLocalDaemon: false,
-    })
+    const harness1 = await openHarness(unified1.storage)
 
     const upsertRow = (index: SessionIndexStore, convId: number, root: number, title: string) =>
       index.upsertDurableSession({
@@ -233,13 +228,7 @@ describe('durable session map multi-branch persistence across restarts', () => {
 
     const unified2 = await openUnifiedDatabase(dbPath)
     const index2 = await SessionIndexStore.open(unified2.db)
-    const harness2 = await openMultiDurableHarness({
-      storage: unified2.storage,
-      models,
-      tools: false,
-      policy: false,
-      useLocalDaemon: false,
-    })
+    const harness2 = await openHarness(unified2.storage)
     try {
       const siblingIds = await index2.listDurableBranchIds(rootId)
       expect(siblingIds).toEqual([rootId, branchId])
