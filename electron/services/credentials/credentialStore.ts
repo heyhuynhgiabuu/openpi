@@ -1,4 +1,5 @@
 import { isUint8Array } from 'node:util/types'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import type {
   AuthOperationOptions,
   Credential,
@@ -6,7 +7,6 @@ import type {
   CredentialStore,
 } from '@earendil-works/pi-ai'
 import { z } from 'zod'
-import type { SyncSqliteLike } from './sqliteLike'
 
 /**
  * Electron `safeStorage`-backed `CredentialStore` for `@earendil-works/pi-ai`.
@@ -122,14 +122,21 @@ function waitForPrevious(previous: Promise<unknown>, signal?: AbortSignal): Prom
 }
 
 export class SafeStorageCredentialStore implements CredentialStore {
-  private readonly db: SyncSqliteLike
+  private readonly db: SqliteDatabase
   private readonly cipher: CredentialCipher
   private readonly chains = new Map<string, Promise<unknown>>()
 
-  constructor(db: SyncSqliteLike, cipher: CredentialCipher) {
+  private constructor(db: SqliteDatabase, cipher: CredentialCipher) {
     this.db = db
     this.cipher = cipher
-    this.db.exec(CREATE_TABLE_SQL)
+  }
+
+  static async open(
+    db: SqliteDatabase,
+    cipher: CredentialCipher
+  ): Promise<SafeStorageCredentialStore> {
+    await db.exec(CREATE_TABLE_SQL)
+    return new SafeStorageCredentialStore(db, cipher)
   }
 
   private enqueue<T>(
@@ -152,10 +159,11 @@ export class SafeStorageCredentialStore implements CredentialStore {
     return callerPromise
   }
 
-  private readSync(providerId: string): Credential | undefined {
-    const raw = this.db
-      .prepare('SELECT payload FROM provider_credentials WHERE provider_id = ?')
-      .get(providerId)
+  private async readFromDb(providerId: string): Promise<Credential | undefined> {
+    const raw = await this.db.get<Record<string, unknown>>(
+      'SELECT payload FROM provider_credentials WHERE provider_id = ?',
+      providerId
+    )
     if (raw === undefined) return undefined
     if (!this.cipher.isAvailable()) {
       throw new Error(
@@ -190,16 +198,14 @@ export class SafeStorageCredentialStore implements CredentialStore {
 
   async read(providerId: string, options?: AuthOperationOptions): Promise<Credential | undefined> {
     options?.signal?.throwIfAborted()
-    return this.readSync(providerId)
+    return this.readFromDb(providerId)
   }
 
   async list(options?: AuthOperationOptions): Promise<readonly CredentialInfo[]> {
     options?.signal?.throwIfAborted()
-    const rows = this.db
-      .prepare(
-        'SELECT provider_id AS providerId, credential_type AS type FROM provider_credentials ORDER BY provider_id ASC'
-      )
-      .all()
+    const rows = await this.db.all<Record<string, unknown>>(
+      'SELECT provider_id AS providerId, credential_type AS type FROM provider_credentials ORDER BY provider_id ASC'
+    )
     const infos: CredentialInfo[] = []
     for (const row of rows) {
       const parsed = credentialListRowSchema.safeParse(row)
@@ -217,7 +223,7 @@ export class SafeStorageCredentialStore implements CredentialStore {
       providerId,
       async () => {
         options?.signal?.throwIfAborted()
-        const current = this.readSync(providerId)
+        const current = await this.readFromDb(providerId)
         const next = await fn(current)
         options?.signal?.throwIfAborted()
         if (next === undefined) return current
@@ -231,16 +237,18 @@ export class SafeStorageCredentialStore implements CredentialStore {
           )
         }
         const encrypted = this.cipher.encrypt(JSON.stringify(validated.data))
-        this.db
-          .prepare(
-            `INSERT INTO provider_credentials (provider_id, credential_type, payload, updated_at)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT(provider_id) DO UPDATE SET
-               credential_type = excluded.credential_type,
-               payload = excluded.payload,
-               updated_at = excluded.updated_at`
-          )
-          .run(providerId, validated.data.type, encrypted, Date.now())
+        await this.db.run(
+          `INSERT INTO provider_credentials (provider_id, credential_type, payload, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(provider_id) DO UPDATE SET
+             credential_type = excluded.credential_type,
+             payload = excluded.payload,
+             updated_at = excluded.updated_at`,
+          providerId,
+          validated.data.type,
+          new Uint8Array(encrypted.buffer, encrypted.byteOffset, encrypted.byteLength),
+          Date.now()
+        )
         return validated.data
       },
       options
@@ -252,7 +260,7 @@ export class SafeStorageCredentialStore implements CredentialStore {
       providerId,
       async () => {
         options?.signal?.throwIfAborted()
-        this.db.prepare('DELETE FROM provider_credentials WHERE provider_id = ?').run(providerId)
+        await this.db.run('DELETE FROM provider_credentials WHERE provider_id = ?', providerId)
       },
       options
     )

@@ -1,120 +1,116 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-
-interface PreparedStatement {
-  sql: string
-  run: ReturnType<typeof vi.fn>
-  all: ReturnType<typeof vi.fn>
-  get: ReturnType<typeof vi.fn>
-}
-
-const { databaseConstructor, databases } = vi.hoisted(() => {
-  const databases: Array<{
-    pragma: ReturnType<typeof vi.fn>
-    exec: ReturnType<typeof vi.fn>
-    prepare: ReturnType<typeof vi.fn>
-    close: ReturnType<typeof vi.fn>
-    transaction: ReturnType<typeof vi.fn>
-    statements: PreparedStatement[]
-  }> = []
-  const databaseConstructor = vi.fn(function () {
-    const statements: PreparedStatement[] = []
-    const db = {
-      pragma: vi.fn(),
-      exec: vi.fn(),
-      prepare: vi.fn((sql: string) => {
-        const statement = {
-          sql,
-          run: vi.fn(),
-          all: vi.fn(() => []),
-          get: vi.fn(() =>
-            sql.toLowerCase().includes('select workspace_path from sessions')
-              ? { workspace_path: '/workspace' }
-              : undefined
-          ),
-        }
-        statements.push(statement)
-        return statement
-      }),
-      close: vi.fn(),
-      transaction: vi.fn((fn: (...args: unknown[]) => unknown) => fn),
-      statements,
-    }
-    databases.push(db)
-    return db
-  })
-  return { databaseConstructor, databases }
-})
-
-vi.mock('better-sqlite3', () => ({ default: databaseConstructor }))
-
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterEach, describe, expect, it } from 'vitest'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 
-function createStore(): { store: SessionIndexStore; db: (typeof databases)[number] } {
-  const store = new SessionIndexStore('/tmp/openpi-tests/session-index.sqlite')
-  const db = databases.at(-1)
-  if (!db) throw new Error('Expected production store to create a database')
+const openDbs: SqliteDatabase[] = []
+const tempDirs: string[] = []
+
+async function createMemoryStore(): Promise<{ store: SessionIndexStore; db: SqliteDatabase }> {
+  const db = await openNodeSqliteDatabase(':memory:')
+  openDbs.push(db)
+  const store = await SessionIndexStore.open(db)
   return { store, db }
 }
 
-function statementContaining(db: (typeof databases)[number], fragment: string): PreparedStatement {
-  const statement = db.statements.find((candidate) =>
-    candidate.sql.toLowerCase().includes(fragment.toLowerCase())
-  )
-  if (!statement) throw new Error(`Expected SQL containing ${fragment}`)
-  return statement
-}
+afterEach(async () => {
+  while (openDbs.length > 0) {
+    const db = openDbs.pop()
+    if (db) await db.close()
+  }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 describe('SessionIndexStore production adapter', () => {
-  it('configures and migrates the database during construction', () => {
-    const { store, db } = createStore()
+  it('configures and migrates the database during openPath and open', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'openpi-session-index-'))
+    tempDirs.push(dir)
+    const dbPath = path.join(dir, 'index.sqlite')
 
-    expect(db.pragma).toHaveBeenCalledWith('journal_mode = WAL')
-    expect(db.pragma).toHaveBeenCalledWith('foreign_keys = ON')
-    expect(db.exec).toHaveBeenCalledWith(
-      expect.stringContaining('create table if not exists sessions')
+    const pathStore = await SessionIndexStore.openPath(dbPath)
+    const fk = await pathStore.database.get<{ foreign_keys: number }>('pragma foreign_keys')
+    expect(Number(fk?.foreign_keys)).toBe(1)
+    const tables = await pathStore.database.all<{ name: string }>(
+      "select name from sqlite_master where type = 'table' order by name"
     )
+    expect(tables.map((t) => t.name)).toContain('sessions')
+    await pathStore.close()
 
-    store.close()
-    expect(db.pragma).toHaveBeenCalledWith('wal_checkpoint(TRUNCATE)')
-    expect(db.close).toHaveBeenCalledOnce()
+    // Closing an externally-owned store does not close the shared handle.
+    const { store, db } = await createMemoryStore()
+    await store.close()
+    const row = await db.get<{ name: string }>(
+      "select name from sqlite_master where type = 'table' and name = 'sessions'"
+    )
+    expect(row?.name).toBe('sessions')
   })
 
-  it('runs the production workspace upsert with canonical parameters', () => {
-    const { store, db } = createStore()
+  it('runs the production workspace upsert with canonical parameters', async () => {
+    const { store, db } = await createMemoryStore()
     const workspacePath = path.join(os.tmpdir(), 'openpi-tests', 'project')
 
-    expect(store.upsertWorkspace(workspacePath)).toBe(workspacePath)
+    expect(await store.upsertWorkspace(workspacePath)).toBe(workspacePath)
 
-    const statement = statementContaining(db, 'insert into workspaces')
-    expect(statement.run).toHaveBeenCalledWith(
-      expect.objectContaining({ path: workspacePath, displayName: 'project' })
+    const row = await db.get<{ path: string; display_name: string; last_opened_at: string | null }>(
+      'select path, display_name, last_opened_at from workspaces where path = ?',
+      workspacePath
     )
-    store.close()
+    expect(row).toEqual({
+      path: workspacePath,
+      display_name: 'project',
+      last_opened_at: expect.any(String),
+    })
+    expect(await store.getLastWorkspace()).toBe(workspacePath)
+    expect(await store.listWorkspaces()).toEqual([
+      {
+        path: workspacePath,
+        displayName: 'project',
+        lastOpenedAt: row?.last_opened_at ?? null,
+        sessionCount: 0,
+      },
+    ])
   })
 
-  it('runs the production trust update and returns its domain result', () => {
-    const { store, db } = createStore()
+  it('runs the production trust update and returns its domain result', async () => {
+    const { store, db } = await createMemoryStore()
     const workspacePath = path.join(os.tmpdir(), 'openpi-tests', 'project')
 
-    const result = store.setWorkspaceTrust(workspacePath, true)
+    const result = await store.setWorkspaceTrust(workspacePath, true)
 
     expect(result.cwd).toBe(workspacePath)
     expect(result.trusted).toBe(true)
     expect(result.trustedAt).toEqual(expect.any(String))
-    expect(statementContaining(db, 'update workspaces set trusted_at').run).toHaveBeenCalledWith(
-      expect.objectContaining({ path: workspacePath, trustedAt: expect.any(String) })
+    expect(store.isWorkspaceTrusted(workspacePath)).toBe(true)
+
+    const row = await db.get<{ trusted_at: string | null }>(
+      'select trusted_at from workspaces where path = ?',
+      workspacePath
     )
-    store.close()
+    expect(row?.trusted_at).toBe(result.trustedAt)
   })
 
-  it('queries the production store for an indexed session workspace', () => {
-    const { store, db } = createStore()
-    expect(store.getSessionWorkspace('/sessions/thread.jsonl')).toBe('/workspace')
-    expect(statementContaining(db, 'select workspace_path from sessions').get).toHaveBeenCalledWith(
-      '/sessions/thread.jsonl'
+  it('queries the production store for an indexed session workspace', async () => {
+    const { store, db } = await createMemoryStore()
+    const workspacePath = await store.upsertWorkspace(path.join(os.tmpdir(), 'openpi-ws-query'))
+    await db.run(
+      `insert into sessions (path, session_id, cwd, workspace_path, title, created_at, updated_at)
+       values (?, ?, ?, ?, ?, ?, ?)`,
+      '/sessions/thread.jsonl',
+      'sid-1',
+      workspacePath,
+      workspacePath,
+      'thread',
+      '2026-01-01T00:00:00.000Z',
+      '2026-01-01T00:00:00.000Z'
     )
-    store.close()
+
+    expect(await store.getSessionWorkspace('/sessions/thread.jsonl')).toBe(workspacePath)
+    expect(await store.getSessionWorkspace('/sessions/missing.jsonl')).toBeNull()
   })
 })

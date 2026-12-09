@@ -1,14 +1,9 @@
 /**
- * sessionUsage.ts — the usage summary public API plus the per-entry usage
- * metrics walker, over the split modules:
- *
- *   sessionUsageSql.ts      — SQL builders, row shapes, bind helpers
- *   sessionUsageReads.ts    — database readers and row→totals mapping
- *   sessionUsageStreaks.ts  — streak/peak math and calendar helpers
+ * Usage summary public API and per-entry metrics walker over sessionUsageSql/Reads/Streaks.
  */
 
-import type Database from 'better-sqlite3'
-import type { UsageSummary, UsageSummaryRequest, UsageTotals } from '../../src/lib/ipc'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import type { UsageSummary, UsageSummaryRequest } from '../../src/lib/ipc'
 import { durationFrom, entryTimestampMs, isRecord, readUsageParts } from './sessionEntryUtils'
 import type { SessionEntry } from './sessionEntries'
 import { emptyTotals } from './sessionUsageSql'
@@ -71,27 +66,35 @@ export function emptyUsageSummary(request: UsageSummaryRequest = {}): UsageSumma
   }
 }
 
-export function getUsageSummary(
-  db: Database.Database,
+export async function getUsageSummary(
+  db: SqliteDatabase,
   request: UsageSummaryRequest = {}
-): UsageSummary {
+): Promise<UsageSummary> {
   const days = normalizeUsageDays(request.days)
   const workspacePath = request.workspacePath?.trim() || null
-  const dailyAll = readDailyUsage(db, workspacePath)
+  const dailyAll = await readDailyUsage(db, workspacePath)
   const dailyWindowStart = dateKey(addDays(startOfDay(new Date()), -(days - 1)))
   const daily = dailyAll.filter((day) => day.date >= dailyWindowStart)
   const todayKey = dateKey(new Date())
   const previousStart = dateKey(addDays(startOfDay(new Date()), -(days * 2 - 1)))
   const previousEnd = dateKey(addDays(startOfDay(new Date()), -days))
 
+  const [lifetimeRow, longestTaskMs, models, dailyModels, previousModels] = await Promise.all([
+    readLifetimeUsage(db, workspacePath),
+    readLongestTaskMs(db, workspacePath),
+    readModelUsage(db, workspacePath, dailyWindowStart),
+    readDailyModelUsage(db, workspacePath, dailyWindowStart),
+    readModelUsageBetween(db, workspacePath, previousStart, previousEnd),
+  ])
+
   return {
     generatedAt: new Date().toISOString(),
     workspacePath,
     days,
     lifetime: {
-      ...rowToTotals(readLifetimeUsage(db, workspacePath)),
+      ...rowToTotals(lifetimeRow),
       activeDays: dailyAll.length,
-      longestTaskMs: readLongestTaskMs(db, workspacePath),
+      longestTaskMs,
     },
     today: sumDaysSince(dailyAll, todayKey),
     last7Days: sumDaysSince(dailyAll, dateKey(addDays(new Date(), -6))),
@@ -100,11 +103,11 @@ export function getUsageSummary(
     longestStreakDays: calculateLongestStreak(dailyAll),
     peakDay: peakUsageDay(dailyAll),
     daily,
-    models: readModelUsage(db, workspacePath, dailyWindowStart),
-    dailyModels: readDailyModelUsage(db, workspacePath, dailyWindowStart),
+    models,
+    dailyModels,
     previousRange: {
       days,
-      models: readModelUsageBetween(db, workspacePath, previousStart, previousEnd),
+      models: previousModels,
     },
   }
 }
@@ -192,15 +195,7 @@ export function usageMetricsByEntryId(entries: SessionEntry[]): Map<string, Usag
   return metricsById
 }
 
-/**
- * Usage Pi attaches to a non-assistant entry: a summarization call on the
- * `compaction`/`branch_summary` entry itself, or the nested LLM work a tool
- * reports back on its `toolResult` message. Each gets its own row under the
- * model that generated the attached usage. Compactions and tool results resolve
- * from their parent chain; branch summaries resolve from `fromId`, the branch
- * that was live while Pi generated the summary. A toolResult's parent is the
- * assistant turn that called the tool, so its own model wins there.
- */
+/** Usage attached to compaction, branch_summary, or toolResult entries (resolved from chain). */
 function appendAttachedUsageRows(
   entries: SessionEntry[],
   metricsById: Map<string, UsageEntryMetrics>

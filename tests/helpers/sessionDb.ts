@@ -1,7 +1,7 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase, SqliteValue } from '@earendil-works/chord/sqlite'
 
 /**
- * Schema inspection helpers for the migration tests. `better-sqlite3` returns
+ * Schema inspection helpers for the migration tests. `SqliteDatabase` returns
  * untyped rows, so each query is paired with the row shape its call site
  * expects.
  */
@@ -14,67 +14,70 @@ export interface ColumnInfo {
   pk: number
 }
 
-export function schemaProbe(db: Database.Database) {
-  function rows<T>(sql: string, ...params: Array<string | null>): T[] {
+export function schemaProbe(db: SqliteDatabase) {
+  function rows<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T[]> {
     // SAFETY: every call site passes a query whose columns match `T`.
-    return db.prepare(sql).all(...params) as T[]
+    return db.all<T>(sql, ...params)
   }
 
-  function first<T>(sql: string, ...params: Array<string | null>): T | undefined {
+  function first<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T | undefined> {
     // SAFETY: every call site passes a query whose columns match `T`.
-    return db.prepare(sql).get(...params) as T | undefined
+    return db.get<T>(sql, ...params)
   }
 
-  function columnInfo(table: string): ColumnInfo[] {
+  function columnInfo(table: string): Promise<ColumnInfo[]> {
     return rows<ColumnInfo>(`pragma table_info(${table})`)
   }
 
-  function columnNames(table: string): string[] {
-    return columnInfo(table).map((column) => column.name)
+  async function columnNames(table: string): Promise<string[]> {
+    return (await columnInfo(table)).map((column) => column.name)
   }
 
-  function defaultOf(table: string, column: string): string | null | undefined {
-    return first<{ dflt_value: string | null }>(
+  async function defaultOf(table: string, column: string): Promise<string | null | undefined> {
+    const row = await first<{ dflt_value: string | null }>(
       'select dflt_value from pragma_table_info(?) where name = ?',
       table,
       column
-    )?.dflt_value
+    )
+    return row?.dflt_value
   }
 
-  function primaryKey(table: string): string[] {
-    return columnInfo(table)
+  async function primaryKey(table: string): Promise<string[]> {
+    return (await columnInfo(table))
       .filter((column) => column.pk > 0)
       .sort((a, b) => a.pk - b.pk)
       .map((column) => column.name)
   }
 
-  function indexColumns(index: string): string[] {
-    return rows<{ name: string }>(`pragma index_info(${index})`).map((row) => row.name)
+  async function indexColumns(index: string): Promise<string[]> {
+    return (await rows<{ name: string }>(`pragma index_info(${index})`)).map((row) => row.name)
   }
 
-  function indexList(table: string): Array<{ name: string; unique: number }> {
+  function indexList(table: string): Promise<Array<{ name: string; unique: number }>> {
     return rows<{ name: string; unique: number }>(`pragma index_list(${table})`)
   }
 
-  function notNullColumns(table: string): string[] {
-    return columnInfo(table)
+  async function notNullColumns(table: string): Promise<string[]> {
+    return (await columnInfo(table))
       .filter((column) => column.notnull === 1)
       .map((column) => column.name)
   }
 
   /** A session needs its workspace first: the schema declares that foreign key. */
-  function insertWorkspace(): void {
-    db.prepare(
-      'insert or ignore into workspaces (path, display_name, last_opened_at) values (?, ?, ?)'
-    ).run('/work', 'work', null)
+  async function insertWorkspace(): Promise<void> {
+    await db.run(
+      'insert or ignore into workspaces (path, display_name, last_opened_at) values (?, ?, ?)',
+      '/work',
+      'work',
+      null
+    )
   }
 
-  function insertSession(): void {
-    insertWorkspace()
-    db.prepare(
+  async function insertSession(): Promise<void> {
+    await insertWorkspace()
+    await db.run(
       `insert into sessions (path, session_id, cwd, workspace_path, title, created_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?)`
-    ).run(
+       values (?, ?, ?, ?, ?, ?, ?)`,
       '/sessions/a.jsonl',
       'sid-1',
       '/work',
@@ -85,10 +88,14 @@ export function schemaProbe(db: Database.Database) {
     )
   }
 
-  function insertEntry(entryId: string): void {
-    db.prepare(
-      'insert into session_entries (session_path, entry_id, type, timestamp) values (?, ?, ?, ?)'
-    ).run('/sessions/a.jsonl', entryId, 'message', '2026-01-01T00:00:00.000Z')
+  async function insertEntry(entryId: string): Promise<void> {
+    await db.run(
+      'insert into session_entries (session_path, entry_id, type, timestamp) values (?, ?, ?, ?)',
+      '/sessions/a.jsonl',
+      entryId,
+      'message',
+      '2026-01-01T00:00:00.000Z'
+    )
   }
 
   return {

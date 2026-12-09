@@ -1,21 +1,16 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
 import { GateRegistry } from '../electron/remote/gates'
 import { createRemoteHandlers } from '../electron/remote/handlers'
 import { SseHub } from '../electron/remote/sse'
 import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
-
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
-
-import Database from 'better-sqlite3'
 
 // An authorized agent dir with one real session file, so /api/session/:id
 // exercises the authorizedSessionPath re-entry for real.
@@ -29,7 +24,7 @@ fs.writeFileSync(
     `${JSON.stringify({ id: 'e1', parentId: null, type: 'message', timestamp: new Date().toISOString() })}\n`
 )
 
-let db: Database.Database
+let db: SqliteDatabase
 let auth: RemoteAuth
 let registry: GateRegistry
 let hub: SseHub
@@ -38,8 +33,8 @@ let base: string
 let token: string
 
 beforeEach(async () => {
-  db = new Database(':memory:')
-  auth = new RemoteAuth(new RemoteDeviceStore(db))
+  db = await openNodeSqliteDatabase(':memory:')
+  auth = new RemoteAuth(await RemoteDeviceStore.open(db))
   registry = new GateRegistry()
   hub = new SseHub(registry)
   const handlers = createRemoteHandlers({
@@ -67,7 +62,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await running.stop()
-  db.close()
+  await db.close()
 })
 
 afterAll(() => {

@@ -3,6 +3,7 @@
  * read-only aggregates over session_entries joined to sessions.
  */
 
+import type { SqliteValue } from '@earendil-works/chord/sqlite'
 import type { UsageTotals } from '../../src/lib/ipc'
 
 /** Day/model totals from token parts so aggregates stay consistent (total_tokens can inflate vs parts). */
@@ -15,6 +16,13 @@ export const SQL_TOTAL_FROM_PARTS =
  * model bucket) under their own `type`, and are not turns.
  */
 export const SQL_TURN_COUNT = "sum(case when e.type = 'message' then 1 else 0 end) as turnCount"
+
+/**
+ * Invariant #4: roll up distinct session count by `root_conversation_id` (falling back to
+ * `durable_conversation_id` or `s.path`) so subagent child conversations roll up under their root.
+ */
+export const SQL_SESSION_COUNT =
+  'count(distinct coalesce(cast(s.root_conversation_id as text), cast(s.durable_conversation_id as text), s.path)) as sessionCount'
 
 export type UsageAggregateRow = {
   inputTokens: number | null
@@ -44,7 +52,7 @@ export function usageAggregateSql(workspacePath: string | null): string {
       coalesce(sum(e.duration_ms), 0) as durationMs,
       coalesce(sum(e.cost), 0) as cost,
       ${SQL_TURN_COUNT},
-      count(distinct s.path) as sessionCount,
+      ${SQL_SESSION_COUNT},
       max(e.duration_ms) as longestTaskMs
     from session_entries e
     join sessions s on s.path = e.session_path
@@ -64,7 +72,7 @@ export function usageDailySql(workspacePath: string | null): string {
       coalesce(sum(e.duration_ms), 0) as durationMs,
       coalesce(sum(e.cost), 0) as cost,
       ${SQL_TURN_COUNT},
-      count(distinct s.path) as sessionCount,
+      ${SQL_SESSION_COUNT},
       max(e.duration_ms) as longestTaskMs
     from session_entries e
     join sessions s on s.path = e.session_path
@@ -75,8 +83,11 @@ export function usageDailySql(workspacePath: string | null): string {
 }
 
 export function usageWhereSql(workspacePath: string | null): string {
-  const clauses = ['(e.total_tokens > 0 or e.cost > 0 or e.duration_ms > 0)']
-  if (workspacePath) clauses.push('s.workspace_path = @workspacePath')
+  const clauses = [
+    '(e.total_tokens > 0 or e.cost > 0 or e.duration_ms > 0)',
+    's.deleted_at is null',
+  ]
+  if (workspacePath) clauses.push('s.workspace_path = ?')
   return `where ${clauses.join(' and ')}`
 }
 
@@ -84,16 +95,15 @@ export function usageDateSql(): string {
   return "case when e.timestamp is not null and e.timestamp <> '' then substr(e.timestamp, 1, 10) else substr(s.updated_at, 1, 10) end"
 }
 
-export function bindWorkspace(workspacePath: string | null): [] | [{ workspacePath: string }] {
-  return workspacePath ? [{ workspacePath }] : []
+export function bindWorkspace(workspacePath: string | null): SqliteValue[] {
+  return workspacePath ? [workspacePath] : []
 }
 
 export function bindWorkspaceWithDate(
   workspacePath: string | null,
   fromDate: string
-): [] | [{ workspacePath: string; fromDate: string }] | [{ fromDate: string }] {
-  if (workspacePath) return [{ workspacePath, fromDate }]
-  return [{ fromDate }]
+): SqliteValue[] {
+  return workspacePath ? [workspacePath, fromDate] : [fromDate]
 }
 
 export const emptyTotals: UsageTotals = {

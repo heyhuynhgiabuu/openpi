@@ -1,10 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
-import { z } from 'zod'
 import {
   SafeStorageCredentialStore,
   type CredentialCipher,
@@ -12,14 +11,8 @@ import {
 import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheStore'
 import { createOpenPiModels } from '../electron/services/credentials/modelsRuntime'
 
-const nodeRequire = createRequire(import.meta.url)
-const sqliteModuleSchema = z.object({
-  DatabaseSync: z.custom<typeof NodeDatabaseSync>((value) => typeof value === 'function'),
-})
-const { DatabaseSync } = sqliteModuleSchema.parse(nodeRequire('node:sqlite'))
-
 const dirs: string[] = []
-const dbs: NodeDatabaseSync[] = []
+const dbs: SqliteDatabase[] = []
 
 const testCipher: CredentialCipher = {
   isAvailable: () => true,
@@ -27,8 +20,8 @@ const testCipher: CredentialCipher = {
   decrypt: (ciphertext) => ciphertext.toString('utf8'),
 }
 
-afterEach(() => {
-  while (dbs.length > 0) dbs.pop()?.close()
+afterEach(async () => {
+  while (dbs.length > 0) await dbs.pop()?.close()
   while (dirs.length > 0) {
     const dir = dirs.pop()
     if (dir) rmSync(dir, { recursive: true, force: true })
@@ -55,10 +48,10 @@ describe('createOpenPiModels', () => {
       'utf-8'
     )
 
-    const db = new DatabaseSync(':memory:')
+    const db = await openNodeSqliteDatabase(':memory:')
     dbs.push(db)
-    const credentials = new SafeStorageCredentialStore(db, testCipher)
-    const modelsStore = new SqliteModelsStore(db)
+    const credentials = await SafeStorageCredentialStore.open(db, testCipher)
+    const modelsStore = await SqliteModelsStore.open(db)
     const runtime = createOpenPiModels({
       credentials,
       modelsStore,

@@ -193,13 +193,15 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   const generation = ++_replacementGeneration
   const previous = _state
   _deferredWorkspace = null
-  const workspacePath = _sessionIndex?.upsertWorkspace(cwd) ?? cwd
 
+  // Clear the privileged active cwd synchronously before any await so concurrent IPC handlers
+  // cannot act on the previous workspace while replacement is in flight.
   suspendSessionValues()
 
   const requestId = createRequestId()
   let response: Extract<SidecarMessage, { type: 'session_ready' }>
   try {
+    const workspacePath = _sessionIndex ? await _sessionIndex.upsertWorkspace(cwd) : cwd
     response = await ensurePiSidecarStarted().request<
       Extract<SidecarMessage, { type: 'session_ready' }>
     >({
@@ -250,8 +252,10 @@ export function activeWorkspacePath(): string | null {
   return _state?.cwd ?? _deferredWorkspace ?? null
 }
 
-export function showDeferredWorkspace(cwd: string): void {
-  const workspacePath = _sessionIndex?.upsertWorkspace(cwd) ?? cwd
+export async function showDeferredWorkspace(cwd: string): Promise<void> {
+  const generation = _replacementGeneration
+  const workspacePath = (await _sessionIndex?.upsertWorkspace(cwd)) ?? cwd
+  if (generation !== _replacementGeneration || _state !== null) return
   _deferredWorkspace = workspacePath
   const ready: SessionReady = {
     cwd: workspacePath,
@@ -291,10 +295,3 @@ export async function refreshSessionIndex(): Promise<void> {
 
   return _refreshInFlight
 }
-
-// ─── Registration in registerHandlers ──────────────────────────────────────────
-// This is called from main.ts and returns an object of handlers rather than
-// having main.ts import each one individually.
-//
-// For now main.ts continues using the individual function exports above.
-// If this module grows further, consider switching to a handler-bundle pattern.

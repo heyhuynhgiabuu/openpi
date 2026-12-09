@@ -15,7 +15,7 @@ interface CreateWindowOptions {
   getPtyHost: () => Promise<PtyHostInstance>
   getSessionIndex: () => SessionIndexStore | null
   ensurePiSidecarStarted: () => unknown
-  showDeferredWorkspace: (workspacePath: string) => void
+  showDeferredWorkspace: (workspacePath: string) => void | Promise<void>
   refreshSessionIndex: () => Promise<void>
   onClosed: () => void
 }
@@ -113,12 +113,15 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
 
     mainWindow.webContents.send(IPC.SESSION_INDEX_UPDATED)
 
-    const lastWorkspace = options.getSessionIndex()?.getLastWorkspace()
-    if (lastWorkspace) {
-      options.showDeferredWorkspace(lastWorkspace)
-    } else {
-      void options.refreshSessionIndex()
-    }
+    void Promise.resolve(options.getSessionIndex()?.getLastWorkspace())
+      .then((lastWorkspace) => {
+        if (lastWorkspace) {
+          void options.showDeferredWorkspace(lastWorkspace)
+        } else {
+          void options.refreshSessionIndex()
+        }
+      })
+      .catch(() => undefined)
   })
 
   mainWindow.on('closed', options.onClosed)

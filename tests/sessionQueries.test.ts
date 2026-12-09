@@ -1,21 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { deleteMissingSessions } from '../electron/session/sessionQueries'
 
-interface PreparedStatement {
+interface RunCall {
   sql: string
-  run: ReturnType<typeof vi.fn>
+  params: unknown[]
 }
 
 function createDb() {
-  const statements: PreparedStatement[] = []
+  const calls: RunCall[] = []
   const db = {
-    prepare: vi.fn((sql: string) => {
-      const statement = { sql, run: vi.fn() }
-      statements.push(statement)
-      return statement
+    run: vi.fn(async (sql: string, ...params: unknown[]) => {
+      calls.push({ sql, params })
     }),
   }
-  return { db, statements }
+  return { db, calls }
 }
 
 function asDeleteDb(
@@ -25,39 +23,36 @@ function asDeleteDb(
 }
 
 describe('deleteMissingSessions', () => {
-  it('limits stale cleanup to the refreshed workspace', () => {
-    const { db, statements } = createDb()
+  it('limits stale cleanup to the refreshed workspace while preserving durable rows', async () => {
+    const { db, calls } = createDb()
 
-    deleteMissingSessions(asDeleteDb(db), new Set(['/sessions/a.jsonl']), '/work/a')
+    await deleteMissingSessions(asDeleteDb(db), new Set(['/sessions/a.jsonl']), '/work/a')
 
-    const statement = statements[0]
-    expect(statement).toBeDefined()
-    if (!statement) throw new Error('Expected delete statement')
-    expect(statement.sql).toBe('delete from sessions where path not in (?) and workspace_path = ?')
-    expect(statement.run).toHaveBeenCalledWith('/sessions/a.jsonl', '/work/a')
+    expect(calls[0]).toEqual({
+      sql: 'delete from sessions where durable_conversation_id is null and path not in (?) and workspace_path = ?',
+      params: ['/sessions/a.jsonl', '/work/a'],
+    })
   })
 
-  it('keeps global cleanup unscoped for full refreshes', () => {
-    const { db, statements } = createDb()
+  it('keeps global cleanup unscoped for full refreshes while preserving durable rows', async () => {
+    const { db, calls } = createDb()
 
-    deleteMissingSessions(asDeleteDb(db), new Set(['/sessions/a.jsonl', '/sessions/b.jsonl']))
+    await deleteMissingSessions(asDeleteDb(db), new Set(['/sessions/a.jsonl', '/sessions/b.jsonl']))
 
-    const statement = statements[0]
-    expect(statement).toBeDefined()
-    if (!statement) throw new Error('Expected delete statement')
-    expect(statement.sql).toBe('delete from sessions where path not in (?,?)')
-    expect(statement.run).toHaveBeenCalledWith('/sessions/a.jsonl', '/sessions/b.jsonl')
+    expect(calls[0]).toEqual({
+      sql: 'delete from sessions where durable_conversation_id is null and path not in (?,?)',
+      params: ['/sessions/a.jsonl', '/sessions/b.jsonl'],
+    })
   })
 
-  it('removes only scoped workspace rows when the workspace has no sessions left', () => {
-    const { db, statements } = createDb()
+  it('removes only scoped workspace rows when the workspace has no sessions left', async () => {
+    const { db, calls } = createDb()
 
-    deleteMissingSessions(asDeleteDb(db), new Set(), '/work/a')
+    await deleteMissingSessions(asDeleteDb(db), new Set(), '/work/a')
 
-    const statement = statements[0]
-    expect(statement).toBeDefined()
-    if (!statement) throw new Error('Expected delete statement')
-    expect(statement.sql).toBe('delete from sessions where workspace_path = ?')
-    expect(statement.run).toHaveBeenCalledWith('/work/a')
+    expect(calls[0]).toEqual({
+      sql: 'delete from sessions where durable_conversation_id is null and workspace_path = ?',
+      params: ['/work/a'],
+    })
   })
 })

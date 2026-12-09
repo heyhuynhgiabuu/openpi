@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase, SqliteValue } from '@earendil-works/chord/sqlite'
 import type {
   SessionListItem,
   SessionListOptions,
@@ -41,85 +41,119 @@ type SessionRow = {
 
 // ── Workspace queries ───────────────────────────────────────────────────────
 
-export function upsertWorkspace(db: Database.Database, cwd: string): string {
+export async function upsertWorkspace(db: SqliteDatabase, cwd: string): Promise<string> {
   const workspacePath = canonicalizePath(cwd)
-  db.prepare(`
-    insert into workspaces(path, display_name, last_opened_at)
-    values (@path, @displayName, @lastOpenedAt)
-    on conflict(path) do update set
-      display_name = excluded.display_name,
-      last_opened_at = excluded.last_opened_at
-  `).run({
-    path: workspacePath,
-    displayName: displayNameForPath(workspacePath),
-    lastOpenedAt: new Date().toISOString(),
-  })
+  await db.run(
+    `insert into workspaces(path, display_name, last_opened_at)
+     values (?, ?, ?)
+     on conflict(path) do update set
+       display_name = excluded.display_name,
+       last_opened_at = excluded.last_opened_at`,
+    workspacePath,
+    displayNameForPath(workspacePath),
+    new Date().toISOString()
+  )
   return workspacePath
 }
 
-export function setWorkspaceTrust(
-  db: Database.Database,
+export async function setWorkspaceTrust(
+  db: SqliteDatabase,
   cwd: string,
   trusted: boolean
-): WorkspaceTrustResult {
-  const workspacePath = upsertWorkspace(db, cwd)
+): Promise<WorkspaceTrustResult> {
+  const workspacePath = canonicalizePath(cwd)
   const trustedAt = trusted ? new Date().toISOString() : null
-  db.prepare('update workspaces set trusted_at = @trustedAt where path = @path').run({
-    path: workspacePath,
-    trustedAt,
+  await db.transaction(async (tx) => {
+    await tx.run(
+      `insert into workspaces(path, display_name, last_opened_at)
+       values (?, ?, ?)
+       on conflict(path) do update set
+         display_name = excluded.display_name,
+         last_opened_at = excluded.last_opened_at`,
+      workspacePath,
+      displayNameForPath(workspacePath),
+      new Date().toISOString()
+    )
+    await tx.run('update workspaces set trusted_at = ? where path = ?', trustedAt, workspacePath)
   })
   return { cwd: workspacePath, trusted, trustedAt }
 }
 
-export function isWorkspaceTrusted(db: Database.Database, cwd: string): boolean {
+export async function isWorkspaceTrusted(db: SqliteDatabase, cwd: string): Promise<boolean> {
   const workspacePath = canonicalizePath(cwd)
-  const row = db.prepare('select trusted_at from workspaces where path = ?').get(workspacePath) as
-    | { trusted_at: string | null }
-    | undefined
+  const row = await db.get<{ trusted_at: string | null }>(
+    'select trusted_at from workspaces where path = ?',
+    workspacePath
+  )
   return Boolean(row?.trusted_at)
 }
 
-export function getLastWorkspace(db: Database.Database): string | null {
-  const row = db
-    .prepare(`
-    select path from workspaces
-    where last_opened_at is not null
-    order by last_opened_at desc
-    limit 1
-  `)
-    .get() as { path: string } | undefined
+export async function loadTrustedWorkspaces(db: SqliteDatabase): Promise<Set<string>> {
+  const rows = await db.all<{ path: string }>(
+    'select path from workspaces where trusted_at is not null'
+  )
+  return new Set(rows.map((row) => row.path))
+}
+
+export async function loadSessionTitles(
+  db: SqliteDatabase,
+  workspacePath?: string
+): Promise<Map<string, string>> {
+  const rows = workspacePath
+    ? await db.all<{ path: string; title: string }>(
+        'select path, title from sessions where deleted_at is null and workspace_path = ?',
+        workspacePath
+      )
+    : await db.all<{ path: string; title: string }>(
+        'select path, title from sessions where deleted_at is null'
+      )
+  const map = new Map<string, string>()
+  for (const row of rows) map.set(row.path, row.title)
+  return map
+}
+
+export async function getLastWorkspace(db: SqliteDatabase): Promise<string | null> {
+  const row = await db.get<{ path: string }>(
+    `select path from workspaces
+     where last_opened_at is not null
+     order by last_opened_at desc
+     limit 1`
+  )
   return row?.path ?? null
 }
 
-export function listWorkspaces(db: Database.Database): WorkspaceInfo[] {
-  const rows = db
-    .prepare(`
-    select w.path, w.display_name, w.last_opened_at,
-      count(s.path) as session_count
-    from workspaces w
-    left join sessions s on s.workspace_path = w.path
-    where w.last_opened_at is not null
-    group by w.path
-    order by w.last_opened_at desc, w.display_name asc
-  `)
-    .all() as WorkspaceRow[]
+export async function listWorkspaces(db: SqliteDatabase): Promise<WorkspaceInfo[]> {
+  const rows = await db.all<WorkspaceRow>(
+    `select w.path, w.display_name, w.last_opened_at,
+       count(s.path) as session_count
+     from workspaces w
+     left join sessions s
+       on s.workspace_path = w.path
+       and s.owner_task_id is null
+       and s.deleted_at is null
+       and s.archived_at is null
+     where w.last_opened_at is not null
+     group by w.path
+     order by w.last_opened_at desc, w.display_name asc`
+  )
 
   return rows.map((row) => ({
     path: row.path,
     displayName: row.display_name,
     lastOpenedAt: row.last_opened_at,
-    sessionCount: row.session_count,
+    sessionCount: Number(row.session_count),
   }))
 }
 
-export function deleteMissingSessions(
-  db: Database.Database,
+export async function deleteMissingSessions(
+  db: SqliteDatabase,
   seenPaths: Set<string>,
   workspacePath?: string
-): void {
+): Promise<void> {
   const seen = [...seenPaths]
-  const where: string[] = []
-  const params: string[] = []
+  // Preserve durable-native conversations (they are not backed by JSONL files on disk).
+  const where: string[] = ['durable_conversation_id is null']
+  const params: SqliteValue[] = []
 
   if (seen.length > 0) {
     where.push(`path not in (${seen.map(() => '?').join(',')})`)
@@ -129,35 +163,42 @@ export function deleteMissingSessions(
     where.push('workspace_path = ?')
     params.push(workspacePath)
   }
-  if (where.length === 0) return
+  if (seen.length === 0 && !workspacePath) return
 
-  db.prepare(`delete from sessions where ${where.join(' and ')}`).run(...params)
+  await db.run(`delete from sessions where ${where.join(' and ')}`, ...params)
 }
 
 // ── Preference queries ──────────────────────────────────────────────────────
 
-export function getPref(db: Database.Database, key: string): string | null {
-  const row = db.prepare('select value from prefs where key = ?').get(key) as
-    | { value: string }
-    | undefined
+export async function loadAllPrefs(db: SqliteDatabase): Promise<Map<string, string>> {
+  const rows = await db.all<{ key: string; value: string }>('select key, value from prefs')
+  const map = new Map<string, string>()
+  for (const row of rows) map.set(row.key, row.value)
+  return map
+}
+
+export async function getPref(db: SqliteDatabase, key: string): Promise<string | null> {
+  const row = await db.get<{ value: string }>('select value from prefs where key = ?', key)
   return row?.value ?? null
 }
 
-export function setPref(db: Database.Database, key: string, value: string): void {
-  db.prepare(`
-    insert into prefs(key, value) values (?, ?)
-    on conflict(key) do update set value = excluded.value
-  `).run(key, value)
+export async function setPref(db: SqliteDatabase, key: string, value: string): Promise<void> {
+  await db.run(
+    `insert into prefs(key, value) values (?, ?)
+     on conflict(key) do update set value = excluded.value`,
+    key,
+    value
+  )
 }
 
 // ── Session listing ─────────────────────────────────────────────────────────
 
-export function listSessions(
-  db: Database.Database,
+export async function listSessions(
+  db: SqliteDatabase,
   options: SessionListOptions = {},
   activeSessionPath?: string | null,
   workspacePath?: string
-): SessionListItem[] {
+): Promise<SessionListItem[]> {
   const showRecent = options.showRecent ?? true
   const recentDays = options.recentDays ?? 30
   const sortBy = options.sortBy ?? 'created'
@@ -165,40 +206,45 @@ export function listSessions(
   const limit = options.limit ? Math.min(Math.max(options.limit, 1), 500) : null
   const offset = options.offset ? Math.max(options.offset, 0) : 0
 
-  const where: string[] = []
-  const params: Record<string, unknown> = {}
+  // Invariant #4: hide subagent child conversations (`owner_task_id IS NOT NULL`), plus archived/deleted.
+  const where: string[] = ['owner_task_id is null', 'deleted_at is null', 'archived_at is null']
+  const params: SqliteValue[] = []
 
   if (workspacePath) {
-    where.push('workspace_path = @workspacePath')
-    params.workspacePath = workspacePath
+    where.push('workspace_path = ?')
+    params.push(workspacePath)
   }
   if (showRecent) {
-    where.push('updated_at >= @recentCutoff')
-    params.recentCutoff = new Date(Date.now() - recentDays * 24 * 60 * 60 * 1000).toISOString()
+    where.push('updated_at >= ?')
+    params.push(new Date(Date.now() - recentDays * 24 * 60 * 60 * 1000).toISOString())
   }
   if (query) {
-    where.push(
-      '(lower(title) like @query or lower(cwd) like @query or lower(first_message) like @query)'
-    )
-    params.query = `%${query}%`
+    where.push('(lower(title) like ? or lower(cwd) like ? or lower(first_message) like ?)')
+    const pattern = `%${query}%`
+    params.push(pattern, pattern, pattern)
   }
 
   const orderBy =
     sortBy === 'updated' ? 'updated_at desc, created_at desc' : 'created_at desc, updated_at desc'
 
-  const rows = db
-    .prepare(`
-      select
-        path, session_id, cwd, workspace_path, title, created_at, updated_at,
-        message_count, first_message, '' as all_messages_text, parent_session_path,
-        input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost,
-        entry_count, branch_count, last_model
-      from sessions
-      ${where.length ? `where ${where.join(' and ')}` : ''}
-      order by ${orderBy}
-      ${limit ? 'limit @limit offset @offset' : ''}
-    `)
-    .all({ ...params, limit, offset }) as SessionRow[]
+  let limitClause = ''
+  if (limit !== null) {
+    limitClause = 'limit ? offset ?'
+    params.push(limit, offset)
+  }
+
+  const rows = await db.all<SessionRow>(
+    `select
+       path, session_id, cwd, workspace_path, title, created_at, updated_at,
+       message_count, first_message, '' as all_messages_text, parent_session_path,
+       input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost,
+       entry_count, branch_count, last_model
+     from sessions
+     where ${where.join(' and ')}
+     order by ${orderBy}
+     ${limitClause}`,
+    ...params
+  )
 
   return rows.map((row) => ({
     path: row.path,
@@ -209,16 +255,16 @@ export function listSessions(
     title: row.title,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    messageCount: row.message_count,
+    messageCount: Number(row.message_count),
     firstMessage: row.first_message,
     parentSessionPath: row.parent_session_path,
-    inputTokens: row.input_tokens,
-    outputTokens: row.output_tokens,
-    cacheReadTokens: row.cache_read_tokens,
-    cacheWriteTokens: row.cache_write_tokens,
-    cost: row.cost,
-    entryCount: row.entry_count,
-    branchCount: row.branch_count,
+    inputTokens: Number(row.input_tokens),
+    outputTokens: Number(row.output_tokens),
+    cacheReadTokens: Number(row.cache_read_tokens),
+    cacheWriteTokens: Number(row.cache_write_tokens),
+    cost: Number(row.cost),
+    entryCount: Number(row.entry_count),
+    branchCount: Number(row.branch_count),
     lastModel: row.last_model ?? '',
     active: activeSessionPath === row.path,
   }))

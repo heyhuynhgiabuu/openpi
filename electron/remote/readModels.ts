@@ -23,10 +23,12 @@ export interface RemoteReadModelDeps {
 }
 
 /** GET /api/session-list — the desktop's index, workspace-grouped by the client. */
-export function remoteSessionList(deps: RemoteReadModelDeps): { sessions: SessionListItem[] } {
+export async function remoteSessionList(
+  deps: RemoteReadModelDeps
+): Promise<{ sessions: SessionListItem[] }> {
   const index = deps.sessionIndex()
   if (!index) return { sessions: [] }
-  const sessions = index.listSessions({}, undefined, undefined)
+  const sessions = await index.listSessions({}, undefined, undefined)
   return { sessions }
 }
 

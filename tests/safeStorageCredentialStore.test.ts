@@ -1,16 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
-
-const nodeRequire = createRequire(import.meta.url)
-// SAFETY: Node >= 22.13 ships `node:sqlite` with `DatabaseSync`; `createRequire` avoids Vite 8
-// failing on static `import 'node:sqlite'` under Node 22 CI where it is absent from `builtinModules`.
-const { DatabaseSync } = nodeRequire('node:sqlite') as {
-  DatabaseSync: typeof NodeDatabaseSync
-}
 import {
   executeAuthJsonImport,
   previewAuthJsonImport,
@@ -24,10 +17,10 @@ import {
 import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheStore'
 
 const dirs: string[] = []
-const dbs: NodeDatabaseSync[] = []
+const dbs: SqliteDatabase[] = []
 
-function openTestDb(): NodeDatabaseSync {
-  const db = new DatabaseSync(':memory:')
+async function openTestDb(): Promise<SqliteDatabase> {
+  const db = await openNodeSqliteDatabase(':memory:')
   dbs.push(db)
   return db
 }
@@ -56,8 +49,8 @@ function makeTestCipher(options?: { available?: boolean }) {
   }
 }
 
-afterEach(() => {
-  while (dbs.length > 0) dbs.pop()?.close()
+afterEach(async () => {
+  while (dbs.length > 0) await dbs.pop()?.close()
   while (dirs.length > 0) {
     const dir = dirs.pop()
     if (dir) rmSync(dir, { recursive: true, force: true })
@@ -66,9 +59,9 @@ afterEach(() => {
 
 describe('SafeStorageCredentialStore', () => {
   it('encrypts credentials at rest, round-trips api_key/oauth, and lists without decrypting', async () => {
-    const db = openTestDb()
+    const db = await openTestDb()
     const { cipher, stats } = makeTestCipher()
-    const store = new SafeStorageCredentialStore(db, cipher)
+    const store = await SafeStorageCredentialStore.open(db, cipher)
 
     await store.modify('anthropic', async () => ({ type: 'api_key', key: 'sk-ant-secret' }))
     await store.modify('openai-codex', async () => ({
@@ -80,9 +73,11 @@ describe('SafeStorageCredentialStore', () => {
 
     // Raw payload in SQLite must not contain plaintext secret.
     // SAFETY: `provider_credentials.payload` is a NOT NULL BLOB column.
-    const rawRow = db
-      .prepare('SELECT payload FROM provider_credentials WHERE provider_id = ?')
-      .get('anthropic') as { payload: Uint8Array }
+    const rawRow = await db.get<{ payload: Uint8Array }>(
+      'SELECT payload FROM provider_credentials WHERE provider_id = ?',
+      'anthropic'
+    )
+    if (!rawRow) throw new Error('Expected stored credential row')
     expect(Buffer.from(rawRow.payload).toString('utf8')).not.toContain('sk-ant-secret')
 
     const beforeListDecrypts = stats().decryptCalls
@@ -106,13 +101,13 @@ describe('SafeStorageCredentialStore', () => {
   })
 
   it('fails closed when OS encryption is unavailable and never writes plaintext', async () => {
-    const db = openTestDb()
+    const db = await openTestDb()
     const unavailableCipher = createElectronSafeStorageCipher({
       isEncryptionAvailable: () => false,
       encryptString: () => Buffer.from('nope'),
       decryptString: () => 'nope',
     })
-    const store = new SafeStorageCredentialStore(db, unavailableCipher)
+    const store = await SafeStorageCredentialStore.open(db, unavailableCipher)
 
     await expect(
       store.modify('openai', async () => ({ type: 'api_key', key: 'sk-live' }))
@@ -121,9 +116,9 @@ describe('SafeStorageCredentialStore', () => {
   })
 
   it('serializes concurrent modify and delete operations per provider', async () => {
-    const db = openTestDb()
+    const db = await openTestDb()
     const { cipher } = makeTestCipher()
-    const store = new SafeStorageCredentialStore(db, cipher)
+    const store = await SafeStorageCredentialStore.open(db, cipher)
     const order: string[] = []
 
     const first = store.modify('openai', async () => {
@@ -144,9 +139,9 @@ describe('SafeStorageCredentialStore', () => {
   })
 
   it('aborts while waiting on the per-provider lock and recovers after fn rejection', async () => {
-    const db = openTestDb()
+    const db = await openTestDb()
     const { cipher, setAvailable } = makeTestCipher()
-    const store = new SafeStorageCredentialStore(db, cipher)
+    const store = await SafeStorageCredentialStore.open(db, cipher)
     let release: (() => void) | undefined
     const blocker = new Promise<void>((resolve) => {
       release = resolve
@@ -184,8 +179,8 @@ describe('SafeStorageCredentialStore', () => {
 
 describe('SqliteModelsStore', () => {
   it('round-trips non-empty catalogs, rejects corrupted model rows, and deletes entries', async () => {
-    const db = openTestDb()
-    const store = new SqliteModelsStore(db)
+    const db = await openTestDb()
+    const store = await SqliteModelsStore.open(db)
     expect(await store.read('openrouter')).toBeUndefined()
 
     const sampleModel = {
@@ -212,7 +207,8 @@ describe('SqliteModelsStore', () => {
     })
 
     // Corrupted model entry missing required fields must fail Zod validation -> undefined.
-    db.prepare('UPDATE provider_model_catalogs SET payload = ? WHERE provider_id = ?').run(
+    await db.run(
+      'UPDATE provider_model_catalogs SET payload = ? WHERE provider_id = ?',
       JSON.stringify({ models: [{}] }),
       'openrouter'
     )
@@ -239,9 +235,9 @@ describe('auth.json one-way importer', () => {
     )
     writeFileSync(authPath, rawContent, 'utf-8')
 
-    const db = openTestDb()
+    const db = await openTestDb()
     const { cipher } = makeTestCipher()
-    const store = new SafeStorageCredentialStore(db, cipher)
+    const store = await SafeStorageCredentialStore.open(db, cipher)
     await store.modify('anthropic', async () => ({ type: 'api_key', key: 'existing' }))
 
     const preview = await previewAuthJsonImport({ authPath, store })
@@ -274,9 +270,9 @@ describe('auth.json one-way importer', () => {
     const authPath = path.join(dir, 'auth.json')
     writeFileSync(authPath, '{"anthropic": {"key": sk-ant-super-secret-value}}', 'utf-8')
 
-    const db = openTestDb()
+    const db = await openTestDb()
     const { cipher } = makeTestCipher()
-    const store = new SafeStorageCredentialStore(db, cipher)
+    const store = await SafeStorageCredentialStore.open(db, cipher)
 
     const preview = await previewAuthJsonImport({ authPath, store })
     expect(preview.exists).toBe(true)

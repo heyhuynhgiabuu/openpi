@@ -57,16 +57,13 @@ import {
   setSessionHostSessionIndex,
   showDeferredWorkspace,
 } from './session/sessionHost'
+import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
 import { SessionIndexStore } from './session/sessionIndex'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const _require = createRequire(import.meta.url)
 
-// ── Login-shell PATH enrichment ──────────────────────────────────────────────
-// macOS GUI apps launched from Finder/Dock receive a stripped PATH
-// (/usr/bin:/bin:/usr/sbin:/sbin) that omits nvm, Homebrew, etc.
-// We run the user's login shell once at startup to harvest the full PATH
-// so subprocesses (npm, git, node) can be found regardless of launch method.
+// Enrich macOS Finder/Dock stripped PATH from user login shell so npm/git/node resolve.
 enrichPathFromLoginShell()
 
 app.setName('OpenPi')
@@ -78,12 +75,9 @@ const confirmHighRiskMutation = createHighRiskConfirm({
   settleBridgeGate: (gateId, approved) => remoteHost?.settleBridgeGate(gateId, approved) ?? false,
 })
 
-// ─── Session state ─────────────────────────────────────────────────────────────
 // Module state is owned by sessionHost.ts; main.ts reads it via getters.
-// The lazy-import promises below are local since they bridge to Electron-main
-// module resolution, not session lifecycle.
-
 let mainWindow: BrowserWindow | null = null
+let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
 
 // Remote P0: off until the user enables it; never auto-starts (design doc).
@@ -92,9 +86,7 @@ let remoteHost: RemoteHost | null = null
 const emitSessionEventToRemote = (event: { type?: string; id?: string }): void =>
   remoteHost?.dispatchSessionEvent(event)
 
-// ── Output ring buffer ─────────────────────────────────────────────────
-// Lines emitted before the Output pane opens are held here so they are
-// replayed when the renderer calls GET_OUTPUT_BUFFER on mount.
+// Output ring buffer replayed on GET_OUTPUT_BUFFER mount.
 const OUTPUT_BUFFER_MAX = 500
 const outputBuffer: OutputLine[] = []
 
@@ -156,8 +148,6 @@ const handleSidecarMessage = createSidecarMessageHandler({
     }),
 })
 
-// ─── IPC handlers ──────────────────────────────────────────────────────────────
-
 function registerHandlers(): void {
   registerMainIpcHandlers({
     ipcMain,
@@ -197,19 +187,18 @@ function createWindow(): void {
   })
 }
 
-// ─── Local file protocol — safe image serving from renderer ─────────────────────
-// Registers localfile:// so the sandboxed renderer can load arbitrary
-// local images without CSP / sandbox restrictions. Must run before app is ready.
+// Register localfile:// before app ready so the sandboxed renderer can load local images.
 registerLocalFileScheme()
 
 // ─── App lifecycle ─────────────────────────────────────────────────────────────────────────────────
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock?.setIcon(dockIconPath())
 
   handleLocalFileProtocol(() => getSessionState()?.cwd ?? null)
 
-  sessionIndex = new SessionIndexStore(path.join(app.getPath('userData'), 'openpi.sqlite'))
+  unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
+  sessionIndex = await SessionIndexStore.open(unifiedDb.db)
   setSessionIndex(sessionIndex)
   setSessionHostSessionIndex(sessionIndex)
 
@@ -255,10 +244,7 @@ app.whenReady().then(() => {
   setMainWindow(mainWindow)
   setSessionHostMainWindow(mainWindow)
 
-  // ── Auto-updater ─────────────────────────────────────────────────────────
   initAutoUpdater(mainWindow)
-
-  // ── Workbench context bridge ─────────────────────────────────────────────
   if (mainWindow) bindWebContents(mainWindow.webContents)
 
   startStatusWatchers({
@@ -284,6 +270,20 @@ app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow()
 })
 
+let dbClosed = false
+let dbClosing: Promise<void> | null = null
+app.on('before-quit', (event) => {
+  if (!unifiedDb || dbClosed) return
+  event.preventDefault()
+  dbClosing ??= Promise.race([
+    unifiedDb.close().catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+  ]).finally(() => {
+    dbClosed = true
+    setImmediate(() => app.quit())
+  })
+})
+
 app.on('quit', () => {
   if (hasGitHost())
     void getGitHost().then((g) => {
@@ -295,5 +295,4 @@ app.on('quit', () => {
   clearSessionState()
   if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())
   void remoteHost?.disable()
-  sessionIndex?.close()
 })

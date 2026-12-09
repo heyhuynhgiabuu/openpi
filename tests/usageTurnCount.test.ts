@@ -1,5 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { usageIndexEntryType } from '../electron/session/sessionEntries'
 import { runMigrations } from '../electron/session/sessionMigration'
+import { getUsageSummary } from '../electron/session/sessionUsage'
 import { usageAggregateSql, type UsageAggregateRow } from '../electron/session/sessionUsageSql'
 
 /**
@@ -7,32 +11,22 @@ import { usageAggregateSql, type UsageAggregateRow } from '../electron/session/s
  * A toolResult's nested usage is stored under its own `type` (see
  * `sessionUsage.ts`), so this pins that such a row contributes tokens but never
  * a turn.
- *
- * `better-sqlite3` is a native module built for Electron's ABI, so the shim runs
- * the real SQL against Node's own SQLite.
  */
-vi.mock('better-sqlite3', async () => {
-  const { createSqliteShim } = await import('./helpers/sqliteShim')
-  return createSqliteShim()
-})
 
-import Database from 'better-sqlite3'
-import { usageIndexEntryType } from '../electron/session/sessionEntries'
+let db: SqliteDatabase
 
-let db: Database.Database
-
-beforeEach(() => {
-  db = new Database(':memory:')
-  runMigrations(db)
-  db.prepare('insert into workspaces (path, display_name, last_opened_at) values (?, ?, ?)').run(
+beforeEach(async () => {
+  db = await openNodeSqliteDatabase(':memory:')
+  await runMigrations(db)
+  await db.run(
+    'insert into workspaces (path, display_name, last_opened_at) values (?, ?, ?)',
     '/work',
     'work',
     null
   )
-  db.prepare(
+  await db.run(
     `insert into sessions (path, session_id, cwd, workspace_path, title, created_at, updated_at)
-     values (?, ?, ?, ?, ?, ?, ?)`
-  ).run(
+     values (?, ?, ?, ?, ?, ?, ?)`,
     '/sessions/a.jsonl',
     'sid-1',
     '/work',
@@ -43,24 +37,23 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
-  db.close()
+afterEach(async () => {
+  await db.close()
 })
 
-function insertEntry(
+async function insertEntry(
   entryId: string,
   type: string,
   inputTokens: number,
   outputTokens: number,
   totalTokens: number,
   cost: number
-): void {
-  db.prepare(
+): Promise<void> {
+  await db.run(
     `insert into session_entries (
        session_path, entry_id, parent_id, type, timestamp,
        input_tokens, output_tokens, total_tokens, cost
-     ) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
+     ) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     '/sessions/a.jsonl',
     entryId,
     null,
@@ -74,7 +67,7 @@ function insertEntry(
 }
 
 describe('usage aggregates', () => {
-  it('counts standalone usage but excludes system metadata from turns', () => {
+  it('counts standalone usage but excludes system metadata from turns', async () => {
     const systemType = usageIndexEntryType({
       id: 'system',
       parentId: null,
@@ -101,22 +94,27 @@ describe('usage aggregates', () => {
         message: { role: 'toolResult' },
       })
     ).toBe('tool_result')
-    insertEntry('system', systemType, 20, 0, 20, 0.1)
-    insertEntry('user', 'user', 15, 0, 15, 0.1)
-    insertEntry('tool', 'tool_result', 10, 0, 10, 0.1)
-    insertEntry('assistant', 'message', 10, 5, 15, 0.1)
-    insertEntry('warm', 'usage', 30, 0, 30, 0.2)
-    const row = db.prepare(usageAggregateSql(null)).get() as UsageAggregateRow | undefined
+    await insertEntry('system', systemType, 20, 0, 20, 0.1)
+    await insertEntry('user', 'user', 15, 0, 15, 0.1)
+    await insertEntry('tool', 'tool_result', 10, 0, 10, 0.1)
+    await insertEntry('assistant', 'message', 10, 5, 15, 0.1)
+    await insertEntry('warm', 'usage', 30, 0, 30, 0.2)
+    const row = await db.get<UsageAggregateRow>(usageAggregateSql(null))
     expect(row?.turnCount).toBe(1)
     expect(row?.totalTokens).toBe(90)
     expect(row?.cost).toBeCloseTo(0.6)
+
+    const summary = await getUsageSummary(db)
+    expect(summary.lifetime.turnCount).toBe(1)
+    expect(summary.lifetime.totalTokens).toBe(90)
+    expect(summary.lifetime.cost).toBeCloseTo(0.6)
   })
 
-  it('adds a toolResult usage row to the tokens without counting it as a turn', () => {
-    insertEntry('assistant-1', 'message', 10, 5, 15, 0.1)
-    insertEntry('tool-1', 'tool_result', 30, 2, 37, 0.2)
+  it('adds a toolResult usage row to the tokens without counting it as a turn', async () => {
+    await insertEntry('assistant-1', 'message', 10, 5, 15, 0.1)
+    await insertEntry('tool-1', 'tool_result', 30, 2, 37, 0.2)
 
-    const row = db.prepare(usageAggregateSql(null)).get() as UsageAggregateRow | undefined
+    const row = await db.get<UsageAggregateRow>(usageAggregateSql(null))
     if (!row) throw new Error('Expected an aggregate row')
 
     expect(Number(row.turnCount)).toBe(1)

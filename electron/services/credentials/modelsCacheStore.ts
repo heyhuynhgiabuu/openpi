@@ -1,3 +1,4 @@
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import type {
   AnyModel,
   ModelsStore,
@@ -5,7 +6,6 @@ import type {
   ModelsStoreOperationOptions,
 } from '@earendil-works/pi-ai'
 import { z } from 'zod'
-import type { SyncSqliteLike } from './sqliteLike'
 
 /**
  * SQLite-backed `ModelsStore` for `@earendil-works/pi-ai` dynamic provider catalogs.
@@ -82,11 +82,15 @@ const storedEntrySchema = z.object({
 })
 
 export class SqliteModelsStore implements ModelsStore {
-  private readonly db: SyncSqliteLike
+  private readonly db: SqliteDatabase
 
-  constructor(db: SyncSqliteLike) {
+  private constructor(db: SqliteDatabase) {
     this.db = db
-    this.db.exec(CREATE_TABLE_SQL)
+  }
+
+  static async open(db: SqliteDatabase): Promise<SqliteModelsStore> {
+    await db.exec(CREATE_TABLE_SQL)
+    return new SqliteModelsStore(db)
   }
 
   async read(
@@ -94,9 +98,10 @@ export class SqliteModelsStore implements ModelsStore {
     options?: ModelsStoreOperationOptions
   ): Promise<ModelsStoreEntry | undefined> {
     options?.signal?.throwIfAborted()
-    const raw = this.db
-      .prepare('SELECT payload FROM provider_model_catalogs WHERE provider_id = ?')
-      .get(providerId)
+    const raw = await this.db.get<Record<string, unknown>>(
+      'SELECT payload FROM provider_model_catalogs WHERE provider_id = ?',
+      providerId
+    )
     if (raw === undefined) return undefined
     const row = payloadRowSchema.safeParse(raw)
     if (!row.success) return undefined
@@ -119,19 +124,20 @@ export class SqliteModelsStore implements ModelsStore {
     options?: ModelsStoreOperationOptions
   ): Promise<void> {
     options?.signal?.throwIfAborted()
-    this.db
-      .prepare(
-        `INSERT INTO provider_model_catalogs (provider_id, payload, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(provider_id) DO UPDATE SET
-           payload = excluded.payload,
-           updated_at = excluded.updated_at`
-      )
-      .run(providerId, JSON.stringify(entry), Date.now())
+    await this.db.run(
+      `INSERT INTO provider_model_catalogs (provider_id, payload, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(provider_id) DO UPDATE SET
+         payload = excluded.payload,
+         updated_at = excluded.updated_at`,
+      providerId,
+      JSON.stringify(entry),
+      Date.now()
+    )
   }
 
   async delete(providerId: string, options?: ModelsStoreOperationOptions): Promise<void> {
     options?.signal?.throwIfAborted()
-    this.db.prepare('DELETE FROM provider_model_catalogs WHERE provider_id = ?').run(providerId)
+    await this.db.run('DELETE FROM provider_model_catalogs WHERE provider_id = ?', providerId)
   }
 }
