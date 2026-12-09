@@ -14,6 +14,7 @@ export const ADDITIVE_COLUMNS: Array<[string, string]> = [
   ['sessions', 'add column archived_at text'],
   ['sessions', 'add column deleted_at text'],
   ['sessions', 'add column imported_from_jsonl text'],
+  ['sessions', 'add column is_branch_head integer not null default 1'],
   ['session_entries', 'add column input_tokens integer not null default 0'],
   ['session_entries', 'add column output_tokens integer not null default 0'],
   ['session_entries', 'add column cache_read_tokens integer not null default 0'],
@@ -62,6 +63,7 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       archived_at text,
       deleted_at text,
       imported_from_jsonl text,
+      is_branch_head integer not null default 1,
       foreign key(workspace_path) references workspaces(path)
     );
 
@@ -107,6 +109,7 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
   // Create indexes on additive columns after alter table ensures they exist.
   await db.exec(`
     create index if not exists idx_sessions_durable_conv on sessions(durable_conversation_id);
+    create index if not exists idx_sessions_root_conv on sessions(root_conversation_id);
     create index if not exists idx_sessions_owner_task on sessions(owner_task_id);
   `)
 }

@@ -6,6 +6,8 @@ import type {
   ProviderLoginEvent,
   SessionHistoryPage,
   SessionReady,
+  SessionTrajectoryResponse,
+  SessionTreeResponse,
 } from '../../src/lib/ipc'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { UnifiedDatabase } from '../services/unifiedDb'
@@ -32,6 +34,8 @@ export interface DurableMainHost {
   detachForeground(): Promise<void>
   abortConversation(conversationId: number): Promise<void>
   exportConversation(conversationId: number, targetPath: string): Promise<void>
+  getSessionTree(conversationId: number, leafId?: string): Promise<SessionTreeResponse>
+  getSessionTrajectory(conversationId: number, leafId?: string): Promise<SessionTrajectoryResponse>
   getSessionHistoryPage(
     conversationId: number,
     options?: { limit?: number; beforeEntryId?: string }

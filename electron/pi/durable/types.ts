@@ -120,6 +120,8 @@ export interface DurableNavigation {
   /** False when the leaf was already there, so no branch was made. */
   switched: boolean
   leafLineId: string | null
+  /** Decimal `EntryRecord.id` string matching `OpenPiConversationView` and durable `/map` nodes. */
+  leafEntryId: string | null
   editorText?: string
 }
 

@@ -41,6 +41,7 @@ export async function listArchivedDurableSessions(
      where durable_conversation_id is not null
        and archived_at is not null
        and deleted_at is null
+       and is_branch_head = 1
      order by archived_at desc`
   )
   return rows.map((row) => ({
@@ -57,9 +58,23 @@ export async function markDurableSessionsArchived(
 ): Promise<number> {
   if (paths.length === 0) return 0
   const ph = paths.map(() => '?').join(', ')
+  // Cascade only to non-head sibling branches (`is_branch_head = 0`) and subagent child rows
+  // (`owner_task_id is not null`) so pre-migration forks (`is_branch_head = 1, owner_task_id is null`)
+  // stay independent.
   return db.runCounted(
-    `update sessions set archived_at = ? where path in (${ph}) and durable_conversation_id is not null and deleted_at is null`,
+    `update sessions set archived_at = ?
+     where durable_conversation_id is not null and deleted_at is null and (
+       path in (${ph})
+       or (
+         (is_branch_head = 0 or owner_task_id is not null)
+         and coalesce(root_conversation_id, durable_conversation_id) in (
+           select coalesce(root_conversation_id, durable_conversation_id) from sessions
+           where path in (${ph}) and durable_conversation_id is not null
+         )
+       )
+     )`,
     archivedAt,
+    ...paths,
     ...paths
   )
 }
@@ -74,9 +89,12 @@ export async function listDurableDeletionTargets(
     `select distinct durable_conversation_id from sessions
      where durable_conversation_id is not null and deleted_at is null and (
        path in (${ph})
-       or root_conversation_id in (
-         select durable_conversation_id from sessions
-         where path in (${ph}) and durable_conversation_id is not null
+       or (
+         (is_branch_head = 0 or owner_task_id is not null)
+         and coalesce(root_conversation_id, durable_conversation_id) in (
+           select coalesce(root_conversation_id, durable_conversation_id) from sessions
+           where path in (${ph}) and durable_conversation_id is not null
+         )
        )
      )`,
     ...paths,
@@ -98,9 +116,12 @@ export async function markDurableSessionsDeleted(
       `update sessions set deleted_at = ?
        where durable_conversation_id is not null and deleted_at is null and (
          path in (${ph})
-         or root_conversation_id in (
-           select durable_conversation_id from sessions
-           where path in (${ph}) and durable_conversation_id is not null
+         or (
+           (is_branch_head = 0 or owner_task_id is not null)
+           and coalesce(root_conversation_id, durable_conversation_id) in (
+             select coalesce(root_conversation_id, durable_conversation_id) from sessions
+             where path in (${ph}) and durable_conversation_id is not null
+           )
          )
        )`,
       deletedAt,
@@ -109,4 +130,39 @@ export async function markDurableSessionsDeleted(
     )
   })
   return changes
+}
+
+export async function setDurableBranchHead(
+  db: SqliteDatabase,
+  rootConversationId: number,
+  activeConversationId: number
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.run(
+      `update sessions
+       set is_branch_head = case when durable_conversation_id = ? then 1 else 0 end
+       where root_conversation_id = ?
+         and owner_task_id is null
+         and deleted_at is null
+         and durable_conversation_id is not null`,
+      activeConversationId,
+      rootConversationId
+    )
+  })
+}
+
+export async function listDurableBranchIds(
+  db: SqliteDatabase,
+  rootConversationId: number
+): Promise<number[]> {
+  const rows = await db.all<{ durable_conversation_id: number }>(
+    `select durable_conversation_id from sessions
+     where root_conversation_id = ?
+       and owner_task_id is null
+       and deleted_at is null
+       and durable_conversation_id is not null
+     order by durable_conversation_id asc`,
+    rootConversationId
+  )
+  return rows.map((row) => Number(row.durable_conversation_id))
 }

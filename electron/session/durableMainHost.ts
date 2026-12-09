@@ -184,8 +184,14 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     syncActiveSessionRow,
     openForkedConversation: (id: number, rootId: number, cwd: string) =>
       attachBranch(id, rootId, cwd, false),
-    switchActiveBranch: (id: number, rootId: number, cwd: string) =>
-      attachBranch(id, rootId, cwd, true),
+    switchActiveBranch: async (id: number, rootId: number, cwd: string) => {
+      const ready = await attachBranch(id, rootId, cwd, false)
+      if (!closed && active?.conversationId === id) {
+        await sessionIndex.setDurableBranchHead(rootId, id)
+        deps.emitSidecarMessage({ type: 'session_ready', payload: ready })
+      }
+      return ready
+    },
     reloadActive: async () => {
       if (!active) throw new Error('No active durable session to reload')
       ;(await getHarness()).clearCaches()
@@ -265,6 +271,8 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
         deps.sessionIndex,
         active?.cwd ?? null
       ),
+    getSessionTree: views.getSessionTree,
+    getSessionTrajectory: views.getSessionTrajectory,
     getSessionHistoryPage: views.getSessionHistoryPage,
     subscribeConversationView: views.subscribeConversationView,
     unsubscribeConversationView: views.unsubscribeConversationView,

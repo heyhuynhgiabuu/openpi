@@ -34,6 +34,7 @@ export const SESSIONS_COLUMNS = [
   'archived_at',
   'deleted_at',
   'imported_from_jsonl',
+  'is_branch_head',
 ]
 
 export const ENTRY_COLUMNS = [
@@ -86,6 +87,7 @@ export const COLUMN_TYPES = {
   'sessions.archived_at': 'text',
   'sessions.deleted_at': 'text',
   'sessions.imported_from_jsonl': 'text',
+  'sessions.is_branch_head': 'integer',
   'session_entries.session_path': 'text',
   'session_entries.entry_id': 'text',
   'session_entries.parent_id': 'text',
@@ -141,6 +143,7 @@ export const NOT_NULL_COLUMNS: Array<[table: string, columns: string[]]> = [
       'last_model',
       'file_mtime',
       'usage_index_version',
+      'is_branch_head',
     ],
   ],
   [
@@ -194,6 +197,7 @@ export const COLUMN_DEFAULTS = {
   'sessions.archived_at': null,
   'sessions.deleted_at': null,
   'sessions.imported_from_jsonl': null,
+  'sessions.is_branch_head': '1',
   'session_entries.session_path': null,
   'session_entries.entry_id': null,
   'session_entries.parent_id': null,
@@ -237,6 +241,7 @@ export const EXPECTED_INDEXES: Array<[string, string, string[], boolean]> = [
   ['idx_sessions_created', 'sessions', ['created_at'], false],
   ['idx_sessions_updated', 'sessions', ['updated_at'], false],
   ['idx_sessions_durable_conv', 'sessions', ['durable_conversation_id'], false],
+  ['idx_sessions_root_conv', 'sessions', ['root_conversation_id'], false],
   ['idx_sessions_owner_task', 'sessions', ['owner_task_id'], false],
   ['idx_session_entries_parent', 'session_entries', ['session_path', 'parent_id'], false],
 ]

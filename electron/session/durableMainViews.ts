@@ -4,6 +4,8 @@ import {
   type ConversationViewLoadOlderResult,
   type ConversationViewPatch,
   type SessionHistoryPage,
+  type SessionTrajectoryResponse,
+  type SessionTreeResponse,
 } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
@@ -34,6 +36,8 @@ export interface DurableMainViewManager {
     beforeEntryId: number,
     limit?: number
   ): Promise<ConversationViewLoadOlderResult>
+  getSessionTree(conversationId: number, leafId?: string): Promise<SessionTreeResponse>
+  getSessionTrajectory(conversationId: number, leafId?: string): Promise<SessionTrajectoryResponse>
   cleanupSender(senderId: number): Promise<void>
   closeAll(): Promise<void>
 }
@@ -55,17 +59,26 @@ export function createDurableMainViewManager(deps: {
     return next
   }
 
-  async function ensureOpen(harness: MultiDurableHarness, conversationId: number): Promise<void> {
+  async function ensureOpen(harness: MultiDurableHarness, conversationId: number) {
     const sessionPath = durableSessionPath(conversationId)
     if (!deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
       throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
     }
-    if (harness.hasConversation(conversationId)) return
     const cwd =
       (await deps.sessionIndex.getSessionWorkspace(sessionPath)) ??
       deps.getActiveCwd() ??
       process.cwd()
-    await harness.openConversation({ conversationId, cwd })
+    const rootId = deps.sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
+    const branchConversationIds = await deps.sessionIndex.listDurableBranchIds(rootId)
+    await harness.openConversation({ conversationId, cwd, branchConversationIds })
+    return {
+      sessionPath,
+      header: {
+        sessionId: deps.metaForConversation(conversationId).sessionId,
+        cwd,
+        startedAt: new Date().toISOString(),
+      },
+    }
   }
 
   return {
@@ -167,6 +180,18 @@ export function createDurableMainViewManager(deps: {
       const harness = await deps.getHarness()
       await ensureOpen(harness, conversationId)
       return harness.loadOlderEntries(conversationId, beforeEntryId, limit)
+    },
+
+    async getSessionTree(conversationId, leafId) {
+      const harness = await deps.getHarness()
+      const { sessionPath, header } = await ensureOpen(harness, conversationId)
+      return harness.getSessionTree(conversationId, sessionPath, header, leafId)
+    },
+
+    async getSessionTrajectory(conversationId, leafId) {
+      const harness = await deps.getHarness()
+      const { sessionPath, header } = await ensureOpen(harness, conversationId)
+      return harness.getSessionTrajectory(conversationId, sessionPath, header, leafId)
     },
 
     async cleanupSender(senderId: number): Promise<void> {

@@ -132,6 +132,7 @@ export async function listWorkspaces(db: SqliteDatabase): Promise<WorkspaceInfo[
        and s.owner_task_id is null
        and s.deleted_at is null
        and s.archived_at is null
+       and s.is_branch_head = 1
      where w.last_opened_at is not null
      group by w.path
      order by w.last_opened_at desc, w.display_name asc`
@@ -206,11 +207,13 @@ export async function listSessions(
   const limit = options.limit ? Math.min(Math.max(options.limit, 1), 500) : null
   const offset = options.offset ? Math.max(options.offset, 0) : 0
 
-  // Invariant #4: hide subagent child conversations (`owner_task_id IS NOT NULL`), plus archived/deleted.
+  // Invariant #4: hide subagent child conversations (`owner_task_id IS NOT NULL`), plus archived/deleted
+  // and non-head branches from `navigate_tree`.
   const where: string[] = [
     'owner_task_id is null',
     'deleted_at is null',
     'archived_at is null',
+    'is_branch_head = 1',
     'path not in (select imported_from_jsonl from sessions where imported_from_jsonl is not null)',
   ]
   const params: SqliteValue[] = []

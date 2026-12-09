@@ -229,11 +229,8 @@ export async function dispatchDurableCommand(
         cwd: active.cwd,
         startedAt: active.startedAt,
       })
-      const ready = await deps.openForkedConversation(
-        forkedId,
-        active.rootConversationId,
-        active.cwd
-      )
+      // Independent forks start their own session root so sidebar/deletion stay isolated from parent.
+      const ready = await deps.openForkedConversation(forkedId, forkedId, active.cwd)
       return { type: 'session_ready', requestId: cmd.requestId, payload: ready }
     }
 
@@ -250,7 +247,7 @@ export async function dispatchDurableCommand(
       }
       const navResult: { cancelled: boolean; leafId: string | null; editorText?: string } = {
         cancelled: !result.switched,
-        leafId: result.leafLineId,
+        leafId: result.leafEntryId,
       }
       if (result.editorText !== undefined) navResult.editorText = result.editorText
       return {

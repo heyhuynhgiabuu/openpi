@@ -73,14 +73,21 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
     async (_event, raw: unknown): Promise<SessionTreeResponse> => {
       const { path: submittedPath, leafId } = sessionTreeRequestSchema.parse(raw)
       const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
-      // No file yet means there is no tree to build.
-      if (!sessionPath || parseDurableSessionPath(sessionPath) !== null) {
+      if (!sessionPath) {
         return {
-          sessionPath: sessionPath ?? path.resolve(submittedPath),
+          sessionPath: path.resolve(submittedPath),
           branches: [],
           forkPoints: [],
           activeLeafId: null,
         }
+      }
+      const durableId = parseDurableSessionPath(sessionPath)
+      if (durableId !== null) {
+        const durableHost = deps.getDurableMainHost?.()
+        if (!durableHost) {
+          return { sessionPath, branches: [], forkPoints: [], activeLeafId: null }
+        }
+        return durableHost.getSessionTree(durableId, leafId)
       }
       return (
         deps.getSessionIndex()?.getSessionTree(sessionPath, leafId) ?? {
@@ -98,12 +105,20 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
     async (_event, raw: unknown): Promise<SessionTrajectoryResponse> => {
       const { path: submittedPath, leafId } = sessionTreeRequestSchema.parse(raw)
       const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
-      if (!sessionPath || parseDurableSessionPath(sessionPath) !== null) {
+      if (!sessionPath) {
         return {
-          sessionPath: sessionPath ?? path.resolve(submittedPath),
+          sessionPath: path.resolve(submittedPath),
           activeLeafId: null,
           rows: [],
         }
+      }
+      const durableId = parseDurableSessionPath(sessionPath)
+      if (durableId !== null) {
+        const durableHost = deps.getDurableMainHost?.()
+        if (!durableHost) {
+          return { sessionPath, activeLeafId: null, rows: [] }
+        }
+        return durableHost.getSessionTrajectory(durableId, leafId)
       }
       return (
         deps.getSessionIndex()?.getSessionTrajectory(sessionPath, leafId) ?? {
