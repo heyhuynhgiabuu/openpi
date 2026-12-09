@@ -2,6 +2,7 @@ import { ipcRenderer } from 'electron'
 import type {
   AppInfo,
   BashExecutionResult,
+  ConversationViewLoadOlderResult,
   CustomizationsInventory,
   DiagnosticsBundle,
   ExportSessionBundleResult,
@@ -126,4 +127,14 @@ export const sessionApi = {
   getSessionInfo: (): Promise<SessionInfo | null> => ipcRenderer.invoke(IPC.GET_SESSION_INFO),
   copyLastAssistantText: (): Promise<string | null> =>
     ipcRenderer.invoke(IPC.COPY_LAST_ASSISTANT_TEXT),
+  subscribeConversationView: (conversationId: number): Promise<void> =>
+    ipcRenderer.invoke(IPC.CONVERSATION_VIEW_SUBSCRIBE, { conversationId }),
+  unsubscribeConversationView: (conversationId: number): Promise<void> =>
+    ipcRenderer.invoke(IPC.CONVERSATION_VIEW_UNSUBSCRIBE, { conversationId }),
+  loadOlderConversationEntries: (
+    conversationId: number,
+    beforeEntryId: number,
+    limit?: number
+  ): Promise<ConversationViewLoadOlderResult> =>
+    ipcRenderer.invoke(IPC.CONVERSATION_VIEW_LOAD_OLDER, { conversationId, beforeEntryId, limit }),
 } as const

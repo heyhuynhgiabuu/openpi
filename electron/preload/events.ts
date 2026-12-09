@@ -2,12 +2,19 @@ import { ipcRenderer } from 'electron'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type {
   ArtifactUpdate,
+  ConversationViewPatch,
   RemoteSessionUpdate,
   SessionError,
   SessionEvent,
   SessionReady,
 } from '../../src/lib/ipc'
-import { IPC, sessionErrorSchema, sessionEventSchema, sessionReadySchema } from '../../src/lib/ipc'
+import {
+  conversationViewPatchSchema,
+  IPC,
+  sessionErrorSchema,
+  sessionEventSchema,
+  sessionReadySchema,
+} from '../../src/lib/ipc'
 
 interface RemoteSessionStatusPayload {
   app: string
@@ -36,6 +43,15 @@ export const eventsApi = {
     }
     ipcRenderer.on(IPC.SESSION_EVENT, handler)
     return () => ipcRenderer.removeListener(IPC.SESSION_EVENT, handler)
+  },
+
+  onConversationViewPatch: (cb: (patch: ConversationViewPatch) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
+      const parsed = conversationViewPatchSchema.safeParse(raw)
+      if (parsed.success) cb(parsed.data)
+    }
+    ipcRenderer.on(IPC.CONVERSATION_VIEW_PATCH, handler)
+    return () => ipcRenderer.removeListener(IPC.CONVERSATION_VIEW_PATCH, handler)
   },
 
   onSessionError: (cb: (error: SessionError) => void) => {
