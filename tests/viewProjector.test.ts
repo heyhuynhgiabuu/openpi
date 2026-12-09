@@ -1,4 +1,3 @@
-import { UnsafePathError } from '@earendil-works/chord/delta'
 import type { ConversationView, EntryId, TaskGraph, TaskId } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
 import { wrapSummary } from '../electron/pi/durable/text'
@@ -236,7 +235,7 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
     broadcaster.close()
   })
 
-  it('coalesces rapid updates and enforces seq-gap, switch-base, and prototype-pollution guards', () => {
+  it('coalesces rapid updates within the flushMs window', () => {
     vi.useFakeTimers()
     try {
       const v0 = projectConversationView({ conversationView: makeView(), meta: BASE_META })
@@ -268,35 +267,10 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
       expect(received).toHaveLength(1)
       vi.advanceTimersByTime(25)
       expect(received).toHaveLength(2)
-
-      // Wrong-conversation incremental patch must throw WITHOUT clobbering active decoder/state.
-      expect(() =>
-        client.apply({
-          conversationId: 99,
-          seq: 1,
-          isBase: false,
-          ops: [['s', ['status'], 'idle']],
-        })
-      ).toThrow(/while viewing 1/)
-      expect(client.current?.conversationId).toBe(1)
-
-      // Sequence gap must throw and reset client until a fresh base arrives.
-      expect(() =>
-        client.apply({ conversationId: 1, seq: 5, isBase: false, ops: [['s', ['status'], 'idle']] })
-      ).toThrow(/sequence gap/)
-      expect(client.current).toBeNull()
-
-      // Prototype-polluting wire op rejected cleanly.
-      client.apply({ conversationId: 1, seq: 0, isBase: true, ops: [['r', v0]] })
-      expect(() =>
-        client.apply({
-          conversationId: 1,
-          seq: 1,
-          isBase: false,
-          ops: [['s', ['__proto__', 'polluted'], true]],
-        })
-      ).toThrow(UnsafePathError)
-      expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+      expect(client.current?.live.streamingMessage).toEqual({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'abc' }],
+      })
       broadcaster.close()
     } finally {
       vi.useRealTimers()

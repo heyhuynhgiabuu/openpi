@@ -118,27 +118,45 @@ export function createConversationDeltaBroadcaster(
   let timer: ReturnType<typeof setTimeout> | null = null
   let seq = 0
   let closed = false
+  let emitting = false
   const subscribers = new Set<Subscriber>()
 
   const emitNow = (next: OpenPiConversationView): void => {
-    // SAFETY: `OpenPiConversationView` is strictly JSON-serializable (validated by Zod at boundary).
-    const ops = diffRevisions(published as unknown as JsonValue, next as unknown as JsonValue)
-    if (ops.length === 0) return
-    const baseFrame = isBase(ops)
-    published = next
-    seq += 1
-    for (const sub of [...subscribers]) {
-      if (!subscribers.has(sub)) continue
-      try {
-        sub.listener({
-          conversationId: published.conversationId,
-          seq,
-          isBase: baseFrame,
-          ops: sub.wireEncoder.encode(ops),
-        })
-      } catch {
-        // Isolate subscriber delivery failures so other consumers stay in sync.
+    if (emitting) {
+      pending = next
+      return
+    }
+    emitting = true
+    try {
+      let target: OpenPiConversationView | null = next
+      while (!closed && target !== null) {
+        // SAFETY: `OpenPiConversationView` is strictly JSON-serializable (validated by Zod at boundary).
+        const ops = diffRevisions(published as unknown as JsonValue, target as unknown as JsonValue)
+        if (ops.length > 0) {
+          const baseFrame = isBase(ops)
+          published = target
+          seq += 1
+          const batchSeq = seq
+          const batchConvId = published.conversationId
+          for (const sub of [...subscribers]) {
+            if (!subscribers.has(sub)) continue
+            try {
+              sub.listener({
+                conversationId: batchConvId,
+                seq: batchSeq,
+                isBase: baseFrame,
+                ops: sub.wireEncoder.encode(ops),
+              })
+            } catch {
+              // Isolate subscriber delivery failures so other consumers stay in sync.
+            }
+          }
+        }
+        target = pending
+        pending = null
       }
+    } finally {
+      emitting = false
     }
   }
 

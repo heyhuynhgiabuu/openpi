@@ -94,10 +94,16 @@ export function createConversationViewClient(): ConversationViewClient {
 
       try {
         const ops = wireDecoder.decode(patch.ops)
-        const applied = applyImmutable<OpenPiConversationView>(current, ops)
-        current = applied
+        const applied = applyImmutable<unknown>(current, ops)
+        const validated = openPiConversationViewSchema.parse(applied)
+        if (validated.conversationId !== patch.conversationId) {
+          throw new Error(
+            `ConversationView incremental patch mutated conversationId (${validated.conversationId} !== ${patch.conversationId})`
+          )
+        }
+        current = validated
         lastSeq = patch.seq
-        return applied
+        return validated
       } catch (error) {
         reset()
         throw error

@@ -1,4 +1,5 @@
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { UnsafePathError } from '@earendil-works/chord/delta'
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { describe, expect, it } from 'vitest'
@@ -112,5 +113,61 @@ describe('viewProjector real Harness oracle (Stage 3.2)', () => {
     } finally {
       await harness.close(BACKGROUND_CONTEXT)
     }
+  })
+
+  it('enforces seq-gap, switch-base, Zod incremental validation, and prototype-pollution guards', () => {
+    const baseView = {
+      conversationId: 1,
+      sessionId: 's1',
+      sessionName: null,
+      cwd: '/tmp/ws',
+      status: 'idle' as const,
+      model: null,
+      thinkingLevel: null,
+      entries: [],
+      hasMoreBefore: false,
+      beforeEntryId: null,
+      live: { tools: [], nestedTools: [], compactions: [] },
+      queue: { steering: [], followUp: [] },
+      subagents: [],
+    }
+    const client = createConversationViewClient()
+    client.apply({ conversationId: 1, seq: 0, isBase: true, ops: [['r', baseView]] })
+
+    // Wrong-conversation incremental patch must throw without clobbering active state.
+    expect(() =>
+      client.apply({ conversationId: 99, seq: 1, isBase: false, ops: [['s', ['status'], 'idle']] })
+    ).toThrow(/while viewing 1/)
+    expect(client.current?.conversationId).toBe(1)
+
+    // Incremental patch that violates OpenPiConversationView schema must throw and reset.
+    expect(() =>
+      client.apply({
+        conversationId: 1,
+        seq: 1,
+        isBase: false,
+        ops: [['s', ['entries'], 'not-an-array']],
+      })
+    ).toThrow()
+    expect(client.current).toBeNull()
+
+    // Sequence gap must throw and reset client until a fresh base arrives.
+    client.apply({ conversationId: 1, seq: 0, isBase: true, ops: [['r', baseView]] })
+    expect(() =>
+      client.apply({ conversationId: 1, seq: 5, isBase: false, ops: [['s', ['status'], 'idle']] })
+    ).toThrow(/sequence gap/)
+    expect(client.current).toBeNull()
+
+    // Prototype-polluting wire op rejected cleanly.
+    client.apply({ conversationId: 1, seq: 0, isBase: true, ops: [['r', baseView]] })
+    expect(() =>
+      client.apply({
+        conversationId: 1,
+        seq: 1,
+        isBase: false,
+        ops: [['s', ['__proto__', 'polluted'], true]],
+      })
+    ).toThrow(UnsafePathError)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 })
