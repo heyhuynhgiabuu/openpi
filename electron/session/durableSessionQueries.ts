@@ -58,14 +58,15 @@ export async function markDurableSessionsArchived(
 ): Promise<number> {
   if (paths.length === 0) return 0
   const ph = paths.map(() => '?').join(', ')
-  // Cascade only to non-head sibling branches (`is_branch_head = 0`) so pre-migration forks
-  // that still share a legacy `root_conversation_id` with `is_branch_head = 1` stay independent.
+  // Cascade only to non-head sibling branches (`is_branch_head = 0`) and subagent child rows
+  // (`owner_task_id is not null`) so pre-migration forks (`is_branch_head = 1, owner_task_id is null`)
+  // stay independent.
   return db.runCounted(
     `update sessions set archived_at = ?
      where durable_conversation_id is not null and deleted_at is null and (
        path in (${ph})
        or (
-         is_branch_head = 0
+         (is_branch_head = 0 or owner_task_id is not null)
          and coalesce(root_conversation_id, durable_conversation_id) in (
            select coalesce(root_conversation_id, durable_conversation_id) from sessions
            where path in (${ph}) and durable_conversation_id is not null
@@ -89,7 +90,7 @@ export async function listDurableDeletionTargets(
      where durable_conversation_id is not null and deleted_at is null and (
        path in (${ph})
        or (
-         is_branch_head = 0
+         (is_branch_head = 0 or owner_task_id is not null)
          and coalesce(root_conversation_id, durable_conversation_id) in (
            select coalesce(root_conversation_id, durable_conversation_id) from sessions
            where path in (${ph}) and durable_conversation_id is not null
@@ -116,7 +117,7 @@ export async function markDurableSessionsDeleted(
        where durable_conversation_id is not null and deleted_at is null and (
          path in (${ph})
          or (
-           is_branch_head = 0
+           (is_branch_head = 0 or owner_task_id is not null)
            and coalesce(root_conversation_id, durable_conversation_id) in (
              select coalesce(root_conversation_id, durable_conversation_id) from sessions
              where path in (${ph}) and durable_conversation_id is not null
