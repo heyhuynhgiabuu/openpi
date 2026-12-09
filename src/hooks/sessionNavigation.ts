@@ -26,8 +26,8 @@ interface SessionNavigationDeps {
 export function createSessionNavigation(deps: SessionNavigationDeps) {
   const openWorkspace = async () => {
     deps.setError(null)
-    deps.setParentStack([])
-    await deps.api.pickWorkspace()
+    const picked = await deps.api.pickWorkspace()
+    if (!picked.cancelled) deps.setParentStack([])
     await deps.sessionIndex.loadSessionIndex()
   }
 
@@ -83,11 +83,17 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
   }
 
   const createNewSession = async (mode?: 'local' | 'worktree', baseBranch?: string) => {
+    const previousStack = deps.getParentStack()
     deps.setError(null)
-    deps.setParentStack([])
     const cwd = deps.sessionIndex.selectedWorkspaceForQuery() ?? deps.getReady()?.cwd
     if (!cwd) return
-    await deps.api.newSession(cwd, mode, baseBranch)
+    deps.setParentStack([])
+    try {
+      await deps.api.newSession(cwd, mode, baseBranch)
+    } catch (error) {
+      deps.setParentStack(previousStack)
+      throw error
+    }
   }
 
   return { openWorkspace, openExistingSession, openSubSession, popToParent, createNewSession }

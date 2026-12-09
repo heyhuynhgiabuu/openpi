@@ -22,6 +22,7 @@ function readConvId(obj: Record<string, unknown> | undefined): number | null {
 
 export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   const [open, setOpen] = createSignal(false)
+  const [expanded, setExpanded] = createSignal(false)
   const [notice, setNotice] = createSignal<string | null>(null)
 
   const convId = createMemo(() => readConvId(props.card.details))
@@ -76,10 +77,9 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   }
 
   const result = () => props.card.output?.trim() ?? ''
+  const isTruncated = () => result().length > RESULT_PREVIEW_CHARS
   const resultPreview = () =>
-    result().length > RESULT_PREVIEW_CHARS
-      ? `${result().slice(0, RESULT_PREVIEW_CHARS)}…`
-      : result()
+    !expanded() && isTruncated() ? `${result().slice(0, RESULT_PREVIEW_CHARS)}…` : result()
 
   return (
     <div
@@ -147,6 +147,15 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
             <Show when={result()}>
               <div class={`tool-ran-output${props.card.isError ? ' is-error' : ''}`}>
                 <pre>{resultPreview()}</pre>
+                <Show when={isTruncated()}>
+                  <button
+                    type="button"
+                    class="task-tool-open"
+                    onClick={() => setExpanded((v) => !v)}
+                  >
+                    {expanded() ? 'Show less' : `Show full output (${result().length} chars)`}
+                  </button>
+                </Show>
               </div>
             </Show>
           </div>

@@ -195,17 +195,19 @@ export function createSessionActions(deps: SessionActionDeps) {
       const parentId = parseDurableConversationId(deps.ready()?.sessionFile)
       if (parentId === null) throw new Error('No active durable parent session.')
       if (taskId.startsWith('durable-subagent:name:')) {
-        await window.openpi.stopSubagent({
+        const res = await window.openpi.stopSubagent({
           parentConversationId: parentId,
           name: taskId.slice('durable-subagent:name:'.length),
         })
+        if (!res.stopped) throw new Error('Subagent is no longer running.')
         return
       }
       if (taskId.startsWith('durable-subagent:id:')) {
-        await window.openpi.stopSubagent({
+        const res = await window.openpi.stopSubagent({
           parentConversationId: parentId,
           childConversationId: Number(taskId.slice('durable-subagent:id:'.length)),
         })
+        if (!res.stopped) throw new Error('Subagent is no longer running.')
         return
       }
     }
