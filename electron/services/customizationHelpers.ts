@@ -6,7 +6,7 @@
 import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { collectExtensionFiles } from './extensionFiles'
-import type { SettingsManager } from '@earendil-works/pi-coding-agent'
+import type { OpenPiSettingsReader } from './settingsStore'
 import type {
   CustomizationDiagnostic,
   CustomizationItem,
@@ -110,7 +110,7 @@ export function discoverExtensionItems(options: {
   cwd: string
   agentDir: string
   /** Only the two settings getters are read, so callers can pass a stand-in. */
-  settingsManager: Pick<SettingsManager, 'getGlobalSettings' | 'getProjectSettings'>
+  settingsManager: Pick<OpenPiSettingsReader, 'getGlobalSettings' | 'getProjectSettings'>
   diagnostics: CustomizationDiagnostic[]
   workspaceTrusted: boolean
 }): CustomizationItem[] {

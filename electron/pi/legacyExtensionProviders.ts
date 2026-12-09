@@ -1,6 +1,10 @@
 import { DefaultResourceLoader, SettingsManager } from '@earendil-works/pi-coding-agent'
-import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
-import { settleProviders, type ProviderLoadOptions, type ProviderRegistrar } from './providerSettle'
+import type { CustomizationDiagnostic } from '../../src/lib/ipc'
+import {
+  settleProviders,
+  type ProviderLoadOptions,
+  type ProviderRegistrar,
+} from './legacyProviderSettle'
 
 export interface ExtensionProviderRoots {
   /** The global Pi agent dir; its `extensions/` is the user's own code. */

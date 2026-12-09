@@ -3,7 +3,7 @@ import { getSupportedThinkingLevels, type Api, type Model } from '@earendil-work
 import { SessionManager } from '@earendil-works/pi-coding-agent'
 import { openDurableHarness } from './durable/harness'
 import { chooseDurableModel } from './durableModel'
-import { registerExtensionProviders } from './durable/providers'
+import { registerExtensionProviders } from './legacyExtensionProviders'
 import {
   createDurableSessions,
   type DurableIdentity,

@@ -1,6 +1,6 @@
 import type { Provider } from '@earendil-works/pi-ai'
 import type { ProviderConfig } from '@earendil-works/pi-coding-agent'
-import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
+import type { CustomizationDiagnostic } from '../../src/lib/ipc'
 
 /**
  * Wait until the registered extension providers are actually usable, without letting a broken one

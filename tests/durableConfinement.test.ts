@@ -20,7 +20,10 @@ async function walkSources(dir: string, out: string[] = []): Promise<string[]> {
     if (entry.isDirectory()) {
       if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'out') continue
       await walkSources(full, out)
-    } else if (/\.(ts|tsx|mjs|js)$/.test(entry.name) && !/\.(test|d)\.(ts|tsx)$/.test(entry.name)) {
+    } else if (
+      /\.(ts|tsx|mts|cts|mjs|cjs|js)$/.test(entry.name) &&
+      !/\.(test|d)\.(ts|tsx)$/.test(entry.name)
+    ) {
       out.push(full)
     }
   }
@@ -37,6 +40,21 @@ describe('pi-durable import confinement', () => {
         if (path.startsWith(`${ALLOWED_DIR}/`)) continue
         const source = await readFile(file, 'utf8')
         if (source.includes('@earendil-works/pi-durable')) violations.push(path)
+      }
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('keeps @earendil-works/pi-coding-agent and @earendil-works/pi-tui out of electron/pi/durable/', async () => {
+    const violations: string[] = []
+    const durableFiles = await walkSources(join(ROOT, ALLOWED_DIR))
+    for (const file of durableFiles) {
+      const source = await readFile(file, 'utf8')
+      if (
+        source.includes('@earendil-works/pi-coding-agent') ||
+        source.includes('@earendil-works/pi-tui')
+      ) {
+        violations.push(repoPath(file))
       }
     }
     expect(violations).toEqual([])

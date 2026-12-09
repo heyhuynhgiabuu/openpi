@@ -5,7 +5,7 @@ import { scanDurableResources } from './resourceScanner'
 
 /**
  * Pure filesystem customizations discovery for the durable runtime (Stage 2).
- * Zero `@earendil-works/pi-coding-agent` imports and zero `npm` subprocesses.
+ * Zero legacy SDK imports and zero `npm` subprocesses.
  */
 
 export { stripFrontmatter }

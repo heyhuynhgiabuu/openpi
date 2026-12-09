@@ -9,7 +9,7 @@ const themeFileSchema = z.object({ name: z.string().optional() }).passthrough()
 
 /**
  * Pure filesystem discovery for durable Skills, Prompt Templates, and Themes.
- * Zero `@earendil-works/pi-coding-agent` imports and zero `npm` subprocesses.
+ * Zero legacy SDK imports and zero `npm` subprocesses.
  */
 
 export type ScannedScope = 'user' | 'project'
