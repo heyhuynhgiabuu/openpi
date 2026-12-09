@@ -12,7 +12,6 @@ import { createSessionEventHandle, type SessionPipeRefs } from './session/sessio
 import { registerRefreshEffects, registerSessionIpc } from './session/sessionIpcWiring'
 import { createTaskCardResolvers } from './session/taskCardResolvers'
 import { applyGetters } from './session/getters'
-import { useTaskHistoryPolling } from './session/useTaskHistoryPolling'
 import { useAgentRunMetrics } from './useAgentRunMetrics'
 import { selectActiveConversationSignals, useConversationView } from './useConversationView'
 import { useExtensionTrackers } from './useExtensionTrackers'
@@ -41,7 +40,7 @@ export function useOpenPiSession() {
   const [error, setError] = createSignal<string | null>(null)
   const [queueMode, setQueueMode] = createSignal<QueueMode>('prompt')
   const [parentStack, setParentStack] = createSignal<Array<ParentStackEntry>>([])
-  const [taskHistory, setTaskHistory] = createSignal<TaskHistoryEntry[]>([])
+  const [taskHistory] = createSignal<TaskHistoryEntry[]>([])
   const isSubSession = createMemo<boolean>(() => isSubSessionPath(ready()?.sessionFile))
   const [currentModel, setCurrentModel] = createSignal<ModelInfo | null>(null)
   const [thinkingLevel, setThinkingLevelState] = createSignal<string>('medium')
@@ -157,8 +156,6 @@ export function useOpenPiSession() {
     trackers,
     taskHistory,
   })
-
-  useTaskHistoryPolling(ready, setTaskHistory)
 
   registerRefreshEffects({
     ready,

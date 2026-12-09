@@ -62,17 +62,6 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
     IPC.INSTALL_PACKAGE,
     async (_event, raw: unknown): Promise<PackageOperationResult> => {
       const { source, scope } = packageOperationRequestSchema.parse(raw)
-      const approved = await deps.confirmHighRiskMutation({
-        title: 'Install Pi package?',
-        message: 'Confirm Pi package installation',
-        detail: `${source} will be installed in ${scope} settings. Pi packages may provide executable extensions with full Node permissions.`,
-      })
-      if (!approved) {
-        return packageOperationResultSchema.parse({
-          ok: false,
-          output: 'Package installation cancelled.',
-        })
-      }
       const { installCustomizationPackage } = await deps.getCustomizationsHost()
       return packageOperationResultSchema.parse(
         await installCustomizationPackage({
@@ -89,12 +78,6 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
     IPC.REMOVE_PACKAGE,
     async (_event, raw: unknown): Promise<PackageOperationResult> => {
       const { source, scope } = packageOperationRequestSchema.parse(raw)
-      const approved = await deps.confirmHighRiskMutation({
-        title: 'Confirm Pi package removal',
-        message: `Remove ${scope} Pi package?`,
-        detail: `${source}\n\nThis mutates Pi ${scope} settings and may remove extension/skill resources from OpenPi.`,
-      })
-      if (!approved) return packageOperationResultSchema.parse({ ok: false, output: 'Cancelled.' })
       const { removeCustomizationPackage } = await deps.getCustomizationsHost()
       return packageOperationResultSchema.parse(
         await removeCustomizationPackage({

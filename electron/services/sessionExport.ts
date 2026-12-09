@@ -13,10 +13,10 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { resolveAuthorizedFile, resolveAuthorizedSessionFile } from '../session/sessionPath'
-import { PI_TASK_SHORT_ID, resolveSubSessionPath } from './piTaskArtifacts'
+import { resolveAuthorizedSessionFile } from '../session/sessionPath'
 
 export const EXPORT_BUNDLE_VERSION = 1
+const PI_TASK_SHORT_ID = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,80}$/
 /** Upper bound on sub-sessions per export; a runaway number means bad parsing. */
 const MAX_SUB_SESSIONS = 50
 const TASK_ID_CAPTURE = /Task ID:[ \t]*([A-Za-z0-9][A-Za-z0-9._-]{1,120})/g
@@ -140,13 +140,9 @@ export function buildSessionExportBundle(args: BuildSessionExportArgs): SessionE
   }
 
   const sessionCopy = writeFile('session.jsonl', sessionFile)
-  // Sub-sessions referenced by task results in this conversation. Each copy is
-  // named <taskId>.jsonl: pi-task names every sub-session file session.jsonl,
-  // so copying basenames would clobber all but the last.
   const subSessions: Array<ExportedFile & { taskId: string }> = []
   const skippedTasks: string[] = []
   if (workspaceCwd) {
-    const artifactsDir = path.join(workspaceCwd, '.pi', 'artifacts')
     const taskIds = findSessionTaskIds(sessionFile)
     if (taskIds.length >= MAX_SUB_SESSIONS) {
       warnings.push(
@@ -154,36 +150,8 @@ export function buildSessionExportBundle(args: BuildSessionExportArgs): SessionE
       )
     }
     for (const taskId of taskIds) {
-      // A sub-session that cannot be resolved or authorized (SDK background
-      // sessions may live outside .pi/artifacts; symlinked paths are refused)
-      // is skipped with a warning — one stray task must not kill the export.
-      let authorized: string
-      try {
-        const resolved = resolveSubSessionPath(artifactsDir, taskId)
-        if (!resolved) {
-          skippedTasks.push(taskId)
-          warnings.push(`Sub-session ${taskId} not found; skipped.`)
-          continue
-        }
-        authorized = authorizeExportSessionFile(() =>
-          resolveAuthorizedFile(
-            resolved,
-            [{ anchor: workspaceCwd, root: artifactsDir }],
-            ['.jsonl']
-          )
-        )
-      } catch (err) {
-        skippedTasks.push(taskId)
-        warnings.push(
-          `Sub-session ${taskId} skipped: ${err instanceof Error ? err.message : String(err)}`
-        )
-        continue
-      }
-      // Forward slashes in the bundle name: manifest entries are a portable
-      // artifact (checksummed, read on any OS); writeFile joins against the
-      // native outDir for the actual filesystem target.
-      const copy = writeFile(`sub-sessions/${taskId}.jsonl`, authorized)
-      subSessions.push({ ...copy, taskId })
+      skippedTasks.push(taskId)
+      warnings.push(`Sub-session ${taskId} not found; skipped.`)
     }
   }
   if (skippedTasks.length > 0) {
@@ -214,7 +182,6 @@ export function buildSessionExportBundle(args: BuildSessionExportArgs): SessionE
       '',
       `session.jsonl is an exact copy of the Pi session file (JSONL v3 tree:`,
       `parentId links, branches, and compactions preserved).`,
-      `sub-sessions/ holds pi-task child sessions referenced by task results.`,
       `manifest.json carries the export version and SHA-256 checksums.`,
       '',
       ...warnings,

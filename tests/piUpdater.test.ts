@@ -38,9 +38,8 @@ describe('Pi package update transaction', () => {
     'updates the complete supported Pi family with %s',
     (manager) => {
       const args = updaterTest.buildInstallArgs(manager, '1.8.0')
-      expect(args).toContain('@earendil-works/pi-coding-agent@1.8.0')
+      expect(args).toContain('@earendil-works/pi-durable@1.8.0')
       expect(args).toContain('@earendil-works/pi-ai@1.8.0')
-      expect(args).toContain('@earendil-works/pi-tui@1.8.0')
       expect(args).toContain(manager === 'npm' || manager === 'pnpm' ? '--save-exact' : '--exact')
     }
   )
@@ -48,10 +47,9 @@ describe('Pi package update transaction', () => {
 
 describe('Pi version compatibility', () => {
   it('keeps the host gate aligned with the direct Pi package pins', () => {
-    const piVersion = packageManifest.dependencies['@earendil-works/pi-coding-agent']
+    const piVersion = packageManifest.dependencies['@earendil-works/pi-durable']
     expect(piVersion).toBe('1.8.0')
     expect(packageManifest.dependencies['@earendil-works/pi-ai']).toBe(piVersion)
-    expect(packageManifest.dependencies['@earendil-works/pi-tui']).toBe(piVersion)
     expect(updaterTest.isSupportedPiVersion(piVersion)).toBe(true)
     expect(updaterTest.getBundledPiVersion()).toBe(piVersion)
   })

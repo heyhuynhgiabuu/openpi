@@ -60,9 +60,12 @@ export function hasOnPath(bin: string): boolean {
 
 export function buildInstallArgs(pkgManager: PackageManager, version: string): string[] {
   const specs = [
-    `@earendil-works/pi-coding-agent@${version}`,
+    `@earendil-works/chord@${version}`,
     `@earendil-works/pi-ai@${version}`,
-    `@earendil-works/pi-tui@${version}`,
+    `@earendil-works/pi-durable@${version}`,
+    `@earendil-works/pi-env@${version}`,
+    `@earendil-works/pi-mcp@${version}`,
+    `@earendil-works/pi-schema@${version}`,
   ]
   if (pkgManager === 'npm') {
     return ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', ...specs]
