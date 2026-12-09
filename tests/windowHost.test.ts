@@ -69,7 +69,7 @@ describe('main window navigation policy', () => {
       currentDir: '/app/main',
       getPtyHost: vi.fn(),
       getSessionIndex: () => null,
-      ensurePiSidecarStarted: vi.fn(),
+      onWindowReady: vi.fn(),
       showDeferredWorkspace: vi.fn(),
       refreshSessionIndex: vi.fn(),
       onClosed: vi.fn(),

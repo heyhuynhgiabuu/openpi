@@ -59,4 +59,19 @@ describe('pi-durable import confinement', () => {
     }
     expect(violations).toEqual([])
   })
+
+  it('keeps electron imports out of electron/pi/durable/', async () => {
+    const violations: string[] = []
+    const durableFiles = await walkSources(join(ROOT, ALLOWED_DIR))
+    for (const file of durableFiles) {
+      const source = await readFile(file, 'utf8')
+      if (
+        /from\s+['"]electron['"]/.test(source) ||
+        /require\s*\(\s*['"]electron['"]\s*\)/.test(source)
+      ) {
+        violations.push(repoPath(file))
+      }
+    }
+    expect(violations).toEqual([])
+  })
 })

@@ -103,17 +103,21 @@ export async function navigate(
   if ((leaf?.lineId ?? null) === (current?.lineId ?? null)) return outcome
 
   const active = activeBranch(branches)
+  const { model, thinkingLevel, cwd } = await active.agent(context)
+  const createOptions: { ownership: { kind: 'ownerless' }; agent?: { cwd: string } } = {
+    ownership: { kind: 'ownerless' },
+  }
+  if (cwd !== undefined) createOptions.agent = { cwd }
   const next = leaf
     ? await branchHolding(branches, leaf).fork(
         leaf.item.source,
         { ownership: { kind: 'ownerless' } },
         context
       )
-    : // Nothing before the first message: a conversation of its own.
-      await harness.createConversation({ ownership: { kind: 'ownerless' } }, context)
+    : // Nothing before the first message: a conversation of its own carrying the same cwd.
+      await harness.createConversation(createOptions, context)
   // A fork carries the agent settings as they were at its fork point, but navigating leaves the
   // model and thinking level alone, as the SDK does: keep what the session is using now.
-  const { model, thinkingLevel } = await active.agent(context)
   await next.configure(model ? { model, thinkingLevel } : { thinkingLevel }, context)
   // The branch's first entry: it puts the file's last line on this branch, so a reader that takes
   // the last line as the leaf (a reload, the SDK) is where the session is, before any message.

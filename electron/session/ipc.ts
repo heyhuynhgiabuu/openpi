@@ -27,6 +27,7 @@ import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
 import { highRiskShellReason } from '../services/highRisk'
 import { registerSessionInspectionIpc } from './inspectionIpc'
 import { registerSessionLifecycleIpc } from './lifecycleIpc'
+import type { DurableMainHost } from './durableMainHost'
 import type { SessionState } from './sessionHost'
 import type { SessionIndexStore } from './sessionIndex'
 
@@ -54,6 +55,7 @@ interface SessionsIpcDeps {
   ensureActiveSession: () => Promise<SessionState | null>
   getSessionState: () => SessionState | null
   getSessionIndex: () => SessionIndexStore | null
+  getDurableMainHost?: () => DurableMainHost | null
   activeWorkspacePath: () => string | null
   createRequestId: () => string
   sendSidecar: (message: SidecarCommand) => void

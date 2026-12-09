@@ -7,6 +7,7 @@ import type {
   saveSettings as persistSettings,
   getSettings as readSettings,
 } from '../services/settingsHost'
+import { createOpenPiSettingsStore } from '../services/settingsStore'
 
 interface SettingsIpcDeps {
   ipcMain: IpcMain
@@ -19,6 +20,7 @@ interface SettingsIpcDeps {
     message: SidecarCommand & { requestId: string }
   ) => Promise<T>
   sendSidecar: (message: SidecarCommand) => void
+  useSdkSidecar?: () => boolean
 }
 
 const defaultProjectTrustSchema = z.enum(['ask', 'always', 'never'])
@@ -36,6 +38,9 @@ export function registerSettingsIpc(deps: SettingsIpcDeps): void {
   deps.ipcMain.handle(
     IPC.GET_DEFAULT_PROJECT_TRUST,
     async (): Promise<'ask' | 'always' | 'never'> => {
+      if (deps.useSdkSidecar && !deps.useSdkSidecar()) {
+        return createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).getDefaultProjectTrust()
+      }
       const response = await deps.requestSidecar<
         Extract<SidecarMessage, { type: 'default_project_trust_result' }>
       >({
@@ -52,8 +57,12 @@ export function registerSettingsIpc(deps: SettingsIpcDeps): void {
       const { defaultProjectTrust } = z
         .object({ defaultProjectTrust: defaultProjectTrustSchema })
         .parse(raw)
-      // SettingsManager is a sidecar concern; route the mutation through it
-      // so the change is reflected in the running session immediately.
+      if (deps.useSdkSidecar && !deps.useSdkSidecar()) {
+        createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultProjectTrust(
+          defaultProjectTrust
+        )
+        return
+      }
       deps.sendSidecar({ type: 'set_default_project_trust', defaultProjectTrust })
     }
   )

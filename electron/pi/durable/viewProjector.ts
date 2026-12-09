@@ -60,8 +60,16 @@ export function projectConversationView(
   else if (hasActiveRun) status = 'running'
   else if (live.runFailure) status = 'error'
 
+  // `conversationView.before` in pi-durable is the newest unreturned older entry (inclusive).
+  // Expose an exclusive cursor (`id < beforeEntryId`) so `loadOlderEntries(beforeEntryId)`
+  // querying `maxEntryId: beforeEntryId - 1` never skips the boundary entry.
+  const firstEntry = entries[0]
   const beforeEntryId =
-    conversationView.before !== undefined ? Number(conversationView.before) : null
+    conversationView.before !== undefined
+      ? firstEntry !== undefined
+        ? firstEntry.id
+        : Number(conversationView.before) + 1
+      : null
 
   return openPiConversationViewSchema.parse({
     conversationId,

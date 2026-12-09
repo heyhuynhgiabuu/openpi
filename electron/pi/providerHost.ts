@@ -20,8 +20,10 @@ import {
 import { getAgentDir } from '../services/shellEnv'
 import {
   createRequestId,
+  getDurableMainHost,
   getPiSidecarHost,
   getSessionState,
+  isSdkRuntimeSelected,
   requirePiSidecar,
 } from '../session/sessionHost'
 import type { SidecarMessage } from './sidecar'
@@ -61,8 +63,12 @@ function writeModelsJson(agentDir: string, data: ModelsJson): void {
 // ─── Handler registration ──────────────────────────────────────────────────────
 
 export function registerProviderHandlers(ipcMain: IpcMain): void {
-  // ── Model (sidecar-hosted) ──────────────────────────────────────────────────
+  const useDurable = () => !isSdkRuntimeSelected() && getDurableMainHost() !== null
+
+  // ── Model ───────────────────────────────────────────────────────────────────
   ipcMain.handle(IPC.GET_MODELS, async (): Promise<ModelInfo[]> => {
+    const durable = useDurable() ? getDurableMainHost() : null
+    if (durable) return durable.providers.getModels()
     const requestId = createRequestId()
     const response = await requirePiSidecar().request<
       Extract<SidecarMessage, { type: 'models_result' }>
@@ -74,19 +80,31 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
   })
 
   ipcMain.handle(IPC.SET_MODEL, async (_event, raw: unknown) => {
-    if (!getSessionState()) return
+    const state = getSessionState()
+    if (!state) return
     const { provider, modelId } = setModelSchema.parse(raw)
+    if (state.runtime === 'durable' && getDurableMainHost()) {
+      getDurableMainHost()?.sendCommand({ type: 'set_model', provider, modelId })
+      return
+    }
     requirePiSidecar().send({ type: 'set_model', provider, modelId })
   })
 
   ipcMain.handle(IPC.SET_THINKING, async (_event, raw: unknown) => {
-    if (!getSessionState()) return
+    const state = getSessionState()
+    if (!state) return
     const { level } = setThinkingSchema.parse(raw)
+    if (state.runtime === 'durable' && getDurableMainHost()) {
+      getDurableMainHost()?.sendCommand({ type: 'set_thinking', level })
+      return
+    }
     requirePiSidecar().send({ type: 'set_thinking', level })
   })
 
-  // ── Provider (sidecar-hosted) ───────────────────────────────────────────────
+  // ── Provider ────────────────────────────────────────────────────────────────
   ipcMain.handle(IPC.GET_PROVIDERS, async (): Promise<ProviderInfo[]> => {
+    const durable = useDurable() ? getDurableMainHost() : null
+    if (durable) return providerInfoSchema.array().parse(await durable.providers.getProviders())
     const requestId = createRequestId()
     const response = await requirePiSidecar().request<
       Extract<SidecarMessage, { type: 'providers_result' }>
@@ -99,6 +117,11 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle(IPC.SET_PROVIDER_KEY, async (_event, raw: unknown): Promise<void> => {
     const { provider, apiKey } = setProviderKeySchema.parse(raw)
+    const durable = useDurable() ? getDurableMainHost() : null
+    if (durable) {
+      await durable.providers.setProviderKey(provider, apiKey)
+      return
+    }
     const requestId = createRequestId()
     await requirePiSidecar().request<Extract<SidecarMessage, { type: 'provider_mutation_result' }>>(
       { type: 'set_provider_key', requestId, provider, apiKey }
@@ -107,6 +130,11 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle(IPC.REMOVE_PROVIDER_KEY, async (_event, raw: unknown): Promise<void> => {
     const { provider } = removeProviderKeySchema.parse(raw)
+    const durable = useDurable() ? getDurableMainHost() : null
+    if (durable) {
+      await durable.providers.removeProviderKey(provider)
+      return
+    }
     const requestId = createRequestId()
     await requirePiSidecar().request<Extract<SidecarMessage, { type: 'provider_mutation_result' }>>(
       { type: 'remove_provider_key', requestId, provider }
@@ -116,12 +144,22 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
   // ── OAuth subscription login ───────────────────────────────────────────────
   ipcMain.handle(IPC.LOGIN_PROVIDER, async (_event, raw: unknown): Promise<void> => {
     const { providerId } = loginProviderSchema.parse(raw)
+    const durable = useDurable() ? getDurableMainHost() : null
+    if (durable) {
+      durable.providers.loginProvider(providerId)
+      return
+    }
     const requestId = createRequestId()
     requirePiSidecar().send({ type: 'login_provider', requestId, providerId })
   })
 
   ipcMain.handle(IPC.LOGOUT_PROVIDER, async (_event, raw: unknown): Promise<void> => {
     const { providerId } = logoutProviderSchema.parse(raw)
+    const durable = useDurable() ? getDurableMainHost() : null
+    if (durable) {
+      await durable.providers.logoutProvider(providerId)
+      return
+    }
     const requestId = createRequestId()
     await requirePiSidecar().request<Extract<SidecarMessage, { type: 'provider_mutation_result' }>>(
       { type: 'logout_provider', requestId, providerId }
@@ -130,6 +168,11 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
 
   ipcMain.handle(IPC.RESOLVE_PROVIDER_PROMPT, (_event, raw: unknown): void => {
     const { providerId, value } = resolveProviderPromptSchema.parse(raw)
+    const durable = useDurable() ? getDurableMainHost() : null
+    if (durable) {
+      durable.providers.resolveProviderPrompt(providerId, value)
+      return
+    }
     requirePiSidecar().send({ type: 'resolve_provider_prompt', providerId, value })
   })
 
@@ -166,6 +209,7 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
     modelsJson.providers[provider.id] = entry
     writeModelsJson(agentDir, modelsJson)
 
+    void getDurableMainHost()?.providers.reloadCustomProviders()
     getPiSidecarHost()?.send({ type: 'invalidate_models' })
   })
 
@@ -177,6 +221,7 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
       delete modelsJson.providers[id]
     }
     writeModelsJson(agentDir, modelsJson)
+    void getDurableMainHost()?.providers.reloadCustomProviders()
     getPiSidecarHost()?.send({ type: 'invalidate_models' })
   })
 }

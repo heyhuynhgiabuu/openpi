@@ -197,7 +197,7 @@ export async function upsertDurableSessionRow(
        first_message = excluded.first_message,
        last_model = excluded.last_model,
        durable_conversation_id = excluded.durable_conversation_id,
-       root_conversation_id = excluded.root_conversation_id,
+       root_conversation_id = coalesce(sessions.root_conversation_id, excluded.root_conversation_id),
        owner_task_id = excluded.owner_task_id,
        imported_from_jsonl = coalesce(excluded.imported_from_jsonl, sessions.imported_from_jsonl)`,
     input.path,

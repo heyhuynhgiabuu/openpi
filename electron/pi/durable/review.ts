@@ -41,6 +41,8 @@ import {
 export interface DurableReviewOptions {
   /** Mirrors `OPENPI_PREAPPLY_REVIEW=1`; off means this hook never asks. */
   enabled: boolean
+  /** Optional live enabled predicate for multi-conversation hosts whose preference can toggle. */
+  isEnabled?: () => boolean
   /**
    * Sends one request and settles with the user's answer. It takes the run's abort signal so a
    * Stop, a new session, reload or fork ends the wait instead of leaving the run blocked.
@@ -48,6 +50,8 @@ export interface DurableReviewOptions {
   ask: (request: ExtensionUiRequest, signal?: AbortSignal) => Promise<ExtensionUiResponse>
   /** Captured at registration: a hook is given no cwd, so relative paths resolve against this. */
   workspacePath?: string | null
+  /** Optional dynamic workspace resolver for a multi-conversation Harness. */
+  resolveWorkspace?: (conversationId: number) => string | null
   /** Reviewing a diff takes longer than a yes/no glance; the SDK gate waits ten minutes too. */
   timeoutMs?: number
   /** Tools whose calls can change a file, and so are worth asking about. */
@@ -72,17 +76,26 @@ function denial(shownPath: string, reason: string): { block: string } {
 export type ReviewDecision = { block: string } | { arguments: JsonObject } | undefined
 
 export interface ReviewGate {
-  decide(call: ToolHookCall, signal?: AbortSignal): Promise<ReviewDecision>
+  decide(
+    call: ToolHookCall,
+    signal?: AbortSignal,
+    workspaceOverride?: string | null
+  ): Promise<ReviewDecision>
 }
 
 export function reviewGate(options: DurableReviewOptions): ReviewGate {
   const reviewTools = options.reviewTools ?? DEFAULT_REVIEW_TOOLS
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const cwd = options.workspacePath ?? process.cwd()
 
-  async function decide(call: ToolHookCall, signal?: AbortSignal): Promise<ReviewDecision> {
-    if (!options.enabled) return undefined
+  async function decide(
+    call: ToolHookCall,
+    signal?: AbortSignal,
+    workspaceOverride?: string | null
+  ): Promise<ReviewDecision> {
+    const active = options.isEnabled ? options.isEnabled() : options.enabled
+    if (!active) return undefined
     if (!reviewTools.includes(call.name)) return undefined
+    const cwd = workspaceOverride ?? options.workspacePath ?? process.cwd()
     const input = asRecord(call.arguments)
 
     if (call.name === 'write') {
@@ -203,7 +216,12 @@ function confirmVerdict(
 export function reviewToolHooks(options: DurableReviewOptions): ToolHooks {
   const gate = reviewGate(options)
   return {
-    beforeTool: (call, _api, context) => gate.decide(call, context.abortSignal),
+    beforeTool: (call, api, context) => {
+      const workspaceOverride = options.resolveWorkspace
+        ? options.resolveWorkspace(Number(api.conversationId))
+        : undefined
+      return gate.decide(call, context.abortSignal, workspaceOverride)
+    },
     afterTool: () => undefined,
   }
 }

@@ -1,8 +1,6 @@
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import type { GitStatusResult, OutputLine } from '../src/lib/ipc'
 import { IPC } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
@@ -36,32 +34,13 @@ import { startStatusWatchers } from './services/statusWatchers'
 import { checkForAppUpdate, initAutoUpdater } from './services/updater'
 import { createMainWindow } from './services/windowHost'
 import { bindWebContents } from './services/workbenchContext'
-import {
-  activeWorkspacePath,
-  applySessionReady,
-  clearSessionState,
-  createRequestId,
-  ensurePiSidecarStarted,
-  getPiSidecarHost,
-  getSessionState,
-  normalizeSessionReady,
-  refreshSessionIndex,
-  resolveActiveCwd,
-  setOnMaybeCheckPiUpdate,
-  setOnOutputLine,
-  setOnRestartGitMonitoring,
-  setOnSessionStateChanged,
-  setOnSidecarMessage,
-  setOnStopGitMonitoring,
-  setSessionHostMainWindow,
-  setSessionHostSessionIndex,
-  showDeferredWorkspace,
-} from './session/sessionHost'
+import * as sessionHost from './session/sessionHost'
+import { createDurableMainHost, type DurableMainHost } from './session/durableMainHost'
+import { registerUnifiedShutdown } from './services/mainAppShutdown'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
 import { SessionIndexStore } from './session/sessionIndex'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
-const _require = createRequire(import.meta.url)
 
 // Enrich macOS Finder/Dock stripped PATH from user login shell so npm/git/node resolve.
 enrichPathFromLoginShell()
@@ -79,6 +58,7 @@ const confirmHighRiskMutation = createHighRiskConfirm({
 let mainWindow: BrowserWindow | null = null
 let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
+let durableMainHost: DurableMainHost | null = null
 
 // Remote P0: off until the user enables it; never auto-starts (design doc).
 let remoteHost: RemoteHost | null = null
@@ -125,10 +105,10 @@ async function maybeCheckPiUpdateOnStartup(): Promise<void> {
 // ─── Session host ──────────────────────────────────────────────────────────────
 const handleSidecarMessage = createSidecarMessageHandler({
   getMainWindow: () => mainWindow,
-  normalizeSessionReady,
-  applySessionReady,
-  refreshSessionIndex,
-  resolveActiveCwd,
+  normalizeSessionReady: sessionHost.normalizeSessionReady,
+  applySessionReady: sessionHost.applySessionReady,
+  refreshSessionIndex: sessionHost.refreshSessionIndex,
+  resolveActiveCwd: sessionHost.resolveActiveCwd,
   showSystemNotification,
   playSoundEffect,
   getGitHost,
@@ -136,8 +116,9 @@ const handleSidecarMessage = createSidecarMessageHandler({
   emitOutputLine,
   emitSessionEvent: emitSessionEventToRemote,
   bridgeExtensionUi: (request, relay) => remoteHost?.bridgeExtensionUi(request, relay) ?? false,
-  sendExtensionUiResponse: (response) =>
-    getPiSidecarHost()?.send({
+  sendExtensionUiResponse: (response) => {
+    if (durableMainHost?.resolveExtensionUi(response)) return
+    sessionHost.getPiSidecarHost()?.send({
       type: 'extension_ui_response',
       id: response.id,
       cancelled: response.cancelled,
@@ -145,7 +126,8 @@ const handleSidecarMessage = createSidecarMessageHandler({
       value: response.value,
       approved: response.approved,
       remember: response.remember,
-    }),
+    })
+  },
 })
 
 function registerHandlers(): void {
@@ -164,11 +146,11 @@ function registerHandlers(): void {
     confirmHighRiskMutation,
     getRemoteHost: () => remoteHost,
     emitOutputLine,
-    createRequestId,
+    createRequestId: sessionHost.createRequestId,
     requestSidecar: <T extends SidecarMessage>(message: SidecarCommand & { requestId: string }) =>
-      getPiSidecarHost()?.request<T>(message) ??
+      sessionHost.getPiSidecarHost()?.request<T>(message) ??
       Promise.reject(new Error('Pi sidecar not running')),
-    sendSidecar: (message: SidecarCommand) => getPiSidecarHost()?.send(message),
+    sendSidecar: (message: SidecarCommand) => sessionHost.getPiSidecarHost()?.send(message),
   })
 }
 
@@ -178,11 +160,19 @@ function createWindow(): void {
     currentDir,
     getPtyHost,
     getSessionIndex: () => sessionIndex,
-    ensurePiSidecarStarted,
-    showDeferredWorkspace,
-    refreshSessionIndex,
+    onWindowReady: () => {
+      if (sessionHost.isSdkRuntimeSelected()) {
+        sessionHost.ensurePiSidecarStarted()
+      } else {
+        void durableMainHost?.warmup().then(() => sessionHost.refreshSessionIndex())
+      }
+    },
+    showDeferredWorkspace: sessionHost.showDeferredWorkspace,
+    refreshSessionIndex: sessionHost.refreshSessionIndex,
     onClosed: () => {
+      const closedId = mainWindow?.webContents.id
       mainWindow = null
+      if (closedId !== undefined) void durableMainHost?.cleanupSender(closedId)
     },
   })
 }
@@ -195,19 +185,35 @@ registerLocalFileScheme()
 app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock?.setIcon(dockIconPath())
 
-  handleLocalFileProtocol(() => getSessionState()?.cwd ?? null)
+  handleLocalFileProtocol(() => sessionHost.getSessionState()?.cwd ?? null)
 
   unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
   sessionIndex = await SessionIndexStore.open(unifiedDb.db)
   setSessionIndex(sessionIndex)
-  setSessionHostSessionIndex(sessionIndex)
+  sessionHost.setSessionHostSessionIndex(sessionIndex)
+
+  durableMainHost = createDurableMainHost({
+    unifiedDb,
+    sessionIndex,
+    getAgentDir,
+    emitSidecarMessage: handleSidecarMessage,
+    emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
+    log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
+  })
+  sessionHost.setSessionHostDurableHost(durableMainHost)
 
   remoteHost = createRemoteHost({
     sessionIndex: () => sessionIndex,
     getAgentDir,
-    getSessionState,
-    activeWorkspacePath,
-    sendSidecar: (cmd) => getPiSidecarHost()?.send(cmd) ?? false,
+    getSessionState: sessionHost.getSessionState,
+    activeWorkspacePath: sessionHost.activeWorkspacePath,
+    sendSidecar: (cmd) => {
+      const rt = sessionHost.getSessionState()?.runtime
+      if (durableMainHost && (rt ? rt === 'durable' : !sessionHost.isSdkRuntimeSelected())) {
+        return durableMainHost.sendCommand(cmd)
+      }
+      return sessionHost.getPiSidecarHost()?.send(cmd) ?? false
+    },
     onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
     shellDir: defaultShellDir({
       packaged: app.isPackaged,
@@ -217,18 +223,18 @@ app.whenReady().then(async () => {
   })
 
   // Wire sessionHost callbacks
-  setOnSidecarMessage(handleSidecarMessage)
-  setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
-  setOnOutputLine(emitOutputLine)
-  setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
-  setOnStopGitMonitoring(() => {
+  sessionHost.setOnSidecarMessage(handleSidecarMessage)
+  sessionHost.setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
+  sessionHost.setOnOutputLine(emitOutputLine)
+  sessionHost.setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
+  sessionHost.setOnStopGitMonitoring(() => {
     void getGitHost().then((host) => {
       host.stopFileTreeWatch()
       host.stopGitPoll()
     })
     void getFffHost().then((host) => host.destroyFff())
   })
-  setOnMaybeCheckPiUpdate(() => {
+  sessionHost.setOnMaybeCheckPiUpdate(() => {
     void maybeCheckPiUpdateOnStartup().catch((err) => {
       const line: OutputLine = {
         level: 'warn',
@@ -242,7 +248,7 @@ app.whenReady().then(async () => {
   registerHandlers()
   createWindow()
   setMainWindow(mainWindow)
-  setSessionHostMainWindow(mainWindow)
+  sessionHost.setSessionHostMainWindow(mainWindow)
 
   initAutoUpdater(mainWindow)
   if (mainWindow) bindWebContents(mainWindow.webContents)
@@ -250,13 +256,13 @@ app.whenReady().then(async () => {
   startStatusWatchers({
     getMainWindow: () => mainWindow,
     getSessionIndex: () => sessionIndex,
-    getPiSidecarHost,
+    getPiSidecarHost: sessionHost.getPiSidecarHost,
     checkForAppUpdate,
   })
 
   const artifactWatcher = startArtifactWatcher({
     getMainWindow: () => mainWindow,
-    getWorkspacePath: () => activeWorkspacePath(),
+    getWorkspacePath: () => sessionHost.activeWorkspacePath(),
   })
 
   app.on('before-quit', () => artifactWatcher.stop())
@@ -270,29 +276,20 @@ app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow()
 })
 
-let dbClosed = false
-let dbClosing: Promise<void> | null = null
-app.on('before-quit', (event) => {
-  if (!unifiedDb || dbClosed) return
-  event.preventDefault()
-  dbClosing ??= Promise.race([
-    unifiedDb.close().catch(() => undefined),
-    new Promise<void>((resolve) => setTimeout(resolve, 2000)),
-  ]).finally(() => {
-    dbClosed = true
-    setImmediate(() => app.quit())
-  })
-})
-
-app.on('quit', () => {
-  if (hasGitHost())
-    void getGitHost().then((g) => {
-      g.stopGitPoll()
-      g.stopFileTreeWatch()
-    })
-  if (hasFffHost()) void getFffHost().then((host) => host.destroyFff())
-  if (getPiSidecarHost()) void getPiSidecarHost()!.stop()
-  clearSessionState()
-  if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())
-  void remoteHost?.disable()
-})
+registerUnifiedShutdown(
+  app,
+  () => durableMainHost,
+  () => unifiedDb,
+  () => {
+    if (hasGitHost())
+      void getGitHost().then((g) => {
+        g.stopGitPoll()
+        g.stopFileTreeWatch()
+      })
+    if (hasFffHost()) void getFffHost().then((host) => host.destroyFff())
+    if (sessionHost.getPiSidecarHost()) void sessionHost.getPiSidecarHost()?.stop()
+    sessionHost.clearSessionState()
+    if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())
+    void remoteHost?.disable()
+  }
+)

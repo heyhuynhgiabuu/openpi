@@ -5,8 +5,9 @@ import { removeWorktree } from '../git/worktree'
 import type { SidecarMessage } from '../pi/sidecar'
 import { PiSidecarHost } from '../pi/sidecarHost'
 import { sidecarPolicyEnv } from '../pi/sidecarPolicyEnv'
-import { RUNTIME_PREF_KEY } from '../pi/runtimePreference'
+import { RUNTIME_PREF_KEY, resolveRuntime } from '../pi/runtimePreference'
 import { emitSessionError } from '../services/notificationHost'
+import type { DurableMainHost } from './durableMainHost'
 import type { SessionIndexStore } from './sessionIndex'
 import { threadCwdRegistry } from './threadCwd'
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -37,75 +38,56 @@ let _piSidecarHost: PiSidecarHost | null = null
 let _replacementGeneration = 0
 
 // ─── External references (set by main.ts) ──────────────────────────────────────
-
 let _mainWindow: BrowserWindow | null = null
 let _sessionIndex: SessionIndexStore | null = null
-
-export function setSessionHostMainWindow(win: BrowserWindow | null): void {
+let _durableMainHost: DurableMainHost | null = null
+export const setSessionHostMainWindow = (win: BrowserWindow | null): void => {
   _mainWindow = win
 }
-
-export function setSessionHostSessionIndex(si: SessionIndexStore | null): void {
+export const setSessionHostSessionIndex = (si: SessionIndexStore | null): void => {
   _sessionIndex = si
 }
-
+export const setSessionHostDurableHost = (host: DurableMainHost | null): void => {
+  _durableMainHost = host
+}
+export const getDurableMainHost = (): DurableMainHost | null => _durableMainHost
+export const isSdkRuntimeSelected = (): boolean =>
+  resolveRuntime(_sessionIndex?.getPref(RUNTIME_PREF_KEY)) === 'sdk'
 function sendToMainWindow(channel: string, ...args: unknown[]): void {
   if (!_mainWindow || _mainWindow.isDestroyed()) return
   _mainWindow.webContents.send(channel, ...args)
 }
-
 // ─── Callbacks (bridge to main.ts lazy imports) ────────────────────────────────
-
 let _onOutputLine: ((line: OutputLine) => void) | null = null
 let _onRestartGitMonitoring: ((cwd: string) => void) | null = null
 let _onStopGitMonitoring: (() => void) | null = null
 let _onMaybeCheckPiUpdate: (() => void) | null = null
 let _onSidecarMessage: ((msg: SidecarMessage) => void) | null = null
 let _onSessionStateChanged: (() => void) | null = null
-export function setOnOutputLine(fn: (line: OutputLine) => void): void {
+export const setOnOutputLine = (fn: (line: OutputLine) => void): void => {
   _onOutputLine = fn
 }
-export function setOnRestartGitMonitoring(fn: (cwd: string) => void): void {
+export const setOnRestartGitMonitoring = (fn: (cwd: string) => void): void => {
   _onRestartGitMonitoring = fn
 }
-export function setOnStopGitMonitoring(fn: () => void): void {
+export const setOnStopGitMonitoring = (fn: () => void): void => {
   _onStopGitMonitoring = fn
 }
-export function setOnMaybeCheckPiUpdate(fn: () => void): void {
+export const setOnMaybeCheckPiUpdate = (fn: () => void): void => {
   _onMaybeCheckPiUpdate = fn
 }
-export function setOnSidecarMessage(fn: (msg: SidecarMessage) => void): void {
+export const setOnSidecarMessage = (fn: (msg: SidecarMessage) => void): void => {
   _onSidecarMessage = fn
 }
-export function setOnSessionStateChanged(fn: () => void): void {
+export const setOnSessionStateChanged = (fn: () => void): void => {
   _onSessionStateChanged = fn
 }
-
-// ─── Getters for main.ts ───────────────────────────────────────────────────────
-
-export function getSessionState(): SessionState | null {
-  return _state
-}
-
-export function getDeferredWorkspace(): string | null {
-  return _deferredWorkspace
-}
-
-export function getPiSidecarHost(): PiSidecarHost | null {
-  return _piSidecarHost
-}
-
-// ─── Helpers ───────────────────────────────────────────────────────────────────
-
-export function createRequestId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-}
-
-// ─── Pi sidecar lifecycle ──────────────────────────────────────────────────────
-
-export function requirePiSidecar(): PiSidecarHost {
-  return ensurePiSidecarStarted()
-}
+export const getSessionState = (): SessionState | null => _state
+export const getDeferredWorkspace = (): string | null => _deferredWorkspace
+export const getPiSidecarHost = (): PiSidecarHost | null => _piSidecarHost
+export const createRequestId = (): string =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+export const requirePiSidecar = (): PiSidecarHost => ensurePiSidecarStarted()
 
 export function ensurePiSidecarStarted(): PiSidecarHost {
   if (!_piSidecarHost) {
@@ -199,29 +181,35 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   suspendSessionValues()
 
   const requestId = createRequestId()
-  let response: Extract<SidecarMessage, { type: 'session_ready' }>
+  let readyPayload: SessionReady
   try {
     const workspacePath = _sessionIndex ? await _sessionIndex.upsertWorkspace(cwd) : cwd
-    response = await ensurePiSidecarStarted().request<
-      Extract<SidecarMessage, { type: 'session_ready' }>
-    >({
-      type: 'start_session',
-      requestId,
-      cwd: workspacePath,
-      workspaceTrusted: _sessionIndex?.isWorkspaceTrusted(workspacePath) ?? false,
-      // Resolved in main: the sidecar has no preferences store, and the cutover gate needs the
-      // stored `agent.runtime` value to decide (defaults to durable; `sdk` remains opt-out).
-      runtimePreference: _sessionIndex?.getPref(RUNTIME_PREF_KEY) ?? undefined,
-      sessionFile: options.sessionFile,
-      forkEntryId: options.forkEntryId,
-    })
+    if (!isSdkRuntimeSelected() && _durableMainHost) {
+      readyPayload = await _durableMainHost.startSession(workspacePath, {
+        sessionFile: options.sessionFile,
+      })
+    } else {
+      const response = await ensurePiSidecarStarted().request<
+        Extract<SidecarMessage, { type: 'session_ready' }>
+      >({
+        type: 'start_session',
+        requestId,
+        cwd: workspacePath,
+        workspaceTrusted: _sessionIndex?.isWorkspaceTrusted(workspacePath) ?? false,
+        runtimePreference: _sessionIndex?.getPref(RUNTIME_PREF_KEY) ?? undefined,
+        sessionFile: options.sessionFile,
+        forkEntryId: options.forkEntryId,
+      })
+      readyPayload = response.payload as SessionReady
+      await _durableMainHost?.detachForeground()
+    }
   } catch (error) {
     if (generation === _replacementGeneration && previous) restoreSessionValues(previous)
     throw error
   }
 
   if (generation !== _replacementGeneration) return
-  const ready = normalizeSessionReady(response.payload as SessionReady)
+  const ready = normalizeSessionReady(readyPayload)
   applySessionValues(ready)
 
   // Worktree mode: correct registry entry to reflect root repo + worktree path.

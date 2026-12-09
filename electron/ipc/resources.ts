@@ -18,6 +18,7 @@ import {
   slashCommandItemSchema,
 } from '../../src/lib/ipc'
 import { getDefaultPiAgentDir, listTaskAgents } from '../services/taskAgents'
+import type { DurableMainHost } from '../session/durableMainHost'
 import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
 
 interface ResourcesIpcDeps {
@@ -29,11 +30,17 @@ interface ResourcesIpcDeps {
   ) => Promise<T>
   isWorkspaceTrusted: (cwd: string) => boolean
   getCwd: () => string | null
+  getDurableMainHost?: () => DurableMainHost | null
+  useSdkSidecar?: () => boolean
 }
 
 export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
   deps.ipcMain.handle(IPC.LIST_PROMPT_TEMPLATES, async (): Promise<PromptTemplate[]> => {
     const cwd = deps.activeWorkspacePath() ?? undefined
+    const durable = deps.getDurableMainHost?.()
+    if (durable && deps.useSdkSidecar && !deps.useSdkSidecar()) {
+      return durable.providers.listPromptTemplates(cwd)
+    }
     const response = await deps.requestSidecar<
       Extract<SidecarMessage, { type: 'prompt_templates_result' }>
     >({
@@ -50,6 +57,10 @@ export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
 
   deps.ipcMain.handle(IPC.LIST_SLASH_COMMANDS, async (): Promise<SlashCommandItem[]> => {
     const cwd = deps.activeWorkspacePath() ?? undefined
+    const durable = deps.getDurableMainHost?.()
+    if (durable && deps.useSdkSidecar && !deps.useSdkSidecar()) {
+      return durable.providers.listSlashCommands(cwd)
+    }
     const response = await deps.requestSidecar<
       Extract<SidecarMessage, { type: 'slash_commands_result' }>
     >({
@@ -63,6 +74,10 @@ export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
 
   deps.ipcMain.handle(IPC.LIST_SKILLS, async (): Promise<SkillItem[]> => {
     const cwd = deps.activeWorkspacePath() ?? undefined
+    const durable = deps.getDurableMainHost?.()
+    if (durable && deps.useSdkSidecar && !deps.useSdkSidecar()) {
+      return durable.providers.listSkills(cwd)
+    }
     const response = await deps.requestSidecar<Extract<SidecarMessage, { type: 'skills_result' }>>({
       type: 'list_skills',
       requestId: deps.createRequestId(),
@@ -86,6 +101,10 @@ export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
   deps.ipcMain.handle(IPC.READ_SKILL_FILE, async (_event, raw: unknown): Promise<string | null> => {
     const { path: filePath } = readSkillFileRequestSchema.parse(raw)
     const cwd = deps.activeWorkspacePath() ?? undefined
+    const durable = deps.getDurableMainHost?.()
+    if (durable && deps.useSdkSidecar && !deps.useSdkSidecar()) {
+      return durable.providers.readSkillFile(filePath, cwd)
+    }
     const response = await deps.requestSidecar<
       Extract<SidecarMessage, { type: 'skill_file_result' }>
     >({

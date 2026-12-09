@@ -168,7 +168,7 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
     const view = projectConversationView({ conversationView: convView, taskGraph, meta: BASE_META })
     expect(view.status).toBe('running')
     expect(view.hasMoreBefore).toBe(true)
-    expect(view.beforeEntryId).toBe(9)
+    expect(view.beforeEntryId).toBe(10)
     expect(view.entries.map((e) => e.role)).toEqual([
       'user',
       'assistant',

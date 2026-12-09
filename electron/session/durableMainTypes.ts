@@ -1,0 +1,49 @@
+import type { WebContents } from 'electron'
+import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
+import type {
+  ConversationViewLoadOlderResult,
+  ProviderLoginEvent,
+  SessionHistoryPage,
+  SessionReady,
+} from '../../src/lib/ipc'
+import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
+import type { UnifiedDatabase } from '../services/unifiedDb'
+import type { DurableMainProviders } from './durableMainProviders'
+import type { SessionIndexStore } from './sessionIndex'
+
+export interface DurableMainHostDeps {
+  unifiedDb: UnifiedDatabase
+  sessionIndex: SessionIndexStore
+  getAgentDir: () => string
+  emitSidecarMessage: (message: SidecarMessage) => void
+  emitLoginEvent: (event: ProviderLoginEvent) => void
+  log: (level: 'info' | 'warn' | 'error', text: string) => void
+}
+
+export interface DurableMainHost {
+  readonly providers: DurableMainProviders
+  warmup(): Promise<void>
+  startSession(cwd: string, options?: { sessionFile?: string }): Promise<SessionReady>
+  sendCommand(cmd: SidecarCommand): boolean
+  requestCommand<T extends SidecarMessage>(cmd: SidecarCommand & { requestId: string }): Promise<T>
+  resolveExtensionUi(response: ExtensionUiResponse): boolean
+  detachForeground(): Promise<void>
+  abortConversation(conversationId: number): Promise<void>
+  exportConversation(conversationId: number, targetPath: string): Promise<void>
+  getSessionHistoryPage(
+    conversationId: number,
+    options?: { limit?: number; beforeEntryId?: string }
+  ): Promise<SessionHistoryPage>
+  subscribeConversationView(
+    conversationId: number,
+    sender: WebContents
+  ): Promise<{ conversationId: number; subscribed: boolean }>
+  unsubscribeConversationView(conversationId: number, senderId: number): Promise<void>
+  loadOlderEntries(
+    conversationId: number,
+    beforeEntryId: number,
+    limit?: number
+  ): Promise<ConversationViewLoadOlderResult>
+  cleanupSender(senderId: number): Promise<void>
+  close(): Promise<void>
+}

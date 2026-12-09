@@ -18,6 +18,7 @@ const stringArraySchema = z.array(z.string())
 export interface OpenPiSettings {
   defaultProvider?: string
   defaultModel?: string
+  defaultThinkingLevel?: string
   defaultProjectTrust?: DefaultProjectTrust
   extensions?: string[]
 }
@@ -33,6 +34,8 @@ export interface OpenPiSettingsReader {
 export interface OpenPiSettingsStore extends OpenPiSettingsReader {
   getEffectiveSettings(): OpenPiSettings
   setDefaultProjectTrust(value: DefaultProjectTrust): void
+  setDefaultModel(provider: string, model: string): void
+  setDefaultThinkingLevel(level: string): void
   saveSettings(scope: 'global' | 'project', settings: OpenPiSettings): void
 }
 
@@ -185,6 +188,29 @@ export function createOpenPiSettingsStore(options: SettingsStoreOptions): OpenPi
         throw new Error(`Refusing to overwrite malformed global settings.json at ${globalPath}`)
       }
       writeSettingsFileAtomic(globalPath, { ...existing.data, defaultProjectTrust: validated })
+    },
+    setDefaultModel(provider: string, model: string): void {
+      const validProvider = z.string().min(1).parse(provider)
+      const validModel = z.string().min(1).parse(model)
+      const globalPath = path.join(options.agentDir, 'settings.json')
+      const existing = readRawSettingsFile(globalPath)
+      if (!existing.ok) {
+        throw new Error(`Refusing to overwrite malformed global settings.json at ${globalPath}`)
+      }
+      writeSettingsFileAtomic(globalPath, {
+        ...existing.data,
+        defaultProvider: validProvider,
+        defaultModel: validModel,
+      })
+    },
+    setDefaultThinkingLevel(level: string): void {
+      const validLevel = z.string().min(1).parse(level)
+      const globalPath = path.join(options.agentDir, 'settings.json')
+      const existing = readRawSettingsFile(globalPath)
+      if (!existing.ok) {
+        throw new Error(`Refusing to overwrite malformed global settings.json at ${globalPath}`)
+      }
+      writeSettingsFileAtomic(globalPath, { ...existing.data, defaultThinkingLevel: validLevel })
     },
     saveSettings(scope: 'global' | 'project', settings: OpenPiSettings): void {
       if (scope === 'project' && options.projectTrusted === false) {

@@ -5,6 +5,7 @@
  * shared session authorization (deny-only) and the renderer never parses
  * JSONL itself.
  */
+import fs from 'node:fs'
 import path from 'node:path'
 import { dialog, type BrowserWindow, type IpcMain, shell } from 'electron'
 import type {
@@ -29,6 +30,8 @@ import {
 } from '../services/piTaskArtifacts'
 import { buildSessionExportBundle, SessionExportError } from '../services/sessionExport'
 import { resolveWorkspacePath } from '../services/workspacePath'
+import type { DurableMainHost } from './durableMainHost'
+import { parseDurableSessionPath } from './durablePath'
 import {
   authorizedSessionPathIfPresent,
   authorizedWorkspacePath,
@@ -40,6 +43,7 @@ import { emptyUsageSummary } from './sessionUsage'
 interface SessionInspectionIpcDeps extends SessionAuthDeps {
   ipcMain: IpcMain
   getMainWindow: () => BrowserWindow | null
+  getDurableMainHost?: () => DurableMainHost | null
 }
 
 export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): void {
@@ -55,6 +59,12 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
       const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
       // No file yet means the session has no persisted history to load.
       if (!sessionPath) return emptyHistoryPage(limit ?? 0)
+      const durableId = parseDurableSessionPath(sessionPath)
+      if (durableId !== null) {
+        const durableHost = deps.getDurableMainHost?.()
+        if (!durableHost) return emptyHistoryPage(limit ?? 50)
+        return durableHost.getSessionHistoryPage(durableId, { limit, beforeEntryId })
+      }
       return (
         (await deps
           .getSessionIndex()
@@ -70,9 +80,9 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
       const { path: submittedPath, leafId } = sessionTreeRequestSchema.parse(raw)
       const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
       // No file yet means there is no tree to build.
-      if (!sessionPath) {
+      if (!sessionPath || parseDurableSessionPath(sessionPath) !== null) {
         return {
-          sessionPath: path.resolve(submittedPath),
+          sessionPath: sessionPath ?? path.resolve(submittedPath),
           branches: [],
           forkPoints: [],
           activeLeafId: null,
@@ -94,8 +104,12 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
     async (_event, raw: unknown): Promise<SessionTrajectoryResponse> => {
       const { path: submittedPath, leafId } = sessionTreeRequestSchema.parse(raw)
       const sessionPath = authorizedSessionPathIfPresent(deps, submittedPath)
-      if (!sessionPath) {
-        return { sessionPath: path.resolve(submittedPath), activeLeafId: null, rows: [] }
+      if (!sessionPath || parseDurableSessionPath(sessionPath) !== null) {
+        return {
+          sessionPath: sessionPath ?? path.resolve(submittedPath),
+          activeLeafId: null,
+          rows: [],
+        }
       }
       return (
         deps.getSessionIndex()?.getSessionTrajectory(sessionPath, leafId) ?? {
@@ -164,21 +178,48 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
       if (picked.canceled || !picked.filePaths[0]) {
         return exportSessionBundleResultSchema.parse({ status: 'cancelled' })
       }
-      const bundle = buildSessionExportBundle({
-        agentDir: deps.getAgentDir(),
-        workspaceCwd: state.cwd ?? deps.activeWorkspacePath(),
-        sessionPath: state.sessionFile,
-        outRoot: picked.filePaths[0],
-      })
-      shell.showItemInFolder(bundle.outDir)
-      return exportSessionBundleResultSchema.parse({
-        status: 'exported',
-        outDir: bundle.outDir,
-        sessionId: bundle.sessionId,
-        files: bundle.files,
-        subSessionTaskIds: bundle.subSessionTaskIds,
-        warnings: bundle.warnings,
-      })
+      let exportSourcePath = state.sessionFile
+      let tempExportPath: string | null = null
+      const durableId = parseDurableSessionPath(state.sessionFile)
+      if (durableId !== null) {
+        const durableHost = deps.getDurableMainHost?.()
+        if (!durableHost) {
+          return exportSessionBundleResultSchema.parse({
+            status: 'error',
+            message: 'Durable runtime host is not available for export.',
+          })
+        }
+        const tempDir = path.join(deps.getAgentDir(), 'sessions', '_export_tmp')
+        fs.mkdirSync(tempDir, { recursive: true })
+        tempExportPath = path.join(tempDir, `durable-${durableId}-${Date.now()}.jsonl`)
+        await durableHost.exportConversation(durableId, tempExportPath)
+        exportSourcePath = tempExportPath
+      }
+      try {
+        const bundle = buildSessionExportBundle({
+          agentDir: deps.getAgentDir(),
+          workspaceCwd: state.cwd ?? deps.activeWorkspacePath(),
+          sessionPath: exportSourcePath,
+          outRoot: picked.filePaths[0],
+        })
+        shell.showItemInFolder(bundle.outDir)
+        return exportSessionBundleResultSchema.parse({
+          status: 'exported',
+          outDir: bundle.outDir,
+          sessionId: bundle.sessionId,
+          files: bundle.files,
+          subSessionTaskIds: bundle.subSessionTaskIds,
+          warnings: bundle.warnings,
+        })
+      } finally {
+        if (tempExportPath) {
+          try {
+            fs.unlinkSync(tempExportPath)
+          } catch {
+            // ignore temp cleanup errors
+          }
+        }
+      }
     } catch (err) {
       const message =
         err instanceof SessionExportError

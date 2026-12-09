@@ -1,0 +1,157 @@
+import type { ModelThinkingLevel, Models } from '@earendil-works/pi-ai'
+import type { Report, Storage } from '@earendil-works/pi-durable'
+import type {
+  ConversationViewLoadOlderResult,
+  ConversationViewPatch,
+  CustomizationDiagnostic,
+  OpenPiConversationView,
+} from '../../../src/lib/ipc'
+import type { BashResult } from './bash'
+import type { SshTarget } from './executionEnv'
+import type { ImportResult } from './importer'
+import type { DurablePolicyWiring, DurableReviewWiring } from './types'
+import type {
+  DurableCompaction,
+  DurableModelRef,
+  DurableNavigation,
+  DurableQueued,
+  DurableSubmitResult,
+} from './types'
+import type { SessionFileHeader, SessionFileResult } from './sessionFile'
+import type { DurableStats } from './stats'
+import type { ConversationViewMeta } from './viewProjector'
+
+/**
+ * Contract for the single multi-conversation Durable Harness hosted in Electron Main (Stage 3.3).
+ * Pure TypeScript + `@earendil-works/pi-durable` — zero `electron` or legacy SDK imports.
+ */
+
+export interface MultiDurableHarnessOptions {
+  /** Caller-owned shared durable `Storage` (unified `openpi.sqlite` or `MemoryStorage` in tests). */
+  storage: Storage
+  /** Model registry (`OpenPiModelsRuntime.models` or test `MutableModels`). */
+  models: Models
+  /** User agent dir (`~/.pi/agent`) for global customizations, skills, and prompts. */
+  userAgentDir?: string
+  /** Dynamic workspace trust predicate (queried per conversation cwd). */
+  isWorkspaceTrusted?: (cwd: string) => boolean
+  /** Install coding tools (read/write/edit/bash). Defaults to true. */
+  tools?: boolean
+  /** Install QuickJS codemode extension. Defaults to `tools !== false`. */
+  codemode?: boolean
+  /** Install native `openpi.subagents` extension. Defaults to `tools !== false`. */
+  subagents?: boolean
+  /** Install desktop policy `beforeTool` gate. Defaults to true. */
+  policy?: boolean | DurablePolicyWiring
+  /** Install pre-apply review `beforeTool` gate. */
+  review?: DurableReviewWiring
+  /** Compaction overrides. */
+  compaction?: { keepRecentTokens?: number }
+  /** Optional SSH remote target for `@earendil-works/pi-env`. */
+  remote?: SshTarget
+  /** Enable local `pi-env` Rust daemon (default true). */
+  useLocalDaemon?: boolean
+  /** Report callback for faulted/interrupted durable tasks. */
+  onReport?: (report: Report) => void
+}
+
+export interface ManagedConversationState {
+  conversationId: number
+  cwd: string
+  model?: DurableModelRef
+  thinkingLevel: ModelThinkingLevel
+}
+
+export interface CreateConversationInput {
+  cwd: string
+  model: DurableModelRef
+  thinkingLevel?: ModelThinkingLevel
+}
+
+export interface OpenConversationInput {
+  conversationId: number
+  cwd: string
+}
+
+export interface ImportJsonlConversationInput {
+  filePath: string
+  cwd: string
+  model: DurableModelRef
+}
+
+export interface ImportJsonlConversationResult {
+  conversationId: number
+  importResult: ImportResult
+}
+
+export interface MultiDurableHarness {
+  createConversation(input: CreateConversationInput): Promise<ManagedConversationState>
+  openConversation(input: OpenConversationInput): Promise<ManagedConversationState>
+  importJsonlConversation(
+    input: ImportJsonlConversationInput
+  ): Promise<ImportJsonlConversationResult>
+  hasConversation(conversationId: number): boolean
+  listOpenConversationIds(): number[]
+
+  prompt(conversationId: number, text: string): Promise<DurableSubmitResult>
+  queue(conversationId: number, text: string, mode: 'steer' | 'followUp'): Promise<DurableQueued>
+  abort(conversationId: number): Promise<void>
+  configure(
+    conversationId: number,
+    change: { model?: DurableModelRef; thinkingLevel?: ModelThinkingLevel }
+  ): Promise<void>
+  compact(conversationId: number, instructions?: string): Promise<DurableCompaction>
+  executeBash(
+    conversationId: number,
+    command: string,
+    options?: { excludeFromContext?: boolean }
+  ): Promise<BashResult>
+  setSessionName(conversationId: number, name: string): Promise<void>
+  agentState(
+    conversationId: number
+  ): Promise<{ model?: DurableModelRef; thinkingLevel: ModelThinkingLevel }>
+  stats(conversationId: number): Promise<DurableStats>
+
+  fork(conversationId: number, lineId: string, header: SessionFileHeader): Promise<number>
+  navigate(
+    conversationId: number,
+    lineId: string,
+    header: SessionFileHeader
+  ): Promise<{ result: DurableNavigation; activeConversationId: number }>
+  exportSession(
+    conversationId: number,
+    targetPath: string,
+    header: SessionFileHeader
+  ): Promise<SessionFileResult>
+
+  renderInput(conversationId: number, text: string): Promise<string>
+  promptCommands(
+    cwd?: string
+  ): Promise<Array<{ name: string; description: string; argHint?: string }>>
+  diagnostics(): readonly CustomizationDiagnostic[]
+
+  getConversationSnapshot(
+    conversationId: number,
+    meta: ConversationViewMeta,
+    limit?: number
+  ): Promise<OpenPiConversationView>
+  loadOlderEntries(
+    conversationId: number,
+    beforeEntryId: number,
+    limit?: number
+  ): Promise<ConversationViewLoadOlderResult>
+  subscribeView(
+    conversationId: number,
+    getMeta: () => ConversationViewMeta,
+    listener: (patch: ConversationViewPatch) => void,
+    options?: { flushMs?: number }
+  ): Promise<() => Promise<void>>
+  subscribeEvents(
+    conversationId: number,
+    onEvent: (event: Record<string, unknown>) => void
+  ): Promise<() => Promise<void>>
+
+  clearCaches(): void
+  waitIdle(): Promise<void>
+  close(): Promise<void>
+}

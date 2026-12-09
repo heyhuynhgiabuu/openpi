@@ -129,6 +129,11 @@ export function findLine(
 ): Placed | undefined {
   const direct = placed.find((node) => node.lineId === lineId)
   if (direct) return direct
+  // Durable history pages and OpenPiConversationView identify entries by decimal EntryRecord.id.
+  if (/^[1-9]\d*$/.test(lineId)) {
+    const bySource = placed.find((node) => String(node.item.source) === lineId)
+    if (bySource) return bySource
+  }
   const synthetic = /^[ua]-(-?\d+)$/.exec(lineId)
   if (!synthetic) return undefined
   const at = Number(synthetic[1])
