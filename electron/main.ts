@@ -272,16 +272,16 @@ app.on('activate', () => {
 
 let dbClosed = false
 let dbClosing: Promise<void> | null = null
-app.on('will-quit', (event) => {
+app.on('before-quit', (event) => {
   if (!unifiedDb || dbClosed) return
   event.preventDefault()
-  dbClosing ??= unifiedDb
-    .close()
-    .catch(() => undefined)
-    .finally(() => {
-      dbClosed = true
-      app.quit()
-    })
+  dbClosing ??= Promise.race([
+    unifiedDb.close().catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+  ]).finally(() => {
+    dbClosed = true
+    setImmediate(() => app.quit())
+  })
 })
 
 app.on('quit', () => {

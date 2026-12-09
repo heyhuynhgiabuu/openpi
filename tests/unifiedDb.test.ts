@@ -13,10 +13,10 @@ import { SessionIndexStore } from '../electron/session/sessionIndex'
 const dirs: string[] = []
 const openDbs: UnifiedDatabase[] = []
 
-function makeDbPath(): string {
+function makeEnv(): { dbPath: string; wsDir: string } {
   const root = mkdtempSync(path.join(tmpdir(), 'openpi-unified-db-'))
   dirs.push(root)
-  return path.join(root, 'openpi.sqlite')
+  return { dbPath: path.join(root, 'openpi.sqlite'), wsDir: path.join(root, 'ws') }
 }
 
 const testCipher = {
@@ -38,11 +38,12 @@ afterEach(async () => {
 
 describe('unifiedDb (Stage 3.1)', () => {
   it('shares one openpi.sqlite queue across host stores and pi_* durable storage (Invariant #3)', async () => {
-    const dbPath = makeDbPath()
+    const { dbPath, wsDir } = makeEnv()
     const unified = await openUnifiedDatabase(dbPath)
     openDbs.push(unified)
 
     const sessionIndex = await SessionIndexStore.open(unified.db)
+    const ws = await sessionIndex.upsertWorkspace(wsDir)
     const devices = await RemoteDeviceStore.open(unified.db)
     const creds = await SafeStorageCredentialStore.open(unified.db, testCipher)
     const modelsCache = await SqliteModelsStore.open(unified.db)
@@ -68,7 +69,7 @@ describe('unifiedDb (Stage 3.1)', () => {
       sessionIndex.upsertDurableSession({
         path: 'durable://conv-1',
         sessionId: 'sess-1',
-        cwd: '/tmp/ws',
+        cwd: ws,
         title: 'Root conversation',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -81,9 +82,7 @@ describe('unifiedDb (Stage 3.1)', () => {
 
     const conv = await unified.storage.conversation(convId, BACKGROUND_CONTEXT)
     expect(conv?.id).toBe(convId)
-    expect((await sessionIndex.listSessions({}, null, '/tmp/ws')).map((s) => s.id)).toEqual([
-      'sess-1',
-    ])
+    expect((await sessionIndex.listSessions({}, null, ws)).map((s) => s.id)).toEqual(['sess-1'])
     expect(await devices.list()).toHaveLength(1)
     expect(await creds.read('anthropic')).toEqual({ type: 'api_key', key: 'sk-test' })
     expect(await modelsCache.read('anthropic')).toEqual({
@@ -97,16 +96,17 @@ describe('unifiedDb (Stage 3.1)', () => {
   })
 
   it('hides subagent child conversations from sidebar listing (Invariant #4)', async () => {
-    const dbPath = makeDbPath()
+    const { dbPath, wsDir } = makeEnv()
     const unified = await openUnifiedDatabase(dbPath)
     openDbs.push(unified)
     const sessionIndex = await SessionIndexStore.open(unified.db)
+    const ws = await sessionIndex.upsertWorkspace(wsDir)
     const now = new Date().toISOString()
 
     await sessionIndex.upsertDurableSession({
       path: 'durable://root-10',
       sessionId: 'root-10',
-      cwd: '/tmp/ws',
+      cwd: ws,
       title: 'Main session',
       createdAt: now,
       updatedAt: now,
@@ -117,7 +117,7 @@ describe('unifiedDb (Stage 3.1)', () => {
     await sessionIndex.upsertDurableSession({
       path: 'durable://child-11',
       sessionId: 'child-11',
-      cwd: '/tmp/ws',
+      cwd: ws,
       title: 'Subagent task',
       createdAt: now,
       updatedAt: now,
@@ -126,7 +126,7 @@ describe('unifiedDb (Stage 3.1)', () => {
       ownerTaskId: 99,
     })
 
-    const listed = await sessionIndex.listSessions({}, null, '/tmp/ws')
+    const listed = await sessionIndex.listSessions({}, null, ws)
     expect(listed.map((s) => s.id)).toEqual(['root-10'])
 
     // Invariant #4: usage rolls up root + child subagent under one root_conversation_id.
@@ -139,21 +139,23 @@ describe('unifiedDb (Stage 3.1)', () => {
       now,
       now
     )
-    const beforeDelete = await sessionIndex.getUsageSummary({ workspacePath: '/tmp/ws' })
+    const beforeDelete = await sessionIndex.getUsageSummary({ workspacePath: ws })
     expect(beforeDelete.lifetime.sessionCount).toBe(1)
     expect(beforeDelete.lifetime.totalTokens).toBe(210)
 
     // Soft-deleting the root session also hides its child subagent from usage immediately.
     await sessionIndex.markDurableSessionsDeleted(['durable://root-10'], now)
-    const afterDelete = await sessionIndex.getUsageSummary({ workspacePath: '/tmp/ws' })
+    const afterDelete = await sessionIndex.getUsageSummary({ workspacePath: ws })
     expect(afterDelete.lifetime.sessionCount).toBe(0)
     expect(afterDelete.lifetime.totalTokens).toBe(0)
   })
 
   it('purges soft-deleted durable conversations and transitive subagent trees at startup before storage open (Invariant #1)', async () => {
-    const dbPath = makeDbPath()
+    const { dbPath, wsDir } = makeEnv()
     const first = await openUnifiedDatabase(dbPath)
+    openDbs.push(first)
     const sessionIndex = await SessionIndexStore.open(first.db)
+    const ws = await sessionIndex.upsertWorkspace(wsDir)
 
     // Seed parent (100), direct child (101), task-owned subagent child (102 via task 401),
     // unrelated active conversation (200), documents (conversation, task, and session-scoped), and revisions.
@@ -183,7 +185,7 @@ describe('unifiedDb (Stage 3.1)', () => {
     await sessionIndex.upsertDurableSession({
       path: 'durable://100',
       sessionId: '100',
-      cwd: '/tmp/ws',
+      cwd: ws,
       title: 'To delete',
       createdAt: now,
       updatedAt: now,
@@ -192,7 +194,7 @@ describe('unifiedDb (Stage 3.1)', () => {
     await sessionIndex.upsertDurableSession({
       path: 'durable://102',
       sessionId: '102',
-      cwd: '/tmp/ws',
+      cwd: ws,
       title: 'Child subagent',
       createdAt: now,
       updatedAt: now,
@@ -203,7 +205,7 @@ describe('unifiedDb (Stage 3.1)', () => {
     await sessionIndex.upsertDurableSession({
       path: 'durable://200',
       sessionId: '200',
-      cwd: '/tmp/ws',
+      cwd: ws,
       title: 'Keep me',
       createdAt: now,
       updatedAt: now,
@@ -212,7 +214,7 @@ describe('unifiedDb (Stage 3.1)', () => {
     await sessionIndex.markDurableSessionsDeleted(['durable://100'], now)
 
     // Soft-deleted session is already hidden from sidebar listing before restart.
-    expect((await sessionIndex.listSessions({}, null, '/tmp/ws')).map((s) => s.id)).toEqual(['200'])
+    expect((await sessionIndex.listSessions({}, null, ws)).map((s) => s.id)).toEqual(['200'])
     await first.close()
 
     // Reopen at next startup: startup purge removes 100 + child 101 + task-child 102 before SqliteStorage opens.

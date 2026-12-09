@@ -97,20 +97,20 @@ describe('SessionIndexStore production adapter', () => {
 
   it('queries the production store for an indexed session workspace', async () => {
     const { store, db } = await createMemoryStore()
-    await store.upsertWorkspace('/workspace')
+    const workspacePath = await store.upsertWorkspace(path.join(os.tmpdir(), 'openpi-ws-query'))
     await db.run(
       `insert into sessions (path, session_id, cwd, workspace_path, title, created_at, updated_at)
        values (?, ?, ?, ?, ?, ?, ?)`,
       '/sessions/thread.jsonl',
       'sid-1',
-      '/workspace',
-      '/workspace',
+      workspacePath,
+      workspacePath,
       'thread',
       '2026-01-01T00:00:00.000Z',
       '2026-01-01T00:00:00.000Z'
     )
 
-    expect(await store.getSessionWorkspace('/sessions/thread.jsonl')).toBe('/workspace')
+    expect(await store.getSessionWorkspace('/sessions/thread.jsonl')).toBe(workspacePath)
     expect(await store.getSessionWorkspace('/sessions/missing.jsonl')).toBeNull()
   })
 })
