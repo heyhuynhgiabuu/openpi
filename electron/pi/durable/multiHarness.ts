@@ -51,10 +51,11 @@ export async function openMultiDurableHarness(
   options: MultiDurableHarnessOptions
 ): Promise<MultiDurableHarness> {
   const tracked = new Map<number, TrackedConversation>()
+  const childWorkspaces = new Map<number, string>()
   const activeStops = new Set<() => Promise<void>>()
 
   const workspaceOf = (conversationId: number): string | null =>
-    tracked.get(conversationId)?.cwd ?? null
+    tracked.get(conversationId)?.cwd ?? childWorkspaces.get(conversationId) ?? null
 
   const env = createMultiHarnessEnvironment(options, workspaceOf, ctx)
 
@@ -65,6 +66,13 @@ export async function openMultiDurableHarness(
       registry: env.registry,
       settings: { compaction: options.compaction ?? {} },
       env: ({ cwd }) => env.executionEnv.envForCwd(cwd),
+      conversationCreated: (_tx, conversation) => {
+        const parentId = conversation.owner?.conversationId ?? conversation.parent?.conversationId
+        if (parentId !== undefined) {
+          const parentCwd = workspaceOf(Number(parentId))
+          if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
+        }
+      },
       onReport: (report) => options.onReport?.(report),
     },
     ctx
@@ -72,6 +80,7 @@ export async function openMultiDurableHarness(
 
   if (options.tools !== false) env.registry.install(CodingTools)
   const codemode = env.installCodemode()
+  const closeMcp = await env.installMcp()
 
   function requireTracked(conversationId: number): TrackedConversation {
     const entry = tracked.get(conversationId)
@@ -165,18 +174,15 @@ export async function openMultiDurableHarness(
       return { conversationId: Number(conversation.id), importResult }
     },
 
-    hasConversation: (conversationId) => tracked.has(conversationId),
+    hasConversation: (id) => tracked.has(id),
     listOpenConversationIds: () => [...tracked.keys()],
-
     prompt: (id, text) => promptConversation(requireTracked(id), text, ctx),
     queue: (id, text, mode) => queueConversation(requireTracked(id), text, mode, ctx),
-
     async abort(conversationId: number): Promise<void> {
       const entry = requireTracked(conversationId)
       entry.abortRequested = true
       await entry.conversation.abort(ctx)
     },
-
     configure: (id, change) => configureConversation(requireTracked(id), change, ctx),
     compact: (id, instructions) =>
       compactConversation(harness, requireTracked(id), instructions, ctx),
@@ -191,14 +197,12 @@ export async function openMultiDurableHarness(
       )
     },
     setSessionName: (id, name) => setConversationName(requireTracked(id), name, ctx),
-
     async agentState(conversationId: number) {
       const agent = await requireTracked(conversationId).conversation.agent(ctx)
       return agent.model
         ? { model: agent.model, thinkingLevel: agent.thinkingLevel }
         : { thinkingLevel: agent.thinkingLevel }
     },
-
     stats: (id) => statsForConversation(harness, requireTracked(id), ctx),
     fork: (id, lineId, header) =>
       forkTrackedConversation(requireTracked(id), lineId, header, registerConversation, ctx),
@@ -215,22 +219,16 @@ export async function openMultiDurableHarness(
       ),
     exportSession: (id, targetPath, header) =>
       exportTrackedConversation(requireTracked(id), targetPath, header, ctx),
-
     async renderInput(conversationId: number, text: string): Promise<string> {
       if (!options.userAgentDir) return text
-      const found = await env.resolveCustomizations(requireTracked(conversationId).cwd)
-      return expandInput(text, found)
+      return expandInput(text, await env.resolveCustomizations(requireTracked(conversationId).cwd))
     },
-
     async promptCommands(cwd?: string) {
-      if (!options.userAgentDir) return []
-      return slashCommandsOf(await env.resolveCustomizations(cwd))
+      return options.userAgentDir ? slashCommandsOf(await env.resolveCustomizations(cwd)) : []
     },
-
     diagnostics: () => env.diagnostics,
-
-    getConversationSnapshot(conversationId, meta, limit) {
-      const entry = requireTracked(conversationId)
+    getConversationSnapshot: (id, meta, limit) => {
+      const entry = requireTracked(id)
       return snapshotConversationView(
         harness,
         entry.conversation,
@@ -240,7 +238,6 @@ export async function openMultiDurableHarness(
         limit
       )
     },
-
     loadOlderEntries: (id, beforeEntryId, limit) =>
       loadOlderConversationEntries(requireTracked(id).conversation, beforeEntryId, ctx, limit),
 
@@ -289,9 +286,11 @@ export async function openMultiDurableHarness(
       try {
         await harness.close(ctx)
       } finally {
+        await closeMcp?.().catch(() => undefined)
         await codemode.close().catch(() => undefined)
         await env.executionEnv.close().catch(() => undefined)
         tracked.clear()
+        childWorkspaces.clear()
         env.clearCaches()
       }
     },

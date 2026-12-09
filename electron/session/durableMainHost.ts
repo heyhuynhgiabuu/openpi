@@ -2,8 +2,6 @@ import path from 'node:path'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
-import { readPolicyPreferences } from '../../src/lib/policyPreferences'
-import { openMultiDurableHarness } from '../pi/durable/multiHarness'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { SidecarCommand, SidecarMessage } from '../pi/sidecar'
 import {
@@ -16,6 +14,7 @@ import { dispatchDurableCommand, type ActiveDurableContext } from './durableMain
 import {
   exportDurableConversationFile,
   metaForDurableConversation,
+  openMainMultiHarness,
   resolveAndAttachDurableSession,
   runDurableStartupMigrations,
   syncDurableSessionRow,
@@ -23,7 +22,7 @@ import {
 } from './durableMainLifecycle'
 import { createDurableMainProviders, toModelInfo } from './durableMainProviders'
 import type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
-import { createMainExtensionUiGate, DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
+import { createMainExtensionUiGate } from './durableMainUiGate'
 import { createDurableMainViewManager } from './durableMainViews'
 import { durableSessionPath } from './durablePath'
 
@@ -45,11 +44,10 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   let stopActiveEvents: (() => Promise<void>) | null = null
   let attachGeneration = 0
   let closed = false
-
+  let commandChain: Promise<void> = Promise.resolve()
   const assertOpen = (): void => {
     if (closed) throw new Error('DurableMainHost is closed')
   }
-
   const uiGate = createMainExtensionUiGate({
     emitSidecarMessage: deps.emitSidecarMessage,
     log: deps.log,
@@ -79,44 +77,31 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     assertOpen()
     return (harnessPromise ??= getModelsRuntime().then((runtime) => {
       assertOpen()
-      return openMultiDurableHarness({
-        storage: deps.unifiedDb.storage,
-        models: runtime.models,
-        userAgentDir: deps.getAgentDir(),
-        isWorkspaceTrusted: (cwd) => deps.sessionIndex.isWorkspaceTrusted(cwd),
-        policy: { ask: uiGate.ask, timeoutMs: DURABLE_REVIEW_TIMEOUT_MS },
-        review: {
-          enabled: false,
-          isEnabled: () =>
-            readPolicyPreferences((k) => deps.sessionIndex.getPref(k)).preApplyReview,
-          ask: uiGate.ask,
-          timeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
-        },
-        onReport: (report) => {
-          const level = report.kind === 'task_interrupted' ? 'warn' : 'error'
-          const detail = report.error instanceof Error ? report.error.message : String(report.error)
-          deps.log(level, `[durable] ${report.kind}: ${detail}`)
-        },
+      return openMainMultiHarness({
+        unifiedDb: deps.unifiedDb,
+        sessionIndex: deps.sessionIndex,
+        getAgentDir: deps.getAgentDir,
+        runtime,
+        uiGate,
+        log: deps.log,
       })
     }))
   }
-  const runMigrationsOnce = () => {
-    if (closed) return Promise.resolve()
-    return (migrationsPromise ??= runDurableStartupMigrations({
-      getAgentDir: deps.getAgentDir,
-      sessionIndex: deps.sessionIndex,
-      getCredentialStore,
-      getModelsRuntime,
-      getHarness,
-      log: deps.log,
-    }))
-  }
-
-  const metaForConversation = (conversationId: number) =>
-    metaForDurableConversation(conversationId, active, deps.sessionIndex)
-
-  const syncActiveSessionRow = (): Promise<void> =>
-    syncDurableSessionRow(active, getHarness, deps.sessionIndex)
+  const runMigrationsOnce = () =>
+    closed
+      ? Promise.resolve()
+      : (migrationsPromise ??= runDurableStartupMigrations({
+          getAgentDir: deps.getAgentDir,
+          sessionIndex: deps.sessionIndex,
+          getCredentialStore,
+          getModelsRuntime,
+          getHarness,
+          log: deps.log,
+        }))
+  const metaForConversation = (id: number) =>
+    metaForDurableConversation(id, active, deps.sessionIndex)
+  const syncActiveSessionRow = (target?: ActiveDurableContext) =>
+    syncDurableSessionRow(target ?? active, getHarness, deps.sessionIndex)
 
   async function attachActiveConversation(params: AttachConversationParams): Promise<SessionReady> {
     const gen = ++attachGeneration
@@ -131,7 +116,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       : undefined
     const model = resolvedModel ? toModelInfo(resolvedModel) : null
     const stats = await harness.stats(params.conversationId)
-    const sessionName = stats.sessionName ?? null
+    const indexedTitle = deps.sessionIndex.getSessionTitle(
+      durableSessionPath(params.conversationId)
+    )
+    const sessionName =
+      stats.sessionName ??
+      (indexedTitle && indexedTitle !== 'Untitled session' ? indexedTitle : null)
 
     const ready: SessionReady = {
       cwd: params.cwd,
@@ -190,6 +180,22 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     metaForConversation,
   })
 
+  const attachForkOrBranch = async (
+    conversationId: number,
+    rootConversationId: number,
+    cwd: string,
+    emitReady: boolean
+  ): Promise<SessionReady> => {
+    const ready = await attachActiveConversation({
+      conversationId,
+      rootConversationId,
+      cwd,
+      sessionId: `durable-${conversationId}`,
+      startedAt: new Date().toISOString(),
+    })
+    if (emitReady) deps.emitSidecarMessage({ type: 'session_ready', payload: ready })
+    return ready
+  }
   const commandDeps = {
     getActive: () => active,
     getHarness,
@@ -198,25 +204,10 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     emitMessage: deps.emitSidecarMessage,
     log: deps.log,
     syncActiveSessionRow,
-    openForkedConversation: (forkedId: number, rootConversationId: number, cwd: string) =>
-      attachActiveConversation({
-        conversationId: forkedId,
-        rootConversationId,
-        cwd,
-        sessionId: `durable-${forkedId}`,
-        startedAt: new Date().toISOString(),
-      }),
-    switchActiveBranch: async (nextId: number, rootConversationId: number, cwd: string) => {
-      const ready = await attachActiveConversation({
-        conversationId: nextId,
-        rootConversationId,
-        cwd,
-        sessionId: `durable-${nextId}`,
-        startedAt: new Date().toISOString(),
-      })
-      deps.emitSidecarMessage({ type: 'session_ready', payload: ready })
-      return ready
-    },
+    openForkedConversation: (id: number, rootId: number, cwd: string) =>
+      attachForkOrBranch(id, rootId, cwd, false),
+    switchActiveBranch: (id: number, rootId: number, cwd: string) =>
+      attachForkOrBranch(id, rootId, cwd, true),
     reloadActive: async () => {
       if (!active) throw new Error('No active durable session to reload')
       ;(await getHarness()).clearCaches()
@@ -242,12 +233,17 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     },
     sendCommand(cmd: SidecarCommand): boolean {
       if (!active || closed) return false
-      void dispatchDurableCommand(cmd, commandDeps).catch((error) => {
-        deps.log(
-          'error',
-          `[durable] command ${cmd.type} failed: ${error instanceof Error ? error.message : String(error)}`
+      commandChain = commandChain.then(() =>
+        dispatchDurableCommand(cmd, commandDeps).then(
+          () => undefined,
+          (error) => {
+            deps.log(
+              'error',
+              `[durable] command ${cmd.type} failed: ${error instanceof Error ? error.message : String(error)}`
+            )
+          }
         )
-      })
+      )
       return true
     },
     async requestCommand<T extends SidecarMessage>(
@@ -259,6 +255,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return response as T
     },
     resolveExtensionUi: (response) => uiGate.resolve(response),
+    async detachForeground(): Promise<void> {
+      attachGeneration += 1
+      if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
+      stopActiveEvents = null
+      active = null
+    },
     async abortConversation(conversationId: number): Promise<void> {
       if (active?.conversationId === conversationId) {
         if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)

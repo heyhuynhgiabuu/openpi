@@ -11,6 +11,7 @@ import { createBashRunner, type BashRunner } from './bash'
 import { installDurableCodemode } from './codemodeWiring'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
 import { createDurableExecutionEnv, type DurableExecutionEnvHandle } from './executionEnv'
+import { installDurableMcp } from './mcpWiring'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
 import { policyToolHooks } from './policy'
 import { reviewToolHooks } from './review'
@@ -30,6 +31,7 @@ export interface MultiHarnessEnvironment {
   resolveCustomizations(cwd?: string): Promise<DurableCustomizations>
   bashRunnerFor(cwd: string): BashRunner
   installCodemode(): { close(): Promise<void> }
+  installMcp(): Promise<(() => Promise<void>) | undefined>
   cancelAllBash(): void
   clearCaches(): void
 }
@@ -116,6 +118,23 @@ export function createMultiHarnessEnvironment(
         userAgentDir: options.userAgentDir,
         projectTrusted: false,
       })
+    },
+    async installMcp() {
+      if (!options.userAgentDir || options.tools === false) return undefined
+      try {
+        const mcp = await installDurableMcp(
+          registry,
+          { agentDir: options.userAgentDir, workspacePath: '', projectTrusted: false },
+          diagnostics
+        )
+        return mcp.close
+      } catch (error) {
+        diagnostics.push({
+          type: 'warning',
+          message: `MCP init skipped: ${error instanceof Error ? error.message : String(error)}`,
+        })
+        return undefined
+      }
     },
     cancelAllBash() {
       for (const runner of bashRunners.values()) runner.cancelAll()

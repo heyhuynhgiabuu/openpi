@@ -189,6 +189,7 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
         sessionFile: options.sessionFile,
       })
     } else {
+      await _durableMainHost?.detachForeground()
       const response = await ensurePiSidecarStarted().request<
         Extract<SidecarMessage, { type: 'session_ready' }>
       >({

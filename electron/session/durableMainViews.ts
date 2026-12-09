@@ -50,9 +50,13 @@ export function createDurableMainViewManager(deps: {
   }
 
   async function ensureOpen(harness: MultiDurableHarness, conversationId: number): Promise<void> {
+    const sessionPath = durableSessionPath(conversationId)
+    if (!deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
+      throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
+    }
     if (harness.hasConversation(conversationId)) return
     const cwd =
-      (await deps.sessionIndex.getSessionWorkspace(durableSessionPath(conversationId))) ??
+      (await deps.sessionIndex.getSessionWorkspace(sessionPath)) ??
       deps.getActiveCwd() ??
       process.cwd()
     await harness.openConversation({ conversationId, cwd })

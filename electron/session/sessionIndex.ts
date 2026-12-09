@@ -24,6 +24,7 @@ import { canonicalizePath } from './sessionEntryUtils'
 import { runMigrations } from './sessionMigration'
 import {
   listArchivedDurableSessions as _listArchivedDurableSessions,
+  listDurableDeletionTargets as _listDurableDeletionTargets,
   loadDurableSessionMeta,
   markDurableSessionsArchived as _markDurableSessionsArchived,
   markDurableSessionsDeleted as _markDurableSessionsDeleted,
@@ -196,26 +197,24 @@ export class SessionIndexStore {
     const meta = this.durableMeta.get(sessionPath)
     return meta !== undefined && !meta.deleted && meta.ownerTaskId === null
   }
-
   getDurableRootConversationId(sessionPath: string): number | null {
     return this.durableMeta.get(sessionPath)?.rootConversationId ?? null
   }
-
   markDurableSessionsArchived(paths: readonly string[], archivedAt: string | null) {
     return _markDurableSessionsArchived(this.db, paths, archivedAt)
   }
-
   async markDurableSessionsDeleted(paths: readonly string[], deletedAt: string): Promise<number> {
     const changes = await _markDurableSessionsDeleted(this.db, paths, deletedAt)
-    for (const [p, meta] of await loadDurableSessionMeta(this.db)) {
-      this.durableMeta.set(p, meta)
-    }
+    for (const [p, meta] of await loadDurableSessionMeta(this.db)) this.durableMeta.set(p, meta)
     return changes
+  }
+  listDurableDeletionTargets(paths: readonly string[]): Promise<number[]> {
+    return _listDurableDeletionTargets(this.db, paths)
   }
 
   async findDurableSessionByJsonl(jsonlPath: string): Promise<number | null> {
     const row = await this.db.get<{ durable_conversation_id: number | null }>(
-      'select durable_conversation_id from sessions where imported_from_jsonl = ? limit 1',
+      'select durable_conversation_id from sessions where imported_from_jsonl = ? and deleted_at is null limit 1',
       jsonlPath
     )
     return row?.durable_conversation_id != null ? Number(row.durable_conversation_id) : null

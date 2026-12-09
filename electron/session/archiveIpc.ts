@@ -10,7 +10,7 @@ import {
   unarchiveSessionsRequestSchema,
 } from '../../src/lib/ipc'
 import type { DurableMainHost } from './durableMainHost'
-import { isDurableSessionPath, parseDurableSessionPath } from './durablePath'
+import { durableSessionPath, isDurableSessionPath, parseDurableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
 import { moveSessionFileNoReplace, resolveAuthorizedSessionFile } from './sessionPath'
 
@@ -198,16 +198,24 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         }
       }
       if (durablePaths.length > 0) {
+        const index = deps.getSessionIndex?.()
+        const targetIds = index
+          ? await index.listDurableDeletionTargets(durablePaths)
+          : durablePaths
+              .map((dp) => parseDurableSessionPath(dp))
+              .filter((id): id is number => id !== null)
+        const targetPathSet = new Set([
+          ...durablePaths,
+          ...targetIds.map((id) => durableSessionPath(id)),
+        ])
+        for (const id of targetIds) {
+          await deps.getDurableMainHost?.()?.abortConversation(id)
+        }
         const activeFile = deps.getActiveSessionFile()
         const activeCwd = deps.getActiveCwd()
-        for (const dp of durablePaths) {
-          const id = parseDurableSessionPath(dp)
-          if (id !== null) await deps.getDurableMainHost?.()?.abortConversation(id)
-        }
-        if (activeFile && durablePaths.includes(activeFile) && activeCwd) {
+        if (activeFile && targetPathSet.has(activeFile) && activeCwd) {
           await deps.startSession(activeCwd).catch(() => undefined)
         }
-        const index = deps.getSessionIndex?.()
         if (index) {
           const changed = await index.markDurableSessionsDeleted(
             durablePaths,
@@ -232,13 +240,25 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       let failed = 0
 
       if (isDurableSessionPath(sessionPath)) {
-        const id = parseDurableSessionPath(sessionPath)
-        if (id !== null) await deps.getDurableMainHost?.()?.abortConversation(id)
+        const sessionIndex = deps.getSessionIndex?.()
+        const targetIds = sessionIndex
+          ? await sessionIndex.listDurableDeletionTargets([sessionPath])
+          : (() => {
+              const id = parseDurableSessionPath(sessionPath)
+              return id !== null ? [id] : []
+            })()
+        const targetPathSet = new Set([
+          sessionPath,
+          ...targetIds.map((id) => durableSessionPath(id)),
+        ])
+        for (const id of targetIds) {
+          await deps.getDurableMainHost?.()?.abortConversation(id)
+        }
+        const activeFile = deps.getActiveSessionFile()
         const activeCwd = deps.getActiveCwd()
-        if (deps.getActiveSessionFile() === sessionPath && activeCwd) {
+        if (activeFile && targetPathSet.has(activeFile) && activeCwd) {
           await deps.startSession(activeCwd).catch(() => undefined)
         }
-        const sessionIndex = deps.getSessionIndex?.()
         if (sessionIndex) {
           const changed = await sessionIndex.markDurableSessionsDeleted(
             [sessionPath],

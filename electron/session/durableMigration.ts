@@ -149,7 +149,9 @@ export async function migrateJsonlSessionsOnce(options: {
     }
   }
 
-  await sessionIndex.setPref(JSONL_MIGRATION_PREF_KEY, 'done')
+  if (failed === 0) {
+    await sessionIndex.setPref(JSONL_MIGRATION_PREF_KEY, 'done')
+  }
   if (imported > 0) {
     log?.(
       'info',

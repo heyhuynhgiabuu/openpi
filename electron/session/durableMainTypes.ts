@@ -27,6 +27,7 @@ export interface DurableMainHost {
   sendCommand(cmd: SidecarCommand): boolean
   requestCommand<T extends SidecarMessage>(cmd: SidecarCommand & { requestId: string }): Promise<T>
   resolveExtensionUi(response: ExtensionUiResponse): boolean
+  detachForeground(): Promise<void>
   abortConversation(conversationId: number): Promise<void>
   exportConversation(conversationId: number, targetPath: string): Promise<void>
   getSessionHistoryPage(

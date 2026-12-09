@@ -1,14 +1,47 @@
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
+import { readPolicyPreferences } from '../../src/lib/policyPreferences'
+import { openMultiDurableHarness } from '../pi/durable/multiHarness'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
-import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
+import type { UnifiedDatabase } from '../services/unifiedDb'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
 import type { ActiveDurableContext } from './durableMainCommands'
+import type { MainExtensionUiGate } from './durableMainUiGate'
+import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
+import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
 import type { SessionIndexStore } from './sessionIndex'
+
+export function openMainMultiHarness(deps: {
+  unifiedDb: UnifiedDatabase
+  sessionIndex: SessionIndexStore
+  getAgentDir: () => string
+  runtime: OpenPiModelsRuntime
+  uiGate: MainExtensionUiGate
+  log: (level: 'info' | 'warn' | 'error', text: string) => void
+}): Promise<MultiDurableHarness> {
+  return openMultiDurableHarness({
+    storage: deps.unifiedDb.storage,
+    models: deps.runtime.models,
+    userAgentDir: deps.getAgentDir(),
+    isWorkspaceTrusted: (cwd) => deps.sessionIndex.isWorkspaceTrusted(cwd),
+    policy: { ask: deps.uiGate.ask, timeoutMs: DURABLE_REVIEW_TIMEOUT_MS },
+    review: {
+      enabled: false,
+      isEnabled: () => readPolicyPreferences((k) => deps.sessionIndex.getPref(k)).preApplyReview,
+      ask: deps.uiGate.ask,
+      timeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
+    },
+    onReport: (r) =>
+      deps.log(
+        r.kind === 'task_interrupted' ? 'warn' : 'error',
+        `[durable] ${r.kind}: ${r.error instanceof Error ? r.error.message : String(r.error)}`
+      ),
+  })
+}
 
 /**
  * Startup migration runner and session-resolution helper for `DurableMainHost`.

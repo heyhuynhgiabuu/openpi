@@ -34,7 +34,7 @@ export interface DurableMainCommandDeps {
   getAgentDir: () => string
   emitMessage: (message: SidecarMessage) => void
   log: (level: 'info' | 'warn' | 'error', text: string) => void
-  syncActiveSessionRow: () => Promise<void>
+  syncActiveSessionRow: (target?: ActiveDurableContext) => Promise<void>
   openForkedConversation: (
     forkedId: number,
     rootConversationId: number,
@@ -88,21 +88,23 @@ export async function dispatchDurableCommand(
         })
         return
       }
+      const origin: ActiveDurableContext = { ...active }
       void harness
         .prompt(convId, parsed.text)
-        .then(() => deps.syncActiveSessionRow())
+        .then(() => deps.syncActiveSessionRow(origin))
         .catch((err) => deps.log('error', `[durable] prompt failed: ${errorText(err)}`))
       return
     }
 
     case 'steer':
     case 'follow_up': {
+      const origin: ActiveDurableContext = { ...active }
       const expanded = await harness.renderInput(convId, cmd.text.trim())
       const parsed = promptText(cmd, () => expanded, 'queue')
       const mode = cmd.type === 'steer' ? 'steer' : 'followUp'
       const queued = await harness.queue(convId, parsed.text, mode)
       void queued.settled
-        .then(() => deps.syncActiveSessionRow())
+        .then(() => deps.syncActiveSessionRow(origin))
         .catch((err) => deps.log('warn', `[durable] queued prompt failed: ${errorText(err)}`))
       return
     }
@@ -159,6 +161,13 @@ export async function dispatchDurableCommand(
       if (active.thinkingLevels.length > 0 && !active.thinkingLevels.includes(cmd.level)) return
       await harness.configure(convId, { thinkingLevel: cmd.level })
       active.thinkingLevel = cmd.level
+      try {
+        createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultThinkingLevel(
+          cmd.level
+        )
+      } catch (err) {
+        deps.log('warn', `[durable] failed to persist default thinking level: ${errorText(err)}`)
+      }
       deps.emitMessage({
         type: 'session_event',
         event: { type: 'thinking_changed', level: cmd.level },

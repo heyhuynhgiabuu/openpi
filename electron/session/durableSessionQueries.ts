@@ -64,6 +64,27 @@ export async function markDurableSessionsArchived(
   )
 }
 
+export async function listDurableDeletionTargets(
+  db: SqliteDatabase,
+  paths: readonly string[]
+): Promise<number[]> {
+  if (paths.length === 0) return []
+  const ph = paths.map(() => '?').join(', ')
+  const rows = await db.all<{ durable_conversation_id: number }>(
+    `select distinct durable_conversation_id from sessions
+     where durable_conversation_id is not null and deleted_at is null and (
+       path in (${ph})
+       or root_conversation_id in (
+         select durable_conversation_id from sessions
+         where path in (${ph}) and durable_conversation_id is not null
+       )
+     )`,
+    ...paths,
+    ...paths
+  )
+  return rows.map((row) => Number(row.durable_conversation_id))
+}
+
 export async function markDurableSessionsDeleted(
   db: SqliteDatabase,
   paths: readonly string[],

@@ -211,7 +211,7 @@ export async function listSessions(
     'owner_task_id is null',
     'deleted_at is null',
     'archived_at is null',
-    'path not in (select imported_from_jsonl from sessions where imported_from_jsonl is not null and deleted_at is null)',
+    'path not in (select imported_from_jsonl from sessions where imported_from_jsonl is not null)',
   ]
   const params: SqliteValue[] = []
 
