@@ -1,8 +1,15 @@
-import { type Component, createTrackedEffect, createSignal, Show } from 'solid-js'
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Copy } from '@/lib/icons'
+import {
+  type Component,
+  createMemo,
+  createSignal,
+  createTrackedEffect,
+  onCleanup,
+  Show,
+} from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
-import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
-import { extractCommand } from './toolCardHelpers'
+import { extractCommand, summarizeShellCommand } from './toolCardHelpers'
 
 type ShellToolRowProps = {
   card: ToolCard
@@ -11,43 +18,117 @@ type ShellToolRowProps = {
 }
 
 export const ShellToolRow: Component<ShellToolRowProps> = (props) => {
-  const [open, setOpen] = createSignal(props.displayPreferences.expandShellToolParts)
+  const [open, setOpen] = createSignal(
+    Boolean(props.displayPreferences.expandShellToolParts || props.card.isError)
+  )
   const [manualToggle, setManualToggle] = createSignal(false)
+  const [copyState, setCopyState] = createSignal<'idle' | 'copied' | 'error'>('idle')
+  let copyTimer: ReturnType<typeof setTimeout> | undefined
 
-  // Sync preference → open state, but only while the user hasn't manually toggled this card
-  createTrackedEffect(() => {
-    if (!manualToggle()) setOpen(props.displayPreferences.expandShellToolParts)
+  onCleanup(() => {
+    if (copyTimer) clearTimeout(copyTimer)
   })
 
-  const cmd = () => extractCommand(props.card)
-  const displayCmd = () => cmd()
-  const hasOutput = () => !!props.card.output?.trim()
+  createTrackedEffect(() => {
+    if (!manualToggle()) {
+      setOpen(Boolean(props.displayPreferences.expandShellToolParts || props.card.isError))
+    }
+  })
+
+  const cmd = createMemo(() => extractCommand(props.card))
+  const summary = createMemo(() => summarizeShellCommand(cmd()))
+  const hasOutput = createMemo(() => Boolean(props.card.output?.trim()))
+  const canExpand = createMemo(() => hasOutput() || summary().condensed)
+  const actionLabel = createMemo(() => (props.card.streaming ? 'Running' : 'Ran'))
+
+  const scheduleCopyReset = () => {
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => setCopyState('idle'), 1400)
+  }
+
+  const handleCopyCommand = () => {
+    const text = cmd()
+    if (!text) return
+    const write = navigator.clipboard?.writeText
+    if (!write) {
+      setCopyState('error')
+      scheduleCopyReset()
+      return
+    }
+    void write
+      .call(navigator.clipboard, text)
+      .then(() => {
+        setCopyState('copied')
+        scheduleCopyReset()
+      })
+      .catch(() => {
+        setCopyState('error')
+        scheduleCopyReset()
+      })
+  }
 
   return (
-    <div class={`tool-row${props.card.isError ? ' is-error' : ''}`}>
+    <div class={`tool-row shell-tool-row${props.card.isError ? ' is-error' : ''}`}>
       <button
         type="button"
         class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}
         onClick={() => {
-          if (hasOutput()) {
+          if (canExpand()) {
             setManualToggle(true)
             setOpen((v) => !v)
           }
         }}
-        style={{ cursor: hasOutput() ? 'pointer' : 'default' }}
+        style={{ cursor: canExpand() ? 'pointer' : 'default' }}
       >
-        <span class="tool-ran-label">{labelForTool(props.card.toolName)}</span>
-        <code class="tool-ran-cmd">{displayCmd()}</code>
-        <Show when={hasOutput() && !props.card.streaming}>
+        <span class="tool-ran-label">{actionLabel()}</span>
+        <code class="tool-ran-cmd">{summary().summary}</code>
+        <Show when={canExpand() && !props.card.streaming}>
           <span class="tool-chevron" data-open={open()} aria-hidden="true">
-            {open() ? '⌄' : '›'}
+            <Show when={open()} fallback={<ChevronRight size={13} />}>
+              <ChevronDown size={13} />
+            </Show>
           </span>
         </Show>
       </button>
-      <Show when={open() && hasOutput()}>
+
+      <Show when={open() && canExpand()}>
         <div class="tool-output-connector">
-          <div class={`tool-ran-output ${props.card.isError ? 'is-error' : ''}`}>
-            <pre>{props.card.output}</pre>
+          <div class={`shell-terminal-card${props.card.isError ? ' is-error' : ''}`}>
+            <div class="shell-terminal-cmd-row">
+              <span class="shell-terminal-prompt" aria-hidden="true">
+                $
+              </span>
+              <code class="shell-terminal-cmd">{cmd()}</code>
+              <button
+                type="button"
+                class={`shell-terminal-copy${copyState() === 'error' ? ' is-error' : ''}`}
+                aria-label={copyState() === 'error' ? 'Copy failed' : 'Copy command'}
+                title={
+                  copyState() === 'copied'
+                    ? 'Copied'
+                    : copyState() === 'error'
+                      ? 'Copy failed'
+                      : 'Copy command'
+                }
+                onClick={handleCopyCommand}
+              >
+                <Show
+                  when={copyState() === 'copied'}
+                  fallback={
+                    <Show when={copyState() === 'error'} fallback={<Copy size={12} />}>
+                      <AlertTriangle size={12} />
+                    </Show>
+                  }
+                >
+                  <Check size={12} />
+                </Show>
+              </button>
+            </div>
+            <Show when={hasOutput()}>
+              <div class={`shell-terminal-output${props.card.isError ? ' is-error' : ''}`}>
+                <pre>{props.card.output}</pre>
+              </div>
+            </Show>
           </div>
         </div>
       </Show>

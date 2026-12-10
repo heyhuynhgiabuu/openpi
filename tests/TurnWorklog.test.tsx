@@ -81,7 +81,7 @@ describe('TurnWorklog & TurnDiffPill', () => {
       />
     ))
 
-    const toggle = screen.getByRole('button', { name: /Worked for 12s · 2 tools/i })
+    const toggle = screen.getByRole('button', { name: /Worked for 12s/i })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(toggle)
@@ -117,7 +117,7 @@ describe('TurnWorklog & TurnDiffPill', () => {
       />
     ))
 
-    const toggle = screen.getByRole('button', { name: /Worked for 1m 5s · 1 tool · 1 failed/i })
+    const toggle = screen.getByRole('button', { name: /Worked for 1m 5s · 1 failed/i })
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(toggle.className).toContain('has-error')
   })

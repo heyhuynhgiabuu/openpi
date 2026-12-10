@@ -44,9 +44,10 @@
 }
 .scroll-to-bottom-btn {
   position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 16px;
+  right: 20px;
+  left: auto;
+  transform: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -55,6 +56,8 @@
   background: var(--surface-raised);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--r-lg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(8px);
   color: var(--graphite);
   cursor: pointer;
   z-index: 10;
@@ -1263,22 +1266,96 @@
   color: var(--ash);
   flex-shrink: 0;
   opacity: 0;
-  font-size: 24px;
   line-height: 1;
-  transform: translateX(2px);
   transition:
     opacity 0.14s ease,
-    transform 0.14s ease,
     color 0.14s ease;
 }
-.tool-chevron[data-open='true'] {
-  font-size: 15px;
+.shell-tool-row .tool-chevron {
+  opacity: 0.65;
 }
 .tool-ran-header:hover .tool-chevron,
 .tool-ran-header:focus-visible .tool-chevron,
 .tool-row:focus-within .tool-chevron {
   opacity: 1;
-  transform: translateX(0);
+}
+
+/* Shell Terminal Card (uses --surface-soft so it contrasts cleanly against --surface-inset .main-panel) */
+.shell-terminal-card {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.shell-terminal-card.is-error {
+  border-color: var(--error-line, var(--danger));
+}
+.shell-terminal-cmd-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--surface-card) 55%, var(--surface-soft));
+  font-family: var(--font-code, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.shell-terminal-prompt {
+  color: var(--accent, var(--mute));
+  user-select: none;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.shell-terminal-cmd {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 110px;
+  overflow: auto;
+  color: var(--ink);
+  font-family: inherit;
+  background: transparent;
+}
+.shell-terminal-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-ui),
+    background var(--duration-fast) var(--ease-ui);
+}
+.shell-terminal-copy:hover {
+  color: var(--ink);
+  background: var(--surface-card);
+}
+.shell-terminal-output {
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.shell-terminal-output pre {
+  margin: 0;
+  font-family: var(--font-code, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: transparent;
+}
+.shell-terminal-output.is-error pre {
+  color: var(--danger);
 }
 
 /* Sticky plan dock — pins the OpenPi sub-agent file tracker to the
@@ -3138,38 +3215,35 @@
 .tool-group-summary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   align-self: flex-start;
-  padding: 4px 10px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-md);
-  background: var(--surface-soft);
-  color: var(--graphite);
-  font-size: 12px;
-  font-family: var(--font-code);
+  padding: 2px 4px;
+  margin-left: -4px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
     background var(--duration-fast) var(--ease-ui),
-    border-color var(--duration-fast) var(--ease-ui),
     color var(--duration-fast) var(--ease-ui);
 }
 
 .tool-group-summary:hover {
-  background: var(--surface-card);
-  border-color: var(--hairline-strong);
+  background: var(--surface-soft);
   color: var(--ink);
 }
 
 .tool-group-summary.has-error {
-  border-color: var(--error-line);
-  background: var(--error-soft);
   color: var(--danger);
 }
 
-.tool-group-summary-icon,
-.tool-group-summary-wrench {
+.tool-group-summary-icon {
   display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
 }
 
@@ -3229,9 +3303,21 @@
 .turn-worklog-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-left: 10px;
-  border-left: 1px solid var(--hairline);
+  gap: 6px;
+  padding-left: 12px;
+}
+.turn-worklog-body .thinking-block {
+  margin: 0;
+  padding: 0;
+}
+.turn-worklog-body .thinking-body .md-content {
+  margin-top: 0;
+}
+.turn-worklog-body .tool-group-rail {
+  margin: 0;
+}
+.turn-worklog-body .tool-row {
+  margin-top: 0;
 }
 
 .live-activity-row {

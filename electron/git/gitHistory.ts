@@ -178,15 +178,13 @@ export async function getGitRefs(cwd: string): Promise<GitRefsResult> {
   let rawBranches: string
   let stashSummary: Awaited<ReturnType<typeof git.stashList>>
   try {
-    ;[rawBranches, stashSummary] = await Promise.all([
-      git.raw([
-        'branch',
-        '--all',
-        '--no-color',
-        '--format=%(HEAD)\t%(refname)\t%(refname:short)\t%(objectname:short)\t%(worktreepath)',
-      ]),
-      git.stashList(),
+    rawBranches = await git.raw([
+      'branch',
+      '--all',
+      '--no-color',
+      '--format=%(HEAD)\t%(refname)\t%(refname:short)\t%(objectname:short)\t%(worktreepath)',
     ])
+    stashSummary = await git.stashList()
   } catch (err) {
     if (isNotGitRepoError(err)) return { branches: [], stashes: [] }
     throw err

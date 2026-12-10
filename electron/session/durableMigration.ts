@@ -7,10 +7,12 @@ import { executeAuthJsonImport, ROTATING_OAUTH_WARNING } from '../services/crede
 import {
   conversationMessageCount,
   firstUserMessage,
+  firstUserMessageRaw,
   latestModel,
   latestSessionName,
   parseSessionFile,
 } from './sessionEntries'
+import { sanitizeSessionTitle } from '../../src/lib/sessionTitle'
 import { toIso, truncate } from './sessionEntryUtils'
 import { durableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
@@ -114,8 +116,10 @@ export async function migrateJsonlSessionsOnce(options: {
 
       const stat = fs.statSync(filePath)
       const firstMsg = firstUserMessage(parsed.entries)
+      const sanitizedFirst = sanitizeSessionTitle(firstUserMessageRaw(parsed.entries))
       const sessionName = latestSessionName(parsed.entries)
-      const title = sessionName || truncate(firstMsg, 70) || 'Untitled session'
+      const title =
+        sessionName || (sanitizedFirst ? truncate(sanitizedFirst, 70) : '') || 'Untitled session'
       const sessionId =
         typeof header.id === 'string' && header.id.trim()
           ? header.id.trim()
