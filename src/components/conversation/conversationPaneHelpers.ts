@@ -95,3 +95,78 @@ export function formatBranchLabel(branch: string | null | undefined): string {
   if (branch === 'main' || branch === 'master') return `Main branch (${branch})`
   return `Branch ${branch}`
 }
+
+export interface ScrollMetrics {
+  scrollSize: number
+  scrollOffset: number
+  viewportSize: number
+}
+
+export function createScrollController(opts: {
+  getMetrics: () => ScrollMetrics | null
+  isAtBottom: () => boolean
+  setIsAtBottom: (value: boolean) => void
+  setShowScrollBtn: (value: boolean) => void
+  scrollToBottomIndex: (smooth: boolean) => void
+  timeoutMs?: number
+}) {
+  let scrollingToBottom = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const clearTimer = () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+  }
+
+  const updateScrollState = () => {
+    const metrics = opts.getMetrics()
+    if (!metrics) return
+    const dist = metrics.scrollSize - metrics.scrollOffset - metrics.viewportSize
+    if (scrollingToBottom) {
+      if (dist <= 80) {
+        scrollingToBottom = false
+        clearTimer()
+        opts.setIsAtBottom(true)
+        opts.setShowScrollBtn(false)
+      }
+      return
+    }
+    opts.setShowScrollBtn(dist > 280)
+    if (dist < 80) opts.setIsAtBottom(true)
+    else if (dist > 120) opts.setIsAtBottom(false)
+  }
+
+  const handleListResize = () => {
+    if (opts.isAtBottom() && !scrollingToBottom) opts.scrollToBottomIndex(false)
+    updateScrollState()
+  }
+
+  const handleScrollEnd = () => {
+    scrollingToBottom = false
+    clearTimer()
+    updateScrollState()
+  }
+
+  const scrollToBottom = () => {
+    scrollingToBottom = true
+    opts.setIsAtBottom(true)
+    opts.setShowScrollBtn(false)
+    opts.scrollToBottomIndex(true)
+    clearTimer()
+    timer = setTimeout(() => {
+      scrollingToBottom = false
+      timer = undefined
+      updateScrollState()
+    }, opts.timeoutMs ?? 600)
+  }
+
+  return {
+    updateScrollState,
+    handleListResize,
+    handleScrollEnd,
+    scrollToBottom,
+    cleanup: clearTimer,
+  }
+}

@@ -16,6 +16,7 @@ import type { SessionHistoryMessage, WorkspaceSummaryInfo } from '../../lib/ipc'
 import type { Message, ToolCard } from '../../types/session'
 import { ConversationEmptyState } from './ConversationEmptyState'
 import {
+  createScrollController,
   formatBranchLabel,
   getTopSpacing,
   groupMessages,
@@ -62,12 +63,6 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
   let listRef: VListHandle | undefined
   const [showScrollBtn, setShowScrollBtn] = createSignal(false)
   const [isAtBottom, setIsAtBottom] = createSignal(true)
-  let scrollingToBottom = false
-  let scrollToBottomTimer: ReturnType<typeof setTimeout> | undefined
-
-  onCleanup(() => {
-    if (scrollToBottomTimer) clearTimeout(scrollToBottomTimer)
-  })
 
   const scrollToBottomIndex = (smooth = false) => {
     const lastIndex = items.length - 1
@@ -75,31 +70,15 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
     listRef.scrollToIndex(lastIndex, { align: 'end', smooth })
   }
 
-  const updateScrollState = () => {
-    if (!listRef) return
-    const dist = listRef.scrollSize - listRef.scrollOffset - listRef.viewportSize
-    if (scrollingToBottom) {
-      if (dist <= 80) {
-        scrollingToBottom = false
-        setIsAtBottom(true)
-        setShowScrollBtn(false)
-      }
-      return
-    }
-    setShowScrollBtn(dist > 280)
-    if (dist < 80) setIsAtBottom(true)
-    else if (dist > 120) setIsAtBottom(false)
-  }
-
-  const handleListResize = () => {
-    if (isAtBottom() && !scrollingToBottom) scrollToBottomIndex(false)
-    updateScrollState()
-  }
-
-  const handleScrollEnd = () => {
-    scrollingToBottom = false
-    updateScrollState()
-  }
+  const scrollCtrl = createScrollController({
+    getMetrics: () => listRef ?? null,
+    isAtBottom,
+    setIsAtBottom,
+    setShowScrollBtn,
+    scrollToBottomIndex,
+  })
+  onCleanup(scrollCtrl.cleanup)
+  const { updateScrollState, handleListResize, handleScrollEnd, scrollToBottom } = scrollCtrl
 
   createTrackedEffect(() => {
     void props.messages.length
@@ -148,18 +127,6 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
       if (hasMessages && listRef) queueMicrotask(updateScrollState)
     }
   )
-
-  const scrollToBottom = () => {
-    scrollingToBottom = true
-    setIsAtBottom(true)
-    setShowScrollBtn(false)
-    scrollToBottomIndex(true)
-    if (scrollToBottomTimer) clearTimeout(scrollToBottomTimer)
-    scrollToBottomTimer = setTimeout(() => {
-      scrollingToBottom = false
-      updateScrollState()
-    }, 600)
-  }
 
   const activeAssistantGroupIdx = createMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {

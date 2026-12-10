@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { firstUserMessageRaw, type SessionEntry } from '../electron/session/sessionEntries'
+import { createScrollController } from '../src/components/conversation/conversationPaneHelpers'
 import { ShellToolRow } from '../src/components/conversation/ShellToolRow'
 import { summarizeShellCommand } from '../src/components/conversation/toolCardHelpers'
 import { formatToolGroupSummary } from '../src/components/conversation/toolGroupSummary'
@@ -116,5 +118,105 @@ describe('PR 2: Semantic tool groups, Shell terminal card & title hygiene', () =
     )
     expect(formatSessionTabTitle('/var/folders/7s/97gq…')).toBe('New session')
     expect(formatSessionTabTitle('Fix src/App.tsx')).toBe('Fix src/App.tsx')
+  })
+
+  it('sanitizes long (>200 char) leading XML context blocks before truncation', () => {
+    const longContext = `<workbench_context>${'x'.repeat(240)}</workbench_context>\nFix the login redirect`
+    const entries: SessionEntry[] = [
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-10T00:00:00Z',
+        message: { role: 'user', content: [{ type: 'text', text: longContext }] },
+      },
+    ]
+    expect(sanitizeSessionTitle(firstUserMessageRaw(entries))).toBe('Fix the login redirect')
+  })
+
+  it('handles rejected clipboard write in ShellToolRow without unhandled rejection', async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error('clipboard denied')
+    })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+
+    render(() => (
+      <ShellToolRow
+        card={makeCard({ args: { command: 'echo secret' }, output: 'secret\n' })}
+        displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+      />
+    ))
+
+    fireEvent.click(screen.getByRole('button', { name: /Ran/i }))
+    await Promise.resolve()
+
+    fireEvent.click(screen.getByRole('button', { name: /Copy command/i }))
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: /Copy failed/i })).toBeTruthy()
+    })
+  })
+
+  it('scroll controller follows bottom on resize, preserves position when scrolled up, and guards smooth scroll', () => {
+    vi.useFakeTimers()
+    try {
+      let atBottom = true
+      let showBtn = false
+      let metrics = { scrollSize: 1000, scrollOffset: 500, viewportSize: 500 }
+      const scrollToBottomIndex = vi.fn()
+
+      const ctrl = createScrollController({
+        getMetrics: () => metrics,
+        isAtBottom: () => atBottom,
+        setIsAtBottom: (v) => {
+          atBottom = v
+        },
+        setShowScrollBtn: (v) => {
+          showBtn = v
+        },
+        scrollToBottomIndex,
+        timeoutMs: 600,
+      })
+
+      // Growth while at bottom pins back to bottom without flashing scroll button
+      metrics = { scrollSize: 1400, scrollOffset: 500, viewportSize: 500 }
+      ctrl.handleListResize()
+      expect(scrollToBottomIndex).toHaveBeenCalledWith(false)
+
+      // User scrolls up away from bottom -> shows button; resize does NOT hijack scroll
+      scrollToBottomIndex.mockClear()
+      metrics = { scrollSize: 1400, scrollOffset: 200, viewportSize: 500 }
+      ctrl.updateScrollState()
+      expect(atBottom).toBe(false)
+      expect(showBtn).toBe(true)
+
+      metrics = { scrollSize: 1600, scrollOffset: 200, viewportSize: 500 }
+      ctrl.handleListResize()
+      expect(scrollToBottomIndex).not.toHaveBeenCalled()
+      expect(showBtn).toBe(true)
+
+      // Clicking scroll-to-bottom ignores intermediate frames until scrollEnd / timeout
+      ctrl.scrollToBottom()
+      expect(scrollToBottomIndex).toHaveBeenCalledWith(true)
+      expect(showBtn).toBe(false)
+      ctrl.updateScrollState()
+      expect(showBtn).toBe(false)
+
+      // Timeout clears guard and re-evaluates metrics
+      vi.advanceTimersByTime(600)
+      expect(showBtn).toBe(true)
+
+      // Reaching bottom via scrollEnd keeps button hidden
+      ctrl.scrollToBottom()
+      metrics = { scrollSize: 1600, scrollOffset: 1100, viewportSize: 500 }
+      ctrl.handleScrollEnd()
+      expect(atBottom).toBe(true)
+      expect(showBtn).toBe(false)
+      ctrl.cleanup()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

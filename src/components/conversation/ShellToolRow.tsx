@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Copy } from '@/lib/icons'
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Copy } from '@/lib/icons'
 import {
   type Component,
   createMemo,
@@ -22,7 +22,7 @@ export const ShellToolRow: Component<ShellToolRowProps> = (props) => {
     Boolean(props.displayPreferences.expandShellToolParts || props.card.isError)
   )
   const [manualToggle, setManualToggle] = createSignal(false)
-  const [copied, setCopied] = createSignal(false)
+  const [copyState, setCopyState] = createSignal<'idle' | 'copied' | 'error'>('idle')
   let copyTimer: ReturnType<typeof setTimeout> | undefined
 
   onCleanup(() => {
@@ -41,14 +41,30 @@ export const ShellToolRow: Component<ShellToolRowProps> = (props) => {
   const canExpand = createMemo(() => hasOutput() || summary().condensed)
   const actionLabel = createMemo(() => (props.card.streaming ? 'Running' : 'Ran'))
 
+  const scheduleCopyReset = () => {
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => setCopyState('idle'), 1400)
+  }
+
   const handleCopyCommand = () => {
     const text = cmd()
     if (!text) return
-    void navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true)
-      if (copyTimer) clearTimeout(copyTimer)
-      copyTimer = setTimeout(() => setCopied(false), 1400)
-    })
+    const write = navigator.clipboard?.writeText
+    if (!write) {
+      setCopyState('error')
+      scheduleCopyReset()
+      return
+    }
+    void write
+      .call(navigator.clipboard, text)
+      .then(() => {
+        setCopyState('copied')
+        scheduleCopyReset()
+      })
+      .catch(() => {
+        setCopyState('error')
+        scheduleCopyReset()
+      })
   }
 
   return (
@@ -85,12 +101,25 @@ export const ShellToolRow: Component<ShellToolRowProps> = (props) => {
               <code class="shell-terminal-cmd">{cmd()}</code>
               <button
                 type="button"
-                class="shell-terminal-copy"
-                aria-label="Copy command"
-                title={copied() ? 'Copied' : 'Copy command'}
+                class={`shell-terminal-copy${copyState() === 'error' ? ' is-error' : ''}`}
+                aria-label={copyState() === 'error' ? 'Copy failed' : 'Copy command'}
+                title={
+                  copyState() === 'copied'
+                    ? 'Copied'
+                    : copyState() === 'error'
+                      ? 'Copy failed'
+                      : 'Copy command'
+                }
                 onClick={handleCopyCommand}
               >
-                <Show when={copied()} fallback={<Copy size={12} />}>
+                <Show
+                  when={copyState() === 'copied'}
+                  fallback={
+                    <Show when={copyState() === 'error'} fallback={<Copy size={12} />}>
+                      <AlertTriangle size={12} />
+                    </Show>
+                  }
+                >
                   <Check size={12} />
                 </Show>
               </button>

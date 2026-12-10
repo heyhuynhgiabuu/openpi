@@ -280,15 +280,19 @@ export function latestSessionName(entries: SessionEntry[]): string {
   return ''
 }
 
-export function firstUserMessage(entries: SessionEntry[]): string {
+export function firstUserMessageRaw(entries: SessionEntry[]): string {
   for (const entry of entries) {
     if (entry.type !== 'message') continue
     // A truncated or hand-edited file can hold a message entry without a payload.
     const message = entry.message
     if (!isRecord(message)) continue
-    if (message.role === 'user') return truncate(contentToText(message.content), 140)
+    if (message.role === 'user') return contentToText(message.content)
   }
   return ''
+}
+
+export function firstUserMessage(entries: SessionEntry[]): string {
+  return truncate(firstUserMessageRaw(entries), 140)
 }
 
 /**
