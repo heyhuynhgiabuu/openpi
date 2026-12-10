@@ -6,7 +6,9 @@ import {
   gitStagedDiffRequestSchema,
   IPC,
 } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { GitIpcDeps } from './ipc'
+import { getRemoteGitBranchBase } from './remoteGit'
 
 function resolveGitCwd(deps: GitIpcDeps): string | null {
   return deps.getCwd() ?? deps.getDeferredWorkspace()
@@ -130,6 +132,11 @@ export function registerGitHunkIpc(deps: GitIpcDeps): void {
     IPC.GIT_BRANCH_BASE,
     async (_event, raw: unknown): Promise<{ base: string } | null> => {
       gitStagedDiffRequestSchema.parse(raw ?? {})
+      const active = deps.getActiveWorkspace?.() ?? null
+      if (active && isRemoteWorkspaceKey(active)) {
+        const base = await getRemoteGitBranchBase(deps.getDurableMainHost?.() ?? null, active)
+        return base ? { base } : null
+      }
       const cwd = resolveGitCwd(deps)
       if (!cwd) {
         console.warn('[openpi:git] GIT_BRANCH_BASE no cwd')

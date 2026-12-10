@@ -3,6 +3,7 @@ import { Show } from 'solid-js'
 import { isMacPlatform } from '../lib/shortcutFormat'
 
 export interface FilePreviewFindBarProps {
+  readOnly?: boolean
   findOpen: boolean
   findQuery: string
   findCaseSensitive: boolean
@@ -43,18 +44,20 @@ export function FilePreviewFindBar(props: FilePreviewFindBarProps) {
       {/* ── Search row ── */}
       <div class="fv-find-bar">
         {/* Replace-toggle chevron */}
-        <button
-          type="button"
-          class={`fv-find-replace-toggle${props.findReplaceOpen ? ' is-active' : ''}`}
-          title={`${props.findReplaceOpen ? 'Hide' : 'Show'} Replace (${isMacPlatform() ? 'Cmd+⌥F' : 'Ctrl+H'})`}
-          onClick={() => {
-            const next = !props.findReplaceOpen
-            props.onFindReplaceOpenToggle(next)
-            if (next) setTimeout(() => _replaceEl?.focus(), 30)
-          }}
-        >
-          <PanelBottomOpen size={13} strokeWidth={2} />
-        </button>
+        <Show when={!props.readOnly}>
+          <button
+            type="button"
+            class={`fv-find-replace-toggle${props.findReplaceOpen ? ' is-active' : ''}`}
+            title={`${props.findReplaceOpen ? 'Hide' : 'Show'} Replace (${isMacPlatform() ? 'Cmd+⌥F' : 'Ctrl+H'})`}
+            onClick={() => {
+              const next = !props.findReplaceOpen
+              props.onFindReplaceOpenToggle(next)
+              if (next) setTimeout(() => _replaceEl?.focus(), 30)
+            }}
+          >
+            <PanelBottomOpen size={13} strokeWidth={2} />
+          </button>
+        </Show>
 
         <input
           ref={(el) => {
@@ -176,7 +179,7 @@ export function FilePreviewFindBar(props: FilePreviewFindBarProps) {
       </div>
 
       {/* ── Replace row (shown when findReplaceOpen) ── */}
-      <Show when={props.findReplaceOpen}>
+      <Show when={!props.readOnly && props.findReplaceOpen}>
         <div class="fv-find-replace-row">
           <span class="fv-find-replace-indent" />
 

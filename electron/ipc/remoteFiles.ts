@@ -11,6 +11,7 @@ import {
 import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
 import { enrichTree, IGNORED_DIRS, MAX_FILE_TREE_NODES } from '../git/gitFileTree'
 import type * as GitHost from '../git/gitHost'
+import { getRemoteGitStatus } from '../git/remoteGit'
 import type { DurableMainHost } from '../session/durableMainHost'
 import { buildFileTreeFromListing } from './remoteFileTree'
 
@@ -151,11 +152,14 @@ export function registerFileTreeIpc(deps: {
   deps.ipcMain.handle(IPC.GIT_FILE_TREE, async (): Promise<FileTreeResult | null> => {
     const activeWorkspace = deps.getActiveWorkspace?.() ?? null
     if (activeWorkspace && isRemoteWorkspaceKey(activeWorkspace)) {
-      const remoteTree = await getRemoteWorkspaceFileTree(
-        deps.getDurableMainHost?.() ?? null,
-        activeWorkspace
-      )
-      return remoteTree ? fileTreeResultSchema.parse(remoteTree) : null
+      const durableHost = deps.getDurableMainHost?.() ?? null
+      const remoteTree = await getRemoteWorkspaceFileTree(durableHost, activeWorkspace)
+      if (!remoteTree) return null
+      const status = await getRemoteGitStatus(durableHost, activeWorkspace).catch(() => null)
+      if (!status) return fileTreeResultSchema.parse(remoteTree)
+      const statusMap = new Map<string, string>()
+      for (const file of status.files) statusMap.set(file.path, file.status)
+      return fileTreeResultSchema.parse(enrichTree(remoteTree, statusMap))
     }
     const cwd = deps.getLocalCwd()
     if (!cwd) return null

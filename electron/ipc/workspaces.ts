@@ -16,8 +16,10 @@ import {
   isRemoteWorkspaceKey,
 } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
+import { getRemoteGitBranch } from '../git/remoteGit'
 import type * as CustomizationsHost from '../services/customizations'
 import { checkProtectedPath } from '../services/protectedPaths'
+import type { DurableMainHost } from '../session/durableMainHost'
 import type { SessionIndexStore } from '../session/sessionIndex'
 
 interface ConfirmMutationOptions {
@@ -30,6 +32,7 @@ interface WorkspacesIpcDeps {
   ipcMain: IpcMain
   getCwd: () => string | null
   getGitHost: () => Promise<typeof GitHost>
+  getDurableMainHost?: () => DurableMainHost | null
   getSessionIndex: () => SessionIndexStore | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
   getAgentDir: () => string
@@ -61,7 +64,12 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
   deps.ipcMain.handle(IPC.GET_GIT_BRANCH, async (_event, raw: unknown): Promise<GitBranchInfo> => {
     const parsed = gitBranchSchema.parse(raw)
     const cwd = await authorizeWorkspace(deps, parsed.cwd)
-    if (isRemoteWorkspaceKey(cwd)) return { branch: null }
+    if (isRemoteWorkspaceKey(cwd)) {
+      const branch = await getRemoteGitBranch(deps.getDurableMainHost?.() ?? null, cwd).catch(
+        () => null
+      )
+      return { branch }
+    }
     try {
       const { default: simpleGit } = await import('simple-git')
       const branch = await simpleGit({ baseDir: cwd }).branch(['--no-color'])

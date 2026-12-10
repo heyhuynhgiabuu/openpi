@@ -37,6 +37,7 @@ export interface CodeMirrorEditorProps {
   onFindRequest?: () => void
   onReplaceRequest?: () => void
   wordWrap?: boolean
+  readOnly?: boolean
   vimMode?: boolean
   editorTheme?: EditorThemeId
   searchQuery?: string
@@ -60,6 +61,9 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   const wordWrapCompartment = new Compartment()
   const vimCompartment = new Compartment()
   const qualityCompartment = new Compartment()
+  const readOnlyCompartment = new Compartment()
+  const readOnlyExtensions = (ro: boolean) =>
+    ro ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
 
   onSettled(() => {
     view = new EditorView({
@@ -110,6 +114,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
           languageCompartment.of(languageFor(props.filename)),
           diagnosticsCompartment.of(diagnosticsFor(props.filename)),
           qualityCompartment.of(highlightTrailingWhitespace()),
+          readOnlyCompartment.of(readOnlyExtensions(Boolean(props.readOnly))),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               props.onChange(update.state.doc.toString())
@@ -176,6 +181,13 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     if (!ready() || !view) return
     view.dispatch({
       effects: qualityCompartment.reconfigure(highlightTrailingWhitespace()),
+    })
+  })
+
+  createTrackedEffect(() => {
+    if (!ready() || !view) return
+    view.dispatch({
+      effects: readOnlyCompartment.reconfigure(readOnlyExtensions(Boolean(props.readOnly))),
     })
   })
 

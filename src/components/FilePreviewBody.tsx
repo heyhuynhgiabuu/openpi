@@ -12,6 +12,7 @@ export { SyntaxPreview }
 
 export interface FilePreviewBodyProps {
   saveError: string | null
+  readOnly?: boolean
   isImage: boolean
   imgSrc: string
   filename: string
@@ -67,11 +68,12 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
         <CodeMirrorEditor
           value={props.editBuffer}
           filename={props.filename}
+          readOnly={props.readOnly}
           onChange={props.onEditBufferChange}
           onViewInit={props.onEditorViewInit}
           onExtraScroll={props.onSyncEditorToPreview}
           onFindRequest={() => props.onOpenFindBar()}
-          onReplaceRequest={() => props.onOpenFindBar(true)}
+          onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
           wordWrap={props.wordWrap}
           vimMode={props.vimMode}
           editorTheme={props.editorTheme}
@@ -106,11 +108,12 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
             <CodeMirrorEditor
               value={props.editBuffer}
               filename={props.filename}
+              readOnly={props.readOnly}
               onChange={props.onEditBufferChange}
               onViewInit={props.onEditorViewInit}
               onExtraScroll={props.onSyncEditorToPreview}
               onFindRequest={() => props.onOpenFindBar()}
-              onReplaceRequest={() => props.onOpenFindBar(true)}
+              onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
               wordWrap={props.wordWrap}
               vimMode={props.vimMode}
               editorTheme={props.editorTheme}

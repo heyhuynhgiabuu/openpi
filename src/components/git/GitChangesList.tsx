@@ -4,6 +4,7 @@ import type { GitChangedFile } from '../../lib/ipc'
 import { GitFileRow } from './GitFileRow'
 
 interface GitChangesListProps {
+  readOnly?: boolean
   statusLoaded: boolean
   totalChanged: number
   showingAgentFiles: boolean
@@ -38,7 +39,7 @@ export function GitChangesList(props: GitChangesListProps) {
       </Show>
 
       <Show when={props.showingAgentFiles || props.totalChanged > 0}>
-        <Show when={bulkAction()}>
+        <Show when={!props.readOnly && bulkAction()}>
           {(action) => (
             <div class="git-worktree-actions">
               <span>
@@ -65,6 +66,7 @@ export function GitChangesList(props: GitChangesListProps) {
           title="✨ Agent Changed"
           className="git-section git-section--agent"
           files={props.showingAgentFiles ? props.pinnedAgentFiles : []}
+          readOnly={props.readOnly}
           loadingDiff={props.loadingDiff}
           onFileClick={props.onFileClick}
           onStageToggle={props.onStageToggle}
@@ -78,6 +80,7 @@ export function GitChangesList(props: GitChangesListProps) {
           title="Conflicts"
           className="git-section git-section--conflicts"
           files={props.conflictFiles}
+          readOnly={props.readOnly}
           loadingDiff={props.loadingDiff}
           onFileClick={props.onFileClick}
           onStageToggle={props.onStageToggle}
@@ -85,6 +88,7 @@ export function GitChangesList(props: GitChangesListProps) {
         <FileSection
           title="Staged"
           files={props.stagedFiles}
+          readOnly={props.readOnly}
           loadingDiff={props.loadingDiff}
           onFileClick={props.onFileClick}
           onStageToggle={props.onStageToggle}
@@ -92,6 +96,7 @@ export function GitChangesList(props: GitChangesListProps) {
         <FileSection
           title="Changes"
           files={props.unstagedFiles}
+          readOnly={props.readOnly}
           loadingDiff={props.loadingDiff}
           onFileClick={props.onFileClick}
           onStageToggle={props.onStageToggle}
@@ -99,6 +104,7 @@ export function GitChangesList(props: GitChangesListProps) {
         <FileSection
           title="Untracked"
           files={props.untrackedFiles}
+          readOnly={props.readOnly}
           loadingDiff={props.loadingDiff}
           onFileClick={props.onFileClick}
           onStageToggle={props.onStageToggle}
@@ -111,6 +117,7 @@ export function GitChangesList(props: GitChangesListProps) {
 interface FileSectionProps {
   title: string
   files: GitChangedFile[]
+  readOnly?: boolean
   loadingDiff: string | null
   className?: string
   extraTitleContent?: JSX.Element
@@ -131,6 +138,7 @@ function FileSection(props: FileSectionProps) {
           {(file) => (
             <GitFileRow
               file={file}
+              readOnly={props.readOnly}
               loadingDiff={props.loadingDiff}
               onFileClick={props.onFileClick}
               onStageToggle={props.onStageToggle}

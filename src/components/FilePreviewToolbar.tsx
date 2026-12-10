@@ -6,6 +6,7 @@ import type { ViewMode } from './FilePreviewBody'
 
 export interface FilePreviewToolbarProps {
   truncated: boolean
+  readOnly?: boolean
   isImage: boolean
   isMarkdown: boolean
   isDirty: boolean
@@ -32,6 +33,9 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
   return (
     <div class="fv-topbar">
       <div class="fv-topbar-identity">
+        <Show when={props.readOnly}>
+          <span class="fv-topbar-badge">SSH · Read-only</span>
+        </Show>
         <Show when={props.truncated}>
           <span class="fv-topbar-badge">Truncated</span>
         </Show>
@@ -49,7 +53,7 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
       </div>
 
       <div class="fv-topbar-actions">
-        <Show when={!props.isImage}>
+        <Show when={!props.isImage && !props.readOnly}>
           <button
             type="button"
             class={`fv-tb-btn${props.formatOnSave ? ' fv-tb-btn--active' : ''}`}
@@ -108,7 +112,7 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
           <span class="fv-tb-divider" />
         </Show>
 
-        <Show when={!props.isImage}>
+        <Show when={!props.isImage && !props.readOnly}>
           <button
             type="button"
             class={`fv-tb-btn${props.isDirty ? ' fv-tb-btn--dirty' : ''}`}

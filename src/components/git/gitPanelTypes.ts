@@ -5,6 +5,7 @@ export type GitPanelTab = 'changes'
 export interface GitPanelProps {
   style?: string | Record<string, string>
   cwd: string | null
+  readOnly?: boolean
   activeTab?: GitPanelTab
   hideHeader?: boolean
   onActiveTabChange?: (tab: GitPanelTab) => void

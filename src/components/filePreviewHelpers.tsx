@@ -94,6 +94,7 @@ export interface FilePreviewHotkeyFind {
 export function useFilePreviewHotkeys(opts: {
   getPaneRef: () => HTMLElement | undefined
   isBackground: () => boolean
+  isReadOnly?: () => boolean
   find: FilePreviewHotkeyFind
   onSave: () => Promise<void>
   onClose: () => void
@@ -133,11 +134,11 @@ export function useFilePreviewHotkeys(opts: {
       }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
-        opts.find.openFindBar(true)
+        opts.find.openFindBar(!opts.isReadOnly?.())
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault()
-        if (e.altKey) opts.find.openFindBar(true)
+        if (e.altKey) opts.find.openFindBar(!opts.isReadOnly?.())
         else opts.find.openFindBar()
       }
       if (opts.find.findOpen() && e.altKey) {

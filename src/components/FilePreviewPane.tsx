@@ -1,20 +1,9 @@
-/**
- * FilePreviewPane — file content center pane with Agents-app-style top bar.
- *
- * Top bar (left → right):
- *   [file-icon]  [filename]  /  [parent-name]   |  [split-side] [preview] [maximize] [─] [×]
- *
- * Modes:
- *   - edit     → line-numbered editable textarea with per-line modified/added indicators
- *   - preview  → rendered markdown (for .md files) or shiki syntax highlight
- * Authority: file read via window.openpi.readFile() — Electron main validates path.
- * Images rendered via localfile:// — no readFile call.
- */
-
+/** FilePreviewPane — file content center pane (read-only on remote SSH workspaces). */
 import type { EditorView } from '@codemirror/view'
 import { createMemo, createSignal, createTrackedEffect, onCleanup } from 'solid-js'
 import { useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import type { NewFileLineComment } from '../lib/fileLineComments'
+import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import type { EditorThemeId } from './CodeMirrorEditor'
 import type { ViewMode } from './FilePreviewBody'
 import { FilePreviewBody } from './FilePreviewBody'
@@ -50,6 +39,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   const normalizedPath = createMemo(() => props.relativePath.replace(/\\/g, '/'))
   const pathParts = createMemo(() => normalizedPath().split('/'))
   const filename = createMemo(() => pathParts()[pathParts().length - 1] ?? props.relativePath)
+  const readOnly = createMemo(() => isRemoteWorkspaceKey(props.cwd))
   const isImage = createMemo(() => isImageFile(filename()))
   const isMarkdown = createMemo(() => isMarkdownFile(filename()))
   const absPath = createMemo(() =>
@@ -134,7 +124,8 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   })
 
   const handleSave = async () => {
-    if (isImage() || truncated() || content() === null || !isDirty() || saving()) return
+    if (readOnly() || isImage() || truncated() || content() === null || !isDirty() || saving())
+      return
     setSaving(true)
     setSaveStatus('idle')
     setSaveError(null)
@@ -167,6 +158,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   useFilePreviewHotkeys({
     getPaneRef: () => paneRef,
     isBackground: () => Boolean(props.background),
+    isReadOnly: readOnly,
     find,
     onSave: handleSave,
     onClose: () => props.onClose(),
@@ -198,6 +190,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
       <div class="fv-modal fv-modal--embedded">
         <FilePreviewToolbar
           truncated={truncated()}
+          readOnly={readOnly()}
           isImage={isImage()}
           isMarkdown={isMarkdown()}
           isDirty={isDirty()}
@@ -221,12 +214,13 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
         />
 
         <FilePreviewFindBar
+          readOnly={readOnly()}
           findOpen={find.findOpen()}
           findQuery={find.findQuery()}
           findCaseSensitive={find.findCaseSensitive()}
           findWholeWord={find.findWholeWord()}
           findRegex={find.findRegex()}
-          findReplaceOpen={find.findReplaceOpen()}
+          findReplaceOpen={readOnly() ? false : find.findReplaceOpen()}
           replaceQuery={find.replaceQuery()}
           findInSelection={find.findInSelection()}
           findTotal={find.findTotal()}
@@ -249,7 +243,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
             find.setFindRegex((v) => !v)
             find.setFindMatchIndex(0)
           }}
-          onFindReplaceOpenToggle={find.setFindReplaceOpen}
+          onFindReplaceOpenToggle={(open) => {
+            if (!readOnly()) find.setFindReplaceOpen(open)
+          }}
           onReplaceQueryChange={find.setReplaceQuery}
           onFindInSelectionToggle={() => {
             find.setFindInSelection((v) => !v)
@@ -265,6 +261,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
         />
         <FilePreviewBody
           saveError={saveError()}
+          readOnly={readOnly()}
           isImage={isImage()}
           imgSrc={imgSrc()}
           filename={filename()}
@@ -287,7 +284,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           onSetMode={setMode}
           onSyncEditorToPreview={syncEditorToPreview}
           onSyncPreviewToEditor={syncPreviewToEditor}
-          onOpenFindBar={find.openFindBar}
+          onOpenFindBar={(withReplace) => find.openFindBar(readOnly() ? false : withReplace)}
           onEditorViewInit={(v) => {
             editorViewRef = v
           }}

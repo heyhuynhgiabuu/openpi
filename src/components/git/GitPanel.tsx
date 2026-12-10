@@ -1,4 +1,5 @@
-import { createTrackedEffect, createSignal, onSettled, Show } from 'solid-js'
+import { createSignal, createTrackedEffect, onSettled, Show } from 'solid-js'
+import { useGitPanelActions } from '../../hooks/useGitPanelActions'
 import { useGitPanelDerived } from '../../hooks/useGitPanelDerived'
 import type { GitChangedFile, GitStatusResult, GitSyncAction } from '../../lib/ipc'
 import type { DiffScope } from './DiffScopeSwitcher'
@@ -9,6 +10,7 @@ import type { GitPanelProps, GitPanelTab } from './gitPanelTypes'
 
 export function GitPanel(props: GitPanelProps) {
   const [status, setStatus] = createSignal<GitStatusResult | null>(null)
+  const [statusLoaded, setStatusLoaded] = createSignal(false)
   const [commitMessage, setCommitMessage] = createSignal('')
   const [isCommitting, setIsCommitting] = createSignal(false)
   const [isGeneratingMsg, setIsGeneratingMsg] = createSignal(false)
@@ -19,33 +21,23 @@ export function GitPanel(props: GitPanelProps) {
   const [showingAgentChanges, setShowingAgentChanges] = createSignal(false)
   const [diffScope, setDiffScope] = createSignal<DiffScope>('branch')
   const [hasBaseBranch, setHasBaseBranch] = createSignal(false)
-
-  // Phase 3: auto-detect base branch for scope switcher
-  onSettled(() => {
-    void window.openpi.git
-      .getGitBranchBase(props.cwd ?? undefined)
-      .then((result) => {
-        if (result?.base) setHasBaseBranch(true)
-      })
-      .catch(() => {})
-  })
-
   const [commitOptionsOpen, setCommitOptionsOpen] = createSignal(false)
   const [commitAmend, setCommitAmend] = createSignal(false)
   const [commitSignoff, setCommitSignoff] = createSignal(false)
   const [syncingAction, setSyncingAction] = createSignal<GitSyncAction | null>(null)
-  const derived = useGitPanelDerived({
-    status,
-    agentChangedFiles,
-    showingAgentChanges,
-    syncingAction,
-  })
   const [commitError, setCommitError] = createSignal<string | null>(null)
   const [syncMessage, setSyncMessage] = createSignal<string | null>(null)
   const [loadingDiff, setLoadingDiff] = createSignal<string | null>(null)
   const [localActiveTab, setLocalActiveTab] = createSignal<GitPanelTab>('changes')
   const [conflictPath, setConflictPath] = createSignal<string | null>(null)
   let mounted = true
+
+  const derived = useGitPanelDerived({
+    status,
+    agentChangedFiles,
+    showingAgentChanges,
+    syncingAction,
+  })
 
   const activeTab = () => props.activeTab ?? localActiveTab()
   const setActiveTab = (tab: GitPanelTab) => {
@@ -55,7 +47,6 @@ export function GitPanel(props: GitPanelProps) {
 
   onSettled(() => {
     window.openpi.notifyGitPanelMounted()
-    // Listen for agent-changed-files events from main process
     const unsub = window.openpi.git.onAgentChangedFiles((payload) => {
       setAgentChangedFiles(payload)
       setShowingAgentChanges(false)
@@ -63,14 +54,27 @@ export function GitPanel(props: GitPanelProps) {
     return unsub
   })
 
-  // Surface branch + upstream labels up to the parent (→ TopBar via App).
+  createTrackedEffect(() => {
+    const cwd = props.cwd
+    let active = true
+    setHasBaseBranch(false)
+    void window.openpi.git
+      .getGitBranchBase(cwd ?? undefined)
+      .then((result) => {
+        if (active && result?.base) setHasBaseBranch(true)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  })
+
   createTrackedEffect(() => {
     props.onBranchLabelChange?.(derived.branchLabel())
   })
   createTrackedEffect(() => {
     props.onSyncLabelChange?.(derived.syncLabel())
   })
-  // Surface sync action + message to the parent shell.
   createTrackedEffect(() => {
     props.onSyncActionChange?.(syncingAction())
   })
@@ -81,15 +85,27 @@ export function GitPanel(props: GitPanelProps) {
   createTrackedEffect(() => {
     const cwd = props.cwd
     mounted = true
+    setStatus(null)
+    setStatusLoaded(false)
 
     const unsub = window.openpi.git.onStatusChanged((nextStatus) => {
-      if (mounted && nextStatus) setStatus(nextStatus)
+      if (!mounted) return
+      setStatus(nextStatus)
+      setStatusLoaded(true)
     })
 
-    // Pass explicit cwd from props when available (more reliable than main-process registry).
-    void window.openpi.git.getStatus(cwd ?? undefined).then((nextStatus) => {
-      if (nextStatus && mounted) setStatus(nextStatus)
-    })
+    void window.openpi.git
+      .getStatus(cwd ?? undefined)
+      .then((nextStatus) => {
+        if (!mounted) return
+        setStatus(nextStatus)
+        setStatusLoaded(true)
+      })
+      .catch(() => {
+        if (!mounted) return
+        setStatus(null)
+        setStatusLoaded(true)
+      })
 
     return () => {
       mounted = false
@@ -97,158 +113,33 @@ export function GitPanel(props: GitPanelProps) {
     }
   })
 
-  const handleFileClick = async (file: GitChangedFile) => {
-    const current = status()
-    if (!current) {
-      console.warn('[openpi:git] handleFileClick no status (path=%s)', file.path)
-      return
-    }
-
-    if (file.status === 'U') {
-      setConflictPath(file.path)
-      return
-    }
-
-    setLoadingDiff(file.path)
-    try {
-      const scope =
-        diffScope() === 'branch' ? 'branch' : diffScope() === 'staged' ? 'staged' : 'unstaged'
-      const diff = await window.openpi.git.getDiff(file.path, props.cwd ?? undefined, {
-        scope,
-      })
-      console.log(
-        '[openpi:git] handleFileClick diff=%s (path=%s, cwd=%s, scope=%s)',
-        diff ? 'ok' : 'null',
-        file.path,
-        props.cwd,
-        scope
-      )
-      if (diff && mounted) {
-        const idx = current.files.indexOf(file)
-        props.onDiffOpen(diff, current.files, idx)
-      }
-    } catch (err) {
-      console.warn(
-        '[openpi:git] handleFileClick error (path=%s): %s',
-        file.path,
-        (err as Error).message
-      )
-    } finally {
-      if (mounted) setLoadingDiff(null)
-    }
-  }
-
-  const handleStageToggle = async (file: GitChangedFile, e: Event) => {
-    e.stopPropagation()
-    try {
-      if (file.staged) {
-        await window.openpi.git.unstage(file.path)
-      } else {
-        await window.openpi.git.stage(file.path)
-      }
-      const nextStatus = await window.openpi.git.getStatus(props.cwd ?? undefined)
-      if (nextStatus && mounted) setStatus(nextStatus)
-    } catch (err) {
-      if (mounted) setCommitError(String(err))
-    }
-  }
-
-  const handleStageAll = async () => {
-    const current = status()
-    if (!current) return
-
-    const unstaged = current.files.filter((f) => !f.staged && f.status !== 'U')
-    for (const file of unstaged) {
-      await window.openpi.git.stage(file.path)
-    }
-    const nextStatus = await window.openpi.git.getStatus(props.cwd ?? undefined)
-    if (nextStatus && mounted) setStatus(nextStatus)
-  }
-
-  const handleUnstageAll = async () => {
-    const current = status()
-    if (!current) return
-
-    const staged = current.files.filter((f) => f.staged)
-    for (const file of staged) {
-      await window.openpi.git.unstage(file.path)
-    }
-    const nextStatus = await window.openpi.git.getStatus(props.cwd ?? undefined)
-    if (nextStatus && mounted) setStatus(nextStatus)
-  }
-
-  const handleSync = async (action: GitSyncAction) => {
-    const current = status()
-    if (!current || syncingAction()) return
-    if (action !== 'fetch' && !current.upstream) {
-      setSyncMessage('Set an upstream before pulling or pushing.')
-      return
-    }
-    if ((action === 'pull' || action === 'pull-rebase') && derived.totalChanged() > 0) {
-      setSyncMessage('Commit, stash, or discard local changes before pulling.')
-      return
-    }
-
-    setSyncingAction(action)
-    setSyncMessage(null)
-    try {
-      const result = await window.openpi.git.sync(action)
-      if (!mounted || !result) return
-      setSyncMessage(result.output)
-      const nextStatus = await window.openpi.git.getStatus(props.cwd ?? undefined)
-      if (nextStatus) setStatus(nextStatus)
-    } catch (err) {
-      if (mounted) setSyncMessage(String(err))
-    } finally {
-      if (mounted) setSyncingAction(null)
-    }
-  }
-
-  const handleGenerateCommitMessage = async () => {
-    setIsGeneratingMsg(true)
-    try {
-      const result = await window.openpi.git.generateCommitMessage()
-      if (result?.message) setCommitMessage(result.message)
-    } catch (err) {
-      console.error('Failed to generate commit message:', err)
-    } finally {
-      setIsGeneratingMsg(false)
-    }
-  }
-
-  const handleCommit = async (push = false) => {
-    const current = status()
-    const message = commitMessage().trim()
-    if (!current || !message) return
-
-    const staged = current.files.filter((f) => f.staged).map((f) => f.path)
-    if (staged.length === 0) {
-      setCommitError('No staged changes. Check files to stage them.')
-      return
-    }
-
-    setIsCommitting(true)
-    setCommitError(null)
-
-    try {
-      await window.openpi.git.commit(staged, message, push, {
-        amend: commitAmend(),
-        signoff: commitSignoff(),
-      })
-      if (mounted) {
-        setCommitMessage('')
-        setCommitOptionsOpen(false)
-        setCommitAmend(false)
-        setCommitSignoff(false)
-        const nextStatus = await window.openpi.git.getStatus(props.cwd ?? undefined)
-        if (nextStatus) setStatus(nextStatus)
-      }
-    } catch (err) {
-      if (mounted) setCommitError(String(err))
-    } finally {
-      if (mounted) setIsCommitting(false)
-    }
-  }
+  const actions = useGitPanelActions({
+    cwd: () => props.cwd,
+    readOnly: () => Boolean(props.readOnly),
+    hideHeader: () => Boolean(props.hideHeader),
+    isMounted: () => mounted,
+    status,
+    setStatus,
+    setStatusLoaded,
+    diffScope,
+    totalChanged: derived.totalChanged,
+    commitMessage,
+    setCommitMessage,
+    commitAmend,
+    setCommitAmend,
+    commitSignoff,
+    setCommitSignoff,
+    setCommitOptionsOpen,
+    setIsCommitting,
+    setIsGeneratingMsg,
+    setCommitError,
+    syncingAction,
+    setSyncingAction,
+    setSyncMessage,
+    setLoadingDiff,
+    setConflictPath,
+    onDiffOpen: (diff, files, index) => props.onDiffOpen(diff, files, index),
+  })
 
   return (
     <aside class="git-panel" style={props.style} data-side={props.side ?? 'right'}>
@@ -267,9 +158,11 @@ export function GitPanel(props: GitPanelProps) {
 
       <Show when={activeTab() === 'changes'}>
         <GitChangesTab
+          readOnly={props.readOnly}
+          onRefresh={() => void actions.refreshStatus()}
           agentChangedFiles={agentChangedFiles()}
           showingAgentFiles={derived.showingAgentFiles()}
-          statusLoaded={Boolean(status())}
+          statusLoaded={statusLoaded()}
           hasUpstream={Boolean(status()?.upstream)}
           totalChanged={derived.totalChanged()}
           stageableFiles={derived.stageableFiles()}
@@ -293,32 +186,31 @@ export function GitPanel(props: GitPanelProps) {
             setAgentChangedFiles(null)
             setShowingAgentChanges(false)
           }}
-          onStageAll={() => void handleStageAll()}
-          onUnstageAll={() => void handleUnstageAll()}
+          onStageAll={() => void actions.handleStageAll()}
+          onUnstageAll={() => void actions.handleUnstageAll()}
           onShowAllChanges={() => setShowingAgentChanges(false)}
-          onFileClick={handleFileClick}
-          onStageToggle={handleStageToggle}
+          onFileClick={actions.handleFileClick}
+          onStageToggle={actions.handleStageToggle}
           onCommitMessageChange={setCommitMessage}
-          onGenerateCommitMessage={() => void handleGenerateCommitMessage()}
-          onCommit={(push) => void handleCommit(push)}
+          onGenerateCommitMessage={() => void actions.handleGenerateCommitMessage()}
+          onCommit={(push) => void actions.handleCommit(push)}
           onCommitOptionsOpenChange={setCommitOptionsOpen}
           onCommitAmendChange={setCommitAmend}
           onCommitSignoffChange={setCommitSignoff}
           diffScope={diffScope()}
-          onSync={(action) => void handleSync(action)}
+          onSync={(action) => void actions.handleSync(action)}
           onOpenHistory={props.onOpenHistory}
         />
       </Show>
 
-      <GitConflictModal
-        path={conflictPath()}
-        cwd={props.cwd}
-        onClose={() => setConflictPath(null)}
-        onSaved={async () => {
-          const nextStatus = await window.openpi.git.getStatus(props.cwd ?? undefined)
-          if (nextStatus && mounted) setStatus(nextStatus)
-        }}
-      />
+      <Show when={!props.readOnly}>
+        <GitConflictModal
+          path={conflictPath()}
+          cwd={props.cwd}
+          onClose={() => setConflictPath(null)}
+          onSaved={() => actions.refreshStatus()}
+        />
+      </Show>
     </aside>
   )
 }

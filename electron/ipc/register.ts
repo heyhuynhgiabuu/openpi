@@ -246,6 +246,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     ipcMain: deps.ipcMain,
     getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getGitHost: deps.getGitHost,
+    getDurableMainHost: sessionHost.getDurableMainHost,
     getSessionIndex: deps.getSessionIndex,
     getCustomizationsHost: deps.getCustomizationsHost,
     getAgentDir,
