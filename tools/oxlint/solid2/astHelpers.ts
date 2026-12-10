@@ -1,20 +1,16 @@
-export interface AstNode {
-  type: string
-  parent?: AstNode | null
-  [key: string]: unknown
-}
+import type { ESTree } from '@oxlint/plugins'
 
-const SKIP_KEYS = new Set(['parent', 'range', 'loc', 'start', 'end', 'tokens', 'comments'])
+export type AnyNode = ESTree.Node
 
-export function isAstNode(value: unknown): value is AstNode {
+export function isNode(value: unknown): value is AnyNode {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { type?: unknown }).type === 'string'
+    typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string'
   )
 }
 
-export function isFunctionNode(node: AstNode): boolean {
+export function isFunctionNode(
+  node: AnyNode
+): node is ESTree.ArrowFunctionExpression | ESTree.FunctionExpression | ESTree.FunctionDeclaration {
   return (
     node.type === 'ArrowFunctionExpression' ||
     node.type === 'FunctionExpression' ||
@@ -22,14 +18,16 @@ export function isFunctionNode(node: AstNode): boolean {
   )
 }
 
-/** Walks AST nodes in `root`, optionally skipping nested function bodies and `untrack(...)` calls. */
+const SKIP_KEYS = new Set(['parent', 'range', 'loc', 'start', 'end', 'tokens', 'comments'])
+
+/** Walks ESTree nodes in `root`, optionally stopping at nested functions or `untrack(...)` calls. */
 export function walkAst(
-  root: AstNode,
-  visit: (node: AstNode) => void,
+  root: AnyNode,
+  visit: (node: AnyNode) => void,
   options: { stopAtFunctions?: boolean; skipUntrack?: boolean } = {}
 ): void {
   const { stopAtFunctions = false, skipUntrack = false } = options
-  const walk = (node: AstNode, isRoot: boolean): void => {
+  const walk = (node: AnyNode, isRoot: boolean): void => {
     if (!isRoot && stopAtFunctions && isFunctionNode(node)) return
     if (skipUntrack && node.type === 'CallExpression' && calleeName(node.callee) === 'untrack') {
       return
@@ -39,9 +37,9 @@ export function walkAst(
       if (SKIP_KEYS.has(key)) continue
       if (Array.isArray(value)) {
         for (const item of value) {
-          if (isAstNode(item)) walk(item, false)
+          if (isNode(item)) walk(item, false)
         }
-      } else if (isAstNode(value)) {
+      } else if (isNode(value)) {
         walk(value, false)
       }
     }
@@ -49,68 +47,81 @@ export function walkAst(
   walk(root, true)
 }
 
-export function calleeName(callee: unknown): string | null {
-  if (!isAstNode(callee)) return null
-  if (callee.type === 'Identifier' && typeof callee.name === 'string') return callee.name
-  if (callee.type === 'ChainExpression' && isAstNode(callee.expression)) {
-    return calleeName(callee.expression)
-  }
+export function calleeName(
+  callee: ESTree.Expression | ESTree.Super | ESTree.PrivateIdentifier
+): string | null {
+  if (callee.type === 'Identifier') return callee.name
+  if (callee.type === 'ChainExpression') return calleeName(callee.expression)
   return null
 }
 
-export function memberChainText(node: unknown): string | null {
-  if (!isAstNode(node)) return null
-  if (node.type === 'Identifier' && typeof node.name === 'string') return node.name
+export function memberChainText(
+  node: ESTree.Expression | ESTree.Super | ESTree.PrivateIdentifier
+): string | null {
+  if (node.type === 'Identifier') return node.name
   if (node.type === 'ChainExpression') return memberChainText(node.expression)
-  if (node.type === 'MemberExpression' && node.computed !== true) {
+  if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier') {
     const obj = memberChainText(node.object)
-    const prop =
-      isAstNode(node.property) && typeof node.property.name === 'string' ? node.property.name : null
-    return obj && prop ? `${obj}.${prop}` : null
+    return obj ? `${obj}.${node.property.name}` : null
   }
   return null
 }
 
-export function containsJsx(root: AstNode): boolean {
+export function containsJsx(root: AnyNode): boolean {
   let found = false
   walkAst(root, (node) => {
-    if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
-      found = true
-    }
+    if (node.type === 'JSXElement' || node.type === 'JSXFragment') found = true
   })
   return found
 }
 
-/** Collects `[getter, setter] = createSignal(...)` pairs declared within a file. */
-export function collectSignalPairs(program: AstNode): {
+function collectSignalsInBlock(
+  root: AnyNode,
+  getterToSetter: Map<string, string>,
+  setterToGetter: Map<string, string>
+): void {
+  walkAst(
+    root,
+    (node) => {
+      if (node.type !== 'VariableDeclarator') return
+      if (node.id.type !== 'ArrayPattern') return
+      if (!node.init || node.init.type !== 'CallExpression') return
+      if (calleeName(node.init.callee) !== 'createSignal') return
+      const [getter, setter] = node.id.elements
+      if (getter?.type === 'Identifier' && setter?.type === 'Identifier') {
+        getterToSetter.set(getter.name, setter.name)
+        setterToGetter.set(setter.name, getter.name)
+      }
+    },
+    { stopAtFunctions: true }
+  )
+}
+
+/**
+ * Collects `[getter, setter] = createSignal(...)` pairs visible from `node` by walking its
+ * enclosing function scopes outward to `Program`, preventing cross-component name collisions.
+ */
+export function collectSignalPairsForScope(node: AnyNode): {
   getterToSetter: Map<string, string>
   setterToGetter: Map<string, string>
 } {
+  const scopes: AnyNode[] = []
+  let current: AnyNode | null | undefined = node.parent
+  while (current) {
+    if (isFunctionNode(current)) scopes.push(current.body)
+    else if (current.type === 'Program') scopes.push(current)
+    current = current.parent
+  }
   const getterToSetter = new Map<string, string>()
   const setterToGetter = new Map<string, string>()
-  walkAst(program, (node) => {
-    if (node.type !== 'VariableDeclarator') return
-    if (!isAstNode(node.id) || node.id.type !== 'ArrayPattern') return
-    if (!isAstNode(node.init) || node.init.type !== 'CallExpression') return
-    if (calleeName(node.init.callee) !== 'createSignal') return
-    const elements = Array.isArray(node.id.elements) ? node.id.elements : []
-    const [getter, setter] = elements
-    if (
-      isAstNode(getter) &&
-      getter.type === 'Identifier' &&
-      typeof getter.name === 'string' &&
-      isAstNode(setter) &&
-      setter.type === 'Identifier' &&
-      typeof setter.name === 'string'
-    ) {
-      getterToSetter.set(getter.name, setter.name)
-      setterToGetter.set(setter.name, getter.name)
-    }
-  })
+  // Apply outer-to-inner so inner component declarations shadow module-level ones.
+  for (let i = scopes.length - 1; i >= 0; i -= 1) {
+    collectSignalsInBlock(scopes[i], getterToSetter, setterToGetter)
+  }
   return { getterToSetter, setterToGetter }
 }
 
-export function getFunctionBody(node: unknown): AstNode | null {
-  if (!isAstNode(node) || !isFunctionNode(node)) return null
-  return isAstNode(node.body) ? node.body : null
+export function getFunctionBody(node: ESTree.Node | null | undefined): AnyNode | null {
+  if (!node || !isFunctionNode(node)) return null
+  return node.body
 }

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 const tmpDirs: string[] = []
 const repoRoot = path.resolve(import.meta.dirname, '..')
-const oxlintBin = path.join(repoRoot, 'node_modules', '.bin', 'oxlint')
+const oxlintScript = path.join(repoRoot, 'node_modules', 'oxlint', 'bin', 'oxlint')
 
 function lintFixture(code: string, ext: '.ts' | '.tsx' = '.tsx'): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-solid2-lint-'))
@@ -14,11 +14,15 @@ function lintFixture(code: string, ext: '.ts' | '.tsx' = '.tsx'): string {
   const filePath = path.join(dir, `fixture${ext}`)
   fs.writeFileSync(filePath, code, 'utf-8')
   try {
-    return execFileSync(oxlintBin, ['-c', path.join(repoRoot, 'oxlint.config.ts'), filePath], {
-      cwd: repoRoot,
-      encoding: 'utf-8',
-      stdio: 'pipe',
-    })
+    return execFileSync(
+      process.execPath,
+      [oxlintScript, '-c', path.join(repoRoot, 'oxlint.config.ts'), filePath],
+      {
+        cwd: repoRoot,
+        encoding: 'utf-8',
+        stdio: 'pipe',
+      }
+    )
   } catch (err) {
     const out = err as { stdout?: string; stderr?: string }
     return `${out.stdout ?? ''}\n${out.stderr ?? ''}`

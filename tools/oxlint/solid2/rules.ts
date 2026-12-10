@@ -1,11 +1,9 @@
-import { defineRule } from '@oxlint/plugins'
+import { defineRule, type ESTree } from '@oxlint/plugins'
 import {
-  type AstNode,
   calleeName,
-  collectSignalPairs,
+  collectSignalPairsForScope,
   containsJsx,
   getFunctionBody,
-  isAstNode,
   isFunctionNode,
   memberChainText,
   walkAst,
@@ -36,17 +34,12 @@ export const noReactiveWriteInCleanupRule = defineRule({
     },
   },
   createOnce(context) {
-    let setterToGetter = new Map<string, string>()
     return {
-      Program(node) {
-        setterToGetter = collectSignalPairs(node as unknown as AstNode).setterToGetter
-      },
       CallExpression(node) {
-        const ast = node as unknown as AstNode
-        if (calleeName(ast.callee) !== 'onCleanup') return
-        const args = Array.isArray(ast.arguments) ? ast.arguments : []
-        const body = getFunctionBody(args[0])
+        if (calleeName(node.callee) !== 'onCleanup') return
+        const body = getFunctionBody(node.arguments[0])
         if (!body) return
+        const { setterToGetter } = collectSignalPairsForScope(node)
         walkAst(
           body,
           (inner) => {
@@ -54,7 +47,7 @@ export const noReactiveWriteInCleanupRule = defineRule({
             const direct = calleeName(inner.callee)
             if (direct && (setterToGetter.has(direct) || SETTER_RE.test(direct))) {
               context.report({
-                node: inner as unknown as typeof node,
+                node: inner,
                 messageId: 'reactiveWriteInCleanup',
                 data: { name: direct },
               })
@@ -63,7 +56,7 @@ export const noReactiveWriteInCleanupRule = defineRule({
             const chain = memberChainText(inner.callee)
             if (chain && PROPS_CALLBACK_RE.test(chain)) {
               context.report({
-                node: inner as unknown as typeof node,
+                node: inner,
                 messageId: 'reactiveWriteInCleanup',
                 data: { name: chain },
               })
@@ -90,20 +83,12 @@ export const noEffectSelfWriteRule = defineRule({
     },
   },
   createOnce(context) {
-    let getterToSetter = new Map<string, string>()
-    let setterToGetter = new Map<string, string>()
     return {
-      Program(node) {
-        const pairs = collectSignalPairs(node as unknown as AstNode)
-        getterToSetter = pairs.getterToSetter
-        setterToGetter = pairs.setterToGetter
-      },
       CallExpression(node) {
-        const ast = node as unknown as AstNode
-        if (calleeName(ast.callee) !== 'createTrackedEffect') return
-        const args = Array.isArray(ast.arguments) ? ast.arguments : []
-        const body = getFunctionBody(args[0])
+        if (calleeName(node.callee) !== 'createTrackedEffect') return
+        const body = getFunctionBody(node.arguments[0])
         if (!body) return
+        const { getterToSetter, setterToGetter } = collectSignalPairsForScope(node)
         const reads = new Set<string>()
         const writes = new Set<string>()
         walkAst(
@@ -132,48 +117,45 @@ export const noEffectSelfWriteRule = defineRule({
   },
 })
 
-/** Rule 3: Require `.catch()` / `.finally()` on `.then()` chains that write signals inside effects. */
+/** Rule 3: Require `.catch()` or 2-arg `.then(ok, err)` on `.then()` chains that write signals inside effects. */
 export const noUnhandledEffectPromiseRule = defineRule({
   meta: {
     type: 'problem',
     docs: {
       description:
-        'Require .catch() or .finally() on promise .then() chains that update signals inside Solid effects.',
+        'Require .catch() or a rejection handler on promise .then() chains that update signals inside Solid effects.',
     },
     messages: {
       unhandledPromise:
-        'Promise `.then(...)` updating reactive state inside an effect must handle rejections with `.catch(...)` or `.finally(...)` so loading states cannot hang forever.',
+        'Promise `.then(...)` updating reactive state inside an effect must handle rejections with `.catch(...)` so loading states cannot hang forever.',
     },
   },
   createOnce(context) {
-    let setterToGetter = new Map<string, string>()
     return {
-      Program(node) {
-        setterToGetter = collectSignalPairs(node as unknown as AstNode).setterToGetter
-      },
       CallExpression(node) {
-        const ast = node as unknown as AstNode
-        const effectName = calleeName(ast.callee)
+        const effectName = calleeName(node.callee)
         if (effectName !== 'createTrackedEffect' && effectName !== 'createEffect') return
-        const args = Array.isArray(ast.arguments) ? ast.arguments : []
-        const body = getFunctionBody(effectName === 'createEffect' ? args[1] : args[0])
+        const body = getFunctionBody(
+          effectName === 'createEffect' ? node.arguments[1] : node.arguments[0]
+        )
         if (!body) return
+        const { setterToGetter } = collectSignalPairsForScope(node)
         walkAst(body, (inner) => {
           if (inner.type !== 'CallExpression') return
-          if (!isAstNode(inner.callee) || inner.callee.type !== 'MemberExpression') return
-          const prop = inner.callee.property
-          if (!isAstNode(prop) || prop.type !== 'Identifier' || prop.name !== 'then') return
-          const thenArgs = Array.isArray(inner.arguments) ? inner.arguments : []
-          if (thenArgs.length >= 2) return
+          if (inner.callee.type !== 'MemberExpression') return
+          if (
+            inner.callee.property.type !== 'Identifier' ||
+            inner.callee.property.name !== 'then'
+          ) {
+            return
+          }
+          if (inner.arguments.length >= 2) return
           const parent = inner.parent
           if (
-            isAstNode(parent) &&
-            parent.type === 'MemberExpression' &&
+            parent?.type === 'MemberExpression' &&
             parent.object === inner &&
-            isAstNode(parent.property) &&
-            (parent.property.name === 'catch' ||
-              parent.property.name === 'finally' ||
-              parent.property.name === 'then')
+            parent.property.type === 'Identifier' &&
+            (parent.property.name === 'catch' || parent.property.name === 'then')
           ) {
             return
           }
@@ -184,10 +166,7 @@ export const noUnhandledEffectPromiseRule = defineRule({
             if (name && (setterToGetter.has(name) || SETTER_RE.test(name))) writesSignal = true
           })
           if (writesSignal) {
-            context.report({
-              node: inner as unknown as typeof node,
-              messageId: 'unhandledPromise',
-            })
+            context.report({ node: inner, messageId: 'unhandledPromise' })
           }
         })
       },
@@ -209,29 +188,26 @@ export const noDestructuredPropsRule = defineRule({
     },
   },
   createOnce(context) {
-    const checkComponent = (name: string, fnNode: AstNode, reportNode: unknown) => {
+    const checkComponent = (
+      name: string,
+      fnNode:
+        | ESTree.ArrowFunctionExpression
+        | ESTree.FunctionExpression
+        | ESTree.FunctionDeclaration,
+      reportNode: ESTree.Node
+    ) => {
       if (!PASCAL_CASE_RE.test(name)) return
-      const params = Array.isArray(fnNode.params) ? fnNode.params : []
-      if (!isAstNode(params[0]) || params[0].type !== 'ObjectPattern') return
-      const body = getFunctionBody(fnNode)
-      if (!body || !containsJsx(body)) return
-      context.report({
-        node: reportNode as never,
-        messageId: 'destructuredProps',
-        data: { name },
-      })
+      if (fnNode.params[0]?.type !== 'ObjectPattern') return
+      if (!containsJsx(fnNode.body)) return
+      context.report({ node: reportNode, messageId: 'destructuredProps', data: { name } })
     }
     return {
       FunctionDeclaration(node) {
-        const ast = node as unknown as AstNode
-        const id = isAstNode(ast.id) && typeof ast.id.name === 'string' ? ast.id.name : null
-        if (id) checkComponent(id, ast, node)
+        if (node.id?.type === 'Identifier') checkComponent(node.id.name, node, node)
       },
       VariableDeclarator(node) {
-        const ast = node as unknown as AstNode
-        const id = isAstNode(ast.id) && typeof ast.id.name === 'string' ? ast.id.name : null
-        if (id && isAstNode(ast.init) && isFunctionNode(ast.init)) {
-          checkComponent(id, ast.init, node)
+        if (node.id.type === 'Identifier' && node.init && isFunctionNode(node.init)) {
+          checkComponent(node.id.name, node.init, node)
         }
       },
     }
@@ -254,11 +230,11 @@ export const noPrimitiveOrFlushInEffectRule = defineRule({
   createOnce(context) {
     return {
       CallExpression(node) {
-        const ast = node as unknown as AstNode
-        const effectName = calleeName(ast.callee)
+        const effectName = calleeName(node.callee)
         if (effectName !== 'createTrackedEffect' && effectName !== 'createEffect') return
-        const args = Array.isArray(ast.arguments) ? ast.arguments : []
-        const body = getFunctionBody(effectName === 'createEffect' ? args[1] : args[0])
+        const body = getFunctionBody(
+          effectName === 'createEffect' ? node.arguments[1] : node.arguments[0]
+        )
         if (!body) return
         walkAst(
           body,
@@ -267,7 +243,7 @@ export const noPrimitiveOrFlushInEffectRule = defineRule({
             const name = calleeName(inner.callee)
             if (name && FORBIDDEN_IN_EFFECT.has(name)) {
               context.report({
-                node: inner as unknown as typeof node,
+                node: inner,
                 messageId: 'forbiddenInEffect',
                 data: { name, effect: effectName },
               })
