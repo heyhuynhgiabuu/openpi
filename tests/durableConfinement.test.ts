@@ -134,10 +134,12 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
     for (const configFile of [
       'electron.vite.config.ts',
       'electron-builder.json',
+      'oxlint.config.ts',
       'vite.pwa.config.ts',
       'vitest.config.ts',
       'playwright.config.ts',
       'tsconfig.json',
+      'tsconfig.node.json',
     ]) {
       const full = join(ROOT, configFile)
       if (!existsSync(full)) continue
