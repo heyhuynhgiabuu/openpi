@@ -2,6 +2,8 @@ import { ipcRenderer } from 'electron'
 import type {
   ArchivedSessionItem,
   ArchiveSessionsResult,
+  AuthImportPreview,
+  AuthImportResult,
   CustomProvider,
   CustomProviderInfo,
   DeleteSessionsResult,
@@ -77,4 +79,7 @@ export const resourcesApi = {
     ipcRenderer.invoke(IPC.ADD_CUSTOM_PROVIDER, provider),
   removeCustomProvider: (id: string): Promise<void> =>
     ipcRenderer.invoke(IPC.REMOVE_CUSTOM_PROVIDER, { id }),
+  previewAuthImport: (): Promise<AuthImportPreview> => ipcRenderer.invoke(IPC.PREVIEW_AUTH_IMPORT),
+  importAuthJson: (options?: { overwrite?: boolean }): Promise<AuthImportResult> =>
+    ipcRenderer.invoke(IPC.IMPORT_AUTH_JSON, options ?? {}),
 } as const

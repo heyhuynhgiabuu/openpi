@@ -1,10 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import type { IpcMain } from 'electron'
-import type { ModelInfo } from '../../src/lib/ipc'
+import type { AuthImportPreview, AuthImportResult, ModelInfo } from '../../src/lib/ipc'
 import {
+  authImportPreviewSchema,
+  authImportResultSchema,
   type CustomProviderInfo,
   customProviderSchema,
+  importAuthJsonSchema,
   IPC,
   loginProviderSchema,
   providerInfoSchema,
@@ -17,8 +21,17 @@ import {
   setProviderKeySchema,
   setThinkingSchema,
 } from '../../src/lib/ipc'
+import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { getAgentDir } from '../services/shellEnv'
-import { getDurableMainHost, getSessionState } from '../session/sessionHost'
+import { parseThinkingLevel } from '../session/durableAuthSync'
+import {
+  getDurableMainHost,
+  getPendingModel,
+  getPendingThinkingLevel,
+  getSessionState,
+  setPendingModel,
+  setPendingThinkingLevel,
+} from '../session/sessionHost'
 
 type ModelsJsonProviderEntry = {
   name?: string
@@ -59,16 +72,57 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
     return requireDurableHost().providers.getModels()
   })
 
-  ipcMain.handle(IPC.SET_MODEL, async (_event, raw: unknown) => {
-    if (!getSessionState()) return
+  ipcMain.handle(IPC.SET_MODEL, async (event, raw: unknown) => {
     const { provider, modelId } = setModelSchema.parse(raw)
+    if (!getSessionState()) {
+      setPendingModel({ provider, modelId })
+      const settings = createOpenPiSettingsStore({ agentDir: getAgentDir() })
+      settings.setDefaultModel(provider, modelId)
+      const runtime = await getDurableMainHost()
+        ?.getModelsRuntime()
+        .catch(() => null)
+      const resolved = runtime?.models.getModel(provider, modelId)
+      if (resolved) {
+        const modelKey = `${provider}/${modelId}`
+        const candidate =
+          parseThinkingLevel(settings.getModelThinkingLevels()[modelKey]) ??
+          parseThinkingLevel(getPendingThinkingLevel() ?? undefined) ??
+          parseThinkingLevel(settings.getDefaultThinkingLevel())
+        const nextLevel = candidate ? clampThinkingLevel(resolved, candidate) : 'off'
+        setPendingThinkingLevel(nextLevel)
+        if (!event.sender.isDestroyed()) {
+          event.sender.send(IPC.SESSION_EVENT, { type: 'thinking_changed', level: nextLevel })
+        }
+      }
+      return
+    }
     getDurableMainHost()?.sendCommand({ type: 'set_model', provider, modelId })
   })
 
   ipcMain.handle(IPC.SET_THINKING, async (_event, raw: unknown) => {
-    if (!getSessionState()) return
     const { level } = setThinkingSchema.parse(raw)
+    if (!getSessionState()) {
+      setPendingThinkingLevel(level)
+      const pending = getPendingModel()
+      const settings = createOpenPiSettingsStore({ agentDir: getAgentDir() })
+      const provider = pending?.provider ?? settings.getDefaultProvider()
+      const modelId = pending?.modelId ?? settings.getDefaultModel()
+      const modelKey = provider && modelId ? `${provider}/${modelId}` : undefined
+      settings.setDefaultThinkingLevel(level, modelKey)
+      return
+    }
     getDurableMainHost()?.sendCommand({ type: 'set_thinking', level })
+  })
+
+  ipcMain.handle(IPC.PREVIEW_AUTH_IMPORT, async (): Promise<AuthImportPreview> => {
+    return authImportPreviewSchema.parse(await requireDurableHost().providers.previewAuthImport())
+  })
+
+  ipcMain.handle(IPC.IMPORT_AUTH_JSON, async (_event, raw: unknown): Promise<AuthImportResult> => {
+    const { overwrite } = importAuthJsonSchema.parse(raw)
+    return authImportResultSchema.parse(
+      await requireDurableHost().providers.importAuthJson(overwrite)
+    )
   })
 
   ipcMain.handle(IPC.GET_PROVIDERS, async (): Promise<ProviderInfo[]> => {

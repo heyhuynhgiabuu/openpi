@@ -51,13 +51,11 @@ export function createElectronSafeStorageCipher(
   }
 }
 
-const apiKeyCredentialSchema = z
-  .object({
-    type: z.literal('api_key'),
-    key: z.string().optional(),
-    env: z.record(z.string(), z.string()).optional(),
-  })
-  .strict()
+const apiKeyCredentialSchema = z.object({
+  type: z.literal('api_key'),
+  key: z.string().optional(),
+  env: z.record(z.string(), z.string()).optional(),
+})
 
 const oauthCredentialSchema = z
   .object({

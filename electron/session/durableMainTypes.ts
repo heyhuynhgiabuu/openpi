@@ -3,6 +3,7 @@ import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type {
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
+  ModelInfo,
   ProviderLoginEvent,
   SessionHistoryPage,
   SessionReady,
@@ -38,15 +39,22 @@ export interface DurableMainHostDeps {
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
+export interface StartDurableSessionOptions {
+  sessionFile?: string
+  workspacePath?: string
+  initialModel?: { provider: string; modelId: string }
+  initialThinkingLevel?: string
+}
+
 export interface DurableMainHost {
   readonly providers: DurableMainProviders
   warmup(): Promise<void>
   getModelsRuntime(): Promise<OpenPiModelsRuntime>
+  resolveDefaultSession(
+    cwd?: string
+  ): Promise<{ model: ModelInfo | null; thinkingLevel: string | null }>
   getActiveModelInfo(): { provider: string; modelId: string } | null
-  startSession(
-    cwd: string,
-    options?: { sessionFile?: string; workspacePath?: string }
-  ): Promise<SessionReady>
+  startSession(cwd: string, options?: StartDurableSessionOptions): Promise<SessionReady>
   sendCommand(cmd: SidecarCommand): boolean
   requestCommand<T extends SidecarMessage>(cmd: SidecarCommand & { requestId: string }): Promise<T>
   resolveExtensionUi(response: ExtensionUiResponse): boolean

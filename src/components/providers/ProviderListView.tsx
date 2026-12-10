@@ -1,7 +1,7 @@
 /* oxlint-disable jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- preserves existing provider modal backdrop click behavior. */
 import { Search, Sparkles, X } from '@/lib/icons'
 import { For, Show } from 'solid-js'
-import type { CustomProviderInfo, ProviderInfo } from '../../lib/ipc'
+import type { AuthImportPreview, CustomProviderInfo, ProviderInfo } from '../../lib/ipc'
 import { BuiltInProviderRow } from './BuiltInProviderRow'
 import { CustomProviderRow } from './CustomProviderRow'
 import type { LoginPhase, SUBSCRIPTION_PROVIDERS } from './providerHelpers'
@@ -38,9 +38,17 @@ interface ProviderListViewProps {
   onResolvePrompt: (providerId: string) => void
   onSelectOption: (providerId: string, optionId: string) => void
   onDismissLoginError: () => void
+  authImportPreview?: AuthImportPreview | null
+  authImporting?: boolean
+  authImportError?: string | null
+  onImportAuthJson?: () => void
 }
 
 export function ProviderListView(props: ProviderListViewProps) {
+  const importableCandidates = () =>
+    props.authImportPreview?.candidates.filter((c) => c.status === 'importable') ?? []
+  const hasRotatingOAuthImport = () => importableCandidates().some((c) => c.rotatingOAuth)
+
   const renderBuiltInRow = (provider: ProviderInfo) => (
     <BuiltInProviderRow
       provider={provider}
@@ -83,6 +91,33 @@ export function ProviderListView(props: ProviderListViewProps) {
         </div>
 
         <div class="cp-list">
+          <Show when={!props.search && importableCandidates().length > 0 && props.onImportAuthJson}>
+            <div class="cp-auth-import">
+              <div class="cp-auth-import-copy">
+                <div class="cp-auth-import-title">
+                  Found {importableCandidates().length} provider
+                  {importableCandidates().length === 1 ? '' : 's'} in ~/.pi/agent/auth.json
+                </div>
+                <Show when={hasRotatingOAuthImport()}>
+                  <div class="cp-auth-import-warn">
+                    OAuth tokens rotate on refresh and may sign out Pi CLI sessions.
+                  </div>
+                </Show>
+                <Show when={props.authImportError}>
+                  {(err) => <div class="cp-auth-import-error">{err()}</div>}
+                </Show>
+              </div>
+              <button
+                type="button"
+                class="cp-auth-import-btn"
+                disabled={props.authImporting}
+                onClick={() => props.onImportAuthJson?.()}
+              >
+                {props.authImporting ? 'Importing…' : 'Import'}
+              </button>
+            </div>
+          </Show>
+
           <Show when={props.visibleSubscriptions.length > 0}>
             <section class="cp-section cp-section--subscriptions">
               <div class="cp-group-label cp-group-label--sub">

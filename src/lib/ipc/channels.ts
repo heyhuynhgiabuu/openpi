@@ -172,6 +172,8 @@ export const IPC = {
   GET_CUSTOM_PROVIDERS: 'openpi:get-custom-providers',
   ADD_CUSTOM_PROVIDER: 'openpi:add-custom-provider',
   REMOVE_CUSTOM_PROVIDER: 'openpi:remove-custom-provider',
+  PREVIEW_AUTH_IMPORT: 'openpi:preview-auth-import',
+  IMPORT_AUTH_JSON: 'openpi:import-auth-json',
 
   // main → renderer (on)
   SESSION_EVENT: 'openpi:session-event',

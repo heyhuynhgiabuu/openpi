@@ -58,23 +58,27 @@ export function registerRefreshEffects(deps: {
   setCurrentModel: (value: ModelInfo) => void
   setModels: (value: ModelInfo[]) => void
   setTextareaFocus: () => void
-  sessionIndex: ReturnType<typeof useSessionIndex>
+  sessionIndex: {
+    sessionQuery: () => string
+    sortBy: () => string
+    groupBy: () => string
+    showRecent: () => boolean
+    loadSessionIndex: () => Promise<void>
+  }
 }): void {
   createEffect(
     () => deps.ready(),
     (r) => {
       if (!r) return
-      if (r.model) {
-        window.openpi
-          .getModels()
-          .then((availableModels) => {
-            deps.setModels(availableModels)
-            if (!deps.currentModel() && availableModels.length) {
-              deps.setCurrentModel(availableModels[0])
-            }
-          })
-          .catch(() => {})
-      }
+      window.openpi
+        .getModels()
+        .then((availableModels) => {
+          deps.setModels(availableModels)
+          if (!deps.currentModel() && availableModels.length > 0) {
+            deps.setCurrentModel(availableModels[0])
+          }
+        })
+        .catch(() => {})
 
       // Focus composer when a session opens
       deps.setTextareaFocus()

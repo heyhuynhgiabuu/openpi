@@ -31,6 +31,7 @@ function setup(result: { cancelled: boolean; leafId: string | null; editorText?:
     queueMode: () => 'prompt' as const,
     isShellRunning: () => false,
     setIsShellRunning: vi.fn(),
+    currentModel: () => null,
     setCurrentModel: vi.fn(),
     setModels: vi.fn(),
     setError: vi.fn(),

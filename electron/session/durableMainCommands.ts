@@ -1,11 +1,17 @@
-import { getSupportedThinkingLevels, type ModelThinkingLevel } from '@earendil-works/pi-ai'
+import {
+  clampThinkingLevel,
+  getSupportedThinkingLevels,
+  type ModelThinkingLevel,
+} from '@earendil-works/pi-ai'
 import type { ModelInfo, SessionReady } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { sessionInfoMessage, statsMessage } from '../pi/durableInfo'
 import { promptText, errorText } from '../pi/durablePrompt'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
+import { parseThinkingLevel } from './durableAuthSync'
 import { toModelInfo } from './durableMainProviders'
 import { durableSessionPath } from './durablePath'
 
@@ -34,6 +40,7 @@ export interface DurableMainCommandDeps {
   getHarness: () => Promise<MultiDurableHarness>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   getAgentDir: () => string
+  isWorkspaceTrusted?: (cwd: string) => boolean
   emitMessage: (message: SidecarMessage) => void
   log: (level: 'info' | 'warn' | 'error', text: string) => void
   syncActiveSessionRow: (target?: ActiveDurableContext) => Promise<void>
@@ -57,6 +64,7 @@ const THINKING_LEVELS: readonly ModelThinkingLevel[] = [
   'medium',
   'high',
   'xhigh',
+  'max',
 ]
 
 function isThinkingLevel(value: string): value is ModelThinkingLevel {
@@ -139,14 +147,27 @@ export async function dispatchDurableCommand(
         deps.log('warn', `[durable] model ${cmd.provider}/${cmd.modelId} not found`)
         return
       }
-      await harness.configure(convId, { model: { provider: cmd.provider, modelId: cmd.modelId } })
+      const remote = isRemoteWorkspaceKey(active.cwd)
+      const settings = createOpenPiSettingsStore({
+        agentDir: deps.getAgentDir(),
+        cwd: remote ? undefined : active.cwd,
+        projectTrusted: remote ? false : (deps.isWorkspaceTrusted?.(active.cwd) ?? false),
+      })
+      const modelKey = `${cmd.provider}/${cmd.modelId}`
+      const configuredForModel = parseThinkingLevel(settings.getModelThinkingLevels()[modelKey])
+      const prevThinking = active.thinkingLevel
+      const nextThinking = clampThinkingLevel(model, configuredForModel ?? prevThinking)
+      const change: {
+        model: { provider: string; modelId: string }
+        thinkingLevel?: ModelThinkingLevel
+      } = { model: { provider: cmd.provider, modelId: cmd.modelId } }
+      if (nextThinking !== prevThinking) change.thinkingLevel = nextThinking
+      await harness.configure(convId, change)
       active.model = toModelInfo(model)
       active.thinkingLevels = getSupportedThinkingLevels(model)
+      active.thinkingLevel = nextThinking
       try {
-        createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultModel(
-          cmd.provider,
-          cmd.modelId
-        )
+        settings.setDefaultModel(cmd.provider, cmd.modelId)
       } catch (err) {
         deps.log('warn', `[durable] failed to persist default model: ${errorText(err)}`)
       }
@@ -154,6 +175,12 @@ export async function dispatchDurableCommand(
         type: 'session_event',
         event: { type: 'model_changed', model: active.model },
       })
+      if (nextThinking !== prevThinking) {
+        deps.emitMessage({
+          type: 'session_event',
+          event: { type: 'thinking_changed', level: nextThinking },
+        })
+      }
       await deps.syncActiveSessionRow()
       return
     }
@@ -164,8 +191,10 @@ export async function dispatchDurableCommand(
       await harness.configure(convId, { thinkingLevel: cmd.level })
       active.thinkingLevel = cmd.level
       try {
+        const modelKey = active.model ? `${active.model.provider}/${active.model.id}` : undefined
         createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultThinkingLevel(
-          cmd.level
+          cmd.level,
+          modelKey
         )
       } catch (err) {
         deps.log('warn', `[durable] failed to persist default thinking level: ${errorText(err)}`)

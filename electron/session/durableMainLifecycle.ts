@@ -16,7 +16,12 @@ import type { ActiveDurableContext } from './durableMainCommands'
 import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
-import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
+import {
+  parseThinkingLevel,
+  resolveInitialModelChoice,
+  resolveModelThinkingLevel,
+} from './durableAuthSync'
+import { migrateJsonlSessionsOnce } from './durableMigration'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
 import type { SessionIndexStore } from './sessionIndex'
 import { getSessionWorktree } from './worktreeStore'
@@ -63,11 +68,10 @@ export function openMainMultiHarness(deps: {
       ask: deps.uiGate.ask,
       timeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
     },
-    onReport: (r) =>
-      deps.log(
-        r.kind === 'task_interrupted' ? 'warn' : 'error',
-        `[durable] ${r.kind}: ${r.error instanceof Error ? r.error.message : String(r.error)}`
-      ),
+    onReport: (r) => {
+      const msg = r.error instanceof Error ? r.error.message : String(r.error)
+      deps.log(r.kind === 'task_interrupted' ? 'warn' : 'error', `[durable] ${r.kind}: ${msg}`)
+    },
   })
 }
 
@@ -178,20 +182,11 @@ export async function exportDurableConversationFile(
 export async function runDurableStartupMigrations(deps: {
   getAgentDir: () => string
   sessionIndex: SessionIndexStore
-  getCredentialStore: () => Promise<SafeStorageCredentialStore>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   getHarness: () => Promise<MultiDurableHarness>
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }): Promise<void> {
   try {
-    const credentialStore = await deps.getCredentialStore()
-    await migrateAuthJsonOnce({
-      agentDir: deps.getAgentDir(),
-      sessionIndex: deps.sessionIndex,
-      credentialStore,
-      safeStorageAvailable: safeStorage.isEncryptionAvailable(),
-      emitWarning: (msg) => deps.log('warn', `[auth-import] ${msg}`),
-    })
     const runtime = await deps.getModelsRuntime()
     const settings = createOpenPiSettingsStore({ agentDir: deps.getAgentDir() })
     const chosen = await runtime.chooseModel(settings)
@@ -209,7 +204,7 @@ export async function runDurableStartupMigrations(deps: {
   } catch (error) {
     deps.log(
       'warn',
-      `[migration] startup migration error: ${error instanceof Error ? error.message : String(error)}`
+      `[migration] startup error: ${error instanceof Error ? error.message : String(error)}`
     )
   }
 }
@@ -218,6 +213,8 @@ export async function resolveAndAttachDurableSession(deps: {
   cwd: string
   workspacePath?: string
   sessionFile?: string
+  initialModel?: { provider: string; modelId: string }
+  initialThinkingLevel?: string
   agentDir: string
   sessionIndex: SessionIndexStore
   harness: MultiDurableHarness
@@ -231,8 +228,11 @@ export async function resolveAndAttachDurableSession(deps: {
     cwd: remote ? undefined : cwd,
     projectTrusted: remote ? false : sessionIndex.isWorkspaceTrusted(cwd),
   })
-  const choice = await runtime.chooseModel(settings)
-  if (!choice) throw new Error('no model has credentials; sign in to one in settings')
+  const choice = await resolveInitialModelChoice(runtime, settings, deps.initialModel)
+  const resolved = runtime.models.getModel(choice.provider, choice.modelId)
+  const thinkingLevel = resolved
+    ? resolveModelThinkingLevel(resolved, settings, deps.initialThinkingLevel)
+    : parseThinkingLevel(deps.initialThinkingLevel ?? settings.getDefaultThinkingLevel())
 
   const openExisting = async (conversationId: number): Promise<SessionReady> => {
     const sessionPath = durableSessionPath(conversationId)
@@ -285,10 +285,10 @@ export async function resolveAndAttachDurableSession(deps: {
     })
   }
 
-  const created = await harness.createConversation({
-    cwd,
-    model: { provider: choice.provider, modelId: choice.modelId },
-  })
+  const modelRef = { provider: choice.provider, modelId: choice.modelId }
+  const created = await harness.createConversation(
+    thinkingLevel ? { cwd, model: modelRef, thinkingLevel } : { cwd, model: modelRef }
+  )
   return attach({
     conversationId: created.conversationId,
     rootConversationId: created.conversationId,

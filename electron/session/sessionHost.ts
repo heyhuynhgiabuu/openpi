@@ -27,8 +27,19 @@ export type StartSessionOptions = {
 
 let _state: SessionState | null = null
 let _deferredWorkspace: string | null = null
+let _pendingModel: { provider: string; modelId: string } | null = null
+let _pendingThinkingLevel: string | null = null
 let _refreshInFlight: Promise<void> | null = null
 let _replacementGeneration = 0
+
+export const getPendingModel = () => _pendingModel
+export const setPendingModel = (m: { provider: string; modelId: string } | null) => {
+  _pendingModel = m
+}
+export const getPendingThinkingLevel = () => _pendingThinkingLevel
+export const setPendingThinkingLevel = (l: string | null) => {
+  _pendingThinkingLevel = l
+}
 
 let _mainWindow: BrowserWindow | null = null
 let _sessionIndex: SessionIndexStore | null = null
@@ -113,22 +124,16 @@ export function restoreSessionValues(state: SessionState): void {
 }
 
 export function clearSessionState(): void {
-  if (_state?.sessionId) {
-    threadCwdRegistry.unregister(_state.sessionId)
-  }
+  if (_state?.sessionId) threadCwdRegistry.unregister(_state.sessionId)
   _state = null
   _deferredWorkspace = null
   threadCwdRegistry.clearActive()
   _onSessionStateChanged?.()
 }
 
-export function applySessionReady(ready: SessionReady, _cwd: string): void {
+export const applySessionReady = (ready: SessionReady, _cwd: string): void =>
   applySessionValues(ready)
-}
-
-export function resolveActiveCwd(): string {
-  return _state?.cwd ?? _deferredWorkspace ?? ''
-}
+export const resolveActiveCwd = (): string => _state?.cwd ?? _deferredWorkspace ?? ''
 
 export function normalizeSessionReady(payload: SessionReady): SessionReady {
   const worktreeMeta =
@@ -154,6 +159,13 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   // cannot act on the previous workspace while replacement is in flight.
   suspendSessionValues()
 
+  const initialModel = !options.sessionFile ? (_pendingModel ?? undefined) : undefined
+  const initialThinkingLevel = !options.sessionFile
+    ? (_pendingThinkingLevel ?? undefined)
+    : undefined
+  _pendingModel = null
+  _pendingThinkingLevel = null
+
   let readyPayload: SessionReady
   let workspacePath = options.rootCwd ?? cwd
   try {
@@ -165,9 +177,15 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
     readyPayload = await _durableMainHost.startSession(executionCwd, {
       sessionFile: options.sessionFile,
       workspacePath,
+      initialModel,
+      initialThinkingLevel,
     })
   } catch (error) {
-    if (generation === _replacementGeneration && previous) restoreSessionValues(previous)
+    if (generation === _replacementGeneration) {
+      _pendingModel = null
+      _pendingThinkingLevel = null
+      if (previous) restoreSessionValues(previous)
+    }
     throw error
   }
 
@@ -184,6 +202,17 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
     worktreeBranch: options.worktreePath && options.rootCwd ? (options.branchName ?? null) : null,
   })
   applySessionValues(ready)
+  const lateModel = getPendingModel()
+  const lateThinking = getPendingThinkingLevel()
+  _pendingModel = null
+  _pendingThinkingLevel = null
+  if (lateModel)
+    _durableMainHost.sendCommand({
+      type: 'set_model',
+      provider: lateModel.provider,
+      modelId: lateModel.modelId,
+    })
+  if (lateThinking) _durableMainHost.sendCommand({ type: 'set_thinking', level: lateThinking })
 
   if (options.worktreePath && options.rootCwd && ready.sessionId) {
     threadCwdRegistry.update(ready.sessionId, {
@@ -223,7 +252,12 @@ export function activeWorkspacePath(): string | null {
 
 export async function showDeferredWorkspace(cwd: string): Promise<void> {
   const generation = _replacementGeneration
-  const workspacePath = (await _sessionIndex?.upsertWorkspace(cwd)) ?? cwd
+  _pendingModel = null
+  _pendingThinkingLevel = null
+  const workspacePath = (await _sessionIndex?.upsertWorkspace(cwd).then((p) => p ?? cwd)) ?? cwd
+  const defaults = (await _durableMainHost
+    ?.resolveDefaultSession(workspacePath)
+    .catch(() => null)) ?? { model: null, thinkingLevel: null }
   if (generation !== _replacementGeneration || _state !== null) return
   _deferredWorkspace = workspacePath
   const ready: SessionReady = {
@@ -231,8 +265,8 @@ export async function showDeferredWorkspace(cwd: string): Promise<void> {
     sessionFile: null,
     sessionId: null,
     sessionName: null,
-    model: null,
-    thinkingLevel: null,
+    model: defaults.model,
+    thinkingLevel: defaults.thinkingLevel,
   }
   sendToMainWindow(IPC.SESSION_READY, ready)
   void refreshSessionIndex()

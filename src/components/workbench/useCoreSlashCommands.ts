@@ -39,9 +39,11 @@ export function useCoreSlashCommands(
         document.dispatchEvent(new CustomEvent('openpi:open-homescreen'))
       },
       onCycleThinking: () => {
-        const order = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const
-        const cur = session.thinkingLevel as (typeof order)[number]
-        const idx = order.indexOf(cur)
+        const order: readonly string[] =
+          session.currentModel?.thinkingLevels && session.currentModel.thinkingLevels.length > 0
+            ? session.currentModel.thinkingLevels
+            : ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+        const idx = order.indexOf(session.thinkingLevel)
         const next = order[(idx + 1) % order.length]
         if (next) void session.selectThinkingLevel(next)
       },

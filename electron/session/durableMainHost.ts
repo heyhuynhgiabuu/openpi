@@ -7,6 +7,7 @@ import {
   SafeStorageCredentialStore,
 } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { runStartupAuthSync } from './durableAuthSync'
 import { buildAttachedConversationState } from './durableMainAttach'
 import { dispatchDurableCommand, type ActiveDurableContext } from './durableMainCommands'
 import {
@@ -21,16 +22,20 @@ import {
 } from './durableMainLifecycle'
 import { authorizeDurableSubagent, stopAuthorizedSubagent } from './durableSubagentAuth'
 import { createDurableMainProviders } from './durableMainProviders'
-import type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
+import type {
+  DurableMainHost,
+  DurableMainHostDeps,
+  StartDurableSessionOptions,
+} from './durableMainTypes'
 import { createMainExtensionUiGate } from './durableMainUiGate'
 import { createDurableMainViewManager } from './durableMainViews'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
-
 export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHost {
   const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
   let modelsRuntimePromise: Promise<OpenPiModelsRuntime> | null = null
   let credentialStorePromise: Promise<SafeStorageCredentialStore> | null = null
+  let authSyncPromise: Promise<void> | null = null
   let harnessPromise: Promise<MultiDurableHarness> | null = null
   let migrationsPromise: Promise<void> | null = null
   let active: ActiveDurableContext | null = null
@@ -49,11 +54,23 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       createElectronSafeStorageCipher(safeStorage)
     ))
   }
+  const ensureAuthSynced = () =>
+    closed
+      ? Promise.resolve()
+      : (authSyncPromise ??= getCredentialStore().then((credentialStore) =>
+          runStartupAuthSync({
+            agentDir: getAgentDir(),
+            sessionIndex,
+            credentialStore,
+            safeStorageAvailable: safeStorage.isEncryptionAvailable(),
+            emitWarning: (msg) => log('warn', `[auth-import] ${msg}`),
+          })
+        ))
   const getModelsRuntime = () => {
     assertOpen()
-    return (modelsRuntimePromise ??= getCredentialStore().then((credentials) =>
-      openMainModelsRuntime({ unifiedDb, credentials, getAgentDir, log })
-    ))
+    return (modelsRuntimePromise ??= ensureAuthSynced()
+      .then(() => getCredentialStore())
+      .then((credentials) => openMainModelsRuntime({ unifiedDb, credentials, getAgentDir, log })))
   }
   const getHarness = () => {
     assertOpen()
@@ -68,7 +85,6 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       : (migrationsPromise ??= runDurableStartupMigrations({
           getAgentDir,
           sessionIndex,
-          getCredentialStore,
           getModelsRuntime,
           getHarness,
           log,
@@ -114,12 +130,14 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
 
   const providers = createDurableMainProviders({
     getAgentDir,
+    sessionIndex,
+    getCredentialStore,
     getModelsRuntime,
     emitLoginEvent,
     onError: (msg) => log('warn', msg),
   })
-  const authorizeSubagentConversation = async (conversationId: number) =>
-    authorizeDurableSubagent(conversationId, await getHarness(), sessionIndex, active?.cwd ?? null)
+  const authorizeSubagentConversation = async (id: number) =>
+    authorizeDurableSubagent(id, await getHarness(), sessionIndex, active?.cwd ?? null)
   const views = createDurableMainViewManager({
     getHarness,
     sessionIndex,
@@ -143,6 +161,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     getHarness,
     getModelsRuntime,
     getAgentDir: deps.getAgentDir,
+    isWorkspaceTrusted: (cwd: string) => sessionIndex.isWorkspaceTrusted(cwd),
     emitMessage: deps.emitSidecarMessage,
     log: deps.log,
     syncActiveSessionRow,
@@ -162,28 +181,24 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return attachActiveConversation({ ...active })
     },
   }
-  const onCmdError = (type: string, err: unknown) =>
-    deps.log(
-      'error',
-      `[durable] command ${type} failed: ${err instanceof Error ? err.message : String(err)}`
-    )
+  const onCmdError = (type: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err)
+    deps.log('error', `[durable] command ${type} failed: ${msg}`)
+  }
   return {
     providers,
-    warmup: () => runMigrationsOnce(),
+    warmup: runMigrationsOnce,
     getModelsRuntime,
+    resolveDefaultSession: providers.resolveDefaultSession,
     getActiveModelInfo: () =>
       active?.model ? { provider: active.model.provider, modelId: active.model.id } : null,
-    async startSession(
-      cwd: string,
-      options?: { sessionFile?: string; workspacePath?: string }
-    ): Promise<SessionReady> {
+    async startSession(cwd: string, options?: StartDurableSessionOptions): Promise<SessionReady> {
       assertOpen()
       await runMigrationsOnce()
       const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
       return resolveAndAttachDurableSession({
         cwd,
-        workspacePath: options?.workspacePath,
-        sessionFile: options?.sessionFile,
+        ...options,
         agentDir: deps.getAgentDir(),
         sessionIndex: deps.sessionIndex,
         harness,
@@ -261,8 +276,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     openRemoteTerminal: async (targetId, options) =>
       (await getHarness()).openRemoteTerminal(targetId, options),
     evictRemoteTarget: (targetId) => {
-      if (harnessPromise)
-        void harnessPromise.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)
+      void harnessPromise?.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)
     },
     async close(): Promise<void> {
       closed = true
@@ -272,7 +286,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       await views.closeAll()
       await stopEvents()
       active = null
-      await Promise.allSettled([migrationsPromise, modelsRuntimePromise, credentialStorePromise])
+      await Promise.allSettled([
+        authSyncPromise,
+        migrationsPromise,
+        modelsRuntimePromise,
+        credentialStorePromise,
+      ])
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       harnessPromise = null
       await harness?.close().catch(() => undefined)
