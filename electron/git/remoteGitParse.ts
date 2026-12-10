@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { countDiffLines } from '../../src/lib/diffCount'
 import type { GitChangedFile, GitFileDiff, GitStatusResult } from '../../src/lib/ipc'
 import { effectiveStatus } from './gitInternal'
 
@@ -45,6 +46,26 @@ export function emptyRemoteFileDiff(filePath: string): GitFileDiff {
     totalRemoved: 0,
     isNew: false,
     isDeleted: false,
+  }
+}
+
+export function buildRemoteDiffResult(
+  safePath: string,
+  rawPatch: string,
+  oldContent: string | undefined,
+  newContent: string | undefined,
+  allowNew: boolean
+): GitFileDiff {
+  const { added, removed } = countDiffLines(rawPatch)
+  return {
+    path: safePath,
+    rawPatch,
+    oldContent,
+    newContent,
+    totalAdded: added,
+    totalRemoved: removed,
+    isNew: allowNew && added > 0 && removed === 0,
+    isDeleted: removed > 0 && added === 0,
   }
 }
 
@@ -207,4 +228,25 @@ export function parseRemoteGitStatus(
     totalRemoved: files.reduce((sum, f) => sum + f.removed, 0),
     files,
   }
+}
+
+export function buildWorkspaceStatusMap(
+  files: readonly GitChangedFile[],
+  repoRoot: string,
+  workspaceCwd: string
+): Map<string, string> {
+  const statusMap = new Map<string, string>()
+  const normRepo = path.posix.normalize(repoRoot).replace(/\/+$/, '') || '/'
+  const normWs = path.posix.normalize(workspaceCwd).replace(/\/+$/, '') || '/'
+  const prefix = path.posix.relative(normRepo, normWs)
+  if (prefix.startsWith('..')) return statusMap
+  const stripPrefix = prefix && prefix !== '.' ? `${prefix}/` : ''
+  for (const file of files) {
+    if (!stripPrefix) {
+      statusMap.set(file.path, file.status)
+    } else if (file.path.startsWith(stripPrefix)) {
+      statusMap.set(file.path.slice(stripPrefix.length), file.status)
+    }
+  }
+  return statusMap
 }
