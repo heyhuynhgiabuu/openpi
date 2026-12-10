@@ -3,6 +3,7 @@ import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type {
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
+  ModelInfo,
   ProviderLoginEvent,
   SessionHistoryPage,
   SessionReady,
@@ -42,6 +43,7 @@ export interface DurableMainHost {
   readonly providers: DurableMainProviders
   warmup(): Promise<void>
   getModelsRuntime(): Promise<OpenPiModelsRuntime>
+  resolveDefaultModel(): Promise<ModelInfo | null>
   getActiveModelInfo(): { provider: string; modelId: string } | null
   startSession(
     cwd: string,

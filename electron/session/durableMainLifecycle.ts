@@ -16,7 +16,7 @@ import type { ActiveDurableContext } from './durableMainCommands'
 import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
-import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
+import { migrateJsonlSessionsOnce } from './durableMigration'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
 import type { SessionIndexStore } from './sessionIndex'
 import { getSessionWorktree } from './worktreeStore'
@@ -178,20 +178,11 @@ export async function exportDurableConversationFile(
 export async function runDurableStartupMigrations(deps: {
   getAgentDir: () => string
   sessionIndex: SessionIndexStore
-  getCredentialStore: () => Promise<SafeStorageCredentialStore>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   getHarness: () => Promise<MultiDurableHarness>
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }): Promise<void> {
   try {
-    const credentialStore = await deps.getCredentialStore()
-    await migrateAuthJsonOnce({
-      agentDir: deps.getAgentDir(),
-      sessionIndex: deps.sessionIndex,
-      credentialStore,
-      safeStorageAvailable: safeStorage.isEncryptionAvailable(),
-      emitWarning: (msg) => deps.log('warn', `[auth-import] ${msg}`),
-    })
     const runtime = await deps.getModelsRuntime()
     const settings = createOpenPiSettingsStore({ agentDir: deps.getAgentDir() })
     const chosen = await runtime.chooseModel(settings)

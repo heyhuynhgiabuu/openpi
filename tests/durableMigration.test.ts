@@ -11,6 +11,7 @@ import {
   JSONL_MIGRATION_PREF_KEY,
   migrateAuthJsonOnce,
   migrateJsonlSessionsOnce,
+  syncMissingApiKeysFromAuthJson,
 } from '../electron/session/durableMigration'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 
@@ -170,6 +171,33 @@ describe('durableMigration (Slice 3.3)', () => {
         safeStorageAvailable: true,
       })
       expect(again.alreadyDone).toBe(true)
+
+      // Later additions to auth.json: syncMissingApiKeysFromAuthJson imports missing api_key
+      // entries (including ones with extra metadata fields) without overwriting stored entries
+      // or auto-importing rotating OAuth tokens.
+      fs.writeFileSync(
+        authPath,
+        JSON.stringify({
+          anthropic: { type: 'api_key', key: 'sk-ant-should-not-overwrite' },
+          openai: { type: 'api_key', key: 'sk-openai-new', updatedAt: 1700000000 },
+          'openai-codex': {
+            type: 'oauth',
+            refresh: 'ref-new',
+            access: 'acc-new',
+            expires: Date.now() + 60_000,
+          },
+        }),
+        'utf-8'
+      )
+      const synced = await syncMissingApiKeysFromAuthJson({
+        agentDir: tmp,
+        credentialStore: store,
+        safeStorageAvailable: true,
+      })
+      expect(synced.imported).toEqual(['openai'])
+      const storedOpenAi = await store.read('openai')
+      expect(storedOpenAi).toEqual({ type: 'api_key', key: 'sk-openai-new' })
+      expect(await store.read('openai-codex')).toBeUndefined()
     } finally {
       await sessionIndex.close()
     }

@@ -1,5 +1,5 @@
 import { createTrackedEffect, createMemo, createSignal, onSettled } from 'solid-js'
-import type { CustomProviderInfo, ProviderInfo } from '../../lib/ipc'
+import type { AuthImportPreview, CustomProviderInfo, ProviderInfo } from '../../lib/ipc'
 import { getProviderLabel } from '../../lib/providers'
 import { CustomProviderFormView } from './CustomProviderFormView'
 import { ProviderListView } from './ProviderListView'
@@ -35,6 +35,8 @@ export function ConnectProviderModal(props: Props) {
   const [view, setView] = createSignal<View>('list')
   const [providers, setProviders] = createSignal<ProviderInfo[]>([])
   const [customProviders, setCustomProviders] = createSignal<CustomProviderInfo[]>([])
+  const [authImportPreview, setAuthImportPreview] = createSignal<AuthImportPreview | null>(null)
+  const [authImporting, setAuthImporting] = createSignal(false)
   const [search, setSearch] = createSignal('')
   const [expandedId, setExpandedId] = createSignal<string | null>(null)
   const [apiKeyInput, setApiKeyInput] = createSignal('')
@@ -50,12 +52,29 @@ export function ConnectProviderModal(props: Props) {
   let searchRef: HTMLInputElement | undefined
 
   const loadProviders = async () => {
-    const [built, custom] = await Promise.all([
+    const [built, custom, preview] = await Promise.all([
       window.openpi.getProviders().catch(() => [] as ProviderInfo[]),
       window.openpi.getCustomProviders().catch(() => [] as CustomProviderInfo[]),
+      window.openpi.previewAuthImport?.().catch(() => null) ?? Promise.resolve(null),
     ])
     setProviders(built)
     setCustomProviders(custom)
+    setAuthImportPreview(preview)
+  }
+
+  const handleImportAuthJson = async () => {
+    if (authImporting()) return
+    setAuthImporting(true)
+    setListError(null)
+    try {
+      await window.openpi.importAuthJson()
+      await loadProviders()
+      props.onConnected()
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setAuthImporting(false)
+    }
   }
 
   onSettled(() => {
@@ -247,6 +266,9 @@ export function ConnectProviderModal(props: Props) {
           void window.openpi.resolveProviderPrompt(providerId, optionId)
         }
         onDismissLoginError={() => setLoginPhase({ phase: 'idle' })}
+        authImportPreview={authImportPreview()}
+        authImporting={authImporting()}
+        onImportAuthJson={() => void handleImportAuthJson()}
       />
     )
   }

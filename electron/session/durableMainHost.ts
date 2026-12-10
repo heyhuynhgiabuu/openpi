@@ -7,6 +7,7 @@ import {
   SafeStorageCredentialStore,
 } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { runStartupAuthSync } from './durableMigration'
 import { buildAttachedConversationState } from './durableMainAttach'
 import { dispatchDurableCommand, type ActiveDurableContext } from './durableMainCommands'
 import {
@@ -26,11 +27,11 @@ import { createMainExtensionUiGate } from './durableMainUiGate'
 import { createDurableMainViewManager } from './durableMainViews'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
-
 export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHost {
   const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
   let modelsRuntimePromise: Promise<OpenPiModelsRuntime> | null = null
   let credentialStorePromise: Promise<SafeStorageCredentialStore> | null = null
+  let authSyncPromise: Promise<void> | null = null
   let harnessPromise: Promise<MultiDurableHarness> | null = null
   let migrationsPromise: Promise<void> | null = null
   let active: ActiveDurableContext | null = null
@@ -49,11 +50,23 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       createElectronSafeStorageCipher(safeStorage)
     ))
   }
+  const ensureAuthSynced = () =>
+    closed
+      ? Promise.resolve()
+      : (authSyncPromise ??= getCredentialStore().then((credentialStore) =>
+          runStartupAuthSync({
+            agentDir: getAgentDir(),
+            sessionIndex,
+            credentialStore,
+            safeStorageAvailable: safeStorage.isEncryptionAvailable(),
+            emitWarning: (msg) => log('warn', `[auth-import] ${msg}`),
+          })
+        ))
   const getModelsRuntime = () => {
     assertOpen()
-    return (modelsRuntimePromise ??= getCredentialStore().then((credentials) =>
-      openMainModelsRuntime({ unifiedDb, credentials, getAgentDir, log })
-    ))
+    return (modelsRuntimePromise ??= ensureAuthSynced()
+      .then(() => getCredentialStore())
+      .then((credentials) => openMainModelsRuntime({ unifiedDb, credentials, getAgentDir, log })))
   }
   const getHarness = () => {
     assertOpen()
@@ -68,7 +81,6 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       : (migrationsPromise ??= runDurableStartupMigrations({
           getAgentDir,
           sessionIndex,
-          getCredentialStore,
           getModelsRuntime,
           getHarness,
           log,
@@ -114,12 +126,13 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
 
   const providers = createDurableMainProviders({
     getAgentDir,
+    getCredentialStore,
     getModelsRuntime,
     emitLoginEvent,
     onError: (msg) => log('warn', msg),
   })
-  const authorizeSubagentConversation = async (conversationId: number) =>
-    authorizeDurableSubagent(conversationId, await getHarness(), sessionIndex, active?.cwd ?? null)
+  const authorizeSubagentConversation = async (id: number) =>
+    authorizeDurableSubagent(id, await getHarness(), sessionIndex, active?.cwd ?? null)
   const views = createDurableMainViewManager({
     getHarness,
     sessionIndex,
@@ -169,8 +182,9 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     )
   return {
     providers,
-    warmup: () => runMigrationsOnce(),
+    warmup: runMigrationsOnce,
     getModelsRuntime,
+    resolveDefaultModel: providers.resolveDefaultModel,
     getActiveModelInfo: () =>
       active?.model ? { provider: active.model.provider, modelId: active.model.id } : null,
     async startSession(
@@ -272,7 +286,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       await views.closeAll()
       await stopEvents()
       active = null
-      await Promise.allSettled([migrationsPromise, modelsRuntimePromise, credentialStorePromise])
+      await Promise.allSettled([
+        authSyncPromise,
+        migrationsPromise,
+        modelsRuntimePromise,
+        credentialStorePromise,
+      ])
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       harnessPromise = null
       await harness?.close().catch(() => undefined)

@@ -23,6 +23,7 @@ export interface SessionActionDeps {
   queueMode: () => QueueMode
   isShellRunning: () => boolean
   setIsShellRunning: (value: boolean) => void
+  currentModel: () => ModelInfo | null
   setCurrentModel: (value: ModelInfo | null) => void
   setModels: (value: ModelInfo[]) => void
   setError: (value: string | null) => void
@@ -137,6 +138,14 @@ export function createSessionActions(deps: SessionActionDeps) {
       .getModels()
       .then((availableModels) => {
         deps.setModels(availableModels)
+        if (!deps.currentModel() && availableModels.length > 0) {
+          const first = availableModels[0]
+          deps.setCurrentModel(first)
+          refs.currentModelName = first.name
+          void window.openpi
+            .setModel({ provider: first.provider, modelId: first.id })
+            .catch(() => undefined)
+        }
       })
       .catch(() => {})
   }

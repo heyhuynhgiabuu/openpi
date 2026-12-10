@@ -136,6 +136,7 @@ export function useOpenPiSession() {
     queueMode,
     isShellRunning,
     setIsShellRunning,
+    currentModel,
     setCurrentModel,
     setModels,
     setError,

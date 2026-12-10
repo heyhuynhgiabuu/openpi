@@ -98,6 +98,17 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
     const composer = page.locator('textarea').first()
     await expect(composer).toBeVisible({ timeout: 60_000 })
 
+    // 0. PR A: Model picker must be populated immediately (never "No model" / "No models match")
+    const modelBtn = page.locator('button[title="Select model"]')
+    await expect(modelBtn).toBeVisible({ timeout: 15_000 })
+    await expect(modelBtn).not.toContainText('No model')
+    await modelBtn.click()
+    await expect(page.locator('.composer-model-dropdown .composer-drop-item').first()).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.locator('.composer-model-dropdown .cmd-empty')).toHaveCount(0)
+    await modelBtn.click()
+
     // 1. PR 3: Unified Right Surface (Overview tab)
     const overviewTab = page.locator('.rp-sidebar-tabs button[role="tab"]', {
       hasText: 'Overview',

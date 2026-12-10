@@ -79,6 +79,50 @@
   flex: 1;
   padding: 10px;
 }
+.cp-auth-import {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--hairline));
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-raised));
+}
+.cp-auth-import-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cp-auth-import-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.cp-auth-import-warn {
+  font-size: 11px;
+  color: var(--ash);
+}
+.cp-auth-import-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--hairline));
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+}
+.cp-auth-import-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.cp-auth-import-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .cp-section {
   padding: 8px 6px 10px;
   border: 1px solid var(--hairline);

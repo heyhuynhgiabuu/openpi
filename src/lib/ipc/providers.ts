@@ -134,3 +134,35 @@ export const modelInfoSchema = z.object({
   contextWindow: z.number(),
 })
 export type ModelInfo = z.infer<typeof modelInfoSchema>
+
+// ─── auth.json import ────────────────────────────────────────────────────────
+
+export const authImportCandidateSchema = z.object({
+  providerId: z.string(),
+  type: z.enum(['api_key', 'oauth', 'unknown']),
+  status: z.enum(['importable', 'already_stored', 'invalid']),
+  rotatingOAuth: z.boolean(),
+})
+export type AuthImportCandidate = z.infer<typeof authImportCandidateSchema>
+
+export const authImportPreviewSchema = z.object({
+  exists: z.boolean(),
+  candidates: z.array(authImportCandidateSchema),
+  warnings: z.array(z.string()),
+})
+export type AuthImportPreview = z.infer<typeof authImportPreviewSchema>
+
+export const importAuthJsonSchema = z
+  .object({
+    overwrite: z.boolean().optional(),
+  })
+  .optional()
+  .default({})
+export type ImportAuthJson = z.infer<typeof importAuthJsonSchema>
+
+export const authImportResultSchema = z.object({
+  imported: z.array(z.string()),
+  skipped: z.array(z.string()),
+  warnings: z.array(z.string()),
+})
+export type AuthImportResult = z.infer<typeof authImportResultSchema>

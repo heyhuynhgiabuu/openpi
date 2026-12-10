@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Api, AuthInteraction, Model } from '@earendil-works/pi-ai'
 import type {
+  AuthImportPreview,
+  AuthImportResult,
   ModelInfo,
   PromptTemplate,
   ProviderInfo,
@@ -10,7 +12,10 @@ import type {
   SlashCommandItem,
 } from '../../src/lib/ipc'
 import { scanDurableResources } from '../pi/durable/resourceScanner'
+import { executeAuthJsonImport, previewAuthJsonImport } from '../services/credentials/authImport'
+import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { createOpenPiSettingsStore } from '../services/settingsStore'
 
 /**
  * Main-process provider, model, OAuth login, and filesystem resource operations for
@@ -29,6 +34,7 @@ export function toModelInfo(model: Model<Api>): ModelInfo {
 
 export interface DurableMainProvidersDeps {
   getAgentDir: () => string
+  getCredentialStore: () => Promise<SafeStorageCredentialStore>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   emitLoginEvent: (event: ProviderLoginEvent) => void
   onError?: (message: string) => void
@@ -36,7 +42,10 @@ export interface DurableMainProvidersDeps {
 
 export interface DurableMainProviders {
   getModels(): Promise<ModelInfo[]>
+  resolveDefaultModel(): Promise<ModelInfo | null>
   getProviders(): Promise<ProviderInfo[]>
+  previewAuthImport(): Promise<AuthImportPreview>
+  importAuthJson(overwrite?: boolean): Promise<AuthImportResult>
   setProviderKey(provider: string, apiKey: string): Promise<void>
   removeProviderKey(provider: string): Promise<void>
   loginProvider(providerId: string): void
@@ -67,6 +76,15 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
       return available.map(toModelInfo)
     },
 
+    async resolveDefaultModel(): Promise<ModelInfo | null> {
+      const runtime = await deps.getModelsRuntime()
+      const settings = createOpenPiSettingsStore({ agentDir: deps.getAgentDir() })
+      const chosen = await runtime.chooseModel(settings)
+      if (!chosen) return null
+      const model = runtime.models.getModel(chosen.provider, chosen.modelId)
+      return model ? toModelInfo(model) : null
+    },
+
     async getProviders(): Promise<ProviderInfo[]> {
       const runtime = await deps.getModelsRuntime()
       const statuses = await runtime.getProviderStatuses()
@@ -81,6 +99,23 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
         if (s.source) info.source = s.source
         if (s.credentialType) info.credentialType = s.credentialType
         return info
+      })
+    },
+
+    async previewAuthImport(): Promise<AuthImportPreview> {
+      const store = await deps.getCredentialStore()
+      return previewAuthJsonImport({
+        authPath: path.join(deps.getAgentDir(), 'auth.json'),
+        store,
+      })
+    },
+
+    async importAuthJson(overwrite?: boolean): Promise<AuthImportResult> {
+      const store = await deps.getCredentialStore()
+      return executeAuthJsonImport({
+        authPath: path.join(deps.getAgentDir(), 'auth.json'),
+        store,
+        overwrite,
       })
     },
 

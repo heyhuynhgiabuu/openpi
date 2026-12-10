@@ -223,7 +223,10 @@ export function activeWorkspacePath(): string | null {
 
 export async function showDeferredWorkspace(cwd: string): Promise<void> {
   const generation = _replacementGeneration
-  const workspacePath = (await _sessionIndex?.upsertWorkspace(cwd)) ?? cwd
+  const [workspacePath, defaultModel] = await Promise.all([
+    _sessionIndex?.upsertWorkspace(cwd).then((p) => p ?? cwd) ?? Promise.resolve(cwd),
+    _durableMainHost?.resolveDefaultModel().catch(() => null) ?? Promise.resolve(null),
+  ])
   if (generation !== _replacementGeneration || _state !== null) return
   _deferredWorkspace = workspacePath
   const ready: SessionReady = {
@@ -231,7 +234,7 @@ export async function showDeferredWorkspace(cwd: string): Promise<void> {
     sessionFile: null,
     sessionId: null,
     sessionName: null,
-    model: null,
+    model: defaultModel,
     thinkingLevel: null,
   }
   sendToMainWindow(IPC.SESSION_READY, ready)

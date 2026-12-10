@@ -1,10 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { IpcMain } from 'electron'
-import type { ModelInfo } from '../../src/lib/ipc'
+import type { AuthImportPreview, AuthImportResult, ModelInfo } from '../../src/lib/ipc'
 import {
+  authImportPreviewSchema,
+  authImportResultSchema,
   type CustomProviderInfo,
   customProviderSchema,
+  importAuthJsonSchema,
   IPC,
   loginProviderSchema,
   providerInfoSchema,
@@ -17,6 +20,7 @@ import {
   setProviderKeySchema,
   setThinkingSchema,
 } from '../../src/lib/ipc'
+import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { getAgentDir } from '../services/shellEnv'
 import { getDurableMainHost, getSessionState } from '../session/sessionHost'
 
@@ -60,15 +64,32 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
   })
 
   ipcMain.handle(IPC.SET_MODEL, async (_event, raw: unknown) => {
-    if (!getSessionState()) return
     const { provider, modelId } = setModelSchema.parse(raw)
+    if (!getSessionState()) {
+      createOpenPiSettingsStore({ agentDir: getAgentDir() }).setDefaultModel(provider, modelId)
+      return
+    }
     getDurableMainHost()?.sendCommand({ type: 'set_model', provider, modelId })
   })
 
   ipcMain.handle(IPC.SET_THINKING, async (_event, raw: unknown) => {
-    if (!getSessionState()) return
     const { level } = setThinkingSchema.parse(raw)
+    if (!getSessionState()) {
+      createOpenPiSettingsStore({ agentDir: getAgentDir() }).setDefaultThinkingLevel(level)
+      return
+    }
     getDurableMainHost()?.sendCommand({ type: 'set_thinking', level })
+  })
+
+  ipcMain.handle(IPC.PREVIEW_AUTH_IMPORT, async (): Promise<AuthImportPreview> => {
+    return authImportPreviewSchema.parse(await requireDurableHost().providers.previewAuthImport())
+  })
+
+  ipcMain.handle(IPC.IMPORT_AUTH_JSON, async (_event, raw: unknown): Promise<AuthImportResult> => {
+    const { overwrite } = importAuthJsonSchema.parse(raw)
+    return authImportResultSchema.parse(
+      await requireDurableHost().providers.importAuthJson(overwrite)
+    )
   })
 
   ipcMain.handle(IPC.GET_PROVIDERS, async (): Promise<ProviderInfo[]> => {
