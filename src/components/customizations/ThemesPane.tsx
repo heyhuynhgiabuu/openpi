@@ -51,9 +51,18 @@ function ThemeCard(props: {
       setColors(null)
       return
     }
-    void window.openpi.readThemeColors(path).then((value) => {
-      setColors(value)
-    })
+    let cancelled = false
+    void window.openpi
+      .readThemeColors(path)
+      .then((value) => {
+        if (!cancelled) setColors(value)
+      })
+      .catch(() => {
+        if (!cancelled) setColors(null)
+      })
+    return () => {
+      cancelled = true
+    }
   })
 
   const resolvedSwatches = createMemo(() => {

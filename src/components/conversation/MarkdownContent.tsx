@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import markedShiki from 'marked-shiki'
-import { type Component, createTrackedEffect, createSignal, onCleanup } from 'solid-js'
+import { type Component, createTrackedEffect, createSignal, onCleanup, untrack } from 'solid-js'
 import { useColorScheme } from '../../lib/colorScheme'
 import { enhanceMarkdownLinks } from '../../lib/markdownLinks'
 import { activeShikiTheme, cachedCodeToHtml, ensureHighlighter, LANG_MAP } from '../../lib/shiki'
@@ -182,7 +182,7 @@ export const MarkdownContent: Component<Props> = (props) => {
     // Phase 1: instant plain render — ONLY on first render (html is empty).
     // Skipping it on subsequent updates prevents the highlighted→plain→highlighted
     // flash that caused visible flicker on every streaming token.
-    if (!html()) {
+    if (!untrack(html)) {
       void (async () => {
         const result = new Marked({ gfm: true }).parse(text)
         const h = result instanceof Promise ? await result : result

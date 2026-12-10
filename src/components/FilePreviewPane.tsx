@@ -42,7 +42,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
 
   const [content, setContent] = createSignal<string | null>(null)
   const [editBuffer, setEditBuffer] = createSignal('')
-  const [loading, setLoading] = createSignal(!isImage())
+  const [loading, setLoading] = createSignal(false)
   const [truncated, setTruncated] = createSignal(false)
   const [mode, setMode] = createSignal<ViewMode>('preview')
   const [saving, setSaving] = createSignal(false)
@@ -82,14 +82,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   })
 
   const applyReadResult = (result: { content: string; truncated: boolean } | null) => {
-    if (result) {
-      setContent(result.content)
-      setEditBuffer(result.content)
-      setTruncated(result.truncated)
-    } else {
-      setContent(null)
-      setEditBuffer('')
-    }
+    setContent(result ? result.content : null)
+    setEditBuffer(result ? result.content : '')
+    if (result) setTruncated(result.truncated)
   }
 
   createTrackedEffect(() => {
@@ -99,11 +94,18 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     let cancelled = false
     setLoading(true)
 
-    void window.openpi.readFile(relPath, props.cwd).then((result) => {
-      if (cancelled) return
-      applyReadResult(result)
-      setLoading(false)
-    })
+    void window.openpi
+      .readFile(relPath, props.cwd)
+      .then((result) => {
+        if (cancelled) return
+        applyReadResult(result)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (cancelled) return
+        applyReadResult(null)
+        setLoading(false)
+      })
 
     return () => {
       cancelled = true
@@ -117,9 +119,12 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     wasBackground = bg
     if (!becameActive || isImage() || !props.relativePath || isDirty()) return
     let cancelled = false
-    void window.openpi.readFile(props.relativePath, props.cwd).then((result) => {
-      if (!cancelled && !isDirty()) applyReadResult(result)
-    })
+    void window.openpi
+      .readFile(props.relativePath, props.cwd)
+      .then((result) => {
+        if (!cancelled && !isDirty()) applyReadResult(result)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -180,6 +185,11 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     setMode((prev) => (prev === 'split' ? 'preview' : 'split'))
   }
 
+  const toggleFindFlag = (setter: (fn: (v: boolean) => boolean) => void) => () => {
+    setter((v) => !v)
+    find.setFindMatchIndex(0)
+  }
+
   return (
     <section
       ref={(el) => {
@@ -231,26 +241,14 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           onReplaceInputRef={find.setReplaceInputRef}
           onFindQueryChange={find.setFindQuery}
           onFindMatchIndexReset={() => find.setFindMatchIndex(0)}
-          onFindCaseSensitiveToggle={() => {
-            find.setFindCaseSensitive((v) => !v)
-            find.setFindMatchIndex(0)
-          }}
-          onFindWholeWordToggle={() => {
-            find.setFindWholeWord((v) => !v)
-            find.setFindMatchIndex(0)
-          }}
-          onFindRegexToggle={() => {
-            find.setFindRegex((v) => !v)
-            find.setFindMatchIndex(0)
-          }}
+          onFindCaseSensitiveToggle={toggleFindFlag(find.setFindCaseSensitive)}
+          onFindWholeWordToggle={toggleFindFlag(find.setFindWholeWord)}
+          onFindRegexToggle={toggleFindFlag(find.setFindRegex)}
           onFindReplaceOpenToggle={(open) => {
             if (!readOnly()) find.setFindReplaceOpen(open)
           }}
           onReplaceQueryChange={find.setReplaceQuery}
-          onFindInSelectionToggle={() => {
-            find.setFindInSelection((v) => !v)
-            find.setFindMatchIndex(0)
-          }}
+          onFindInSelectionToggle={toggleFindFlag(find.setFindInSelection)}
           onFindNext={find.findNext}
           onFindPrev={find.findPrev}
           onCloseFindBar={find.closeFindBar}

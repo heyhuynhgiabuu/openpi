@@ -13,7 +13,10 @@ export function Welcome(props: WelcomeProps) {
   const [firstRun, setFirstRun] = createSignal(false)
 
   createTrackedEffect(() => {
-    void window.openpi.getFirstRun().then((isFirst) => setFirstRun(isFirst))
+    void window.openpi
+      .getFirstRun()
+      .then((isFirst) => setFirstRun(isFirst))
+      .catch(() => {})
   })
 
   return (

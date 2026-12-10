@@ -1,4 +1,4 @@
-import type { DiffLineAnnotation, FileDiff, SelectedLineRange } from '@pierre/diffs'
+import type { DiffLineAnnotation, FileDiff } from '@pierre/diffs'
 import { ChevronDown, ChevronRight } from '@/lib/icons'
 import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import {
@@ -6,36 +6,24 @@ import {
   useReviewLineComments,
 } from '../../hooks/useReviewLineComments'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
-import type { AgentReviewChange, GitChangedFile, GitFileDiff } from '../../lib/ipc'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { GitHunkActions } from '../git/GitHunkActions'
 import { ReviewHunkActions } from './ReviewHunkActions'
 import { ReviewLineCommentAnnotation } from './ReviewLineCommentAnnotation'
 import { ReviewLineCommentChip } from './ReviewLineCommentChip'
 import {
+  type GitDiffState,
+  lineRangeLabel,
+  rangeContainsLine,
+  type ReviewItem,
+  type ReviewSource,
+} from './reviewCardHelpers'
+import {
   AgentDiffRenderer,
   type DiffRenderHandlers,
   type DiffStyle,
   GitDiffRenderer,
 } from './reviewDiffRenderers'
-
-type ReviewSource = 'git' | 'last-turn'
-
-type GitDiffState =
-  | { status: 'loading' }
-  | { status: 'loaded'; diff: GitFileDiff | null }
-  | { status: 'error'; message: string }
-
-interface ReviewItem {
-  id: string
-  path: string
-  statusLabel: string
-  added: number
-  removed: number
-  kind: 'git' | 'agent'
-  gitFile?: GitChangedFile
-  agentChange?: AgentReviewChange
-}
 
 export interface ReviewFileCardProps {
   item: ReviewItem
@@ -65,23 +53,6 @@ export interface ReviewFileCardProps {
   onStageHunk?: (hunkPatch: string) => void | Promise<void>
   onUnstageHunk?: (hunkPatch: string) => void | Promise<void>
   onRevertHunk?: (hunkPatch: string) => void | Promise<void>
-}
-
-function lineRangeLabel(range: SelectedLineRange): string {
-  const start = Math.min(range.start, range.end)
-  const end = Math.max(range.start, range.end)
-  return start === end ? `line ${start}` : `lines ${start}-${end}`
-}
-
-function rangeContainsLine(range: SelectedLineRange, line: SelectedLineRange): boolean {
-  const start = Math.min(range.start, range.end)
-  const end = Math.max(range.start, range.end)
-  const lineNumber = line.start
-  const lineSide = line.side ?? 'additions'
-  const startSide = range.side ?? range.endSide ?? 'additions'
-  const endSide = range.endSide ?? startSide
-  const sameSide = startSide === endSide ? lineSide === startSide : true
-  return lineNumber >= start && lineNumber <= end && sameSide
 }
 
 export function ReviewFileCard(props: ReviewFileCardProps) {
@@ -149,7 +120,7 @@ export function ReviewFileCard(props: ReviewFileCardProps) {
   createTrackedEffect(() => {
     const instance = diffInstance()
     const draft = controller.draft()
-    if (!instance) return
+    if (!props.expanded || !instance) return
     if (draft) {
       instance.setSelectedLines(draft.range)
     } else {

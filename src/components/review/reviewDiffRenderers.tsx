@@ -118,7 +118,6 @@ export function AgentDiffRenderer(props: {
   })
 
   onCleanup(() => {
-    props.handlers.onInstance?.(null)
     diffInstance?.cleanUp()
     diffInstance = null
   })
@@ -186,7 +185,6 @@ export function GitDiffRenderer(props: {
   })
 
   onCleanup(() => {
-    props.handlers.onInstance?.(null)
     diffInstance?.cleanUp()
     diffInstance = null
   })
