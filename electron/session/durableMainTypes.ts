@@ -12,7 +12,9 @@ import type {
 } from '../../src/lib/ipc'
 import type {
   ExecutionEnv,
+  OpenRemoteTerminalOptions,
   RemotePlatform,
+  RemoteTerminalSession,
   SshConnectOptions,
 } from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
@@ -73,6 +75,10 @@ export interface DurableMainHost {
     selector: { name?: string; childConversationId?: number }
   ): Promise<StopSubagentResult>
   getRemoteExecutionEnv(targetId: string, remoteCwd: string): Promise<ExecutionEnv>
+  openRemoteTerminal(
+    targetId: string,
+    options: OpenRemoteTerminalOptions
+  ): Promise<RemoteTerminalSession>
   evictRemoteTarget(targetId: string): void
   close(): Promise<void>
 }

@@ -2,7 +2,12 @@ import type { ModelThinkingLevel, Models } from '@earendil-works/pi-ai'
 import type { Report, Storage } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import type { SshConnectOptions } from '@earendil-works/pi-env'
-import type { RemotePlatform } from './remoteEnvManager'
+import type {
+  OpenRemoteTerminalOptions,
+  RemotePlatform,
+  RemoteTerminalSession,
+} from './remoteEnvManager'
+export type { OpenRemoteTerminalOptions, RemoteTerminalSession }
 import type {
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
@@ -64,6 +69,11 @@ export interface MultiDurableHarnessOptions {
   ) => string
   /** Optional DI seam for deterministic tests without spawning real SSH processes. */
   createRemoteEnv?: (targetId: string, remoteCwd: string) => Promise<ExecutionEnv>
+  /** Optional DI seam for deterministic remote terminal tests without spawning real SSH. */
+  openRemoteTerminal?: (
+    targetId: string,
+    options: OpenRemoteTerminalOptions
+  ) => Promise<RemoteTerminalSession>
   /** Enable local `pi-env` Rust daemon (default true). */
   useLocalDaemon?: boolean
   /** Report callback for faulted/interrupted durable tasks. */
@@ -182,6 +192,10 @@ export interface MultiDurableHarness {
 
   clearCaches(): void
   getRemoteExecutionEnv(targetId: string, remoteCwd: string): Promise<ExecutionEnv>
+  openRemoteTerminal(
+    targetId: string,
+    options: OpenRemoteTerminalOptions
+  ): Promise<RemoteTerminalSession>
   evictRemoteTarget(targetId: string): void
   resolveSubagentOwnership(
     conversationId: number

@@ -1,6 +1,6 @@
 import { createTrackedEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { isMacPlatform } from '../../lib/shortcutFormat'
-import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
+import { displayNameForWorkspaceLocation, isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { OutputPane } from './OutputPane'
 import { terminalCwdLabel } from './shellIntegration'
 import { TerminalPane } from './TerminalPane'
@@ -14,6 +14,7 @@ interface TermTab {
   id: string
   label: string
   cwd: string
+  isRemote?: boolean
   renamed?: boolean
   exited?: boolean
 }
@@ -71,7 +72,10 @@ export function TerminalPanel(props: Props) {
     dragState = { startY: e.clientY, startHeight: height() }
   }
 
-  const terminalLabel = (cwd: string) => `shell · ${terminalCwdLabel(cwd) || 'terminal'}`
+  const terminalLabel = (cwd: string, isRemote = isRemoteWorkspaceKey(cwd)) =>
+    isRemote
+      ? `ssh · ${isRemoteWorkspaceKey(cwd) ? displayNameForWorkspaceLocation(cwd) : terminalCwdLabel(cwd) || 'remote'}`
+      : `shell · ${terminalCwdLabel(cwd) || 'terminal'}`
   const terminalIds = () => termTabs().map((tab) => tab.id)
   const terminalById = (id: string) => termTabs().find((tab) => tab.id === id)
 
@@ -79,9 +83,19 @@ export function TerminalPanel(props: Props) {
     tabCount += 1
     const id = `term-${tabCount}`
     const cwd = props.cwd
-    setTermTabs((prev) => [...prev, { id, cwd, label: terminalLabel(cwd) }])
+    const isRemote = isRemoteWorkspaceKey(cwd)
+    setTermTabs((prev) => [...prev, { id, cwd, isRemote, label: terminalLabel(cwd, isRemote) }])
     setActiveTab(id)
   }
+
+  createTrackedEffect(() => {
+    const isRemote = isRemoteWorkspaceKey(props.cwd)
+    const removed = termTabs().filter((t) => Boolean(t.isRemote) !== isRemote)
+    if (removed.length === 0) return
+    const removedIds = new Set(removed.map((t) => t.id))
+    setTermTabs((prev) => prev.filter((t) => !removedIds.has(t.id)))
+    if (removedIds.has(activeTab())) setActiveTab('output')
+  })
 
   createTrackedEffect(() => {
     const req = props.newTerminalRequest
@@ -96,10 +110,10 @@ export function TerminalPanel(props: Props) {
   }
 
   const onTerminalCwdChange = (id: string, cwd: string) => {
-    const nextLabel = terminalLabel(cwd)
     setTermTabs((prev) =>
       prev.map((t) => {
         if (t.id !== id) return t
+        const nextLabel = terminalLabel(cwd, t.isRemote === true)
         if (t.cwd === cwd && (t.renamed || t.label === nextLabel)) return t
         return { ...t, cwd, label: t.renamed ? t.label : nextLabel }
       })
@@ -209,16 +223,14 @@ export function TerminalPanel(props: Props) {
             }}
           </For>
 
-          <Show when={!isRemoteWorkspaceKey(props.cwd)}>
-            <button
-              type="button"
-              class="terminal-tab-add"
-              onClick={addTerminal}
-              title="New terminal"
-            >
-              +
-            </button>
-          </Show>
+          <button
+            type="button"
+            class="terminal-tab-add"
+            onClick={addTerminal}
+            title={isRemoteWorkspaceKey(props.cwd) ? 'New SSH terminal' : 'New terminal'}
+          >
+            +
+          </button>
 
           <div style={{ flex: '1' }} />
 
@@ -233,41 +245,33 @@ export function TerminalPanel(props: Props) {
         </div>
 
         <div class="terminal-content">
-          <Show when={isRemoteWorkspaceKey(props.cwd) && activeTab() !== 'output'}>
-            <div class="p-4 text-xs opacity-75">
-              Remote SSH workspace — integrated terminal is unavailable in Phase 9.1. Use agent bash
-              commands for remote operations.
-            </div>
-          </Show>
           <Show when={activeTab() === 'output'}>
             <OutputPane />
           </Show>
 
-          <Show when={!isRemoteWorkspaceKey(props.cwd)}>
-            <For each={terminalIds()}>
-              {(id) => {
-                const tab = () => terminalById(id)
-                return (
-                  <div
-                    style={{
-                      display: activeTab() === id ? 'flex' : 'none',
-                      flex: '1',
-                      'min-height': '0',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <TerminalPane
-                      id={id}
-                      cwd={tab()?.cwd ?? props.cwd}
-                      isVisible={activeTab() === id && props.isOpen}
-                      onExit={onTerminalExit}
-                      onCwdChange={onTerminalCwdChange}
-                    />
-                  </div>
-                )
-              }}
-            </For>
-          </Show>
+          <For each={terminalIds()}>
+            {(id) => {
+              const tab = () => terminalById(id)
+              return (
+                <div
+                  style={{
+                    display: activeTab() === id ? 'flex' : 'none',
+                    flex: '1',
+                    'min-height': '0',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <TerminalPane
+                    id={id}
+                    cwd={tab()?.cwd ?? props.cwd}
+                    isVisible={activeTab() === id && props.isOpen}
+                    onExit={onTerminalExit}
+                    onCwdChange={onTerminalCwdChange}
+                  />
+                </div>
+              )
+            }}
+          </For>
         </div>
       </div>
     </Show>

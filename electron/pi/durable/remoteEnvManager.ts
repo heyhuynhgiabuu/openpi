@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { defineDoc } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import {
@@ -7,6 +8,7 @@ import {
   forgetHostKey,
   HostKeyChangedError,
   HostKeyUnknownError,
+  openTerminal,
   packagedDaemon,
   RemoteExecutionEnv,
   scanHostKey,
@@ -47,6 +49,20 @@ export const WorkspaceEnvDoc = defineDoc<WorkspaceEnvDocState>({
   checkpointWhen: () => false,
 })
 
+export interface RemoteTerminalSession {
+  write(data: string): void
+  resize(cols: number, rows: number): void
+  close(): void
+  readonly exited: Promise<number>
+}
+
+export interface OpenRemoteTerminalOptions {
+  cwd: string
+  cols: number
+  rows: number
+  onData: (text: string) => void
+}
+
 export interface MultiExecutionEnvOptions {
   defaultCwd: string
   useLocalDaemon?: boolean
@@ -57,12 +73,21 @@ export interface MultiExecutionEnvOptions {
   ) => string
   /** Optional DI seam for deterministic tests without spawning real SSH processes. */
   createRemoteEnv?: (targetId: string, remoteCwd: string) => Promise<ExecutionEnv>
+  /** Optional DI seam for deterministic remote terminal tests without spawning real SSH. */
+  openRemoteTerminal?: (
+    targetId: string,
+    options: OpenRemoteTerminalOptions
+  ) => Promise<RemoteTerminalSession>
   onWarning?: (message: string) => void
 }
 
 export interface MultiExecutionEnvManager {
   envForLocal(cwd?: string): ExecutionEnv
   envForRemote(targetId: string, remoteCwd: string): Promise<ExecutionEnv>
+  openRemoteTerminal(
+    targetId: string,
+    options: OpenRemoteTerminalOptions
+  ): Promise<RemoteTerminalSession>
   evictTarget(targetId: string): void
   close(): Promise<void>
 }
@@ -70,6 +95,36 @@ export interface MultiExecutionEnvManager {
 interface PooledSshConnection {
   connection: Connection
   hostKeyAlias: string
+}
+
+/** Decode streaming UTF-8 bytes from `pi-env` `openTerminal` into a `RemoteTerminalSession`. */
+export async function openStreamingRemoteTerminal(
+  opener: (onBytes: (bytes: Uint8Array) => void) => Promise<RemoteTerminalSession>,
+  onData: (text: string) => void
+): Promise<RemoteTerminalSession> {
+  const decoder = new StringDecoder('utf8')
+  const terminal = await opener((bytes) => {
+    const text = decoder.write(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))
+    if (text.length > 0) onData(text)
+  })
+  const exited = terminal.exited.then(
+    (code) => {
+      const tail = decoder.end()
+      if (tail.length > 0) onData(tail)
+      return code
+    },
+    (err) => {
+      const tail = decoder.end()
+      if (tail.length > 0) onData(tail)
+      throw err
+    }
+  )
+  return {
+    write: (data) => terminal.write(data),
+    resize: (cols, rows) => terminal.resize(Math.max(1, cols), Math.max(1, rows)),
+    close: () => terminal.close(),
+    exited,
+  }
 }
 
 export function createMultiExecutionEnvManager(
@@ -155,6 +210,31 @@ export function createMultiExecutionEnvManager(
         id: `pi-env:${pooled.hostKeyAlias}`,
         cwd: remoteCwd,
       })
+    },
+
+    async openRemoteTerminal(
+      targetId: string,
+      termOptions: OpenRemoteTerminalOptions
+    ): Promise<RemoteTerminalSession> {
+      if (options.openRemoteTerminal) {
+        return options.openRemoteTerminal(targetId, termOptions)
+      }
+      const pooled = await getOrCreateSshPool(targetId)
+      return openStreamingRemoteTerminal(
+        (onBytes) =>
+          openTerminal(pooled.connection, {
+            cwd: termOptions.cwd,
+            cols: Math.max(1, termOptions.cols),
+            rows: Math.max(1, termOptions.rows),
+            env: {
+              TERM: 'xterm-256color',
+              COLORTERM: 'truecolor',
+              OPENPI_TERMINAL: '1',
+            },
+            onData: onBytes,
+          }),
+        termOptions.onData
+      )
     },
 
     evictTarget(targetId: string): void {

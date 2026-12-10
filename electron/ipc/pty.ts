@@ -6,8 +6,9 @@ import {
   ptyResizeSchema,
   ptyWriteSchema,
 } from '../../src/lib/ipc'
-import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
 import type { PtyHost } from '../services/ptyHost'
+import type { DurableMainHost } from '../session/durableMainHost'
 
 type PtyHostInstance = InstanceType<typeof PtyHost>
 
@@ -16,6 +17,7 @@ interface PtyIpcDeps {
   getCwd: () => string | null
   hasPtyHost: () => boolean
   getPtyHost: () => Promise<PtyHostInstance>
+  getDurableMainHost?: () => DurableMainHost | null
 }
 
 export function registerPtyIpc(deps: PtyIpcDeps): void {
@@ -24,8 +26,19 @@ export function registerPtyIpc(deps: PtyIpcDeps): void {
     const cwd = deps.getCwd()
     if (!cwd) throw new Error('No active workspace')
     if (isRemoteWorkspaceKey(cwd)) {
-      throw new Error(
-        'Integrated terminal is not yet supported for remote SSH workspaces (Phase 9.1).'
+      const loc = parseWorkspaceLocation(cwd)
+      if (loc.kind !== 'remote') throw new Error('Invalid remote workspace key')
+      const durableHost = deps.getDurableMainHost?.() ?? null
+      if (!durableHost) {
+        throw new Error('Durable runtime is not ready for remote SSH terminal.')
+      }
+      return (await deps.getPtyHost()).createRemote(cwd, (onData) =>
+        durableHost.openRemoteTerminal(loc.targetId, {
+          cwd: loc.remoteCwd,
+          cols,
+          rows,
+          onData,
+        })
       )
     }
     return (await deps.getPtyHost()).create(cwd, cols, rows)

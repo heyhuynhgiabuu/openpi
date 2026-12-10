@@ -7,7 +7,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type { FileTreeNode, FileTreeResult } from '../../src/lib/ipc'
 
-const IGNORED_DIRS = new Set([
+export const IGNORED_DIRS = new Set([
   '.git',
   'node_modules',
   '.next',
@@ -27,8 +27,8 @@ const IGNORED_DIRS = new Set([
   '.parcel-cache',
 ])
 
-const MAX_FILE_TREE_DEPTH = 12
-const MAX_FILE_TREE_NODES = 5000
+export const MAX_FILE_TREE_DEPTH = 12
+export const MAX_FILE_TREE_NODES = 5000
 const FILE_TREE_WATCH_DEBOUNCE_MS = 150
 
 let fileTreeWatcher: fs.FSWatcher | null = null

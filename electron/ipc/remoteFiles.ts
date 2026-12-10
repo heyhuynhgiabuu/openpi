@@ -1,13 +1,25 @@
 import path from 'node:path'
+import type { IpcMain } from 'electron'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import type { FileContent, ListDirectoryResult } from '../../src/lib/ipc'
-import { parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
+import {
+  fileTreeResultSchema,
+  IPC,
+  type FileContent,
+  type FileTreeResult,
+  type ListDirectoryResult,
+} from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
+import { enrichTree, IGNORED_DIRS, MAX_FILE_TREE_NODES } from '../git/gitFileTree'
+import type * as GitHost from '../git/gitHost'
 import type { DurableMainHost } from '../session/durableMainHost'
+import { buildFileTreeFromListing } from './remoteFileTree'
+
+export { buildFileTreeFromListing }
 
 const REMOTE_READ_LIMIT = 500_000
 
 export const REMOTE_FILE_MUTATION_ERROR =
-  'File mutations from the local editor are not enabled for remote SSH workspaces in Phase 9.1.'
+  'File mutations from the local editor are not enabled for remote SSH workspaces in Phase 9.2.'
 
 function isWithinRemoteRoot(root: string, target: string): boolean {
   const normRoot = path.posix.normalize(root).replace(/\/+$/, '') || '/'
@@ -90,4 +102,68 @@ export async function listRemoteWorkspaceDir(
       path: path.posix.join(relPath, entry.name),
       isDirectory: entry.kind === 'directory',
     }))
+}
+
+export async function getRemoteWorkspaceFileTree(
+  durableHost: DurableMainHost | null,
+  workspaceKey: string
+): Promise<FileTreeResult | null> {
+  if (!durableHost) return null
+  const loc = parseWorkspaceLocation(workspaceKey)
+  if (loc.kind !== 'remote') return null
+  const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
+  const canonRoot = await env.canonicalPath(loc.remoteCwd, BACKGROUND_CONTEXT)
+  if (!canonRoot.ok) return null
+  const rootName = path.posix.basename(loc.remoteCwd) || loc.remoteCwd
+
+  if (env.listFiles) {
+    const listed = await env.listFiles(
+      canonRoot.value,
+      {
+        hidden: true,
+        gitignore: true,
+        exclude: [...IGNORED_DIRS],
+        maxEntries: MAX_FILE_TREE_NODES,
+        timeoutMs: 10_000,
+      },
+      BACKGROUND_CONTEXT
+    )
+    if (listed.ok) {
+      return buildFileTreeFromListing(rootName, listed.value.entries)
+    }
+    if (listed.error.code !== 'not_supported') return null
+  }
+  const dir = await env.listDir(canonRoot.value, BACKGROUND_CONTEXT)
+  if (!dir.ok) return null
+  return buildFileTreeFromListing(
+    rootName,
+    dir.value.map((entry) => ({ path: entry.name, kind: entry.kind }))
+  )
+}
+
+export function registerFileTreeIpc(deps: {
+  ipcMain: IpcMain
+  getLocalCwd: () => string | null
+  getActiveWorkspace?: () => string | null
+  getDurableMainHost?: () => DurableMainHost | null
+  getGitHost: () => Promise<typeof GitHost>
+}): void {
+  deps.ipcMain.handle(IPC.GIT_FILE_TREE, async (): Promise<FileTreeResult | null> => {
+    const activeWorkspace = deps.getActiveWorkspace?.() ?? null
+    if (activeWorkspace && isRemoteWorkspaceKey(activeWorkspace)) {
+      const remoteTree = await getRemoteWorkspaceFileTree(
+        deps.getDurableMainHost?.() ?? null,
+        activeWorkspace
+      )
+      return remoteTree ? fileTreeResultSchema.parse(remoteTree) : null
+    }
+    const cwd = deps.getLocalCwd()
+    if (!cwd) return null
+    const git = await deps.getGitHost()
+    const tree = git.getFileTree(cwd)
+    const status = await git.getGitStatus(cwd)
+    const statusMap = new Map<string, string>()
+    for (const file of status.files) statusMap.set(file.path, file.status)
+    return fileTreeResultSchema.parse(enrichTree(tree, statusMap))
+  })
 }
