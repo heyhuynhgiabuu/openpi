@@ -6,7 +6,12 @@ import {
   getRemoteGitFileDiff,
   getRemoteGitStatus,
 } from '../electron/git/remoteGit'
-import { parseNumstatZ, parseRemoteGitStatus, sanitizeGitRef } from '../electron/git/remoteGitParse'
+import {
+  buildWorkspaceStatusMap,
+  parseNumstatZ,
+  parseRemoteGitStatus,
+  sanitizeGitRef,
+} from '../electron/git/remoteGitParse'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 import { IPC } from '../src/lib/ipc'
 
@@ -90,9 +95,7 @@ describe('Phase 9.3 remote Git parsing', () => {
 
   it('handles detached HEAD status header cleanly', () => {
     const status = parseRemoteGitStatus('## HEAD (no branch)\0', '', '', 0)
-    expect(status.branch).toBe('HEAD')
-    expect(status.isDetached).toBe(true)
-    expect(status.upstream).toBeNull()
+    expect(status).toMatchObject({ branch: 'HEAD', isDetached: true, upstream: null })
   })
 
   it('recognizes AA and DD merge conflicts and preserves tabs in numstat paths', () => {
@@ -121,6 +124,20 @@ describe('Phase 9.3 remote Git parsing', () => {
     expect(sanitizeGitRef('main@{0}')).toBeNull()
     expect(sanitizeGitRef('main:file')).toBeNull()
     expect(sanitizeGitRef('bad ref')).toBeNull()
+  })
+
+  it('maps repo-root git status paths onto subfolder SSH workspaces', () => {
+    const files = [
+      { path: 'packages/app/main.ts', status: 'M' as const, staged: false, added: 1, removed: 0 },
+      { path: 'packages/other/index.ts', status: 'A' as const, staged: true, added: 2, removed: 0 },
+    ]
+    expect([...buildWorkspaceStatusMap(files, '/srv/repo', '/srv/repo/packages/app')]).toEqual([
+      ['main.ts', 'M'],
+    ])
+    expect([...buildWorkspaceStatusMap(files, '/srv/repo', '/srv/repo')]).toEqual([
+      ['packages/app/main.ts', 'M'],
+      ['packages/other/index.ts', 'A'],
+    ])
   })
 })
 

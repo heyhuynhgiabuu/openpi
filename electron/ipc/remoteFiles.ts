@@ -11,7 +11,7 @@ import {
 import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
 import { enrichTree, IGNORED_DIRS, MAX_FILE_TREE_NODES } from '../git/gitFileTree'
 import type * as GitHost from '../git/gitHost'
-import { getRemoteGitStatus } from '../git/remoteGit'
+import { getRemoteGitFileStatusMap, type RemoteEnvProvider } from '../git/remoteGit'
 import type { DurableMainHost } from '../session/durableMainHost'
 import { buildFileTreeFromListing } from './remoteFileTree'
 
@@ -36,7 +36,7 @@ function resolveRemoteCandidate(remoteCwd: string, relPath: string): string | nu
 }
 
 export async function readRemoteWorkspaceFile(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string,
   relPath: string
 ): Promise<FileContent | null> {
@@ -76,7 +76,7 @@ export async function readRemoteWorkspaceFile(
 }
 
 export async function listRemoteWorkspaceDir(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string,
   relPath: string
 ): Promise<ListDirectoryResult> {
@@ -106,7 +106,7 @@ export async function listRemoteWorkspaceDir(
 }
 
 export async function getRemoteWorkspaceFileTree(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<FileTreeResult | null> {
   if (!durableHost) return null
@@ -155,11 +155,10 @@ export function registerFileTreeIpc(deps: {
       const durableHost = deps.getDurableMainHost?.() ?? null
       const remoteTree = await getRemoteWorkspaceFileTree(durableHost, activeWorkspace)
       if (!remoteTree) return null
-      const status = await getRemoteGitStatus(durableHost, activeWorkspace).catch(() => null)
-      if (!status) return fileTreeResultSchema.parse(remoteTree)
-      const statusMap = new Map<string, string>()
-      for (const file of status.files) statusMap.set(file.path, file.status)
-      return fileTreeResultSchema.parse(enrichTree(remoteTree, statusMap))
+      const statusMap = await getRemoteGitFileStatusMap(durableHost, activeWorkspace).catch(
+        () => null
+      )
+      return fileTreeResultSchema.parse(statusMap ? enrichTree(remoteTree, statusMap) : remoteTree)
     }
     const cwd = deps.getLocalCwd()
     if (!cwd) return null

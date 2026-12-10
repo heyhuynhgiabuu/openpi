@@ -1,11 +1,13 @@
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import { countContentLines, countDiffLines } from '../../src/lib/diffCount'
+import { countContentLines } from '../../src/lib/diffCount'
 import type { GitFileDiff, GitStatusResult } from '../../src/lib/ipc'
 import { parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
 import type { ExecutionEnv } from '../pi/durable/remoteEnvManager'
 import type { DurableMainHost } from '../session/durableMainHost'
 import {
+  buildRemoteDiffResult,
+  buildWorkspaceStatusMap,
   emptyRemoteFileDiff,
   parseRemoteGitStatus,
   sanitizeGitRef,
@@ -16,13 +18,16 @@ const GIT_TIMEOUT_MS = 15_000
 const MAX_GIT_STDOUT_BYTES = 2 * 1024 * 1024
 const REMOTE_DIFF_READ_LIMIT = 500_000
 
+export type RemoteEnvProvider = Pick<DurableMainHost, 'getRemoteExecutionEnv'>
+
 interface RemoteGitContext {
   env: ExecutionEnv
   cwd: string
+  workspaceCwd: string
 }
 
 async function resolveRemoteGitContext(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<RemoteGitContext | null> {
   if (!durableHost) return null
@@ -31,13 +36,14 @@ async function resolveRemoteGitContext(
   const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
   const canon = await env.canonicalPath(loc.remoteCwd, BACKGROUND_CONTEXT)
   if (!canon.ok) return null
-  const top = await runRemoteGit({ env, cwd: canon.value }, ['rev-parse', '--show-toplevel'])
+  const baseCtx: RemoteGitContext = { env, cwd: canon.value, workspaceCwd: canon.value }
+  const top = await runRemoteGit(baseCtx, ['rev-parse', '--show-toplevel'])
   const topPath = top.ok ? top.stdout.trim() : ''
   if (topPath) {
     const topCanon = await env.canonicalPath(topPath, BACKGROUND_CONTEXT)
-    if (topCanon.ok) return { env, cwd: topCanon.value }
+    if (topCanon.ok) return { env, cwd: topCanon.value, workspaceCwd: canon.value }
   }
-  return { env, cwd: canon.value }
+  return baseCtx
 }
 
 async function runRemoteGit(
@@ -101,7 +107,7 @@ async function readRemoteWorkingFile(
 }
 
 export async function getRemoteGitStatus(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<GitStatusResult | null> {
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
@@ -120,10 +126,7 @@ export async function getRemoteGitStatus(
     runRemoteGit(ctx, ['stash', 'list']),
   ])
   const stashCount = stashRes.ok
-    ? stashRes.stdout
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean).length
+    ? stashRes.stdout.split('\n').filter((line) => line.trim().length > 0).length
     : 0
   return parseRemoteGitStatus(
     statusRes.stdout,
@@ -133,8 +136,23 @@ export async function getRemoteGitStatus(
   )
 }
 
+export async function getRemoteGitFileStatusMap(
+  durableHost: RemoteEnvProvider | null,
+  workspaceKey: string
+): Promise<Map<string, string> | null> {
+  const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
+  if (!ctx) return null
+  const res = await runRemoteGit(ctx, ['status', '--porcelain=v1', '--untracked-files=all', '-z'])
+  if (!res.ok) return null
+  return buildWorkspaceStatusMap(
+    parseRemoteGitStatus(res.stdout, '', '', 0).files,
+    ctx.cwd,
+    ctx.workspaceCwd
+  )
+}
+
 export async function getRemoteGitBranch(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<string | null> {
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
@@ -151,7 +169,7 @@ export async function getRemoteGitBranch(
 }
 
 export async function getRemoteGitBranchBase(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<string | null> {
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
@@ -188,26 +206,6 @@ async function readRemoteUntrackedDiff(
   }
 }
 
-function buildDiffResult(
-  safePath: string,
-  rawPatch: string,
-  oldContent: string | undefined,
-  newContent: string | undefined,
-  allowNew: boolean
-): GitFileDiff {
-  const { added, removed } = countDiffLines(rawPatch)
-  return {
-    path: safePath,
-    rawPatch,
-    oldContent,
-    newContent,
-    totalAdded: added,
-    totalRemoved: removed,
-    isNew: allowNew && added > 0 && removed === 0,
-    isDeleted: removed > 0 && added === 0,
-  }
-}
-
 async function buildScopedDiff(
   ctx: RemoteGitContext,
   safePath: string,
@@ -232,7 +230,7 @@ async function buildScopedDiff(
       readRemoteGitShow(ctx, `${baseRef}:${safePath}`),
       readRemoteGitShow(ctx, `HEAD:${safePath}`),
     ])
-    return buildDiffResult(safePath, diffRes.stdout, oldContent, newContent, true)
+    return buildRemoteDiffResult(safePath, diffRes.stdout, oldContent, newContent, true)
   }
 
   if (scope === 'staged') {
@@ -249,7 +247,7 @@ async function buildScopedDiff(
       readRemoteGitShow(ctx, `HEAD:${safePath}`),
       readRemoteGitShow(ctx, `:0:${safePath}`),
     ])
-    return buildDiffResult(safePath, diffRes.stdout, oldContent, newContent, false)
+    return buildRemoteDiffResult(safePath, diffRes.stdout, oldContent, newContent, false)
   }
 
   const diffRes = await runRemoteGit(ctx, ['diff', '--no-color', '--unified=3', '--', safePath])
@@ -258,11 +256,11 @@ async function buildScopedDiff(
     readRemoteGitShow(ctx, `:0:${safePath}`),
     readRemoteWorkingFile(ctx, safePath),
   ])
-  return buildDiffResult(safePath, diffRes.stdout, oldContent, newContent, true)
+  return buildRemoteDiffResult(safePath, diffRes.stdout, oldContent, newContent, true)
 }
 
 export async function getRemoteGitFileDiff(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string,
   filePath: string,
   options: { scope?: 'unstaged' | 'staged' | 'branch' | 'auto'; baseBranch?: string } = {}
