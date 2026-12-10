@@ -214,6 +214,39 @@ describe('durable mcp bridge cleanup', () => {
     // A 30s budget, not the default 5s: with the fix removed this poll runs its full 5s first, and a
     // default timeout would report a timeout instead of the assertion that actually failed.
   }, 30_000)
+
+  it('restricts undeclarable MCP tools to codemode (callers: tools) so tool_search never promotes them', async () => {
+    const bridge = await loadMcpExtension(
+      [
+        {
+          name: 'fixture',
+          transport: 'stdio',
+          command: process.execPath,
+          args: [FIXTURE],
+          env: { MCP_INCLUDE_UNDECLARABLE: '1' },
+          enabled: true,
+          exposure: 'direct',
+          timeoutMs: 60_000,
+        },
+      ],
+      workspacePath
+    )
+    try {
+      const echo = bridge.extension?.tools?.find((t) => t.name === 'mcp__fixture__echo')
+      const bad = bridge.extension?.tools?.find((t) => t.name === 'mcp__fixture__vector_search')
+      expect(echo?.deferred).not.toBe(true)
+      expect(echo?.callers).toBeUndefined()
+      expect(bad?.deferred).not.toBe(true)
+      expect(bad?.callers).toEqual(['tools'])
+      expect(bridge.errors).toEqual([
+        expect.stringContaining(
+          'fixture/vector_search: input schema has provider-incompatible property names; restricted to codemode'
+        ),
+      ])
+    } finally {
+      await bridge.close()
+    }
+  })
 })
 
 /** Whether a pid is still running (`process.kill` with signal 0 only probes). */
