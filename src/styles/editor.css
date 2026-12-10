@@ -34,8 +34,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px 0 12px;
-  background: var(--canvas);
+  padding: 0 8px 0 12px;
+  background: var(--surface-inset);
   border-bottom: 1px solid var(--hairline-soft);
   gap: 8px;
 }
@@ -560,13 +560,15 @@
 .ftb-bar {
   display: flex;
   flex-direction: row;
-  align-items: stretch;
+  align-items: center;
   flex-shrink: 0;
-  height: 40px;
+  height: 38px;
+  padding: 0 8px;
   overflow-x: hidden;
   overflow-y: hidden;
   scrollbar-width: none;
   background: var(--canvas);
+  border-bottom: 1px solid var(--hairline-soft);
   gap: 0;
 }
 .ftb-bar::-webkit-scrollbar {
@@ -574,12 +576,13 @@
 }
 
 .ftb-tabs {
-  padding: 8px 8px 0;
-  gap: 8px;
+  padding: 0;
+  gap: 4px;
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  height: 100%;
   min-width: 0;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 30px);
   flex: 0 1 auto;
   overflow-x: auto;
   scrollbar-width: none;
@@ -589,20 +592,21 @@
 }
 
 .ftb-search {
-  margin: 8px 0 0;
+  margin: 0 0 0 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 32px;
-  width: 40px;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
   border: none;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: transparent;
-  color: var(--graphite);
+  color: var(--mute);
   cursor: pointer;
 }
 .ftb-search:hover {
-  background: var(--surface-card);
+  background: var(--surface-soft);
   color: var(--ink);
 }
 
@@ -610,12 +614,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 8px 0 10px;
-  height: 100%;
-  border: none;
-  border-radius: var(--r-md);
+  padding: 0 8px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
   background: transparent;
-  color: var(--ash);
+  color: var(--mute);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
@@ -623,18 +627,20 @@
   font-family: inherit;
   transition:
     background 80ms,
+    border-color 80ms,
     color 80ms;
   position: relative;
   box-sizing: border-box;
   outline: none;
 }
 .ftb-tab:hover {
-  background: var(--surface-card);
+  background: var(--surface-soft);
   color: var(--ink-soft);
 }
 .ftb-tab.is-active {
   color: var(--ink);
-  background: var(--surface-inset);
+  background: var(--surface-card);
+  border-color: var(--hairline);
 }
 
 .ftb-tab:focus-visible {
@@ -1365,7 +1371,7 @@
 .fv-mode-switch {
   display: inline-flex;
   align-items: center;
-  background: var(--surface-inset);
+  background: var(--surface-soft);
   border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
   padding: 1px;

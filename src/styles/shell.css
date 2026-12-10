@@ -1773,13 +1773,14 @@ body.panel-dragging {
 }
 
 .side-question-header {
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--canvas);
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hairline-soft);
+  background: var(--surface-inset);
   flex-shrink: 0;
 }
 
