@@ -1,56 +1,53 @@
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { atomone } from '@uiw/codemirror-theme-atomone'
-import { aura } from '@uiw/codemirror-theme-aura'
-import { githubDark, githubLight } from '@uiw/codemirror-theme-github'
-import { nord } from '@uiw/codemirror-theme-nord'
-import { tokyoNight } from '@uiw/codemirror-theme-tokyo-night'
-import { vscodeDark } from '@uiw/codemirror-theme-vscode'
-import { xcodeDark, xcodeLight } from '@uiw/codemirror-theme-xcode'
-import { getActiveColorScheme } from '../../lib/colorScheme'
+import { tags } from '@lezer/highlight'
 
-export const EDITOR_THEMES = [
-  { id: 'github', label: 'GitHub' },
-  { id: 'tokyo-night', label: 'Tokyo Night' },
-  { id: 'nord', label: 'Nord' },
-  { id: 'atom-one', label: 'Atom One' },
-  { id: 'aura', label: 'Aura' },
-  { id: 'xcode', label: 'Xcode' },
-  { id: 'copilot', label: 'Copilot' },
-] as const
-
-export type EditorThemeId = (typeof EDITOR_THEMES)[number]['id']
-
-export function isEditorThemeId(value: string): value is EditorThemeId {
-  return EDITOR_THEMES.some((theme) => theme.id === value)
-}
-
-export function codeMirrorThemeForCurrentAppTheme(themeId: EditorThemeId = 'github'): Extension {
-  const isLight = getActiveColorScheme() === 'light'
-
-  switch (themeId) {
-    case 'github':
-      return isLight ? githubLight : githubDark
-    case 'tokyo-night':
-      return tokyoNight
-    case 'nord':
-      return nord
-    case 'atom-one':
-      return atomone
-    case 'aura':
-      return aura
-    case 'xcode':
-      return isLight ? xcodeLight : xcodeDark
-    case 'copilot':
-      return vscodeDark
-  }
-}
+const openPiHighlightStyle = HighlightStyle.define([
+  { tag: [tags.keyword, tags.modifier, tags.operatorKeyword], color: 'var(--shiki-token-keyword)' },
+  {
+    tag: [tags.string, tags.special(tags.string), tags.regexp],
+    color: 'var(--shiki-token-string)',
+  },
+  {
+    tag: [tags.comment, tags.lineComment, tags.blockComment],
+    color: 'var(--shiki-token-comment)',
+    fontStyle: 'italic',
+  },
+  {
+    tag: [
+      tags.function(tags.variableName),
+      tags.function(tags.propertyName),
+      tags.typeName,
+      tags.className,
+    ],
+    color: 'var(--shiki-token-function)',
+  },
+  {
+    tag: [tags.number, tags.bool, tags.null, tags.atom, tags.constant(tags.variableName)],
+    color: 'var(--shiki-token-constant)',
+  },
+  {
+    tag: [tags.propertyName, tags.attributeName, tags.variableName],
+    color: 'var(--shiki-token-parameter)',
+  },
+  { tag: [tags.link, tags.url], color: 'var(--shiki-token-link)', textDecoration: 'underline' },
+  {
+    tag: [tags.punctuation, tags.separator, tags.bracket, tags.operator],
+    color: 'var(--shiki-token-punctuation)',
+  },
+  { tag: tags.heading, color: 'var(--ink)', fontWeight: '600' },
+  { tag: tags.inserted, color: 'var(--status-added)' },
+  { tag: tags.deleted, color: 'var(--status-deleted)' },
+  { tag: tags.invalid, color: 'var(--danger)' },
+])
 
 export const editorChromeTheme = EditorView.theme({
   '&': {
     fontSize: '12.5px',
     fontFamily: "'Berkeley Mono', 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
     backgroundColor: 'transparent',
+    color: 'var(--ink)',
     height: '100%',
   },
   '&.cm-focused': { outline: 'none' },
@@ -104,3 +101,8 @@ export const editorChromeTheme = EditorView.theme({
     backgroundColor: 'rgba(255, 85, 85, 0.15)',
   },
 })
+
+export const openPiSyntaxTheme: Extension = [
+  editorChromeTheme,
+  syntaxHighlighting(openPiHighlightStyle),
+]

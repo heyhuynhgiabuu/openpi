@@ -1,10 +1,13 @@
-import { Code2, FileText, Keyboard, PanelRight, Save, Search, X } from '@/lib/icons'
+import { Code2, PanelRight, Save, Search, X } from '@/lib/icons'
 import { Show } from 'solid-js'
+import { FileIcon } from '../lib/fileIcons'
 import { isMacPlatform } from '../lib/shortcutFormat'
-import { EDITOR_THEMES, type EditorThemeId, isEditorThemeId } from './CodeMirrorEditor'
 import type { ViewMode } from './FilePreviewBody'
 
 export interface FilePreviewToolbarProps {
+  workspaceName: string
+  relativePath: string
+  filename: string
   truncated: boolean
   readOnly?: boolean
   isImage: boolean
@@ -12,20 +15,16 @@ export interface FilePreviewToolbarProps {
   isDirty: boolean
   saveStatus: 'idle' | 'saved' | 'error'
   formatOnSave: boolean
-  editorTheme: EditorThemeId
-  vimMode: boolean
   mode: ViewMode
   saving: boolean
   truncatedFile: boolean
   content: string | null
   loading: boolean
   onFormatOnSaveToggle: () => void
-  onEditorThemeChange: (theme: EditorThemeId) => void
-  onVimModeToggle: () => void
   onOpenFind: () => void
   onSave: () => void
+  onSetMode: (mode: ViewMode) => void
   onToggleSplit: () => void
-  onToggleMode: () => void
   onClose: () => void
 }
 
@@ -33,6 +32,12 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
   return (
     <div class="fv-topbar">
       <div class="fv-topbar-identity">
+        <span class="fv-breadcrumb" title={props.relativePath}>
+          <span class="fv-topbar-parent">{props.workspaceName}</span>
+          <span class="fv-topbar-sep">›</span>
+          <FileIcon name={props.filename} size={13} />
+          <span class="fv-topbar-filename">{props.relativePath}</span>
+        </span>
         <Show when={props.readOnly}>
           <span class="fv-topbar-badge">SSH · Read-only</span>
         </Show>
@@ -53,30 +58,38 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
       </div>
 
       <div class="fv-topbar-actions">
-        <Show when={!props.isImage && !props.readOnly}>
-          <button
-            type="button"
-            class={`fv-tb-btn${props.formatOnSave ? ' fv-tb-btn--active' : ''}`}
-            title={
-              props.formatOnSave
-                ? `Format on save enabled (${isMacPlatform() ? '⌘⇧F' : 'Ctrl+Shift+F'} to format now)`
-                : 'Format on save disabled'
-            }
-            onClick={() => props.onFormatOnSaveToggle()}
-          >
-            <Code2 size={14} strokeWidth={1.8} />
-          </button>
+        <Show when={!props.isImage}>
+          <div class="fv-mode-switch" role="tablist" aria-label="File view mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={props.mode === 'preview' ? 'true' : 'false'}
+              class={`fv-mode-btn${props.mode === 'preview' ? ' is-active' : ''}`}
+              onClick={() => props.onSetMode('preview')}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={props.mode === 'edit' ? 'true' : 'false'}
+              class={`fv-mode-btn${props.mode === 'edit' ? ' is-active' : ''}`}
+              onClick={() => props.onSetMode('edit')}
+            >
+              Raw
+            </button>
+          </div>
         </Show>
 
-        <Show when={!props.isImage}>
+        <Show when={props.isMarkdown}>
           <button
             type="button"
-            class={`fv-tb-btn${props.vimMode ? ' fv-tb-btn--active' : ''}`}
-            title={props.vimMode ? 'Disable Vim mode' : 'Enable Vim mode'}
-            aria-pressed={props.vimMode ? 'true' : 'false'}
-            onClick={() => props.onVimModeToggle()}
+            class={`fv-tb-btn${props.mode === 'split' ? ' fv-tb-btn--active' : ''}`}
+            title={props.mode === 'split' ? 'Close side preview' : 'Open side-by-side split'}
+            onClick={props.onToggleSplit}
+            disabled={!props.isImage && props.content === null && !props.loading}
           >
-            <Keyboard size={14} strokeWidth={1.8} />
+            <PanelRight size={14} strokeWidth={1.8} />
           </button>
         </Show>
 
@@ -91,28 +104,20 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
           </button>
         </Show>
 
-        <Show when={!props.isImage}>
-          <label class="fv-theme-select" title="Editor theme">
-            <span class="fv-theme-select-label">Theme</span>
-            <select
-              value={props.editorTheme}
-              onChange={(event) => {
-                const nextTheme = event.currentTarget.value
-                if (isEditorThemeId(nextTheme)) props.onEditorThemeChange(nextTheme)
-              }}
-            >
-              {EDITOR_THEMES.map((theme) => (
-                <option value={theme.id}>{theme.label}</option>
-              ))}
-            </select>
-          </label>
-        </Show>
-
-        <Show when={!props.isImage}>
+        <Show when={!props.isImage && !props.readOnly && props.mode !== 'preview'}>
           <span class="fv-tb-divider" />
-        </Show>
-
-        <Show when={!props.isImage && !props.readOnly}>
+          <button
+            type="button"
+            class={`fv-tb-btn${props.formatOnSave ? ' fv-tb-btn--active' : ''}`}
+            title={
+              props.formatOnSave
+                ? `Format on save enabled (${isMacPlatform() ? '⌘⇧F' : 'Ctrl+Shift+F'})`
+                : 'Format on save disabled'
+            }
+            onClick={() => props.onFormatOnSaveToggle()}
+          >
+            <Code2 size={14} strokeWidth={1.8} />
+          </button>
           <button
             type="button"
             class={`fv-tb-btn${props.isDirty ? ' fv-tb-btn--dirty' : ''}`}
@@ -125,34 +130,6 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
             disabled={!props.isDirty || props.saving || props.truncatedFile}
           >
             <Save size={14} strokeWidth={1.8} />
-          </button>
-        </Show>
-
-        <Show when={props.isMarkdown}>
-          <button
-            type="button"
-            class={`fv-tb-btn${props.mode === 'split' ? ' fv-tb-btn--active' : ''}`}
-            title={props.mode === 'split' ? 'Close side preview' : 'Open preview to the side'}
-            onClick={props.onToggleSplit}
-            disabled={!props.isImage && props.content === null && !props.loading}
-          >
-            <PanelRight size={14} strokeWidth={1.8} />
-          </button>
-        </Show>
-
-        <Show when={props.isMarkdown && props.mode !== 'split'}>
-          <button
-            type="button"
-            class={`fv-tb-btn${props.mode === 'preview' ? ' fv-tb-btn--active' : ''}`}
-            title={props.mode === 'preview' ? 'Reopen as editable text' : 'Open preview'}
-            onClick={props.onToggleMode}
-          >
-            <Show
-              when={props.mode === 'preview'}
-              fallback={<FileText size={14} strokeWidth={1.8} />}
-            >
-              <Code2 size={14} strokeWidth={1.8} />
-            </Show>
           </button>
         </Show>
 

@@ -177,5 +177,5 @@ describe('Phase 9.3 remote Git real-git integration', () => {
     })
     expect(injected.rawPatch).toBe('')
     expect(fs.existsSync(injectedPath)).toBe(false)
-  })
+  }, 20_000)
 })

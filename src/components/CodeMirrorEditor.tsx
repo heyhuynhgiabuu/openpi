@@ -1,45 +1,27 @@
 /**
- * CodeMirrorEditor — thin CM6 wrapper for FilePreviewPane.
- *
- * Replaces the custom LineNumberedEditor (textarea + Shiki).
- * Keeps the same props surface so FilePreviewPane needs minimal changes.
+ * CodeMirrorEditor — lazy-loaded CM6 wrapper for FilePreviewPane Raw/Edit mode.
  */
 
-import { Compartment, EditorState, Prec } from '@codemirror/state'
+import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state'
 import { EditorView, highlightTrailingWhitespace, keymap } from '@codemirror/view'
-import { vim } from '@replit/codemirror-vim'
 import { basicSetup } from 'codemirror'
-import { createTrackedEffect, createSignal, onSettled } from 'solid-js'
-import { useColorScheme } from '../lib/colorScheme'
+import { createSignal, createTrackedEffect, onSettled } from 'solid-js'
+import type { FindEditorHandle } from '../hooks/useFilePreviewFind'
 import { diagnosticsFor } from './editor/diagnostics'
 import { languageFor } from './editor/language'
 import { getActiveSearchMatch, searchHighlightExtension } from './editor/search'
-import {
-  codeMirrorThemeForCurrentAppTheme,
-  EDITOR_THEMES,
-  type EditorThemeId,
-  editorChromeTheme,
-  isEditorThemeId,
-} from './editor/theme'
-
-export type { EditorThemeId }
-export { EDITOR_THEMES, isEditorThemeId }
-
-// ── Props ────────────────────────────────────────────────────────────────────
+import { openPiSyntaxTheme } from './editor/theme'
 
 export interface CodeMirrorEditorProps {
   value: string
   onChange: (v: string) => void
   filename: string
-  /** Callback to expose the EditorView instance for external DOM access (scroll sync, focus) */
-  onViewInit?: (view: EditorView) => void
+  onHandleInit?: (handle: FindEditorHandle | undefined) => void
   onExtraScroll?: () => void
   onFindRequest?: () => void
   onReplaceRequest?: () => void
   wordWrap?: boolean
   readOnly?: boolean
-  vimMode?: boolean
-  editorTheme?: EditorThemeId
   searchQuery?: string
   searchCaseSensitive?: boolean
   searchWholeWord?: boolean
@@ -47,25 +29,56 @@ export interface CodeMirrorEditorProps {
   searchCurrentIndex?: number
 }
 
-// ── Component ────────────────────────────────────────────────────────────────
+function createHandle(view: EditorView): FindEditorHandle {
+  return {
+    focus: () => view.focus(),
+    getDom: () => view.dom,
+    selectRange: (from, to) => {
+      view.dispatch({
+        selection: EditorSelection.range(from, to),
+        effects: EditorView.scrollIntoView(from, { y: 'center' }),
+      })
+    },
+    selectRanges: (ranges) => {
+      view.dispatch({
+        selection: EditorSelection.create(ranges.map((r) => EditorSelection.range(r.from, r.to))),
+        scrollIntoView: true,
+      })
+    },
+    replaceRange: (from, to, text) => {
+      view.dispatch({
+        changes: { from, to, insert: text },
+        selection: { anchor: from + text.length },
+        scrollIntoView: true,
+      })
+    },
+    replaceAll: (ranges, text) => {
+      view.dispatch({
+        changes: ranges.map((r) => ({ from: r.from, to: r.to, insert: text })),
+        selection: { anchor: ranges[0]?.from ?? 0 },
+        scrollIntoView: true,
+      })
+    },
+    scrollToOffset: (offset) => {
+      view.dispatch({ effects: EditorView.scrollIntoView(offset, { y: 'center' }) })
+    },
+  }
+}
 
 export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
-  let editorRef!: HTMLDivElement
+  let editorRef: HTMLDivElement | undefined
   let view: EditorView | undefined
   const [ready, setReady] = createSignal(false)
-  const colorScheme = useColorScheme()
   const languageCompartment = new Compartment()
   const diagnosticsCompartment = new Compartment()
-  const themeCompartment = new Compartment()
   const searchHighlightCompartment = new Compartment()
   const wordWrapCompartment = new Compartment()
-  const vimCompartment = new Compartment()
-  const qualityCompartment = new Compartment()
   const readOnlyCompartment = new Compartment()
   const readOnlyExtensions = (ro: boolean) =>
     ro ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
 
   onSettled(() => {
+    if (!editorRef) return
     view = new EditorView({
       state: EditorState.create({
         doc: props.value,
@@ -95,11 +108,9 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
               },
             ])
           ),
-          vimCompartment.of(props.vimMode ? vim() : []),
           basicSetup,
           EditorState.allowMultipleSelections.of(true),
-          themeCompartment.of(codeMirrorThemeForCurrentAppTheme(props.editorTheme)),
-          editorChromeTheme,
+          openPiSyntaxTheme,
           wordWrapCompartment.of(props.wordWrap ? EditorView.lineWrapping : []),
           searchHighlightCompartment.of(
             searchHighlightExtension({
@@ -113,35 +124,31 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
           ),
           languageCompartment.of(languageFor(props.filename)),
           diagnosticsCompartment.of(diagnosticsFor(props.filename)),
-          qualityCompartment.of(highlightTrailingWhitespace()),
+          highlightTrailingWhitespace(),
           readOnlyCompartment.of(readOnlyExtensions(Boolean(props.readOnly))),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
-              props.onChange(update.state.doc.toString())
-            }
+            if (update.docChanged) props.onChange(update.state.doc.toString())
           }),
         ],
       }),
       parent: editorRef,
     })
 
-    props.onViewInit?.(view)
+    props.onHandleInit?.(createHandle(view))
     setReady(true)
 
     return () => {
+      props.onHandleInit?.(undefined)
       view?.destroy()
       view = undefined
     }
   })
 
-  // Sync external value changes into editor (avoid loops — only when different)
   createTrackedEffect(() => {
     if (!ready() || !view) return
     const current = view.state.doc.toString()
     if (current !== props.value) {
-      view.dispatch({
-        changes: { from: 0, to: current.length, insert: props.value },
-      })
+      view.dispatch({ changes: { from: 0, to: current.length, insert: props.value } })
     }
   })
 
@@ -156,31 +163,9 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   })
 
   createTrackedEffect(() => {
-    colorScheme()
-    if (!ready() || !view) return
-    view.dispatch({
-      effects: themeCompartment.reconfigure(codeMirrorThemeForCurrentAppTheme(props.editorTheme)),
-    })
-  })
-
-  createTrackedEffect(() => {
     if (!ready() || !view) return
     view.dispatch({
       effects: wordWrapCompartment.reconfigure(props.wordWrap ? EditorView.lineWrapping : []),
-    })
-  })
-
-  createTrackedEffect(() => {
-    if (!ready() || !view) return
-    view.dispatch({
-      effects: vimCompartment.reconfigure(props.vimMode ? vim() : []),
-    })
-  })
-
-  createTrackedEffect(() => {
-    if (!ready() || !view) return
-    view.dispatch({
-      effects: qualityCompartment.reconfigure(highlightTrailingWhitespace()),
     })
   })
 
@@ -218,15 +203,14 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
       currentIndex: props.searchCurrentIndex,
     })
     if (!match) return
-
-    view.dispatch({
-      effects: EditorView.scrollIntoView(match.from, { y: 'center' }),
-    })
+    view.dispatch({ effects: EditorView.scrollIntoView(match.from, { y: 'center' }) })
   })
 
   return (
     <div
-      ref={editorRef!}
+      ref={(el) => {
+        editorRef = el
+      }}
       class="cm-editor-wrapper"
       style={{ height: '100%', overflow: 'hidden' }}
     />

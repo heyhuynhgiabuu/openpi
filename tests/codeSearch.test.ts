@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { collectCodeSearchMatches, isValidCodeSearchQuery } from '../src/lib/codeSearch'
+import {
+  collectCodeSearchMatches,
+  isValidCodeSearchQuery,
+  lineNumberAtOffset,
+} from '../src/lib/codeSearch'
 
 describe('codeSearch', () => {
   it('collects case-insensitive literal matches', () => {
@@ -36,5 +40,12 @@ describe('codeSearch', () => {
     expect(collectCodeSearchMatches({ text: 'one one one', query: 'one', from: 4, to: 7 })).toEqual(
       [{ index: 4, length: 3 }]
     )
+  })
+
+  it('computes 1-based line numbers from character offsets', () => {
+    const sample = 'alpha\nbeta\ngamma'
+    expect(lineNumberAtOffset(sample, 0)).toBe(1)
+    expect(lineNumberAtOffset(sample, 6)).toBe(2)
+    expect(lineNumberAtOffset(sample, 11)).toBe(3)
   })
 })

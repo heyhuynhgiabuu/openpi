@@ -1,15 +1,28 @@
-import { EditorSelection } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
-import { createTrackedEffect, createMemo, createSignal, type Setter } from 'solid-js'
-import { collectCodeSearchMatches, isValidCodeSearchQuery } from '../lib/codeSearch'
+import { createMemo, createSignal, createTrackedEffect, type Setter } from 'solid-js'
+import {
+  collectCodeSearchMatches,
+  isValidCodeSearchQuery,
+  lineNumberAtOffset,
+} from '../lib/codeSearch'
+
+export interface FindEditorHandle {
+  focus: () => void
+  getDom: () => HTMLElement | undefined
+  selectRange: (from: number, to: number) => void
+  selectRanges: (ranges: ReadonlyArray<{ from: number; to: number }>) => void
+  replaceRange: (from: number, to: number, text: string) => void
+  replaceAll: (ranges: ReadonlyArray<{ from: number; to: number }>, text: string) => void
+  scrollToOffset: (offset: number) => void
+}
 
 export interface UseFilePreviewFindOptions {
   getEditBuffer: () => string
   setEditBuffer?: (v: string) => void
-  editorViewRef: () => EditorView | undefined
+  editorHandle: () => FindEditorHandle | undefined
   getMode: () => string
   findOpen?: () => boolean
   onFindOpened?: () => void
+  onOpenFindInPreview?: () => void
 }
 
 export interface UseFilePreviewFindReturn {
@@ -35,6 +48,8 @@ export interface UseFilePreviewFindReturn {
   findTotal: () => number
   safeMatchIndex: () => number
   findQueryIsInvalid: () => boolean
+  searchHitLines: () => Set<number>
+  activeMatchLine: () => number | null
   setFindInputRef: (el: HTMLInputElement) => void
   setReplaceInputRef: (el: HTMLInputElement) => void
   openFindBar: (withReplace?: boolean) => void
@@ -48,7 +63,7 @@ export interface UseFilePreviewFindReturn {
 }
 
 export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFilePreviewFindReturn {
-  const { getEditBuffer, setEditBuffer, editorViewRef } = options
+  const { getEditBuffer, setEditBuffer, editorHandle } = options
 
   const [findOpen, setFindOpen] = createSignal(false)
   const [findQuery, setFindQuery] = createSignal('')
@@ -69,18 +84,15 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     _replaceInputRef = el
   }
 
-  const findMatches = createMemo(() => {
-    const view = editorViewRef()
-    const doc = view?.state.doc
-    return collectCodeSearchMatches({
-      text: doc ? '' : getEditBuffer(),
-      doc,
+  const findMatches = createMemo(() =>
+    collectCodeSearchMatches({
+      text: getEditBuffer(),
       query: findQuery(),
       caseSensitive: findCaseSensitive(),
       wholeWord: findWholeWord(),
       regex: findRegex(),
     })
-  })
+  )
 
   const findTotal = createMemo(() => findMatches().length)
 
@@ -97,7 +109,24 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     })
   })
 
+  const searchHitLines = createMemo(() => {
+    const lines = new Set<number>()
+    if (!findOpen() || !findQuery()) return lines
+    const text = getEditBuffer()
+    for (const match of findMatches()) {
+      lines.add(lineNumberAtOffset(text, match.index))
+    }
+    return lines
+  })
+
+  const activeMatchLine = createMemo(() => {
+    if (!findOpen() || !findQuery()) return null
+    const match = findMatches()[safeMatchIndex()]
+    return match ? lineNumberAtOffset(getEditBuffer(), match.index) : null
+  })
+
   const openFindBar = (withReplace = false) => {
+    if (options.getMode() === 'preview') options.onOpenFindInPreview?.()
     setFindOpen(true)
     if (withReplace) {
       setFindReplaceOpen(true)
@@ -119,16 +148,13 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
   const selectMatchAt = (index: number) => {
     const matches = findMatches()
     if (!matches.length) return
-    const view = editorViewRef()
-    if (!view) return
+    const handle = editorHandle()
+    if (!handle) return
     const safeIndex = ((index % matches.length) + matches.length) % matches.length
     const match = matches[safeIndex]
     if (!match) return
-    view.dispatch({
-      selection: EditorSelection.range(match.index, match.index + match.length),
-      effects: EditorView.scrollIntoView(match.index, { y: 'center' }),
-    })
-    view.focus()
+    handle.selectRange(match.index, match.index + match.length)
+    handle.focus()
   }
 
   const findNext = () => {
@@ -148,15 +174,9 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     const match = matches[safeMatchIndex()]
     if (!match) return
     const replacement = replaceQuery()
-    const view = editorViewRef()
-
-    if (view) {
-      const cursor = match.index + replacement.length
-      view.dispatch({
-        changes: { from: match.index, to: match.index + match.length, insert: replacement },
-        selection: { anchor: cursor },
-        scrollIntoView: true,
-      })
+    const handle = editorHandle()
+    if (handle) {
+      handle.replaceRange(match.index, match.index + match.length, replacement)
     } else if (setEditBuffer) {
       const text = getEditBuffer()
       setEditBuffer(
@@ -169,18 +189,12 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     const matches = findMatches()
     if (!matches.length) return
     const replacement = replaceQuery()
-    const view = editorViewRef()
-
-    if (view) {
-      view.dispatch({
-        changes: matches.map((match) => ({
-          from: match.index,
-          to: match.index + match.length,
-          insert: replacement,
-        })),
-        selection: { anchor: matches[0]?.index ?? 0 },
-        scrollIntoView: true,
-      })
+    const handle = editorHandle()
+    if (handle) {
+      handle.replaceAll(
+        matches.map((match) => ({ from: match.index, to: match.index + match.length })),
+        replacement
+      )
     } else if (setEditBuffer) {
       let result = getEditBuffer()
       for (let i = matches.length - 1; i >= 0; i--) {
@@ -195,23 +209,15 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
   const selectAllMatches = () => {
     const matches = findMatches()
     if (!matches.length) return
-    const view = editorViewRef()
-    if (!view) return
-    view.dispatch({
-      selection: EditorSelection.create(
-        matches.map((match) => EditorSelection.range(match.index, match.index + match.length))
-      ),
-      scrollIntoView: true,
-    })
-    view.focus()
+    const handle = editorHandle()
+    if (!handle) return
+    handle.selectRanges(
+      matches.map((match) => ({ from: match.index, to: match.index + match.length }))
+    )
+    handle.focus()
   }
 
   const toggleInSelection = () => {
-    if (findInSelection()) {
-      setFindInSelection(false)
-      setFindMatchIndex(0)
-      return
-    }
     setFindInSelection(false)
     setFindMatchIndex(0)
   }
@@ -221,11 +227,9 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     const idx = safeMatchIndex()
     if (matches.length === 0 || !findOpen()) return
     const match = matches[idx]
-    const view = editorViewRef()
-    if (!match || !view) return
-    view.dispatch({
-      effects: EditorView.scrollIntoView(match.index, { y: 'center' }),
-    })
+    const handle = editorHandle()
+    if (!match || !handle) return
+    handle.scrollToOffset(match.index)
   })
 
   createTrackedEffect(() => {
@@ -257,6 +261,8 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
     findTotal,
     safeMatchIndex,
     findQueryIsInvalid,
+    searchHitLines,
+    activeMatchLine,
     setFindInputRef,
     setReplaceInputRef,
     openFindBar,
