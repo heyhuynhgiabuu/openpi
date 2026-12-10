@@ -32,7 +32,7 @@ function isWordBoundary(text: string, start: number, end: number): boolean {
 function compileSearchRegex(options: CodeSearchOptions): RegExp | null {
   const query = options.query ?? ''
   if (!query) return null
-  const flags = options.caseSensitive ? 'g' : 'gi'
+  const flags = options.caseSensitive ? 'gm' : 'gim'
   try {
     const source = options.regex ? query : escapeRegexLiteral(query)
     return new RegExp(source, flags)
@@ -84,4 +84,23 @@ export function lineNumberAtOffset(text: string, offset: number): number {
     if (text.charCodeAt(i) === 10) line += 1
   }
   return line
+}
+
+/** Collect 1-based line numbers for sorted `matches` in a single O(N + M) pass. */
+export function collectMatchLineNumbers(
+  text: string,
+  matches: readonly CodeSearchMatch[]
+): Set<number> {
+  const lines = new Set<number>()
+  let line = 1
+  let pos = 0
+  for (const match of matches) {
+    const target = Math.max(pos, Math.min(match.index, text.length))
+    while (pos < target) {
+      if (text.charCodeAt(pos) === 10) line += 1
+      pos += 1
+    }
+    lines.add(line)
+  }
+  return lines
 }

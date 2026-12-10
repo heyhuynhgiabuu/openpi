@@ -1,6 +1,7 @@
 import { createMemo, createSignal, createTrackedEffect, type Setter } from 'solid-js'
 import {
   collectCodeSearchMatches,
+  collectMatchLineNumbers,
   isValidCodeSearchQuery,
   lineNumberAtOffset,
 } from '../lib/codeSearch'
@@ -110,13 +111,8 @@ export function useFilePreviewFind(options: UseFilePreviewFindOptions): UseFileP
   })
 
   const searchHitLines = createMemo(() => {
-    const lines = new Set<number>()
-    if (!findOpen() || !findQuery()) return lines
-    const text = getEditBuffer()
-    for (const match of findMatches()) {
-      lines.add(lineNumberAtOffset(text, match.index))
-    }
-    return lines
+    if (!findOpen() || !findQuery()) return new Set<number>()
+    return collectMatchLineNumbers(getEditBuffer(), findMatches())
   })
 
   const activeMatchLine = createMemo(() => {

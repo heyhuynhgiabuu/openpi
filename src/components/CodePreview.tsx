@@ -39,6 +39,9 @@ export function CodePreview(props: CodePreviewProps) {
   })
 
   const rawLines = createMemo(() => props.contents.split('\n'))
+  const lineNumbers = createMemo(() =>
+    Array.from({ length: rawLines().length }, (_, idx) => idx + 1)
+  )
 
   const highlightedLines = createMemo(() => {
     void colorScheme()
@@ -85,34 +88,34 @@ export function CodePreview(props: CodePreviewProps) {
       role="region"
       aria-label={`Code preview: ${props.filename}`}
     >
-      <For each={highlightedLines()}>
-        {(lineHtml, idx) => {
-          const lineNum = () => idx() + 1
-          const isHit = () => Boolean(props.searchHitLines?.has(lineNum()))
-          const isActiveHit = () => props.activeSearchLine === lineNum()
-          const isCommenting = () => commentLine() === lineNum()
+      <For each={lineNumbers()}>
+        {(lineNum) => {
+          const lineHtml = () => highlightedLines()[lineNum - 1] || '&nbsp;'
+          const isHit = () => Boolean(props.searchHitLines?.has(lineNum))
+          const isActiveHit = () => props.activeSearchLine === lineNum
+          const isCommenting = () => commentLine() === lineNum
 
           return (
             <>
               <div
                 class={`fv-code-line${isHit() ? ' fv-code-line--hit' : ''}${isActiveHit() ? ' fv-code-line--hit-active' : ''}`}
-                data-ln={lineNum()}
+                data-ln={lineNum}
               >
                 <span class="fv-code-gutter">
                   <Show when={props.onAddLineComment}>
                     <button
                       type="button"
                       class="fv-code-line-add"
-                      title={`Comment on line ${lineNum()}`}
-                      aria-label={`Comment on line ${lineNum()}`}
-                      onClick={() => openComment(lineNum())}
+                      title={`Comment on line ${lineNum}`}
+                      aria-label={`Comment on line ${lineNum}`}
+                      onClick={() => openComment(lineNum)}
                     >
                       <Plus size={11} strokeWidth={2.4} />
                     </button>
                   </Show>
-                  <span class="fv-code-ln">{lineNum()}</span>
+                  <span class="fv-code-ln">{lineNum}</span>
                 </span>
-                <code class="fv-code-text" innerHTML={lineHtml || '&nbsp;'} />
+                <code class="fv-code-text" innerHTML={lineHtml()} />
               </div>
 
               <Show when={isCommenting()}>
@@ -120,13 +123,13 @@ export function CodePreview(props: CodePreviewProps) {
                   class="fv-code-comment-box"
                   onSubmit={(event) => {
                     event.preventDefault()
-                    submitComment(lineNum())
+                    submitComment(lineNum)
                   }}
                 >
                   <textarea
                     class="fv-code-comment-input"
                     rows={2}
-                    placeholder={`Comment on ${props.filename}:${lineNum()}…`}
+                    placeholder={`Comment on ${props.filename}:${lineNum}…`}
                     value={commentText()}
                     onInput={(e) => setCommentText(e.currentTarget.value)}
                     onKeyDown={(e) => {
@@ -135,7 +138,7 @@ export function CodePreview(props: CodePreviewProps) {
                         setCommentLine(null)
                       } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault()
-                        submitComment(lineNum())
+                        submitComment(lineNum)
                       }
                     }}
                   />
