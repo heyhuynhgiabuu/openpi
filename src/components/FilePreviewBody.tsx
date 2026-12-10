@@ -1,20 +1,23 @@
-import type { EditorView } from '@codemirror/view'
 import { X } from '@/lib/icons'
-import { Show } from 'solid-js'
+import { lazy, Loading, Show } from 'solid-js'
+import type { FindEditorHandle } from '../hooks/useFilePreviewFind'
 import { FileIcon } from '../lib/fileIcons'
-import { CodeMirrorEditor, type EditorThemeId } from './CodeMirrorEditor'
+import type { NewFileLineComment } from '../lib/fileLineComments'
+import { CodePreview } from './CodePreview'
 import { MarkdownContent } from './conversation/MarkdownContent'
-import { SyntaxPreview } from './FilePreviewPane'
+
+const CodeMirrorEditor = lazy(() =>
+  import('./CodeMirrorEditor').then((m) => ({ default: m.CodeMirrorEditor }))
+)
 
 export type ViewMode = 'edit' | 'preview' | 'split'
-
-export { SyntaxPreview }
 
 export interface FilePreviewBodyProps {
   saveError: string | null
   readOnly?: boolean
   isImage: boolean
   imgSrc: string
+  relativePath: string
   filename: string
   loading: boolean
   content: string | null
@@ -22,21 +25,22 @@ export interface FilePreviewBodyProps {
   editBuffer: string
   isMarkdown: boolean
   wordWrap: boolean
-  vimMode: boolean
-  editorTheme: EditorThemeId
   findOpen: boolean
   findQuery: string
   findCaseSensitive: boolean
   findWholeWord: boolean
   findRegex: boolean
   safeMatchIndex: number
+  searchHitLines: Set<number>
+  activeSearchLine: number | null
   previewScrollRef: HTMLDivElement | undefined
   onEditBufferChange: (v: string) => void
   onSetMode: (mode: ViewMode) => void
   onSyncEditorToPreview: () => void
   onSyncPreviewToEditor: () => void
   onOpenFindBar: (withReplace?: boolean) => void
-  onEditorViewInit: (view: EditorView) => void
+  onEditorHandleInit: (handle: FindEditorHandle | undefined) => void
+  onAddLineComment?: (comment: NewFileLineComment) => void
 }
 
 export function FilePreviewBody(props: FilePreviewBodyProps) {
@@ -65,24 +69,24 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
       <Show
         when={!props.isImage && !props.loading && props.content !== null && props.mode === 'edit'}
       >
-        <CodeMirrorEditor
-          value={props.editBuffer}
-          filename={props.filename}
-          readOnly={props.readOnly}
-          onChange={props.onEditBufferChange}
-          onViewInit={props.onEditorViewInit}
-          onExtraScroll={props.onSyncEditorToPreview}
-          onFindRequest={() => props.onOpenFindBar()}
-          onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
-          wordWrap={props.wordWrap}
-          vimMode={props.vimMode}
-          editorTheme={props.editorTheme}
-          searchQuery={props.findOpen ? props.findQuery : ''}
-          searchCaseSensitive={props.findCaseSensitive}
-          searchWholeWord={props.findWholeWord}
-          searchRegex={props.findRegex}
-          searchCurrentIndex={props.safeMatchIndex}
-        />
+        <Loading fallback={<div class="fv-state-msg">Loading editor…</div>}>
+          <CodeMirrorEditor
+            value={props.editBuffer}
+            filename={props.filename}
+            readOnly={props.readOnly}
+            onChange={props.onEditBufferChange}
+            onHandleInit={props.onEditorHandleInit}
+            onExtraScroll={props.onSyncEditorToPreview}
+            onFindRequest={() => props.onOpenFindBar()}
+            onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
+            wordWrap={props.wordWrap}
+            searchQuery={props.findOpen ? props.findQuery : ''}
+            searchCaseSensitive={props.findCaseSensitive}
+            searchWholeWord={props.findWholeWord}
+            searchRegex={props.findRegex}
+            searchCurrentIndex={props.safeMatchIndex}
+          />
+        </Loading>
       </Show>
 
       <Show
@@ -92,7 +96,16 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
       >
         <Show
           when={props.isMarkdown}
-          fallback={<SyntaxPreview name={props.filename} contents={props.editBuffer} />}
+          fallback={
+            <CodePreview
+              relativePath={props.relativePath}
+              filename={props.filename}
+              contents={props.editBuffer}
+              searchHitLines={props.searchHitLines}
+              activeSearchLine={props.activeSearchLine}
+              onAddLineComment={props.onAddLineComment}
+            />
+          }
         >
           <div class="fv-md-preview">
             <MarkdownContent text={props.editBuffer} />
@@ -105,24 +118,24 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
       >
         <div class="fv-split-wrap">
           <div class="fv-split-editor">
-            <CodeMirrorEditor
-              value={props.editBuffer}
-              filename={props.filename}
-              readOnly={props.readOnly}
-              onChange={props.onEditBufferChange}
-              onViewInit={props.onEditorViewInit}
-              onExtraScroll={props.onSyncEditorToPreview}
-              onFindRequest={() => props.onOpenFindBar()}
-              onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
-              wordWrap={props.wordWrap}
-              vimMode={props.vimMode}
-              editorTheme={props.editorTheme}
-              searchQuery={props.findOpen ? props.findQuery : ''}
-              searchCaseSensitive={props.findCaseSensitive}
-              searchWholeWord={props.findWholeWord}
-              searchRegex={props.findRegex}
-              searchCurrentIndex={props.safeMatchIndex}
-            />
+            <Loading fallback={<div class="fv-state-msg">Loading editor…</div>}>
+              <CodeMirrorEditor
+                value={props.editBuffer}
+                filename={props.filename}
+                readOnly={props.readOnly}
+                onChange={props.onEditBufferChange}
+                onHandleInit={props.onEditorHandleInit}
+                onExtraScroll={props.onSyncEditorToPreview}
+                onFindRequest={() => props.onOpenFindBar()}
+                onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
+                wordWrap={props.wordWrap}
+                searchQuery={props.findOpen ? props.findQuery : ''}
+                searchCaseSensitive={props.findCaseSensitive}
+                searchWholeWord={props.findWholeWord}
+                searchRegex={props.findRegex}
+                searchCurrentIndex={props.safeMatchIndex}
+              />
+            </Loading>
           </div>
 
           <div class="fv-split-divider" />
@@ -148,7 +161,14 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
             >
               <Show
                 when={props.isMarkdown}
-                fallback={<SyntaxPreview name={props.filename} contents={props.editBuffer} />}
+                fallback={
+                  <CodePreview
+                    relativePath={props.relativePath}
+                    filename={props.filename}
+                    contents={props.editBuffer}
+                    onAddLineComment={props.onAddLineComment}
+                  />
+                }
               >
                 <div class="fv-md-preview">
                   <MarkdownContent text={props.editBuffer} />

@@ -142,6 +142,24 @@ export function highlightCode(code: string, filename: string): string {
   return cachedCodeToHtml(code, lang, theme, _highlighter)
 }
 
+const SHIKI_LINE_RE = /<span class="line">([\s\S]*?)<\/span>(?=\n<span class="line">|\n?<\/code>)/g
+
+/** Highlight `code` into an array of per-line HTML strings (1:1 with `code.split('\n')`). */
+export function highlightCodeLines(code: string, filename: string): string[] {
+  const rawLines = code.split('\n')
+  const lang = extToLang(filename)
+  if (!_highlighter || !lang) return rawLines.map(escHtml)
+  const html = cachedCodeToHtml(code, lang, activeShikiTheme(), _highlighter)
+  const extracted: string[] = []
+  SHIKI_LINE_RE.lastIndex = 0
+  let match = SHIKI_LINE_RE.exec(html)
+  while (match !== null) {
+    extracted.push(match[1] ?? '')
+    match = SHIKI_LINE_RE.exec(html)
+  }
+  return extracted.length === rawLines.length ? extracted : rawLines.map(escHtml)
+}
+
 export function getHighlighter(): HighlighterInstance | null {
   return _highlighter
 }

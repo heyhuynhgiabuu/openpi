@@ -1,21 +1,17 @@
-/** FilePreviewPane — file content center pane (read-only on remote SSH workspaces). */
-import type { EditorView } from '@codemirror/view'
+/** FilePreviewPane — Preview-first file reader with lazy CM6 Raw/Edit mode. */
 import { createMemo, createSignal, createTrackedEffect, onCleanup } from 'solid-js'
-import { useFilePreviewFind } from '../hooks/useFilePreviewFind'
+import { type FindEditorHandle, useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import type { NewFileLineComment } from '../lib/fileLineComments'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
-import type { EditorThemeId } from './CodeMirrorEditor'
 import type { ViewMode } from './FilePreviewBody'
 import { FilePreviewBody } from './FilePreviewBody'
 import { FilePreviewFindBar } from './FilePreviewFindBar'
 import { FilePreviewToolbar } from './FilePreviewToolbar'
 import {
   createScrollSync,
-  EDITOR_THEME_STORAGE_KEY,
   isImageFile,
   isMarkdownFile,
   localFileUrl,
-  readStoredEditorTheme,
   useFilePreviewHotkeys,
 } from './filePreviewHelpers'
 
@@ -51,50 +47,46 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   const [editBuffer, setEditBuffer] = createSignal('')
   const [loading, setLoading] = createSignal(!isImage())
   const [truncated, setTruncated] = createSignal(false)
-  const [mode, setMode] = createSignal<ViewMode>('edit')
+  const [mode, setMode] = createSignal<ViewMode>('preview')
   const [saving, setSaving] = createSignal(false)
   const [saveStatus, setSaveStatus] = createSignal<'idle' | 'saved' | 'error'>('idle')
-
   const [formatOnSave, setFormatOnSave] = createSignal(false)
-  const wordWrap = () => true
-  const [vimMode, setVimMode] = createSignal(false)
-  const [editorTheme, setEditorTheme] = createSignal<EditorThemeId>(readStoredEditorTheme())
   const [saveError, setSaveError] = createSignal<string | null>(null)
+  const wordWrap = () => true
 
-  createTrackedEffect(() => {
-    window.localStorage.setItem(EDITOR_THEME_STORAGE_KEY, editorTheme())
-  })
-  const editorEl = (): HTMLElement | undefined => editorViewRef?.dom ?? undefined
   let paneRef: HTMLElement | undefined
   let previewScrollRef: HTMLDivElement | undefined
   let saveStatusTimer: ReturnType<typeof setTimeout> | undefined
-  let editorViewRef: EditorView | undefined
+  let editorHandleRef: FindEditorHandle | undefined
+  const editorEl = (): HTMLElement | undefined => editorHandleRef?.getDom()
 
   const { syncEditorToPreview, syncPreviewToEditor } = createScrollSync({
-    getEditorEl: () => editorViewRef?.dom,
+    getEditorEl: editorEl,
     getPreviewEl: () => previewScrollRef,
   })
 
   const find = useFilePreviewFind({
     getEditBuffer: editBuffer,
     setEditBuffer,
-    editorViewRef: () => editorViewRef,
+    editorHandle: () => editorHandleRef,
     getMode: mode,
     findOpen: () => props.findOpen ?? false,
     onFindOpened: props.onFindOpened,
+    onOpenFindInPreview: () => {
+      if (isMarkdown()) setMode('edit')
+    },
   })
 
   const isDirty = createMemo(() => content() !== null && editBuffer() !== content())
 
-  // Reset to edit mode (with live syntax highlighting) when switching to a different file
   createTrackedEffect(() => {
-    void props.relativePath // track path changes
-    if (!isImage()) setMode('edit')
+    void props.relativePath
+    if (!isImage()) setMode('preview')
   })
 
   createTrackedEffect(() => {
     const relPath = props.relativePath
-    if (!relPath || isImage()) return // guard: never call readFile with empty path
+    if (!relPath || isImage()) return
 
     let cancelled = false
     setLoading(true)
@@ -124,8 +116,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   })
 
   const handleSave = async () => {
-    if (readOnly() || isImage() || truncated() || content() === null || !isDirty() || saving())
+    if (readOnly() || isImage() || truncated() || content() === null || !isDirty() || saving()) {
       return
+    }
     setSaving(true)
     setSaveStatus('idle')
     setSaveError(null)
@@ -133,14 +126,13 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
       await window.openpi.writeFile(normalizedPath(), editBuffer(), props.cwd ?? undefined)
       setContent(editBuffer())
 
-      // Auto-format after save if format-on-save is enabled
       if (formatOnSave()) {
         try {
           const formatted = await window.openpi.formatFile(normalizedPath())
           setEditBuffer(formatted)
           setContent(formatted)
         } catch {
-          // format failure is non-fatal — file was already saved
+          // Format failure is non-fatal — file was already saved.
         }
       }
 
@@ -168,15 +160,8 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     if (saveStatusTimer) clearTimeout(saveStatusTimer)
   })
 
-  const toggleMode = () => {
-    setMode((prev) => {
-      if (prev === 'split') return 'preview'
-      return prev === 'edit' ? 'preview' : 'edit'
-    })
-  }
-
   const toggleSplit = () => {
-    setMode((prev) => (prev === 'split' ? 'edit' : 'split'))
+    setMode((prev) => (prev === 'split' ? 'preview' : 'split'))
   }
 
   return (
@@ -189,6 +174,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     >
       <div class="fv-modal fv-modal--embedded">
         <FilePreviewToolbar
+          workspaceName={props.workspaceName}
+          relativePath={normalizedPath()}
+          filename={filename()}
           truncated={truncated()}
           readOnly={readOnly()}
           isImage={isImage()}
@@ -196,20 +184,16 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           isDirty={isDirty()}
           saveStatus={saveStatus()}
           formatOnSave={formatOnSave()}
-          editorTheme={editorTheme()}
-          vimMode={vimMode()}
           mode={mode()}
           saving={saving()}
           truncatedFile={truncated()}
           content={content()}
           loading={loading()}
           onFormatOnSaveToggle={() => setFormatOnSave((v) => !v)}
-          onEditorThemeChange={(theme) => setEditorTheme(theme)}
-          onVimModeToggle={() => setVimMode((v) => !v)}
           onOpenFind={() => find.openFindBar(false)}
           onSave={() => void handleSave()}
+          onSetMode={setMode}
           onToggleSplit={toggleSplit}
-          onToggleMode={toggleMode}
           onClose={props.onClose}
         />
 
@@ -226,7 +210,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           findTotal={find.findTotal()}
           safeMatchIndex={find.safeMatchIndex()}
           findQueryIsInvalid={find.findQueryIsInvalid()}
-          modeIsEdit={mode() === 'edit'}
+          modeIsEdit={mode() === 'edit' || mode() === 'split'}
           onInputRef={find.setFindInputRef}
           onReplaceInputRef={find.setReplaceInputRef}
           onFindQueryChange={find.setFindQuery}
@@ -259,11 +243,13 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           onReplaceNext={find.replaceNext}
           onReplaceAll={find.replaceAll}
         />
+
         <FilePreviewBody
           saveError={saveError()}
           readOnly={readOnly()}
           isImage={isImage()}
           imgSrc={imgSrc()}
+          relativePath={normalizedPath()}
           filename={filename()}
           loading={loading()}
           content={content()}
@@ -271,23 +257,24 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           editBuffer={editBuffer()}
           isMarkdown={isMarkdown()}
           wordWrap={wordWrap()}
-          vimMode={vimMode()}
-          editorTheme={editorTheme()}
           findOpen={find.findOpen()}
           findQuery={find.findQuery()}
           findCaseSensitive={find.findCaseSensitive()}
           findWholeWord={find.findWholeWord()}
           findRegex={find.findRegex()}
           safeMatchIndex={find.safeMatchIndex()}
+          searchHitLines={find.searchHitLines()}
+          activeSearchLine={find.activeMatchLine()}
           previewScrollRef={previewScrollRef}
           onEditBufferChange={setEditBuffer}
           onSetMode={setMode}
           onSyncEditorToPreview={syncEditorToPreview}
           onSyncPreviewToEditor={syncPreviewToEditor}
           onOpenFindBar={(withReplace) => find.openFindBar(readOnly() ? false : withReplace)}
-          onEditorViewInit={(v) => {
-            editorViewRef = v
+          onEditorHandleInit={(h) => {
+            editorHandleRef = h
           }}
+          onAddLineComment={props.onAddLineComment}
         />
       </div>
     </section>

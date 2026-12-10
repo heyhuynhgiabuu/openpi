@@ -1,14 +1,6 @@
 import { createSignal, createTrackedEffect, onSettled } from 'solid-js'
 import { useColorScheme } from '../lib/colorScheme'
 import { ensureHighlighter, highlightCode } from '../lib/shiki'
-import { type EditorThemeId, isEditorThemeId } from './CodeMirrorEditor'
-
-export const EDITOR_THEME_STORAGE_KEY = 'openpi:file-preview-editor-theme'
-
-export function readStoredEditorTheme(): EditorThemeId {
-  const stored = window.localStorage.getItem(EDITOR_THEME_STORAGE_KEY)
-  return stored && isEditorThemeId(stored) ? stored : 'github'
-}
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
