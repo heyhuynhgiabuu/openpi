@@ -147,6 +147,12 @@ export default function App() {
         const visibleModels = () =>
           session.models.filter((m) => !fileManager.hiddenModels().has(`${m.provider}/${m.id}`))
 
+        const gitUpstream = createMemo(() => gitSyncLabel() || null)
+        const gitChangeCount = createMemo(() =>
+          session.gitStats
+            ? (session.gitStats.changed ?? 0) + (session.gitStats.untracked ?? 0) || null
+            : null
+        )
         return (
           <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
             {/* RefsPickerPanel: always mounted so TopBar branch click works
@@ -162,12 +168,8 @@ export default function App() {
               worktreeBranch={memos.worktreeBranch()}
               gitBranch={session.gitBranch}
               gitStats={session.gitStats}
-              gitUpstream={gitSyncLabel() || null}
-              gitChangeCount={
-                session.gitStats
-                  ? (session.gitStats.changed ?? 0) + (session.gitStats.untracked ?? 0) || null
-                  : null
-              }
+              gitUpstream={gitUpstream()}
+              gitChangeCount={gitChangeCount()}
               onBranchClick={() => toggleRefsRef?.()}
               sessionName={memos.displayName()}
               isStreaming={memos.conversationStreaming()}

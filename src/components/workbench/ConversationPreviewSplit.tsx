@@ -101,6 +101,12 @@ export function ConversationPreviewSplit(props: {
   const activeSubagentId = createMemo(() =>
     props.historyActive() ? null : parseSubagentPreviewTab(props.activePreviewTab())
   )
+  const activeTabIndex = createMemo(() => (props.historyActive() ? -1 : fm.activeFileIdx()))
+  const sideQuestionSessionKey = createMemo(() =>
+    props.activeParentConversationId !== null
+      ? `durable://${props.activeParentConversationId}`
+      : props.cwd
+  )
 
   return (
     <>
@@ -141,7 +147,7 @@ export function ConversationPreviewSplit(props: {
           <Show when={fm.openFiles().length > 0}>
             <FileTabBar
               files={fm.openFiles()}
-              activeIndex={props.historyActive() ? -1 : fm.activeFileIdx()}
+              activeIndex={activeTabIndex()}
               subagents={props.subagents}
               onSelect={(index) => {
                 props.setHistoryActive(false)
@@ -159,15 +165,19 @@ export function ConversationPreviewSplit(props: {
         <Loading>
           <For each={fileTabs()}>
             {(relPath) => {
-              const isActive = () => !props.historyActive() && props.activePreviewTab() === relPath
+              const isActive = createMemo(
+                () => !props.historyActive() && props.activePreviewTab() === relPath
+              )
+              const isBackground = createMemo(() => fm.fileSearchOpen() || !isActive())
+              const isFindOpen = createMemo(() => isActive() && fm.fileFindOpen())
               return (
                 <div class="preview-tab-panel" hidden={!isActive()}>
                   <FilePreviewPane
                     relativePath={relPath}
                     cwd={props.cwd}
                     workspaceName={props.workspaceName}
-                    background={fm.fileSearchOpen() || !isActive()}
-                    findOpen={isActive() && fm.fileFindOpen()}
+                    background={isBackground()}
+                    findOpen={isFindOpen()}
                     onFindOpened={props.onFindOpened}
                     onAddLineComment={fm.addLineComment}
                     onClose={() => fm.closeTabById(relPath)}
@@ -221,11 +231,7 @@ export function ConversationPreviewSplit(props: {
             <div class="preview-tab-panel" hidden={!isSideQuestionActive()}>
               <SideQuestionTab
                 cwd={props.cwd}
-                sessionKey={
-                  props.activeParentConversationId !== null
-                    ? `durable://${props.activeParentConversationId}`
-                    : props.cwd
-                }
+                sessionKey={sideQuestionSessionKey()}
                 pendingQuestion={props.pendingSideQuestion}
                 onConsumePendingQuestion={props.onConsumePendingSideQuestion}
                 onOpenFile={fm.openFile}

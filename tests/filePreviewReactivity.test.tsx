@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRoot, createSignal, flush, Show } from 'solid-js'
+import { createMemo, createRoot, createSignal, flush, Show } from 'solid-js'
 import { render } from '@solidjs/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -77,6 +77,11 @@ describe('SolidJS 2.0 dev-mode Review -> FilePreviewPane reactivity', () => {
     let setTab!: (tab: 'review' | 'preview') => void
     const dispose = createRoot((d) => {
       const [tab, updateTab] = createSignal<'review' | 'preview'>('review')
+      const [searchOpen] = createSignal(false)
+      const [findOpen] = createSignal(false)
+      const isActive = () => tab() === 'preview'
+      const isBackground = createMemo(() => searchOpen() || !isActive())
+      const isFindOpen = createMemo(() => isActive() && findOpen())
       setTab = updateTab
       const unmount = render(
         () => (
@@ -109,6 +114,8 @@ describe('SolidJS 2.0 dev-mode Review -> FilePreviewPane reactivity', () => {
                 relativePath="README.md"
                 cwd="/tmp/repo"
                 workspaceName="repo"
+                background={isBackground()}
+                findOpen={isFindOpen()}
                 onClose={() => {}}
               />
             </Show>

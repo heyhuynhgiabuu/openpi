@@ -1,4 +1,12 @@
-import { createTrackedEffect, createSignal, For, onSettled, Show, untrack } from 'solid-js'
+import {
+  createMemo,
+  createTrackedEffect,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+  untrack,
+} from 'solid-js'
 import { isMacPlatform } from '../../lib/shortcutFormat'
 import { displayNameForWorkspaceLocation, isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { OutputPane } from './OutputPane'
@@ -252,6 +260,7 @@ export function TerminalPanel(props: Props) {
           <For each={terminalIds()}>
             {(id) => {
               const tab = () => terminalById(id)
+              const isVisible = createMemo(() => activeTab() === id && props.isOpen)
               return (
                 <div
                   style={{
@@ -264,7 +273,7 @@ export function TerminalPanel(props: Props) {
                   <TerminalPane
                     id={id}
                     cwd={tab()?.cwd ?? props.cwd}
-                    isVisible={activeTab() === id && props.isOpen}
+                    isVisible={isVisible()}
                     onExit={onTerminalExit}
                     onCwdChange={onTerminalCwdChange}
                   />

@@ -75,6 +75,8 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   })
 
   const isDirty = createMemo(() => content() !== null && editBuffer() !== content())
+  const effectiveFindReplaceOpen = createMemo(() => (readOnly() ? false : find.findReplaceOpen()))
+  const modeIsEdit = createMemo(() => mode() === 'edit' || mode() === 'split')
 
   createTrackedEffect(() => {
     void props.relativePath
@@ -230,13 +232,13 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           findCaseSensitive={find.findCaseSensitive()}
           findWholeWord={find.findWholeWord()}
           findRegex={find.findRegex()}
-          findReplaceOpen={readOnly() ? false : find.findReplaceOpen()}
+          findReplaceOpen={effectiveFindReplaceOpen()}
           replaceQuery={find.replaceQuery()}
           findInSelection={find.findInSelection()}
           findTotal={find.findTotal()}
           safeMatchIndex={find.safeMatchIndex()}
           findQueryIsInvalid={find.findQueryIsInvalid()}
-          modeIsEdit={mode() === 'edit' || mode() === 'split'}
+          modeIsEdit={modeIsEdit()}
           onInputRef={find.setFindInputRef}
           onReplaceInputRef={find.setReplaceInputRef}
           onFindQueryChange={find.setFindQuery}

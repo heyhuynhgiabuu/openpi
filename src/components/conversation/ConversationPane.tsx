@@ -259,10 +259,13 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
 
   const renderTimelineItem = (item: RenderItem, index: () => number) => {
     if (item.kind === 'assistant-group') {
+      const agentStreaming = createMemo(
+        () => props.isStreaming && index() === activeAssistantGroupIdx()
+      )
       return (
         <AssistantMessageGroup
           messages={item.messages}
-          agentStreaming={props.isStreaming && index() === activeAssistantGroupIdx()}
+          agentStreaming={agentStreaming()}
           onFork={props.onFork}
           onFileClick={props.onFileClick}
           onOpenSubSession={props.onOpenSubSession}

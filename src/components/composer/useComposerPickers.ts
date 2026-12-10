@@ -50,14 +50,14 @@ export interface ComposerPickers {
 }
 
 interface UseComposerPickersConfig {
-  cwd: string | null
+  cwd: () => string | null
   input: () => string
   shellMode: () => boolean
   onInput: (val: string) => void
   attachedPaths: () => Set<string>
   onAddFile: (relPath: string) => void
   onAddSkill: (skill: SkillItem) => void
-  availableAgentTypes?: AgentMentionOption[]
+  availableAgentTypes?: () => AgentMentionOption[] | undefined
   textareaEl?: () => HTMLTextAreaElement | undefined
   /** OpenPi core slash commands. Intercepted before session command dispatch. */
   coreCommands?: () => CoreSlashCommand[]
@@ -80,7 +80,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
 
   // Pi session commands: extension registerCommand and prompt templates (not TUI-only builtins or skills).
   createTrackedEffect(() => {
-    void config.cwd
+    void config.cwd()
     void slashCommandsReloadNonce()
 
     void window.openpi
@@ -205,7 +205,7 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
 
   // Reload skills when cwd changes
   createTrackedEffect(() => {
-    const currentCwd = config.cwd
+    const currentCwd = config.cwd()
     void currentCwd
     setSkillsLoaded(false)
   })
@@ -252,13 +252,13 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
   }
 
   const mentions = useComposerMentions({
-    getCwd: () => config.cwd,
+    getCwd: () => config.cwd(),
     input: config.input,
     shellMode: config.shellMode,
     onInput: config.onInput,
     attachedPaths: config.attachedPaths,
     onAddFile: config.onAddFile,
-    getAvailableAgentTypes: () => config.availableAgentTypes,
+    getAvailableAgentTypes: () => config.availableAgentTypes?.(),
     textareaEl: config.textareaEl,
     onCloseOtherPickers: () => {
       setSlashOpen(false)

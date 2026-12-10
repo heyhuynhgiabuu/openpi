@@ -24,14 +24,14 @@ export const Composer: Component<ComposerProps> = (props) => {
   let textareaEl: HTMLTextAreaElement | undefined
 
   const pickers = useComposerPickers({
-    cwd: props.cwd,
+    cwd: () => props.cwd,
     input: () => props.input,
     shellMode,
     onInput: props.onInput,
     attachedPaths: () => attachedSet(),
     onAddFile: props.onAddFile,
     onAddSkill: props.onAddSkill,
-    availableAgentTypes: props.availableAgentTypes,
+    availableAgentTypes: () => props.availableAgentTypes,
     textareaEl: () => textareaEl,
     coreCommands: props.coreCommands,
   })

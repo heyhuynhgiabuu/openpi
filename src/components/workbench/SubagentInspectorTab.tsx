@@ -178,10 +178,13 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
               <For each={items}>
                 {(item, index) => {
                   if (item.kind === 'assistant-group') {
+                    const agentStreaming = createMemo(
+                      () => view.isStreaming() && index() === activeAssistantGroupIdx()
+                    )
                     return (
                       <AssistantMessageGroup
                         messages={item.messages}
-                        agentStreaming={view.isStreaming() && index() === activeAssistantGroupIdx()}
+                        agentStreaming={agentStreaming()}
                         onFileClick={props.onOpenFile}
                         displayPreferences={props.displayPreferences}
                       />
