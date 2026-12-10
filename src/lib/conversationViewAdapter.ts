@@ -15,6 +15,7 @@ import { appendLiveMessages, parseViewContent } from './conversationViewLive'
  */
 
 const DURABLE_PATH_RE = /^durable:\/\/([1-9]\d*)$/
+const MAX_STEP_DURATION_MS = 10 * 60_000
 const recordSchema = z.record(z.string(), z.unknown())
 
 export function parseDurableConversationId(sessionFile: string | null | undefined): number | null {
@@ -52,13 +53,19 @@ export function conversationViewToMessages(
   const entries = mergeUniqueEntries(olderEntries, view.entries)
   const messages: Message[] = []
   const cardsByCallId = new Map<string, ToolCard>()
+  let prevEventMs: number | null = null
 
   for (const entry of entries) {
     const id = String(entry.id)
+    const entryMs =
+      typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp)
+        ? entry.timestamp
+        : null
     switch (entry.role) {
       case 'user': {
         const { text } = parseViewContent(entry.content)
         messages.push({ id, role: 'user', text, toolCards: [], timestamp: entry.timestamp })
+        prevEventMs = entryMs
         break
       }
       case 'assistant': {
@@ -82,6 +89,11 @@ export function conversationViewToMessages(
           toolCards,
           timestamp: entry.timestamp,
         }
+        if (prevEventMs !== null && entryMs !== null && entryMs > prevEventMs) {
+          const delta = entryMs - prevEventMs
+          if (delta <= MAX_STEP_DURATION_MS) msg.durationMs = delta
+        }
+        if (entryMs !== null) prevEventMs = entryMs
         if (thinking) msg.thinking = thinking
         if (entry.model) msg.modelName = entry.model
         if (entry.usage) {

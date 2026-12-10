@@ -1,5 +1,12 @@
-import { type Component, createTrackedEffect, createMemo, For, Show } from 'solid-js'
-import { createStore, reconcile } from 'solid-js'
+import {
+  type Component,
+  createMemo,
+  createStore,
+  createTrackedEffect,
+  For,
+  reconcile,
+  Show,
+} from 'solid-js'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from '../../lib/displayPreferences'
 import type { SessionHistoryMessage } from '../../lib/ipc'
 import type { Message, SystemMessage, ToolCard } from '../../types/session'
@@ -7,68 +14,17 @@ import { ExtensionResponseCard } from './ExtensionResponseCard'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions } from './MessageActions'
 import { SystemMsg } from './SystemMessage'
-import { ToolCallGroup } from './ToolCallGroup'
 import { ToolCardView } from './ToolCardView'
+import {
+  buildSegments,
+  type Segment,
+  splitTurnSegments,
+  type TaskStatus,
+  ThinkingBlock,
+  TurnWorklog,
+} from './TurnWorklog'
 import { UserMessage } from './UserMessage'
 import { aggregateUsage, LiveUsageRow, UsageRow, usageTotal } from './usage'
-
-type TaskStatus = 'running' | 'done' | 'error'
-type Segment =
-  | { kind: 'rail'; cards: ToolCard[]; id: string }
-  | { kind: 'thinking'; content: string; streaming?: boolean; id: string }
-  | { kind: 'text'; content: string; streaming?: boolean; id: string }
-
-function ThinkingBlock(props: { text: string; streaming?: boolean; show: boolean }) {
-  return (
-    <Show when={props.show}>
-      <div class={`thinking-block${props.streaming ? ' is-streaming' : ' is-complete'}`}>
-        <div class="thinking-body">
-          <MarkdownContent text={props.text} streaming={props.streaming} />
-        </div>
-      </div>
-    </Show>
-  )
-}
-
-function buildSegments(messages: SessionHistoryMessage[]): Segment[] {
-  const segs: Segment[] = []
-  let rail: ToolCard[] = []
-  // Stable rail id: first toolCallId in the group so reconcile can match it.
-  let railAnchorId: string | undefined
-
-  for (const msg of messages) {
-    if (msg.thinking) {
-      if (rail.length > 0) {
-        segs.push({ kind: 'rail', cards: [...rail], id: `rail-${railAnchorId}` })
-        rail = []
-        railAnchorId = undefined
-      }
-      segs.push({
-        kind: 'thinking',
-        content: msg.thinking,
-        streaming: msg.streaming,
-        id: `${msg.id}:thinking`,
-      })
-    }
-    const inlineToolCards = msg.toolCards.filter((card) => card.toolName !== 'update_plan')
-    if (inlineToolCards.length > 0) {
-      if (railAnchorId === undefined) railAnchorId = inlineToolCards[0].toolCallId
-      rail.push(...inlineToolCards)
-    }
-    if (msg.text) {
-      if (rail.length > 0) {
-        segs.push({ kind: 'rail', cards: [...rail], id: `rail-${railAnchorId}` })
-        rail = []
-        railAnchorId = undefined
-      }
-      segs.push({ kind: 'text', content: msg.text, streaming: msg.streaming, id: msg.id })
-    }
-  }
-
-  if (rail.length > 0) segs.push({ kind: 'rail', cards: rail, id: `rail-${railAnchorId}` })
-
-  return segs
-}
 
 export type AssistantMessageGroupProps = {
   messages: SessionHistoryMessage[]
@@ -85,25 +41,16 @@ export type AssistantMessageGroupProps = {
 export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (props) => {
   const lastMsg = createMemo(() => props.messages[props.messages.length - 1])
   const usage = createMemo(() => aggregateUsage(props.messages))
+  const totalDurationMs = createMemo(() =>
+    props.messages.reduce((sum, m) => sum + (m.durationMs ?? 0), 0)
+  )
 
-  /*
-   * Stable segment store — prevents ThinkingBlock and MarkdownContent from
-   * being unmounted/remounted on every streaming delta.
-   *
-   * Problem: buildSegments() creates new object references on every call.
-   * <For> uses reference equality, so it destroys and recreates every segment
-   * component on every delta. MarkdownContent.html() resets to '' → phase-1
-   * plain-flash fires → visible flicker.
-   *
-   * Fix: reconcile(..., 'id') matches segments by their stable id and updates
-   * fields in-place on the same store proxy. <For> sees the same proxy
-   * reference → no unmount → MarkdownContent keeps its html() state.
-   */
   const [segments, setSegments] = createStore<Segment[]>([])
   createTrackedEffect(() => {
     setSegments(reconcile(buildSegments(props.messages), 'id'))
   })
 
+  const split = createMemo(() => splitTurnSegments(segments))
   const hasContent = createMemo(() => segments.length > 0)
   const latestVisibleToolCallId = createMemo(() => {
     let id: string | null = null
@@ -123,39 +70,33 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
       .join('\n\n')
 
   const modelName = createMemo(() => props.messages.find((msg) => msg.modelName)?.modelName)
+
   return (
     <div class="message-row assistant-message-row">
       <div class="assistant-body">
-        <For each={segments}>
-          {(segment) => {
-            if (segment.kind === 'rail') {
-              return (
-                <ToolCallGroup
-                  cards={segment.cards}
-                  shouldShimmerTool={shouldShimmerTool}
-                  onFileClick={props.onFileClick}
-                  onOpenSubSession={props.onOpenSubSession}
-                  onCancelTask={props.onCancelTask}
-                  resolveTaskId={props.resolveTaskId}
-                  resolveTaskStatus={props.resolveTaskStatus}
-                  displayPreferences={props.displayPreferences}
-                />
-              )
-            }
+        <TurnWorklog
+          segments={split().workSegments}
+          hasFinalText={Boolean(split().finalText)}
+          durationMs={totalDurationMs()}
+          agentStreaming={props.agentStreaming}
+          shouldShimmerTool={shouldShimmerTool}
+          onFileClick={props.onFileClick}
+          onOpenSubSession={props.onOpenSubSession}
+          onCancelTask={props.onCancelTask}
+          resolveTaskId={props.resolveTaskId}
+          resolveTaskStatus={props.resolveTaskStatus}
+          displayPreferences={props.displayPreferences}
+        />
 
-            if (segment.kind === 'thinking') {
-              return (
-                <ThinkingBlock
-                  text={segment.content}
-                  streaming={segment.streaming}
-                  show={props.displayPreferences.showReasoningSummaries}
-                />
-              )
-            }
-
-            return <MarkdownContent text={segment.content} streaming={segment.streaming} />
-          }}
-        </For>
+        <Show when={split().finalText}>
+          {(finalSeg) => (
+            <MarkdownContent
+              text={finalSeg().content}
+              streaming={finalSeg().streaming}
+              onFileClick={props.onFileClick}
+            />
+          )}
+        </Show>
 
         <Show when={!hasContent() && lastMsg()?.streaming}>
           <div class="typing-dots">
@@ -186,7 +127,7 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
           streaming={lastMsg()?.streaming}
           onFork={props.onFork}
           modelName={[...props.messages].reverse().find((m) => m.modelName)?.modelName}
-          durationMs={props.messages.reduce((sum, m) => sum + (m.durationMs ?? 0), 0)}
+          durationMs={totalDurationMs()}
         />
       </div>
     </div>
@@ -237,7 +178,11 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
         </For>
 
         <Show when={props.message.text}>
-          <MarkdownContent text={props.message.text} streaming={props.message.streaming} />
+          <MarkdownContent
+            text={props.message.text}
+            streaming={props.message.streaming}
+            onFileClick={props.onFileClick}
+          />
         </Show>
 
         <Show

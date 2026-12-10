@@ -1,22 +1,12 @@
-/**
- * MarkdownContent — renders Pi agent responses as formatted markdown.
- *
- * Uses marked + marked-shiki (shiki for code blocks, GFM extensions).
- * Each render uses a fresh Marked instance to avoid mutating global state.
- *
- * Code blocks get a header with:
- *  - language badge (e.g. "js", "python")
- *  - copy-to-clipboard button (event delegation via onClick on the container)
- */
-
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import markedShiki from 'marked-shiki'
 import { type Component, createTrackedEffect, createSignal, onCleanup } from 'solid-js'
 import { useColorScheme } from '../../lib/colorScheme'
+import { enhanceMarkdownLinks } from '../../lib/markdownLinks'
 import { activeShikiTheme, cachedCodeToHtml, ensureHighlighter, LANG_MAP } from '../../lib/shiki'
 
-type Props = { text: string; streaming?: boolean }
+type Props = { text: string; streaming?: boolean; onFileClick?: (path: string) => void }
 
 function escapeHtml(value: string): string {
   return value
@@ -38,6 +28,8 @@ export function sanitizeMarkdownHtml(html: string): string {
       'aria-label',
       'aria-pressed',
       'data-ln',
+      'data-file-path',
+      'data-external-url',
       'path',
       'line',
       'startline',
@@ -113,20 +105,7 @@ function wrapTables(html: string): string {
     .replace(/<\/table>/g, '</table></div>')
 }
 
-/**
- * Module-level parser cache — created once after shiki loads, reused on
- * every subsequent render. This eliminates per-token `new Marked()` cost
- * and prevents the two-phase flash that caused streaming flicker.
- *
- * `activeShikiTheme()` is read inside `highlight()` at call-time so theme
- * changes are always reflected without needing to recreate the parser.
- */
-/**
- * Cache the Promise (not the resolved value) so concurrent callers during
- * the first async load all await the same inflight request instead of each
- * creating a redundant Marked instance. Reset on failure so the next call
- * can retry (mirrors the pattern in ensureHighlighter).
- */
+// Cache the parser promise so concurrent first-load callers share one Marked instance.
 let _parserPromise: Promise<Marked> | null = null
 
 function getHighlightedParser(): Promise<Marked> {
@@ -156,12 +135,7 @@ function getHighlightedParser(): Promise<Marked> {
   return _parserPromise
 }
 
-// ── Full-markdown result cache ────────────────────────────────────────────────
-// Caches the sanitized final HTML for completed (non-streaming) renders.
-// On VList remount (scroll away then back), the cached HTML is restored
-// immediately without re-parsing or triggering a Phase-1 plain-text flash.
-// Key: `theme\x00text` (\x00 separator is never in theme names).
-// Bounded to 150 entries (~4–10 KB per entry ≈ 600 KB–1.5 MB footprint).
+// Bounded cache of sanitized HTML for completed renders, keyed by `theme\x00text`.
 const MD_CACHE_MAX = 150
 const _mdCache = new Map<string, string>()
 
@@ -211,7 +185,7 @@ export const MarkdownContent: Component<Props> = (props) => {
       void (async () => {
         const result = new Marked({ gfm: true }).parse(text)
         const h = result instanceof Promise ? await result : result
-        if (!cancelled) setHtml(sanitizeMarkdownHtml(wrapTables(h)))
+        if (!cancelled) setHtml(sanitizeMarkdownHtml(enhanceMarkdownLinks(wrapTables(h))))
       })()
     }
 
@@ -227,7 +201,7 @@ export const MarkdownContent: Component<Props> = (props) => {
           .then((parser) => parser.parse(text))
           .then((enhanced) => {
             if (!cancelled) {
-              const finalHtml = sanitizeMarkdownHtml(wrapTables(enhanced))
+              const finalHtml = sanitizeMarkdownHtml(enhanceMarkdownLinks(wrapTables(enhanced)))
               setHtml(finalHtml)
               // Populate markdown cache only for completed (non-streaming) renders.
               // Theme is read at write-time: dark↔light switches invalidate naturally
@@ -253,7 +227,26 @@ export const MarkdownContent: Component<Props> = (props) => {
    * Event delegation for the code-block copy button.
    */
   const handleClick = (e: MouseEvent) => {
-    const target = e.target as Element
+    if (!(e.target instanceof Element)) return
+    const target = e.target
+
+    const fileEl = target.closest<HTMLElement>('[data-file-path]')
+    if (fileEl) {
+      e.preventDefault()
+      const filePath = fileEl.getAttribute('data-file-path')
+      if (filePath) props.onFileClick?.(filePath)
+      return
+    }
+
+    const linkEl = target.closest<HTMLAnchorElement>('a[href]')
+    if (linkEl) {
+      const href = linkEl.getAttribute('data-external-url') ?? linkEl.getAttribute('href') ?? ''
+      if (/^https?:\/\//i.test(href)) {
+        e.preventDefault()
+        void window.openpi?.openExternal?.(href)
+        return
+      }
+    }
 
     // ── Copy button ───────────────────────────────────────────────────
     const btn = target.closest<HTMLButtonElement>('.code-copy-btn')
