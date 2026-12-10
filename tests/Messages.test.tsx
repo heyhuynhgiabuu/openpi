@@ -1,4 +1,4 @@
-import { cleanup, render } from '@solidjs/testing-library'
+import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { AssistantMessageGroup } from '../src/components/conversation/Messages'
@@ -122,7 +122,7 @@ describe('AssistantMessageGroup with a codemode run and its nested write', () =>
     expect(container.querySelectorAll('.tool-shimmer-scope.is-tool-shimmering')).toHaveLength(1)
   })
 
-  it('draws the same single settled card live and after the history reloads', () => {
+  it('draws the same single settled card live and after the history reloads', async () => {
     const live = renderRail(assistantRows(fold(codemodeTurnEvents())), false)
     const resumed: SessionHistoryMessage[] = []
     const state: HistoryReadState = { lastUserTimestampMs: null }
@@ -133,6 +133,11 @@ describe('AssistantMessageGroup with a codemode run and its nested write', () =>
     )
 
     for (const container of [live, reloaded]) {
+      const toggle = container.querySelector('.turn-worklog-toggle')
+      expect(toggle).not.toBeNull()
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+      if (toggle) fireEvent.click(toggle)
+      await Promise.resolve()
       expect(container.querySelectorAll('.tool-shimmer-scope')).toHaveLength(1)
       expect(container.querySelectorAll('.is-tool-shimmering')).toHaveLength(0)
     }

@@ -3140,3 +3140,167 @@
   color: var(--ink);
   border-color: var(--hairline);
 }
+
+/* ── Turn Worklog (collapsed intermediate steps above final answer) ───────── */
+.turn-worklog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.turn-worklog-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-ui),
+    background var(--duration-fast) var(--ease-ui);
+}
+
+.turn-worklog-toggle:hover {
+  color: var(--ink);
+  background: var(--surface-soft);
+}
+
+.turn-worklog-toggle.has-error {
+  color: var(--danger);
+}
+
+.turn-worklog-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.turn-worklog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hairline);
+}
+
+/* ── Sticky Turn Diff Pill (above composer) ───────────────────────────────── */
+.turn-diff-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--conversation-max-width, 760px);
+  margin: 0 auto 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-diff-pill-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.turn-diff-pill-count {
+  color: var(--graphite);
+  font-weight: 500;
+}
+
+.turn-diff-pill-added {
+  color: var(--success, #4ade80);
+  font-family: var(--font-code);
+  font-weight: 500;
+}
+
+.turn-diff-pill-removed {
+  color: var(--danger);
+  font-family: var(--font-code);
+  font-weight: 500;
+}
+
+.turn-diff-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--surface-card);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    border-color var(--duration-fast) var(--ease-ui);
+}
+
+.turn-diff-pill-btn:hover {
+  border-color: var(--hairline-strong);
+  background: var(--surface-hover, var(--surface-card));
+}
+
+/* ── Inline Markdown File & GitHub PR/Issue Pills ─────────────────────────── */
+.md-content .md-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  margin: 0 1px;
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  background: var(--surface-soft);
+  color: var(--ink-soft, var(--ink));
+  font-family: var(--font-code);
+  font-size: 0.875em;
+  line-height: 1.45;
+  text-decoration: none;
+  vertical-align: baseline;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    border-color var(--duration-fast) var(--ease-ui),
+    color var(--duration-fast) var(--ease-ui);
+}
+
+.md-content .md-pill:hover {
+  background: var(--surface-card);
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.md-content .md-pill--file::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent, #60a5fa);
+  flex-shrink: 0;
+}
+
+.md-content .md-pill--github::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--purple, #a78bfa);
+  flex-shrink: 0;
+}

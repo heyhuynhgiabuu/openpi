@@ -247,12 +247,22 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
     scrollToBottomIndex(true)
   }
 
-  const renderTimelineItem = (item: RenderItem) => {
+  const activeAssistantGroupIdx = createMemo(() => {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const entry = items[i]
+      if (!entry) continue
+      if (entry.kind === 'assistant-group') return i
+      if (entry.message.role === 'user') return -1
+    }
+    return -1
+  })
+
+  const renderTimelineItem = (item: RenderItem, index: () => number) => {
     if (item.kind === 'assistant-group') {
       return (
         <AssistantMessageGroup
           messages={item.messages}
-          agentStreaming={props.isStreaming}
+          agentStreaming={props.isStreaming && index() === activeAssistantGroupIdx()}
           onFork={props.onFork}
           onFileClick={props.onFileClick}
           onOpenSubSession={props.onOpenSubSession}
@@ -350,7 +360,7 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
                   'padding-top': `${getTopSpacing(items, index())}px`,
                 }}
               >
-                {renderTimelineItem(item)}
+                {renderTimelineItem(item, index)}
               </div>
             )}
           </VList>

@@ -6,6 +6,7 @@ import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { ModelInfo } from '../../lib/ipc'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
+import { TurnDiffPill } from '../conversation/TurnDiffPill'
 import { SubagentFileWidget, TodoListTray } from '../SubagentFileWidget'
 import { SubagentWidget } from '../SubagentWidget'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
@@ -63,23 +64,15 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
 
   const taskAgents = useTaskAgents(() => props.cwd)
 
-  let lastReviewChangeCount = 0
-
   createTrackedEffect(() => {
     if (props.showGitHistory) setHistoryActive(true)
     else setHistoryActive(false)
   })
 
   createTrackedEffect(() => {
-    const count = reviewChangeCount()
-    if (count > lastReviewChangeCount) {
-      setReviewSource('last-turn')
-      setHistoryActive(false)
-      props.fm.openReviewTab()
-    } else if (count === 0 && reviewSource() === 'last-turn') {
+    if (reviewChangeCount() === 0 && reviewSource() === 'last-turn') {
       setReviewSource('git')
     }
-    lastReviewChangeCount = count
   })
 
   createTrackedEffect(() => {
@@ -94,7 +87,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   return (
     <div class="center-col">
       <main
-        class={`main-panel${props.fm.openFiles().length > 0 || props.showGitHistory || reviewChangeCount() > 0 ? ' main-panel--split' : ''}`}
+        class={`main-panel${props.fm.openFiles().length > 0 || props.showGitHistory ? ' main-panel--split' : ''}`}
       >
         <div class="main-panel-conversation">
           <Show when={props.session.isSubSession()}>
@@ -204,6 +197,17 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               </div>
             )}
           </Show>
+
+          <TurnDiffPill
+            changes={props.agentReview.changes}
+            onOpenReview={() => {
+              props.fm.setActiveDiff(null)
+              props.fm.setCommitDiffHash(null)
+              setReviewSource('last-turn')
+              setHistoryActive(false)
+              props.fm.openReviewTab()
+            }}
+          />
 
           <Composer
             input={props.session.input}
