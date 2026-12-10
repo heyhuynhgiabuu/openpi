@@ -105,6 +105,10 @@
   font-size: 11px;
   color: var(--ash);
 }
+.cp-auth-import-error {
+  font-size: 11px;
+  color: var(--danger, #e5534b);
+}
 .cp-auth-import-btn {
   flex-shrink: 0;
   padding: 4px 10px;

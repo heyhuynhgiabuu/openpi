@@ -7,7 +7,7 @@ import {
   SafeStorageCredentialStore,
 } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
-import { runStartupAuthSync } from './durableMigration'
+import { runStartupAuthSync } from './durableAuthSync'
 import { buildAttachedConversationState } from './durableMainAttach'
 import { dispatchDurableCommand, type ActiveDurableContext } from './durableMainCommands'
 import {
@@ -22,7 +22,11 @@ import {
 } from './durableMainLifecycle'
 import { authorizeDurableSubagent, stopAuthorizedSubagent } from './durableSubagentAuth'
 import { createDurableMainProviders } from './durableMainProviders'
-import type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
+import type {
+  DurableMainHost,
+  DurableMainHostDeps,
+  StartDurableSessionOptions,
+} from './durableMainTypes'
 import { createMainExtensionUiGate } from './durableMainUiGate'
 import { createDurableMainViewManager } from './durableMainViews'
 
@@ -126,6 +130,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
 
   const providers = createDurableMainProviders({
     getAgentDir,
+    sessionIndex,
     getCredentialStore,
     getModelsRuntime,
     emitLoginEvent,
@@ -187,17 +192,13 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     resolveDefaultModel: providers.resolveDefaultModel,
     getActiveModelInfo: () =>
       active?.model ? { provider: active.model.provider, modelId: active.model.id } : null,
-    async startSession(
-      cwd: string,
-      options?: { sessionFile?: string; workspacePath?: string }
-    ): Promise<SessionReady> {
+    async startSession(cwd: string, options?: StartDurableSessionOptions): Promise<SessionReady> {
       assertOpen()
       await runMigrationsOnce()
       const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
       return resolveAndAttachDurableSession({
         cwd,
-        workspacePath: options?.workspacePath,
-        sessionFile: options?.sessionFile,
+        ...options,
         agentDir: deps.getAgentDir(),
         sessionIndex: deps.sessionIndex,
         harness,
@@ -275,8 +276,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     openRemoteTerminal: async (targetId, options) =>
       (await getHarness()).openRemoteTerminal(targetId, options),
     evictRemoteTarget: (targetId) => {
-      if (harnessPromise)
-        void harnessPromise.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)
+      void harnessPromise?.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)
     },
     async close(): Promise<void> {
       closed = true

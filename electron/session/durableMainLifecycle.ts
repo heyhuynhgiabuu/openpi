@@ -16,6 +16,7 @@ import type { ActiveDurableContext } from './durableMainCommands'
 import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
+import { parseThinkingLevel, resolveInitialModelChoice } from './durableAuthSync'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
 import type { SessionIndexStore } from './sessionIndex'
@@ -209,6 +210,8 @@ export async function resolveAndAttachDurableSession(deps: {
   cwd: string
   workspacePath?: string
   sessionFile?: string
+  initialModel?: { provider: string; modelId: string }
+  initialThinkingLevel?: string
   agentDir: string
   sessionIndex: SessionIndexStore
   harness: MultiDurableHarness
@@ -222,8 +225,10 @@ export async function resolveAndAttachDurableSession(deps: {
     cwd: remote ? undefined : cwd,
     projectTrusted: remote ? false : sessionIndex.isWorkspaceTrusted(cwd),
   })
-  const choice = await runtime.chooseModel(settings)
-  if (!choice) throw new Error('no model has credentials; sign in to one in settings')
+  const choice = await resolveInitialModelChoice(runtime, settings, deps.initialModel)
+  const thinkingLevel = parseThinkingLevel(
+    deps.initialThinkingLevel ?? settings.getEffectiveSettings().defaultThinkingLevel
+  )
 
   const openExisting = async (conversationId: number): Promise<SessionReady> => {
     const sessionPath = durableSessionPath(conversationId)
@@ -276,10 +281,12 @@ export async function resolveAndAttachDurableSession(deps: {
     })
   }
 
-  const created = await harness.createConversation({
+  const createInput: Parameters<MultiDurableHarness['createConversation']>[0] = {
     cwd,
     model: { provider: choice.provider, modelId: choice.modelId },
-  })
+  }
+  if (thinkingLevel) createInput.thinkingLevel = thinkingLevel
+  const created = await harness.createConversation(createInput)
   return attach({
     conversationId: created.conversationId,
     rootConversationId: created.conversationId,

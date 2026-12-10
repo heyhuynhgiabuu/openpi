@@ -27,8 +27,17 @@ export type StartSessionOptions = {
 
 let _state: SessionState | null = null
 let _deferredWorkspace: string | null = null
+let _pendingModel: { provider: string; modelId: string } | null = null
+let _pendingThinkingLevel: string | null = null
 let _refreshInFlight: Promise<void> | null = null
 let _replacementGeneration = 0
+
+export const setPendingModel = (model: { provider: string; modelId: string } | null): void => {
+  _pendingModel = model
+}
+export const setPendingThinkingLevel = (level: string | null): void => {
+  _pendingThinkingLevel = level
+}
 
 let _mainWindow: BrowserWindow | null = null
 let _sessionIndex: SessionIndexStore | null = null
@@ -154,6 +163,13 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   // cannot act on the previous workspace while replacement is in flight.
   suspendSessionValues()
 
+  const initialModel = !options.sessionFile ? (_pendingModel ?? undefined) : undefined
+  const initialThinkingLevel = !options.sessionFile
+    ? (_pendingThinkingLevel ?? undefined)
+    : undefined
+  _pendingModel = null
+  _pendingThinkingLevel = null
+
   let readyPayload: SessionReady
   let workspacePath = options.rootCwd ?? cwd
   try {
@@ -165,6 +181,8 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
     readyPayload = await _durableMainHost.startSession(executionCwd, {
       sessionFile: options.sessionFile,
       workspacePath,
+      initialModel,
+      initialThinkingLevel,
     })
   } catch (error) {
     if (generation === _replacementGeneration && previous) restoreSessionValues(previous)
@@ -223,6 +241,8 @@ export function activeWorkspacePath(): string | null {
 
 export async function showDeferredWorkspace(cwd: string): Promise<void> {
   const generation = _replacementGeneration
+  _pendingModel = null
+  _pendingThinkingLevel = null
   const [workspacePath, defaultModel] = await Promise.all([
     _sessionIndex?.upsertWorkspace(cwd).then((p) => p ?? cwd) ?? Promise.resolve(cwd),
     _durableMainHost?.resolveDefaultModel().catch(() => null) ?? Promise.resolve(null),

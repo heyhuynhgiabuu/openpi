@@ -22,7 +22,12 @@ import {
 } from '../../src/lib/ipc'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { getAgentDir } from '../services/shellEnv'
-import { getDurableMainHost, getSessionState } from '../session/sessionHost'
+import {
+  getDurableMainHost,
+  getSessionState,
+  setPendingModel,
+  setPendingThinkingLevel,
+} from '../session/sessionHost'
 
 type ModelsJsonProviderEntry = {
   name?: string
@@ -66,6 +71,7 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
   ipcMain.handle(IPC.SET_MODEL, async (_event, raw: unknown) => {
     const { provider, modelId } = setModelSchema.parse(raw)
     if (!getSessionState()) {
+      setPendingModel({ provider, modelId })
       createOpenPiSettingsStore({ agentDir: getAgentDir() }).setDefaultModel(provider, modelId)
       return
     }
@@ -75,6 +81,7 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
   ipcMain.handle(IPC.SET_THINKING, async (_event, raw: unknown) => {
     const { level } = setThinkingSchema.parse(raw)
     if (!getSessionState()) {
+      setPendingThinkingLevel(level)
       createOpenPiSettingsStore({ agentDir: getAgentDir() }).setDefaultThinkingLevel(level)
       return
     }

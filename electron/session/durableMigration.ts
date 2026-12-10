@@ -3,12 +3,7 @@ import path from 'node:path'
 import type { CredentialStore } from '@earendil-works/pi-ai'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { DurableModelRef } from '../pi/durable/types'
-import {
-  type AuthImportResult,
-  executeAuthJsonImport,
-  previewAuthJsonImport,
-  ROTATING_OAUTH_WARNING,
-} from '../services/credentials/authImport'
+import { executeAuthJsonImport, ROTATING_OAUTH_WARNING } from '../services/credentials/authImport'
 import {
   conversationMessageCount,
   firstUserMessage,
@@ -198,65 +193,5 @@ export async function migrateAuthJsonOnce(options: {
     imported: result.imported,
     skipped: result.skipped,
     warnings: result.warnings,
-  }
-}
-
-/**
- * Syncs newly added non-rotating `api_key` credentials from `~/.pi/agent/auth.json` into
- * `SafeStorageCredentialStore` without overwriting stored entries or touching rotating OAuth tokens.
- */
-export async function syncMissingApiKeysFromAuthJson(options: {
-  agentDir: string
-  credentialStore: CredentialStore
-  safeStorageAvailable: boolean
-  emitWarning?: (message: string) => void
-}): Promise<AuthImportResult> {
-  const { agentDir, credentialStore, safeStorageAvailable, emitWarning } = options
-  if (!safeStorageAvailable) return { imported: [], skipped: [], warnings: [] }
-
-  const authPath = path.join(agentDir, 'auth.json')
-  const preview = await previewAuthJsonImport({ authPath, store: credentialStore })
-  if (!preview.exists) return { imported: [], skipped: [], warnings: [] }
-
-  const missingApiKeyIds = preview.candidates
-    .filter((candidate) => candidate.status === 'importable' && candidate.type === 'api_key')
-    .map((candidate) => candidate.providerId)
-
-  if (missingApiKeyIds.length === 0) {
-    return { imported: [], skipped: [], warnings: [] }
-  }
-
-  const result = await executeAuthJsonImport({
-    authPath,
-    store: credentialStore,
-    overwrite: false,
-    providerIds: missingApiKeyIds,
-  })
-  for (const warning of result.warnings) {
-    if (warning !== ROTATING_OAUTH_WARNING) emitWarning?.(warning)
-  }
-  return result
-}
-
-/** Runs the one-time full auth.json migration followed by ongoing missing-API-key sync. */
-export async function runStartupAuthSync(options: {
-  agentDir: string
-  sessionIndex: SessionIndexStore
-  credentialStore: CredentialStore
-  safeStorageAvailable: boolean
-  emitWarning?: (message: string) => void
-}): Promise<void> {
-  try {
-    await migrateAuthJsonOnce(options)
-    await syncMissingApiKeysFromAuthJson({
-      agentDir: options.agentDir,
-      credentialStore: options.credentialStore,
-      safeStorageAvailable: options.safeStorageAvailable,
-      emitWarning: options.emitWarning,
-    })
-  } catch (error) {
-    options.emitWarning?.(
-      `startup auth sync failed: ${error instanceof Error ? error.message : String(error)}`
-    )
   }
 }

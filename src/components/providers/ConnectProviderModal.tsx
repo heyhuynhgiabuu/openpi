@@ -37,6 +37,7 @@ export function ConnectProviderModal(props: Props) {
   const [customProviders, setCustomProviders] = createSignal<CustomProviderInfo[]>([])
   const [authImportPreview, setAuthImportPreview] = createSignal<AuthImportPreview | null>(null)
   const [authImporting, setAuthImporting] = createSignal(false)
+  const [authImportError, setAuthImportError] = createSignal<string | null>(null)
   const [search, setSearch] = createSignal('')
   const [expandedId, setExpandedId] = createSignal<string | null>(null)
   const [apiKeyInput, setApiKeyInput] = createSignal('')
@@ -65,13 +66,13 @@ export function ConnectProviderModal(props: Props) {
   const handleImportAuthJson = async () => {
     if (authImporting()) return
     setAuthImporting(true)
-    setListError(null)
+    setAuthImportError(null)
     try {
       await window.openpi.importAuthJson()
       await loadProviders()
       props.onConnected()
     } catch (error) {
-      setListError(error instanceof Error ? error.message : String(error))
+      setAuthImportError(error instanceof Error ? error.message : String(error))
     } finally {
       setAuthImporting(false)
     }
@@ -268,6 +269,7 @@ export function ConnectProviderModal(props: Props) {
         onDismissLoginError={() => setLoginPhase({ phase: 'idle' })}
         authImportPreview={authImportPreview()}
         authImporting={authImporting()}
+        authImportError={authImportError()}
         onImportAuthJson={() => void handleImportAuthJson()}
       />
     )

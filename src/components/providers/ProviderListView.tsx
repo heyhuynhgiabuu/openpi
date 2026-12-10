@@ -40,6 +40,7 @@ interface ProviderListViewProps {
   onDismissLoginError: () => void
   authImportPreview?: AuthImportPreview | null
   authImporting?: boolean
+  authImportError?: string | null
   onImportAuthJson?: () => void
 }
 
@@ -101,6 +102,9 @@ export function ProviderListView(props: ProviderListViewProps) {
                   <div class="cp-auth-import-warn">
                     OAuth tokens rotate on refresh and may sign out Pi CLI sessions.
                   </div>
+                </Show>
+                <Show when={props.authImportError}>
+                  {(err) => <div class="cp-auth-import-error">{err()}</div>}
                 </Show>
               </div>
               <button

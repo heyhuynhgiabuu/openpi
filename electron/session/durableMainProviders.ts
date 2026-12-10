@@ -16,6 +16,8 @@ import { executeAuthJsonImport, previewAuthJsonImport } from '../services/creden
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
+import { markProviderDisconnected, unmarkProviderDisconnected } from './durableAuthSync'
+import type { SessionIndexStore } from './sessionIndex'
 
 /**
  * Main-process provider, model, OAuth login, and filesystem resource operations for
@@ -34,6 +36,7 @@ export function toModelInfo(model: Model<Api>): ModelInfo {
 
 export interface DurableMainProvidersDeps {
   getAgentDir: () => string
+  sessionIndex?: SessionIndexStore
   getCredentialStore: () => Promise<SafeStorageCredentialStore>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   emitLoginEvent: (event: ProviderLoginEvent) => void
@@ -112,21 +115,27 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
 
     async importAuthJson(overwrite?: boolean): Promise<AuthImportResult> {
       const store = await deps.getCredentialStore()
-      return executeAuthJsonImport({
+      const result = await executeAuthJsonImport({
         authPath: path.join(deps.getAgentDir(), 'auth.json'),
         store,
         overwrite,
       })
+      if (deps.sessionIndex) {
+        for (const id of result.imported) await unmarkProviderDisconnected(deps.sessionIndex, id)
+      }
+      return result
     },
 
     async setProviderKey(provider: string, apiKey: string): Promise<void> {
       const runtime = await deps.getModelsRuntime()
       await runtime.setApiKey(provider, apiKey)
+      if (deps.sessionIndex) await unmarkProviderDisconnected(deps.sessionIndex, provider)
     },
 
     async removeProviderKey(provider: string): Promise<void> {
       const runtime = await deps.getModelsRuntime()
       await runtime.logout(provider)
+      if (deps.sessionIndex) await markProviderDisconnected(deps.sessionIndex, provider)
     },
 
     loginProvider(providerId: string): void {
@@ -175,6 +184,7 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
             },
           }
           await runtime.loginOAuth(providerId, interaction)
+          if (deps.sessionIndex) await unmarkProviderDisconnected(deps.sessionIndex, providerId)
           deps.emitLoginEvent({ type: 'success' })
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
@@ -189,6 +199,7 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     async logoutProvider(providerId: string): Promise<void> {
       const runtime = await deps.getModelsRuntime()
       await runtime.logout(providerId)
+      if (deps.sessionIndex) await markProviderDisconnected(deps.sessionIndex, providerId)
     },
 
     resolveProviderPrompt(providerId: string, value: string): void {
