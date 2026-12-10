@@ -1,19 +1,10 @@
-/**
- * RefsPickerPanel — standalone branch/stash picker Portal.
- *
- * Always mounted in App. Opens/closes independently of whether the git panel
- * is open. Exposes a `registerToggle` prop so App can wire TopBar's branch
- * chip click directly to this component regardless of git panel state.
- */
-import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import type { GitBranchRef, GitRefsResult, GitStashEntry } from '../../lib/ipc'
 
 interface RefsPickerPanelProps {
   cwd: string | null
-  /** Called once on mount with the toggle fn — store it to open from TopBar. */
   registerToggle: (fn: () => void) => void
-  /** Called after a successful branch checkout (so GitPanel can refresh). */
   onBranchCheckedOut?: () => void
 }
 
@@ -36,7 +27,10 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
     }
   })
 
+  let lastLoadedCwd: string | null = null
+
   const loadRefs = async () => {
+    lastLoadedCwd = props.cwd
     setLoading(true)
     setMessage(null)
     try {
@@ -55,8 +49,17 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
     if (next) await loadRefs()
   }
 
+  createTrackedEffect(() => {
+    const currentCwd = props.cwd
+    if (open() && currentCwd && currentCwd !== lastLoadedCwd) {
+      queueMicrotask(() => {
+        if (mounted && open()) void loadRefs()
+      })
+    }
+  })
+
   const handleCheckout = async (branch: GitBranchRef) => {
-    if (branch.current || branch.remote) return
+    if (branch.current || branch.remote || branch.worktreePath) return
     setMessage(null)
     const result = await window.openpi.git.checkoutBranch(branch.name)
     if (!mounted || !result) return
@@ -177,11 +180,21 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
                     <button
                       type="button"
                       class="git-ref-row"
-                      disabled={branch.current}
+                      disabled={branch.current || Boolean(branch.worktreePath)}
+                      title={
+                        branch.worktreePath
+                          ? `Checked out in worktree: ${branch.worktreePath}`
+                          : undefined
+                      }
                       onClick={() => void handleCheckout(branch)}
                     >
                       <span>{branch.current ? '✓' : ''}</span>
-                      <span>{branch.name}</span>
+                      <span class="git-ref-name-cell">
+                        <span class="git-ref-name">{branch.name}</span>
+                        <Show when={branch.worktreePath}>
+                          <span class="git-ref-wt-badge">Worktree</span>
+                        </Show>
+                      </span>
                       <span>{branch.commit.slice(0, 7)}</span>
                     </button>
                   )}

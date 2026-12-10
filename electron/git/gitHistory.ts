@@ -3,8 +3,11 @@
  * Extracted from gitHost.ts.
  */
 
+import fs from 'node:fs'
+import path from 'node:path'
 import simpleGit from 'simple-git'
 import type {
+  GitBranchRef,
   GitGraphColumn,
   GitGraphRow,
   GitHistoryCommit,
@@ -133,20 +136,57 @@ export async function getGitHistory(
 
 // ─── Refs (branches, tags, stashes) ────────────────────────────────────────
 
+function realpathSafe(targetPath: string): string {
+  try {
+    return fs.realpathSync(targetPath)
+  } catch {
+    return path.resolve(targetPath)
+  }
+}
+
+export async function findBranchWorktreePath(cwd: string, branch: string): Promise<string | null> {
+  const git = simpleGit({ baseDir: cwd })
+  const raw = await git
+    .raw(['branch', '--list', branch, '--no-color', '--format=%(worktreepath)'])
+    .catch(() => '')
+  const wtPath = raw.trim()
+  if (!wtPath) return null
+  return realpathSafe(wtPath) !== realpathSafe(cwd) ? wtPath : null
+}
+
 export async function getGitRefs(cwd: string): Promise<GitRefsResult> {
   const git = simpleGit({ baseDir: cwd })
-  const [branches, stashSummary] = await Promise.all([
-    git.branch(['--all', '--no-color']),
+  const [rawBranches, stashSummary] = await Promise.all([
+    git.raw([
+      'branch',
+      '--all',
+      '--no-color',
+      '--format=%(HEAD)\t%(refname)\t%(refname:short)\t%(objectname:short)\t%(worktreepath)',
+    ]),
     git.stashList(),
   ])
 
-  const branchRefs: GitBranchRef[] = branches.all.map((name) => ({
-    name,
-    label: name.replace(/^remotes\//, ''),
-    commit: '',
-    current: name === branches.current,
-    remote: name.startsWith('remotes/'),
-  }))
+  const realCwd = realpathSafe(cwd)
+  const branchRefs: GitBranchRef[] = []
+  for (const line of rawBranches.split('\n')) {
+    if (!line.trim()) continue
+    const [head = '', refname = '', shortName = '', shortSha = '', rawWtPath = ''] =
+      line.split('\t')
+    if (!shortName || refname.endsWith('/HEAD')) continue
+    const remote = refname.startsWith('refs/remotes/')
+    const wtPath = rawWtPath.trim()
+    const otherWorktreePath =
+      !remote && wtPath && realpathSafe(wtPath) !== realCwd ? wtPath : undefined
+    const ref: GitBranchRef = {
+      name: remote ? `remotes/${shortName}` : shortName,
+      label: shortName,
+      commit: shortSha.trim(),
+      current: head.trim() === '*',
+      remote,
+    }
+    if (otherWorktreePath) ref.worktreePath = otherWorktreePath
+    branchRefs.push(ref)
+  }
 
   const stashes: GitStashEntry[] = stashSummary.all.map((stash, index) => ({
     index,
@@ -157,5 +197,3 @@ export async function getGitRefs(cwd: string): Promise<GitRefsResult> {
 
   return gitRefsResultSchema.parse({ branches: branchRefs, stashes })
 }
-
-import type { GitBranchRef } from '../../src/lib/ipc'

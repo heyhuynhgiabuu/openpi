@@ -12,6 +12,7 @@
 import simpleGit from 'simple-git'
 import type { GitCheckoutBranchResult, GitStatusResult } from '../../src/lib/ipc'
 import { getGitStatus } from './gitDiffStatus'
+import { findBranchWorktreePath } from './gitHistory'
 import { withGitLock } from './gitLock'
 
 // ─── Re-exports — consumers import from gitHost.ts ─────────────────────────
@@ -86,6 +87,15 @@ export async function checkoutBranch(
         ok: false,
         branch,
         output: 'Commit, stash, or discard local changes before switching branches.',
+      }
+    }
+
+    const otherWorktree = await findBranchWorktreePath(cwd, branch)
+    if (otherWorktree) {
+      return {
+        ok: false,
+        branch,
+        output: `Branch "${branch}" is already checked out in another worktree (${otherWorktree}). Switch to that worktree session instead.`,
       }
     }
 

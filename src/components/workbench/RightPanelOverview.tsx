@@ -14,10 +14,42 @@ import type { OpenPiSubagentNode } from '../../lib/ipc'
 
 const COMPLETED_PAGE_SIZE = 6
 
+export type OverviewSectionKey =
+  | 'review'
+  | 'files'
+  | 'changes'
+  | 'history'
+  | 'terminal'
+  | 'sideQuestion'
+  | 'subagents'
+
+export type OverviewSectionsVisibility = Record<OverviewSectionKey, boolean>
+
+export const DEFAULT_OVERVIEW_SECTIONS: OverviewSectionsVisibility = {
+  review: true,
+  files: true,
+  changes: true,
+  history: true,
+  terminal: true,
+  sideQuestion: true,
+  subagents: true,
+}
+
+export const OVERVIEW_SECTION_ITEMS: readonly { key: OverviewSectionKey; label: string }[] = [
+  { key: 'review', label: 'Review' },
+  { key: 'files', label: 'Files' },
+  { key: 'changes', label: 'Changes' },
+  { key: 'history', label: 'History' },
+  { key: 'terminal', label: 'Terminal' },
+  { key: 'sideQuestion', label: 'Side Question' },
+  { key: 'subagents', label: 'Subagents' },
+]
+
 export interface RightPanelOverviewProps {
   changeCount: number | null
   reviewChangeCount: number
   subagents: readonly OpenPiSubagentNode[]
+  visibleSections?: Partial<OverviewSectionsVisibility>
   onOpenReview: () => void
   onOpenFiles: () => void
   onOpenChanges: () => void
@@ -71,55 +103,64 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
   const hiddenCompletedCount = createMemo(() =>
     Math.max(0, completedSubagents().length - COMPLETED_PAGE_SIZE)
   )
+  const showSection = (key: OverviewSectionKey) => props.visibleSections?.[key] !== false
 
   return (
     <div class="rp-overview">
       <div class="rp-overview-group" role="list" aria-label="Workspace surfaces">
-        <button type="button" class="rp-overview-item" onClick={props.onOpenReview}>
-          <FilePen size={14} class="rp-overview-icon" />
-          <span class="rp-overview-label">Review</span>
-          <Show when={props.reviewChangeCount > 0}>
-            <span class="rp-badge">{props.reviewChangeCount}</span>
-          </Show>
-        </button>
-
-        <div class="rp-overview-row">
-          <button type="button" class="rp-overview-item" onClick={props.onOpenFiles}>
-            <FolderOpen size={14} class="rp-overview-icon" />
-            <span class="rp-overview-label">Files</span>
+        <Show when={showSection('review')}>
+          <button type="button" class="rp-overview-item" onClick={props.onOpenReview}>
+            <FilePen size={14} class="rp-overview-icon" />
+            <span class="rp-overview-label">Review</span>
+            <Show when={props.reviewChangeCount > 0}>
+              <span class="rp-badge">{props.reviewChangeCount}</span>
+            </Show>
           </button>
-          <button
-            type="button"
-            class="rp-overview-icon-btn"
-            onClick={props.onOpenFileSearch}
-            title="Quick open file (⌘P)"
-            aria-label="Quick open file"
-          >
-            <Search size={13} />
+        </Show>
+
+        <Show when={showSection('files')}>
+          <div class="rp-overview-row">
+            <button type="button" class="rp-overview-item" onClick={props.onOpenFiles}>
+              <FolderOpen size={14} class="rp-overview-icon" />
+              <span class="rp-overview-label">Files</span>
+            </button>
+            <button
+              type="button"
+              class="rp-overview-icon-btn"
+              onClick={props.onOpenFileSearch}
+              title="Quick open file (⌘P)"
+              aria-label="Quick open file"
+            >
+              <Search size={13} />
+            </button>
+          </div>
+        </Show>
+
+        <Show when={showSection('changes')}>
+          <button type="button" class="rp-overview-item" onClick={props.onOpenChanges}>
+            <GitBranch size={14} class="rp-overview-icon" />
+            <span class="rp-overview-label">Changes</span>
+            <Show when={props.changeCount && props.changeCount > 0}>
+              <span class="rp-badge">{props.changeCount}</span>
+            </Show>
           </button>
-        </div>
+        </Show>
 
-        <button type="button" class="rp-overview-item" onClick={props.onOpenChanges}>
-          <GitBranch size={14} class="rp-overview-icon" />
-          <span class="rp-overview-label">Changes</span>
-          <Show when={props.changeCount && props.changeCount > 0}>
-            <span class="rp-badge">{props.changeCount}</span>
-          </Show>
-        </button>
+        <Show when={showSection('history')}>
+          <button type="button" class="rp-overview-item" onClick={props.onOpenHistory}>
+            <Clock3 size={14} class="rp-overview-icon" />
+            <span class="rp-overview-label">History</span>
+          </button>
+        </Show>
 
-        <button type="button" class="rp-overview-item" onClick={props.onOpenHistory}>
-          <Clock3 size={14} class="rp-overview-icon" />
-          <span class="rp-overview-label">History</span>
-        </button>
-
-        <Show when={props.onOpenTerminal}>
+        <Show when={props.onOpenTerminal && showSection('terminal')}>
           <button type="button" class="rp-overview-item" onClick={() => props.onOpenTerminal?.()}>
             <Terminal size={14} class="rp-overview-icon" />
             <span class="rp-overview-label">Terminal</span>
           </button>
         </Show>
 
-        <Show when={props.onOpenSideQuestion}>
+        <Show when={props.onOpenSideQuestion && showSection('sideQuestion')}>
           <button
             type="button"
             class="rp-overview-item"
@@ -131,82 +172,84 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
         </Show>
       </div>
 
-      <section class="rp-overview-section" aria-label="Subagents">
-        <div class="rp-overview-section-header">
-          <span>Subagents</span>
-          <Show when={inspectableSubagents().length > 0}>
-            <span class="rp-overview-count">{inspectableSubagents().length}</span>
-          </Show>
-        </div>
+      <Show when={showSection('subagents')}>
+        <section class="rp-overview-section" aria-label="Subagents">
+          <div class="rp-overview-section-header">
+            <span>Subagents</span>
+            <Show when={inspectableSubagents().length > 0}>
+              <span class="rp-overview-count">{inspectableSubagents().length}</span>
+            </Show>
+          </div>
 
-        <Show
-          when={inspectableSubagents().length > 0}
-          fallback={<div class="rp-overview-empty">No subagents in this session</div>}
-        >
-          <Show when={workingSubagents().length > 0}>
-            <div class="rp-overview-subheading">Working</div>
-            <div class="rp-overview-subagent-list">
-              <For each={workingSubagents()}>
-                {(node) => {
-                  const childId = node.childConversationIds[0]
-                  return (
-                    <button
-                      type="button"
-                      class="rp-overview-subagent is-working"
-                      onClick={() => {
-                        if (childId !== undefined) props.onOpenSubagent(childId)
-                      }}
-                    >
-                      <Loader2 size={13} class="rp-overview-spinner" />
-                      <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
-                      <Show when={node.background}>
-                        <span class="rp-overview-bg-pill">bg</span>
-                      </Show>
-                    </button>
-                  )
-                }}
-              </For>
-            </div>
-          </Show>
+          <Show
+            when={inspectableSubagents().length > 0}
+            fallback={<div class="rp-overview-empty">No subagents in this session</div>}
+          >
+            <Show when={workingSubagents().length > 0}>
+              <div class="rp-overview-subheading">Working</div>
+              <div class="rp-overview-subagent-list">
+                <For each={workingSubagents()}>
+                  {(node) => {
+                    const childId = node.childConversationIds[0]
+                    return (
+                      <button
+                        type="button"
+                        class="rp-overview-subagent is-working"
+                        onClick={() => {
+                          if (childId !== undefined) props.onOpenSubagent(childId)
+                        }}
+                      >
+                        <Loader2 size={13} class="rp-overview-spinner" />
+                        <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
+                        <Show when={node.background}>
+                          <span class="rp-overview-bg-pill">bg</span>
+                        </Show>
+                      </button>
+                    )
+                  }}
+                </For>
+              </div>
+            </Show>
 
-          <Show when={completedSubagents().length > 0}>
-            <div class="rp-overview-subheading">Completed</div>
-            <div class="rp-overview-subagent-list">
-              <For each={visibleCompletedSubagents()}>
-                {(node) => {
-                  const childId = node.childConversationIds[0]
-                  return (
-                    <button
-                      type="button"
-                      class="rp-overview-subagent"
-                      onClick={() => {
-                        if (childId !== undefined) props.onOpenSubagent(childId)
-                      }}
-                    >
-                      <CheckCircle2 size={13} class="rp-overview-done-icon" />
-                      <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
-                      <Show when={node.background}>
-                        <span class="rp-overview-bg-pill">bg</span>
-                      </Show>
-                    </button>
-                  )
-                }}
-              </For>
-              <Show when={hiddenCompletedCount() > 0}>
-                <button
-                  type="button"
-                  class="rp-overview-show-more"
-                  onClick={() => setShowAllCompleted((v) => !v)}
-                >
-                  {showAllCompleted()
-                    ? 'Show fewer'
-                    : `Show ${hiddenCompletedCount()} more subagent${hiddenCompletedCount() === 1 ? '' : 's'}`}
-                </button>
-              </Show>
-            </div>
+            <Show when={completedSubagents().length > 0}>
+              <div class="rp-overview-subheading">Completed</div>
+              <div class="rp-overview-subagent-list">
+                <For each={visibleCompletedSubagents()}>
+                  {(node) => {
+                    const childId = node.childConversationIds[0]
+                    return (
+                      <button
+                        type="button"
+                        class="rp-overview-subagent"
+                        onClick={() => {
+                          if (childId !== undefined) props.onOpenSubagent(childId)
+                        }}
+                      >
+                        <CheckCircle2 size={13} class="rp-overview-done-icon" />
+                        <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
+                        <Show when={node.background}>
+                          <span class="rp-overview-bg-pill">bg</span>
+                        </Show>
+                      </button>
+                    )
+                  }}
+                </For>
+                <Show when={hiddenCompletedCount() > 0}>
+                  <button
+                    type="button"
+                    class="rp-overview-show-more"
+                    onClick={() => setShowAllCompleted((v) => !v)}
+                  >
+                    {showAllCompleted()
+                      ? 'Show fewer'
+                      : `Show ${hiddenCompletedCount()} more subagent${hiddenCompletedCount() === 1 ? '' : 's'}`}
+                  </button>
+                </Show>
+              </div>
+            </Show>
           </Show>
-        </Show>
-      </section>
+        </section>
+      </Show>
     </div>
   )
 }

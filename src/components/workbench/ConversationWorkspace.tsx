@@ -11,6 +11,8 @@ import { TurnDiffPill } from '../conversation/TurnDiffPill'
 import { SubagentFileWidget, TodoListTray } from '../SubagentFileWidget'
 import { SubagentWidget } from '../SubagentWidget'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
+import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
+import { OverviewCard, type OverviewCardProps } from './OverviewCard'
 import { SubSessionBreadcrumb } from './SubSessionBreadcrumb'
 import { useCoreSlashCommands } from './useCoreSlashCommands'
 import { useTaskAgents } from './useTaskAgents'
@@ -58,6 +60,8 @@ interface ConversationWorkspaceProps {
   onResizePreview: (delta: number) => void
   onRequestFileSearch: () => void
   onFindOpened: () => void
+  overviewOpen: boolean
+  overviewHandlers: Omit<OverviewCardProps, 'changeCount' | 'reviewChangeCount' | 'subagents'>
   fm: ReturnType<typeof useAppFileManager>
 }
 
@@ -93,7 +97,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   return (
     <div class="center-col">
       <main
-        class={`main-panel${props.fm.openFiles().length > 0 || props.showGitHistory ? ' main-panel--split' : ''}`}
+        class={`main-panel${props.fm.openFiles().length > 0 || props.showGitHistory || props.overviewOpen ? ' main-panel--split' : ''}`}
       >
         <div class="main-panel-conversation">
           <Show when={props.session.isSubSession()}>
@@ -140,60 +144,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             <TodoListTray todoFiles={props.session.todoFiles} />
           </div>
 
-          <Show when={props.showRemoteSessionBar}>
-            <div class="remote-session-bar">
-              <span class="remote-session-bar-dot" />
-              {props.session.remoteSessionStatus?.status === 'running'
-                ? 'Agent running in '
-                : 'Mirroring session from '}
-              <strong>
-                {props.session.remoteSessionStatus?.app === 'pi-tui'
-                  ? 'Pi TUI'
-                  : (props.session.remoteSessionStatus?.app ?? 'another instance')}
-              </strong>
-              <Show when={props.session.remoteSessionStatus?.workspace}>
-                {(workspace) => <span> — {workspace()}</span>}
-              </Show>
-            </div>
-          </Show>
-
-          <Show when={props.session.error}>
-            {(getErr) => (
-              <div class="error-toast">
-                <span>{getErr()}</span>
-                <button type="button" onClick={() => props.session.setError(null)}>
-                  ×
-                </button>
-              </div>
-            )}
-          </Show>
-
-          <Show when={props.session.taskNotification}>
-            {(notif) => (
-              <div
-                class={{
-                  'subagent-notification': true,
-                  'subagent-notification--completed': notif().status === 'completed',
-                  'subagent-notification--failed': notif().status === 'failed',
-                }}
-              >
-                <span>
-                  <span class="subagent-notification-icon">
-                    {notif().status === 'completed' ? '✓' : '✗'}
-                  </span>
-                  {notif().status === 'completed' ? 'Task complete' : 'Task failed'}:{' '}
-                  {notif().description}
-                </span>
-                <button
-                  type="button"
-                  class="subagent-notification-dismiss"
-                  onClick={() => props.session.dismissTaskNotification()}
-                >
-                  ×
-                </button>
-              </div>
-            )}
-          </Show>
+          <ConversationWorkspaceBanners
+            session={props.session}
+            showRemoteSessionBar={props.showRemoteSessionBar}
+          />
 
           <TurnDiffPill
             changes={props.agentReview.changes}
@@ -275,6 +229,22 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               void props.session.openDurableSubSession(childId).catch(reportError)
             }
             onStopSubagent={(selector) => props.session.stopSubagent(selector)}
+          />
+        </Show>
+
+        <Show when={props.overviewOpen}>
+          <OverviewCard
+            changeCount={props.changeCount}
+            reviewChangeCount={reviewChangeCount()}
+            subagents={props.session.subagents}
+            onOpenReview={() => props.overviewHandlers.onOpenReview()}
+            onOpenFiles={() => props.overviewHandlers.onOpenFiles()}
+            onOpenChanges={() => props.overviewHandlers.onOpenChanges()}
+            onOpenHistory={() => props.overviewHandlers.onOpenHistory()}
+            onOpenFileSearch={() => props.overviewHandlers.onOpenFileSearch()}
+            onOpenTerminal={props.overviewHandlers.onOpenTerminal}
+            onOpenSideQuestion={props.overviewHandlers.onOpenSideQuestion}
+            onOpenSubagent={(id) => props.overviewHandlers.onOpenSubagent(id)}
           />
         </Show>
       </main>
