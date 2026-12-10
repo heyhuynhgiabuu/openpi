@@ -50,6 +50,9 @@ interface ConversationWorkspaceProps {
   changeCount: number | null
   onOpenFiles: () => void
   onOpenChanges: () => void
+  pendingSideQuestion: string | null
+  onConsumePendingSideQuestion: () => void
+  onOpenSideQuestion: (question?: string) => void
   onConnectProvider: () => void
   onManageModels: () => void
   onResizePreview: (delta: number) => void
@@ -84,6 +87,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   const coreCommands = useCoreSlashCommands(props.session, {
     onConnectProvider: () => props.onConnectProvider(),
     onOpenSessionMap: () => setSessionMapOpen(true),
+    onSideQuestion: (question) => props.onOpenSideQuestion(question),
   })
 
   return (
@@ -264,6 +268,9 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             changeCount={props.changeCount}
             onOpenFiles={props.onOpenFiles}
             onOpenChanges={props.onOpenChanges}
+            pendingSideQuestion={props.pendingSideQuestion}
+            onConsumePendingSideQuestion={props.onConsumePendingSideQuestion}
+            onOpenSideQuestion={props.onOpenSideQuestion}
             onOpenFullViewSubagent={(childId) =>
               void props.session.openDurableSubSession(childId).catch(reportError)
             }

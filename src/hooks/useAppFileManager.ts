@@ -9,6 +9,7 @@ import {
   isSubagentPreviewTab,
   makeDiffPreviewTab,
   makeNewPreviewTab,
+  makeSideQuestionTab,
   makeSubagentPreviewTab,
 } from '../lib/previewTabs'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
@@ -80,6 +81,10 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     selectPreviewTab(makeNewPreviewTab())
   }
 
+  const openSideQuestionTab = () => {
+    selectPreviewTab(makeSideQuestionTab(), { replaceNewTab: true })
+  }
+
   const openSubagentTab = (childConversationId: number, replaceActiveSubagent = false) => {
     selectPreviewTab(makeSubagentPreviewTab(childConversationId), {
       replaceNewTab: true,
@@ -118,12 +123,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     }
   }
 
-  /**
-   * Update any open previews when a file is renamed in the workspace.
-   * The preview pane keys by path; without this, a renamed file shows
-   * stale content (the old path no longer exists on disk) or fails to
-   * refresh its title to the new name.
-   */
   const renameFileInPreviews = (oldPath: string, newPath: string) => {
     if (oldPath === newPath) return
     const before = openFiles()
@@ -278,6 +277,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     openFile,
     openReviewTab,
     openNewTab,
+    openSideQuestionTab,
     openSubagentTab,
     closeTabById,
     closeFile,

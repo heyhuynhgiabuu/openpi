@@ -158,6 +158,8 @@ export const IPC = {
   EXPORT_SESSION_BUNDLE: 'openpi:export-session-bundle',
   READ_SKILL_FILE: 'openpi:read-skill-file',
   LIST_DIRECTORY: 'openpi:list-directory',
+  SIDE_QUESTION_ASK: 'openpi:side-question-ask',
+  SIDE_QUESTION_ABORT: 'openpi:side-question-abort',
 
   GET_PROVIDERS: 'openpi:get-providers',
   SET_PROVIDER_KEY: 'openpi:set-provider-key',
@@ -190,4 +192,5 @@ export const IPC = {
   ARTIFACT_UPDATE: 'openpi:artifact-update',
   EXTENSION_UI_REQUEST: 'openpi:extension-ui-request',
   AGENT_REVIEW_CHANGED: 'openpi:agent-review-changed',
+  SIDE_QUESTION_EVENT: 'openpi:side-question-event',
 } as const

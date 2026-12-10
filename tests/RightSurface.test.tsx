@@ -3,12 +3,14 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NewTabLauncher } from '../src/components/workbench/NewTabLauncher'
 import { RightPanelOverview } from '../src/components/workbench/RightPanelOverview'
+import { SideQuestionTab } from '../src/components/workbench/SideQuestionTab'
 import { SubagentInspectorTab } from '../src/components/workbench/SubagentInspectorTab'
 import { DEFAULT_DISPLAY_PREFERENCES } from '../src/lib/displayPreferences'
 import type {
   ConversationViewPatch,
   OpenPiConversationView,
   OpenPiSubagentNode,
+  SideQuestionEvent,
 } from '../src/lib/ipc'
 
 afterEach(() => {
@@ -211,5 +213,50 @@ describe('SubagentInspectorTab', () => {
     await Promise.resolve()
     expect(subscribeConversationView).not.toHaveBeenCalled()
     expect(screen.getByText('Viewing this subagent in the main conversation.')).toBeTruthy()
+  })
+})
+
+describe('SideQuestionTab', () => {
+  it('auto-submits pendingQuestion from /btw and renders streamed response', async () => {
+    const listeners: Array<(ev: SideQuestionEvent) => void> = []
+    const ask = vi.fn(async ({ requestId }: { requestId: string }) => {
+      for (const cb of listeners) {
+        cb({ type: 'delta', requestId, delta: 'Pure context answer' })
+        cb({ type: 'done', requestId, text: 'Pure context answer' })
+      }
+      return { started: true }
+    })
+    const onConsumePendingQuestion = vi.fn()
+
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      value: {
+        sideQuestion: {
+          ask,
+          abort: vi.fn(async () => ({ aborted: true })),
+          onEvent: (cb: (ev: SideQuestionEvent) => void) => {
+            listeners.push(cb)
+            return () => {}
+          },
+        },
+        fff: {
+          fileSearch: vi.fn(async () => []),
+        },
+      },
+    })
+
+    render(() => (
+      <SideQuestionTab
+        cwd="/tmp/repo"
+        pendingQuestion="Why does X happen?"
+        onConsumePendingQuestion={onConsumePendingQuestion}
+        onOpenFile={vi.fn()}
+      />
+    ))
+
+    await Promise.resolve()
+    expect(onConsumePendingQuestion).toHaveBeenCalledTimes(1)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Why does X happen?')).toBeTruthy()
   })
 })

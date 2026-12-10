@@ -2,6 +2,7 @@ import type { OpenPiSubagentNode } from './ipc'
 
 const DIFF_PREVIEW_TAB = 'openpi-diff://review'
 const NEW_PREVIEW_TAB = 'openpi-tab://new'
+const SIDE_QUESTION_TAB = 'openpi-tab://btw'
 const SUBAGENT_TAB_PREFIX = 'openpi-subagent://'
 
 export function makeDiffPreviewTab(): string {
@@ -24,6 +25,14 @@ export function isNewPreviewTab(tab: string | undefined): boolean {
   return tab === NEW_PREVIEW_TAB
 }
 
+export function makeSideQuestionTab(): string {
+  return SIDE_QUESTION_TAB
+}
+
+export function isSideQuestionTab(tab: string | undefined): boolean {
+  return tab === SIDE_QUESTION_TAB
+}
+
 export function makeSubagentPreviewTab(childConversationId: number): string {
   return `${SUBAGENT_TAB_PREFIX}${childConversationId}`
 }
@@ -41,12 +50,18 @@ export function parseSubagentPreviewTab(tab: string | undefined): number | null 
 }
 
 export function isSpecialPreviewTab(tab: string | undefined): boolean {
-  return isDiffPreviewTab(tab) || isNewPreviewTab(tab) || isSubagentPreviewTab(tab)
+  return (
+    isDiffPreviewTab(tab) ||
+    isNewPreviewTab(tab) ||
+    isSideQuestionTab(tab) ||
+    isSubagentPreviewTab(tab)
+  )
 }
 
 export function previewTabLabel(tab: string, subagents?: readonly OpenPiSubagentNode[]): string {
   if (isDiffPreviewTab(tab)) return 'Review'
   if (isNewPreviewTab(tab)) return 'New Tab'
+  if (isSideQuestionTab(tab)) return 'Side Question'
   const subagentId = parseSubagentPreviewTab(tab)
   if (subagentId !== null) {
     const match = subagents?.find((node) => node.childConversationIds.includes(subagentId))

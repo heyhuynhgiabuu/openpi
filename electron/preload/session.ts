@@ -24,6 +24,8 @@ import type {
   SessionTreeResponse,
   SessionTrajectoryResponse,
   SetModel,
+  SideQuestionAskRequest,
+  SideQuestionEvent,
   StopSubagentRequest,
   StopSubagentResult,
   UsageSummary,
@@ -32,7 +34,7 @@ import type {
   WorkspaceSummaryInfo,
   WorkspaceTrustResult,
 } from '../../src/lib/ipc'
-import { IPC } from '../../src/lib/ipc'
+import { IPC, sideQuestionEventSchema } from '../../src/lib/ipc'
 
 export const sessionApi = {
   getAppInfo: (): Promise<AppInfo> => ipcRenderer.invoke(IPC.GET_APP_INFO),
@@ -141,4 +143,18 @@ export const sessionApi = {
     limit?: number
   ): Promise<ConversationViewLoadOlderResult> =>
     ipcRenderer.invoke(IPC.CONVERSATION_VIEW_LOAD_OLDER, { conversationId, beforeEntryId, limit }),
+  sideQuestion: {
+    ask: (payload: SideQuestionAskRequest): Promise<{ started: boolean }> =>
+      ipcRenderer.invoke(IPC.SIDE_QUESTION_ASK, payload),
+    abort: (requestId: string): Promise<{ aborted: boolean }> =>
+      ipcRenderer.invoke(IPC.SIDE_QUESTION_ABORT, { requestId }),
+    onEvent: (cb: (event: SideQuestionEvent) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
+        const parsed = sideQuestionEventSchema.safeParse(raw)
+        if (parsed.success) cb(parsed.data)
+      }
+      ipcRenderer.on(IPC.SIDE_QUESTION_EVENT, handler)
+      return () => ipcRenderer.removeListener(IPC.SIDE_QUESTION_EVENT, handler)
+    },
+  },
 } as const

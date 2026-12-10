@@ -13,6 +13,7 @@ export function useCoreSlashCommands(
   actions: {
     onConnectProvider: () => void
     onOpenSessionMap: () => void
+    onSideQuestion: (question?: string) => void
   }
 ) {
   return createMemo<CoreSlashCommand[]>(() =>
@@ -54,6 +55,7 @@ export function useCoreSlashCommands(
       },
       onSetSessionName: (name) => void session.setSessionName(name),
       onOpenSessionMap: () => actions.onOpenSessionMap(),
+      onSideQuestion: (question) => actions.onSideQuestion(question),
       onShowSessionInfo: async () => {
         const info = (await session.getSessionInfo()) as {
           sessionFile: string | null

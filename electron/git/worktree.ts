@@ -5,6 +5,7 @@
  * All paths are resolved from the repository root (the "parent" repo).
  */
 
+import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
@@ -16,48 +17,92 @@ export interface WorktreeOptions {
   baseBranch: string
   /** Full path where the worktree will be created. */
   worktreePath: string
+  /** Optional branch name to create (defaults to `openpi/<shortId>`). */
+  branchName?: string
+}
+
+export interface CreateWorktreeResult {
+  worktreePath: string
+  branchName: string
+}
+
+export interface RemoveWorktreeResult {
+  removed: boolean
+  skippedDirty?: boolean
+}
+
+/** Generate a readable Git branch name for a managed worktree. */
+export function generateWorktreeBranchName(threadId: string): string {
+  const clean = threadId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 8) || 'wt'
+  return `openpi/${clean}`
 }
 
 /**
- * Create a detached Git worktree.
- *
- * Uses `git worktree add --detach <worktreePath> <baseBranch>`.
- * Creates the parent directory if it doesn't exist.
- *
- * @throws if the repo is not a Git repo, the branch doesn't exist,
- *         or the worktree path already exists.
+ * Create a Git worktree on a real named branch (`git worktree add -b <branch> <path> <base>`).
+ * Retries once with a short random suffix if the initial branch name already exists.
  */
-export async function createWorktree(options: WorktreeOptions): Promise<void> {
+export async function createWorktree(options: WorktreeOptions): Promise<CreateWorktreeResult> {
   const { repoPath, baseBranch, worktreePath } = options
-
-  // Ensure parent dir exists
   const parentDir = path.dirname(worktreePath)
   if (!fs.existsSync(parentDir)) {
     fs.mkdirSync(parentDir, { recursive: true })
   }
 
   const git = simpleGit({ baseDir: repoPath })
-  await git.raw(['worktree', 'add', '--detach', worktreePath, baseBranch])
-}
+  const baseName = options.branchName ?? generateWorktreeBranchName(path.basename(worktreePath))
 
-/**
- * Remove a Git worktree.
- *
- * Uses `git worktree remove --force <worktreePath>`.
- * Errors silently if the worktree path doesn't exist or isn't a worktree.
- */
-export async function removeWorktree(repoPath: string, worktreePath: string): Promise<void> {
   try {
-    const git = simpleGit({ baseDir: repoPath })
-    await git.raw(['worktree', 'remove', '--force', worktreePath])
-  } catch {
-    // Worktree already removed or never existed — ignore.
+    await git.raw(['worktree', 'add', '-b', baseName, worktreePath, baseBranch])
+    return { worktreePath, branchName: baseName }
+  } catch (firstErr) {
+    const msg = firstErr instanceof Error ? firstErr.message : String(firstErr)
+    if (!/already exists/i.test(msg)) throw firstErr
+    const fallbackName = `${baseName}-${crypto.randomBytes(2).toString('hex')}`
+    await git.raw(['worktree', 'add', '-b', fallbackName, worktreePath, baseBranch])
+    return { worktreePath, branchName: fallbackName }
   }
 }
 
 /**
- * List all Git worktrees for a repo, returning their paths.
+ * Returns true if the worktree has staged, unstaged, or untracked changes.
+ * Fails safe to `true` on git error so uncommitted work is never destroyed.
  */
+export async function isWorktreeDirty(worktreePath: string): Promise<boolean> {
+  if (!isWorktree(worktreePath)) return false
+  try {
+    const git = simpleGit({ baseDir: worktreePath })
+    const output = await git.raw(['status', '--porcelain'])
+    return output.trim().length > 0
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Remove a Git worktree. Refuses to delete dirty worktrees unless `force: true`.
+ */
+export async function removeWorktree(
+  repoPath: string,
+  worktreePath: string,
+  options?: { force?: boolean }
+): Promise<RemoveWorktreeResult> {
+  if (!isWorktree(worktreePath)) return { removed: false }
+  if (!options?.force && (await isWorktreeDirty(worktreePath))) {
+    return { removed: false, skippedDirty: true }
+  }
+  try {
+    const git = simpleGit({ baseDir: repoPath })
+    const args = options?.force
+      ? ['worktree', 'remove', '--force', worktreePath]
+      : ['worktree', 'remove', worktreePath]
+    await git.raw(args)
+    return { removed: true }
+  } catch {
+    return { removed: false }
+  }
+}
+
+/** List all Git worktrees for a repo, returning their paths. */
 export async function listWorktreePaths(repoPath: string): Promise<string[]> {
   const git = simpleGit({ baseDir: repoPath })
   const output = await git.raw(['worktree', 'list', '--porcelain'])
@@ -77,7 +122,6 @@ export async function listWorktreePaths(repoPath: string): Promise<string[]> {
 export function isWorktree(dir: string): boolean {
   const gitPath = path.join(dir, '.git')
   if (!fs.existsSync(gitPath)) return false
-  // Main worktree has a directory `.git`; linked worktrees have a file `.git`
   return fs.statSync(gitPath).isDirectory() || fs.statSync(gitPath).isFile()
 }
 

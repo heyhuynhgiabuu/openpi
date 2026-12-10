@@ -1,4 +1,13 @@
-import { CheckCircle2, Clock3, FilePen, FolderOpen, GitBranch, Loader2, Search } from '@/lib/icons'
+import {
+  CheckCircle2,
+  Clock3,
+  FilePen,
+  FolderOpen,
+  GitBranch,
+  Loader2,
+  MessageCircle,
+  Search,
+} from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
 import { isSubagentWorking, subagentDisplayName } from './RightPanelOverview'
@@ -12,6 +21,7 @@ export interface NewTabLauncherProps {
   onOpenFiles: () => void
   onOpenChanges: () => void
   onOpenHistory: () => void
+  onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
 }
 
@@ -59,6 +69,16 @@ export function NewTabLauncher(props: NewTabLauncherProps) {
       hint: 'Browse commit log and file diffs',
       run: props.onOpenHistory,
     },
+    ...(props.onOpenSideQuestion
+      ? [
+          {
+            id: 'side-question',
+            label: 'Side Question',
+            hint: 'Ask a read-only context Q&A (/btw)',
+            run: () => props.onOpenSideQuestion?.(),
+          },
+        ]
+      : []),
   ])
 
   const normalizedQuery = createMemo(() => query().trim().toLowerCase())
@@ -105,6 +125,8 @@ export function NewTabLauncher(props: NewTabLauncherProps) {
         return <FolderOpen size={14} />
       case 'changes':
         return <GitBranch size={14} />
+      case 'side-question':
+        return <MessageCircle size={14} />
       default:
         return <Clock3 size={14} />
     }

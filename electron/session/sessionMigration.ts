@@ -115,6 +115,14 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       key text primary key,
       value text not null
     );
+
+    create table if not exists session_worktrees (
+      session_path text primary key,
+      root_cwd text not null,
+      worktree_path text not null,
+      branch_name text not null,
+      created_at integer not null
+    );
   `)
 
   // Additive migrations — safe to run on existing DBs.

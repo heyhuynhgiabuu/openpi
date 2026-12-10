@@ -31,6 +31,7 @@ describe('core slash commands', () => {
     const slashes = list.map((cmd) => cmd.slash).sort()
     expect(slashes).toEqual(
       [
+        'btw',
         'compact',
         'copy',
         'export-session',

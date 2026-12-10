@@ -5,7 +5,7 @@
  * Authority: purely presentational; parent owns the open-file and tab state.
  */
 
-import { Bot, FilePen, Plus, X } from '@/lib/icons'
+import { Bot, FilePen, MessageCircle, Plus, X } from '@/lib/icons'
 import { For } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
 import type { OpenPiSubagentNode } from '../lib/ipc'
@@ -13,6 +13,7 @@ import {
   diffPreviewPath,
   isDiffPreviewTab,
   isNewPreviewTab,
+  isSideQuestionTab,
   isSubagentPreviewTab,
   previewTabLabel,
 } from '../lib/previewTabs'
@@ -29,6 +30,7 @@ interface FileTabBarProps {
 function renderTabIcon(file: string) {
   if (isDiffPreviewTab(file)) return <FilePen size={13} />
   if (isSubagentPreviewTab(file)) return <Bot size={13} />
+  if (isSideQuestionTab(file)) return <MessageCircle size={13} />
   if (isNewPreviewTab(file)) return <Plus size={13} />
   const normalized = file.replace(/\\/g, '/')
   return <FileIcon name={normalized.split('/').pop() ?? file} size={13} />

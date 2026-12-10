@@ -11,6 +11,7 @@ import { computeReviewHunks, createUnifiedDiff, type ReviewHunk } from './agentR
 
 export type StoredChange = AgentReviewChange & {
   cwd: string
+  sessionKey?: string | null
   beforeContent: string | null
   afterContent: string | null
   hunks: ReviewHunk[]
@@ -38,9 +39,18 @@ export function nextChangeId(): string {
   return `${Date.now()}-${changeSequence++}`
 }
 
-export function findChange(cwd: string, relPath: string): StoredChange | null {
+export function findChange(
+  cwd: string,
+  relPath: string,
+  sessionKey?: string | null
+): StoredChange | null {
   return (
-    [...changes.values()].find((change) => change.cwd === cwd && change.path === relPath) ?? null
+    [...changes.values()].find(
+      (change) =>
+        change.cwd === cwd &&
+        change.path === relPath &&
+        (sessionKey === undefined || (change.sessionKey ?? null) === sessionKey)
+    ) ?? null
   )
 }
 
@@ -56,19 +66,26 @@ export function removeChange(id: string): void {
   changes.delete(id)
 }
 
-export function listChanges(cwd?: string | null): StoredChange[] {
-  return [...changes.values()].filter((change) => !cwd || change.cwd === cwd)
+export function listChanges(cwd?: string | null, sessionKey?: string | null): StoredChange[] {
+  return [...changes.values()].filter(
+    (change) =>
+      (!cwd || change.cwd === cwd) &&
+      (sessionKey === undefined || (change.sessionKey ?? null) === sessionKey)
+  )
 }
 
-export function getAgentReviewSummary(cwd?: string | null): AgentReviewSummary {
-  const items = listChanges(cwd)
+export function getAgentReviewSummary(
+  cwd?: string | null,
+  sessionKey?: string | null
+): AgentReviewSummary {
+  const items = listChanges(cwd, sessionKey)
     .map(publicChange)
     .sort((a, b) => b.createdAt - a.createdAt)
   return { changes: items }
 }
 
-export function emitChanged(cwd?: string | null): void {
-  mainWindow?.webContents.send(IPC.AGENT_REVIEW_CHANGED, getAgentReviewSummary(cwd))
+export function emitChanged(cwd?: string | null, sessionKey?: string | null): void {
+  mainWindow?.webContents.send(IPC.AGENT_REVIEW_CHANGED, getAgentReviewSummary(cwd, sessionKey))
 }
 
 /**

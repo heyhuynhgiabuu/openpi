@@ -25,6 +25,7 @@ interface Props {
   subagents: readonly OpenPiSubagentNode[]
   onOpenReview: () => void
   onOpenFileSearch: () => void
+  onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
   onDiffOpen: (diff: GitFileDiff, files: GitChangedFile[], index: number) => void
   onCommitFileClick?: (commitHash: string, filePath: string, allFilePaths: string[]) => void
@@ -93,6 +94,7 @@ export function RightPanel(props: Props) {
               onOpenChanges={() => props.onActiveTabChange('changes')}
               onOpenHistory={() => props.onOpenHistory?.()}
               onOpenFileSearch={props.onOpenFileSearch}
+              onOpenSideQuestion={props.onOpenSideQuestion}
               onOpenSubagent={props.onOpenSubagent}
             />
           </div>

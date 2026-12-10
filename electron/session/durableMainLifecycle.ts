@@ -19,6 +19,7 @@ import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { migrateAuthJsonOnce, migrateJsonlSessionsOnce } from './durableMigration'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
 import type { SessionIndexStore } from './sessionIndex'
+import { getSessionWorktree } from './worktreeStore'
 
 export async function openMainModelsRuntime(deps: {
   unifiedDb: UnifiedDatabase
@@ -70,15 +71,12 @@ export function openMainMultiHarness(deps: {
   })
 }
 
-/**
- * Startup migration runner and session-resolution helper for `DurableMainHost`.
- */
-
 export interface AttachConversationParams {
   conversationId: number
   rootConversationId: number
   ownerTaskId?: number | null
   cwd: string
+  workspacePath?: string
   sessionId: string
   startedAt: string
 }
@@ -123,10 +121,15 @@ export async function syncDurableSessionRow(
   if (!active || active.ownerTaskId !== null) return
   const harness = await getHarness()
   const stats = await harness.stats(active.conversationId)
+  const sessionPath = durableSessionPath(active.conversationId)
+  const wt = active.workspacePath
+    ? null
+    : await getSessionWorktree(sessionIndex.database, sessionPath)
   await sessionIndex.upsertDurableSession({
-    path: durableSessionPath(active.conversationId),
+    path: sessionPath,
     sessionId: active.sessionId,
     cwd: active.cwd,
+    workspacePath: active.workspacePath ?? wt?.rootCwd ?? active.cwd,
     title: stats.sessionName || active.sessionName || 'Untitled session',
     createdAt: active.startedAt,
     updatedAt: new Date().toISOString(),
@@ -213,6 +216,7 @@ export async function runDurableStartupMigrations(deps: {
 
 export async function resolveAndAttachDurableSession(deps: {
   cwd: string
+  workspacePath?: string
   sessionFile?: string
   agentDir: string
   sessionIndex: SessionIndexStore
@@ -220,7 +224,7 @@ export async function resolveAndAttachDurableSession(deps: {
   runtime: OpenPiModelsRuntime
   attach: (params: AttachConversationParams) => Promise<SessionReady>
 }): Promise<SessionReady> {
-  const { cwd, sessionFile, agentDir, sessionIndex, harness, runtime, attach } = deps
+  const { cwd, workspacePath, sessionFile, agentDir, sessionIndex, harness, runtime, attach } = deps
   const remote = isRemoteWorkspaceKey(cwd)
   const settings = createOpenPiSettingsStore({
     agentDir,
@@ -256,6 +260,7 @@ export async function resolveAndAttachDurableSession(deps: {
       rootConversationId,
       ownerTaskId: null,
       cwd,
+      workspacePath,
       sessionId: `durable-${conversationId}`,
       startedAt: new Date().toISOString(),
     })
@@ -288,6 +293,7 @@ export async function resolveAndAttachDurableSession(deps: {
     conversationId: created.conversationId,
     rootConversationId: created.conversationId,
     cwd,
+    workspacePath,
     sessionId: `durable-${created.conversationId}`,
     startedAt: new Date().toISOString(),
   })

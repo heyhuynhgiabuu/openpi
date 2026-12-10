@@ -18,6 +18,8 @@ export interface DurableSessionIndexInput {
   path: string
   sessionId: string
   cwd: string
+  /** Optional parent workspace path (used when `cwd` is an isolated Git worktree). */
+  workspacePath?: string
   title: string
   createdAt: string
   updatedAt: string
@@ -173,7 +175,8 @@ export async function upsertDurableSessionRow(
   tx: SqliteExecutor,
   input: DurableSessionIndexInput
 ): Promise<void> {
-  const workspacePath = input.cwd.trim() ? canonicalizePath(input.cwd) : ''
+  const rawWorkspace = (input.workspacePath ?? input.cwd).trim()
+  const workspacePath = rawWorkspace ? canonicalizePath(rawWorkspace) : ''
   if (!workspacePath) {
     throw new Error('Durable session requires a non-empty workspace cwd')
   }
