@@ -28,6 +28,7 @@ function makeSubagent(
 describe('PR B surface polish (TopBar & RightPanelOverview)', () => {
   it('hides the dangling "in" separator when there are no session tabs and wires panel/terminal toggles', () => {
     const onToggleTerminal = vi.fn()
+    const onToggleOverview = vi.fn()
     const onToggleRightPanel = vi.fn()
 
     const { container } = render(() => (
@@ -46,7 +47,9 @@ describe('PR B surface polish (TopBar & RightPanelOverview)', () => {
         onToggleHomescreen={vi.fn()}
         terminalOpen={false}
         onToggleTerminal={onToggleTerminal}
-        rightPanelOpen={true}
+        overviewOpen={true}
+        onToggleOverview={onToggleOverview}
+        rightPanelOpen={false}
         onToggleRightPanel={onToggleRightPanel}
       />
     ))
@@ -56,7 +59,9 @@ describe('PR B surface polish (TopBar & RightPanelOverview)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Toggle terminal/i }))
     fireEvent.click(screen.getByRole('button', { name: /Toggle Overview Panel/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Side Panel/i }))
     expect(onToggleTerminal).toHaveBeenCalledTimes(1)
+    expect(onToggleOverview).toHaveBeenCalledTimes(1)
     expect(onToggleRightPanel).toHaveBeenCalledTimes(1)
   })
 

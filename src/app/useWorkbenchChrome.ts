@@ -1,0 +1,44 @@
+import { createSignal } from 'solid-js'
+import type { RightPanelTab } from '../components/workbench/RightPanel'
+
+export function useWorkbenchChrome() {
+  const [overviewOpen, setOverviewOpen] = createSignal(true)
+  const [rightPanelOpen, setRightPanelOpen] = createSignal(false)
+  const [rightPanelTab, setRightPanelTab] = createSignal<RightPanelTab>('files')
+  const [terminalOpen, setTerminalOpen] = createSignal(false)
+  const [newTerminalRequest, setNewTerminalRequest] = createSignal(0)
+  let terminalInitialized = false
+
+  const openTerminal = () => {
+    if (!terminalInitialized) {
+      terminalInitialized = true
+      setNewTerminalRequest((n) => n + 1)
+    }
+    setTerminalOpen(true)
+  }
+
+  const toggleTerminal = () => {
+    if (terminalOpen()) setTerminalOpen(false)
+    else openTerminal()
+  }
+
+  const toggleOverview = () => setOverviewOpen((prev) => !prev)
+  const toggleRightPanel = () => setRightPanelOpen((prev) => !prev)
+
+  return {
+    overviewOpen,
+    setOverviewOpen,
+    toggleOverview,
+    rightPanelOpen,
+    setRightPanelOpen,
+    toggleRightPanel,
+    rightPanelTab,
+    setRightPanelTab,
+    terminalOpen,
+    setTerminalOpen,
+    newTerminalRequest,
+    setNewTerminalRequest,
+    openTerminal,
+    toggleTerminal,
+  }
+}

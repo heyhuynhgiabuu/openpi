@@ -232,6 +232,64 @@
   color: var(--ink);
 }
 
+/* TopBar More dropdown menu */
+.topbar-more-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.topbar-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 196px;
+  padding: 4px;
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.topbar-more-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topbar-more-item:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.topbar-more-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--hairline);
+}
+
+.topbar-more-label {
+  padding: 3px 8px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mute);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 /* ── TopBar: session tabs ───────────────────────────────────────────── */
 .topbar-left-buttons {
   display: flex;
@@ -687,6 +745,7 @@
 }
 
 .workbench-main {
+  position: relative;
   min-height: 0;
   flex: 1;
   display: flex;

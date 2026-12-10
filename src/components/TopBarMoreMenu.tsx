@@ -1,0 +1,177 @@
+import { Archive, Copy, GitFork, MoreVertical, Pencil, Pin, PinOff, Plus } from '@/lib/icons'
+import { createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
+
+export interface TopBarMoreMenuProps {
+  sessionName: string
+  sessionPath: string | null
+  workspacePath: string
+  isPinned: boolean
+  onRename: () => void
+  onTogglePin?: () => void
+  onArchive?: () => void
+  onNewSession: () => void
+  onNewWorktreeSession?: () => void
+}
+
+function deriveSessionId(sessionPath: string | null): string | null {
+  if (!sessionPath) return null
+  const base = sessionPath.split('/').pop() ?? sessionPath
+  return base.endsWith('.jsonl') ? base.slice(0, -6) : base
+}
+
+export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
+  const [open, setOpen] = createSignal(false)
+  let wrapRef: HTMLDivElement | undefined
+
+  const sessionId = createMemo(() => deriveSessionId(props.sessionPath))
+
+  createTrackedEffect(() => {
+    if (!open()) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (wrapRef && !wrapRef.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  })
+
+  const runAndClose = (fn: () => void) => {
+    setOpen(false)
+    fn()
+  }
+
+  const copyText = (text: string) => {
+    setOpen(false)
+    void navigator.clipboard?.writeText(text).catch(() => undefined)
+  }
+
+  return (
+    <div class="topbar-more-wrap no-drag" ref={wrapRef}>
+      <button
+        type="button"
+        class={`topbar-icon-btn no-drag${open() ? ' is-active' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        title="More session actions"
+        aria-label="More session actions"
+        aria-haspopup="menu"
+        aria-expanded={open() ? 'true' : 'false'}
+      >
+        <MoreVertical size={15} />
+      </button>
+
+      <Show when={open()}>
+        <div class="topbar-more-menu" role="menu" aria-label="Session actions">
+          <button
+            type="button"
+            role="menuitem"
+            class="topbar-more-item"
+            onClick={() => runAndClose(props.onRename)}
+          >
+            <Pencil size={13} />
+            <span>Rename</span>
+          </button>
+
+          <Show when={props.sessionPath && props.onTogglePin}>
+            <button
+              type="button"
+              role="menuitem"
+              class="topbar-more-item"
+              onClick={() => runAndClose(() => props.onTogglePin?.())}
+            >
+              <Show when={props.isPinned} fallback={<Pin size={13} />}>
+                <PinOff size={13} />
+              </Show>
+              <span>{props.isPinned ? 'Unpin' : 'Pin'}</span>
+            </button>
+          </Show>
+
+          <Show when={props.sessionPath && props.onArchive}>
+            <button
+              type="button"
+              role="menuitem"
+              class="topbar-more-item"
+              onClick={() => runAndClose(() => props.onArchive?.())}
+            >
+              <Archive size={13} />
+              <span>Archive</span>
+            </button>
+          </Show>
+
+          <div class="topbar-more-sep" role="separator" />
+          <div class="topbar-more-label">Copy</div>
+
+          <button
+            type="button"
+            role="menuitem"
+            class="topbar-more-item"
+            onClick={() => copyText(props.sessionName)}
+          >
+            <Copy size={13} />
+            <span>Copy Session Name</span>
+          </button>
+
+          <Show when={sessionId()}>
+            {(id) => (
+              <button
+                type="button"
+                role="menuitem"
+                class="topbar-more-item"
+                onClick={() => copyText(id())}
+              >
+                <Copy size={13} />
+                <span>Copy Session ID</span>
+              </button>
+            )}
+          </Show>
+
+          <Show when={props.workspacePath}>
+            <button
+              type="button"
+              role="menuitem"
+              class="topbar-more-item"
+              onClick={() => copyText(props.workspacePath)}
+            >
+              <Copy size={13} />
+              <span>Copy Workspace Path</span>
+            </button>
+          </Show>
+
+          <div class="topbar-more-sep" role="separator" />
+
+          <button
+            type="button"
+            role="menuitem"
+            class="topbar-more-item"
+            onClick={() => runAndClose(props.onNewSession)}
+          >
+            <Plus size={13} />
+            <span>New Session</span>
+          </button>
+
+          <Show when={props.onNewWorktreeSession}>
+            {(onWorktree) => (
+              <button
+                type="button"
+                role="menuitem"
+                class="topbar-more-item"
+                onClick={() => runAndClose(onWorktree())}
+              >
+                <GitFork size={13} />
+                <span>New in Git Worktree</span>
+              </button>
+            )}
+          </Show>
+        </div>
+      </Show>
+    </div>
+  )
+}

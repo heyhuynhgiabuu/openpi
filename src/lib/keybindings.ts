@@ -12,6 +12,7 @@ export type KeybindingCategory =
 
 export const KEYBINDING_ACTION_IDS = [
   'toggleSidebar',
+  'toggleOverviewPanel',
   'toggleGitPanel',
   'toggleFileTree',
   'openCustomizations',

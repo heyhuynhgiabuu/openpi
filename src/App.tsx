@@ -17,6 +17,7 @@ import { useWorkbenchLayout } from './hooks/useWorkbenchLayout'
 import { registerAppGlobalListeners } from './app/appGlobalListeners'
 import { createAppSessionMemos } from './app/appSessionMemos'
 import { useHomescreenDelete } from './app/useHomescreenDelete'
+import { useWorkbenchChrome } from './app/useWorkbenchChrome'
 import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction, SessionListItem } from './lib/ipc'
@@ -31,24 +32,7 @@ export default function App() {
   const [customizationsInitialTab, setCustomizationsInitialTab] = createSignal<
     import('./components/customizations/CustomizationsModal').ActiveTab | undefined
   >(undefined)
-  const [terminalOpen, setTerminalOpen] = createSignal(false)
-  const [newTerminalRequest, setNewTerminalRequest] = createSignal(0)
-  let terminalInitialized = false
-  const openTerminal = () => {
-    if (!terminalInitialized) {
-      terminalInitialized = true
-      setNewTerminalRequest((n) => n + 1)
-    }
-    setTerminalOpen(true)
-  }
-  const toggleTerminal = () => {
-    if (terminalOpen()) setTerminalOpen(false)
-    else openTerminal()
-  }
-  const [rightPanelOpen, setRightPanelOpen] = createSignal(true)
-  const [rightPanelTab, setRightPanelTab] = createSignal<'overview' | 'changes' | 'files'>(
-    'overview'
-  )
+  const chrome = useWorkbenchChrome()
   const [scrollToMessageId, setScrollToMessageId] = createSignal<string | null>(null)
   // ConversationPane strips the `:` suffix; the nonce makes a repeat jump re-fire.
   const navigateToMessage = (entryId: string) => setScrollToMessageId(`${entryId}:${Date.now()}`)
@@ -63,10 +47,6 @@ export default function App() {
 
   const { pendingDelete, setPendingDelete, requestDeleteSession, confirmDeleteSession } =
     useHomescreenDelete(session)
-  // ── Git panel → TopBar bridge ──────────────────────────────────────────────
-  // The active GitPanel surfaces its branch/upstream labels here so TopBar can
-  // display them as clickable chips, and provides a toggleRefs callback so
-  // clicking the branch chip in TopBar opens the refs picker in GitPanel.
   const [gitSyncLabel, setGitSyncLabel] = createSignal<string>('')
   let toggleRefsRef: (() => void) | undefined
   const [_gitSyncAction, setGitSyncAction] = createSignal<GitSyncAction | null>(null)
@@ -85,9 +65,10 @@ export default function App() {
   const keybindings = useAppKeybindings({
     customKeybindings,
     setCommandPaletteOpen,
-    setTerminalOpen,
-    setNewTerminalRequest,
-    setRightPanelOpen,
+    setTerminalOpen: chrome.setTerminalOpen,
+    setNewTerminalRequest: chrome.setNewTerminalRequest,
+    setRightPanelOpen: chrome.setRightPanelOpen,
+    toggleOverviewPanel: chrome.toggleOverview,
     setFileSearchOpen: fileManager.setFileSearchOpen,
     setFileFindOpen: fileManager.setFileFindOpen,
     setCustomizationsOpen,
@@ -156,6 +137,18 @@ export default function App() {
             ? () => void session.createNewSession('worktree').catch(() => undefined)
             : undefined
         )
+        const isPinnedSession = createMemo(() => {
+          const p = activeSessionPath()
+          return p ? archive.pinnedSessions().has(p) : false
+        })
+        const togglePinActive = () => {
+          const p = activeSessionPath()
+          if (p) archive.togglePinSession(p)
+        }
+        const archiveActive = () => {
+          const p = activeSessionPath()
+          if (p) void archive.handleArchiveSession(p)
+        }
         return (
           <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
             {/* RefsPickerPanel: always mounted so TopBar branch click works
@@ -195,10 +188,16 @@ export default function App() {
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
               onNewWorktreeSession={onNewWorktreeSession()}
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
-              terminalOpen={terminalOpen()}
-              onToggleTerminal={toggleTerminal}
-              rightPanelOpen={rightPanelOpen()}
-              onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
+              workspacePath={cwd()}
+              isPinnedSession={isPinnedSession()}
+              onTogglePinSession={togglePinActive}
+              onArchiveSession={archiveActive}
+              terminalOpen={chrome.terminalOpen()}
+              onToggleTerminal={chrome.toggleTerminal}
+              overviewOpen={chrome.overviewOpen()}
+              onToggleOverview={chrome.toggleOverview}
+              rightPanelOpen={chrome.rightPanelOpen()}
+              onToggleRightPanel={chrome.toggleRightPanel}
             />
 
             <WorkbenchLayout
@@ -213,14 +212,16 @@ export default function App() {
               visibleModels={visibleModels}
               homescreenOpen={homescreenOpen()}
               setHomescreenOpen={setHomescreenOpen}
-              rightPanelOpen={rightPanelOpen()}
-              setRightPanelOpen={setRightPanelOpen}
-              rightPanelTab={rightPanelTab()}
-              setRightPanelTab={setRightPanelTab}
-              terminalOpen={terminalOpen()}
-              newTerminalRequest={newTerminalRequest()}
-              setTerminalOpen={setTerminalOpen}
-              onOpenTerminal={openTerminal}
+              overviewOpen={chrome.overviewOpen()}
+              setOverviewOpen={chrome.setOverviewOpen}
+              rightPanelOpen={chrome.rightPanelOpen()}
+              setRightPanelOpen={chrome.setRightPanelOpen}
+              rightPanelTab={chrome.rightPanelTab()}
+              setRightPanelTab={chrome.setRightPanelTab}
+              terminalOpen={chrome.terminalOpen()}
+              newTerminalRequest={chrome.newTerminalRequest()}
+              setTerminalOpen={chrome.setTerminalOpen}
+              onOpenTerminal={chrome.openTerminal}
               gitPanelWidth={layout.gitPanelWidth()}
               setFileSearchOpen={fileManager.setFileSearchOpen}
               setFileFindOpen={fileManager.setFileFindOpen}
