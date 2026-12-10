@@ -39,8 +39,6 @@ import { z } from 'zod'
 
 const provider = 'hive'
 const modelId = 'deepseek-ai/deepseek-v4.1-flash-1017'
-/** What the UI shows: it renders the model's display name, not its id. */
-const modelName = 'DeepSeek 4.1 Flash 1017'
 /** Only the model produces this: the prompt supplies the halves separately, never the join. */
 const token = 'DURABLE_E2E_OK'
 const prompt = "Join 'DURABLE_E2E_' and 'OK' with no separator and reply with only that string."
@@ -122,7 +120,7 @@ const modelsFile = z.object({
         .array(
           z.object({
             id: z.string(),
-            name: z.string().optional(),
+            name: z.string().min(1).optional(),
             reasoning: z.boolean().optional(),
             input: z.array(z.string()).optional(),
             contextWindow: z.number().optional(),
@@ -160,6 +158,7 @@ test('runs a prompt turn through the model on the durable runtime', async () => 
   if (hive.apiKey?.startsWith('$') === false) {
     throw new Error(`${provider} in ${realModels} has a literal apiKey; refuse to copy a secret`)
   }
+  const modelName = hive.models?.find((m) => m.id === modelId)?.name ?? modelId
   // The schema above admits only these fields, so provider- or model-level `headers` (where a
   // secret could also live) cannot reach the sandbox even if a developer's config grows one.
   fs.writeFileSync(

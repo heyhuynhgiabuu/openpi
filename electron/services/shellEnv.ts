@@ -90,7 +90,9 @@ export function safeFileStats(filePath: string): Record<string, unknown> {
 }
 
 export function getAgentDir(): string {
-  return path.join(app.getPath('home'), '.pi', 'agent')
+  // Use os.homedir() rather than app.getPath('home'): on macOS Electron, app.getPath('home')
+  // calls NSHomeDirectory() and ignores process.env.HOME, breaking HOME-sandboxed launches.
+  return path.join(os.homedir() || app.getPath('home'), '.pi', 'agent')
 }
 
 export function isPathInside(parentPath: string, childPath: string): boolean {
