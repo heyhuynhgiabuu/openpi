@@ -36,21 +36,29 @@ function git(cwd: string, args: string[]): string {
 }
 
 function createRealGitHost(repoDir: string): DurableMainHost {
-  const realRepo = fs.realpathSync(repoDir)
+  const realRepo = fs.realpathSync.native(repoDir)
   const toHostPath = (remotePosixPath: string): string => {
     const rel = path.posix.relative(VIRTUAL_ROOT, remotePosixPath)
+    if (rel === '..' || rel.startsWith('../')) return remotePosixPath
     return rel ? path.join(realRepo, ...rel.split('/')) : realRepo
   }
   const toRemotePath = (hostPath: string): string => {
-    const rel = path.relative(realRepo, hostPath).split(path.sep).join('/')
-    return rel ? path.posix.join(VIRTUAL_ROOT, rel) : VIRTUAL_ROOT
+    const nativePath = fs.realpathSync.native(hostPath)
+    const normRoot = realRepo.replace(/[\\/]+$/, '')
+    const matches =
+      process.platform === 'win32'
+        ? nativePath.toLowerCase().startsWith(normRoot.toLowerCase())
+        : nativePath.startsWith(normRoot)
+    if (!matches) return VIRTUAL_ROOT
+    const tail = nativePath.slice(normRoot.length).replace(/^[\\/]+/, '')
+    return tail ? path.posix.join(VIRTUAL_ROOT, ...tail.split(/[\\/]+/)) : VIRTUAL_ROOT
   }
 
   return {
     getRemoteExecutionEnv: vi.fn(async () => ({
       canonicalPath: async (p: string) => {
         try {
-          const resolved = fs.realpathSync(toHostPath(p))
+          const resolved = fs.realpathSync.native(toHostPath(p))
           return { ok: true as const, value: toRemotePath(resolved) }
         } catch {
           return { ok: false as const, error: { code: 'not_found', message: 'missing' } }
@@ -91,7 +99,7 @@ function createRealGitHost(repoDir: string): DurableMainHost {
         const res = spawnSync(bin, args, { cwd, encoding: 'utf8' })
         let stdout = res.stdout ?? ''
         if (args[0] === 'rev-parse' && args[1] === '--show-toplevel' && stdout.trim()) {
-          stdout = `${toRemotePath(fs.realpathSync(stdout.trim()))}\n`
+          stdout = `${toRemotePath(stdout.trim())}\n`
         }
         if (stdout) options?.onOutput?.(stdout, {}, { stream: 'stdout' })
         return { ok: true as const, value: { exitCode: res.status ?? 1 } }
@@ -106,6 +114,7 @@ describe('Phase 9.3 remote Git real-git integration', () => {
     tempDirs.push(repoDir)
 
     git(repoDir, ['init', '-b', 'main'])
+    git(repoDir, ['config', 'core.autocrlf', 'false'])
     fs.mkdirSync(path.join(repoDir, 'packages', 'app'), { recursive: true })
     fs.writeFileSync(path.join(repoDir, 'packages', 'app', 'main.ts'), 'export const v = 1\n')
     fs.writeFileSync(path.join(repoDir, 'staged.ts'), 'export const s = 1\n')
