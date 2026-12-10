@@ -1,19 +1,31 @@
 /**
- * RightPanel — source control + file tree tabs.
+ * RightPanel — unified right surface with Overview, Changes, and Files tabs.
+ * Tabs are lazy-mounted on first visit and kept mounted/hidden so drafts and
+ * expanded tree state survive tab switches.
  */
-import { createSignal, lazy, Show, Loading } from 'solid-js'
-import type { GitChangedFile, GitFileDiff, GitSyncAction } from '../../lib/ipc'
+import { createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
+import type { GitChangedFile, GitFileDiff, GitSyncAction, OpenPiSubagentNode } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
+import { RightPanelOverview } from './RightPanelOverview'
 
 const FileTree = lazy(() => import('../git/FileTree').then((m) => ({ default: m.FileTree })))
 const GitPanel = lazy(() => import('../git/GitPanel').then((m) => ({ default: m.GitPanel })))
+
+export type RightPanelTab = 'overview' | 'changes' | 'files'
 
 interface Props {
   visible: boolean
   cwd: string
   width: number
+  activeTab: RightPanelTab
+  onActiveTabChange: (tab: RightPanelTab) => void
   onResize: (delta: number) => void
   changeCount: number | null
+  reviewChangeCount: number
+  subagents: readonly OpenPiSubagentNode[]
+  onOpenReview: () => void
+  onOpenFileSearch: () => void
+  onOpenSubagent: (childConversationId: number) => void
   onDiffOpen: (diff: GitFileDiff, files: GitChangedFile[], index: number) => void
   onCommitFileClick?: (commitHash: string, filePath: string, allFilePaths: string[]) => void
   onFileClick: (relPath: string) => void
@@ -26,16 +38,33 @@ interface Props {
 }
 
 export function RightPanel(props: Props) {
-  const [sidebarTab, setSidebarTab] = createSignal<'changes' | 'files'>('files')
+  const [changesMounted, setChangesMounted] = createSignal(false)
+  const [filesMounted, setFilesMounted] = createSignal(false)
+
+  createTrackedEffect(() => {
+    if (props.activeTab === 'changes') setChangesMounted(true)
+    if (props.activeTab === 'files') setFilesMounted(true)
+  })
 
   return (
     <div class="rp-container" style={{ width: `${props.width}px` }}>
       <Show when={props.visible}>
-        <div class="rp-sidebar-tabs">
+        <div class="rp-sidebar-tabs" role="tablist" aria-label="Right panel views">
           <button
             type="button"
-            class={`rp-sidebar-tab${sidebarTab() === 'changes' ? ' is-active' : ''}`}
-            onClick={() => setSidebarTab('changes')}
+            role="tab"
+            aria-selected={props.activeTab === 'overview' ? 'true' : 'false'}
+            class={`rp-sidebar-tab${props.activeTab === 'overview' ? ' is-active' : ''}`}
+            onClick={() => props.onActiveTabChange('overview')}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={props.activeTab === 'changes' ? 'true' : 'false'}
+            class={`rp-sidebar-tab${props.activeTab === 'changes' ? ' is-active' : ''}`}
+            onClick={() => props.onActiveTabChange('changes')}
           >
             <Show when={props.changeCount && props.changeCount > 0} fallback="Changes">
               <span class="rp-badge">{props.changeCount}</span>
@@ -44,43 +73,63 @@ export function RightPanel(props: Props) {
           </button>
           <button
             type="button"
-            class={`rp-sidebar-tab${sidebarTab() === 'files' ? ' is-active' : ''}`}
-            onClick={() => setSidebarTab('files')}
+            role="tab"
+            aria-selected={props.activeTab === 'files' ? 'true' : 'false'}
+            class={`rp-sidebar-tab${props.activeTab === 'files' ? ' is-active' : ''}`}
+            onClick={() => props.onActiveTabChange('files')}
           >
             Files
           </button>
         </div>
 
         <div class="rp-sidebar-content">
-          <Show when={sidebarTab() === 'changes'}>
-            <Loading>
-              <GitPanel
-                cwd={props.cwd}
-                readOnly={isRemoteWorkspaceKey(props.cwd)}
-                activeTab="changes"
-                hideHeader
-                side="right"
-                style={{ height: '100%', width: '100%', border: '0' }}
-                onDiffOpen={props.onDiffOpen}
-                onCommitFileClick={props.onCommitFileClick}
-                onSyncLabelChange={props.onSyncLabelChange}
-                onSyncActionChange={props.onSyncActionChange}
-                onSyncMessageChange={props.onSyncMessageChange}
-                onOpenHistory={props.onOpenHistory}
-              />
-            </Loading>
+          <div class="rp-tab-panel" hidden={props.activeTab !== 'overview'}>
+            <RightPanelOverview
+              changeCount={props.changeCount}
+              reviewChangeCount={props.reviewChangeCount}
+              subagents={props.subagents}
+              onOpenReview={props.onOpenReview}
+              onOpenFiles={() => props.onActiveTabChange('files')}
+              onOpenChanges={() => props.onActiveTabChange('changes')}
+              onOpenHistory={() => props.onOpenHistory?.()}
+              onOpenFileSearch={props.onOpenFileSearch}
+              onOpenSubagent={props.onOpenSubagent}
+            />
+          </div>
+
+          <Show when={changesMounted()}>
+            <div class="rp-tab-panel" hidden={props.activeTab !== 'changes'}>
+              <Loading>
+                <GitPanel
+                  cwd={props.cwd}
+                  readOnly={isRemoteWorkspaceKey(props.cwd)}
+                  activeTab="changes"
+                  hideHeader
+                  side="right"
+                  style={{ height: '100%', width: '100%', border: '0' }}
+                  onDiffOpen={props.onDiffOpen}
+                  onCommitFileClick={props.onCommitFileClick}
+                  onSyncLabelChange={props.onSyncLabelChange}
+                  onSyncActionChange={props.onSyncActionChange}
+                  onSyncMessageChange={props.onSyncMessageChange}
+                  onOpenHistory={props.onOpenHistory}
+                />
+              </Loading>
+            </div>
           </Show>
 
-          <Show when={sidebarTab() === 'files'}>
-            <Loading>
-              <FileTree
-                cwd={props.cwd}
-                readOnly={isRemoteWorkspaceKey(props.cwd)}
-                onFileClick={(path) => props.onFileClick(path)}
-                onFileDeleted={props.onFileDeleted}
-                onFileRenamed={props.onFileRenamed}
-              />
-            </Loading>
+          <Show when={filesMounted()}>
+            <div class="rp-tab-panel" hidden={props.activeTab !== 'files'}>
+              <Loading>
+                <FileTree
+                  cwd={props.cwd}
+                  readOnly={isRemoteWorkspaceKey(props.cwd)}
+                  onFileClick={(path) => props.onFileClick(path)}
+                  onFileDeleted={props.onFileDeleted}
+                  onFileRenamed={props.onFileRenamed}
+                />
+              </Loading>
+            </div>
           </Show>
         </div>
       </Show>

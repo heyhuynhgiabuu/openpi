@@ -3,6 +3,7 @@ import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
+import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
 import type { ModelInfo } from '../../lib/ipc'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
@@ -30,15 +31,10 @@ interface ConversationWorkspaceProps {
   isStreaming: boolean
   displayPreferences: DisplayPreferences
   scrollToMessageId: string | null
-  /** Jump the conversation to a session entry (the session map drives this). */
   onNavigateToMessage: (entryId: string) => void
-  /** Cancels one pi-task subagent through pi-task's own control command. */
   onCancelTask: (taskId: string) => Promise<void>
-  /** Leaf the session is on when it differs from the file's last entry. */
   branchLeafId: string | null
-  /** Increments when Pi writes an entry; the session map refreshes on change. */
   treeVersion: number
-  /** Continue the session from an entry, staying in the same session file. */
   onBranchFrom: (entryId: string) => Promise<void>
   showRemoteSessionBar: boolean
   promptHistory: string[]
@@ -46,20 +42,27 @@ interface ConversationWorkspaceProps {
   previewWidth: number
   showGitHistory: boolean
   onShowGitHistoryChange: (show: boolean) => void
+  reviewSource: 'git' | 'last-turn'
+  onReviewSourceChange: (source: 'git' | 'last-turn') => void
+  onOpenReview: (preferLastTurn?: boolean) => void
+  changeCount: number | null
+  onOpenFiles: () => void
+  onOpenChanges: () => void
   onConnectProvider: () => void
   onManageModels: () => void
   onResizePreview: (delta: number) => void
   onRequestFileSearch: () => void
   onFindOpened: () => void
-  /** File-preview state and actions (useAppFileManager), passed whole. */
   fm: ReturnType<typeof useAppFileManager>
 }
 
 export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   const activePreviewTab = createMemo(() => props.fm.openFiles()[props.fm.activeFileIdx()] ?? '')
   const reviewChangeCount = createMemo(() => props.agentReview.changes.length)
+  const activeParentConversationId = createMemo(() =>
+    parseDurableConversationId(props.activeSessionPath)
+  )
   const [historyActive, setHistoryActive] = createSignal(false)
-  const [reviewSource, setReviewSource] = createSignal<'git' | 'last-turn'>('git')
   const [sessionMapOpen, setSessionMapOpen] = createSignal(false)
 
   const taskAgents = useTaskAgents(() => props.cwd)
@@ -70,14 +73,17 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   })
 
   createTrackedEffect(() => {
-    if (reviewChangeCount() === 0 && reviewSource() === 'last-turn') {
-      setReviewSource('git')
+    if (reviewChangeCount() === 0 && props.reviewSource === 'last-turn') {
+      props.onReviewSourceChange('git')
     }
   })
 
   createTrackedEffect(() => {
-    if (props.fm.activeDiff()?.path) setReviewSource('git')
+    if (props.fm.activeDiff()?.path) props.onReviewSourceChange('git')
   })
+
+  const reportError = (err: unknown) =>
+    props.session.setError(err instanceof Error ? err.message : String(err))
 
   const coreCommands = useCoreSlashCommands(props.session, {
     onConnectProvider: () => props.onConnectProvider(),
@@ -93,13 +99,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           <Show when={props.session.isSubSession()}>
             <SubSessionBreadcrumb
               parentStack={props.session.parentStack()}
-              onPopToParent={() => {
-                void props.session
-                  .popToParent()
-                  .catch((err) =>
-                    props.session.setError(err instanceof Error ? err.message : String(err))
-                  )
-              }}
+              onPopToParent={() => void props.session.popToParent().catch(reportError)}
             />
           </Show>
           <ConversationPane
@@ -127,13 +127,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             <SubagentWidget
               tasks={props.session.tasks}
               subagents={props.session.subagents}
-              onOpenSubagent={(childId) =>
-                void props.session
-                  .openDurableSubSession(childId)
-                  .catch((err) =>
-                    props.session.setError(err instanceof Error ? err.message : String(err))
-                  )
-              }
+              onOpenSubagent={(childId) => {
+                setHistoryActive(false)
+                props.fm.openSubagentTab(childId)
+              }}
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
             />
             <SubagentFileWidget
@@ -201,11 +198,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           <TurnDiffPill
             changes={props.agentReview.changes}
             onOpenReview={() => {
-              props.fm.setActiveDiff(null)
-              props.fm.setCommitDiffHash(null)
-              setReviewSource('last-turn')
               setHistoryActive(false)
-              props.fm.openReviewTab()
+              props.onOpenReview(true)
             }}
           />
 
@@ -259,14 +253,25 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             activePreviewTab={activePreviewTab}
             historyActive={historyActive}
             setHistoryActive={setHistoryActive}
-            reviewSource={reviewSource}
-            setReviewSource={setReviewSource}
+            reviewSource={() => props.reviewSource}
+            setReviewSource={props.onReviewSourceChange}
+            onOpenReview={props.onOpenReview}
             showGitHistory={props.showGitHistory}
             onShowGitHistoryChange={props.onShowGitHistoryChange}
             onResizePreview={props.onResizePreview}
             previewWidth={props.previewWidth}
             onRequestFileSearch={props.onRequestFileSearch}
             onFindOpened={props.onFindOpened}
+            activeParentConversationId={activeParentConversationId()}
+            subagents={props.session.subagents}
+            displayPreferences={props.displayPreferences}
+            changeCount={props.changeCount}
+            onOpenFiles={props.onOpenFiles}
+            onOpenChanges={props.onOpenChanges}
+            onOpenFullViewSubagent={(childId) =>
+              void props.session.openDurableSubSession(childId).catch(reportError)
+            }
+            onStopSubagent={(selector) => props.session.stopSubagent(selector)}
           />
         </Show>
       </main>
