@@ -26,6 +26,10 @@ function activePhrase(bucket: ToolBucket): string {
       return 'Running subagents'
     case 'other':
       return 'Using tools'
+    default: {
+      const exhaustive: never = bucket
+      return exhaustive
+    }
   }
 }
 
@@ -41,6 +45,10 @@ function donePhrase(bucket: ToolBucket): string {
       return 'ran subagents'
     case 'other':
       return 'used tools'
+    default: {
+      const exhaustive: never = bucket
+      return exhaustive
+    }
   }
 }
 
