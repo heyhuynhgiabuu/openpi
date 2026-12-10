@@ -36,10 +36,16 @@ export const LiveActivityRow: Component<LiveActivityRowProps> = (props) => {
   const [now, setNow] = createSignal(Date.now())
 
   createTrackedEffect(() => {
+    const key = props.activity.key
+    resolveStartTime(key, props.activity.startedAt)
+    setNow(Date.now())
     const timer = setInterval(() => {
       setNow(Date.now())
     }, 1000)
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+      firstSeenTimestamps.delete(key)
+    }
   })
 
   const startMs = createMemo(() => resolveStartTime(props.activity.key, props.activity.startedAt))

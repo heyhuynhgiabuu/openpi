@@ -164,9 +164,75 @@ describe('AssistantMessageGroup', () => {
       setStreaming(false)
       await Promise.resolve()
       expect(container.querySelector('.live-activity-row')).toBeNull()
+
+      // Subsequent thinking phase with the same live message id starts fresh at 0s
+      vi.advanceTimersByTime(10_000)
+      const [phase2, setPhase2] = createSignal(true)
+      const thinkingMsg: SessionHistoryMessage = {
+        id: 'live-1',
+        role: 'assistant',
+        text: '',
+        thinking: 'Second phase',
+        streaming: true,
+        toolCards: [],
+      }
+      const second = render(() => (
+        <AssistantMessageGroup
+          messages={[thinkingMsg]}
+          agentStreaming={phase2()}
+          displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+        />
+      ))
+      expect(second.container.querySelector('.live-activity-row')?.textContent).toBe('Thinking…')
+      vi.advanceTimersByTime(4_000)
+      await Promise.resolve()
+      expect(second.container.querySelector('.live-activity-row')?.textContent).toContain('4s')
+      setPhase2(false)
+      await Promise.resolve()
+      vi.advanceTimersByTime(10_000)
+      setPhase2(true)
+      await Promise.resolve()
+      expect(second.container.querySelector('.live-activity-row')?.textContent).toBe('Thinking…')
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('keeps finished earlier work chunks collapsed while a later chunk is still streaming', () => {
+    const tool = (toolCallId: string, toolName: string, streaming: boolean) => ({
+      toolCallId,
+      toolName,
+      args: {},
+      output: streaming ? '' : 'ok',
+      isError: false,
+      streaming,
+    })
+    const { container } = render(() => (
+      <AssistantMessageGroup
+        messages={[
+          {
+            id: 'm1',
+            role: 'assistant',
+            text: 'Step one done.',
+            durationMs: 2_000,
+            toolCards: [tool('t1', 'read', false)],
+          },
+          {
+            id: 'm2',
+            role: 'assistant',
+            text: '',
+            streaming: true,
+            toolCards: [tool('t2', 'bash', true)],
+          },
+        ]}
+        agentStreaming={true}
+        displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+      />
+    ))
+
+    const firstToggle = container.querySelector('.turn-worklog-toggle')
+    expect(firstToggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(firstToggle?.textContent).toContain('Worked for 2s')
   })
 })
 

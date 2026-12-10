@@ -77,7 +77,11 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
     }
     const last = lastMsg()
     if (last?.streaming && last.thinking && !last.text) {
-      return { kind: 'thinking', key: `${last.id}:thinking`, label: 'Thinking' }
+      return {
+        kind: 'thinking',
+        key: `${last.id}:thinking:${props.messages.length}`,
+        label: 'Thinking',
+      }
     }
     return null
   })
@@ -98,29 +102,33 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
     <div class="message-row assistant-message-row">
       <div class="assistant-body">
         <For each={chunks}>
-          {(chunk) =>
-            chunk.kind === 'work' ? (
-              <TurnWorklog
-                segments={chunk.segments}
-                hasFinalText={chunk.followedByText}
-                durationMs={chunk.durationMs}
-                agentStreaming={props.agentStreaming}
-                shouldShimmerTool={shouldShimmerTool}
-                onFileClick={props.onFileClick}
-                onOpenSubSession={props.onOpenSubSession}
-                onCancelTask={props.onCancelTask}
-                resolveTaskId={props.resolveTaskId}
-                resolveTaskStatus={props.resolveTaskStatus}
-                displayPreferences={props.displayPreferences}
-              />
-            ) : (
+          {(chunk) => {
+            if (chunk.kind === 'work') {
+              const chunkStreaming = createMemo(() => props.agentStreaming && !chunk.followedByText)
+              return (
+                <TurnWorklog
+                  segments={chunk.segments}
+                  hasFinalText={chunk.followedByText}
+                  durationMs={chunk.durationMs}
+                  agentStreaming={chunkStreaming()}
+                  shouldShimmerTool={shouldShimmerTool}
+                  onFileClick={props.onFileClick}
+                  onOpenSubSession={props.onOpenSubSession}
+                  onCancelTask={props.onCancelTask}
+                  resolveTaskId={props.resolveTaskId}
+                  resolveTaskStatus={props.resolveTaskStatus}
+                  displayPreferences={props.displayPreferences}
+                />
+              )
+            }
+            return (
               <MarkdownContent
                 text={chunk.content}
                 streaming={chunk.streaming}
                 onFileClick={props.onFileClick}
               />
             )
-          }
+          }}
         </For>
 
         <Show when={liveActivity()}>{(activity) => <LiveActivityRow activity={activity()} />}</Show>
