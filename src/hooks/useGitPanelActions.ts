@@ -28,6 +28,8 @@ export interface UseGitPanelActionsOpts {
   setLoadingDiff: Setter<string | null>
   setConflictPath: Setter<string | null>
   onDiffOpen: (diff: GitFileDiff, files: GitChangedFile[], index: number) => void
+  onSelectChangeFile?: (path: string) => void
+  onGitMutated?: () => void
 }
 
 export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
@@ -54,6 +56,10 @@ export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
     }
     if (file.status === 'U' && !opts.readOnly()) {
       opts.setConflictPath(file.path)
+      return
+    }
+    if (opts.onSelectChangeFile) {
+      opts.onSelectChangeFile(file.path)
       return
     }
 
@@ -91,6 +97,7 @@ export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
       if (file.staged) await window.openpi.git.unstage(file.path)
       else await window.openpi.git.stage(file.path)
       await refreshStatus()
+      opts.onGitMutated?.()
     } catch (err) {
       if (opts.isMounted()) opts.setCommitError(String(err))
     }
@@ -103,6 +110,7 @@ export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
       await window.openpi.git.stage(file.path)
     }
     await refreshStatus()
+    opts.onGitMutated?.()
   }
 
   const handleUnstageAll = async () => {
@@ -112,6 +120,7 @@ export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
       await window.openpi.git.unstage(file.path)
     }
     await refreshStatus()
+    opts.onGitMutated?.()
   }
 
   const handleSync = async (action: GitSyncAction) => {
@@ -133,6 +142,7 @@ export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
       if (!opts.isMounted() || !result) return
       opts.setSyncMessage(result.output)
       await refreshStatus()
+      opts.onGitMutated?.()
     } catch (err) {
       if (opts.isMounted()) opts.setSyncMessage(String(err))
     } finally {
@@ -177,6 +187,7 @@ export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
         opts.setCommitAmend(false)
         opts.setCommitSignoff(false)
         await refreshStatus()
+        opts.onGitMutated?.()
       }
     } catch (err) {
       if (opts.isMounted()) opts.setCommitError(String(err))

@@ -17,7 +17,7 @@ import { useWorkbenchLayout } from './hooks/useWorkbenchLayout'
 import { registerAppGlobalListeners } from './app/appGlobalListeners'
 import { createAppSessionMemos } from './app/appSessionMemos'
 import { useHomescreenDelete } from './app/useHomescreenDelete'
-import { useWorkbenchChrome } from './app/useWorkbenchChrome'
+import { createSidePanelToggles, useWorkbenchChrome } from './app/useWorkbenchChrome'
 import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction, SessionListItem } from './lib/ipc'
@@ -43,7 +43,10 @@ export default function App() {
     cwd: () => session.selectedWorkspacePath ?? '',
     input: () => session.input,
     send: (prefix) => void session.send(prefix),
+    onTabActivated: chrome.openSidePanel,
+    onLastTabClosed: chrome.closeSidePanel,
   })
+  const { toggleSidePanel, toggleChangesPanel } = createSidePanelToggles(chrome, fileManager)
 
   const { pendingDelete, setPendingDelete, requestDeleteSession, confirmDeleteSession } =
     useHomescreenDelete(session)
@@ -60,14 +63,15 @@ export default function App() {
     ...DEFAULT_DISPLAY_PREFERENCES,
   })
   const [customKeybindings, setCustomKeybindings] = createSignal<KeybindingOverrides>({})
-  // Rename trigger — TopBar sets this when it mounts so App can call it from a keybinding
   let triggerRename: (() => void) | undefined
   const keybindings = useAppKeybindings({
     customKeybindings,
     setCommandPaletteOpen,
     setTerminalOpen: chrome.setTerminalOpen,
     setNewTerminalRequest: chrome.setNewTerminalRequest,
-    setRightPanelOpen: chrome.setRightPanelOpen,
+    isSidePanelOpen: chrome.sidePanelOpen,
+    onToggleSidePanel: toggleSidePanel,
+    onToggleChangesPanel: toggleChangesPanel,
     toggleOverviewPanel: chrome.toggleOverview,
     setFileSearchOpen: fileManager.setFileSearchOpen,
     setFileFindOpen: fileManager.setFileFindOpen,
@@ -87,11 +91,10 @@ export default function App() {
   const appName = createMemo(() => appInfo()?.name ?? 'OpenPi')
   const appVersionLabel = createMemo(() => {
     const info = appInfo()
-    if (!info) return null
-    return `v${info.version}${info.releaseChannel ? ` · ${info.releaseChannel}` : ''}`
+    return info ? `v${info.version}${info.releaseChannel ? ` · ${info.releaseChannel}` : ''}` : null
   })
 
-  useWorkbenchContextBridge(fileManager, session)
+  useWorkbenchContextBridge(fileManager, session, chrome.sidePanelOpen)
   registerAppGlobalListeners({
     session,
     archive,
@@ -121,8 +124,6 @@ export default function App() {
         const cwd = memos.cwd
         const activeSessionPath = memos.activeSessionPath
 
-        const [showGitHistory, setShowGitHistory] = createSignal(false)
-
         const visibleModels = () =>
           session.models.filter((m) => !fileManager.hiddenModels().has(`${m.provider}/${m.id}`))
 
@@ -151,8 +152,6 @@ export default function App() {
         }
         return (
           <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
-            {/* RefsPickerPanel: always mounted so TopBar branch click works
-                even when the git panel is closed */}
             <RefsPickerPanel
               cwd={cwd()}
               registerToggle={(fn) => {
@@ -196,8 +195,8 @@ export default function App() {
               onToggleTerminal={chrome.toggleTerminal}
               overviewOpen={chrome.overviewOpen()}
               onToggleOverview={chrome.toggleOverview}
-              rightPanelOpen={chrome.rightPanelOpen()}
-              onToggleRightPanel={chrome.toggleRightPanel}
+              rightPanelOpen={chrome.sidePanelOpen()}
+              onToggleRightPanel={toggleSidePanel}
             />
 
             <WorkbenchLayout
@@ -213,20 +212,22 @@ export default function App() {
               homescreenOpen={homescreenOpen()}
               setHomescreenOpen={setHomescreenOpen}
               overviewOpen={chrome.overviewOpen()}
-              setOverviewOpen={chrome.setOverviewOpen}
-              rightPanelOpen={chrome.rightPanelOpen()}
-              setRightPanelOpen={chrome.setRightPanelOpen}
-              rightPanelTab={chrome.rightPanelTab()}
-              setRightPanelTab={chrome.setRightPanelTab}
+              sidePanelOpen={chrome.sidePanelOpen()}
+              sidePanelExpanded={chrome.sidePanelExpanded()}
+              onToggleSidePanelExpanded={chrome.toggleSidePanelExpanded}
+              onCloseSidePanel={chrome.closeSidePanel}
+              fileRailOpen={chrome.fileRailOpen()}
+              setFileRailOpen={chrome.setFileRailOpen}
+              onToggleFileRail={chrome.toggleFileRail}
+              changesRailOpen={chrome.changesRailOpen()}
+              setChangesRailOpen={chrome.setChangesRailOpen}
+              onToggleChangesRail={chrome.toggleChangesRail}
               terminalOpen={chrome.terminalOpen()}
               newTerminalRequest={chrome.newTerminalRequest()}
               setTerminalOpen={chrome.setTerminalOpen}
               onOpenTerminal={chrome.openTerminal}
-              gitPanelWidth={layout.gitPanelWidth()}
               setFileSearchOpen={fileManager.setFileSearchOpen}
               setFileFindOpen={fileManager.setFileFindOpen}
-              showGitHistory={showGitHistory()}
-              setShowGitHistory={setShowGitHistory}
               setGitSyncLabel={setGitSyncLabel}
               setGitSyncAction={setGitSyncAction}
               setGitSyncMessage={setGitSyncMessage}

@@ -27,6 +27,7 @@ export interface NodeProps {
   onRenameInputRef?: (el: HTMLInputElement | null) => void
   activeNodePath: () => string | null
   setActiveNodePath: (path: string | null) => void
+  selectedPath?: string | null
 }
 
 function changeTypeClass(ct: string | undefined): string {
@@ -105,6 +106,7 @@ function NodeContextMenu(props: {
 export function TreeNode(props: NodeProps) {
   const isExpanded = () => props.expanded.has(props.node.path)
   const isChanged = () => !!props.node.changeType
+  const isSelected = () => !props.node.isDir && props.selectedPath === props.node.path
 
   return (
     <Show
@@ -112,7 +114,7 @@ export function TreeNode(props: NodeProps) {
       fallback={
         <KContextMenu>
           <div
-            class={`ftree-item${isChanged() ? ` is-changed${changeTypeClass(props.node.changeType)}` : ''}`}
+            class={`ftree-item${isChanged() ? ` is-changed${changeTypeClass(props.node.changeType)}` : ''}${isSelected() ? ' is-selected' : ''}`}
             style={{ '--indent': `${props.parentLines.length * 16 + 8}px` }}
           >
             <KContextMenu.Trigger
@@ -239,6 +241,7 @@ export function TreeNode(props: NodeProps) {
                 onRenameInputRef={props.onRenameInputRef}
                 activeNodePath={props.activeNodePath}
                 setActiveNodePath={props.setActiveNodePath}
+                selectedPath={props.selectedPath}
               />
             )
           }}

@@ -42,8 +42,10 @@ import {
   Loader2 as Loader2Node,
   LogIn as LogInNode,
   LogOut as LogOutNode,
+  Maximize2 as Maximize2Node,
   MessageCircle as MessageCircleNode,
   MessageSquare as MessageSquareNode,
+  Minimize2 as Minimize2Node,
   MonitorCog as MonitorCogNode,
   MoreHorizontal as MoreHorizontalNode,
   MoreVertical as MoreVerticalNode,
@@ -193,8 +195,10 @@ export const LayoutList = createIcon(LayoutListNode)
 export const Loader2 = createIcon(Loader2Node)
 export const LogIn = createIcon(LogInNode)
 export const LogOut = createIcon(LogOutNode)
+export const Maximize2 = createIcon(Maximize2Node)
 export const MessageCircle = createIcon(MessageCircleNode)
 export const MessageSquare = createIcon(MessageSquareNode)
+export const Minimize2 = createIcon(Minimize2Node)
 export const MonitorCog = createIcon(MonitorCogNode)
 export const MoreHorizontal = createIcon(MoreHorizontalNode)
 export const MoreVertical = createIcon(MoreVerticalNode)

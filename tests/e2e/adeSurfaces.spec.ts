@@ -114,16 +114,19 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
     await expect(page.locator('.rp-overview')).toBeVisible()
     await expect(page.locator('.rp-overview-item', { hasText: 'Side Question' })).toBeVisible()
 
-    // 2. PR 1: Preview-first File Reader (Markdown + Shiki code, lazy CM6 only on Raw)
+    // 2. PR 1: Unified Side Panel + Workspace FileTree rail -> Preview-first File Reader
     await page.locator('.rp-overview-item', { hasText: 'Files' }).click()
     await expect(page.locator('.overview-float-card')).toBeHidden()
-    const readmeRow = page.locator('.rp-tab-panel', { hasText: 'README.md' }).getByText('README.md')
+    const readmeRow = page
+      .locator('.side-panel-file-rail', { hasText: 'README.md' })
+      .getByText('README.md')
     await expect(readmeRow.first()).toBeVisible({ timeout: 15_000 })
     await readmeRow.first().click()
 
     await expect(page.locator('.fv-topbar-filename')).toContainText('README.md', {
       timeout: 15_000,
     })
+    await expect(page.locator('.side-panel-file-rail')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'OpenPi ADE Verification' })).toBeVisible({
       timeout: 15_000,
     })

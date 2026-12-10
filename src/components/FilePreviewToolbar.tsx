@@ -1,4 +1,4 @@
-import { Code2, PanelRight, Save, Search, X } from '@/lib/icons'
+import { BookOpen, Code2, PanelRight, Save, Search } from '@/lib/icons'
 import { Show } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
 import { isMacPlatform } from '../lib/shortcutFormat'
@@ -20,6 +20,8 @@ export interface FilePreviewToolbarProps {
   truncatedFile: boolean
   content: string | null
   loading: boolean
+  fileRailOpen?: boolean
+  onToggleFileRail?: () => void
   onFormatOnSaveToggle: () => void
   onOpenFind: () => void
   onSave: () => void
@@ -89,7 +91,7 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
             onClick={props.onToggleSplit}
             disabled={!props.isImage && props.content === null && !props.loading}
           >
-            <PanelRight size={14} strokeWidth={1.8} />
+            <BookOpen size={14} strokeWidth={1.8} />
           </button>
         </Show>
 
@@ -133,16 +135,25 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
           </button>
         </Show>
 
-        <span class="fv-tb-divider" />
-
-        <button
-          type="button"
-          class="fv-tb-btn fv-tb-btn--close"
-          title="Close (Esc)"
-          onClick={props.onClose}
-        >
-          <X size={14} strokeWidth={2} />
-        </button>
+        <Show when={props.onToggleFileRail}>
+          {(onToggle) => (
+            <>
+              <span class="fv-tb-divider" />
+              <button
+                type="button"
+                class={`fv-tb-btn${props.fileRailOpen ? ' fv-tb-btn--active' : ''}`}
+                title={
+                  props.fileRailOpen ? 'Hide workspace files rail' : 'Show workspace files rail'
+                }
+                aria-label="Toggle workspace files rail"
+                aria-pressed={props.fileRailOpen ? 'true' : 'false'}
+                onClick={() => onToggle()()}
+              >
+                <PanelRight size={14} strokeWidth={1.8} />
+              </button>
+            </>
+          )}
+        </Show>
       </div>
     </div>
   )

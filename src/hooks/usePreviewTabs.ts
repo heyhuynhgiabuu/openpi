@@ -1,0 +1,180 @@
+import { createSignal } from 'solid-js'
+import {
+  isDiffPreviewTab,
+  isFilesPreviewTab,
+  isNewPreviewTab,
+  isSpecialPreviewTab,
+  isSubagentPreviewTab,
+  makeDiffPreviewTab,
+  makeFilesPreviewTab,
+  makeHistoryPreviewTab,
+  makeNewPreviewTab,
+  makeSideQuestionTab,
+  makeSubagentPreviewTab,
+} from '../lib/previewTabs'
+
+export interface UsePreviewTabsOptions {
+  onTabActivated?: () => void
+  onLastTabClosed?: () => void
+  onActiveDiffTabClosed?: () => void
+}
+
+export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
+  const [openFiles, setOpenFiles] = createSignal<string[]>([])
+  const [activeFileIdx, setActiveFileIdx] = createSignal(0)
+
+  const selectPreviewTab = (
+    tab: string,
+    opts?: {
+      replaceNewTab?: boolean
+      replaceFilesTab?: boolean
+      replaceActiveSubagent?: boolean
+    }
+  ) => {
+    const files = openFiles()
+    const currentIdx = activeFileIdx()
+    const currentTab = files[currentIdx]
+    const existing = files.indexOf(tab)
+    const shouldReplaceCurrent =
+      (opts?.replaceNewTab && isNewPreviewTab(currentTab)) ||
+      (opts?.replaceFilesTab && isFilesPreviewTab(currentTab))
+
+    if (existing >= 0) {
+      if (shouldReplaceCurrent && existing !== currentIdx) {
+        const nextFiles = files.filter((_, i) => i !== currentIdx)
+        setOpenFiles(nextFiles)
+        setActiveFileIdx(existing > currentIdx ? existing - 1 : existing)
+        options.onTabActivated?.()
+        return
+      }
+      setActiveFileIdx(existing)
+      options.onTabActivated?.()
+      return
+    }
+
+    if (shouldReplaceCurrent || (opts?.replaceActiveSubagent && isSubagentPreviewTab(currentTab))) {
+      const nextFiles = files.map((f, i) => (i === currentIdx ? tab : f))
+      setOpenFiles(nextFiles)
+      setActiveFileIdx(currentIdx)
+      options.onTabActivated?.()
+      return
+    }
+
+    const newFiles = [...files, tab]
+    setOpenFiles(newFiles)
+    setActiveFileIdx(newFiles.length - 1)
+    options.onTabActivated?.()
+  }
+
+  const openFile = (relPath: string) => {
+    selectPreviewTab(relPath, { replaceNewTab: true, replaceFilesTab: true })
+  }
+
+  const openFilesTab = () => {
+    selectPreviewTab(makeFilesPreviewTab(), { replaceNewTab: true })
+  }
+
+  const openFilesView = () => {
+    const files = openFiles()
+    const current = files[activeFileIdx()]
+    if (current && !isSpecialPreviewTab(current)) {
+      options.onTabActivated?.()
+      return
+    }
+    for (let i = files.length - 1; i >= 0; i--) {
+      if (!isSpecialPreviewTab(files[i])) {
+        setActiveFileIdx(i)
+        options.onTabActivated?.()
+        return
+      }
+    }
+    openFilesTab()
+  }
+
+  const openReviewTab = () => {
+    selectPreviewTab(makeDiffPreviewTab(), { replaceNewTab: true })
+  }
+
+  const openHistoryTab = () => {
+    selectPreviewTab(makeHistoryPreviewTab(), { replaceNewTab: true })
+  }
+
+  const openNewTab = () => {
+    selectPreviewTab(makeNewPreviewTab())
+  }
+
+  const openSideQuestionTab = () => {
+    selectPreviewTab(makeSideQuestionTab(), { replaceNewTab: true })
+  }
+
+  const openSubagentTab = (childConversationId: number, replaceActiveSubagent = false) => {
+    selectPreviewTab(makeSubagentPreviewTab(childConversationId), {
+      replaceNewTab: true,
+      replaceActiveSubagent,
+    })
+  }
+
+  const closeFile = (idx: number) => {
+    const closing = openFiles()[idx]
+    const newFiles = openFiles().filter((_, i) => i !== idx)
+    setOpenFiles(newFiles)
+    if (isDiffPreviewTab(closing) && idx === activeFileIdx()) {
+      options.onActiveDiffTabClosed?.()
+    }
+    if (newFiles.length > 0) {
+      setActiveFileIdx((prev) => Math.min(prev, newFiles.length - 1))
+    } else {
+      setActiveFileIdx(0)
+      options.onLastTabClosed?.()
+    }
+  }
+
+  const closeTabById = (tabId: string) => {
+    const idx = openFiles().indexOf(tabId)
+    if (idx >= 0) closeFile(idx)
+  }
+
+  const closeDeletedFilePreviews = (relPath: string, isDir: boolean) => {
+    const prefix = `${relPath.replace(/\/+$/, '')}/`
+    const newFiles = openFiles().filter(
+      (file) =>
+        isSpecialPreviewTab(file) || (file !== relPath && !(isDir && file.startsWith(prefix)))
+    )
+    if (newFiles.length === openFiles().length) return
+    setOpenFiles(newFiles)
+    if (newFiles.length > 0) {
+      setActiveFileIdx((prev) => Math.min(prev, newFiles.length - 1))
+    } else {
+      setActiveFileIdx(0)
+      options.onLastTabClosed?.()
+    }
+  }
+
+  const renameFileInPreviews = (oldPath: string, newPath: string) => {
+    if (oldPath === newPath) return
+    const before = openFiles()
+    const newFiles = before.map((f) => (f === oldPath ? newPath : f))
+    if (newFiles.every((f, i) => f === before[i])) return
+    setOpenFiles(newFiles)
+  }
+
+  return {
+    openFiles,
+    activeFileIdx,
+    setOpenFiles,
+    setActiveFileIdx,
+    selectPreviewTab,
+    openFile,
+    openFilesTab,
+    openFilesView,
+    openReviewTab,
+    openHistoryTab,
+    openNewTab,
+    openSideQuestionTab,
+    openSubagentTab,
+    closeTabById,
+    closeFile,
+    closeDeletedFilePreviews,
+    renameFileInPreviews,
+  }
+}

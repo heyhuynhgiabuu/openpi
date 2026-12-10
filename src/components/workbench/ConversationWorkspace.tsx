@@ -4,7 +4,7 @@ import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
-import type { ModelInfo } from '../../lib/ipc'
+import type { GitSyncAction, ModelInfo } from '../../lib/ipc'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
 import { TurnDiffPill } from '../conversation/TurnDiffPill'
@@ -42,10 +42,14 @@ interface ConversationWorkspaceProps {
   promptHistory: string[]
   visibleModels: ModelInfo[]
   previewWidth: number
-  showGitHistory: boolean
-  onShowGitHistoryChange: (show: boolean) => void
-  historyActive: boolean
-  onHistoryActiveChange: (active: boolean) => void
+  sidePanelOpen: boolean
+  sidePanelExpanded: boolean
+  onToggleSidePanelExpanded: () => void
+  onCloseSidePanel: () => void
+  fileRailOpen: boolean
+  onToggleFileRail: () => void
+  changesRailOpen: boolean
+  onToggleChangesRail: () => void
   reviewSource: 'git' | 'last-turn'
   onReviewSourceChange: (source: 'git' | 'last-turn') => void
   onOpenReview: (preferLastTurn?: boolean) => void
@@ -60,6 +64,9 @@ interface ConversationWorkspaceProps {
   onResizePreview: (delta: number) => void
   onRequestFileSearch: () => void
   onFindOpened: () => void
+  onSyncLabelChange?: (label: string) => void
+  onSyncActionChange?: (action: GitSyncAction | null) => void
+  onSyncMessageChange?: (message: string | null) => void
   overviewOpen: boolean
   overviewHandlers: Omit<OverviewCardProps, 'changeCount' | 'reviewChangeCount' | 'subagents'>
   fm: ReturnType<typeof useAppFileManager>
@@ -97,7 +104,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   return (
     <div class="center-col">
       <main
-        class={`main-panel${props.fm.openFiles().length > 0 || props.showGitHistory || props.overviewOpen ? ' main-panel--split' : ''}`}
+        class={`main-panel${props.sidePanelOpen || props.overviewOpen ? ' main-panel--split' : ''}${props.sidePanelOpen && props.sidePanelExpanded ? ' main-panel--side-expanded' : ''}`}
       >
         <div class="main-panel-conversation">
           <Show when={props.session.isSubSession()}>
@@ -131,10 +138,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             <SubagentWidget
               tasks={props.session.tasks}
               subagents={props.session.subagents}
-              onOpenSubagent={(childId) => {
-                props.onHistoryActiveChange(false)
-                props.fm.openSubagentTab(childId)
-              }}
+              onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
             />
             <SubagentFileWidget
@@ -151,10 +155,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
 
           <TurnDiffPill
             changes={props.agentReview.changes}
-            onOpenReview={() => {
-              props.onHistoryActiveChange(false)
-              props.onOpenReview(true)
-            }}
+            onOpenReview={() => props.onOpenReview(true)}
           />
 
           <Composer
@@ -198,39 +199,44 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           />
         </div>
 
-        <Show when={props.fm.openFiles().length > 0 || props.showGitHistory}>
-          <ConversationPreviewSplit
-            fm={props.fm}
-            agentReview={props.agentReview}
-            cwd={props.cwd}
-            workspaceName={props.workspaceName}
-            activePreviewTab={activePreviewTab}
-            historyActive={() => props.historyActive}
-            setHistoryActive={props.onHistoryActiveChange}
-            reviewSource={() => props.reviewSource}
-            setReviewSource={props.onReviewSourceChange}
-            onOpenReview={props.onOpenReview}
-            showGitHistory={props.showGitHistory}
-            onShowGitHistoryChange={props.onShowGitHistoryChange}
-            onResizePreview={props.onResizePreview}
-            previewWidth={props.previewWidth}
-            onRequestFileSearch={props.onRequestFileSearch}
-            onFindOpened={props.onFindOpened}
-            activeParentConversationId={activeParentConversationId()}
-            subagents={props.session.subagents}
-            displayPreferences={props.displayPreferences}
-            changeCount={props.changeCount}
-            onOpenFiles={props.onOpenFiles}
-            onOpenChanges={props.onOpenChanges}
-            pendingSideQuestion={props.pendingSideQuestion}
-            onConsumePendingSideQuestion={props.onConsumePendingSideQuestion}
-            onOpenSideQuestion={props.onOpenSideQuestion}
-            onOpenFullViewSubagent={(childId) =>
-              void props.session.openDurableSubSession(childId).catch(reportError)
-            }
-            onStopSubagent={(selector) => props.session.stopSubagent(selector)}
-          />
-        </Show>
+        <ConversationPreviewSplit
+          fm={props.fm}
+          agentReview={props.agentReview}
+          cwd={props.cwd}
+          workspaceName={props.workspaceName}
+          activePreviewTab={activePreviewTab}
+          sidePanelOpen={props.sidePanelOpen}
+          sidePanelExpanded={props.sidePanelExpanded}
+          onToggleExpanded={props.onToggleSidePanelExpanded}
+          onCloseSidePanel={props.onCloseSidePanel}
+          fileRailOpen={props.fileRailOpen}
+          onToggleFileRail={props.onToggleFileRail}
+          changesRailOpen={props.changesRailOpen}
+          onToggleChangesRail={props.onToggleChangesRail}
+          reviewSource={() => props.reviewSource}
+          setReviewSource={props.onReviewSourceChange}
+          onOpenReview={props.onOpenReview}
+          onResizePreview={props.onResizePreview}
+          previewWidth={props.previewWidth}
+          onRequestFileSearch={props.onRequestFileSearch}
+          onFindOpened={props.onFindOpened}
+          activeParentConversationId={activeParentConversationId()}
+          subagents={props.session.subagents}
+          displayPreferences={props.displayPreferences}
+          changeCount={props.changeCount}
+          onOpenFiles={props.onOpenFiles}
+          onOpenChanges={props.onOpenChanges}
+          pendingSideQuestion={props.pendingSideQuestion}
+          onConsumePendingSideQuestion={props.onConsumePendingSideQuestion}
+          onOpenSideQuestion={props.onOpenSideQuestion}
+          onOpenFullViewSubagent={(childId) =>
+            void props.session.openDurableSubSession(childId).catch(reportError)
+          }
+          onStopSubagent={(selector) => props.session.stopSubagent(selector)}
+          onSyncLabelChange={props.onSyncLabelChange}
+          onSyncActionChange={props.onSyncActionChange}
+          onSyncMessageChange={props.onSyncMessageChange}
+        />
 
         <Show when={props.overviewOpen}>
           <OverviewCard

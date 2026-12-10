@@ -2,22 +2,16 @@ import { createSignal } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, SkillItem } from '../lib/ipc'
-import {
-  isDiffPreviewTab,
-  isNewPreviewTab,
-  isSpecialPreviewTab,
-  isSubagentPreviewTab,
-  makeDiffPreviewTab,
-  makeNewPreviewTab,
-  makeSideQuestionTab,
-  makeSubagentPreviewTab,
-} from '../lib/previewTabs'
+import { makeDiffPreviewTab } from '../lib/previewTabs'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
+import { usePreviewTabs } from './usePreviewTabs'
 
 interface UseAppFileManagerOptions {
   cwd: () => string
   input: () => string
   send: (prefix?: string) => void
+  onTabActivated?: () => void
+  onLastTabClosed?: () => void
 }
 
 export function useAppFileManager(options: UseAppFileManagerOptions) {
@@ -25,8 +19,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [lineComments, setLineComments] = createSignal<FileLineComment[]>([])
   const [loadedSkills, setLoadedSkills] = createSignal<SkillItem[]>([])
   const [hiddenModels, setHiddenModels] = createSignal<Set<string>>(new Set())
-  const [openFiles, setOpenFiles] = createSignal<string[]>([])
-  const [activeFileIdx, setActiveFileIdx] = createSignal(0)
   const [diffFiles, setDiffFiles] = createSignal<GitChangedFile[]>([])
   const [diffIndex, setDiffIndex] = createSignal(0)
   const [commitDiffHash, setCommitDiffHash] = createSignal<string | null>(null)
@@ -35,101 +27,14 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [fileFindOpen, setFileFindOpen] = createSignal(false)
   const [activeDiff, setActiveDiff] = createSignal<GitFileDiff | null>(null)
 
-  const selectPreviewTab = (
-    tab: string,
-    opts?: { replaceNewTab?: boolean; replaceActiveSubagent?: boolean }
-  ) => {
-    const files = openFiles()
-    const currentIdx = activeFileIdx()
-    const currentTab = files[currentIdx]
-    const existing = files.indexOf(tab)
-    if (existing >= 0) {
-      if (opts?.replaceNewTab && isNewPreviewTab(currentTab) && existing !== currentIdx) {
-        const nextFiles = files.filter((_, i) => i !== currentIdx)
-        setOpenFiles(nextFiles)
-        setActiveFileIdx(existing > currentIdx ? existing - 1 : existing)
-        return
-      }
-      setActiveFileIdx(existing)
-      return
-    }
-
-    if (
-      (opts?.replaceNewTab && isNewPreviewTab(currentTab)) ||
-      (opts?.replaceActiveSubagent && isSubagentPreviewTab(currentTab))
-    ) {
-      const nextFiles = files.map((f, i) => (i === currentIdx ? tab : f))
-      setOpenFiles(nextFiles)
-      setActiveFileIdx(currentIdx)
-      return
-    }
-
-    const newFiles = [...files, tab]
-    setOpenFiles(newFiles)
-    setActiveFileIdx(newFiles.length - 1)
-  }
-
-  const openFile = (relPath: string) => {
-    selectPreviewTab(relPath, { replaceNewTab: true })
-  }
-
-  const openReviewTab = () => {
-    selectPreviewTab(makeDiffPreviewTab(), { replaceNewTab: true })
-  }
-
-  const openNewTab = () => {
-    selectPreviewTab(makeNewPreviewTab())
-  }
-
-  const openSideQuestionTab = () => {
-    selectPreviewTab(makeSideQuestionTab(), { replaceNewTab: true })
-  }
-
-  const openSubagentTab = (childConversationId: number, replaceActiveSubagent = false) => {
-    selectPreviewTab(makeSubagentPreviewTab(childConversationId), {
-      replaceNewTab: true,
-      replaceActiveSubagent,
-    })
-  }
-
-  const closeTabById = (tabId: string) => {
-    const idx = openFiles().indexOf(tabId)
-    if (idx >= 0) closeFile(idx)
-  }
-
-  const closeFile = (idx: number) => {
-    const closing = openFiles()[idx]
-    const newFiles = openFiles().filter((_, i) => i !== idx)
-    setOpenFiles(newFiles)
-    if (isDiffPreviewTab(closing) && idx === activeFileIdx()) {
+  const tabs = usePreviewTabs({
+    onTabActivated: options.onTabActivated,
+    onLastTabClosed: options.onLastTabClosed,
+    onActiveDiffTabClosed: () => {
       setActiveDiff(null)
       setCommitDiffHash(null)
-    }
-    if (newFiles.length > 0) {
-      setActiveFileIdx((prev) => Math.min(prev, newFiles.length - 1))
-    }
-  }
-
-  const closeDeletedFilePreviews = (relPath: string, isDir: boolean) => {
-    const prefix = `${relPath.replace(/\/+$/, '')}/`
-    const newFiles = openFiles().filter(
-      (file) =>
-        isSpecialPreviewTab(file) || (file !== relPath && !(isDir && file.startsWith(prefix)))
-    )
-    if (newFiles.length === openFiles().length) return
-    setOpenFiles(newFiles)
-    if (newFiles.length > 0) {
-      setActiveFileIdx((prev) => Math.min(prev, newFiles.length - 1))
-    }
-  }
-
-  const renameFileInPreviews = (oldPath: string, newPath: string) => {
-    if (oldPath === newPath) return
-    const before = openFiles()
-    const newFiles = before.map((f) => (f === oldPath ? newPath : f))
-    if (newFiles.every((f, i) => f === before[i])) return
-    setOpenFiles(newFiles)
-  }
+    },
+  })
 
   const addAttachedFile = (relPath: string) => {
     setAttachedFiles((prev) => (prev.includes(relPath) ? prev : [...prev, relPath]))
@@ -219,7 +124,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       setActiveDiff(diff)
       setDiffFiles(filesArray)
       setDiffIndex(Math.max(0, index))
-      selectPreviewTab(makeDiffPreviewTab())
+      tabs.selectPreviewTab(makeDiffPreviewTab())
     })
   }
 
@@ -233,7 +138,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       : await window.openpi.git.getDiff(file.path, options.cwd())
     if (diff) {
       setActiveDiff(diff)
-      selectPreviewTab(makeDiffPreviewTab())
+      tabs.selectPreviewTab(makeDiffPreviewTab())
     }
   }
 
@@ -241,7 +146,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     setActiveDiff(diff)
     setDiffFiles(files)
     setDiffIndex(index)
-    selectPreviewTab(makeDiffPreviewTab())
+    tabs.selectPreviewTab(makeDiffPreviewTab())
   }
 
   return {
@@ -250,8 +155,8 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     lineComments,
     loadedSkills,
     hiddenModels,
-    openFiles,
-    activeFileIdx,
+    openFiles: tabs.openFiles,
+    activeFileIdx: tabs.activeFileIdx,
     diffFiles,
     diffIndex,
     commitDiffHash,
@@ -264,8 +169,8 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     setLineComments,
     setLoadedSkills,
     setHiddenModels,
-    setOpenFiles,
-    setActiveFileIdx,
+    setOpenFiles: tabs.setOpenFiles,
+    setActiveFileIdx: tabs.setActiveFileIdx,
     setDiffFiles,
     setDiffIndex,
     setCommitDiffHash,
@@ -274,16 +179,18 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     setFileSearchOpen,
     setFileFindOpen,
     // handlers
-    openFile,
-    openReviewTab,
-    openNewTab,
-    openSideQuestionTab,
-    openSubagentTab,
-    closeTabById,
-    closeFile,
-
-    closeDeletedFilePreviews,
-    renameFileInPreviews,
+    openFile: tabs.openFile,
+    openFilesTab: tabs.openFilesTab,
+    openFilesView: tabs.openFilesView,
+    openReviewTab: tabs.openReviewTab,
+    openHistoryTab: tabs.openHistoryTab,
+    openNewTab: tabs.openNewTab,
+    openSideQuestionTab: tabs.openSideQuestionTab,
+    openSubagentTab: tabs.openSubagentTab,
+    closeTabById: tabs.closeTabById,
+    closeFile: tabs.closeFile,
+    closeDeletedFilePreviews: tabs.closeDeletedFilePreviews,
+    renameFileInPreviews: tabs.renameFileInPreviews,
     addAttachedFile,
     removeAttachedFile,
     addLineComment,

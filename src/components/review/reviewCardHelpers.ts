@@ -19,6 +19,40 @@ export interface ReviewItem {
   agentChange?: AgentReviewChange
 }
 
+export function reviewStatusLabel(
+  status: GitChangedFile['status'] | AgentReviewChange['status']
+): string {
+  if (status === '?' || status === 'A' || status === 'created') return 'Added'
+  if (status === 'D' || status === 'deleted') return 'Deleted'
+  if (status === 'R') return 'Renamed'
+  if (status === 'U') return 'Conflict'
+  return 'Modified'
+}
+
+export function buildAgentReviewItems(changes: readonly AgentReviewChange[]): ReviewItem[] {
+  return changes.map((change) => ({
+    id: change.id,
+    path: change.path,
+    statusLabel: reviewStatusLabel(change.status),
+    added: change.totalAdded,
+    removed: change.totalRemoved,
+    kind: 'agent',
+    agentChange: change,
+  }))
+}
+
+export function buildGitReviewItems(files: readonly GitChangedFile[]): ReviewItem[] {
+  return files.map((file) => ({
+    id: `git:${file.path}`,
+    path: file.path,
+    statusLabel: reviewStatusLabel(file.status),
+    added: file.added,
+    removed: file.removed,
+    kind: 'git',
+    gitFile: file,
+  }))
+}
+
 export function lineRangeLabel(range: SelectedLineRange): string {
   const start = Math.min(range.start, range.end)
   const end = Math.max(range.start, range.end)

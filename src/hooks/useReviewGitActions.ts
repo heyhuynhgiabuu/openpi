@@ -10,6 +10,7 @@ interface UseReviewGitActionsOpts {
   cwd: Accessor<string>
   setGitFiles: Setter<GitChangedFile[]>
   setGitDiffs: Setter<Record<string, ReviewGitDiffState>>
+  onGitMutated?: () => void
 }
 
 export function useReviewGitActions(opts: UseReviewGitActionsOpts) {
@@ -35,33 +36,39 @@ export function useReviewGitActions(opts: UseReviewGitActionsOpts) {
     await window.openpi.git.stage(path)
     await refreshGitDiff(path)
     await refreshGitStatus()
+    opts.onGitMutated?.()
   }
 
   const handleUnstageFile = async (path: string) => {
     await window.openpi.git.unstage(path)
     await refreshGitDiff(path)
     await refreshGitStatus()
+    opts.onGitMutated?.()
   }
 
   const handleRevertFile = async (path: string) => {
     await window.openpi.git.discard(path)
     await refreshGitDiff(path)
     await refreshGitStatus()
+    opts.onGitMutated?.()
   }
 
   const handleStageHunk = async (path: string, hunkPatch: string) => {
     await window.openpi.git.stageHunk({ path, hunkPatch, cwd: opts.cwd() })
     await Promise.all([refreshGitDiff(path), refreshGitStatus()])
+    opts.onGitMutated?.()
   }
 
   const handleUnstageHunk = async (path: string, hunkPatch: string) => {
     await window.openpi.git.unstageHunk({ path, hunkPatch, cwd: opts.cwd() })
     await Promise.all([refreshGitDiff(path), refreshGitStatus()])
+    opts.onGitMutated?.()
   }
 
   const handleRevertHunk = async (path: string, hunkPatch: string) => {
     await window.openpi.git.revertHunk({ path, hunkPatch, cwd: opts.cwd() })
     await Promise.all([refreshGitDiff(path), refreshGitStatus()])
+    opts.onGitMutated?.()
   }
 
   return {
