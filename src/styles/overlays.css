@@ -3442,7 +3442,13 @@
   padding: 0 12px;
   background: var(--surface-inset);
   border-bottom: 1px solid var(--hairline-soft);
-  overflow: visible;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.review-pane-toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 .review-toolbar-spacer {
@@ -3592,6 +3598,7 @@
 }
 
 .review-file-card {
+  flex-shrink: 0;
   border: 1px solid var(--hairline);
   border-radius: var(--r-md);
   background: var(--surface-soft);

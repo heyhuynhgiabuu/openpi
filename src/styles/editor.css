@@ -568,7 +568,6 @@
   overflow-y: hidden;
   scrollbar-width: none;
   background: var(--canvas);
-  border-bottom: 1px solid var(--hairline-soft);
   gap: 0;
 }
 .ftb-bar::-webkit-scrollbar {
