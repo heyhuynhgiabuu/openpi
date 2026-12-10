@@ -11,6 +11,7 @@ import {
   latestSessionName,
   parseSessionFile,
 } from './sessionEntries'
+import { sanitizeSessionTitle } from '../../src/lib/sessionTitle'
 import { toIso, truncate } from './sessionEntryUtils'
 import { durableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
@@ -115,7 +116,8 @@ export async function migrateJsonlSessionsOnce(options: {
       const stat = fs.statSync(filePath)
       const firstMsg = firstUserMessage(parsed.entries)
       const sessionName = latestSessionName(parsed.entries)
-      const title = sessionName || truncate(firstMsg, 70) || 'Untitled session'
+      const title =
+        sessionName || sanitizeSessionTitle(truncate(firstMsg, 70)) || 'Untitled session'
       const sessionId =
         typeof header.id === 'string' && header.id.trim()
           ? header.id.trim()

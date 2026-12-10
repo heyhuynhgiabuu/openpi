@@ -6,6 +6,7 @@ import fuzzysort from 'fuzzysort'
 import { FolderOpen, GitBranch, Globe, Search, Trash2 } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { SessionListItem, WorkspaceInfo } from '../lib/ipc'
+import { sanitizeSessionTitle } from '../lib/sessionTitle'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import { formatRelativeTime, groupSessions } from '../lib/sessionView'
 import { isMacPlatform } from '../lib/shortcutFormat'
@@ -197,7 +198,7 @@ export function Homescreen(props: Props) {
                       <For each={group.sessions}>
                         {(session) => {
                           const isActive = session.path === props.activeSessionPath
-                          const title = session.title || 'Untitled session'
+                          const title = sanitizeSessionTitle(session.title) ?? 'Untitled session'
                           return (
                             <div class={`homescreen-session${isActive ? ' is-active' : ''}`}>
                               <button

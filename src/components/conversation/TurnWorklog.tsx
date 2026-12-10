@@ -105,18 +105,11 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
   })
 
   const summaryLabel = createMemo(() => {
-    const tools = toolCount()
-    const visibleCount = visibleSegments().length
-    const stepsText =
-      tools > 0
-        ? `${tools} tool${tools === 1 ? '' : 's'}`
-        : `${visibleCount} ${visibleCount === 1 ? 'step' : 'steps'}`
-    if (hasRunning()) return `Working · ${stepsText}…`
+    if (hasRunning()) return 'Working…'
     const dur =
       props.durationMs > 0 ? `Worked for ${formatWorkDuration(props.durationMs)}` : 'Worked'
     const failed = failedCount()
-    if (failed > 0) return `${dur} · ${stepsText} · ${failed} failed`
-    return `${dur} · ${stepsText}`
+    return failed > 0 ? `${dur} · ${failed} failed` : dur
   })
 
   return (
@@ -132,10 +125,12 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
               setExpanded((prev) => !prev)
             }}
           >
-            <span class="turn-worklog-chevron" aria-hidden="true">
-              {expanded() ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            </span>
             <span class="turn-worklog-label">{summaryLabel()}</span>
+            <span class="turn-worklog-chevron" aria-hidden="true">
+              <Show when={expanded()} fallback={<ChevronRight size={13} />}>
+                <ChevronDown size={13} />
+              </Show>
+            </span>
           </button>
         </Show>
 
@@ -147,6 +142,8 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                   return (
                     <ToolCallGroup
                       cards={segment.cards}
+                      groupStreaming={props.agentStreaming}
+                      hasFinalText={props.hasFinalText}
                       shouldShimmerTool={props.shouldShimmerTool}
                       onFileClick={props.onFileClick}
                       onOpenSubSession={props.onOpenSubSession}

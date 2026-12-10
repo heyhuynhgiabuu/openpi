@@ -1,14 +1,15 @@
-import { ChevronDown, ChevronRight, Wrench } from '@/lib/icons'
+import { ChevronDown, ChevronRight } from '@/lib/icons'
 import { type Component, createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { isBackgroundHandoff, isValidPiTaskId, parseTaskDetails } from '../../lib/taskToolHelpers'
 import type { ToolCard } from '../../types/session'
 import { ToolCardView } from './ToolCardView'
+import { formatToolGroupSummary } from './toolGroupSummary'
 
 type TaskStatus = 'running' | 'done' | 'error'
 type CardRunState = 'running' | 'error' | 'done'
 
-const FOLD_THRESHOLD = 3
+const FOLD_THRESHOLD = 2
 
 function resolveCardState(
   card: ToolCard,
@@ -39,6 +40,8 @@ function resolveCardState(
 
 export interface ToolCallGroupProps {
   cards: ToolCard[]
+  groupStreaming?: boolean
+  hasFinalText?: boolean
   shouldShimmerTool: (card: ToolCard) => boolean
   onFileClick?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
@@ -55,7 +58,9 @@ export interface ToolCallGroupProps {
 export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
   const cardState = (card: ToolCard) =>
     resolveCardState(card, props.resolveTaskId, props.resolveTaskStatus)
-  const hasRunning = createMemo(() => props.cards.some((card) => cardState(card) === 'running'))
+  const hasRunning = createMemo(
+    () => Boolean(props.groupStreaming) || props.cards.some((card) => cardState(card) === 'running')
+  )
   const failedCount = createMemo(() => props.cards.filter((c) => cardState(c) === 'error').length)
   const hasError = createMemo(() => failedCount() > 0)
   const foldable = createMemo(() => props.cards.length >= FOLD_THRESHOLD)
@@ -69,7 +74,7 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
       setExpanded(true)
       return
     }
-    setExpanded(hasRunning() || hasError())
+    setExpanded(hasRunning() || hasError() || !props.hasFinalText)
   })
 
   const toggle = () => {
@@ -77,13 +82,12 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
     setExpanded((prev) => !prev)
   }
 
-  const label = createMemo(() => {
-    const count = props.cards.length
-    if (hasRunning()) return `Running ${count} tools…`
-    const failed = failedCount()
-    if (failed > 0) return `Used ${count} tools · ${failed} failed`
-    return `Used ${count} tools`
-  })
+  const label = createMemo(() =>
+    formatToolGroupSummary(props.cards, {
+      hasRunning: hasRunning(),
+      failedCount: failedCount(),
+    })
+  )
 
   return (
     <div class="tool-group-rail">
@@ -94,11 +98,12 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
           aria-expanded={expanded() ? 'true' : 'false'}
           onClick={toggle}
         >
-          <span class="tool-group-summary-icon" aria-hidden="true">
-            {expanded() ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          </span>
-          <Wrench size={12} class="tool-group-summary-wrench" aria-hidden="true" />
           <span class="tool-group-summary-label">{label()}</span>
+          <span class="tool-group-summary-icon" aria-hidden="true">
+            <Show when={expanded()} fallback={<ChevronRight size={13} />}>
+              <ChevronDown size={13} />
+            </Show>
+          </span>
         </button>
       </Show>
       <Show when={!foldable() || expanded()}>

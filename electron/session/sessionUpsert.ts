@@ -10,6 +10,7 @@ import {
   usageIndexEntryType,
   usageTotals,
 } from './sessionEntries'
+import { sanitizeSessionTitle } from '../../src/lib/sessionTitle'
 import { canonicalizePath, displayNameForPath, toIso, truncate } from './sessionEntryUtils'
 import { countBranches } from './sessionTree'
 import { usageMetricsByEntryId } from './sessionUsage'
@@ -75,7 +76,11 @@ export async function upsertJsonlSessionRow(
   const sessionName = latestSessionName(entries)
   const firstMessage = info.firstMessage || firstUserMessage(entries)
   const usage = usageTotals(entries)
-  const title = sessionName || info.name || truncate(firstMessage, 70) || 'Untitled session'
+  const title =
+    sessionName ||
+    info.name ||
+    sanitizeSessionTitle(truncate(firstMessage, 70)) ||
+    'Untitled session'
   const branchCount = countBranches(entries)
   const lastModelId = latestModel(entries)
 

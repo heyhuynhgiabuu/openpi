@@ -22,6 +22,26 @@ export function extractCommand(card: ToolCard): string {
   return card.toolName
 }
 
+const LEADING_CD_RE = /^cd\s+\S+\s*(?:&&|;)\s*/
+
+export function summarizeShellCommand(
+  raw: string,
+  maxLen = MAX_CMD
+): { summary: string; condensed: boolean } {
+  const trimmed = raw.trim()
+  if (!trimmed) return { summary: '', condensed: false }
+  const firstLine =
+    trimmed
+      .split('\n')
+      .find((line) => line.trim().length > 0)
+      ?.trim() ?? trimmed
+  const stripped = firstLine.replace(LEADING_CD_RE, '') || firstLine
+  const normalized = stripped.replace(/\s+/g, ' ')
+  const truncated = normalized.length > maxLen ? `${normalized.slice(0, maxLen - 1)}…` : normalized
+  const condensed = trimmed.includes('\n') || trimmed.length > maxLen || truncated !== trimmed
+  return { summary: truncated, condensed }
+}
+
 export function extractEditPairs(card: ToolCard): EditPair[] {
   // Pi SDK edit tool: args.edits = Array<{ oldText, newText }>
   const edits = Array.isArray(card.args.edits) ? card.args.edits : []
