@@ -18,6 +18,8 @@ const GIT_TIMEOUT_MS = 15_000
 const MAX_GIT_STDOUT_BYTES = 2 * 1024 * 1024
 const REMOTE_DIFF_READ_LIMIT = 500_000
 
+export type RemoteEnvProvider = Pick<DurableMainHost, 'getRemoteExecutionEnv'>
+
 interface RemoteGitContext {
   env: ExecutionEnv
   cwd: string
@@ -25,7 +27,7 @@ interface RemoteGitContext {
 }
 
 async function resolveRemoteGitContext(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<RemoteGitContext | null> {
   if (!durableHost) return null
@@ -105,7 +107,7 @@ async function readRemoteWorkingFile(
 }
 
 export async function getRemoteGitStatus(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<GitStatusResult | null> {
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
@@ -135,7 +137,7 @@ export async function getRemoteGitStatus(
 }
 
 export async function getRemoteGitFileStatusMap(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<Map<string, string> | null> {
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
@@ -150,7 +152,7 @@ export async function getRemoteGitFileStatusMap(
 }
 
 export async function getRemoteGitBranch(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<string | null> {
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
@@ -167,7 +169,7 @@ export async function getRemoteGitBranch(
 }
 
 export async function getRemoteGitBranchBase(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string
 ): Promise<string | null> {
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
@@ -258,7 +260,7 @@ async function buildScopedDiff(
 }
 
 export async function getRemoteGitFileDiff(
-  durableHost: DurableMainHost | null,
+  durableHost: RemoteEnvProvider | null,
   workspaceKey: string,
   filePath: string,
   options: { scope?: 'unstaged' | 'staged' | 'branch' | 'auto'; baseBranch?: string } = {}

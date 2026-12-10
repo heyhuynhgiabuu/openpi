@@ -12,6 +12,7 @@ import {
   getRemoteGitFileDiff,
   getRemoteGitFileStatusMap,
   getRemoteGitStatus,
+  type RemoteEnvProvider,
 } from '../electron/git/remoteGit'
 import { getRemoteWorkspaceFileTree, readRemoteWorkspaceFile } from '../electron/ipc/remoteFiles'
 import {
@@ -24,7 +25,6 @@ import {
   type SshConnectOptions,
 } from '../electron/pi/durable/remoteEnvManager'
 import { createPiEnvDaemonResolver } from '../electron/services/piEnvDaemonResolver'
-import type { DurableMainHost } from '../electron/session/durableMainHost'
 
 const LIVE_SSH = process.env.OPENPI_LIVE_SSH === '1'
 
@@ -129,18 +129,20 @@ describe.skipIf(!LIVE_SSH)('Phase 9.1–9.3 Live SSH E2E (Docker Linux sshd)', (
   }, 30_000)
 
   it('verifies TOFU, gzipped pi-env daemon boot, PTY terminal, FileTree badges, preview, and remote Git over real SSH', async () => {
-    // Prepare a real gzipped daemon archive to test the packaged-build resolver seam too.
-    const rawBin = path.resolve(
-      process.cwd(),
-      'node_modules/@earendil-works/pi-env/bin/pi-env-linux-arm64/pi-env'
-    )
+    // Prepare real gzipped daemon archives for both arm64 and x64 to test the packaged-build seam.
     const resourcesDir = path.join(tmpDir, 'resources')
     const archiveDir = path.join(resourcesDir, 'pi-env-daemons')
     fs.mkdirSync(archiveDir, { recursive: true })
-    fs.writeFileSync(
-      path.join(archiveDir, 'pi-env-linux-arm64.gz'),
-      gzipSync(fs.readFileSync(rawBin))
-    )
+    for (const arch of ['arm64', 'x64'] as const) {
+      const rawBin = path.resolve(
+        process.cwd(),
+        `node_modules/@earendil-works/pi-env/bin/pi-env-linux-${arch}/pi-env`
+      )
+      fs.writeFileSync(
+        path.join(archiveDir, `pi-env-linux-${arch}.gz`),
+        gzipSync(fs.readFileSync(rawBin))
+      )
+    }
     const resolveDaemon = createPiEnvDaemonResolver({
       resourcesPath: resourcesDir,
       cacheDir: path.join(tmpDir, 'daemon-cache'),
@@ -207,10 +209,10 @@ describe.skipIf(!LIVE_SSH)('Phase 9.1–9.3 Live SSH E2E (Docker Linux sshd)', (
     expect(await term.exited).toBe(0)
 
     // 5. Phase 9.2 + 9.3 read-only file preview, FileTree with subfolder Git badges, & remote Git.
-    const hostShim = {
+    const hostShim: RemoteEnvProvider = {
       getRemoteExecutionEnv: (targetId: string, remoteCwd: string) =>
         manager ? manager.envForRemote(targetId, remoteCwd) : Promise.reject(new Error('closed')),
-    } as unknown as DurableMainHost
+    }
 
     const subKey = 'ssh://live-box//home/openpi/workspace/packages/app'
     const preview = await readRemoteWorkspaceFile(hostShim, subKey, 'main.ts')

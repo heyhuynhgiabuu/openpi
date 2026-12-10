@@ -239,7 +239,7 @@ export function buildWorkspaceStatusMap(
   const normRepo = path.posix.normalize(repoRoot).replace(/\/+$/, '') || '/'
   const normWs = path.posix.normalize(workspaceCwd).replace(/\/+$/, '') || '/'
   const prefix = path.posix.relative(normRepo, normWs)
-  if (prefix.startsWith('..')) return statusMap
+  if (prefix === '..' || prefix.startsWith('../')) return statusMap
   const stripPrefix = prefix && prefix !== '.' ? `${prefix}/` : ''
   for (const file of files) {
     if (!stripPrefix) {
