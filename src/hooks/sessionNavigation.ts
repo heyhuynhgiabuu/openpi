@@ -93,6 +93,7 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
       await deps.api.newSession(cwd, mode, baseBranch)
     } catch (error) {
       deps.setParentStack(previousStack)
+      deps.setError(error instanceof Error ? error.message : String(error))
       throw error
     }
   }

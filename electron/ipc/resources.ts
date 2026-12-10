@@ -23,7 +23,7 @@ interface ResourcesIpcDeps {
 
 export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
   const localActiveCwd = (): string | undefined => {
-    const active = deps.activeWorkspacePath()
+    const active = deps.getCwd() ?? deps.activeWorkspacePath()
     return active && !isRemoteWorkspaceKey(active) ? active : undefined
   }
 

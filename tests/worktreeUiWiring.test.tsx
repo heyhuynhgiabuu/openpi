@@ -7,7 +7,6 @@ import { TopBar } from '../src/components/TopBar'
 import { createSessionNavigation } from '../src/hooks/sessionNavigation'
 import { useAppKeybindings } from '../src/hooks/useAppKeybindings'
 import type { SessionReady } from '../src/lib/ipc'
-import type { useOpenPiSession } from '../src/hooks/useOpenPiSession'
 
 describe('Worktree UI wiring', () => {
   it('forwards worktree mode from both Command Palette and keyboard shortcut', async () => {
@@ -110,7 +109,6 @@ describe('Worktree UI wiring', () => {
       runtime: 'durable',
     }
     const fakeSession = {
-      ready,
       sessionName: 'Feature worktree',
       messages: [],
       isStreaming: false,
@@ -118,7 +116,7 @@ describe('Worktree UI wiring', () => {
       remoteSessionUpdatedAt: 0,
       remoteSessionStatus: null,
       remoteSessionMessages: [],
-    } as unknown as ReturnType<typeof useOpenPiSession>
+    }
 
     createRoot((dispose) => {
       const memos = createAppSessionMemos(fakeSession, () => ready)

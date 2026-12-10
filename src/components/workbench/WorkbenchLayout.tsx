@@ -127,10 +127,19 @@ export function WorkbenchLayout(props: {
             onSelectSession={(path: string) =>
               void props.session.openExistingSession({ path } as SessionListItem)
             }
-            onNewSession={() => void props.session.createNewSession()}
+            onNewSession={() =>
+              void props.session
+                .createNewSession()
+                .then(() => props.setHomescreenOpen(false))
+                .catch(() => undefined)
+            }
             onNewWorktreeSession={
               !isRemoteWorkspaceKey(props.session.selectedWorkspacePath ?? memos.cwd())
-                ? () => void props.session.createNewSession('worktree')
+                ? () =>
+                    void props.session
+                      .createNewSession('worktree')
+                      .then(() => props.setHomescreenOpen(false))
+                      .catch(() => undefined)
                 : undefined
             }
             onSelectWorkspace={(path: string) => void props.session.selectWorkspace(path)}

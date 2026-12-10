@@ -187,10 +187,10 @@ export default function App() {
               onSelectSession={(path: string) =>
                 void session.openExistingSession({ path } as SessionListItem)
               }
-              onNewSession={() => void session.createNewSession()}
+              onNewSession={() => void session.createNewSession().catch(() => undefined)}
               onNewWorktreeSession={
                 !isRemoteWorkspaceKey(memos.cwd())
-                  ? () => void session.createNewSession('worktree')
+                  ? () => void session.createNewSession('worktree').catch(() => undefined)
                   : undefined
               }
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}

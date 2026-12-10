@@ -4,6 +4,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { z } from 'zod'
+
+const worktreeRowListSchema = z.array(
+  z.object({
+    root_cwd: z.string(),
+    worktree_path: z.string(),
+    branch_name: z.string(),
+  })
+)
+const countRowSchema = z.object({ cnt: z.number() }).optional()
 
 /**
  * End-to-end verification of the 4 ADE surfaces on the real built Electron app:
@@ -138,7 +148,7 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
 
     // 5. PR 2: Conversation turn surface (shell command runs & expands cleanly)
     await composer.click()
-    await page.keyboard.press(process.platform === 'darwin' ? 'Shift+Meta+X' : 'Shift+Control+X')
+    await page.keyboard.press('Shift+Meta+X')
     await expect(composer).toHaveAttribute('placeholder', 'Enter shell command…')
     await composer.fill('echo ADE_SURFACE_$(echo VERIFIED)')
     await composer.press('Enter')
@@ -185,12 +195,12 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
         () => {
           if (!fs.existsSync(dbPath)) return null
           const db = new DatabaseSync(dbPath, { readOnly: true })
-          const wtRows = db
-            .prepare('SELECT root_cwd, worktree_path, branch_name FROM session_worktrees')
-            .all() as Array<{ root_cwd: string; worktree_path: string; branch_name: string }>
-          const wsCount = db.prepare('SELECT count(*) AS cnt FROM workspaces').get() as
-            | { cnt: number }
-            | undefined
+          const wtRows = worktreeRowListSchema.parse(
+            db.prepare('SELECT root_cwd, worktree_path, branch_name FROM session_worktrees').all()
+          )
+          const wsCount = countRowSchema.parse(
+            db.prepare('SELECT count(*) AS cnt FROM workspaces').get()
+          )
           db.close()
           if (wtRows.length !== 1) return null
           return {

@@ -7,6 +7,8 @@ import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-
 import type { ModelInfo, SessionListItem } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
 import { isMacPlatform } from '../lib/shortcutFormat'
+import { formatKeyLabel } from '../lib/keybindings'
+import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
 import { formatSessionTabTitle } from '../lib/sessionTitle'
 import { SessionProgressDot } from './conversation/SessionProgressDot'
 
@@ -123,7 +125,7 @@ export function TopBar(props: Props) {
                 type="button"
                 class="topbar-icon-btn no-drag"
                 onClick={() => onNewWorktree()()}
-                title={`New worktree thread (${isMacPlatform() ? '⌥⇧⌘N' : 'Alt+Shift+Ctrl+N'})`}
+                title={`New worktree thread (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
                 aria-label="New worktree thread"
               >
                 <GitBranch size={15} />

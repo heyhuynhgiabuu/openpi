@@ -33,6 +33,7 @@ let _replacementGeneration = 0
 let _mainWindow: BrowserWindow | null = null
 let _sessionIndex: SessionIndexStore | null = null
 let _durableMainHost: DurableMainHost | null = null
+const _worktreeMetaByCwd = new Map<string, { rootCwd: string; worktreeBranch: string | null }>()
 
 export const setSessionHostMainWindow = (win: BrowserWindow | null): void => {
   _mainWindow = win
@@ -130,8 +131,14 @@ export function resolveActiveCwd(): string {
 }
 
 export function normalizeSessionReady(payload: SessionReady): SessionReady {
+  const worktreeMeta =
+    payload.rootCwd !== undefined
+      ? { rootCwd: payload.rootCwd, worktreeBranch: payload.worktreeBranch ?? null }
+      : (_worktreeMetaByCwd.get(payload.cwd) ?? { rootCwd: null, worktreeBranch: null })
   return {
     ...payload,
+    rootCwd: worktreeMeta.rootCwd,
+    worktreeBranch: worktreeMeta.worktreeBranch,
     sessionName: payload.sessionFile
       ? (_sessionIndex?.getSessionTitle(payload.sessionFile) ?? payload.sessionName ?? null)
       : (payload.sessionName ?? null),
@@ -165,6 +172,12 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   }
 
   if (generation !== _replacementGeneration) return
+  if (options.worktreePath && options.rootCwd) {
+    _worktreeMetaByCwd.set(readyPayload.cwd, {
+      rootCwd: workspacePath,
+      worktreeBranch: options.branchName ?? null,
+    })
+  }
   const ready = normalizeSessionReady({
     ...readyPayload,
     rootCwd: options.worktreePath && options.rootCwd ? workspacePath : null,

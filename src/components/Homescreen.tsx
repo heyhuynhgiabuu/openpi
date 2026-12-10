@@ -9,6 +9,8 @@ import type { SessionListItem, WorkspaceInfo } from '../lib/ipc'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import { formatRelativeTime, groupSessions } from '../lib/sessionView'
 import { isMacPlatform } from '../lib/shortcutFormat'
+import { formatKeyLabel } from '../lib/keybindings'
+import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
 import { UsageCard } from './usage/UsageCard'
 
 interface Props {
@@ -144,7 +146,7 @@ export function Homescreen(props: Props) {
                       type="button"
                       class="homescreen-new-worktree"
                       onClick={() => onNewWorktree()()}
-                      title={`New worktree session (${isMacPlatform() ? '⌥⇧⌘N' : 'Alt+Shift+Ctrl+N'})`}
+                      title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
                       aria-label="New worktree session"
                     >
                       <GitBranch size={13} />
