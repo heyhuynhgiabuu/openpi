@@ -1,8 +1,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createModels, fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai'
+import {
+  createModels,
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxToolCall,
+} from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import type { SidecarMessage } from '../electron/pi/hostProtocol'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
@@ -139,9 +145,13 @@ describe('DurableMainHost command integration', () => {
     })
 
     // Verify settings.json persisted both defaults.
-    const savedSettings = JSON.parse(
-      fs.readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
-    ) as { defaultModel?: string; defaultThinkingLevel?: string }
+    const settingsSchema = z.object({
+      defaultModel: z.string().optional(),
+      defaultThinkingLevel: z.string().optional(),
+    })
+    const savedSettings = settingsSchema.parse(
+      JSON.parse(fs.readFileSync(path.join(agentDir, 'settings.json'), 'utf8'))
+    )
     expect(savedSettings.defaultModel).toBe('faux-reason')
     expect(savedSettings.defaultThinkingLevel).toBe('low')
 
@@ -191,11 +201,35 @@ describe('DurableMainHost command integration', () => {
     const tree = await host.getSessionTree(convId ?? 0)
     expect(tree.branches.some((b) => b.nodes.some((n) => n.type === 'compaction'))).toBe(true)
 
-    // 6. abort cancels an active prompt run cleanly.
-    faux.setResponses([() => fauxAssistantMessage('slow reply')])
+    // 6. abort cancels an active in-flight tool run rather than letting it complete normally.
+    faux.setResponses([
+      fauxAssistantMessage(
+        [fauxToolCall('bash', { command: 'node -e "setTimeout(() => {}, 15000)"' })],
+        { stopReason: 'toolUse' }
+      ),
+      fauxAssistantMessage('should never finish'),
+    ])
     host.sendCommand({ type: 'prompt', text: 'Third question to abort' })
+    await vi.waitFor(
+      () => {
+        expect(
+          emitted.some((m) => m.type === 'session_event' && m.event.type === 'tool_execution_start')
+        ).toBe(true)
+      },
+      { timeout: 10_000 }
+    )
+    const abortStart = Date.now()
     host.sendCommand({ type: 'abort' })
     await waitAgentEnds(3)
+    expect(Date.now() - abortStart).toBeLessThan(10_000)
+    expect(
+      emitted.some(
+        (m) =>
+          m.type === 'session_event' &&
+          m.event.type === 'message_end' &&
+          JSON.stringify(m.event).includes('should never finish')
+      )
+    ).toBe(false)
 
     // 7. navigate_tree to the first user entry & verify branch head persists across host reopen.
     const firstUser = tree.branches[0]?.nodes.find((n) => n.type === 'message' && n.role === 'user')
