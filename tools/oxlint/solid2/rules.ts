@@ -117,6 +117,25 @@ export const noEffectSelfWriteRule = defineRule({
   },
 })
 
+function hasDownstreamRejectionHandler(callNode: ESTree.CallExpression): boolean {
+  let current: ESTree.Node = callNode
+  while (
+    current.parent?.type === 'MemberExpression' &&
+    current.parent.object === current &&
+    current.parent.property.type === 'Identifier' &&
+    current.parent.parent?.type === 'CallExpression' &&
+    current.parent.parent.callee === current.parent
+  ) {
+    const method = current.parent.property.name
+    const outerCall = current.parent.parent
+    if (method === 'catch') return true
+    if (method === 'then' && outerCall.arguments.length >= 2) return true
+    if (method !== 'then' && method !== 'finally') return false
+    current = outerCall
+  }
+  return false
+}
+
 /** Rule 3: Require `.catch()` or 2-arg `.then(ok, err)` on `.then()` chains that write signals inside effects. */
 export const noUnhandledEffectPromiseRule = defineRule({
   meta: {
@@ -150,15 +169,7 @@ export const noUnhandledEffectPromiseRule = defineRule({
             return
           }
           if (inner.arguments.length >= 2) return
-          const parent = inner.parent
-          if (
-            parent?.type === 'MemberExpression' &&
-            parent.object === inner &&
-            parent.property.type === 'Identifier' &&
-            (parent.property.name === 'catch' || parent.property.name === 'then')
-          ) {
-            return
-          }
+          if (hasDownstreamRejectionHandler(inner)) return
           let writesSignal = false
           walkAst(inner, (sub) => {
             if (sub.type !== 'CallExpression') return

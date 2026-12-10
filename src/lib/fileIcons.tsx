@@ -19,7 +19,7 @@ function ensureLoaderModule(): Promise<MaterialIconLoaderModule | null> {
   if (loaderPromise) return loaderPromise
   loaderPromise = import('./materialIconLoader')
     .then((mod) => {
-      setLoaderModule(mod)
+      if (typeof document !== 'undefined') setLoaderModule(mod)
       return mod
     })
     .catch(() => {
@@ -53,10 +53,10 @@ function useLazyIconUrl(
     void mod
       .loadIconUrl(key)
       .then((loaded) => {
-        if (!cancelled) setUrl(loaded)
+        if (!cancelled && typeof document !== 'undefined') setUrl(loaded)
       })
       .catch(() => {
-        if (!cancelled) setUrl(null)
+        if (!cancelled && typeof document !== 'undefined') setUrl(null)
       })
     return () => {
       cancelled = true

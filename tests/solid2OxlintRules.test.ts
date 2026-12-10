@@ -105,12 +105,24 @@ describe('solid2 Oxlint guardrails', () => {
       export function Demo(props: { load: () => Promise<string> }) {
         const [, setText] = createSignal('')
         createTrackedEffect(() => {
-          void props.load().then((v) => setText(v)).catch(() => setText(''))
+          void props.load().then((v) => setText(v)).finally(() => {}).catch(() => setText(''))
         })
         return <div />
       }
     `)
     expect(good).not.toContain('solid2(no-unhandled-effect-promise)')
+
+    const finallyOnly = lintFixture(`
+      import { createSignal, createTrackedEffect } from 'solid-js'
+      export function Demo(props: { load: () => Promise<string> }) {
+        const [, setText] = createSignal('')
+        createTrackedEffect(() => {
+          void props.load().then((v) => setText(v)).finally(() => setText(''))
+        })
+        return <div />
+      }
+    `)
+    expect(finallyOnly).toContain('solid2(no-unhandled-effect-promise)')
   })
 
   it('flags destructured props in PascalCase JSX components', () => {
