@@ -6,7 +6,7 @@ Surface state of the desktop workbench as of the latest release. Not a rule surf
 
 OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.6.0)
+## Beta (v0.7.0)
 
 ### Shipped
 
@@ -35,7 +35,7 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 
 ### Next (Phase 9.4+ — see ROADMAP)
 
-- **Live SSH end-to-end verification & `v0.7.0` release:** verify Phase 9.1–9.3 against a live Linux `sshd` target before cutting `v0.7.0`.
+- **Optional VPS SSH verification & Phase 9.4 SSH UX:** Phase 9.1–9.3 passed live Docker Linux `sshd` verification (`tests/liveSshVerification.test.ts`); real VPS verification and optional remote write/edit workflows remain follow-ups.
 - **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
 
 ## Open review follow-ups

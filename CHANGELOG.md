@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.0] - 2026-12-10
+
+- Lockstep upgrade to `@earendil-works/*@1.9.0`, Phase 9.2 interactive SSH remote terminals and read-only remote FileTree, Phase 9.3 read-only SSH remote Git inspection and read-only file preview, subfolder SSH FileTree Git badges, live Linux `sshd` verification, and Windows CI reliability fixes.
+
+### Added
+
+- **Phase 9.2 SSH remote terminal & read-only remote FileTree** — opens interactive remote PTY shells over `@earendil-works/pi-env@1.9.0` (`openTerminal` + `StringDecoder('utf8')`, resize, clean exit) inside the integrated terminal panel, and populates the sidebar FileTree for `ssh://` workspaces via `ExecutionEnv.listFiles()` with `listDir()` fallback and read-only guards ([`#164`](https://github.com/heyhuynhgiabuu/openpi/pull/164), `11a3fd2`).
+- **Phase 9.3 read-only SSH remote Git inspection & read-only file preview** — enables the `Changes` tab, Split Diff viewer, branch badge, and manual Refresh for `ssh://` workspaces over `ExecutionEnv.exec(['git', ...args])` (argv array, never shell interpolation) with strict `sanitizeGitRef` / `sanitizeRelativeGitPath` validation, repo-root resolution (`rev-parse --show-toplevel`), fail-closed oversized-output handling, and all Git mutations kept strictly `localOnly`; enforces real read-only mode in `FilePreviewPane` (`edit`, `split`, Find bar, and hotkeys) ([`#168`](https://github.com/heyhuynhgiabuu/openpi/pull/168), `07b8ca7`).
+- **Subfolder SSH FileTree Git badges & live Linux `sshd` E2E verification** — maps repo-root Git status paths onto subfolder SSH workspaces (`buildWorkspaceStatusMap`) for accurate `M/A/D/R` FileTree badges, and adds an opt-in live Docker Linux `sshd` E2E suite (`OPENPI_LIVE_SSH=1`) verifying TOFU host verification, gzipped daemon decompression/boot, interactive PTY resize/exit, preview, FileTree badges, and remote Git diffs end-to-end ([`#170`](https://github.com/heyhuynhgiabuu/openpi/pull/170), `18489f3`).
+
+### Changed
+
+- **Lockstep `@earendil-works/*` 1.9.0 upgrade** — upgraded `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` from `1.8.0` to `1.9.0`, simplified `remoteEnvManager.ts` onto `sshConnection({ ...target, binary })` with awaited `Connection.close()`, and restricted undeclarable MCP tools to `callers: ['tools']` ([`#162`](https://github.com/heyhuynhgiabuu/openpi/pull/162), `cc640c4`).
+
+### Fixed
+
+- **Windows CI reliability & package manager maintenance** — fixed `scripts/ensure-electron.mjs` to resolve `@electron-internal/extract-zip` with `tar -xf` fallback, hardened `tests/gitHostFileTree.test.ts` timeouts, added `@earendil-works/pi-codemode` to `electron/pi/packageManager.ts`, and extracted `mergeConversationBranches` to keep `multiHarness.ts` below 300 LOC ([`#166`](https://github.com/heyhuynhgiabuu/openpi/pull/166), `2728982`).
+- **Terminal pane exit propagation** — wired `TerminalPane` to invoke `props.onExit?.(props.id)` when local or remote PTY sessions exit ([`#168`](https://github.com/heyhuynhgiabuu/openpi/pull/168), `07b8ca7`).
+
 ## [0.6.0] - 2026-12-10
 
 - Complete cutover to a pure Durable-native runtime (`@earendil-works/pi-durable@1.8.0` in Electron main, zero `pi-coding-agent` / `pi-tui` / sidecar / `better-sqlite3`), unified `openpi.sqlite` on Node built-in `node:sqlite`, Durable Session Map & Native Subagents UI, and Phase 9.1 SSH Remote Workspaces via `@earendil-works/pi-env`.
