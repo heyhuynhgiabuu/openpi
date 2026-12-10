@@ -50,7 +50,9 @@ export interface DurableMainHost {
   readonly providers: DurableMainProviders
   warmup(): Promise<void>
   getModelsRuntime(): Promise<OpenPiModelsRuntime>
-  resolveDefaultModel(): Promise<ModelInfo | null>
+  resolveDefaultSession(
+    cwd?: string
+  ): Promise<{ model: ModelInfo | null; thinkingLevel: string | null }>
   getActiveModelInfo(): { provider: string; modelId: string } | null
   startSession(cwd: string, options?: StartDurableSessionOptions): Promise<SessionReady>
   sendCommand(cmd: SidecarCommand): boolean

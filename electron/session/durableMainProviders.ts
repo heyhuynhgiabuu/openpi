@@ -1,6 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Api, AuthInteraction, Model } from '@earendil-works/pi-ai'
+import {
+  getSupportedThinkingLevels,
+  type Api,
+  type AuthInteraction,
+  type Model,
+} from '@earendil-works/pi-ai'
 import type {
   AuthImportPreview,
   AuthImportResult,
@@ -15,8 +20,11 @@ import { scanDurableResources } from '../pi/durable/resourceScanner'
 import { executeAuthJsonImport, previewAuthJsonImport } from '../services/credentials/authImport'
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
-import { createOpenPiSettingsStore } from '../services/settingsStore'
-import { markProviderDisconnected, unmarkProviderDisconnected } from './durableAuthSync'
+import {
+  markProviderDisconnected,
+  resolveDefaultSessionDefaults,
+  unmarkProviderDisconnected,
+} from './durableAuthSync'
 import type { SessionIndexStore } from './sessionIndex'
 
 /**
@@ -31,6 +39,7 @@ export function toModelInfo(model: Model<Api>): ModelInfo {
     provider: model.provider,
     reasoning: model.reasoning ?? false,
     contextWindow: model.contextWindow ?? 0,
+    thinkingLevels: getSupportedThinkingLevels(model),
   }
 }
 
@@ -45,7 +54,9 @@ export interface DurableMainProvidersDeps {
 
 export interface DurableMainProviders {
   getModels(): Promise<ModelInfo[]>
-  resolveDefaultModel(): Promise<ModelInfo | null>
+  resolveDefaultSession(
+    cwd?: string
+  ): Promise<{ model: ModelInfo | null; thinkingLevel: string | null }>
   getProviders(): Promise<ProviderInfo[]>
   previewAuthImport(): Promise<AuthImportPreview>
   importAuthJson(overwrite?: boolean): Promise<AuthImportResult>
@@ -65,6 +76,9 @@ export interface DurableMainProviders {
 export function createDurableMainProviders(deps: DurableMainProvidersDeps): DurableMainProviders {
   const pendingPrompts = new Map<string, (value: string) => void>()
 
+  const scan = (cwd?: string) =>
+    scanDurableResources({ userAgentDir: deps.getAgentDir(), workspacePath: cwd ?? null })
+
   function waitForPrompt(providerId: string, event: ProviderLoginEvent): Promise<string> {
     deps.emitLoginEvent(event)
     return new Promise<string>((resolve) => {
@@ -79,13 +93,14 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
       return available.map(toModelInfo)
     },
 
-    async resolveDefaultModel(): Promise<ModelInfo | null> {
-      const runtime = await deps.getModelsRuntime()
-      const settings = createOpenPiSettingsStore({ agentDir: deps.getAgentDir() })
-      const chosen = await runtime.chooseModel(settings)
-      if (!chosen) return null
-      const model = runtime.models.getModel(chosen.provider, chosen.modelId)
-      return model ? toModelInfo(model) : null
+    async resolveDefaultSession(cwd?: string) {
+      return resolveDefaultSessionDefaults({
+        runtime: await deps.getModelsRuntime(),
+        agentDir: deps.getAgentDir(),
+        cwd,
+        projectTrusted:
+          cwd && deps.sessionIndex ? deps.sessionIndex.isWorkspaceTrusted(cwd) : false,
+      })
     },
 
     async getProviders(): Promise<ProviderInfo[]> {
@@ -215,24 +230,17 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     },
 
     listPromptTemplates(cwd?: string): PromptTemplate[] {
-      const scanned = scanDurableResources({
-        userAgentDir: deps.getAgentDir(),
-        workspacePath: cwd ?? null,
-      })
-      return scanned.prompts
-        .map((p) => {
-          const item: PromptTemplate = { name: p.name, description: p.description }
-          if (p.argumentHint) item.argHint = p.argumentHint
-          return item
-        })
+      return scan(cwd)
+        .prompts.map((p) =>
+          p.argumentHint
+            ? { name: p.name, description: p.description, argHint: p.argumentHint }
+            : { name: p.name, description: p.description }
+        )
         .sort((a, b) => a.name.localeCompare(b.name))
     },
 
     listSlashCommands(cwd?: string): SlashCommandItem[] {
-      const scanned = scanDurableResources({
-        userAgentDir: deps.getAgentDir(),
-        workspacePath: cwd ?? null,
-      })
+      const scanned = scan(cwd)
       const items: SlashCommandItem[] = []
       for (const p of scanned.prompts) {
         const item: SlashCommandItem = {
@@ -244,22 +252,14 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
         items.push(item)
       }
       for (const s of scanned.skills) {
-        items.push({
-          name: `skill:${s.name}`,
-          description: s.description,
-          source: 'skill',
-        })
+        items.push({ name: `skill:${s.name}`, description: s.description, source: 'skill' })
       }
       return items
     },
 
     listSkills(cwd?: string): SkillItem[] {
-      const scanned = scanDurableResources({
-        userAgentDir: deps.getAgentDir(),
-        workspacePath: cwd ?? null,
-      })
-      return scanned.skills
-        .map((s) => ({
+      return scan(cwd)
+        .skills.map((s) => ({
           name: s.name,
           description: s.description,
           path: s.baseDir,
@@ -270,12 +270,8 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     },
 
     readSkillFile(filePath: string, cwd?: string): string | null {
-      const scanned = scanDurableResources({
-        userAgentDir: deps.getAgentDir(),
-        workspacePath: cwd ?? null,
-      })
       const resolvedTarget = path.resolve(filePath)
-      const matched = scanned.skills.find((s) => {
+      const matched = scan(cwd).skills.find((s) => {
         const skillDir = path.resolve(s.baseDir)
         const skillFile = path.resolve(s.filePath)
         return resolvedTarget === skillFile || resolvedTarget === path.join(skillDir, 'SKILL.md')

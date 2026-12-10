@@ -19,6 +19,7 @@ export interface OpenPiSettings {
   defaultProvider?: string
   defaultModel?: string
   defaultThinkingLevel?: string
+  modelThinkingLevels?: Record<string, string>
   defaultProjectTrust?: DefaultProjectTrust
   extensions?: string[]
 }
@@ -28,6 +29,8 @@ export interface OpenPiSettingsReader {
   getProjectSettings(): OpenPiSettings
   getDefaultProvider(): string | undefined
   getDefaultModel(): string | undefined
+  getDefaultThinkingLevel(): string | undefined
+  getModelThinkingLevels(): Record<string, string>
   getDefaultProjectTrust(): DefaultProjectTrust
 }
 
@@ -35,7 +38,7 @@ export interface OpenPiSettingsStore extends OpenPiSettingsReader {
   getEffectiveSettings(): OpenPiSettings
   setDefaultProjectTrust(value: DefaultProjectTrust): void
   setDefaultModel(provider: string, model: string): void
-  setDefaultThinkingLevel(level: string): void
+  setDefaultThinkingLevel(level: string, modelKey?: string): void
   saveSettings(scope: 'global' | 'project', settings: OpenPiSettings): void
 }
 
@@ -65,6 +68,16 @@ function normalizeSettingsRecord(raw: RawSettingsRecord): OpenPiSettings & RawSe
     const parsed = z.string().safeParse(raw.defaultModel)
     if (parsed.success) out.defaultModel = parsed.data
     else delete out.defaultModel
+  }
+  if ('defaultThinkingLevel' in raw) {
+    const parsed = z.string().min(1).safeParse(raw.defaultThinkingLevel)
+    if (parsed.success) out.defaultThinkingLevel = parsed.data
+    else delete out.defaultThinkingLevel
+  }
+  if ('modelThinkingLevels' in raw) {
+    const parsed = z.record(z.string(), z.string()).safeParse(raw.modelThinkingLevels)
+    if (parsed.success) out.modelThinkingLevels = parsed.data
+    else delete out.modelThinkingLevels
   }
   if ('defaultProjectTrust' in raw) {
     const parsed = defaultProjectTrustSchema.safeParse(raw.defaultProjectTrust)
@@ -179,6 +192,8 @@ export function createOpenPiSettingsStore(options: SettingsStoreOptions): OpenPi
     getEffectiveSettings: () => readSnapshot().effective,
     getDefaultProvider: () => readSnapshot().effective.defaultProvider,
     getDefaultModel: () => readSnapshot().effective.defaultModel,
+    getDefaultThinkingLevel: () => readSnapshot().effective.defaultThinkingLevel,
+    getModelThinkingLevels: () => readSnapshot().effective.modelThinkingLevels ?? {},
     getDefaultProjectTrust: () => readSnapshot().global.defaultProjectTrust ?? 'ask',
     setDefaultProjectTrust(value: DefaultProjectTrust): void {
       const validated = defaultProjectTrustSchema.parse(value)
@@ -203,14 +218,28 @@ export function createOpenPiSettingsStore(options: SettingsStoreOptions): OpenPi
         defaultModel: validModel,
       })
     },
-    setDefaultThinkingLevel(level: string): void {
+    setDefaultThinkingLevel(level: string, modelKey?: string): void {
       const validLevel = z.string().min(1).parse(level)
       const globalPath = path.join(options.agentDir, 'settings.json')
       const existing = readRawSettingsFile(globalPath)
       if (!existing.ok) {
         throw new Error(`Refusing to overwrite malformed global settings.json at ${globalPath}`)
       }
-      writeSettingsFileAtomic(globalPath, { ...existing.data, defaultThinkingLevel: validLevel })
+      const next: OpenPiSettings & RawSettingsRecord = {
+        ...existing.data,
+        defaultThinkingLevel: validLevel,
+      }
+      if (
+        modelKey &&
+        existing.data.modelThinkingLevels &&
+        Object.hasOwn(existing.data.modelThinkingLevels, modelKey)
+      ) {
+        next.modelThinkingLevels = {
+          ...existing.data.modelThinkingLevels,
+          [modelKey]: validLevel,
+        }
+      }
+      writeSettingsFileAtomic(globalPath, next)
     },
     saveSettings(scope: 'global' | 'project', settings: OpenPiSettings): void {
       if (scope === 'project' && options.projectTrusted === false) {

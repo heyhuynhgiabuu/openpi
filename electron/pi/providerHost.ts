@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import type { IpcMain } from 'electron'
 import type { AuthImportPreview, AuthImportResult, ModelInfo } from '../../src/lib/ipc'
 import {
@@ -22,8 +23,11 @@ import {
 } from '../../src/lib/ipc'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { getAgentDir } from '../services/shellEnv'
+import { parseThinkingLevel } from '../session/durableAuthSync'
 import {
   getDurableMainHost,
+  getPendingModel,
+  getPendingThinkingLevel,
   getSessionState,
   setPendingModel,
   setPendingThinkingLevel,
@@ -68,11 +72,28 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
     return requireDurableHost().providers.getModels()
   })
 
-  ipcMain.handle(IPC.SET_MODEL, async (_event, raw: unknown) => {
+  ipcMain.handle(IPC.SET_MODEL, async (event, raw: unknown) => {
     const { provider, modelId } = setModelSchema.parse(raw)
     if (!getSessionState()) {
       setPendingModel({ provider, modelId })
-      createOpenPiSettingsStore({ agentDir: getAgentDir() }).setDefaultModel(provider, modelId)
+      const settings = createOpenPiSettingsStore({ agentDir: getAgentDir() })
+      settings.setDefaultModel(provider, modelId)
+      const runtime = await getDurableMainHost()
+        ?.getModelsRuntime()
+        .catch(() => null)
+      const resolved = runtime?.models.getModel(provider, modelId)
+      if (resolved) {
+        const modelKey = `${provider}/${modelId}`
+        const candidate =
+          parseThinkingLevel(settings.getModelThinkingLevels()[modelKey]) ??
+          parseThinkingLevel(getPendingThinkingLevel() ?? undefined) ??
+          parseThinkingLevel(settings.getDefaultThinkingLevel())
+        const nextLevel = candidate ? clampThinkingLevel(resolved, candidate) : 'off'
+        setPendingThinkingLevel(nextLevel)
+        if (!event.sender.isDestroyed()) {
+          event.sender.send(IPC.SESSION_EVENT, { type: 'thinking_changed', level: nextLevel })
+        }
+      }
       return
     }
     getDurableMainHost()?.sendCommand({ type: 'set_model', provider, modelId })
@@ -82,7 +103,12 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
     const { level } = setThinkingSchema.parse(raw)
     if (!getSessionState()) {
       setPendingThinkingLevel(level)
-      createOpenPiSettingsStore({ agentDir: getAgentDir() }).setDefaultThinkingLevel(level)
+      const pending = getPendingModel()
+      const settings = createOpenPiSettingsStore({ agentDir: getAgentDir() })
+      const provider = pending?.provider ?? settings.getDefaultProvider()
+      const modelId = pending?.modelId ?? settings.getDefaultModel()
+      const modelKey = provider && modelId ? `${provider}/${modelId}` : undefined
+      settings.setDefaultThinkingLevel(level, modelKey)
       return
     }
     getDurableMainHost()?.sendCommand({ type: 'set_thinking', level })

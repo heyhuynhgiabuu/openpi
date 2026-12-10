@@ -5,6 +5,7 @@ import { THINKING_LEVELS } from './helpers'
 interface ThinkingPickerProps {
   thinkingOpen: boolean
   thinkingLevel: string
+  thinkingLevels?: readonly string[]
   onToggle: () => void
   onSelect: (level: string) => void
   onClose: () => void
@@ -12,6 +13,8 @@ interface ThinkingPickerProps {
 }
 
 export function ThinkingPicker(props: ThinkingPickerProps) {
+  const levels = () =>
+    props.thinkingLevels && props.thinkingLevels.length > 0 ? props.thinkingLevels : THINKING_LEVELS
   return (
     <div ref={(el) => props.wrapperRef(el)} class="composer-picker">
       <button
@@ -26,7 +29,7 @@ export function ThinkingPicker(props: ThinkingPickerProps) {
 
       <Show when={props.thinkingOpen}>
         <div class="composer-dropdown composer-dropdown-up">
-          <For each={THINKING_LEVELS}>
+          <For each={levels()}>
             {(level) => (
               <button
                 type="button"

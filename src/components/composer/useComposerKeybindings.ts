@@ -24,7 +24,8 @@ interface KeybindingConfig {
   closeFileMentionPicker: () => void
   setSlashOpen: (v: boolean | ((prev: boolean) => boolean)) => void
   setSkillOpen: (v: boolean | ((prev: boolean) => boolean)) => void
-  thinkingLevel: string
+  thinkingLevel: Accessor<string>
+  thinkingLevels?: Accessor<readonly string[] | undefined>
   onThinkingLevel: (level: string) => void
   onInput: (val: string) => void
   onQueueMode: (fn: (m: string) => string) => void
@@ -80,11 +81,11 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
       }
       if (eventMatchesBinding(event, b('cycleThinkingEffort'))) {
         event.preventDefault()
-        const currentIndex = THINKING_LEVELS.indexOf(
-          config.thinkingLevel as (typeof THINKING_LEVELS)[number]
-        )
-        const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % THINKING_LEVELS.length
-        config.onThinkingLevel(THINKING_LEVELS[nextIndex])
+        const supported = config.thinkingLevels?.()
+        const levels = supported && supported.length > 0 ? supported : THINKING_LEVELS
+        const currentIndex = levels.indexOf(config.thinkingLevel())
+        const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % levels.length
+        config.onThinkingLevel(levels[nextIndex])
         return
       }
       if (eventMatchesBinding(event, b('focusComposer'))) {

@@ -189,7 +189,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     providers,
     warmup: runMigrationsOnce,
     getModelsRuntime,
-    resolveDefaultModel: providers.resolveDefaultModel,
+    resolveDefaultSession: providers.resolveDefaultSession,
     getActiveModelInfo: () =>
       active?.model ? { provider: active.model.provider, modelId: active.model.id } : null,
     async startSession(cwd: string, options?: StartDurableSessionOptions): Promise<SessionReady> {

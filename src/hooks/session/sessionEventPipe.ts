@@ -41,6 +41,7 @@ export interface SessionEventPipeDeps {
   setSteeringQueue: (value: string[]) => void
   setFollowUpQueue: (value: string[]) => void
   setSessionNameState: (value: string | null) => void
+  setThinkingLevelState?: (value: string) => void
   setMessages: (update: (previous: Message[]) => Message[]) => void
   setBranchLeafId: (value: string | null) => void
   setTreeVersion: (update: (version: number) => number) => void
@@ -120,6 +121,11 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
     if (event.type === 'session_info_changed') {
       const e = event as { name?: string }
       deps.setSessionNameState(e.name ?? null)
+      return
+    }
+    if (event.type === 'thinking_changed') {
+      const e = event as { level?: unknown }
+      if (typeof e.level === 'string') deps.setThinkingLevelState?.(e.level)
       return
     }
 

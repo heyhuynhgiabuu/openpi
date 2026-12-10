@@ -26,7 +26,7 @@ export const SECTIONS: SettingSection[] = [
         type: 'select',
         label: 'Default Thinking Level',
         description: 'Thinking depth applied when starting a session',
-        options: ['', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh'],
+        options: ['', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
         default: '',
       },
     ],

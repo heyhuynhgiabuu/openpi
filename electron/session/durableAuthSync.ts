@@ -1,6 +1,15 @@
 import path from 'node:path'
-import type { CredentialStore, ModelThinkingLevel } from '@earendil-works/pi-ai'
+import {
+  clampThinkingLevel,
+  getSupportedThinkingLevels,
+  type Api,
+  type CredentialStore,
+  type Model,
+  type ModelThinkingLevel,
+} from '@earendil-works/pi-ai'
 import { z } from 'zod'
+import type { ModelInfo } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import {
   type AuthImportResult,
   executeAuthJsonImport,
@@ -8,14 +17,60 @@ import {
   ROTATING_OAUTH_WARNING,
 } from '../services/credentials/authImport'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { migrateAuthJsonOnce } from './durableMigration'
 import type { SessionIndexStore } from './sessionIndex'
 
-const thinkingLevelSchema = z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'])
+const thinkingLevelSchema = z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
 
 export function parseThinkingLevel(value: string | undefined): ModelThinkingLevel | undefined {
   const parsed = thinkingLevelSchema.safeParse(value)
   return parsed.success ? parsed.data : undefined
+}
+
+export function resolveModelThinkingLevel(
+  model: Model<Api>,
+  settings: {
+    getDefaultThinkingLevel(): string | undefined
+    getModelThinkingLevels(): Record<string, string>
+  },
+  override?: string
+): ModelThinkingLevel {
+  const modelKey = `${model.provider}/${model.id}`
+  const candidate =
+    parseThinkingLevel(override) ??
+    parseThinkingLevel(settings.getModelThinkingLevels()[modelKey]) ??
+    parseThinkingLevel(settings.getDefaultThinkingLevel())
+  return candidate ? clampThinkingLevel(model, candidate) : 'off'
+}
+
+export async function resolveDefaultSessionDefaults(options: {
+  runtime: OpenPiModelsRuntime
+  agentDir: string
+  cwd?: string | null
+  projectTrusted?: boolean
+}): Promise<{ model: ModelInfo | null; thinkingLevel: ModelThinkingLevel | null }> {
+  const remote = options.cwd ? isRemoteWorkspaceKey(options.cwd) : false
+  const settings = createOpenPiSettingsStore({
+    agentDir: options.agentDir,
+    cwd: remote ? undefined : (options.cwd ?? undefined),
+    projectTrusted: remote ? false : (options.projectTrusted ?? false),
+  })
+  const chosen = await options.runtime.chooseModel(settings)
+  if (!chosen) return { model: null, thinkingLevel: null }
+  const resolved = options.runtime.models.getModel(chosen.provider, chosen.modelId)
+  if (!resolved) return { model: null, thinkingLevel: null }
+  return {
+    model: {
+      id: resolved.id,
+      name: resolved.name,
+      provider: resolved.provider,
+      reasoning: resolved.reasoning ?? false,
+      contextWindow: resolved.contextWindow ?? 0,
+      thinkingLevels: getSupportedThinkingLevels(resolved),
+    },
+    thinkingLevel: resolveModelThinkingLevel(resolved, settings),
+  }
 }
 
 export async function resolveInitialModelChoice(

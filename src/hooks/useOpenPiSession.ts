@@ -123,6 +123,7 @@ export function useOpenPiSession() {
     setSteeringQueue,
     setFollowUpQueue,
     setSessionNameState,
+    setThinkingLevelState,
     setMessages,
     setBranchLeafId,
     setTreeVersion,

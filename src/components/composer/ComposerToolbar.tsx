@@ -97,6 +97,7 @@ export const ComposerToolbar: Component<ComposerToolbarProps> = (props) => (
       <ThinkingPicker
         thinkingOpen={props.thinkingOpen}
         thinkingLevel={props.thinkingLevel}
+        thinkingLevels={props.currentModel?.thinkingLevels}
         onToggle={props.onToggleThinking}
         onSelect={props.onThinkingLevel}
         onClose={props.onCloseThinking}

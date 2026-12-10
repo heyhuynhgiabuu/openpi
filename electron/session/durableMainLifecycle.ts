@@ -16,7 +16,11 @@ import type { ActiveDurableContext } from './durableMainCommands'
 import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
-import { parseThinkingLevel, resolveInitialModelChoice } from './durableAuthSync'
+import {
+  parseThinkingLevel,
+  resolveInitialModelChoice,
+  resolveModelThinkingLevel,
+} from './durableAuthSync'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
 import type { SessionIndexStore } from './sessionIndex'
@@ -64,11 +68,10 @@ export function openMainMultiHarness(deps: {
       ask: deps.uiGate.ask,
       timeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
     },
-    onReport: (r) =>
-      deps.log(
-        r.kind === 'task_interrupted' ? 'warn' : 'error',
-        `[durable] ${r.kind}: ${r.error instanceof Error ? r.error.message : String(r.error)}`
-      ),
+    onReport: (r) => {
+      const msg = r.error instanceof Error ? r.error.message : String(r.error)
+      deps.log(r.kind === 'task_interrupted' ? 'warn' : 'error', `[durable] ${r.kind}: ${msg}`)
+    },
   })
 }
 
@@ -201,7 +204,7 @@ export async function runDurableStartupMigrations(deps: {
   } catch (error) {
     deps.log(
       'warn',
-      `[migration] startup migration error: ${error instanceof Error ? error.message : String(error)}`
+      `[migration] startup error: ${error instanceof Error ? error.message : String(error)}`
     )
   }
 }
@@ -226,9 +229,10 @@ export async function resolveAndAttachDurableSession(deps: {
     projectTrusted: remote ? false : sessionIndex.isWorkspaceTrusted(cwd),
   })
   const choice = await resolveInitialModelChoice(runtime, settings, deps.initialModel)
-  const thinkingLevel = parseThinkingLevel(
-    deps.initialThinkingLevel ?? settings.getEffectiveSettings().defaultThinkingLevel
-  )
+  const resolved = runtime.models.getModel(choice.provider, choice.modelId)
+  const thinkingLevel = resolved
+    ? resolveModelThinkingLevel(resolved, settings, deps.initialThinkingLevel)
+    : parseThinkingLevel(deps.initialThinkingLevel ?? settings.getDefaultThinkingLevel())
 
   const openExisting = async (conversationId: number): Promise<SessionReady> => {
     const sessionPath = durableSessionPath(conversationId)
@@ -281,12 +285,10 @@ export async function resolveAndAttachDurableSession(deps: {
     })
   }
 
-  const createInput: Parameters<MultiDurableHarness['createConversation']>[0] = {
-    cwd,
-    model: { provider: choice.provider, modelId: choice.modelId },
-  }
-  if (thinkingLevel) createInput.thinkingLevel = thinkingLevel
-  const created = await harness.createConversation(createInput)
+  const modelRef = { provider: choice.provider, modelId: choice.modelId }
+  const created = await harness.createConversation(
+    thinkingLevel ? { cwd, model: modelRef, thinkingLevel } : { cwd, model: modelRef }
+  )
   return attach({
     conversationId: created.conversationId,
     rootConversationId: created.conversationId,

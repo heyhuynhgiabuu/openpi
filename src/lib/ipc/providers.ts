@@ -132,6 +132,7 @@ export const modelInfoSchema = z.object({
   provider: z.string(),
   reasoning: z.boolean(),
   contextWindow: z.number(),
+  thinkingLevels: z.array(z.string()).optional(),
 })
 export type ModelInfo = z.infer<typeof modelInfoSchema>
 
