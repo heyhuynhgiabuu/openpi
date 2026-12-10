@@ -53,31 +53,22 @@ export function RightPanel(props: Props) {
 
         <div class="rp-sidebar-content">
           <Show when={sidebarTab() === 'changes'}>
-            <Show
-              when={!isRemoteWorkspaceKey(props.cwd)}
-              fallback={
-                <div class="p-4 text-xs opacity-75">
-                  Remote SSH workspace — Git source control is not yet available (coming in Phase
-                  9.3). Switch to Files to browse remote files, or use the integrated SSH terminal.
-                </div>
-              }
-            >
-              <Loading>
-                <GitPanel
-                  cwd={props.cwd}
-                  activeTab="changes"
-                  hideHeader
-                  side="right"
-                  style={{ height: '100%', width: '100%', border: '0' }}
-                  onDiffOpen={props.onDiffOpen}
-                  onCommitFileClick={props.onCommitFileClick}
-                  onSyncLabelChange={props.onSyncLabelChange}
-                  onSyncActionChange={props.onSyncActionChange}
-                  onSyncMessageChange={props.onSyncMessageChange}
-                  onOpenHistory={props.onOpenHistory}
-                />
-              </Loading>
-            </Show>
+            <Loading>
+              <GitPanel
+                cwd={props.cwd}
+                readOnly={isRemoteWorkspaceKey(props.cwd)}
+                activeTab="changes"
+                hideHeader
+                side="right"
+                style={{ height: '100%', width: '100%', border: '0' }}
+                onDiffOpen={props.onDiffOpen}
+                onCommitFileClick={props.onCommitFileClick}
+                onSyncLabelChange={props.onSyncLabelChange}
+                onSyncActionChange={props.onSyncActionChange}
+                onSyncMessageChange={props.onSyncMessageChange}
+                onOpenHistory={props.onOpenHistory}
+              />
+            </Loading>
           </Show>
 
           <Show when={sidebarTab() === 'files'}>

@@ -28,16 +28,19 @@ import {
   gitStageSchema,
   gitStashActionResultSchema,
   gitStashActionSchema,
+  gitStatusResultSchema,
   gitSyncResultSchema,
   gitSyncSchema,
   gitUnstageSchema,
   IPC,
 } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import { registerFileTreeIpc } from '../ipc/remoteFiles'
 import type { filterBlockedPaths as filterProtectedPaths } from '../services/protectedPaths'
 import type { DurableMainHost } from '../session/durableMainHost'
 import { registerGitHunkIpc } from './hunkIpc'
+import { getRemoteGitFileDiff, getRemoteGitStatus } from './remoteGit'
 
 interface ConfirmMutationOptions {
   title: string
@@ -72,43 +75,46 @@ export function registerGitIpc(deps: GitIpcDeps): void {
   })
 
   deps.ipcMain.handle(IPC.GIT_STATUS, async (): Promise<GitStatusResult | null> => {
-    const cwd = resolveGitCwd(deps)
-    console.log('[openpi:git] GIT_STATUS cwd=', cwd)
-    if (!cwd) return null
+    const active = deps.getActiveWorkspace?.() ?? null
     try {
+      if (active && isRemoteWorkspaceKey(active)) {
+        const remote = await getRemoteGitStatus(deps.getDurableMainHost?.() ?? null, active)
+        return remote ? gitStatusResultSchema.parse(remote) : null
+      }
+      const cwd = resolveGitCwd(deps)
+      if (!cwd) return null
       const git = await deps.getGitHost()
-      const result = await git.getGitStatus(cwd)
-      console.log('[openpi:git] GIT_STATUS success, files=', result?.files?.length)
-      return result
+      return await git.getGitStatus(cwd)
     } catch (err) {
-      console.error('[openpi:git-status] error for cwd', cwd, err)
+      console.error('[openpi:git-status] error', active ?? resolveGitCwd(deps), err)
       return null
     }
   })
 
   deps.ipcMain.handle(IPC.GIT_DIFF, async (_event, raw: unknown): Promise<GitFileDiff | null> => {
     const parsed = gitDiffRequestSchema.parse(raw)
+    const active = deps.getActiveWorkspace?.() ?? null
+    if (active && isRemoteWorkspaceKey(active)) {
+      try {
+        const diff = await getRemoteGitFileDiff(
+          deps.getDurableMainHost?.() ?? null,
+          active,
+          parsed.path,
+          { scope: parsed.scope, baseBranch: parsed.baseBranch }
+        )
+        return gitFileDiffSchema.parse(diff)
+      } catch (err) {
+        console.error('[openpi:git-diff] remote error', active, err)
+        return null
+      }
+    }
     const cwd = resolveGitCwd(deps)
-    if (!cwd) {
-      console.warn(`[openpi:git] GIT_DIFF no cwd (path=${parsed.path})`)
-      return null
-    }
+    if (!cwd) return null
     const git = await deps.getGitHost()
-    try {
-      const result = await git.getGitFileDiff(cwd, parsed.path, {
-        scope: parsed.scope,
-        baseBranch: parsed.baseBranch,
-      })
-      console.log(
-        `[openpi:git] GIT_DIFF ok cwd=${cwd} path=${parsed.path} scope=${parsed.scope ?? 'auto'} hasOld=${!!result?.oldContent} hasNew=${!!result?.newContent}`
-      )
-      return result
-    } catch (err) {
-      console.warn(
-        `[openpi:git] GIT_DIFF error cwd=${cwd} path=${parsed.path}: ${(err as Error).message}`
-      )
-      throw err
-    }
+    return git.getGitFileDiff(cwd, parsed.path, {
+      scope: parsed.scope,
+      baseBranch: parsed.baseBranch,
+    })
   })
 
   deps.ipcMain.handle(IPC.GIT_STAGE, async (_event, raw: unknown): Promise<void> => {

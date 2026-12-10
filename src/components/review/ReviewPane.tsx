@@ -1,16 +1,13 @@
 import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { type ReviewGitDiffState, useReviewGitActions } from '../../hooks/useReviewGitActions'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
 import type { AgentReviewChange, GitChangedFile } from '../../lib/ipc'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { ReviewFileCard } from './ReviewFileCard'
 import type { DiffStyle } from './reviewDiffRenderers'
 
 type ReviewSource = 'git' | 'last-turn'
-
-type GitDiffState =
-  | { status: 'loading' }
-  | { status: 'loaded'; diff: import('../../lib/ipc').GitFileDiff | null }
-  | { status: 'error'; message: string }
 
 interface AgentReviewController {
   changes: AgentReviewChange[]
@@ -62,7 +59,7 @@ export function ReviewPane(props: ReviewPaneProps) {
   const [diffStyle, setDiffStyle] = createSignal<DiffStyle>('unified')
   const [expandedPaths, setExpandedPaths] = createSignal<Set<string>>(new Set())
   const [gitFiles, setGitFiles] = createSignal<GitChangedFile[]>([])
-  const [gitDiffs, setGitDiffs] = createSignal<Record<string, GitDiffState>>({})
+  const [gitDiffs, setGitDiffs] = createSignal<Record<string, ReviewGitDiffState>>({})
   const [gitLoading, setGitLoading] = createSignal(false)
   const [gitError, setGitError] = createSignal<string | null>(null)
   const [activeCommentPath, setActiveCommentPath] = createSignal<string | null>(null)
@@ -156,56 +153,12 @@ export function ReviewPane(props: ReviewPaneProps) {
     ensureGitDiff(path)
   }
 
-  // Phase 3: refresh helpers for hunk actions
-  // Both are async — callers MUST await them sequentially to avoid
-  // concurrent git operations.
-  const refreshGitDiff = async (path: string) => {
-    setGitDiffs((prev) => ({ ...prev, [path]: { status: 'loading' } }))
-    try {
-      const diff = await window.openpi.git.getDiff(path, props.cwd)
-      setGitDiffs((prev) => ({ ...prev, [path]: { status: 'loaded', diff } }))
-    } catch (err) {
-      setGitDiffs((prev) => ({
-        ...prev,
-        [path]: { status: 'error', message: err instanceof Error ? err.message : String(err) },
-      }))
-    }
-  }
-
-  const refreshGitStatus = async () => {
-    const status = await window.openpi.git.getStatus(props.cwd)
-    setGitFiles(status?.files ?? [])
-  }
-
-  // Each handler awaits the mutation, then refreshes diff + status sequentially.
-  const handleStageFile = async (path: string) => {
-    await window.openpi.git.stage(path)
-    await refreshGitDiff(path)
-    await refreshGitStatus()
-  }
-  const handleUnstageFile = async (path: string) => {
-    await window.openpi.git.unstage(path)
-    await refreshGitDiff(path)
-    await refreshGitStatus()
-  }
-  const handleRevertFile = async (path: string) => {
-    await window.openpi.git.discard(path)
-    await refreshGitDiff(path)
-    await refreshGitStatus()
-  }
-  const handleStageHunk = async (path: string, hunkPatch: string) => {
-    await window.openpi.git.stageHunk({ path, hunkPatch, cwd: props.cwd })
-    // gitLock in main thread already serializes; run both refreshes in parallel
-    await Promise.all([refreshGitDiff(path), refreshGitStatus()])
-  }
-  const handleUnstageHunk = async (path: string, hunkPatch: string) => {
-    await window.openpi.git.unstageHunk({ path, hunkPatch, cwd: props.cwd })
-    await Promise.all([refreshGitDiff(path), refreshGitStatus()])
-  }
-  const handleRevertHunk = async (path: string, hunkPatch: string) => {
-    await window.openpi.git.revertHunk({ path, hunkPatch, cwd: props.cwd })
-    await Promise.all([refreshGitDiff(path), refreshGitStatus()])
-  }
+  const isRemote = createMemo(() => isRemoteWorkspaceKey(props.cwd))
+  const gitActions = useReviewGitActions({
+    cwd: () => props.cwd,
+    setGitFiles,
+    setGitDiffs,
+  })
 
   const activateComments = (path: string) => {
     setActiveCommentPath(path)
@@ -315,12 +268,26 @@ export function ReviewPane(props: ReviewPaneProps) {
                   ensureFileContent={props.ensureFileContent}
                   diffScope={props.diffScope}
                   isStaged={item.gitFile?.staged ?? false}
-                  onStageFile={() => handleStageFile(item.path)}
-                  onUnstageFile={() => handleUnstageFile(item.path)}
-                  onRevertFile={() => handleRevertFile(item.path)}
-                  onStageHunk={(patch) => handleStageHunk(item.path, patch)}
-                  onUnstageHunk={(patch) => handleUnstageHunk(item.path, patch)}
-                  onRevertHunk={(patch) => handleRevertHunk(item.path, patch)}
+                  onStageFile={isRemote() ? undefined : () => gitActions.handleStageFile(item.path)}
+                  onUnstageFile={
+                    isRemote() ? undefined : () => gitActions.handleUnstageFile(item.path)
+                  }
+                  onRevertFile={
+                    isRemote() ? undefined : () => gitActions.handleRevertFile(item.path)
+                  }
+                  onStageHunk={
+                    isRemote() ? undefined : (patch) => gitActions.handleStageHunk(item.path, patch)
+                  }
+                  onUnstageHunk={
+                    isRemote()
+                      ? undefined
+                      : (patch) => gitActions.handleUnstageHunk(item.path, patch)
+                  }
+                  onRevertHunk={
+                    isRemote()
+                      ? undefined
+                      : (patch) => gitActions.handleRevertHunk(item.path, patch)
+                  }
                 />
               )}
             </For>

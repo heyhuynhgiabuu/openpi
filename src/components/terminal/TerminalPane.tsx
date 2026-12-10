@@ -184,6 +184,7 @@ export function TerminalPane(props: Props) {
             if (msgId === ptyId) {
               nextTerm.write('\r\n[Process exited]\r\n')
               ptyId = null
+              props.onExit?.(props.id)
             }
           })
         })

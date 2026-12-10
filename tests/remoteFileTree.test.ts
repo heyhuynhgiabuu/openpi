@@ -115,7 +115,7 @@ describe('Phase 9.2 SSH remote file tree', () => {
     expect(await getRemoteWorkspaceFileTree(durableHost, 'ssh://prod-box/srv/missing')).toBeNull()
   })
 
-  it('routes IPC.GIT_FILE_TREE for ssh:// while keeping IPC.GIT_STATUS strictly localOnly', async () => {
+  it('routes IPC.GIT_FILE_TREE for ssh:// while keeping Git mutations strictly localOnly', async () => {
     const handlers = new Map<string, (event: unknown, raw?: unknown) => Promise<unknown>>()
     const getGitHost = vi.fn()
     const durableHost = {
@@ -147,17 +147,17 @@ describe('Phase 9.2 SSH remote file tree', () => {
     })
 
     const fileTreeHandler = handlers.get(IPC.GIT_FILE_TREE)
-    const gitStatusHandler = handlers.get(IPC.GIT_STATUS)
+    const checkoutHandler = handlers.get(IPC.GIT_CHECKOUT_BRANCH)
     expect(fileTreeHandler).toBeDefined()
-    expect(gitStatusHandler).toBeDefined()
+    expect(checkoutHandler).toBeDefined()
 
     const tree = await fileTreeHandler?.({})
     expect(tree).toEqual({
       rootName: 'app',
       children: [{ name: 'README.md', path: 'README.md', isDir: false }],
     })
-    // Local git host is never called for remote workspace file tree or git status.
-    expect(await gitStatusHandler?.({})).toBeNull()
+    // Local git host is never called for remote workspace file tree or git mutations.
+    expect(await checkoutHandler?.({}, { branch: 'main' })).toBeNull()
     expect(getGitHost).not.toHaveBeenCalled()
   })
 })

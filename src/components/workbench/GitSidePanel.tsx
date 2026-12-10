@@ -1,6 +1,7 @@
 import { Show } from 'solid-js'
 import type { GitChangedFile, GitFileDiff, GitSyncAction } from '../../lib/ipc'
 import type { GitPanelSide } from '../../lib/panelLayout'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { GitPanel } from '../git/GitPanel'
 import type { GitPanelTab } from '../git/gitPanelTypes'
 import { ResizeHandle } from '../ResizeHandle'
@@ -67,6 +68,7 @@ function PanelBody(props: GitSidePanelProps) {
         style={{ width: '100%', height: '100%' }}
         side={props.side}
         cwd={props.cwd}
+        readOnly={isRemoteWorkspaceKey(props.cwd)}
         activeTab={props.activeTab}
         onActiveTabChange={props.onActiveTabChange}
         onRequestFileSearch={props.onRequestFileSearch}

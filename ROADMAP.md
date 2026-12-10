@@ -31,7 +31,7 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 **Durable-native architecture shipped (2026-12-09):** All 4 stages of `docs/decisions/2026-12-08-durable-native-architecture.md` and Direction 2 slices are merged on `main`:
 - **Zero legacy SDK / sidecar:** `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `@earendil-works/pi-agent-core`, and `better-sqlite3` are completely removed (`tests/durableConfinement.test.ts` permanently gates both `package.json` and `package-lock.json`).
 - **Single Main-process `MultiDurableHarness`:** hosted directly in Electron Main on `@earendil-works/pi-durable@1.9.0` + `@earendil-works/pi-ai` + `@earendil-works/pi-schema` + `@earendil-works/pi-codemode` + `@earendil-works/pi-mcp` + `@earendil-works/pi-env@1.9.0` (confined to `electron/pi/durable/`), backed by unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`).
-- **Direction 2 & Phase 9.2 slices shipped on `main`:** Durable Session Map & Trajectory (`/map` over `durable://`), Native Subagents UI (`SubagentRegistryDoc` watch + safe Invariant #4 child inspection + `STOP_SUBAGENT`), Phase 9.1–9.2 SSH Remote Workspaces (`@earendil-works/pi-env` + `remote_targets` + notarization-safe `.gz` daemons + `WorkspaceEnvDoc` + explicit TOFU `SshWorkspaceModal` + integrated SSH remote terminal + read-only remote FileTree), and Phase 9 P0–P2 mobile PWA remote feed / approvals / opt-in prompt control.
+- **Direction 2 & Phase 9.2–9.3 slices shipped on `main`:** Durable Session Map & Trajectory (`/map` over `durable://`), Native Subagents UI (`SubagentRegistryDoc` watch + safe Invariant #4 child inspection + `STOP_SUBAGENT`), Phase 9.1–9.3 SSH Remote Workspaces (`@earendil-works/pi-env` + `remote_targets` + notarization-safe `.gz` daemons + `WorkspaceEnvDoc` + explicit TOFU `SshWorkspaceModal` + integrated SSH remote terminal + read-only remote FileTree & Git inspection), and Phase 9 P0–P2 mobile PWA remote feed / approvals / opt-in prompt control.
 
 Done so far:
 - Electron shell with secure preload bridge, Zod-backed IPC contracts, sandboxed renderer, and main-owned authority for filesystem, PTY, Git, and app metadata.
@@ -87,7 +87,7 @@ Test posture is solid: 1,392+ tests across 217+ files plus `npm run smoke:electr
 **Key authority split:**
 - **Renderer**: render state, collect intent. No Node access. No Pi imports.
 - **Electron main**: IPC routing, app lifecycle, `MultiDurableHarness` (`electron/pi/durable/`), PTY, Git read/stage/commit, unified `openpi.sqlite`, OS keychain (`safeStorage`), permission gates.
-- **Remote execution (Phase 9.1–9.2)**: SSH remote workspaces delegate tool execution, remote terminal (`openTerminal`), and read-only file tree (`listFiles`) via `@earendil-works/pi-env` while `Harness`, SQLite, and credentials stay local on desktop.
+- **Remote execution (Phase 9.1–9.3)**: SSH remote workspaces delegate tool execution, remote terminal (`openTerminal`), read-only file tree (`listFiles`), and read-only Git inspection (`status`/`diff`/`branch`) via `@earendil-works/pi-env` while `Harness`, SQLite, and credentials stay local on desktop.
 
 ---
 

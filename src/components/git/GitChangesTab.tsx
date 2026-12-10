@@ -1,3 +1,4 @@
+import { Show } from 'solid-js'
 import type { GitChangedFile, GitSyncAction } from '../../lib/ipc'
 import type { DiffScope } from './DiffScopeSwitcher'
 import { GitAgentBanner } from './GitAgentBanner'
@@ -11,6 +12,8 @@ interface AgentChangedFiles {
 }
 
 interface GitChangesTabProps {
+  readOnly?: boolean
+  onRefresh?: () => void
   agentChangedFiles: AgentChangedFiles | null
   showingAgentFiles: boolean
   statusLoaded: boolean
@@ -61,6 +64,18 @@ export function GitChangesTab(props: GitChangesTabProps) {
 
   return (
     <div class="git-panel-body">
+      <Show when={props.readOnly}>
+        <div class="flex items-center justify-between border-b border-[var(--border)] px-2.5 py-1 text-[11px] opacity-75">
+          <span>SSH · Read-only Git</span>
+          <button
+            type="button"
+            class="cursor-pointer rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]"
+            onClick={() => props.onRefresh?.()}
+          >
+            Refresh
+          </button>
+        </div>
+      </Show>
       <GitAgentBanner
         agentChangedFiles={props.agentChangedFiles}
         showingAgentFiles={props.showingAgentFiles}
@@ -69,6 +84,7 @@ export function GitChangesTab(props: GitChangesTabProps) {
       />
       <div class="git-changes-scroll">
         <GitChangesList
+          readOnly={props.readOnly}
           statusLoaded={props.statusLoaded}
           totalChanged={props.totalChanged}
           showingAgentFiles={props.showingAgentFiles}
@@ -87,28 +103,30 @@ export function GitChangesTab(props: GitChangesTabProps) {
         />
       </div>
 
-      <GitCommitArea
-        commitMessage={props.commitMessage}
-        isCommitting={props.isCommitting}
-        isGeneratingMessage={props.isGeneratingMessage}
-        commitOptionsOpen={props.commitOptionsOpen}
-        commitAmend={props.commitAmend}
-        commitSignoff={props.commitSignoff}
-        commitError={props.commitError}
-        syncingAction={props.syncingAction}
-        syncBlocked={props.syncBlocked}
-        hasUpstream={props.hasUpstream}
-        totalChanged={props.totalChanged}
-        hasStagedFiles={props.stagedFiles.length > 0}
-        onCommitMessageChange={props.onCommitMessageChange}
-        onCommit={props.onCommit}
-        onGenerateCommitMessage={props.onGenerateCommitMessage}
-        onCommitOptionsOpenChange={props.onCommitOptionsOpenChange}
-        onCommitAmendChange={props.onCommitAmendChange}
-        onCommitSignoffChange={props.onCommitSignoffChange}
-        onSync={props.onSync}
-        onOpenHistory={props.onOpenHistory}
-      />
+      <Show when={!props.readOnly}>
+        <GitCommitArea
+          commitMessage={props.commitMessage}
+          isCommitting={props.isCommitting}
+          isGeneratingMessage={props.isGeneratingMessage}
+          commitOptionsOpen={props.commitOptionsOpen}
+          commitAmend={props.commitAmend}
+          commitSignoff={props.commitSignoff}
+          commitError={props.commitError}
+          syncingAction={props.syncingAction}
+          syncBlocked={props.syncBlocked}
+          hasUpstream={props.hasUpstream}
+          totalChanged={props.totalChanged}
+          hasStagedFiles={props.stagedFiles.length > 0}
+          onCommitMessageChange={props.onCommitMessageChange}
+          onCommit={props.onCommit}
+          onGenerateCommitMessage={props.onGenerateCommitMessage}
+          onCommitOptionsOpenChange={props.onCommitOptionsOpenChange}
+          onCommitAmendChange={props.onCommitAmendChange}
+          onCommitSignoffChange={props.onCommitSignoffChange}
+          onSync={props.onSync}
+          onOpenHistory={props.onOpenHistory}
+        />
+      </Show>
     </div>
   )
 }

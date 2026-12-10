@@ -19,6 +19,7 @@ const STATUS_CLASS: Record<string, string> = {
 
 interface GitFileRowProps {
   file: GitChangedFile
+  readOnly?: boolean
   loadingDiff: string | null
   onFileClick: (f: GitChangedFile) => void
   onStageToggle: (f: GitChangedFile, e: Event) => void
@@ -32,15 +33,17 @@ export function GitFileRow(props: GitFileRowProps) {
 
   return (
     <div class={`git-file-row ${isLoading() ? 'is-loading' : ''}`}>
-      <button
-        type="button"
-        class={`git-stage-check ${props.file.staged ? 'is-staged' : ''}`}
-        aria-label={props.file.staged ? `Unstage ${props.file.path}` : `Stage ${props.file.path}`}
-        onClick={(e) => props.onStageToggle(props.file, e)}
-        title={props.file.staged ? 'Unstage' : 'Stage'}
-      >
-        {props.file.staged ? '✓' : '○'}
-      </button>
+      <Show when={!props.readOnly}>
+        <button
+          type="button"
+          class={`git-stage-check ${props.file.staged ? 'is-staged' : ''}`}
+          aria-label={props.file.staged ? `Unstage ${props.file.path}` : `Stage ${props.file.path}`}
+          onClick={(e) => props.onStageToggle(props.file, e)}
+          title={props.file.staged ? 'Unstage' : 'Stage'}
+        >
+          {props.file.staged ? '✓' : '○'}
+        </button>
+      </Show>
 
       <button type="button" class="git-file-open-btn" onClick={() => props.onFileClick(props.file)}>
         <span class="git-file-name">
