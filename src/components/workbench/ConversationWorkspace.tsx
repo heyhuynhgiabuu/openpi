@@ -201,6 +201,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           <TurnDiffPill
             changes={props.agentReview.changes}
             onOpenReview={() => {
+              props.fm.setActiveDiff(null)
+              props.fm.setCommitDiffHash(null)
               setReviewSource('last-turn')
               setHistoryActive(false)
               props.fm.openReviewTab()

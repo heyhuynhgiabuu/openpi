@@ -61,7 +61,12 @@ function addClassToAttrs(attrs: string, className: string): string {
   return `${attrs} class="${className}"`
 }
 
-function enhanceAnchorTags(segment: string): string {
+export interface EnhanceMarkdownLinksOptions {
+  /** Whether to convert workspace file references into clickable pills (default: true). */
+  filePills?: boolean
+}
+
+function enhanceAnchorTags(segment: string, filePills: boolean): string {
   return segment.replace(
     /<a\b([^>]*?)\bhref="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/gi,
     (full, before: string, rawHref: string, after: string, inner: string) => {
@@ -73,6 +78,8 @@ function enhanceAnchorTags(segment: string): string {
         )
         return `<a${mergedAttrs} data-external-url="${escapeAttr(href)}">${inner}</a>`
       }
+
+      if (!filePills) return full
 
       const relPath = normalizeRelativeFilePath(href, false)
       if (relPath) {
@@ -108,12 +115,14 @@ function enhanceInlineCodePaths(segment: string): string {
  * Enhances markdown HTML with clickable workspace file pills and GitHub PR/Issue pills.
  * Always call BEFORE `sanitizeMarkdownHtml()`.
  */
-export function enhanceMarkdownLinks(html: string): string {
+export function enhanceMarkdownLinks(html: string, options?: EnhanceMarkdownLinksOptions): string {
+  const filePills = options?.filePills ?? true
   const parts = html.split(/(<pre\b[^>]*>[\s\S]*?<\/pre>)/gi)
   return parts
     .map((part, idx) => {
       if (idx % 2 === 1) return part
-      return enhanceInlineCodePaths(enhanceAnchorTags(part))
+      const withAnchors = enhanceAnchorTags(part, filePills)
+      return filePills ? enhanceInlineCodePaths(withAnchors) : withAnchors
     })
     .join('')
 }

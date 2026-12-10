@@ -67,4 +67,18 @@ describe('markdown sanitization & link pills', () => {
     expect(rendered).not.toContain('javascript:')
     expect(rendered).not.toContain('onerror')
   })
+
+  it('skips file pills when filePills is disabled while preserving GitHub pills', () => {
+    const html =
+      '<p><a href="https://github.com/heyhuynhgiabuu/openpi/pull/176">#176</a> ' +
+      '<a href="src/app.ts">app.ts</a> <code>src/lib/ipc.ts</code></p>'
+
+    const rendered = sanitizeMarkdownHtml(enhanceMarkdownLinks(html, { filePills: false }))
+
+    expect(rendered).toContain(
+      'data-external-url="https://github.com/heyhuynhgiabuu/openpi/pull/176"'
+    )
+    expect(rendered).not.toContain('data-file-path')
+    expect(rendered).not.toContain('<button')
+  })
 })

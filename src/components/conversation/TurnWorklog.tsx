@@ -71,12 +71,21 @@ export function splitTurnSegments(segments: readonly Segment[]): {
   return { workSegments: [...segments], finalText: null }
 }
 
-export function ThinkingBlock(props: { text: string; streaming?: boolean; show: boolean }) {
+export function ThinkingBlock(props: {
+  text: string
+  streaming?: boolean
+  show: boolean
+  onFileClick?: (path: string) => void
+}) {
   return (
     <Show when={props.show}>
       <div class={`thinking-block${props.streaming ? ' is-streaming' : ' is-complete'}`}>
         <div class="thinking-body">
-          <MarkdownContent text={props.text} streaming={props.streaming} />
+          <MarkdownContent
+            text={props.text}
+            streaming={props.streaming}
+            onFileClick={props.onFileClick}
+          />
         </div>
       </div>
     </Show>
@@ -208,6 +217,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                       text={segment.content}
                       streaming={segment.streaming}
                       show={props.displayPreferences.showReasoningSummaries}
+                      onFileClick={props.onFileClick}
                     />
                   )
                 }

@@ -139,12 +139,12 @@ function getHighlightedParser(): Promise<Marked> {
 const MD_CACHE_MAX = 150
 const _mdCache = new Map<string, string>()
 
-function mdCacheGet(text: string, theme: string): string | undefined {
-  return _mdCache.get(`${theme}\x00${text}`)
+function mdCacheGet(text: string, theme: string, filePills: boolean): string | undefined {
+  return _mdCache.get(`${theme}\x00${filePills ? '1' : '0'}\x00${text}`)
 }
 
-function mdCachePut(text: string, theme: string, html: string): void {
-  const key = `${theme}\x00${text}`
+function mdCachePut(text: string, theme: string, filePills: boolean, html: string): void {
+  const key = `${theme}\x00${filePills ? '1' : '0'}\x00${text}`
   if (_mdCache.size >= MD_CACHE_MAX) {
     const oldest = _mdCache.keys().next().value
     if (oldest !== undefined) _mdCache.delete(oldest)
@@ -163,6 +163,7 @@ export const MarkdownContent: Component<Props> = (props) => {
   createTrackedEffect(() => {
     const text = props.text
     const isStreaming = props.streaming
+    const filePills = Boolean(props.onFileClick)
     // Track color scheme so live dark <-> light switches re-highlight code blocks.
     colorScheme()
     let cancelled = false
@@ -171,7 +172,7 @@ export const MarkdownContent: Component<Props> = (props) => {
     // Bypasses both phases — no Phase-1 plain flash, no re-parse cost.
     if (!isStreaming) {
       const theme = activeShikiTheme()
-      const cached = mdCacheGet(text, theme)
+      const cached = mdCacheGet(text, theme, filePills)
       if (cached !== undefined) {
         setHtml(cached)
         return
@@ -185,7 +186,9 @@ export const MarkdownContent: Component<Props> = (props) => {
       void (async () => {
         const result = new Marked({ gfm: true }).parse(text)
         const h = result instanceof Promise ? await result : result
-        if (!cancelled) setHtml(sanitizeMarkdownHtml(enhanceMarkdownLinks(wrapTables(h))))
+        if (!cancelled) {
+          setHtml(sanitizeMarkdownHtml(enhanceMarkdownLinks(wrapTables(h), { filePills })))
+        }
       })()
     }
 
@@ -201,13 +204,15 @@ export const MarkdownContent: Component<Props> = (props) => {
           .then((parser) => parser.parse(text))
           .then((enhanced) => {
             if (!cancelled) {
-              const finalHtml = sanitizeMarkdownHtml(enhanceMarkdownLinks(wrapTables(enhanced)))
+              const finalHtml = sanitizeMarkdownHtml(
+                enhanceMarkdownLinks(wrapTables(enhanced), { filePills })
+              )
               setHtml(finalHtml)
               // Populate markdown cache only for completed (non-streaming) renders.
               // Theme is read at write-time: dark↔light switches invalidate naturally
               // (different key → cache miss → re-render with correct colours).
               if (!isStreaming) {
-                mdCachePut(text, activeShikiTheme(), finalHtml)
+                mdCachePut(text, activeShikiTheme(), filePills, finalHtml)
               }
             }
           })

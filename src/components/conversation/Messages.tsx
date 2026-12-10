@@ -159,6 +159,7 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
             text={props.message.thinking ?? ''}
             streaming={props.message.streaming}
             show={props.displayPreferences.showReasoningSummaries}
+            onFileClick={props.onFileClick}
           />
         </Show>
 
