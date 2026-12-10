@@ -1627,7 +1627,7 @@
 /* Composer */
 .composer-wrap {
   flex-shrink: 0;
-  background: var(--surface-soft);
+  background: transparent;
   padding: 14px 18px 18px;
   position: relative;
 }
@@ -1653,7 +1653,7 @@
 .pending-queue {
   border: 1px solid var(--hairline);
   border-radius: var(--r-md);
-  background: var(--surface-inset);
+  background: var(--surface-soft);
   margin-bottom: 8px;
   overflow: hidden;
 }
@@ -3190,6 +3190,31 @@
   gap: 8px;
   padding-left: 10px;
   border-left: 1px solid var(--hairline);
+}
+
+.live-activity-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-activity-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent, var(--graphite));
+  flex-shrink: 0;
+}
+
+.live-activity-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── Sticky Turn Diff Pill (above composer) ───────────────────────────────── */

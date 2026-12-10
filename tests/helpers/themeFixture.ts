@@ -8,7 +8,8 @@ import type { ThemeTokens } from '../../src/lib/ipc'
  * cascade and keeps the assertions shaped like the app's behaviour.
  */
 export const INDEX_CSS_PALETTE = {
-  '--surface-soft': '#1b1a19',
+  '--surface-inset': '#0d0d0f',
+  '--surface-soft': '#1c1c20',
   '--ink': '#f7f3ee',
   '--stone': '#68625d',
   '--mute': '#817a73',

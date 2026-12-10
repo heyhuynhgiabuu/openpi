@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render } from '@solidjs/testing-library'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
+import { createSignal } from 'solid-js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { clearLiveActivityTimestampsForTest } from '../src/components/conversation/LiveActivityRow'
 import { AssistantMessageGroup } from '../src/components/conversation/Messages'
 import { DEFAULT_DISPLAY_PREFERENCES } from '../src/lib/displayPreferences'
 import type { SessionHistoryMessage } from '../src/lib/ipc'
@@ -87,6 +89,84 @@ describe('AssistantMessageGroup', () => {
 
     expect(container.querySelectorAll('.tool-shimmer-scope')).toHaveLength(2)
     expect(container.querySelectorAll('.tool-shimmer-scope.is-tool-shimmering')).toHaveLength(0)
+  })
+
+  it('keeps mid-turn narrative text visible outside collapsed worklogs', () => {
+    const interleaved: SessionHistoryMessage[] = [
+      {
+        id: 'm1',
+        role: 'assistant',
+        text: 'Inspecting the failing test next.',
+        durationMs: 2_000,
+        toolCards: [
+          {
+            toolCallId: 't1',
+            toolName: 'read',
+            args: { path: 'src/a.ts' },
+            output: 'ok',
+            isError: false,
+            streaming: false,
+          },
+        ],
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        text: 'All tests pass now.',
+        durationMs: 5_000,
+        toolCards: [
+          {
+            toolCallId: 't2',
+            toolName: 'bash',
+            args: { command: 'vitest' },
+            output: 'ok',
+            isError: false,
+            streaming: false,
+          },
+        ],
+      },
+    ]
+
+    const { container } = render(() => (
+      <AssistantMessageGroup
+        messages={interleaved}
+        agentStreaming={false}
+        displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+      />
+    ))
+
+    expect(screen.getByText('Inspecting the failing test next.')).toBeTruthy()
+    expect(screen.getByText('All tests pass now.')).toBeTruthy()
+    const toggles = container.querySelectorAll('.turn-worklog-toggle')
+    expect(toggles).toHaveLength(2)
+    expect(toggles[0]?.getAttribute('aria-expanded')).toBe('false')
+    expect(toggles[1]?.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('mounts LiveActivityRow while streaming and unmounts cleanly when streaming stops', async () => {
+    vi.useFakeTimers()
+    clearLiveActivityTimestampsForTest()
+    try {
+      const [streaming, setStreaming] = createSignal(true)
+      const { container } = render(() => (
+        <AssistantMessageGroup
+          messages={[baseMessage]}
+          agentStreaming={streaming()}
+          displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+        />
+      ))
+
+      expect(container.querySelector('.live-activity-row')?.textContent).toContain('Running bash')
+      vi.advanceTimersByTime(3_000)
+      await Promise.resolve()
+      expect(container.querySelector('.live-activity-row')?.textContent).toContain('3s')
+
+      setStreaming(false)
+      await Promise.resolve()
+      expect(container.querySelector('.live-activity-row')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

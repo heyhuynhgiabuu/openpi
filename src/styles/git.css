@@ -633,7 +633,7 @@
 
 .git-history-details-pane {
   padding: 12px 10px;
-  background: var(--surface-soft);
+  background: var(--canvas);
   font-size: 12px;
 }
 
@@ -824,7 +824,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: var(--surface-soft);
+  background: transparent;
   scrollbar-width: thin;
 }
 .git-panel-body:hover {
@@ -1456,7 +1456,7 @@
   display: flex;
   flex-shrink: 0;
   height: 40px;
-  background: var(--surface-soft);
+  background: var(--canvas);
 }
 
 .rp-sidebar-tab {
@@ -1852,7 +1852,7 @@
 .diff-overlay {
   height: 100%;
   min-height: 0;
-  background: var(--canvas);
+  background: var(--surface-inset);
   display: flex;
   flex-direction: column;
 }
@@ -1864,7 +1864,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 12px;
-  background: var(--surface-soft);
+  background: var(--canvas);
 }
 
 .diff-nav {
@@ -1976,7 +1976,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--canvas);
+  background: var(--surface-inset);
 }
 
 /* ── @pierre/diffs side-by-side container ───────────────────────────────── */
@@ -2006,7 +2006,7 @@
 .ftree-root {
   min-height: 100%;
   padding: 6px 0 10px;
-  background: var(--surface-soft);
+  background: transparent;
 }
 
 .ftree-empty {
@@ -2998,9 +2998,44 @@
 }
 
 .rp-overview-subagent-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rp-overview-bg-pill {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  background: var(--surface-soft);
+  color: var(--mute);
+  font-size: 10px;
+  font-family: var(--font-mono);
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+}
+
+.rp-overview-show-more {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-ui),
+    background var(--duration-fast) var(--ease-ui);
+}
+
+.rp-overview-show-more:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
 }
 
 .rp-overview-spinner {

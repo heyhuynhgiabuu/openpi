@@ -2,10 +2,10 @@ import type { ITheme } from '@xterm/xterm'
 import type { ResolvedColorScheme } from '../../lib/colorScheme'
 
 const DARK_TERMINAL_THEME: ITheme = {
-  background: '#0d0d0d',
+  background: '#0d0d0f',
   foreground: '#e9e1d6',
   cursor: '#f5efe6',
-  cursorAccent: '#0d0d0d',
+  cursorAccent: '#0d0d0f',
   selectionBackground: 'rgba(245, 239, 230, 0.18)',
   black: '#161514',
   brightBlack: '#68625d',

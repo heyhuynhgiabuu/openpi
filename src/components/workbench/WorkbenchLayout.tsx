@@ -46,6 +46,7 @@ export function WorkbenchLayout(props: {
   terminalOpen: boolean
   newTerminalRequest: number
   setTerminalOpen: (value: boolean) => void
+  onOpenTerminal?: () => void
   gitPanelWidth: number
   setFileSearchOpen: (value: boolean) => void
   setFileFindOpen: (value: boolean) => void
@@ -208,6 +209,7 @@ export function WorkbenchLayout(props: {
               subagents={props.session.subagents}
               onOpenReview={() => openReview()}
               onOpenFileSearch={() => props.setFileSearchOpen(true)}
+              onOpenTerminal={props.onOpenTerminal}
               onOpenSideQuestion={() => openSideQuestion()}
               onOpenSubagent={(childId) => {
                 setHistoryActive(false)

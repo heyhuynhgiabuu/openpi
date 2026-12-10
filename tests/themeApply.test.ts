@@ -20,24 +20,24 @@ describe('applyThemeTokens with the catppuccin palette', () => {
     vi.unstubAllGlobals()
   })
 
-  it('maps the darkest palette layers to the shell surfaces', () => {
+  it('maps chrome surfaces above the recessed reading well', () => {
     applyThemeTokens(catppuccin)
 
-    expect(read('--canvas')).toBe('#11111b')
-    expect(read('--canvas-warm')).toBe('#181825')
-    expect(read('--scrim')).toBe('#11111b')
-    expect(read('--footer')).toBe('#11111b')
+    expect(read('--canvas')).toBe('#181825')
+    expect(read('--canvas-warm')).toBe('#1e1e2e')
+    expect(read('--scrim')).toBe('#181825')
+    expect(read('--footer')).toBe('#181825')
     expect(read('--surface-soft')).toBe('#1e1e2e')
     expect(read('--surface-card')).toBe('#313244')
     expect(read('--surface-raised')).toBe('#45475a')
-    expect(read('--surface-inset')).toBe('#181825')
+    expect(read('--surface-inset')).toBe('#11111b')
   })
 
   it('prefers the semantic border colour for hairlines', () => {
     applyThemeTokens(catppuccin)
 
     expect(read('--hairline')).toBe('#585b70')
-    expect(read('--hairline-soft')).toBe('#181825')
+    expect(read('--hairline-soft')).toBe('#313244')
     expect(read('--hairline-strong')).toBe('#585b70')
   })
 
@@ -96,8 +96,9 @@ describe('applyThemeTokens with the tokyo night palette', () => {
   it('maps the same shell vars from the other naming convention', () => {
     applyThemeTokens(tokyoNight)
 
-    expect(read('--canvas')).toBe('#16161e')
-    expect(read('--canvas-warm')).toBe('#16161e')
+    expect(read('--canvas')).toBe('#1a1b26')
+    expect(read('--canvas-warm')).toBe('#1a1b26')
+    expect(read('--surface-inset')).toBe('#16161e')
     expect(read('--surface-soft')).toBe('#1a1b26')
     expect(read('--surface-card')).toBe('#363b54')
     expect(read('--hairline')).toBe('#363b54')
@@ -144,7 +145,7 @@ describe('shiki token mirroring', () => {
   it('mirrors the palette it just wrote into the shiki vars', () => {
     applyThemeTokens(catppuccin)
 
-    expect(read('--shiki-color-background')).toBe('#1e1e2e')
+    expect(read('--shiki-color-background')).toBe('#11111b')
     expect(read('--shiki-color-text')).toBe('#cdd6f4')
     expect(read('--shiki-token-comment')).toBe('#6c7086')
     expect(read('--shiki-token-punctuation')).toBe('#585b70')
@@ -153,11 +154,11 @@ describe('shiki token mirroring', () => {
   })
 
   it('mirrors the stylesheet default when the palette does not set that var', () => {
-    applyThemeTokens({ vars: { crust: '#11111b' }, colors: {} })
+    applyThemeTokens({ vars: {}, colors: {} })
 
     // A real browser resolves these from index.css; the seeded inline values
     // stand in for it here.
-    expect(read('--shiki-color-background')).toBe('#1b1a19')
+    expect(read('--shiki-color-background')).toBe('#0d0d0f')
     expect(read('--shiki-color-text')).toBe('#f7f3ee')
     expect(read('--shiki-token-comment')).toBe('#68625d')
     expect(read('--shiki-token-punctuation')).toBe('#817a73')

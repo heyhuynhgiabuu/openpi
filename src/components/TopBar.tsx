@@ -2,8 +2,8 @@
  * TopBar — SolidJS version.
  * Three-zone header: homescreen + new session · session tabs · workspace + git + settings.
  */
-import { GitBranch, House, MonitorCog, Plus } from '@/lib/icons'
-import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { GitBranch, House, MonitorCog, PanelRight, Plus, Terminal } from '@/lib/icons'
+import { createTrackedEffect, createMemo, createSignal, Show } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
 import { isMacPlatform } from '../lib/shortcutFormat'
@@ -11,6 +11,7 @@ import { formatKeyLabel } from '../lib/keybindings'
 import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
 import { formatSessionTabTitle } from '../lib/sessionTitle'
 import { SessionProgressDot } from './conversation/SessionProgressDot'
+import { TopBarSessionTabs } from './TopBarSessionTabs'
 
 interface Props {
   workspaceName: string
@@ -38,6 +39,10 @@ interface Props {
   onNewSession: () => void
   onNewWorktreeSession?: () => void
   onToggleHomescreen: () => void
+  terminalOpen?: boolean
+  onToggleTerminal?: () => void
+  rightPanelOpen?: boolean
+  onToggleRightPanel?: () => void
 }
 
 export function TopBar(props: Props) {
@@ -137,63 +142,25 @@ export function TopBar(props: Props) {
 
       {/* ── Center zone: session tabs + workspace + git ── */}
       <div class="topbar-center no-drag">
-        <div class="topbar-tabs">
-          <Show
-            when={!editing()}
-            fallback={
-              <input
-                ref={(el) => {
-                  inputRef = el
-                }}
-                class="topbar-name-input"
-                value={draft()}
-                onInput={(e) => setDraft(e.currentTarget.value)}
-                onBlur={commitEdit}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitEdit()
-                  if (e.key === 'Escape') setEditing(false)
-                }}
-              />
-            }
-          >
-            <For each={sessionTabs()}>
-              {(session) => {
-                const isActive = () => session.path === props.activeSessionPath
-                return (
-                  <div class={`topbar-tab${isActive() ? ' is-active' : ''}`}>
-                    <button
-                      type="button"
-                      class="topbar-tab-main"
-                      onClick={() => {
-                        if (!isActive()) props.onSelectSession(session.path)
-                      }}
-                      onDblClick={() => {
-                        if (isActive()) startEdit()
-                      }}
-                      title={isActive() ? 'Double-click to rename session' : 'Switch session'}
-                    >
-                      <span class="topbar-tab-label">{session.title}</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="topbar-tab-close"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        closeSessionTab(session.path)
-                      }}
-                      title="Close session tab"
-                      aria-label="Close session tab"
-                    >
-                      ×
-                    </button>
-                  </div>
-                )
-              }}
-            </For>
-          </Show>
-        </div>
+        <TopBarSessionTabs
+          tabs={sessionTabs()}
+          activeSessionPath={props.activeSessionPath}
+          editing={editing()}
+          draft={draft()}
+          onInputRef={(el) => {
+            inputRef = el
+          }}
+          onDraftChange={setDraft}
+          onCommitEdit={commitEdit}
+          onCancelEdit={() => setEditing(false)}
+          onStartEdit={startEdit}
+          onSelectSession={props.onSelectSession}
+          onCloseTab={closeSessionTab}
+        />
 
-        <span class="topbar-sep">in</span>
+        <Show when={sessionTabs().length > 0 || editing()}>
+          <span class="topbar-sep">in</span>
+        </Show>
 
         <button
           type="button"
@@ -276,8 +243,36 @@ export function TopBar(props: Props) {
         </Show>
       </div>
 
-      {/* ── Right zone: settings ── */}
+      {/* ── Right zone: terminal, right panel, settings ── */}
       <div class="topbar-right-zone">
+        <Show when={props.onToggleTerminal}>
+          {(onToggle) => (
+            <button
+              type="button"
+              class={`topbar-icon-btn no-drag${props.terminalOpen ? ' is-active' : ''}`}
+              onClick={() => onToggle()()}
+              title={`Toggle Terminal (${isMacPlatform() ? '⇧⌘X' : 'Ctrl+Shift+X'})`}
+              aria-label="Toggle Terminal"
+              aria-pressed={props.terminalOpen ? 'true' : 'false'}
+            >
+              <Terminal size={15} />
+            </button>
+          )}
+        </Show>
+        <Show when={props.onToggleRightPanel}>
+          {(onToggle) => (
+            <button
+              type="button"
+              class={`topbar-icon-btn no-drag${props.rightPanelOpen ? ' is-active' : ''}`}
+              onClick={() => onToggle()()}
+              title="Toggle Overview Panel"
+              aria-label="Toggle Overview Panel"
+              aria-pressed={props.rightPanelOpen ? 'true' : 'false'}
+            >
+              <PanelRight size={15} />
+            </button>
+          )}
+        </Show>
         <button
           type="button"
           class="topbar-icon-btn no-drag"

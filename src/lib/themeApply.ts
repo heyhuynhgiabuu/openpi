@@ -119,22 +119,20 @@ export function applyThemeTokens(tokens: ThemeTokens): void {
   clearOwnVars()
 
   // ── Background layers ─────────────────────────────────────────────────────
-  // darkest                            Catppuccin  TN
-  set('--canvas', tryVars(v, 'crust', 'bgDark', 'mantle'))
-  set('--canvas-warm', tryVars(v, 'mantle', 'bgDark', 'crust'))
-  // --scrim: main panel + composer bg. Use darkest layer same as canvas.
-  set('--scrim', tryVars(v, 'crust', 'bgDark', 'mantle'))
-  // --footer: very bottom bar. Use darkest layer.
-  set('--footer', tryVars(v, 'crust', 'bgDark', 'mantle'))
+  // Chrome (shell/topbar/right panel) sits one step above the recessed reading well (--surface-inset).
+  set('--canvas', tryVars(v, 'mantle', 'base', 'bg', 'crust'))
+  set('--canvas-warm', tryVars(v, 'base', 'bg', 'mantle', 'crust'))
+  set('--scrim', tryVars(v, 'mantle', 'bgDark', 'crust'))
+  set('--footer', tryVars(v, 'mantle', 'bgDark', 'crust'))
   set('--surface-soft', tryVars(v, 'base', 'bg'))
   set('--surface-card', tryVars(v, 'surface0', 'gray', 'selectedBg'))
   set('--surface-raised', tryVars(v, 'surface1'))
-  set('--surface-inset', tryVars(v, 'mantle', 'bgDark', 'crust'))
+  set('--surface-inset', tryVars(v, 'crust', 'bgDark', 'mantle'))
 
   // ── Borders ──────────────────────────────────────────────────────────────
   // borderMuted is the subtle separator in Pi; colors.border is usually accent-bright, avoid for hairlines
   set('--hairline', c.borderMuted ?? tryVars(v, 'surface0', 'gray'))
-  set('--hairline-soft', tryVars(v, 'mantle', 'bgDark'))
+  set('--hairline-soft', tryVars(v, 'surface0', 'gray', 'mantle'))
   set('--hairline-strong', tryVars(v, 'surface2', 'overlay0', 'dimGray', 'gray'))
 
   // ── Text ──────────────────────────────────────────────────────────────────
@@ -160,13 +158,14 @@ export function applyThemeTokens(tokens: ThemeTokens): void {
   // then mirror them into the --shiki-* tokens used by the css-variables theme.
   // This keeps syntax highlighting in sync with whatever palette is active.
   const cs = getComputedStyle(document.documentElement)
-  const _surface = cs.getPropertyValue('--surface-soft').trim()
+  const _inset =
+    cs.getPropertyValue('--surface-inset').trim() || cs.getPropertyValue('--surface-soft').trim()
   const _ink = cs.getPropertyValue('--ink').trim()
   const _stone = cs.getPropertyValue('--stone').trim()
   const _mute = cs.getPropertyValue('--mute').trim()
   const _graphite = cs.getPropertyValue('--graphite').trim()
   const _accent = cs.getPropertyValue('--accent').trim()
-  if (_surface) set('--shiki-color-background', _surface)
+  if (_inset) set('--shiki-color-background', _inset)
   if (_ink) set('--shiki-color-text', _ink)
   if (_stone) set('--shiki-token-comment', _stone)
   if (_mute) set('--shiki-token-punctuation', _mute)

@@ -1,13 +1,3 @@
-/**
- * App.tsx — root shell, SolidJS version.
- *
- * React migration notes:
- *   - useState  → createSignal (accessed directly; signals are created once)
- *   - useEffect → onMount + createEffect
- *   - useCallback → plain async/sync functions (no deps, components don't re-execute)
- *   - Early return pattern → <Show when={session.ready}> control flow
- *   - className  → class in SolidJS JSX
- */
 import { createMemo, createSignal, Show } from 'solid-js'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExtensionUiOverlay } from './components/ExtensionUiOverlay'
@@ -43,6 +33,18 @@ export default function App() {
   >(undefined)
   const [terminalOpen, setTerminalOpen] = createSignal(false)
   const [newTerminalRequest, setNewTerminalRequest] = createSignal(0)
+  let terminalInitialized = false
+  const openTerminal = () => {
+    if (!terminalInitialized) {
+      terminalInitialized = true
+      setNewTerminalRequest((n) => n + 1)
+    }
+    setTerminalOpen(true)
+  }
+  const toggleTerminal = () => {
+    if (terminalOpen()) setTerminalOpen(false)
+    else openTerminal()
+  }
   const [rightPanelOpen, setRightPanelOpen] = createSignal(true)
   const [rightPanelTab, setRightPanelTab] = createSignal<'overview' | 'changes' | 'files'>(
     'overview'
@@ -121,10 +123,6 @@ export default function App() {
     setCustomizationsInitialTab,
   })
 
-  // ── Archive / pin helpers ─────────────────────────────────────────────────
-
-  // ── Render ────────────────────────────────────────────────────────────────
-
   return (
     <Show
       when={session.ready}
@@ -152,6 +150,11 @@ export default function App() {
           session.gitStats
             ? (session.gitStats.changed ?? 0) + (session.gitStats.untracked ?? 0) || null
             : null
+        )
+        const onNewWorktreeSession = createMemo(() =>
+          !isRemoteWorkspaceKey(memos.cwd())
+            ? () => void session.createNewSession('worktree').catch(() => undefined)
+            : undefined
         )
         return (
           <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
@@ -190,12 +193,12 @@ export default function App() {
                 void session.openExistingSession({ path } as SessionListItem)
               }
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
-              onNewWorktreeSession={
-                !isRemoteWorkspaceKey(memos.cwd())
-                  ? () => void session.createNewSession('worktree').catch(() => undefined)
-                  : undefined
-              }
+              onNewWorktreeSession={onNewWorktreeSession()}
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
+              terminalOpen={terminalOpen()}
+              onToggleTerminal={toggleTerminal}
+              rightPanelOpen={rightPanelOpen()}
+              onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
             />
 
             <WorkbenchLayout
@@ -217,6 +220,7 @@ export default function App() {
               terminalOpen={terminalOpen()}
               newTerminalRequest={newTerminalRequest()}
               setTerminalOpen={setTerminalOpen}
+              onOpenTerminal={openTerminal}
               gitPanelWidth={layout.gitPanelWidth()}
               setFileSearchOpen={fileManager.setFileSearchOpen}
               setFileFindOpen={fileManager.setFileFindOpen}
