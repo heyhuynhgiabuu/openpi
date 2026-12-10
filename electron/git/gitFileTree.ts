@@ -46,65 +46,82 @@ function shouldIgnoreFileTreeEvent(filename: string | Buffer | null): boolean {
   return pathContainsIgnoredDir(filename.toString())
 }
 
-function readDirEntries(
-  cwd: string,
-  relPath: string,
-  depth: number,
-  budget: { remaining: number }
-): FileTreeNode[] {
-  if (depth <= 0 || budget.remaining <= 0) return []
-  const fullPath = relPath ? path.join(cwd, relPath) : cwd
-  let entries: fs.Dirent[]
-  try {
-    entries = fs.readdirSync(fullPath, { withFileTypes: true })
-  } catch {
-    return []
-  }
-
-  const nodes: FileTreeNode[] = []
-  for (const entry of entries
-    .filter((e) => !(e.isDirectory() && IGNORED_DIRS.has(e.name)))
-    .sort((a, b) => {
-      const aDir = a.isDirectory()
-      const bDir = b.isDirectory()
-      if (aDir !== bDir) return aDir ? -1 : 1
-      return a.name.localeCompare(b.name)
-    })) {
-    if (budget.remaining <= 0) break
-    const childRel = relPath ? `${relPath}/${entry.name}` : entry.name
-    budget.remaining--
-
-    if (entry.isDirectory()) {
-      const children = readDirEntries(cwd, childRel, depth - 1, budget)
-      nodes.push({ name: entry.name, path: childRel, isDir: true, children })
-    } else {
-      nodes.push({ name: entry.name, path: childRel, isDir: false })
-    }
-  }
-  return nodes
+interface FileTreeQueueItem {
+  relPath: string
+  depth: number
+  target: FileTreeNode[]
 }
 
-export function getFileTree(cwd: string): FileTreeResult {
-  const budget = { remaining: MAX_FILE_TREE_NODES }
-  const children = readDirEntries(cwd, '', MAX_FILE_TREE_DEPTH, budget)
-  return { rootName: path.basename(cwd), children }
+export function getFileTree(
+  cwd: string,
+  maxDepth = MAX_FILE_TREE_DEPTH,
+  maxNodes = MAX_FILE_TREE_NODES
+): FileTreeResult {
+  const rootChildren: FileTreeNode[] = []
+  const rootName = path.basename(cwd) || cwd
+  if (maxDepth <= 0 || maxNodes <= 0) return { rootName, children: rootChildren }
+
+  let remaining = maxNodes
+  const queue: FileTreeQueueItem[] = [{ relPath: '', depth: 0, target: rootChildren }]
+  let head = 0
+
+  while (head < queue.length && remaining > 0) {
+    const current = queue[head++]
+    if (!current || current.depth >= maxDepth) continue
+    const fullPath = current.relPath ? path.join(cwd, current.relPath) : cwd
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(fullPath, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    const sorted = entries
+      .filter((e) => !(e.isDirectory() && IGNORED_DIRS.has(e.name)))
+      .sort((a, b) => {
+        const aDir = a.isDirectory()
+        const bDir = b.isDirectory()
+        if (aDir !== bDir) return aDir ? -1 : 1
+        return a.name.localeCompare(b.name)
+      })
+
+    for (const entry of sorted) {
+      if (remaining <= 0) break
+      const childRel = current.relPath ? `${current.relPath}/${entry.name}` : entry.name
+      remaining--
+
+      if (entry.isDirectory()) {
+        const children: FileTreeNode[] = []
+        current.target.push({ name: entry.name, path: childRel, isDir: true, children })
+        if (current.depth + 1 < maxDepth) {
+          queue.push({ relPath: childRel, depth: current.depth + 1, target: children })
+        }
+      } else {
+        current.target.push({ name: entry.name, path: childRel, isDir: false })
+      }
+    }
+  }
+
+  return { rootName, children: rootChildren }
 }
 
 export function startFileTreeWatch(cwd: string, onChange: () => void): void {
   stopFileTreeWatch()
-  try {
-    fileTreeWatcher = fs.watch(cwd, { recursive: true }, (_eventType, filename) => {
-      if (shouldIgnoreFileTreeEvent(filename)) return
-      if (fileTreeWatchTimer) clearTimeout(fileTreeWatchTimer)
-      fileTreeWatchTimer = setTimeout(onChange, FILE_TREE_WATCH_DEBOUNCE_MS)
-    })
-  } catch {
-    fileTreeWatcher = fs.watch(cwd, (_eventType, filename) => {
-      if (shouldIgnoreFileTreeEvent(filename)) return
-      if (fileTreeWatchTimer) clearTimeout(fileTreeWatchTimer)
-      fileTreeWatchTimer = setTimeout(onChange, FILE_TREE_WATCH_DEBOUNCE_MS)
-    })
+  const handleEvent = (_eventType: string, filename: string | Buffer | null) => {
+    if (shouldIgnoreFileTreeEvent(filename)) return
+    if (fileTreeWatchTimer) clearTimeout(fileTreeWatchTimer)
+    fileTreeWatchTimer = setTimeout(onChange, FILE_TREE_WATCH_DEBOUNCE_MS)
   }
+  try {
+    fileTreeWatcher = fs.watch(cwd, { recursive: true }, handleEvent)
+  } catch {
+    try {
+      fileTreeWatcher = fs.watch(cwd, handleEvent)
+    } catch {
+      fileTreeWatcher = null
+    }
+  }
+  fileTreeWatcher?.on('error', () => stopFileTreeWatch())
 }
 
 export function stopFileTreeWatch(): void {

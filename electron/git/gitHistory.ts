@@ -33,6 +33,16 @@ function parseGraphColumns(graphStr: string): GitGraphColumn[] {
 
 // ─── Commit history ────────────────────────────────────────────────────────
 
+function isNotGitRepoError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /not a git repository/i.test(msg)
+}
+
+function isEmptyHistoryError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return isNotGitRepoError(err) || /does not have any commits yet/i.test(msg)
+}
+
 export async function getGitHistory(
   cwd: string,
   query = '',
@@ -42,15 +52,21 @@ export async function getGitHistory(
 
   // Use \x01 (SOH) as field delimiter — it never appears in graph output,
   // avoiding the "|" ambiguity with graph characters like `|`.
-  const logOutput = await git.raw([
-    'log',
-    '--no-color',
-    `--max-count=${Math.min(Math.max(limit, 1), 200)}`,
-    '--graph',
-    '--pretty=format:%x01%H%x01%P%x01%an%x01%ae%x01%ai%x01%s%x01%D',
-    '--all',
-    ...(query ? ['--grep', query, '-i', '--regexp-ignore-case'] : []),
-  ])
+  let logOutput: string
+  try {
+    logOutput = await git.raw([
+      'log',
+      '--no-color',
+      `--max-count=${Math.min(Math.max(limit, 1), 200)}`,
+      '--graph',
+      '--pretty=format:%x01%H%x01%P%x01%an%x01%ae%x01%ai%x01%s%x01%D',
+      '--all',
+      ...(query ? ['--grep', query, '-i', '--regexp-ignore-case'] : []),
+    ])
+  } catch (err) {
+    if (isEmptyHistoryError(err)) return { graphRows: [], commits: [] }
+    throw err
+  }
 
   const commits: GitHistoryCommit[] = []
   const graphRows: GitGraphRow[] = []
@@ -159,15 +175,22 @@ export async function findBranchWorktreePath(cwd: string, branch: string): Promi
 
 export async function getGitRefs(cwd: string): Promise<GitRefsResult> {
   const git = simpleGit({ baseDir: cwd })
-  const [rawBranches, stashSummary] = await Promise.all([
-    git.raw([
-      'branch',
-      '--all',
-      '--no-color',
-      '--format=%(HEAD)\t%(refname)\t%(refname:short)\t%(objectname:short)\t%(worktreepath)',
-    ]),
-    git.stashList(),
-  ])
+  let rawBranches: string
+  let stashSummary: Awaited<ReturnType<typeof git.stashList>>
+  try {
+    ;[rawBranches, stashSummary] = await Promise.all([
+      git.raw([
+        'branch',
+        '--all',
+        '--no-color',
+        '--format=%(HEAD)\t%(refname)\t%(refname:short)\t%(objectname:short)\t%(worktreepath)',
+      ]),
+      git.stashList(),
+    ])
+  } catch (err) {
+    if (isNotGitRepoError(err)) return { branches: [], stashes: [] }
+    throw err
+  }
 
   const realCwd = normalizeComparePath(cwd)
   const branchRefs: GitBranchRef[] = []

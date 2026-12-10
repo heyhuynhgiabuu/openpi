@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerGitIpc } from '../electron/git/ipc'
-import { buildFileTreeFromListing, getRemoteWorkspaceFileTree } from '../electron/ipc/remoteFiles'
+import {
+  buildFileTreeFromListing,
+  getRemoteWorkspaceFileTree,
+  registerFileTreeIpc,
+} from '../electron/ipc/remoteFiles'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 import { IPC } from '../src/lib/ipc'
 
@@ -159,5 +163,40 @@ describe('Phase 9.2 SSH remote file tree', () => {
     // Local git host is never called for remote workspace file tree or git mutations.
     expect(await checkoutHandler?.({}, { branch: 'main' })).toBeNull()
     expect(getGitHost).not.toHaveBeenCalled()
+  })
+
+  it('returns plain local file tree when getGitStatus fails on a non-git directory', async () => {
+    const handlers = new Map<string, () => Promise<unknown>>()
+    registerFileTreeIpc({
+      ipcMain: {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener)
+        },
+      },
+      getLocalCwd: () => '/Users/admin',
+      getActiveWorkspace: () => '/Users/admin',
+      getGitHost: async () => ({
+        getFileTree: () => ({
+          rootName: 'admin',
+          children: [
+            { name: 'dev', path: 'dev', isDir: true, children: [] },
+            { name: '.zshrc', path: '.zshrc', isDir: false },
+          ],
+        }),
+        getGitStatus: async () => {
+          throw new Error('fatal: not a git repository (or any of the parent directories): .git')
+        },
+      }),
+    })
+
+    const fileTreeHandler = handlers.get(IPC.GIT_FILE_TREE)
+    expect(fileTreeHandler).toBeDefined()
+    await expect(fileTreeHandler?.()).resolves.toEqual({
+      rootName: 'admin',
+      children: [
+        { name: 'dev', path: 'dev', isDir: true, children: [] },
+        { name: '.zshrc', path: '.zshrc', isDir: false },
+      ],
+    })
   })
 })
