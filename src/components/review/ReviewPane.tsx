@@ -5,9 +5,8 @@ import type { AgentReviewChange, GitChangedFile } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { ReviewFileCard } from './ReviewFileCard'
+import { ReviewPaneToolbar, type ReviewSource } from './ReviewPaneToolbar'
 import type { DiffStyle } from './reviewDiffRenderers'
-
-type ReviewSource = 'git' | 'last-turn'
 
 interface AgentReviewController {
   changes: AgentReviewChange[]
@@ -89,7 +88,8 @@ export function ReviewPane(props: ReviewPaneProps) {
   )
 
   const items = createMemo(() => (props.source === 'last-turn' ? agentItems() : gitItems()))
-  const hasLastTurn = createMemo(() => props.agentReview.changes.length > 0)
+  const hasItems = createMemo(() => items().length > 0)
+  const lastTurnCount = createMemo(() => props.agentReview.changes.length)
 
   createTrackedEffect(() => {
     if (props.source !== 'git' || !props.cwd) return
@@ -180,58 +180,18 @@ export function ReviewPane(props: ReviewPaneProps) {
 
   return (
     <section class="review-pane" aria-label="Review changes">
-      <header class="review-pane-toolbar">
-        <div class="review-source-select-wrap">
-          <select
-            class="review-source-select"
-            value={props.source}
-            onChange={(event) => props.onSourceChange(event.currentTarget.value as ReviewSource)}
-          >
-            <option value="git">Git changes</option>
-            <option value="last-turn" disabled={!hasLastTurn()}>
-              Last turn changes{hasLastTurn() ? ` (${props.agentReview.changes.length})` : ''}
-            </option>
-          </select>
-        </div>
-
-        <div class="review-toolbar-spacer" />
-
-        <div class="review-toggle-group">
-          <button
-            type="button"
-            class={`review-toggle-btn${diffStyle() === 'unified' ? ' is-active' : ''}`}
-            onClick={() => setDiffStyle('unified')}
-          >
-            Unified
-          </button>
-          <button
-            type="button"
-            class={`review-toggle-btn${diffStyle() === 'split' ? ' is-active' : ''}`}
-            onClick={() => setDiffStyle('split')}
-          >
-            Split
-          </button>
-        </div>
-        <button
-          type="button"
-          class="review-toolbar-btn"
-          onClick={() => (allCollapsed() ? expandAll() : collapseAll())}
-        >
-          {allCollapsed() ? 'Expand all' : 'Collapse all'}
-        </button>
-        <Show when={props.source === 'last-turn' && hasLastTurn()}>
-          <button
-            type="button"
-            class="review-toolbar-btn"
-            onClick={() => void props.agentReview.clear()}
-          >
-            Keep all
-          </button>
-          <button type="button" class="review-toolbar-btn is-danger" onClick={confirmRevertAll}>
-            Revert all
-          </button>
-        </Show>
-      </header>
+      <ReviewPaneToolbar
+        source={props.source}
+        onSourceChange={props.onSourceChange}
+        lastTurnCount={lastTurnCount()}
+        diffStyle={diffStyle()}
+        onDiffStyleChange={setDiffStyle}
+        hasItems={hasItems()}
+        allCollapsed={allCollapsed()}
+        onToggleExpandAll={() => (allCollapsed() ? expandAll() : collapseAll())}
+        onKeepAll={() => void props.agentReview.clear()}
+        onRevertAll={confirmRevertAll}
+      />
 
       <Show when={props.agentReview.error && props.source === 'last-turn'}>
         {(error) => <div class="review-error">{error()}</div>}
