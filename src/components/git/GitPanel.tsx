@@ -139,6 +139,13 @@ export function GitPanel(props: GitPanelProps) {
     setLoadingDiff,
     setConflictPath,
     onDiffOpen: (diff, files, index) => props.onDiffOpen(diff, files, index),
+    onSelectChangeFile: props.onSelectChangeFile,
+    onGitMutated: props.onGitMutated,
+  })
+
+  createTrackedEffect(() => {
+    const version = props.syncVersion ?? 0
+    if (version > 0) void actions.refreshStatus()
   })
 
   return (
@@ -208,7 +215,10 @@ export function GitPanel(props: GitPanelProps) {
           path={conflictPath()}
           cwd={props.cwd}
           onClose={() => setConflictPath(null)}
-          onSaved={() => actions.refreshStatus()}
+          onSaved={async () => {
+            await actions.refreshStatus()
+            props.onGitMutated?.()
+          }}
         />
       </Show>
     </aside>

@@ -2042,6 +2042,15 @@
   white-space: nowrap;
 }
 
+.ftree-item.is-selected {
+  background: var(--surface-card);
+  border-radius: var(--r-sm);
+}
+.ftree-item.is-selected .ftree-name {
+  color: var(--ink);
+  font-weight: 500;
+}
+
 .ftree-item:hover,
 .ftree-item:focus-within {
   background-color: color-mix(in srgb, var(--surface-soft) 78%, transparent);
@@ -3056,6 +3065,30 @@
 }
 
 /* ── Overview Card (in-flow inside .main-panel right space) ────────────────── */
+/* Compact commit footer inside the 260px Changes rail so buttons never clip */
+.side-panel-changes-rail .git-commit-area {
+  padding: 8px;
+}
+.side-panel-changes-rail .git-commit-composer-footer {
+  padding: 4px 6px;
+  gap: 4px;
+}
+.side-panel-changes-rail .git-commit-mode-btn {
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.review-rail-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.review-rail-toggle.is-active {
+  background: var(--surface-card);
+  color: var(--ink);
+  border-color: var(--hairline);
+}
+
 .overview-inline-slot {
   width: clamp(210px, 24%, 260px);
   flex: 0 1 260px;

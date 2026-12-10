@@ -13,7 +13,9 @@ interface UseAppKeybindingsOptions {
   setCommandPaletteOpen: (open: boolean) => void
   setTerminalOpen: (fn: (prev: boolean) => boolean) => void
   setNewTerminalRequest: (fn: (prev: number) => number) => void
-  setRightPanelOpen: (fn: (prev: boolean) => boolean) => void
+  isSidePanelOpen: () => boolean
+  onToggleSidePanel: () => void
+  onToggleChangesPanel: () => void
   toggleOverviewPanel: () => void
   setFileSearchOpen: (open: boolean) => void
   setFileFindOpen: (open: boolean) => void
@@ -58,11 +60,12 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
         () => void options.createNewSession('worktree').catch(() => undefined)
       ),
       command('openFileSearch', () => {
-        options.setRightPanelOpen(() => true)
         options.setFileSearchOpen(true)
       }),
       command('closeFileTab', () => {
-        if (options.openFiles().length > 0) options.closeFile(options.activeFileIdx())
+        if (options.isSidePanelOpen() && options.openFiles().length > 0) {
+          options.closeFile(options.activeFileIdx())
+        }
       }),
       command('searchInFile', () => {
         requestFileFind()
@@ -79,8 +82,8 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       command('renameSession', () => options.triggerRename?.()),
       command('toggleSidebar', () => options.toggleSidebar()),
       command('toggleOverviewPanel', () => options.toggleOverviewPanel()),
-      command('toggleGitPanel', () => options.setRightPanelOpen((prev) => !prev)),
-      command('toggleFileTree', () => options.setRightPanelOpen((prev) => !prev)),
+      command('toggleGitPanel', () => options.onToggleChangesPanel()),
+      command('toggleFileTree', () => options.onToggleSidePanel()),
       command('toggleTerminal', () => {
         options.setTerminalOpen((prev) => {
           if (!prev) options.setNewTerminalRequest((n) => n + 1)
@@ -155,22 +158,21 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       }
       if (eventMatchesBinding(event, binding('toggleGitPanel'))) {
         event.preventDefault()
-        options.setRightPanelOpen((prev) => !prev)
+        options.onToggleChangesPanel()
         return
       }
       if (eventMatchesBinding(event, binding('toggleFileTree'))) {
         event.preventDefault()
-        options.setRightPanelOpen((prev) => !prev)
+        options.onToggleSidePanel()
         return
       }
       if (eventMatchesBinding(event, binding('openFileSearch'))) {
         event.preventDefault()
-        options.setRightPanelOpen(() => true)
         options.setFileSearchOpen(true)
         return
       }
       if (eventMatchesBinding(event, binding('closeFileTab'))) {
-        if (options.openFiles().length > 0) {
+        if (options.isSidePanelOpen() && options.openFiles().length > 0) {
           event.preventDefault()
           options.closeFile(options.activeFileIdx())
         }

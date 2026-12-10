@@ -1,6 +1,7 @@
 /** FilePreviewPane — Preview-first file reader with lazy CM6 Raw/Edit mode. */
-import { createMemo, createSignal, createTrackedEffect, onCleanup } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect } from 'solid-js'
 import { type FindEditorHandle, useFilePreviewFind } from '../hooks/useFilePreviewFind'
+import { useFilePreviewSave } from '../hooks/useFilePreviewSave'
 import type { NewFileLineComment } from '../lib/fileLineComments'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import type { ViewMode } from './FilePreviewBody'
@@ -25,6 +26,8 @@ interface FilePreviewPaneProps {
   findOpen?: boolean
   onFindOpened?: () => void
   onAddLineComment?: (comment: NewFileLineComment) => void
+  fileRailOpen?: boolean
+  onToggleFileRail?: () => void
   onClose: () => void
 }
 
@@ -45,15 +48,10 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   const [loading, setLoading] = createSignal(false)
   const [truncated, setTruncated] = createSignal(false)
   const [mode, setMode] = createSignal<ViewMode>('preview')
-  const [saving, setSaving] = createSignal(false)
-  const [saveStatus, setSaveStatus] = createSignal<'idle' | 'saved' | 'error'>('idle')
-  const [formatOnSave, setFormatOnSave] = createSignal(false)
-  const [saveError, setSaveError] = createSignal<string | null>(null)
   const wordWrap = () => true
 
   let paneRef: HTMLElement | undefined
   let previewScrollRef: HTMLDivElement | undefined
-  let saveStatusTimer: ReturnType<typeof setTimeout> | undefined
   let editorHandleRef: FindEditorHandle | undefined
   const editorEl = (): HTMLElement | undefined => editorHandleRef?.getDom()
 
@@ -138,49 +136,26 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     }
   })
 
-  const handleSave = async () => {
-    if (readOnly() || isImage() || truncated() || content() === null || !isDirty() || saving()) {
-      return
-    }
-    setSaving(true)
-    setSaveStatus('idle')
-    setSaveError(null)
-    try {
-      await window.openpi.writeFile(normalizedPath(), editBuffer(), props.cwd ?? undefined)
-      setContent(editBuffer())
-
-      if (formatOnSave()) {
-        try {
-          const formatted = await window.openpi.formatFile(normalizedPath())
-          setEditBuffer(formatted)
-          setContent(formatted)
-        } catch {
-          // Format failure is non-fatal — file was already saved.
-        }
-      }
-
-      setSaveStatus('saved')
-      if (saveStatusTimer) clearTimeout(saveStatusTimer)
-      saveStatusTimer = setTimeout(() => setSaveStatus('idle'), 1400)
-    } catch (err) {
-      setSaveStatus('error')
-      setSaveError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const save = useFilePreviewSave({
+    cwd: () => props.cwd,
+    normalizedPath,
+    readOnly,
+    isImage,
+    truncated,
+    isDirty,
+    content,
+    setContent,
+    editBuffer,
+    setEditBuffer,
+  })
 
   useFilePreviewHotkeys({
     getPaneRef: () => paneRef,
     isBackground: () => Boolean(props.background),
     isReadOnly: readOnly,
     find,
-    onSave: handleSave,
+    onSave: save.handleSave,
     onClose: () => props.onClose(),
-  })
-
-  onCleanup(() => {
-    if (saveStatusTimer) clearTimeout(saveStatusTimer)
   })
 
   const toggleSplit = () => {
@@ -210,16 +185,18 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           isImage={isImage()}
           isMarkdown={isMarkdown()}
           isDirty={isDirty()}
-          saveStatus={saveStatus()}
-          formatOnSave={formatOnSave()}
+          saveStatus={save.saveStatus()}
+          formatOnSave={save.formatOnSave()}
           mode={mode()}
-          saving={saving()}
+          saving={save.saving()}
           truncatedFile={truncated()}
           content={content()}
           loading={loading()}
-          onFormatOnSaveToggle={() => setFormatOnSave((v) => !v)}
+          fileRailOpen={props.fileRailOpen}
+          onToggleFileRail={props.onToggleFileRail}
+          onFormatOnSaveToggle={() => save.setFormatOnSave((v) => !v)}
           onOpenFind={() => find.openFindBar(false)}
-          onSave={() => void handleSave()}
+          onSave={() => void save.handleSave()}
           onSetMode={setMode}
           onToggleSplit={toggleSplit}
           onClose={props.onClose}
@@ -261,7 +238,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
         />
 
         <FilePreviewBody
-          saveError={saveError()}
+          saveError={save.saveError()}
           readOnly={readOnly()}
           isImage={isImage()}
           imgSrc={imgSrc()}

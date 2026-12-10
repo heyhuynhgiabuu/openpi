@@ -1,18 +1,70 @@
 import { createSignal } from 'solid-js'
-import type { RightPanelTab } from '../components/workbench/RightPanel'
+import { isDiffPreviewTab } from '../lib/previewTabs'
+
+export function createSidePanelToggles(
+  chrome: ReturnType<typeof useWorkbenchChrome>,
+  tabs: {
+    openFiles: () => string[]
+    activeFileIdx: () => number
+    openFilesView: () => void
+    openReviewTab: () => void
+  }
+) {
+  const toggleSidePanel = () => {
+    if (chrome.sidePanelOpen()) {
+      chrome.closeSidePanel()
+      return
+    }
+    if (tabs.openFiles().length > 0) {
+      chrome.openSidePanel()
+      return
+    }
+    chrome.setFileRailOpen(true)
+    tabs.openFilesView()
+  }
+
+  const toggleChangesPanel = () => {
+    const activeTab = tabs.openFiles()[tabs.activeFileIdx()]
+    if (chrome.sidePanelOpen() && isDiffPreviewTab(activeTab) && chrome.changesRailOpen()) {
+      chrome.closeSidePanel()
+      return
+    }
+    chrome.setChangesRailOpen(true)
+    tabs.openReviewTab()
+  }
+
+  return { toggleSidePanel, toggleChangesPanel }
+}
 
 export function useWorkbenchChrome() {
   const [overviewOpen, setOverviewOpen] = createSignal(true)
-  const [rightPanelOpen, setRightPanelOpenRaw] = createSignal(false)
-  const [rightPanelTab, setRightPanelTab] = createSignal<RightPanelTab>('files')
+  const [sidePanelOpen, setSidePanelOpenRaw] = createSignal(false)
+  const [sidePanelExpanded, setSidePanelExpanded] = createSignal(false)
+  const [fileRailOpen, setFileRailOpen] = createSignal(true)
+  const [changesRailOpen, setChangesRailOpen] = createSignal(false)
   const [terminalOpen, setTerminalOpen] = createSignal(false)
   const [newTerminalRequest, setNewTerminalRequest] = createSignal(0)
   let terminalInitialized = false
 
-  const setRightPanelOpen = (next: boolean | ((prev: boolean) => boolean)) => {
-    const resolved = typeof next === 'function' ? next(rightPanelOpen()) : next
-    if (resolved) setOverviewOpen(false)
-    setRightPanelOpenRaw(resolved)
+  const openSidePanel = () => {
+    setOverviewOpen(false)
+    setSidePanelOpenRaw(true)
+  }
+
+  const closeSidePanel = () => {
+    setSidePanelOpenRaw(false)
+    setSidePanelExpanded(false)
+  }
+
+  const setSidePanelOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(sidePanelOpen()) : next
+    if (resolved) openSidePanel()
+    else closeSidePanel()
+  }
+
+  const toggleSidePanelExpanded = () => {
+    if (!sidePanelOpen()) return
+    setSidePanelExpanded((prev) => !prev)
   }
 
   const openTerminal = () => {
@@ -30,20 +82,30 @@ export function useWorkbenchChrome() {
 
   const toggleOverview = () => {
     const next = !overviewOpen()
-    if (next) setRightPanelOpenRaw(false)
+    if (next) closeSidePanel()
     setOverviewOpen(next)
   }
-  const toggleRightPanel = () => setRightPanelOpen((prev) => !prev)
+
+  const toggleFileRail = () => setFileRailOpen((prev) => !prev)
+  const toggleChangesRail = () => setChangesRailOpen((prev) => !prev)
 
   return {
     overviewOpen,
     setOverviewOpen,
     toggleOverview,
-    rightPanelOpen,
-    setRightPanelOpen,
-    toggleRightPanel,
-    rightPanelTab,
-    setRightPanelTab,
+    sidePanelOpen,
+    setSidePanelOpen,
+    openSidePanel,
+    closeSidePanel,
+    sidePanelExpanded,
+    setSidePanelExpanded,
+    toggleSidePanelExpanded,
+    fileRailOpen,
+    setFileRailOpen,
+    toggleFileRail,
+    changesRailOpen,
+    setChangesRailOpen,
+    toggleChangesRail,
     terminalOpen,
     setTerminalOpen,
     newTerminalRequest,

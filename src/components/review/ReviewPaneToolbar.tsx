@@ -1,3 +1,4 @@
+import { PanelRight } from '@/lib/icons'
 import { Show } from 'solid-js'
 import type { DiffStyle } from './reviewDiffRenderers'
 
@@ -14,6 +15,9 @@ export interface ReviewPaneToolbarProps {
   onToggleExpandAll: () => void
   onKeepAll: () => void
   onRevertAll: () => void
+  changesRailOpen?: boolean
+  onToggleChangesRail?: () => void
+  changeCount?: number | null
 }
 
 export function ReviewPaneToolbar(props: ReviewPaneToolbarProps) {
@@ -73,6 +77,24 @@ export function ReviewPaneToolbar(props: ReviewPaneToolbarProps) {
         <button type="button" class="review-toolbar-btn is-danger" onClick={props.onRevertAll}>
           Revert all
         </button>
+      </Show>
+
+      <Show when={props.onToggleChangesRail}>
+        {(onToggle) => (
+          <button
+            type="button"
+            class={`review-toolbar-btn review-rail-toggle${props.changesRailOpen ? ' is-active' : ''}`}
+            aria-label="Toggle changes rail"
+            aria-pressed={props.changesRailOpen ? 'true' : 'false'}
+            title={props.changesRailOpen ? 'Hide Changes rail' : 'Show Changes rail'}
+            onClick={() => onToggle()()}
+          >
+            <PanelRight size={14} strokeWidth={1.8} />
+            <Show when={props.changeCount && props.changeCount > 0}>
+              <span class="rp-badge">{props.changeCount}</span>
+            </Show>
+          </button>
+        )}
       </Show>
     </header>
   )

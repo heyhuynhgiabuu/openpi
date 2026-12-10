@@ -20,4 +20,7 @@ export interface GitPanelProps {
   onSyncActionChange?: (action: GitSyncAction | null) => void
   onSyncMessageChange?: (message: string | null) => void
   onOpenHistory?: () => void
+  syncVersion?: number
+  onSelectChangeFile?: (path: string) => void
+  onGitMutated?: () => void
 }

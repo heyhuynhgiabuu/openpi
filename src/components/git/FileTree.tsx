@@ -14,6 +14,7 @@ interface FileTreeProps {
   readOnly?: boolean
   /** False when the tree stays mounted in a hidden tab; suppresses global Delete/F2 shortcuts. */
   active?: boolean
+  selectedPath?: string | null
   changedPaths?: Set<string>
   onFileClick?: (relPath: string) => void
   onFileDeleted?: (relPath: string, isDir: boolean) => void
@@ -273,6 +274,7 @@ export function FileTree(props: FileTreeProps) {
                 }}
                 activeNodePath={activeNodePath}
                 setActiveNodePath={setActiveNodePath}
+                selectedPath={props.selectedPath}
               />
             )}
           </For>

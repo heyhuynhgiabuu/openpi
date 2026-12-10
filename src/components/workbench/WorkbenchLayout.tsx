@@ -1,21 +1,18 @@
 /**
- * The workbench layout: homescreen overlay, conversation workspace + right panel,
- * and the bottom terminal drawer. Pure prop threading — state and actions are owned
- * by App's hook composition.
+ * The workbench layout: homescreen overlay, conversation workspace with unified
+ * side panel and overview slot, and the bottom terminal drawer.
  */
 
-import { createTrackedEffect, createSignal, lazy, Show, Loading } from 'solid-js'
-import type { GitSyncAction, ModelInfo, SessionListItem } from '../../lib/ipc'
-import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
-import type { DisplayPreferences } from '../../lib/displayPreferences'
+import { createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
+import type { AppSessionMemos } from '../../app/appSessionMemos'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 import type { useWorkbenchLayout } from '../../hooks/useWorkbenchLayout'
-import type { AppSessionMemos } from '../../app/appSessionMemos'
-import { RightPanel, type RightPanelTab } from './RightPanel'
+import type { DisplayPreferences } from '../../lib/displayPreferences'
+import type { GitSyncAction, ModelInfo, SessionListItem } from '../../lib/ipc'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { ConversationWorkspace } from './ConversationWorkspace'
-import { ResizeHandle } from '../ResizeHandle'
 
 const Homescreen = lazy(() => import('../Homescreen').then((m) => ({ default: m.Homescreen })))
 const TerminalPanel = lazy(() =>
@@ -40,20 +37,22 @@ export function WorkbenchLayout(props: {
   homescreenOpen: boolean
   setHomescreenOpen: (value: boolean) => void
   overviewOpen: boolean
-  setOverviewOpen: (value: boolean) => void
-  rightPanelOpen: boolean
-  setRightPanelOpen: (value: boolean) => void
-  rightPanelTab: RightPanelTab
-  setRightPanelTab: (tab: RightPanelTab) => void
+  sidePanelOpen: boolean
+  sidePanelExpanded: boolean
+  onToggleSidePanelExpanded: () => void
+  onCloseSidePanel: () => void
+  fileRailOpen: boolean
+  setFileRailOpen: (value: boolean) => void
+  onToggleFileRail: () => void
+  changesRailOpen: boolean
+  setChangesRailOpen: (value: boolean) => void
+  onToggleChangesRail: () => void
   terminalOpen: boolean
   newTerminalRequest: number
   setTerminalOpen: (value: boolean) => void
   onOpenTerminal?: () => void
-  gitPanelWidth: number
   setFileSearchOpen: (value: boolean) => void
   setFileFindOpen: (value: boolean) => void
-  showGitHistory: boolean
-  setShowGitHistory: (value: boolean) => void
   setGitSyncLabel: (value: string) => void
   setGitSyncAction: (value: GitSyncAction | null) => void
   setGitSyncMessage: (value: string | null) => void
@@ -67,15 +66,10 @@ export function WorkbenchLayout(props: {
   const layout = props.layout
   const [terminalMounted, setTerminalMounted] = createSignal(false)
   const [reviewSource, setReviewSource] = createSignal<'git' | 'last-turn'>('git')
-  const [historyActive, setHistoryActive] = createSignal(false)
   const [pendingSideQuestion, setPendingSideQuestion] = createSignal<string | null>(null)
 
   createTrackedEffect(() => {
     if (props.terminalOpen) setTerminalMounted(true)
-  })
-
-  createTrackedEffect(() => {
-    setHistoryActive(props.showGitHistory)
   })
 
   const changeCount = () =>
@@ -97,30 +91,26 @@ export function WorkbenchLayout(props: {
     } else {
       setReviewSource('git')
     }
-    setHistoryActive(false)
     fm.openReviewTab()
   }
 
-  const openRightTab = (tab: RightPanelTab) => {
-    props.setOverviewOpen(false)
-    props.setRightPanelOpen(true)
-    props.setRightPanelTab(tab)
+  const openFilesSurface = () => {
+    props.setFileRailOpen(true)
+    fm.openFilesView()
   }
 
-  const openHistory = () => {
-    props.setShowGitHistory(true)
-    setHistoryActive(true)
+  const openChangesSurface = () => {
+    props.setChangesRailOpen(true)
+    openReview(false)
   }
 
   const openSideQuestion = (question?: string) => {
-    setHistoryActive(false)
     if (question?.trim()) setPendingSideQuestion(question.trim())
     fm.openSideQuestionTab()
   }
 
   return (
     <div class="workbench" ref={layout.setWorkbenchRef}>
-      {/* ── Homescreen (full-width overlay) ── */}
       <Show when={props.homescreenOpen}>
         <Loading fallback={<div class="homescreen-loading">Loading sessions…</div>}>
           <Homescreen
@@ -155,7 +145,6 @@ export function WorkbenchLayout(props: {
         </Loading>
       </Show>
 
-      {/* ── Normal workspace (hidden when homescreen is open) ── */}
       <Show when={!props.homescreenOpen}>
         <div class="workbench-main">
           <ConversationWorkspace
@@ -178,16 +167,20 @@ export function WorkbenchLayout(props: {
             promptHistory={memos.promptHistory()}
             visibleModels={props.visibleModels()}
             previewWidth={layout.previewWidth()}
-            showGitHistory={props.showGitHistory}
-            onShowGitHistoryChange={props.setShowGitHistory}
-            historyActive={historyActive()}
-            onHistoryActiveChange={setHistoryActive}
+            sidePanelOpen={props.sidePanelOpen}
+            sidePanelExpanded={props.sidePanelExpanded}
+            onToggleSidePanelExpanded={props.onToggleSidePanelExpanded}
+            onCloseSidePanel={props.onCloseSidePanel}
+            fileRailOpen={props.fileRailOpen}
+            onToggleFileRail={props.onToggleFileRail}
+            changesRailOpen={props.changesRailOpen}
+            onToggleChangesRail={props.onToggleChangesRail}
             reviewSource={reviewSource()}
             onReviewSourceChange={setReviewSource}
             onOpenReview={openReview}
             changeCount={changeCount()}
-            onOpenFiles={() => openRightTab('files')}
-            onOpenChanges={() => openRightTab('changes')}
+            onOpenFiles={openFilesSurface}
+            onOpenChanges={openChangesSurface}
             pendingSideQuestion={pendingSideQuestion()}
             onConsumePendingSideQuestion={() => setPendingSideQuestion(null)}
             onOpenSideQuestion={openSideQuestion}
@@ -196,62 +189,21 @@ export function WorkbenchLayout(props: {
             onResizePreview={layout.resizePreview}
             onRequestFileSearch={() => props.setFileSearchOpen(true)}
             onFindOpened={() => props.setFileFindOpen(false)}
+            onSyncLabelChange={props.setGitSyncLabel}
+            onSyncActionChange={props.setGitSyncAction}
+            onSyncMessageChange={props.setGitSyncMessage}
             overviewOpen={props.overviewOpen}
             overviewHandlers={{
-              onOpenReview: () => {
-                props.setOverviewOpen(false)
-                openReview()
-              },
-              onOpenFiles: () => openRightTab('files'),
-              onOpenChanges: () => openRightTab('changes'),
-              onOpenHistory: () => {
-                props.setOverviewOpen(false)
-                openHistory()
-              },
+              onOpenReview: () => openReview(),
+              onOpenFiles: openFilesSurface,
+              onOpenChanges: openChangesSurface,
+              onOpenHistory: fm.openHistoryTab,
               onOpenFileSearch: () => props.setFileSearchOpen(true),
               onOpenTerminal: props.onOpenTerminal,
-              onOpenSideQuestion: () => {
-                props.setOverviewOpen(false)
-                openSideQuestion()
-              },
-              onOpenSubagent: (childId) => {
-                props.setOverviewOpen(false)
-                setHistoryActive(false)
-                fm.openSubagentTab(childId)
-              },
+              onOpenSideQuestion: () => openSideQuestion(),
+              onOpenSubagent: (childId) => fm.openSubagentTab(childId),
             }}
           />
-
-          <Show when={props.rightPanelOpen}>
-            <ResizeHandle direction="horizontal" onResize={layout.resizeRightPanel} />
-            <RightPanel
-              visible
-              cwd={memos.cwd()}
-              width={props.gitPanelWidth}
-              activeTab={props.rightPanelTab}
-              onActiveTabChange={props.setRightPanelTab}
-              onResize={layout.resizeRightPanel}
-              changeCount={changeCount()}
-              onDiffOpen={(diff, files, index) => {
-                setHistoryActive(false)
-                fm.handleDiffOpen(diff, files, index)
-              }}
-              onCommitFileClick={(hash, filePath, allFilePaths) => {
-                setHistoryActive(false)
-                fm.openCommitDiff(hash, filePath, allFilePaths)
-              }}
-              onFileClick={(relPath) => {
-                setHistoryActive(false)
-                fm.openFile(relPath)
-              }}
-              onFileDeleted={fm.closeDeletedFilePreviews}
-              onFileRenamed={fm.renameFileInPreviews}
-              onSyncLabelChange={props.setGitSyncLabel}
-              onSyncActionChange={props.setGitSyncAction}
-              onSyncMessageChange={props.setGitSyncMessage}
-              onOpenHistory={openHistory}
-            />
-          </Show>
         </div>
 
         <Show when={terminalMounted()}>

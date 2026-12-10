@@ -76,7 +76,7 @@ describe('PR B2: TopBarMoreMenu & QueueList', () => {
     }
   })
 
-  it('closes floating Overview when opening the docked Side Panel via useWorkbenchChrome', async () => {
+  it('closes Overview when opening the Unified Side Panel via useWorkbenchChrome', async () => {
     let dispose: (() => void) | undefined
     const chrome = createRoot((d) => {
       dispose = d
@@ -84,21 +84,22 @@ describe('PR B2: TopBarMoreMenu & QueueList', () => {
     })
     try {
       expect(chrome.overviewOpen()).toBe(true)
-      expect(chrome.rightPanelOpen()).toBe(false)
+      expect(chrome.sidePanelOpen()).toBe(false)
 
-      chrome.toggleRightPanel()
+      chrome.openSidePanel()
       await Promise.resolve()
-      expect(chrome.rightPanelOpen()).toBe(true)
+      expect(chrome.sidePanelOpen()).toBe(true)
       expect(chrome.overviewOpen()).toBe(false)
 
       chrome.toggleOverview()
       await Promise.resolve()
       expect(chrome.overviewOpen()).toBe(true)
-      chrome.setRightPanelOpen(false)
-      await Promise.resolve()
-      chrome.setRightPanelOpen(true)
+      expect(chrome.sidePanelOpen()).toBe(false)
+
+      chrome.setSidePanelOpen(true)
       await Promise.resolve()
       expect(chrome.overviewOpen()).toBe(false)
+      expect(chrome.sidePanelOpen()).toBe(true)
     } finally {
       dispose?.()
     }

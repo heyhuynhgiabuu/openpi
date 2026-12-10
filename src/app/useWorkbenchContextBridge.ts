@@ -7,11 +7,13 @@
 import { createTrackedEffect } from 'solid-js'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
+import { isSpecialPreviewTab } from '../lib/previewTabs'
 import { terminalSnippet } from '../lib/terminalSnippet'
 
 export function useWorkbenchContextBridge(
   fm: ReturnType<typeof useAppFileManager>,
-  session: ReturnType<typeof useOpenPiSession>
+  session: ReturnType<typeof useOpenPiSession>,
+  sidePanelOpen: () => boolean
 ): void {
   createTrackedEffect(() => {
     const files = fm.openFiles()
@@ -19,7 +21,7 @@ export function useWorkbenchContextBridge(
     const relPath = files[idx]
     const cwd = session.selectedWorkspacePath
     const snippet = terminalSnippet()
-    if (relPath && relPath.length > 0 && cwd) {
+    if (sidePanelOpen() && relPath && !isSpecialPreviewTab(relPath) && cwd) {
       const absPath = `${cwd}/${relPath}`
       window.openpi.workbenchContext.update({
         visibleFile: relPath,
