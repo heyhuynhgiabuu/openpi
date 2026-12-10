@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import type { Api, Context, Message as AiMessage, Model } from '@earendil-works/pi-ai'
+import type { Api, Context, Message as AiMessage, Model, Models } from '@earendil-works/pi-ai'
 import type { SideQuestionAskRequest, SideQuestionEvent } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { OpenPiModelsRuntime } from './credentials/modelsRuntime'
@@ -22,8 +22,13 @@ export interface SideQuestionHistoryTurn {
   text: string
 }
 
+export interface SideQuestionModelsRuntime {
+  readonly models: Pick<Models, 'getModel' | 'streamSimple'>
+  chooseModel: OpenPiModelsRuntime['chooseModel']
+}
+
 export interface SideQuestionServiceDeps {
-  getModelsRuntime: () => Promise<OpenPiModelsRuntime>
+  getModelsRuntime: () => Promise<SideQuestionModelsRuntime>
   getActiveModelInfo: () => { provider: string; modelId: string } | null
   getActiveCwd: () => string | null
   getAgentDir: () => string
@@ -106,7 +111,7 @@ function readSafeAttachments(
 }
 
 async function resolveModel(
-  runtime: OpenPiModelsRuntime,
+  runtime: SideQuestionModelsRuntime,
   request: SideQuestionAskRequest,
   activeModel: { provider: string; modelId: string } | null,
   agentDir: string
@@ -177,18 +182,18 @@ export function createSideQuestionService(deps: SideQuestionServiceDeps): SideQu
       const controller = new AbortController()
       inflight.set(request.requestId, controller)
 
+      // Capture session-bound values synchronously before any await so switching
+      // workspaces mid-flight never mixes an old transcript with a new checkout.
+      const cwd = deps.getActiveCwd()
+      const activeModel = deps.getActiveModelInfo()
+      const agentDir = deps.getAgentDir()
+
       try {
         const [runtime, transcript] = await Promise.all([
           deps.getModelsRuntime(),
           deps.getRecentTranscript().catch(() => []),
         ])
-        const model = await resolveModel(
-          runtime,
-          request,
-          deps.getActiveModelInfo(),
-          deps.getAgentDir()
-        )
-        const cwd = deps.getActiveCwd()
+        const model = await resolveModel(runtime, request, activeModel, agentDir)
         const attachments = readSafeAttachments(cwd, request.attachedFiles)
         const context: Context = {
           systemPrompt: buildSystemPrompt(cwd, transcript, attachments),

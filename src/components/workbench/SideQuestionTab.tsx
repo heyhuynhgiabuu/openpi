@@ -6,10 +6,13 @@ import { MarkdownContent } from '../conversation/MarkdownContent'
 
 export interface SideQuestionTabProps {
   cwd: string
+  sessionKey?: string | null
   pendingQuestion: string | null
   onConsumePendingQuestion: () => void
   onOpenFile: (relPath: string) => void
 }
+
+const MAX_ATTACHED_FILES = 12
 
 interface SideMessage {
   id: string
@@ -32,28 +35,18 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
 
   const canAttachFiles = () => Boolean(props.cwd) && !isRemoteWorkspaceKey(props.cwd)
 
-  const updateAssistant = (requestId: string, patch: Partial<SideMessage>) =>
-    setMessages((prev) => prev.map((m) => (m.id === `${requestId}:a` ? { ...m, ...patch } : m)))
+  const mapAssistant = (requestId: string, fn: (m: SideMessage) => SideMessage) =>
+    setMessages((prev) => prev.map((m) => (m.id === `${requestId}:a` ? fn(m) : m)))
 
   const unsubscribe = window.openpi.sideQuestion?.onEvent((event) => {
     if (event.requestId !== activeRequestId()) return
     if (event.type === 'delta') {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === `${event.requestId}:a` ? { ...m, text: m.text + event.delta } : m
-        )
-      )
+      mapAssistant(event.requestId, (m) => ({ ...m, text: m.text + event.delta }))
     } else if (event.type === 'done') {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === `${event.requestId}:a`
-            ? { ...m, text: event.text || m.text, streaming: false }
-            : m
-        )
-      )
+      mapAssistant(event.requestId, (m) => ({ ...m, text: event.text || m.text, streaming: false }))
       setActiveRequestId(null)
     } else if (event.type === 'error') {
-      updateAssistant(event.requestId, { streaming: false, error: event.error })
+      mapAssistant(event.requestId, (m) => ({ ...m, streaming: false, error: event.error }))
       setActiveRequestId(null)
     }
   })
@@ -87,18 +80,29 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
     void window.openpi.sideQuestion
       ?.ask({ requestId, question, attachedFiles: files, history })
       .catch((err) => {
-        updateAssistant(requestId, {
+        mapAssistant(requestId, (m) => ({
+          ...m,
           streaming: false,
           error: err instanceof Error ? err.message : String(err),
-        })
+        }))
         setActiveRequestId(null)
       })
   }
 
   createEffect(
-    () => props.pendingQuestion,
-    (pending) => {
-      if (!pending) return
+    () => props.sessionKey ?? props.cwd,
+    (_next, prev) => {
+      if (prev === undefined) return
+      handleClear()
+      setInput('')
+      setPickerOpen(false)
+    }
+  )
+
+  createEffect(
+    () => ({ pending: props.pendingQuestion, busy: activeRequestId() !== null }),
+    ({ pending, busy }) => {
+      if (!pending || busy) return
       props.onConsumePendingQuestion()
       if (pending.trim()) sendQuestion(pending)
     }
@@ -110,19 +114,17 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
     let cancelled = false
     void window.openpi.fff
       ?.fileSearch(q, 10, props.cwd)
-      .then((items) => {
-        if (!cancelled) setPickerResults(items.map((item) => item.relativePath))
-      })
-      .catch(() => {
-        if (!cancelled) setPickerResults([])
-      })
+      .then((items) => !cancelled && setPickerResults(items.map((item) => item.relativePath)))
+      .catch(() => !cancelled && setPickerResults([]))
     return () => {
       cancelled = true
     }
   })
 
   const addFile = (relPath: string) => {
-    setAttachedFiles((prev) => (prev.includes(relPath) ? prev : [...prev, relPath]))
+    setAttachedFiles((prev) =>
+      prev.includes(relPath) || prev.length >= MAX_ATTACHED_FILES ? prev : [...prev, relPath]
+    )
     setPickerOpen(false)
     setFileQuery('')
   }
@@ -134,6 +136,7 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
 
   const handleClear = () => {
     handleStop()
+    setActiveRequestId(null)
     setMessages([])
     setAttachedFiles([])
   }
@@ -255,7 +258,12 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
             <button
               type="button"
               class={`side-question-attach-btn${pickerOpen() ? ' is-active' : ''}`}
-              title="Attach workspace file (@file)"
+              disabled={attachedFiles().length >= MAX_ATTACHED_FILES}
+              title={
+                attachedFiles().length >= MAX_ATTACHED_FILES
+                  ? `Maximum ${MAX_ATTACHED_FILES} files attached`
+                  : 'Attach workspace file (@file)'
+              }
               aria-label="Attach workspace file"
               onClick={() => setPickerOpen((prev) => !prev)}
             >

@@ -1,6 +1,8 @@
+import { isWorktree } from '../git/worktree'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { durableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
+import { getSessionWorktree } from './worktreeStore'
 
 /** Strict Invariant #4 authorization & stop helpers for durable subagent child conversations. */
 
@@ -14,7 +16,12 @@ export async function authorizeDurableSubagent(
   if (!owned) return null
   const rootPath = durableSessionPath(owned.rootConversationId)
   if (!sessionIndex.isAuthorizedDurableSession(rootPath)) return null
-  const cwd = (await sessionIndex.getSessionWorkspace(rootPath)) ?? fallbackCwd ?? process.cwd()
+  const wt = await getSessionWorktree(sessionIndex.database, rootPath)
+  const cwd =
+    (wt && isWorktree(wt.worktreePath) ? wt.worktreePath : null) ??
+    (await sessionIndex.getSessionWorkspace(rootPath)) ??
+    fallbackCwd ??
+    process.cwd()
   return { rootConversationId: owned.rootConversationId, ownerTaskId: owned.ownerTaskId, cwd }
 }
 

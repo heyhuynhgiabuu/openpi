@@ -1,22 +1,24 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type {
-  Api,
-  AssistantMessage,
-  AssistantMessageEvent,
-  Context,
-  Model,
+import {
+  createAssistantMessageEventStream,
+  type Api,
+  type AssistantMessage,
+  type Context,
+  type Model,
 } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OpenPiModelsRuntime } from '../electron/services/credentials/modelsRuntime'
-import { createSideQuestionService } from '../electron/services/sideQuestion'
+import {
+  createSideQuestionService,
+  type SideQuestionModelsRuntime,
+} from '../electron/services/sideQuestion'
 import type { SideQuestionEvent } from '../src/lib/ipc'
 
 const tempDirs: string[] = []
 
 function makeTempWorkspace(): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-btw-')))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-btw-')))
   tempDirs.push(dir)
   return dir
 }
@@ -28,7 +30,7 @@ afterEach(() => {
   }
 })
 
-const fakeModel = {
+const fakeModel: Model<'openai-completions'> = {
   id: 'test-model',
   name: 'Test Model',
   provider: 'test-provider',
@@ -39,42 +41,47 @@ const fakeModel = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   contextWindow: 128_000,
   maxTokens: 4096,
-} as unknown as Model<Api>
+}
+
+function makeAssistantMessage(text: string): AssistantMessage {
+  return {
+    role: 'assistant',
+    content: [{ type: 'text', text }],
+    api: fakeModel.api,
+    provider: fakeModel.provider,
+    model: fakeModel.id,
+    usage: {
+      input: 12,
+      output: 5,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 17,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: 'stop',
+    timestamp: Date.now(),
+  }
+}
 
 function makeFakeStream(chunks: string[], signal?: AbortSignal) {
-  async function* gen(): AsyncGenerator<AssistantMessageEvent> {
+  const stream = createAssistantMessageEventStream()
+  queueMicrotask(() => {
+    let acc = ''
     for (const chunk of chunks) {
-      if (signal?.aborted) return
-      await Promise.resolve()
-      yield {
+      if (signal?.aborted) break
+      acc += chunk
+      stream.push({
         type: 'text_delta',
         contentIndex: 0,
         delta: chunk,
-        partial: {} as AssistantMessage,
-      }
+        partial: makeAssistantMessage(acc),
+      })
     }
-  }
-  const iter = gen()
-  return {
-    [Symbol.asyncIterator]: () => iter,
-    result: async (): Promise<AssistantMessage> => ({
-      role: 'assistant',
-      content: [{ type: 'text', text: chunks.join('') }],
-      api: fakeModel.api,
-      provider: fakeModel.provider,
-      model: fakeModel.id,
-      usage: {
-        input: 12,
-        output: 5,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 17,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-      },
-      stopReason: 'stop',
-      timestamp: Date.now(),
-    }),
-  }
+    const finalMsg = makeAssistantMessage(acc)
+    stream.push({ type: 'done', reason: 'stop', message: finalMsg })
+    stream.end(finalMsg)
+  })
+  return stream
 }
 
 describe('SideQuestionService (/btw Option A pure pi-ai Q&A)', () => {
@@ -84,21 +91,21 @@ describe('SideQuestionService (/btw Option A pure pi-ai Q&A)', () => {
     const outsideFile = path.join(path.dirname(ws), 'outside-secret.txt')
     fs.writeFileSync(outsideFile, 'TOP_SECRET', 'utf-8')
 
-    let capturedContext: Context | null = null
+    const capturedContexts: Context[] = []
     const streamSimple = vi.fn(
       (_model: Model<Api>, ctx: Context, opts?: { signal?: AbortSignal }) => {
-        capturedContext = ctx
+        capturedContexts.push(ctx)
         return makeFakeStream(['The answer is ', '42.'], opts?.signal)
       }
     )
 
-    const runtime = {
+    const runtime: SideQuestionModelsRuntime = {
       models: {
         getModel: () => fakeModel,
         streamSimple,
       },
-      chooseModel: vi.fn(),
-    } as unknown as OpenPiModelsRuntime
+      chooseModel: vi.fn(async () => undefined),
+    }
 
     const service = createSideQuestionService({
       getModelsRuntime: async () => runtime,
@@ -127,9 +134,10 @@ describe('SideQuestionService (/btw Option A pure pi-ai Q&A)', () => {
     }
 
     expect(streamSimple).toHaveBeenCalledTimes(1)
-    expect(capturedContext).not.toBeNull()
-    expect((capturedContext as Context | null)?.tools).toBeUndefined()
-    const sys = (capturedContext as Context | null)?.systemPrompt ?? ''
+    const capturedContext = capturedContexts[0]
+    expect(capturedContext).toBeDefined()
+    expect(capturedContext?.tools).toBeUndefined()
+    const sys = capturedContext?.systemPrompt ?? ''
     expect(sys).toContain('We are refactoring preview tabs.')
     expect(sys).toContain('export const answer = 42')
     expect(sys).not.toContain('TOP_SECRET')
@@ -144,7 +152,7 @@ describe('SideQuestionService (/btw Option A pure pi-ai Q&A)', () => {
 
   it('aborts an in-flight side question cleanly via abort(requestId)', async () => {
     let observedSignal: AbortSignal | undefined
-    const runtime = {
+    const runtime: SideQuestionModelsRuntime = {
       models: {
         getModel: () => fakeModel,
         streamSimple: (_m: Model<Api>, _ctx: Context, opts?: { signal?: AbortSignal }) => {
@@ -152,8 +160,8 @@ describe('SideQuestionService (/btw Option A pure pi-ai Q&A)', () => {
           return makeFakeStream(['part1', 'part2'], opts?.signal)
         },
       },
-      chooseModel: vi.fn(),
-    } as unknown as OpenPiModelsRuntime
+      chooseModel: vi.fn(async () => undefined),
+    }
 
     const service = createSideQuestionService({
       getModelsRuntime: async () => runtime,
@@ -164,14 +172,13 @@ describe('SideQuestionService (/btw Option A pure pi-ai Q&A)', () => {
     })
 
     const events: SideQuestionEvent[] = []
-    const promise = service.ask(
+    await service.ask(
       { requestId: 'req-abort', question: 'Abort me', attachedFiles: [], history: [] },
       (ev) => {
         events.push(ev)
         if (ev.type === 'delta') service.abort('req-abort')
       }
     )
-    await promise
 
     expect(observedSignal?.aborted).toBe(true)
     expect(events.some((e) => e.type === 'done')).toBe(true)

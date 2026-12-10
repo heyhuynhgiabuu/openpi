@@ -90,9 +90,19 @@ export async function listSessionWorktrees(
 export async function cleanupSessionWorktree(
   db: SqliteDatabase,
   sessionPath: string
-): Promise<{ removed: boolean; skippedDirty?: boolean }> {
+): Promise<{ removed: boolean; skippedDirty?: boolean; skippedInUse?: boolean }> {
   const wt = await getSessionWorktree(db, sessionPath)
   if (!wt) return { removed: false }
+  const inUseRow = await db.get<{ cnt: number }>(
+    `select count(*) as cnt from sessions
+     where cwd = ? and path != ? and deleted_at is null`,
+    wt.worktreePath,
+    sessionPath
+  )
+  if (Number(inUseRow?.cnt ?? 0) > 0) {
+    await deleteSessionWorktree(db, sessionPath)
+    return { removed: false, skippedInUse: true }
+  }
   if (!isWorktree(wt.worktreePath)) {
     await deleteSessionWorktree(db, sessionPath)
     return { removed: false }

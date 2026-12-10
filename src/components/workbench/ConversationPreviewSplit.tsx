@@ -221,6 +221,11 @@ export function ConversationPreviewSplit(props: {
             <div class="preview-tab-panel" hidden={!isSideQuestionActive()}>
               <SideQuestionTab
                 cwd={props.cwd}
+                sessionKey={
+                  props.activeParentConversationId !== null
+                    ? `durable://${props.activeParentConversationId}`
+                    : props.cwd
+                }
                 pendingQuestion={props.pendingSideQuestion}
                 onConsumePendingQuestion={props.onConsumePendingSideQuestion}
                 onOpenFile={fm.openFile}
