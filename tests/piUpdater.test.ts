@@ -38,6 +38,7 @@ describe('Pi package update transaction', () => {
     'updates the complete supported Pi family with %s',
     (manager) => {
       const args = updaterTest.buildInstallArgs(manager, '1.9.0')
+      expect(args).toContain('@earendil-works/pi-codemode@1.9.0')
       expect(args).toContain('@earendil-works/pi-durable@1.9.0')
       expect(args).toContain('@earendil-works/pi-ai@1.9.0')
       expect(args).toContain(manager === 'npm' || manager === 'pnpm' ? '--save-exact' : '--exact')

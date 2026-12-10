@@ -2,6 +2,7 @@ import type { Context } from '@earendil-works/chord/context'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { Harness, type Conversation } from '@earendil-works/pi-durable'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
+import { mergeConversationBranches } from './branches'
 import { slashCommandsOf } from './commands'
 import { attachDurableEvents } from './events'
 import { importSessionInto } from './importer'
@@ -105,17 +106,11 @@ export async function openMultiDurableHarness(
     if (existing) {
       existing.cwd = cwd
       if (branches && branches.length > 0) {
-        // Merge branches without shrinking previously hydrated siblings; active stays last.
-        const merged: Conversation[] = []
-        const seen = new Set<number>()
-        for (const branch of [...existing.branches, ...branches]) {
-          const bid = Number(branch.id)
-          if (bid === id || seen.has(bid)) continue
-          seen.add(bid)
-          merged.push(branch)
-        }
-        merged.push(existing.conversation)
-        existing.branches = merged
+        existing.branches = mergeConversationBranches(
+          existing.branches,
+          branches,
+          existing.conversation
+        )
       }
       return existing
     }

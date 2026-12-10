@@ -5,12 +5,37 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const electronDir = path.join(root, 'node_modules', 'electron')
+
+async function loadElectronDep(name) {
+  const pkgPath = path.join(electronDir, 'package.json')
+  try {
+    return createRequire(pkgPath)(name)
+  } catch {
+    const resolved = import.meta.resolve(name, pathToFileURL(pkgPath).href)
+    return import(resolved)
+  }
+}
+
+function defaultElectronCacheRoot(platform) {
+  if (platform === 'win32') {
+    return path.join(
+      process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'),
+      'electron',
+      'Cache'
+    )
+  }
+  if (platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Caches', 'electron')
+  }
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'electron')
+}
 
 async function main() {
   if (!fs.existsSync(path.join(electronDir, 'install.js'))) {
@@ -95,8 +120,7 @@ async function main() {
   fs.mkdirSync(path.join(electronDir, 'dist'), { recursive: true })
 
   const artifact = `electron-v${version}-${platform}-${arch}.zip`
-  const cacheRoot =
-    process.env.electron_config_cache || path.join(os.homedir(), 'Library', 'Caches', 'electron')
+  const cacheRoot = process.env.electron_config_cache || defaultElectronCacheRoot(platform)
   const checksums = JSON.parse(fs.readFileSync(path.join(electronDir, 'checksums.json'), 'utf8'))
   const sha = checksums[artifact]
   if (!sha) {
@@ -136,13 +160,28 @@ async function main() {
     } catch {
       /* ok */
     }
+    const resetDistDir = () => {
+      fs.rmSync(distDir, { recursive: true, force: true })
+      fs.mkdirSync(distDir, { recursive: true })
+    }
     const unzip = spawnSync('unzip', ['-q', zipPath, '-d', distDir], { stdio: 'inherit' })
-    if (unzip.status !== 0) {
-      const extractZip = (await import('extract-zip')).default
+    let extracted = unzip.status === 0
+    if (!extracted) {
+      if (unzip.error == null) resetDistDir()
+      const tar = spawnSync('tar', ['-xf', zipPath, '-C', distDir], { stdio: 'inherit' })
+      extracted = tar.status === 0
+      if (!extracted && tar.error == null) resetDistDir()
+    }
+    if (!extracted) {
       try {
+        const extractMod = await loadElectronDep('@electron-internal/extract-zip')
+        const extractZip = extractMod.extract ?? extractMod.default ?? extractMod
         await extractZip(zipPath, { dir: distDir })
       } catch (err) {
-        console.error('[ensure-electron] extract failed (unzip + extract-zip):', err)
+        console.error(
+          '[ensure-electron] extract failed (unzip + tar + @electron-internal/extract-zip):',
+          err
+        )
         if (attempt === 1) {
           console.warn('[ensure-electron] retrying with a fresh download')
           fs.rmSync(cacheDir, { recursive: true, force: true })
@@ -242,7 +281,7 @@ async function main() {
 }
 
 async function downloadFresh(opts) {
-  const { downloadArtifact } = await import('@electron/get')
+  const { downloadArtifact } = await loadElectronDep('@electron/get')
   try {
     return await downloadArtifact(opts)
   } catch (err) {

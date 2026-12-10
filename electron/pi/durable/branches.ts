@@ -22,6 +22,25 @@ export function activeBranch(branches: readonly Conversation[]): Conversation {
   return active
 }
 
+/** Merge sibling branch lists without shrinking hydrated siblings; `active` stays last. */
+export function mergeConversationBranches(
+  existing: readonly Conversation[],
+  incoming: readonly Conversation[],
+  active: Conversation
+): Conversation[] {
+  const activeId = Number(active.id)
+  const merged: Conversation[] = []
+  const seen = new Set<number>()
+  for (const branch of [...existing, ...incoming]) {
+    const bid = Number(branch.id)
+    if (bid === activeId || seen.has(bid)) continue
+    seen.add(bid)
+    merged.push(branch)
+  }
+  merged.push(active)
+  return merged
+}
+
 /** Every branch's whole history, in the order the exported tree is built. */
 export function readAll(branches: readonly Conversation[], context: Context) {
   return Promise.all(branches.map((branch) => readHistory(branch, context)))

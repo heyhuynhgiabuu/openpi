@@ -62,6 +62,7 @@ export function buildInstallArgs(pkgManager: PackageManager, version: string): s
   const specs = [
     `@earendil-works/chord@${version}`,
     `@earendil-works/pi-ai@${version}`,
+    `@earendil-works/pi-codemode@${version}`,
     `@earendil-works/pi-durable@${version}`,
     `@earendil-works/pi-env@${version}`,
     `@earendil-works/pi-mcp@${version}`,

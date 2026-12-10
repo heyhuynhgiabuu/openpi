@@ -390,7 +390,7 @@ describe('commitFiles options', () => {
 })
 
 describe('conflict status', () => {
-  it('marks conflicted files as U and sets hasConflicts', async () => {
+  itWithGitTimeout('marks conflicted files as U and sets hasConflicts', async () => {
     const repo = makeWorkspace()
     initRepo(repo)
     writeFileSync(join(repo, 'README.md'), 'base\n')
