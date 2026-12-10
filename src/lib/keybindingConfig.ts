@@ -7,6 +7,12 @@ export const KEYBINDING_CONFIG = {
     category: 'general',
     defaultKeys: 'Cmd+B',
   },
+  toggleOverviewPanel: {
+    label: 'Toggle Overview Panel',
+    description: 'Show or hide the floating Overview card',
+    category: 'general',
+    defaultKeys: 'Alt+Cmd+O',
+  },
   toggleGitPanel: {
     label: 'Toggle Git Panel',
     description: 'Show or hide the source control panel',

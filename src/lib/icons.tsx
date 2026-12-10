@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web'
 import {
   AlertTriangle as AlertTriangleNode,
+  Archive as ArchiveNode,
   ArrowDown as ArrowDownNode,
   ArrowLeft as ArrowLeftNode,
   ArrowUpDown as ArrowUpDownNode,
@@ -30,12 +31,14 @@ import {
   Folder as FolderNode,
   FolderOpen as FolderOpenNode,
   GitBranch as GitBranchNode,
+  GitFork as GitForkNode,
   Globe as GlobeNode,
   GripVertical as GripVerticalNode,
   House as HouseNode,
   type IconNode,
   Info as InfoNode,
   Keyboard as KeyboardNode,
+  LayoutList as LayoutListNode,
   Loader2 as Loader2Node,
   LogIn as LogInNode,
   LogOut as LogOutNode,
@@ -43,11 +46,15 @@ import {
   MessageSquare as MessageSquareNode,
   MonitorCog as MonitorCogNode,
   MoreHorizontal as MoreHorizontalNode,
+  MoreVertical as MoreVerticalNode,
   Package as PackageNode,
   Palette as PaletteNode,
   PanelBottomOpen as PanelBottomOpenNode,
   PanelRight as PanelRightNode,
   Paperclip as PaperclipNode,
+  Pencil as PencilNode,
+  Pin as PinNode,
+  PinOff as PinOffNode,
   Plus as PlusNode,
   ReplaceAll as ReplaceAllNode,
   Replace as ReplaceNode,
@@ -146,6 +153,7 @@ function createIcon(iconNode: IconNode): Component<LucideIconProps> {
 }
 
 export const AlertTriangle = createIcon(AlertTriangleNode)
+export const Archive = createIcon(ArchiveNode)
 export const ArrowDown = createIcon(ArrowDownNode)
 export const ArrowLeft = createIcon(ArrowLeftNode)
 export const ArrowUp = createIcon(ArrowUpNode)
@@ -175,11 +183,13 @@ export const FileText = createIcon(FileTextNode)
 export const Folder = createIcon(FolderNode)
 export const FolderOpen = createIcon(FolderOpenNode)
 export const GitBranch = createIcon(GitBranchNode)
+export const GitFork = createIcon(GitForkNode)
 export const Globe = createIcon(GlobeNode)
 export const GripVertical = createIcon(GripVerticalNode)
 export const House = createIcon(HouseNode)
 export const Info = createIcon(InfoNode)
 export const Keyboard = createIcon(KeyboardNode)
+export const LayoutList = createIcon(LayoutListNode)
 export const Loader2 = createIcon(Loader2Node)
 export const LogIn = createIcon(LogInNode)
 export const LogOut = createIcon(LogOutNode)
@@ -187,11 +197,15 @@ export const MessageCircle = createIcon(MessageCircleNode)
 export const MessageSquare = createIcon(MessageSquareNode)
 export const MonitorCog = createIcon(MonitorCogNode)
 export const MoreHorizontal = createIcon(MoreHorizontalNode)
+export const MoreVertical = createIcon(MoreVerticalNode)
 export const Package = createIcon(PackageNode)
 export const Palette = createIcon(PaletteNode)
 export const PanelBottomOpen = createIcon(PanelBottomOpenNode)
 export const PanelRight = createIcon(PanelRightNode)
 export const Paperclip = createIcon(PaperclipNode)
+export const Pencil = createIcon(PencilNode)
+export const Pin = createIcon(PinNode)
+export const PinOff = createIcon(PinOffNode)
 export const Plus = createIcon(PlusNode)
 export const Replace = createIcon(ReplaceNode)
 export const ReplaceAll = createIcon(ReplaceAllNode)

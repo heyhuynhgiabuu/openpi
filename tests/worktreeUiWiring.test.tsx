@@ -20,6 +20,7 @@ describe('Worktree UI wiring', () => {
         setTerminalOpen: () => undefined,
         setNewTerminalRequest: () => undefined,
         setRightPanelOpen: () => undefined,
+        toggleOverviewPanel: () => undefined,
         setFileSearchOpen: () => undefined,
         setFileFindOpen: () => undefined,
         setCustomizationsOpen: () => undefined,

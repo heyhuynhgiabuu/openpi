@@ -14,6 +14,7 @@ interface UseAppKeybindingsOptions {
   setTerminalOpen: (fn: (prev: boolean) => boolean) => void
   setNewTerminalRequest: (fn: (prev: number) => number) => void
   setRightPanelOpen: (fn: (prev: boolean) => boolean) => void
+  toggleOverviewPanel: () => void
   setFileSearchOpen: (open: boolean) => void
   setFileFindOpen: (open: boolean) => void
   setCustomizationsOpen: (open: boolean) => void
@@ -77,6 +78,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       },
       command('renameSession', () => options.triggerRename?.()),
       command('toggleSidebar', () => options.toggleSidebar()),
+      command('toggleOverviewPanel', () => options.toggleOverviewPanel()),
       command('toggleGitPanel', () => options.setRightPanelOpen((prev) => !prev)),
       command('toggleFileTree', () => options.setRightPanelOpen((prev) => !prev)),
       command('toggleTerminal', () => {
@@ -144,6 +146,11 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       if (eventMatchesBinding(event, binding('toggleSidebar'))) {
         event.preventDefault()
         options.toggleSidebar()
+        return
+      }
+      if (eventMatchesBinding(event, binding('toggleOverviewPanel'))) {
+        event.preventDefault()
+        options.toggleOverviewPanel()
         return
       }
       if (eventMatchesBinding(event, binding('toggleGitPanel'))) {

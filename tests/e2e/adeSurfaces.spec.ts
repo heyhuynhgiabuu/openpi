@@ -109,17 +109,14 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
     await expect(page.locator('.composer-model-dropdown .cmd-empty')).toHaveCount(0)
     await modelBtn.click()
 
-    // 1. PR 3: Unified Right Surface (Overview tab)
-    const overviewTab = page.locator('.rp-sidebar-tabs button[role="tab"]', {
-      hasText: 'Overview',
-    })
-    await expect(overviewTab).toBeVisible({ timeout: 15_000 })
-    await overviewTab.click()
+    // 1. PR 3 / PR B2: Floating Overview card on startup + click Files -> docked Side Panel
+    await expect(page.locator('.overview-float-card')).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('.rp-overview')).toBeVisible()
     await expect(page.locator('.rp-overview-item', { hasText: 'Side Question' })).toBeVisible()
 
     // 2. PR 1: Preview-first File Reader (Markdown + Shiki code, lazy CM6 only on Raw)
-    await page.locator('.rp-sidebar-tabs button[role="tab"]', { hasText: 'Files' }).click()
+    await page.locator('.rp-overview-item', { hasText: 'Files' }).click()
+    await expect(page.locator('.overview-float-card')).toBeHidden()
     const readmeRow = page.locator('.rp-tab-panel', { hasText: 'README.md' }).getByText('README.md')
     await expect(readmeRow.first()).toBeVisible({ timeout: 15_000 })
     await readmeRow.first().click()
@@ -183,7 +180,9 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
     await expect(page.locator('.topbar-workspace-btn')).toHaveText(workspaceBasename)
 
     if (screenshotDir) {
-      await overviewTab.click()
+      if (!(await page.locator('.overview-float-card').isVisible())) {
+        await page.getByRole('button', { name: 'Toggle Overview Panel' }).click()
+      }
       await page.evaluate(() => {
         document.documentElement.setAttribute('data-color-scheme', 'dark')
       })

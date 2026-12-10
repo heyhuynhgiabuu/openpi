@@ -3054,3 +3054,50 @@
   font-size: 12px;
   color: var(--mute);
 }
+
+/* ── Floating Overview Card (over workbench-main) ─────────────────────────── */
+.overview-float-card {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 30;
+  width: 248px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.overview-float-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 4px;
+}
+
+.overview-float-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mute);
+  letter-spacing: 0.01em;
+}
+
+.overview-float-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.overview-float-close:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}

@@ -1,17 +1,16 @@
 /**
- * RightPanel — unified right surface with Overview, Changes, and Files tabs.
+ * RightPanel — docked right side panel with Changes and Files tabs.
  * Tabs are lazy-mounted on first visit and kept mounted/hidden so drafts and
  * expanded tree state survive tab switches.
  */
 import { createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
-import type { GitChangedFile, GitFileDiff, GitSyncAction, OpenPiSubagentNode } from '../../lib/ipc'
+import type { GitChangedFile, GitFileDiff, GitSyncAction } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
-import { RightPanelOverview } from './RightPanelOverview'
 
 const FileTree = lazy(() => import('../git/FileTree').then((m) => ({ default: m.FileTree })))
 const GitPanel = lazy(() => import('../git/GitPanel').then((m) => ({ default: m.GitPanel })))
 
-export type RightPanelTab = 'overview' | 'changes' | 'files'
+export type RightPanelTab = 'changes' | 'files'
 
 interface Props {
   visible: boolean
@@ -21,13 +20,6 @@ interface Props {
   onActiveTabChange: (tab: RightPanelTab) => void
   onResize: (delta: number) => void
   changeCount: number | null
-  reviewChangeCount: number
-  subagents: readonly OpenPiSubagentNode[]
-  onOpenReview: () => void
-  onOpenFileSearch: () => void
-  onOpenTerminal?: () => void
-  onOpenSideQuestion?: () => void
-  onOpenSubagent: (childConversationId: number) => void
   onDiffOpen: (diff: GitFileDiff, files: GitChangedFile[], index: number) => void
   onCommitFileClick?: (commitHash: string, filePath: string, allFilePaths: string[]) => void
   onFileClick: (relPath: string) => void
@@ -55,15 +47,6 @@ export function RightPanel(props: Props) {
           <button
             type="button"
             role="tab"
-            aria-selected={props.activeTab === 'overview' ? 'true' : 'false'}
-            class={`rp-sidebar-tab${props.activeTab === 'overview' ? ' is-active' : ''}`}
-            onClick={() => props.onActiveTabChange('overview')}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={props.activeTab === 'changes' ? 'true' : 'false'}
             class={`rp-sidebar-tab${props.activeTab === 'changes' ? ' is-active' : ''}`}
             onClick={() => props.onActiveTabChange('changes')}
@@ -85,22 +68,6 @@ export function RightPanel(props: Props) {
         </div>
 
         <div class="rp-sidebar-content">
-          <div class="rp-tab-panel" hidden={props.activeTab !== 'overview'}>
-            <RightPanelOverview
-              changeCount={props.changeCount}
-              reviewChangeCount={props.reviewChangeCount}
-              subagents={props.subagents}
-              onOpenReview={props.onOpenReview}
-              onOpenFiles={() => props.onActiveTabChange('files')}
-              onOpenChanges={() => props.onActiveTabChange('changes')}
-              onOpenHistory={() => props.onOpenHistory?.()}
-              onOpenFileSearch={props.onOpenFileSearch}
-              onOpenTerminal={props.onOpenTerminal}
-              onOpenSideQuestion={props.onOpenSideQuestion}
-              onOpenSubagent={props.onOpenSubagent}
-            />
-          </div>
-
           <Show when={changesMounted()}>
             <div class="rp-tab-panel" hidden={props.activeTab !== 'changes'}>
               <Loading>

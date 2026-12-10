@@ -2,7 +2,7 @@
  * TopBar — SolidJS version.
  * Three-zone header: homescreen + new session · session tabs · workspace + git + settings.
  */
-import { GitBranch, House, MonitorCog, PanelRight, Plus, Terminal } from '@/lib/icons'
+import { GitBranch, House, Plus } from '@/lib/icons'
 import { createTrackedEffect, createMemo, createSignal, Show } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
@@ -11,6 +11,7 @@ import { formatKeyLabel } from '../lib/keybindings'
 import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
 import { formatSessionTabTitle } from '../lib/sessionTitle'
 import { SessionProgressDot } from './conversation/SessionProgressDot'
+import { TopBarRightZone } from './TopBarRightZone'
 import { TopBarSessionTabs } from './TopBarSessionTabs'
 
 interface Props {
@@ -39,8 +40,14 @@ interface Props {
   onNewSession: () => void
   onNewWorktreeSession?: () => void
   onToggleHomescreen: () => void
+  workspacePath?: string
+  isPinnedSession?: boolean
+  onTogglePinSession?: () => void
+  onArchiveSession?: () => void
   terminalOpen?: boolean
   onToggleTerminal?: () => void
+  overviewOpen?: boolean
+  onToggleOverview?: () => void
   rightPanelOpen?: boolean
   onToggleRightPanel?: () => void
 }
@@ -243,46 +250,24 @@ export function TopBar(props: Props) {
         </Show>
       </div>
 
-      {/* ── Right zone: terminal, right panel, settings ── */}
-      <div class="topbar-right-zone">
-        <Show when={props.onToggleTerminal}>
-          {(onToggle) => (
-            <button
-              type="button"
-              class={`topbar-icon-btn no-drag${props.terminalOpen ? ' is-active' : ''}`}
-              onClick={() => onToggle()()}
-              title={`Toggle Terminal (${isMacPlatform() ? '⇧⌘X' : 'Ctrl+Shift+X'})`}
-              aria-label="Toggle Terminal"
-              aria-pressed={props.terminalOpen ? 'true' : 'false'}
-            >
-              <Terminal size={15} />
-            </button>
-          )}
-        </Show>
-        <Show when={props.onToggleRightPanel}>
-          {(onToggle) => (
-            <button
-              type="button"
-              class={`topbar-icon-btn no-drag${props.rightPanelOpen ? ' is-active' : ''}`}
-              onClick={() => onToggle()()}
-              title="Toggle Overview Panel"
-              aria-label="Toggle Overview Panel"
-              aria-pressed={props.rightPanelOpen ? 'true' : 'false'}
-            >
-              <PanelRight size={15} />
-            </button>
-          )}
-        </Show>
-        <button
-          type="button"
-          class="topbar-icon-btn no-drag"
-          onClick={props.onOpenSettings}
-          title="Customize OpenPi"
-          aria-label="Customize OpenPi"
-        >
-          <MonitorCog size={15} />
-        </button>
-      </div>
+      <TopBarRightZone
+        sessionName={props.sessionName}
+        activeSessionPath={props.activeSessionPath}
+        workspacePath={props.workspacePath ?? ''}
+        isPinnedSession={Boolean(props.isPinnedSession)}
+        onRename={startEdit}
+        onTogglePinSession={props.onTogglePinSession}
+        onArchiveSession={props.onArchiveSession}
+        onNewSession={props.onNewSession}
+        onNewWorktreeSession={props.onNewWorktreeSession}
+        terminalOpen={props.terminalOpen}
+        onToggleTerminal={props.onToggleTerminal}
+        overviewOpen={props.overviewOpen}
+        onToggleOverview={props.onToggleOverview}
+        rightPanelOpen={props.rightPanelOpen}
+        onToggleRightPanel={props.onToggleRightPanel}
+        onOpenSettings={props.onOpenSettings}
+      />
     </header>
   )
 }
