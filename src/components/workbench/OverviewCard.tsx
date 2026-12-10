@@ -1,5 +1,6 @@
 import { Check, MoreVertical } from '@/lib/icons'
 import { createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
+import { z } from 'zod'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
 import {
   DEFAULT_OVERVIEW_SECTIONS,
@@ -25,17 +26,24 @@ export interface OverviewCardProps {
   onOpenSubagent: (childConversationId: number) => void
 }
 
+const savedOverviewSectionsSchema = z
+  .object({
+    review: z.boolean().optional(),
+    files: z.boolean().optional(),
+    changes: z.boolean().optional(),
+    history: z.boolean().optional(),
+    terminal: z.boolean().optional(),
+    sideQuestion: z.boolean().optional(),
+    subagents: z.boolean().optional(),
+  })
+  .partial()
+
 function parseSavedSections(raw: string | null): OverviewSectionsVisibility {
   if (!raw) return { ...DEFAULT_OVERVIEW_SECTIONS }
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_OVERVIEW_SECTIONS }
-    const record = parsed as Record<string, unknown>
-    const next: OverviewSectionsVisibility = { ...DEFAULT_OVERVIEW_SECTIONS }
-    for (const item of OVERVIEW_SECTION_ITEMS) {
-      if (typeof record[item.key] === 'boolean') next[item.key] = record[item.key] as boolean
-    }
-    return next
+    const parsed = savedOverviewSectionsSchema.safeParse(JSON.parse(raw))
+    if (!parsed.success) return { ...DEFAULT_OVERVIEW_SECTIONS }
+    return { ...DEFAULT_OVERVIEW_SECTIONS, ...parsed.data }
   } catch {
     return { ...DEFAULT_OVERVIEW_SECTIONS }
   }
@@ -53,6 +61,7 @@ export function OverviewCard(props: OverviewCardProps) {
   const [menuOpen, setMenuOpen] = createSignal(false)
   const [sections, setSections] = createSignal<OverviewSectionsVisibility>(loadLocalSections())
   let menuWrapRef: HTMLDivElement | undefined
+  const dirtyKeys = new Set<OverviewSectionKey>()
 
   onSettled(() => {
     const loadPref = window.openpi?.getPref?.(OVERVIEW_SECTIONS_PREF_KEY)
@@ -60,7 +69,13 @@ export function OverviewCard(props: OverviewCardProps) {
     let active = true
     void loadPref
       .then((raw) => {
-        if (active && raw) setSections(parseSavedSections(raw))
+        if (!active || !raw) return
+        const loaded = parseSavedSections(raw)
+        setSections((prev) => {
+          const merged: OverviewSectionsVisibility = { ...loaded }
+          for (const key of dirtyKeys) merged[key] = prev[key]
+          return merged
+        })
       })
       .catch(() => undefined)
     return () => {
@@ -90,17 +105,17 @@ export function OverviewCard(props: OverviewCardProps) {
   })
 
   const toggleSection = (key: OverviewSectionKey) => {
+    dirtyKeys.add(key)
     const next: OverviewSectionsVisibility = { ...sections(), [key]: !sections()[key] }
     setSections(next)
     const serialized = JSON.stringify(next)
+    try {
+      localStorage.setItem(OVERVIEW_SECTIONS_PREF_KEY, serialized)
+    } catch {
+      // ignore storage errors
+    }
     if (window.openpi?.setPref) {
       void window.openpi.setPref(OVERVIEW_SECTIONS_PREF_KEY, serialized).catch(() => undefined)
-    } else {
-      try {
-        localStorage.setItem(OVERVIEW_SECTIONS_PREF_KEY, serialized)
-      } catch {
-        // ignore storage errors
-      }
     }
   }
 

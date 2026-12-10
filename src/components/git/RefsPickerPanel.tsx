@@ -28,32 +28,38 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
   })
 
   let lastLoadedCwd: string | null = null
+  let requestSeq = 0
 
-  const loadRefs = async () => {
-    lastLoadedCwd = props.cwd
+  const loadRefs = async (clearExisting = false) => {
+    const targetCwd = props.cwd
+    const seq = ++requestSeq
+    lastLoadedCwd = targetCwd
+    if (clearExisting) setRefs(null)
     setLoading(true)
     setMessage(null)
     try {
       const result = await window.openpi.git.getRefs()
-      if (mounted && result) setRefs(result)
+      if (mounted && seq === requestSeq && props.cwd === targetCwd && result) {
+        setRefs(result)
+      }
     } catch (err) {
-      if (mounted) setMessage(String(err))
+      if (mounted && seq === requestSeq && props.cwd === targetCwd) setMessage(String(err))
     } finally {
-      if (mounted) setLoading(false)
+      if (mounted && seq === requestSeq) setLoading(false)
     }
   }
 
   const togglePicker = async () => {
     const next = !open()
     setOpen(next)
-    if (next) await loadRefs()
+    if (next) await loadRefs(props.cwd !== lastLoadedCwd)
   }
 
   createTrackedEffect(() => {
     const currentCwd = props.cwd
     if (open() && currentCwd && currentCwd !== lastLoadedCwd) {
       queueMicrotask(() => {
-        if (mounted && open()) void loadRefs()
+        if (mounted && open() && props.cwd === currentCwd) void loadRefs(true)
       })
     }
   })
@@ -252,36 +258,28 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
                         <span class="git-stash-message">{stash.message}</span>
                       </div>
                       <div class="git-stash-actions">
-                        <button
-                          type="button"
-                          class="git-stash-action-btn git-stash-action-btn--apply"
-                          onClick={() => void handleStashAction('apply', stash)}
-                          disabled={busy()}
-                          title="Apply stash"
-                          aria-label="Apply stash"
+                        <For
+                          each={
+                            [
+                              ['apply', 'Apply', 'Apply stash'],
+                              ['pop', 'Pop', 'Pop stash'],
+                              ['drop', '✕', 'Drop stash'],
+                            ] as const
+                          }
                         >
-                          Apply
-                        </button>
-                        <button
-                          type="button"
-                          class="git-stash-action-btn git-stash-action-btn--pop"
-                          onClick={() => void handleStashAction('pop', stash)}
-                          disabled={busy()}
-                          title="Pop stash"
-                          aria-label="Pop stash"
-                        >
-                          Pop
-                        </button>
-                        <button
-                          type="button"
-                          class="git-stash-action-btn git-stash-action-btn--drop"
-                          onClick={() => void handleStashAction('drop', stash)}
-                          disabled={busy()}
-                          title="Drop stash"
-                          aria-label="Drop stash"
-                        >
-                          ✕
-                        </button>
+                          {([action, label, title]) => (
+                            <button
+                              type="button"
+                              class={`git-stash-action-btn git-stash-action-btn--${action}`}
+                              onClick={() => void handleStashAction(action, stash)}
+                              disabled={busy()}
+                              title={title}
+                              aria-label={title}
+                            >
+                              {label}
+                            </button>
+                          )}
+                        </For>
                       </div>
                     </div>
                   )

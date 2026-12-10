@@ -136,12 +136,15 @@ export async function getGitHistory(
 
 // ─── Refs (branches, tags, stashes) ────────────────────────────────────────
 
-function realpathSafe(targetPath: string): string {
+function normalizeComparePath(targetPath: string): string {
+  let resolved: string
   try {
-    return fs.realpathSync(targetPath)
+    resolved = fs.realpathSync(targetPath)
   } catch {
-    return path.resolve(targetPath)
+    resolved = path.resolve(targetPath)
   }
+  const normalized = path.normalize(resolved)
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
 }
 
 export async function findBranchWorktreePath(cwd: string, branch: string): Promise<string | null> {
@@ -151,7 +154,7 @@ export async function findBranchWorktreePath(cwd: string, branch: string): Promi
     .catch(() => '')
   const wtPath = raw.trim()
   if (!wtPath) return null
-  return realpathSafe(wtPath) !== realpathSafe(cwd) ? wtPath : null
+  return normalizeComparePath(wtPath) !== normalizeComparePath(cwd) ? wtPath : null
 }
 
 export async function getGitRefs(cwd: string): Promise<GitRefsResult> {
@@ -166,22 +169,23 @@ export async function getGitRefs(cwd: string): Promise<GitRefsResult> {
     git.stashList(),
   ])
 
-  const realCwd = realpathSafe(cwd)
+  const realCwd = normalizeComparePath(cwd)
   const branchRefs: GitBranchRef[] = []
   for (const line of rawBranches.split('\n')) {
     if (!line.trim()) continue
     const [head = '', refname = '', shortName = '', shortSha = '', rawWtPath = ''] =
       line.split('\t')
     if (!shortName || refname.endsWith('/HEAD')) continue
+    const current = head.trim() === '*'
     const remote = refname.startsWith('refs/remotes/')
     const wtPath = rawWtPath.trim()
     const otherWorktreePath =
-      !remote && wtPath && realpathSafe(wtPath) !== realCwd ? wtPath : undefined
+      !current && !remote && wtPath && normalizeComparePath(wtPath) !== realCwd ? wtPath : undefined
     const ref: GitBranchRef = {
       name: remote ? `remotes/${shortName}` : shortName,
       label: shortName,
       commit: shortSha.trim(),
-      current: head.trim() === '*',
+      current,
       remote,
     }
     if (otherWorktreePath) ref.worktreePath = otherWorktreePath
