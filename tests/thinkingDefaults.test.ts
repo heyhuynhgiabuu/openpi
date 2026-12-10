@@ -16,7 +16,8 @@ import {
 } from '../electron/session/sessionHost'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 import { createSessionEventHandle } from '../src/hooks/session/sessionEventPipe'
-import type { SessionReady } from '../src/lib/ipc'
+import { useAgentRunMetrics } from '../src/hooks/useAgentRunMetrics'
+import { sessionReadySchema, type SessionReady } from '../src/lib/ipc'
 
 const tmpDirs: string[] = []
 function makeTmpDir(): string {
@@ -25,7 +26,7 @@ function makeTmpDir(): string {
   return dir
 }
 
-function makeModel(overrides: Partial<Model<Api>> = {}): Model<Api> {
+function makeModel(overrides: Partial<Model<'anthropic-messages'>> = {}): Model<Api> {
   return {
     id: 'claude-opus-4-6',
     name: 'Claude Opus 4.6',
@@ -39,7 +40,7 @@ function makeModel(overrides: Partial<Model<Api>> = {}): Model<Api> {
     maxTokens: 16_384,
     thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
     ...overrides,
-  } as Model<Api>
+  }
 }
 
 afterEach(() => {
@@ -138,11 +139,7 @@ describe('sessionEventPipe thinking_changed', () => {
       isDurableViewActive: () => true,
       refreshContextUsage: async () => undefined,
       remoteSync: { markLocalActivity: () => undefined },
-      agentRunMetrics: {
-        start: () => undefined,
-        addTurn: () => undefined,
-        finish: () => undefined,
-      } as unknown as Parameters<typeof createSessionEventHandle>[0]['agentRunMetrics'],
+      agentRunMetrics: useAgentRunMetrics(),
       trackers: { dispatchEvent: () => false, clearFinished: () => undefined },
       setIsStreaming: () => undefined,
       setAwaitingPrompt: () => undefined,
@@ -183,7 +180,7 @@ describe('sessionHost deferred thinking & in-flight pending choices', () => {
     } as unknown as DurableMainHost)
 
     await showDeferredWorkspace('/tmp/openpi-deferred')
-    const ready = sent[0] as SessionReady
+    const ready = sessionReadySchema.parse(sent[0])
     expect(ready.thinkingLevel).toBe('max')
     expect(ready.model?.id).toBe('claude-opus-4-6')
   })

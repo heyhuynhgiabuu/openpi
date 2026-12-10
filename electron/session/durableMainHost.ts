@@ -161,6 +161,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     getHarness,
     getModelsRuntime,
     getAgentDir: deps.getAgentDir,
+    isWorkspaceTrusted: (cwd: string) => sessionIndex.isWorkspaceTrusted(cwd),
     emitMessage: deps.emitSidecarMessage,
     log: deps.log,
     syncActiveSessionRow,
@@ -180,11 +181,10 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return attachActiveConversation({ ...active })
     },
   }
-  const onCmdError = (type: string, err: unknown) =>
-    deps.log(
-      'error',
-      `[durable] command ${type} failed: ${err instanceof Error ? err.message : String(err)}`
-    )
+  const onCmdError = (type: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err)
+    deps.log('error', `[durable] command ${type} failed: ${msg}`)
+  }
   return {
     providers,
     warmup: runMigrationsOnce,

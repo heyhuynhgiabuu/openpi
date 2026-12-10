@@ -4,6 +4,7 @@ import {
   type ModelThinkingLevel,
 } from '@earendil-works/pi-ai'
 import type { ModelInfo, SessionReady } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { sessionInfoMessage, statsMessage } from '../pi/durableInfo'
 import { promptText, errorText } from '../pi/durablePrompt'
@@ -39,6 +40,7 @@ export interface DurableMainCommandDeps {
   getHarness: () => Promise<MultiDurableHarness>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   getAgentDir: () => string
+  isWorkspaceTrusted?: (cwd: string) => boolean
   emitMessage: (message: SidecarMessage) => void
   log: (level: 'info' | 'warn' | 'error', text: string) => void
   syncActiveSessionRow: (target?: ActiveDurableContext) => Promise<void>
@@ -145,7 +147,12 @@ export async function dispatchDurableCommand(
         deps.log('warn', `[durable] model ${cmd.provider}/${cmd.modelId} not found`)
         return
       }
-      const settings = createOpenPiSettingsStore({ agentDir: deps.getAgentDir() })
+      const remote = isRemoteWorkspaceKey(active.cwd)
+      const settings = createOpenPiSettingsStore({
+        agentDir: deps.getAgentDir(),
+        cwd: remote ? undefined : active.cwd,
+        projectTrusted: remote ? false : (deps.isWorkspaceTrusted?.(active.cwd) ?? false),
+      })
       const modelKey = `${cmd.provider}/${cmd.modelId}`
       const configuredForModel = parseThinkingLevel(settings.getModelThinkingLevels()[modelKey])
       const prevThinking = active.thinkingLevel
