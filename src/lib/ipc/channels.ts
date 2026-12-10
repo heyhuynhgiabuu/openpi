@@ -133,6 +133,8 @@ export const IPC = {
   RENAME_FILE: 'openpi:rename-file',
   COPY_FILE: 'openpi:copy-file',
   FORMAT_FILE: 'openpi:format-file',
+  SET_HTML_PREVIEW: 'openpi:set-html-preview',
+  DISPOSE_HTML_PREVIEW: 'openpi:dispose-html-preview',
   SET_EXTENSION_ENABLED: 'openpi:set-extension-enabled',
   GET_FIRST_RUN: 'openpi:get-first-run',
   LIST_PROMPT_TEMPLATES: 'openpi:list-prompt-templates',

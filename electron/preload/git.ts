@@ -16,6 +16,7 @@ import type {
   GitStatusResult,
   GitSyncAction,
   GitSyncResult,
+  SetHtmlPreviewResult,
 } from '../../src/lib/ipc'
 import { IPC } from '../../src/lib/ipc'
 
@@ -144,6 +145,10 @@ export const gitApi = {
     ),
   formatFile: (relPath: string, cwd?: string): Promise<string> =>
     ipcRenderer.invoke(IPC.FORMAT_FILE, cwd ? { path: relPath, cwd } : { path: relPath }),
+  setHtmlPreview: (html: string, previousToken?: string): Promise<SetHtmlPreviewResult> =>
+    ipcRenderer.invoke(IPC.SET_HTML_PREVIEW, previousToken ? { html, previousToken } : { html }),
+  disposeHtmlPreview: (token: string): Promise<void> =>
+    ipcRenderer.invoke(IPC.DISPOSE_HTML_PREVIEW, { token }),
   getGitRemoteUrl: (): Promise<string | null> => ipcRenderer.invoke(IPC.GIT_REMOTE_URL),
 
   fff: {

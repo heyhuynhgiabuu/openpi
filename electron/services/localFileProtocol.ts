@@ -3,15 +3,18 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { net, protocol } from 'electron'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import { handlePreviewProtocol, previewSchemeDefinition } from './previewProtocol'
 import { isPathInside } from './shellEnv'
 
 export function registerLocalFileScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: 'localfile', privileges: { secure: true, standard: false, supportFetchAPI: false } },
+    previewSchemeDefinition(),
   ])
 }
 
 export function handleLocalFileProtocol(getCwd: () => string | null): void {
+  handlePreviewProtocol()
   protocol.handle('localfile', (request) => {
     const cwd = getCwd()
     if (!cwd || isRemoteWorkspaceKey(cwd))

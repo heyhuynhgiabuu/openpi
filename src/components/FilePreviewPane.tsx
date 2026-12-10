@@ -10,6 +10,7 @@ import { FilePreviewFindBar } from './FilePreviewFindBar'
 import { FilePreviewToolbar } from './FilePreviewToolbar'
 import {
   createScrollSync,
+  isHtmlFile,
   isImageFile,
   isMarkdownFile,
   localFileUrl,
@@ -38,6 +39,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   const readOnly = createMemo(() => isRemoteWorkspaceKey(props.cwd))
   const isImage = createMemo(() => isImageFile(filename()))
   const isMarkdown = createMemo(() => isMarkdownFile(filename()))
+  const isHtml = createMemo(() => isHtmlFile(filename()))
   const absPath = createMemo(() =>
     props.relativePath.startsWith('/') ? props.relativePath : `${props.cwd}/${props.relativePath}`
   )
@@ -68,7 +70,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     findOpen: () => props.findOpen ?? false,
     onFindOpened: props.onFindOpened,
     onOpenFindInPreview: () => {
-      if (isMarkdown()) setMode('edit')
+      if (isMarkdown() || isHtml()) setMode('edit')
     },
   })
 
@@ -184,6 +186,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           readOnly={readOnly()}
           isImage={isImage()}
           isMarkdown={isMarkdown()}
+          isHtml={isHtml()}
           isDirty={isDirty()}
           saveStatus={save.saveStatus()}
           formatOnSave={save.formatOnSave()}
@@ -249,6 +252,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           mode={mode()}
           editBuffer={editBuffer()}
           isMarkdown={isMarkdown()}
+          isHtml={isHtml()}
           wordWrap={wordWrap()}
           findOpen={find.findOpen()}
           findQuery={find.findQuery()}

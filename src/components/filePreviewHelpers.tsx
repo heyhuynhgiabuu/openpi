@@ -36,6 +36,7 @@ export function SyntaxPreview(props: { name: string; contents: string }) {
 
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'svg', 'avif'])
 const MD_EXTS = new Set(['md', 'mdx', 'markdown'])
+const HTML_EXTS = new Set(['html', 'htm'])
 
 export function isImageFile(name: string): boolean {
   return IMAGE_EXTS.has(name.split('.').pop()?.toLowerCase() ?? '')
@@ -43,6 +44,10 @@ export function isImageFile(name: string): boolean {
 
 export function isMarkdownFile(name: string): boolean {
   return MD_EXTS.has(name.split('.').pop()?.toLowerCase() ?? '')
+}
+
+export function isHtmlFile(name: string): boolean {
+  return HTML_EXTS.has(name.split('.').pop()?.toLowerCase() ?? '')
 }
 
 export function localFileUrl(absPath: string): string {

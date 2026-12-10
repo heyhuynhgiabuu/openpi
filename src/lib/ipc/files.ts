@@ -154,3 +154,24 @@ export const directoryEntrySchema = z.object({
 export type DirectoryEntry = z.infer<typeof directoryEntrySchema>
 export const listDirectoryResultSchema = z.array(directoryEntrySchema)
 export type ListDirectoryResult = z.infer<typeof listDirectoryResultSchema>
+
+// ─── Sandboxed HTML preview ────────────────────────────────────────────────
+
+export const HTML_PREVIEW_MAX_BYTES = 2 * 1024 * 1024
+
+export const setHtmlPreviewRequestSchema = z.object({
+  html: z.string().max(HTML_PREVIEW_MAX_BYTES),
+  previousToken: z.string().uuid().optional(),
+})
+export type SetHtmlPreviewRequest = z.infer<typeof setHtmlPreviewRequestSchema>
+
+export const setHtmlPreviewResultSchema = z.object({
+  token: z.string().uuid(),
+  url: z.string().min(1),
+})
+export type SetHtmlPreviewResult = z.infer<typeof setHtmlPreviewResultSchema>
+
+export const disposeHtmlPreviewRequestSchema = z.object({
+  token: z.string().uuid(),
+})
+export type DisposeHtmlPreviewRequest = z.infer<typeof disposeHtmlPreviewRequestSchema>

@@ -4,6 +4,7 @@ import type { Event, MenuItemConstructorOptions } from 'electron'
 import { BrowserWindow, Menu } from 'electron'
 import { IPC } from '../../src/lib/ipc'
 import type { SessionIndexStore } from '../session/sessionIndex'
+import { clearPreviewSlotsForOwner, isActivePreviewUrl, PREVIEW_SCHEME } from './previewProtocol'
 import type { PtyHost } from './ptyHost'
 import { appIconPath } from './shellEnv'
 import { attachWindowStateSaver, loadWindowState } from './windowState'
@@ -59,6 +60,75 @@ function isAllowedRendererNavigation(targetUrl: string, expectedUrl: string): bo
   }
 }
 
+const ALLOWED_MAIN_PERMISSIONS = new Set(['clipboard-sanitized-write', 'clipboard-read'])
+
+function isAllowedSubframeResourceUrl(rawUrl: string): boolean {
+  return rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')
+}
+
+function attachPreviewSecurityGuards(mainWindow: BrowserWindow, rendererUrl: string): void {
+  const { webContents } = mainWindow
+  webContents.setWebRTCIPHandlingPolicy?.('disable_non_proxied_udp')
+
+  webContents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) {
+      if (!isAllowedRendererNavigation(details.url, rendererUrl)) details.preventDefault()
+      return
+    }
+    const selfInitiated = details.frame !== null && details.initiator === details.frame
+    if (selfInitiated || !isActivePreviewUrl(details.url)) {
+      details.preventDefault()
+    }
+  })
+
+  const ses = webContents.session
+  if (!ses) return
+
+  ses.setPermissionCheckHandler?.((_wc, permission, requestingOrigin, details) => {
+    if (
+      details.isMainFrame === false ||
+      requestingOrigin === 'null' ||
+      requestingOrigin.startsWith(`${PREVIEW_SCHEME}:`) ||
+      details.requestingUrl?.startsWith(`${PREVIEW_SCHEME}:`)
+    ) {
+      return false
+    }
+    return ALLOWED_MAIN_PERMISSIONS.has(permission)
+  })
+
+  ses.setPermissionRequestHandler?.((_wc, permission, callback, details) => {
+    if (
+      details.isMainFrame === false ||
+      details.requestingUrl.startsWith(`${PREVIEW_SCHEME}:`) ||
+      details.requestingUrl === 'about:blank'
+    ) {
+      callback(false)
+      return
+    }
+    callback(ALLOWED_MAIN_PERMISSIONS.has(permission))
+  })
+
+  ses.webRequest?.onBeforeRequest((details, callback) => {
+    if (details.resourceType === 'subFrame') {
+      callback({ cancel: !isActivePreviewUrl(details.url) })
+      return
+    }
+    const fromSubframe =
+      details.frame !== undefined &&
+      details.frame !== null &&
+      details.webContents !== undefined &&
+      details.frame !== details.webContents.mainFrame
+    const fromOpaqueOrPreview =
+      details.initiatorOrigin === 'null' ||
+      Boolean(details.initiatorOrigin?.startsWith(`${PREVIEW_SCHEME}:`))
+    if ((fromSubframe || fromOpaqueOrPreview) && !isAllowedSubframeResourceUrl(details.url)) {
+      callback({ cancel: true })
+      return
+    }
+    callback({ cancel: false })
+  })
+}
+
 export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
   buildAppMenu()
 
@@ -100,6 +170,9 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
   mainWindow.webContents.on('will-navigate', preventExternalNavigation)
   mainWindow.webContents.on('will-redirect', preventExternalNavigation)
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  attachPreviewSecurityGuards(mainWindow, rendererUrl)
+
+  const webContentsId = mainWindow.webContents.id
 
   if (process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -124,6 +197,9 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
       .catch(() => undefined)
   })
 
-  mainWindow.on('closed', options.onClosed)
+  mainWindow.on('closed', () => {
+    clearPreviewSlotsForOwner(webContentsId)
+    options.onClosed()
+  })
   return mainWindow
 }
