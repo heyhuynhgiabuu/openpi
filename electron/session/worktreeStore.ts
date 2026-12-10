@@ -93,13 +93,14 @@ export async function cleanupSessionWorktree(
 ): Promise<{ removed: boolean; skippedDirty?: boolean; skippedInUse?: boolean }> {
   const wt = await getSessionWorktree(db, sessionPath)
   if (!wt) return { removed: false }
-  const inUseRow = await db.get<{ cnt: number }>(
-    `select count(*) as cnt from sessions
-     where cwd = ? and path != ? and deleted_at is null`,
+  const survivor = await db.get<{ path: string }>(
+    `select path from sessions
+     where cwd = ? and path != ? and deleted_at is null limit 1`,
     wt.worktreePath,
     sessionPath
   )
-  if (Number(inUseRow?.cnt ?? 0) > 0) {
+  if (survivor) {
+    await upsertSessionWorktree(db, { ...wt, sessionPath: survivor.path })
     await deleteSessionWorktree(db, sessionPath)
     return { removed: false, skippedInUse: true }
   }

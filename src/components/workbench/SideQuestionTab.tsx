@@ -32,7 +32,6 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
   const [pickerResults, setPickerResults] = createSignal<string[]>([])
   const [activeRequestId, setActiveRequestId] = createSignal<string | null>(null)
   let seq = 0
-
   const canAttachFiles = () => Boolean(props.cwd) && !isRemoteWorkspaceKey(props.cwd)
 
   const mapAssistant = (requestId: string, fn: (m: SideMessage) => SideMessage) =>
@@ -93,6 +92,7 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
     () => props.sessionKey ?? props.cwd,
     (_next, prev) => {
       if (prev === undefined) return
+      if (props.pendingQuestion) props.onConsumePendingQuestion()
       handleClear()
       setInput('')
       setPickerOpen(false)
