@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
+import { createRoot } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useWorkbenchChrome } from '../src/app/useWorkbenchChrome'
 import { QueueList } from '../src/components/composer/QueueList'
 import { TopBarMoreMenu } from '../src/components/TopBarMoreMenu'
 
@@ -61,9 +63,44 @@ describe('PR B2: TopBarMoreMenu & QueueList', () => {
     fireEvent.click(trigger)
     await Promise.resolve()
     expect(screen.getByRole('menu')).toBeTruthy()
-    fireEvent.keyDown(window, { key: 'Escape' })
-    await Promise.resolve()
-    expect(screen.queryByRole('menu')).toBeNull()
+    const globalEscape = vi.fn()
+    window.addEventListener('keydown', globalEscape)
+    try {
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await Promise.resolve()
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(globalEscape).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', globalEscape)
+    }
+  })
+
+  it('closes floating Overview when opening the docked Side Panel via useWorkbenchChrome', async () => {
+    let dispose: (() => void) | undefined
+    const chrome = createRoot((d) => {
+      dispose = d
+      return useWorkbenchChrome()
+    })
+    try {
+      expect(chrome.overviewOpen()).toBe(true)
+      expect(chrome.rightPanelOpen()).toBe(false)
+
+      chrome.toggleRightPanel()
+      await Promise.resolve()
+      expect(chrome.rightPanelOpen()).toBe(true)
+      expect(chrome.overviewOpen()).toBe(false)
+
+      chrome.toggleOverview()
+      await Promise.resolve()
+      expect(chrome.overviewOpen()).toBe(true)
+      chrome.setRightPanelOpen(false)
+      await Promise.resolve()
+      chrome.setRightPanelOpen(true)
+      await Promise.resolve()
+      expect(chrome.overviewOpen()).toBe(false)
+    } finally {
+      dispose?.()
+    }
   })
 
   it('renders QueueList with count, subtitle, and collapsible body', async () => {
