@@ -80,6 +80,7 @@ export default defineConfig({
     'solid2/no-unhandled-effect-promise': 'error',
     'solid2/no-destructured-props': 'error',
     'solid2/no-primitive-or-flush-in-effect': 'error',
+    'solid2/no-logical-jsx-component-prop': 'error',
   },
   jsPlugins: [
     { name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' },

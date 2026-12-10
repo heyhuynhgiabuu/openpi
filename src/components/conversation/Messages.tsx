@@ -164,18 +164,21 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
         </Show>
 
         <For each={props.message.toolCards.filter((card) => card.toolName !== 'update_plan')}>
-          {(card) => (
-            <ToolCardView
-              card={card}
-              shimmerActive={card.streaming || Boolean(props.agentStreaming)}
-              onFileClick={props.onFileClick}
-              onOpenSubSession={props.onOpenSubSession}
-              onCancelTask={props.onCancelTask}
-              resolveTaskId={props.resolveTaskId}
-              resolveTaskStatus={props.resolveTaskStatus}
-              displayPreferences={props.displayPreferences}
-            />
-          )}
+          {(card) => {
+            const shimmerActive = createMemo(() => card.streaming || Boolean(props.agentStreaming))
+            return (
+              <ToolCardView
+                card={card}
+                shimmerActive={shimmerActive()}
+                onFileClick={props.onFileClick}
+                onOpenSubSession={props.onOpenSubSession}
+                onCancelTask={props.onCancelTask}
+                resolveTaskId={props.resolveTaskId}
+                resolveTaskStatus={props.resolveTaskStatus}
+                displayPreferences={props.displayPreferences}
+              />
+            )
+          }}
         </For>
 
         <Show when={props.message.text}>

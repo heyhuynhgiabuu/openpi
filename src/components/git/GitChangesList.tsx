@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web'
-import { For, Show } from 'solid-js'
+import { createMemo, For, Show } from 'solid-js'
 import type { GitChangedFile } from '../../lib/ipc'
 import { GitFileRow } from './GitFileRow'
 
@@ -28,6 +28,8 @@ export function GitChangesList(props: GitChangesListProps) {
     if (props.stagedFiles.length > 0) return 'unstage'
     return null
   }
+
+  const agentFiles = createMemo(() => (props.showingAgentFiles ? props.pinnedAgentFiles : []))
 
   return (
     <Show
@@ -65,7 +67,7 @@ export function GitChangesList(props: GitChangesListProps) {
         <FileSection
           title="✨ Agent Changed"
           className="git-section git-section--agent"
-          files={props.showingAgentFiles ? props.pinnedAgentFiles : []}
+          files={agentFiles()}
           readOnly={props.readOnly}
           loadingDiff={props.loadingDiff}
           onFileClick={props.onFileClick}

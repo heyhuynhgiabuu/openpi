@@ -1,5 +1,5 @@
 import { Check, RotateCcw } from '@/lib/icons'
-import { createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { type ChoiceField, effectiveChoiceIndex, type SettingField } from './settingsHelpers'
 
 interface RowProps {
@@ -152,9 +152,12 @@ function FieldControl(props: {
   }
 
   if (props.field.type === 'string-array') {
+    const tagValues = createMemo(() =>
+      Array.isArray(props.value) ? (props.value as string[]) : []
+    )
     return (
       <TagControl
-        value={Array.isArray(props.value) ? (props.value as string[]) : []}
+        value={tagValues()}
         placeholder={props.field.placeholder}
         onChange={props.onChange}
       />

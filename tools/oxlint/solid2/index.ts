@@ -1,4 +1,5 @@
 import { eslintCompatPlugin } from '@oxlint/plugins'
+import { noLogicalJsxComponentPropRule } from './jsxPropRule.ts'
 import {
   noDestructuredPropsRule,
   noEffectSelfWriteRule,
@@ -16,6 +17,7 @@ const solid2Plugin = eslintCompatPlugin({
     'no-unhandled-effect-promise': noUnhandledEffectPromiseRule,
     'no-destructured-props': noDestructuredPropsRule,
     'no-primitive-or-flush-in-effect': noPrimitiveOrFlushInEffectRule,
+    'no-logical-jsx-component-prop': noLogicalJsxComponentPropRule,
   },
 })
 

@@ -144,6 +144,13 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
     }
   }
 
+  const trustBannerVisible = createMemo(
+    () =>
+      activeType() === 'extensions' &&
+      projectExtensions().length > 0 &&
+      inventory()?.workspaceTrusted === false
+  )
+
   return (
     <>
       <Dialog open={props.open} onOpenChange={(isOpen) => !isOpen && props.onClose()}>
@@ -176,11 +183,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
               >
                 <div class={`customizations-page-shell customizations-page-shell-${activeType()}`}>
                   <WorkspaceTrustBanner
-                    visible={
-                      activeType() === 'extensions' &&
-                      projectExtensions().length > 0 &&
-                      inventory()?.workspaceTrusted === false
-                    }
+                    visible={trustBannerVisible()}
                     projectExtensions={projectExtensions()}
                     pendingConfirm={pendingTrustConfirm()}
                     onTrust={() => void trustWorkspace()}

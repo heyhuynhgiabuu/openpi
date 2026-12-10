@@ -1,5 +1,5 @@
 import { X } from '@/lib/icons'
-import { lazy, Loading, Show } from 'solid-js'
+import { createMemo, lazy, Loading, Show } from 'solid-js'
 import type { FindEditorHandle } from '../hooks/useFilePreviewFind'
 import { FileIcon } from '../lib/fileIcons'
 import type { NewFileLineComment } from '../lib/fileLineComments'
@@ -44,6 +44,10 @@ export interface FilePreviewBodyProps {
 }
 
 export function FilePreviewBody(props: FilePreviewBodyProps) {
+  const effectiveSearchQuery = createMemo(() => (props.findOpen ? props.findQuery : ''))
+  const replaceRequestHandler = createMemo(() =>
+    props.readOnly ? undefined : () => props.onOpenFindBar(true)
+  )
   return (
     <div class="fv-body">
       <Show when={props.saveError}>
@@ -78,9 +82,9 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
             onHandleInit={props.onEditorHandleInit}
             onExtraScroll={props.onSyncEditorToPreview}
             onFindRequest={() => props.onOpenFindBar()}
-            onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
+            onReplaceRequest={replaceRequestHandler()}
             wordWrap={props.wordWrap}
-            searchQuery={props.findOpen ? props.findQuery : ''}
+            searchQuery={effectiveSearchQuery()}
             searchCaseSensitive={props.findCaseSensitive}
             searchWholeWord={props.findWholeWord}
             searchRegex={props.findRegex}
@@ -127,9 +131,9 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
                 onHandleInit={props.onEditorHandleInit}
                 onExtraScroll={props.onSyncEditorToPreview}
                 onFindRequest={() => props.onOpenFindBar()}
-                onReplaceRequest={props.readOnly ? undefined : () => props.onOpenFindBar(true)}
+                onReplaceRequest={replaceRequestHandler()}
                 wordWrap={props.wordWrap}
-                searchQuery={props.findOpen ? props.findQuery : ''}
+                searchQuery={effectiveSearchQuery()}
                 searchCaseSensitive={props.findCaseSensitive}
                 searchWholeWord={props.findWholeWord}
                 searchRegex={props.findRegex}

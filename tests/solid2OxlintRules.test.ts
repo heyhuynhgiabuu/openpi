@@ -23,9 +23,13 @@ function lintFixture(code: string, ext: '.ts' | '.tsx' = '.tsx'): string {
         stdio: 'pipe',
       }
     )
-  } catch (err) {
-    const out = err as { stdout?: string; stderr?: string }
-    return `${out.stdout ?? ''}\n${out.stderr ?? ''}`
+  } catch (err: unknown) {
+    if (typeof err === 'object' && err !== null) {
+      const stdout = 'stdout' in err && typeof err.stdout === 'string' ? err.stdout : ''
+      const stderr = 'stderr' in err && typeof err.stderr === 'string' ? err.stderr : ''
+      return `${stdout}\n${stderr}`
+    }
+    return String(err)
   }
 }
 
@@ -153,5 +157,38 @@ describe('solid2 Oxlint guardrails', () => {
       }
     `)
     expect(bad).toContain('solid2(no-primitive-or-flush-in-effect)')
+  })
+
+  it('flags reactive logical/ternary expressions directly on custom component JSX props', () => {
+    const bad = lintFixture(`
+      import { createSignal } from 'solid-js'
+      function Child(_props: { open: boolean }) {
+        return <div />
+      }
+      export function Parent() {
+        const [a] = createSignal(true)
+        const [b] = createSignal(false)
+        return <Child open={a() && b()} />
+      }
+    `)
+    expect(bad).toContain('solid2(no-logical-jsx-component-prop)')
+
+    const good = lintFixture(`
+      import { createMemo, createSignal, Show } from 'solid-js'
+      function Child(_props: { open: boolean }) {
+        return <div />
+      }
+      export function Parent() {
+        const [a] = createSignal(true)
+        const [b] = createSignal(false)
+        const isOpen = createMemo(() => a() && b())
+        return (
+          <Show when={a() && b()}>
+            <Child open={isOpen()} />
+          </Show>
+        )
+      }
+    `)
+    expect(good).not.toContain('solid2(no-logical-jsx-component-prop)')
   })
 })

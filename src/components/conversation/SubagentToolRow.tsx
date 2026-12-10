@@ -81,6 +81,8 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   const resultPreview = () =>
     !expanded() && isTruncated() ? `${result().slice(0, RESULT_PREVIEW_CHARS)}…` : result()
 
+  const progressStatus = createMemo(() => (isBackground() ? 'background' : 'running'))
+
   return (
     <div
       class={`tool-row task-tool${props.card.isError ? ' is-error' : ''}`}
@@ -94,7 +96,7 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
         onClick={() => setOpen((v) => !v)}
       >
         <Show when={status() === 'pending'}>
-          <SessionProgressDot status={isBackground() ? 'background' : 'running'} />
+          <SessionProgressDot status={progressStatus()} />
         </Show>
         <span class="tool-row-title">{title()}</span>
         <Show when={isBackground()}>
