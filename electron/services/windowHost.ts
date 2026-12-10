@@ -38,6 +38,16 @@ function buildAppMenu() {
         { role: 'pasteAndMatchStyle' as const },
         { role: 'delete' as const },
         { role: 'selectAll' as const },
+        { type: 'separator' as const },
+        {
+          label: 'Find',
+          accelerator: 'CmdOrCtrl+F',
+          click: (_item, focusedWindow) => {
+            if (focusedWindow instanceof BrowserWindow && !focusedWindow.isDestroyed()) {
+              focusedWindow.webContents.send(IPC.FILE_FIND_SHORTCUT)
+            }
+          },
+        },
       ],
     },
     { role: 'viewMenu' as const },
@@ -157,7 +167,11 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
   attachWindowStateSaver(mainWindow)
 
   mainWindow.webContents.on('before-input-event', (_event, input) => {
-    if (input.key.toLowerCase() === 'f' && (input.meta || input.control)) {
+    if (
+      input.type === 'keyDown' &&
+      input.key.toLowerCase() === 'f' &&
+      (input.meta || input.control)
+    ) {
       mainWindow.webContents.send(IPC.FILE_FIND_SHORTCUT)
     }
   })

@@ -22,6 +22,7 @@ interface BeforeRequestDetails {
 
 const {
   browserWindowMock,
+  menuBuildMock,
   fakeWindow,
   navigationHandlers,
   popupHandler,
@@ -95,6 +96,7 @@ const {
     browserWindowMock: vi.fn(function () {
       return fakeWindow
     }),
+    menuBuildMock: vi.fn((template: unknown[]) => template),
     fakeWindow,
     navigationHandlers,
     windowHandlers,
@@ -109,7 +111,7 @@ const {
 vi.mock('electron', () => ({
   BrowserWindow: browserWindowMock,
   Menu: {
-    buildFromTemplate: vi.fn(() => ({})),
+    buildFromTemplate: menuBuildMock,
     setApplicationMenu: vi.fn(),
   },
   protocol: {
@@ -178,6 +180,13 @@ describe('main window navigation and preview security policy', () => {
     expect(fakeWindow.webContents.setWebRTCIPHandlingPolicy).toHaveBeenCalledWith(
       'disable_non_proxied_udp'
     )
+    const template = menuBuildMock.mock.calls[0]?.[0] as
+      | Array<{ label?: string; submenu?: Array<{ label?: string; accelerator?: string }> }>
+      | undefined
+    const editMenu = template?.find((item) => item.label === 'Edit')
+    expect(
+      editMenu?.submenu?.some((item) => item.label === 'Find' && item.accelerator === 'CmdOrCtrl+F')
+    ).toBe(true)
   })
 
   it('allows parent-initiated active preview subframe navigation and blocks self/external navigation', () => {

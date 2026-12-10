@@ -226,8 +226,30 @@ test('sandboxed HTML preview isolates network/navigation/DOM while enabling inli
     await page.locator('button[aria-label="Reload HTML preview"]').click()
     await expect(frame.locator('#title')).toHaveText('Sandboxed HTML Demo', { timeout: 10_000 })
 
-    // Verify Cmd/Ctrl+F switches Preview -> Raw and opens find bar + CM6
-    await page.locator('.fv-tb-btn[title^="Find"]').click()
+    // Verify Cmd/Ctrl+F keyboard shortcut switches Preview -> Raw and opens find bar + CM6
+    await page.locator('.fv-html-reload-btn').focus()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
+    await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('.fv-find-bar')).toBeVisible()
+
+    // Switch back to Preview, focus inside the sandboxed iframe, and trigger Edit -> Find (CmdOrCtrl+F) accelerator
+    await page.keyboard.press('Escape')
+    await page.locator('.fv-mode-switch button[role="tab"]', { hasText: 'Preview' }).click()
+    await expect(frame.locator('#inc')).toBeVisible({ timeout: 10_000 })
+    await frame.locator('#inc').focus()
+    await app.evaluate(({ Menu, BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      const edit = Menu.getApplicationMenu()?.items.find((i) => i.label === 'Edit')
+      const findItem = edit?.submenu?.items.find((i) => i.label === 'Find')
+      if (!win || !findItem) throw new Error('Expected Edit -> Find menu item')
+      findItem.click(findItem, win, {
+        shiftKey: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: true,
+        triggeredByAccelerator: true,
+      })
+    })
     await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('.fv-find-bar')).toBeVisible()
 
