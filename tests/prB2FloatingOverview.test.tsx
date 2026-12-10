@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useWorkbenchChrome } from '../src/app/useWorkbenchChrome'
 import { QueueList } from '../src/components/composer/QueueList'
 import { TopBarMoreMenu } from '../src/components/TopBarMoreMenu'
+import { OverviewCard } from '../src/components/workbench/OverviewCard'
 
 afterEach(() => cleanup())
 
@@ -116,5 +117,35 @@ describe('PR B2: TopBarMoreMenu & QueueList', () => {
     await Promise.resolve()
     expect(header.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText('Follow up after tests finish')).toBeNull()
+  })
+
+  it('toggles OverviewCard sections via Customize Sections menu', async () => {
+    localStorage.removeItem('overview_sections')
+    render(() => (
+      <OverviewCard
+        changeCount={1}
+        reviewChangeCount={0}
+        subagents={[]}
+        onOpenReview={vi.fn()}
+        onOpenFiles={vi.fn()}
+        onOpenChanges={vi.fn()}
+        onOpenHistory={vi.fn()}
+        onOpenFileSearch={vi.fn()}
+        onOpenTerminal={vi.fn()}
+        onOpenSideQuestion={vi.fn()}
+        onOpenSubagent={vi.fn()}
+      />
+    ))
+
+    expect(screen.getByRole('button', { name: /^Terminal$/i })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Customize Overview sections/i }))
+    await Promise.resolve()
+
+    const terminalToggle = screen.getByRole('menuitemcheckbox', { name: /^Terminal$/i })
+    expect(terminalToggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(terminalToggle)
+    await Promise.resolve()
+    expect(terminalToggle.getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryByRole('button', { name: /^Terminal$/i })).toBeNull()
   })
 })

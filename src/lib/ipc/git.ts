@@ -69,6 +69,7 @@ export const gitBranchRefSchema = z.object({
   commit: z.string(),
   current: z.boolean(),
   remote: z.boolean(),
+  worktreePath: z.string().optional(),
 })
 export type GitBranchRef = z.infer<typeof gitBranchRefSchema>
 

@@ -4,7 +4,6 @@
  * by App's hook composition.
  */
 
-import { X } from '@/lib/icons'
 import { createTrackedEffect, createSignal, lazy, Show, Loading } from 'solid-js'
 import type { GitSyncAction, ModelInfo, SessionListItem } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
@@ -15,7 +14,6 @@ import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 import type { useWorkbenchLayout } from '../../hooks/useWorkbenchLayout'
 import type { AppSessionMemos } from '../../app/appSessionMemos'
 import { RightPanel, type RightPanelTab } from './RightPanel'
-import { RightPanelOverview } from './RightPanelOverview'
 import { ConversationWorkspace } from './ConversationWorkspace'
 import { ResizeHandle } from '../ResizeHandle'
 
@@ -198,50 +196,31 @@ export function WorkbenchLayout(props: {
             onResizePreview={layout.resizePreview}
             onRequestFileSearch={() => props.setFileSearchOpen(true)}
             onFindOpened={() => props.setFileFindOpen(false)}
+            overviewOpen={props.overviewOpen}
+            overviewHandlers={{
+              onOpenReview: () => {
+                props.setOverviewOpen(false)
+                openReview()
+              },
+              onOpenFiles: () => openRightTab('files'),
+              onOpenChanges: () => openRightTab('changes'),
+              onOpenHistory: () => {
+                props.setOverviewOpen(false)
+                openHistory()
+              },
+              onOpenFileSearch: () => props.setFileSearchOpen(true),
+              onOpenTerminal: props.onOpenTerminal,
+              onOpenSideQuestion: () => {
+                props.setOverviewOpen(false)
+                openSideQuestion()
+              },
+              onOpenSubagent: (childId) => {
+                props.setOverviewOpen(false)
+                setHistoryActive(false)
+                fm.openSubagentTab(childId)
+              },
+            }}
           />
-
-          <Show when={props.overviewOpen}>
-            <aside class="overview-float-card" aria-label="Overview Panel">
-              <div class="overview-float-header">
-                <span class="overview-float-title">Overview</span>
-                <button
-                  type="button"
-                  class="overview-float-close"
-                  aria-label="Close Overview Panel"
-                  title="Close Overview Panel"
-                  onClick={() => props.setOverviewOpen(false)}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-              <RightPanelOverview
-                changeCount={changeCount()}
-                reviewChangeCount={props.agentReview.changes.length}
-                subagents={props.session.subagents}
-                onOpenReview={() => {
-                  props.setOverviewOpen(false)
-                  openReview()
-                }}
-                onOpenFiles={() => openRightTab('files')}
-                onOpenChanges={() => openRightTab('changes')}
-                onOpenHistory={() => {
-                  props.setOverviewOpen(false)
-                  openHistory()
-                }}
-                onOpenFileSearch={() => props.setFileSearchOpen(true)}
-                onOpenTerminal={props.onOpenTerminal}
-                onOpenSideQuestion={() => {
-                  props.setOverviewOpen(false)
-                  openSideQuestion()
-                }}
-                onOpenSubagent={(childId) => {
-                  props.setOverviewOpen(false)
-                  setHistoryActive(false)
-                  fm.openSubagentTab(childId)
-                }}
-              />
-            </aside>
-          </Show>
 
           <Show when={props.rightPanelOpen}>
             <ResizeHandle direction="horizontal" onResize={layout.resizeRightPanel} />

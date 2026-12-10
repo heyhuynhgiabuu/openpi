@@ -1,19 +1,10 @@
-/**
- * RefsPickerPanel — standalone branch/stash picker Portal.
- *
- * Always mounted in App. Opens/closes independently of whether the git panel
- * is open. Exposes a `registerToggle` prop so App can wire TopBar's branch
- * chip click directly to this component regardless of git panel state.
- */
-import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import type { GitBranchRef, GitRefsResult, GitStashEntry } from '../../lib/ipc'
 
 interface RefsPickerPanelProps {
   cwd: string | null
-  /** Called once on mount with the toggle fn — store it to open from TopBar. */
   registerToggle: (fn: () => void) => void
-  /** Called after a successful branch checkout (so GitPanel can refresh). */
   onBranchCheckedOut?: () => void
 }
 
@@ -36,27 +27,45 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
     }
   })
 
-  const loadRefs = async () => {
+  let lastLoadedCwd: string | null = null
+  let requestSeq = 0
+
+  const loadRefs = async (clearExisting = false) => {
+    const targetCwd = props.cwd
+    const seq = ++requestSeq
+    lastLoadedCwd = targetCwd
+    if (clearExisting) setRefs(null)
     setLoading(true)
     setMessage(null)
     try {
       const result = await window.openpi.git.getRefs()
-      if (mounted && result) setRefs(result)
+      if (mounted && seq === requestSeq && props.cwd === targetCwd && result) {
+        setRefs(result)
+      }
     } catch (err) {
-      if (mounted) setMessage(String(err))
+      if (mounted && seq === requestSeq && props.cwd === targetCwd) setMessage(String(err))
     } finally {
-      if (mounted) setLoading(false)
+      if (mounted && seq === requestSeq) setLoading(false)
     }
   }
 
   const togglePicker = async () => {
     const next = !open()
     setOpen(next)
-    if (next) await loadRefs()
+    if (next) await loadRefs(props.cwd !== lastLoadedCwd)
   }
 
+  createTrackedEffect(() => {
+    const currentCwd = props.cwd
+    if (open() && currentCwd && currentCwd !== lastLoadedCwd) {
+      queueMicrotask(() => {
+        if (mounted && open() && props.cwd === currentCwd) void loadRefs(true)
+      })
+    }
+  })
+
   const handleCheckout = async (branch: GitBranchRef) => {
-    if (branch.current || branch.remote) return
+    if (branch.current || branch.remote || branch.worktreePath) return
     setMessage(null)
     const result = await window.openpi.git.checkoutBranch(branch.name)
     if (!mounted || !result) return
@@ -177,11 +186,21 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
                     <button
                       type="button"
                       class="git-ref-row"
-                      disabled={branch.current}
+                      disabled={branch.current || Boolean(branch.worktreePath)}
+                      title={
+                        branch.worktreePath
+                          ? `Checked out in worktree: ${branch.worktreePath}`
+                          : undefined
+                      }
                       onClick={() => void handleCheckout(branch)}
                     >
                       <span>{branch.current ? '✓' : ''}</span>
-                      <span>{branch.name}</span>
+                      <span class="git-ref-name-cell">
+                        <span class="git-ref-name">{branch.name}</span>
+                        <Show when={branch.worktreePath}>
+                          <span class="git-ref-wt-badge">Worktree</span>
+                        </Show>
+                      </span>
                       <span>{branch.commit.slice(0, 7)}</span>
                     </button>
                   )}
@@ -239,36 +258,28 @@ export function RefsPickerPanel(props: RefsPickerPanelProps) {
                         <span class="git-stash-message">{stash.message}</span>
                       </div>
                       <div class="git-stash-actions">
-                        <button
-                          type="button"
-                          class="git-stash-action-btn git-stash-action-btn--apply"
-                          onClick={() => void handleStashAction('apply', stash)}
-                          disabled={busy()}
-                          title="Apply stash"
-                          aria-label="Apply stash"
+                        <For
+                          each={
+                            [
+                              ['apply', 'Apply', 'Apply stash'],
+                              ['pop', 'Pop', 'Pop stash'],
+                              ['drop', '✕', 'Drop stash'],
+                            ] as const
+                          }
                         >
-                          Apply
-                        </button>
-                        <button
-                          type="button"
-                          class="git-stash-action-btn git-stash-action-btn--pop"
-                          onClick={() => void handleStashAction('pop', stash)}
-                          disabled={busy()}
-                          title="Pop stash"
-                          aria-label="Pop stash"
-                        >
-                          Pop
-                        </button>
-                        <button
-                          type="button"
-                          class="git-stash-action-btn git-stash-action-btn--drop"
-                          onClick={() => void handleStashAction('drop', stash)}
-                          disabled={busy()}
-                          title="Drop stash"
-                          aria-label="Drop stash"
-                        >
-                          ✕
-                        </button>
+                          {([action, label, title]) => (
+                            <button
+                              type="button"
+                              class={`git-stash-action-btn git-stash-action-btn--${action}`}
+                              onClick={() => void handleStashAction(action, stash)}
+                              disabled={busy()}
+                              title={title}
+                              aria-label={title}
+                            >
+                              {label}
+                            </button>
+                          )}
+                        </For>
                       </div>
                     </div>
                   )

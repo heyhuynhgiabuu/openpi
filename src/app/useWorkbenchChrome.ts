@@ -28,7 +28,11 @@ export function useWorkbenchChrome() {
     else openTerminal()
   }
 
-  const toggleOverview = () => setOverviewOpen((prev) => !prev)
+  const toggleOverview = () => {
+    const next = !overviewOpen()
+    if (next) setRightPanelOpenRaw(false)
+    setOverviewOpen(next)
+  }
   const toggleRightPanel = () => setRightPanelOpen((prev) => !prev)
 
   return {
