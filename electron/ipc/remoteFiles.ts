@@ -1,5 +1,4 @@
 import path from 'node:path'
-import type { IpcMain } from 'electron'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import {
   fileTreeResultSchema,
@@ -143,11 +142,11 @@ export async function getRemoteWorkspaceFileTree(
 }
 
 export function registerFileTreeIpc(deps: {
-  ipcMain: IpcMain
+  ipcMain: { handle: (channel: string, listener: () => Promise<FileTreeResult | null>) => void }
   getLocalCwd: () => string | null
   getActiveWorkspace?: () => string | null
   getDurableMainHost?: () => DurableMainHost | null
-  getGitHost: () => Promise<typeof GitHost>
+  getGitHost: () => Promise<Pick<typeof GitHost, 'getFileTree' | 'getGitStatus'>>
 }): void {
   deps.ipcMain.handle(IPC.GIT_FILE_TREE, async (): Promise<FileTreeResult | null> => {
     const activeWorkspace = deps.getActiveWorkspace?.() ?? null
@@ -164,7 +163,13 @@ export function registerFileTreeIpc(deps: {
     if (!cwd) return null
     const git = await deps.getGitHost()
     const tree = git.getFileTree(cwd)
-    const status = await git.getGitStatus(cwd).catch(() => null)
+    const status = await git.getGitStatus(cwd).catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!/not a git repository/i.test(msg)) {
+        console.warn('[openpi:git-file-tree] git status unavailable', cwd, err)
+      }
+      return null
+    })
     if (!status) return fileTreeResultSchema.parse(tree)
     const statusMap = new Map<string, string>()
     for (const file of status.files) statusMap.set(file.path, file.status)
