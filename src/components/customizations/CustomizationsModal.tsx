@@ -197,12 +197,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                     <KeybindingsPane />
                   </Show>
                   <Show when={activeType() === 'packages'}>
-                    <PackagesPane
-                      items={activeItems()}
-                      loading={loading()}
-                      onReload={loadInventory}
-                      onError={props.onError}
-                    />
+                    <PackagesPane items={activeItems()} loading={loading()} />
                   </Show>
                   <Show when={activeType() === 'themes'}>
                     <ThemesPane items={activeItems()} loading={loading()} />

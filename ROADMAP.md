@@ -1,6 +1,6 @@
 # OpenPi Roadmap
 
-OpenPi is a **local-first desktop workbench** for the [Pi coding agent](https://pi.dev) (`@earendil-works/pi-coding-agent`). Electron main supervises the **MIT agent core in a local sidecar** and renders sessions, tools, Git, editor, and terminal in a SolidJS shell — **not** a second agent runtime, **not** a VS Code / Warp clone, **not** a “Codex app replacement” installer.
+OpenPi is a **local-first desktop workbench** for the [Pi coding agent](https://pi.dev), running natively on **`@earendil-works/pi-durable`** and **`@earendil-works/pi-env`** directly in Electron Main — **not** a second agent runtime, **not** a VS Code / Warp clone, **not** a “Codex app replacement” installer.
 
 **Direction update (2026-10-27, owner decision, [#33](https://github.com/heyhuynhgiabuu/openpi/issues/33)):** OpenPi is migrating its agent runtime to **`@earendil-works/pi-durable`** (first-party, same monorepo as Pi) and adding staged **remote surfaces** — SSH connectivity and a mobile **client** (the desktop stays the host; the phone never runs the agent). See **Phase 8 — Durable Runtime Migration**, **Phase 9 — Remote Surfaces**, and `docs/decisions/2026-10-27-durable-runtime-remote-surfaces.md`.
 
@@ -26,9 +26,12 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.5.0
+## Current Status (beta) — v0.6.0 (pre-release on `main`)
 
-**Direction (2026-10-27; default cutover 2026-12-08; Durable-native decision 2026-12-08):** Phase 8 (durable runtime migration) default has flipped to `@earendil-works/pi-durable` 1.8.0 (with **Settings → General → Agent runtime** opt-out to `Pi SDK (legacy)` until Stage 4 / Phase 8.4 deletion); Phase 9 P0–P2 (read-only PWA, mobile gate approvals, and opt-in fail-closed prompt/steer/follow-up/abort) shipped in `v0.5.0`. Next: 4-stage Durable-native migration removing `@earendil-works/pi-coding-agent` completely and adopting `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, and `@earendil-works/pi-env` (see `docs/decisions/2026-12-08-durable-native-architecture.md`).
+**Durable-native architecture shipped (2026-12-09):** All 4 stages of `docs/decisions/2026-12-08-durable-native-architecture.md` and Direction 2 slices are merged on `main`:
+- **Zero legacy SDK / sidecar:** `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `@earendil-works/pi-agent-core`, and `better-sqlite3` are completely removed (`tests/durableConfinement.test.ts` permanently gates both `package.json` and `package-lock.json`).
+- **Single Main-process `MultiDurableHarness`:** hosted directly in Electron Main on `@earendil-works/pi-durable@1.8.0` + `@earendil-works/pi-ai` + `@earendil-works/pi-schema` + `@earendil-works/pi-codemode` + `@earendil-works/pi-mcp` + `@earendil-works/pi-env@1.8.0` (confined to `electron/pi/durable/`), backed by unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`).
+- **Direction 2 slices shipped on `main`:** Durable Session Map & Trajectory (`/map` over `durable://`), Native Subagents UI (`SubagentRegistryDoc` watch + safe Invariant #4 child inspection + `STOP_SUBAGENT`), Phase 9.1 SSH Remote Workspaces (`@earendil-works/pi-env` + `remote_targets` + notarization-safe `.gz` daemons + `WorkspaceEnvDoc` + explicit TOFU `SshWorkspaceModal`), and Phase 9 P0–P2 mobile PWA remote feed / approvals / opt-in prompt control.
 
 Done so far:
 - Electron shell with secure preload bridge, Zod-backed IPC contracts, sandboxed renderer, and main-owned authority for filesystem, PTY, Git, and app metadata.
@@ -58,7 +61,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is no longer the blocker it was: 1,698 tests across 251 files plus the shipped-path sidecar e2e and automated Linux Playwright `durableGate.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 1,392+ tests across 217+ files plus `npm run smoke:electron` and automated Linux Playwright `durableGate.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
@@ -75,25 +78,16 @@ Test posture is no longer the blocker it was: 1,698 tests across 251 files plus 
 ┌──────────────────▼───────────────────────────────┐
 │ Electron Main                                    │
 │  app/window lifecycle · secure IPC routing       │
-│  sidecar supervision · node-pty PTY bridge       │
-│  permission orchestration · Git read/stage/commit │
-│  SQLite read-model (session index, workspaces)   │
-└──────────────────┬───────────────────────────────┘
-                   │ validated process messages
-┌──────────────────▼───────────────────────────────┐
-│ Pi SDK sidecar (@earendil-works/pi-coding-agent) │
-│  AgentSession · SessionManager · ResourceLoader  │
-│  ModelRuntime · credentials · extensions         │
-│  tools · compaction · session tree (JSONL v3)    │
+│  MultiDurableHarness (pi-durable + pi-env)       │
+│  node-pty PTY bridge · Git read/stage/commit     │
+│  unified openpi.sqlite (node:sqlite) · policy    │
 └──────────────────────────────────────────────────┘
 ```
 
 **Key authority split:**
 - **Renderer**: render state, collect intent. No Node access. No Pi imports.
-- **Electron main**: IPC routing, app lifecycle, sidecar supervision, PTY, Git read/stage/commit, SQLite, permission gates.
-- **Pi SDK sidecar**: agent loop, session tree, tools, extensions, compaction, models. OpenPi validates its local process protocol but does not reimplement Pi semantics.
-
-**Why a supervised SDK sidecar:** OpenPi uses Pi's SDK directly inside one local child process. This keeps Pi memory and extension execution isolated from Electron main while retaining typed SDK integration; it is not Pi RPC and not a second agent runtime.
+- **Electron main**: IPC routing, app lifecycle, `MultiDurableHarness` (`electron/pi/durable/`), PTY, Git read/stage/commit, unified `openpi.sqlite`, OS keychain (`safeStorage`), permission gates.
+- **Remote execution (Phase 9.1)**: SSH remote workspaces delegate tool execution via `@earendil-works/pi-env` (`RemoteExecutionEnv`) while `Harness`, SQLite, and credentials stay local on desktop.
 
 ---
 
@@ -109,8 +103,8 @@ Test posture is no longer the blocker it was: 1,698 tests across 251 files plus 
 | Terminal | xterm.js + node-pty in main |
 | Editor | CodeMirror 6 |
 | Diff | @pierre/diffs (replaceable renderer only) |
-| Pi integration | @earendil-works/pi-coding-agent SDK in a main-supervised local sidecar |
-| Persistence | SQLite via better-sqlite3 in main process |
+| Pi integration | `@earendil-works/pi-durable@1.8.0` `MultiDurableHarness` in Electron Main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env@1.8.0` |
+| Persistence | Unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`, zero `better-sqlite3`) |
 | Secrets | OS keychain via Electron safeStorage |
 
 ---
@@ -525,7 +519,9 @@ Acceptance criteria:
 
 **Cutover gate — two separate events, two separate bars.** *Opening the gate* means an opted-in session may run on the durable runtime (`sessionCommands` added to `WIRED_DURABLE_CAPABILITIES` in `electron/pi/sessionLifecycle.ts`). *Flipping the default* means new sessions use it without opting in. Items 4 and 5 blocked **opening**. Items 6, 7, 8 and 9 additionally blocked **flipping the default**; items 6 and 8 are now done. Item 3's prompt-turn spec stays a manual pre-release check permanently, which is what item 8 decided.
 
-**Status: default flipped to `durable` (2026-12-08).** Every condition that blocked opening and flipping is resolved and pinned by tests, and both e2e witnesses pass (`tests/e2e/durableGate.spec.ts` verifies a fresh session with no stored `agent.runtime` preference runs on durable end-to-end; `tests/e2e/durablePrompt.spec.ts` verifies a prompt turn through a real model). New sessions now run on `durable` by default, and **Settings → General → Agent runtime** lets users switch between `Durable (default)` and `Pi SDK (legacy)` (`agent.runtime=sdk` remains available as an explicit opt-out until Phase 8.4 cleanup).
+**Status: ✅ Phase 8 complete — Durable-native runtime shipped on `main` (2026-12-09).** All 4 stages (parity, `pi-ai` + `safeStorage` credentials/models, Main-process `MultiDurableHarness` + unified `openpi.sqlite` + `OpenPiConversationView`, and full removal of `@earendil-works/pi-coding-agent` / `pi-tui` / `better-sqlite3` / sidecar) plus Durable Session Map (`/map`) and Native Subagents UI are merged and gated in CI (`tests/durableConfinement.test.ts`, `tests/e2e/durableGate.spec.ts`).
+
+**Phase 9.1 — SSH Remote Workspaces:** ✅ Shipped on `main` (PR #156): `@earendil-works/pi-env@1.8.0` `MultiExecutionEnvManager`, `WorkspaceEnvDoc` persistence across restarts/forks/subagents, notarization-safe `.gz` remote daemon archival (`pruneNativePrebuilds.cjs` + `piEnvDaemonResolver.ts`), POSIX-normalized remote policy & async remote pre-apply review, full main-process local-only guards, read-only remote file preview/directory listing, and explicit TOFU `SshWorkspaceModal`.
 
 Item 7 was the final gate before flipping the default; the owner explicitly accepted `chooseDurableModel`'s logged first-available fallback on 2026-12-08 after verifying `@earendil-works/pi-coding-agent@1.8.0` still does not export `findInitialModel`. Item 9's two halves (extension-provided providers and the pre-apply review gate through `beforeTool`) and per-extension status surfacing (#91) are already shipped.
 

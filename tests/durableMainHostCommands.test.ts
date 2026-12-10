@@ -1,0 +1,236 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createModels, fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SidecarMessage } from '../electron/pi/hostProtocol'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
+import { parseDurableSessionPath } from '../electron/session/durablePath'
+import { SessionIndexStore } from '../electron/session/sessionIndex'
+
+const fauxHolder: {
+  faux: ReturnType<typeof fauxProvider> | null
+  reasoningModelId: string | null
+} = vi.hoisted(() => ({ faux: null, reasoningModelId: null }))
+
+vi.mock('electron', () => ({
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (plain: string) => Buffer.from(`enc:${plain}`, 'utf8'),
+    decryptString: (buf: Buffer) => buf.toString('utf8').replace(/^enc:/, ''),
+  },
+}))
+
+vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
+  return {
+    ...actual,
+    openMainModelsRuntime: async () => {
+      const faux = fauxProvider({
+        models: [
+          { id: 'faux-base', reasoning: false },
+          { id: 'faux-reason', reasoning: true },
+        ],
+      })
+      fauxHolder.faux = faux
+      fauxHolder.reasoningModelId = 'faux-reason'
+      const models = createModels()
+      models.setProvider(faux.provider)
+      const primary = faux.getModel('faux-base')
+      if (!primary) throw new Error('missing primary faux model')
+      return {
+        models,
+        chooseModel: async () => ({
+          provider: primary.provider,
+          modelId: primary.id,
+          model: primary,
+        }),
+        getProviders: async () => [],
+        setApiKey: async () => undefined,
+        removeApiKey: async () => undefined,
+        reload: async () => undefined,
+        diagnostics: () => [],
+      }
+    },
+  }
+})
+
+describe('DurableMainHost command integration', () => {
+  let rootDir: string
+  let dbPath: string
+  let agentDir: string
+  let workspace: string
+  let unified: UnifiedDatabase | null = null
+  let host: DurableMainHost | null = null
+  let emitted: SidecarMessage[] = []
+
+  const openHost = async (): Promise<{
+    unified: UnifiedDatabase
+    index: SessionIndexStore
+    host: DurableMainHost
+  }> => {
+    const db = await openUnifiedDatabase(dbPath)
+    const index = await SessionIndexStore.open(db.db)
+    const h = createDurableMainHost({
+      unifiedDb: db,
+      sessionIndex: index,
+      getAgentDir: () => agentDir,
+      emitSidecarMessage: (msg) => emitted.push(msg),
+      emitLoginEvent: () => undefined,
+      log: () => undefined,
+    })
+    return { unified: db, index, host: h }
+  }
+
+  beforeEach(() => {
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-main-cmds-'))
+    dbPath = path.join(rootDir, 'openpi.sqlite')
+    agentDir = path.join(rootDir, 'agent')
+    workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(rootDir, 'ws-')))
+    fs.mkdirSync(agentDir, { recursive: true })
+    emitted = []
+  })
+
+  afterEach(async () => {
+    await host?.close().catch(() => undefined)
+    await unified?.close().catch(() => undefined)
+    host = null
+    unified = null
+    fs.rmSync(rootDir, { recursive: true, force: true })
+  })
+
+  it('verifies execute_bash, set_model, set_thinking, reload_session, compact, abort, and navigate_tree across reopen', async () => {
+    const first = await openHost()
+    unified = first.unified
+    host = first.host
+
+    const ready = await host.startSession(workspace)
+    expect(ready.runtime).toBe('durable')
+    expect(ready.model?.id).toBe('faux-base')
+    const faux = fauxHolder.faux
+    if (!faux || !fauxHolder.reasoningModelId) throw new Error('faux provider not initialized')
+
+    // 1. execute_bash
+    const bashRes = await host.requestCommand<Extract<SidecarMessage, { type: 'bash_result' }>>({
+      type: 'execute_bash',
+      requestId: 'req-bash',
+      command: 'echo DURABLE_MAIN_BASH_OK',
+    })
+    expect(bashRes.result).toMatchObject({
+      exitCode: 0,
+      output: expect.stringContaining('DURABLE_MAIN_BASH_OK'),
+    })
+
+    // 2. set_model -> switch to reasoning model + set_thinking -> 'low'
+    host.sendCommand({
+      type: 'set_model',
+      provider: faux.provider.id,
+      modelId: fauxHolder.reasoningModelId,
+    })
+    host.sendCommand({ type: 'set_thinking', level: 'low' })
+    await vi.waitFor(() => {
+      expect(
+        emitted.some((m) => m.type === 'session_event' && m.event.type === 'model_changed')
+      ).toBe(true)
+      expect(
+        emitted.some((m) => m.type === 'session_event' && m.event.type === 'thinking_changed')
+      ).toBe(true)
+    })
+
+    // Verify settings.json persisted both defaults.
+    const savedSettings = JSON.parse(
+      fs.readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
+    ) as { defaultModel?: string; defaultThinkingLevel?: string }
+    expect(savedSettings.defaultModel).toBe('faux-reason')
+    expect(savedSettings.defaultThinkingLevel).toBe('low')
+
+    // 3. reload_session reflects the updated model and thinkingLevel.
+    const reloaded = await host.requestCommand<Extract<SidecarMessage, { type: 'session_ready' }>>({
+      type: 'reload_session',
+      requestId: 'req-reload',
+    })
+    expect(reloaded.payload.sessionFile).toBe(ready.sessionFile)
+    expect(reloaded.payload.model?.id).toBe('faux-reason')
+    expect(reloaded.payload.thinkingLevel).toBe('low')
+
+    // 4. Two large turns so compact exceeds keepRecentTokens and actually compacts.
+    const bigBlock = 'history '.repeat(12_000)
+    const firstPrompt = 'First question'
+    faux.setResponses([
+      fauxAssistantMessage(`Turn one ${bigBlock}`),
+      fauxAssistantMessage(`Turn two ${bigBlock}`),
+      fauxAssistantMessage('Compacted summary'),
+    ])
+    const waitAgentEnds = (targetCount: number) =>
+      vi.waitFor(
+        () => {
+          const count = emitted.filter(
+            (m) => m.type === 'session_event' && m.event.type === 'agent_end'
+          ).length
+          expect(count).toBeGreaterThanOrEqual(targetCount)
+        },
+        { timeout: 10_000 }
+      )
+
+    host.sendCommand({ type: 'prompt', text: firstPrompt })
+    await waitAgentEnds(1)
+    host.sendCommand({ type: 'prompt', text: 'Second question' })
+    await waitAgentEnds(2)
+
+    // 5. compact actually produces a compaction entry in the conversation tree.
+    const compacted = await host.requestCommand<
+      Extract<SidecarMessage, { type: 'compact_result' }>
+    >({
+      type: 'compact',
+      requestId: 'req-compact',
+    })
+    expect(compacted.type).toBe('compact_result')
+    const convId = parseDurableSessionPath(ready.sessionFile ?? '')
+    expect(convId).not.toBeNull()
+    const tree = await host.getSessionTree(convId ?? 0)
+    expect(tree.branches.some((b) => b.nodes.some((n) => n.type === 'compaction'))).toBe(true)
+
+    // 6. abort cancels an active prompt run cleanly.
+    faux.setResponses([() => fauxAssistantMessage('slow reply')])
+    host.sendCommand({ type: 'prompt', text: 'Third question to abort' })
+    host.sendCommand({ type: 'abort' })
+    await waitAgentEnds(3)
+
+    // 7. navigate_tree to the first user entry & verify branch head persists across host reopen.
+    const firstUser = tree.branches[0]?.nodes.find((n) => n.type === 'message' && n.role === 'user')
+    expect(firstUser).toBeTruthy()
+    const navRes = await host.requestCommand<
+      Extract<SidecarMessage, { type: 'navigate_tree_result' }>
+    >({
+      type: 'navigate_tree',
+      requestId: 'req-nav',
+      entryId: firstUser?.id ?? '',
+    })
+    expect(navRes.result.cancelled).toBe(false)
+    expect(navRes.result.editorText).toBe(firstPrompt)
+
+    const readyAfterNav = emitted.filter(
+      (m): m is Extract<SidecarMessage, { type: 'session_ready' }> => m.type === 'session_ready'
+    )
+    const switchedSessionFile = readyAfterNav.at(-1)?.payload.sessionFile
+    expect(switchedSessionFile).toBeTruthy()
+    expect(switchedSessionFile).not.toBe(ready.sessionFile)
+
+    await host.close()
+    await unified.close()
+    host = null
+    unified = null
+
+    const second = await openHost()
+    unified = second.unified
+    host = second.host
+    const sessions = await second.index.listSessions({ workspacePath: workspace })
+    expect(sessions.some((s) => s.path === switchedSessionFile)).toBe(true)
+    expect(sessions.some((s) => s.path === ready.sessionFile)).toBe(false)
+    const reopened = await host.startSession(workspace, {
+      sessionFile: switchedSessionFile ?? undefined,
+    })
+    expect(reopened.sessionFile).toBe(switchedSessionFile)
+  })
+})

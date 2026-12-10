@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { z } from 'zod'
 
@@ -44,51 +45,67 @@ const modelName = 'DeepSeek 4.1 Flash 1017'
 const token = 'DURABLE_E2E_OK'
 const prompt = "Join 'DURABLE_E2E_' and 'OK' with no separator and reply with only that string."
 
-/** One exported JSONL line, as far as this spec needs to read it. */
-const assistantText = z.object({
-  type: z.literal('message'),
-  message: z.object({
-    role: z.literal('assistant'),
-    stopReason: z.string(),
-    content: z.array(z.object({ type: z.string() }).passthrough()),
-  }),
+/** One durable `pi_entries.record` row, as far as this spec needs to inspect it. */
+const entryRecordSchema = z.object({
+  kind: z.string(),
+  model: z.array(z.record(z.unknown())).optional(),
 })
 
-const lineSchema = z.object({ type: z.string(), message: z.unknown() }).passthrough()
-
-const userMessage = z.object({
-  type: z.literal('message'),
-  message: z.object({ role: z.literal('user') }).passthrough(),
+const assistantMsgSchema = z.object({
+  role: z.literal('assistant'),
+  stopReason: z.string(),
+  content: z.array(z.object({ type: z.string() }).passthrough()),
 })
 
-/** Assistant messages in an exported session, with their stop reason and joined text. */
-function assistantTexts(exported: string): { text: string; stopReason: string }[] {
-  const out: { text: string; stopReason: string }[] = []
-  for (const raw of exported.split('\n')) {
-    if (!raw.trim()) continue
-    const parsed = lineSchema.safeParse(JSON.parse(raw))
-    if (!parsed.success) continue
-    const message = assistantText.safeParse(parsed.data)
-    if (!message.success) continue
-    const text = message.data.message.content
-      .map((part) => ('text' in part ? String(part.text) : ''))
-      .join('')
-    out.push({ text, stopReason: message.data.message.stopReason })
-  }
-  return out
-}
+const userMsgSchema = z.object({
+  role: z.literal('user'),
+  content: z.unknown(),
+})
 
-/** Text of the user's own messages in an export, so an echo cannot be mistaken for an answer. */
-function userTexts(exported: string): string[] {
-  const out: string[] = []
-  for (const raw of exported.split('\n')) {
-    if (!raw.trim()) continue
-    const parsed = lineSchema.safeParse(JSON.parse(raw))
-    if (!parsed.success) continue
-    const message = userMessage.safeParse(parsed.data)
-    if (message.success) out.push(JSON.stringify(message.data.message.content))
+const entryRowSchema = z.object({ record: z.string() })
+const countRowSchema = z.object({ cnt: z.union([z.number(), z.bigint()]) })
+
+function queryDurableMessages(dbPath: string): {
+  assistant: { text: string; stopReason: string }[]
+  user: string[]
+  durableSessions: number
+} {
+  if (!fs.existsSync(dbPath)) return { assistant: [], user: [], durableSessions: 0 }
+  const db = new DatabaseSync(dbPath, { readOnly: true })
+  try {
+    const rawRows = db.prepare('SELECT record FROM pi_entries ORDER BY id ASC').all()
+    const rawSessionRow = db
+      .prepare('SELECT count(*) AS cnt FROM sessions WHERE durable_conversation_id IS NOT NULL')
+      .get()
+    const sessionRow = countRowSchema.safeParse(rawSessionRow)
+    const assistant: { text: string; stopReason: string }[] = []
+    const user: string[] = []
+    for (const rawRow of rawRows) {
+      const row = entryRowSchema.safeParse(rawRow)
+      if (!row.success) continue
+      const parsed = entryRecordSchema.safeParse(JSON.parse(row.data.record))
+      if (!parsed.success || !parsed.data.model) continue
+      for (const msg of parsed.data.model) {
+        const a = assistantMsgSchema.safeParse(msg)
+        if (a.success) {
+          const text = a.data.content
+            .map((part) => ('text' in part ? String(part.text) : ''))
+            .join('')
+          assistant.push({ text, stopReason: a.data.stopReason })
+          continue
+        }
+        const u = userMsgSchema.safeParse(msg)
+        if (u.success) user.push(JSON.stringify(u.data.content))
+      }
+    }
+    return {
+      assistant,
+      user,
+      durableSessions: sessionRow.success ? Number(sessionRow.data.cnt) : 0,
+    }
+  } finally {
+    db.close()
   }
-  return out
 }
 
 /** The developer's `models.json` entry, validated rather than cast. */
@@ -202,33 +219,25 @@ test('runs a prompt turn through the model on the durable runtime', async () => 
     const after = await page.evaluate(() => window.openpi.getOutputBuffer())
     expect(after.filter((line) => line.text.includes('run ended without an answer'))).toEqual([])
 
-    // And it is recorded in durable's own session tree, not just shown in the DOM.
-    const sessionsDir = path.join(agentDir, 'sessions')
-    const exportedOf = (): string => {
-      const dirs = fs.existsSync(sessionsDir)
-        ? fs.readdirSync(sessionsDir, { recursive: true, encoding: 'utf8' })
-        : []
-      const file = dirs.filter((entry) => entry.endsWith('.jsonl'))[0]
-      return file ? fs.readFileSync(path.join(sessionsDir, file), 'utf8') : ''
-    }
+    // And it is recorded in unified openpi.sqlite (`pi_entries` + `sessions`), not just shown in DOM.
+    const dbPath = path.join(profile, 'user-data', 'openpi.sqlite')
     await expect
-      .poll(() => assistantTexts(exportedOf()).length, { timeout: 60_000 })
+      .poll(() => queryDurableMessages(dbPath).assistant.length, { timeout: 60_000 })
       .toBeGreaterThan(0)
-    const exported = exportedOf()
-    expect(JSON.parse(exported.split('\n')[0] ?? '{}')['openpi.durable']).toMatchObject({
-      conversationIds: [1],
-    })
+    const persisted = queryDurableMessages(dbPath)
+    expect(persisted.durableSessions).toBeGreaterThanOrEqual(1)
 
     // The decisive assertions: an assistant entry that stopped cleanly and carries the token the
     // model assembled. A failed call stops with 'error' and carries no answer.
-    const assistant = assistantTexts(exported)
-    expect(assistant.filter((entry) => entry.stopReason === 'error')).toEqual([])
+    expect(persisted.assistant.filter((entry) => entry.stopReason === 'error')).toEqual([])
     expect(
-      assistant.filter((entry) => entry.stopReason === 'stop' && entry.text.includes(token))
+      persisted.assistant.filter(
+        (entry) => entry.stopReason === 'stop' && entry.text.includes(token)
+      )
     ).not.toHaveLength(0)
     // The user's own words never contain the joined token, so nothing above can pass on an echo.
-    expect(userTexts(exported).length).toBeGreaterThan(0)
-    expect(userTexts(exported).filter((text) => text.includes(token))).toEqual([])
+    expect(persisted.user.length).toBeGreaterThan(0)
+    expect(persisted.user.filter((text) => text.includes(token))).toEqual([])
   } finally {
     await app?.close()
     fs.rmSync(profile, { recursive: true, force: true })
