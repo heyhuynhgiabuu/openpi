@@ -85,7 +85,8 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
   const createNewSession = async (mode?: 'local' | 'worktree', baseBranch?: string) => {
     const previousStack = deps.getParentStack()
     deps.setError(null)
-    const cwd = deps.sessionIndex.selectedWorkspaceForQuery() ?? deps.getReady()?.cwd
+    const ready = deps.getReady()
+    const cwd = deps.sessionIndex.selectedWorkspaceForQuery() ?? ready?.rootCwd ?? ready?.cwd
     if (!cwd) return
     deps.setParentStack([])
     try {

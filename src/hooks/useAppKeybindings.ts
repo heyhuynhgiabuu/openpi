@@ -23,7 +23,7 @@ interface UseAppKeybindingsOptions {
   closeFile: (idx: number) => void
   triggerRename: (() => void) | undefined
   isStreaming: () => boolean
-  createNewSession: (mode?: 'local' | 'worktree') => Promise<void>
+  createNewSession: (mode?: 'local' | 'worktree', baseBranch?: string) => Promise<void>
   openWorkspace: () => Promise<void>
   openSshWorkspace: () => void
 }
@@ -117,6 +117,11 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       if (eventMatchesBinding(event, binding('newSession'))) {
         event.preventDefault()
         void options.createNewSession()
+        return
+      }
+      if (eventMatchesBinding(event, binding('newWorktreeSession'))) {
+        event.preventDefault()
+        void options.createNewSession('worktree')
         return
       }
       if (eventMatchesBinding(event, binding('toggleTerminal'))) {

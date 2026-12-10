@@ -12,6 +12,7 @@ import { SessionProgressDot } from './conversation/SessionProgressDot'
 
 interface Props {
   workspaceName: string
+  worktreeBranch?: string | null
   gitBranch: string | null
   gitStats?: { added: number; removed: number; untracked: number; changed?: number } | null
   gitUpstream?: string | null
@@ -33,6 +34,7 @@ interface Props {
   activeSessionPath: string | null
   onSelectSession: (path: string) => void
   onNewSession: () => void
+  onNewWorktreeSession?: () => void
   onToggleHomescreen: () => void
 }
 
@@ -115,6 +117,19 @@ export function TopBar(props: Props) {
           >
             <Plus size={16} />
           </button>
+          <Show when={props.onNewWorktreeSession}>
+            {(onNewWorktree) => (
+              <button
+                type="button"
+                class="topbar-icon-btn no-drag"
+                onClick={() => onNewWorktree()()}
+                title={`New worktree thread (${isMacPlatform() ? '⌥⇧⌘N' : 'Alt+Shift+Ctrl+N'})`}
+                aria-label="New worktree thread"
+              >
+                <GitBranch size={15} />
+              </button>
+            )}
+          </Show>
         </div>
       </div>
 
@@ -186,6 +201,17 @@ export function TopBar(props: Props) {
         >
           {props.workspaceName}
         </button>
+
+        <Show when={props.worktreeBranch}>
+          {(getWorktreeBranch) => (
+            <span
+              class="topbar-worktree-chip"
+              title={`Isolated Git worktree (${getWorktreeBranch()})`}
+            >
+              Worktree
+            </span>
+          )}
+        </Show>
 
         <Show when={props.gitBranch}>
           {(getBranch) => (

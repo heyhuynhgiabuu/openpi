@@ -3,7 +3,7 @@
  * Left: Projects (workspaces) + Settings/Help. Right: Search + Grouped sessions.
  */
 import fuzzysort from 'fuzzysort'
-import { FolderOpen, Globe, Search, Trash2 } from '@/lib/icons'
+import { FolderOpen, GitBranch, Globe, Search, Trash2 } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { SessionListItem, WorkspaceInfo } from '../lib/ipc'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
@@ -19,6 +19,7 @@ interface Props {
   onSelectSession: (path: string) => void
   onDeleteSession: (path: string) => void
   onNewSession: () => void
+  onNewWorktreeSession?: () => void
   onOpenWorkspace: () => void
   onOpenSshWorkspace?: () => void
   onSelectWorkspace: (path: string) => void
@@ -136,28 +137,44 @@ export function Homescreen(props: Props) {
 
             <div class="homescreen-right-header">
               <span />
-              <button
-                type="button"
-                class="homescreen-new-session"
-                onClick={props.onNewSession}
-                title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
-              >
-                <svg
-                  aria-hidden="true"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
+              <div class="homescreen-right-actions">
+                <Show when={props.onNewWorktreeSession}>
+                  {(onNewWorktree) => (
+                    <button
+                      type="button"
+                      class="homescreen-new-worktree"
+                      onClick={() => onNewWorktree()()}
+                      title={`New worktree session (${isMacPlatform() ? '⌥⇧⌘N' : 'Alt+Shift+Ctrl+N'})`}
+                      aria-label="New worktree session"
+                    >
+                      <GitBranch size={13} />
+                      New worktree
+                    </button>
+                  )}
+                </Show>
+                <button
+                  type="button"
+                  class="homescreen-new-session"
+                  onClick={props.onNewSession}
+                  title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
                 >
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                </svg>
-                New session
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                  New session
+                </button>
+              </div>
             </div>
 
             <div class="homescreen-sessions">

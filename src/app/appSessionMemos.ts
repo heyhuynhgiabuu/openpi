@@ -17,7 +17,9 @@ export function createAppSessionMemos(
   // value in createMemo so they recompute when session.ready changes (e.g.
   // after picking a new workspace or resuming a different session).
   const cwd = createMemo(() => getReady().cwd)
-  const workspaceName = createMemo(() => cwd().split('/').pop() ?? cwd())
+  const workspaceRoot = createMemo(() => getReady().rootCwd ?? cwd())
+  const workspaceName = createMemo(() => workspaceRoot().split('/').pop() ?? workspaceRoot())
+  const worktreeBranch = createMemo(() => getReady().worktreeBranch ?? null)
   const activeSessionPath = createMemo(() => getReady().sessionFile)
   const displayName = createMemo(
     () =>
@@ -61,6 +63,7 @@ export function createAppSessionMemos(
   return {
     cwd,
     workspaceName,
+    worktreeBranch,
     activeSessionPath,
     displayName,
     promptHistory,

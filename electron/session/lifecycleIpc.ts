@@ -99,8 +99,9 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
 
   deps.ipcMain.handle(IPC.NEW_SESSION, async (_event, raw: unknown) => {
     const { cwd, mode, baseBranch } = newSessionSchema.parse(raw)
+    const state = deps.getSessionState()
     const submittedWorkspace =
-      cwd ?? deps.getSessionState()?.cwd ?? (await deps.getSessionIndex()?.getLastWorkspace())
+      cwd ?? state?.rootCwd ?? state?.cwd ?? (await deps.getSessionIndex()?.getLastWorkspace())
     const workspacePath = submittedWorkspace
       ? await authorizedWorkspacePath(deps, submittedWorkspace)
       : null

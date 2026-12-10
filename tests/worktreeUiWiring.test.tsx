@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+import { render, fireEvent } from '@solidjs/testing-library'
+import { createRoot } from 'solid-js'
+import { describe, expect, it, vi } from 'vitest'
+import { createAppSessionMemos } from '../src/app/appSessionMemos'
+import { TopBar } from '../src/components/TopBar'
+import { createSessionNavigation } from '../src/hooks/sessionNavigation'
+import { useAppKeybindings } from '../src/hooks/useAppKeybindings'
+import type { SessionReady } from '../src/lib/ipc'
+import type { useOpenPiSession } from '../src/hooks/useOpenPiSession'
+
+describe('Worktree UI wiring', () => {
+  it('forwards worktree mode from both Command Palette and keyboard shortcut', async () => {
+    const createNewSession = vi.fn(async () => undefined)
+    let cleanup: (() => void) | undefined
+
+    const dispose = createRoot((d) => {
+      const kb = useAppKeybindings({
+        customKeybindings: () => ({}),
+        setCommandPaletteOpen: () => undefined,
+        setTerminalOpen: () => undefined,
+        setNewTerminalRequest: () => undefined,
+        setRightPanelOpen: () => undefined,
+        setFileSearchOpen: () => undefined,
+        setFileFindOpen: () => undefined,
+        setCustomizationsOpen: () => undefined,
+        toggleSidebar: () => undefined,
+        openFiles: () => [],
+        activeFileIdx: () => 0,
+        closeFile: () => undefined,
+        triggerRename: undefined,
+        isStreaming: () => false,
+        createNewSession,
+        openWorkspace: async () => undefined,
+        openSshWorkspace: () => undefined,
+      })
+
+      const cmd = kb.paletteCommands().find((item) => item.id === 'newWorktreeSession')
+      expect(cmd).toBeDefined()
+      cmd?.run()
+      expect(createNewSession).toHaveBeenCalledWith('worktree')
+
+      createNewSession.mockClear()
+      cleanup = kb.setupKeydownHandler()
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'n',
+          code: 'KeyN',
+          altKey: true,
+          shiftKey: true,
+          metaKey: true,
+          bubbles: true,
+        })
+      )
+      expect(createNewSession).toHaveBeenCalledWith('worktree')
+      return d
+    })
+
+    cleanup?.()
+    dispose()
+  })
+
+  it('uses ready.rootCwd instead of worktree cwd when starting another session from a worktree', async () => {
+    const newSession = vi.fn(async () => undefined)
+    const ready: SessionReady = {
+      cwd: '/tmp/.openpi/worktrees/my-repo/wt-12345678',
+      rootCwd: '/tmp/my-repo',
+      worktreeBranch: 'openpi/12345678',
+      sessionFile: 'durable://conv-1',
+      sessionId: 'conv-1',
+      sessionName: 'WT thread',
+      model: null,
+      thinkingLevel: null,
+      runtime: 'durable',
+    }
+    const nav = createSessionNavigation({
+      api: {
+        pickWorkspace: async () => ({ cancelled: true }),
+        openSession: async () => undefined,
+        resolveSubSessionPath: async () => null,
+        newSession,
+      },
+      getReady: () => ready,
+      getParentStack: () => [],
+      setParentStack: () => undefined,
+      setError: () => undefined,
+      sessionIndex: {
+        loadSessionIndex: async () => undefined,
+        selectedWorkspaceForQuery: () => null,
+      },
+    })
+
+    await nav.createNewSession('worktree')
+    expect(newSession).toHaveBeenCalledWith('/tmp/my-repo', 'worktree', undefined)
+
+    await nav.createNewSession()
+    expect(newSession).toHaveBeenLastCalledWith('/tmp/my-repo', undefined, undefined)
+  })
+
+  it('derives workspaceName from rootCwd and exposes worktreeBranch in appSessionMemos', () => {
+    const ready: SessionReady = {
+      cwd: '/Users/dev/.openpi/worktrees/openpi/wt-deadbeef',
+      rootCwd: '/Users/dev/projects/openpi',
+      worktreeBranch: 'openpi/deadbeef',
+      sessionFile: 'durable://conv-wt',
+      sessionId: 'conv-wt',
+      sessionName: 'Feature worktree',
+      model: null,
+      thinkingLevel: null,
+      runtime: 'durable',
+    }
+    const fakeSession = {
+      ready,
+      sessionName: 'Feature worktree',
+      messages: [],
+      isStreaming: false,
+      localActivityAt: 0,
+      remoteSessionUpdatedAt: 0,
+      remoteSessionStatus: null,
+      remoteSessionMessages: [],
+    } as unknown as ReturnType<typeof useOpenPiSession>
+
+    createRoot((dispose) => {
+      const memos = createAppSessionMemos(fakeSession, () => ready)
+      expect(memos.cwd()).toBe('/Users/dev/.openpi/worktrees/openpi/wt-deadbeef')
+      expect(memos.workspaceName()).toBe('openpi')
+      expect(memos.worktreeBranch()).toBe('openpi/deadbeef')
+      dispose()
+    })
+  })
+
+  it('renders New worktree thread button and Worktree badge in TopBar', () => {
+    const onNewWorktreeSession = vi.fn()
+    const { getByLabelText, container, unmount } = render(() => (
+      <TopBar
+        workspaceName="openpi"
+        worktreeBranch="openpi/a1b2c3d4"
+        gitBranch="openpi/a1b2c3d4"
+        sessionName="Worktree run"
+        isStreaming={false}
+        onRenameSession={() => undefined}
+        onOpenWorkspace={() => undefined}
+        onOpenSettings={() => undefined}
+        sessions={[]}
+        activeSessionPath="durable://conv-1"
+        onSelectSession={() => undefined}
+        onNewSession={() => undefined}
+        onNewWorktreeSession={onNewWorktreeSession}
+        onToggleHomescreen={() => undefined}
+      />
+    ))
+
+    const wtBtn = getByLabelText('New worktree thread')
+    fireEvent.click(wtBtn)
+    expect(onNewWorktreeSession).toHaveBeenCalledTimes(1)
+
+    const chip = container.querySelector('.topbar-worktree-chip')
+    expect(chip?.textContent).toBe('Worktree')
+    unmount()
+  })
+})
