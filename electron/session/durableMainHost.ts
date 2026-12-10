@@ -251,6 +251,8 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       stopAuthorizedSubagent(parentId, selector, await getHarness(), sessionIndex),
     getRemoteExecutionEnv: async (targetId, remoteCwd) =>
       (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),
+    openRemoteTerminal: async (targetId, options) =>
+      (await getHarness()).openRemoteTerminal(targetId, options),
     evictRemoteTarget: (targetId) => {
       if (harnessPromise)
         void harnessPromise.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)

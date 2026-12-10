@@ -127,6 +127,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     hasPtyHost: deps.hasPtyHost,
     getPtyHost: deps.getPtyHost,
+    getDurableMainHost: sessionHost.getDurableMainHost,
   })
   registerPreferencesIpc({
     ipcMain: deps.ipcMain,
@@ -162,6 +163,8 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     ipcMain: deps.ipcMain,
     getCwd: () => localOnly(threadCwdRegistry.resolveSafe()),
     getDeferredWorkspace: () => localOnly(sessionHost.getDeferredWorkspace()),
+    getActiveWorkspace: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
+    getDurableMainHost: sessionHost.getDurableMainHost,
     getGitHost: deps.getGitHost,
     restartGitMonitoring: deps.restartGitMonitoring,
     filterBlockedPaths,

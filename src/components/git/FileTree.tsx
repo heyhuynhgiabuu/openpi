@@ -11,6 +11,7 @@ import { TreeNode } from './FileTreeNode'
 
 interface FileTreeProps {
   cwd: string | null
+  readOnly?: boolean
   changedPaths?: Set<string>
   onFileClick?: (relPath: string) => void
   onFileDeleted?: (relPath: string, isDir: boolean) => void
@@ -90,7 +91,7 @@ export function FileTree(props: FileTreeProps) {
     return null
   }
   const handleTreeKeydown = (e: KeyboardEvent) => {
-    if (isEditableTarget(e.target)) return
+    if (props.readOnly || isEditableTarget(e.target)) return
     const node = getActiveNode()
     if (!node) return
     const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey
@@ -123,7 +124,8 @@ export function FileTree(props: FileTreeProps) {
 
     setIsLoading(true)
     setLoadError(null)
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    const maxAttempts = props.readOnly ? 1 : 5
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
         const result = await window.openpi.git.getFileTree(cwd)
         if (!mounted || currentRequest !== requestId) return
@@ -227,6 +229,18 @@ export function FileTree(props: FileTreeProps) {
     >
       {(resolvedTree) => (
         <div class="ftree-root">
+          <Show when={props.readOnly}>
+            <div class="flex items-center justify-between border-b border-[var(--border)] px-2.5 py-1 text-[11px] opacity-75">
+              <span>SSH · Read-only</span>
+              <button
+                type="button"
+                class="cursor-pointer rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]"
+                onClick={() => void refreshTree(false)}
+              >
+                Refresh
+              </button>
+            </div>
+          </Show>
           <For each={resolvedTree().children}>
             {(child, idx) => (
               <TreeNode
@@ -235,6 +249,7 @@ export function FileTree(props: FileTreeProps) {
                 parentLines={[]}
                 changedPaths={changedPaths()}
                 expanded={expanded()}
+                readOnly={props.readOnly}
                 onToggle={toggle}
                 onFileClick={props.onFileClick}
                 onDelete={deleteNode}

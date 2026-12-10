@@ -62,6 +62,7 @@ export function createMultiHarnessEnvironment(
     resolveSshTarget: options.resolveSshTarget,
     resolveRemoteBinary: options.resolveRemoteBinary,
     createRemoteEnv: options.createRemoteEnv,
+    openRemoteTerminal: options.openRemoteTerminal,
     onWarning: (message) => diagnostics.push({ type: 'warning', message }),
   })
 

@@ -1,7 +1,6 @@
 import path from 'node:path'
 import type { IpcMain } from 'electron'
 import type {
-  FileTreeResult,
   GenerateCommitMessageResult,
   GitCheckoutBranchResult,
   GitCreateBranchResult,
@@ -13,7 +12,6 @@ import type {
   GitSyncResult,
 } from '../../src/lib/ipc'
 import {
-  fileTreeResultSchema,
   gitCheckoutBranchResultSchema,
   gitCheckoutBranchSchema,
   gitCommitDiffRequestSchema,
@@ -36,8 +34,9 @@ import {
   IPC,
 } from '../../src/lib/ipc'
 import type * as GitHost from '../git/gitHost'
+import { registerFileTreeIpc } from '../ipc/remoteFiles'
 import type { filterBlockedPaths as filterProtectedPaths } from '../services/protectedPaths'
-import { enrichTree } from './gitFileTree'
+import type { DurableMainHost } from '../session/durableMainHost'
 import { registerGitHunkIpc } from './hunkIpc'
 
 interface ConfirmMutationOptions {
@@ -50,6 +49,8 @@ export interface GitIpcDeps {
   ipcMain: IpcMain
   getCwd: () => string | null
   getDeferredWorkspace: () => string | null
+  getActiveWorkspace?: () => string | null
+  getDurableMainHost?: () => DurableMainHost | null
   getGitHost: () => Promise<typeof GitHost>
   restartGitMonitoring: (cwd: string) => Promise<void>
   filterBlockedPaths: typeof filterProtectedPaths
@@ -266,18 +267,12 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     }
   )
 
-  deps.ipcMain.handle(IPC.GIT_FILE_TREE, async (): Promise<FileTreeResult | null> => {
-    const cwd = resolveGitCwd(deps)
-    if (!cwd) return null
-    const git = await deps.getGitHost()
-    const tree = git.getFileTree(cwd)
-    // Enrich tree with git status so the renderer can show M/A/D/R badges
-    const status = await git.getGitStatus(cwd)
-    const statusMap = new Map<string, string>()
-    for (const file of status.files) {
-      statusMap.set(file.path, file.status)
-    }
-    return fileTreeResultSchema.parse(enrichTree(tree, statusMap))
+  registerFileTreeIpc({
+    ipcMain: deps.ipcMain,
+    getLocalCwd: () => resolveGitCwd(deps),
+    getActiveWorkspace: deps.getActiveWorkspace,
+    getDurableMainHost: deps.getDurableMainHost,
+    getGitHost: deps.getGitHost,
   })
 
   deps.ipcMain.handle(

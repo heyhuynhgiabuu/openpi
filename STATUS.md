@@ -15,7 +15,7 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 - Workspace/session sidebar: search/sort/group, pin/archive, token/cost badges, Git branch metadata.
 - Customizations: pure FS scanner for Skills, Prompts, Themes, Context files (`AGENTS.md`/`CLAUDE.md`), read-only MCP / codemode / tool-search status inspection, Settings, General, Keybindings; direct `@earendil-works/pi-ai` provider/model registry with Electron `safeStorage` encrypted credentials (`SafeStorageCredentialStore` + one-way `auth.json` import) and Zod `models.json` custom provider overlay.
 - **Durable-native runtime (Stage 4 complete — zero `pi-coding-agent`, zero `pi-tui`, zero sidecar):** single multi-conversation `@earendil-works/pi-durable@1.9.0` `Harness` in Electron main, crash-resumable runs, one-time idempotent JSONL v3 import + explicit `/export-session` export, native Codemode (`api()` discovery), MCP stdio + HTTP, `beforeTool` policy & partial-hunk pre-apply review gate, Durable Session Map & Trajectory (`/map`), and Native Subagents UI (`openpi.subagents` + `SubagentRegistryDoc` watch + `SubagentWidget` / `SubagentToolRow` / `SubSessionBreadcrumb` + cancel).
-- **Phase 9.1 SSH Remote Workspaces (`ssh://`):** remote Linux workspaces via `@earendil-works/pi-env` with explicit TOFU host verification (`SshWorkspaceModal`), SQLite `remote_targets`, remote agent execution & read-only file inspection, POSIX-normalized remote policy & pre-apply review, and notarization-safe `.gz` remote daemon packaging.
+- **Phase 9.1–9.2 SSH Remote Workspaces (`ssh://`):** remote Linux workspaces via `@earendil-works/pi-env@1.9.0` with explicit TOFU host verification (`SshWorkspaceModal`), SQLite `remote_targets`, remote agent execution & read-only file inspection, POSIX-normalized remote policy & pre-apply review, notarization-safe `.gz` remote daemon packaging, **Phase 9.2 integrated SSH remote terminal (`RemoteTerminal`)**, and **Phase 9.2 read-only SSH remote FileTree (`listFiles`)**.
 - **UI & toolchain:** Tailwind CSS v4 design system with unified 4-engine Light/Dark theme (UI tokens, CodeMirror 6, xterm.js, `@pierre/diffs`), SolidJS 2.0.5 + Kobalte 2.1.0 + Virtua 0.56.0, Vite 8 (Rolldown) + `electron-vite` 6 + Vitest 5.
 - **Remote surfaces (Phase 9 P0–P2):** opt-in authenticated HTTP + SSE server with installable PWA for read-only session watching, mobile gate/pre-apply approvals, and fail-closed opt-in prompt/steer/follow-up/abort controls (`controlEnabled`).
 - Command palette (`⇧⌘P`): commands, `fff` files, sessions.
@@ -33,9 +33,9 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
  - CI: PR/main checks (lint, typecheck, 217 test files / 1,392 tests on Ubuntu and Windows, build on four platforms, Electron 45 launch smoke + Playwright `durableGate.spec.ts` on Linux); tag-triggered beta releases (macOS/Windows/Linux, `dry_run` dispatch supported). **Signing/notarization not configured (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).**
 - **Phase 7 P0:** live token/cost per turn in the composer badge, hunk-level Keep/Revert for last-turn review, empty history page while Pi flushes a new session (#7).
 
-### Next (Phase 9.2+ — see ROADMAP)
+### Next (Phase 9.3+ — see ROADMAP)
 
-- **Phase 9.2+ SSH Remote Surfaces:** remote terminal/PTY, remote file tree, and remote Git inspection over `@earendil-works/pi-env`.
+- **Phase 9.3+ SSH Remote Surfaces:** remote Git inspection/diffs over `@earendil-works/pi-env`.
 - **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
 
 ## Open review follow-ups

@@ -275,8 +275,8 @@ export async function openMultiDurableHarness(
       return stop
     },
     clearCaches: () => env.clearCaches(),
-    getRemoteExecutionEnv: (targetId, remoteCwd) =>
-      env.envController.manager.envForRemote(targetId, remoteCwd),
+    getRemoteExecutionEnv: (id, cwd) => env.envController.manager.envForRemote(id, cwd),
+    openRemoteTerminal: (id, opts) => env.envController.manager.openRemoteTerminal(id, opts),
     evictRemoteTarget: (targetId) => env.evictRemoteTarget(targetId),
     resolveSubagentOwnership: (id) => resolveSubagentOwnershipInStore(options.storage, id, ctx),
     stopSubagent: (parentId, selector) => stopBackgroundSubagent(harness, parentId, selector, ctx),

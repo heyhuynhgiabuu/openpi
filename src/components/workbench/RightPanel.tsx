@@ -52,16 +52,16 @@ export function RightPanel(props: Props) {
         </div>
 
         <div class="rp-sidebar-content">
-          <Show
-            when={!isRemoteWorkspaceKey(props.cwd)}
-            fallback={
-              <div class="p-4 text-xs opacity-75">
-                Remote SSH workspace — local Git and file tree are unavailable in Phase 9.1. Use
-                agent bash commands for remote operations.
-              </div>
-            }
-          >
-            <Show when={sidebarTab() === 'changes'}>
+          <Show when={sidebarTab() === 'changes'}>
+            <Show
+              when={!isRemoteWorkspaceKey(props.cwd)}
+              fallback={
+                <div class="p-4 text-xs opacity-75">
+                  Remote SSH workspace — Git source control is not yet available (coming in Phase
+                  9.3). Switch to Files to browse remote files, or use the integrated SSH terminal.
+                </div>
+              }
+            >
               <Loading>
                 <GitPanel
                   cwd={props.cwd}
@@ -78,17 +78,18 @@ export function RightPanel(props: Props) {
                 />
               </Loading>
             </Show>
+          </Show>
 
-            <Show when={sidebarTab() === 'files'}>
-              <Loading>
-                <FileTree
-                  cwd={props.cwd}
-                  onFileClick={(path) => props.onFileClick(path)}
-                  onFileDeleted={props.onFileDeleted}
-                  onFileRenamed={props.onFileRenamed}
-                />
-              </Loading>
-            </Show>
+          <Show when={sidebarTab() === 'files'}>
+            <Loading>
+              <FileTree
+                cwd={props.cwd}
+                readOnly={isRemoteWorkspaceKey(props.cwd)}
+                onFileClick={(path) => props.onFileClick(path)}
+                onFileDeleted={props.onFileDeleted}
+                onFileRenamed={props.onFileRenamed}
+              />
+            </Loading>
           </Show>
         </div>
       </Show>

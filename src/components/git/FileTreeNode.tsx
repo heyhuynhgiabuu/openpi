@@ -10,6 +10,7 @@ export interface NodeProps {
   parentLines: boolean[]
   changedPaths: Set<string>
   expanded: Set<string>
+  readOnly?: boolean
   onToggle: (path: string) => void
   onFileClick?: (relPath: string) => void
   onDelete?: (node: FileTreeNode) => void
@@ -123,7 +124,9 @@ export function TreeNode(props: NodeProps) {
                 props.setActiveNodePath(props.node.path)
                 props.onFileClick?.(props.node.path)
               }}
-              onDblClick={() => props.startRename(props.node)}
+              onDblClick={() => {
+                if (!props.readOnly) props.startRename(props.node)
+              }}
             >
               <FileIcon name={props.node.name} size={15} />
               {NodeName(props, () => props.node.changeType)}
@@ -133,21 +136,25 @@ export function TreeNode(props: NodeProps) {
                 </span>
               </Show>
             </KContextMenu.Trigger>
-            <button
-              type="button"
-              class="ftree-more-btn"
-              title="More actions"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <MoreHorizontal size={13} strokeWidth={1.8} />
-            </button>
+            <Show when={!props.readOnly}>
+              <button
+                type="button"
+                class="ftree-more-btn"
+                title="More actions"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <MoreHorizontal size={13} strokeWidth={1.8} />
+              </button>
+            </Show>
           </div>
-          <NodeContextMenu
-            node={props.node}
-            startRename={props.startRename}
-            onCopy={props.onCopy}
-            onDelete={props.onDelete}
-          />
+          <Show when={!props.readOnly}>
+            <NodeContextMenu
+              node={props.node}
+              startRename={props.startRename}
+              onCopy={props.onCopy}
+              onDelete={props.onDelete}
+            />
+          </Show>
         </KContextMenu>
       }
     >
@@ -183,21 +190,25 @@ export function TreeNode(props: NodeProps) {
               </span>
             </Show>
           </KContextMenu.Trigger>
-          <button
-            type="button"
-            class="ftree-more-btn"
-            title="More actions"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <MoreHorizontal size={13} strokeWidth={1.8} />
-          </button>
+          <Show when={!props.readOnly}>
+            <button
+              type="button"
+              class="ftree-more-btn"
+              title="More actions"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <MoreHorizontal size={13} strokeWidth={1.8} />
+            </button>
+          </Show>
         </div>
-        <NodeContextMenu
-          node={props.node}
-          startRename={props.startRename}
-          onCopy={props.onCopy}
-          onDelete={props.onDelete}
-        />
+        <Show when={!props.readOnly}>
+          <NodeContextMenu
+            node={props.node}
+            startRename={props.startRename}
+            onCopy={props.onCopy}
+            onDelete={props.onDelete}
+          />
+        </Show>
       </KContextMenu>
       <Show when={isExpanded()}>
         <For each={props.node.children ?? []}>
@@ -211,6 +222,7 @@ export function TreeNode(props: NodeProps) {
                 parentLines={childParentLines}
                 changedPaths={props.changedPaths}
                 expanded={props.expanded}
+                readOnly={props.readOnly}
                 onToggle={props.onToggle}
                 onFileClick={props.onFileClick}
                 onDelete={props.onDelete}
