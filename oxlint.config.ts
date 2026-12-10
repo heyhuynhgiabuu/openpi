@@ -73,6 +73,16 @@ export default defineConfig({
     'anti-slop/no-unsafe-dictionary-type': 'warn',
     'anti-slop/no-widen-then-assert': 'error',
     'anti-slop/require-safety-comment-for-type-assertion': 'warn',
+    // Repo-local SolidJS 2.0 guardrails — see tools/oxlint/solid2/.
+    // Enforced at error tier (never warn) to catch Solid 2.0 reactivity halts in CI.
+    'solid2/no-reactive-write-in-cleanup': 'error',
+    'solid2/no-effect-self-write': 'error',
+    'solid2/no-unhandled-effect-promise': 'error',
+    'solid2/no-destructured-props': 'error',
+    'solid2/no-primitive-or-flush-in-effect': 'error',
   },
-  jsPlugins: [{ name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' }],
+  jsPlugins: [
+    { name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' },
+    { name: 'solid2', specifier: './tools/oxlint/solid2/index.ts' },
+  ],
 })

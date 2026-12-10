@@ -1,4 +1,4 @@
-import { createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { type ReviewGitDiffState, useReviewGitActions } from '../../hooks/useReviewGitActions'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
 import type { AgentReviewChange, GitChangedFile } from '../../lib/ipc'
@@ -121,7 +121,7 @@ export function ReviewPane(props: ReviewPaneProps) {
 
   const ensureGitDiff = (path: string) => {
     if (props.source !== 'git') return
-    const existing = gitDiffs()[path]
+    const existing = untrack(gitDiffs)[path]
     if (existing && existing.status !== 'error') return
     setGitDiffs((prev) => ({ ...prev, [path]: { status: 'loading' } }))
     window.openpi.git

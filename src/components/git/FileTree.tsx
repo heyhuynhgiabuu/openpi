@@ -163,7 +163,7 @@ export function FileTree(props: FileTreeProps) {
   createTrackedEffect(() => {
     const trigger = props.triggerCollapseAll
     if (trigger !== undefined && trigger > 0) {
-      void Promise.resolve().then(() => setExpanded(new Set<string>()))
+      setExpanded(new Set<string>())
     }
   })
 
