@@ -1,3 +1,4 @@
+import os from 'node:os'
 import path from 'node:path'
 import { app, type IpcMain } from 'electron'
 import type { z } from 'zod'
@@ -24,6 +25,7 @@ function redactDiagnosticPaths<T>(value: T, workspacePath?: string | null): T {
     [app.getPath('userData'), '$OPENPI_USER_DATA'],
     [getAgentDir(), '$PI_AGENT_DIR'],
     [workspacePath ?? '', '$WORKSPACE'],
+    [os.homedir(), '~'],
     [app.getPath('home'), '~'],
   ].filter(([from]) => from.length > 0)
 

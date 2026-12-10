@@ -6,7 +6,7 @@ Surface state of the desktop workbench as of the latest release. Not a rule surf
 
 OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.5.0)
+## Beta (v0.6.0)
 
 ### Shipped
 
@@ -14,7 +14,8 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 - Pi session host: streaming conversation via `OpenPiConversationView` + `@earendil-works/chord/delta` patches (Desktop IPC + Phase 9 PWA SSE), model controls, steer/follow-up queues, abort, fork, rename.
 - Workspace/session sidebar: search/sort/group, pin/archive, token/cost badges, Git branch metadata.
 - Customizations: pure FS scanner for Skills, Prompts, Themes, Context files (`AGENTS.md`/`CLAUDE.md`), read-only MCP / codemode / tool-search status inspection, Settings, General, Keybindings; direct `@earendil-works/pi-ai` provider/model registry with Electron `safeStorage` encrypted credentials (`SafeStorageCredentialStore` + one-way `auth.json` import) and Zod `models.json` custom provider overlay.
-- **Durable-native runtime (Stage 4 complete — zero `pi-coding-agent`, zero `pi-tui`, zero sidecar):** single multi-conversation `@earendil-works/pi-durable@1.8.0` `Harness` in Electron main, crash-resumable runs, one-time idempotent JSONL v3 import + explicit `/export-session` export, native Codemode, MCP stdio + HTTP, `beforeTool` policy & partial-hunk pre-apply review gate, and native durable subagents (`openpi.subagents`).
+- **Durable-native runtime (Stage 4 complete — zero `pi-coding-agent`, zero `pi-tui`, zero sidecar):** single multi-conversation `@earendil-works/pi-durable@1.8.0` `Harness` in Electron main, crash-resumable runs, one-time idempotent JSONL v3 import + explicit `/export-session` export, native Codemode, MCP stdio + HTTP, `beforeTool` policy & partial-hunk pre-apply review gate, Durable Session Map & Trajectory (`/map`), and Native Subagents UI (`openpi.subagents` + `SubagentRegistryDoc` watch + `SubagentWidget` / `SubagentToolRow` / `SubSessionBreadcrumb` + cancel).
+- **Phase 9.1 SSH Remote Workspaces (`ssh://`):** remote Linux workspaces via `@earendil-works/pi-env` with explicit TOFU host verification (`SshWorkspaceModal`), SQLite `remote_targets`, remote agent execution & read-only file inspection, POSIX-normalized remote policy & pre-apply review, and notarization-safe `.gz` remote daemon packaging.
 - **UI & toolchain:** Tailwind CSS v4 design system with unified 4-engine Light/Dark theme (UI tokens, CodeMirror 6, xterm.js, `@pierre/diffs`), SolidJS 2.0.5 + Kobalte 2.1.0 + Virtua 0.56.0, Vite 8 (Rolldown) + `electron-vite` 6 + Vitest 5.
 - **Remote surfaces (Phase 9 P0–P2):** opt-in authenticated HTTP + SSE server with installable PWA for read-only session watching, mobile gate/pre-apply approvals, and fail-closed opt-in prompt/steer/follow-up/abort controls (`controlEnabled`).
 - Command palette (`⇧⌘P`): commands, `fff` files, sessions.
@@ -29,15 +30,14 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
  - Agent review: unified Review tab now has a source dropdown for `Git changes` vs `Last turn changes`; last-turn mode uses agent snapshots, file accordions, proper diff rendering, Keep/Revert/Revert all, coalesces repeated edits per file, and supports diff line comments with hover `+`, content-row multi-select, saved annotations, composer chips, and structured `<file_comment>` prompt context.
  - Pre-apply review (v0.2.11): opt-in gate (**Settings → General → Agent policy**, or `OPENPI_PREAPPLY_REVIEW=1`; the sidecar reads it at spawn, so it lands after an app restart) that stops Pi's `edit`/`write` before the write lands. Inside OpenPi an `edit` opens a hunk review where unselected hunks are dropped from the call, so Pi's own tool applies exactly what was kept; `write` is whole-file allow/deny through a text confirm; `bash` writes stay ungated.
  - Session map (v0.2.10): `/map` opens the whole session tree as an overlay — every root-to-leaf branch, the current-leaf marker, jump to an entry, text filter, branch switching through Pi's tree navigation, and live refresh while Pi writes entries.
- - CI: PR/main checks (lint, typecheck, 255 test files / 1,716 tests on Ubuntu and Windows, build on four platforms, Electron 45 launch smoke + Playwright `durableGate.spec.ts` on Linux); tag-triggered beta releases (macOS/Windows/Linux, `dry_run` dispatch supported). **Signing/notarization not configured (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).**
+ - CI: PR/main checks (lint, typecheck, 217 test files / 1,392 tests on Ubuntu and Windows, build on four platforms, Electron 45 launch smoke + Playwright `durableGate.spec.ts` on Linux); tag-triggered beta releases (macOS/Windows/Linux, `dry_run` dispatch supported). **Signing/notarization not configured (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).**
 - **Phase 7 P0:** live token/cost per turn in the composer badge, hunk-level Keep/Revert for last-turn review, empty history page while Pi flushes a new session (#7).
 
-### Next (Phase 7 — see ROADMAP)
+### Next (Phase 9.2+ — see ROADMAP)
 
-- **P0:** broader critical-path `npm test` coverage. Pre-apply gate: `write` now routes through the hunk review modal (one contiguous region, all-or-nothing; unanswered reviews warn and deny); `bash` writes stay ungated by decision. The gate's end-to-end check needs a model, so it stays manual — a live run in `pi --mode rpc` with the gate on confirmed Pi applies exactly the approved hunk subset, and a run without `OPENPI_BRIDGE_APP` fell back to the text confirm instead of leaking the marker payload; CI covers the gate per seam.
-
-- **P1:** subagent/task card polish — the live tray's elapsed timer now ticks (it froze at first render); the conversation card already carries expand/collapse, background-task cancel, and sub-session navigation.
-- **P2:** signed/notarized auto-update rollout (blocked on Phase 6 #10 signing). The workbench context bridge is complete: visible file and the visible terminal's recent lines feed the steering context prefix.
+- **Phase 9.2+ SSH Remote Surfaces:** remote terminal/PTY, remote file tree, and remote Git inspection over `@earendil-works/pi-env`.
+- **Upstream Pi 1.9.0 evaluation:** evaluate upgrading the `@earendil-works/pi-*` family from `1.8.0` to `1.9.0` (Codemode `api()`, Google AI Ultra OAuth, MCP stdio/OAuth fixes, `pi-env` process APIs).
+- **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
 
 ## Open review follow-ups
 
@@ -67,7 +67,7 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 ## Known constraints
 
 - macOS primary; other platforms less tested.
-- Pi SDK and `pi-durable` pinned at 1.8.0; `durable` is the default runtime (`sdk` remains available as an explicit opt-out in **Settings → General → Agent runtime**). Pi 0.86 system-message patches and standalone usage entries are hidden from ordinary conversation rows while their prompt state and token/cost totals remain inspectable. Built-in codemode, MCP, and tool-search load through Pi's resource loader / durable bridges with workspace trust guards and a read-only status card in **Customizations → Extensions** (no server manager or OAuth sign-in UI).
+- `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.8.0` (zero `pi-coding-agent`, zero `pi-tui`, zero sidecar). Built-in codemode and MCP load directly in Electron main with workspace trust guards and a read-only status card in **Customizations → Extensions** (no server manager or OAuth sign-in UI).
 - Packaging via `electron-builder` (`package-lock.json` is the single authoritative lockfile); Pi package updates are limited to writable development installs because packaged `app.asar` bundles are read-only, while signed/notarized release artifacts remain deferred (`CSC_IDENTITY_AUTO_DISCOVERY: "false"` until Apple Developer ID / Windows signing is configured).
 - Single-user, local-only, no cloud sync.
 - Pi defaults to **YOLO**; OpenPi adds **optional** desktop policy rails — users can still install Pi [example extensions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions) for TUI-style gates.

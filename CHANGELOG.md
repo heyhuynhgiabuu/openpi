@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.6.0] - 2026-12-10
+
+- Complete cutover to a pure Durable-native runtime (`@earendil-works/pi-durable@1.8.0` in Electron main, zero `pi-coding-agent` / `pi-tui` / sidecar / `better-sqlite3`), unified `openpi.sqlite` on Node built-in `node:sqlite`, Durable Session Map & Native Subagents UI, and Phase 9.1 SSH Remote Workspaces via `@earendil-works/pi-env`.
+
+### Added
+
+- **Durable-native Electron main runtime (`MultiDurableHarness`)** — hosts a single multi-conversation `@earendil-works/pi-durable@1.8.0` harness directly in Electron main with zero sidecar subprocess, `OpenPiConversationView` Zod contract, and `@earendil-works/chord/delta` patch streaming across both Desktop IPC and the Phase 9 PWA ([`#122`](https://github.com/heyhuynhgiabuu/openpi/pull/122), [`#140`](https://github.com/heyhuynhgiabuu/openpi/pull/140), [`#142`](https://github.com/heyhuynhgiabuu/openpi/pull/142), [`#144`](https://github.com/heyhuynhgiabuu/openpi/pull/144), `0e9fef2`, `16c287e`, `a71a8c2`, `2349a32`).
+- **Unified `openpi.sqlite` on `node:sqlite`** — consolidated session index, durable conversations, and model metadata into a single `openpi.sqlite` via `@earendil-works/chord/sqlite/node` with a single write queue and startup `pi_*` purge ([`#138`](https://github.com/heyhuynhgiabuu/openpi/pull/138), `eaed8a9`).
+- **Direct `@earendil-works/pi-ai` models runtime & keychain credentials** — added Electron `safeStorage` `SafeStorageCredentialStore` with one-way `auth.json` import, `SqliteModelsStore`, Zod-validated `models.json` custom provider overlay, and pure `settingsStore` ([`#132`](https://github.com/heyhuynhgiabuu/openpi/pull/132), [`#134`](https://github.com/heyhuynhgiabuu/openpi/pull/134), [`#136`](https://github.com/heyhuynhgiabuu/openpi/pull/136), `657b490`, `1d7a24c`, `e3192cc`).
+- **Durable parity: `AGENTS.md`, Codemode, HTTP MCP, policy & pre-apply review, and lossless JSONL v3 import** — wired context files, `@earendil-works/pi-codemode`, stdio + HTTP MCP, partial-hunk pre-apply review, soft/scope policy confirms, and idempotent JSONL v3 session import directly into the durable harness ([`#124`](https://github.com/heyhuynhgiabuu/openpi/pull/124), [`#126`](https://github.com/heyhuynhgiabuu/openpi/pull/126), `500c001`, `2716063`).
+- **Durable Session Map & Trajectory (`/map`)** — full branch tree, trajectory ledger, entry deep-links, and branch switching for `durable://` conversations ([`#152`](https://github.com/heyhuynhgiabuu/openpi/pull/152), `8e6b662`).
+- **Native Subagents UI** — added durable `openpi.subagents` extension, `SubagentRegistryDoc` watch projection, live `SubagentWidget`, `SubagentToolRow`, `SubSessionBreadcrumb`, cancel IPC, and strict child-session authorization ([`#128`](https://github.com/heyhuynhgiabuu/openpi/pull/128), [`#154`](https://github.com/heyhuynhgiabuu/openpi/pull/154), `e6472fa`, `29f19a3`).
+- **Phase 9.1 SSH Remote Workspaces (`ssh://`)** — connect to remote Linux hosts via `@earendil-works/pi-env` with an explicit TOFU trust modal (`SshWorkspaceModal`), SQLite `remote_targets` CRUD, remote sessions and read-only file inspection, POSIX-normalized remote write policy and pre-apply review, local-only guards for host-local actions, and notarization-safe `.gz` remote daemon packaging ([`#156`](https://github.com/heyhuynhgiabuu/openpi/pull/156), `697cbfe`).
+
+### Changed
+
+- **Zero-legacy runtime cutover** — removed `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `better-sqlite3`, the legacy SDK runtime toggle, the sidecar subprocess bridge, and legacy `extensionCompat` / `piTaskArtifacts` shims, locked by confinement tests ([`#130`](https://github.com/heyhuynhgiabuu/openpi/pull/130), [`#146`](https://github.com/heyhuynhgiabuu/openpi/pull/146), [`#148`](https://github.com/heyhuynhgiabuu/openpi/pull/148), [`#150`](https://github.com/heyhuynhgiabuu/openpi/pull/150), `a86e92b`, `d52791e`, `2b3a7a3`, `cf32877`).
+- **Retired legacy package install/remove in `PackagesPane`** — replaced legacy npm/git package installer controls with a read-only view pointing to Skills, Prompts, and MCP, and pruned dead `.pkg-*` styles and orphaned components ([`#158`](https://github.com/heyhuynhgiabuu/openpi/pull/158), [`#159`](https://github.com/heyhuynhgiabuu/openpi/issues/159), `a7a67c3`).
+
+### Fixed
+
+- **macOS `HOME`-sandboxed agent directory resolution** — `getAgentDir()` now uses `os.homedir()` instead of `app.getPath('home')` (which ignores `process.env.HOME` on macOS Electron), fixing sandboxed launches and live `durablePrompt.spec.ts` E2E verification ([`#159`](https://github.com/heyhuynhgiabuu/openpi/issues/159)).
+- **Post-Stage-4 hardening & clean-checkout typecheck** — added durable main-host command integration tests, hardened confinement guards, migrated `durablePrompt.spec.ts` to read-only `DatabaseSync` on `openpi.sqlite`, and added `skipLibCheck` to `tsconfig.node.json` ([`#158`](https://github.com/heyhuynhgiabuu/openpi/pull/158), [`#159`](https://github.com/heyhuynhgiabuu/openpi/issues/159), `a7a67c3`).
+
 ## [0.5.0] - 2026-12-08
 
 - Opt-in mobile PWA prompt/steer/follow-up/abort controls (Phase 9.4), read-only MCP/codemode/tool-search status inspection, Electron 45.6.1 + N-API `better-sqlite3` 13.2.0 with single-architecture packaging, and Git branch-scope diff alignment.
