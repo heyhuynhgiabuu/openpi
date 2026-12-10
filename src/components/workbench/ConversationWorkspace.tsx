@@ -42,6 +42,8 @@ interface ConversationWorkspaceProps {
   previewWidth: number
   showGitHistory: boolean
   onShowGitHistoryChange: (show: boolean) => void
+  historyActive: boolean
+  onHistoryActiveChange: (active: boolean) => void
   reviewSource: 'git' | 'last-turn'
   onReviewSourceChange: (source: 'git' | 'last-turn') => void
   onOpenReview: (preferLastTurn?: boolean) => void
@@ -62,15 +64,9 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   const activeParentConversationId = createMemo(() =>
     parseDurableConversationId(props.activeSessionPath)
   )
-  const [historyActive, setHistoryActive] = createSignal(false)
   const [sessionMapOpen, setSessionMapOpen] = createSignal(false)
 
   const taskAgents = useTaskAgents(() => props.cwd)
-
-  createTrackedEffect(() => {
-    if (props.showGitHistory) setHistoryActive(true)
-    else setHistoryActive(false)
-  })
 
   createTrackedEffect(() => {
     if (reviewChangeCount() === 0 && props.reviewSource === 'last-turn') {
@@ -128,7 +124,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               tasks={props.session.tasks}
               subagents={props.session.subagents}
               onOpenSubagent={(childId) => {
-                setHistoryActive(false)
+                props.onHistoryActiveChange(false)
                 props.fm.openSubagentTab(childId)
               }}
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
@@ -198,7 +194,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           <TurnDiffPill
             changes={props.agentReview.changes}
             onOpenReview={() => {
-              setHistoryActive(false)
+              props.onHistoryActiveChange(false)
               props.onOpenReview(true)
             }}
           />
@@ -251,8 +247,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             cwd={props.cwd}
             workspaceName={props.workspaceName}
             activePreviewTab={activePreviewTab}
-            historyActive={historyActive}
-            setHistoryActive={setHistoryActive}
+            historyActive={() => props.historyActive}
+            setHistoryActive={props.onHistoryActiveChange}
             reviewSource={() => props.reviewSource}
             setReviewSource={props.onReviewSourceChange}
             onOpenReview={props.onOpenReview}

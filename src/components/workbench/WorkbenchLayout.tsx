@@ -63,9 +63,14 @@ export function WorkbenchLayout(props: {
   const layout = props.layout
   const [terminalMounted, setTerminalMounted] = createSignal(false)
   const [reviewSource, setReviewSource] = createSignal<'git' | 'last-turn'>('git')
+  const [historyActive, setHistoryActive] = createSignal(false)
 
   createTrackedEffect(() => {
     if (props.terminalOpen) setTerminalMounted(true)
+  })
+
+  createTrackedEffect(() => {
+    setHistoryActive(props.showGitHistory)
   })
 
   const changeCount = () =>
@@ -87,13 +92,18 @@ export function WorkbenchLayout(props: {
     } else {
       setReviewSource('git')
     }
-    props.setShowGitHistory(false)
+    setHistoryActive(false)
     fm.openReviewTab()
   }
 
   const openRightTab = (tab: RightPanelTab) => {
     props.setRightPanelOpen(true)
     props.setRightPanelTab(tab)
+  }
+
+  const openHistory = () => {
+    props.setShowGitHistory(true)
+    setHistoryActive(true)
   }
 
   return (
@@ -144,6 +154,8 @@ export function WorkbenchLayout(props: {
             previewWidth={layout.previewWidth()}
             showGitHistory={props.showGitHistory}
             onShowGitHistoryChange={props.setShowGitHistory}
+            historyActive={historyActive()}
+            onHistoryActiveChange={setHistoryActive}
             reviewSource={reviewSource()}
             onReviewSourceChange={setReviewSource}
             onOpenReview={openReview}
@@ -171,16 +183,28 @@ export function WorkbenchLayout(props: {
               subagents={props.session.subagents}
               onOpenReview={() => openReview()}
               onOpenFileSearch={() => props.setFileSearchOpen(true)}
-              onOpenSubagent={(childId) => fm.openSubagentTab(childId)}
-              onDiffOpen={fm.handleDiffOpen}
-              onCommitFileClick={fm.openCommitDiff}
-              onFileClick={fm.openFile}
+              onOpenSubagent={(childId) => {
+                setHistoryActive(false)
+                fm.openSubagentTab(childId)
+              }}
+              onDiffOpen={(diff, files, index) => {
+                setHistoryActive(false)
+                fm.handleDiffOpen(diff, files, index)
+              }}
+              onCommitFileClick={(hash, filePath, allFilePaths) => {
+                setHistoryActive(false)
+                fm.openCommitDiff(hash, filePath, allFilePaths)
+              }}
+              onFileClick={(relPath) => {
+                setHistoryActive(false)
+                fm.openFile(relPath)
+              }}
               onFileDeleted={fm.closeDeletedFilePreviews}
               onFileRenamed={fm.renameFileInPreviews}
               onSyncLabelChange={props.setGitSyncLabel}
               onSyncActionChange={props.setGitSyncAction}
               onSyncMessageChange={props.setGitSyncMessage}
-              onOpenHistory={() => props.setShowGitHistory(true)}
+              onOpenHistory={openHistory}
             />
           </Show>
         </div>

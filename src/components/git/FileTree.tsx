@@ -12,6 +12,8 @@ import { TreeNode } from './FileTreeNode'
 interface FileTreeProps {
   cwd: string | null
   readOnly?: boolean
+  /** False when the tree stays mounted in a hidden tab; suppresses global Delete/F2 shortcuts. */
+  active?: boolean
   changedPaths?: Set<string>
   onFileClick?: (relPath: string) => void
   onFileDeleted?: (relPath: string, isDir: boolean) => void
@@ -91,7 +93,7 @@ export function FileTree(props: FileTreeProps) {
     return null
   }
   const handleTreeKeydown = (e: KeyboardEvent) => {
-    if (props.readOnly || isEditableTarget(e.target)) return
+    if (props.active === false || props.readOnly || isEditableTarget(e.target)) return
     const node = getActiveNode()
     if (!node) return
     const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey

@@ -193,7 +193,10 @@ export function ConversationPreviewSplit(props: {
                 onOpenFileSearch={props.onRequestFileSearch}
                 onOpenFiles={props.onOpenFiles}
                 onOpenChanges={props.onOpenChanges}
-                onOpenHistory={() => props.onShowGitHistoryChange(true)}
+                onOpenHistory={() => {
+                  props.onShowGitHistoryChange(true)
+                  props.setHistoryActive(true)
+                }}
                 onOpenSubagent={(childId) => {
                   props.setHistoryActive(false)
                   fm.openSubagentTab(childId)

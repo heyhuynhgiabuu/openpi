@@ -1,9 +1,17 @@
 import { CheckCircle2, ExternalLink, Loader2, PanelRight, Square } from '@/lib/icons'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import {
+  createMemo,
+  createSignal,
+  createStore,
+  createTrackedEffect,
+  For,
+  reconcile,
+  Show,
+} from 'solid-js'
 import { useConversationView } from '../../hooks/useConversationView'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { OpenPiSubagentNode, SessionHistoryMessage } from '../../lib/ipc'
-import { groupMessages } from '../conversation/ConversationPane'
+import { groupMessages, type RenderItem } from '../conversation/ConversationPane'
 import { ExtensionResponseCard } from '../conversation/ExtensionResponseCard'
 import { AssistantMessageGroup } from '../conversation/Messages'
 import { SystemMsg } from '../conversation/SystemMessage'
@@ -56,11 +64,14 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
   const [railOpen, setRailOpen] = createSignal(true)
   const [stopping, setStopping] = createSignal(false)
 
-  const items = createMemo(() => groupMessages(view.messages()))
+  const [items, setItems] = createStore<RenderItem[]>([])
+  createTrackedEffect(() => {
+    setItems(reconcile(groupMessages(view.messages()), 'id'))
+  })
+
   const activeAssistantGroupIdx = createMemo(() => {
-    const list = items()
-    for (let i = list.length - 1; i >= 0; i--) {
-      const entry = list[i]
+    for (let i = items.length - 1; i >= 0; i--) {
+      const entry = items[i]
       if (!entry) continue
       if (entry.kind === 'assistant-group') return i
       if (entry.message.role === 'user') return -1
@@ -154,7 +165,7 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
           </Show>
 
           <Show
-            when={items().length > 0}
+            when={items.length > 0}
             fallback={
               <div class="subagent-inspector-empty">
                 {subscribedId() === null
@@ -164,7 +175,7 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
             }
           >
             <div class="subagent-inspector-messages">
-              <For each={items()}>
+              <For each={items}>
                 {(item, index) => {
                   if (item.kind === 'assistant-group') {
                     return (

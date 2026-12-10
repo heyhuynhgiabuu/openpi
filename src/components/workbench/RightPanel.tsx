@@ -124,6 +124,7 @@ export function RightPanel(props: Props) {
                 <FileTree
                   cwd={props.cwd}
                   readOnly={isRemoteWorkspaceKey(props.cwd)}
+                  active={props.activeTab === 'files'}
                   onFileClick={(path) => props.onFileClick(path)}
                   onFileDeleted={props.onFileDeleted}
                   onFileRenamed={props.onFileRenamed}

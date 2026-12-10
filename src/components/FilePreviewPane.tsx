@@ -21,11 +21,8 @@ interface FilePreviewPaneProps {
   relativePath: string
   cwd: string
   workspaceName: string
-  /** True while another overlay (e.g. file search) is active; suppresses focus/hotkeys. */
   background?: boolean
-  /** When true, the find bar is opened immediately (e.g. from Cmd+F keybinding). */
   findOpen?: boolean
-  /** Called after the find bar is opened so the parent can reset its trigger signal. */
   onFindOpened?: () => void
   onAddLineComment?: (comment: NewFileLineComment) => void
   onClose: () => void
@@ -104,6 +101,29 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
       setLoading(false)
     })
 
+    return () => {
+      cancelled = true
+    }
+  })
+
+  let wasBackground = false
+  createTrackedEffect(() => {
+    const bg = Boolean(props.background)
+    const becameActive = wasBackground && !bg
+    wasBackground = bg
+    if (!becameActive || isImage() || !props.relativePath || isDirty()) return
+    let cancelled = false
+    void window.openpi.readFile(props.relativePath, props.cwd).then((result) => {
+      if (cancelled || isDirty()) return
+      if (result) {
+        setContent(result.content)
+        setEditBuffer(result.content)
+        setTruncated(result.truncated)
+      } else {
+        setContent(null)
+        setEditBuffer('')
+      }
+    })
     return () => {
       cancelled = true
     }
