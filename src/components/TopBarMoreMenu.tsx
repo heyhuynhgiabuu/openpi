@@ -32,9 +32,10 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        setOpen(false)
+        if (document.querySelector('[role="dialog"], .customizations-modal')) return
         event.preventDefault()
         event.stopImmediatePropagation()
-        setOpen(false)
       }
     }
     document.addEventListener('pointerdown', onPointerDown)
