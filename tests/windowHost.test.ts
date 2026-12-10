@@ -234,9 +234,15 @@ describe('main window navigation and preview security policy', () => {
     })
     expect(granted).toHaveBeenCalledWith(false)
 
-    const childFrame = { id: 'child-frame' }
+    const childFrame: FakeFrame = { id: 'child-frame' }
     const cancelSpy = vi.fn()
-    beforeReq(
+    const checkReq = (details: BeforeRequestDetails, cancel: boolean) => {
+      cancelSpy.mockClear()
+      beforeReq(details, cancelSpy)
+      expect(cancelSpy).toHaveBeenCalledWith({ cancel })
+    }
+
+    checkReq(
       {
         url: 'http://127.0.0.1:9999/leak',
         resourceType: 'image',
@@ -244,12 +250,9 @@ describe('main window navigation and preview security policy', () => {
         webContents: { mainFrame },
         initiatorOrigin: 'null',
       },
-      cancelSpy
+      true
     )
-    expect(cancelSpy).toHaveBeenCalledWith({ cancel: true })
-
-    cancelSpy.mockClear()
-    beforeReq(
+    checkReq(
       {
         url: 'data:image/png;base64,AAAA',
         resourceType: 'image',
@@ -257,34 +260,27 @@ describe('main window navigation and preview security policy', () => {
         webContents: { mainFrame },
         initiatorOrigin: 'null',
       },
-      cancelSpy
+      false
     )
-    expect(cancelSpy).toHaveBeenCalledWith({ cancel: false })
-
-    cancelSpy.mockClear()
     const activeSlot = setPreviewSlot('<p>ok</p>', 42)
-    beforeReq(
+    checkReq(
       {
         url: activeSlot.url,
         resourceType: 'subFrame',
         frame: childFrame,
         webContents: { mainFrame },
       },
-      cancelSpy
+      false
     )
-    expect(cancelSpy).toHaveBeenCalledWith({ cancel: false })
-
-    cancelSpy.mockClear()
-    beforeReq(
+    checkReq(
       {
         url: 'http://127.0.0.1:9999/nav-escape',
         resourceType: 'subFrame',
         frame: childFrame,
         webContents: { mainFrame },
       },
-      cancelSpy
+      true
     )
-    expect(cancelSpy).toHaveBeenCalledWith({ cancel: true })
   })
 
   it('clears preview slots owned by the window when closed', () => {
