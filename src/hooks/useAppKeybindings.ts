@@ -23,7 +23,7 @@ interface UseAppKeybindingsOptions {
   closeFile: (idx: number) => void
   triggerRename: (() => void) | undefined
   isStreaming: () => boolean
-  createNewSession: (mode?: 'local' | 'worktree') => Promise<void>
+  createNewSession: (mode?: 'local' | 'worktree', baseBranch?: string) => Promise<void>
   openWorkspace: () => Promise<void>
   openSshWorkspace: () => void
 }
@@ -51,8 +51,11 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
     }
 
     return [
-      command('newSession', () => void options.createNewSession()),
-      command('newWorktreeSession', () => void options.createNewSession('worktree')),
+      command('newSession', () => void options.createNewSession().catch(() => undefined)),
+      command(
+        'newWorktreeSession',
+        () => void options.createNewSession('worktree').catch(() => undefined)
+      ),
       command('openFileSearch', () => {
         options.setRightPanelOpen(() => true)
         options.setFileSearchOpen(true)
@@ -116,7 +119,12 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       }
       if (eventMatchesBinding(event, binding('newSession'))) {
         event.preventDefault()
-        void options.createNewSession()
+        void options.createNewSession().catch(() => undefined)
+        return
+      }
+      if (eventMatchesBinding(event, binding('newWorktreeSession'))) {
+        event.preventDefault()
+        void options.createNewSession('worktree').catch(() => undefined)
         return
       }
       if (eventMatchesBinding(event, binding('toggleTerminal'))) {

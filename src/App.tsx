@@ -31,6 +31,7 @@ import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction, SessionListItem } from './lib/ipc'
 import type { KeybindingOverrides } from './lib/keybindings'
+import { isRemoteWorkspaceKey } from './lib/workspaceLocation'
 
 export default function App() {
   const session = useOpenPiSession()
@@ -94,7 +95,7 @@ export default function App() {
     closeFile: fileManager.closeFile,
     triggerRename,
     isStreaming: () => session.isStreaming,
-    createNewSession: () => session.createNewSession(),
+    createNewSession: (mode, baseBranch) => session.createNewSession(mode, baseBranch),
     openWorkspace: () => session.openWorkspace(),
     openSshWorkspace: () => setSshModalOpen(true),
   })
@@ -158,6 +159,7 @@ export default function App() {
             />
             <TopBar
               workspaceName={memos.workspaceName()}
+              worktreeBranch={memos.worktreeBranch()}
               gitBranch={session.gitBranch}
               gitStats={session.gitStats}
               gitUpstream={gitSyncLabel() || null}
@@ -185,7 +187,12 @@ export default function App() {
               onSelectSession={(path: string) =>
                 void session.openExistingSession({ path } as SessionListItem)
               }
-              onNewSession={() => void session.createNewSession()}
+              onNewSession={() => void session.createNewSession().catch(() => undefined)}
+              onNewWorktreeSession={
+                !isRemoteWorkspaceKey(memos.cwd())
+                  ? () => void session.createNewSession('worktree').catch(() => undefined)
+                  : undefined
+              }
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
             />
 

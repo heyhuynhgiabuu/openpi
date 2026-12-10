@@ -13,6 +13,8 @@ export type SessionState = {
   sessionFile: string | null
   sessionId: string | null
   runtime?: 'sdk' | 'durable'
+  rootCwd?: string | null
+  worktreeBranch?: string | null
 }
 
 export type StartSessionOptions = {
@@ -31,6 +33,7 @@ let _replacementGeneration = 0
 let _mainWindow: BrowserWindow | null = null
 let _sessionIndex: SessionIndexStore | null = null
 let _durableMainHost: DurableMainHost | null = null
+const _worktreeMetaByCwd = new Map<string, { rootCwd: string; worktreeBranch: string | null }>()
 
 export const setSessionHostMainWindow = (win: BrowserWindow | null): void => {
   _mainWindow = win
@@ -77,6 +80,8 @@ export function applySessionValues(ready: SessionReady): void {
     sessionFile: ready.sessionFile,
     sessionId: ready.sessionId,
     runtime: ready.runtime ?? 'durable',
+    rootCwd: ready.rootCwd ?? null,
+    worktreeBranch: ready.worktreeBranch ?? null,
   }
   _deferredWorkspace = null
   if (ready.sessionId) {
@@ -126,8 +131,14 @@ export function resolveActiveCwd(): string {
 }
 
 export function normalizeSessionReady(payload: SessionReady): SessionReady {
+  const worktreeMeta =
+    payload.rootCwd !== undefined
+      ? { rootCwd: payload.rootCwd, worktreeBranch: payload.worktreeBranch ?? null }
+      : (_worktreeMetaByCwd.get(payload.cwd) ?? { rootCwd: null, worktreeBranch: null })
   return {
     ...payload,
+    rootCwd: worktreeMeta.rootCwd,
+    worktreeBranch: worktreeMeta.worktreeBranch,
     sessionName: payload.sessionFile
       ? (_sessionIndex?.getSessionTitle(payload.sessionFile) ?? payload.sessionName ?? null)
       : (payload.sessionName ?? null),
@@ -161,7 +172,17 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   }
 
   if (generation !== _replacementGeneration) return
-  const ready = normalizeSessionReady(readyPayload)
+  if (options.worktreePath && options.rootCwd) {
+    _worktreeMetaByCwd.set(readyPayload.cwd, {
+      rootCwd: workspacePath,
+      worktreeBranch: options.branchName ?? null,
+    })
+  }
+  const ready = normalizeSessionReady({
+    ...readyPayload,
+    rootCwd: options.worktreePath && options.rootCwd ? workspacePath : null,
+    worktreeBranch: options.worktreePath && options.rootCwd ? (options.branchName ?? null) : null,
+  })
   applySessionValues(ready)
 
   if (options.worktreePath && options.rootCwd && ready.sessionId) {
@@ -197,7 +218,7 @@ export async function ensureActiveSession(): Promise<SessionState | null> {
 }
 
 export function activeWorkspacePath(): string | null {
-  return _state?.cwd ?? _deferredWorkspace ?? null
+  return _state?.rootCwd ?? _state?.cwd ?? _deferredWorkspace ?? null
 }
 
 export async function showDeferredWorkspace(cwd: string): Promise<void> {

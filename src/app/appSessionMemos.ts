@@ -8,16 +8,25 @@ import { createMemo } from 'solid-js'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
 
 type ReadyAccessor = () => NonNullable<ReturnType<typeof useOpenPiSession>['ready']>
+type SessionMemoSource = Pick<
+  ReturnType<typeof useOpenPiSession>,
+  | 'sessionName'
+  | 'messages'
+  | 'isStreaming'
+  | 'localActivityAt'
+  | 'remoteSessionUpdatedAt'
+  | 'remoteSessionStatus'
+  | 'remoteSessionMessages'
+>
 
-export function createAppSessionMemos(
-  session: ReturnType<typeof useOpenPiSession>,
-  getReady: ReadyAccessor
-) {
+export function createAppSessionMemos(session: SessionMemoSource, getReady: ReadyAccessor) {
   // getReady() is called once — NOT reactive on its own. Wrap every derived
   // value in createMemo so they recompute when session.ready changes (e.g.
   // after picking a new workspace or resuming a different session).
   const cwd = createMemo(() => getReady().cwd)
-  const workspaceName = createMemo(() => cwd().split('/').pop() ?? cwd())
+  const workspaceRoot = createMemo(() => getReady().rootCwd ?? cwd())
+  const workspaceName = createMemo(() => workspaceRoot().split('/').pop() ?? workspaceRoot())
+  const worktreeBranch = createMemo(() => getReady().worktreeBranch ?? null)
   const activeSessionPath = createMemo(() => getReady().sessionFile)
   const displayName = createMemo(
     () =>
@@ -61,6 +70,7 @@ export function createAppSessionMemos(
   return {
     cwd,
     workspaceName,
+    worktreeBranch,
     activeSessionPath,
     displayName,
     promptHistory,

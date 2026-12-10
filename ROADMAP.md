@@ -26,7 +26,10 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.6.0 (pre-release on `main`)
+## Current Status (beta) — v0.7.0 (shipped) + ADE milestones on `main` (v0.8.0 candidate)
+
+**ADE workbench milestones shipped on `main` (2026-12-10, PRs `#174`, `#176`, `#178`, `#180`):**
+- Preview-first ADE File Reader (`CodePreview.tsx`, Shiki + rendered Markdown, hover line comments, lazy CM6 on Raw/Edit), Conversation narrative (`TurnWorklog`, sticky `TurnDiffPill`, inline markdown pills), Unified Right Surface (`Overview` + `+` `NewTabLauncher` + `SubagentInspectorTab`), hardened Git worktrees (named `openpi/<shortId>` branches, SQLite `session_worktrees`, TopBar/Homescreen UI wiring), and `/btw` Side Question pure context Q&A — gated by `tests/e2e/adeSurfaces.spec.ts` in CI.
 
 **Durable-native architecture shipped (2026-12-09):** All 4 stages of `docs/decisions/2026-12-08-durable-native-architecture.md` and Direction 2 slices are merged on `main`:
 - **Zero legacy SDK / sidecar:** `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `@earendil-works/pi-agent-core`, and `better-sqlite3` are completely removed (`tests/durableConfinement.test.ts` permanently gates both `package.json` and `package-lock.json`).
@@ -61,7 +64,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 1,392+ tests across 217+ files plus `npm run smoke:electron` and automated Linux Playwright `durableGate.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 1,448+ tests across 229+ files plus `npm run smoke:electron` and automated Linux Playwright `durableGate.spec.ts` + `adeSurfaces.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
@@ -101,9 +104,9 @@ Test posture is solid: 1,392+ tests across 217+ files plus `npm run smoke:electr
 | State | Solid signals/memos plus Electron-main read models |
 | Validation | Zod at every IPC/JSON boundary |
 | Terminal | xterm.js + node-pty in main |
-| Editor | CodeMirror 6 |
+| Editor | Preview-first Shiki/Markdown reader + lazy CodeMirror 6 (Raw/Edit) |
 | Diff | @pierre/diffs (replaceable renderer only) |
-| Pi integration | `@earendil-works/pi-durable@1.8.0` `MultiDurableHarness` in Electron Main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env@1.8.0` |
+| Pi integration | `@earendil-works/pi-durable@1.9.0` `MultiDurableHarness` in Electron Main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env@1.9.0` |
 | Persistence | Unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`, zero `better-sqlite3`) |
 | Secrets | OS keychain via Electron safeStorage |
 

@@ -118,6 +118,19 @@
 .topbar-branch:hover {
   background: var(--surface-soft);
 }
+.topbar-worktree-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--hairline));
+  border-radius: var(--r-xs);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  white-space: nowrap;
+}
 .topbar-upstream-chip {
   flex-shrink: 0;
   display: inline-flex;
@@ -461,7 +474,14 @@
   margin-bottom: 8px;
 }
 
-.homescreen-new-session {
+.homescreen-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.homescreen-new-session,
+.homescreen-new-worktree {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -474,7 +494,8 @@
   cursor: pointer;
   transition: background 0.1s;
 }
-.homescreen-new-session:hover {
+.homescreen-new-session:hover,
+.homescreen-new-worktree:hover {
   background: var(--surface-soft);
 }
 

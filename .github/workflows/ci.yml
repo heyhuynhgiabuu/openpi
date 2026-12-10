@@ -123,6 +123,15 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: '1'
           OPENPI_E2E_DURABLE: '1'
 
+      - name: ADE surfaces e2e (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          xvfb-run --auto-servernum npx playwright test \
+            tests/e2e/adeSurfaces.spec.ts
+        env:
+          ELECTRON_DISABLE_SANDBOX: '1'
+          OPENPI_E2E_DURABLE: '1'
+
       - name: Upload Playwright traces on failure
         if: failure() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4

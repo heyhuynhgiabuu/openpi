@@ -6,6 +6,7 @@
 
 import { createTrackedEffect, createSignal, lazy, Show, Loading } from 'solid-js'
 import type { GitSyncAction, ModelInfo, SessionListItem } from '../../lib/ipc'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
@@ -126,7 +127,21 @@ export function WorkbenchLayout(props: {
             onSelectSession={(path: string) =>
               void props.session.openExistingSession({ path } as SessionListItem)
             }
-            onNewSession={() => void props.session.createNewSession()}
+            onNewSession={() =>
+              void props.session
+                .createNewSession()
+                .then(() => props.setHomescreenOpen(false))
+                .catch(() => undefined)
+            }
+            onNewWorktreeSession={
+              !isRemoteWorkspaceKey(props.session.selectedWorkspacePath ?? memos.cwd())
+                ? () =>
+                    void props.session
+                      .createNewSession('worktree')
+                      .then(() => props.setHomescreenOpen(false))
+                      .catch(() => undefined)
+                : undefined
+            }
             onSelectWorkspace={(path: string) => void props.session.selectWorkspace(path)}
             onOpenWorkspace={() => void props.session.openWorkspace()}
             onOpenSshWorkspace={props.onOpenSshWorkspace}

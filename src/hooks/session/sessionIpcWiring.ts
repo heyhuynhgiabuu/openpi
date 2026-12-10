@@ -107,7 +107,7 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
     unsubs.push(
       window.openpi.onSessionReady((payload) => {
         deps.setReady(payload)
-        deps.sessionIndex.setSelectedWorkspacePath(payload.cwd)
+        deps.sessionIndex.setSelectedWorkspacePath(payload.rootCwd ?? payload.cwd)
         deps.setMessages(() => [])
         deps.setError(null)
         deps.setSteeringQueue([])
