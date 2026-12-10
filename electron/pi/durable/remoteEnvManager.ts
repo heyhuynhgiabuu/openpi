@@ -2,8 +2,7 @@ import { defineDoc } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import {
   acceptHostKey,
-  Connection,
-  deployDaemon,
+  type Connection,
   detectPlatform,
   forgetHostKey,
   HostKeyChangedError,
@@ -11,7 +10,7 @@ import {
   packagedDaemon,
   RemoteExecutionEnv,
   scanHostKey,
-  sshArguments,
+  sshConnection,
   type RemotePlatform,
   type SshConnectOptions,
 } from '@earendil-works/pi-env'
@@ -68,23 +67,6 @@ export interface MultiExecutionEnvManager {
   close(): Promise<void>
 }
 
-function quotePosix(text: string): string {
-  return `'${text.replaceAll("'", "'\\''")}'`
-}
-
-function quotePowerShell(text: string): string {
-  return `'${text.replaceAll("'", "''")}'`
-}
-
-function remoteLaunchCommand(remote: RemotePlatform, file: string, loginShell: boolean): string {
-  if (remote.platform === 'windows') {
-    if (remote.shell === 'powershell') return `& ${quotePowerShell(file)}`
-    return file.includes(' ') ? `"${file}"` : file
-  }
-  if (loginShell) return `exec "$SHELL" -lc 'exec "$0" "$@"' ${quotePosix(file)}`
-  return quotePosix(file)
-}
-
 interface PooledSshConnection {
   connection: Connection
   hostKeyAlias: string
@@ -100,6 +82,7 @@ export function createMultiExecutionEnvManager(
   })
   const sshPool = new Map<string, PooledSshConnection>()
   const sshPoolPending = new Map<string, Promise<PooledSshConnection>>()
+  let closed = false
 
   async function createSshPoolEntry(targetId: string): Promise<PooledSshConnection> {
     if (!options.resolveSshTarget) {
@@ -109,49 +92,44 @@ export function createMultiExecutionEnvManager(
     if (!target) {
       throw new Error(`SSH remote target "${targetId}" is not configured or was deleted`)
     }
-    let detected: RemotePlatform | undefined
-    const connection = new Connection({
-      command: async () => {
-        if (!detected) {
-          detected = await detectPlatform(target)
-          for (const warning of detected.warnings) options.onWarning?.(warning)
-        }
-        const defaultBin = packagedDaemon(detected)
-        const bin =
-          target.binary ??
-          (options.resolveRemoteBinary
-            ? options.resolveRemoteBinary(detected, defaultBin)
-            : defaultBin)
-        const remoteFile = await deployDaemon(target, detected, bin)
-        return [
-          target.ssh ?? 'ssh',
-          ...sshArguments(target),
-          remoteLaunchCommand(detected, remoteFile, target.loginShell === true),
-        ]
-      },
-      onLog: target.onLog,
-    })
-    return { connection, hostKeyAlias: target.hostKeyAlias }
+    const resolveRemoteBinary = options.resolveRemoteBinary
+    const binary =
+      target.binary ??
+      (resolveRemoteBinary
+        ? (remote: RemotePlatform) => resolveRemoteBinary(remote, packagedDaemon(remote))
+        : undefined)
+    const sshOptions: SshConnectOptions = { ...target }
+    if (binary !== undefined) sshOptions.binary = binary
+    let getRemote: (() => RemotePlatform | undefined) | undefined
+    if (options.onWarning) {
+      const onWarning = options.onWarning
+      const targetOnLog = target.onLog
+      sshOptions.onLog = (text) => {
+        // sshConnection logs remote.warnings via onLog before remote() becomes defined.
+        if (!getRemote?.()) onWarning(text)
+        targetOnLog?.(text)
+      }
+    }
+    const lazy = sshConnection(sshOptions)
+    getRemote = lazy.remote
+    return { connection: lazy.connection, hostKeyAlias: target.hostKeyAlias }
   }
 
   async function getOrCreateSshPool(targetId: string): Promise<PooledSshConnection> {
+    if (closed) throw new Error('Execution environment manager is closed')
     const existing = sshPool.get(targetId)
     if (existing) return existing
     const pending = sshPoolPending.get(targetId)
     if (pending) return pending
     const promise = createSshPoolEntry(targetId).then(
-      (entry) => {
-        if (sshPoolPending.get(targetId) === promise) {
+      async (entry) => {
+        if (!closed && sshPoolPending.get(targetId) === promise) {
           sshPoolPending.delete(targetId)
           sshPool.set(targetId, entry)
-        } else {
-          try {
-            entry.connection.close()
-          } catch {
-            // Evicted while connecting; discard connection cleanly.
-          }
+          return entry
         }
-        return entry
+        await entry.connection.close().catch(() => undefined)
+        throw new Error(`SSH remote target "${targetId}" was evicted while connecting`)
       },
       (err) => {
         if (sshPoolPending.get(targetId) === promise) sshPoolPending.delete(targetId)
@@ -184,23 +162,16 @@ export function createMultiExecutionEnvManager(
       const entry = sshPool.get(targetId)
       if (!entry) return
       sshPool.delete(targetId)
-      try {
-        entry.connection.close()
-      } catch {
-        // ignore close errors on eviction
-      }
+      void entry.connection.close().catch(() => undefined)
     },
 
     async close(): Promise<void> {
+      closed = true
+      const pending = [...sshPoolPending.values()]
       sshPoolPending.clear()
-      for (const entry of sshPool.values()) {
-        try {
-          entry.connection.close()
-        } catch {
-          // ignore close errors during teardown
-        }
-      }
+      const entries = [...sshPool.values()]
       sshPool.clear()
+      await Promise.allSettled([...pending, ...entries.map((entry) => entry.connection.close())])
       await localEnv.close()
     },
   }

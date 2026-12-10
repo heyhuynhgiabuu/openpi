@@ -14,7 +14,7 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 - Pi session host: streaming conversation via `OpenPiConversationView` + `@earendil-works/chord/delta` patches (Desktop IPC + Phase 9 PWA SSE), model controls, steer/follow-up queues, abort, fork, rename.
 - Workspace/session sidebar: search/sort/group, pin/archive, token/cost badges, Git branch metadata.
 - Customizations: pure FS scanner for Skills, Prompts, Themes, Context files (`AGENTS.md`/`CLAUDE.md`), read-only MCP / codemode / tool-search status inspection, Settings, General, Keybindings; direct `@earendil-works/pi-ai` provider/model registry with Electron `safeStorage` encrypted credentials (`SafeStorageCredentialStore` + one-way `auth.json` import) and Zod `models.json` custom provider overlay.
-- **Durable-native runtime (Stage 4 complete — zero `pi-coding-agent`, zero `pi-tui`, zero sidecar):** single multi-conversation `@earendil-works/pi-durable@1.8.0` `Harness` in Electron main, crash-resumable runs, one-time idempotent JSONL v3 import + explicit `/export-session` export, native Codemode, MCP stdio + HTTP, `beforeTool` policy & partial-hunk pre-apply review gate, Durable Session Map & Trajectory (`/map`), and Native Subagents UI (`openpi.subagents` + `SubagentRegistryDoc` watch + `SubagentWidget` / `SubagentToolRow` / `SubSessionBreadcrumb` + cancel).
+- **Durable-native runtime (Stage 4 complete — zero `pi-coding-agent`, zero `pi-tui`, zero sidecar):** single multi-conversation `@earendil-works/pi-durable@1.9.0` `Harness` in Electron main, crash-resumable runs, one-time idempotent JSONL v3 import + explicit `/export-session` export, native Codemode (`api()` discovery), MCP stdio + HTTP, `beforeTool` policy & partial-hunk pre-apply review gate, Durable Session Map & Trajectory (`/map`), and Native Subagents UI (`openpi.subagents` + `SubagentRegistryDoc` watch + `SubagentWidget` / `SubagentToolRow` / `SubSessionBreadcrumb` + cancel).
 - **Phase 9.1 SSH Remote Workspaces (`ssh://`):** remote Linux workspaces via `@earendil-works/pi-env` with explicit TOFU host verification (`SshWorkspaceModal`), SQLite `remote_targets`, remote agent execution & read-only file inspection, POSIX-normalized remote policy & pre-apply review, and notarization-safe `.gz` remote daemon packaging.
 - **UI & toolchain:** Tailwind CSS v4 design system with unified 4-engine Light/Dark theme (UI tokens, CodeMirror 6, xterm.js, `@pierre/diffs`), SolidJS 2.0.5 + Kobalte 2.1.0 + Virtua 0.56.0, Vite 8 (Rolldown) + `electron-vite` 6 + Vitest 5.
 - **Remote surfaces (Phase 9 P0–P2):** opt-in authenticated HTTP + SSE server with installable PWA for read-only session watching, mobile gate/pre-apply approvals, and fail-closed opt-in prompt/steer/follow-up/abort controls (`controlEnabled`).
@@ -36,7 +36,6 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 ### Next (Phase 9.2+ — see ROADMAP)
 
 - **Phase 9.2+ SSH Remote Surfaces:** remote terminal/PTY, remote file tree, and remote Git inspection over `@earendil-works/pi-env`.
-- **Upstream Pi 1.9.0 evaluation:** evaluate upgrading the `@earendil-works/pi-*` family from `1.8.0` to `1.9.0` (Codemode `api()`, Google AI Ultra OAuth, MCP stdio/OAuth fixes, `pi-env` process APIs).
 - **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
 
 ## Open review follow-ups
@@ -67,7 +66,7 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 ## Known constraints
 
 - macOS primary; other platforms less tested.
-- `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.8.0` (zero `pi-coding-agent`, zero `pi-tui`, zero sidecar). Built-in codemode and MCP load directly in Electron main with workspace trust guards and a read-only status card in **Customizations → Extensions** (no server manager or OAuth sign-in UI).
+- `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.9.0` (zero `pi-coding-agent`, zero `pi-tui`, zero sidecar). Built-in codemode and MCP load directly in Electron main with workspace trust guards and a read-only status card in **Customizations → Extensions** (no server manager or OAuth sign-in UI).
 - Packaging via `electron-builder` (`package-lock.json` is the single authoritative lockfile); Pi package updates are limited to writable development installs because packaged `app.asar` bundles are read-only, while signed/notarized release artifacts remain deferred (`CSC_IDENTITY_AUTO_DISCOVERY: "false"` until Apple Developer ID / Windows signing is configured).
 - Single-user, local-only, no cloud sync.
 - Pi defaults to **YOLO**; OpenPi adds **optional** desktop policy rails — users can still install Pi [example extensions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions) for TUI-style gates.

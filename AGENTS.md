@@ -31,7 +31,7 @@ Target UX: sessions sidebar (workspace-grouped, token/cost) + conversation (stee
 | Validation | Zod at every IPC/JSON boundary |
 | Terminal | xterm.js + node-pty in Electron main |
 | Diff renderer | @pierre/diffs (replaceable renderer only) |
-| Pi integration | `@earendil-works/pi-durable@1.8.0` MultiDurableHarness in Electron main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/chord` primitives (zero `pi-coding-agent` / `pi-tui`) |
+| Pi integration | `@earendil-works/pi-durable@1.9.0` MultiDurableHarness in Electron main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/chord` primitives (zero `pi-coding-agent` / `pi-tui`) |
 | Persistence | Unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`, zero `better-sqlite3`) |
 | Secrets | OS keychain via Electron safeStorage |
 

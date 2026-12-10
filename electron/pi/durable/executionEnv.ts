@@ -62,7 +62,7 @@ export function createDurableExecutionEnv(
       },
       async close(): Promise<void> {
         try {
-          lazy.connection.close()
+          await lazy.connection.close()
         } catch {
           // ignore close errors on lazy SSH connections
         }
@@ -112,7 +112,7 @@ export function createDurableExecutionEnv(
       sharedLocalConnection = undefined
       if (conn) {
         try {
-          conn.close()
+          await conn.close()
         } catch {
           // ignore close errors during teardown
         }

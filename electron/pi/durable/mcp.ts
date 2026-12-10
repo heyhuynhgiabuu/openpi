@@ -2,6 +2,7 @@ import {
   McpClient,
   StdioTransport,
   StreamableHttpTransport,
+  isMcpInputSchemaDeclarable,
   normalizeMcpInputSchema,
   toLlmContent,
   type McpTransport,
@@ -138,9 +139,21 @@ export async function loadMcpExtension(
           return { output }
         },
       }
-      tools.push(
-        session.deferred ? defineTool({ ...baseToolDef, deferred: true }) : defineTool(baseToolDef)
-      )
+      const declarable = isMcpInputSchemaDeclarable(inputSchema)
+      if (!declarable) {
+        errors.push(
+          `${server.name}/${serverName}: input schema has provider-incompatible property names; restricted to codemode`
+        )
+        // Restrict to tool callers (codemode) without `deferred: true` so `tool_search` cannot
+        // promote the undeclarable schema into direct LLM tool declarations.
+        tools.push(defineTool({ ...baseToolDef, callers: ['tools'] }))
+      } else {
+        tools.push(
+          session.deferred
+            ? defineTool({ ...baseToolDef, deferred: true })
+            : defineTool(baseToolDef)
+        )
+      }
     }
   }
 

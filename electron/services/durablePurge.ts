@@ -9,7 +9,7 @@ import { z } from 'zod'
  * Startup-only purge of soft-deleted durable conversations from unified `openpi.sqlite`
  * (Invariant #1 in `docs/decisions/2026-12-08-durable-native-architecture.md`).
  *
- * `pi-durable@1.8.0` has no `deleteConversation()` API and caches `#tails`/`#documents` in memory.
+ * `pi-durable@1.9.0` has no `deleteConversation()` API and caches `#tails`/`#documents` in memory.
  * `DELETE_SESSIONS` therefore aborts live tasks and marks `sessions.deleted_at`; this function
  * runs strictly at startup BEFORE `SqliteStorage.open` / `Harness.open()` to physically remove
  * orphaned `pi_*` rows (including transitive child subagent conversations) and clear the purged

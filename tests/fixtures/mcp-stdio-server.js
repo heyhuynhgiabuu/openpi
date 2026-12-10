@@ -55,19 +55,29 @@ function handle(message) {
     return
   }
   if (method === 'tools/list') {
-    reply(id, {
-      tools: [
-        {
-          name: MCP_TOOL_NAME,
-          description: 'Echo the given text back with a fixed prefix.',
-          inputSchema: {
-            type: 'object',
-            properties: { text: { type: 'string' } },
-            required: ['text'],
-          },
+    const tools = [
+      {
+        name: MCP_TOOL_NAME,
+        description: 'Echo the given text back with a fixed prefix.',
+        inputSchema: {
+          type: 'object',
+          properties: { text: { type: 'string' } },
+          required: ['text'],
         },
-      ],
-    })
+      },
+    ]
+    if (process.env.MCP_INCLUDE_UNDECLARABLE === '1') {
+      tools.push({
+        name: 'vector_search',
+        description: 'Tool with a provider-incompatible property name.',
+        inputSchema: {
+          type: 'object',
+          properties: { $vectorSearch: { type: 'string' } },
+          required: ['$vectorSearch'],
+        },
+      })
+    }
+    reply(id, { tools })
     return
   }
   if (method === 'tools/call') {
