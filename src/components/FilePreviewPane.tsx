@@ -81,6 +81,17 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     if (!isImage()) setMode('preview')
   })
 
+  const applyReadResult = (result: { content: string; truncated: boolean } | null) => {
+    if (result) {
+      setContent(result.content)
+      setEditBuffer(result.content)
+      setTruncated(result.truncated)
+    } else {
+      setContent(null)
+      setEditBuffer('')
+    }
+  }
+
   createTrackedEffect(() => {
     const relPath = props.relativePath
     if (!relPath || isImage()) return
@@ -90,14 +101,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
 
     void window.openpi.readFile(relPath, props.cwd).then((result) => {
       if (cancelled) return
-      if (result) {
-        setContent(result.content)
-        setEditBuffer(result.content)
-        setTruncated(result.truncated)
-      } else {
-        setContent(null)
-        setEditBuffer('')
-      }
+      applyReadResult(result)
       setLoading(false)
     })
 
@@ -114,15 +118,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     if (!becameActive || isImage() || !props.relativePath || isDirty()) return
     let cancelled = false
     void window.openpi.readFile(props.relativePath, props.cwd).then((result) => {
-      if (cancelled || isDirty()) return
-      if (result) {
-        setContent(result.content)
-        setEditBuffer(result.content)
-        setTruncated(result.truncated)
-      } else {
-        setContent(null)
-        setEditBuffer('')
-      }
+      if (!cancelled && !isDirty()) applyReadResult(result)
     })
     return () => {
       cancelled = true
