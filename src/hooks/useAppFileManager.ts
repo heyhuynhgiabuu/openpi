@@ -2,7 +2,15 @@ import { createSignal } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, SkillItem } from '../lib/ipc'
-import { isDiffPreviewTab, makeDiffPreviewTab } from '../lib/previewTabs'
+import {
+  isDiffPreviewTab,
+  isNewPreviewTab,
+  isSpecialPreviewTab,
+  isSubagentPreviewTab,
+  makeDiffPreviewTab,
+  makeNewPreviewTab,
+  makeSubagentPreviewTab,
+} from '../lib/previewTabs'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 
 interface UseAppFileManagerOptions {
@@ -26,11 +34,32 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [fileFindOpen, setFileFindOpen] = createSignal(false)
   const [activeDiff, setActiveDiff] = createSignal<GitFileDiff | null>(null)
 
-  const selectPreviewTab = (tab: string) => {
+  const selectPreviewTab = (
+    tab: string,
+    opts?: { replaceNewTab?: boolean; replaceActiveSubagent?: boolean }
+  ) => {
     const files = openFiles()
+    const currentIdx = activeFileIdx()
+    const currentTab = files[currentIdx]
     const existing = files.indexOf(tab)
     if (existing >= 0) {
+      if (opts?.replaceNewTab && isNewPreviewTab(currentTab) && existing !== currentIdx) {
+        const nextFiles = files.filter((_, i) => i !== currentIdx)
+        setOpenFiles(nextFiles)
+        setActiveFileIdx(existing > currentIdx ? existing - 1 : existing)
+        return
+      }
       setActiveFileIdx(existing)
+      return
+    }
+
+    if (
+      (opts?.replaceNewTab && isNewPreviewTab(currentTab)) ||
+      (opts?.replaceActiveSubagent && isSubagentPreviewTab(currentTab))
+    ) {
+      const nextFiles = files.map((f, i) => (i === currentIdx ? tab : f))
+      setOpenFiles(nextFiles)
+      setActiveFileIdx(currentIdx)
       return
     }
 
@@ -40,11 +69,27 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   }
 
   const openFile = (relPath: string) => {
-    selectPreviewTab(relPath)
+    selectPreviewTab(relPath, { replaceNewTab: true })
   }
 
   const openReviewTab = () => {
-    selectPreviewTab(makeDiffPreviewTab())
+    selectPreviewTab(makeDiffPreviewTab(), { replaceNewTab: true })
+  }
+
+  const openNewTab = () => {
+    selectPreviewTab(makeNewPreviewTab())
+  }
+
+  const openSubagentTab = (childConversationId: number, replaceActiveSubagent = false) => {
+    selectPreviewTab(makeSubagentPreviewTab(childConversationId), {
+      replaceNewTab: true,
+      replaceActiveSubagent,
+    })
+  }
+
+  const closeTabById = (tabId: string) => {
+    const idx = openFiles().indexOf(tabId)
+    if (idx >= 0) closeFile(idx)
   }
 
   const closeFile = (idx: number) => {
@@ -63,7 +108,8 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const closeDeletedFilePreviews = (relPath: string, isDir: boolean) => {
     const prefix = `${relPath.replace(/\/+$/, '')}/`
     const newFiles = openFiles().filter(
-      (file) => isDiffPreviewTab(file) || (file !== relPath && !(isDir && file.startsWith(prefix)))
+      (file) =>
+        isSpecialPreviewTab(file) || (file !== relPath && !(isDir && file.startsWith(prefix)))
     )
     if (newFiles.length === openFiles().length) return
     setOpenFiles(newFiles)
@@ -231,6 +277,9 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     // handlers
     openFile,
     openReviewTab,
+    openNewTab,
+    openSubagentTab,
+    closeTabById,
     closeFile,
 
     closeDeletedFilePreviews,

@@ -31,11 +31,11 @@ type OtherEntry = {
   message: Message
 }
 
-type RenderItem = AssistantGroup | OtherEntry
+export type RenderItem = AssistantGroup | OtherEntry
 
 type RenderRole = 'assistant' | 'user' | 'system' | 'extension'
 
-function groupMessages(messages: Message[]): RenderItem[] {
+export function groupMessages(messages: Message[]): RenderItem[] {
   const result: RenderItem[] = []
   let i = 0
   while (i < messages.length) {

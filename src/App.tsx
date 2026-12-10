@@ -42,8 +42,10 @@ export default function App() {
   >(undefined)
   const [terminalOpen, setTerminalOpen] = createSignal(false)
   const [newTerminalRequest, setNewTerminalRequest] = createSignal(0)
-  const [gitPanelOpen, _setGitPanelOpen] = createSignal(false)
   const [rightPanelOpen, setRightPanelOpen] = createSignal(true)
+  const [rightPanelTab, setRightPanelTab] = createSignal<'overview' | 'changes' | 'files'>(
+    'overview'
+  )
   const [scrollToMessageId, setScrollToMessageId] = createSignal<string | null>(null)
   // ConversationPane strips the `:` suffix; the nonce makes a repeat jump re-fire.
   const navigateToMessage = (entryId: string) => setScrollToMessageId(`${entryId}:${Date.now()}`)
@@ -55,7 +57,6 @@ export default function App() {
     input: () => session.input,
     send: (prefix) => void session.send(prefix),
   })
-  const [gitPanelTab, setGitPanelTab] = createSignal<'changes'>('changes')
 
   const { pendingDelete, setPendingDelete, requestDeleteSession, confirmDeleteSession } =
     useHomescreenDelete(session)
@@ -201,14 +202,13 @@ export default function App() {
               homescreenOpen={homescreenOpen()}
               setHomescreenOpen={setHomescreenOpen}
               rightPanelOpen={rightPanelOpen()}
+              setRightPanelOpen={setRightPanelOpen}
+              rightPanelTab={rightPanelTab()}
+              setRightPanelTab={setRightPanelTab}
               terminalOpen={terminalOpen()}
               newTerminalRequest={newTerminalRequest()}
               setTerminalOpen={setTerminalOpen}
-              gitPanelOpen={gitPanelOpen()}
-              gitPanelSide={layout.gitPanelSide()}
               gitPanelWidth={layout.gitPanelWidth()}
-              gitPanelTab={gitPanelTab()}
-              setGitPanelTab={setGitPanelTab}
               setFileSearchOpen={fileManager.setFileSearchOpen}
               setFileFindOpen={fileManager.setFileFindOpen}
               showGitHistory={showGitHistory()}

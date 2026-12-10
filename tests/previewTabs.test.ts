@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { diffPreviewPath, isDiffPreviewTab, makeDiffPreviewTab } from '../src/lib/previewTabs'
+import type { OpenPiSubagentNode } from '../src/lib/ipc'
+import {
+  diffPreviewPath,
+  isDiffPreviewTab,
+  isNewPreviewTab,
+  isSpecialPreviewTab,
+  isSubagentPreviewTab,
+  makeDiffPreviewTab,
+  makeNewPreviewTab,
+  makeSubagentPreviewTab,
+  parseSubagentPreviewTab,
+  previewTabLabel,
+} from '../src/lib/previewTabs'
 
 /**
  * The review surface is a preview tab like any other, but it has no file behind
@@ -27,5 +39,43 @@ describe('diff preview tab', () => {
   it('labels the review tab and passes other tabs through', () => {
     expect(diffPreviewPath(makeDiffPreviewTab())).toBe('Review')
     expect(diffPreviewPath('src/App.tsx')).toBe('src/App.tsx')
+  })
+})
+
+describe('special preview tabs (new tab & subagent inspector)', () => {
+  it('identifies new tab and subagent tabs and parses valid positive IDs', () => {
+    const newTab = makeNewPreviewTab()
+    const subTab = makeSubagentPreviewTab(42)
+
+    expect(isNewPreviewTab(newTab)).toBe(true)
+    expect(isSubagentPreviewTab(subTab)).toBe(true)
+    expect(parseSubagentPreviewTab(subTab)).toBe(42)
+    expect(parseSubagentPreviewTab('openpi-subagent://0')).toBeNull()
+    expect(parseSubagentPreviewTab('openpi-subagent://abc')).toBeNull()
+    expect(isSpecialPreviewTab(newTab)).toBe(true)
+    expect(isSpecialPreviewTab(subTab)).toBe(true)
+    expect(isSpecialPreviewTab(makeDiffPreviewTab())).toBe(true)
+    expect(isSpecialPreviewTab('src/App.tsx')).toBe(false)
+  })
+
+  it('resolves human-readable tab labels including subagent names', () => {
+    const subagents: OpenPiSubagentNode[] = [
+      {
+        taskId: 1,
+        kind: 'openpi.subagent.run',
+        conversationId: 10,
+        childConversationIds: [42],
+        status: 'running',
+        background: true,
+        abortRequested: false,
+        name: 'ADE Architecture Advisor',
+      },
+    ]
+
+    expect(previewTabLabel(makeDiffPreviewTab(), subagents)).toBe('Review')
+    expect(previewTabLabel(makeNewPreviewTab(), subagents)).toBe('New Tab')
+    expect(previewTabLabel(makeSubagentPreviewTab(42), subagents)).toBe('ADE Architecture Advisor')
+    expect(previewTabLabel(makeSubagentPreviewTab(99), subagents)).toBe('Subagent #99')
+    expect(previewTabLabel('src/components/App.tsx', subagents)).toBe('App.tsx')
   })
 })

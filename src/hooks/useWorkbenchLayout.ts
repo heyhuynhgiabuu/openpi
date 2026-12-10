@@ -1,5 +1,4 @@
 import { createSignal, onSettled } from 'solid-js'
-import { DEFAULT_GIT_PANEL_SIDE, type GitPanelSide, parseGitPanelSide } from '../lib/panelLayout'
 
 const GIT_PANEL_DEFAULT = 260
 const GIT_MIN = 300
@@ -9,43 +8,12 @@ const PREVIEW_MIN = 280
 const PREVIEW_MAX = 900
 
 export function useWorkbenchLayout() {
-  const [gitPanelSide, setGitPanelSide] = createSignal<GitPanelSide>(DEFAULT_GIT_PANEL_SIDE)
-  const [isDraggingGit, setIsDraggingGit] = createSignal(false)
-  const [dropSide, setDropSide] = createSignal<GitPanelSide | null>(null)
   const [gitPanelWidth, setGitPanelWidth] = createSignal(GIT_PANEL_DEFAULT)
   const [previewWidth, setPreviewWidth] = createSignal(PREVIEW_DEFAULT)
   let workbenchRef: HTMLDivElement | undefined
 
   const setWorkbenchRef = (element: HTMLDivElement) => {
     workbenchRef = element
-  }
-
-  const startGitDrag = (event: MouseEvent) => {
-    event.preventDefault()
-    event.stopPropagation()
-    setIsDraggingGit(true)
-    setDropSide(gitPanelSide())
-    document.body.classList.add('panel-dragging')
-
-    const onMove = (moveEvent: MouseEvent) => {
-      if (!workbenchRef) return
-      const rect = workbenchRef.getBoundingClientRect()
-      setDropSide((moveEvent.clientX - rect.left) / rect.width < 0.5 ? 'left' : 'right')
-    }
-    const onUp = () => {
-      const target = dropSide()
-      if (target && target !== gitPanelSide()) {
-        setGitPanelSide(target)
-        void window.openpi.setPref('panel.git_side', target)
-      }
-      setIsDraggingGit(false)
-      setDropSide(null)
-      document.body.classList.remove('panel-dragging')
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
   }
 
   onSettled(() => {
@@ -56,20 +24,7 @@ export function useWorkbenchLayout() {
         if (!Number.isNaN(next)) setGitPanelWidth(Math.max(GIT_MIN, Math.min(GIT_MAX, next)))
       })
       .catch(() => {})
-    window.openpi
-      .getPref('panel.git_side')
-      .then((raw) => setGitPanelSide(parseGitPanelSide(raw)))
-      .catch(() => {})
   })
-
-  const resizeGitPanel = (delta: number) => {
-    const sign = gitPanelSide() === 'left' ? 1 : -1
-    setGitPanelWidth((prev) => {
-      const next = Math.max(GIT_MIN, Math.min(GIT_MAX, prev + sign * delta))
-      void window.openpi.setPref('panel.git_panel_width', String(next))
-      return next
-    })
-  }
 
   const resizeRightPanel = (delta: number) => {
     setGitPanelWidth((prev) => {
@@ -84,15 +39,11 @@ export function useWorkbenchLayout() {
   }
 
   return {
-    gitPanelSide,
-    isDraggingGit,
-    dropSide,
     gitPanelWidth,
     previewWidth,
     setWorkbenchRef,
-    startGitDrag,
-    resizeGitPanel,
     resizeRightPanel,
     resizePreview,
+    getWorkbenchRef: () => workbenchRef,
   }
 }
