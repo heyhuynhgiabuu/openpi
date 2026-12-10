@@ -843,7 +843,8 @@ body.panel-dragging {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface-soft);
+  background: var(--surface-inset);
+  border: 1px solid var(--hairline-soft);
   overflow: hidden;
   position: relative;
 }
@@ -880,7 +881,8 @@ body.panel-dragging {
   display: flex;
   align-items: stretch;
   height: 40px;
-  background: var(--surface-soft);
+  background: var(--canvas);
+  border-bottom: 1px solid var(--hairline);
 }
 .main-panel-preview-header .ftb-bar {
   flex: 1;
@@ -1417,7 +1419,7 @@ body.panel-dragging {
   display: flex;
   justify-content: center;
   padding: 28px 20px;
-  background: var(--canvas);
+  background: var(--surface-inset);
 }
 
 .new-tab-launcher-inner {
@@ -1530,7 +1532,7 @@ body.panel-dragging {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  background: var(--canvas);
+  background: var(--surface-inset);
 }
 
 .subagent-inspector-header {
@@ -1540,7 +1542,7 @@ body.panel-dragging {
   gap: 10px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  background: var(--canvas);
   flex-shrink: 0;
 }
 
@@ -1708,7 +1710,7 @@ body.panel-dragging {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  background: var(--canvas);
+  background: var(--surface-inset);
 }
 
 .side-question-header {
@@ -1718,7 +1720,7 @@ body.panel-dragging {
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  background: var(--canvas);
   flex-shrink: 0;
 }
 

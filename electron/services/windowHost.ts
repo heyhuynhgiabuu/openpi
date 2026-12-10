@@ -73,7 +73,7 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
     title: 'OpenPi',
     icon: appIconPath(),
     titleBarStyle: 'hiddenInset',
-    backgroundColor: '#111111',
+    backgroundColor: '#151517',
     webPreferences: {
       preload: path.resolve(options.currentDir, '../preload/index.js'),
       contextIsolation: true,

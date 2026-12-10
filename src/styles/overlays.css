@@ -3427,7 +3427,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--surface-soft);
+  background: var(--surface-inset);
   color: var(--ink);
 }
 

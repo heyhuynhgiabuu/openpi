@@ -21,7 +21,7 @@ const stored = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
 
 /** The six shiki vars the stylesheet palette resolves to when a theme omits them. */
 const sheetShiki = {
-  '--shiki-color-background': '#1b1a19',
+  '--shiki-color-background': '#0d0d0f',
   '--shiki-color-text': '#f7f3ee',
   '--shiki-token-keyword': '#3b82f6',
   '--shiki-token-comment': '#68625d',
@@ -46,15 +46,15 @@ describe('persisting an applied theme', () => {
     // source in this palette. The shiki vars read from those five and from
     // `--ink`, so they fall back to the stylesheet palette a browser resolves.
     expect(stored()).toEqual({
-      '--canvas': '#11111b',
-      '--canvas-warm': '#11111b',
+      '--canvas': '#1e1e2e',
+      '--canvas-warm': '#1e1e2e',
       '--scrim': '#11111b',
       '--footer': '#11111b',
       '--surface-soft': '#1e1e2e',
       '--surface-inset': '#11111b',
       '--ink': '#cdd6f4',
       '--accent': '#cba6f7',
-      '--shiki-color-background': '#1e1e2e',
+      '--shiki-color-background': '#11111b',
       '--shiki-color-text': '#cdd6f4',
       '--shiki-token-keyword': '#cba6f7',
       '--shiki-token-comment': '#68625d',
@@ -84,6 +84,7 @@ describe('persisting an applied theme', () => {
       '--footer': '#000000',
       '--surface-inset': '#000000',
       ...sheetShiki,
+      '--shiki-color-background': '#000000',
     })
   })
 
@@ -221,7 +222,7 @@ describe('restoreThemeFromStorage', () => {
     localStorage.setItem(STORAGE_KEY, snapshot ?? '')
     restoreThemeFromStorage()
 
-    expect(read('--canvas')).toBe('#11111b')
+    expect(read('--canvas')).toBe('#1e1e2e')
     expect(read('--shiki-token-keyword')).toBe('#cba6f7')
   })
 

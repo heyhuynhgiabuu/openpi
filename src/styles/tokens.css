@@ -42,18 +42,18 @@
   --primary-active: #ffffff;
   --on-primary: #141414;
 
-  --canvas: #111111;
-  --canvas-warm: #161514;
-  --surface-soft: #1b1a19;
-  --surface-card: #242321;
-  --surface-raised: #2e2c2a;
-  --surface-inset: #0d0d0d;
-  --scrim: #101010;
-  --footer: #080808;
+  --canvas: #151517;
+  --canvas-warm: #18181b;
+  --surface-soft: #1c1c20;
+  --surface-card: #222227;
+  --surface-raised: #2b2b31;
+  --surface-inset: #0d0d0f;
+  --scrim: #121214;
+  --footer: #101012;
 
-  --hairline: #2a2927;
-  --hairline-soft: #20201f;
-  --hairline-strong: #494744;
+  --hairline: #27272b;
+  --hairline-soft: #1e1e22;
+  --hairline-strong: #3f3f46;
 
   --ink: #f7f3ee;
   --ink-soft: #ded8d1;
@@ -95,7 +95,7 @@
   --r-pill: 9999px;
 
   /* Literal hex defaults required by Shiki css-variables theme (overwritten by themeApply.ts) */
-  --shiki-color-background: #1b1a19;
+  --shiki-color-background: #0d0d0f;
   --shiki-color-text: #f7f3ee;
   --shiki-token-keyword: #3b82f6;
   --shiki-token-string: #86efac;
@@ -137,9 +137,9 @@
   --primary: #171513;
   --primary-active: #000000;
   --on-primary: #faf7f2;
-  --canvas: #f4f1ec;
-  --canvas-warm: #eee9e1;
-  --surface-soft: #ebe6dd;
+  --canvas: #ece7df;
+  --canvas-warm: #e6e0d6;
+  --surface-soft: #f4f1ec;
   --surface-card: #e5dfd5;
   --surface-raised: #dbd4c8;
   --surface-inset: #fbf8f2;

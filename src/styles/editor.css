@@ -6,7 +6,7 @@
   min-height: 0;
   display: flex;
   overflow: hidden;
-  background: var(--canvas);
+  background: var(--surface-inset);
 }
 
 .fv-modal {
@@ -14,7 +14,7 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  background: var(--canvas);
+  background: var(--surface-inset);
   border: none;
   border-radius: 0;
   display: flex;
@@ -35,7 +35,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 6px 0 12px;
-  background: var(--surface-soft);
+  background: var(--canvas);
+  border-bottom: 1px solid var(--hairline-soft);
   gap: 8px;
 }
 .fv-topbar-identity {
@@ -181,7 +182,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  background: var(--surface-soft);
+  background: var(--canvas);
   flex-shrink: 0;
   height: 34px;
   box-sizing: border-box;
@@ -419,7 +420,7 @@
   font-family: 'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12.5px;
   line-height: 1.6;
-  background: var(--surface-soft);
+  background: var(--surface-inset);
   color: var(--ink);
 }
 
@@ -565,7 +566,7 @@
   overflow-x: hidden;
   overflow-y: hidden;
   scrollbar-width: none;
-  background: var(--surface-soft);
+  background: var(--canvas);
   gap: 0;
 }
 .ftb-bar::-webkit-scrollbar {
@@ -633,7 +634,7 @@
 }
 .ftb-tab.is-active {
   color: var(--ink);
-  background: var(--surface-card);
+  background: var(--surface-inset);
 }
 
 .ftb-tab:focus-visible {
@@ -1235,7 +1236,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--canvas);
+  background: var(--surface-inset);
 }
 .fv-split-preview-header {
   height: 36px;
@@ -1245,7 +1246,7 @@
   gap: 6px;
   padding: 0 4px 0 10px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  background: var(--canvas);
   border-left: 1px solid var(--hairline);
 }
 .fv-split-preview-title {

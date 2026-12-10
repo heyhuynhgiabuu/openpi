@@ -7,9 +7,12 @@ import {
   Loader2,
   MessageCircle,
   Search,
+  Terminal,
 } from '@/lib/icons'
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
+
+const COMPLETED_PAGE_SIZE = 6
 
 export interface RightPanelOverviewProps {
   changeCount: number | null
@@ -20,6 +23,7 @@ export interface RightPanelOverviewProps {
   onOpenChanges: () => void
   onOpenHistory: () => void
   onOpenFileSearch: () => void
+  onOpenTerminal?: () => void
   onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
 }
@@ -56,7 +60,16 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
     inspectableSubagents().filter((node) => isSubagentWorking(node))
   )
   const completedSubagents = createMemo(() =>
-    inspectableSubagents().filter((node) => !isSubagentWorking(node))
+    inspectableSubagents()
+      .filter((node) => !isSubagentWorking(node))
+      .reverse()
+  )
+  const [showAllCompleted, setShowAllCompleted] = createSignal(false)
+  const visibleCompletedSubagents = createMemo(() =>
+    showAllCompleted() ? completedSubagents() : completedSubagents().slice(0, COMPLETED_PAGE_SIZE)
+  )
+  const hiddenCompletedCount = createMemo(() =>
+    Math.max(0, completedSubagents().length - COMPLETED_PAGE_SIZE)
   )
 
   return (
@@ -99,6 +112,13 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
           <span class="rp-overview-label">History</span>
         </button>
 
+        <Show when={props.onOpenTerminal}>
+          <button type="button" class="rp-overview-item" onClick={() => props.onOpenTerminal?.()}>
+            <Terminal size={14} class="rp-overview-icon" />
+            <span class="rp-overview-label">Terminal</span>
+          </button>
+        </Show>
+
         <Show when={props.onOpenSideQuestion}>
           <button
             type="button"
@@ -139,6 +159,9 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
                     >
                       <Loader2 size={13} class="rp-overview-spinner" />
                       <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
+                      <Show when={node.background}>
+                        <span class="rp-overview-bg-pill">bg</span>
+                      </Show>
                     </button>
                   )
                 }}
@@ -149,7 +172,7 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
           <Show when={completedSubagents().length > 0}>
             <div class="rp-overview-subheading">Completed</div>
             <div class="rp-overview-subagent-list">
-              <For each={completedSubagents()}>
+              <For each={visibleCompletedSubagents()}>
                 {(node) => {
                   const childId = node.childConversationIds[0]
                   return (
@@ -162,10 +185,24 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
                     >
                       <CheckCircle2 size={13} class="rp-overview-done-icon" />
                       <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
+                      <Show when={node.background}>
+                        <span class="rp-overview-bg-pill">bg</span>
+                      </Show>
                     </button>
                   )
                 }}
               </For>
+              <Show when={hiddenCompletedCount() > 0}>
+                <button
+                  type="button"
+                  class="rp-overview-show-more"
+                  onClick={() => setShowAllCompleted((v) => !v)}
+                >
+                  {showAllCompleted()
+                    ? 'Show fewer'
+                    : `Show ${hiddenCompletedCount()} more subagent${hiddenCompletedCount() === 1 ? '' : 's'}`}
+                </button>
+              </Show>
             </div>
           </Show>
         </Show>

@@ -11,14 +11,14 @@ import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from '../../lib/
 import type { SessionHistoryMessage } from '../../lib/ipc'
 import type { Message, SystemMessage, ToolCard } from '../../types/session'
 import { ExtensionResponseCard } from './ExtensionResponseCard'
+import { type LiveActivity, LiveActivityRow } from './LiveActivityRow'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions } from './MessageActions'
 import { SystemMsg } from './SystemMessage'
 import { ToolCardView } from './ToolCardView'
 import {
-  buildSegments,
-  type Segment,
-  splitTurnSegments,
+  buildNarrativeChunks,
+  type NarrativeChunk,
   type TaskStatus,
   ThinkingBlock,
   TurnWorklog,
@@ -45,23 +45,46 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
     props.messages.reduce((sum, m) => sum + (m.durationMs ?? 0), 0)
   )
 
-  const [segments, setSegments] = createStore<Segment[]>([])
+  const [chunks, setChunks] = createStore<NarrativeChunk[]>([])
   createTrackedEffect(() => {
-    setSegments(reconcile(buildSegments(props.messages), 'id'))
+    setChunks(reconcile(buildNarrativeChunks(props.messages), 'id'))
   })
 
-  const split = createMemo(() => splitTurnSegments(segments))
-  const hasContent = createMemo(() => segments.length > 0)
+  const hasContent = createMemo(() => chunks.length > 0)
   const latestVisibleToolCallId = createMemo(() => {
     let id: string | null = null
-    for (const segment of segments) {
-      if (segment.kind !== 'rail') continue
-      for (const card of segment.cards) id = card.toolCallId
+    for (const chunk of chunks) {
+      if (chunk.kind !== 'work') continue
+      for (const segment of chunk.segments) {
+        if (segment.kind !== 'rail') continue
+        for (const card of segment.cards) id = card.toolCallId
+      }
     }
     return id
   })
   const shouldShimmerTool = (card: ToolCard) =>
     card.streaming || (props.agentStreaming && card.toolCallId === latestVisibleToolCallId())
+
+  const liveActivity = createMemo<LiveActivity | null>(() => {
+    if (!props.agentStreaming) return null
+    for (let i = props.messages.length - 1; i >= 0; i -= 1) {
+      const msg = props.messages[i]
+      for (let j = msg.toolCards.length - 1; j >= 0; j -= 1) {
+        const card = msg.toolCards[j]
+        if (card.toolName === 'update_plan' || !card.streaming) continue
+        return { kind: 'tool', key: card.toolCallId, label: card.toolName }
+      }
+    }
+    const last = lastMsg()
+    if (last?.streaming && last.thinking && !last.text) {
+      return {
+        kind: 'thinking',
+        key: `${last.id}:thinking:${props.messages.length}`,
+        label: 'Thinking',
+      }
+    }
+    return null
+  })
 
   const getAllText = () =>
     props.messages
@@ -70,33 +93,45 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
       .join('\n\n')
 
   const modelName = createMemo(() => props.messages.find((msg) => msg.modelName)?.modelName)
+  const lastModelName = createMemo(
+    () => [...props.messages].reverse().find((m) => m.modelName)?.modelName
+  )
+  const lastMsgId = createMemo(() => lastMsg()?.id ?? '')
 
   return (
     <div class="message-row assistant-message-row">
       <div class="assistant-body">
-        <TurnWorklog
-          segments={split().workSegments}
-          hasFinalText={Boolean(split().finalText)}
-          durationMs={totalDurationMs()}
-          agentStreaming={props.agentStreaming}
-          shouldShimmerTool={shouldShimmerTool}
-          onFileClick={props.onFileClick}
-          onOpenSubSession={props.onOpenSubSession}
-          onCancelTask={props.onCancelTask}
-          resolveTaskId={props.resolveTaskId}
-          resolveTaskStatus={props.resolveTaskStatus}
-          displayPreferences={props.displayPreferences}
-        />
+        <For each={chunks}>
+          {(chunk) => {
+            if (chunk.kind === 'work') {
+              const chunkStreaming = createMemo(() => props.agentStreaming && !chunk.followedByText)
+              return (
+                <TurnWorklog
+                  segments={chunk.segments}
+                  hasFinalText={chunk.followedByText}
+                  durationMs={chunk.durationMs}
+                  agentStreaming={chunkStreaming()}
+                  shouldShimmerTool={shouldShimmerTool}
+                  onFileClick={props.onFileClick}
+                  onOpenSubSession={props.onOpenSubSession}
+                  onCancelTask={props.onCancelTask}
+                  resolveTaskId={props.resolveTaskId}
+                  resolveTaskStatus={props.resolveTaskStatus}
+                  displayPreferences={props.displayPreferences}
+                />
+              )
+            }
+            return (
+              <MarkdownContent
+                text={chunk.content}
+                streaming={chunk.streaming}
+                onFileClick={props.onFileClick}
+              />
+            )
+          }}
+        </For>
 
-        <Show when={split().finalText}>
-          {(finalSeg) => (
-            <MarkdownContent
-              text={finalSeg().content}
-              streaming={finalSeg().streaming}
-              onFileClick={props.onFileClick}
-            />
-          )}
-        </Show>
+        <Show when={liveActivity()}>{(activity) => <LiveActivityRow activity={activity()} />}</Show>
 
         <Show when={!hasContent() && lastMsg()?.streaming}>
           <div class="typing-dots">
@@ -122,11 +157,11 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
         </Show>
 
         <MessageActions
-          messageId={lastMsg()?.id ?? ''}
+          messageId={lastMsgId()}
           getText={getAllText}
           streaming={lastMsg()?.streaming}
           onFork={props.onFork}
-          modelName={[...props.messages].reverse().find((m) => m.modelName)?.modelName}
+          modelName={lastModelName()}
           durationMs={totalDurationMs()}
         />
       </div>
