@@ -116,6 +116,7 @@ export function GitPanel(props: GitPanelProps) {
   const actions = useGitPanelActions({
     cwd: () => props.cwd,
     readOnly: () => Boolean(props.readOnly),
+    hideHeader: () => Boolean(props.hideHeader),
     isMounted: () => mounted,
     status,
     setStatus,

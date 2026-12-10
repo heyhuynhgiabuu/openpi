@@ -31,6 +31,12 @@ async function resolveRemoteGitContext(
   const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
   const canon = await env.canonicalPath(loc.remoteCwd, BACKGROUND_CONTEXT)
   if (!canon.ok) return null
+  const top = await runRemoteGit({ env, cwd: canon.value }, ['rev-parse', '--show-toplevel'])
+  const topPath = top.ok ? top.stdout.trim() : ''
+  if (topPath) {
+    const topCanon = await env.canonicalPath(topPath, BACKGROUND_CONTEXT)
+    if (topCanon.ok) return { env, cwd: topCanon.value }
+  }
   return { env, cwd: canon.value }
 }
 
@@ -40,6 +46,7 @@ async function runRemoteGit(
 ): Promise<{ ok: boolean; stdout: string }> {
   let stdout = ''
   let bytes = 0
+  let truncated = false
   const result = await ctx.env.exec(
     ['git', ...args],
     {
@@ -47,11 +54,10 @@ async function runRemoteGit(
       timeout: GIT_TIMEOUT_MS,
       onOutput: (text, _ctx, info) => {
         if (info.stream !== 'stdout') return
-        if (bytes >= MAX_GIT_STDOUT_BYTES) return
+        if (truncated) return
         const nextBytes = Buffer.byteLength(text, 'utf8')
         if (bytes + nextBytes > MAX_GIT_STDOUT_BYTES) {
-          stdout += text.slice(0, Math.max(0, MAX_GIT_STDOUT_BYTES - bytes))
-          bytes = MAX_GIT_STDOUT_BYTES
+          truncated = true
           return
         }
         stdout += text
@@ -60,8 +66,8 @@ async function runRemoteGit(
     },
     BACKGROUND_CONTEXT
   )
-  if (!result.ok || result.value.exitCode !== 0) {
-    return { ok: false, stdout }
+  if (truncated || !result.ok || result.value.exitCode !== 0) {
+    return { ok: false, stdout: truncated ? '' : stdout }
   }
   return { ok: true, stdout }
 }
@@ -182,6 +188,26 @@ async function readRemoteUntrackedDiff(
   }
 }
 
+function buildDiffResult(
+  safePath: string,
+  rawPatch: string,
+  oldContent: string | undefined,
+  newContent: string | undefined,
+  allowNew: boolean
+): GitFileDiff {
+  const { added, removed } = countDiffLines(rawPatch)
+  return {
+    path: safePath,
+    rawPatch,
+    oldContent,
+    newContent,
+    totalAdded: added,
+    totalRemoved: removed,
+    isNew: allowNew && added > 0 && removed === 0,
+    isDeleted: removed > 0 && added === 0,
+  }
+}
+
 async function buildScopedDiff(
   ctx: RemoteGitContext,
   safePath: string,
@@ -201,23 +227,12 @@ async function buildScopedDiff(
     ])
     if (!diffRes.ok || !diffRes.stdout.trim()) return emptyRemoteFileDiff(safePath)
     const mergeBaseRes = await runRemoteGit(ctx, ['merge-base', base, 'HEAD'])
-    const mergeBaseCandidate = mergeBaseRes.ok ? sanitizeGitRef(mergeBaseRes.stdout.trim()) : null
-    const baseRef = mergeBaseCandidate ?? base
+    const baseRef = (mergeBaseRes.ok ? sanitizeGitRef(mergeBaseRes.stdout.trim()) : null) ?? base
     const [oldContent, newContent] = await Promise.all([
       readRemoteGitShow(ctx, `${baseRef}:${safePath}`),
       readRemoteGitShow(ctx, `HEAD:${safePath}`),
     ])
-    const { added, removed } = countDiffLines(diffRes.stdout)
-    return {
-      path: safePath,
-      rawPatch: diffRes.stdout,
-      oldContent,
-      newContent,
-      totalAdded: added,
-      totalRemoved: removed,
-      isNew: added > 0 && removed === 0,
-      isDeleted: removed > 0 && added === 0,
-    }
+    return buildDiffResult(safePath, diffRes.stdout, oldContent, newContent, true)
   }
 
   if (scope === 'staged') {
@@ -234,17 +249,7 @@ async function buildScopedDiff(
       readRemoteGitShow(ctx, `HEAD:${safePath}`),
       readRemoteGitShow(ctx, `:0:${safePath}`),
     ])
-    const { added, removed } = countDiffLines(diffRes.stdout)
-    return {
-      path: safePath,
-      rawPatch: diffRes.stdout,
-      oldContent,
-      newContent,
-      totalAdded: added,
-      totalRemoved: removed,
-      isNew: false,
-      isDeleted: removed > 0 && added === 0,
-    }
+    return buildDiffResult(safePath, diffRes.stdout, oldContent, newContent, false)
   }
 
   const diffRes = await runRemoteGit(ctx, ['diff', '--no-color', '--unified=3', '--', safePath])
@@ -253,17 +258,7 @@ async function buildScopedDiff(
     readRemoteGitShow(ctx, `:0:${safePath}`),
     readRemoteWorkingFile(ctx, safePath),
   ])
-  const { added, removed } = countDiffLines(diffRes.stdout)
-  return {
-    path: safePath,
-    rawPatch: diffRes.stdout,
-    oldContent,
-    newContent,
-    totalAdded: added,
-    totalRemoved: removed,
-    isNew: added > 0 && removed === 0,
-    isDeleted: removed > 0 && added === 0,
-  }
+  return buildDiffResult(safePath, diffRes.stdout, oldContent, newContent, true)
 }
 
 export async function getRemoteGitFileDiff(
@@ -273,7 +268,9 @@ export async function getRemoteGitFileDiff(
   options: { scope?: 'unstaged' | 'staged' | 'branch' | 'auto'; baseBranch?: string } = {}
 ): Promise<GitFileDiff> {
   const safePath = sanitizeRelativeGitPath(filePath)
-  if (!safePath) return emptyRemoteFileDiff(filePath)
+  if (!safePath || (options.baseBranch !== undefined && !sanitizeGitRef(options.baseBranch))) {
+    return emptyRemoteFileDiff(safePath ?? filePath)
+  }
   const ctx = await resolveRemoteGitContext(durableHost, workspaceKey)
   if (!ctx) return emptyRemoteFileDiff(safePath)
   const scope = options.scope ?? 'auto'

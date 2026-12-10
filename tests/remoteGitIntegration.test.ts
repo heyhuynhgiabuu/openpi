@@ -12,6 +12,7 @@ import {
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 
 const tempDirs: string[] = []
+const VIRTUAL_ROOT = '/srv/repo'
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -36,23 +37,33 @@ function git(cwd: string, args: string[]): string {
 
 function createRealGitHost(repoDir: string): DurableMainHost {
   const realRepo = fs.realpathSync(repoDir)
+  const toHostPath = (remotePosixPath: string): string => {
+    const rel = path.posix.relative(VIRTUAL_ROOT, remotePosixPath)
+    return rel ? path.join(realRepo, ...rel.split('/')) : realRepo
+  }
+  const toRemotePath = (hostPath: string): string => {
+    const rel = path.relative(realRepo, hostPath).split(path.sep).join('/')
+    return rel ? path.posix.join(VIRTUAL_ROOT, rel) : VIRTUAL_ROOT
+  }
+
   return {
     getRemoteExecutionEnv: vi.fn(async () => ({
       canonicalPath: async (p: string) => {
         try {
-          return { ok: true as const, value: fs.realpathSync(p) }
+          const resolved = fs.realpathSync(toHostPath(p))
+          return { ok: true as const, value: toRemotePath(resolved) }
         } catch {
           return { ok: false as const, error: { code: 'not_found', message: 'missing' } }
         }
       },
       fileInfo: async (p: string) => {
         try {
-          const stat = fs.statSync(p)
+          const stat = fs.statSync(toHostPath(p))
           return {
             ok: true as const,
             value: {
               kind: stat.isFile() ? 'file' : 'directory',
-              name: path.basename(p),
+              name: path.posix.basename(p),
               size: stat.size,
             },
           }
@@ -62,7 +73,7 @@ function createRealGitHost(repoDir: string): DurableMainHost {
       },
       readTextFile: async (p: string) => {
         try {
-          return { ok: true as const, value: fs.readFileSync(p, 'utf8') }
+          return { ok: true as const, value: fs.readFileSync(toHostPath(p), 'utf8') }
         } catch {
           return { ok: false as const, error: { code: 'not_found', message: 'missing' } }
         }
@@ -76,8 +87,13 @@ function createRealGitHost(repoDir: string): DurableMainHost {
       ) => {
         const argv = Array.isArray(command) ? [...command] : [command]
         const [bin, ...args] = argv
-        const res = spawnSync(bin, args, { cwd: options?.cwd ?? realRepo, encoding: 'utf8' })
-        if (res.stdout) options?.onOutput?.(res.stdout, {}, { stream: 'stdout' })
+        const cwd = options?.cwd ? toHostPath(options.cwd) : realRepo
+        const res = spawnSync(bin, args, { cwd, encoding: 'utf8' })
+        let stdout = res.stdout ?? ''
+        if (args[0] === 'rev-parse' && args[1] === '--show-toplevel' && stdout.trim()) {
+          stdout = `${toRemotePath(fs.realpathSync(stdout.trim()))}\n`
+        }
+        if (stdout) options?.onOutput?.(stdout, {}, { stream: 'stdout' })
         return { ok: true as const, value: { exitCode: res.status ?? 1 } }
       },
     })),
@@ -85,14 +101,15 @@ function createRealGitHost(repoDir: string): DurableMainHost {
 }
 
 describe('Phase 9.3 remote Git real-git integration', () => {
-  it('parses real git status, branch, base, staged/unstaged/branch/untracked diffs, and blocks ref injection', async () => {
+  it('parses real git status, branch, base, diffs (including subfolder workspaces), and blocks ref injection', async () => {
     const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-remote-git-'))
     tempDirs.push(repoDir)
 
     git(repoDir, ['init', '-b', 'main'])
-    fs.writeFileSync(path.join(repoDir, 'app.ts'), 'export const v = 1\n')
+    fs.mkdirSync(path.join(repoDir, 'packages', 'app'), { recursive: true })
+    fs.writeFileSync(path.join(repoDir, 'packages', 'app', 'main.ts'), 'export const v = 1\n')
     fs.writeFileSync(path.join(repoDir, 'staged.ts'), 'export const s = 1\n')
-    git(repoDir, ['add', 'app.ts', 'staged.ts'])
+    git(repoDir, ['add', 'packages/app/main.ts', 'staged.ts'])
     git(repoDir, ['commit', '-m', 'init'])
 
     git(repoDir, ['checkout', '-b', 'feat/remote'])
@@ -100,47 +117,52 @@ describe('Phase 9.3 remote Git real-git integration', () => {
     git(repoDir, ['add', 'branch.ts'])
     git(repoDir, ['commit', '-m', 'branch change'])
 
-    // Unstaged modification, staged modification, and untracked file.
-    fs.writeFileSync(path.join(repoDir, 'app.ts'), 'export const v = 2\nexport const w = 3\n')
+    fs.writeFileSync(
+      path.join(repoDir, 'packages', 'app', 'main.ts'),
+      'export const v = 2\nexport const w = 3\n'
+    )
     fs.writeFileSync(path.join(repoDir, 'staged.ts'), 'export const s = 2\n')
     git(repoDir, ['add', 'staged.ts'])
     fs.writeFileSync(path.join(repoDir, 'untracked.txt'), 'hello\nworld\n')
 
-    const key = `ssh://local-test/${fs.realpathSync(repoDir)}`
+    const subKey = `ssh://local-test/${VIRTUAL_ROOT}/packages/app`
     const host = createRealGitHost(repoDir)
 
-    expect(await getRemoteGitBranch(host, key)).toBe('feat/remote')
-    expect(await getRemoteGitBranchBase(host, key)).toBe('main')
+    expect(await getRemoteGitBranch(host, subKey)).toBe('feat/remote')
+    expect(await getRemoteGitBranchBase(host, subKey)).toBe('main')
 
-    const status = await getRemoteGitStatus(host, key)
+    const status = await getRemoteGitStatus(host, subKey)
     expect(status?.branch).toBe('feat/remote')
     expect(status?.hasConflicts).toBe(false)
     expect(
       status?.files.map((f) => `${f.status}:${f.staged ? 'S' : 'U'}:${f.path}`).sort()
-    ).toEqual(['?:U:untracked.txt', 'M:S:staged.ts', 'M:U:app.ts'])
+    ).toEqual(['?:U:untracked.txt', 'M:S:staged.ts', 'M:U:packages/app/main.ts'])
 
-    const unstaged = await getRemoteGitFileDiff(host, key, 'app.ts', { scope: 'unstaged' })
+    // Subfolder workspace resolves repo-root-relative paths cleanly via rev-parse --show-toplevel.
+    const unstaged = await getRemoteGitFileDiff(host, subKey, 'packages/app/main.ts', {
+      scope: 'unstaged',
+    })
     expect(unstaged.oldContent).toBe('export const v = 1\n')
     expect(unstaged.newContent).toBe('export const v = 2\nexport const w = 3\n')
     expect(unstaged.totalAdded).toBe(2)
     expect(unstaged.totalRemoved).toBe(1)
 
-    const staged = await getRemoteGitFileDiff(host, key, 'staged.ts', { scope: 'staged' })
+    const staged = await getRemoteGitFileDiff(host, subKey, 'staged.ts', { scope: 'staged' })
     expect(staged.oldContent).toBe('export const s = 1\n')
     expect(staged.newContent).toBe('export const s = 2\n')
 
-    const branchDiff = await getRemoteGitFileDiff(host, key, 'branch.ts', {
+    const branchDiff = await getRemoteGitFileDiff(host, subKey, 'branch.ts', {
       scope: 'branch',
       baseBranch: 'main',
     })
     expect(branchDiff.rawPatch).toContain('+export const b = 1')
 
-    const untracked = await getRemoteGitFileDiff(host, key, 'untracked.txt', { scope: 'auto' })
+    const untracked = await getRemoteGitFileDiff(host, subKey, 'untracked.txt', { scope: 'auto' })
     expect(untracked.isNew).toBe(true)
     expect(untracked.totalAdded).toBe(2)
 
     const injectedPath = path.join(repoDir, 'pwned-by-flag.txt')
-    const injected = await getRemoteGitFileDiff(host, key, 'branch.ts', {
+    const injected = await getRemoteGitFileDiff(host, subKey, 'branch.ts', {
       scope: 'branch',
       baseBranch: `--output=${injectedPath}`,
     })

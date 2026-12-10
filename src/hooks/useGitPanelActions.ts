@@ -5,6 +5,7 @@ import type { GitChangedFile, GitFileDiff, GitStatusResult, GitSyncAction } from
 export interface UseGitPanelActionsOpts {
   cwd: Accessor<string | null | undefined>
   readOnly: Accessor<boolean>
+  hideHeader: Accessor<boolean>
   isMounted: () => boolean
   status: Accessor<GitStatusResult | null>
   setStatus: Setter<GitStatusResult | null>
@@ -58,8 +59,11 @@ export function useGitPanelActions(opts: UseGitPanelActionsOpts) {
 
     opts.setLoadingDiff(file.path)
     try {
-      const scope =
-        opts.diffScope() === 'branch'
+      const scope = opts.hideHeader()
+        ? file.staged
+          ? 'staged'
+          : 'unstaged'
+        : opts.diffScope() === 'branch'
           ? 'branch'
           : opts.diffScope() === 'staged'
             ? 'staged'
