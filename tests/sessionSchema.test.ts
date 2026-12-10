@@ -48,7 +48,14 @@ describe('session index schema', () => {
         "select name from sqlite_master where type = 'table' order by name"
       )
     ).map((row) => row.name)
-    expect(names).toEqual(['prefs', 'remote_targets', 'session_entries', 'sessions', 'workspaces'])
+    expect(names).toEqual([
+      'prefs',
+      'remote_targets',
+      'session_entries',
+      'session_worktrees',
+      'sessions',
+      'workspaces',
+    ])
   })
 
   it('gives every table the columns the store reads and writes', async () => {

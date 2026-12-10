@@ -18,6 +18,7 @@ import type {
   SshConnectOptions,
 } from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
+import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { DurableMainProviders } from './durableMainProviders'
 import type { SessionIndexStore } from './sessionIndex'
@@ -40,7 +41,12 @@ export interface DurableMainHostDeps {
 export interface DurableMainHost {
   readonly providers: DurableMainProviders
   warmup(): Promise<void>
-  startSession(cwd: string, options?: { sessionFile?: string }): Promise<SessionReady>
+  getModelsRuntime(): Promise<OpenPiModelsRuntime>
+  getActiveModelInfo(): { provider: string; modelId: string } | null
+  startSession(
+    cwd: string,
+    options?: { sessionFile?: string; workspacePath?: string }
+  ): Promise<SessionReady>
   sendCommand(cmd: SidecarCommand): boolean
   requestCommand<T extends SidecarMessage>(cmd: SidecarCommand & { requestId: string }): Promise<T>
   resolveExtensionUi(response: ExtensionUiResponse): boolean

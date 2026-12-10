@@ -28,6 +28,7 @@ export interface CoreCommandContext {
   onShowSessionInfo: () => Promise<void> | void
   /** Open the read-only session tree map overlay. */
   onOpenSessionMap: () => void
+  onSideQuestion?: (question?: string) => void
   /** Export the active session bundle (JSONL + sub-sessions + manifest). */
   onExportSession: () => Promise<void> | void
   onShowError: (message: string) => void
@@ -115,6 +116,22 @@ export function buildCoreSlashCommands(ctx: CoreCommandContext): CoreSlashComman
           return true
         }
         ctx.onOpenSessionMap()
+        return true
+      },
+    },
+    {
+      id: 'session.btw',
+      slash: 'btw',
+      name: '/btw',
+      description: 'Ask a read-only side question with current context (no tools)',
+      argHint: '[question]',
+      category: 'session',
+      onSelect: (arg) => {
+        if (!ctx.sessionReady) {
+          ctx.onShowError('No active session.')
+          return true
+        }
+        ctx.onSideQuestion?.(arg.trim() || undefined)
         return true
       },
     },

@@ -1,10 +1,12 @@
 import type { BrowserWindow } from 'electron'
 import { IPC, type SessionReady } from '../../src/lib/ipc'
-import { removeWorktree } from '../git/worktree'
+import { emitChanged } from '../services/agentReviewStore'
 import { emitSessionError } from '../services/notificationHost'
+import { setActiveWorkbenchSession } from '../services/workbenchContext'
 import type { DurableMainHost } from './durableMainHost'
 import type { SessionIndexStore } from './sessionIndex'
 import { threadCwdRegistry } from './threadCwd'
+import { upsertSessionWorktree } from './worktreeStore'
 
 export type SessionState = {
   cwd: string
@@ -18,6 +20,7 @@ export type StartSessionOptions = {
   forkEntryId?: string
   worktreePath?: string
   rootCwd?: string
+  branchName?: string
 }
 
 let _state: SessionState | null = null
@@ -81,6 +84,8 @@ export function applySessionValues(ready: SessionReady): void {
     threadCwdRegistry.setActive(ready.sessionId)
   }
   sendToMainWindow(IPC.SESSION_READY, ready)
+  setActiveWorkbenchSession(ready.sessionFile ?? ready.sessionId ?? ready.cwd)
+  emitChanged(ready.cwd, ready.sessionFile)
   _onRestartGitMonitoring?.(ready.cwd)
 }
 
@@ -104,10 +109,6 @@ export function restoreSessionValues(state: SessionState): void {
 
 export function clearSessionState(): void {
   if (_state?.sessionId) {
-    const cwd = threadCwdRegistry.get(_state.sessionId)
-    if (cwd?.worktreePath) {
-      removeWorktree(cwd.root, cwd.worktreePath).catch(() => undefined)
-    }
     threadCwdRegistry.unregister(_state.sessionId)
   }
   _state = null
@@ -143,11 +144,16 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
   suspendSessionValues()
 
   let readyPayload: SessionReady
+  let workspacePath = options.rootCwd ?? cwd
   try {
-    const workspacePath = _sessionIndex ? await _sessionIndex.upsertWorkspace(cwd) : cwd
+    workspacePath = _sessionIndex
+      ? await _sessionIndex.upsertWorkspace(workspacePath)
+      : workspacePath
     if (!_durableMainHost) throw new Error('Durable runtime host is not initialized')
-    readyPayload = await _durableMainHost.startSession(workspacePath, {
+    const executionCwd = options.worktreePath ? cwd : workspacePath
+    readyPayload = await _durableMainHost.startSession(executionCwd, {
       sessionFile: options.sessionFile,
+      workspacePath,
     })
   } catch (error) {
     if (generation === _replacementGeneration && previous) restoreSessionValues(previous)
@@ -160,9 +166,18 @@ export async function startSession(cwd: string, options: StartSessionOptions = {
 
   if (options.worktreePath && options.rootCwd && ready.sessionId) {
     threadCwdRegistry.update(ready.sessionId, {
-      root: options.rootCwd,
+      root: workspacePath,
       worktreePath: options.worktreePath,
     })
+    if (_sessionIndex && ready.sessionFile) {
+      await upsertSessionWorktree(_sessionIndex.database, {
+        sessionPath: ready.sessionFile,
+        rootCwd: workspacePath,
+        worktreePath: options.worktreePath,
+        branchName: options.branchName ?? '',
+        createdAt: Date.now(),
+      })
+    }
   }
 
   _onMaybeCheckPiUpdate?.()

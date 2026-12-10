@@ -18,6 +18,7 @@ import { ResizeHandle } from '../ResizeHandle'
 import {
   isDiffPreviewTab,
   isNewPreviewTab,
+  isSideQuestionTab,
   isSpecialPreviewTab,
   makeSubagentPreviewTab,
   parseSubagentPreviewTab,
@@ -37,6 +38,9 @@ const NewTabLauncher = lazy(() =>
 )
 const SubagentInspectorTab = lazy(() =>
   import('./SubagentInspectorTab').then((m) => ({ default: m.SubagentInspectorTab }))
+)
+const SideQuestionTab = lazy(() =>
+  import('./SideQuestionTab').then((m) => ({ default: m.SideQuestionTab }))
 )
 
 type Fm = ReturnType<typeof useAppFileManager>
@@ -66,6 +70,9 @@ export function ConversationPreviewSplit(props: {
   changeCount: number | null
   onOpenFiles: () => void
   onOpenChanges: () => void
+  pendingSideQuestion: string | null
+  onConsumePendingSideQuestion: () => void
+  onOpenSideQuestion: (question?: string) => void
   onOpenFullViewSubagent: (childConversationId: number) => void
   onStopSubagent?: (selector: { name?: string; childConversationId?: number }) => Promise<void>
 }) {
@@ -81,11 +88,15 @@ export function ConversationPreviewSplit(props: {
   const fileTabs = createMemo(() => fm.openFiles().filter((tab) => !isSpecialPreviewTab(tab)))
   const hasReviewTab = createMemo(() => fm.openFiles().some((tab) => isDiffPreviewTab(tab)))
   const hasNewTab = createMemo(() => fm.openFiles().some((tab) => isNewPreviewTab(tab)))
+  const hasSideQuestionTab = createMemo(() => fm.openFiles().some((tab) => isSideQuestionTab(tab)))
   const isReviewActive = createMemo(
     () => !props.historyActive() && isDiffPreviewTab(props.activePreviewTab())
   )
   const isNewTabActive = createMemo(
     () => !props.historyActive() && isNewPreviewTab(props.activePreviewTab())
+  )
+  const isSideQuestionActive = createMemo(
+    () => !props.historyActive() && isSideQuestionTab(props.activePreviewTab())
   )
   const activeSubagentId = createMemo(() =>
     props.historyActive() ? null : parseSubagentPreviewTab(props.activePreviewTab())
@@ -197,10 +208,22 @@ export function ConversationPreviewSplit(props: {
                   props.onShowGitHistoryChange(true)
                   props.setHistoryActive(true)
                 }}
+                onOpenSideQuestion={() => props.onOpenSideQuestion()}
                 onOpenSubagent={(childId) => {
                   props.setHistoryActive(false)
                   fm.openSubagentTab(childId)
                 }}
+              />
+            </div>
+          </Show>
+
+          <Show when={hasSideQuestionTab()}>
+            <div class="preview-tab-panel" hidden={!isSideQuestionActive()}>
+              <SideQuestionTab
+                cwd={props.cwd}
+                pendingQuestion={props.pendingSideQuestion}
+                onConsumePendingQuestion={props.onConsumePendingSideQuestion}
+                onOpenFile={fm.openFile}
               />
             </div>
           </Show>

@@ -19,7 +19,8 @@ interface SidecarMessageDeps {
   normalizeSessionReady: (payload: SessionReady) => SessionReady
   applySessionReady: (ready: SessionReady, cwd: string) => void
   refreshSessionIndex: () => Promise<void>
-  resolveActiveCwd: () => string | null
+  resolveActiveCwd: () => string
+  resolveActiveSessionKey?: () => string | null | null
   showSystemNotification: typeof notifySystem
   playSoundEffect: typeof playSound
   getGitHost: () => Promise<typeof GitHost>
@@ -71,7 +72,11 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
         deps.getMainWindow()?.webContents.send(IPC.SESSION_EVENT, parsedEvent.data)
         deps.emitSessionEvent?.(parsedEvent.data)
         if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
-          captureAgentReviewEvent(deps.resolveActiveCwd(), parsedEvent.data)
+          captureAgentReviewEvent(
+            deps.resolveActiveCwd(),
+            parsedEvent.data,
+            deps.resolveActiveSessionKey?.() ?? null
+          )
         }
 
         if (event.type === 'agent_end') {

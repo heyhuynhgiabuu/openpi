@@ -43,6 +43,7 @@ export async function buildAttachedConversationState(
     ownerTaskId,
     sessionId: params.sessionId,
     cwd: params.cwd,
+    workspacePath: params.workspacePath,
     startedAt: params.startedAt,
     sessionName,
     model,

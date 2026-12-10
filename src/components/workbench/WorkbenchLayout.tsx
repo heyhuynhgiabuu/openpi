@@ -64,6 +64,7 @@ export function WorkbenchLayout(props: {
   const [terminalMounted, setTerminalMounted] = createSignal(false)
   const [reviewSource, setReviewSource] = createSignal<'git' | 'last-turn'>('git')
   const [historyActive, setHistoryActive] = createSignal(false)
+  const [pendingSideQuestion, setPendingSideQuestion] = createSignal<string | null>(null)
 
   createTrackedEffect(() => {
     if (props.terminalOpen) setTerminalMounted(true)
@@ -104,6 +105,12 @@ export function WorkbenchLayout(props: {
   const openHistory = () => {
     props.setShowGitHistory(true)
     setHistoryActive(true)
+  }
+
+  const openSideQuestion = (question?: string) => {
+    setHistoryActive(false)
+    if (question?.trim()) setPendingSideQuestion(question.trim())
+    fm.openSideQuestionTab()
   }
 
   return (
@@ -162,6 +169,9 @@ export function WorkbenchLayout(props: {
             changeCount={changeCount()}
             onOpenFiles={() => openRightTab('files')}
             onOpenChanges={() => openRightTab('changes')}
+            pendingSideQuestion={pendingSideQuestion()}
+            onConsumePendingSideQuestion={() => setPendingSideQuestion(null)}
+            onOpenSideQuestion={openSideQuestion}
             onConnectProvider={props.onConnectProvider}
             onManageModels={props.onManageModels}
             onResizePreview={layout.resizePreview}
@@ -183,6 +193,7 @@ export function WorkbenchLayout(props: {
               subagents={props.session.subagents}
               onOpenReview={() => openReview()}
               onOpenFileSearch={() => props.setFileSearchOpen(true)}
+              onOpenSideQuestion={() => openSideQuestion()}
               onOpenSubagent={(childId) => {
                 setHistoryActive(false)
                 fm.openSubagentTab(childId)

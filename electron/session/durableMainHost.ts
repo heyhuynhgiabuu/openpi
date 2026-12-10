@@ -170,12 +170,19 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   return {
     providers,
     warmup: () => runMigrationsOnce(),
-    async startSession(cwd: string, options?: { sessionFile?: string }): Promise<SessionReady> {
+    getModelsRuntime,
+    getActiveModelInfo: () =>
+      active?.model ? { provider: active.model.provider, modelId: active.model.id } : null,
+    async startSession(
+      cwd: string,
+      options?: { sessionFile?: string; workspacePath?: string }
+    ): Promise<SessionReady> {
       assertOpen()
       await runMigrationsOnce()
       const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
       return resolveAndAttachDurableSession({
         cwd,
+        workspacePath: options?.workspacePath,
         sessionFile: options?.sessionFile,
         agentDir: deps.getAgentDir(),
         sessionIndex: deps.sessionIndex,

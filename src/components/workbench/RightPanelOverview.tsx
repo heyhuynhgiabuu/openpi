@@ -1,4 +1,13 @@
-import { CheckCircle2, Clock3, FilePen, FolderOpen, GitBranch, Loader2, Search } from '@/lib/icons'
+import {
+  CheckCircle2,
+  Clock3,
+  FilePen,
+  FolderOpen,
+  GitBranch,
+  Loader2,
+  MessageCircle,
+  Search,
+} from '@/lib/icons'
 import { createMemo, For, Show } from 'solid-js'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
 
@@ -11,6 +20,7 @@ export interface RightPanelOverviewProps {
   onOpenChanges: () => void
   onOpenHistory: () => void
   onOpenFileSearch: () => void
+  onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
 }
 
@@ -88,6 +98,17 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
           <Clock3 size={14} class="rp-overview-icon" />
           <span class="rp-overview-label">History</span>
         </button>
+
+        <Show when={props.onOpenSideQuestion}>
+          <button
+            type="button"
+            class="rp-overview-item"
+            onClick={() => props.onOpenSideQuestion?.()}
+          >
+            <MessageCircle size={14} class="rp-overview-icon" />
+            <span class="rp-overview-label">Side Question</span>
+          </button>
+        </Show>
       </div>
 
       <section class="rp-overview-section" aria-label="Subagents">

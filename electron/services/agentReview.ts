@@ -44,15 +44,19 @@ type ToolEvent = {
 const pendingTools = new Map<string, PendingTool>()
 
 export function keepAgentReviewChange(id: string): AgentReviewSummary {
+  const change = getChange(id)
   removeChange(id)
-  emitChanged()
-  return getAgentReviewSummary()
+  emitChanged(change?.cwd, change?.sessionKey)
+  return getAgentReviewSummary(change?.cwd, change?.sessionKey)
 }
 
-export function clearAgentReviewChanges(cwd?: string | null): AgentReviewSummary {
-  for (const change of listChanges(cwd)) removeChange(change.id)
-  emitChanged(cwd)
-  return getAgentReviewSummary(cwd)
+export function clearAgentReviewChanges(
+  cwd?: string | null,
+  sessionKey?: string | null
+): AgentReviewSummary {
+  for (const change of listChanges(cwd, sessionKey)) removeChange(change.id)
+  emitChanged(cwd, sessionKey)
+  return getAgentReviewSummary(cwd, sessionKey)
 }
 
 export function revertAgentReviewChange(id: string): AgentReviewSummary {
@@ -63,19 +67,22 @@ export function revertAgentReviewChange(id: string): AgentReviewSummary {
   applyRevert(change)
 
   removeChange(id)
-  emitChanged(change.cwd)
-  return getAgentReviewSummary(change.cwd)
+  emitChanged(change.cwd, change.sessionKey)
+  return getAgentReviewSummary(change.cwd, change.sessionKey)
 }
 
-export function revertAgentReviewChanges(cwd?: string | null): AgentReviewSummary {
-  const selected = listChanges(cwd)
+export function revertAgentReviewChanges(
+  cwd?: string | null,
+  sessionKey?: string | null
+): AgentReviewSummary {
+  const selected = listChanges(cwd, sessionKey)
   for (const change of selected) validateRevert(change)
   for (const change of selected) {
     applyRevert(change)
     removeChange(change.id)
   }
-  emitChanged(cwd)
-  return getAgentReviewSummary(cwd)
+  emitChanged(cwd, sessionKey)
+  return getAgentReviewSummary(cwd, sessionKey)
 }
 
 /**
@@ -92,8 +99,8 @@ export function keepAgentReviewHunk(id: string, index: number): AgentReviewSumma
     keepHunkInBefore(change.beforeContent ?? '', hunk),
     change.afterContent ?? ''
   )
-  emitChanged(change.cwd)
-  return getAgentReviewSummary(change.cwd)
+  emitChanged(change.cwd, change.sessionKey)
+  return getAgentReviewSummary(change.cwd, change.sessionKey)
 }
 
 /** Rejects one hunk: its before lines go back into the file on disk. */
@@ -107,8 +114,8 @@ export function revertAgentReviewHunk(id: string, index: number): AgentReviewSum
   writeReviewedContent(change, afterContent)
 
   storeReviewedContent(change, change.beforeContent ?? '', afterContent)
-  emitChanged(change.cwd)
-  return getAgentReviewSummary(change.cwd)
+  emitChanged(change.cwd, change.sessionKey)
+  return getAgentReviewSummary(change.cwd, change.sessionKey)
 }
 
 /**
@@ -172,12 +179,16 @@ function writeReviewedContent(change: StoredChange, content: string): void {
   fs.writeFileSync(fullPath, content, 'utf-8')
 }
 
-export function captureAgentReviewEvent(cwd: string | null, event: ToolEvent): void {
+export function captureAgentReviewEvent(
+  cwd: string | null,
+  event: ToolEvent,
+  sessionKey?: string | null
+): void {
   if (!cwd || typeof event.toolCallId !== 'string' || typeof event.toolName !== 'string') return
   if (event.type === 'tool_execution_start') {
     captureToolStart(cwd, event.toolCallId, event.toolName, event.args)
   } else if (event.type === 'tool_execution_end') {
-    captureToolEnd(cwd, event.toolCallId)
+    captureToolEnd(cwd, event.toolCallId, sessionKey)
   }
 }
 
@@ -198,11 +209,12 @@ function captureToolStart(cwd: string, toolCallId: string, toolName: string, arg
   pendingTools.set(toolCallId, { toolCallId, toolName, snapshots })
 }
 
-function captureToolEnd(cwd: string, toolCallId: string): void {
+function captureToolEnd(cwd: string, toolCallId: string, sessionKey?: string | null): void {
   const pending = pendingTools.get(toolCallId)
   if (!pending) return
   pendingTools.delete(toolCallId)
 
+  const scopedKey = sessionKey ?? null
   let changed = false
   for (const snapshot of pending.snapshots) {
     if (snapshot.cwd !== cwd) continue
@@ -212,7 +224,7 @@ function captureToolEnd(cwd: string, toolCallId: string): void {
     if (!resolved) continue
     const after = readSnapshot(snapshot.cwd, resolved.relPath, resolved.fullPath)
     if (after.skipped) continue
-    const existing = findChange(snapshot.cwd, snapshot.relPath)
+    const existing = findChange(snapshot.cwd, snapshot.relPath, scopedKey)
     const before = existing?.beforeContent ?? snapshot.beforeContent
     const afterContent = after.beforeContent
     if (before === afterContent) {
@@ -225,6 +237,7 @@ function captureToolEnd(cwd: string, toolCallId: string): void {
     putChange({
       id: existing?.id ?? nextChangeId(),
       cwd: snapshot.cwd,
+      sessionKey: scopedKey,
       path: snapshot.relPath,
       toolCallId: pending.toolCallId,
       toolName: pending.toolName,
@@ -236,7 +249,7 @@ function captureToolEnd(cwd: string, toolCallId: string): void {
     changed = true
   }
 
-  if (changed) emitChanged(cwd)
+  if (changed) emitChanged(cwd, scopedKey)
 }
 
 function extractMutablePaths(toolName: string, args: unknown): string[] {

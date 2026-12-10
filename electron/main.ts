@@ -121,6 +121,7 @@ const handleSidecarMessage = createSidecarMessageHandler({
   applySessionReady: sessionHost.applySessionReady,
   refreshSessionIndex: sessionHost.refreshSessionIndex,
   resolveActiveCwd: sessionHost.resolveActiveCwd,
+  resolveActiveSessionKey: () => sessionHost.getSessionState()?.sessionFile ?? null,
   showSystemNotification,
   playSoundEffect,
   getGitHost,

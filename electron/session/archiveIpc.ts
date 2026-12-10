@@ -14,6 +14,7 @@ import { durableSessionPath, isDurableSessionPath, parseDurableSessionPath } fro
 import { displayNameForPath } from './sessionEntryUtils'
 import type { SessionIndexStore } from './sessionIndex'
 import { moveSessionFileNoReplace, resolveAuthorizedSessionFile } from './sessionPath'
+import { cleanupSessionWorktree, resolveReplacementCwd } from './worktreeStore'
 
 interface SessionArchiveIpcDeps {
   ipcMain: IpcMain
@@ -56,8 +57,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           const filePath = resolveAuthorizedSessionFile(deps.getAgentDir(), submittedPath, [
             '.jsonl',
           ])
-          const archivedPath = `${filePath}.archived`
-          moveSessionFileNoReplace(filePath, archivedPath)
+          moveSessionFileNoReplace(filePath, `${filePath}.archived`)
           archived++
         } catch (err) {
           skipped++
@@ -215,13 +215,15 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         const activeFile = deps.getActiveSessionFile()
         const activeCwd = deps.getActiveCwd()
         if (activeFile && targetPathSet.has(activeFile) && activeCwd) {
-          await deps.startSession(activeCwd).catch(() => undefined)
+          const nextCwd = await resolveReplacementCwd(index?.database, activeFile, activeCwd)
+          await deps.startSession(nextCwd).catch(() => undefined)
         }
         if (index) {
           const changed = await index.markDurableSessionsDeleted(
             durablePaths,
             new Date().toISOString()
           )
+          for (const dp of durablePaths) await cleanupSessionWorktree(index.database, dp)
           deleted += changed
           failed += Math.max(0, durablePaths.length - changed)
         } else {
@@ -258,18 +260,18 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         const activeFile = deps.getActiveSessionFile()
         const activeCwd = deps.getActiveCwd()
         if (activeFile && targetPathSet.has(activeFile) && activeCwd) {
-          await deps.startSession(activeCwd).catch(() => undefined)
+          const nextCwd = await resolveReplacementCwd(sessionIndex?.database, activeFile, activeCwd)
+          await deps.startSession(nextCwd).catch(() => undefined)
         }
         if (sessionIndex) {
           const changed = await sessionIndex.markDurableSessionsDeleted(
             [sessionPath],
             new Date().toISOString()
           )
+          await cleanupSessionWorktree(sessionIndex.database, sessionPath)
           if (changed > 0) deleted += 1
           else failed += 1
-        } else {
-          failed++
-        }
+        } else failed++
         await deps.refreshSessionIndex()
         return { deleted, failed }
       }

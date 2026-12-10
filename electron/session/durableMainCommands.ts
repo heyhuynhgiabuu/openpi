@@ -20,6 +20,7 @@ export interface ActiveDurableContext {
   ownerTaskId: number | null
   sessionId: string
   cwd: string
+  workspacePath?: string
   startedAt: string
   sessionName: string | null
   model: ModelInfo | null

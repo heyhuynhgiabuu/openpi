@@ -19,7 +19,15 @@ import {
   setSessionNameSchema,
 } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
-import { createWorktree, generateWorktreePath, getCurrentBranch } from '../git/worktree'
+import {
+  createWorktree,
+  generateWorktreeBranchName,
+  generateWorktreePath,
+  getCurrentBranch,
+  isWorktree,
+  removeWorktree,
+} from '../git/worktree'
+import { deleteSessionWorktree, getSessionWorktree } from './worktreeStore'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { DurableMainHost } from './durableMainHost'
 import { parseDurableSessionPath } from './durablePath'
@@ -41,6 +49,7 @@ interface SessionLifecycleIpcDeps extends SessionAuthDeps {
       forkEntryId?: string
       worktreePath?: string
       rootCwd?: string
+      branchName?: string
     }
   ) => Promise<void>
   createRequestId: () => string
@@ -66,9 +75,24 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
       return
     }
     const sessionPath = authorizedSessionPath(deps, submittedPath)
+    const sessionIndex = deps.getSessionIndex()
+    const wt = sessionIndex ? await getSessionWorktree(sessionIndex.database, sessionPath) : null
+    if (wt) {
+      if (isWorktree(wt.worktreePath)) {
+        await deps.startSession(wt.worktreePath, {
+          sessionFile: sessionPath,
+          worktreePath: wt.worktreePath,
+          rootCwd: wt.rootCwd,
+          branchName: wt.branchName,
+        })
+        return
+      }
+      if (sessionIndex) await deleteSessionWorktree(sessionIndex.database, sessionPath)
+      await deps.startSession(wt.rootCwd, { sessionFile: sessionPath })
+      return
+    }
     const cwd =
-      (await deps.getSessionIndex()?.getSessionWorkspace(sessionPath)) ??
-      deps.getSessionState()?.cwd
+      (await sessionIndex?.getSessionWorkspace(sessionPath)) ?? deps.getSessionState()?.cwd
     if (!cwd) return
     await deps.startSession(cwd, { sessionFile: sessionPath })
   })
@@ -89,17 +113,29 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
       const threadId = crypto.randomUUID()
       const wtPath = generateWorktreePath(workspacePath, threadId)
       const branch = baseBranch ?? (await getCurrentBranch(workspacePath))
+      let branchName = generateWorktreeBranchName(threadId)
       try {
-        await createWorktree({
+        const created = await createWorktree({
           repoPath: workspacePath,
           baseBranch: branch,
           worktreePath: wtPath,
+          branchName,
         })
+        branchName = created.branchName
       } catch (err) {
         console.error('[worktree] creation failed:', err)
         throw err
       }
-      await deps.startSession(wtPath, { worktreePath: wtPath, rootCwd: workspacePath })
+      try {
+        await deps.startSession(wtPath, {
+          worktreePath: wtPath,
+          rootCwd: workspacePath,
+          branchName,
+        })
+      } catch (err) {
+        await removeWorktree(workspacePath, wtPath, { force: false }).catch(() => undefined)
+        throw err
+      }
     } else {
       await deps.startSession(workspacePath)
     }

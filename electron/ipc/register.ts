@@ -47,6 +47,7 @@ import { registerResourcesIpc } from './resources'
 import { createAuthorizedIpcMain } from './safeIpc'
 import { registerSearchIpc } from './search'
 import { registerSettingsIpc } from './settings'
+import { registerSideQuestionIpc } from './sideQuestion'
 import { registerSoundIpc } from './sound'
 import { registerThemeIpc } from './themes'
 import { registerUpdateIpc } from './update'
@@ -158,6 +159,14 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   registerAgentReviewIpc({
     ipcMain: deps.ipcMain,
     getCwd: () => localOnly(threadCwdRegistry.resolveSafe()),
+    getSessionKey: () => sessionHost.getSessionState()?.sessionFile ?? null,
+  })
+  registerSideQuestionIpc({
+    ipcMain: deps.ipcMain,
+    getDurableMainHost: sessionHost.getDurableMainHost,
+    getActiveCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
+    getActiveSessionFile: () => sessionHost.getSessionState()?.sessionFile ?? null,
+    getAgentDir,
   })
   registerGitIpc({
     ipcMain: deps.ipcMain,
