@@ -117,6 +117,20 @@ describe('getFileTree', () => {
 
     expect(fileTreeResultSchema.parse(tree).children[0]?.changeType).toBe('A')
   })
+
+  it('traverses breadth-first so large early subdirectories do not starve top-level entries', () => {
+    const cwd = makeWorkspace()
+    mkdirSync(join(cwd, '.aaa'), { recursive: true })
+    for (let i = 0; i < 12; i++) {
+      writeFileSync(join(cwd, '.aaa', `f${i}.txt`), String(i))
+    }
+    mkdirSync(join(cwd, 'zzz'), { recursive: true })
+    writeFileSync(join(cwd, 'zzz', 'nested.txt'), 'nested')
+    writeFileSync(join(cwd, 'top.txt'), 'top')
+
+    const tree = getFileTree(cwd, 12, 6)
+    expect(tree.children.map((n) => n.name)).toEqual(['.aaa', 'zzz', 'top.txt'])
+  })
 })
 
 describe('getGitStatus', () => {
@@ -270,6 +284,12 @@ describe('git refs and branch checkout', () => {
     expect(result.output).toContain('Commit, stash, or discard')
     expect((await getGitStatus(repo)).branch).toBe('main')
   })
+
+  it('returns empty refs cleanly for a non-git directory', async () => {
+    const nonGitDir = makeWorkspace()
+    const refs = await getGitRefs(nonGitDir)
+    expect(gitRefsResultSchema.parse(refs)).toEqual({ branches: [], stashes: [] })
+  })
 })
 
 describe('getGitHistory', () => {
@@ -317,6 +337,12 @@ describe('getGitHistory', () => {
     const history = await getGitHistory(repo, 'release', 10)
 
     expect(history.commits.map((commit) => commit.message)).toEqual(['prepare release notes'])
+  })
+
+  it('returns empty history cleanly for a non-git directory', async () => {
+    const nonGitDir = makeWorkspace()
+    const history = await getGitHistory(nonGitDir, '', 10)
+    expect(gitHistoryResultSchema.parse(history)).toEqual({ graphRows: [], commits: [] })
   })
 })
 

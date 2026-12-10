@@ -164,7 +164,8 @@ export function registerFileTreeIpc(deps: {
     if (!cwd) return null
     const git = await deps.getGitHost()
     const tree = git.getFileTree(cwd)
-    const status = await git.getGitStatus(cwd)
+    const status = await git.getGitStatus(cwd).catch(() => null)
+    if (!status) return fileTreeResultSchema.parse(tree)
     const statusMap = new Map<string, string>()
     for (const file of status.files) statusMap.set(file.path, file.status)
     return fileTreeResultSchema.parse(enrichTree(tree, statusMap))

@@ -160,4 +160,47 @@ describe('Phase 9.2 SSH remote file tree', () => {
     expect(await checkoutHandler?.({}, { branch: 'main' })).toBeNull()
     expect(getGitHost).not.toHaveBeenCalled()
   })
+
+  it('returns plain local file tree when getGitStatus fails on a non-git directory', async () => {
+    const handlers = new Map<string, (event: unknown, raw?: unknown) => Promise<unknown>>()
+    const getGitHost = vi.fn(async () => ({
+      getFileTree: vi.fn(() => ({
+        rootName: 'admin',
+        children: [
+          { name: 'dev', path: 'dev', isDir: true, children: [] },
+          { name: '.zshrc', path: '.zshrc', isDir: false },
+        ],
+      })),
+      getGitStatus: vi.fn(async () => {
+        throw new Error('fatal: not a git repository (or any of the parent directories): .git')
+      }),
+    }))
+
+    registerGitIpc({
+      ipcMain: {
+        handle: (channel: string, fn: (event: unknown, raw?: unknown) => Promise<unknown>) => {
+          handlers.set(channel, fn)
+        },
+        on: vi.fn(),
+      } as unknown as Parameters<typeof registerGitIpc>[0]['ipcMain'],
+      getCwd: () => '/Users/admin',
+      getDeferredWorkspace: () => null,
+      getActiveWorkspace: () => '/Users/admin',
+      getGitHost: getGitHost as unknown as Parameters<typeof registerGitIpc>[0]['getGitHost'],
+      restartGitMonitoring: vi.fn(),
+      filterBlockedPaths: vi.fn((paths) => ({ allowed: paths, blocked: [] })),
+      confirmHighRiskMutation: vi.fn(async () => false),
+      getCommitAgentContext: vi.fn(async () => undefined),
+    })
+
+    const fileTreeHandler = handlers.get(IPC.GIT_FILE_TREE)
+    expect(fileTreeHandler).toBeDefined()
+    await expect(fileTreeHandler?.({})).resolves.toEqual({
+      rootName: 'admin',
+      children: [
+        { name: 'dev', path: 'dev', isDir: true, children: [] },
+        { name: '.zshrc', path: '.zshrc', isDir: false },
+      ],
+    })
+  })
 })
