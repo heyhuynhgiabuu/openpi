@@ -9,8 +9,10 @@ import type {
   TaskAgentInfo,
 } from '../../src/lib/ipc'
 import { IPC, listDirectoryRequestSchema, readSkillFileRequestSchema } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { getDefaultPiAgentDir, listTaskAgents } from '../services/taskAgents'
 import type { DurableMainHost } from '../session/durableMainHost'
+import { listRemoteWorkspaceDir } from './remoteFiles'
 
 interface ResourcesIpcDeps {
   ipcMain: IpcMain
@@ -20,26 +22,31 @@ interface ResourcesIpcDeps {
 }
 
 export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
+  const localActiveCwd = (): string | undefined => {
+    const active = deps.activeWorkspacePath()
+    return active && !isRemoteWorkspaceKey(active) ? active : undefined
+  }
+
   deps.ipcMain.handle(IPC.LIST_PROMPT_TEMPLATES, async (): Promise<PromptTemplate[]> => {
     const durable = deps.getDurableMainHost()
     if (!durable) return []
-    return durable.providers.listPromptTemplates(deps.activeWorkspacePath() ?? undefined)
+    return durable.providers.listPromptTemplates(localActiveCwd())
   })
 
   deps.ipcMain.handle(IPC.LIST_SLASH_COMMANDS, async (): Promise<SlashCommandItem[]> => {
     const durable = deps.getDurableMainHost()
     if (!durable) return []
-    return durable.providers.listSlashCommands(deps.activeWorkspacePath() ?? undefined)
+    return durable.providers.listSlashCommands(localActiveCwd())
   })
 
   deps.ipcMain.handle(IPC.LIST_SKILLS, async (): Promise<SkillItem[]> => {
     const durable = deps.getDurableMainHost()
     if (!durable) return []
-    return durable.providers.listSkills(deps.activeWorkspacePath() ?? undefined)
+    return durable.providers.listSkills(localActiveCwd())
   })
 
   deps.ipcMain.handle(IPC.GET_TASK_AGENTS, async (): Promise<TaskAgentInfo[]> => {
-    const cwd = deps.activeWorkspacePath()
+    const cwd = localActiveCwd()
     if (!cwd) return []
     return listTaskAgents({ agentDir: getDefaultPiAgentDir(), cwd })
   })
@@ -48,27 +55,33 @@ export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
     const { path: filePath } = readSkillFileRequestSchema.parse(raw)
     const durable = deps.getDurableMainHost()
     if (!durable) return null
-    return durable.providers.readSkillFile(filePath, deps.activeWorkspacePath() ?? undefined)
+    return durable.providers.readSkillFile(filePath, localActiveCwd())
   })
 
-  deps.ipcMain.handle(IPC.LIST_DIRECTORY, (_event, raw: unknown): ListDirectoryResult => {
-    const cwd = deps.getCwd()
-    if (!cwd) return []
-    const { path: relPath } = listDirectoryRequestSchema.parse(raw)
-    const full = path.resolve(cwd, relPath)
-    const sep = path.sep
-    if (full !== cwd && !full.startsWith(cwd + sep)) return []
-    try {
-      return fs
-        .readdirSync(full, { withFileTypes: true })
-        .filter((entry) => entry.name.endsWith('.md') || entry.isDirectory())
-        .map((entry) => ({
-          name: entry.name,
-          path: path.join(relPath, entry.name),
-          isDirectory: entry.isDirectory(),
-        }))
-    } catch {
-      return []
+  deps.ipcMain.handle(
+    IPC.LIST_DIRECTORY,
+    async (_event, raw: unknown): Promise<ListDirectoryResult> => {
+      const cwd = deps.getCwd()
+      if (!cwd) return []
+      const { path: relPath } = listDirectoryRequestSchema.parse(raw)
+      if (isRemoteWorkspaceKey(cwd)) {
+        return listRemoteWorkspaceDir(deps.getDurableMainHost(), cwd, relPath)
+      }
+      const full = path.resolve(cwd, relPath)
+      const sep = path.sep
+      if (full !== cwd && !full.startsWith(cwd + sep)) return []
+      try {
+        return fs
+          .readdirSync(full, { withFileTypes: true })
+          .filter((entry) => entry.name.endsWith('.md') || entry.isDirectory())
+          .map((entry) => ({
+            name: entry.name,
+            path: path.join(relPath, entry.name),
+            isDirectory: entry.isDirectory(),
+          }))
+      } catch {
+        return []
+      }
     }
-  })
+  )
 }

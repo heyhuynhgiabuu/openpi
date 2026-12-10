@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { net, protocol } from 'electron'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { isPathInside } from './shellEnv'
 
 export function registerLocalFileScheme(): void {
@@ -13,7 +14,8 @@ export function registerLocalFileScheme(): void {
 export function handleLocalFileProtocol(getCwd: () => string | null): void {
   protocol.handle('localfile', (request) => {
     const cwd = getCwd()
-    if (!cwd) return new Response('No active workspace', { status: 404 })
+    if (!cwd || isRemoteWorkspaceKey(cwd))
+      return new Response('No active workspace', { status: 404 })
 
     const filePath = path.resolve(decodeURIComponent(new URL(request.url).pathname))
     const workspaceRoot = path.resolve(cwd)

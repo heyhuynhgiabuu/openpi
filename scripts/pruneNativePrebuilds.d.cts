@@ -17,8 +17,10 @@ export interface PruneResult {
 export interface PruneNativePrebuildsHook {
   (context: AfterPackContext): Promise<void>
   allowedPiEnvDirs: (platform: string, arch: number | string) => string[]
+  archivePiEnvDaemons: (binDir: string, outDir: string) => string[]
   prunePiEnvBinsDir: (binDir: string, platform: string, arch: number | string) => PruneResult
   resolvePiEnvBinDir: (context: AfterPackContext) => string
+  resolvePiEnvDaemonsDir: (context: AfterPackContext) => string
 }
 
 declare const afterPack: PruneNativePrebuildsHook

@@ -4,14 +4,21 @@ import {
   createRegistry,
   defineExtension,
   hook,
+  type DocumentReader,
   type Registry,
 } from '@earendil-works/pi-durable'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import { createBashRunner, type BashRunner } from './bash'
 import { installDurableCodemode } from './codemodeWiring'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
-import { createDurableExecutionEnv, type DurableExecutionEnvHandle } from './executionEnv'
 import { installDurableMcp } from './mcpWiring'
+import {
+  createMultiHarnessEnvController,
+  effectiveAgentCwd,
+  workspaceEnvStateFromKey,
+  type MultiHarnessEnvController,
+} from './multiHarnessEnv'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
 import { policyToolHooks } from './policy'
 import { reviewToolHooks } from './review'
@@ -26,10 +33,11 @@ import { createSubagentsExtension } from './subagents'
 
 export interface MultiHarnessEnvironment {
   readonly registry: Registry
-  readonly executionEnv: DurableExecutionEnvHandle
+  readonly envController: MultiHarnessEnvController
   readonly diagnostics: CustomizationDiagnostic[]
   resolveCustomizations(cwd?: string): Promise<DurableCustomizations>
-  bashRunnerFor(cwd: string): BashRunner
+  bashRunnerFor(conversationId: number, cwd: string): Promise<BashRunner>
+  evictRemoteTarget(targetId: string): void
   installCodemode(): { close(): Promise<void> }
   installMcp(): Promise<(() => Promise<void>) | undefined>
   cancelAllBash(): void
@@ -46,20 +54,51 @@ export function createMultiHarnessEnvironment(
   const bashRunners = new Map<string, BashRunner>()
 
   const isTrusted = (cwd?: string): boolean =>
-    cwd ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
+    cwd && !isRemoteWorkspaceKey(cwd) ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
 
-  async function resolveCustomizations(cwd?: string): Promise<DurableCustomizations> {
-    const trusted = isTrusted(cwd)
-    const key = `${cwd ?? ''}\u0000${trusted ? '1' : '0'}`
+  const envController = createMultiHarnessEnvController({
+    defaultCwd: process.cwd(),
+    useLocalDaemon: options.useLocalDaemon ?? true,
+    resolveSshTarget: options.resolveSshTarget,
+    resolveRemoteBinary: options.resolveRemoteBinary,
+    createRemoteEnv: options.createRemoteEnv,
+    onWarning: (message) => diagnostics.push({ type: 'warning', message }),
+  })
+
+  async function resolveCustomizations(
+    cwd?: string,
+    meta?: { conversationId: number; read: DocumentReader; context: Context }
+  ): Promise<DurableCustomizations> {
+    let remote = Boolean(cwd && isRemoteWorkspaceKey(cwd))
+    if (!remote && meta) {
+      const state = await envController.ensureState(meta.conversationId, meta.read, meta.context)
+      remote = state.kind === 'remote'
+    }
+    const trusted = remote ? false : isTrusted(cwd)
+    const effectiveWorkspace = remote ? null : (cwd ?? null)
+    const key = `${effectiveWorkspace ?? ''}\u0000${trusted ? '1' : '0'}`
     const cached = customizationsCache.get(key)
     if (cached) return cached
     const found = await discoverCustomizations({
       userAgentDir: options.userAgentDir ?? '',
-      workspacePath: cwd ?? null,
+      workspacePath: effectiveWorkspace,
       projectTrusted: trusted,
     })
     customizationsCache.set(key, found)
     return found
+  }
+
+  const resolveToolContext = async (
+    conversationId: number,
+    read: DocumentReader,
+    hookCtx: Context
+  ): Promise<{ workspacePath: string | null; isRemote: boolean }> => {
+    const state = await envController.ensureState(conversationId, read, hookCtx)
+    if (state.kind === 'remote') {
+      return { workspacePath: state.remoteCwd, isRemote: true }
+    }
+    const ws = workspaceOf(conversationId)
+    return { workspacePath: ws ? effectiveAgentCwd(ws) : null, isRemote: false }
   }
 
   const registry = createRegistry()
@@ -72,7 +111,13 @@ export function createMultiHarnessEnvironment(
       defineExtension({
         name: 'openpi.policy',
         hooks: [
-          hook(ToolTask, policyToolHooks({ ...policyWiring, resolveWorkspace: workspaceOf })),
+          hook(
+            ToolTask,
+            policyToolHooks({
+              ...policyWiring,
+              resolvePolicyContext: resolveToolContext,
+            })
+          ),
         ],
       })
     )
@@ -82,7 +127,15 @@ export function createMultiHarnessEnvironment(
       defineExtension({
         name: 'openpi.review',
         hooks: [
-          hook(ToolTask, reviewToolHooks({ ...options.review, resolveWorkspace: workspaceOf })),
+          hook(
+            ToolTask,
+            reviewToolHooks({
+              ...options.review,
+              resolveReviewContext: resolveToolContext,
+              readRemoteFile: (conversationId, filePath) =>
+                envController.readRemoteFileForReview(conversationId, filePath, ctx),
+            })
+          ),
         ],
       })
     )
@@ -92,25 +145,32 @@ export function createMultiHarnessEnvironment(
     registry.install(createSubagentsExtension(presets))
   }
 
-  const executionEnv = createDurableExecutionEnv({
-    cwd: process.cwd(),
-    remote: options.remote,
-    useLocalDaemon: options.useLocalDaemon ?? true,
-    onWarning: (message) => diagnostics.push({ type: 'warning', message }),
-  })
-
   return {
     registry,
-    executionEnv,
+    envController,
     diagnostics,
     resolveCustomizations,
-    bashRunnerFor(cwd: string): BashRunner {
-      let runner = bashRunners.get(cwd)
+    async bashRunnerFor(conversationId: number, cwd: string): Promise<BashRunner> {
+      const state = envController.stateOf(conversationId) ?? workspaceEnvStateFromKey(cwd)
+      const runnerKey =
+        state.kind === 'remote' ? `${state.targetId}\u0000${state.remoteCwd}` : `local\u0000${cwd}`
+      let runner = bashRunners.get(runnerKey)
       if (!runner) {
-        runner = createBashRunner(executionEnv.envForCwd(cwd), ctx)
-        bashRunners.set(cwd, runner)
+        const execEnv = await envController.resolveExecutionEnvForConversation(conversationId, cwd)
+        runner = createBashRunner(execEnv, ctx)
+        bashRunners.set(runnerKey, runner)
       }
       return runner
+    },
+    evictRemoteTarget(targetId: string): void {
+      const prefix = `${targetId}\u0000`
+      for (const [key, runner] of bashRunners.entries()) {
+        if (key.startsWith(prefix)) {
+          runner.cancelAll()
+          bashRunners.delete(key)
+        }
+      }
+      envController.evictTarget(targetId)
     },
     installCodemode() {
       return installDurableCodemode(registry, {

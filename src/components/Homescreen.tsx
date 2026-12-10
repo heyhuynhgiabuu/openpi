@@ -3,9 +3,10 @@
  * Left: Projects (workspaces) + Settings/Help. Right: Search + Grouped sessions.
  */
 import fuzzysort from 'fuzzysort'
-import { FolderOpen, Search, Trash2 } from '@/lib/icons'
+import { FolderOpen, Globe, Search, Trash2 } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { SessionListItem, WorkspaceInfo } from '../lib/ipc'
+import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import { formatRelativeTime, groupSessions } from '../lib/sessionView'
 import { isMacPlatform } from '../lib/shortcutFormat'
 import { UsageCard } from './usage/UsageCard'
@@ -19,6 +20,7 @@ interface Props {
   onDeleteSession: (path: string) => void
   onNewSession: () => void
   onOpenWorkspace: () => void
+  onOpenSshWorkspace?: () => void
   onSelectWorkspace: (path: string) => void
   onClose: () => void
 }
@@ -68,14 +70,26 @@ export function Homescreen(props: Props) {
           <div class="homescreen-left">
             <div class="homescreen-left-header">
               <span class="homescreen-left-heading">Projects</span>
-              <button
-                type="button"
-                class="homescreen-left-add"
-                title="Open workspace"
-                onClick={props.onOpenWorkspace}
-              >
-                <FolderOpen size={14} />
-              </button>
+              <div class="flex items-center gap-1">
+                <Show when={props.onOpenSshWorkspace}>
+                  <button
+                    type="button"
+                    class="homescreen-left-add"
+                    title="Connect SSH workspace"
+                    onClick={props.onOpenSshWorkspace}
+                  >
+                    <Globe size={13} />
+                  </button>
+                </Show>
+                <button
+                  type="button"
+                  class="homescreen-left-add"
+                  title="Open workspace"
+                  onClick={props.onOpenWorkspace}
+                >
+                  <FolderOpen size={14} />
+                </button>
+              </div>
             </div>
 
             <div class="homescreen-projects">
@@ -85,6 +99,7 @@ export function Homescreen(props: Props) {
               >
                 {(workspace) => {
                   const isSelected = workspace.path === props.selectedWorkspacePath
+                  const isRemote = isRemoteWorkspaceKey(workspace.path)
                   return (
                     <button
                       type="button"
@@ -93,6 +108,11 @@ export function Homescreen(props: Props) {
                       title={workspace.path}
                     >
                       <span class="homescreen-project-name">{workspace.displayName}</span>
+                      <Show when={isRemote}>
+                        <span class="ml-1.5 rounded bg-[var(--bg-elevated)] px-1 py-0.5 font-mono text-[10px] opacity-75">
+                          SSH
+                        </span>
+                      </Show>
                     </button>
                   )
                 }}

@@ -54,7 +54,29 @@ export const ENTRY_COLUMNS = [
   'provider',
 ]
 
-export const WORKSPACE_COLUMNS = ['path', 'display_name', 'last_opened_at', 'trusted_at']
+export const WORKSPACE_COLUMNS = [
+  'path',
+  'display_name',
+  'last_opened_at',
+  'trusted_at',
+  'remote_target_id',
+  'remote_cwd',
+]
+
+export const REMOTE_TARGET_COLUMNS = [
+  'id',
+  'label',
+  'host',
+  'user',
+  'port',
+  'identity_file',
+  'config_file',
+  'login_shell',
+  'host_key_alias',
+  'detected_platform_json',
+  'created_at',
+  'last_connected_at',
+]
 
 export const PREF_COLUMNS = ['key', 'value']
 
@@ -106,6 +128,20 @@ export const COLUMN_TYPES = {
   'workspaces.display_name': 'text',
   'workspaces.last_opened_at': 'text',
   'workspaces.trusted_at': 'text',
+  'workspaces.remote_target_id': 'text',
+  'workspaces.remote_cwd': 'text',
+  'remote_targets.id': 'text',
+  'remote_targets.label': 'text',
+  'remote_targets.host': 'text',
+  'remote_targets.user': 'text',
+  'remote_targets.port': 'integer',
+  'remote_targets.identity_file': 'text',
+  'remote_targets.config_file': 'text',
+  'remote_targets.login_shell': 'integer',
+  'remote_targets.host_key_alias': 'text',
+  'remote_targets.detected_platform_json': 'text',
+  'remote_targets.created_at': 'text',
+  'remote_targets.last_connected_at': 'text',
   'prefs.key': 'text',
   'prefs.value': 'text',
 }
@@ -165,6 +201,7 @@ export const NOT_NULL_COLUMNS: Array<[table: string, columns: string[]]> = [
     ],
   ],
   ['workspaces', ['display_name']],
+  ['remote_targets', ['label', 'host', 'login_shell', 'host_key_alias', 'created_at']],
   ['prefs', ['value']],
 ]
 
@@ -216,6 +253,20 @@ export const COLUMN_DEFAULTS = {
   'workspaces.display_name': null,
   'workspaces.last_opened_at': null,
   'workspaces.trusted_at': null,
+  'workspaces.remote_target_id': null,
+  'workspaces.remote_cwd': null,
+  'remote_targets.id': null,
+  'remote_targets.label': null,
+  'remote_targets.host': null,
+  'remote_targets.user': null,
+  'remote_targets.port': null,
+  'remote_targets.identity_file': null,
+  'remote_targets.config_file': null,
+  'remote_targets.login_shell': '1',
+  'remote_targets.host_key_alias': null,
+  'remote_targets.detected_platform_json': null,
+  'remote_targets.created_at': null,
+  'remote_targets.last_connected_at': null,
   'prefs.key': null,
   'prefs.value': null,
 }
@@ -232,6 +283,7 @@ export const PRIMARY_KEYS: Array<[table: string, columns: string[]]> = [
   ['sessions', ['path']],
   ['session_entries', ['session_path', 'entry_id']],
   ['workspaces', ['path']],
+  ['remote_targets', ['id']],
   ['prefs', ['key']],
 ]
 

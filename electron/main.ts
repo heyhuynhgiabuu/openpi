@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { GitStatusResult, OutputLine } from '../src/lib/ipc'
 import { IPC } from '../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 import { registerMainIpcHandlers } from './ipc/register'
 import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
@@ -35,8 +36,10 @@ import { createMainWindow } from './services/windowHost'
 import { bindWebContents } from './services/workbenchContext'
 import * as sessionHost from './session/sessionHost'
 import { createDurableMainHost, type DurableMainHost } from './session/durableMainHost'
+import { createPiEnvDaemonResolver } from './services/piEnvDaemonResolver'
 import { registerUnifiedShutdown } from './services/mainAppShutdown'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
+import { createRemoteTargetStore, type RemoteTargetStore } from './session/remoteTargetStore'
 import { SessionIndexStore } from './session/sessionIndex'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
@@ -57,6 +60,7 @@ const confirmHighRiskMutation = createHighRiskConfirm({
 let mainWindow: BrowserWindow | null = null
 let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
+let remoteTargetStore: RemoteTargetStore | null = null
 let durableMainHost: DurableMainHost | null = null
 
 // Remote P0: off until the user enables it; never auto-starts (design doc).
@@ -78,6 +82,15 @@ function emitOutputLine(line: OutputLine): void {
 installProcessCrashHooks(emitOutputLine)
 
 async function restartGitMonitoring(cwd: string): Promise<void> {
+  if (isRemoteWorkspaceKey(cwd)) {
+    if (hasGitHost()) {
+      const git = await getGitHost()
+      git.stopGitPoll()
+      git.stopFileTreeWatch()
+    }
+    if (hasFffHost()) void getFffHost().then((host) => host.destroyFff())
+    return
+  }
   const git = await getGitHost()
   git.startGitPoll(cwd, (status: GitStatusResult) => {
     mainWindow?.webContents.send(IPC.GIT_STATUS_CHANGED, status)
@@ -126,6 +139,7 @@ function registerHandlers(): void {
     getMainWindow: () => mainWindow,
     outputBuffer,
     getSessionIndex: () => sessionIndex,
+    getRemoteTargetStore: () => remoteTargetStore,
     getCustomizationsHost,
     getFffHost,
     ensureFffInitialized,
@@ -168,6 +182,15 @@ app.whenReady().then(async () => {
 
   unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
   sessionIndex = await SessionIndexStore.open(unifiedDb.db)
+  remoteTargetStore = createRemoteTargetStore(
+    unifiedDb.db,
+    path.join(app.getPath('userData'), 'ssh_known_hosts')
+  )
+  const resolveRemoteBinary = createPiEnvDaemonResolver({
+    resourcesPath: process.resourcesPath,
+    cacheDir: path.join(app.getPath('userData'), 'pi-env-cache'),
+    appVersion: app.getVersion(),
+  })
   setSessionIndex(sessionIndex)
   sessionHost.setSessionHostSessionIndex(sessionIndex)
 
@@ -178,6 +201,9 @@ app.whenReady().then(async () => {
     emitSidecarMessage: handleSidecarMessage,
     emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
     onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
+    resolveSshTarget: (targetId) =>
+      Promise.resolve(remoteTargetStore?.resolveSshTarget(targetId) ?? null),
+    resolveRemoteBinary,
     log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
   })
   sessionHost.setSessionHostDurableHost(durableMainHost)
@@ -237,7 +263,10 @@ app.whenReady().then(async () => {
 
   const artifactWatcher = startArtifactWatcher({
     getMainWindow: () => mainWindow,
-    getWorkspacePath: () => sessionHost.activeWorkspacePath(),
+    getWorkspacePath: () => {
+      const active = sessionHost.activeWorkspacePath()
+      return active && !isRemoteWorkspaceKey(active) ? active : null
+    },
   })
 
   app.on('before-quit', () => artifactWatcher.stop())

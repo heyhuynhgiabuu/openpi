@@ -6,6 +6,7 @@ import {
   ptyResizeSchema,
   ptyWriteSchema,
 } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { PtyHost } from '../services/ptyHost'
 
 type PtyHostInstance = InstanceType<typeof PtyHost>
@@ -22,6 +23,11 @@ export function registerPtyIpc(deps: PtyIpcDeps): void {
     const { cols, rows } = ptyCreateSchema.parse(raw)
     const cwd = deps.getCwd()
     if (!cwd) throw new Error('No active workspace')
+    if (isRemoteWorkspaceKey(cwd)) {
+      throw new Error(
+        'Integrated terminal is not yet supported for remote SSH workspaces (Phase 9.1).'
+      )
+    }
     return (await deps.getPtyHost()).create(cwd, cols, rows)
   })
 

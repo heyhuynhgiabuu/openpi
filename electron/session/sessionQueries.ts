@@ -47,7 +47,10 @@ export async function upsertWorkspace(db: SqliteDatabase, cwd: string): Promise<
     `insert into workspaces(path, display_name, last_opened_at)
      values (?, ?, ?)
      on conflict(path) do update set
-       display_name = excluded.display_name,
+       display_name = case
+         when workspaces.remote_target_id is not null then workspaces.display_name
+         else excluded.display_name
+       end,
        last_opened_at = excluded.last_opened_at`,
     workspacePath,
     displayNameForPath(workspacePath),

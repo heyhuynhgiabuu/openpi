@@ -11,6 +11,7 @@ import { runAndRecord, type BashRunner } from './bash'
 import { forkAtLine, navigate, readAll } from './branches'
 import { conversationIdOf } from './ids'
 import { runCompaction } from './compaction'
+import { effectiveAgentCwd } from './multiHarnessEnv'
 import type { QueuedTexts } from './queued'
 import { writeSessionTree, type SessionFileHeader } from './sessionFile'
 import { buildDurableSessionTrajectory, buildDurableSessionTree } from './sessionMapProjection'
@@ -122,7 +123,14 @@ export function bashInConversation(
   excludeFromContext: boolean | undefined,
   ctx: Context
 ) {
-  return runAndRecord(runner, entry.conversation, ctx, command, entry.cwd, excludeFromContext)
+  return runAndRecord(
+    runner,
+    entry.conversation,
+    ctx,
+    command,
+    effectiveAgentCwd(entry.cwd),
+    excludeFromContext
+  )
 }
 
 export async function configureConversation(
@@ -151,12 +159,14 @@ export async function navigateTrackedConversation(
   lineId: string,
   header: SessionFileHeader,
   registerBranch: (conversation: Conversation, cwd: string, branches: Conversation[]) => void,
-  ctx: Context
+  ctx: Context,
+  onBranchCreated?: (conversationId: number, cwd: string) => Promise<void>
 ) {
   const branchesCopy = [...entry.branches]
   const result = await navigate(harness, branchesCopy, header, lineId, ctx)
   const nextActive = branchesCopy.at(-1) ?? entry.conversation
   if (nextActive !== entry.conversation) {
+    if (onBranchCreated) await onBranchCreated(Number(nextActive.id), entry.cwd)
     registerBranch(nextActive, entry.cwd, branchesCopy)
   }
   return { result, activeConversationId: Number(nextActive.id) }

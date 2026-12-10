@@ -61,6 +61,7 @@ export function WorkbenchLayout(props: {
   requestDeleteSession: (sessionPath: string) => void
   onConnectProvider: () => void
   onManageModels: () => void
+  onOpenSshWorkspace?: () => void
 }) {
   const fm = props.fm
   const memos = props.memos
@@ -85,6 +86,7 @@ export function WorkbenchLayout(props: {
             onNewSession={() => void props.session.createNewSession()}
             onSelectWorkspace={(path: string) => void props.session.selectWorkspace(path)}
             onOpenWorkspace={() => void props.session.openWorkspace()}
+            onOpenSshWorkspace={props.onOpenSshWorkspace}
             onDeleteSession={props.requestDeleteSession}
             onClose={() => props.setHomescreenOpen(false)}
           />

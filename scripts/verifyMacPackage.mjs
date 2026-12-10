@@ -97,6 +97,14 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
     throw new Error(`Missing packaged changelog: ${changelog}`)
   }
 
+  const daemonsDir = resolve(resourcesDir, 'pi-env-daemons')
+  for (const archive of ['pi-env-linux-x64.gz', 'pi-env-linux-arm64.gz']) {
+    const archivePath = resolve(daemonsDir, archive)
+    if (!existsSync(archivePath)) {
+      throw new Error(`Missing packaged remote pi-env daemon archive: ${archivePath}`)
+    }
+  }
+
   return { appDir, nativeFiles }
 }
 

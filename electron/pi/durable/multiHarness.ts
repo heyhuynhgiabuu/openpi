@@ -23,6 +23,7 @@ import {
   type TrackedConversation,
 } from './multiHarnessOps'
 import { stopBackgroundSubagent } from './subagentControl'
+import { effectiveAgentCwd } from './multiHarnessEnv'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
 import type {
   CreateConversationInput,
@@ -69,13 +70,14 @@ export async function openMultiDurableHarness(
       models: options.models,
       registry: env.registry,
       settings: { compaction: options.compaction ?? {} },
-      env: ({ cwd }) => env.executionEnv.envForCwd(cwd),
-      conversationCreated: (_tx, conversation) => {
+      env: (target, envCtx) => env.envController.resolveHarnessEnv(target, envCtx),
+      conversationCreated: async (tx, conversation) => {
         const parentId = conversation.owner?.conversationId ?? conversation.parent?.conversationId
         if (parentId !== undefined) {
           const parentCwd = workspaceOf(Number(parentId))
           if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
         }
+        await env.envController.inheritOnCreate(tx, conversation)
       },
       onReport: (report) => options.onReport?.(report),
     },
@@ -98,6 +100,7 @@ export async function openMultiDurableHarness(
     branches?: Conversation[]
   ): TrackedConversation {
     const id = Number(conversation.id)
+    env.envController.hydrateFromWorkspaceKey(id, cwd)
     const existing = tracked.get(id)
     if (existing) {
       existing.cwd = cwd
@@ -144,14 +147,16 @@ export async function openMultiDurableHarness(
 
   return {
     async createConversation(input: CreateConversationInput): Promise<ManagedConversationState> {
+      const agentCwd = effectiveAgentCwd(input.cwd)
       const agent =
         input.thinkingLevel !== undefined
-          ? { model: input.model, cwd: input.cwd, thinkingLevel: input.thinkingLevel }
-          : { model: input.model, cwd: input.cwd }
+          ? { model: input.model, cwd: agentCwd, thinkingLevel: input.thinkingLevel }
+          : { model: input.model, cwd: agentCwd }
       const conversation = await harness.createConversation(
         { ownership: { kind: 'ownerless' }, agent },
         ctx
       )
+      await env.envController.persistWorkspaceEnv(harness, Number(conversation.id), input.cwd, ctx)
       return toState(registerConversation(conversation, input.cwd))
     },
 
@@ -182,15 +187,10 @@ export async function openMultiDurableHarness(
     configure: (id, change) => configureConversation(requireTracked(id), change, ctx),
     compact: (id, instructions) =>
       compactConversation(harness, requireTracked(id), instructions, ctx),
-    executeBash: (id, command, bash) => {
+    async executeBash(id, command, bash) {
       const entry = requireTracked(id)
-      return bashInConversation(
-        env.bashRunnerFor(entry.cwd),
-        entry,
-        command,
-        bash?.excludeFromContext,
-        ctx
-      )
+      const runner = await env.bashRunnerFor(id, entry.cwd)
+      return bashInConversation(runner, entry, command, bash?.excludeFromContext, ctx)
     },
     setSessionName: (id, name) => setConversationName(requireTracked(id), name, ctx),
     async agentState(conversationId: number) {
@@ -209,7 +209,8 @@ export async function openMultiDurableHarness(
         lineId,
         header,
         registerConversation,
-        ctx
+        ctx,
+        (branchId, cwd) => env.envController.persistWorkspaceEnv(harness, branchId, cwd, ctx)
       ),
     exportSession: (id, targetPath, header) =>
       exportTrackedConversation(requireTracked(id), targetPath, header, ctx),
@@ -274,6 +275,9 @@ export async function openMultiDurableHarness(
       return stop
     },
     clearCaches: () => env.clearCaches(),
+    getRemoteExecutionEnv: (targetId, remoteCwd) =>
+      env.envController.manager.envForRemote(targetId, remoteCwd),
+    evictRemoteTarget: (targetId) => env.evictRemoteTarget(targetId),
     resolveSubagentOwnership: (id) => resolveSubagentOwnershipInStore(options.storage, id, ctx),
     stopSubagent: (parentId, selector) => stopBackgroundSubagent(harness, parentId, selector, ctx),
     waitIdle: () => harness.waitForIdle(ctx),
@@ -286,7 +290,7 @@ export async function openMultiDurableHarness(
       } finally {
         await closeMcp?.().catch(() => undefined)
         await codemode.close().catch(() => undefined)
-        await env.executionEnv.close().catch(() => undefined)
+        await env.envController.close().catch(() => undefined)
         tracked.clear()
         childWorkspaces.clear()
         env.clearCaches()

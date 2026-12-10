@@ -11,6 +11,7 @@ import {
 } from '../../src/lib/ipc'
 import type { DurableMainHost } from './durableMainHost'
 import { durableSessionPath, isDurableSessionPath, parseDurableSessionPath } from './durablePath'
+import { displayNameForPath } from './sessionEntryUtils'
 import type { SessionIndexStore } from './sessionIndex'
 import { moveSessionFileNoReplace, resolveAuthorizedSessionFile } from './sessionPath'
 
@@ -96,7 +97,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       results.push({
         archivedPath: item.path,
         originalPath: item.path,
-        workspaceName: path.basename(item.workspacePath) || item.workspacePath,
+        workspaceName: displayNameForPath(item.workspacePath),
         archivedAt: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
       })
     }

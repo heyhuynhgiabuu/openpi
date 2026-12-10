@@ -1,0 +1,93 @@
+import path from 'node:path'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import type { FileContent, ListDirectoryResult } from '../../src/lib/ipc'
+import { parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
+import type { DurableMainHost } from '../session/durableMainHost'
+
+const REMOTE_READ_LIMIT = 500_000
+
+export const REMOTE_FILE_MUTATION_ERROR =
+  'File mutations from the local editor are not enabled for remote SSH workspaces in Phase 9.1.'
+
+function isWithinRemoteRoot(root: string, target: string): boolean {
+  const normRoot = path.posix.normalize(root).replace(/\/+$/, '') || '/'
+  const normTarget = path.posix.normalize(target).replace(/\/+$/, '') || '/'
+  if (normRoot === '/') return normTarget.startsWith('/')
+  return normTarget === normRoot || normTarget.startsWith(`${normRoot}/`)
+}
+
+function resolveRemoteCandidate(remoteCwd: string, relPath: string): string | null {
+  if (relPath.includes('\0')) return null
+  const normalized = path.posix.resolve(remoteCwd, relPath)
+  return isWithinRemoteRoot(remoteCwd, normalized) ? normalized : null
+}
+
+export async function readRemoteWorkspaceFile(
+  durableHost: DurableMainHost | null,
+  workspaceKey: string,
+  relPath: string
+): Promise<FileContent | null> {
+  if (!durableHost) return null
+  const loc = parseWorkspaceLocation(workspaceKey)
+  if (loc.kind !== 'remote') return null
+  const candidate = resolveRemoteCandidate(loc.remoteCwd, relPath)
+  if (!candidate) return null
+  const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
+  const [canonRoot, canonTarget] = await Promise.all([
+    env.canonicalPath(loc.remoteCwd, BACKGROUND_CONTEXT),
+    env.canonicalPath(candidate, BACKGROUND_CONTEXT),
+  ])
+  if (!canonRoot.ok || !canonTarget.ok) return null
+  if (!isWithinRemoteRoot(canonRoot.value, canonTarget.value)) return null
+  const info = await env.fileInfo(canonTarget.value, BACKGROUND_CONTEXT)
+  if (!info.ok || info.value.kind !== 'file') return null
+  if (info.value.size > REMOTE_READ_LIMIT) {
+    return {
+      content: `[File is ${(info.value.size / 1024).toFixed(1)} KB, exceeding the 500 KB remote preview limit.]`,
+      size: info.value.size,
+      truncated: true,
+    }
+  }
+  const read = await env.readTextFile(canonTarget.value, BACKGROUND_CONTEXT)
+  if (!read.ok) return null
+  const rawContent = read.value
+  const size = Buffer.byteLength(rawContent, 'utf-8')
+  if (size > REMOTE_READ_LIMIT) {
+    return {
+      content: `${rawContent.slice(0, REMOTE_READ_LIMIT)}\n… [file truncated]`,
+      size,
+      truncated: true,
+    }
+  }
+  return { content: rawContent, size, truncated: false }
+}
+
+export async function listRemoteWorkspaceDir(
+  durableHost: DurableMainHost | null,
+  workspaceKey: string,
+  relPath: string
+): Promise<ListDirectoryResult> {
+  if (!durableHost) return []
+  const loc = parseWorkspaceLocation(workspaceKey)
+  if (loc.kind !== 'remote') return []
+  const candidate = resolveRemoteCandidate(loc.remoteCwd, relPath)
+  if (!candidate) return []
+  const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
+  const [canonRoot, canonTarget] = await Promise.all([
+    env.canonicalPath(loc.remoteCwd, BACKGROUND_CONTEXT),
+    env.canonicalPath(candidate, BACKGROUND_CONTEXT),
+  ])
+  if (!canonRoot.ok || !canonTarget.ok) return []
+  if (!isWithinRemoteRoot(canonRoot.value, canonTarget.value)) return []
+  const listed = await env.listDir(canonTarget.value, BACKGROUND_CONTEXT)
+  if (!listed.ok) return []
+  return listed.value
+    .filter(
+      (entry) => entry.kind === 'directory' || (entry.kind === 'file' && entry.name.endsWith('.md'))
+    )
+    .map((entry) => ({
+      name: entry.name,
+      path: path.posix.join(relPath, entry.name),
+      isDirectory: entry.kind === 'directory',
+    }))
+}

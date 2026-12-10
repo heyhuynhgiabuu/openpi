@@ -65,6 +65,16 @@ export const IPC = {
   REMOTE_BEGIN_PAIRING: 'openpi:remote-begin-pairing',
   REMOTE_CANCEL_PAIRING: 'openpi:remote-cancel-pairing',
   REMOTE_REVOKE_DEVICE: 'openpi:remote-revoke-device',
+
+  // SSH remote workspaces (Phase 9.1)
+  LIST_REMOTE_TARGETS: 'openpi:list-remote-targets',
+  SAVE_REMOTE_TARGET: 'openpi:save-remote-target',
+  DELETE_REMOTE_TARGET: 'openpi:delete-remote-target',
+  SCAN_SSH_HOST_KEY: 'openpi:scan-ssh-host-key',
+  ACCEPT_SSH_HOST_KEY: 'openpi:accept-ssh-host-key',
+  FORGET_SSH_HOST_KEY: 'openpi:forget-ssh-host-key',
+  TEST_SSH_TARGET: 'openpi:test-ssh-target',
+  ADD_REMOTE_WORKSPACE: 'openpi:add-remote-workspace',
   PLAY_SOUND_EFFECT: 'openpi:play-sound-effect',
   CHECK_PI_UPDATE: 'openpi:check-pi-update',
   INSTALL_PI_UPDATE: 'openpi:install-pi-update',

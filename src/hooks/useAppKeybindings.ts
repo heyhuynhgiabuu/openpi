@@ -25,6 +25,7 @@ interface UseAppKeybindingsOptions {
   isStreaming: () => boolean
   createNewSession: (mode?: 'local' | 'worktree') => Promise<void>
   openWorkspace: () => Promise<void>
+  openSshWorkspace: () => void
 }
 
 export function useAppKeybindings(options: UseAppKeybindingsOptions) {
@@ -64,6 +65,13 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       }),
       command('openCustomizations', () => options.setCustomizationsOpen(true)),
       command('openProject', () => void options.openWorkspace()),
+      {
+        id: 'connectSshWorkspace',
+        label: 'Connect SSH Workspace…',
+        description: 'Add or connect a remote SSH workspace (Phase 9.1)',
+        keys: '',
+        run: () => options.openSshWorkspace(),
+      },
       command('renameSession', () => options.triggerRename?.()),
       command('toggleSidebar', () => options.toggleSidebar()),
       command('toggleGitPanel', () => options.setRightPanelOpen((prev) => !prev)),

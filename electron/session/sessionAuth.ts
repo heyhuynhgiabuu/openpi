@@ -6,6 +6,7 @@
  * authorization error into an allowance.
  */
 import path from 'node:path'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { SessionState } from './sessionHost'
 import type { SessionIndexStore } from './sessionIndex'
 import { parseDurableSessionPath } from './durablePath'
@@ -22,11 +23,22 @@ export async function authorizedWorkspacePath(
   deps: SessionAuthDeps,
   submittedCwd: string
 ): Promise<string> {
+  if (isRemoteWorkspaceKey(submittedCwd)) {
+    const active = deps.activeWorkspacePath()
+    if (active === submittedCwd) return active
+    const workspaces = (await deps.getSessionIndex()?.listWorkspaces()) ?? []
+    const known = workspaces.find((workspace) => workspace.path === submittedCwd)
+    if (known) return known.path
+    throw new Error('Unknown workspace')
+  }
   const candidate = path.resolve(submittedCwd)
   const active = deps.activeWorkspacePath()
-  if (active && path.resolve(active) === candidate) return active
+  if (active && !isRemoteWorkspaceKey(active) && path.resolve(active) === candidate) return active
   const workspaces = (await deps.getSessionIndex()?.listWorkspaces()) ?? []
-  const known = workspaces.find((workspace) => path.resolve(workspace.path) === candidate)
+  const known = workspaces.find(
+    (workspace) =>
+      !isRemoteWorkspaceKey(workspace.path) && path.resolve(workspace.path) === candidate
+  )
   if (known) return known.path
   throw new Error('Unknown workspace')
 }
@@ -39,7 +51,7 @@ export function authorizedSessionPath(deps: SessionAuthDeps, submittedPath: stri
     return submittedPath
   }
   const workspaceRoots = [deps.getSessionState()?.cwd, deps.activeWorkspacePath()]
-    .filter((root): root is string => typeof root === 'string')
+    .filter((root): root is string => typeof root === 'string' && !isRemoteWorkspaceKey(root))
     .map((root) => ({ anchor: root, root: path.join(root, '.pi', 'artifacts') }))
   const agentDir = deps.getAgentDir()
   return resolveAuthorizedFile(

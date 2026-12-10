@@ -1,35 +1,23 @@
 /**
  * Pre-apply review for the durable runtime (Phase 8 item 9 Slice B).
- *
- * The SDK path's gate is a Pi extension (`.pi/extensions/openpi-preapply-review/`) that fires on
- * `tool_call`. pi-durable has no extension host: its `Extension` is an in-memory code object and
- * `Registry.install` takes that object, so the gate file cannot be pointed at from there. The one
- * veto this runtime does offer is `ToolHooks.beforeTool`, whose result may be a Promise — which is
- * what lets a hook wait for a human before the tool runs.
- *
- * So the decision is reimplemented here, and the *preview* is not: `preview.ts` is pure (node:fs
- * and node:path only) and is imported from the extension so the two runtimes describe a change the
- * same way. That module is the single source of truth for what a hunk looks like; duplicating it
- * would be the obvious way for the runtimes to drift.
- *
- * Failure is closed, not open: if asking throws (the sidecar cannot reach the renderer, or the
- * pending entry is rejected on teardown) the hook throws too, and pi-durable blocks a tool call
- * whose hook throws. A gate that fails open would be worse than no gate, because the user believes
- * it is on.
- *
- * Scope:
- * - `edit` supports partial hunk approval by rewriting `call.arguments.edits` to the approved subset;
- *   `write` remains all-or-nothing;
- * - only `write`/`edit` are gated, matching the SDK gate: a `bash` command that writes a file is
- *   reviewed on neither runtime.
+ * Fails closed on ask/teardown errors; `edit` supports partial hunk approval, `write` is all-or-nothing.
  */
 import { randomUUID } from 'node:crypto'
-import type { JsonObject, ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
+import type { Context } from '@earendil-works/chord/context'
+import type {
+  DocumentReader,
+  JsonObject,
+  ToolHookCall,
+  ToolHooks,
+} from '@earendil-works/pi-durable'
 import { z } from 'zod'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
+import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import {
   asRecord,
   confirmMessage,
+  diffParts,
+  diffRegion,
   displayPath,
   editHunks,
   hunksSummary,
@@ -37,6 +25,12 @@ import {
   str,
   writeReviewParts,
 } from './reviewPreview'
+
+export interface RemoteReviewReadResult {
+  exists: boolean
+  content?: string
+  unpreviewable?: boolean
+}
 
 export interface DurableReviewOptions {
   /** Mirrors `OPENPI_PREAPPLY_REVIEW=1`; off means this hook never asks. */
@@ -52,6 +46,18 @@ export interface DurableReviewOptions {
   workspacePath?: string | null
   /** Optional dynamic workspace resolver for a multi-conversation Harness. */
   resolveWorkspace?: (conversationId: number) => string | null
+  /** Optional async context resolver (hydrates WorkspaceEnvDoc on restart recovery). */
+  resolveReviewContext?: (
+    conversationId: number,
+    read: DocumentReader,
+    context: Context
+  ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
+  /** Optional async remote file reader (returns null for local conversations). */
+  readRemoteFile?: (
+    conversationId: number,
+    filePath: string,
+    signal?: AbortSignal
+  ) => Promise<RemoteReviewReadResult | null>
   /** Reviewing a diff takes longer than a yes/no glance; the SDK gate waits ten minutes too. */
   timeoutMs?: number
   /** Tools whose calls can change a file, and so are worth asking about. */
@@ -79,7 +85,9 @@ export interface ReviewGate {
   decide(
     call: ToolHookCall,
     signal?: AbortSignal,
-    workspaceOverride?: string | null
+    workspaceOverride?: string | null,
+    conversationId?: number,
+    isRemoteOverride?: boolean
   ): Promise<ReviewDecision>
 }
 
@@ -90,15 +98,67 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
   async function decide(
     call: ToolHookCall,
     signal?: AbortSignal,
-    workspaceOverride?: string | null
+    workspaceOverride?: string | null,
+    conversationId?: number,
+    isRemoteOverride?: boolean
   ): Promise<ReviewDecision> {
     const active = options.isEnabled ? options.isEnabled() : options.enabled
     if (!active) return undefined
     if (!reviewTools.includes(call.name)) return undefined
-    const cwd = workspaceOverride ?? options.workspacePath ?? process.cwd()
+    const rawCwd = workspaceOverride ?? options.workspacePath ?? process.cwd()
+    const loc = parseWorkspaceLocation(rawCwd)
+    const isRemote = isRemoteOverride ?? loc.kind === 'remote'
+    const cwd = loc.kind === 'remote' ? loc.remoteCwd : loc.path
     const input = asRecord(call.arguments)
 
     if (call.name === 'write') {
+      const target = str(input.path)
+      const nextContent = typeof input.content === 'string' ? input.content : null
+      if (
+        target &&
+        nextContent !== null &&
+        conversationId !== undefined &&
+        options.readRemoteFile
+      ) {
+        const remote = await options.readRemoteFile(conversationId, target, signal)
+        if (remote) {
+          const shownPath = target
+          if (remote.unpreviewable) {
+            const answer = await options.ask(
+              {
+                id: randomUUID(),
+                method: 'confirm',
+                title: `Review before applying: ${shownPath}`,
+                message: `Overwrite remote file ${shownPath} (current content not previewable).`,
+                timeout: timeoutMs,
+              },
+              signal
+            )
+            return confirmVerdict(shownPath, answer)
+          }
+          const summary = remote.exists ? `Modify ${shownPath}` : `Create ${shownPath}`
+          const beforeText = remote.exists ? (remote.content ?? '') : ''
+          const { removed, added } = diffParts(beforeText, nextContent)
+          const hunk = {
+            diff: diffRegion(beforeText, nextContent),
+            removed: removed.length,
+            added: added.length,
+          }
+          const answer = await options.ask(
+            {
+              id: randomUUID(),
+              method: 'preapply_review',
+              title: `Review before applying: ${shownPath}`,
+              review: { path: shownPath, summary, hunks: [hunk] },
+              timeout: timeoutMs,
+            },
+            signal
+          )
+          return verdict(shownPath, answer, 1)
+        }
+      }
+      if (isRemote) return undefined
+
       const parts = writeReviewParts(input, cwd)
       if (parts) {
         const answer = await options.ask(
@@ -216,11 +276,21 @@ function confirmVerdict(
 export function reviewToolHooks(options: DurableReviewOptions): ToolHooks {
   const gate = reviewGate(options)
   return {
-    beforeTool: (call, api, context) => {
-      const workspaceOverride = options.resolveWorkspace
-        ? options.resolveWorkspace(Number(api.conversationId))
-        : undefined
-      return gate.decide(call, context.abortSignal, workspaceOverride)
+    beforeTool: async (call, api, context) => {
+      const convId = Number(api.conversationId)
+      const resolved = options.resolveReviewContext
+        ? await options.resolveReviewContext(convId, api, context)
+        : {
+            workspacePath: options.resolveWorkspace ? options.resolveWorkspace(convId) : undefined,
+            isRemote: false,
+          }
+      return gate.decide(
+        call,
+        context.abortSignal,
+        resolved.workspacePath ?? undefined,
+        convId,
+        resolved.isRemote
+      )
     },
     afterTool: () => undefined,
   }

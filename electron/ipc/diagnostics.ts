@@ -2,6 +2,7 @@ import path from 'node:path'
 import { app, type IpcMain } from 'electron'
 import type { z } from 'zod'
 import { diagnosticsBundleSchema, IPC } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import type * as CustomizationsHost from '../services/customizations'
 import { redactObject } from '../services/secretRedact'
@@ -38,6 +39,7 @@ async function buildDiagnosticsBundle(
 ): Promise<z.infer<typeof diagnosticsBundleSchema>> {
   const sessionState = deps.getSessionState()
   const cwd = sessionState?.cwd ?? deps.getDeferredWorkspace() ?? null
+  const localCwd = cwd && !isRemoteWorkspaceKey(cwd) ? cwd : null
   const dbPath = path.join(app.getPath('userData'), 'openpi.sqlite')
   const notes = [
     'Secrets and sensitive paths are redacted in Electron main before this bundle reaches the renderer.',
@@ -46,12 +48,12 @@ async function buildDiagnosticsBundle(
 
   let resources: Record<string, unknown> | null = null
   try {
-    if (cwd) {
+    if (localCwd) {
       const { discoverCustomizations } = await deps.getCustomizationsHost()
       resources = await discoverCustomizations({
-        cwd,
+        cwd: localCwd,
         agentDir: getAgentDir(),
-        workspaceTrusted: deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
+        workspaceTrusted: deps.getSessionIndex()?.isWorkspaceTrusted(localCwd) ?? false,
         runtime: 'durable',
       })
     }
@@ -61,9 +63,9 @@ async function buildDiagnosticsBundle(
 
   let git: Record<string, unknown> | null = null
   try {
-    if (cwd) {
+    if (localCwd) {
       const gitHost = await deps.getGitHost()
-      git = await gitHost.getGitStatus(cwd)
+      git = await gitHost.getGitStatus(localCwd)
     }
   } catch (err) {
     git = { error: err instanceof Error ? err.message : String(err) }

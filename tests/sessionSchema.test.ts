@@ -11,6 +11,7 @@ import {
   NOT_NULL_COLUMNS,
   PREF_COLUMNS,
   PRIMARY_KEYS,
+  REMOTE_TARGET_COLUMNS,
   SESSIONS_COLUMNS,
   WORKSPACE_COLUMNS,
 } from './helpers/sessionSchema'
@@ -47,7 +48,7 @@ describe('session index schema', () => {
         "select name from sqlite_master where type = 'table' order by name"
       )
     ).map((row) => row.name)
-    expect(names).toEqual(['prefs', 'session_entries', 'sessions', 'workspaces'])
+    expect(names).toEqual(['prefs', 'remote_targets', 'session_entries', 'sessions', 'workspaces'])
   })
 
   it('gives every table the columns the store reads and writes', async () => {
@@ -55,6 +56,7 @@ describe('session index schema', () => {
     expect(await columnNames('sessions')).toEqual(SESSIONS_COLUMNS)
     expect(await columnNames('session_entries')).toEqual(ENTRY_COLUMNS)
     expect(await columnNames('workspaces')).toEqual(WORKSPACE_COLUMNS)
+    expect(await columnNames('remote_targets')).toEqual(REMOTE_TARGET_COLUMNS)
     expect(await columnNames('prefs')).toEqual(PREF_COLUMNS)
   })
 
@@ -67,7 +69,7 @@ describe('session index schema', () => {
       expect(info?.type.toLowerCase(), key).toBe(type)
     }
     // Every real column is covered, so a new column cannot slip in unpinned.
-    for (const table of ['sessions', 'session_entries', 'workspaces', 'prefs']) {
+    for (const table of ['sessions', 'session_entries', 'workspaces', 'remote_targets', 'prefs']) {
       const covered = Object.keys(COLUMN_TYPES)
         .filter((key) => key.startsWith(`${table}.`))
         .map((key) => tableAndColumn(key)[1])
@@ -141,6 +143,8 @@ describe('ADDITIVE_COLUMNS', () => {
       'session_entries.model',
       'session_entries.provider',
       'workspaces.trusted_at',
+      'workspaces.remote_target_id',
+      'workspaces.remote_cwd',
     ])
   })
 

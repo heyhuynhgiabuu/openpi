@@ -70,6 +70,7 @@ export default function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false)
   const [connectProviderOpen, setConnectProviderOpen] = createSignal(false)
   const [manageModelsOpen, setManageModelsOpen] = createSignal(false)
+  const [sshModalOpen, setSshModalOpen] = createSignal(false)
   const archive = useAppArchive()
   const [displayPreferences, setDisplayPreferences] = createSignal<DisplayPreferences>({
     ...DEFAULT_DISPLAY_PREFERENCES,
@@ -94,6 +95,7 @@ export default function App() {
     isStreaming: () => session.isStreaming,
     createNewSession: () => session.createNewSession(),
     openWorkspace: () => session.openWorkspace(),
+    openSshWorkspace: () => setSshModalOpen(true),
   })
   const [appInfo, setAppInfo] = createSignal<AppInfo | null>(null)
   const appPrefs = useAppPrefs({ setAppInfo, setDisplayPreferences, setCustomKeybindings })
@@ -217,6 +219,7 @@ export default function App() {
               requestDeleteSession={requestDeleteSession}
               onConnectProvider={() => setConnectProviderOpen(true)}
               onManageModels={() => setManageModelsOpen(true)}
+              onOpenSshWorkspace={() => setSshModalOpen(true)}
             />
             <ToolShimmerPane />
             <AppOverlays
@@ -227,6 +230,7 @@ export default function App() {
               customizationsInitialTab={customizationsInitialTab()}
               connectProviderOpen={connectProviderOpen()}
               manageModelsOpen={manageModelsOpen()}
+              sshModalOpen={sshModalOpen()}
               archivePending={archive.archivePending()}
               commands={keybindings.paletteCommands()}
               sessions={session.sessions}
@@ -251,6 +255,15 @@ export default function App() {
               onConnectProviderFromModels={() => {
                 setManageModelsOpen(false)
                 setConnectProviderOpen(true)
+              }}
+              onCloseSshModal={() => setSshModalOpen(false)}
+              onOpenRemoteWorkspace={(workspaceKey) => {
+                setHomescreenOpen(false)
+                void window.openpi
+                  .newSession(workspaceKey)
+                  .catch((err) =>
+                    session.setError(err instanceof Error ? err.message : String(err))
+                  )
               }}
             />
             <ExtensionUiOverlay />

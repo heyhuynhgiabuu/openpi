@@ -1,13 +1,15 @@
 import { eventsApi } from './events'
 import { gitApi } from './git'
-import { resourcesApi } from './resources'
 import { remoteApi } from './remote'
+import { remoteTargetsApi } from './remoteTargets'
+import { resourcesApi } from './resources'
 import { sessionApi } from './session'
 import { terminalApi } from './terminal'
 
 export const api = {
   ...sessionApi,
   ...remoteApi,
+  ...remoteTargetsApi,
   ...terminalApi,
   ...gitApi,
   ...resourcesApi,

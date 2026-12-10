@@ -10,6 +10,11 @@ import type {
   SessionTreeResponse,
   StopSubagentResult,
 } from '../../src/lib/ipc'
+import type {
+  ExecutionEnv,
+  RemotePlatform,
+  SshConnectOptions,
+} from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { DurableMainProviders } from './durableMainProviders'
@@ -22,6 +27,11 @@ export interface DurableMainHostDeps {
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
   onActiveConversationChanged?: () => void
+  resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
+  resolveRemoteBinary?: (
+    remote: Pick<RemotePlatform, 'platform' | 'arch'>,
+    defaultPackagedPath: string
+  ) => string
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
@@ -62,5 +72,7 @@ export interface DurableMainHost {
     parentConversationId: number,
     selector: { name?: string; childConversationId?: number }
   ): Promise<StopSubagentResult>
+  getRemoteExecutionEnv(targetId: string, remoteCwd: string): Promise<ExecutionEnv>
+  evictRemoteTarget(targetId: string): void
   close(): Promise<void>
 }

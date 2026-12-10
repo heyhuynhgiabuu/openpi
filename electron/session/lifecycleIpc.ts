@@ -18,6 +18,7 @@ import {
   sessionInfoSchema,
   setSessionNameSchema,
 } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { createWorktree, generateWorktreePath, getCurrentBranch } from '../git/worktree'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { DurableMainHost } from './durableMainHost'
@@ -82,6 +83,9 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
     if (!workspacePath) return
 
     if (mode === 'worktree') {
+      if (isRemoteWorkspaceKey(workspacePath)) {
+        throw new Error('Git worktrees are not supported for remote SSH workspaces in Phase 9.1.')
+      }
       const threadId = crypto.randomUUID()
       const wtPath = generateWorktreePath(workspacePath, threadId)
       const branch = baseBranch ?? (await getCurrentBranch(workspacePath))
