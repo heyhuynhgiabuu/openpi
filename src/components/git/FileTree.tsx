@@ -219,28 +219,28 @@ export function FileTree(props: FileTreeProps) {
 
   const changedPaths = () => props.changedPaths ?? new Set<string>()
   return (
-    <Show
-      when={tree()}
-      fallback={
-        <div class="ftree-empty">
-          {props.cwd ? (loadError() ?? (isLoading() ? 'Loading…' : 'No files')) : 'No workspace'}
+    <div class="ftree-root">
+      <Show when={props.readOnly}>
+        <div class="flex items-center justify-between border-b border-[var(--border)] px-2.5 py-1 text-[11px] opacity-75">
+          <span>SSH · Read-only</span>
+          <button
+            type="button"
+            class="cursor-pointer rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]"
+            onClick={() => void refreshTree(false)}
+          >
+            Refresh
+          </button>
         </div>
-      }
-    >
-      {(resolvedTree) => (
-        <div class="ftree-root">
-          <Show when={props.readOnly}>
-            <div class="flex items-center justify-between border-b border-[var(--border)] px-2.5 py-1 text-[11px] opacity-75">
-              <span>SSH · Read-only</span>
-              <button
-                type="button"
-                class="cursor-pointer rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]"
-                onClick={() => void refreshTree(false)}
-              >
-                Refresh
-              </button>
-            </div>
-          </Show>
+      </Show>
+      <Show
+        when={tree()}
+        fallback={
+          <div class="ftree-empty">
+            {props.cwd ? (loadError() ?? (isLoading() ? 'Loading…' : 'No files')) : 'No workspace'}
+          </div>
+        }
+      >
+        {(resolvedTree) => (
           <For each={resolvedTree().children}>
             {(child, idx) => (
               <TreeNode
@@ -274,8 +274,8 @@ export function FileTree(props: FileTreeProps) {
               />
             )}
           </For>
-        </div>
-      )}
-    </Show>
+        )}
+      </Show>
+    </div>
   )
 }

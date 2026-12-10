@@ -89,6 +89,15 @@ export function TerminalPanel(props: Props) {
   }
 
   createTrackedEffect(() => {
+    const isRemote = isRemoteWorkspaceKey(props.cwd)
+    const removed = termTabs().filter((t) => Boolean(t.isRemote) !== isRemote)
+    if (removed.length === 0) return
+    const removedIds = new Set(removed.map((t) => t.id))
+    setTermTabs((prev) => prev.filter((t) => !removedIds.has(t.id)))
+    if (removedIds.has(activeTab())) setActiveTab('output')
+  })
+
+  createTrackedEffect(() => {
     const req = props.newTerminalRequest
     if (req > lastTerminalRequest) {
       lastTerminalRequest = req
