@@ -17,6 +17,8 @@ interface ArtifactWatcherDeps {
 
 interface TodoSnapshot {
   todoFile: TodoListFile
+  /** Serialized `todoFile`; any item change (not just the open count) must emit. */
+  key: string
 }
 
 function parseTodoFile(filePath: string): TodoListFile | null {
@@ -39,6 +41,7 @@ function parseTodoFile(filePath: string): TodoListFile | null {
 
 export function startArtifactWatcher(deps: ArtifactWatcherDeps): { stop: () => void } {
   const todoSnapshots = new Map<string, TodoSnapshot>()
+  let watchedDir: string | null = null
   let timer: NodeJS.Timeout | null = null
 
   function getArtifactsDir(): string | null {
@@ -62,15 +65,18 @@ export function startArtifactWatcher(deps: ArtifactWatcherDeps): { stop: () => v
 
   function tick() {
     const dir = getArtifactsDir()
+    let dirty = false
+    if (dir !== watchedDir) {
+      // Snapshots belong to one folder; a workspace switch must not carry them over.
+      watchedDir = dir
+      dirty = todoSnapshots.size > 0
+      todoSnapshots.clear()
+    }
     if (!dir) {
-      if (todoSnapshots.size > 0) {
-        todoSnapshots.clear()
-        emit()
-      }
+      if (dirty) emit()
       return
     }
 
-    let dirty = false
     try {
       const entries = fs.readdirSync(dir, { withFileTypes: true })
       const todoNames = new Set(
@@ -80,9 +86,9 @@ export function startArtifactWatcher(deps: ArtifactWatcherDeps): { stop: () => v
         const filePath = path.join(dir, name)
         const todoFile = parseTodoFile(filePath)
         if (!todoFile) continue
-        const prev = todoSnapshots.get(name)
-        if (!prev || prev.todoFile.openCount !== todoFile.openCount) {
-          todoSnapshots.set(name, { todoFile })
+        const key = JSON.stringify(todoFile)
+        if (todoSnapshots.get(name)?.key !== key) {
+          todoSnapshots.set(name, { todoFile, key })
           dirty = true
         }
       }
