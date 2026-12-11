@@ -1,10 +1,11 @@
 import { X } from '@/lib/icons'
-import { createMemo, lazy, Loading, Show } from 'solid-js'
+import { createMemo, lazy, Loading, Match, Show, Switch } from 'solid-js'
 import type { FindEditorHandle } from '../hooks/useFilePreviewFind'
 import { FileIcon } from '../lib/fileIcons'
 import type { NewFileLineComment } from '../lib/fileLineComments'
 import { CodePreview } from './CodePreview'
 import { MarkdownContent } from './conversation/MarkdownContent'
+import { HtmlPreview } from './HtmlPreview'
 
 const CodeMirrorEditor = lazy(() =>
   import('./CodeMirrorEditor').then((m) => ({ default: m.CodeMirrorEditor }))
@@ -24,6 +25,7 @@ export interface FilePreviewBodyProps {
   mode: ViewMode
   editBuffer: string
   isMarkdown: boolean
+  isHtml?: boolean
   wordWrap: boolean
   findOpen: boolean
   findQuery: string
@@ -98,8 +100,7 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
           !props.isImage && !props.loading && props.content !== null && props.mode === 'preview'
         }
       >
-        <Show
-          when={props.isMarkdown}
+        <Switch
           fallback={
             <CodePreview
               relativePath={props.relativePath}
@@ -111,10 +112,15 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
             />
           }
         >
-          <div class="fv-md-preview">
-            <MarkdownContent text={props.editBuffer} />
-          </div>
-        </Show>
+          <Match when={props.isMarkdown}>
+            <div class="fv-md-preview">
+              <MarkdownContent text={props.editBuffer} />
+            </div>
+          </Match>
+          <Match when={props.isHtml}>
+            <HtmlPreview html={props.editBuffer} filename={props.filename} />
+          </Match>
+        </Switch>
       </Show>
 
       <Show
@@ -160,11 +166,14 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
 
             <div
               ref={props.previewScrollRef}
-              class="fv-split-preview-content"
-              onScroll={props.onSyncPreviewToEditor}
+              class={
+                props.isHtml
+                  ? 'fv-split-preview-content fv-split-preview-content--html'
+                  : 'fv-split-preview-content'
+              }
+              onScroll={props.isHtml ? undefined : props.onSyncPreviewToEditor}
             >
-              <Show
-                when={props.isMarkdown}
+              <Switch
                 fallback={
                   <CodePreview
                     relativePath={props.relativePath}
@@ -174,10 +183,15 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
                   />
                 }
               >
-                <div class="fv-md-preview">
-                  <MarkdownContent text={props.editBuffer} />
-                </div>
-              </Show>
+                <Match when={props.isMarkdown}>
+                  <div class="fv-md-preview">
+                    <MarkdownContent text={props.editBuffer} />
+                  </div>
+                </Match>
+                <Match when={props.isHtml}>
+                  <HtmlPreview html={props.editBuffer} filename={props.filename} debounced />
+                </Match>
+              </Switch>
             </div>
           </div>
         </div>

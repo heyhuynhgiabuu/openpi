@@ -1,5 +1,5 @@
 import { BookOpen, Code2, PanelRight, Save, Search } from '@/lib/icons'
-import { Show } from 'solid-js'
+import { createMemo, Show } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
 import { isMacPlatform } from '../lib/shortcutFormat'
 import type { ViewMode } from './FilePreviewBody'
@@ -12,6 +12,7 @@ export interface FilePreviewToolbarProps {
   readOnly?: boolean
   isImage: boolean
   isMarkdown: boolean
+  isHtml?: boolean
   isDirty: boolean
   saveStatus: 'idle' | 'saved' | 'error'
   formatOnSave: boolean
@@ -31,6 +32,7 @@ export interface FilePreviewToolbarProps {
 }
 
 export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
+  const canSplit = createMemo(() => Boolean(props.isMarkdown || props.isHtml))
   return (
     <div class="fv-topbar">
       <div class="fv-topbar-identity">
@@ -83,7 +85,7 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
           </div>
         </Show>
 
-        <Show when={props.isMarkdown}>
+        <Show when={canSplit()}>
           <button
             type="button"
             class={`fv-tb-btn${props.mode === 'split' ? ' fv-tb-btn--active' : ''}`}

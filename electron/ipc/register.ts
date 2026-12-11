@@ -10,6 +10,7 @@ import { checkPiUpdate, installPiUpdate } from '../pi/updater'
 import type * as CustomizationsHost from '../services/customizations'
 import type * as FffHost from '../services/fffHost'
 import { emitSessionError, playSoundEffectId } from '../services/notificationHost'
+import { registerHtmlPreviewIpc } from '../services/previewProtocol'
 import { filterBlockedPaths } from '../services/protectedPaths'
 import type { PtyHost } from '../services/ptyHost'
 import { getSettings, saveSettings as writeSettings } from '../services/settingsHost'
@@ -188,6 +189,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getDurableMainHost: sessionHost.getDurableMainHost,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
+  registerHtmlPreviewIpc(deps.ipcMain)
   registerSettingsIpc({
     ipcMain: deps.ipcMain,
     getAgentDir,

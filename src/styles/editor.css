@@ -1516,3 +1516,79 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ─── Sandboxed HTML preview ──────────────────────────────────────────────── */
+
+.fv-html-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.fv-html-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  color: var(--ash);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.fv-html-bar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fv-html-reload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
+}
+
+.fv-html-reload-btn:hover {
+  background: var(--surface-raised);
+  color: var(--ink);
+  border-color: var(--hairline-strong);
+}
+
+.fv-html-iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  display: block;
+  background: #ffffff;
+}
+
+.fv-split-preview-content--html {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
