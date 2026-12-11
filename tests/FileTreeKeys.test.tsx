@@ -12,7 +12,10 @@ describe('FileTree keyboard scope', () => {
       git: {
         getFileTree: vi.fn().mockResolvedValue({
           rootName: 'app',
-          children: [{ name: 'README.md', path: 'README.md', isDir: false }],
+          children: [
+            { name: 'README.md', path: 'README.md', isDir: false },
+            { name: 'notes.md', path: 'notes.md', isDir: false },
+          ],
         }),
         onFileTreeChanged: () => () => {},
       },
@@ -49,6 +52,16 @@ describe('FileTree keyboard scope', () => {
     const { row, outside } = await renderTree()
     fireEvent.keyDown(row, { key: 'Delete' })
     await waitFor(() => expect(deleteFile).toHaveBeenCalledWith('README.md', '/ws/app'))
+    outside.remove()
+  })
+
+  it('acts on the focused row, not the last clicked one', async () => {
+    const { getByTitle, outside } = await renderTree()
+    const notes = getByTitle('notes.md')
+    fireEvent.focus(notes)
+    fireEvent.keyDown(notes, { key: 'Delete' })
+    await waitFor(() => expect(deleteFile).toHaveBeenCalledWith('notes.md', '/ws/app'))
+    expect(deleteFile).not.toHaveBeenCalledWith('README.md', '/ws/app')
     outside.remove()
   })
 })

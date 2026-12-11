@@ -121,6 +121,7 @@ export function TreeNode(props: NodeProps) {
               as="button"
               type="button"
               class="ftree-row ftree-file"
+              data-ftree-path={props.node.path}
               title={props.node.path}
               onClick={() => {
                 props.setActiveNodePath(props.node.path)
@@ -169,6 +170,7 @@ export function TreeNode(props: NodeProps) {
             as="button"
             type="button"
             class="ftree-row ftree-dir"
+            data-ftree-path={props.node.path}
             onClick={() => {
               props.setActiveNodePath(props.node.path)
               props.onToggle(props.node.path)

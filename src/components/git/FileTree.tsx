@@ -74,9 +74,7 @@ export function FileTree(props: FileTreeProps) {
     if (target.isContentEditable) return true
     return false
   }
-  const getActiveNode = (): FileTreeNode | null => {
-    const path = activeNodePath()
-    if (!path) return null
+  const findNode = (path: string): FileTreeNode | null => {
     const findInTree = (n: FileTreeNode): FileTreeNode | null => {
       if (n.path === path) return n
       for (const child of n.children ?? []) {
@@ -94,13 +92,16 @@ export function FileTree(props: FileTreeProps) {
     return null
   }
   let rootRef: HTMLDivElement | undefined
-  // Keys act on the tree only while focus is inside it (e.g. on a row), never from elsewhere.
-  const isInsideTree = (target: EventTarget | null): boolean =>
-    target instanceof Node && rootRef?.contains(target) === true
+  // Keys act only on the tree row that has focus, never on a selection made earlier.
+  const focusedRowPath = (target: EventTarget | null): string | null => {
+    if (!(target instanceof HTMLElement) || rootRef?.contains(target) !== true) return null
+    return target.closest('[data-ftree-path]')?.getAttribute('data-ftree-path') ?? null
+  }
   const handleTreeKeydown = (e: KeyboardEvent) => {
     if (props.active === false || props.readOnly || isEditableTarget(e.target)) return
-    if (!isInsideTree(e.target)) return
-    const node = getActiveNode()
+    const path = focusedRowPath(e.target)
+    if (!path) return
+    const node = findNode(path)
     if (!node) return
     const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey
     if (e.key === 'F2' && !e.shiftKey && !cmdOrCtrl && !e.altKey) {
