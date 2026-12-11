@@ -44,8 +44,6 @@ interface Props {
   isPinnedSession?: boolean
   onTogglePinSession?: () => void
   onArchiveSession?: () => void
-  terminalOpen?: boolean
-  onToggleTerminal?: () => void
   overviewOpen?: boolean
   onToggleOverview?: () => void
   rightPanelOpen?: boolean
@@ -260,8 +258,6 @@ export function TopBar(props: Props) {
         onArchiveSession={props.onArchiveSession}
         onNewSession={props.onNewSession}
         onNewWorktreeSession={props.onNewWorktreeSession}
-        terminalOpen={props.terminalOpen}
-        onToggleTerminal={props.onToggleTerminal}
         overviewOpen={props.overviewOpen}
         onToggleOverview={props.onToggleOverview}
         rightPanelOpen={props.rightPanelOpen}
