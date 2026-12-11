@@ -90,6 +90,24 @@ export async function resolveInitialModelChoice(
   return choice
 }
 
+/** Model and thinking level for a new or imported conversation; throws when nothing is signed in. */
+export async function resolveNewConversationModel(
+  runtime: OpenPiModelsRuntime,
+  settings: ReturnType<typeof createOpenPiSettingsStore>,
+  initialModel?: { provider: string; modelId: string },
+  initialThinkingLevel?: string
+): Promise<{
+  modelRef: { provider: string; modelId: string }
+  thinkingLevel: ModelThinkingLevel | undefined
+}> {
+  const choice = await resolveInitialModelChoice(runtime, settings, initialModel)
+  const resolved = runtime.models.getModel(choice.provider, choice.modelId)
+  const thinkingLevel = resolved
+    ? resolveModelThinkingLevel(resolved, settings, initialThinkingLevel)
+    : parseThinkingLevel(initialThinkingLevel ?? settings.getDefaultThinkingLevel())
+  return { modelRef: { provider: choice.provider, modelId: choice.modelId }, thinkingLevel }
+}
+
 export const AUTH_DISCONNECTED_PREF_KEY = 'durable.auth_disconnected_providers'
 
 const disconnectedProvidersSchema = z.array(z.string())
