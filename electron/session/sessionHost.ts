@@ -4,6 +4,7 @@ import { emitSessionError } from '../services/notificationHost'
 import { setActiveWorkbenchSession } from '../services/workbenchContext'
 import type { DurableMainHost } from './durableMainHost'
 import type { SessionIndexStore } from './sessionIndex'
+import { trackSessionStart } from './sessionStart'
 import { sendSessionReady, sendToMainWindow } from './sessionWindow'
 import { threadCwdRegistry } from './threadCwd'
 import { upsertSessionWorktree } from './worktreeStore'
@@ -140,15 +141,9 @@ export function normalizeSessionReady(payload: SessionReady): SessionReady {
   }
 }
 
-let _startsInFlight = 0
-/** True while a session replacement is running; its own SESSION_READY will follow. */
-export const isSessionStarting = (): boolean => _startsInFlight > 0
-export function startSession(cwd: string, options: StartSessionOptions = {}): Promise<void> {
-  _startsInFlight += 1
-  return replaceSession(cwd, options).finally(() => {
-    _startsInFlight -= 1
-  })
-}
+export { sessionStartSettled } from './sessionStart'
+export const startSession = (cwd: string, options: StartSessionOptions = {}): Promise<void> =>
+  trackSessionStart(replaceSession(cwd, options))
 
 async function replaceSession(cwd: string, options: StartSessionOptions): Promise<void> {
   const generation = ++_replacementGeneration

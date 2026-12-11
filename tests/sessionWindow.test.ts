@@ -12,8 +12,8 @@ import {
   applySessionValues,
   clearSessionState,
   getSessionState,
-  isSessionStarting,
   restoreSessionValues,
+  sessionStartSettled,
   setSessionHostDurableHost,
   startSession,
   suspendSessionValues,
@@ -119,10 +119,26 @@ describe('sessionHost state seen by renderer hydration', () => {
     setSessionHostDurableHost({ startSession: startSessionMock } as unknown as DurableMainHost)
 
     const pending = startSession('/ws')
-    expect(isSessionStarting()).toBe(true)
+    const settled = sessionStartSettled()
+    expect(settled).not.toBeNull()
     await vi.waitFor(() => expect(startSessionMock).toHaveBeenCalled())
     finish?.(ready())
     await pending.catch(() => undefined)
-    expect(isSessionStarting()).toBe(false)
+    await expect(settled).resolves.toBe(true)
+    await Promise.resolve()
+    expect(sessionStartSettled()).toBeNull()
+  })
+
+  it('reports a failed session start as settled false', async () => {
+    // SAFETY: startSession only calls durableMainHost.startSession here (no session index).
+    setSessionHostDurableHost({
+      startSession: vi.fn(async () => {
+        throw new Error('boom')
+      }),
+    } as unknown as DurableMainHost)
+    const pending = startSession('/ws')
+    const settled = sessionStartSettled()
+    await expect(pending).rejects.toThrow('boom')
+    await expect(settled).resolves.toBe(false)
   })
 })

@@ -164,12 +164,16 @@ describe('main window lifecycle: renderer resources', () => {
 })
 
 describe('hydrateRenderer', () => {
-  function hydrateDeps(resend: boolean, lastWorkspace: string | null, starting = false) {
+  function hydrateDeps(
+    resend: boolean,
+    lastWorkspace: string | null,
+    starts: Array<Promise<boolean>> = []
+  ) {
     return {
       warmup: vi.fn(),
       setPtySender: vi.fn(),
       resendActiveSessionReady: vi.fn(() => resend),
-      isSessionStarting: vi.fn(() => starting),
+      sessionStartSettled: vi.fn(() => starts.shift() ?? null),
       getLastWorkspace: vi.fn(async () => lastWorkspace),
       showDeferredWorkspace: vi.fn(),
       refreshSessionIndex: vi.fn(async () => undefined),
@@ -188,12 +192,44 @@ describe('hydrateRenderer', () => {
     expect(deps.showDeferredWorkspace).not.toHaveBeenCalled()
   })
 
-  it('leaves an in-flight session start to send its own SESSION_READY', async () => {
-    const deps = hydrateDeps(false, '/last', true)
+  it('leaves a successful in-flight session start to send its own SESSION_READY', async () => {
+    const deps = hydrateDeps(false, '/last', [Promise.resolve(true)])
     hydrateRenderer(fakeWindow(1).win, deps)
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(deps.resendActiveSessionReady).toHaveBeenCalledTimes(1)
     expect(deps.getLastWorkspace).not.toHaveBeenCalled()
     expect(deps.showDeferredWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('hydrates again after an in-flight session start fails', async () => {
+    const deps = hydrateDeps(false, '/last', [Promise.resolve(false)])
+    hydrateRenderer(fakeWindow(1).win, deps)
+    await vi.waitFor(() => expect(deps.showDeferredWorkspace).toHaveBeenCalledWith('/last'))
+    expect(deps.resendActiveSessionReady).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits on a newer start when the in-flight one was superseded', async () => {
+    let failNewer: ((ok: boolean) => void) | undefined
+    const newer = new Promise<boolean>((resolve) => {
+      failNewer = resolve
+    })
+    // First call: superseded start. Second (re-check): the newer start. Third: none.
+    const deps = hydrateDeps(false, '/last', [Promise.resolve(true), newer, newer])
+    hydrateRenderer(fakeWindow(1).win, deps)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(deps.showDeferredWorkspace).not.toHaveBeenCalled()
+
+    failNewer?.(false)
+    await vi.waitFor(() => expect(deps.showDeferredWorkspace).toHaveBeenCalledWith('/last'))
+  })
+
+  it('does not hydrate a window destroyed while the start was in flight', async () => {
+    const fw = fakeWindow(1)
+    const deps = hydrateDeps(false, '/last', [Promise.resolve(false)])
+    hydrateRenderer(fw.win, deps)
+    fw.destroy()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(deps.getLastWorkspace).not.toHaveBeenCalled()
   })
 
   it('restores the last workspace when no session is active', async () => {

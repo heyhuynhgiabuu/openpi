@@ -47,7 +47,7 @@ export function openMainWindow(deps: MainWindowWiringDeps): void {
         // Only a live session is re-sent; a deferred workspace re-resolves its defaults instead.
         resendActiveSessionReady: () =>
           resendSessionReady(sessionHost.getSessionState()?.cwd ?? null),
-        isSessionStarting: sessionHost.isSessionStarting,
+        sessionStartSettled: sessionHost.sessionStartSettled,
         getLastWorkspace: async () => (await deps.getSessionIndex()?.getLastWorkspace()) ?? null,
         showDeferredWorkspace: sessionHost.showDeferredWorkspace,
         refreshSessionIndex: sessionHost.refreshSessionIndex,

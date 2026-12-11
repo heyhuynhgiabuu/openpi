@@ -23,7 +23,7 @@ vi.mock('../electron/services/windowHost', () => ({
 }))
 vi.mock('../electron/session/sessionHost', () => ({
   getSessionState: () => mocks.sessionState,
-  isSessionStarting: () => false,
+  sessionStartSettled: () => null,
   showDeferredWorkspace: mocks.showDeferredWorkspace,
   refreshSessionIndex: vi.fn(async () => undefined),
 }))
