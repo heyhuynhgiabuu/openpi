@@ -53,7 +53,8 @@ function normalizeForCompare(targetPath: string): string {
 /** True when targetPath is equal to or nested inside parentDir */
 function isUnder(targetPath: string, parentDir: string): boolean {
   const rel = path.relative(normalizeForCompare(parentDir), normalizeForCompare(targetPath))
-  return !rel.startsWith('..') && !path.isAbsolute(rel)
+  if (rel === '..' || rel.startsWith(`..${path.sep}`)) return false
+  return !path.isAbsolute(rel)
 }
 
 /** True when targetPath is exactly filePath */

@@ -102,4 +102,16 @@ describe('working-tree diff for files the reader declines', () => {
     expect(deleted.oldContent).toBe('bye\n')
     expect(deleted.newContent).toBe('')
   })
+
+  it('shows a labelled preview for oversize untracked files instead of "no changes"', async () => {
+    const dir = await makeCommittedRepo({ 'a.ts': 'a' })
+    writeFileSync(join(dir, 'huge.log'), 'line\n'.repeat(150_000))
+
+    const diff = await getGitFileDiff(dir, 'huge.log', { scope: 'unstaged' })
+
+    expect(diff.isNew).toBe(true)
+    expect(diff.totalAdded).toBe(100_000)
+    expect(diff.newContent?.endsWith('staging adds the whole file.\n')).toBe(true)
+    expect(diff.newContent).toContain('file is 750000 bytes')
+  })
 })

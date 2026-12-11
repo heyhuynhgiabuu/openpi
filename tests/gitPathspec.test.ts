@@ -76,16 +76,20 @@ describe('assertSafeBranchName', () => {
 })
 
 describe('git mutations treat paths literally', () => {
-  it('stages only a file literally named `*`, not every file', async () => {
-    const dir = await makeRepo()
-    writeFileSync(join(dir, '.env'), 'SECRET=1')
-    writeFileSync(join(dir, 'x.ts'), 'x')
-    writeFileSync(join(dir, '*'), 'star')
+  // Windows forbids `*` in file names; the deletion-path test below covers globs there.
+  it.skipIf(process.platform === 'win32')(
+    'stages only a file literally named `*`, not every file',
+    async () => {
+      const dir = await makeRepo()
+      writeFileSync(join(dir, '.env'), 'SECRET=1')
+      writeFileSync(join(dir, 'x.ts'), 'x')
+      writeFileSync(join(dir, '*'), 'star')
 
-    await stageFile(dir, '*')
+      await stageFile(dir, '*')
 
-    expect(await stagedFiles(dir)).toEqual(['*'])
-  })
+      expect(await stagedFiles(dir)).toEqual(['*'])
+    }
+  )
 
   it('does not untrack the whole index when a missing `*` takes the deletion path', async () => {
     const dir = await makeRepo()

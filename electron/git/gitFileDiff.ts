@@ -7,7 +7,12 @@ import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
 import { countContentLines, countDiffLines } from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
-import { effectiveStatus, readDiffContents, readWorkingText } from './gitInternal'
+import {
+  effectiveStatus,
+  readDiffContents,
+  readWorkingPreview,
+  readWorkingText,
+} from './gitInternal'
 import { assertCommitHash, assertSafeBranchName } from './gitRef'
 
 function emptyFileDiff(filePath: string): GitFileDiff {
@@ -39,6 +44,20 @@ async function readUntrackedFileDiff(
       oldContent: '',
       newContent: workingContent,
       totalAdded: countContentLines(workingContent),
+      totalRemoved: 0,
+      isNew: true,
+      isDeleted: false,
+    }
+  }
+  const preview = isUntracked ? readWorkingPreview(cwd, filePath) : null
+  if (preview) {
+    const note = `\n… preview truncated: file is ${preview.totalBytes} bytes; staging adds the whole file.\n`
+    return {
+      path: filePath,
+      rawPatch: '',
+      oldContent: '',
+      newContent: `${preview.content}${note}`,
+      totalAdded: countContentLines(preview.content),
       totalRemoved: 0,
       isNew: true,
       isDeleted: false,

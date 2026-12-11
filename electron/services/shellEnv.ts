@@ -97,5 +97,8 @@ export function getAgentDir(): string {
 
 export function isPathInside(parentPath: string, childPath: string): boolean {
   const relative = path.relative(parentPath, childPath)
-  return relative === '' || (!!relative && !relative.startsWith('..') && !path.isAbsolute(relative))
+  if (relative === '') return true
+  // Only a real `..` segment escapes; names like `..drafts` stay inside.
+  if (relative === '..' || relative.startsWith(`..${path.sep}`)) return false
+  return !path.isAbsolute(relative)
 }

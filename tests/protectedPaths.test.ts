@@ -129,6 +129,10 @@ describe('git metadata protection', () => {
     }
   })
 
+  it('treats names starting with `..` as nested, not as a parent step', () => {
+    expect(isHardBlocked(path.join(HOME, '.ssh', '..hidden-key'))).toBe(true)
+  })
+
   it('does not treat .gitignore or .github as git metadata', () => {
     expect(checkProtectedPath('/tmp/repo/.gitignore')).toBeNull()
     expect(checkProtectedPath('/tmp/repo/.github/workflows/ci.yml')).toBeNull()

@@ -52,18 +52,49 @@ export async function readGitText(
   }
 }
 
+/** Resolve a worktree file without following symlinks out of the worktree. */
+function resolveWorkingTarget(cwd: string, filePath: string): { target: string; stat: fs.Stats } {
+  const fullPath = path.resolve(cwd, filePath)
+  const realCwd = fs.realpathSync(cwd)
+  const realParent = fs.realpathSync(path.dirname(fullPath))
+  if (!isPathInside(realCwd, realParent)) throw new Error('Path escapes worktree')
+  const target = path.join(realParent, path.basename(fullPath))
+  return { target, stat: fs.lstatSync(target) }
+}
+
 export function readWorkingText(cwd: string, filePath: string): string | null {
   try {
-    const fullPath = path.resolve(cwd, filePath)
-    const realCwd = fs.realpathSync(cwd)
-    const realParent = fs.realpathSync(path.dirname(fullPath))
-    if (!isPathInside(realCwd, realParent)) return null
-    const target = path.join(realParent, path.basename(fullPath))
-    const stat = fs.lstatSync(target)
+    const { target, stat } = resolveWorkingTarget(cwd, filePath)
     // Git stores a symlink as its target string; never follow it out of the worktree.
     if (stat.isSymbolicLink()) return fs.readlinkSync(target)
     if (!stat.isFile() || stat.size > MAX_WORKING_DIFF_BYTES) return null
     return fs.readFileSync(target, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** First MAX_WORKING_DIFF_BYTES of an oversize regular file, cut at the last full line. */
+export function readWorkingPreview(
+  cwd: string,
+  filePath: string
+): { content: string; totalBytes: number } | null {
+  try {
+    const { target, stat } = resolveWorkingTarget(cwd, filePath)
+    if (!stat.isFile() || stat.size <= MAX_WORKING_DIFF_BYTES) return null
+    const buffer = Buffer.alloc(MAX_WORKING_DIFF_BYTES)
+    const fd = fs.openSync(target, 'r')
+    try {
+      const read = fs.readSync(fd, buffer, 0, MAX_WORKING_DIFF_BYTES, 0)
+      const text = buffer.subarray(0, read).toString('utf8')
+      const lastNewline = text.lastIndexOf('\n')
+      return {
+        content: lastNewline >= 0 ? text.slice(0, lastNewline + 1) : text,
+        totalBytes: stat.size,
+      }
+    } finally {
+      fs.closeSync(fd)
+    }
   } catch {
     return null
   }

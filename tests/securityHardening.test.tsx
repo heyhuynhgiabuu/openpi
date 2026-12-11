@@ -164,6 +164,12 @@ describe('main-process IPC hardening', () => {
     expect(await listDir({}, { path: 'escape-dir' })).toEqual([])
     const rootEntries = (await listDir({}, { path: '.' })) as Array<{ name: string }>
     expect(rootEntries.map((e) => e.name)).toEqual(['ok.md'])
+
+    // A `..`-prefixed name is a child directory, not a parent step.
+    mkdirSync(join(workspace, '..drafts'))
+    writeFileSync(join(workspace, '..drafts', 'note.md'), '# note')
+    const drafts = (await listDir({}, { path: '..drafts' })) as Array<{ name: string }>
+    expect(drafts.map((e) => e.name)).toEqual(['note.md'])
   })
 
   it('fails closed in agentReview IPC when getCwd() is null and ignores renderer payload.cwd', () => {
