@@ -24,6 +24,11 @@ function createDeps(sessionIndex: {
   isWorkspaceTrusted?: ReturnType<typeof vi.fn>
 }): { deps: SessionsIpcDeps; handlers: Map<string, IpcHandler> } {
   const handlers = new Map<string, IpcHandler>()
+  // Mirrors sessionHost: suspend clears main's state, apply/restore set it.
+  let state: { cwd: string; sessionFile: string | null } | null = {
+    cwd: '/active',
+    sessionFile: '/sessions/active.jsonl',
+  }
   sessionIndex.listWorkspaces ??= vi.fn(() => [])
   sessionIndex.isWorkspaceTrusted ??= vi.fn(() => true)
   const deps = {
@@ -38,7 +43,7 @@ function createDeps(sessionIndex: {
     startSession: vi.fn(),
     emitSessionError: vi.fn(),
     ensureActiveSession: vi.fn(),
-    getSessionState: vi.fn(() => ({ cwd: '/active', sessionFile: '/sessions/active.jsonl' })),
+    getSessionState: vi.fn(() => state),
     getSessionIndex: vi.fn(() => sessionIndex),
     activeWorkspacePath: vi.fn(() => '/active'),
     createRequestId: vi.fn(() => 'request-1'),
@@ -48,9 +53,15 @@ function createDeps(sessionIndex: {
     confirmHighRiskMutation: vi.fn(),
     refreshSessionIndex: vi.fn(),
     normalizeSessionReady: vi.fn((value) => value),
-    applySessionValues: vi.fn(),
-    suspendSessionValues: vi.fn(),
-    restoreSessionValues: vi.fn(),
+    applySessionValues: vi.fn((ready: { cwd: string; sessionFile: string | null }) => {
+      state = { cwd: ready.cwd, sessionFile: ready.sessionFile }
+    }),
+    suspendSessionValues: vi.fn(() => {
+      state = null
+    }),
+    restoreSessionValues: vi.fn((previous: { cwd: string; sessionFile: string | null }) => {
+      state = previous
+    }),
   }
 
   return { deps: deps as unknown as SessionsIpcDeps, handlers }
@@ -145,6 +156,44 @@ describe('registerSessionsIpc', () => {
       cwd: '/active',
       sessionFile: '/sessions/active.jsonl',
     })
+  })
+
+  it('keeps a session opened while a reload was pending, on failure or success', async () => {
+    const sessionIndex = { refreshSessions: vi.fn(), listSessions: vi.fn() }
+    const other = {
+      cwd: '/other',
+      sessionFile: '/sessions/other.jsonl',
+      sessionId: 'other',
+      sessionName: null,
+      model: null,
+      thinkingLevel: 'off',
+    }
+    for (const outcome of ['fail', 'succeed'] as const) {
+      const { deps, handlers } = createDeps(sessionIndex)
+      vi.mocked(deps.requestSidecar).mockImplementation(async () => {
+        // The user opens another session before the reload settles.
+        deps.applySessionValues(other)
+        if (outcome === 'fail') throw new Error('reload failed')
+        return {
+          type: 'session_ready',
+          requestId: 'request-1',
+          payload: { ...other, cwd: '/active', sessionFile: '/sessions/active.jsonl' },
+        }
+      })
+      registerSessionsIpc(deps)
+      const reload = handlers.get(IPC.RELOAD_SESSION)
+      if (!reload) throw new Error('Expected RELOAD_SESSION handler')
+
+      const result = reload({})
+      if (outcome === 'fail') await expect(result).rejects.toThrow('reload failed')
+      else await result
+      expect(deps.restoreSessionValues).not.toHaveBeenCalled()
+      expect(deps.applySessionValues).toHaveBeenCalledOnce()
+      expect(deps.getSessionState()).toEqual({
+        cwd: '/other',
+        sessionFile: '/sessions/other.jsonl',
+      })
+    }
   })
 
   it('restores main session state when a fork replacement fails', async () => {

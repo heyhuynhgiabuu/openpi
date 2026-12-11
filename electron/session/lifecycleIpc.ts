@@ -32,6 +32,7 @@ import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { DurableMainHost } from './durableMainHost'
 import { parseDurableSessionPath } from './durablePath'
 import type { SessionState } from './sessionHost'
+import { replaceActiveSession } from './sessionReplace'
 import {
   authorizedSessionPath,
   authorizedSessionPathIfPresent,
@@ -154,8 +155,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
     const current = deps.getSessionState()
     if (!current) return
     const workspaceTrusted = deps.getSessionIndex()?.isWorkspaceTrusted(current.cwd) ?? false
-    deps.suspendSessionValues()
-    try {
+    await replaceActiveSession(deps, current, async () => {
       const response = await deps.requestSidecar<
         Extract<SidecarMessage, { type: 'session_ready' }>
       >({
@@ -164,13 +164,8 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
         entryId,
         workspaceTrusted,
       })
-      const ready = deps.normalizeSessionReady(response.payload as SessionReady)
-      deps.applySessionValues(ready)
-      await deps.refreshSessionIndex()
-    } catch (error) {
-      deps.restoreSessionValues(current)
-      throw error
-    }
+      return response.payload as SessionReady
+    })
   })
 
   deps.ipcMain.handle(
@@ -219,19 +214,12 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
   deps.ipcMain.handle(IPC.RELOAD_SESSION, async () => {
     const current = deps.getSessionState()
     if (!current) return
-    deps.suspendSessionValues()
-    try {
+    await replaceActiveSession(deps, current, async () => {
       const response = await deps.requestSidecar<
         Extract<SidecarMessage, { type: 'session_ready' }>
       >({ type: 'reload_session', requestId: deps.createRequestId() })
-      const ready = deps.normalizeSessionReady(response.payload as SessionReady)
-      deps.applySessionValues(ready)
-      await deps.refreshSessionIndex()
-    } catch (error) {
-      // Like FORK_SESSION: a failed reload must not leave main without the session it had.
-      deps.restoreSessionValues(current)
-      throw error
-    }
+      return response.payload as SessionReady
+    })
   })
 
   deps.ipcMain.handle(IPC.GET_SESSION_INFO, async (): Promise<SessionInfo | null> => {
