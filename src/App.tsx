@@ -80,7 +80,8 @@ export default function App() {
     openFiles: fileManager.openFiles,
     activeFileIdx: fileManager.activeFileIdx,
     closeFile: fileManager.closeFile,
-    triggerRename,
+    // TopBar registers its rename starter after this runs; read it when the shortcut fires.
+    triggerRename: () => triggerRename?.(),
     isStreaming: () => session.isStreaming,
     createNewSession: (mode, baseBranch) => session.createNewSession(mode, baseBranch),
     openWorkspace: () => session.openWorkspace(),
