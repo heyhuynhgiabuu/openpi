@@ -1,8 +1,8 @@
 import type { Usage } from '@earendil-works/pi-ai'
-import { AssistantEntry } from '@earendil-works/pi-durable'
+import { AssistantEntry, UserEntry } from '@earendil-works/pi-durable'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { z } from 'zod'
-import { messageText } from './text'
+import { isSummaryWrapped, messageText } from './text'
 
 /**
  * Phase 8.3i: the numbers behind `get_stats` / `get_session_info` / `copy_last_assistant_text`,
@@ -23,6 +23,8 @@ export interface DurableStats {
   contextTokens: number | null
   /** The latest non-empty name recorded with `setSessionName`, or `null`. */
   sessionName: string | null
+  /** Text of the first real user message in the context (not a compaction summary), or `null`. */
+  firstUserText: string | null
 }
 
 /** The part of pi-ai's `Usage` we sum; unknown or missing counters count as zero. */
@@ -96,6 +98,15 @@ function lastAssistantText(entries: readonly EntryRecord[]): string | null {
   return null
 }
 
+function firstUserText(entries: readonly EntryRecord[]): string | null {
+  for (const entry of entries) {
+    if (!UserEntry.is(entry)) continue
+    const text = messageText(entry.model?.[0])?.trim()
+    if (text && !isSummaryWrapped(text)) return text
+  }
+  return null
+}
+
 /** Entry kind of a session-name write; the exporter turns it into a JSONL v3 `session_info` line. */
 export const SESSION_NAME_KIND = 'openpi.session_name'
 
@@ -134,5 +145,6 @@ export function computeStats(
     lastAssistantText: lastAssistantText(entries),
     contextTokens: lastContextTokens(entries),
     sessionName: latestSessionName(entries),
+    firstUserText: firstUserText(entries),
   }
 }

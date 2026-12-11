@@ -18,6 +18,7 @@ const STATS: DurableStats = {
   lastAssistantText: 'hi',
   contextTokens: 100,
   sessionName: null,
+  firstUserText: null,
 }
 
 const model = (id: string, contextWindow: number) => ({

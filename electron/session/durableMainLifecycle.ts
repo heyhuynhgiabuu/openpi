@@ -21,6 +21,7 @@ import { findOrImportJsonl } from './durableJsonlRow'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
+import { truncate } from './sessionEntryUtils'
 import type { SessionIndexStore } from './sessionIndex'
 import { getSessionWorktree } from './worktreeStore'
 
@@ -139,6 +140,7 @@ export async function syncDurableSessionRow(
     rootConversationId: active.rootConversationId,
     lastModel: active.model?.id ?? '',
     messageCount: stats.messageCount,
+    firstMessage: stats.firstUserText ? truncate(stats.firstUserText, 140) : '',
   })
 }
 
