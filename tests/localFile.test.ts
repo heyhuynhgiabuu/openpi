@@ -95,4 +95,29 @@ describe('resolveLocalFileRequest', () => {
     expect(resolveLocalFileRequest(localFileUrl('assets'), ws)).toMatchObject({ status: 404 })
     expect(resolveLocalFileRequest(localFileUrl('nope.png'), ws)).toMatchObject({ status: 404 })
   })
+
+  it('keeps a sibling name that merely starts with .. inside the workspace', () => {
+    fs.mkdirSync(path.join(ws, '..drafts'))
+    fs.writeFileSync(path.join(ws, '..drafts', 'x.png'), 'png')
+    expect(resolveLocalFileRequest(localFileUrl('..drafts/x.png'), ws)).toMatchObject({
+      type: 'file',
+    })
+  })
+
+  it('serves relative paths through a symlinked workspace root', () => {
+    const linkedRoot = path.join(root, 'ws-link')
+    fs.symlinkSync(ws, linkedRoot)
+    expect(resolveLocalFileRequest(localFileUrl('assets/logo 100%.png'), linkedRoot)).toEqual({
+      type: 'file',
+      filePath: path.join(linkedRoot, 'assets', 'logo 100%.png'),
+    })
+  })
+
+  it('does not serve a symlinked image file, even one pointing inside', () => {
+    fs.symlinkSync(inside(), path.join(ws, 'alias.png'))
+    expect(resolveLocalFileRequest(localFileUrl('alias.png'), ws)).toMatchObject({
+      type: 'error',
+      status: 404,
+    })
+  })
 })

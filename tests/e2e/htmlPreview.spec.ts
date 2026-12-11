@@ -30,7 +30,7 @@ function buildFixtureHtml(trapBaseUrl: string, wsUrl: string): string {
     <button id="inc" type="button">Clicks: 0</button>
     <a id="escape-link" href="${trapBaseUrl}/nav-escape">Escape Link</a>
     <img id="trap-img" src="${trapBaseUrl}/img-leak.png" alt="blocked" />
-    <img id="local-img" src="localfile:///etc/hosts" alt="blocked-local" />
+    <img id="local-img" src="localfile:///?path=%2Fetc%2Fhosts" alt="blocked-local" />
     <pre id="audit">pending</pre>
     <script>
       let clicks = 0
