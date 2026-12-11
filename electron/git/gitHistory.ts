@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import simpleGit from 'simple-git'
+import { getCommitStats } from './gitHistoryStats'
 import { isNotGitRepoError } from './gitInternal'
 import type {
   GitBranchRef,
@@ -68,8 +69,6 @@ export async function getGitHistory(
   const graphRows: GitGraphRow[] = []
   const lines = logOutput.split('\n').filter((line) => line.trim())
   const DELIMITER = '\x01'
-  const statsQueries: string[] = []
-  const statsTargets: number[] = []
 
   for (const line of lines) {
     const delimIdx = line.indexOf(DELIMITER)
@@ -90,8 +89,6 @@ export async function getGitHistory(
       const refs = parts[6]?.trim() ?? ''
 
       if (hash) {
-        statsQueries.push(hash)
-        statsTargets.push(commits.length)
         const shortHash = hash.slice(0, 7)
         commits.push({
           hash,
@@ -113,31 +110,13 @@ export async function getGitHistory(
     }
   }
 
-  // Fetch stats (added/removed) in batch using diff-tree --numstat
-  if (statsQueries.length > 0) {
+  if (commits.length > 0) {
     try {
-      const statsOutput = await git.raw([
-        'diff-tree',
-        '--no-commit-id',
-        '-r',
-        '--numstat',
-        ...statsQueries,
-      ])
-      const lines = statsOutput.split('\n').filter(Boolean)
-      let commitIdx = 0
-      for (const line of lines) {
-        const parts = line.split('\t')
-        if (parts.length === 3 && parts[0] && parts[1] && !Number.isNaN(Number(parts[0]))) {
-          const c = commits[statsTargets[commitIdx]!]
-          if (c) {
-            const added = Number(parts[0]) || 0
-            const removed = Number(parts[1]) || 0
-            c.stats = `${added} insertion${added !== 1 ? 's' : ''}(+), ${removed} deletion${removed !== 1 ? 's' : ''}(-)`
-          }
-        } else if (parts.length >= 2) {
-          commitIdx++
-        }
-      }
+      const stats = await getCommitStats(
+        git,
+        commits.map((c) => c.hash)
+      )
+      for (const c of commits) c.stats = stats.get(c.hash) ?? ''
     } catch {
       // stats are non-critical
     }
