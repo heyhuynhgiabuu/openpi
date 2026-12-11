@@ -5,6 +5,7 @@ import type { Message } from '@earendil-works/pi-ai'
 import type { Conversation } from '@earendil-works/pi-durable'
 import { z } from 'zod'
 import { commitImportedTimeline, type ImportedTimelineItem } from './importerCommit'
+import { importedUsage } from './importUsage'
 
 /**
  * Phase 8.3: one-time import of Pi's JSONL v3 sessions into the durable store.
@@ -94,9 +95,14 @@ function asMessage(value: unknown): Message | undefined {
   if (!schema) return undefined
   const parsed = schema.safeParse(value)
   if (!parsed.success) return undefined
+  // An assistant reply always carries a complete usage once imported (see importUsage.ts).
+  const data =
+    parsed.data.role === 'assistant'
+      ? { ...parsed.data, usage: importedUsage(parsed.data.usage) }
+      : parsed.data
   // SAFETY: the four schemas encode the pi-ai message contracts for role and content (validated
   // above, unknown roles rejected) and `.passthrough()` preserves the remaining provider fields.
-  return parsed.data as unknown as Message
+  return data as unknown as Message
 }
 
 /** Read every JSONL line of a session file, tolerating unparseable lines. */

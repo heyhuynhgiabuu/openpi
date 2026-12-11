@@ -1,4 +1,3 @@
-import type { Usage } from '@earendil-works/pi-ai'
 import { AssistantEntry, UserEntry } from '@earendil-works/pi-durable'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { z } from 'zod'
@@ -41,6 +40,15 @@ const usageSchema = z
   })
   .passthrough()
 
+/** The counters behind a response's context fill; missing ones count as zero. */
+const contextUsageSchema = z.object({
+  input: z.number().default(0),
+  output: z.number().default(0),
+  cacheRead: z.number().default(0),
+  cacheWrite: z.number().default(0),
+  totalTokens: z.number().default(0),
+})
+
 const usageBucketsSchema = z.object({
   models: z.record(z.string(), z.unknown()).default({}),
   tools: z.record(z.string(), z.unknown()).default({}),
@@ -78,7 +86,10 @@ function lastContextTokens(entries: readonly EntryRecord[]): number | null {
     if (!entry || !AssistantEntry.is(entry)) continue
     const message = entry.model?.[0]
     if (message?.role !== 'assistant') continue
-    const usage: Usage = message.usage
+    // A reply stored without a usable usage (imported before importUsage.ts): the fill is unknown.
+    const parsed = contextUsageSchema.safeParse(message.usage)
+    if (!parsed.success) return null
+    const usage = parsed.data
     const total =
       usage.totalTokens > 0
         ? usage.totalTokens

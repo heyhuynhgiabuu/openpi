@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contextFill, sessionInfoMessage, statsMessage } from '../electron/pi/durableInfo'
 import { computeStats } from '../electron/pi/durable/stats'
 import { wrapSummary } from '../electron/pi/durable/text'
+import type { Message } from '@earendil-works/pi-ai'
 import type { EntryRecord } from '../electron/pi/durable/types'
 import { conversationId, entryId } from './helpers/wireEvents'
 
@@ -116,6 +117,18 @@ describe('computeStats', () => {
   it('returns zeros for an empty or malformed ledger', () => {
     expect(computeStats({}, [], 0)).toMatchObject({ inputTokens: 0, cost: 0, contextTokens: null })
     expect(computeStats('garbage', [], 0)).toMatchObject({ inputTokens: 0, cost: 0 })
+  })
+
+  it('reports an unknown context fill when the last reply has no usage, instead of throwing', () => {
+    const reply = (id: number, usage?: Record<string, number>): EntryRecord => ({
+      id: entryId(id),
+      conversationId: conversationId(1),
+      kind: 'pi.assistant',
+      // SAFETY: an imported reply whose usage is missing or partial; the parser must tolerate it.
+      model: [{ role: 'assistant', content: [], usage, timestamp: id } as unknown as Message],
+    })
+    expect(computeStats({}, [reply(1, undefined)], 1).contextTokens).toBeNull()
+    expect(computeStats({}, [reply(1, { input: 7, output: 3 })], 1).contextTokens).toBe(10)
   })
 
   it('takes the first real user message, skipping a compaction summary', () => {
