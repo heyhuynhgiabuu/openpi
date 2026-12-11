@@ -129,4 +129,14 @@ describe('opening a JSONL session file', () => {
     )
     expect(rows?.map((row) => row.path)).toEqual([first.sessionFile])
   })
+
+  it('does not record an invalid JSONL file as imported', async () => {
+    if (!host || !sessionIndex) throw new Error('host not opened')
+    const workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(rootDir, 'ws-')))
+    const jsonl = path.join(rootDir, 'headerless.jsonl')
+    fs.writeFileSync(jsonl, '{not valid json\n', 'utf-8')
+
+    await host.startSession(workspace, { sessionFile: jsonl })
+    expect(await sessionIndex.findDurableSessionByJsonl(jsonl)).toBeNull()
+  })
 })

@@ -259,13 +259,16 @@ export async function resolveAndAttachDurableSession(deps: {
       cwd,
       model: modelRef,
     })
-    // Record the source file so opening it again reopens this conversation instead of re-importing.
-    await recordImportedJsonl(sessionIndex, {
-      filePath: sessionFile,
-      parsed: parseSessionFile(sessionFile),
-      conversationId: imported.conversationId,
-      cwd,
-    })
+    // Record the source file so opening it again reopens this conversation instead of
+    // re-importing. Like the migration, an invalid file is not recorded.
+    if (!imported.importResult.invalid) {
+      await recordImportedJsonl(sessionIndex, {
+        filePath: sessionFile,
+        parsed: parseSessionFile(sessionFile),
+        conversationId: imported.conversationId,
+        cwd,
+      })
+    }
     return attach({
       conversationId: imported.conversationId,
       rootConversationId: imported.conversationId,
