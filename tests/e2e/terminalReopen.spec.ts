@@ -104,6 +104,15 @@ test('reopening the terminal panel keeps one shell', async () => {
     await expect(panel).toHaveCount(0)
     await toggle()
     await expect(shells).toHaveCount(1)
+
+    // New Terminal from a closed, empty panel opens it with exactly one shell, not two.
+    await shells.first().click()
+    await toggle()
+    await expect(panel).toHaveCount(0)
+    await page.locator('body').click()
+    await page.keyboard.press('Meta+Shift+T')
+    await expect(panel).toBeVisible()
+    await expect(shells).toHaveCount(1)
     if (screenshotDir) {
       fs.mkdirSync(screenshotDir, { recursive: true })
       await page.screenshot({ path: path.join(screenshotDir, 'terminal-one-shell.png') })
