@@ -45,6 +45,22 @@ describe('git history stats', () => {
     })
   })
 
+  it('counts a rename with edits as add + delete, independent of diff.renames', async () => {
+    write('old.txt', 'l1\nl2\n')
+    git('add', '.')
+    git('commit', '-qm', 'root')
+    git('config', 'diff.renames', 'true')
+    git('mv', 'old.txt', 'new.txt')
+    write('new.txt', 'l1\nl2\nl3\n')
+    git('add', '.')
+    git('commit', '-qm', 'rename')
+
+    const { commits } = await getGitHistory(repo)
+    expect(commits.find((c) => c.message === 'rename')?.stats).toBe(
+      '3 insertions(+), 2 deletions(-)'
+    )
+  })
+
   it('omits commits without numstat lines and ignores malformed lines', () => {
     const out = '\x1eaaa\n\n1\t2\tx.ts\n3\t0\ty.ts\n\x1ebbb\n\n\x1eccc\n-\t-\timg.png\ngarbage\n'
     expect(parseNumstatByCommit(out)).toEqual(
@@ -72,5 +88,22 @@ describe('unstaged diff base', () => {
     const staged = await getGitFileDiff(repo, 'f.txt', { scope: 'staged' })
     expect(staged.oldContent).toBe('one\ntwo\nthree\n')
     expect(staged.newContent).toBe('ONE\ntwo\nthree\n')
+  })
+
+  it('falls back to HEAD for a conflicted file instead of an empty old side', async () => {
+    write('c.txt', 'base\n')
+    git('add', '.')
+    git('commit', '-qm', 'base')
+    git('checkout', '-q', '-b', 'other')
+    write('c.txt', 'theirs\n')
+    git('commit', '-qam', 'theirs')
+    git('checkout', '-q', 'main')
+    write('c.txt', 'ours\n')
+    git('commit', '-qam', 'ours')
+    expect(() => git('merge', '-q', 'other')).toThrow()
+
+    const diff = await getGitFileDiff(repo, 'c.txt', { scope: 'unstaged' })
+    expect(diff.oldContent).toBe('ours\n')
+    expect(diff.newContent).toContain('<<<<<<<')
   })
 })

@@ -21,6 +21,7 @@ vi.mock('../electron/git/gitInternal', async (importOriginal) => ({
 
 const { startGitPoll, stopGitPoll } = await import('../electron/git/gitHost')
 const { registerWorkspacesIpc } = await import('../electron/ipc/workspaces')
+const { getGitStatus } = await import('../electron/git/gitDiffStatus')
 
 // SAFETY: onChange only forwards the object; its shape is irrelevant to the poll guard.
 const fakeStatus = (cwd: string) => ({ cwd }) as unknown as GitStatusResult
@@ -45,6 +46,18 @@ describe('startGitPoll', () => {
     await vi.advanceTimersByTimeAsync(3000)
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(status.calls).toHaveLength(2)
+  })
+
+  it('keeps polling after a status call rejects', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getGitStatus).mockRejectedValueOnce(new Error('git failed'))
+    const onChange = vi.fn()
+    startGitPoll('/ws', onChange)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(status.calls).toHaveLength(1)
+    status.calls[0]?.(fakeStatus('/ws'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onChange).toHaveBeenCalledTimes(1)
   })
 
   it('drops a result that arrives after the poll was stopped or restarted', async () => {

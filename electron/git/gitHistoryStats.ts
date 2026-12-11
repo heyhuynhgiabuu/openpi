@@ -46,9 +46,12 @@ export async function getCommitStats(
     'log',
     '--no-walk=unsorted',
     '--no-color',
+    '--no-renames',
+    '--no-show-signature',
     '--numstat',
     `--format=${RECORD}%H`,
     ...hashes,
+    '--',
   ])
   return parseNumstatByCommit(output)
 }

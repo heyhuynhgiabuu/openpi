@@ -123,13 +123,14 @@ export async function readDiffContents(
     ])
     return { oldContent: oldContent ?? '', newContent: newContent ?? '' }
   }
-  const indexContent = (await readGitText(git, `:${filePath}`)) ?? ''
+  const indexContent = await readGitText(git, `:${filePath}`)
   if (source === 'index') {
     const headContent = (await readGitText(git, `HEAD:${filePath}`)) ?? ''
-    return { oldContent: headContent, newContent: indexContent }
+    return { oldContent: headContent, newContent: indexContent ?? '' }
   }
-  // Unstaged changes are working tree vs index, so staged hunks are not shown again.
-  const oldContent = indexContent
+  // Unstaged changes are working tree vs index, so staged hunks are not shown again. An unmerged
+  // path has no stage-0 entry during a conflict; fall back to HEAD (ours) as before.
+  const oldContent = indexContent ?? (await readGitText(git, `HEAD:${filePath}`)) ?? ''
   const working = readWorkingText(cwd, filePath)
   // Present but unreadable (over the size cap, escaping symlink parent): omit contents so the
   // renderer falls back to rawPatch instead of showing every line as removed.
