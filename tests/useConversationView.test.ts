@@ -210,6 +210,61 @@ describe('useConversationView', () => {
     dispose()
   })
 
+  it('a stale loadOlder from a switched-away conversation does not clear the new one', async () => {
+    const pending: Array<(res: ConversationViewLoadOlderResult) => void> = []
+    loadOlderSpy.mockImplementation(
+      () =>
+        new Promise<ConversationViewLoadOlderResult>((resolve) => {
+          pending.push(resolve)
+        })
+    )
+    const b1 = createConversationDeltaBroadcaster(
+      makeView(1, [makeEntry(5, 'a')], { hasMoreBefore: true, beforeEntryId: 5 }),
+      { flushMs: 0 }
+    )
+    const b2 = createConversationDeltaBroadcaster(
+      makeView(2, [makeEntry(50, 'b')], { hasMoreBefore: true, beforeEntryId: 50 }),
+      { flushMs: 0 }
+    )
+    const { setId, hook, dispose } = createRoot((dispose) => {
+      const [id, setId] = createSignal<number | null>(1)
+      return { setId, hook: useConversationView(id), dispose }
+    })
+    flush()
+    const stop1 = b1.subscribe(emitPatch)
+    flush()
+    const loadA = hook.loadOlder()
+
+    setId(2)
+    flush()
+    const stop2 = b2.subscribe(emitPatch)
+    flush()
+    const loadB = hook.loadOlder()
+    flush()
+    expect(hook.isLoadingOlder()).toBe(true)
+
+    // A's request settles while B's is still pending.
+    pending[0]?.({ entries: [makeEntry(1, 'stale-a')], hasMoreBefore: false, beforeEntryId: null })
+    await loadA
+    flush()
+    expect(hook.isLoadingOlder()).toBe(true)
+    // B is still in flight, so a second call must not start an overlapping request.
+    void hook.loadOlder()
+    expect(loadOlderSpy).toHaveBeenCalledTimes(2)
+
+    pending[1]?.({ entries: [makeEntry(40, 'older-b')], hasMoreBefore: false, beforeEntryId: null })
+    await loadB
+    flush()
+    expect(hook.isLoadingOlder()).toBe(false)
+    expect(hook.messages().map((m) => m.id)).toEqual(['40', '50'])
+
+    stop1()
+    stop2()
+    b1.close()
+    b2.close()
+    dispose()
+  })
+
   it('resubscribes on incremental sequence gap but does not loop on a corrupt isBase frame', () => {
     const { dispose } = createRoot((dispose) => ({
       hook: useConversationView(() => 1),
