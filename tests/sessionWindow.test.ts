@@ -12,9 +12,11 @@ import {
   applySessionValues,
   clearSessionState,
   getSessionState,
+  resolveActiveCwd,
   restoreSessionValues,
   sessionStartSettled,
   setSessionHostDurableHost,
+  showDeferredWorkspace,
   startSession,
   suspendSessionValues,
 } from '../electron/session/sessionHost'
@@ -140,5 +142,14 @@ describe('sessionHost state seen by renderer hydration', () => {
     const settled = sessionStartSettled()
     await expect(pending).rejects.toThrow('boom')
     await expect(settled).resolves.toBe(false)
+  })
+
+  it('resolves the active cwd to a deferred workspace when no session is live (localfile://)', async () => {
+    clearSessionState()
+    setSessionHostDurableHost(null)
+    await showDeferredWorkspace('/deferred')
+    expect(resolveActiveCwd()).toBe('/deferred')
+    applySessionValues(ready({ cwd: '/live' }))
+    expect(resolveActiveCwd()).toBe('/live')
   })
 })

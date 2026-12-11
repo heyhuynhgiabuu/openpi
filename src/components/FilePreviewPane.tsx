@@ -3,6 +3,7 @@ import { createMemo, createSignal, createTrackedEffect } from 'solid-js'
 import { type FindEditorHandle, useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import { useFilePreviewSave } from '../hooks/useFilePreviewSave'
 import type { NewFileLineComment } from '../lib/fileLineComments'
+import { localFileUrl } from '../lib/localFileUrl'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import type { ViewMode } from './FilePreviewBody'
 import { FilePreviewBody } from './FilePreviewBody'
@@ -13,7 +14,6 @@ import {
   isHtmlFile,
   isImageFile,
   isMarkdownFile,
-  localFileUrl,
   useFilePreviewHotkeys,
 } from './filePreviewHelpers'
 

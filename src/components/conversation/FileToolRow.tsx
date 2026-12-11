@@ -3,7 +3,8 @@ import { type Component, createSignal, Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
-import { extractFilePath, isImagePath, localFileUrl } from './toolCardHelpers'
+import { localFileUrl } from '../../lib/localFileUrl'
+import { extractFilePath, isImagePath } from './toolCardHelpers'
 
 type FileToolRowProps = {
   card: ToolCard

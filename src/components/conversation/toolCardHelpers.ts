@@ -77,13 +77,6 @@ export function extractWriteLines(card: ToolCard): string[] {
   return []
 }
 
-export function localFileUrl(absPath: string): string {
-  return `localfile://${absPath
-    .split('/')
-    .map((s) => encodeURIComponent(s))
-    .join('/')}`
-}
-
 export function isImagePath(p: string): boolean {
   const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'svg', 'avif'])
   return IMAGE_EXTS.has(p.split('.').pop()?.toLowerCase() ?? '')
