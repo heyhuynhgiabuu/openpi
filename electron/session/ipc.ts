@@ -101,10 +101,9 @@ export function registerSessionsIpc(deps: SessionsIpcDeps): void {
   registerSessionLifecycleIpc(deps)
 
   deps.ipcMain.handle(IPC.SEND_PROMPT, async (_event, raw: unknown): Promise<void> => {
-    const request = raw as { text?: string }
-    if (request.text) {
-      deps.sendSidecar({ type: 'prompt', text: request.text })
-    }
+    const { text } = sessionPromptSchema.parse(raw)
+    if (!(await deps.ensureActiveSession())) return
+    deps.sendSidecar({ type: 'prompt', text })
   })
 
   deps.ipcMain.handle(IPC.GET_OUTPUT_BUFFER, (): OutputLine[] => [...deps.outputBuffer])

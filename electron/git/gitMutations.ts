@@ -15,20 +15,23 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitSyncAction, GitSyncResult } from '../../src/lib/ipc'
+import { assertSafeGitPathspec, literalPathspec } from './gitInternal'
+import { assertSafeBranchName } from './gitRef'
 import { withGitLock } from './gitLock'
 
 // ─── Stage / unstage ──────────────────────────────────────────────────────
 
 export async function stageFile(cwd: string, filePath: string): Promise<void> {
+  const safePath = assertSafeGitPathspec(filePath)
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
-    const existsOnDisk = fs.existsSync(path.join(cwd, filePath))
+    const existsOnDisk = fs.existsSync(path.join(cwd, safePath))
 
     if (!existsOnDisk) {
       // File was deleted from the working tree.
       // Stage the deletion by removing it from the index.
       try {
-        await git.rm(['--cached', '--', filePath])
+        await git.rm(['--cached', '--', literalPathspec(safePath)])
       } catch {
         // Not in the index either (ghost entry) — nothing to stage.
       }
@@ -38,10 +41,10 @@ export async function stageFile(cwd: string, filePath: string): Promise<void> {
     // File exists on disk — normal staging.
     // Retry with --force for files inside gitignored directories.
     try {
-      await git.add([filePath])
+      await git.add(['--', literalPathspec(safePath)])
     } catch (err) {
       if (String(err).includes('ignored by one of your .gitignore files')) {
-        await git.add(['--force', filePath])
+        await git.add(['--force', '--', literalPathspec(safePath)])
         return
       }
       throw err
@@ -50,8 +53,9 @@ export async function stageFile(cwd: string, filePath: string): Promise<void> {
 }
 
 export async function unstageFile(cwd: string, filePath: string): Promise<void> {
+  const safePath = assertSafeGitPathspec(filePath)
   return withGitLock(cwd, async () => {
-    await simpleGit({ baseDir: cwd }).reset(['HEAD', '--', filePath])
+    await simpleGit({ baseDir: cwd }).reset(['HEAD', '--', literalPathspec(safePath)])
   })
 }
 
@@ -64,24 +68,25 @@ export async function commitFiles(
   push = false,
   options: { amend?: boolean; signoff?: boolean } = {}
 ): Promise<void> {
+  const safePaths = paths.map((p) => assertSafeGitPathspec(p))
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     // Stage each file explicitly — never use `git add .`
-    for (const p of paths) {
+    for (const p of safePaths) {
       const existsOnDisk = fs.existsSync(path.join(cwd, p))
       if (!existsOnDisk) {
         try {
-          await git.rm(['--cached', '--', p])
+          await git.rm(['--cached', '--', literalPathspec(p)])
         } catch {
           /* ghost — not in index, skip */
         }
         continue
       }
       try {
-        await git.add([p])
+        await git.add(['--', literalPathspec(p)])
       } catch (err) {
         if (String(err).includes('ignored by one of your .gitignore files')) {
-          await git.add(['--force', p])
+          await git.add(['--force', '--', literalPathspec(p)])
         } else {
           throw err
         }
@@ -100,8 +105,9 @@ export async function commitFiles(
 // ─── Discard ──────────────────────────────────────────────────────────────
 
 export async function discardFile(cwd: string, filePath: string): Promise<void> {
+  const safePath = assertSafeGitPathspec(filePath)
   return withGitLock(cwd, async () => {
-    await simpleGit({ baseDir: cwd }).checkout(['--', filePath])
+    await simpleGit({ baseDir: cwd }).checkout(['--', literalPathspec(safePath)])
   })
 }
 
@@ -138,20 +144,21 @@ export async function createBranch(
   cwd: string,
   name: string
 ): Promise<{ ok: boolean; name: string; output: string }> {
+  const safeName = assertSafeBranchName(name)
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     try {
       // Check if branch already exists
-      const existing = await git.branch(['--list', name, '--no-color'])
+      const existing = await git.branch(['--list', safeName, '--no-color'])
       if (existing.all.length > 0) {
-        return { ok: false, name, output: `Branch "${name}" already exists.` }
+        return { ok: false, name: safeName, output: `Branch "${safeName}" already exists.` }
       }
 
-      const output = await git.raw(['branch', name])
-      return { ok: true, name, output: output.trim() || `Created branch "${name}".` }
+      const output = await git.raw(['branch', safeName])
+      return { ok: true, name: safeName, output: output.trim() || `Created branch "${safeName}".` }
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
-      return { ok: false, name, output: msg }
+      return { ok: false, name: safeName, output: msg }
     }
   })
 }

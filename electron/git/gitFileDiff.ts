@@ -7,7 +7,13 @@ import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
 import { countContentLines, countDiffLines } from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
-import { effectiveStatus, readDiffContents, readWorkingText } from './gitInternal'
+import {
+  effectiveStatus,
+  readDiffContents,
+  readWorkingPreview,
+  readWorkingText,
+} from './gitInternal'
+import { assertCommitHash, assertSafeBranchName } from './gitRef'
 
 function emptyFileDiff(filePath: string): GitFileDiff {
   return {
@@ -43,6 +49,20 @@ async function readUntrackedFileDiff(
       isDeleted: false,
     }
   }
+  const preview = isUntracked ? readWorkingPreview(cwd, filePath) : null
+  if (preview) {
+    const note = `\n… preview truncated: file is ${preview.totalBytes} bytes; staging adds the whole file.\n`
+    return {
+      path: filePath,
+      rawPatch: '',
+      oldContent: '',
+      newContent: `${preview.content}${note}`,
+      totalAdded: countContentLines(preview.content),
+      totalRemoved: 0,
+      isNew: true,
+      isDeleted: false,
+    }
+  }
   return emptyFileDiff(filePath)
 }
 
@@ -51,6 +71,7 @@ export async function getGitFileDiff(
   filePath: string,
   options: { scope?: 'unstaged' | 'staged' | 'branch' | 'auto'; baseBranch?: string } = {}
 ): Promise<GitFileDiff> {
+  if (options.baseBranch !== undefined) assertSafeBranchName(options.baseBranch)
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     const scope = options.scope ?? 'auto'
@@ -163,6 +184,7 @@ export async function getGitCommitDiff(
   hash: string,
   filePath?: string
 ): Promise<GitFileDiff> {
+  assertCommitHash(hash)
   const git = simpleGit({ baseDir: cwd })
   try {
     const args = ['diff-tree', '--no-commit-id', '-r', '-p', hash, '--unified=3']

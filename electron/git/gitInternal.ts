@@ -9,6 +9,26 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitChangedFile, GitFileDiff, GitOperation } from '../../src/lib/ipc'
+import { isPathInside } from '../services/shellEnv'
+import { assertSafeBranchName } from './gitRef'
+
+const MAX_WORKING_DIFF_BYTES = 500_000
+
+export function assertSafeGitPathspec(filePath: string): string {
+  if (!filePath || filePath.includes('\0') || path.isAbsolute(filePath)) {
+    throw new Error('Invalid git file path')
+  }
+  const segments = filePath.split(/[\\/]/)
+  if (segments.some((s) => s === '' || s === '.' || s === '..')) {
+    throw new Error('Invalid git file path')
+  }
+  return filePath
+}
+
+/** Disable glob/magic pathspec expansion so `*` or `:(top)` can never widen a mutation. */
+export function literalPathspec(filePath: string): string {
+  return `:(literal)${filePath}`
+}
 
 export function effectiveStatus(index: string, workingDir: string): GitChangedFile['status'] {
   if (index === 'U' || workingDir === 'U') return 'U'
@@ -32,11 +52,49 @@ export async function readGitText(
   }
 }
 
+/** Resolve a worktree file without following symlinks out of the worktree. */
+function resolveWorkingTarget(cwd: string, filePath: string): { target: string; stat: fs.Stats } {
+  const fullPath = path.resolve(cwd, filePath)
+  const realCwd = fs.realpathSync(cwd)
+  const realParent = fs.realpathSync(path.dirname(fullPath))
+  if (!isPathInside(realCwd, realParent)) throw new Error('Path escapes worktree')
+  const target = path.join(realParent, path.basename(fullPath))
+  return { target, stat: fs.lstatSync(target) }
+}
+
 export function readWorkingText(cwd: string, filePath: string): string | null {
   try {
-    const fullPath = path.join(cwd, filePath)
-    if (!fs.statSync(fullPath).isFile()) return null
-    return fs.readFileSync(fullPath, 'utf8')
+    const { target, stat } = resolveWorkingTarget(cwd, filePath)
+    // Git stores a symlink as its target string; never follow it out of the worktree.
+    if (stat.isSymbolicLink()) return fs.readlinkSync(target)
+    if (!stat.isFile() || stat.size > MAX_WORKING_DIFF_BYTES) return null
+    return fs.readFileSync(target, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** First MAX_WORKING_DIFF_BYTES of an oversize regular file, cut at the last full line. */
+export function readWorkingPreview(
+  cwd: string,
+  filePath: string
+): { content: string; totalBytes: number } | null {
+  try {
+    const { target, stat } = resolveWorkingTarget(cwd, filePath)
+    if (!stat.isFile() || stat.size <= MAX_WORKING_DIFF_BYTES) return null
+    const buffer = Buffer.alloc(MAX_WORKING_DIFF_BYTES)
+    const fd = fs.openSync(target, 'r')
+    try {
+      const read = fs.readSync(fd, buffer, 0, MAX_WORKING_DIFF_BYTES, 0)
+      const text = buffer.subarray(0, read).toString('utf8')
+      const lastNewline = text.lastIndexOf('\n')
+      return {
+        content: lastNewline >= 0 ? text.slice(0, lastNewline + 1) : text,
+        totalBytes: stat.size,
+      }
+    } finally {
+      fs.closeSync(fd)
+    }
   } catch {
     return null
   }
@@ -58,7 +116,7 @@ export async function readDiffContents(
   baseRef?: string
 ): Promise<Pick<GitFileDiff, 'oldContent' | 'newContent'>> {
   if (source === 'branch') {
-    const base = baseRef ? await resolveMergeBase(git, baseRef) : 'HEAD'
+    const base = baseRef ? await resolveMergeBase(git, assertSafeBranchName(baseRef)) : 'HEAD'
     const [oldContent, newContent] = await Promise.all([
       readGitText(git, `${base}:${filePath}`),
       readGitText(git, `HEAD:${filePath}`),
@@ -66,11 +124,14 @@ export async function readDiffContents(
     return { oldContent: oldContent ?? '', newContent: newContent ?? '' }
   }
   const oldContent = (await readGitText(git, `HEAD:${filePath}`)) ?? ''
-  const newContent =
-    source === 'index'
-      ? ((await readGitText(git, `:${filePath}`)) ?? '')
-      : (readWorkingText(cwd, filePath) ?? '')
-  return { oldContent, newContent }
+  if (source === 'index') {
+    return { oldContent, newContent: (await readGitText(git, `:${filePath}`)) ?? '' }
+  }
+  const working = readWorkingText(cwd, filePath)
+  // Present but unreadable (over the size cap, escaping symlink parent): omit contents so the
+  // renderer falls back to rawPatch instead of showing every line as removed.
+  if (working === null && fs.existsSync(path.resolve(cwd, filePath))) return {}
+  return { oldContent, newContent: working ?? '' }
 }
 
 export function resolveGitDir(cwd: string, gitDir: string): string {

@@ -85,7 +85,7 @@ function readSafeAttachments(
   relPaths: readonly string[]
 ): Array<{ path: string; content: string }> {
   if (!cwd || relPaths.length === 0 || isRemoteWorkspaceKey(cwd)) return []
-  const allowed = filterBlockedPaths([...relPaths]).allowed
+  const allowed = filterBlockedPaths([...relPaths], cwd).allowed
   const results: Array<{ path: string; content: string }> = []
   let totalBytes = 0
   for (const relPath of allowed) {

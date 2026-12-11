@@ -4,7 +4,7 @@ import fs from 'node:fs'
  */
 export function isGitMetadataPath(relPath: string): boolean {
   const segments = relPath.split(/[\\/]/)
-  return segments.includes('.git')
+  return segments.some((segment) => segment.toLowerCase() === '.git')
 }
 
 /**

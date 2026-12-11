@@ -157,7 +157,7 @@ export function registerGitHunkIpc(deps: GitIpcDeps): void {
     }
     const { path: filePath, hunkPatch } = parsed
     assertHunkTargetsFile(hunkPatch, filePath)
-    const { blocked } = deps.filterBlockedPaths([filePath])
+    const { blocked } = deps.filterBlockedPaths([filePath], cwd)
     if (blocked.length > 0) {
       throw new Error(
         `Cannot stage hunk in protected path: ${blocked[0]?.violation.reason ?? 'blocked'}`
@@ -199,7 +199,7 @@ ${filePath}
 This cannot be undone by OpenPi.`,
     })
     if (!approved) return null
-    const { blocked } = deps.filterBlockedPaths([filePath])
+    const { blocked } = deps.filterBlockedPaths([filePath], cwd)
     if (blocked.length > 0) {
       throw new Error(
         `Cannot revert hunk in protected path: ${blocked[0]?.violation.reason ?? 'blocked'}`

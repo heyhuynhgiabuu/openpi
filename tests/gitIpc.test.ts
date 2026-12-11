@@ -11,6 +11,7 @@ type GitIpcDeps = Parameters<typeof registerGitIpc>[0]
 interface StubGitHostMethods {
   getGitStatus?: unknown
   generateCommitMessage?: unknown
+  stageFile?: unknown
 }
 
 function stubGitHost(host: StubGitHostMethods): GitIpcDeps['getGitHost'] {
@@ -115,5 +116,22 @@ describe('Git IPC cwd authorization', () => {
     } finally {
       rmSync(nonGitDir, { recursive: true, force: true })
     }
+  })
+
+  it('resolves protected-path checks against the main-owned cwd', async () => {
+    const handlers = new Map<string, IpcHandler>()
+    const stageFile = vi.fn().mockResolvedValue(undefined)
+    const filterBlockedPaths = vi.fn(() => ({ allowed: ['a.ts'], blocked: [] }))
+    registerGitIpc({
+      ...createDeps(handlers, stubGitHost({ stageFile })),
+      filterBlockedPaths,
+    })
+    const stageHandler = handlers.get(IPC.GIT_STAGE)
+    if (!stageHandler) throw new Error('Expected GIT_STAGE handler')
+
+    await stageHandler({}, { path: 'a.ts' })
+
+    expect(filterBlockedPaths).toHaveBeenCalledWith(['a.ts'], '/main-owned/worktree')
+    expect(stageFile).toHaveBeenCalled()
   })
 })

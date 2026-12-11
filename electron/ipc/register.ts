@@ -274,7 +274,11 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     refreshSessionIndex: sessionHost.refreshSessionIndex,
     emitOutputLine: deps.emitOutputLine,
   })
-  registerThemeIpc(deps.ipcMain)
+  registerThemeIpc({
+    ipcMain: deps.ipcMain,
+    getAgentDir,
+    getCwd: () => localOnly(threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace()),
+  })
   registerDiagnosticsIpc({
     ipcMain: deps.ipcMain,
     getSessionState: sessionHost.getSessionState,

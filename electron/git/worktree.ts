@@ -9,6 +9,7 @@ import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
+import { assertSafeBranchName } from './gitRef'
 
 export interface WorktreeOptions {
   /** Full path to the repository root. */
@@ -42,7 +43,8 @@ export function generateWorktreeBranchName(threadId: string): string {
  * Retries once with a short random suffix if the initial branch name already exists.
  */
 export async function createWorktree(options: WorktreeOptions): Promise<CreateWorktreeResult> {
-  const { repoPath, baseBranch, worktreePath } = options
+  const { repoPath, worktreePath } = options
+  const baseBranch = assertSafeBranchName(options.baseBranch)
   const parentDir = path.dirname(worktreePath)
   if (!fs.existsSync(parentDir)) {
     fs.mkdirSync(parentDir, { recursive: true })

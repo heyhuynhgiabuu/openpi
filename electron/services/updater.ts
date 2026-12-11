@@ -150,10 +150,30 @@ export async function checkForAppUpdate(): Promise<AppUpdateStatus> {
   return currentStatus
 }
 
+const ALLOWED_RELEASE_ORIGIN = 'https://github.com'
+const ALLOWED_RELEASE_PATH_PREFIX = '/heyhuynhgiabuu/openpi/releases/'
+
+export function isAllowedReleaseUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    return (
+      parsed.origin === ALLOWED_RELEASE_ORIGIN &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.pathname.startsWith(ALLOWED_RELEASE_PATH_PREFIX)
+    )
+  } catch {
+    return false
+  }
+}
+
 /**
  * Open the GitHub release page in the default browser.
  */
 export function openReleasePage(releaseUrl: string): void {
+  if (!isAllowedReleaseUrl(releaseUrl)) {
+    throw new Error('Refusing to open non-OpenPi release URL')
+  }
   void shell.openExternal(releaseUrl)
 }
 

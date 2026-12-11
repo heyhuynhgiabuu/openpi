@@ -3,31 +3,7 @@ import { countDiffLines } from '../../src/lib/diffCount'
 import type { GitChangedFile, GitFileDiff, GitStatusResult } from '../../src/lib/ipc'
 import { effectiveStatus } from './gitInternal'
 
-export function sanitizeGitRef(ref: string): string | null {
-  if (
-    !ref ||
-    ref.startsWith('-') ||
-    ref.startsWith('/') ||
-    ref.endsWith('/') ||
-    ref.endsWith('.')
-  ) {
-    return null
-  }
-  if (
-    ref.includes('..') ||
-    ref.includes('@{') ||
-    ref.includes('//') ||
-    ref.endsWith('.lock') ||
-    /[\s:\\~^?*[\]]/.test(ref)
-  ) {
-    return null
-  }
-  for (let i = 0; i < ref.length; i += 1) {
-    const code = ref.charCodeAt(i)
-    if (code <= 0x1f || code === 0x7f) return null
-  }
-  return ref
-}
+export { sanitizeGitRef } from './gitRef'
 
 export function sanitizeRelativeGitPath(filePath: string): string | null {
   if (!filePath || filePath.includes('\0') || filePath.startsWith('/')) return null

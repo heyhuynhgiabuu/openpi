@@ -1,5 +1,6 @@
 import { Dialog } from '@kobalte/core/dialog'
 import { X } from '@/lib/icons'
+import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { createSignal, createTrackedEffect, Show } from 'solid-js'
 
@@ -23,7 +24,9 @@ export function ChangelogModal(props: ChangelogModalProps) {
     void (async () => {
       try {
         const raw = await window.openpi.getChangelog()
-        const next = raw ? await marked.parse(raw) : '<p>Changelog not available.</p>'
+        const next = raw
+          ? DOMPurify.sanitize(await marked.parse(raw))
+          : '<p>Changelog not available.</p>'
         if (!cancelled) setHtml(next)
       } catch {
         if (!cancelled) setHtml('<p>Could not load changelog.</p>')

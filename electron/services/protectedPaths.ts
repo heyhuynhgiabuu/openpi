@@ -44,15 +44,26 @@ function homeDir(...parts: string[]): string {
   return path.join(HOME, ...parts)
 }
 
-/** True when targetPath is equal to or nested inside parentDir */
-function isUnder(targetPath: string, parentDir: string): boolean {
-  const rel = path.relative(parentDir, targetPath)
-  return !rel.startsWith('..') && !path.isAbsolute(rel)
+const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32'
+
+function normalizeForCompare(targetPath: string): string {
+  return CASE_INSENSITIVE_FS ? targetPath.toLowerCase() : targetPath
 }
 
-/** True when targetPath is exactly filePath (case-sensitive) */
+/** True when targetPath is equal to or nested inside parentDir */
+function isUnder(targetPath: string, parentDir: string): boolean {
+  const rel = path.relative(normalizeForCompare(parentDir), normalizeForCompare(targetPath))
+  if (rel === '..' || rel.startsWith(`..${path.sep}`)) return false
+  return !path.isAbsolute(rel)
+}
+
+/** True when targetPath is exactly filePath */
 function isExact(targetPath: string, filePath: string): boolean {
-  return targetPath === filePath
+  return normalizeForCompare(targetPath) === normalizeForCompare(filePath)
+}
+
+function hasGitMetadataSegment(targetPath: string): boolean {
+  return targetPath.split(/[\\/]/).some((segment) => segment.toLowerCase() === '.git')
 }
 
 const HARD_RULES: ProtectedRule[] = [
@@ -80,7 +91,13 @@ const HARD_RULES: ProtectedRule[] = [
     rule: 'git-objects',
     level: 'hard',
     reason: 'Writing directly into .git/objects can corrupt repository history.',
-    matches: (p) => /[/\\]\.git[/\\]objects([/\\]|$)/.test(p),
+    matches: (p) => /[/\\]\.git[/\\]objects([/\\]|$)/i.test(p),
+  },
+  {
+    rule: 'git-metadata',
+    level: 'hard',
+    reason: 'Direct .git metadata access can alter hooks or Git configuration; use git commands.',
+    matches: (p) => hasGitMetadataSegment(p),
   },
 ]
 
@@ -183,7 +200,10 @@ export function isHardBlocked(targetPath: string): boolean {
  * Safe to call in Git stage/commit handlers to prevent accidentally staging
  * protected files that the Pi agent or a buggy renderer included in the set.
  */
-export function filterBlockedPaths(filePaths: string[]): {
+export function filterBlockedPaths(
+  filePaths: string[],
+  baseCwd?: string
+): {
   allowed: string[]
   blocked: Array<{ path: string; violation: PathViolation }>
 } {
@@ -191,7 +211,8 @@ export function filterBlockedPaths(filePaths: string[]): {
   const blocked: Array<{ path: string; violation: PathViolation }> = []
 
   for (const filePath of filePaths) {
-    const violation = checkProtectedPath(filePath)
+    const resolved = baseCwd ? path.resolve(baseCwd, filePath) : filePath
+    const violation = checkProtectedPath(resolved)
     if (violation && violation.level === 'hard') {
       blocked.push({ path: filePath, violation })
     } else {

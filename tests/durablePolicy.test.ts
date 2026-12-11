@@ -2,6 +2,7 @@ import type { ToolCall } from '@earendil-works/pi-ai'
 import { describe, expect, it, vi } from 'vitest'
 import { beforeToolPolicy, evaluateToolPolicy } from '../electron/pi/durable/policy'
 import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
+import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
 /** Phase 8.2b: the durable runtime blocks what the desktop policy blocks in the SDK path. */
 
@@ -15,6 +16,16 @@ describe('durable tool policy', () => {
   it('blocks hard-protected paths unconditionally', () => {
     const decision = beforeToolPolicy(call('write', { path: '~/.ssh/id_rsa' }))
     expect(decision?.block).toContain('desktop policy')
+  })
+
+  it('hard-blocks writes into .git metadata locally and on remote workspaces', () => {
+    const local = beforeToolPolicy(call('write', { path: '/tmp/openpi-ok/.git/hooks/pre-commit' }))
+    expect(local?.block).toContain('git-metadata')
+    const remote = beforeToolPolicy(call('write', { path: '.GIT/config' }), {
+      workspacePath: formatRemoteWorkspaceKey('devbox', '/srv/app'),
+      isRemote: true,
+    })
+    expect(remote?.block).toContain('remote-git-metadata')
   })
 
   it('lets ordinary workspace writes through', () => {
