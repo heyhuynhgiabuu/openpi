@@ -65,6 +65,9 @@ describe('subfolder workspace: read path', () => {
       ['a.txt', 'A'],
       ['gone.txt', 'D'],
     ])
+    write('outside/gone.txt', 'edited after the move\n')
+    const gone = (await getGitStatus(ws)).files.find((f) => f.path === 'gone.txt')
+    expect(gone).toMatchObject({ status: 'D', staged: true, added: 0 })
   })
 
   it('reads unstaged, staged and untracked diffs for workspace paths', async () => {
@@ -125,9 +128,17 @@ describe('subfolder workspace: mutations', () => {
     await expect(commitFiles(ws, ['f.txt'], 'msg')).rejects.toThrow(/root\.txt/)
     expect(git('rev-list', '--count', 'HEAD')).toBe('1')
 
+    expect(git('diff', '--cached', '--name-only')).toBe('root.txt')
+
     git('reset', '-q', 'root.txt')
     await commitFiles(ws, ['f.txt'], 'msg')
     expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('sub/f.txt')
+  })
+
+  it('refuses to commit a rename into the workspace that would delete an outside file', async () => {
+    git('mv', 'outside/a.txt', 'sub/a.txt')
+    await expect(commitFiles(ws, ['a.txt'], 'msg')).rejects.toThrow(/outside\/a\.txt/)
+    expect(git('rev-list', '--count', 'HEAD')).toBe('1')
   })
 
   it('stages, unstages and reverts a single hunk', async () => {

@@ -64,7 +64,10 @@ export async function unstageFile(cwd: string, filePath: string): Promise<void> 
 async function assertIndexInsideWorkspace(git: ReturnType<typeof simpleGit>): Promise<void> {
   const prefix = await getWorkspacePrefix(git)
   if (!prefix) return
-  const staged = (await git.raw(['diff', '--cached', '--name-only', '-z'])).split('\0')
+  // --no-renames: a rename into the workspace must also list its outside source.
+  const staged = (await git.raw(['diff', '--cached', '--name-only', '--no-renames', '-z'])).split(
+    '\0'
+  )
   const outside = staged.filter((p) => p && toWorkspacePath(prefix, p) === null)
   if (outside.length > 0) {
     throw new Error(
@@ -83,6 +86,10 @@ export async function commitFiles(
   const safePaths = paths.map((p) => assertSafeGitPathspec(p))
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
+    // `git commit` takes the whole index; in a subfolder workspace refuse to sweep in staged
+    // changes from outside it, which the panel cannot show (#217). Checked before staging so a
+    // refusal leaves the index untouched; the loop below only stages workspace paths.
+    await assertIndexInsideWorkspace(git)
     // Stage each file explicitly — never use `git add .`
     for (const p of safePaths) {
       const existsOnDisk = fs.existsSync(path.join(cwd, p))
@@ -104,9 +111,6 @@ export async function commitFiles(
         }
       }
     }
-    // `git commit` takes the whole index; in a subfolder workspace refuse to sweep in staged
-    // changes from outside it, which the panel cannot show (#217).
-    await assertIndexInsideWorkspace(git)
     const commitArgs = ['commit', '-m', message]
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')

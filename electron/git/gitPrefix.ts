@@ -45,7 +45,8 @@ export function workspaceStatusFiles(status: StatusResult, prefix: string): Work
       const movedIn = f.from !== undefined && from === null && f.index === 'R'
       files.push({ path: to, index: movedIn ? 'A' : f.index, working_dir: f.working_dir })
     } else if (from) {
-      files.push({ path: from, index: f.index === 'R' ? 'D' : f.index, working_dir: f.working_dir })
+      // The working-dir column describes the outside destination, not the removed source.
+      files.push({ path: from, index: f.index === 'R' ? 'D' : f.index, working_dir: ' ' })
     }
   }
   return files
