@@ -7,6 +7,7 @@ import {
   isValidPiTaskId,
   parseTaskDetails,
   taskCancelCommand,
+  taskRunState,
 } from '../src/lib/taskToolHelpers'
 
 describe('taskCancelCommand', () => {
@@ -59,5 +60,25 @@ describe('taskToolHelpers', () => {
     expect(isValidPiTaskId('8963391-fc3e-4c96-be9c-7db0eaabebf')).toBe(false)
     expect(isValidPiTaskId('c458ed71-422a-4897-b078-151048a363f6')).toBe(false)
     expect(isValidPiTaskId('m1lxyz-a1b2')).toBe(true)
+  })
+})
+
+describe('taskRunState', () => {
+  const base = { isError: false, streaming: false, artifact: null, handoffWithoutPhase: false }
+
+  it('reports a failed call as an error even when its task artifact says done', () => {
+    // A rejected resume of a finished task_id: the artifact belongs to the earlier run.
+    expect(taskRunState({ ...base, isError: true, artifact: 'done' })).toBe('error')
+    expect(taskRunState({ ...base, isError: true, artifact: 'running' })).toBe('error')
+  })
+
+  it('otherwise follows the task artifact, then the call itself', () => {
+    expect(taskRunState({ ...base, artifact: 'error' })).toBe('error')
+    expect(taskRunState({ ...base, artifact: 'failed' })).toBe('error')
+    expect(taskRunState({ ...base, artifact: 'completed', handoffWithoutPhase: true })).toBe('done')
+    expect(taskRunState({ ...base, artifact: 'running' })).toBe('running')
+    expect(taskRunState({ ...base, handoffWithoutPhase: true })).toBe('running')
+    expect(taskRunState({ ...base, streaming: true })).toBe('running')
+    expect(taskRunState(base)).toBe('done')
   })
 })
