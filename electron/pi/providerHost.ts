@@ -32,15 +32,7 @@ import {
   setPendingModel,
   setPendingThinkingLevel,
 } from '../session/sessionHost'
-
-type ModelsJsonProviderEntry = {
-  name?: string
-  baseUrl?: string
-  api?: string
-  apiKey?: string
-  models?: Array<{ id: string; name?: string }>
-  headers?: Record<string, string>
-}
+import { customProviderEntry, type ModelsJsonProviderEntry } from './customProviderEntry'
 
 type ModelsJson = {
   providers?: Record<string, ModelsJsonProviderEntry>
@@ -169,18 +161,8 @@ export function registerProviderHandlers(ipcMain: IpcMain): void {
     const provider = customProviderSchema.parse(raw)
     const agentDir = getAgentDir()
     const modelsJson = readModelsJson(agentDir)
-    const entry: ModelsJsonProviderEntry = {
-      baseUrl: provider.baseUrl,
-      api: 'openai-completions',
-      models: provider.models.map((m) => (m.name ? { id: m.id, name: m.name } : { id: m.id })),
-    }
-    if (provider.name) entry.name = provider.name
-    if (provider.apiKey) entry.apiKey = provider.apiKey
-    if (provider.headers && Object.keys(provider.headers).length > 0) {
-      entry.headers = provider.headers
-    }
     modelsJson.providers ??= {}
-    modelsJson.providers[provider.id] = entry
+    modelsJson.providers[provider.id] = customProviderEntry(provider)
     writeModelsJson(agentDir, modelsJson)
     void getDurableMainHost()?.providers.reloadCustomProviders()
   })
