@@ -10,6 +10,15 @@ export interface OverviewLinkItem {
   host: string
 }
 
+export interface ScannedMessageBlocks {
+  filePaths: string[]
+  skills: Array<{ name: string; location: string | null }>
+  proseLines: string[]
+}
+
+const FILE_OPEN_RE = /^<file path="([^"\n]+)">/
+const SKILL_OPEN_RE = /^<skill name="([^"\n]+)"(?:\s+location="([^"\n]+)")?>/
+const FENCE_OPEN_RE = /^\s{0,3}(`{3,}|~{3,})/
 const URL_RE = /\bhttps?:\/\/[^\s<>"{}|\\^`[\]]+/gi
 const TRAILING_PUNCT_RE = /[.,:;!?'"\]}>]+$/
 const MAX_LINK_LABEL = 48
@@ -97,50 +106,70 @@ export function upsertOrdered<T>(map: Map<string, T>, key: string, value: T): vo
   map.set(key, value)
 }
 
-function stripSkippedBlocks(text: string): string {
-  const out: string[] = []
-  let cursor = 0
-  const len = text.length
+function isClosingFence(line: string, char: '`' | '~', length: number): boolean {
+  const trimmed = line.replace(/^\s{0,3}/, '').trimEnd()
+  if (trimmed.length < length) return false
+  for (let i = 0; i < trimmed.length; i++) {
+    if (trimmed[i] !== char) return false
+  }
+  return true
+}
 
-  while (cursor < len) {
-    const nextFile = text.indexOf('<file ', cursor)
-    const nextSkill = text.indexOf('<skill ', cursor)
-    const nextFence = text.indexOf('```', cursor)
-    let next = -1
-    let kind: 'file' | 'skill' | 'fence' | null = null
+/** Single-pass O(N) scanner skipping <file>, <skill>, and CommonMark fenced code blocks. */
+export function scanOverviewMessageText(text: string): ScannedMessageBlocks {
+  const filePaths: string[] = []
+  const skills: Array<{ name: string; location: string | null }> = []
+  const proseLines: string[] = []
 
-    if (nextFile !== -1 && (next === -1 || nextFile < next)) {
-      next = nextFile
-      kind = 'file'
+  let mode: 'prose' | 'file' | 'skill' | 'fence' = 'prose'
+  let fenceChar: '`' | '~' = '`'
+  let fenceLen = 3
+
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (mode === 'file') {
+      if (line === '</file>') mode = 'prose'
+      continue
     }
-    if (nextSkill !== -1 && (next === -1 || nextSkill < next)) {
-      next = nextSkill
-      kind = 'skill'
+    if (mode === 'skill') {
+      if (line === '</skill>') mode = 'prose'
+      continue
     }
-    if (nextFence !== -1 && (next === -1 || nextFence < next)) {
-      next = nextFence
-      kind = 'fence'
+    if (mode === 'fence') {
+      if (isClosingFence(line, fenceChar, fenceLen)) mode = 'prose'
+      continue
     }
 
-    if (next === -1 || !kind) {
-      out.push(text.slice(cursor))
-      break
+    const fileMatch = FILE_OPEN_RE.exec(line)
+    if (fileMatch?.[1]) {
+      filePaths.push(fileMatch[1])
+      if (!line.endsWith('</file>')) mode = 'file'
+      continue
+    }
+    const skillMatch = SKILL_OPEN_RE.exec(line)
+    if (skillMatch?.[1]) {
+      skills.push({ name: skillMatch[1].trim(), location: skillMatch[2]?.trim() || null })
+      if (!line.endsWith('</skill>')) mode = 'skill'
+      continue
+    }
+    const fenceMatch = FENCE_OPEN_RE.exec(line)
+    if (fenceMatch?.[1]) {
+      const marker = fenceMatch[1]
+      const ch = marker[0] === '~' ? '~' : '`'
+      // CommonMark: backtick info strings cannot contain backticks
+      const info = line.slice(fenceMatch[0].length)
+      if (ch === '~' || !info.includes('`')) {
+        fenceChar = ch
+        fenceLen = marker.length
+        mode = 'fence'
+        continue
+      }
     }
 
-    out.push(text.slice(cursor, next))
-    if (kind === 'file') {
-      const end = text.indexOf('</file>', next)
-      cursor = end === -1 ? len : end + '</file>'.length
-    } else if (kind === 'skill') {
-      const end = text.indexOf('</skill>', next)
-      cursor = end === -1 ? len : end + '</skill>'.length
-    } else {
-      const end = text.indexOf('```', next + 3)
-      cursor = end === -1 ? len : end + 3
-    }
+    proseLines.push(line)
   }
 
-  return out.join(' ')
+  return { filePaths, skills, proseLines }
 }
 
 function cleanCandidateUrl(raw: string): string {
@@ -171,23 +200,27 @@ function formatLinkLabel(parsed: URL): string {
   return combined.length > MAX_LINK_LABEL ? `${combined.slice(0, MAX_LINK_LABEL - 1)}…` : combined
 }
 
-export function collectOverviewLinks(text: string, links: Map<string, OverviewLinkItem>): void {
-  if (!text.includes('http://') && !text.includes('https://')) return
-  const clean = stripSkippedBlocks(text)
-  for (const match of clean.matchAll(URL_RE)) {
-    const candidate = cleanCandidateUrl(match[0])
-    try {
-      const parsed = new URL(candidate)
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue
-      if (isLocalOrPrivateHost(parsed.hostname)) continue
-      const href = parsed.href
-      upsertOrdered(links, href, {
-        url: href,
-        host: parsed.hostname,
-        label: formatLinkLabel(parsed),
-      })
-    } catch {
-      // ignore malformed URLs
+export function collectOverviewLinksFromLines(
+  lines: readonly string[],
+  links: Map<string, OverviewLinkItem>
+): void {
+  for (const line of lines) {
+    if (!line.includes('http://') && !line.includes('https://')) continue
+    for (const match of line.matchAll(URL_RE)) {
+      const candidate = cleanCandidateUrl(match[0])
+      try {
+        const parsed = new URL(candidate)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue
+        if (isLocalOrPrivateHost(parsed.hostname)) continue
+        const href = parsed.href
+        upsertOrdered(links, href, {
+          url: href,
+          host: parsed.hostname,
+          label: formatLinkLabel(parsed),
+        })
+      } catch {
+        // ignore malformed URLs
+      }
     }
   }
 }

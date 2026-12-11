@@ -1,10 +1,11 @@
 import type { Message, ToolCard } from '../types/session'
 import {
-  collectOverviewLinks,
+  collectOverviewLinksFromLines,
   isExcludedPiArtifact,
   isUnderPiArtifacts,
   normalizeOverviewPath,
   type OverviewLinkItem,
+  scanOverviewMessageText,
   upsertOrdered,
 } from './overviewSessionParsers'
 
@@ -52,8 +53,6 @@ export interface OverviewSessionSummary {
 const HTML_EXTS = new Set(['html', 'htm'])
 const MARKDOWN_EXTS = new Set(['md', 'mdx'])
 const IMAGE_EXTS = new Set(['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'])
-const FILE_BLOCK_RE = /(?:^|\n)<file path="([^"\n]+)">/g
-const SKILL_BLOCK_RE = /(?:^|\n)<skill name="([^"\n]+)"(?:\s+location="([^"\n]+)")?>/g
 
 function classifyArtifactKind(normalized: string): OverviewArtifactKind | null {
   if (isExcludedPiArtifact(normalized)) return null
@@ -82,9 +81,8 @@ export function deriveOverviewSessionSummary(
 
   for (const msg of messages) {
     if (msg.role === 'user') {
-      for (const match of msg.text.matchAll(FILE_BLOCK_RE)) {
-        const rawPath = match[1]
-        if (!rawPath) continue
+      const scanned = scanOverviewMessageText(msg.text)
+      for (const rawPath of scanned.filePaths) {
         const norm = normalizeOverviewPath(rawPath, cwd)
         if (!norm) continue
         upsertOrdered(uploads, norm.displayPath, {
@@ -94,24 +92,24 @@ export function deriveOverviewSessionSummary(
           workspacePath: norm.workspacePath,
         })
       }
-      for (const match of msg.text.matchAll(SKILL_BLOCK_RE)) {
-        const name = match[1]?.trim()
-        if (!name) continue
-        const rawLoc = match[2]?.trim() || null
-        const normLoc = rawLoc ? normalizeOverviewPath(rawLoc, cwd) : null
-        upsertOrdered(skillsUsed, name, {
-          name,
-          location: normLoc?.displayPath ?? rawLoc,
+      for (const skill of scanned.skills) {
+        if (!skill.name) continue
+        const normLoc = skill.location ? normalizeOverviewPath(skill.location, cwd) : null
+        upsertOrdered(skillsUsed, skill.name, {
+          name: skill.name,
+          location: normLoc?.displayPath ?? skill.location,
           workspacePath: normLoc?.workspacePath ?? null,
         })
       }
-      collectOverviewLinks(msg.text, links)
+      collectOverviewLinksFromLines(scanned.proseLines, links)
       continue
     }
 
     if (msg.role !== 'assistant') continue
 
-    collectOverviewLinks(msg.text, links)
+    if (msg.text.includes('http://') || msg.text.includes('https://')) {
+      collectOverviewLinksFromLines(scanOverviewMessageText(msg.text).proseLines, links)
+    }
 
     for (const card of msg.toolCards) {
       if (card.isError) continue

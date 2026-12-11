@@ -161,6 +161,47 @@ describe('deriveOverviewSessionSummary', () => {
       'https://docs.example.com/guide_(v2)',
     ])
   })
+
+  it('ignores nested example tags inside file bodies and fenced blocks, and handles tilde/longer fences and many blocks', () => {
+    const manyFiles = Array.from(
+      { length: 200 },
+      (_, i) => `<file path="src/f${i}.ts">\nconst x = ${i}\n</file>`
+    ).join('\n')
+
+    const messages: Message[] = [
+      userMsg(
+        'u1',
+        [
+          '<file path="docs/guide.md">',
+          '<file path="nested-example.ts">',
+          '<skill name="nested-skill">',
+          'https://ignored-nested.example/x',
+          '</file>',
+          '```md',
+          '<file path="fenced-example.ts">',
+          '<skill name="fenced-skill">',
+          '```',
+          '~~~ts',
+          'const a = "https://ignored-tilde.example/a"',
+          '~~~',
+          '````md',
+          '```',
+          'https://ignored-inner-fence.example/b',
+          '```',
+          '````',
+          manyFiles,
+          'Real link: https://openpi.dev/guide',
+        ].join('\n')
+      ),
+    ]
+
+    const summary = deriveOverviewSessionSummary(messages, cwd)
+    expect(summary.uploads.length).toBe(201)
+    expect(summary.uploads.some((u) => u.displayPath === 'nested-example.ts')).toBe(false)
+    expect(summary.uploads.some((u) => u.displayPath === 'fenced-example.ts')).toBe(false)
+    expect(summary.skillsUsed).toEqual([])
+    expect(summary.links.map((l) => l.url)).toEqual(['https://openpi.dev/guide'])
+  })
 })
 
 describe('parseSavedOverviewSections', () => {
