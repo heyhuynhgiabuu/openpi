@@ -14,6 +14,7 @@ import {
   unstageFile,
   unstageHunk,
 } from '../electron/git/gitMutations'
+import { parsePorcelainZ } from '../electron/git/gitPrefix'
 import { getGitBranchDiff, getGitStagedDiff } from '../electron/git/gitScopedDiffs'
 import { splitRawPatch } from '../src/components/git/hunkUtils'
 
@@ -36,6 +37,7 @@ beforeEach(() => {
   git('config', 'user.email', 't@t')
   git('config', 'user.name', 't')
   git('config', 'commit.gpgsign', 'false')
+  git('config', 'core.autocrlf', 'false')
   write('sub/f.txt', lines(20))
   write('sub/gone.txt', 'bye\n')
   write('root.txt', 'root\n')
@@ -135,6 +137,19 @@ describe('subfolder workspace: mutations', () => {
     expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('sub/f.txt')
   })
 
+  it('refuses outside staged changes even when the user sets diff.relative=true', async () => {
+    git('config', 'diff.relative', 'true')
+    write('sub/f.txt', lines(20, { 2: 'TWO' }))
+    git('add', 'sub/f.txt')
+    write('root.txt', 'staged outside\n')
+    git('add', 'root.txt')
+    await expect(commitFiles(ws, ['f.txt'], 'msg')).rejects.toThrow(/root\.txt/)
+
+    git('reset', '-q', 'root.txt')
+    await commitFiles(ws, ['f.txt'], 'msg')
+    expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('sub/f.txt')
+  })
+
   it('refuses to commit a rename into the workspace that would delete an outside file', async () => {
     git('mv', 'outside/a.txt', 'sub/a.txt')
     await expect(commitFiles(ws, ['a.txt'], 'msg')).rejects.toThrow(/outside\/a\.txt/)
@@ -161,5 +176,32 @@ describe('subfolder workspace: mutations', () => {
     await expect(stageFile(ws, '../root.txt')).rejects.toThrow()
     await expect(stageFile(ws, '/etc/hosts')).rejects.toThrow()
     await expect(stageHunk(ws, '../root.txt', 'x')).rejects.toThrow()
+  })
+})
+
+describe('workspace whose name has leading whitespace', () => {
+  it('keeps " sub" distinct from its sibling "sub"', async () => {
+    write(' sub/w.txt', 'w\n')
+    git('add', '.')
+    git('commit', '-qm', 'spaced')
+    const spaced = path.join(repo, ' sub')
+    write(' sub/w.txt', 'W\n')
+    write('sub/f.txt', lines(20, { 2: 'TWO' }))
+    git('add', 'sub/f.txt')
+
+    expect((await getGitStatus(spaced)).files.map((f) => f.path)).toEqual(['w.txt'])
+    await expect(commitFiles(spaced, ['w.txt'], 'msg')).rejects.toThrow(/sub\/f\.txt/)
+  })
+})
+
+describe('parsePorcelainZ', () => {
+  it('keeps paths verbatim and reads rename/copy sources', () => {
+    const out = ' M  sub/w.txt\0R  sub/new.txt\0outside/old.txt\0C  b.txt\0ab cd.txt\0?? x y\0'
+    expect(parsePorcelainZ(out)).toEqual([
+      { index: ' ', working_dir: 'M', path: ' sub/w.txt' },
+      { index: 'R', working_dir: ' ', path: 'sub/new.txt', from: 'outside/old.txt' },
+      { index: 'C', working_dir: ' ', path: 'b.txt', from: 'ab cd.txt' },
+      { index: '?', working_dir: '?', path: 'x y' },
+    ])
   })
 })

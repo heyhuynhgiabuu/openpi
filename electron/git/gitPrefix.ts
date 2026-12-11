@@ -10,7 +10,8 @@ import type { SimpleGit, StatusResult } from 'simple-git'
 /** `git rev-parse --show-prefix`: '' at the repo root, else e.g. `sub/dir/`. Not cached. */
 export async function getWorkspacePrefix(git: SimpleGit): Promise<string> {
   const out = await git.raw(['rev-parse', '--show-prefix'])
-  return out.trim()
+  // Strip only git's line ending: whitespace can be part of a directory name (` sub/`).
+  return out.replace(/\r?\n$/, '')
 }
 
 /** Repo-root-relative path → workspace-relative, or null when it lies outside the workspace. */
@@ -32,13 +33,41 @@ export interface WorkspaceFileStatus {
   working_dir: string
 }
 
+interface PorcelainEntry extends WorkspaceFileStatus {
+  from?: string
+}
+
 /**
- * Status entries under the workspace, with workspace-relative paths. A rename across the
- * boundary shows only its in-workspace side: added when moved in, deleted when moved out.
+ * Parse `git status --porcelain=v1 -z` (`XY path\0`, renames/copies `XY to\0from\0`). Paths are
+ * taken verbatim — simple-git's parser trims them, which breaks names with leading spaces.
  */
-export function workspaceStatusFiles(status: StatusResult, prefix: string): WorkspaceFileStatus[] {
+export function parsePorcelainZ(output: string): PorcelainEntry[] {
+  const fields = output.split('\0')
+  const entries: PorcelainEntry[] = []
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i] ?? ''
+    if (field.length < 4 || field[2] !== ' ') continue
+    const index = field[0] ?? ' '
+    const entry: PorcelainEntry = { index, working_dir: field[1] ?? ' ', path: field.slice(3) }
+    if (index === 'R' || index === 'C') {
+      i += 1
+      entry.from = fields[i] ?? ''
+    }
+    entries.push(entry)
+  }
+  return entries
+}
+
+/**
+ * Entries under the workspace, with workspace-relative paths. A rename across the boundary shows
+ * only its in-workspace side: added when moved in, deleted when moved out.
+ */
+export function workspaceStatusFiles(
+  entries: readonly PorcelainEntry[],
+  prefix: string
+): WorkspaceFileStatus[] {
   const files: WorkspaceFileStatus[] = []
-  for (const f of status.files) {
+  for (const f of entries) {
     const to = toWorkspacePath(prefix, f.path)
     const from = f.from === undefined ? undefined : toWorkspacePath(prefix, f.from)
     if (to !== null) {
@@ -52,10 +81,17 @@ export function workspaceStatusFiles(status: StatusResult, prefix: string): Work
   return files
 }
 
-/** Status plus workspace-relative files, in one call so both come from the same snapshot. */
+/**
+ * Branch/tracking info from simple-git plus workspace-relative files from our own porcelain
+ * parse, both read under the caller's git lock.
+ */
 export async function getWorkspaceStatus(
   git: SimpleGit
 ): Promise<{ status: StatusResult; prefix: string; files: WorkspaceFileStatus[] }> {
-  const [status, prefix] = await Promise.all([git.status(), getWorkspacePrefix(git)])
-  return { status, prefix, files: workspaceStatusFiles(status, prefix) }
+  const [status, porcelain, prefix] = await Promise.all([
+    git.status(),
+    git.raw(['status', '--porcelain=v1', '-z', '-uall']),
+    getWorkspacePrefix(git),
+  ])
+  return { status, prefix, files: workspaceStatusFiles(parsePorcelainZ(porcelain), prefix) }
 }

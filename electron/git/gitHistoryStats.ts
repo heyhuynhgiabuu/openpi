@@ -47,6 +47,7 @@ export async function getCommitStats(
     '--no-walk=unsorted',
     '--no-color',
     '--no-renames',
+    '--no-relative',
     '--no-show-signature',
     '--numstat',
     `--format=${RECORD}%H`,

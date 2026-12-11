@@ -65,9 +65,10 @@ async function assertIndexInsideWorkspace(git: ReturnType<typeof simpleGit>): Pr
   const prefix = await getWorkspacePrefix(git)
   if (!prefix) return
   // --no-renames: a rename into the workspace must also list its outside source.
-  const staged = (await git.raw(['diff', '--cached', '--name-only', '--no-renames', '-z'])).split(
-    '\0'
-  )
+  // --no-relative: repo-root paths for every staged entry, even with diff.relative=true.
+  const staged = (
+    await git.raw(['diff', '--cached', '--name-only', '--no-renames', '--no-relative', '-z'])
+  ).split('\0')
   const outside = staged.filter((p) => p && toWorkspacePath(prefix, p) === null)
   if (outside.length > 0) {
     throw new Error(
