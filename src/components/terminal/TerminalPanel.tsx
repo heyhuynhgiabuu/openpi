@@ -105,12 +105,17 @@ export function TerminalPanel(props: Props) {
     if (removedIds.has(untrack(activeTab))) setActiveTab('output')
   })
 
+  // Showing the panel never stacks shells: it starts one only when there is none,
+  // and only an explicit New Terminal request adds another.
   createTrackedEffect(() => {
     const req = props.newTerminalRequest
+    const isOpen = props.isOpen
     if (req > lastTerminalRequest) {
       lastTerminalRequest = req
       addTerminal()
+      return
     }
+    if (isOpen && untrack(termTabs).length === 0) addTerminal()
   })
 
   const onTerminalExit = (id: string) => {

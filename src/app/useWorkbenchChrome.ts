@@ -44,7 +44,6 @@ export function useWorkbenchChrome() {
   const [changesRailOpen, setChangesRailOpen] = createSignal(false)
   const [terminalOpen, setTerminalOpen] = createSignal(false)
   const [newTerminalRequest, setNewTerminalRequest] = createSignal(0)
-  let terminalInitialized = false
 
   const openSidePanel = () => {
     setOverviewOpen(false)
@@ -67,13 +66,7 @@ export function useWorkbenchChrome() {
     setSidePanelExpanded((prev) => !prev)
   }
 
-  const openTerminal = () => {
-    if (!terminalInitialized) {
-      terminalInitialized = true
-      setNewTerminalRequest((n) => n + 1)
-    }
-    setTerminalOpen(true)
-  }
+  const openTerminal = () => setTerminalOpen(true)
 
   const toggleOverview = () => {
     const next = !overviewOpen()
