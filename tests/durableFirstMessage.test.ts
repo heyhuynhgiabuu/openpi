@@ -91,12 +91,13 @@ describe('durable first_message', () => {
       },
       { timeout: 10_000 }
     )
-    // agent_end triggers the row sync without awaiting it; let it land.
+    // agent_end triggers the row sync without awaiting it; wait until this turn's sync has landed
+    // (each turn adds a user and an assistant message).
     await vi.waitFor(async () => {
-      const rows = await unified?.db.all<{ first_message: string }>(
-        'select first_message from sessions'
+      const rows = await unified?.db.all<{ message_count: number }>(
+        'select message_count from sessions'
       )
-      expect(rows?.some((row) => row.first_message !== '')).toBe(true)
+      expect(rows?.[0]?.message_count ?? 0).toBeGreaterThanOrEqual((endsBefore + 1) * 2)
     })
   }
 
