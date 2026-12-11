@@ -103,11 +103,12 @@ describe('durable worktree cwd across re-open', () => {
     fs.rmSync(rootDir, { recursive: true, force: true })
   })
 
-  async function pwd(h: DurableMainHost, requestId: string): Promise<string> {
+  async function cwdOf(h: DurableMainHost, requestId: string): Promise<string> {
     const res = await h.requestCommand<Extract<SidecarMessage, { type: 'bash_result' }>>({
       type: 'execute_bash',
       requestId,
-      command: 'pwd -P',
+      // Node prints a native path; Git Bash `pwd` on Windows prints `/c/...`.
+      command: 'node -p "process.cwd()"',
     })
     return bashResultSchema.parse(res.result).output.trim()
   }
@@ -131,13 +132,13 @@ describe('durable worktree cwd across re-open', () => {
     if (!host || !index) throw new Error('host not opened')
     const conversationId = await startWorktreeSession(host, index)
     expect(await index.getSessionWorkspace(`durable://${conversationId}`)).toBe(repo)
-    expect(await pwd(host, 'before')).toBe(worktree)
+    expect(await cwdOf(host, 'before')).toBe(worktree)
 
     await host.getSessionHistoryPage(conversationId)
-    expect(await pwd(host, 'after-history')).toBe(worktree)
+    expect(await cwdOf(host, 'after-history')).toBe(worktree)
 
     await host.exportConversation(conversationId, path.join(rootDir, 'export.jsonl'))
-    expect(await pwd(host, 'after-export')).toBe(worktree)
+    expect(await cwdOf(host, 'after-export')).toBe(worktree)
   })
 
   it('falls back to the workspace when the recorded worktree is gone', async () => {

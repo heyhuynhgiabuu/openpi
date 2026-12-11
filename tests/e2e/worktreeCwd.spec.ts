@@ -17,7 +17,7 @@ function initRepo(): string {
 }
 
 async function pwd(page: Page): Promise<string> {
-  const result = await page.evaluate(() => window.openpi.bash('pwd -P', true))
+  const result = await page.evaluate(() => window.openpi.bash('node -p "process.cwd()"', true))
   return result.output.trim()
 }
 
@@ -84,8 +84,10 @@ test('a worktree session keeps running in its worktree after re-opens and a relo
     )
     expect(await pwd(page)).toBe(worktree)
 
+    // Reload: check what the renderer's own restore leaves behind before any explicit re-open.
     await page.reload()
     await expect(page.locator('textarea').first()).toBeVisible({ timeout: 60_000 })
+    await expect.poll(() => pwd(page), { timeout: 15_000 }).toBe(worktree)
     await page.evaluate(
       (file) => window.openpi.getSessionMessages(file, { limit: 10 }),
       sessionFile
