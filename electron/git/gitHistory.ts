@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import simpleGit from 'simple-git'
+import { isNotGitRepoError } from './gitInternal'
 import type {
   GitBranchRef,
   GitGraphColumn,
@@ -32,11 +33,6 @@ function parseGraphColumns(graphStr: string): GitGraphColumn[] {
 }
 
 // ─── Commit history ────────────────────────────────────────────────────────
-
-function isNotGitRepoError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err)
-  return /not a git repository/i.test(msg)
-}
 
 function isEmptyHistoryError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err)

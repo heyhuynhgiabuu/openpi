@@ -39,6 +39,7 @@ import type * as GitHost from '../git/gitHost'
 import { registerFileTreeIpc } from '../ipc/remoteFiles'
 import type { filterBlockedPaths as filterProtectedPaths } from '../services/protectedPaths'
 import type { DurableMainHost } from '../session/durableMainHost'
+import { isExistingNonGitDir, isNotGitRepoError } from './gitInternal'
 import { registerGitHunkIpc } from './hunkIpc'
 import { getRemoteGitFileDiff, getRemoteGitStatus } from './remoteGit'
 
@@ -47,7 +48,6 @@ interface ConfirmMutationOptions {
   message: string
   detail: string
 }
-
 export interface GitIpcDeps {
   ipcMain: IpcMain
   getCwd: () => string | null
@@ -82,11 +82,12 @@ export function registerGitIpc(deps: GitIpcDeps): void {
         return remote ? gitStatusResultSchema.parse(remote) : null
       }
       const cwd = resolveGitCwd(deps)
-      if (!cwd) return null
+      if (!cwd || isExistingNonGitDir(cwd)) return null
       const git = await deps.getGitHost()
       return await git.getGitStatus(cwd)
     } catch (err) {
-      console.error('[openpi:git-status] error', active ?? resolveGitCwd(deps), err)
+      if (!isNotGitRepoError(err))
+        console.error('[openpi:git-status] error', active ?? resolveGitCwd(deps), err)
       return null
     }
   })
@@ -130,7 +131,6 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const git = await deps.getGitHost()
     await git.stageFile(cwd, filePath)
   })
-
   deps.ipcMain.handle(IPC.GIT_UNSTAGE, async (_event, raw: unknown): Promise<void> => {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
