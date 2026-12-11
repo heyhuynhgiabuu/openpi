@@ -22,11 +22,14 @@ export function useConversationView(getConversationId: () => number | null) {
   const [ephemeralMessages, setEphemeralMessages] = createSignal<Message[]>([])
   let baseEpoch = 0
   let loadingOlderInFlight = false
+  /** Bumped by every loadOlder call and every conversation switch; only the latest request may clear the in-flight flag. */
+  let olderRequest = 0
 
   createEffect(
     () => getConversationId(),
     (conversationId) => {
       baseEpoch += 1
+      olderRequest += 1
       loadingOlderInFlight = false
       setView(null)
       setOlderEntries([])
@@ -114,6 +117,8 @@ export function useConversationView(getConversationId: () => number | null) {
     const beforeId = nextBeforeEntryId()
     if (conversationId === null || beforeId === null || loadingOlderInFlight) return
     const requestEpoch = baseEpoch
+    olderRequest += 1
+    const request = olderRequest
     loadingOlderInFlight = true
     setIsLoadingOlder(true)
     try {
@@ -131,8 +136,11 @@ export function useConversationView(getConversationId: () => number | null) {
       }
       setOlderCursor({ hasMore: page.hasMoreBefore, beforeEntryId: page.beforeEntryId })
     } finally {
-      loadingOlderInFlight = false
-      setIsLoadingOlder(false)
+      // A request from a conversation switched away from must not clear the next one's flag.
+      if (request === olderRequest) {
+        loadingOlderInFlight = false
+        setIsLoadingOlder(false)
+      }
     }
   }
 
