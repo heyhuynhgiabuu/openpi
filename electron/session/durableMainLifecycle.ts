@@ -17,9 +17,11 @@ import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { resolveNewConversationModel } from './durableAuthSync'
+import { recordImportedJsonl } from './durableJsonlRow'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
+import { parseSessionFile } from './sessionEntries'
 import type { SessionIndexStore } from './sessionIndex'
 import { getSessionWorktree } from './worktreeStore'
 
@@ -256,6 +258,13 @@ export async function resolveAndAttachDurableSession(deps: {
       filePath: sessionFile,
       cwd,
       model: modelRef,
+    })
+    // Record the source file so opening it again reopens this conversation instead of re-importing.
+    await recordImportedJsonl(sessionIndex, {
+      filePath: sessionFile,
+      parsed: parseSessionFile(sessionFile),
+      conversationId: imported.conversationId,
+      cwd,
     })
     return attach({
       conversationId: imported.conversationId,
