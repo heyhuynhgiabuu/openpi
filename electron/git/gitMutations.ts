@@ -11,11 +11,11 @@
  */
 
 import * as fs from 'node:fs'
-import * as os from 'node:os'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitSyncAction, GitSyncResult } from '../../src/lib/ipc'
 import { assertSafeGitPathspec, literalPathspec } from './gitInternal'
+import { getWorkspacePrefix, toWorkspacePath } from './gitPrefix'
 import { assertSafeBranchName } from './gitRef'
 import { withGitLock } from './gitLock'
 
@@ -61,6 +61,18 @@ export async function unstageFile(cwd: string, filePath: string): Promise<void> 
 
 // ─── Commit ───────────────────────────────────────────────────────────────
 
+async function assertIndexInsideWorkspace(git: ReturnType<typeof simpleGit>): Promise<void> {
+  const prefix = await getWorkspacePrefix(git)
+  if (!prefix) return
+  const staged = (await git.raw(['diff', '--cached', '--name-only', '-z'])).split('\0')
+  const outside = staged.filter((p) => p && toWorkspacePath(prefix, p) === null)
+  if (outside.length > 0) {
+    throw new Error(
+      `Changes outside this workspace are staged (${outside.slice(0, 3).join(', ')}${outside.length > 3 ? ', …' : ''}). Unstage them before committing here.`
+    )
+  }
+}
+
 export async function commitFiles(
   cwd: string,
   paths: string[],
@@ -92,6 +104,9 @@ export async function commitFiles(
         }
       }
     }
+    // `git commit` takes the whole index; in a subfolder workspace refuse to sweep in staged
+    // changes from outside it, which the panel cannot show (#217).
+    await assertIndexInsideWorkspace(git)
     const commitArgs = ['commit', '-m', message]
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')
@@ -213,81 +228,6 @@ export async function stashDrop(
   })
 }
 
-// ─── Phase 3: Hunk-level operations ───────────────────────────────────────
+// ─── Hunk-level operations live in gitHunkMutations.ts ────────────────────
 
-export interface HunkActionResult {
-  ok: boolean
-  filePath: string
-  output: string
-}
-
-/**
- * Write a hunk patch to a temp file and run `git apply` with the given flags.
- * Returns stdout/stderr on success, throws on failure.
- */
-async function applyHunkPatch(
-  cwd: string,
-  patchText: string,
-  extraArgs: string[] = []
-): Promise<string> {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-hunk-'))
-  const tmpFile = path.join(tmpDir, 'hunk.patch')
-  fs.writeFileSync(tmpFile, patchText, 'utf-8')
-  try {
-    const git = simpleGit({ baseDir: cwd })
-    return await git.raw(['apply', ...extraArgs, tmpFile])
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
-  }
-}
-
-/** Stage a single hunk: `git apply --cached <hunk-patch>` */
-export async function stageHunk(
-  cwd: string,
-  filePath: string,
-  hunkPatch: string
-): Promise<HunkActionResult> {
-  return withGitLock(cwd, async () => {
-    try {
-      const output = await applyHunkPatch(cwd, hunkPatch, ['--cached'])
-      return { ok: true, filePath, output: output.trim() || `Staged hunk in ${filePath}.` }
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      return { ok: false, filePath, output: msg }
-    }
-  })
-}
-
-/** Unstage a single hunk: `git apply --cached --reverse <hunk-patch>` */
-export async function unstageHunk(
-  cwd: string,
-  filePath: string,
-  hunkPatch: string
-): Promise<HunkActionResult> {
-  return withGitLock(cwd, async () => {
-    try {
-      const output = await applyHunkPatch(cwd, hunkPatch, ['--cached', '--reverse'])
-      return { ok: true, filePath, output: output.trim() || `Unstaged hunk in ${filePath}.` }
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      return { ok: false, filePath, output: msg }
-    }
-  })
-}
-
-/** Revert a single hunk from the working tree: `git apply --reverse <hunk-patch>` */
-export async function revertHunk(
-  cwd: string,
-  filePath: string,
-  hunkPatch: string
-): Promise<HunkActionResult> {
-  return withGitLock(cwd, async () => {
-    try {
-      const output = await applyHunkPatch(cwd, hunkPatch, ['--reverse'])
-      return { ok: true, filePath, output: output.trim() || `Reverted hunk in ${filePath}.` }
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      return { ok: false, filePath, output: msg }
-    }
-  })
-}
+export { revertHunk, stageHunk, unstageHunk, type HunkActionResult } from './gitHunkMutations'

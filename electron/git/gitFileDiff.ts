@@ -13,6 +13,7 @@ import {
   readWorkingPreview,
   readWorkingText,
 } from './gitInternal'
+import { getWorkspaceStatus } from './gitPrefix'
 import { assertCommitHash, assertSafeBranchName } from './gitRef'
 
 function emptyFileDiff(filePath: string): GitFileDiff {
@@ -31,7 +32,7 @@ async function readUntrackedFileDiff(
   git: ReturnType<typeof simpleGit>,
   filePath: string
 ): Promise<GitFileDiff> {
-  const status = await git.status().catch(() => null)
+  const status = await getWorkspaceStatus(git).catch(() => null)
   const isUntracked =
     status?.files.some(
       (file) => file.path === filePath && effectiveStatus(file.index, file.working_dir) === '?'
@@ -82,6 +83,7 @@ export async function getGitFileDiff(
         const raw = await git.raw([
           'diff',
           '--no-color',
+          '--relative',
           `${base}...HEAD`,
           '--unified=3',
           '--',
@@ -103,7 +105,15 @@ export async function getGitFileDiff(
 
       // ─── Staged scope: index vs HEAD ─────────────────────────────────────
       if (scope === 'staged') {
-        const raw = await git.raw(['diff', '--no-color', '--staged', '--unified=3', '--', filePath])
+        const raw = await git.raw([
+          'diff',
+          '--no-color',
+          '--relative',
+          '--staged',
+          '--unified=3',
+          '--',
+          filePath,
+        ])
         if (!raw.trim()) return emptyFileDiff(filePath)
         const { added, removed } = countDiffLines(raw)
         return {
@@ -119,7 +129,14 @@ export async function getGitFileDiff(
 
       // ─── Unstaged scope: working tree vs index ───────────────────────────
       if (scope === 'unstaged') {
-        const raw = await git.raw(['diff', '--no-color', '--unified=3', '--', filePath])
+        const raw = await git.raw([
+          'diff',
+          '--no-color',
+          '--relative',
+          '--unified=3',
+          '--',
+          filePath,
+        ])
         if (!raw.trim()) return readUntrackedFileDiff(cwd, git, filePath)
         const { added, removed } = countDiffLines(raw)
         return {
@@ -134,11 +151,12 @@ export async function getGitFileDiff(
       }
 
       // ─── Auto scope: fallback chain (unstaged → staged → untracked) ──────
-      const raw = await git.raw(['diff', '--no-color', '--unified=3', '--', filePath])
+      const raw = await git.raw(['diff', '--no-color', '--relative', '--unified=3', '--', filePath])
       if (!raw.trim()) {
         const stagedRaw = await git.raw([
           'diff',
           '--no-color',
+          '--relative',
           '--staged',
           '--unified=3',
           '--',

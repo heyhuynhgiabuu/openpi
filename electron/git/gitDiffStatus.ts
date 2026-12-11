@@ -16,6 +16,7 @@ import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitChangedFile, GitStatusResult, WorkspaceSummaryInfo } from '../../src/lib/ipc'
 import { withGitLock } from './gitLock'
+import { getWorkspaceStatus } from './gitPrefix'
 import {
   detectGitOperation,
   effectiveStatus,
@@ -46,7 +47,7 @@ export async function getWorkspaceSummary(cwd: string): Promise<WorkspaceSummary
   const [branchResult, logResult, statusResult] = await Promise.all([
     git.branch(['--no-color']).catch(() => null),
     git.log({ maxCount: 1 }).catch(() => null),
-    git.status().catch(() => null),
+    getWorkspaceStatus(git).catch(() => null),
   ])
 
   const commitTimestamp = timestampFromDate(logResult?.latest?.date ?? null)
@@ -72,13 +73,15 @@ export async function getWorkspaceSummary(cwd: string): Promise<WorkspaceSummary
 export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
-    const [status, unstagedSummary, stagedSummary, operation, stashList] = await Promise.all([
-      git.status(),
-      git.diffSummary(['--no-color']).catch(() => null),
-      git.diffSummary(['--staged', '--no-color']).catch(() => null),
-      detectGitOperation(cwd),
-      git.stashList().catch(() => ({ total: 0 })),
-    ])
+    // Paths are workspace-relative and limited to the workspace (#217); `--relative` matches.
+    const [{ status, files: statusFiles }, unstagedSummary, stagedSummary, operation, stashList] =
+      await Promise.all([
+        getWorkspaceStatus(git),
+        git.diffSummary(['--no-color', '--relative']).catch(() => null),
+        git.diffSummary(['--staged', '--no-color', '--relative']).catch(() => null),
+        detectGitOperation(cwd),
+        git.stashList().catch(() => ({ total: 0 })),
+      ])
 
     const unstagedMap = new Map<string, { added: number; removed: number }>()
     for (const f of unstagedSummary?.files ?? []) {
@@ -100,7 +103,7 @@ export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
       }
     }
 
-    const files: GitChangedFile[] = status.files.map((f) => {
+    const files: GitChangedFile[] = statusFiles.map((f) => {
       const isStaged = f.index !== ' ' && f.index !== '?' && f.index !== ''
       const stagedStats = stagedMap.get(f.path) ?? { added: 0, removed: 0 }
       const unstagedStats = unstagedMap.get(f.path) ?? { added: 0, removed: 0 }

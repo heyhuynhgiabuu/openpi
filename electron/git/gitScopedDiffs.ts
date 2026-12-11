@@ -17,13 +17,23 @@ export async function getGitStagedDiff(cwd: string): Promise<Record<string, GitF
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     try {
-      const status = await git.status()
-      const stagedFiles = status.staged
+      // Workspace-relative and limited to the workspace (#217).
+      const stagedFiles = (await git.raw(['diff', '--cached', '--name-only', '--relative', '-z']))
+        .split('\0')
+        .filter(Boolean)
       if (!stagedFiles.length) return null
 
       const result: Record<string, GitFileDiff> = {}
       for (const f of stagedFiles) {
-        const raw = await git.raw(['diff', '--no-color', '--staged', '--unified=3', '--', f])
+        const raw = await git.raw([
+          'diff',
+          '--no-color',
+          '--relative',
+          '--staged',
+          '--unified=3',
+          '--',
+          f,
+        ])
         const { added, removed } = countDiffLines(raw)
         result[f] = {
           path: f,
@@ -53,7 +63,7 @@ export async function getGitBranchDiff(
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     try {
-      const summary = await git.diffSummary(['--no-color', `${effectiveBase}...HEAD`])
+      const summary = await git.diffSummary(['--no-color', '--relative', `${effectiveBase}...HEAD`])
       if (!summary.files.length) return null
 
       const result: Record<string, GitFileDiff> = {}
@@ -62,6 +72,7 @@ export async function getGitBranchDiff(
         const raw = await git.raw([
           'diff',
           '--no-color',
+          '--relative',
           `${effectiveBase}...HEAD`,
           '--unified=3',
           '--',

@@ -11,6 +11,7 @@ import simpleGit from 'simple-git'
 import type { GitChangedFile, GitFileDiff, GitOperation } from '../../src/lib/ipc'
 import { isPathInside } from '../services/shellEnv'
 import { assertSafeBranchName } from './gitRef'
+import { showSpec } from './gitPrefix'
 
 const MAX_WORKING_DIFF_BYTES = 500_000
 
@@ -118,19 +119,20 @@ export async function readDiffContents(
   if (source === 'branch') {
     const base = baseRef ? await resolveMergeBase(git, assertSafeBranchName(baseRef)) : 'HEAD'
     const [oldContent, newContent] = await Promise.all([
-      readGitText(git, `${base}:${filePath}`),
-      readGitText(git, `HEAD:${filePath}`),
+      readGitText(git, showSpec(base, filePath)),
+      readGitText(git, showSpec('HEAD', filePath)),
     ])
     return { oldContent: oldContent ?? '', newContent: newContent ?? '' }
   }
-  const indexContent = await readGitText(git, `:${filePath}`)
+  // `./` resolves the path against the cwd, so subfolder workspaces read the right blob (#217).
+  const indexContent = await readGitText(git, showSpec('', filePath))
   if (source === 'index') {
-    const headContent = (await readGitText(git, `HEAD:${filePath}`)) ?? ''
+    const headContent = (await readGitText(git, showSpec('HEAD', filePath))) ?? ''
     return { oldContent: headContent, newContent: indexContent ?? '' }
   }
   // Unstaged changes are working tree vs index, so staged hunks are not shown again. An unmerged
   // path has no stage-0 entry during a conflict; fall back to HEAD (ours) as before.
-  const oldContent = indexContent ?? (await readGitText(git, `HEAD:${filePath}`)) ?? ''
+  const oldContent = indexContent ?? (await readGitText(git, showSpec('HEAD', filePath))) ?? ''
   const working = readWorkingText(cwd, filePath)
   // Present but unreadable (over the size cap, escaping symlink parent): omit contents so the
   // renderer falls back to rawPatch instead of showing every line as removed.
