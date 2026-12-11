@@ -195,12 +195,31 @@ describe('workspace whose name has leading whitespace', () => {
 })
 
 describe('parsePorcelainZ', () => {
+  it('reads a worktree rename from a real intent-to-add move', async () => {
+    write('ab ef.txt', 'same content here\n')
+    git('add', '.')
+    git('commit', '-qm', 'src')
+    fs.renameSync(path.join(repo, 'ab ef.txt'), path.join(repo, 'd.txt'))
+    git('add', '-N', 'd.txt')
+    // Raw output: the trimming `git()` helper would eat the leading space of ' R d.txt'.
+    const raw = execFileSync('git', ['status', '--porcelain=v1', '-z', '-uall'], {
+      cwd: repo,
+      encoding: 'utf8',
+    })
+    expect(raw).toContain(' R d.txt\0ab ef.txt\0')
+    const entries = parsePorcelainZ(raw)
+    expect(entries.find((e) => e.path === 'd.txt')).toMatchObject({ from: 'ab ef.txt' })
+    expect(entries.some((e) => e.path === 'ef.txt' || e.path === 'b ef.txt')).toBe(false)
+  })
+
   it('keeps paths verbatim and reads rename/copy sources', () => {
-    const out = ' M  sub/w.txt\0R  sub/new.txt\0outside/old.txt\0C  b.txt\0ab cd.txt\0?? x y\0'
+    const out =
+      ' M  sub/w.txt\0R  sub/new.txt\0outside/old.txt\0C  b.txt\0ab cd.txt\0 R d.txt\0ab ef.txt\0?? x y\0'
     expect(parsePorcelainZ(out)).toEqual([
       { index: ' ', working_dir: 'M', path: ' sub/w.txt' },
       { index: 'R', working_dir: ' ', path: 'sub/new.txt', from: 'outside/old.txt' },
       { index: 'C', working_dir: ' ', path: 'b.txt', from: 'ab cd.txt' },
+      { index: ' ', working_dir: 'R', path: 'd.txt', from: 'ab ef.txt' },
       { index: '?', working_dir: '?', path: 'x y' },
     ])
   })

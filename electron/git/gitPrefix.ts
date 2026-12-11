@@ -38,7 +38,7 @@ interface PorcelainEntry extends WorkspaceFileStatus {
 }
 
 /**
- * Parse `git status --porcelain=v1 -z` (`XY path\0`, renames/copies `XY to\0from\0`). Paths are
+ * Parse `git status --porcelain=v1 -z` (`XY path\0`; a rename/copy in either column adds `\0from`). Paths are
  * taken verbatim — simple-git's parser trims them, which breaks names with leading spaces.
  */
 export function parsePorcelainZ(output: string): PorcelainEntry[] {
@@ -48,8 +48,10 @@ export function parsePorcelainZ(output: string): PorcelainEntry[] {
     const field = fields[i] ?? ''
     if (field.length < 4 || field[2] !== ' ') continue
     const index = field[0] ?? ' '
-    const entry: PorcelainEntry = { index, working_dir: field[1] ?? ' ', path: field.slice(3) }
-    if (index === 'R' || index === 'C') {
+    const workingDir = field[1] ?? ' '
+    const entry: PorcelainEntry = { index, working_dir: workingDir, path: field.slice(3) }
+    // Either column can carry a rename/copy (worktree renames come from intent-to-add files).
+    if (/[RC]/.test(index) || /[RC]/.test(workingDir)) {
       i += 1
       entry.from = fields[i] ?? ''
     }
