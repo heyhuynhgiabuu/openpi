@@ -103,9 +103,12 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
     if (props.isStreaming) setIsAtBottom(true)
   })
 
+  // Jump once per request: the effect also tracks `items` so a target that is not loaded yet
+  // lands when it arrives, but a handled target must not re-jump on every streamed delta.
+  let handledScrollTarget: string | null = null
   createTrackedEffect(() => {
     const rawTarget = props.scrollToMessageId
-    if (!rawTarget || !listRef) return
+    if (!rawTarget || !listRef || rawTarget === handledScrollTarget) return
     const targetId = rawTarget.includes(':') ? rawTarget.split(':')[0] : rawTarget
     const index = items.findIndex((item) => {
       if (item.kind === 'assistant-group') {
@@ -115,6 +118,7 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
     })
 
     if (index >= 0) {
+      handledScrollTarget = rawTarget
       setIsAtBottom(false)
       setShowScrollBtn(false)
       listRef.scrollToIndex(index, { align: 'start', smooth: true })
