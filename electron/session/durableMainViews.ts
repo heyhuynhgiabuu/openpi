@@ -10,6 +10,7 @@ import {
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { entriesToSessionHistoryPage } from './durableHistoryAdapter'
+import { resolveDurableSessionCwd } from './durableOpen'
 import { durableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
 
@@ -66,11 +67,11 @@ export function createDurableMainViewManager(deps: {
     const sessionPath = durableSessionPath(conversationId)
     let cwd: string
     if (deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
+      const rootId = deps.sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
       cwd =
-        (await deps.sessionIndex.getSessionWorkspace(sessionPath)) ??
+        (await resolveDurableSessionCwd(deps.sessionIndex, conversationId, rootId)) ??
         deps.getActiveCwd() ??
         process.cwd()
-      const rootId = deps.sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
       const branchConversationIds = await deps.sessionIndex.listDurableBranchIds(rootId)
       await harness.openConversation({ conversationId, cwd, branchConversationIds })
     } else {

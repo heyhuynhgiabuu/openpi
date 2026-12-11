@@ -22,6 +22,7 @@ import {
   resolveModelThinkingLevel,
 } from './durableAuthSync'
 import { migrateJsonlSessionsOnce } from './durableMigration'
+import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
 import type { SessionIndexStore } from './sessionIndex'
 import { getSessionWorktree } from './worktreeStore'
@@ -142,21 +143,6 @@ export async function syncDurableSessionRow(
     lastModel: active.model?.id ?? '',
     messageCount: stats.messageCount,
   })
-}
-
-export async function openConversationWithBranches(
-  conversationId: number,
-  harness: MultiDurableHarness,
-  sessionIndex: SessionIndexStore,
-  fallbackCwd: string | null
-): Promise<{ cwd: string; rootConversationId: number }> {
-  const sessionPath = durableSessionPath(conversationId)
-  const cwd = (await sessionIndex.getSessionWorkspace(sessionPath)) ?? fallbackCwd ?? process.cwd()
-  const rootConversationId =
-    sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
-  const branchConversationIds = await sessionIndex.listDurableBranchIds(rootConversationId)
-  await harness.openConversation({ conversationId, cwd, branchConversationIds })
-  return { cwd, rootConversationId }
 }
 
 export async function exportDurableConversationFile(
