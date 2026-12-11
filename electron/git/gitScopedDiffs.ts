@@ -7,6 +7,7 @@ import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
 import { countDiffLines } from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
+import { assertSafeBranchName } from './gitRef'
 
 /**
  * Get the diff of all staged files (`git diff --staged`).
@@ -48,8 +49,8 @@ export async function getGitBranchDiff(
   cwd: string,
   baseBranch?: string
 ): Promise<Record<string, GitFileDiff> | null> {
+  const effectiveBase = assertSafeBranchName(baseBranch ?? 'main')
   return withGitLock(cwd, async () => {
-    const effectiveBase = baseBranch ?? 'main'
     const git = simpleGit({ baseDir: cwd })
     try {
       const summary = await git.diffSummary(['--no-color', `${effectiveBase}...HEAD`])

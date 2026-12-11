@@ -25,14 +25,18 @@ interface AgentReviewIpcDeps {
 
 export function registerAgentReviewIpc(deps: AgentReviewIpcDeps): void {
   const sessionKey = () => deps.getSessionKey?.()
-  const summarize = (): AgentReviewSummary =>
-    agentReviewSummarySchema.parse(getAgentReviewSummary(deps.getCwd(), sessionKey()))
-  const isOwned = (id: string): boolean => {
-    const change = getChange(id)
-    if (!change) return false
+  const emptySummary = (): AgentReviewSummary => agentReviewSummarySchema.parse({ changes: [] })
+  const summarize = (): AgentReviewSummary => {
     const activeCwd = deps.getCwd()
+    if (!activeCwd) return emptySummary()
+    return agentReviewSummarySchema.parse(getAgentReviewSummary(activeCwd, sessionKey()))
+  }
+  const isOwned = (id: string): boolean => {
+    const activeCwd = deps.getCwd()
+    if (!activeCwd) return false
+    const change = getChange(id)
+    if (!change || change.cwd !== activeCwd) return false
     const activeSession = sessionKey()
-    if (activeCwd && change.cwd !== activeCwd) return false
     if (activeSession !== undefined && (change.sessionKey ?? null) !== activeSession) return false
     return true
   }
@@ -64,13 +68,15 @@ export function registerAgentReviewIpc(deps: AgentReviewIpcDeps): void {
   })
 
   deps.ipcMain.handle(IPC.AGENT_REVIEW_REVERT_ALL, (): AgentReviewSummary => {
-    return agentReviewSummarySchema.parse(revertAgentReviewChanges(deps.getCwd(), sessionKey()))
+    const activeCwd = deps.getCwd()
+    if (!activeCwd) return emptySummary()
+    return agentReviewSummarySchema.parse(revertAgentReviewChanges(activeCwd, sessionKey()))
   })
 
   deps.ipcMain.handle(IPC.AGENT_REVIEW_CLEAR, (_event, raw: unknown): AgentReviewSummary => {
-    const payload = agentReviewClearRequestSchema.parse(raw)
-    return agentReviewSummarySchema.parse(
-      clearAgentReviewChanges(payload.cwd ?? deps.getCwd(), sessionKey())
-    )
+    agentReviewClearRequestSchema.parse(raw)
+    const activeCwd = deps.getCwd()
+    if (!activeCwd) return emptySummary()
+    return agentReviewSummarySchema.parse(clearAgentReviewChanges(activeCwd, sessionKey()))
   })
 }

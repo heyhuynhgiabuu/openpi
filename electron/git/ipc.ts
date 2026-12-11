@@ -122,7 +122,7 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
     const { path: filePath } = gitStageSchema.parse(raw)
-    const { blocked } = deps.filterBlockedPaths([filePath])
+    const { blocked } = deps.filterBlockedPaths([filePath], cwd)
     if (blocked.length > 0) {
       throw new Error(
         `Cannot stage protected path: ${blocked[0]?.violation.reason ?? 'blocked path'}`
@@ -143,7 +143,7 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
     const { paths, message, push, amend, signoff } = gitCommitSchema.parse(raw)
-    const { allowed: safePaths, blocked: blockedPaths } = deps.filterBlockedPaths(paths)
+    const { allowed: safePaths, blocked: blockedPaths } = deps.filterBlockedPaths(paths, cwd)
     if (blockedPaths.length > 0) {
       const labels = blockedPaths.map((blockedPath) => path.basename(blockedPath.path)).join(', ')
       throw new Error(`Commit blocked: ${labels} matches a protected path policy.`)

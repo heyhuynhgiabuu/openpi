@@ -8,6 +8,7 @@ import type { GitFileDiff } from '../../src/lib/ipc'
 import { countContentLines, countDiffLines } from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
 import { effectiveStatus, readDiffContents, readWorkingText } from './gitInternal'
+import { assertCommitHash, assertSafeBranchName } from './gitRef'
 
 function emptyFileDiff(filePath: string): GitFileDiff {
   return {
@@ -51,6 +52,7 @@ export async function getGitFileDiff(
   filePath: string,
   options: { scope?: 'unstaged' | 'staged' | 'branch' | 'auto'; baseBranch?: string } = {}
 ): Promise<GitFileDiff> {
+  if (options.baseBranch !== undefined) assertSafeBranchName(options.baseBranch)
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     const scope = options.scope ?? 'auto'
@@ -163,6 +165,7 @@ export async function getGitCommitDiff(
   hash: string,
   filePath?: string
 ): Promise<GitFileDiff> {
+  assertCommitHash(hash)
   const git = simpleGit({ baseDir: cwd })
   try {
     const args = ['diff-tree', '--no-commit-id', '-r', '-p', hash, '--unified=3']

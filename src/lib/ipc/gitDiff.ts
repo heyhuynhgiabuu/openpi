@@ -98,7 +98,7 @@ export const gitHistoryResultSchema = z.object({
 export type GitHistoryResult = z.infer<typeof gitHistoryResultSchema>
 
 export const gitCommitDiffRequestSchema = z.object({
-  hash: z.string().min(1),
+  hash: z.string().regex(/^[0-9a-f]{4,64}$/i, 'Invalid commit hash'),
   path: z.string().optional(),
   cwd: z.string().optional(),
 })

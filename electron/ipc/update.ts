@@ -12,11 +12,12 @@ import type {
   installPiUpdate as installPiVersion,
 } from '../pi/updater'
 import type { getAppInfo as readAppInfo } from '../services/shellEnv'
-import type {
-  checkForAppUpdate as checkForApplicationUpdate,
-  quitAndInstall as installApplicationUpdate,
-  openReleasePage as openApplicationReleasePage,
-  readChangelog as readApplicationChangelog,
+import {
+  type checkForAppUpdate as checkForApplicationUpdate,
+  type quitAndInstall as installApplicationUpdate,
+  isAllowedReleaseUrl,
+  type openReleasePage as openApplicationReleasePage,
+  type readChangelog as readApplicationChangelog,
 } from '../services/updater'
 
 interface UpdateIpcDeps {
@@ -54,6 +55,9 @@ export function registerUpdateIpc(deps: UpdateIpcDeps): void {
 
   deps.ipcMain.handle(IPC.APP_UPDATE_OPEN_RELEASE, (_event, raw: unknown): void => {
     const { url } = z.object({ url: z.string().url() }).parse(raw)
+    if (!isAllowedReleaseUrl(url)) {
+      throw new Error('Refusing to open non-OpenPi release URL')
+    }
     deps.openReleasePage(url)
   })
 

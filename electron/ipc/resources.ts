@@ -10,6 +10,7 @@ import type {
 } from '../../src/lib/ipc'
 import { IPC, listDirectoryRequestSchema, readSkillFileRequestSchema } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import { isPathInside } from '../services/shellEnv'
 import { getDefaultPiAgentDir, listTaskAgents } from '../services/taskAgents'
 import type { DurableMainHost } from '../session/durableMainHost'
 import { listRemoteWorkspaceDir } from './remoteFiles'
@@ -68,12 +69,16 @@ export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
         return listRemoteWorkspaceDir(deps.getDurableMainHost(), cwd, relPath)
       }
       const full = path.resolve(cwd, relPath)
-      const sep = path.sep
-      if (full !== cwd && !full.startsWith(cwd + sep)) return []
       try {
+        const realCwd = fs.realpathSync(cwd)
+        const realFull = fs.realpathSync(full)
+        if (!isPathInside(realCwd, realFull)) return []
         return fs
-          .readdirSync(full, { withFileTypes: true })
-          .filter((entry) => entry.name.endsWith('.md') || entry.isDirectory())
+          .readdirSync(realFull, { withFileTypes: true })
+          .filter(
+            (entry) =>
+              !entry.isSymbolicLink() && (entry.name.endsWith('.md') || entry.isDirectory())
+          )
           .map((entry) => ({
             name: entry.name,
             path: path.join(relPath, entry.name),

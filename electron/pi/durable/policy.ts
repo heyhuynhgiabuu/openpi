@@ -101,6 +101,7 @@ function checkRemoteProtectedPath(
     [/(^|\/)\.aws(\/|$)/i, 'remote-aws', 'AWS credentials are hard-protected'],
     [/(^|\/)\.gnupg(\/|$)/i, 'remote-gnupg', 'GPG keys are hard-protected'],
     [/(^|\/)\.git\/objects(\/|$)/i, 'remote-git-objects', 'Git object store is hard-protected'],
+    [/(^|\/)\.git(\/|$)/i, 'remote-git-metadata', 'Git metadata (hooks, config) is hard-protected'],
     [/(^|\/)\.pi\/agent\/auth/i, 'remote-pi-auth', 'Pi agent auth credentials are hard-protected'],
     [/^\/etc\/(shadow|passwd|sudoers)/i, 'remote-etc', 'System auth files are hard-protected'],
   ]
