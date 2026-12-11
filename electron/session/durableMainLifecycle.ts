@@ -16,11 +16,7 @@ import type { ActiveDurableContext } from './durableMainCommands'
 import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
-import {
-  parseThinkingLevel,
-  resolveInitialModelChoice,
-  resolveModelThinkingLevel,
-} from './durableAuthSync'
+import { resolveNewConversationModel } from './durableAuthSync'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
@@ -214,11 +210,9 @@ export async function resolveAndAttachDurableSession(deps: {
     cwd: remote ? undefined : cwd,
     projectTrusted: remote ? false : sessionIndex.isWorkspaceTrusted(cwd),
   })
-  const choice = await resolveInitialModelChoice(runtime, settings, deps.initialModel)
-  const resolved = runtime.models.getModel(choice.provider, choice.modelId)
-  const thinkingLevel = resolved
-    ? resolveModelThinkingLevel(resolved, settings, deps.initialThinkingLevel)
-    : parseThinkingLevel(deps.initialThinkingLevel ?? settings.getDefaultThinkingLevel())
+  // Only a new or imported conversation needs a model; reopening history must work signed out.
+  const chooseModel = () =>
+    resolveNewConversationModel(runtime, settings, deps.initialModel, deps.initialThinkingLevel)
 
   const openExisting = async (conversationId: number): Promise<SessionReady> => {
     const sessionPath = durableSessionPath(conversationId)
@@ -257,10 +251,11 @@ export async function resolveAndAttachDurableSession(deps: {
     if (durableId !== null) return openExisting(durableId)
     const alreadyImported = await sessionIndex.findDurableSessionByJsonl(sessionFile)
     if (alreadyImported !== null) return openExisting(alreadyImported)
+    const { modelRef } = await chooseModel()
     const imported = await harness.importJsonlConversation({
       filePath: sessionFile,
       cwd,
-      model: { provider: choice.provider, modelId: choice.modelId },
+      model: modelRef,
     })
     return attach({
       conversationId: imported.conversationId,
@@ -271,7 +266,7 @@ export async function resolveAndAttachDurableSession(deps: {
     })
   }
 
-  const modelRef = { provider: choice.provider, modelId: choice.modelId }
+  const { modelRef, thinkingLevel } = await chooseModel()
   const created = await harness.createConversation(
     thinkingLevel ? { cwd, model: modelRef, thinkingLevel } : { cwd, model: modelRef }
   )
