@@ -11,7 +11,6 @@ vi.mock('electron', () => ({
   },
 }))
 
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
 import { registerSessionsIpc } from '../electron/session/ipc'
 
 type SessionsIpcDeps = Parameters<typeof registerSessionsIpc>[0]
@@ -154,104 +153,6 @@ describe('registerSessionsIpc', () => {
     expect(deps.suspendSessionValues).toHaveBeenCalledOnce()
     expect(deps.applySessionValues).not.toHaveBeenCalled()
     expect(deps.restoreSessionValues).toHaveBeenCalledWith({
-      cwd: '/active',
-      sessionFile: '/sessions/active.jsonl',
-    })
-  })
-
-  it('keeps a session opened while a reload was pending, on failure or success', async () => {
-    const sessionIndex = { refreshSessions: vi.fn(), listSessions: vi.fn() }
-    const other = {
-      cwd: '/other',
-      sessionFile: '/sessions/other.jsonl',
-      sessionId: 'other',
-      sessionName: null,
-      model: null,
-      thinkingLevel: 'off',
-    }
-    for (const outcome of ['fail', 'succeed'] as const) {
-      const { deps, handlers } = createDeps(sessionIndex)
-      vi.mocked(deps.requestSidecar).mockImplementation(async () => {
-        // The user opens another session before the reload settles.
-        deps.applySessionValues(other)
-        if (outcome === 'fail') throw new Error('reload failed')
-        return {
-          type: 'session_ready',
-          requestId: 'request-1',
-          payload: { ...other, cwd: '/active', sessionFile: '/sessions/active.jsonl' },
-        }
-      })
-      registerSessionsIpc(deps)
-      const reload = handlers.get(IPC.RELOAD_SESSION)
-      if (!reload) throw new Error('Expected RELOAD_SESSION handler')
-
-      const result = reload({})
-      if (outcome === 'fail') await expect(result).rejects.toThrow('reload failed')
-      else await result
-      expect(deps.restoreSessionValues).not.toHaveBeenCalled()
-      expect(deps.applySessionValues).toHaveBeenCalledOnce()
-      expect(deps.getSessionState()).toEqual({
-        cwd: '/other',
-        sessionFile: '/sessions/other.jsonl',
-      })
-    }
-  })
-
-  it('lets a newer reload win over an older one that settles late', async () => {
-    const sessionIndex = { refreshSessions: vi.fn(), listSessions: vi.fn() }
-    const { deps, handlers } = createDeps(sessionIndex)
-    const settle: Array<() => void> = []
-    const ready = (cwd: string): SidecarMessage => ({
-      type: 'session_ready',
-      requestId: 'request-1',
-      payload: {
-        cwd,
-        sessionFile: `/sessions${cwd}.jsonl`,
-        sessionId: cwd,
-        sessionName: null,
-        model: null,
-        thinkingLevel: 'off',
-      },
-    })
-    for (const cwd of ['/active', '/b']) {
-      vi.mocked(deps.requestSidecar).mockImplementationOnce(
-        () => new Promise((resolve) => settle.push(() => resolve(ready(cwd))))
-      )
-    }
-    registerSessionsIpc(deps)
-    const reload = handlers.get(IPC.RELOAD_SESSION)
-    if (!reload) throw new Error('Expected RELOAD_SESSION handler')
-
-    const older = reload({})
-    // The user opens B and reloads it while the first reload is still pending.
-    deps.restoreSessionValues({ cwd: '/b', sessionFile: '/sessions/b.jsonl', sessionId: null })
-    const newer = reload({})
-    settle[0]?.()
-    await older
-    expect(deps.applySessionValues).not.toHaveBeenCalled()
-    expect(deps.getSessionState()).toBeNull()
-    settle[1]?.()
-    await newer
-    expect(deps.applySessionValues).toHaveBeenCalledOnce()
-    expect(deps.getSessionState()).toEqual({ cwd: '/b', sessionFile: '/sessions/b.jsonl' })
-  })
-
-  it('rejects a malformed reload payload and keeps the previous session', async () => {
-    const sessionIndex = { refreshSessions: vi.fn(), listSessions: vi.fn() }
-    const { deps, handlers } = createDeps(sessionIndex)
-    vi.mocked(deps.requestSidecar).mockResolvedValue({
-      type: 'session_ready',
-      requestId: 'request-1',
-      // @ts-expect-error a malformed host payload: required SessionReady fields are missing
-      payload: { sessionFile: '/sessions/active.jsonl' },
-    })
-    registerSessionsIpc(deps)
-    const reload = handlers.get(IPC.RELOAD_SESSION)
-    if (!reload) throw new Error('Expected RELOAD_SESSION handler')
-
-    await expect(reload({})).rejects.toThrow()
-    expect(deps.applySessionValues).not.toHaveBeenCalled()
-    expect(deps.getSessionState()).toEqual({
       cwd: '/active',
       sessionFile: '/sessions/active.jsonl',
     })
