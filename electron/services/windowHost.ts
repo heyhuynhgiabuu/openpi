@@ -3,22 +3,20 @@ import { pathToFileURL } from 'node:url'
 import type { Event, MenuItemConstructorOptions } from 'electron'
 import { BrowserWindow, Menu } from 'electron'
 import { IPC } from '../../src/lib/ipc'
-import type { SessionIndexStore } from '../session/sessionIndex'
-import { clearPreviewSlotsForOwner, isActivePreviewUrl, PREVIEW_SCHEME } from './previewProtocol'
-import type { PtyHost } from './ptyHost'
+import { isActivePreviewUrl, PREVIEW_SCHEME } from './previewProtocol'
 import { appIconPath } from './shellEnv'
 import { attachWindowStateSaver, loadWindowState } from './windowState'
 
-type PtyHostInstance = InstanceType<typeof PtyHost>
-
 interface CreateWindowOptions {
   currentDir: string
-  getPtyHost: () => Promise<PtyHostInstance>
-  getSessionIndex: () => SessionIndexStore | null
-  onWindowReady: () => void
-  showDeferredWorkspace: (workspacePath: string) => void | Promise<void>
-  refreshSessionIndex: () => Promise<void>
-  onClosed: () => void
+}
+
+function rendererFileFor(currentDir: string): string {
+  return path.resolve(currentDir, '../renderer/index.html')
+}
+
+function rendererUrlFor(currentDir: string): string {
+  return process.env.ELECTRON_RENDERER_URL ?? pathToFileURL(rendererFileFor(currentDir)).href
 }
 
 function buildAppMenu() {
@@ -68,6 +66,11 @@ function isAllowedRendererNavigation(targetUrl: string, expectedUrl: string): bo
   } catch {
     return false
   }
+}
+
+/** True when `url` loads the OpenPi renderer document itself (initial load or reload). */
+export function isRendererDocumentUrl(url: string, currentDir: string): boolean {
+  return isAllowedRendererNavigation(url, rendererUrlFor(currentDir))
 }
 
 const ALLOWED_MAIN_PERMISSIONS = new Set(['clipboard-sanitized-write', 'clipboard-read'])
@@ -176,8 +179,8 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
     }
   })
 
-  const rendererFile = path.resolve(options.currentDir, '../renderer/index.html')
-  const rendererUrl = process.env.ELECTRON_RENDERER_URL ?? pathToFileURL(rendererFile).href
+  const rendererFile = rendererFileFor(options.currentDir)
+  const rendererUrl = rendererUrlFor(options.currentDir)
   const preventExternalNavigation = (event: Event, targetUrl: string) => {
     if (!isAllowedRendererNavigation(targetUrl, rendererUrl)) event.preventDefault()
   }
@@ -186,34 +189,11 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   attachPreviewSecurityGuards(mainWindow, rendererUrl)
 
-  const webContentsId = mainWindow.webContents.id
-
   if (process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
     mainWindow.loadFile(rendererFile)
   }
 
-  mainWindow.webContents.once('did-finish-load', () => {
-    options.onWindowReady()
-    void options.getPtyHost().then((pty) => pty.setSender(mainWindow.webContents))
-
-    mainWindow.webContents.send(IPC.SESSION_INDEX_UPDATED)
-
-    void Promise.resolve(options.getSessionIndex()?.getLastWorkspace())
-      .then((lastWorkspace) => {
-        if (lastWorkspace) {
-          void options.showDeferredWorkspace(lastWorkspace)
-        } else {
-          void options.refreshSessionIndex()
-        }
-      })
-      .catch(() => undefined)
-  })
-
-  mainWindow.on('closed', () => {
-    clearPreviewSlotsForOwner(webContentsId)
-    options.onClosed()
-  })
   return mainWindow
 }

@@ -130,19 +130,11 @@ import {
   resetPreviewSlotsForTests,
   setPreviewSlot,
 } from '../electron/services/previewProtocol'
-import { createMainWindow } from '../electron/services/windowHost'
+import { createMainWindow, isRendererDocumentUrl } from '../electron/services/windowHost'
 
-function makeWindow(onClosed = vi.fn()) {
+function makeWindow() {
   process.env.ELECTRON_RENDERER_URL = 'http://127.0.0.1:5173/'
-  return createMainWindow({
-    currentDir: '/app/main',
-    getPtyHost: vi.fn(),
-    getSessionIndex: () => null,
-    onWindowReady: vi.fn(),
-    showDeferredWorkspace: vi.fn(),
-    refreshSessionIndex: vi.fn(),
-    onClosed,
-  })
+  return createMainWindow({ currentDir: '/app/main' })
 }
 
 describe('main window navigation and preview security policy', () => {
@@ -283,17 +275,11 @@ describe('main window navigation and preview security policy', () => {
     )
   })
 
-  it('clears preview slots owned by the window when closed', () => {
-    const onClosed = vi.fn()
-    makeWindow(onClosed)
-    const slot = setPreviewSlot('<p>bye</p>', 42)
-    expect(isActivePreviewUrl(slot.url)).toBe(true)
-
-    const closedHandler = windowHandlers.get('closed')
-    if (!closedHandler) throw new Error('Expected closed handler')
-    closedHandler()
-
-    expect(isActivePreviewUrl(slot.url)).toBe(false)
-    expect(onClosed).toHaveBeenCalledOnce()
+  it('recognizes only the renderer document as a reload target', () => {
+    process.env.ELECTRON_RENDERER_URL = 'http://127.0.0.1:5173/'
+    expect(isRendererDocumentUrl('http://127.0.0.1:5173/', '/app/main')).toBe(true)
+    expect(isRendererDocumentUrl('http://127.0.0.1:5173/?x=1', '/app/main')).toBe(true)
+    expect(isRendererDocumentUrl('https://evil.example/', '/app/main')).toBe(false)
+    expect(isRendererDocumentUrl('not a url', '/app/main')).toBe(false)
   })
 })

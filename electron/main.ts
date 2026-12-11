@@ -25,15 +25,13 @@ import {
 import {
   emitSessionError,
   playSoundEffect,
-  setMainWindow,
   setSessionIndex,
   showSystemNotification,
 } from './services/notificationHost'
+import { openMainWindow } from './services/mainWindowWiring'
 import { dockIconPath, enrichPathFromLoginShell, getAgentDir } from './services/shellEnv'
 import { startStatusWatchers } from './services/statusWatchers'
 import { checkForAppUpdate, initAutoUpdater } from './services/updater'
-import { createMainWindow } from './services/windowHost'
-import { bindWebContents } from './services/workbenchContext'
 import * as sessionHost from './session/sessionHost'
 import { createDurableMainHost, type DurableMainHost } from './session/durableMainHost'
 import { createPiEnvDaemonResolver } from './services/piEnvDaemonResolver'
@@ -58,6 +56,7 @@ const confirmHighRiskMutation = createHighRiskConfirm({
 
 // Module state is owned by sessionHost.ts; main.ts reads it via getters.
 let mainWindow: BrowserWindow | null = null
+let appInitialized = false
 let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
 let remoteTargetStore: RemoteTargetStore | null = null
@@ -156,22 +155,15 @@ function registerHandlers(): void {
 
 // ─── Window ────────────────────────────────────────────────────────────────────
 function createWindow(): void {
-  let windowWebContentsId: number | null = null
-  mainWindow = createMainWindow({
+  openMainWindow({
     currentDir,
-    getPtyHost,
+    getMainWindow: () => mainWindow,
+    setMainWindow: (win) => {
+      mainWindow = win
+    },
+    getDurableMainHost: () => durableMainHost,
     getSessionIndex: () => sessionIndex,
-    onWindowReady: () => {
-      void durableMainHost?.warmup().then(() => sessionHost.refreshSessionIndex())
-    },
-    showDeferredWorkspace: sessionHost.showDeferredWorkspace,
-    refreshSessionIndex: sessionHost.refreshSessionIndex,
-    onClosed: () => {
-      mainWindow = null
-      if (windowWebContentsId !== null) void durableMainHost?.cleanupSender(windowWebContentsId)
-    },
   })
-  windowWebContentsId = mainWindow.webContents.id
 }
 
 // Register localfile:// before app ready so the sandboxed renderer can load local images.
@@ -249,12 +241,9 @@ app.whenReady().then(async () => {
   })
 
   registerHandlers()
+  initAutoUpdater(() => mainWindow)
   createWindow()
-  setMainWindow(mainWindow)
-  sessionHost.setSessionHostMainWindow(mainWindow)
-
-  initAutoUpdater(mainWindow)
-  if (mainWindow) bindWebContents(mainWindow.webContents)
+  appInitialized = true
 
   startStatusWatchers({
     getMainWindow: () => mainWindow,
@@ -278,7 +267,8 @@ app.on('window-all-closed', () => {
 })
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  // Before whenReady finishes, handlers and hosts don't exist yet; it creates the first window.
+  if (appInitialized && BrowserWindow.getAllWindows().length === 0) createWindow()
 })
 
 registerUnifiedShutdown(

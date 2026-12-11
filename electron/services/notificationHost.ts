@@ -97,6 +97,11 @@ export function selectedSoundEffect(key: SoundPreferenceKey): SoundEffectId {
 
 // ── Notification display ───────────────────────────────────────────────────────
 
+/** The bound window, or null once it has been destroyed (macOS keeps the app alive). */
+function liveWindow(): BrowserWindow | null {
+  return _mainWindow && !_mainWindow.isDestroyed() ? _mainWindow : null
+}
+
 export function showSystemNotification(
   key: NotificationPreferenceKey,
   title: string,
@@ -104,7 +109,7 @@ export function showSystemNotification(
 ): void {
   if (!notificationPref(key)) return
   if (!Notification.isSupported()) return
-  if (_mainWindow?.isFocused()) return
+  if (liveWindow()?.isFocused()) return
   try {
     const notification = new Notification({ title, body: notificationBody(body) })
     notification.on('failed', (_event, error) => {
@@ -123,7 +128,7 @@ export function playSoundEffect(key: SoundPreferenceKey): void {
 export function emitSessionError(message: string, code?: string): void {
   const payload: { message: string; code?: string } = { message }
   if (code) payload.code = code
-  _mainWindow?.webContents.send(IPC.SESSION_ERROR, payload)
+  liveWindow()?.webContents.send(IPC.SESSION_ERROR, payload)
   showSystemNotification('notifyErrors', 'OpenPi error', message)
   playSoundEffect('soundErrors')
 }

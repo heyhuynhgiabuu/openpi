@@ -1,0 +1,87 @@
+/**
+ * mainWindowLifecycle — single owner of "which window do main-process services talk to" and
+ * of releasing per-renderer resources.
+ *
+ * On macOS the app outlives its window: `activate` creates a new BrowserWindow, and Cmd+R or a
+ * renderer crash replaces the document inside the same webContents (same id). Each of those must
+ * re-bind services and release what the previous document owned (PTYs, view subscriptions,
+ * preview slots), or the new renderer gets no SESSION_READY and old resources leak.
+ */
+
+import type { BrowserWindow } from 'electron'
+import { IPC } from '../../src/lib/ipc'
+import { setSessionHostMainWindow } from '../session/sessionWindow'
+import { setAgentReviewWindow } from './agentReviewStore'
+import { setMainWindow } from './notificationHost'
+import { bindWebContents } from './workbenchContext'
+
+export interface MainWindowLifecycleDeps {
+  /** Mirror of the current window for main.ts getters (`mainWindow`). */
+  onCurrentWindowChanged(win: BrowserWindow | null): void
+  getCurrentWindow(): BrowserWindow | null
+  /** True when a navigation targets the OpenPi renderer document (load or reload). */
+  isRendererDocumentUrl(url: string): boolean
+  /** Release everything the renderer document identified by `webContentsId` owned. */
+  releaseRenderer(webContentsId: number): void
+  /** Runs after every completed renderer load, initial and reload alike. */
+  onRendererLoaded(win: BrowserWindow): void
+}
+
+export function bindWindowServices(win: BrowserWindow | null): void {
+  setMainWindow(win)
+  setSessionHostMainWindow(win)
+  setAgentReviewWindow(win)
+  bindWebContents(win?.webContents ?? null)
+}
+
+export function attachMainWindowLifecycle(win: BrowserWindow, deps: MainWindowLifecycleDeps): void {
+  const webContents = win.webContents
+  // Captured now: webContents cannot be read once the window is destroyed.
+  const webContentsId = webContents.id
+  bindWindowServices(win)
+  deps.onCurrentWindowChanged(win)
+
+  // Fires before the new document exists, so nothing the next renderer creates is released.
+  webContents.on('did-start-navigation', (details) => {
+    if (!details.isMainFrame || details.isSameDocument) return
+    if (!deps.isRendererDocumentUrl(details.url)) return
+    deps.releaseRenderer(webContentsId)
+  })
+  webContents.on('render-process-gone', () => deps.releaseRenderer(webContentsId))
+  webContents.on('did-finish-load', () => deps.onRendererLoaded(win))
+
+  win.on('closed', () => {
+    deps.releaseRenderer(webContentsId)
+    // A late `closed` from an old window must not unbind a newer one.
+    if (deps.getCurrentWindow() !== win) return
+    bindWindowServices(null)
+    deps.onCurrentWindowChanged(null)
+  })
+}
+
+export interface RendererLoadedDeps {
+  warmup(): void
+  setPtySender(win: BrowserWindow): void
+  resendActiveSessionReady(): boolean
+  getLastWorkspace(): Promise<string | null>
+  showDeferredWorkspace(workspacePath: string): void | Promise<void>
+  refreshSessionIndex(): Promise<void>
+}
+
+/**
+ * Hydrate a freshly loaded renderer. An active session survives reload/reopen in main, so it is
+ * re-sent; only with no session do we fall back to restoring the last workspace.
+ */
+export function hydrateRenderer(win: BrowserWindow, deps: RendererLoadedDeps): void {
+  deps.warmup()
+  deps.setPtySender(win)
+  if (!win.isDestroyed()) win.webContents.send(IPC.SESSION_INDEX_UPDATED)
+  if (deps.resendActiveSessionReady()) return
+  void deps
+    .getLastWorkspace()
+    .then((lastWorkspace) => {
+      if (lastWorkspace) return deps.showDeferredWorkspace(lastWorkspace)
+      return deps.refreshSessionIndex()
+    })
+    .catch(() => undefined)
+}

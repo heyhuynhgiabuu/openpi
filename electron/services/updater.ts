@@ -51,7 +51,7 @@ function emitStatus(partial: Partial<AppUpdateStatus>): void {
  * Wire up electron-updater event handlers.  Call once during app startup.
  * The autoUpdater is configured via electron-builder.json `publish` config.
  */
-export function initAutoUpdater(mainWindow: BrowserWindow | null): void {
+export function initAutoUpdater(getMainWindow: () => BrowserWindow | null): void {
   if (initCalled) return
   initCalled = true
 
@@ -59,8 +59,9 @@ export function initAutoUpdater(mainWindow: BrowserWindow | null): void {
   autoUpdater.autoDownload = app.isPackaged
   autoUpdater.autoInstallOnAppQuit = app.isPackaged
 
-  // Register as a listener that forwards to the main window
+  // Forward to whichever window is current, so a window reopened on macOS still gets status.
   subscribe((status) => {
+    const mainWindow = getMainWindow()
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('openpi:app-update-status', status)
     }
