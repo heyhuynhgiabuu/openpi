@@ -2,11 +2,14 @@ import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
+import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
 const mocks = vi.hoisted(() => ({
   pty: { closeAll: vi.fn(), setSender: vi.fn() },
   window: null as unknown,
-  resendActiveSessionReady: vi.fn(() => true),
+  resendSessionReady: vi.fn((cwd: string | null) => cwd !== null),
+  sessionState: { cwd: '/ws' } as { cwd: string } | null,
+  showDeferredWorkspace: vi.fn(),
 }))
 
 vi.mock('electron', () => ({}))
@@ -19,9 +22,14 @@ vi.mock('../electron/services/windowHost', () => ({
   isRendererDocumentUrl: (url: string) => url === 'app://renderer/',
 }))
 vi.mock('../electron/session/sessionHost', () => ({
-  resendActiveSessionReady: mocks.resendActiveSessionReady,
-  showDeferredWorkspace: vi.fn(),
+  getSessionState: () => mocks.sessionState,
+  isSessionStarting: () => false,
+  showDeferredWorkspace: mocks.showDeferredWorkspace,
   refreshSessionIndex: vi.fn(async () => undefined),
+}))
+vi.mock('../electron/session/sessionWindow', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../electron/session/sessionWindow')>()),
+  resendSessionReady: mocks.resendSessionReady,
 }))
 
 import { openMainWindow } from '../electron/services/mainWindowWiring'
@@ -85,8 +93,31 @@ describe('openMainWindow wiring', () => {
     win.webContents.emit('did-finish-load')
     win.webContents.emit('did-finish-load')
 
-    expect(mocks.resendActiveSessionReady).toHaveBeenCalledTimes(2)
+    expect(mocks.resendSessionReady).toHaveBeenCalledTimes(2)
+    expect(mocks.resendSessionReady).toHaveBeenCalledWith('/ws')
+    expect(mocks.showDeferredWorkspace).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(mocks.pty.setSender).toHaveBeenCalledTimes(2))
     expect(mocks.pty.setSender).toHaveBeenCalledWith(win.webContents)
+  })
+
+  it('restores a deferred workspace instead of re-sending a stale deferred payload', async () => {
+    const win = fakeWindow(9)
+    mocks.window = win
+    mocks.sessionState = null
+    openMainWindow({
+      currentDir: '/app/main',
+      getMainWindow: () => null,
+      setMainWindow: vi.fn(),
+      getDurableMainHost: () => null,
+      // SAFETY: hydration only calls getLastWorkspace on the session index.
+      getSessionIndex: () =>
+        ({ getLastWorkspace: async () => '/deferred' }) as unknown as SessionIndexStore,
+    })
+
+    win.webContents.emit('did-finish-load')
+
+    expect(mocks.resendSessionReady).toHaveBeenCalledWith(null)
+    await vi.waitFor(() => expect(mocks.showDeferredWorkspace).toHaveBeenCalledWith('/deferred'))
+    mocks.sessionState = { cwd: '/ws' }
   })
 })

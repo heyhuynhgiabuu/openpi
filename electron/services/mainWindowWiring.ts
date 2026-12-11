@@ -7,6 +7,7 @@ import type { BrowserWindow } from 'electron'
 import type { DurableMainHost } from '../session/durableMainHost'
 import * as sessionHost from '../session/sessionHost'
 import type { SessionIndexStore } from '../session/sessionIndex'
+import { resendSessionReady } from '../session/sessionWindow'
 import { getPtyHost, hasPtyHost } from './mainHosts'
 import { attachMainWindowLifecycle, hydrateRenderer } from './mainWindowLifecycle'
 import { clearPreviewSlotsForOwner } from './previewProtocol'
@@ -39,8 +40,14 @@ export function openMainWindow(deps: MainWindowWiringDeps): void {
             .getDurableMainHost()
             ?.warmup()
             .then(() => sessionHost.refreshSessionIndex()),
-        setPtySender: (w) => void getPtyHost().then((pty) => pty.setSender(w.webContents)),
-        resendActiveSessionReady: sessionHost.resendActiveSessionReady,
+        setPtySender: (w) =>
+          void getPtyHost().then((pty) => {
+            if (!w.isDestroyed()) pty.setSender(w.webContents)
+          }),
+        // Only a live session is re-sent; a deferred workspace re-resolves its defaults instead.
+        resendActiveSessionReady: () =>
+          resendSessionReady(sessionHost.getSessionState()?.cwd ?? null),
+        isSessionStarting: sessionHost.isSessionStarting,
         getLastWorkspace: async () => (await deps.getSessionIndex()?.getLastWorkspace()) ?? null,
         showDeferredWorkspace: sessionHost.showDeferredWorkspace,
         refreshSessionIndex: sessionHost.refreshSessionIndex,

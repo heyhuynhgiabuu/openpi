@@ -164,11 +164,12 @@ describe('main window lifecycle: renderer resources', () => {
 })
 
 describe('hydrateRenderer', () => {
-  function hydrateDeps(resend: boolean, lastWorkspace: string | null) {
+  function hydrateDeps(resend: boolean, lastWorkspace: string | null, starting = false) {
     return {
       warmup: vi.fn(),
       setPtySender: vi.fn(),
       resendActiveSessionReady: vi.fn(() => resend),
+      isSessionStarting: vi.fn(() => starting),
       getLastWorkspace: vi.fn(async () => lastWorkspace),
       showDeferredWorkspace: vi.fn(),
       refreshSessionIndex: vi.fn(async () => undefined),
@@ -183,6 +184,14 @@ describe('hydrateRenderer', () => {
 
     expect(deps.setPtySender).toHaveBeenCalledWith(fw.win)
     expect(fw.webContents.send).toHaveBeenCalledWith(IPC.SESSION_INDEX_UPDATED)
+    expect(deps.getLastWorkspace).not.toHaveBeenCalled()
+    expect(deps.showDeferredWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('leaves an in-flight session start to send its own SESSION_READY', async () => {
+    const deps = hydrateDeps(false, '/last', true)
+    hydrateRenderer(fakeWindow(1).win, deps)
+    await Promise.resolve()
     expect(deps.getLastWorkspace).not.toHaveBeenCalled()
     expect(deps.showDeferredWorkspace).not.toHaveBeenCalled()
   })

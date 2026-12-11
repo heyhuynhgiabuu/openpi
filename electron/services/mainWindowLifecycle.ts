@@ -63,6 +63,7 @@ export interface RendererLoadedDeps {
   warmup(): void
   setPtySender(win: BrowserWindow): void
   resendActiveSessionReady(): boolean
+  isSessionStarting(): boolean
   getLastWorkspace(): Promise<string | null>
   showDeferredWorkspace(workspacePath: string): void | Promise<void>
   refreshSessionIndex(): Promise<void>
@@ -70,13 +71,14 @@ export interface RendererLoadedDeps {
 
 /**
  * Hydrate a freshly loaded renderer. An active session survives reload/reopen in main, so it is
- * re-sent; only with no session do we fall back to restoring the last workspace.
+ * re-sent; a session that is still starting sends its own SESSION_READY. Only with neither do we
+ * fall back to restoring the last workspace (which also re-resolves deferred model defaults).
  */
 export function hydrateRenderer(win: BrowserWindow, deps: RendererLoadedDeps): void {
   deps.warmup()
   deps.setPtySender(win)
   if (!win.isDestroyed()) win.webContents.send(IPC.SESSION_INDEX_UPDATED)
-  if (deps.resendActiveSessionReady()) return
+  if (deps.resendActiveSessionReady() || deps.isSessionStarting()) return
   void deps
     .getLastWorkspace()
     .then((lastWorkspace) => {

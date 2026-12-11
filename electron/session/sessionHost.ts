@@ -4,7 +4,7 @@ import { emitSessionError } from '../services/notificationHost'
 import { setActiveWorkbenchSession } from '../services/workbenchContext'
 import type { DurableMainHost } from './durableMainHost'
 import type { SessionIndexStore } from './sessionIndex'
-import { resendSessionReady, sendSessionReady, sendToMainWindow } from './sessionWindow'
+import { sendSessionReady, sendToMainWindow } from './sessionWindow'
 import { threadCwdRegistry } from './threadCwd'
 import { upsertSessionWorktree } from './worktreeStore'
 
@@ -45,7 +45,6 @@ let _sessionIndex: SessionIndexStore | null = null
 let _durableMainHost: DurableMainHost | null = null
 const _worktreeMetaByCwd = new Map<string, { rootCwd: string; worktreeBranch: string | null }>()
 
-export { setSessionHostMainWindow } from './sessionWindow'
 export const setSessionHostSessionIndex = (si: SessionIndexStore | null): void => {
   _sessionIndex = si
 }
@@ -123,12 +122,8 @@ export function clearSessionState(): void {
   _onSessionStateChanged?.()
 }
 
-export const applySessionReady = (ready: SessionReady, _cwd: string): void =>
-  applySessionValues(ready)
+export const applySessionReady: (ready: SessionReady, cwd: string) => void = applySessionValues
 export const resolveActiveCwd = (): string => _state?.cwd ?? _deferredWorkspace ?? ''
-/** Re-hydrate a freshly loaded renderer with the active session; false when none is active. */
-export const resendActiveSessionReady = (): boolean =>
-  resendSessionReady(_state?.cwd ?? _deferredWorkspace)
 
 export function normalizeSessionReady(payload: SessionReady): SessionReady {
   const worktreeMeta =
@@ -145,7 +140,17 @@ export function normalizeSessionReady(payload: SessionReady): SessionReady {
   }
 }
 
-export async function startSession(cwd: string, options: StartSessionOptions = {}): Promise<void> {
+let _startsInFlight = 0
+/** True while a session replacement is running; its own SESSION_READY will follow. */
+export const isSessionStarting = (): boolean => _startsInFlight > 0
+export function startSession(cwd: string, options: StartSessionOptions = {}): Promise<void> {
+  _startsInFlight += 1
+  return replaceSession(cwd, options).finally(() => {
+    _startsInFlight -= 1
+  })
+}
+
+async function replaceSession(cwd: string, options: StartSessionOptions): Promise<void> {
   const generation = ++_replacementGeneration
   const previous = _state
   _deferredWorkspace = null

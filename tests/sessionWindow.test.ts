@@ -7,12 +7,15 @@ vi.mock('electron', () => ({}))
 vi.mock('../electron/services/notificationHost', () => ({ emitSessionError: vi.fn() }))
 vi.mock('../electron/git/worktree', () => ({ removeWorktree: vi.fn() }))
 
+import type { DurableMainHost } from '../electron/session/durableMainHost'
 import {
   applySessionValues,
   clearSessionState,
-  resendActiveSessionReady,
+  getSessionState,
+  isSessionStarting,
   restoreSessionValues,
-  setSessionHostMainWindow,
+  setSessionHostDurableHost,
+  startSession,
   suspendSessionValues,
 } from '../electron/session/sessionHost'
 import {
@@ -20,7 +23,11 @@ import {
   resendSessionReady,
   resetSessionWindowForTests,
   sendSessionReady,
+  setSessionHostMainWindow,
 } from '../electron/session/sessionWindow'
+
+/** Mirrors the wiring: only a live session is re-sent. */
+const resendActiveSessionReady = () => resendSessionReady(getSessionState()?.cwd ?? null)
 
 const send = vi.fn()
 
@@ -79,8 +86,8 @@ describe('sessionWindow re-hydration cache', () => {
   })
 })
 
-describe('sessionHost.resendActiveSessionReady', () => {
-  it('follows the active session through suspend and restore', () => {
+describe('sessionHost state seen by renderer hydration', () => {
+  it('re-sends a live session through suspend and restore', () => {
     applySessionValues(ready())
     expect(resendActiveSessionReady()).toBe(true)
 
@@ -94,9 +101,28 @@ describe('sessionHost.resendActiveSessionReady', () => {
     expect(lastSentReady()).toMatchObject({ sessionId: 'durable-1' })
   })
 
-  it('does not re-send a session from another workspace', () => {
+  it('does not re-send a session from another workspace or a cleared one', () => {
     applySessionValues(ready({ cwd: '/old' }))
     clearSessionState()
     expect(resendActiveSessionReady()).toBe(false)
+  })
+
+  it('reports a session start as in flight until it settles', async () => {
+    let finish: ((value: SessionReady) => void) | undefined
+    const startSessionMock = vi.fn(
+      () =>
+        new Promise<SessionReady>((resolve) => {
+          finish = resolve
+        })
+    )
+    // SAFETY: startSession only calls durableMainHost.startSession here (no session index).
+    setSessionHostDurableHost({ startSession: startSessionMock } as unknown as DurableMainHost)
+
+    const pending = startSession('/ws')
+    expect(isSessionStarting()).toBe(true)
+    await vi.waitFor(() => expect(startSessionMock).toHaveBeenCalled())
+    finish?.(ready())
+    await pending.catch(() => undefined)
+    expect(isSessionStarting()).toBe(false)
   })
 })
