@@ -217,15 +217,21 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
   })
 
   deps.ipcMain.handle(IPC.RELOAD_SESSION, async () => {
-    if (!deps.getSessionState()) return
+    const current = deps.getSessionState()
+    if (!current) return
     deps.suspendSessionValues()
-    const response = await deps.requestSidecar<Extract<SidecarMessage, { type: 'session_ready' }>>({
-      type: 'reload_session',
-      requestId: deps.createRequestId(),
-    })
-    const ready = deps.normalizeSessionReady(response.payload as SessionReady)
-    deps.applySessionValues(ready)
-    await deps.refreshSessionIndex()
+    try {
+      const response = await deps.requestSidecar<
+        Extract<SidecarMessage, { type: 'session_ready' }>
+      >({ type: 'reload_session', requestId: deps.createRequestId() })
+      const ready = deps.normalizeSessionReady(response.payload as SessionReady)
+      deps.applySessionValues(ready)
+      await deps.refreshSessionIndex()
+    } catch (error) {
+      // Like FORK_SESSION: a failed reload must not leave main without the session it had.
+      deps.restoreSessionValues(current)
+      throw error
+    }
   })
 
   deps.ipcMain.handle(IPC.GET_SESSION_INFO, async (): Promise<SessionInfo | null> => {

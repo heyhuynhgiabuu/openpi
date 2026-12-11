@@ -98,7 +98,6 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   }
   async function attachActiveConversation(params: AttachConversationParams): Promise<SessionReady> {
     const gen = ++attachGeneration
-    await stopEvents()
     const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
     const { ready, nextActive } = await buildAttachedConversationState(
       params,
@@ -108,6 +107,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     )
     if (closed || gen !== attachGeneration) return ready
     active = nextActive
+    await stopEvents() // only after a successful build: a failed one keeps the current stream
     await syncActiveSessionRow()
     const stop = await harness.subscribeEvents(params.conversationId, (event) => {
       if (active && active.conversationId === params.conversationId) {
