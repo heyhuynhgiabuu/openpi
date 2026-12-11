@@ -130,6 +130,24 @@ describe('opening a JSONL session file', () => {
     expect(rows?.map((row) => row.path)).toEqual([first.sessionFile])
   })
 
+  it('imports once when two opens of the same file overlap', async () => {
+    if (!host || !sessionIndex) throw new Error('host not opened')
+    const workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(rootDir, 'ws-')))
+    const jsonl = path.join(rootDir, 'double-click.jsonl')
+    writeJsonl(jsonl, workspace)
+
+    const [a, b] = await Promise.all([
+      host.startSession(workspace, { sessionFile: jsonl }),
+      host.startSession(workspace, { sessionFile: jsonl }),
+    ])
+    expect(a.sessionFile).toBe(b.sessionFile)
+    const rows = await unified?.db.all<{ path: string }>(
+      'select path from sessions where imported_from_jsonl = ?',
+      jsonl
+    )
+    expect(rows?.map((row) => row.path)).toEqual([a.sessionFile])
+  })
+
   it('does not record an invalid JSONL file as imported', async () => {
     if (!host || !sessionIndex) throw new Error('host not opened')
     const workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(rootDir, 'ws-')))

@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs'
 import { sanitizeSessionTitle } from '../../src/lib/sessionTitle'
+import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { durableSessionPath } from './durablePath'
 import {
   conversationMessageCount,
@@ -12,7 +13,7 @@ import {
   firstUserMessageRaw,
   latestModel,
   latestSessionName,
-  type parseSessionFile,
+  parseSessionFile,
 } from './sessionEntries'
 import { toIso, truncate } from './sessionEntryUtils'
 import type { SessionIndexStore } from './sessionIndex'
@@ -59,4 +60,53 @@ export async function recordImportedJsonl(
     messageCount: conversationMessageCount(parsed.entries),
     firstMessage: firstUserMessage(parsed.entries),
   })
+}
+
+export interface JsonlOpenInput {
+  sessionFile: string
+  cwd: string
+  sessionIndex: SessionIndexStore
+  harness: MultiDurableHarness
+  chooseModel: () => Promise<{ modelRef: { provider: string; modelId: string } }>
+}
+
+export type JsonlSource =
+  | { type: 'existing'; conversationId: number }
+  | { type: 'imported'; conversationId: number }
+
+/** Per source file: the lookup, import and row write of one open, so overlapping opens import once. */
+const pendingByFile = new Map<string, Promise<JsonlSource>>()
+
+export async function findOrImportJsonl(input: JsonlOpenInput): Promise<JsonlSource> {
+  const { sessionFile } = input
+  const previous = pendingByFile.get(sessionFile) ?? Promise.resolve(null)
+  const run = previous.catch(() => null).then(() => lookupOrImport(input))
+  pendingByFile.set(sessionFile, run)
+  try {
+    return await run
+  } finally {
+    if (pendingByFile.get(sessionFile) === run) pendingByFile.delete(sessionFile)
+  }
+}
+
+async function lookupOrImport(input: JsonlOpenInput): Promise<JsonlSource> {
+  const { sessionFile, cwd, sessionIndex, harness } = input
+  const existing = await sessionIndex.findDurableSessionByJsonl(sessionFile)
+  if (existing !== null) return { type: 'existing', conversationId: existing }
+  const { modelRef } = await input.chooseModel()
+  const imported = await harness.importJsonlConversation({
+    filePath: sessionFile,
+    cwd,
+    model: modelRef,
+  })
+  // Like the migration, an invalid file is not recorded (a later open retries it).
+  if (!imported.importResult.invalid) {
+    await recordImportedJsonl(sessionIndex, {
+      filePath: sessionFile,
+      parsed: parseSessionFile(sessionFile),
+      conversationId: imported.conversationId,
+      cwd,
+    })
+  }
+  return { type: 'imported', conversationId: imported.conversationId }
 }

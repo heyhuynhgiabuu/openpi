@@ -17,11 +17,10 @@ import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { resolveNewConversationModel } from './durableAuthSync'
-import { recordImportedJsonl } from './durableJsonlRow'
+import { findOrImportJsonl } from './durableJsonlRow'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
-import { parseSessionFile } from './sessionEntries'
 import type { SessionIndexStore } from './sessionIndex'
 import { getSessionWorktree } from './worktreeStore'
 
@@ -251,29 +250,13 @@ export async function resolveAndAttachDurableSession(deps: {
   if (sessionFile) {
     const durableId = parseDurableSessionPath(sessionFile)
     if (durableId !== null) return openExisting(durableId)
-    const alreadyImported = await sessionIndex.findDurableSessionByJsonl(sessionFile)
-    if (alreadyImported !== null) return openExisting(alreadyImported)
-    const { modelRef } = await chooseModel()
-    const imported = await harness.importJsonlConversation({
-      filePath: sessionFile,
-      cwd,
-      model: modelRef,
-    })
-    // Record the source file so opening it again reopens this conversation instead of
-    // re-importing. Like the migration, an invalid file is not recorded.
-    if (!imported.importResult.invalid) {
-      await recordImportedJsonl(sessionIndex, {
-        filePath: sessionFile,
-        parsed: parseSessionFile(sessionFile),
-        conversationId: imported.conversationId,
-        cwd,
-      })
-    }
+    const source = await findOrImportJsonl({ sessionFile, cwd, sessionIndex, harness, chooseModel })
+    if (source.type === 'existing') return openExisting(source.conversationId)
     return attach({
-      conversationId: imported.conversationId,
-      rootConversationId: imported.conversationId,
+      conversationId: source.conversationId,
+      rootConversationId: source.conversationId,
       cwd,
-      sessionId: `durable-${imported.conversationId}`,
+      sessionId: `durable-${source.conversationId}`,
       startedAt: new Date().toISOString(),
     })
   }
