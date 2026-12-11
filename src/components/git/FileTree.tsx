@@ -93,8 +93,13 @@ export function FileTree(props: FileTreeProps) {
     }
     return null
   }
+  let rootRef: HTMLDivElement | undefined
+  // Keys act on the tree only while focus is inside it (e.g. on a row), never from elsewhere.
+  const isInsideTree = (target: EventTarget | null): boolean =>
+    target instanceof Node && rootRef?.contains(target) === true
   const handleTreeKeydown = (e: KeyboardEvent) => {
     if (props.active === false || props.readOnly || isEditableTarget(e.target)) return
+    if (!isInsideTree(e.target)) return
     const node = getActiveNode()
     if (!node) return
     const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey
@@ -222,7 +227,12 @@ export function FileTree(props: FileTreeProps) {
 
   const changedPaths = () => props.changedPaths ?? new Set<string>()
   return (
-    <div class="ftree-root">
+    <div
+      class="ftree-root"
+      ref={(el) => {
+        rootRef = el
+      }}
+    >
       <Show when={props.readOnly}>
         <div class="flex items-center justify-between border-b border-[var(--border)] px-2.5 py-1 text-[11px] opacity-75">
           <span>SSH · Read-only</span>
