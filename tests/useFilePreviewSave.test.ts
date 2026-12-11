@@ -15,15 +15,12 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve }
 }
 
-const globals = globalThis as Record<string, unknown>
-const savedWindow = globals.window
-
 afterEach(() => {
-  globals.window = savedWindow
+  vi.unstubAllGlobals()
 })
 
 function setup(bridge: { writeFile: unknown; formatFile?: unknown }) {
-  globals.window = { openpi: bridge }
+  vi.stubGlobal('window', { openpi: bridge })
   return createRoot((dispose) => {
     const [content, setContent] = createSignal<string | null>('old')
     const [editBuffer, setEditBuffer] = createSignal('old')
