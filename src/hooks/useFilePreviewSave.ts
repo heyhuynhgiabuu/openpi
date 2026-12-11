@@ -38,18 +38,18 @@ export function useFilePreviewSave(opts: UseFilePreviewSaveOpts) {
     setSaving(true)
     setSaveStatus('idle')
     setSaveError(null)
+    // What is written is what counts as saved: text typed while the write (or format) is in
+    // flight stays in the buffer and keeps the file dirty.
+    const snapshot = opts.editBuffer()
     try {
-      await window.openpi.writeFile(
-        opts.normalizedPath(),
-        opts.editBuffer(),
-        opts.cwd() ?? undefined
-      )
-      opts.setContent(opts.editBuffer())
+      await window.openpi.writeFile(opts.normalizedPath(), snapshot, opts.cwd() ?? undefined)
+      opts.setContent(snapshot)
 
       if (formatOnSave()) {
         try {
           const formatted = await window.openpi.formatFile(opts.normalizedPath())
-          opts.setEditBuffer(formatted)
+          // The formatter rewrote the file on disk; only replace the buffer if it is unchanged.
+          if (opts.editBuffer() === snapshot) opts.setEditBuffer(formatted)
           opts.setContent(formatted)
         } catch {
           // Format failure is non-fatal — file was already saved.
