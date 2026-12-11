@@ -86,7 +86,7 @@ function lastContextTokens(entries: readonly EntryRecord[]): number | null {
     if (!entry || !AssistantEntry.is(entry)) continue
     const message = entry.model?.[0]
     if (message?.role !== 'assistant') continue
-    // Imported or hand-edited transcripts can carry no (or partial) usage: then the fill is unknown.
+    // A reply stored without a usable usage (imported before importUsage.ts): the fill is unknown.
     const parsed = contextUsageSchema.safeParse(message.usage)
     if (!parsed.success) return null
     const usage = parsed.data

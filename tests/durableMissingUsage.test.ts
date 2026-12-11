@@ -111,6 +111,8 @@ describe('durable session imported without usage', () => {
       requestId: 'stats-1',
     })
     expect(stats.type).toBe('stats_result')
+    // The imported reply has zero usage, so the context fill is unknown, not a number or a throw.
+    expect(stats.stats.contextTokens).toBeNull()
 
     state.faux?.setResponses([fauxAssistantMessage('continuing')])
     host.sendCommand({ type: 'prompt', text: 'and now?' })
@@ -121,7 +123,15 @@ describe('durable session imported without usage', () => {
         ).toBe(true),
       { timeout: 10_000 }
     )
-    const errors = emitted.filter((m) => m.type === 'session_error' || m.type === 'error')
-    expect(errors).toEqual([])
+    // A faulted run also ends with agent_end; the fault itself arrives as an extension_error event.
+    const faults = emitted.filter(
+      (m) =>
+        m.type === 'session_error' ||
+        m.type === 'error' ||
+        (m.type === 'session_event' && m.event.type === 'extension_error')
+    )
+    expect(faults).toEqual([])
+    // The faux reply was consumed: the model was actually called for the new prompt.
+    expect(state.faux?.getPendingResponseCount()).toBe(0)
   })
 })
