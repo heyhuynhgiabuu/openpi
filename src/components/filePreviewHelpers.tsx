@@ -50,13 +50,6 @@ export function isHtmlFile(name: string): boolean {
   return HTML_EXTS.has(name.split('.').pop()?.toLowerCase() ?? '')
 }
 
-export function localFileUrl(absPath: string): string {
-  return `localfile://${absPath
-    .split('/')
-    .map((s) => encodeURIComponent(s))
-    .join('/')}`
-}
-
 export function createScrollSync(opts: {
   getEditorEl: () => HTMLElement | undefined
   getPreviewEl: () => HTMLDivElement | undefined

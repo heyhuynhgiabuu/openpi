@@ -171,7 +171,8 @@ registerLocalFileScheme()
 app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock?.setIcon(dockIconPath())
 
-  handleLocalFileProtocol(() => sessionHost.getSessionState()?.cwd ?? null)
+  // Deferred workspaces (no session yet) still preview images.
+  handleLocalFileProtocol(() => sessionHost.resolveActiveCwd() || null)
 
   unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
   sessionIndex = await SessionIndexStore.open(unifiedDb.db)
