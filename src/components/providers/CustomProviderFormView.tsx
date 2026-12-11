@@ -174,7 +174,10 @@ function ApiKeyField(props: BasicFieldProps) {
         onInput={(event) => props.onUpdateForm({ apiKey: event.currentTarget.value })}
         autocomplete="off"
       />
-      <p class="cp-form-hint">Optional. Leave empty if you manage auth via headers.</p>
+      <p class="cp-form-hint">
+        Optional. Leave empty for a local server (Ollama, LM Studio) or if you manage auth via
+        headers.
+      </p>
     </div>
   )
 }
