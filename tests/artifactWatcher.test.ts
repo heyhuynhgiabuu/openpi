@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startArtifactWatcher } from '../electron/services/artifactWatcher'
-import { type ArtifactUpdate, IPC } from '../src/lib/ipc'
+import { type ArtifactUpdate, artifactUpdateSchema, IPC } from '../src/lib/ipc'
 
 const tempDirs: string[] = []
 
@@ -27,7 +27,9 @@ function watch(getWorkspacePath: () => string | null) {
     getWorkspacePath,
   })
   const updates = (): ArtifactUpdate[] =>
-    send.mock.calls.filter(([ch]) => ch === IPC.ARTIFACT_UPDATE).map(([, p]) => p as ArtifactUpdate)
+    send.mock.calls
+      .filter(([ch]) => ch === IPC.ARTIFACT_UPDATE)
+      .map(([, p]) => artifactUpdateSchema.parse(p))
   const itemTexts = () =>
     updates()
       .at(-1)
