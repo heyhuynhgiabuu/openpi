@@ -6,6 +6,7 @@ import {
   isValidPiTaskId,
   parseTaskDetails,
   type TaskToolDetails,
+  taskRunState,
 } from '../../lib/taskToolHelpers'
 import type { ToolCard } from '../../types/session'
 import { SessionProgressDot } from './SessionProgressDot'
@@ -47,13 +48,24 @@ export const TaskToolRow: Component<TaskToolRowProps> = (props) => {
     isBackgroundHandoff(details(), props.card.output ?? '', props.card.streaming)
 
   const status = createMemo<'pending' | 'completed' | 'failed'>(() => {
-    const artifact = artifactStatus()
-    if (artifact === 'error' || artifact === 'failed') return 'failed'
-    if (artifact === 'done' || artifact === 'completed') return 'completed'
-    if (artifact === 'running') return 'pending'
-    if (props.card.isError) return 'failed'
-    if (props.card.streaming || (handoff() && !details().phase)) return 'pending'
-    return 'completed'
+    const state = taskRunState({
+      isError: props.card.isError,
+      streaming: props.card.streaming,
+      artifact: artifactStatus(),
+      handoffWithoutPhase: handoff() && !details().phase,
+    })
+    switch (state) {
+      case 'running':
+        return 'pending'
+      case 'error':
+        return 'failed'
+      case 'done':
+        return 'completed'
+      default: {
+        const unreachable: never = state
+        return unreachable
+      }
+    }
   })
 
   const statusLabel = createMemo(() => {

@@ -1,7 +1,12 @@
 import { ChevronDown, ChevronRight } from '@/lib/icons'
 import { type Component, createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
-import { isBackgroundHandoff, isValidPiTaskId, parseTaskDetails } from '../../lib/taskToolHelpers'
+import {
+  isBackgroundHandoff,
+  isValidPiTaskId,
+  parseTaskDetails,
+  taskRunState,
+} from '../../lib/taskToolHelpers'
 import type { ToolCard } from '../../types/session'
 import { ToolCardView } from './ToolCardView'
 import { formatToolGroupSummary } from './toolGroupSummary'
@@ -20,18 +25,13 @@ function resolveCardState(
     const details = parseTaskDetails(card.args, card.details)
     const candidateId = details.task_id ?? resolveTaskId?.(card) ?? null
     const id = candidateId && isValidPiTaskId(candidateId) ? candidateId : null
-    const artifact = id ? (resolveTaskStatus?.(id) ?? null) : null
-    if (artifact === 'error') return 'error'
-    if (artifact === 'done') return 'done'
-    if (artifact === 'running') return 'running'
-    if (card.isError) return 'error'
-    if (
-      card.streaming ||
-      (isBackgroundHandoff(details, card.output ?? '', card.streaming) && !details.phase)
-    ) {
-      return 'running'
-    }
-    return 'done'
+    return taskRunState({
+      isError: card.isError,
+      streaming: card.streaming,
+      artifact: id ? (resolveTaskStatus?.(id) ?? null) : null,
+      handoffWithoutPhase:
+        isBackgroundHandoff(details, card.output ?? '', card.streaming) && !details.phase,
+    })
   }
   if (card.streaming) return 'running'
   if (card.isError) return 'error'

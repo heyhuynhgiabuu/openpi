@@ -159,6 +159,20 @@ describe('TaskToolRow', () => {
     expect(done.queryByRole('button', { name: 'Cancel task' })).toBeNull()
   })
 
+  it('shows a failed call as failed even when its task artifact says done', () => {
+    // Resuming a finished task_id was rejected; the done artifact is the earlier run's.
+    const card = taskCard({
+      isError: true,
+      output: 'Comparison mode does not support task_id resume.',
+      details: { task_id: 'm1abc-x1y2', agent_type: 'scout', description: 'Research SDK docs' },
+    })
+    const { getByText, queryByText } = render(() => (
+      <TaskToolRow card={card} resolveTaskStatus={() => 'done'} />
+    ))
+    expect(getByText('failed')).toBeTruthy()
+    expect(queryByText('completed')).toBeNull()
+  })
+
   it('shows a handed-off background task as pending', async () => {
     // pi-task answers a background launch immediately with "Started task …" and
     // no phase; the run continues after the tool call returns.

@@ -115,3 +115,26 @@ export function isValidPiTaskId(id: string | undefined): boolean {
   if (/^[A-Za-z0-9._-]{1,80}$/.test(id)) return true
   return false
 }
+
+export type TaskRunState = 'running' | 'done' | 'error'
+
+/**
+ * State of one `task` tool call. A failed call (`isError`) is an error whatever its task artifact
+ * says: a rejected resume of a finished `task_id` must not show that earlier run's success.
+ * Otherwise the artifact (the background task's own status) wins over the call's handoff receipt.
+ */
+export function taskRunState(input: {
+  isError: boolean
+  streaming: boolean
+  /** Status from the task artifact; pi-task writes `done`/`error`, older ones `completed`/`failed`. */
+  artifact: string | null
+  handoffWithoutPhase: boolean
+}): TaskRunState {
+  if (input.isError) return 'error'
+  const { artifact } = input
+  if (artifact === 'error' || artifact === 'failed') return 'error'
+  if (artifact === 'done' || artifact === 'completed') return 'done'
+  if (artifact === 'running') return 'running'
+  if (input.streaming || input.handoffWithoutPhase) return 'running'
+  return 'done'
+}
