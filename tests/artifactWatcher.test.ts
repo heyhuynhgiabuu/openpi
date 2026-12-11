@@ -80,6 +80,17 @@ describe('artifactWatcher', () => {
     expect(updates()).toHaveLength(1)
   })
 
+  it('resend sends the current list again without a file change', () => {
+    const cwd = makeWorkspace('- [ ] kept\n')
+    const { watcher, updates, itemTexts } = watch(() => cwd)
+
+    watcher.resend()
+    watcher.stop()
+
+    expect(updates()).toHaveLength(2)
+    expect(itemTexts()).toEqual(['kept'])
+  })
+
   it("replaces the previous folder's items when the workspace changes", () => {
     const a = makeWorkspace('- [ ] from a\n')
     const b = makeWorkspace('- [ ] from b\n')

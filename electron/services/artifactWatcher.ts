@@ -39,7 +39,13 @@ function parseTodoFile(filePath: string): TodoListFile | null {
   return { source: path.basename(filePath), openCount, items }
 }
 
-export function startArtifactWatcher(deps: ArtifactWatcherDeps): { stop: () => void } {
+export interface ArtifactWatcher {
+  /** Send the current list again, e.g. to a renderer that just loaded. */
+  resend: () => void
+  stop: () => void
+}
+
+export function startArtifactWatcher(deps: ArtifactWatcherDeps): ArtifactWatcher {
   const todoSnapshots = new Map<string, TodoSnapshot>()
   let watchedDir: string | null = null
   let timer: NodeJS.Timeout | null = null
@@ -112,6 +118,7 @@ export function startArtifactWatcher(deps: ArtifactWatcherDeps): { stop: () => v
   tick()
 
   return {
+    resend: emit,
     stop: () => {
       if (timer) clearInterval(timer)
       timer = null

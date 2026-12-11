@@ -9,6 +9,7 @@ import type {
   SessionReady,
 } from '../../src/lib/ipc'
 import {
+  artifactUpdateSchema,
   conversationViewPatchSchema,
   IPC,
   sessionErrorSchema,
@@ -30,6 +31,15 @@ const sessionReadyChannel = createReplayChannel<SessionReady>(
   (onRaw) => ipcRenderer.on(IPC.SESSION_READY, (_event, raw: unknown) => onRaw(raw)),
   (raw) => {
     const parsed = sessionReadySchema.safeParse(raw)
+    return parsed.success ? parsed.data : null
+  }
+)
+
+// Main sends the current TODO list on every renderer load, before the renderer has subscribed.
+const artifactUpdateChannel = createReplayChannel<ArtifactUpdate>(
+  (onRaw) => ipcRenderer.on(IPC.ARTIFACT_UPDATE, (_event, raw: unknown) => onRaw(raw)),
+  (raw) => {
+    const parsed = artifactUpdateSchema.safeParse(raw)
     return parsed.success ? parsed.data : null
   }
 )
@@ -85,11 +95,7 @@ export const eventsApi = {
     return () => ipcRenderer.removeListener(IPC.REMOTE_SESSION_UPDATE, handler)
   },
 
-  onArtifactUpdate: (cb: (payload: ArtifactUpdate) => void) => {
-    const handler = (_: Electron.IpcRendererEvent, payload: ArtifactUpdate) => cb(payload)
-    ipcRenderer.on(IPC.ARTIFACT_UPDATE, handler)
-    return () => ipcRenderer.removeListener(IPC.ARTIFACT_UPDATE, handler)
-  },
+  onArtifactUpdate: (cb: (payload: ArtifactUpdate) => void) => artifactUpdateChannel.subscribe(cb),
 
   onFileFindShortcut: (fn: () => void) => {
     const handler = () => fn()

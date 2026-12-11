@@ -44,6 +44,8 @@ function fakeWindow(id: number) {
   return Object.assign(new EventEmitter(), { webContents, isDestroyed: () => false })
 }
 
+const resendArtifacts = vi.fn()
+
 afterEach(() => {
   resetPreviewSlotsForTests()
   vi.clearAllMocks()
@@ -64,6 +66,7 @@ describe('openMainWindow wiring', () => {
       // SAFETY: wiring only calls cleanupSender and warmup on the durable host.
       getDurableMainHost: () => ({ cleanupSender }) as unknown as DurableMainHost,
       getSessionIndex: () => null,
+      resendArtifacts,
     })
     expect(current).toBe(win)
     const slot = setPreviewSlot('<p>x</p>', 42)
@@ -88,6 +91,7 @@ describe('openMainWindow wiring', () => {
       setMainWindow: vi.fn(),
       getDurableMainHost: () => null,
       getSessionIndex: () => null,
+      resendArtifacts,
     })
 
     win.webContents.emit('did-finish-load')
@@ -95,6 +99,7 @@ describe('openMainWindow wiring', () => {
 
     expect(mocks.resendSessionReady).toHaveBeenCalledTimes(2)
     expect(mocks.resendSessionReady).toHaveBeenCalledWith('/ws')
+    expect(resendArtifacts).toHaveBeenCalledTimes(2)
     expect(mocks.showDeferredWorkspace).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(mocks.pty.setSender).toHaveBeenCalledTimes(2))
     expect(mocks.pty.setSender).toHaveBeenCalledWith(win.webContents)
@@ -112,6 +117,7 @@ describe('openMainWindow wiring', () => {
       // SAFETY: hydration only calls getLastWorkspace on the session index.
       getSessionIndex: () =>
         ({ getLastWorkspace: async () => '/deferred' }) as unknown as SessionIndexStore,
+      resendArtifacts,
     })
 
     win.webContents.emit('did-finish-load')
