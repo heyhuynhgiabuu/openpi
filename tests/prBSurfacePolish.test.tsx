@@ -26,8 +26,7 @@ function makeSubagent(
 }
 
 describe('PR B surface polish (TopBar & RightPanelOverview)', () => {
-  it('hides the dangling "in" separator when there are no session tabs and wires panel/terminal toggles', () => {
-    const onToggleTerminal = vi.fn()
+  it('hides the dangling "in" separator when there are no session tabs and wires panel toggles', () => {
     const onToggleOverview = vi.fn()
     const onToggleRightPanel = vi.fn()
 
@@ -45,8 +44,6 @@ describe('PR B surface polish (TopBar & RightPanelOverview)', () => {
         onSelectSession={vi.fn()}
         onNewSession={vi.fn()}
         onToggleHomescreen={vi.fn()}
-        terminalOpen={false}
-        onToggleTerminal={onToggleTerminal}
         overviewOpen={true}
         onToggleOverview={onToggleOverview}
         rightPanelOpen={false}
@@ -57,10 +54,10 @@ describe('PR B surface polish (TopBar & RightPanelOverview)', () => {
     expect(container.querySelector('.topbar-sep')).toBeNull()
     expect(screen.getByText('openpi')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle terminal/i }))
+    // The terminal opens from the Overview card, ⌘J and the command palette, not the top bar.
+    expect(screen.queryByRole('button', { name: /Toggle terminal/i })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Toggle Overview Panel/i }))
     fireEvent.click(screen.getByRole('button', { name: /Toggle Side Panel/i }))
-    expect(onToggleTerminal).toHaveBeenCalledTimes(1)
     expect(onToggleOverview).toHaveBeenCalledTimes(1)
     expect(onToggleRightPanel).toHaveBeenCalledTimes(1)
   })

@@ -75,11 +75,6 @@ export function useWorkbenchChrome() {
     setTerminalOpen(true)
   }
 
-  const toggleTerminal = () => {
-    if (terminalOpen()) setTerminalOpen(false)
-    else openTerminal()
-  }
-
   const toggleOverview = () => {
     const next = !overviewOpen()
     if (next) closeSidePanel()
@@ -111,6 +106,5 @@ export function useWorkbenchChrome() {
     newTerminalRequest,
     setNewTerminalRequest,
     openTerminal,
-    toggleTerminal,
   }
 }

@@ -1,8 +1,7 @@
-import { LayoutList, MonitorCog, PanelRight, Terminal } from '@/lib/icons'
+import { LayoutList, MonitorCog, PanelRight } from '@/lib/icons'
 import { Show } from 'solid-js'
 import { formatKeyLabel } from '../lib/keybindings'
 import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
-import { isMacPlatform } from '../lib/shortcutFormat'
 import { TopBarMoreMenu } from './TopBarMoreMenu'
 
 export interface TopBarRightZoneProps {
@@ -15,8 +14,6 @@ export interface TopBarRightZoneProps {
   onArchiveSession?: () => void
   onNewSession: () => void
   onNewWorktreeSession?: () => void
-  terminalOpen?: boolean
-  onToggleTerminal?: () => void
   overviewOpen?: boolean
   onToggleOverview?: () => void
   rightPanelOpen?: boolean
@@ -38,20 +35,6 @@ export function TopBarRightZone(props: TopBarRightZoneProps) {
         onNewSession={props.onNewSession}
         onNewWorktreeSession={props.onNewWorktreeSession}
       />
-      <Show when={props.onToggleTerminal}>
-        {(onToggle) => (
-          <button
-            type="button"
-            class={`topbar-icon-btn no-drag${props.terminalOpen ? ' is-active' : ''}`}
-            onClick={() => onToggle()()}
-            title={`Toggle Terminal (${isMacPlatform() ? '⇧⌘X' : 'Ctrl+Shift+X'})`}
-            aria-label="Toggle Terminal"
-            aria-pressed={props.terminalOpen ? 'true' : 'false'}
-          >
-            <Terminal size={15} />
-          </button>
-        )}
-      </Show>
       <Show when={props.onToggleOverview}>
         {(onToggle) => (
           <button

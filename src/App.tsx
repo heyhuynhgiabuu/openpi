@@ -191,8 +191,6 @@ export default function App() {
               isPinnedSession={isPinnedSession()}
               onTogglePinSession={togglePinActive}
               onArchiveSession={archiveActive}
-              terminalOpen={chrome.terminalOpen()}
-              onToggleTerminal={chrome.toggleTerminal}
               overviewOpen={chrome.overviewOpen()}
               onToggleOverview={chrome.toggleOverview}
               rightPanelOpen={chrome.sidePanelOpen()}
