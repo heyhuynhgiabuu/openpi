@@ -6,7 +6,8 @@
  * in-place replacement also suspends (state null again), so each one takes a
  * generation and a superseded one stands down even if state is null.
  */
-import type { SessionReady } from '../../src/lib/ipc'
+import { type SessionReady, sessionReadySchema } from '../../src/lib/ipc'
+import type { SessionReadyPayload } from '../pi/hostProtocol'
 import type { SessionState } from './sessionHost'
 
 export interface SessionReplaceDeps {
@@ -23,7 +24,7 @@ let generation = 0
 export async function replaceActiveSession(
   deps: SessionReplaceDeps,
   current: SessionState,
-  request: () => Promise<SessionReady>
+  request: () => Promise<SessionReadyPayload>
 ): Promise<void> {
   const mine = ++generation
   deps.suspendSessionValues()
@@ -31,7 +32,7 @@ export async function replaceActiveSession(
   const superseded = () => mine !== generation || deps.getSessionState() !== null
   let ready: SessionReady
   try {
-    ready = deps.normalizeSessionReady(await request())
+    ready = deps.normalizeSessionReady(sessionReadySchema.parse(await request()))
   } catch (error) {
     if (!superseded()) deps.restoreSessionValues(current)
     throw error

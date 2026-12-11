@@ -164,7 +164,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
         entryId,
         workspaceTrusted,
       })
-      return response.payload as SessionReady
+      return response.payload
     })
   })
 
@@ -218,7 +218,7 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
       const response = await deps.requestSidecar<
         Extract<SidecarMessage, { type: 'session_ready' }>
       >({ type: 'reload_session', requestId: deps.createRequestId() })
-      return response.payload as SessionReady
+      return response.payload
     })
   })
 

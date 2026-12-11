@@ -236,6 +236,27 @@ describe('registerSessionsIpc', () => {
     expect(deps.getSessionState()).toEqual({ cwd: '/b', sessionFile: '/sessions/b.jsonl' })
   })
 
+  it('rejects a malformed reload payload and keeps the previous session', async () => {
+    const sessionIndex = { refreshSessions: vi.fn(), listSessions: vi.fn() }
+    const { deps, handlers } = createDeps(sessionIndex)
+    vi.mocked(deps.requestSidecar).mockResolvedValue({
+      type: 'session_ready',
+      requestId: 'request-1',
+      // @ts-expect-error a malformed host payload: required SessionReady fields are missing
+      payload: { sessionFile: '/sessions/active.jsonl' },
+    })
+    registerSessionsIpc(deps)
+    const reload = handlers.get(IPC.RELOAD_SESSION)
+    if (!reload) throw new Error('Expected RELOAD_SESSION handler')
+
+    await expect(reload({})).rejects.toThrow()
+    expect(deps.applySessionValues).not.toHaveBeenCalled()
+    expect(deps.getSessionState()).toEqual({
+      cwd: '/active',
+      sessionFile: '/sessions/active.jsonl',
+    })
+  })
+
   it('restores main session state when a fork replacement fails', async () => {
     const sessionIndex = {
       refreshSessions: vi.fn(),
