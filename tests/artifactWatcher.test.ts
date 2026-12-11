@@ -25,7 +25,6 @@ describe('artifactWatcher', () => {
     expect(send).toHaveBeenCalledWith(
       IPC.ARTIFACT_UPDATE,
       expect.objectContaining({
-        artifacts: [],
         todoFiles: [
           expect.objectContaining({
             source: 'TODO.md',

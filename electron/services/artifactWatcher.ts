@@ -51,7 +51,6 @@ export function startArtifactWatcher(deps: ArtifactWatcherDeps): { stop: () => v
     const win = deps.getMainWindow()
     if (!win || win.isDestroyed()) return
     const payload: ArtifactUpdate = {
-      artifacts: [],
       todoFiles: [...todoSnapshots.values()]
         .map((s) => s.todoFile)
         .filter((file) => file.openCount > 0)

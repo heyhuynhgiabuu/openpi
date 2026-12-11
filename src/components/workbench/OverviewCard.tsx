@@ -1,14 +1,16 @@
 import { Check, MoreVertical } from '@/lib/icons'
-import { createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
-import { z } from 'zod'
+import { createMemo, createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
 import {
   DEFAULT_OVERVIEW_SECTIONS,
   OVERVIEW_SECTION_ITEMS,
   type OverviewSectionKey,
   type OverviewSectionsVisibility,
-  RightPanelOverview,
-} from './RightPanelOverview'
+  parseSavedOverviewSections,
+} from '../../lib/overviewSections'
+import { deriveOverviewSessionSummary } from '../../lib/overviewSessionSummary'
+import type { Message } from '../../types/session'
+import { RightPanelOverview } from './RightPanelOverview'
 
 const OVERVIEW_SECTIONS_PREF_KEY = 'overview_sections'
 
@@ -16,6 +18,8 @@ export interface OverviewCardProps {
   changeCount: number | null
   reviewChangeCount: number
   subagents: readonly OpenPiSubagentNode[]
+  messages?: readonly Message[]
+  cwd?: string
   onOpenReview: () => void
   onOpenFiles: () => void
   onOpenChanges: () => void
@@ -24,34 +28,13 @@ export interface OverviewCardProps {
   onOpenTerminal?: () => void
   onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
-}
-
-const savedOverviewSectionsSchema = z
-  .object({
-    review: z.boolean().optional(),
-    files: z.boolean().optional(),
-    changes: z.boolean().optional(),
-    history: z.boolean().optional(),
-    terminal: z.boolean().optional(),
-    sideQuestion: z.boolean().optional(),
-    subagents: z.boolean().optional(),
-  })
-  .partial()
-
-function parseSavedSections(raw: string | null): OverviewSectionsVisibility {
-  if (!raw) return { ...DEFAULT_OVERVIEW_SECTIONS }
-  try {
-    const parsed = savedOverviewSectionsSchema.safeParse(JSON.parse(raw))
-    if (!parsed.success) return { ...DEFAULT_OVERVIEW_SECTIONS }
-    return { ...DEFAULT_OVERVIEW_SECTIONS, ...parsed.data }
-  } catch {
-    return { ...DEFAULT_OVERVIEW_SECTIONS }
-  }
+  onOpenFile?: (relPath: string) => void
+  onOpenExternal?: (url: string) => void
 }
 
 function loadLocalSections(): OverviewSectionsVisibility {
   try {
-    return parseSavedSections(localStorage.getItem(OVERVIEW_SECTIONS_PREF_KEY))
+    return parseSavedOverviewSections(localStorage.getItem(OVERVIEW_SECTIONS_PREF_KEY))
   } catch {
     return { ...DEFAULT_OVERVIEW_SECTIONS }
   }
@@ -62,6 +45,9 @@ export function OverviewCard(props: OverviewCardProps) {
   const [sections, setSections] = createSignal<OverviewSectionsVisibility>(loadLocalSections())
   let menuWrapRef: HTMLDivElement | undefined
   const dirtyKeys = new Set<OverviewSectionKey>()
+  const sessionSummary = createMemo(() =>
+    deriveOverviewSessionSummary(props.messages ?? [], props.cwd ?? '')
+  )
 
   onSettled(() => {
     const loadPref = window.openpi?.getPref?.(OVERVIEW_SECTIONS_PREF_KEY)
@@ -70,7 +56,7 @@ export function OverviewCard(props: OverviewCardProps) {
     void loadPref
       .then((raw) => {
         if (!active || !raw) return
-        const loaded = parseSavedSections(raw)
+        const loaded = parseSavedOverviewSections(raw)
         setSections((prev) => {
           const merged: OverviewSectionsVisibility = { ...loaded }
           for (const key of dirtyKeys) merged[key] = prev[key]
@@ -166,6 +152,7 @@ export function OverviewCard(props: OverviewCardProps) {
           changeCount={props.changeCount}
           reviewChangeCount={props.reviewChangeCount}
           subagents={props.subagents}
+          sessionSummary={sessionSummary()}
           visibleSections={sections()}
           onOpenReview={props.onOpenReview}
           onOpenFiles={props.onOpenFiles}
@@ -175,6 +162,8 @@ export function OverviewCard(props: OverviewCardProps) {
           onOpenTerminal={props.onOpenTerminal}
           onOpenSideQuestion={props.onOpenSideQuestion}
           onOpenSubagent={props.onOpenSubagent}
+          onOpenFile={props.onOpenFile}
+          onOpenExternal={props.onOpenExternal}
         />
       </aside>
     </div>
