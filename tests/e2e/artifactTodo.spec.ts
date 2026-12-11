@@ -77,13 +77,15 @@ test('TODO tray survives renderer reload and app relaunch without a file change'
 
     // Relaunch: the watcher's first emit races the renderer load.
     await app.close()
+    // Cleared so a failed relaunch does not close the old instance twice in `finally`.
+    app = undefined
     app = await launch()
     page = await app.firstWindow()
     await page.setViewportSize({ width: 1280, height: 800 })
     await expectTray(page)
     await shot(page, '3-after-relaunch.png')
   } finally {
-    await app?.close()
+    await app?.close().catch(() => {})
     fs.rmSync(profile, { recursive: true, force: true })
     fs.rmSync(workspace, { recursive: true, force: true })
   }
