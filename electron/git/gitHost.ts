@@ -53,14 +53,23 @@ export {
 
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 
+let pollGeneration = 0
+
 export function startGitPoll(cwd: string, onChange: (status: GitStatusResult) => void): void {
   stopGitPoll()
+  const generation = pollGeneration
+  let inFlight = false
   const poll = async (): Promise<void> => {
-    if (isExistingNonGitDir(cwd)) return
+    // Skip while a slow status is still running; drop results from a stopped/restarted poll.
+    if (inFlight || generation !== pollGeneration || isExistingNonGitDir(cwd)) return
+    inFlight = true
     try {
-      onChange(await getGitStatus(cwd))
+      const status = await getGitStatus(cwd)
+      if (generation === pollGeneration) onChange(status)
     } catch {
       // ignore poll errors
+    } finally {
+      inFlight = false
     }
   }
   void poll()
@@ -68,6 +77,7 @@ export function startGitPoll(cwd: string, onChange: (status: GitStatusResult) =>
 }
 
 export function stopGitPoll(): void {
+  pollGeneration += 1
   if (pollTimer) {
     clearInterval(pollTimer)
     pollTimer = null

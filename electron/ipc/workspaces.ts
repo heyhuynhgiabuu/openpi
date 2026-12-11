@@ -87,10 +87,9 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
       if (isRemoteWorkspaceKey(cwd)) {
         return workspaceSummaryInfoSchema.parse({
           cwd,
-          name: displayNameForWorkspaceLocation(cwd),
-          isRepo: false,
+          displayName: displayNameForWorkspaceLocation(cwd),
           branch: null,
-          changedCount: 0,
+          lastModifiedAt: null,
         })
       }
       const git = await deps.getGitHost()
