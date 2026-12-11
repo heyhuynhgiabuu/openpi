@@ -95,6 +95,10 @@ export function isNotGitRepoError(err: unknown): boolean {
   return /not a git repository/i.test(msg)
 }
 
+function isBareGitDir(dir: string): boolean {
+  return gitFileExists(dir, 'HEAD') && gitDirExists(dir, 'objects') && gitDirExists(dir, 'refs')
+}
+
 export function isExistingNonGitDir(cwd: string): boolean {
   if (process.env.GIT_DIR) return false
   try {
@@ -104,7 +108,7 @@ export function isExistingNonGitDir(cwd: string): boolean {
   }
   let dir = path.resolve(cwd)
   while (true) {
-    if (fs.existsSync(path.join(dir, '.git'))) return false
+    if (fs.existsSync(path.join(dir, '.git')) || isBareGitDir(dir)) return false
     const parent = path.dirname(dir)
     if (parent === dir) return true
     dir = parent

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,5 +56,16 @@ describe('non-git workspace file tree, refs, and history', () => {
 
     mkdirSync(join(nonGitDir, '.git'))
     expect(isExistingNonGitDir(nonGitDir)).toBe(false)
+  })
+
+  it('recognizes bare repositories so remote URLs remain readable', async () => {
+    const bareDir = makeNonGitWorkspace()
+    execFileSync('git', ['init', '--bare'], { cwd: bareDir, stdio: 'ignore' })
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/example/bare.git'], {
+      cwd: bareDir,
+      stdio: 'ignore',
+    })
+    expect(isExistingNonGitDir(bareDir)).toBe(false)
+    await expect(getGitRemoteUrl(bareDir)).resolves.toBe('https://github.com/example/bare.git')
   })
 })
