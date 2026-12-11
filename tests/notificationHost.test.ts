@@ -24,7 +24,10 @@ vi.mock('electron', () => {
   }
 })
 
+import type { BrowserWindow } from 'electron'
+import { emitChanged, setAgentReviewWindow } from '../electron/services/agentReviewStore'
 import {
+  emitSessionError,
   setMainWindow,
   setSessionIndex,
   showSystemNotification,
@@ -63,5 +66,26 @@ describe('showSystemNotification (Electron 42+ UNNotification safety)', () => {
 
     expect(() => showSystemNotification('notifyErrors', 'OpenPi error', 'boom')).not.toThrow()
     expect(warn).toHaveBeenCalledWith('[openpi:notification] show threw:', expect.any(Error))
+  })
+
+  it('never touches a destroyed window that is still bound (macOS close before rebind)', () => {
+    setSessionIndex({ getPref: () => 'true' })
+    // SAFETY: notificationHost and agentReviewStore only use isDestroyed/isFocused/webContents.
+    const destroyed = {
+      isDestroyed: () => true,
+      isFocused: () => {
+        throw new Error('Object has been destroyed')
+      },
+      get webContents() {
+        throw new Error('Object has been destroyed')
+      },
+    } as unknown as BrowserWindow
+    setMainWindow(destroyed)
+    setAgentReviewWindow(destroyed)
+
+    expect(() => emitSessionError('boom')).not.toThrow()
+    expect(() => emitChanged('/ws', null)).not.toThrow()
+    expect(state.showCount).toBe(1)
+    setAgentReviewWindow(null)
   })
 })

@@ -10,10 +10,10 @@ import {
   setPendingModel,
   setPendingThinkingLevel,
   setSessionHostDurableHost,
-  setSessionHostMainWindow,
   showDeferredWorkspace,
   startSession,
 } from '../electron/session/sessionHost'
+import { setSessionHostMainWindow } from '../electron/session/sessionWindow'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 import { createSessionEventHandle } from '../src/hooks/session/sessionEventPipe'
 import { useAgentRunMetrics } from '../src/hooks/useAgentRunMetrics'

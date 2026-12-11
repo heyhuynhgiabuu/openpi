@@ -1,10 +1,11 @@
-import type { BrowserWindow } from 'electron'
 import { IPC, type SessionReady } from '../../src/lib/ipc'
 import { emitChanged } from '../services/agentReviewStore'
 import { emitSessionError } from '../services/notificationHost'
 import { setActiveWorkbenchSession } from '../services/workbenchContext'
 import type { DurableMainHost } from './durableMainHost'
 import type { SessionIndexStore } from './sessionIndex'
+import { trackSessionStart } from './sessionStart'
+import { sendSessionReady, sendToMainWindow } from './sessionWindow'
 import { threadCwdRegistry } from './threadCwd'
 import { upsertSessionWorktree } from './worktreeStore'
 
@@ -41,14 +42,10 @@ export const setPendingThinkingLevel = (l: string | null) => {
   _pendingThinkingLevel = l
 }
 
-let _mainWindow: BrowserWindow | null = null
 let _sessionIndex: SessionIndexStore | null = null
 let _durableMainHost: DurableMainHost | null = null
 const _worktreeMetaByCwd = new Map<string, { rootCwd: string; worktreeBranch: string | null }>()
 
-export const setSessionHostMainWindow = (win: BrowserWindow | null): void => {
-  _mainWindow = win
-}
 export const setSessionHostSessionIndex = (si: SessionIndexStore | null): void => {
   _sessionIndex = si
 }
@@ -56,11 +53,6 @@ export const setSessionHostDurableHost = (host: DurableMainHost | null): void =>
   _durableMainHost = host
 }
 export const getDurableMainHost = (): DurableMainHost | null => _durableMainHost
-
-function sendToMainWindow(channel: string, ...args: unknown[]): void {
-  if (!_mainWindow || _mainWindow.isDestroyed()) return
-  _mainWindow.webContents.send(channel, ...args)
-}
 
 let _onRestartGitMonitoring: ((cwd: string) => void) | null = null
 let _onStopGitMonitoring: (() => void) | null = null
@@ -99,7 +91,7 @@ export function applySessionValues(ready: SessionReady): void {
     threadCwdRegistry.register(ready.sessionId, { root: ready.cwd })
     threadCwdRegistry.setActive(ready.sessionId)
   }
-  sendToMainWindow(IPC.SESSION_READY, ready)
+  sendSessionReady(ready)
   setActiveWorkbenchSession(ready.sessionFile ?? ready.sessionId ?? ready.cwd)
   emitChanged(ready.cwd, ready.sessionFile)
   _onRestartGitMonitoring?.(ready.cwd)
@@ -131,8 +123,7 @@ export function clearSessionState(): void {
   _onSessionStateChanged?.()
 }
 
-export const applySessionReady = (ready: SessionReady, _cwd: string): void =>
-  applySessionValues(ready)
+export const applySessionReady: (ready: SessionReady, cwd: string) => void = applySessionValues
 export const resolveActiveCwd = (): string => _state?.cwd ?? _deferredWorkspace ?? ''
 
 export function normalizeSessionReady(payload: SessionReady): SessionReady {
@@ -150,7 +141,11 @@ export function normalizeSessionReady(payload: SessionReady): SessionReady {
   }
 }
 
-export async function startSession(cwd: string, options: StartSessionOptions = {}): Promise<void> {
+export { sessionStartSettled } from './sessionStart'
+export const startSession = (cwd: string, options: StartSessionOptions = {}): Promise<void> =>
+  trackSessionStart(replaceSession(cwd, options))
+
+async function replaceSession(cwd: string, options: StartSessionOptions): Promise<void> {
   const generation = ++_replacementGeneration
   const previous = _state
   _deferredWorkspace = null
@@ -268,7 +263,7 @@ export async function showDeferredWorkspace(cwd: string): Promise<void> {
     model: defaults.model,
     thinkingLevel: defaults.thinkingLevel,
   }
-  sendToMainWindow(IPC.SESSION_READY, ready)
+  sendSessionReady(ready)
   void refreshSessionIndex()
   _onMaybeCheckPiUpdate?.()
 }

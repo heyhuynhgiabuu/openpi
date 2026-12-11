@@ -15,6 +15,7 @@ import {
   sessionEventSchema,
   sessionReadySchema,
 } from '../../src/lib/ipc'
+import { createReplayChannel } from './sessionReadyReplay'
 
 interface RemoteSessionStatusPayload {
   app: string
@@ -24,17 +25,19 @@ interface RemoteSessionStatusPayload {
   sessionFile?: string | null
 }
 
+// Registered at preload time so a SESSION_READY sent before the renderer subscribes is replayed.
+const sessionReadyChannel = createReplayChannel<SessionReady>(
+  (onRaw) => ipcRenderer.on(IPC.SESSION_READY, (_event, raw: unknown) => onRaw(raw)),
+  (raw) => {
+    const parsed = sessionReadySchema.safeParse(raw)
+    return parsed.success ? parsed.data : null
+  }
+)
+
 export const eventsApi = {
   sendPrompt: (text: string): Promise<void> => ipcRenderer.invoke(IPC.SEND_PROMPT, { text }),
 
-  onSessionReady: (cb: (payload: SessionReady) => void) => {
-    const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
-      const parsed = sessionReadySchema.safeParse(raw)
-      if (parsed.success) cb(parsed.data)
-    }
-    ipcRenderer.on(IPC.SESSION_READY, handler)
-    return () => ipcRenderer.removeListener(IPC.SESSION_READY, handler)
-  },
+  onSessionReady: (cb: (payload: SessionReady) => void) => sessionReadyChannel.subscribe(cb),
 
   onSessionEvent: (cb: (event: SessionEvent) => void) => {
     const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {

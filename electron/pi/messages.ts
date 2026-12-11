@@ -7,7 +7,7 @@ import { IPC, sessionEventSchema } from '../../src/lib/ipc'
 import { extensionUiRequestSchema } from '../../src/lib/extensionUiTypes'
 import type * as GitHost from '../git/gitHost'
 import { captureAgentReviewEvent } from '../services/agentReview'
-import { setAgentReviewWindow } from '../services/agentReviewStore'
+import { patchSessionReadyFromEvent } from '../session/sessionWindow'
 import type {
   showSystemNotification as notifySystem,
   playSoundEffect as playSound,
@@ -67,8 +67,7 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
         if (!parsedEvent.success) return
 
         const event = parsedEvent.data as SessionEventSummary
-        const window = deps.getMainWindow()
-        setAgentReviewWindow(window)
+        patchSessionReadyFromEvent(parsedEvent.data)
         deps.getMainWindow()?.webContents.send(IPC.SESSION_EVENT, parsedEvent.data)
         deps.emitSessionEvent?.(parsedEvent.data)
         if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {

@@ -85,7 +85,8 @@ export function getAgentReviewSummary(
 }
 
 export function emitChanged(cwd?: string | null, sessionKey?: string | null): void {
-  mainWindow?.webContents.send(IPC.AGENT_REVIEW_CHANGED, getAgentReviewSummary(cwd, sessionKey))
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  mainWindow.webContents.send(IPC.AGENT_REVIEW_CHANGED, getAgentReviewSummary(cwd, sessionKey))
 }
 
 /**
