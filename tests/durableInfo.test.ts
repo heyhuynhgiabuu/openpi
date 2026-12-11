@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { contextFill, sessionInfoMessage, statsMessage } from '../electron/pi/durableInfo'
 import { computeStats } from '../electron/pi/durable/stats'
+import { wrapSummary } from '../electron/pi/durable/text'
+import type { EntryRecord } from '../electron/pi/durable/types'
+import { conversationId, entryId } from './helpers/wireEvents'
 
 /**
  * Phase 8.3i: the pure parts behind get_stats / get_session_info on a durable session.
@@ -18,6 +21,7 @@ const stats = {
   lastAssistantText: null,
   contextTokens: 250,
   sessionName: null,
+  firstUserText: null,
 }
 
 describe('contextFill', () => {
@@ -112,5 +116,21 @@ describe('computeStats', () => {
   it('returns zeros for an empty or malformed ledger', () => {
     expect(computeStats({}, [], 0)).toMatchObject({ inputTokens: 0, cost: 0, contextTokens: null })
     expect(computeStats('garbage', [], 0)).toMatchObject({ inputTokens: 0, cost: 0 })
+  })
+
+  it('takes the first real user message, skipping a compaction summary', () => {
+    const user = (id: number, content: string): EntryRecord => ({
+      id: entryId(id),
+      conversationId: conversationId(1),
+      kind: 'pi.user',
+      model: [{ role: 'user', content, timestamp: id }],
+    })
+    const entries = [
+      user(1, wrapSummary('earlier work')),
+      user(2, '  find the bug  '),
+      user(3, 'x'),
+    ]
+    expect(computeStats({}, entries, 3).firstUserText).toBe('find the bug')
+    expect(computeStats({}, [user(1, wrapSummary('only a summary'))], 1).firstUserText).toBeNull()
   })
 })

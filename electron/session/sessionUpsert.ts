@@ -207,7 +207,8 @@ export async function upsertDurableSessionRow(
        title = excluded.title,
        updated_at = excluded.updated_at,
        message_count = excluded.message_count,
-       first_message = excluded.first_message,
+       -- First non-empty value wins: after a compaction the context no longer holds the real first message.
+       first_message = case when sessions.first_message = '' then excluded.first_message else sessions.first_message end,
        last_model = excluded.last_model,
        durable_conversation_id = excluded.durable_conversation_id,
        root_conversation_id = coalesce(sessions.root_conversation_id, excluded.root_conversation_id),
