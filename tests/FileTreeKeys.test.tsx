@@ -58,7 +58,6 @@ describe('FileTree keyboard scope', () => {
   it('acts on the focused row, not the last clicked one', async () => {
     const { getByTitle, outside } = await renderTree()
     const notes = getByTitle('notes.md')
-    fireEvent.focus(notes)
     fireEvent.keyDown(notes, { key: 'Delete' })
     await waitFor(() => expect(deleteFile).toHaveBeenCalledWith('notes.md', '/ws/app'))
     expect(deleteFile).not.toHaveBeenCalledWith('README.md', '/ws/app')

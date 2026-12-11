@@ -25,8 +25,6 @@ export interface NodeProps {
   cancelRename: () => void
   onRenameKeyDown?: (e: KeyboardEvent) => void
   onRenameInputRef?: (el: HTMLInputElement | null) => void
-  activeNodePath: () => string | null
-  setActiveNodePath: (path: string | null) => void
   selectedPath?: string | null
 }
 
@@ -124,7 +122,6 @@ export function TreeNode(props: NodeProps) {
               data-ftree-path={props.node.path}
               title={props.node.path}
               onClick={() => {
-                props.setActiveNodePath(props.node.path)
                 props.onFileClick?.(props.node.path)
               }}
               onDblClick={() => {
@@ -172,7 +169,6 @@ export function TreeNode(props: NodeProps) {
             class="ftree-row ftree-dir"
             data-ftree-path={props.node.path}
             onClick={() => {
-              props.setActiveNodePath(props.node.path)
               props.onToggle(props.node.path)
             }}
             title={props.node.path}
@@ -241,8 +237,6 @@ export function TreeNode(props: NodeProps) {
                 cancelRename={props.cancelRename}
                 onRenameKeyDown={props.onRenameKeyDown}
                 onRenameInputRef={props.onRenameInputRef}
-                activeNodePath={props.activeNodePath}
-                setActiveNodePath={props.setActiveNodePath}
                 selectedPath={props.selectedPath}
               />
             )

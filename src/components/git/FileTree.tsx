@@ -29,7 +29,6 @@ export function FileTree(props: FileTreeProps) {
   const [expanded, setExpanded] = createSignal<Set<string>>(new Set())
   const [renamingPath, setRenamingPath] = createSignal<string | null>(null)
   const [renamingDraft, setRenamingDraft] = createSignal<string>('')
-  const [activeNodePath, setActiveNodePath] = createSignal<string | null>(null)
   let mounted = true
   let requestId = 0
 
@@ -283,8 +282,6 @@ export function FileTree(props: FileTreeProps) {
                     el.select()
                   }
                 }}
-                activeNodePath={activeNodePath}
-                setActiveNodePath={setActiveNodePath}
                 selectedPath={props.selectedPath}
               />
             )}
