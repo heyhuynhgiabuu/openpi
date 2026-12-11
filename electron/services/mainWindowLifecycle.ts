@@ -62,6 +62,8 @@ export function attachMainWindowLifecycle(win: BrowserWindow, deps: MainWindowLi
 export interface RendererLoadedDeps {
   warmup(): void
   setPtySender(win: BrowserWindow): void
+  /** Re-send state that only changes on file edits (the artifact TODO list). */
+  resendArtifacts(): void
   resendActiveSessionReady(): boolean
   /** Latest in-flight session start (true on success), or null when none is running. */
   sessionStartSettled(): Promise<boolean> | null
@@ -80,6 +82,7 @@ export function hydrateRenderer(win: BrowserWindow, deps: RendererLoadedDeps): v
   deps.warmup()
   deps.setPtySender(win)
   if (!win.isDestroyed()) win.webContents.send(IPC.SESSION_INDEX_UPDATED)
+  deps.resendArtifacts()
   hydrateSession(win, deps)
 }
 

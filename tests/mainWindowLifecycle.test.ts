@@ -172,6 +172,7 @@ describe('hydrateRenderer', () => {
     return {
       warmup: vi.fn(),
       setPtySender: vi.fn(),
+      resendArtifacts: vi.fn(),
       resendActiveSessionReady: vi.fn(() => resend),
       sessionStartSettled: vi.fn(() => starts.shift() ?? null),
       getLastWorkspace: vi.fn(async () => lastWorkspace),
@@ -188,8 +189,15 @@ describe('hydrateRenderer', () => {
 
     expect(deps.setPtySender).toHaveBeenCalledWith(fw.win)
     expect(fw.webContents.send).toHaveBeenCalledWith(IPC.SESSION_INDEX_UPDATED)
+    expect(deps.resendArtifacts).toHaveBeenCalledOnce()
     expect(deps.getLastWorkspace).not.toHaveBeenCalled()
     expect(deps.showDeferredWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('re-sends artifacts even when there is no session to re-send', () => {
+    const deps = hydrateDeps(false, null)
+    hydrateRenderer(fakeWindow(1).win, deps)
+    expect(deps.resendArtifacts).toHaveBeenCalledOnce()
   })
 
   it('leaves a successful in-flight session start to send its own SESSION_READY', async () => {

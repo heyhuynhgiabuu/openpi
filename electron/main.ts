@@ -9,7 +9,7 @@ import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
 import { checkPiUpdate } from './pi/updater'
 import { artifactWorkspacePath } from './services/artifactCwd'
-import { startArtifactWatcher } from './services/artifactWatcher'
+import { type ArtifactWatcher, startArtifactWatcher } from './services/artifactWatcher'
 import { createHighRiskConfirm } from './services/highRiskConfirm'
 import { installProcessCrashHooks } from './services/processCrashHooks'
 import { handleLocalFileProtocol, registerLocalFileScheme } from './services/localFileProtocol'
@@ -57,6 +57,7 @@ const confirmHighRiskMutation = createHighRiskConfirm({
 
 // Module state is owned by sessionHost.ts; main.ts reads it via getters.
 let mainWindow: BrowserWindow | null = null
+let artifactWatcher: ArtifactWatcher | null = null
 let appInitialized = false
 let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
@@ -164,6 +165,7 @@ function createWindow(): void {
     },
     getDurableMainHost: () => durableMainHost,
     getSessionIndex: () => sessionIndex,
+    resendArtifacts: () => artifactWatcher?.resend(),
   })
 }
 
@@ -253,12 +255,12 @@ app.whenReady().then(async () => {
     checkForAppUpdate,
   })
 
-  const artifactWatcher = startArtifactWatcher({
+  artifactWatcher = startArtifactWatcher({
     getMainWindow: () => mainWindow,
     getWorkspacePath: artifactWorkspacePath,
   })
 
-  app.on('before-quit', () => artifactWatcher.stop())
+  app.on('before-quit', () => artifactWatcher?.stop())
 })
 
 app.on('window-all-closed', () => {

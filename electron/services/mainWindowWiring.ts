@@ -19,6 +19,7 @@ export interface MainWindowWiringDeps {
   setMainWindow(win: BrowserWindow | null): void
   getDurableMainHost(): DurableMainHost | null
   getSessionIndex(): SessionIndexStore | null
+  resendArtifacts(): void
 }
 
 /** Create the main window and attach lifecycle handling; safe to call again on macOS `activate`. */
@@ -44,6 +45,7 @@ export function openMainWindow(deps: MainWindowWiringDeps): void {
           void getPtyHost().then((pty) => {
             if (!w.isDestroyed()) pty.setSender(w.webContents)
           }),
+        resendArtifacts: deps.resendArtifacts,
         // Only a live session is re-sent; a deferred workspace re-resolves its defaults instead.
         resendActiveSessionReady: () =>
           resendSessionReady(sessionHost.getSessionState()?.cwd ?? null),
