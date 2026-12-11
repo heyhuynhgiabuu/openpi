@@ -3014,6 +3014,20 @@
   white-space: nowrap;
 }
 
+.rp-overview-entry {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+.rp-overview-entry--static {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  color: var(--mute);
+  cursor: default;
+}
+
 .rp-overview-bg-pill {
   flex-shrink: 0;
   padding: 1px 5px;

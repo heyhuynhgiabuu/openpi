@@ -11,44 +11,24 @@ import {
 } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
+import type { OverviewSectionKey, OverviewSectionsVisibility } from '../../lib/overviewSections'
+import type { OverviewSessionSummary } from '../../lib/overviewSessionSummary'
+import { OverviewSessionSections } from './OverviewSessionSections'
+
+export {
+  DEFAULT_OVERVIEW_SECTIONS,
+  OVERVIEW_SECTION_ITEMS,
+  type OverviewSectionKey,
+  type OverviewSectionsVisibility,
+} from '../../lib/overviewSections'
 
 const COMPLETED_PAGE_SIZE = 6
-
-export type OverviewSectionKey =
-  | 'review'
-  | 'files'
-  | 'changes'
-  | 'history'
-  | 'terminal'
-  | 'sideQuestion'
-  | 'subagents'
-
-export type OverviewSectionsVisibility = Record<OverviewSectionKey, boolean>
-
-export const DEFAULT_OVERVIEW_SECTIONS: OverviewSectionsVisibility = {
-  review: true,
-  files: true,
-  changes: true,
-  history: true,
-  terminal: true,
-  sideQuestion: true,
-  subagents: true,
-}
-
-export const OVERVIEW_SECTION_ITEMS: readonly { key: OverviewSectionKey; label: string }[] = [
-  { key: 'review', label: 'Review' },
-  { key: 'files', label: 'Files' },
-  { key: 'changes', label: 'Changes' },
-  { key: 'history', label: 'History' },
-  { key: 'terminal', label: 'Terminal' },
-  { key: 'sideQuestion', label: 'Side Question' },
-  { key: 'subagents', label: 'Subagents' },
-]
 
 export interface RightPanelOverviewProps {
   changeCount: number | null
   reviewChangeCount: number
   subagents: readonly OpenPiSubagentNode[]
+  sessionSummary?: OverviewSessionSummary
   visibleSections?: Partial<OverviewSectionsVisibility>
   onOpenReview: () => void
   onOpenFiles: () => void
@@ -58,6 +38,8 @@ export interface RightPanelOverviewProps {
   onOpenTerminal?: () => void
   onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
+  onOpenFile?: (relPath: string) => void
+  onOpenExternal?: (url: string) => void
 }
 
 export function isSubagentWorking(node: OpenPiSubagentNode): boolean {
@@ -249,6 +231,17 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
             </Show>
           </Show>
         </section>
+      </Show>
+
+      <Show when={props.sessionSummary}>
+        {(summary) => (
+          <OverviewSessionSections
+            summary={summary()}
+            visibleSections={props.visibleSections}
+            onOpenFile={props.onOpenFile}
+            onOpenExternal={props.onOpenExternal}
+          />
+        )}
       </Show>
     </div>
   )

@@ -24,7 +24,7 @@ export type { AwaitingPrompt, QueueMode } from './session/sessionEventPipe'
 import { useRemoteSessionSync } from './useRemoteSessionSync'
 import { useSessionHistory } from './useSessionHistory'
 import { useSessionIndex } from './useSessionIndex'
-import { useSubagentFileTracker } from './useSubagentFileTracker'
+import { useTodoFiles } from './useTodoFiles'
 
 export { buildSessionPromptText }
 
@@ -61,7 +61,7 @@ export function useOpenPiSession() {
   const [contextPercent, setContextPercent] = createSignal<number | null>(null)
   const [sessionStats, setSessionStats] = createSignal<SessionStats | null>(null)
   const trackers = useExtensionTrackers()
-  const subagentFiles = useSubagentFileTracker()
+  const todoFileState = useTodoFiles()
   const agentRunMetrics = useAgentRunMetrics()
   const [branchLeafId, setBranchLeafId] = createSignal<string | null>(null)
   const [treeVersion, setTreeVersion] = createSignal(0)
@@ -211,7 +211,6 @@ export function useOpenPiSession() {
 
       resolveTaskIdForCard: resolvers.resolveTaskIdForCard,
       resolveTaskStatusForTaskId: resolvers.resolveTaskStatusForTaskId,
-      clearArtifacts: () => subagentFiles.clear(),
 
       // Ref setters — pass as `ref={session.setBottomRef}` in JSX:
       setBottomRef: (el: HTMLDivElement) => {
@@ -291,8 +290,7 @@ export function useOpenPiSession() {
       tasks: trackers.tasks,
       subagents: activeView.subagents,
       taskNotification: trackers.taskNotification,
-      artifacts: subagentFiles.artifacts,
-      todoFiles: subagentFiles.todoFiles,
+      todoFiles: todoFileState.todoFiles,
     }
   )
 }

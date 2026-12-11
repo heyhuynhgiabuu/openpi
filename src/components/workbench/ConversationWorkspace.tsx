@@ -8,8 +8,8 @@ import type { GitSyncAction, ModelInfo } from '../../lib/ipc'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
 import { TurnDiffPill } from '../conversation/TurnDiffPill'
-import { SubagentFileWidget, TodoListTray } from '../SubagentFileWidget'
 import { SubagentWidget } from '../SubagentWidget'
+import { TodoListTray } from '../TodoListTray'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { OverviewCard, type OverviewCardProps } from './OverviewCard'
@@ -68,7 +68,16 @@ interface ConversationWorkspaceProps {
   onSyncActionChange?: (action: GitSyncAction | null) => void
   onSyncMessageChange?: (message: string | null) => void
   overviewOpen: boolean
-  overviewHandlers: Omit<OverviewCardProps, 'changeCount' | 'reviewChangeCount' | 'subagents'>
+  overviewHandlers: Omit<
+    OverviewCardProps,
+    | 'changeCount'
+    | 'reviewChangeCount'
+    | 'subagents'
+    | 'messages'
+    | 'cwd'
+    | 'onOpenFile'
+    | 'onOpenExternal'
+  >
   fm: ReturnType<typeof useAppFileManager>
 }
 
@@ -140,10 +149,6 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               subagents={props.session.subagents}
               onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
-            />
-            <SubagentFileWidget
-              artifacts={props.session.artifacts}
-              onDismiss={() => props.session.clearArtifacts()}
             />
             <TodoListTray todoFiles={props.session.todoFiles} />
           </div>
@@ -243,6 +248,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             changeCount={props.changeCount}
             reviewChangeCount={reviewChangeCount()}
             subagents={props.session.subagents}
+            messages={props.messages}
+            cwd={props.cwd}
             onOpenReview={() => props.overviewHandlers.onOpenReview()}
             onOpenFiles={() => props.overviewHandlers.onOpenFiles()}
             onOpenChanges={() => props.overviewHandlers.onOpenChanges()}
@@ -251,6 +258,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             onOpenTerminal={props.overviewHandlers.onOpenTerminal}
             onOpenSideQuestion={props.overviewHandlers.onOpenSideQuestion}
             onOpenSubagent={(id) => props.overviewHandlers.onOpenSubagent(id)}
+            onOpenFile={props.fm.openFile}
+            onOpenExternal={(url) => void window.openpi.openExternal(url).catch(reportError)}
           />
         </Show>
       </main>
