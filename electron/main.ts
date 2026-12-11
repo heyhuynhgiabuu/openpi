@@ -8,6 +8,7 @@ import { registerMainIpcHandlers } from './ipc/register'
 import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
 import { checkPiUpdate } from './pi/updater'
+import { artifactWorkspacePath } from './services/artifactCwd'
 import { startArtifactWatcher } from './services/artifactWatcher'
 import { createHighRiskConfirm } from './services/highRiskConfirm'
 import { installProcessCrashHooks } from './services/processCrashHooks'
@@ -254,10 +255,7 @@ app.whenReady().then(async () => {
 
   const artifactWatcher = startArtifactWatcher({
     getMainWindow: () => mainWindow,
-    getWorkspacePath: () => {
-      const active = sessionHost.activeWorkspacePath()
-      return active && !isRemoteWorkspaceKey(active) ? active : null
-    },
+    getWorkspacePath: artifactWorkspacePath,
   })
 
   app.on('before-quit', () => artifactWatcher.stop())
