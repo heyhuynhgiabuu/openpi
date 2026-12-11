@@ -10,6 +10,7 @@ import {
 import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
 import { enrichTree, IGNORED_DIRS, MAX_FILE_TREE_NODES } from '../git/gitFileTree'
 import type * as GitHost from '../git/gitHost'
+import { isNotGitRepoError } from '../git/gitInternal'
 import { getRemoteGitFileStatusMap, type RemoteEnvProvider } from '../git/remoteGit'
 import type { DurableMainHost } from '../session/durableMainHost'
 import { buildFileTreeFromListing } from './remoteFileTree'
@@ -164,8 +165,7 @@ export function registerFileTreeIpc(deps: {
     const git = await deps.getGitHost()
     const tree = git.getFileTree(cwd)
     const status = await git.getGitStatus(cwd).catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!/not a git repository/i.test(msg)) {
+      if (!isNotGitRepoError(err)) {
         console.warn('[openpi:git-file-tree] git status unavailable', cwd, err)
       }
       return null

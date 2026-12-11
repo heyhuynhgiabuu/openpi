@@ -90,6 +90,27 @@ function gitDirExists(gitDir: string, name: string): boolean {
   }
 }
 
+export function isNotGitRepoError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /not a git repository/i.test(msg)
+}
+
+export function isExistingNonGitDir(cwd: string): boolean {
+  if (process.env.GIT_DIR) return false
+  try {
+    if (!fs.statSync(cwd).isDirectory()) return false
+  } catch {
+    return false
+  }
+  let dir = path.resolve(cwd)
+  while (true) {
+    if (fs.existsSync(path.join(dir, '.git'))) return false
+    const parent = path.dirname(dir)
+    if (parent === dir) return true
+    dir = parent
+  }
+}
+
 export async function detectGitOperation(cwd: string): Promise<GitOperation> {
   const git = simpleGit({ baseDir: cwd })
   const rawGitDir = await git.raw(['rev-parse', '--git-dir']).catch(() => '')

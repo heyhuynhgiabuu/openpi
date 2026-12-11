@@ -13,6 +13,7 @@ import simpleGit from 'simple-git'
 import type { GitCheckoutBranchResult, GitStatusResult } from '../../src/lib/ipc'
 import { getGitStatus } from './gitDiffStatus'
 import { findBranchWorktreePath } from './gitHistory'
+import { isExistingNonGitDir } from './gitInternal'
 import { withGitLock } from './gitLock'
 
 // ─── Re-exports — consumers import from gitHost.ts ─────────────────────────
@@ -54,6 +55,7 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null
 export function startGitPoll(cwd: string, onChange: (status: GitStatusResult) => void): void {
   stopGitPoll()
   const poll = async (): Promise<void> => {
+    if (isExistingNonGitDir(cwd)) return
     try {
       onChange(await getGitStatus(cwd))
     } catch {

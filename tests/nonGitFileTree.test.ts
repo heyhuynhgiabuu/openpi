@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { getFileTree, getGitHistory, getGitRefs } from '../electron/git/gitHost'
+import { getFileTree, getGitHistory, getGitRefs, getGitRemoteUrl } from '../electron/git/gitHost'
+import { isExistingNonGitDir } from '../electron/git/gitInternal'
 import { gitHistoryResultSchema, gitRefsResultSchema } from '../src/lib/ipc'
 
 let tmp: string | null = null
@@ -44,5 +45,15 @@ describe('non-git workspace file tree, refs, and history', () => {
     const nonGitDir = makeNonGitWorkspace()
     const history = await getGitHistory(nonGitDir, '', 10)
     expect(gitHistoryResultSchema.parse(history)).toEqual({ graphRows: [], commits: [] })
+  })
+
+  it('detects existing non-git directories and returns null remote URL cleanly', async () => {
+    const nonGitDir = makeNonGitWorkspace()
+    expect(isExistingNonGitDir(nonGitDir)).toBe(true)
+    expect(isExistingNonGitDir(join(nonGitDir, 'does-not-exist'))).toBe(false)
+    await expect(getGitRemoteUrl(nonGitDir)).resolves.toBeNull()
+
+    mkdirSync(join(nonGitDir, '.git'))
+    expect(isExistingNonGitDir(nonGitDir)).toBe(false)
   })
 })

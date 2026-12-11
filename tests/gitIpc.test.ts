@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { registerGitIpc } from '../electron/git/ipc'
 import { IPC } from '../src/lib/ipc'
@@ -68,5 +71,49 @@ describe('Git IPC cwd authorization', () => {
 
     await expect(handler({}, undefined)).rejects.toThrow()
     expect(generateCommitMessage).toHaveBeenCalledWith([], undefined)
+  })
+
+  it('silences expected not-a-git-repository errors in GIT_STATUS while logging unexpected ones', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const handlers = new Map<string, IpcHandler>()
+      const getGitStatus = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new Error('fatal: not a git repository (or any of the parent directories): .git')
+        )
+        .mockRejectedValueOnce(new Error('permission denied'))
+      registerGitIpc(createDeps(handlers, stubGitHost({ getGitStatus })))
+      const handler = handlers.get(IPC.GIT_STATUS)
+      if (!handler) throw new Error('Expected GIT_STATUS handler')
+
+      await expect(handler({})).resolves.toBeNull()
+      expect(errorSpy).not.toHaveBeenCalled()
+
+      await expect(handler({})).resolves.toBeNull()
+      expect(errorSpy).toHaveBeenCalledOnce()
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('short-circuits GIT_STATUS to null without invoking git on an existing non-git directory', async () => {
+    const nonGitDir = mkdtempSync(join(tmpdir(), 'openpi-git-ipc-nongit-'))
+    try {
+      const handlers = new Map<string, IpcHandler>()
+      const getGitStatus = vi.fn().mockResolvedValue({ files: [] })
+      const deps = {
+        ...createDeps(handlers, stubGitHost({ getGitStatus })),
+        getCwd: () => nonGitDir,
+      }
+      registerGitIpc(deps)
+      const handler = handlers.get(IPC.GIT_STATUS)
+      if (!handler) throw new Error('Expected GIT_STATUS handler')
+
+      await expect(handler({})).resolves.toBeNull()
+      expect(getGitStatus).not.toHaveBeenCalled()
+    } finally {
+      rmSync(nonGitDir, { recursive: true, force: true })
+    }
   })
 })

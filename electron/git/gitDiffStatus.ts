@@ -16,7 +16,12 @@ import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitChangedFile, GitStatusResult, WorkspaceSummaryInfo } from '../../src/lib/ipc'
 import { withGitLock } from './gitLock'
-import { detectGitOperation, effectiveStatus } from './gitInternal'
+import {
+  detectGitOperation,
+  effectiveStatus,
+  isExistingNonGitDir,
+  isNotGitRepoError,
+} from './gitInternal'
 
 export { effectiveStatus, resolveGitDir } from './gitInternal'
 export { getGitFileDiff, getGitCommitDiff } from './gitFileDiff'
@@ -134,7 +139,13 @@ export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
 }
 
 export async function getGitRemoteUrl(cwd: string): Promise<string | null> {
+  if (isExistingNonGitDir(cwd)) return null
   const git = simpleGit({ baseDir: cwd })
-  const remotes = await git.getRemotes(true)
-  return remotes[0]?.refs?.fetch ?? null
+  try {
+    const remotes = await git.getRemotes(true)
+    return remotes[0]?.refs?.fetch ?? null
+  } catch (err) {
+    if (isNotGitRepoError(err)) return null
+    throw err
+  }
 }
