@@ -17,6 +17,7 @@ import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { resolveNewConversationModel } from './durableAuthSync'
+import { findOrImportJsonl } from './durableJsonlRow'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
@@ -249,19 +250,13 @@ export async function resolveAndAttachDurableSession(deps: {
   if (sessionFile) {
     const durableId = parseDurableSessionPath(sessionFile)
     if (durableId !== null) return openExisting(durableId)
-    const alreadyImported = await sessionIndex.findDurableSessionByJsonl(sessionFile)
-    if (alreadyImported !== null) return openExisting(alreadyImported)
-    const { modelRef } = await chooseModel()
-    const imported = await harness.importJsonlConversation({
-      filePath: sessionFile,
-      cwd,
-      model: modelRef,
-    })
+    const source = await findOrImportJsonl({ sessionFile, cwd, sessionIndex, harness, chooseModel })
+    if (source.type === 'existing') return openExisting(source.conversationId)
     return attach({
-      conversationId: imported.conversationId,
-      rootConversationId: imported.conversationId,
+      conversationId: source.conversationId,
+      rootConversationId: source.conversationId,
       cwd,
-      sessionId: `durable-${imported.conversationId}`,
+      sessionId: `durable-${source.conversationId}`,
       startedAt: new Date().toISOString(),
     })
   }

@@ -4,17 +4,8 @@ import type { CredentialStore } from '@earendil-works/pi-ai'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { DurableModelRef } from '../pi/durable/types'
 import { executeAuthJsonImport, ROTATING_OAUTH_WARNING } from '../services/credentials/authImport'
-import {
-  conversationMessageCount,
-  firstUserMessage,
-  firstUserMessageRaw,
-  latestModel,
-  latestSessionName,
-  parseSessionFile,
-} from './sessionEntries'
-import { sanitizeSessionTitle } from '../../src/lib/sessionTitle'
-import { toIso, truncate } from './sessionEntryUtils'
-import { durableSessionPath } from './durablePath'
+import { recordImportedJsonl } from './durableJsonlRow'
+import { parseSessionFile } from './sessionEntries'
 import type { SessionIndexStore } from './sessionIndex'
 
 /**
@@ -114,35 +105,7 @@ export async function migrateJsonlSessionsOnce(options: {
         continue
       }
 
-      const stat = fs.statSync(filePath)
-      const firstMsg = firstUserMessage(parsed.entries)
-      const sanitizedFirst = sanitizeSessionTitle(firstUserMessageRaw(parsed.entries))
-      const sessionName = latestSessionName(parsed.entries)
-      const title =
-        sessionName || (sanitizedFirst ? truncate(sanitizedFirst, 70) : '') || 'Untitled session'
-      const sessionId =
-        typeof header.id === 'string' && header.id.trim()
-          ? header.id.trim()
-          : `durable-${conversationId}`
-      const createdAt =
-        typeof header.timestamp === 'string' && header.timestamp
-          ? header.timestamp
-          : toIso(stat.birthtime)
-
-      await sessionIndex.upsertDurableSession({
-        path: durableSessionPath(conversationId),
-        sessionId,
-        cwd,
-        title,
-        createdAt,
-        updatedAt: toIso(stat.mtime),
-        durableConversationId: conversationId,
-        rootConversationId: conversationId,
-        importedFromJsonl: filePath,
-        lastModel: latestModel(parsed.entries),
-        messageCount: conversationMessageCount(parsed.entries),
-        firstMessage: firstMsg,
-      })
+      await recordImportedJsonl(sessionIndex, { filePath, parsed, conversationId, cwd })
       imported += 1
     } catch (error) {
       failed += 1
