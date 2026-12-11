@@ -85,10 +85,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       command('toggleGitPanel', () => options.onToggleChangesPanel()),
       command('toggleFileTree', () => options.onToggleSidePanel()),
       command('toggleTerminal', () => {
-        options.setTerminalOpen((prev) => {
-          if (!prev) options.setNewTerminalRequest((n) => n + 1)
-          return !prev
-        })
+        options.setTerminalOpen((prev) => !prev)
       }),
       command('newTerminal', () => {
         options.setTerminalOpen(() => true)
@@ -134,10 +131,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       }
       if (eventMatchesBinding(event, binding('toggleTerminal'))) {
         event.preventDefault()
-        options.setTerminalOpen((prev) => {
-          if (!prev) options.setNewTerminalRequest((n) => n + 1)
-          return !prev
-        })
+        options.setTerminalOpen((prev) => !prev)
         return
       }
       if (eventMatchesBinding(event, binding('newTerminal'))) {
