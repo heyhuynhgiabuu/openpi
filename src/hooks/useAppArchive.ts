@@ -75,19 +75,17 @@ export function useAppArchive() {
     await window.openpi.archiveSessions([path])
   }
 
+  const unpinAll = (paths: string[]) => {
+    for (const path of paths) unpinSession(path)
+  }
+
   const handleArchiveGroup = (label: string, paths: string[]) => {
     if (archiveSkipConfirm()) {
+      unpinAll(paths)
       void window.openpi.archiveSessions(paths)
       return
     }
     setArchivePending({ label, paths })
-  }
-
-  // Single-session archive from a row menu: same confirm flow as a group,
-  // plus the unpin that handleArchiveGroup itself skips.
-  const requestArchiveSession = (label: string, path: string) => {
-    unpinSession(path)
-    handleArchiveGroup(label, [path])
   }
 
   const handleArchiveConfirm = async (skipNext: boolean) => {
@@ -97,6 +95,8 @@ export function useAppArchive() {
       setArchiveSkipConfirm(true)
       void window.openpi.setPref('archive_skip_confirm', 'true')
     }
+    // The pin is dropped only now — a cancelled archive keeps it.
+    unpinAll(pending.paths)
     await window.openpi.archiveSessions(pending.paths)
     setArchivePending(null)
   }
@@ -111,6 +111,7 @@ export function useAppArchive() {
       .then((v) => {
         if (v) {
           try {
+            // SAFETY: the pref is written by this module as a JSON string[].
             setPinnedSessions(new Set(JSON.parse(v) as string[]))
           } catch {
             /* ignore */
@@ -145,7 +146,6 @@ export function useAppArchive() {
     togglePinSession,
     handleArchiveSession,
     handleArchiveGroup,
-    requestArchiveSession,
     handleArchiveConfirm,
     handleNewSessionIn,
     loadPersistedPrefs,

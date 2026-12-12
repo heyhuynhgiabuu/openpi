@@ -1,4 +1,4 @@
-import type { SessionListItem, SessionReady } from '../lib/ipc'
+import type { SessionReady } from '../lib/ipc'
 
 export interface ParentStackEntry {
   path: string
@@ -31,7 +31,7 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
     await deps.sessionIndex.loadSessionIndex()
   }
 
-  const openExistingSession = async (session: SessionListItem) => {
+  const openExistingSession = async (session: { path: string }) => {
     const previousStack = deps.getParentStack()
     deps.setError(null)
     deps.setParentStack([])

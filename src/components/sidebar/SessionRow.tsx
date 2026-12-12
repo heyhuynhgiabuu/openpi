@@ -1,13 +1,15 @@
 /**
  * SessionRow — one session in the sidebar list: title, relative time,
  * cost badge (tokens in the tooltip) and an SSH chip for remote workspaces.
+ * The row menu opens from the "…" trigger, Shift+F10 / the ContextMenu key
+ * on a focused row, or a right-click — and returns focus here on close.
  */
 import type { SessionListItem } from '../../lib/ipc'
 import { formatCurrency, formatRelativeTime } from '../../lib/sessionView'
 import { sanitizeSessionTitle } from '../../lib/sessionTitle'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
-import { Show } from 'solid-js'
-import { SessionRowMenu } from './SessionRowMenu'
+import { createSignal, Show } from 'solid-js'
+import { SessionRowMenu, type SessionRowMenuAnchor } from './SessionRowMenu'
 
 export interface SessionRowProps {
   session: SessionListItem
@@ -26,6 +28,10 @@ export interface SessionRowProps {
 }
 
 export function SessionRow(props: SessionRowProps) {
+  const [menuOpen, setMenuOpen] = createSignal(false)
+  const [menuAnchor, setMenuAnchor] = createSignal<SessionRowMenuAnchor | undefined>(undefined)
+  let rowRef: HTMLButtonElement | undefined
+
   const title = () => sanitizeSessionTitle(props.session.title) ?? 'Untitled session'
   const totalTokens = () =>
     props.session.inputTokens +
@@ -33,16 +39,43 @@ export function SessionRow(props: SessionRowProps) {
     props.session.cacheReadTokens +
     props.session.cacheWriteTokens
 
+  const openMenu = (anchor?: SessionRowMenuAnchor) => {
+    setMenuAnchor(anchor)
+    setMenuOpen(true)
+  }
+
+  const onMenuOpenChange = (open: boolean, anchor?: SessionRowMenuAnchor) => {
+    setMenuAnchor(anchor)
+    setMenuOpen(open)
+  }
+
+  const onRowKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault()
+      event.stopPropagation()
+      openMenu()
+      return
+    }
+    props.onKeyDown(event)
+  }
+
   return (
     <div class={`sidebar-session${props.active ? ' is-active' : ''}`}>
       <button
         type="button"
-        ref={props.ref}
+        ref={(el) => {
+          rowRef = el
+          props.ref?.(el)
+        }}
         class="sidebar-session-open"
         tabindex={props.focused ? '0' : '-1'}
         onClick={props.onSelect}
         onFocus={props.onFocus}
-        onKeyDown={props.onKeyDown}
+        onKeyDown={onRowKeyDown}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          openMenu({ x: event.clientX, y: event.clientY })
+        }}
         title={props.session.cwd}
       >
         <span class="sidebar-session-title">{title()}</span>
@@ -61,6 +94,10 @@ export function SessionRow(props: SessionRowProps) {
       <SessionRowMenu
         pinned={props.pinned}
         title={title()}
+        open={menuOpen()}
+        anchor={menuAnchor()}
+        onOpenChange={onMenuOpenChange}
+        onRestoreFocus={() => rowRef?.focus()}
         onPin={props.onPin}
         onArchive={props.onArchive}
         onRename={props.onRename}

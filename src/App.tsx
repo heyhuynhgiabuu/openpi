@@ -22,7 +22,7 @@ import { useSidebarChrome } from './app/useSidebarChrome'
 import { createTopBarDerived } from './app/topBarDerived'
 import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
-import type { AppInfo, GitSyncAction, SessionListItem } from './lib/ipc'
+import type { AppInfo, GitSyncAction } from './lib/ipc'
 import type { KeybindingOverrides } from './lib/keybindings'
 
 export default function App() {
@@ -172,9 +172,7 @@ export default function App() {
               // ── Session tabs ──
               sessions={session.sessions}
               activeSessionPath={activeSessionPath()}
-              onSelectSession={(path: string) =>
-                void session.openExistingSession({ path } as SessionListItem)
-              }
+              onSelectSession={(path: string) => void session.openExistingSession({ path })}
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
               onNewWorktreeSession={topBar.onNewWorktreeSession()}
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
@@ -201,6 +199,7 @@ export default function App() {
               sidebar={sidebar}
               archive={archive}
               onRenameSession={topBar.openAndRename}
+              onNewWorktreeSession={topBar.onNewWorktreeSession()}
               homescreenOpen={homescreenOpen()}
               setHomescreenOpen={setHomescreenOpen}
               overviewOpen={chrome.overviewOpen()}

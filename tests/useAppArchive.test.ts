@@ -23,18 +23,44 @@ function makeArchive() {
 }
 
 describe('useAppArchive', () => {
-  it('requestArchiveSession unpins the session and goes through the confirm flow', () => {
+  it('handleArchiveGroup → confirm unpins and archives; cancel keeps the pin', async () => {
     const archive = makeArchive()
     archive.togglePinSession('/s/a.jsonl')
     flush()
     expect(archive.pinnedSessions().has('/s/a.jsonl')).toBe(true)
 
-    archive.requestArchiveSession('alpha', '/s/a.jsonl')
+    // The row-menu path: group archive for a single session.
+    archive.handleArchiveGroup('alpha', ['/s/a.jsonl'])
+    flush()
+    expect(archive.archivePending()).toEqual({ label: 'alpha', paths: ['/s/a.jsonl'] })
+    // Still pinned — the pin only drops when the archive actually happens.
+    expect(archive.pinnedSessions().has('/s/a.jsonl')).toBe(true)
+    expect(archiveSessions).not.toHaveBeenCalled()
+
+    // Cancel: pin survives.
+    archive.setArchivePending(null)
+    flush()
+    expect(archive.pinnedSessions().has('/s/a.jsonl')).toBe(true)
+
+    // Confirm: unpinned + archived.
+    archive.handleArchiveGroup('alpha', ['/s/a.jsonl'])
+    flush()
+    await archive.handleArchiveConfirm(false)
     flush()
     expect(archive.pinnedSessions().has('/s/a.jsonl')).toBe(false)
     expect(prefs.get('pinned_sessions')).toBe('[]')
-    // Not yet archived — it waits on the ArchiveConfirmModal first.
-    expect(archiveSessions).not.toHaveBeenCalled()
-    expect(archive.archivePending()).toEqual({ label: 'alpha', paths: ['/s/a.jsonl'] })
+    expect(archiveSessions).toHaveBeenCalledWith(['/s/a.jsonl'])
+  })
+
+  it('the skip-confirm branch also unpins when archiving', () => {
+    const archive = makeArchive()
+    archive.setArchiveSkipConfirm(true)
+    archive.togglePinSession('/s/b.jsonl')
+    flush()
+    archive.handleArchiveGroup('alpha', ['/s/b.jsonl'])
+    flush()
+    expect(archive.pinnedSessions().has('/s/b.jsonl')).toBe(false)
+    expect(archiveSessions).toHaveBeenCalledWith(['/s/b.jsonl'])
+    expect(archive.archivePending()).toBeNull()
   })
 })

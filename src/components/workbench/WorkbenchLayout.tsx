@@ -41,6 +41,8 @@ export function WorkbenchLayout(props: {
   sidebar: ReturnType<typeof useSidebarChrome>
   archive: ReturnType<typeof useAppArchive>
   onRenameSession: (path: string) => void
+  /** Same source as topBar.onNewWorktreeSession — one enablement rule. */
+  onNewWorktreeSession?: () => void
   homescreenOpen: boolean
   setHomescreenOpen: (value: boolean) => void
   overviewOpen: boolean
@@ -122,9 +124,7 @@ export function WorkbenchLayout(props: {
             workspaces={props.session.workspaces}
             selectedWorkspacePath={props.session.selectedWorkspacePath}
             activeSessionPath={memos.activeSessionPath()}
-            onSelectSession={(path: string) =>
-              void props.session.openExistingSession({ path } as SessionListItem)
-            }
+            onSelectSession={(path: string) => void props.session.openExistingSession({ path })}
             onNewSession={() =>
               void props.session
                 .createNewSession()
@@ -160,15 +160,9 @@ export function WorkbenchLayout(props: {
             sessions={props.session.sessions}
             activeSessionPath={memos.activeSessionPath()}
             pinnedSessions={props.archive.pinnedSessions()}
-            onSelectSession={(path: string) =>
-              void props.session.openExistingSession({ path } as SessionListItem)
-            }
+            onSelectSession={(path: string) => void props.session.openExistingSession({ path })}
             onNewSession={() => void props.session.createNewSession().catch(() => undefined)}
-            onNewWorktreeSession={
-              !isRemoteWorkspaceKey(props.session.selectedWorkspacePath ?? memos.cwd())
-                ? () => void props.session.createNewSession('worktree').catch(() => undefined)
-                : undefined
-            }
+            onNewWorktreeSession={props.onNewWorktreeSession}
             onPinSession={props.archive.togglePinSession}
             onArchiveSession={(target: SessionListItem) =>
               props.archive.handleArchiveGroup(target.workspaceName || target.cwd, [target.path])

@@ -2629,14 +2629,13 @@ body.panel-dragging {
   margin-right: 4px;
 }
 .sidebar-session:hover .sidebar-row-menu-trigger,
+.sidebar-session:focus-within .sidebar-row-menu-trigger,
 .sidebar-row-menu-trigger[aria-expanded='true'] {
   opacity: 1;
 }
 .sidebar-row-menu {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 30;
+  position: fixed;
+  z-index: 60;
   min-width: 140px;
   padding: 4px;
   border: 1px solid var(--hairline);
@@ -2659,6 +2658,11 @@ body.panel-dragging {
   cursor: pointer;
 }
 .sidebar-row-menu-item:hover {
+  background: var(--surface-soft);
+}
+.sidebar-row-menu-item:focus-visible {
+  outline: 1px solid var(--graphite);
+  outline-offset: -1px;
   background: var(--surface-soft);
 }
 .sidebar-row-menu-item.is-danger {

@@ -28,7 +28,9 @@ export interface SessionListProps {
 export function SessionList(props: SessionListProps) {
   const [query, setQuery] = createSignal('')
   const [groupBy, setGroupBy] = createSignal<GroupMode>('workspace')
-  const [focusIndex, setFocusIndex] = createSignal(0)
+  // Focus is tracked by session path so inserting a row (new session, pin)
+  // can't slide the roving tab stop onto a different session.
+  const [focusPath, setFocusPath] = createSignal<string | null>(null)
   // Refs are keyed by session path so re-created rows land under the same key.
   const rowRefs = new Map<string, HTMLButtonElement>()
 
@@ -53,29 +55,37 @@ export function SessionList(props: SessionListProps) {
     return map
   })
 
-  // Keep the focus index valid across search/group re-renders. The index read
-  // is untracked — this effect tracks the row list only, not its own writes.
+  // The focused index resolves through the path → index memo; an unknown or
+  // unset path falls back to the first row.
+  const focusedIndex = createMemo(() => indexByPath().get(focusPath() ?? '') ?? 0)
+
+  // Drop a stale focus path across search/group re-renders. The read is
+  // untracked — this effect tracks the row list only, not its own writes.
   createTrackedEffect(() => {
     const rows = flatRows()
-    const focused = rows[untrack(focusIndex)]
-    if (!focused && rows.length > 0) setFocusIndex(0)
+    const focused = untrack(focusPath)
+    if (rows.length > 0 && focused !== null && !indexByPath().has(focused)) {
+      setFocusPath(null)
+    }
   })
 
   const focusRow = (index: number) => {
     const rows = flatRows()
     if (rows.length === 0) return
     const next = Math.max(0, Math.min(rows.length - 1, index))
-    setFocusIndex(next)
-    rowRefs.get(rows[next]?.path ?? '')?.focus()
+    const path = rows[next]?.path
+    if (!path) return
+    setFocusPath(path)
+    rowRefs.get(path)?.focus()
   }
 
   const onListKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      focusRow(focusIndex() + 1)
+      focusRow(focusedIndex() + 1)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      focusRow(focusIndex() - 1)
+      focusRow(focusedIndex() - 1)
     } else if (event.key === 'Home') {
       event.preventDefault()
       focusRow(0)
@@ -83,7 +93,7 @@ export function SessionList(props: SessionListProps) {
       event.preventDefault()
       focusRow(flatRows().length - 1)
     } else if (event.key === 'Enter') {
-      const target = flatRows()[focusIndex()]
+      const target = flatRows()[focusedIndex()]
       if (target) {
         event.preventDefault()
         props.onSelectSession(target.path)
@@ -176,11 +186,8 @@ export function SessionList(props: SessionListProps) {
                               session={session}
                               active={session.path === props.activeSessionPath}
                               pinned={props.pinnedSessions.has(session.path)}
-                              focused={focusIndex() === index()}
-                              onFocus={() => {
-                                const i = index()
-                                if (i >= 0) setFocusIndex(i)
-                              }}
+                              focused={focusedIndex() === index()}
+                              onFocus={() => setFocusPath(session.path)}
                               onKeyDown={onListKeyDown}
                               onSelect={() => props.onSelectSession(session.path)}
                               onPin={() => props.onPinSession(session.path)}

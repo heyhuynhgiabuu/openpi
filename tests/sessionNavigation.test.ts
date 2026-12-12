@@ -87,28 +87,7 @@ describe('session navigation controller', () => {
     })
 
     await expect(
-      controller.openExistingSession({
-        path: '/sessions/other.jsonl',
-        id: 'other',
-        cwd: '/workspace',
-        workspacePath: '/workspace',
-        workspaceName: 'workspace',
-        title: 'Other',
-        createdAt: '2026-08-12T00:00:00.000Z',
-        updatedAt: '2026-08-12T00:00:00.000Z',
-        messageCount: 0,
-        firstMessage: '',
-        parentSessionPath: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        cost: 0,
-        entryCount: 0,
-        branchCount: 0,
-        lastModel: '',
-        active: false,
-      })
+      controller.openExistingSession({ path: '/sessions/other.jsonl' })
     ).resolves.toBeUndefined()
     expect(setParentStack).toHaveBeenCalledWith([])
     expect(openSession).toHaveBeenCalledWith({ path: '/sessions/other.jsonl' })
