@@ -23,6 +23,13 @@ function scrollTopOf(page: Page, selector: string): Promise<number> {
   return page.locator(selector).evaluate((el) => el.scrollTop)
 }
 
+/** How far down a pane is scrolled, from 0 (top) to 1 (bottom). */
+function scrollFractionOf(page: Page, selector: string): Promise<number> {
+  return page
+    .locator(selector)
+    .evaluate((el) => el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight))
+}
+
 test('split view keeps the editor and the preview scrolled together', async () => {
   test.skip(
     process.env.OPENPI_E2E_DURABLE !== '1',
@@ -75,16 +82,24 @@ test('split view keeps the editor and the preview scrolled together', async () =
       .poll(() => page.locator(PREVIEW).evaluate((el) => el.scrollHeight > el.clientHeight))
       .toBe(true)
 
-    // Editor -> preview.
+    // Editor -> preview: the preview lands at the same fraction, not just somewhere lower.
     await page.locator(EDITOR).evaluate((el) => {
-      el.scrollTop = (el.scrollHeight - el.clientHeight) / 2
+      el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.3
     })
-    await expect.poll(() => scrollTopOf(page, PREVIEW)).toBeGreaterThan(0)
+    await expect.poll(() => scrollFractionOf(page, PREVIEW)).toBeGreaterThan(0.25)
+    expect(await scrollFractionOf(page, PREVIEW)).toBeLessThan(0.35)
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'split-scroll-sync.png') })
     }
 
     // Preview -> editor (after the one-frame echo guard clears).
+    await page.waitForTimeout(100)
+    await page.locator(PREVIEW).evaluate((el) => {
+      el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.7
+    })
+    await expect.poll(() => scrollFractionOf(page, EDITOR)).toBeGreaterThan(0.65)
+    expect(await scrollFractionOf(page, EDITOR)).toBeLessThan(0.75)
+    // And back to the top.
     await page.waitForTimeout(100)
     await page.locator(PREVIEW).evaluate((el) => {
       el.scrollTop = 0
