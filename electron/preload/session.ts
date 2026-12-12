@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type {
+  ActivityEntry,
   AppInfo,
   BashExecutionResult,
   ConversationViewLoadOlderResult,
@@ -34,7 +35,12 @@ import type {
   WorkspaceSummaryInfo,
   WorkspaceTrustResult,
 } from '../../src/lib/ipc'
-import { IPC, sideQuestionEventSchema } from '../../src/lib/ipc'
+import {
+  IPC,
+  activityEntrySchema,
+  activitySnapshotSchema,
+  sideQuestionEventSchema,
+} from '../../src/lib/ipc'
 
 export const sessionApi = {
   getAppInfo: (): Promise<AppInfo> => ipcRenderer.invoke(IPC.GET_APP_INFO),
@@ -61,6 +67,18 @@ export const sessionApi = {
 
   getSessions: (options?: SessionListOptions): Promise<SessionListItem[]> =>
     ipcRenderer.invoke(IPC.GET_SESSIONS, options),
+  sessionActivitySnapshot: (): Promise<ActivityEntry[]> =>
+    ipcRenderer
+      .invoke(IPC.SESSION_ACTIVITY_SNAPSHOT)
+      .then((raw) => activitySnapshotSchema.parse(raw)),
+  onSessionActivityUpdate: (cb: (entry: ActivityEntry) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
+      const parsed = activityEntrySchema.safeParse(raw)
+      if (parsed.success) cb(parsed.data)
+    }
+    ipcRenderer.on(IPC.SESSION_ACTIVITY_UPDATE, handler)
+    return () => ipcRenderer.removeListener(IPC.SESSION_ACTIVITY_UPDATE, handler)
+  },
   getSessionMessages: (
     path: string,
     options?: { limit?: number; beforeEntryId?: string; leafId?: string }

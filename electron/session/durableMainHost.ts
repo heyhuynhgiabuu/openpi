@@ -28,6 +28,10 @@ import type {
   StartDurableSessionOptions,
 } from './durableMainTypes'
 import { createMainExtensionUiGate } from './durableMainUiGate'
+import { createActivityTracker } from './activityTracker'
+import { toActivityEvent, type ActivityEntry } from './sessionActivity'
+import { durableSessionPath } from './durablePath'
+import { showSystemNotification } from '../services/notificationHost'
 import { createDurableMainViewManager } from './durableMainViews'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
@@ -47,6 +51,36 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     if (closed) throw new Error('DurableMainHost is closed')
   }
   const uiGate = createMainExtensionUiGate({ emitSidecarMessage, log })
+
+  // Agent inbox: reduce every tracked conversation's event stream into one
+  // activity status each; the tracker subscribes through the harness so a
+  // run keeps reporting after the user switches away from it.
+  const activity = createActivityTracker({
+    subscribe: (conversationId, onEvent) =>
+      getHarness().then((harness) =>
+        harness.subscribeEvents(conversationId, (event) => onEvent(toActivityEvent(event)))
+      ),
+    resolveMeta: (conversationId) => {
+      const sessionPath = durableSessionPath(conversationId)
+      return {
+        sessionPath,
+        title: sessionIndex.getSessionTitle(sessionPath) ?? `Session ${conversationId}`,
+      }
+    },
+    onUpdate: (entry: ActivityEntry) => deps.onActivityUpdate?.(entry),
+    notify: (entry: ActivityEntry) => {
+      const key = entry.status === 'error' ? 'notifyErrors' : 'notifyAgentStatus'
+      const body =
+        entry.status === 'error'
+          ? (entry.reason ?? 'Run failed')
+          : entry.status === 'needs_input'
+            ? (entry.reason ?? 'Waiting for input')
+            : 'Finished — review pending'
+      showSystemNotification(key, entry.title, body)
+    },
+  })
+  const syncActivitySubscriptions = (harness: MultiDurableHarness) =>
+    activity.sync(harness.listOpenConversationIds()).catch(() => undefined)
   const getCredentialStore = () => {
     assertOpen()
     return (credentialStorePromise ??= SafeStorageCredentialStore.open(
@@ -124,6 +158,8 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return ready
     }
     stopActiveEvents = stop
+    activity.setActive(params.conversationId)
+    void syncActivitySubscriptions(harness)
     deps.onActiveConversationChanged?.()
     return ready
   }
@@ -232,10 +268,19 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return response as T
     },
     resolveExtensionUi: (response) => uiGate.resolve(response),
+    activitySnapshot: () => {
+      // Refresh which conversations are tracked before handing the list out —
+      // a resync completes asynchronously for the next snapshot.
+      void getHarness()
+        .then((harness) => syncActivitySubscriptions(harness))
+        .catch(() => undefined)
+      return activity.snapshot()
+    },
     async detachForeground(): Promise<void> {
       attachGeneration += 1
       await stopEvents()
       active = null
+      activity.setActive(null)
       deps.onActiveConversationChanged?.()
     },
     async abortConversation(conversationId: number): Promise<void> {
@@ -243,6 +288,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       if (wasActive) {
         await stopEvents()
         active = null
+        activity.setActive(null)
       }
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       if (harness?.hasConversation(conversationId))
@@ -286,6 +332,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       await views.closeAll()
       await stopEvents()
       active = null
+      await activity.close()
       await Promise.allSettled([
         authSyncPromise,
         migrationsPromise,

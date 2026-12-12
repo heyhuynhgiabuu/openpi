@@ -23,6 +23,7 @@ import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { DurableMainProviders } from './durableMainProviders'
 import type { SessionIndexStore } from './sessionIndex'
+import type { ActivityEntry } from './sessionActivity'
 
 export interface DurableMainHostDeps {
   unifiedDb: UnifiedDatabase
@@ -31,6 +32,8 @@ export interface DurableMainHostDeps {
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
   onActiveConversationChanged?: () => void
+  /** Push one inbox activity entry to the renderer. */
+  onActivityUpdate?: (entry: ActivityEntry) => void
   /** The durable session index row changed (title, counts); the renderer reloads its list. */
   onSessionIndexChanged?: () => void
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
@@ -60,6 +63,8 @@ export interface DurableMainHost {
   sendCommand(cmd: SidecarCommand): boolean
   requestCommand<T extends SidecarMessage>(cmd: SidecarCommand & { requestId: string }): Promise<T>
   resolveExtensionUi(response: ExtensionUiResponse): boolean
+  /** Agent inbox: current per-conversation activity entries. */
+  activitySnapshot(): ActivityEntry[]
   detachForeground(): Promise<void>
   abortConversation(conversationId: number): Promise<void>
   exportConversation(conversationId: number, targetPath: string): Promise<void>
