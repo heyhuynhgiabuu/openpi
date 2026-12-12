@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { _electron as electron, expect, type Page, test } from '@playwright/test'
 
 /** Session file of the next SESSION_READY that carries one, after running `trigger`. */
@@ -34,6 +35,19 @@ test('reload and session switches keep the session attached and usable', async (
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-reload-e2e-'))
   const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-reload-ws-')))
+  // A git repo with a commit is required for the worktree session below.
+  execFileSync('git', ['init'], { cwd: workspace, stdio: 'ignore' })
+  execFileSync('git', ['config', 'user.email', 'reload-e2e@openpi.test'], {
+    cwd: workspace,
+    stdio: 'ignore',
+  })
+  execFileSync('git', ['config', 'user.name', 'OpenPi Reload E2E'], {
+    cwd: workspace,
+    stdio: 'ignore',
+  })
+  fs.writeFileSync(path.join(workspace, 'README.md'), '# reload e2e\n')
+  execFileSync('git', ['add', 'README.md'], { cwd: workspace, stdio: 'ignore' })
+  execFileSync('git', ['commit', '-m', 'seed'], { cwd: workspace, stdio: 'ignore' })
   const home = path.join(profile, 'home')
   fs.mkdirSync(home, { recursive: true })
   const { PI_CODING_AGENT_DIR: _agentDir, ...inheritedEnv } = process.env
@@ -67,6 +81,16 @@ test('reload and session switches keep the session attached and usable', async (
     expect(first).toMatch(/^durable:\/\//)
     expect(await cwdOf(page)).toBe(workspace)
 
+    // A new durable session takes its title from the first prompt instead of
+    // staying "Untitled session" (merged from durableTitle — same launch; the
+    // turn fails on the dummy key but the prompt is stored as first message).
+    const prompt = 'Plan the billing export refactor'
+    const composer = page.locator('textarea').first()
+    await composer.fill(prompt)
+    await composer.press('Enter')
+    const activeTab = page.locator('.topbar-tab.is-active .topbar-tab-label')
+    await expect(activeTab).toHaveText(prompt, { timeout: 60_000 })
+
     // Reload re-attaches the same conversation.
     const reloaded = await readyAfter(page, () =>
       page.evaluate(() => window.openpi.reloadSession())
@@ -85,6 +109,41 @@ test('reload and session switches keep the session attached and usable', async (
     expect(back).toBe(first)
     expect(await cwdOf(page)).toBe(workspace)
     await expect(page.locator('textarea').first()).toBeVisible()
+
+    // A worktree session keeps running in its worktree after re-opens and a
+    // reload (merged from worktreeCwd — same launch).
+    const ready = await page.evaluate(
+      (ws) =>
+        new Promise<{ cwd: string; sessionFile: string | null }>((resolve, reject) => {
+          const off = window.openpi.onSessionReady((payload) => {
+            if (payload.rootCwd !== ws) return
+            off()
+            resolve({ cwd: payload.cwd, sessionFile: payload.sessionFile })
+          })
+          window.openpi.newSession(ws, 'worktree').catch(reject)
+        }),
+      workspace
+    )
+    const worktree = fs.realpathSync(ready.cwd)
+    expect(worktree).not.toBe(workspace)
+    expect(ready.sessionFile).toMatch(/^durable:\/\//)
+    const worktreeSessionFile = ready.sessionFile ?? ''
+    // The conversation view subscribes on open, which re-opens the conversation in main.
+    await expect.poll(() => cwdOf(page), { timeout: 15_000 }).toBe(worktree)
+    await page.evaluate(
+      (file) => window.openpi.getSessionMessages(file, { limit: 10 }),
+      worktreeSessionFile
+    )
+    expect(await cwdOf(page)).toBe(worktree)
+    // Reload: the renderer's own restore leaves the session attached.
+    await page.reload()
+    await expect(page.locator('textarea').first()).toBeVisible({ timeout: 60_000 })
+    await expect.poll(() => cwdOf(page), { timeout: 15_000 }).toBe(worktree)
+    await page.evaluate(
+      (file) => window.openpi.getSessionMessages(file, { limit: 10 }),
+      worktreeSessionFile
+    )
+    expect(await cwdOf(page)).toBe(worktree)
   } finally {
     await app?.close().catch(() => {})
     fs.rmSync(profile, { recursive: true, force: true })

@@ -5,12 +5,25 @@ import { _electron as electron, expect, test } from '@playwright/test'
 
 test('launches the real app with a sandboxed renderer and preload bridge', async () => {
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-e2e-'))
+  // Signed out, so the only available models are the keyless provider's.
+  const credentialVar = /(_API_KEY|_TOKEN|_SECRET|^AWS_|^GOOGLE_|^AZURE_)/
+  const inheritedEnv = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined &&
+        entry[0] !== 'PI_CODING_AGENT_DIR' &&
+        !credentialVar.test(entry[0])
+    )
+  )
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${path.join(profileDir, 'user-data')}`],
     env: {
-      ...process.env,
+      ...inheritedEnv,
       HOME: path.join(profileDir, 'home'),
+      USERPROFILE: path.join(profileDir, 'home'),
       OPENPI_DISABLE_AUTO_UPDATE: '1',
+      PI_OFFLINE: '1',
+      PI_SKIP_VERSION_CHECK: '1',
     },
   })
 
@@ -46,6 +59,26 @@ test('launches the real app with a sandboxed renderer and preload bridge', async
       nodeIntegration: false,
       sandbox: true,
     })
+
+    // A custom provider added without a key shows up in the model list (merged
+    // from keylessProvider — same launch; nothing is sent to the provider).
+    await page.evaluate(() =>
+      window.openpi.addCustomProvider({
+        id: 'e2e-ollama',
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        models: [{ id: 'qwen2.5-coder:7b' }],
+      })
+    )
+    // The add handler queues the provider reload, so poll the model list.
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () =>
+            (await window.openpi.getModels()).map((m) => `${m.provider}/${m.id}`)
+          ),
+        { timeout: 15_000 }
+      )
+      .toContain('e2e-ollama/qwen2.5-coder:7b')
   } finally {
     await app.close()
     fs.rmSync(profileDir, { recursive: true, force: true })
