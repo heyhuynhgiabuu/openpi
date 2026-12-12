@@ -14,6 +14,12 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitSyncAction, GitSyncResult } from '../../src/lib/ipc'
+import {
+  existsWithExactCase,
+  hasCaseOnlyRename,
+  mustCommitWholeIndex,
+  stagedOutsideSelection,
+} from './gitCommitScope'
 import { assertSafeGitPathspec, literalPathspec } from './gitInternal'
 import { getWorkspacePrefix, toWorkspacePath } from './gitPrefix'
 import { assertSafeBranchName } from './gitRef'
@@ -77,6 +83,21 @@ async function assertIndexInsideWorkspace(git: ReturnType<typeof simpleGit>): Pr
   }
 }
 
+async function headId(git: ReturnType<typeof simpleGit>): Promise<string> {
+  // An unborn branch has no HEAD yet: empty, so its first commit still counts as a change.
+  return (await git.raw(['rev-parse', '--quiet', '--verify', 'HEAD']).catch(() => '')).trim()
+}
+
+async function existsInHead(git: ReturnType<typeof simpleGit>, filePath: string): Promise<boolean> {
+  try {
+    // `./` resolves the path against cwd, like the pathspecs above, even in a subfolder.
+    await git.raw(['cat-file', '-e', `HEAD:./${filePath}`])
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function commitFiles(
   cwd: string,
   paths: string[],
@@ -92,14 +113,18 @@ export async function commitFiles(
     // refusal leaves the index untouched; the loop below only stages workspace paths.
     await assertIndexInsideWorkspace(git)
     // Stage each file explicitly — never use `git add .`
+    const committable: string[] = []
     for (const p of safePaths) {
-      const existsOnDisk = fs.existsSync(path.join(cwd, p))
+      // Exact case: after a case-only rename the old name is gone even on a case-insensitive disk.
+      const existsOnDisk = existsWithExactCase(cwd, p)
       if (!existsOnDisk) {
         try {
           await git.rm(['--cached', '--', literalPathspec(p)])
         } catch {
-          /* ghost — not in index, skip */
+          /* already out of the index */
         }
+        // A deletion is committable only if HEAD has the file; otherwise it is a ghost.
+        if (await existsInHead(git, p)) committable.push(p)
         continue
       }
       try {
@@ -111,11 +136,34 @@ export async function commitFiles(
           throw err
         }
       }
+      committable.push(p)
+    }
+    // `--only` commits exactly the selection, whatever else gets staged meanwhile. Git refuses
+    // it mid-merge/cherry-pick and for a case-only rename; those take the whole index, which
+    // must then hold nothing unselected.
+    const wholeIndex = (await mustCommitWholeIndex(git)) || hasCaseOnlyRename(committable)
+    if (committable.length === 0 && !options.amend && !wholeIndex) {
+      throw new Error('Nothing to commit: none of the selected files has changes.')
+    }
+    if (wholeIndex) {
+      const extra = await stagedOutsideSelection(git, safePaths)
+      if (extra.length > 0) {
+        throw new Error(
+          `This commit (a merge, cherry-pick or case-only rename) takes every staged change, and these are staged but not selected: ${extra.slice(0, 3).join(', ')}${extra.length > 3 ? ', …' : ''}. Select or unstage them first.`
+        )
+      }
     }
     const commitArgs = ['commit', '-m', message]
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')
+    if (!wholeIndex) commitArgs.push('--only', '--', ...committable.map(literalPathspec))
+    const headBefore = await headId(git)
     await git.raw(commitArgs)
+    // simple-git resolves when git exits non-zero without stderr (e.g. "nothing to commit" on
+    // stdout), so confirm a commit was made. An amend can reproduce the same id; skip it.
+    if (!options.amend && (await headId(git)) === headBefore) {
+      throw new Error('Nothing was committed. The selected changes are still staged.')
+    }
     if (push) {
       await git.push()
     }

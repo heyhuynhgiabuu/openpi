@@ -12,6 +12,8 @@ interface StubGitHostMethods {
   getGitStatus?: unknown
   generateCommitMessage?: unknown
   stageFile?: unknown
+  withRenameSources?: unknown
+  commitFiles?: unknown
 }
 
 function stubGitHost(host: StubGitHostMethods): GitIpcDeps['getGitHost'] {
@@ -133,5 +135,29 @@ describe('Git IPC cwd authorization', () => {
 
     expect(filterBlockedPaths).toHaveBeenCalledWith(['a.ts'], '/main-owned/worktree')
     expect(stageFile).toHaveBeenCalled()
+  })
+
+  it('runs the protected-path check on a selected rename source as well', async () => {
+    const handlers = new Map<string, IpcHandler>()
+    const withRenameSources = vi.fn().mockResolvedValue(['notes.txt', '.env'])
+    const commitFiles = vi.fn()
+    const deps = createDeps(handlers, stubGitHost({ withRenameSources, commitFiles }))
+    deps.filterBlockedPaths = vi.fn(() => ({
+      allowed: ['notes.txt'],
+      blocked: [{ path: '.env', violation: { reason: 'protected' } }],
+    })) as unknown as GitIpcDeps['filterBlockedPaths']
+    registerGitIpc(deps)
+    const handler = handlers.get(IPC.GIT_COMMIT)
+    if (!handler) throw new Error('Expected GIT_COMMIT handler')
+
+    await expect(handler({}, { paths: ['notes.txt'], message: 'rename' })).rejects.toThrow(
+      /Commit blocked: \.env/
+    )
+    expect(withRenameSources).toHaveBeenCalledWith('/main-owned/worktree', ['notes.txt'])
+    expect(deps.filterBlockedPaths).toHaveBeenCalledWith(
+      ['notes.txt', '.env'],
+      '/main-owned/worktree'
+    )
+    expect(commitFiles).not.toHaveBeenCalled()
   })
 })
