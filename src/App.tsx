@@ -1,4 +1,5 @@
 import { createMemo, createSignal, Show } from 'solid-js'
+import { gitChangeCount as changeCountOf } from './lib/gitStats'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExtensionUiOverlay } from './components/ExtensionUiOverlay'
 import { RefsPickerPanel } from './components/git/RefsPickerPanel'
@@ -129,11 +130,7 @@ export default function App() {
           session.models.filter((m) => !fileManager.hiddenModels().has(`${m.provider}/${m.id}`))
 
         const gitUpstream = createMemo(() => gitSyncLabel() || null)
-        const gitChangeCount = createMemo(() =>
-          session.gitStats
-            ? (session.gitStats.changed ?? 0) + (session.gitStats.untracked ?? 0) || null
-            : null
-        )
+        const gitChangeCount = createMemo(() => changeCountOf(session.gitStats))
         const onNewWorktreeSession = createMemo(() =>
           !isRemoteWorkspaceKey(memos.cwd())
             ? () => void session.createNewSession('worktree').catch(() => undefined)

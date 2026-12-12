@@ -1,4 +1,5 @@
 /** useOpenPiSession — SolidJS reactive session hook (getter-based signals). */
+import type { GitStats } from '../lib/gitStats'
 import { createMemo, createSignal } from 'solid-js'
 import { parseDurableConversationId } from '../lib/conversationViewAdapter'
 import type { ModelInfo, SessionReady, SessionStats, WorkspaceSummaryInfo } from '../lib/ipc'
@@ -49,12 +50,7 @@ export function useOpenPiSession() {
   const sessionIndex = useSessionIndex(() => ready()?.cwd ?? null)
   const [gitBranch, setGitBranch] = createSignal<string | null>(null)
   const [workspaceSummary, setWorkspaceSummary] = createSignal<WorkspaceSummaryInfo | null>(null)
-  const [gitStats, setGitStats] = createSignal<{
-    added: number
-    removed: number
-    untracked: number
-    changed: number
-  } | null>(null)
+  const [gitStats, setGitStats] = createSignal<GitStats | null>(null)
   const [steeringQueue, setSteeringQueue] = createSignal<string[]>([])
   const [followUpQueue, setFollowUpQueue] = createSignal<string[]>([])
   const [sessionName, setSessionNameState] = createSignal<string | null>(null)
