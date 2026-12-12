@@ -9,9 +9,11 @@ import {
   makeDeltaEvent,
   parseInboxItems,
   parseLiveState,
+  type ParsedLiveState,
   textPartsOf,
   toolCallIdsOf,
 } from './liveDocs'
+import { createRunSettleState, projectRunEnd, projectRunFailureDiagnostic } from './liveSettle'
 import { createToolSlotTracker, type WireEvent } from './liveTools'
 
 export type { WireEvent }
@@ -30,10 +32,8 @@ export interface LiveProjectionOptions {
 export function createLiveProjection(options: LiveProjectionOptions = {}) {
   const tools = createToolSlotTracker()
   const compactions = createCompactionProjector()
+  const settle = createRunSettleState()
   let initialized = false
-  let activeRunTaskId: number | undefined
-  let pendingSettle = false
-  let runMessages: Message[] = []
   let turnOpen = false
   let turnAssistant: AssistantMessage | undefined
   let expectedTools = new Set<string>()
@@ -95,7 +95,7 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
 
     if (message.role === 'user') {
       if (turnAssistant) resetTurnState(out)
-      runMessages.push(message)
+      settle.runMessages.push(message)
       out.push({ type: 'message_start', message })
       out.push({ type: 'message_end', message })
       return
@@ -113,7 +113,7 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
       }
       emitDeltas(message, message.content, out)
       out.push({ type: 'message_end', message })
-      runMessages.push(message)
+      settle.runMessages.push(message)
       turnAssistant = message
       turnResults = []
       const callIds = toolCallIdsOf(message)
@@ -127,8 +127,8 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
     }
 
     if (message.role === 'toolResult') {
-      out.push(...tools.finishFromResult(message, runMessages))
-      runMessages.push(message)
+      out.push(...tools.finishFromResult(message, settle.runMessages))
+      settle.runMessages.push(message)
       turnResults.push(message)
       expectedTools.delete(message.toolCallId)
       if (turnAssistant && expectedTools.size === 0) {
@@ -155,9 +155,11 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
       lastRunFailureTaskId = live.runFailure?.taskId
       compactions.seed(live.compactions)
       if (live.run !== undefined) {
-        activeRunTaskId = live.run.taskId
+        settle.activeRunTaskId = live.run.taskId
         // Seed committed messages so tool args lookup works for calls started before attach.
-        runMessages = seedEntries.flatMap((entry) => (entry.model?.[0] ? [entry.model[0]] : []))
+        settle.runMessages = seedEntries.flatMap((entry) =>
+          entry.model?.[0] ? [entry.model[0]] : []
+        )
         options.consumeAborted?.()
         out.push({ type: 'agent_start' })
       }
@@ -166,15 +168,15 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
 
     // 1. Run start or back-to-back queued run transition.
     const nextRunTaskId = live.run?.taskId
-    if (nextRunTaskId !== undefined && nextRunTaskId !== activeRunTaskId) {
-      if (activeRunTaskId !== undefined) {
+    if (nextRunTaskId !== undefined && nextRunTaskId !== settle.activeRunTaskId) {
+      if (settle.activeRunTaskId !== undefined) {
         resetTurnState(out)
-        out.push({ type: 'agent_end', messages: runMessages, willRetry: false })
+        out.push({ type: 'agent_end', messages: settle.runMessages, willRetry: false })
         tools.reset()
       }
-      activeRunTaskId = nextRunTaskId
-      pendingSettle = false
-      runMessages = []
+      settle.activeRunTaskId = nextRunTaskId
+      settle.pendingSettle = false
+      settle.runMessages = []
       options.consumeAborted?.()
       out.push({ type: 'agent_start' })
     }
@@ -238,7 +240,7 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
     }
 
     // 4. Live tool slots (model-issued and nested).
-    out.push(...tools.syncModelSlots(live.tools, runMessages))
+    out.push(...tools.syncModelSlots(live.tools, settle.runMessages))
     out.push(...tools.syncNestedSlots(live.nestedTools))
 
     // 5. Compaction lifecycle (including non-blocking writes queued in InboxDoc).
@@ -259,35 +261,18 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
     }
 
     // 7. Run failure diagnostics & run end / settle.
-    if (
-      newRunFailure &&
-      (newRunFailure.reason === 'faulted' || newRunFailure.reason === 'orphaned')
-    ) {
-      out.push({
-        type: 'extension_error',
-        extensionPath: 'pi-durable',
-        event: newRunFailure.reason,
-        error: newRunFailure.detail ?? newRunFailure.reason,
-      })
-    }
-
-    if (nextRunTaskId === undefined && activeRunTaskId !== undefined) {
-      resetTurnState(out)
-      out.push({ type: 'agent_end', messages: runMessages, willRetry: false })
-      runMessages = []
-      activeRunTaskId = undefined
-      tools.reset()
-      if (inboxPending === 0) {
-        const aborted =
-          (options.consumeAborted?.() ?? false) || live.runFailure?.reason === 'aborted'
-        out.push({ type: 'agent_settled', aborted })
-      } else {
-        pendingSettle = true
-      }
-    } else if (pendingSettle && activeRunTaskId === undefined && inboxPending === 0) {
-      pendingSettle = false
-      out.push({ type: 'agent_settled', aborted: options.consumeAborted?.() ?? false })
-    }
+    projectRunFailureDiagnostic(newRunFailure, out)
+    projectRunEnd(
+      settle,
+      live,
+      inboxPending,
+      options.consumeAborted,
+      (events) => {
+        resetTurnState(events)
+        tools.reset()
+      },
+      out
+    )
 
     return out
   }

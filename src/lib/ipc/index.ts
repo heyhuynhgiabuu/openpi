@@ -1,6 +1,7 @@
 /**
  * IPC domain barrel — re-exports from ipc/ submodules.
  */
+export * from './activity'
 export * from './agentReview'
 export * from './app'
 export * from './artifacts'

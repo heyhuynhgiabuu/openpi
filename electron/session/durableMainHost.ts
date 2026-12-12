@@ -10,6 +10,7 @@ import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { runStartupAuthSync } from './durableAuthSync'
 import { buildAttachedConversationState } from './durableMainAttach'
 import { dispatchDurableCommand, type ActiveDurableContext } from './durableMainCommands'
+import { createDurableCommandDeps } from './durableCommandDeps'
 import {
   exportDurableConversationFile,
   metaForDurableConversation,
@@ -28,6 +29,7 @@ import type {
   StartDurableSessionOptions,
 } from './durableMainTypes'
 import { createMainExtensionUiGate } from './durableMainUiGate'
+import { createDurableActivity } from './durableActivity'
 import { createDurableMainViewManager } from './durableMainViews'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
@@ -47,6 +49,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     if (closed) throw new Error('DurableMainHost is closed')
   }
   const uiGate = createMainExtensionUiGate({ emitSidecarMessage, log })
+
   const getCredentialStore = () => {
     assertOpen()
     return (credentialStorePromise ??= SafeStorageCredentialStore.open(
@@ -79,6 +82,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return openMainMultiHarness({ ...deps, runtime, uiGate })
     }))
   }
+  const activity = createDurableActivity({
+    getHarness,
+    sessionIndex,
+    onUpdate: (entry) => deps.onActivityUpdate?.(entry),
+  })
+  const syncActivitySubscriptions = activity.resync
   const runMigrationsOnce = () =>
     closed
       ? Promise.resolve()
@@ -124,6 +133,8 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return ready
     }
     stopActiveEvents = stop
+    activity.setActive(params.conversationId)
+    void syncActivitySubscriptions(harness)
     deps.onActiveConversationChanged?.()
     return ready
   }
@@ -145,42 +156,16 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     metaForConversation,
     authorizeSubagent: authorizeSubagentConversation,
   })
-  const attachBranch = async (id: number, rootId: number, cwd: string, emitReady: boolean) => {
-    const ready = await attachActiveConversation({
-      conversationId: id,
-      rootConversationId: rootId,
-      cwd,
-      sessionId: `durable-${id}`,
-      startedAt: new Date().toISOString(),
-    })
-    if (emitReady) deps.emitSidecarMessage({ type: 'session_ready', payload: ready })
-    return ready
-  }
-  const commandDeps = {
+  const commandDeps = createDurableCommandDeps({
     getActive: () => active,
+    isClosed: () => closed,
     getHarness,
     getModelsRuntime,
-    getAgentDir: deps.getAgentDir,
-    isWorkspaceTrusted: (cwd: string) => sessionIndex.isWorkspaceTrusted(cwd),
-    emitMessage: deps.emitSidecarMessage,
-    log: deps.log,
+    sessionIndex,
+    host: deps,
     syncActiveSessionRow,
-    openForkedConversation: (id: number, rootId: number, cwd: string) =>
-      attachBranch(id, rootId, cwd, false),
-    switchActiveBranch: async (id: number, rootId: number, cwd: string) => {
-      const ready = await attachBranch(id, rootId, cwd, false)
-      if (!closed && active?.conversationId === id) {
-        await sessionIndex.setDurableBranchHead(rootId, id)
-        deps.emitSidecarMessage({ type: 'session_ready', payload: ready })
-      }
-      return ready
-    },
-    reloadActive: async () => {
-      if (!active) throw new Error('No active durable session to reload')
-      ;(await getHarness()).clearCaches()
-      return attachActiveConversation({ ...active })
-    },
-  }
+    attach: attachActiveConversation,
+  })
   const onCmdError = (type: string, err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err)
     deps.log('error', `[durable] command ${type} failed: ${msg}`)
@@ -232,10 +217,19 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return response as T
     },
     resolveExtensionUi: (response) => uiGate.resolve(response),
+    activitySnapshot: () => {
+      // Refresh which conversations are tracked before handing the list out —
+      // a resync completes asynchronously for the next snapshot.
+      void getHarness()
+        .then((harness) => syncActivitySubscriptions(harness))
+        .catch(() => undefined)
+      return activity.snapshot()
+    },
     async detachForeground(): Promise<void> {
       attachGeneration += 1
       await stopEvents()
       active = null
+      activity.setActive(null)
       deps.onActiveConversationChanged?.()
     },
     async abortConversation(conversationId: number): Promise<void> {
@@ -243,6 +237,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       if (wasActive) {
         await stopEvents()
         active = null
+        activity.setActive(null)
       }
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       if (harness?.hasConversation(conversationId))
@@ -286,6 +281,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       await views.closeAll()
       await stopEvents()
       active = null
+      await activity.close()
       await Promise.allSettled([
         authSyncPromise,
         migrationsPromise,

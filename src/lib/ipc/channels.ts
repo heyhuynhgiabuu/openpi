@@ -162,6 +162,7 @@ export const IPC = {
   LIST_DIRECTORY: 'openpi:list-directory',
   SIDE_QUESTION_ASK: 'openpi:side-question-ask',
   SIDE_QUESTION_ABORT: 'openpi:side-question-abort',
+  SESSION_ACTIVITY_SNAPSHOT: 'openpi:session-activity-snapshot',
 
   // In-app Browser tab (renderer → main)
   BROWSER_NAVIGATE: 'openpi:browser-navigate',
@@ -207,4 +208,5 @@ export const IPC = {
   SIDE_QUESTION_EVENT: 'openpi:side-question-event',
   BROWSER_STATE: 'openpi:browser-state',
   BROWSER_SHORTCUT: 'openpi:browser-shortcut',
+  SESSION_ACTIVITY_UPDATE: 'openpi:session-activity-update',
 } as const

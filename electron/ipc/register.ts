@@ -31,6 +31,7 @@ import { registerRemoteIpc } from '../remote/settingsIpc'
 import type { RemoteHost } from '../remote/remoteHost'
 import { registerSessionArchiveIpc } from '../session/archiveIpc'
 import { parseDurableSessionPath } from '../session/durablePath'
+import { registerActivityIpc } from '../session/activityIpc'
 import { registerSessionsIpc } from '../session/ipc'
 import * as sessionHost from '../session/sessionHost'
 import type { RemoteTargetStore } from '../session/remoteTargetStore'
@@ -211,6 +212,10 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getDurableMainHost: sessionHost.getDurableMainHost,
   })
   registerConversationViewIpc({
+    ipcMain: deps.ipcMain,
+    getDurableMainHost: sessionHost.getDurableMainHost,
+  })
+  registerActivityIpc({
     ipcMain: deps.ipcMain,
     getDurableMainHost: sessionHost.getDurableMainHost,
   })

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 import type { ConversationViewPatch } from '../src/lib/ipc'
@@ -57,6 +57,66 @@ describe('openMultiDurableHarness (Slice 3.3)', () => {
       expect(resB.status).toBe('done')
       expect([resA.answerText, resB.answerText].sort()).toEqual(['reply-from-A', 'reply-from-B'])
     } finally {
+      await harness.close()
+    }
+  })
+
+  it('reports aborted on the settle to every event subscription (no flag competition)', async () => {
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-mh-abort-'))
+    dirs.push(ws)
+
+    const faux = fauxProvider()
+    // Hold the run open until the abort lands.
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    faux.setResponses([
+      async () => {
+        await gate
+        return fauxAssistantMessage(fauxText('unreached'))
+      },
+    ])
+    const models = createModels()
+    models.setProvider(faux.provider)
+    const model = models.getModels()[0]
+    if (!model) throw new Error('no faux model')
+    const harness = await openMultiDurableHarness({
+      storage: new MemoryStorage(),
+      models,
+      tools: false,
+      codemode: false,
+      subagents: false,
+      useLocalDaemon: false,
+    })
+    try {
+      const conv = await harness.createConversation({
+        cwd: ws,
+        model: { provider: model.provider, modelId: model.id },
+      })
+      const a: { type?: string; aborted?: boolean }[] = []
+      const b: { type?: string; aborted?: boolean }[] = []
+      await harness.subscribeEvents(conv.conversationId, (e) => a.push(e))
+      await harness.subscribeEvents(conv.conversationId, (e) => b.push(e))
+
+      const prompting = harness.prompt(conv.conversationId, 'hi').catch(() => undefined)
+      await vi.waitFor(() => {
+        expect(a.some((e) => e.type === 'agent_start')).toBe(true)
+        expect(b.some((e) => e.type === 'agent_start')).toBe(true)
+      })
+      const aborting = harness.abort(conv.conversationId).catch(() => undefined)
+      release?.()
+      await Promise.all([aborting, prompting])
+      await vi.waitFor(() => {
+        expect(a.some((e) => e.type === 'agent_settled')).toBe(true)
+        expect(b.some((e) => e.type === 'agent_settled')).toBe(true)
+      })
+      // With a shared consume-once flag the second subscription's settle would
+      // report aborted: false ("Agent complete" instead of "Agent stopped").
+      expect(a.find((e) => e.type === 'agent_settled')?.aborted).toBe(true)
+      expect(b.find((e) => e.type === 'agent_settled')?.aborted).toBe(true)
+    } finally {
+      release?.()
       await harness.close()
     }
   })

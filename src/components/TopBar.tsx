@@ -10,6 +10,9 @@ import { isMacPlatform } from '../lib/shortcutFormat'
 import { formatKeyLabel } from '../lib/keybindings'
 import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
 import { formatSessionTabTitle } from '../lib/sessionTitle'
+import { useSessionActivity } from '../hooks/useSessionActivity'
+import { InboxBadgeButton } from './InboxBadgeButton'
+import { NOTABLE_ACTIVITY_STATUSES } from '../lib/ipc'
 import { SessionProgressDot } from './conversation/SessionProgressDot'
 import { TopBarRightZone } from './TopBarRightZone'
 import { TopBarSessionTabs } from './TopBarSessionTabs'
@@ -51,6 +54,10 @@ interface Props {
 }
 
 export function TopBar(props: Props) {
+  const activity = useSessionActivity()
+  const inboxCount = createMemo(
+    () => activity().filter((entry) => NOTABLE_ACTIVITY_STATUSES.has(entry.status)).length
+  )
   const [editing, setEditing] = createSignal(false)
   const [draft, setDraft] = createSignal('')
   let inputRef!: HTMLInputElement
@@ -120,6 +127,7 @@ export function TopBar(props: Props) {
           >
             <House size={16} />
           </button>
+          <InboxBadgeButton count={inboxCount()} onClick={props.onToggleHomescreen} />
           <button
             type="button"
             class="topbar-icon-btn no-drag"
