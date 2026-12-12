@@ -53,11 +53,13 @@ function liveApp(app: ElectronApp | undefined): ElectronApp {
 }
 
 async function openBrowserTab(page: Page) {
-  await page
-    .locator('.file-tab-bar .new-tab-button, [aria-label="New tab"], [title="New tab"]')
-    .first()
-    .click()
-  await page.getByText('Browser', { exact: true }).first().click()
+  // Workbench must be live first (composer present, Files rail rendered).
+  await expect(page.locator('textarea').first()).toBeVisible({ timeout: 60_000 })
+  // The "+" button lives in the preview tab bar, which mounts once the Files
+  // surface is open — open it, then use "+" → Browser.
+  await page.locator('.rp-overview-item', { hasText: 'Files' }).click()
+  await page.locator('.ftb-search').click()
+  await page.locator('.new-tab-launcher').getByText('Browser', { exact: true }).click()
   await expect(page.locator('.browser-address')).toBeVisible({ timeout: 15_000 })
 }
 
@@ -123,15 +125,6 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
     }, fixtureUrl)
     expect(hasOpenpi).toBe('undefined')
 
-    // window.open from the page must not create a new window/view.
-    const countBefore = (await guestUrls(liveApp(app))).length
-    await liveApp(app).evaluate(async ({ webContents }, prefix) => {
-      const guest = webContents.getAllWebContents().find((wc) => wc.getURL().startsWith(prefix))
-      await guest?.executeJavaScript("window.open('https://example.com')")
-    }, fixtureUrl)
-    await page.waitForTimeout(500)
-    expect((await guestUrls(liveApp(app))).length).toBe(countBefore)
-
     // file:// navigation is blocked: reason shown, guest URL unchanged.
     await page.locator('.browser-address').fill('file:///etc/hosts')
     await page.locator('.browser-address').press('Enter')
@@ -139,6 +132,30 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
       timeout: 10_000,
     })
     expect((await guestUrls(liveApp(app))).some((u) => u.startsWith(fixtureUrl))).toBe(true)
+
+    // window.open from the page creates no new window — an allowed target
+    // folds into the same view instead.
+    const countBefore = (await guestUrls(liveApp(app))).length
+    await liveApp(app).evaluate(async ({ webContents }, prefix) => {
+      const guest = webContents.getAllWebContents().find((wc) => wc.getURL().startsWith(prefix))
+      await guest?.executeJavaScript("window.open('https://example.com')")
+    }, fixtureUrl)
+    await page.waitForTimeout(500)
+    expect((await guestUrls(liveApp(app))).length).toBe(countBefore)
+    await expect
+      .poll(async () => (await guestUrls(liveApp(app))).some((u) => u.includes('example.com')), {
+        timeout: 15_000,
+      })
+      .toBe(true)
+
+    // Navigate back to the fixture for the visibility + relaunch checks.
+    await page.locator('.browser-address').fill(fixtureUrl + '/back')
+    await page.locator('.browser-address').press('Enter')
+    await expect
+      .poll(async () => (await guestUrls(liveApp(app))).some((u) => u.startsWith(fixtureUrl)), {
+        timeout: 15_000,
+      })
+      .toBe(true)
 
     // Command palette hides the guest view (View.getVisible via contentView).
     const guestVisible = () =>
@@ -150,8 +167,8 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
     expect(await guestVisible()).toBe(true)
     await page.keyboard.press('Shift+Meta+P')
     await expect.poll(guestVisible, { timeout: 10_000 }).toBe(false)
-    // Palette open; close it and confirm the view returns.
-    await page.keyboard.press('Escape')
+    // Palette open; close it via the backdrop and confirm the view returns.
+    await page.locator('.cpal-backdrop').click({ position: { x: 4, y: 4 } })
     await expect.poll(guestVisible, { timeout: 10_000 }).toBe(true)
 
     // Cookie persists across relaunch with the same user-data-dir.
