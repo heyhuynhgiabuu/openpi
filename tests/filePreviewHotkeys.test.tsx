@@ -8,7 +8,7 @@ vi.mock('../src/lib/shortcutFormat', async (importOriginal) => ({
   isMacPlatform: () => platform.mac,
 }))
 
-function setup() {
+function setup(opts: { findOpen?: boolean; background?: boolean } = {}) {
   const onClose = vi.fn()
   const onSave = vi.fn(async () => {})
   const openFindBar = vi.fn()
@@ -17,9 +17,9 @@ function setup() {
   function Harness() {
     useFilePreviewHotkeys({
       getPaneRef: () => paneRef,
-      isBackground: () => false,
+      isBackground: () => opts.background === true,
       find: {
-        findOpen: () => false,
+        findOpen: () => opts.findOpen === true,
         openFindBar,
         closeFindBar,
         setFindCaseSensitive: vi.fn(),
@@ -51,6 +51,7 @@ function setup() {
     onClose,
     onSave,
     openFindBar,
+    closeFindBar,
   }
 }
 
@@ -79,6 +80,32 @@ describe('file preview hotkeys scope', () => {
     const { onClose } = setup()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('Escape outside the pane leaves an open Find bar alone too', () => {
+    const { outside, onClose, closeFindBar } = setup({ findOpen: true })
+    fireEvent.keyDown(outside, { key: 'Escape' })
+    expect(closeFindBar).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('Escape with nothing focused does not close the file while a dialog is open', () => {
+    const { onClose } = setup()
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    try {
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(onClose).not.toHaveBeenCalled()
+    } finally {
+      dialog.remove()
+    }
+  })
+
+  it('a background preview ignores Escape', () => {
+    const { inPane, onClose } = setup({ background: true })
+    fireEvent.keyDown(inPane, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('on macOS, Ctrl+F and Ctrl+S are left alone and Cmd+F/Cmd+S still work', () => {

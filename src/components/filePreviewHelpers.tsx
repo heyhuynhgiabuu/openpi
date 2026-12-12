@@ -95,6 +95,8 @@ export function useFilePreviewHotkeys(opts: {
   // Escape belongs to this pane when it starts inside it, or when nothing has focus
   // (clicking preview text leaves focus on <body>); never when another control has it.
   const escapeTargetsPane = (e: KeyboardEvent) => {
+    if (document.querySelector('[role="dialog"], [aria-modal="true"], .customizations-modal'))
+      return false
     if (e.target === document.body || e.target === document.documentElement) return true
     const paneRef = opts.getPaneRef()
     return e.target instanceof Node && paneRef?.contains(e.target) === true
