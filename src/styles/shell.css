@@ -2278,6 +2278,8 @@ body.panel-dragging {
   font-size: 13px;
   text-align: center;
   padding: 24px;
+}
+
 /* ── Agent inbox (#302) ── */
 
 .inbox-section {
@@ -2346,4 +2348,24 @@ body.panel-dragging {
 }
 .inbox-dot-running {
   background: var(--ok, #3a9d5d);
+}
+
+.inbox-badge-btn {
+  position: relative;
+}
+.inbox-badge-count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--danger, #d04444);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
 }

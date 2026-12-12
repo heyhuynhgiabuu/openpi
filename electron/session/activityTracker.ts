@@ -1,8 +1,8 @@
 /**
  * activityTracker.ts — main-process owner of per-conversation activity state
  * for the Agent inbox. Subscribes to every tracked conversation's event
- * stream (capped), reduces events via the pure reducer, marks the active
- * conversation viewed, and requests OS notifications on background
+ * stream (capped, soft), reduces events via the pure reducer, marks the
+ * active conversation viewed, and requests OS notifications on background
  * transitions into needs_input / error / unreviewed.
  */
 import {
@@ -20,14 +20,14 @@ export type SubscribeFn = (
 
 export interface ActivityTrackerDeps {
   subscribe: SubscribeFn
-  /** conversationId → {sessionPath, title} (session index row). */
+  /** conversationId → {sessionPath, title} (session index row); re-read on every emit so a late first-prompt title replaces the placeholder. */
   resolveMeta: (conversationId: number) => { sessionPath: string; title: string }
   /** Push a changed entry to the renderer. */
   onUpdate: (entry: ActivityEntry) => void
   /** Request an OS notification for a background transition. */
   notify: (entry: ActivityEntry) => void
   now?: () => number
-  /** Max concurrent subscriptions (default 8). */
+  /** Soft cap on concurrent subscriptions (default 8) — only idle non-active entries are ever evicted; notable/live/active entries may exceed it. */
   cap?: number
 }
 
@@ -49,11 +49,27 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   const cap = deps.cap ?? 8
   const entries = new Map<number, TrackedEntry>()
   const stops = new Map<number, StopFn>()
+  // id → shared subscribe promise: concurrent sync() calls (attach + snapshot
+  // both trigger one) must not double-subscribe the same conversation.
+  const inflight = new Map<number, Promise<void>>()
+  let closed = false
+  let syncGen = 0
   let tick = 0
 
-  const push = (id: number) => {
+  /** Fresh title/sessionPath on every read so a renamed/first-prompt title shows. */
+  const currentEntry = (id: number): ActivityEntry | null => {
     const tracked = entries.get(id)
-    if (tracked) deps.onUpdate({ ...tracked.entry })
+    if (!tracked) return null
+    const meta = deps.resolveMeta(id)
+    if (meta.sessionPath !== tracked.entry.sessionPath || meta.title !== tracked.entry.title) {
+      tracked.entry = { ...tracked.entry, sessionPath: meta.sessionPath, title: meta.title }
+    }
+    return { ...tracked.entry }
+  }
+
+  const push = (id: number) => {
+    const entry = currentEntry(id)
+    if (entry) deps.onUpdate(entry)
   }
 
   const onEvent = (id: number, event: ActivityEvent) => {
@@ -65,52 +81,87 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     if (tracked.entry.status === prev) return
     push(id)
     if (!tracked.active && isNotableStatus(tracked.entry.status)) {
-      deps.notify({ ...tracked.entry })
+      const entry = currentEntry(id)
+      if (entry) deps.notify(entry)
     }
   }
 
-  const track = async (id: number): Promise<void> => {
-    if (stops.has(id)) {
-      const existing = entries.get(id)
-      if (existing) existing.touched = ++tick
-      return
+  const untrack = async (id: number) => {
+    entries.delete(id)
+    const stop = stops.get(id)
+    stops.delete(id)
+    await stop?.().catch(() => undefined)
+  }
+
+  /** Soft cap: only idle non-active entries may leave; notable/live/active stay subscribed past the cap. */
+  const evictOverflow = async (newestId: number): Promise<void> => {
+    const overflow = stops.size - cap
+    if (overflow <= 0) return
+    const evictable = [...entries.keys()]
+      .filter(
+        (key) =>
+          key !== newestId && !entries.get(key)?.active && entries.get(key)?.entry.status === 'idle'
+      )
+      .sort((a, b) => (entries.get(a)?.touched ?? 0) - (entries.get(b)?.touched ?? 0))
+    for (const key of evictable.slice(0, overflow)) {
+      await untrack(key)
     }
-    const meta = deps.resolveMeta(id)
-    entries.set(id, {
-      entry: { conversationId: id, ...meta, status: 'idle', since: now() },
-      active: false,
-      touched: ++tick,
-    })
+  }
+
+  const trackInner = async (id: number): Promise<void> => {
+    if (closed) return
+    const existing = entries.get(id)
+    if (existing) {
+      existing.touched = ++tick
+      if (stops.has(id)) return
+    } else {
+      const meta = deps.resolveMeta(id)
+      entries.set(id, {
+        entry: { conversationId: id, ...meta, status: 'idle', since: now() },
+        active: false,
+        touched: ++tick,
+      })
+    }
+    let stop: StopFn
     try {
-      stops.set(id, await deps.subscribe(id, (event) => onEvent(id, event)))
+      stop = await deps.subscribe(id, (event) => onEvent(id, event))
     } catch {
       entries.delete(id)
       return
     }
-    // Evict least-recently-touched INACTIVE conversations beyond the cap.
-    const overflow = stops.size - cap
-    if (overflow <= 0) return
-    const idle = [...entries.keys()]
-      .filter((key) => key !== id && !entries.get(key)?.active)
-      .sort((a, b) => (entries.get(a)?.touched ?? 0) - (entries.get(b)?.touched ?? 0))
-    for (const key of idle.slice(0, overflow)) {
-      entries.delete(key)
-      const stop = stops.get(key)
-      stops.delete(key)
-      await stop?.().catch(() => undefined)
+    // Subscribe resolved after close() or after an untrack removed the entry:
+    // the late stop must fire immediately or the subscription leaks.
+    if (closed || !entries.has(id)) {
+      await stop().catch(() => undefined)
+      return
     }
+    stops.set(id, stop)
+    await evictOverflow(id)
+  }
+
+  const track = (id: number): Promise<void> => {
+    const running = inflight.get(id)
+    if (running) return running
+    const p = trackInner(id).finally(() => inflight.delete(id))
+    inflight.set(id, p)
+    return p
   }
 
   return {
     async sync(conversationIds) {
+      const gen = ++syncGen
       for (const id of conversationIds) {
         await track(id)
       }
-      for (const [id, stop] of [...stops]) {
+      // A newer sync() superseded this one's untracking pass — otherwise the
+      // older (now stale) id list would untrack entries the newer sync added.
+      if (gen !== syncGen) return
+      // Untrack by entry, not just by stop: an in-flight subscribe whose stop
+      // has not resolved yet must also be dropped (trackInner then stops it
+      // the moment it lands).
+      for (const id of [...entries.keys()]) {
         if (conversationIds.includes(id)) continue
-        stops.delete(id)
-        entries.delete(id)
-        await stop().catch(() => undefined)
+        await untrack(id)
       }
     },
     setActive(conversationId) {
@@ -128,8 +179,12 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
         }
       }
     },
-    snapshot: () => [...entries.values()].map((tracked) => ({ ...tracked.entry })),
+    snapshot: () =>
+      [...entries.keys()]
+        .map((id) => currentEntry(id))
+        .filter((entry): entry is ActivityEntry => entry !== null),
     async close() {
+      closed = true
       const all = [...stops.values()]
       stops.clear()
       entries.clear()

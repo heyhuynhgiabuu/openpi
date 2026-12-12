@@ -561,7 +561,7 @@ Item 7 was the final gate before flipping the default; the owner explicitly acce
 |---|---|---|
 | P0 | In-app Browser (#301) — human-driven WebContentsView tab | ◐ |
 | P0b | Agent browser control — decision doc first | ○ |
-| P1 | Agent inbox / activity model | ○ |
+| P1 | Agent inbox / activity model | ◐ (#302 slice 1: activity model, Homescreen inbox, TopBar badge; needs_input from gates is slice 2) |
 | P1 | Plan & Walkthrough review via opt-in template | ○ |
 | P2 | Since-last-seen Changes, editable queued messages, ⌘L quote, duplicate session | ○ |
 

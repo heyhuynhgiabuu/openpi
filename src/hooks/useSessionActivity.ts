@@ -11,9 +11,11 @@ export function useSessionActivity(): () => ActivityEntry[] {
   const [entries, setEntries] = createSignal<ActivityEntry[]>([])
 
   onSettled(() => {
+    const api = window.openpi
+    if (!api?.sessionActivitySnapshot || !api?.onSessionActivityUpdate) return
     // Any update that races the snapshot fetch wins: it lands in `entries`
     // before the promise resolves, and the merge below re-applies it on top.
-    void window.openpi
+    void api
       .sessionActivitySnapshot()
       .then((snapshot) => {
         setEntries((prev) => {
@@ -25,7 +27,7 @@ export function useSessionActivity(): () => ActivityEntry[] {
       })
       .catch(() => undefined)
 
-    return window.openpi.onSessionActivityUpdate((entry) => {
+    return api.onSessionActivityUpdate((entry) => {
       setEntries((prev) => [
         ...prev.filter((e) => e.conversationId !== entry.conversationId),
         entry,
