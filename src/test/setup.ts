@@ -21,7 +21,7 @@ import { TextDecoder, TextEncoder } from 'node:util'
 // invariant esbuild checks. setupFiles always run before test collection.
 const GlobalUint8Array = globalThis.Uint8Array
 const nodeEncoder = new TextEncoder()
-const nodeDecoder = new TextDecoder()
+const NodeTextDecoder = globalThis.TextDecoder
 
 class RealmSafeTextEncoder {
   encoding(): string {
@@ -40,13 +40,32 @@ class RealmSafeTextEncoder {
   }
 }
 
+// One real decoder per instance, with its label and options: `decode(chunk, { stream: true })`
+// keeps a multi-byte character split across chunks, as in a browser.
 class RealmSafeTextDecoder {
-  get encoding(): string {
-    return 'utf-8'
+  readonly #decoder: InstanceType<typeof NodeTextDecoder>
+
+  constructor(label?: string, options?: TextDecoderOptions) {
+    this.#decoder = new NodeTextDecoder(label, options)
   }
 
-  decode(input?: ArrayBuffer | ArrayBufferView | null): string {
-    return nodeDecoder.decode(input as unknown as Parameters<typeof nodeDecoder.decode>[0])
+  get encoding(): string {
+    return this.#decoder.encoding
+  }
+
+  get fatal(): boolean {
+    return this.#decoder.fatal
+  }
+
+  get ignoreBOM(): boolean {
+    return this.#decoder.ignoreBOM
+  }
+
+  decode(input?: ArrayBuffer | ArrayBufferView | null, options?: TextDecodeOptions): string {
+    return this.#decoder.decode(
+      input as unknown as Parameters<InstanceType<typeof NodeTextDecoder>['decode']>[0],
+      options
+    )
   }
 }
 

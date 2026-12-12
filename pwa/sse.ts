@@ -103,7 +103,8 @@ export function openEventStream(
         for (;;) {
           const { done, value } = await reader.read()
           if (done) break
-          for (const frame of parser.push(decoder.decode(value))) onFrame(frame)
+          // `stream: true` holds back a multi-byte character split across chunks.
+          for (const frame of parser.push(decoder.decode(value, { stream: true }))) onFrame(frame)
         }
       } catch {
         // Aborted or dropped; fall through to the backoff.
