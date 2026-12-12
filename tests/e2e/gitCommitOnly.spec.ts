@@ -6,7 +6,8 @@ import { _electron as electron, expect, test } from '@playwright/test'
 
 /**
  * A commit from the Git panel contains only the files it names. A protected file staged
- * elsewhere (the agent, a terminal) stays staged and never rides along (#211).
+ * elsewhere (the agent, a terminal) stays staged and never rides along (#211), and a staged
+ * rename selected by its destination still removes the old path.
  */
 test('a Git panel commit leaves a file staged elsewhere out of the commit', async () => {
   test.skip(
@@ -61,6 +62,16 @@ test('a Git panel commit leaves a file staged elsewhere out of the commit', asyn
     await page.evaluate(() => window.openpi.git.commit(['feature.txt'], 'add feature', false))
 
     expect(git('show', '--name-only', '--format=', 'HEAD').trim()).toBe('feature.txt')
+    expect(git('diff', '--cached', '--name-only').trim()).toBe('.env')
+
+    // The panel lists a staged rename once, under its destination; the commit takes both sides.
+    git('mv', 'README.md', 'GUIDE.md')
+    await page.evaluate(() => window.openpi.git.commit(['GUIDE.md'], 'rename readme', false))
+
+    expect(git('ls-tree', '--name-only', 'HEAD').trim().split('\n')).toEqual([
+      'GUIDE.md',
+      'feature.txt',
+    ])
     expect(git('diff', '--cached', '--name-only').trim()).toBe('.env')
   } finally {
     await app.close().catch(() => {})

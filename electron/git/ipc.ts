@@ -143,12 +143,13 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
     const { paths, message, push, amend, signoff } = gitCommitSchema.parse(raw)
-    const { allowed: safePaths, blocked: blockedPaths } = deps.filterBlockedPaths(paths, cwd)
+    const git = await deps.getGitHost()
+    const selected = await git.withRenameSources(cwd, paths)
+    const { allowed: safePaths, blocked: blockedPaths } = deps.filterBlockedPaths(selected, cwd)
     if (blockedPaths.length > 0) {
       const labels = blockedPaths.map((blockedPath) => path.basename(blockedPath.path)).join(', ')
       throw new Error(`Commit blocked: ${labels} matches a protected path policy.`)
     }
-    const git = await deps.getGitHost()
     await git.commitFiles(cwd, safePaths, message, push, { amend, signoff })
   })
 

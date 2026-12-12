@@ -31,6 +31,7 @@ export {
   getGitStatus,
   getWorkspaceSummary,
 } from './gitDiffStatus'
+export { withRenameSources } from './gitCommitScope'
 export { getFileTree, startFileTreeWatch, stopFileTreeWatch } from './gitFileTree'
 export { getGitHistory, getGitRefs } from './gitHistory'
 export type { HunkActionResult } from './gitMutations'

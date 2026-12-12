@@ -1,4 +1,4 @@
-import type simpleGit from 'simple-git'
+import simpleGit from 'simple-git'
 
 type Git = ReturnType<typeof simpleGit>
 
@@ -34,4 +34,38 @@ export async function assertIndexMatchesSelection(git: Git, selected: string[]):
       `A merge or cherry-pick commit takes every staged change, and these are staged but not selected: ${extra.slice(0, 3).join(', ')}${extra.length > 3 ? ', …' : ''}. Select or unstage them first.`
     )
   }
+}
+
+/**
+ * The panel shows a staged rename as one row (its destination), so a selection names only the
+ * new path. Add each selected rename's source, so the commit also records the old path's
+ * removal and protected-path checks see it too.
+ */
+export async function withRenameSources(cwd: string, paths: string[]): Promise<string[]> {
+  const out = await simpleGit({ baseDir: cwd }).raw([
+    'diff',
+    '--cached',
+    '--name-status',
+    '-M',
+    '--relative',
+    '-z',
+  ])
+  const fields = out.split('\0')
+  const selected = new Set(paths)
+  const sources: string[] = []
+  for (let i = 0; i < fields.length; i += 1) {
+    const status = fields[i] ?? ''
+    if (!status) continue
+    if (status.startsWith('R') || status.startsWith('C')) {
+      const from = fields[i + 1] ?? ''
+      const to = fields[i + 2] ?? ''
+      i += 2
+      if (status.startsWith('R') && from && selected.has(to) && !selected.has(from)) {
+        sources.push(from)
+      }
+    } else {
+      i += 1
+    }
+  }
+  return [...paths, ...sources]
 }

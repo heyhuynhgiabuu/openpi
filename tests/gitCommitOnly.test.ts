@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { withRenameSources } from '../electron/git/gitCommitScope'
 import { commitFiles } from '../electron/git/gitMutations'
 
 // Pin identity: env vars beat .git/config, so a CI runner's empty identity cannot break commits.
@@ -31,7 +32,10 @@ function makeRepo(): string {
 }
 
 const committedPaths = (repo: string) =>
-  git(repo, ['show', '--name-only', '--format=', 'HEAD']).split('\n').filter(Boolean).sort()
+  git(repo, ['show', '--name-only', '--no-renames', '--format=', 'HEAD'])
+    .split('\n')
+    .filter(Boolean)
+    .sort()
 const stagedPaths = (repo: string) =>
   git(repo, ['diff', '--cached', '--name-only']).split('\n').filter(Boolean).sort()
 const commitCount = (repo: string) => git(repo, ['rev-list', '--count', 'HEAD']).trim()
@@ -167,5 +171,32 @@ describe('commitFiles commits only the selected paths', () => {
 
     expect(git(repo, ['log', '-1', '--format=%s']).trim()).toBe('pick side')
     expect(git(repo, ['show', 'HEAD:README.md'])).toBe('resolved\n')
+  })
+
+  itGit('commits both sides of a staged rename when the panel selects only its row', async () => {
+    const repo = makeRepo()
+    git(repo, ['mv', 'old.txt', 'new.txt'])
+    writeFileSync(join(repo, 'other.txt'), 'other\n')
+    git(repo, ['add', '--', 'other.txt'])
+
+    // The panel lists a staged rename once, under its destination.
+    const selection = await withRenameSources(repo, ['new.txt'])
+    expect(selection).toEqual(['new.txt', 'old.txt'])
+    await commitFiles(repo, selection, 'rename old to new')
+
+    expect(committedPaths(repo)).toEqual(['new.txt', 'old.txt'])
+    expect(git(repo, ['ls-tree', '--name-only', 'HEAD']).split('\n').filter(Boolean)).toEqual([
+      'README.md',
+      'new.txt',
+    ])
+    expect(stagedPaths(repo)).toEqual(['other.txt'])
+  })
+
+  itGit('adds no rename source for an unselected rename', async () => {
+    const repo = makeRepo()
+    git(repo, ['mv', 'old.txt', 'new.txt'])
+    writeFileSync(join(repo, 'README.md'), 'changed\n')
+
+    expect(await withRenameSources(repo, ['README.md'])).toEqual(['README.md'])
   })
 })
