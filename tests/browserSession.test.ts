@@ -22,11 +22,16 @@ function makeFakeSession(): FakeSession {
 
 interface FakeContents {
   handlers: Record<string, (...args: unknown[]) => void>
-  windowOpenHandler: ((details: { url: string }) => { action: string }) | null
+  windowOpenHandler:
+    | ((details: { url: string; referrer: { url: string } }) => { action: string })
+    | null
   loadURL: ReturnType<typeof vi.fn>
+  getURL: () => string
   isDestroyed: () => boolean
   on: (event: string, handler: (...args: unknown[]) => void) => void
-  setWindowOpenHandler: (handler: (details: { url: string }) => { action: string }) => void
+  setWindowOpenHandler: (
+    handler: (details: { url: string; referrer: { url: string } }) => { action: string }
+  ) => void
 }
 
 function makeFakeContents(): FakeContents {
@@ -34,6 +39,7 @@ function makeFakeContents(): FakeContents {
     handlers: {},
     windowOpenHandler: null,
     loadURL: vi.fn().mockResolvedValue(undefined),
+    getURL: () => 'https://page.example/',
     isDestroyed: () => false,
     on(event, handler) {
       this.handlers[event] = handler
@@ -89,20 +95,58 @@ describe('guardBrowserContents', () => {
     expect(callback).toHaveBeenCalledWith(false)
   })
 
-  it('denies window.open and loads allowed URLs in the same view', () => {
+  it('rejects select-client-certificate', () => {
     const wc = makeFakeContents()
     // SAFETY: minimal WebContents-shaped fake.
     guardBrowserContents(wc as never)
-    const response = wc.windowOpenHandler?.({ url: 'https://example.com' })
+    const event = { preventDefault: vi.fn() }
+    const callback = vi.fn()
+    wc.handlers['select-client-certificate'](event, 'https://x', [], callback)
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(callback).not.toHaveBeenCalled()
+  })
+
+  it('prevents will-prevent-unload so beforeunload cannot trap navigation', () => {
+    const wc = makeFakeContents()
+    // SAFETY: minimal WebContents-shaped fake.
+    guardBrowserContents(wc as never)
+    const event = { preventDefault: vi.fn() }
+    wc.handlers['will-prevent-unload'](event)
+    expect(event.preventDefault).toHaveBeenCalled()
+  })
+
+  it('folds a top-level window.open (referrer matches current page) into the same view', () => {
+    const wc = makeFakeContents()
+    // SAFETY: minimal WebContents-shaped fake.
+    guardBrowserContents(wc as never)
+    const response = wc.windowOpenHandler?.({
+      url: 'https://example.com',
+      referrer: { url: 'https://page.example/' },
+    })
     expect(response).toEqual({ action: 'deny' })
     expect(wc.loadURL).toHaveBeenCalledWith('https://example.com/')
+  })
+
+  it('denies a frame-originated window.open without navigating the view', () => {
+    const wc = makeFakeContents()
+    // SAFETY: minimal WebContents-shaped fake.
+    guardBrowserContents(wc as never)
+    const response = wc.windowOpenHandler?.({
+      url: 'https://example.com',
+      referrer: { url: 'https://ad-iframe.example/' },
+    })
+    expect(response).toEqual({ action: 'deny' })
+    expect(wc.loadURL).not.toHaveBeenCalled()
   })
 
   it('denies window.open without loading for blocked URLs', () => {
     const wc = makeFakeContents()
     // SAFETY: minimal WebContents-shaped fake.
     guardBrowserContents(wc as never)
-    const response = wc.windowOpenHandler?.({ url: 'file:///etc/hosts' })
+    const response = wc.windowOpenHandler?.({
+      url: 'file:///etc/hosts',
+      referrer: { url: 'https://page.example/' },
+    })
     expect(response).toEqual({ action: 'deny' })
     expect(wc.loadURL).not.toHaveBeenCalled()
   })

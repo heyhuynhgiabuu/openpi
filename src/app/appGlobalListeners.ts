@@ -68,7 +68,7 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
     }
     document.addEventListener('openpi:open-customizations', openCustomizationsViaEvent)
 
-    // Shortcuts forwarded from the Browser guest view (⌘⇧P, ⌘W, ⌘L, Esc).
+    // Shortcuts forwarded from the Browser guest view (⌘⇧P, ⌘W, ⌘L).
     const removeBrowserShortcut = window.openpi.browser.onBrowserShortcut((shortcut) => {
       switch (shortcut.key) {
         case 'command-palette':

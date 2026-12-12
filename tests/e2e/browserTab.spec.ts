@@ -22,11 +22,26 @@ function initWorkspace(): string {
 }
 
 function serveFixture(): Promise<{ server: http.Server; url: string }> {
-  const server = http.createServer((_req, res) => {
+  const server = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'text/html')
+    const origin = `http://${req.headers.host ?? '127.0.0.1'}`
+    if (req.url === '/frame') {
+      // A frame document that tries to open a window — its referrer is this
+      // frame URL, not the top-level page, so the fold must be denied.
+      res.end(`<!doctype html><html><body><script>
+        window.__popup = window.open('${origin}/second')
+      </script></body></html>`)
+      return
+    }
+    if (req.url === '/second') {
+      res.setHeader('Set-Cookie', 'openpi-e2e-second=1; Path=/')
+      res.end('<!doctype html><html><body><h1>SECOND_PAGE</h1></body></html>')
+      return
+    }
     res.setHeader('Set-Cookie', 'openpi-e2e-cookie=alive; Path=/')
     res.end(`<!doctype html><html><body>
 <h1 id="marker">OPENPI_BROWSER_FIXTURE</h1>
+<iframe src="/frame"></iframe>
 <script>
   window.__popup = window.open('about:blank')
 </script></body></html>`)
@@ -97,6 +112,11 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
     const launched = app
     const page = await launched.firstWindow()
     await page.setViewportSize({ width: 1280, height: 800 })
+    // Move the window away from the screen origin: view bounds are
+    // window-relative, so a screen-coordinates clamp must fail this test.
+    await liveApp(app).evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setPosition(400, 300)
+    })
     await expect(page.locator('#root')).not.toBeEmpty()
     await liveApp(app).evaluate(({ dialog }, target) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] })
@@ -116,6 +136,29 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
         timeout: 15_000,
       })
       .toBe(true)
+
+    // View bounds match the placeholder's window-relative rect (±1px).
+    const placeholderRect = await page.locator('[data-browser-viewport]').boundingBox()
+    expect(placeholderRect).not.toBeNull()
+    const viewBounds = await liveApp(app).evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      const view = win?.contentView.children.find((v) => 'webContents' in v)
+      return view?.getBounds() ?? null
+    })
+    expect(viewBounds).not.toBeNull()
+    if (placeholderRect && viewBounds) {
+      expect(Math.abs(viewBounds.x - placeholderRect.x)).toBeLessThanOrEqual(1)
+      expect(Math.abs(viewBounds.y - placeholderRect.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(viewBounds.width - placeholderRect.width)).toBeLessThanOrEqual(1)
+      expect(Math.abs(viewBounds.height - placeholderRect.height)).toBeLessThanOrEqual(1)
+    }
+
+    // The fixture iframe tried to window.open('/second'): the opener is a
+    // frame, not the main frame, so the fold is denied and the view is still
+    // on the fixture page.
+    await page.waitForTimeout(1_000)
+    const afterIframe = await guestUrls(liveApp(app))
+    expect(afterIframe.some((u) => u === `${fixtureUrl}/second`)).toBe(false)
 
     // The guest has no preload: window.openpi is undefined there.
     const hasOpenpi = await liveApp(app).evaluate(async ({ webContents }, prefix) => {
@@ -138,15 +181,19 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
     const countBefore = (await guestUrls(liveApp(app))).length
     await liveApp(app).evaluate(async ({ webContents }, prefix) => {
       const guest = webContents.getAllWebContents().find((wc) => wc.getURL().startsWith(prefix))
-      await guest?.executeJavaScript("window.open('https://example.com')")
+      await guest?.executeJavaScript(`window.open('${prefix}/second')`)
     }, fixtureUrl)
     await page.waitForTimeout(500)
     expect((await guestUrls(liveApp(app))).length).toBe(countBefore)
     await expect
-      .poll(async () => (await guestUrls(liveApp(app))).some((u) => u.includes('example.com')), {
+      .poll(async () => (await guestUrls(liveApp(app))).some((u) => u.endsWith('/second')), {
         timeout: 15_000,
       })
       .toBe(true)
+
+    // The folded navigation updated the address bar once it lost focus.
+    await page.locator('.browser-address').blur()
+    await expect(page.locator('.browser-address')).toHaveValue(`${fixtureUrl}/second`)
 
     // Navigate back to the fixture for the visibility + relaunch checks.
     await page.locator('.browser-address').fill(fixtureUrl + '/back')

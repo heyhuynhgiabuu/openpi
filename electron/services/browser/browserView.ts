@@ -90,7 +90,10 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
 
   const applyBounds = () => {
     if (!view || !lastBounds || mainWindow.isDestroyed()) return
-    const content = mainWindow.getContentBounds()
+    // setBounds is window-relative — clamp against the content size at
+    // origin (0,0), NOT getContentBounds() which is in screen coordinates.
+    const [cw, ch] = mainWindow.getContentSize()
+    const content: Rectangle = { x: 0, y: 0, width: cw, height: ch }
     const zoom = mainWindow.webContents.getZoomFactor() || 1
     const scaled: Rectangle = {
       x: Math.round(lastBounds.x * zoom),
@@ -155,6 +158,7 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
   }
 
   mainWindow.on('closed', () => {
+    if (view && !view.webContents.isDestroyed()) view.webContents.close()
     view = null
     lastBounds = null
   })
@@ -205,12 +209,9 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
       else wc.openDevTools({ mode: 'detach' })
     },
     close() {
-      if (!view || mainWindow.isDestroyed()) {
-        view = null
-        return
-      }
-      mainWindow.contentView.removeChildView(view)
-      view.webContents.close()
+      if (!view) return
+      if (!mainWindow.isDestroyed()) mainWindow.contentView.removeChildView(view)
+      if (!view.webContents.isDestroyed()) view.webContents.close()
       view = null
     },
     exists: () => view !== null,

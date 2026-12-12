@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronRight, Code2, RotateCcw, Square } from '@/lib/icons'
-import { createSignal, Show } from 'solid-js'
+import { createSignal, createTrackedEffect, Show } from 'solid-js'
 import type { BrowserDevicePreset, BrowserState } from '../../lib/ipc'
 
 export interface BrowserToolbarProps {
@@ -13,6 +13,14 @@ export interface BrowserToolbarProps {
 
 export function BrowserToolbar(props: BrowserToolbarProps) {
   const [address, setAddress] = createSignal('')
+  let addressEl: HTMLInputElement | undefined
+
+  // Reflect navigations that didn't come through this input (redirects, link
+  // clicks, popup folds, back/forward) — but never while the user is typing.
+  createTrackedEffect(() => {
+    const url = props.state()?.url
+    if (url !== undefined && document.activeElement !== addressEl) setAddress(url)
+  })
 
   const submit = () => {
     const value = address().trim()
@@ -62,12 +70,18 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         </button>
       </Show>
       <input
+        ref={addressEl}
         type="text"
         class="browser-address"
         aria-label="Address"
-        placeholder="Search or enter address"
+        placeholder="Enter address"
+        title={props.state()?.title ?? 'Address'}
         value={address()}
         onInput={(e) => setAddress(e.currentTarget.value)}
+        onBlur={() => {
+          const url = props.state()?.url
+          if (url !== undefined) setAddress(url)
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') submit()
         }}
