@@ -3,6 +3,7 @@
  * side panel and overview slot, and the bottom terminal drawer.
  */
 
+import { gitChangeCount } from '../../lib/gitStats'
 import { createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
 import type { AppSessionMemos } from '../../app/appSessionMemos'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
@@ -72,10 +73,7 @@ export function WorkbenchLayout(props: {
     if (props.terminalOpen) setTerminalMounted(true)
   })
 
-  const changeCount = () =>
-    props.session.gitStats
-      ? (props.session.gitStats.changed ?? 0) + (props.session.gitStats.untracked ?? 0) || null
-      : null
+  const changeCount = () => gitChangeCount(props.session.gitStats)
 
   const openReview = (preferLastTurn?: boolean) => {
     const useLastTurn =

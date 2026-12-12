@@ -5,6 +5,7 @@
  * hook's reactive owner (uses onMount).
  */
 
+import { type GitStats, gitStatsFromStatus } from '../../lib/gitStats'
 import { createEffect, flush, onSettled } from 'solid-js'
 import type { ModelInfo, SessionEvent, SessionReady, WorkspaceSummaryInfo } from '../../lib/ipc'
 import type { Message } from '../../types/session'
@@ -40,14 +41,7 @@ export interface SessionIpcWiringDeps {
   setContextPercent: (value: number | null) => void
   setWorkspaceSummary: (value: WorkspaceSummaryInfo | null) => void
   setGitBranch: (value: string | null) => void
-  setGitStats: (
-    value: {
-      added: number
-      removed: number
-      untracked: number
-      changed: number
-    } | null
-  ) => void
+  setGitStats: (value: GitStats | null) => void
 }
 
 /** Refresh effects: models on session-ready, task-history polling, and the
@@ -172,12 +166,7 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
 
     unsubs.push(
       window.openpi.git.onStatusChanged((s) => {
-        deps.setGitStats({
-          added: s.totalAdded,
-          removed: s.totalRemoved,
-          untracked: s.files.filter((f) => f.status === '?').length,
-          changed: s.files.length,
-        })
+        deps.setGitStats(gitStatsFromStatus(s))
       })
     )
 
