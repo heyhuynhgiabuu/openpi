@@ -232,4 +232,35 @@ describe('commitFiles commits only the selected paths', () => {
     ])
     expect(stagedPaths(repo)).toEqual([])
   })
+
+  itGit('commits a directory-case rename selected by its new path', async () => {
+    const repo = makeRepo()
+    mkdirSync(join(repo, 'Dir'))
+    writeFileSync(join(repo, 'Dir', 'a.txt'), 'a\n')
+    git(repo, ['add', '--', 'Dir/a.txt'])
+    git(repo, ['commit', '-m', 'add Dir'])
+    // Two steps, so the rename also works on a case-insensitive disk.
+    git(repo, ['mv', 'Dir', 'tmp-dir'])
+    git(repo, ['mv', 'tmp-dir', 'dir'])
+
+    const selection = await withRenameSources(repo, ['dir/a.txt'])
+    expect(selection).toEqual(['dir/a.txt', 'Dir/a.txt'])
+    await commitFiles(repo, selection, 'lowercase dir')
+
+    expect(git(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).toContain('dir/a.txt')
+    expect(git(repo, ['ls-tree', '-r', '--name-only', 'HEAD'])).not.toContain('Dir/a.txt')
+    expect(stagedPaths(repo)).toEqual([])
+  })
+
+  itGit('never reports success when git made no commit', async () => {
+    const repo = makeRepo()
+    const before = git(repo, ['rev-parse', 'HEAD'])
+
+    // Git prints "nothing to commit" on stdout and exits 1, which simple-git does not reject.
+    await expect(commitFiles(repo, ['README.md'], 'no change')).rejects.toThrow(
+      /Nothing was committed/
+    )
+
+    expect(git(repo, ['rev-parse', 'HEAD'])).toBe(before)
+  })
 })

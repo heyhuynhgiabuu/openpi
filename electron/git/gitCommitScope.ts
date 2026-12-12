@@ -32,17 +32,22 @@ export async function stagedOutsideSelection(git: Git, selected: string[]): Prom
 }
 
 /**
- * Whether `relPath` exists under `cwd` with exactly this case. On a case-insensitive disk
- * (macOS, Windows) `Foo.txt` "exists" after `git mv Foo.txt foo.txt`, though it is gone.
+ * Whether `relPath` exists under `cwd` with exactly this case in every segment. On a
+ * case-insensitive disk (macOS, Windows) `Foo.txt` or `Dir/a` still "exists" after
+ * `git mv Foo.txt foo.txt` or a directory-case rename, though that name is gone.
  */
 export function existsWithExactCase(cwd: string, relPath: string): boolean {
-  const full = path.join(cwd, relPath)
-  if (!fs.existsSync(full)) return false
-  try {
-    return fs.readdirSync(path.dirname(full)).includes(path.basename(full))
-  } catch {
-    return false
+  if (!fs.existsSync(path.join(cwd, relPath))) return false
+  let dir = cwd
+  for (const segment of relPath.split('/').filter(Boolean)) {
+    try {
+      if (!fs.readdirSync(dir).includes(segment)) return false
+    } catch {
+      return false
+    }
+    dir = path.join(dir, segment)
   }
+  return true
 }
 
 /**

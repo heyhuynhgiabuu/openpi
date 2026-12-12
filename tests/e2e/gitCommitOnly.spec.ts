@@ -29,7 +29,7 @@ test('a Git panel commit leaves a file staged elsewhere out of the commit', asyn
         })
       } catch (err) {
         if (attempt >= 20 || !String(err).includes('index.lock')) throw err
-        execFileSync('sleep', ['0.1'])
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
       }
     }
   }

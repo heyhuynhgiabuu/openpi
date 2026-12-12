@@ -78,6 +78,11 @@ async function assertIndexInsideWorkspace(git: ReturnType<typeof simpleGit>): Pr
   }
 }
 
+async function headId(git: ReturnType<typeof simpleGit>): Promise<string> {
+  // An unborn branch has no HEAD yet: empty, so its first commit still counts as a change.
+  return (await git.raw(['rev-parse', '--quiet', '--verify', 'HEAD']).catch(() => '')).trim()
+}
+
 async function existsInHead(git: ReturnType<typeof simpleGit>, filePath: string): Promise<boolean> {
   try {
     // `./` resolves the path against cwd, like the pathspecs above, even in a subfolder.
@@ -145,7 +150,13 @@ export async function commitFiles(
     // something else is staged (agent, terminal), `--only` commits just these paths and the
     // rest stays staged. Git refuses `--only` mid-merge/cherry-pick, handled above.
     if (extra.length > 0) commitArgs.push('--only', '--', ...committable.map(literalPathspec))
+    const headBefore = await headId(git)
     await git.raw(commitArgs)
+    // simple-git resolves when git exits non-zero without stderr (e.g. "nothing to commit" on
+    // stdout), so confirm a commit was made. An amend can reproduce the same id; skip it.
+    if (!options.amend && (await headId(git)) === headBefore) {
+      throw new Error('Nothing was committed. The selected changes are still staged.')
+    }
     if (push) {
       await git.push()
     }
