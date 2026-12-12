@@ -18,8 +18,21 @@ test('a Git panel commit leaves a file staged elsewhere out of the commit', asyn
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-commit-e2e-'))
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-commit-repo-')))
-  const git = (...args: string[]) =>
-    execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  // The app polls `git status`, which briefly holds index.lock; retry our own git on that.
+  const git = (...args: string[]): string => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return execFileSync('git', args, {
+          cwd: repo,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+      } catch (err) {
+        if (attempt >= 20 || !String(err).includes('index.lock')) throw err
+        execFileSync('sleep', ['0.1'])
+      }
+    }
+  }
   git('init', '-b', 'main')
   git('config', 'user.email', 'commit-e2e@openpi.test')
   git('config', 'user.name', 'OpenPi Commit E2E')

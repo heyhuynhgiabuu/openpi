@@ -14,7 +14,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitSyncAction, GitSyncResult } from '../../src/lib/ipc'
-import { assertIndexMatchesSelection, mustCommitWholeIndex } from './gitCommitScope'
+import { existsWithExactCase, mustCommitWholeIndex, stagedOutsideSelection } from './gitCommitScope'
 import { assertSafeGitPathspec, literalPathspec } from './gitInternal'
 import { getWorkspacePrefix, toWorkspacePath } from './gitPrefix'
 import { assertSafeBranchName } from './gitRef'
@@ -105,7 +105,8 @@ export async function commitFiles(
     // Stage each file explicitly — never use `git add .`
     const committable: string[] = []
     for (const p of safePaths) {
-      const existsOnDisk = fs.existsSync(path.join(cwd, p))
+      // Exact case: after a case-only rename the old name is gone even on a case-insensitive disk.
+      const existsOnDisk = existsWithExactCase(cwd, p)
       if (!existsOnDisk) {
         try {
           await git.rm(['--cached', '--', literalPathspec(p)])
@@ -127,22 +128,23 @@ export async function commitFiles(
       }
       committable.push(p)
     }
-    const wholeIndex = await mustCommitWholeIndex(git)
-    if (committable.length === 0 && !options.amend && !wholeIndex) {
+    const mustTakeIndex = await mustCommitWholeIndex(git)
+    if (committable.length === 0 && !options.amend && !mustTakeIndex) {
       throw new Error('Nothing to commit: none of the selected files has changes.')
+    }
+    const extra = await stagedOutsideSelection(git, safePaths)
+    if (mustTakeIndex && extra.length > 0) {
+      throw new Error(
+        `A merge or cherry-pick commit takes every staged change, and these are staged but not selected: ${extra.slice(0, 3).join(', ')}${extra.length > 3 ? ', …' : ''}. Select or unstage them first.`
+      )
     }
     const commitArgs = ['commit', '-m', message]
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')
-    if (wholeIndex) {
-      // Concluding a merge or cherry-pick: git commits the whole index, so it must hold
-      // exactly the selection.
-      await assertIndexMatchesSelection(git, safePaths)
-    } else {
-      // `--only` commits just these paths; anything else staged stays staged and out of the
-      // commit, so a file staged elsewhere (agent, terminal) never rides along.
-      commitArgs.push('--only', '--', ...committable.map(literalPathspec))
-    }
+    // The index holding exactly the selection is the usual case: commit it whole. Only when
+    // something else is staged (agent, terminal), `--only` commits just these paths and the
+    // rest stays staged. Git refuses `--only` mid-merge/cherry-pick, handled above.
+    if (extra.length > 0) commitArgs.push('--only', '--', ...committable.map(literalPathspec))
     await git.raw(commitArgs)
     if (push) {
       await git.push()

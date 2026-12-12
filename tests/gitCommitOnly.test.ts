@@ -217,4 +217,19 @@ describe('commitFiles commits only the selected paths', () => {
     expect(git(repo, ['show', 'HEAD:old.txt'])).toBe('old\n')
     expect(() => git(repo, ['grep', 'SECRET', 'HEAD'])).toThrow()
   })
+
+  itGit('commits a case-only rename, even on a case-insensitive disk', async () => {
+    const repo = makeRepo()
+    git(repo, ['mv', 'old.txt', 'Old.txt'])
+
+    const selection = await withRenameSources(repo, ['Old.txt'])
+    expect(selection).toEqual(['Old.txt', 'old.txt'])
+    await commitFiles(repo, selection, 'capitalize old')
+
+    expect(git(repo, ['ls-tree', '--name-only', 'HEAD']).split('\n').filter(Boolean)).toEqual([
+      'Old.txt',
+      'README.md',
+    ])
+    expect(stagedPaths(repo)).toEqual([])
+  })
 })

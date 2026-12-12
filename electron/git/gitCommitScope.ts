@@ -20,21 +20,28 @@ export async function mustCommitWholeIndex(git: Git): Promise<boolean> {
 }
 
 /**
- * For a whole-index commit, refuse when the index holds staged changes the caller did not
- * select, so nothing staged elsewhere (the agent, a terminal) rides along unseen.
+ * Staged paths the caller did not select. `--relative` gives cwd-relative names, like the
+ * selected paths; outside-workspace entries are refused earlier by assertIndexInsideWorkspace.
  */
-export async function assertIndexMatchesSelection(git: Git, selected: string[]): Promise<void> {
-  // --relative: cwd-relative names, like the selected paths; outside-workspace entries are
-  // refused earlier by assertIndexInsideWorkspace.
+export async function stagedOutsideSelection(git: Git, selected: string[]): Promise<string[]> {
   const staged = (
     await git.raw(['diff', '--cached', '--name-only', '--no-renames', '--relative', '-z'])
   ).split('\0')
   const chosen = new Set(selected)
-  const extra = staged.filter((p) => p && !chosen.has(p))
-  if (extra.length > 0) {
-    throw new Error(
-      `A merge or cherry-pick commit takes every staged change, and these are staged but not selected: ${extra.slice(0, 3).join(', ')}${extra.length > 3 ? ', …' : ''}. Select or unstage them first.`
-    )
+  return staged.filter((p) => p && !chosen.has(p))
+}
+
+/**
+ * Whether `relPath` exists under `cwd` with exactly this case. On a case-insensitive disk
+ * (macOS, Windows) `Foo.txt` "exists" after `git mv Foo.txt foo.txt`, though it is gone.
+ */
+export function existsWithExactCase(cwd: string, relPath: string): boolean {
+  const full = path.join(cwd, relPath)
+  if (!fs.existsSync(full)) return false
+  try {
+    return fs.readdirSync(path.dirname(full)).includes(path.basename(full))
+  } catch {
+    return false
   }
 }
 
@@ -64,7 +71,7 @@ export async function withRenameSources(cwd: string, paths: string[]): Promise<s
       i += 2
       // Only a source gone from disk: a file recreated at the old path (often untracked or
       // ignored) was not selected and must not be staged into the commit.
-      const removed = from !== '' && !fs.existsSync(path.join(cwd, from))
+      const removed = from !== '' && !existsWithExactCase(cwd, from)
       if (status.startsWith('R') && removed && selected.has(to) && !selected.has(from)) {
         sources.push(from)
       }
