@@ -9,7 +9,6 @@ import { _electron as electron, expect, type Page, test } from '@playwright/test
  * fileTreeKeys.spec.ts — same launch).
  */
 test('Escape and Ctrl+F outside a file preview leave it alone', async () => {
-  test.skip(process.platform !== 'darwin', 'Ctrl+F vs Cmd+F is the macOS split')
   test.skip(
     process.env.OPENPI_E2E_DURABLE !== '1',
     'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives a real Electron session)'
@@ -117,28 +116,32 @@ test('Escape and Ctrl+F outside a file preview leave it alone', async () => {
     await expect.poll(trashPrompts).toBe(1)
     expect(fs.existsSync(path.join(workspace, 'notes.md'))).toBe(true)
 
-    // Ctrl+F in the terminal is readline's forward-char, not the file's Find bar.
-    await page.keyboard.press('Meta+J')
-    const term = page.locator('.terminal-panel .xterm').first()
-    await expect(term).toBeVisible({ timeout: 15_000 })
-    await term.click()
-    await page.keyboard.press('Control+F')
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(300)
-    await expect(findBar).toHaveCount(0)
-    await expect(pane).toHaveCount(1)
+    // The Ctrl+F vs Cmd+F split and the ⌘J/⌘F chords are macOS-only; the
+    // Escape and file-tree checks above run on every platform.
+    if (process.platform === 'darwin') {
+      // Ctrl+F in the terminal is readline's forward-char, not the file's Find bar.
+      await page.keyboard.press('Meta+J')
+      const term = page.locator('.terminal-panel .xterm').first()
+      await expect(term).toBeVisible({ timeout: 15_000 })
+      await term.click()
+      await page.keyboard.press('Control+F')
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(300)
+      await expect(findBar).toHaveCount(0)
+      await expect(pane).toHaveCount(1)
 
-    // Inside the pane, Cmd+F still opens Find, and Escape there still closes the file.
-    await pane.click({ position: { x: 120, y: 160 } })
-    await page.keyboard.press('Meta+F')
-    await expect(findBar).toBeVisible()
-    await expect(findBar.locator('input').first()).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(findBar).toHaveCount(0)
-    await expect(pane).toHaveCount(1)
-    if (screenshotDir) {
-      fs.mkdirSync(screenshotDir, { recursive: true })
-      await page.screenshot({ path: path.join(screenshotDir, 'preview-keys.png') })
+      // Inside the pane, Cmd+F still opens Find, and Escape there still closes the file.
+      await pane.click({ position: { x: 120, y: 160 } })
+      await page.keyboard.press('Meta+F')
+      await expect(findBar).toBeVisible()
+      await expect(findBar.locator('input').first()).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(findBar).toHaveCount(0)
+      await expect(pane).toHaveCount(1)
+      if (screenshotDir) {
+        fs.mkdirSync(screenshotDir, { recursive: true })
+        await page.screenshot({ path: path.join(screenshotDir, 'preview-keys.png') })
+      }
     }
     await pane.click({ position: { x: 120, y: 160 } })
     await page.keyboard.press('Escape')

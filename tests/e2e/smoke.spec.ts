@@ -20,6 +20,7 @@ test('launches the real app with a sandboxed renderer and preload bridge', async
     env: {
       ...inheritedEnv,
       HOME: path.join(profileDir, 'home'),
+      USERPROFILE: path.join(profileDir, 'home'),
       OPENPI_DISABLE_AUTO_UPDATE: '1',
       PI_OFFLINE: '1',
       PI_SKIP_VERSION_CHECK: '1',
