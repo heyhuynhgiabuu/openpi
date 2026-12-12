@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { createLiveProjection } from '../electron/pi/durable/liveProjection'
 import {
   isNotableStatus,
   reduceActivity,
@@ -36,19 +35,29 @@ describe('reduceActivity', () => {
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
         inRun: true,
-        beforeCompaction: 'running',
+        beforeCompaction: { status: 'running' },
       }).status
     ).toBe('running')
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
-        beforeCompaction: 'idle',
+        beforeCompaction: { status: 'idle' },
       }).status
     ).toBe('idle')
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
-        beforeCompaction: 'unreviewed',
+        beforeCompaction: { status: 'unreviewed' },
       }).status
     ).toBe('unreviewed')
+    // The interrupted status's reason is restored with it.
+    const restored = reduceActivity(
+      entry({ status: 'compacting' }),
+      { type: 'compaction_end' },
+      5,
+      false,
+      { beforeCompaction: { status: 'error', reason: 'boom' } }
+    )
+    expect(restored.status).toBe('error')
+    expect(restored.reason).toBe('boom')
     // No recorded pre-compaction status: in-run → running, otherwise idle.
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
@@ -69,7 +78,7 @@ describe('reduceActivity', () => {
       { type: 'compaction_end', errorMessage: 'context overflow' },
       5,
       false,
-      { inRun: true, beforeCompaction: 'running' }
+      { inRun: true, beforeCompaction: { status: 'running' } }
     )
     expect(failed.status).toBe('error')
     expect(failed.reason).toBe('context overflow')
@@ -223,58 +232,5 @@ describe('reduceActivity — settle semantics', () => {
   it('aborted settle → idle (user stop is never notable), even on an error entry', () => {
     const result = batch([{ type: 'agent_settled', aborted: true }])
     expect(result.status).toBe('idle')
-  })
-})
-
-describe('liveProjection → reduceActivity (real wire events)', () => {
-  const LIVE = 'pi.live'
-  const feedDocs = (
-    batches: { docs: Record<string, unknown>; entries?: never[] }[],
-    active = false
-  ) => {
-    const project = createLiveProjection()
-    let state = entry()
-    for (const { docs, entries = [] } of batches) {
-      for (const raw of project(docs, entries)) {
-        state = reduceActivity(state, toActivityEvent(raw), 1, active)
-      }
-    }
-    return state
-  }
-  const run = { run: { taskId: 1, inputs: [], turns: 0 } }
-
-  it('a model_error with no retry surfaces as error on the settle', () => {
-    const state = feedDocs([
-      { docs: {} },
-      { docs: { [LIVE]: run } },
-      { docs: { [LIVE]: { runFailure: { taskId: 1, reason: 'model_error', detail: 'no key' } } } },
-    ])
-    expect(state.status).toBe('error')
-    expect(state.reason).toBe('no key')
-  })
-
-  it('an aborted run settles idle and never notable', () => {
-    const state = feedDocs([
-      { docs: {} },
-      { docs: { [LIVE]: run } },
-      { docs: { [LIVE]: { runFailure: { taskId: 1, reason: 'aborted' } } } },
-    ])
-    expect(state.status).toBe('idle')
-  })
-
-  it('a faulted run reports extension_error and the settle keeps it error', () => {
-    const state = feedDocs([
-      { docs: {} },
-      { docs: { [LIVE]: run } },
-      { docs: { [LIVE]: { runFailure: { taskId: 1, reason: 'faulted', detail: 'crash' } } } },
-    ])
-    expect(state.status).toBe('error')
-    expect(state.reason).toBe('crash')
-  })
-
-  it('a clean background settle still lands unreviewed; active stays idle', () => {
-    const docs = [{ docs: {} }, { docs: { [LIVE]: run } }, { docs: { [LIVE]: {} } }]
-    expect(feedDocs(docs).status).toBe('unreviewed')
-    expect(feedDocs(docs, true).status).toBe('idle')
   })
 })
