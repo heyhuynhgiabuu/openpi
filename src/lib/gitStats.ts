@@ -14,13 +14,18 @@ interface GitStatusCounts {
   files: ReadonlyArray<{ path: string; status: string }>
 }
 
+/** Distinct changed paths, untracked included — the one rule the panel and the badges share. */
+export function countChangedPaths(files: ReadonlyArray<{ path: string }> | undefined): number {
+  if (!files || files.length === 0) return 0
+  return new Set(files.map((file) => file.path)).size
+}
+
 export function gitStatsFromStatus(status: GitStatusCounts): GitStats {
   return {
     added: status.totalAdded,
     removed: status.totalRemoved,
     untracked: status.files.filter((file) => file.status === '?').length,
-    // Distinct paths, the same rule as the Git panel's `totalChanged`.
-    changed: new Set(status.files.map((file) => file.path)).size,
+    changed: countChangedPaths(status.files),
   }
 }
 
