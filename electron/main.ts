@@ -198,6 +198,7 @@ app.whenReady().then(async () => {
     emitSidecarMessage: handleSidecarMessage,
     emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
     onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
+    onSessionIndexChanged: () => mainWindow?.webContents.send(IPC.SESSION_INDEX_UPDATED),
     resolveSshTarget: (targetId) =>
       Promise.resolve(remoteTargetStore?.resolveSshTarget(targetId) ?? null),
     resolveRemoteBinary,

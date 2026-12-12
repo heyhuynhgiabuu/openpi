@@ -31,6 +31,8 @@ export interface DurableMainHostDeps {
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
   onActiveConversationChanged?: () => void
+  /** The durable session index row changed (title, counts); the renderer reloads its list. */
+  onSessionIndexChanged?: () => void
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
   resolveRemoteBinary?: (
     remote: Pick<RemotePlatform, 'platform' | 'arch'>,

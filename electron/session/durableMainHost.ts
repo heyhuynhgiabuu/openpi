@@ -91,7 +91,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
         }))
   const metaForConversation = (id: number) => metaForDurableConversation(id, active, sessionIndex)
   const syncActiveSessionRow = (target?: ActiveDurableContext) =>
-    syncDurableSessionRow(target ?? active, getHarness, sessionIndex)
+    syncDurableSessionRow(target ?? active, getHarness, sessionIndex, deps.onSessionIndexChanged)
   const stopEvents = async () => {
     if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
     stopActiveEvents = null
