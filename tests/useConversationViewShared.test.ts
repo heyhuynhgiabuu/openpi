@@ -1,7 +1,12 @@
 import { createRoot, createSignal, flush } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createConversationDeltaBroadcaster } from '../electron/pi/durable/viewProjector'
 import { useConversationView } from '../src/hooks/useConversationView'
-import { installConversationViewBridge } from './helpers/conversationViewBridge'
+import {
+  installConversationViewBridge,
+  makeEntry,
+  makeView,
+} from './helpers/conversationViewBridge'
 
 /**
  * The main pane and a subagent inspector tab can both show the same conversation in one
@@ -25,7 +30,7 @@ describe('useConversationView shared subscription', () => {
   const mount = (initial: number | null) =>
     createRoot((dispose) => {
       const [id, setId] = createSignal<number | null>(initial)
-      useConversationView(id)
+      const hook = useConversationView(id)
       let disposed = false
       const once = () => {
         if (disposed) return
@@ -33,7 +38,7 @@ describe('useConversationView shared subscription', () => {
         dispose()
       }
       roots.push(once)
-      return { setId, dispose: once }
+      return { setId, hook, dispose: once }
     })
 
   it('keeps the subscription while another consumer still shows the conversation', () => {
@@ -107,5 +112,34 @@ describe('useConversationView shared subscription', () => {
     mainPane.dispose()
     flush()
     expect(bridge.unsubscribeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('the remaining view keeps receiving live updates after the other leaves', () => {
+    // Fake main: patches reach the window only while conversation 7 is subscribed.
+    const lastCall = (spy: { mock: { invocationCallOrder: number[] } }) => {
+      const order = spy.mock.invocationCallOrder
+      return order.length > 0 ? order[order.length - 1] : 0
+    }
+    const subscribed = () => lastCall(bridge.subscribeSpy) > lastCall(bridge.unsubscribeSpy)
+    const main = createConversationDeltaBroadcaster(makeView(7, [makeEntry(1, 'first')]), {
+      flushMs: 0,
+    })
+
+    const mainPane = mount(7)
+    const inspector = mount(7)
+    flush()
+    const stop = main.subscribe((patch) => {
+      if (subscribed()) bridge.emitPatch(patch)
+    })
+    flush()
+    expect(mainPane.hook.messages().map((m) => m.id)).toEqual(['1'])
+
+    inspector.dispose()
+    flush()
+    main.update(makeView(7, [makeEntry(1, 'first'), makeEntry(2, 'live')]))
+    flush()
+    expect(mainPane.hook.messages().map((m) => m.id)).toEqual(['1', '2'])
+    stop()
+    main.close()
   })
 })
