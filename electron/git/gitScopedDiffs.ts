@@ -3,7 +3,7 @@
  * base, and base-branch detection. All read-only.
  */
 
-import { numstatPaths } from './numstatPath'
+import { parseNumstatZEntries } from './numstatZ'
 import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
 import { countDiffLines } from '../../src/lib/diffCount'
@@ -64,14 +64,26 @@ export async function getGitBranchDiff(
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     try {
-      const summary = await git.diffSummary(['--no-color', '--relative', `${effectiveBase}...HEAD`])
-      if (!summary.files.length) return null
+      // `-z` numstat names renames unambiguously; `--stat` strings can be ambiguous when a
+      // file name itself contains " => " (#288 follow-up).
+      const summary = parseNumstatZEntries(
+        await git.raw([
+          'diff',
+          '--numstat',
+          '-z',
+          '--no-color',
+          '--relative',
+          `${effectiveBase}...HEAD`,
+        ])
+      )
+      if (!summary.length) return null
 
       const result: Record<string, GitFileDiff> = {}
-      for (const f of summary.files) {
-        // A rename is one entry named `old => new`; key it by the destination and diff both
+      for (const f of summary) {
+        // A rename is one entry with a `from`; key it by the destination and diff both
         // sides, or the patch would read as a whole new file.
-        const { from, to: filePath } = numstatPaths(f.file)
+        const from = f.from ?? undefined
+        const filePath = f.path
         const raw = await git.raw([
           'diff',
           '--no-color',

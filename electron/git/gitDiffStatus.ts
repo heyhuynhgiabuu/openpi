@@ -11,7 +11,7 @@
  * All read-only operations.
  */
 
-import { numstatDestination } from './numstatPath'
+import { parseNumstatZEntries } from './numstatZ'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
@@ -75,33 +75,27 @@ export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     // Paths are workspace-relative and limited to the workspace (#217); `--relative` matches.
-    const [{ status, files: statusFiles }, unstagedSummary, stagedSummary, operation, stashList] =
+    // `-z` numstat keys renames by their new path unambiguously; `--stat` strings can be
+    // ambiguous when a file name itself contains " => " (#288 follow-up).
+    const [{ status, files: statusFiles }, unstagedNumstat, stagedNumstat, operation, stashList] =
       await Promise.all([
         getWorkspaceStatus(git),
-        git.diffSummary(['--no-color', '--relative']).catch(() => null),
-        git.diffSummary(['--staged', '--no-color', '--relative']).catch(() => null),
+        git.raw(['diff', '--numstat', '-z', '--no-color', '--relative']).catch(() => ''),
+        git
+          .raw(['diff', '--staged', '--numstat', '-z', '--no-color', '--relative'])
+          .catch(() => ''),
         detectGitOperation(cwd),
         git.stashList().catch(() => ({ total: 0 })),
       ])
 
     const unstagedMap = new Map<string, { added: number; removed: number }>()
-    for (const f of unstagedSummary?.files ?? []) {
-      if (!f.binary) {
-        unstagedMap.set(numstatDestination(f.file), {
-          added: (f as { insertions: number }).insertions ?? 0,
-          removed: (f as { deletions: number }).deletions ?? 0,
-        })
-      }
+    for (const entry of parseNumstatZEntries(unstagedNumstat)) {
+      unstagedMap.set(entry.path, { added: entry.added, removed: entry.removed })
     }
 
     const stagedMap = new Map<string, { added: number; removed: number }>()
-    for (const f of stagedSummary?.files ?? []) {
-      if (!f.binary) {
-        stagedMap.set(numstatDestination(f.file), {
-          added: (f as { insertions: number }).insertions ?? 0,
-          removed: (f as { deletions: number }).deletions ?? 0,
-        })
-      }
+    for (const entry of parseNumstatZEntries(stagedNumstat)) {
+      stagedMap.set(entry.path, { added: entry.added, removed: entry.removed })
     }
 
     const files: GitChangedFile[] = statusFiles.map((f) => {

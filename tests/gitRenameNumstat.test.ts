@@ -10,6 +10,9 @@ import { createTestRepo, type TestRepo } from './helpers/gitRepo'
  */
 const BODY = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
 
+// NTFS forbids '>' in file names, so no Windows checkout can hold a ' => ' name.
+const NTFS = process.platform === 'win32'
+
 describe('getGitStatus line counts for renames', () => {
   let repo: TestRepo
 
@@ -74,6 +77,53 @@ describe('getGitStatus line counts for renames', () => {
     if (!renamed) throw new Error(`missing guides/intro.md in ${JSON.stringify(status.files)}`)
 
     expect(renamed.added).toBe(1)
+    expect(renamed.removed).toBe(0)
+  })
+
+  it.skipIf(NTFS)(
+    'keeps a non-renamed file whose name itself contains " => " at full counts',
+    async () => {
+      repo.write('mod => me.txt', BODY)
+      await repo.stage()
+      await repo.commit('add hostile name')
+      repo.write('mod => me.txt', `${BODY}extra\n`)
+
+      const status = await getGitStatus(repo.cwd)
+      const file = status.files.find((f) => f.path === 'mod => me.txt')
+      if (!file) throw new Error(`missing mod => me.txt in ${JSON.stringify(status.files)}`)
+
+      expect(file.added).toBe(1)
+      expect(file.removed).toBe(0)
+    }
+  )
+
+  it('keys a rename whose both names contain braces by its destination', async () => {
+    repo.write('br{ace}.txt', BODY)
+    await repo.stage()
+    await repo.commit('add brace file')
+    await repo.git.mv('br{ace}.txt', 'br{ace2}.txt')
+
+    const status = await getGitStatus(repo.cwd)
+    const renamed = status.files.find((file) => file.path === 'br{ace2}.txt')
+    if (!renamed) throw new Error(`missing br{ace2}.txt in ${JSON.stringify(status.files)}`)
+
+    expect(renamed.status).toBe('R')
+    expect(renamed.added).toBe(0)
+    expect(renamed.removed).toBe(0)
+  })
+
+  it.skipIf(NTFS)('keys a rename whose both names contain " => " by its destination', async () => {
+    repo.write('x => y.txt', BODY)
+    await repo.stage()
+    await repo.commit('add arrow file')
+    await repo.git.mv('x => y.txt', 'z => w.txt')
+
+    const status = await getGitStatus(repo.cwd)
+    const renamed = status.files.find((file) => file.path === 'z => w.txt')
+    if (!renamed) throw new Error(`missing z => w.txt in ${JSON.stringify(status.files)}`)
+
+    expect(renamed.status).toBe('R')
+    expect(renamed.added).toBe(0)
     expect(renamed.removed).toBe(0)
   })
 })
