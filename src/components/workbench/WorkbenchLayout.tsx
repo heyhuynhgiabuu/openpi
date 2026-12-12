@@ -156,6 +156,7 @@ export function WorkbenchLayout(props: {
             collapsed={props.sidebar.collapsed()}
             onToggleCollapsed={props.sidebar.toggleCollapsed}
             onResize={props.sidebar.resize}
+            onResizeEnd={props.sidebar.persistWidth}
             sessions={props.session.sessions}
             activeSessionPath={memos.activeSessionPath()}
             pinnedSessions={props.archive.pinnedSessions()}

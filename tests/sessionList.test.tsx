@@ -107,6 +107,29 @@ describe('SessionList', () => {
   })
 })
 
+describe('SessionList — roving focus across re-renders', () => {
+  it('after filtering and clearing, exactly one row is tabbable and arrows work', () => {
+    const { container } = renderList()
+    const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
+    if (!input) throw new Error('search input not rendered')
+    fireEvent.input(input, { target: { value: 'first' } })
+    flush()
+    fireEvent.input(input, { target: { value: '' } })
+    flush()
+    const rows = container.querySelectorAll<HTMLButtonElement>('.sidebar-session-open')
+    const tabbable = [...rows].filter((el) => el.getAttribute('tabindex') === '0')
+    expect(tabbable).toHaveLength(1)
+    const row = (index: number) => {
+      const el = rows[index]
+      if (!el) throw new Error(`row ${index} not rendered`)
+      return el
+    }
+    fireEvent.keyDown(row(0), { key: 'ArrowDown' })
+    flush()
+    expect(document.activeElement).toBe(row(1))
+  })
+})
+
 describe('SessionRow', () => {
   it('marks the active session and shows an SSH chip for remote workspaces', () => {
     const remote = session({
@@ -171,5 +194,52 @@ describe('SessionRow', () => {
     fireEvent.click(menuItem(3))
     flush()
     expect(onDelete).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('SessionRowMenu a11y', () => {
+  function renderMenuRow() {
+    return render(() => (
+      <SessionRow
+        session={session()}
+        active={false}
+        pinned={false}
+        focused={false}
+        onSelect={() => undefined}
+        onFocus={() => undefined}
+        onKeyDown={() => undefined}
+        onPin={() => undefined}
+        onArchive={() => undefined}
+        onRename={() => undefined}
+        onDelete={() => undefined}
+      />
+    ))
+  }
+
+  it('opening the menu focuses the first item; arrows cycle; Escape refocuses the trigger', async () => {
+    const { container } = renderMenuRow()
+    const trigger = container.querySelector<HTMLButtonElement>('.sidebar-row-menu-trigger')
+    if (!trigger) throw new Error('menu trigger not rendered')
+    expect(trigger.getAttribute('tabindex')).toBe('-1')
+
+    fireEvent.click(trigger)
+    flush()
+    await Promise.resolve()
+    const items = container.querySelectorAll<HTMLButtonElement>('.sidebar-row-menu-item')
+    expect(document.activeElement).toBe(items[0])
+
+    const menu = container.querySelector('.sidebar-row-menu')
+    if (!menu) throw new Error('menu not rendered')
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[1])
+    const second = items[1]
+    if (!second) throw new Error('menu item 1 not rendered')
+    fireEvent.keyDown(second, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(items[0])
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    flush()
+    expect(container.querySelector('.sidebar-row-menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
   })
 })

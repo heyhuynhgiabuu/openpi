@@ -34,7 +34,11 @@ export default function App() {
     import('./components/customizations/CustomizationsModal').ActiveTab | undefined
   >(undefined)
   const chrome = useWorkbenchChrome()
-  const sidebar = useSidebarChrome({ sidePanelExpanded: chrome.sidePanelExpanded })
+  const sidebar = useSidebarChrome({
+    sidePanelExpanded: chrome.sidePanelExpanded,
+    // Cmd-B must not flip a sidebar hidden behind the Homescreen overlay.
+    toggleBlocked: () => homescreenOpen(),
+  })
   const [scrollToMessageId, setScrollToMessageId] = createSignal<string | null>(null)
   // ConversationPane strips the `:` suffix; the nonce makes a repeat jump re-fire.
   const navigateToMessage = (entryId: string) => setScrollToMessageId(`${entryId}:${Date.now()}`)
@@ -135,12 +139,8 @@ export default function App() {
           archive,
           fileManager,
           gitSyncLabel,
+          triggerRename: () => triggerRename,
         })
-        const openAndRename = (path: string) =>
-          void session
-            .openExistingSession({ path } as SessionListItem)
-            .then(() => triggerRename?.())
-            .catch(() => undefined)
         return (
           <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
             <RefsPickerPanel
@@ -200,7 +200,7 @@ export default function App() {
               visibleModels={topBar.visibleModels}
               sidebar={sidebar}
               archive={archive}
-              onRenameSession={openAndRename}
+              onRenameSession={topBar.openAndRename}
               homescreenOpen={homescreenOpen()}
               setHomescreenOpen={setHomescreenOpen}
               overviewOpen={chrome.overviewOpen()}

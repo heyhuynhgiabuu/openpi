@@ -47,25 +47,31 @@ export function useAppArchive() {
     }
   }
 
+  const unpinSession = (path: string) => {
+    setPinnedSessions((prev) => {
+      if (!prev.has(path)) return prev
+      const next = new Set(prev)
+      next.delete(path)
+      void window.openpi.setPref('pinned_sessions', JSON.stringify([...next]))
+      return next
+    })
+  }
+
   const togglePinSession = (path: string) => {
+    if (pinnedSessions().has(path)) {
+      unpinSession(path)
+      return
+    }
     setPinnedSessions((prev) => {
       const next = new Set(prev)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      next.add(path)
       void window.openpi.setPref('pinned_sessions', JSON.stringify([...next]))
       return next
     })
   }
 
   const handleArchiveSession = async (path: string) => {
-    if (pinnedSessions().has(path)) {
-      setPinnedSessions((prev) => {
-        const next = new Set(prev)
-        next.delete(path)
-        void window.openpi.setPref('pinned_sessions', JSON.stringify([...next]))
-        return next
-      })
-    }
+    unpinSession(path)
     await window.openpi.archiveSessions([path])
   }
 
@@ -75,6 +81,13 @@ export function useAppArchive() {
       return
     }
     setArchivePending({ label, paths })
+  }
+
+  // Single-session archive from a row menu: same confirm flow as a group,
+  // plus the unpin that handleArchiveGroup itself skips.
+  const requestArchiveSession = (label: string, path: string) => {
+    unpinSession(path)
+    handleArchiveGroup(label, [path])
   }
 
   const handleArchiveConfirm = async (skipNext: boolean) => {
@@ -132,6 +145,7 @@ export function useAppArchive() {
     togglePinSession,
     handleArchiveSession,
     handleArchiveGroup,
+    requestArchiveSession,
     handleArchiveConfirm,
     handleNewSessionIn,
     loadPersistedPrefs,

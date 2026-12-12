@@ -18,6 +18,8 @@ interface ResizeHandleProps {
   direction: 'horizontal' | 'vertical'
   /** Called with pixel delta on each move; parent owns the clamping */
   onResize: (delta: number) => void
+  /** Called once on pointer-up after a drag; parent persists if needed. */
+  onResizeEnd?: () => void
   /** Extra CSS class to apply to the handle element */
   class?: string
 }
@@ -43,6 +45,7 @@ export const ResizeHandle: Component<ResizeHandleProps> = (props) => {
       document.body.style.userSelect = ''
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      props.onResizeEnd?.()
     }
 
     window.addEventListener('mousemove', onMove)

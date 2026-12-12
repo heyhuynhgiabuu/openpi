@@ -2559,6 +2559,7 @@ body.panel-dragging {
   white-space: nowrap;
 }
 
+/* Rows are single-line, ~30px: title left, badges + relative time right. */
 .sidebar-session {
   display: flex;
   align-items: center;
@@ -2576,9 +2577,10 @@ body.panel-dragging {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 6px 8px;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
   border: none;
   background: transparent;
   color: var(--ink);
@@ -2591,30 +2593,31 @@ body.panel-dragging {
   outline-offset: -1px;
 }
 .sidebar-session-title {
+  flex: 1;
+  min-width: 0;
   font-size: 12.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sidebar-session-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--stone);
-}
 .sidebar-session-ssh {
+  flex-shrink: 0;
   border-radius: 3px;
   background: var(--surface-raised);
   padding: 0 4px;
   font-family: monospace;
   font-size: 10px;
+  color: var(--stone);
 }
 .sidebar-session-cost {
+  flex-shrink: 0;
+  font-size: 11px;
   color: var(--stone);
 }
 .sidebar-session-time {
-  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--stone);
 }
 
 .sidebar-row-menu-wrap {
@@ -2639,7 +2642,7 @@ body.panel-dragging {
   border: 1px solid var(--hairline);
   border-radius: 8px;
   background: var(--surface-raised);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-menu);
 }
 .sidebar-row-menu-item {
   display: flex;

@@ -3,7 +3,7 @@
  * Pinned and Recent sections, and arrow-key roving-tabindex navigation.
  */
 import { GitBranch, ListOrdered, Search } from '@/lib/icons'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, For, Show, untrack } from 'solid-js'
 import type { SessionListItem } from '../../lib/ipc'
 import type { GroupMode } from '../../types/session'
 import { buildSidebarSections } from '../../lib/sidebarSections'
@@ -29,7 +29,8 @@ export function SessionList(props: SessionListProps) {
   const [query, setQuery] = createSignal('')
   const [groupBy, setGroupBy] = createSignal<GroupMode>('workspace')
   const [focusIndex, setFocusIndex] = createSignal(0)
-  const rowRefs: HTMLButtonElement[] = []
+  // Refs are keyed by session path so re-created rows land under the same key.
+  const rowRefs = new Map<string, HTMLButtonElement>()
 
   const sections = createMemo(() =>
     buildSidebarSections({
@@ -44,13 +45,28 @@ export function SessionList(props: SessionListProps) {
   const flatRows = createMemo(() =>
     sections().flatMap((section) => section.groups.flatMap((group) => group.sessions))
   )
+  // Path → flat index, rebuilt whenever the visible rows change. No render-time
+  // counters: a recreated row must resolve to the same index.
+  const indexByPath = createMemo(() => {
+    const map = new Map<string, number>()
+    flatRows().forEach((session, index) => map.set(session.path, index))
+    return map
+  })
+
+  // Keep the focus index valid across search/group re-renders. The index read
+  // is untracked — this effect tracks the row list only, not its own writes.
+  createTrackedEffect(() => {
+    const rows = flatRows()
+    const focused = rows[untrack(focusIndex)]
+    if (!focused && rows.length > 0) setFocusIndex(0)
+  })
 
   const focusRow = (index: number) => {
     const rows = flatRows()
     if (rows.length === 0) return
     const next = Math.max(0, Math.min(rows.length - 1, index))
     setFocusIndex(next)
-    rowRefs[next]?.focus()
+    rowRefs.get(rows[next]?.path ?? '')?.focus()
   }
 
   const onListKeyDown = (event: KeyboardEvent) => {
@@ -76,14 +92,6 @@ export function SessionList(props: SessionListProps) {
   }
 
   const toggleGroupBy = () => setGroupBy((m) => (m === 'workspace' ? 'time' : 'workspace'))
-
-  // Running row index across nested For loops, for roving tabindex.
-  let rowCursor = 0
-  const rowIndex = () => {
-    const index = rowCursor
-    rowCursor += 1
-    return index
-  }
 
   return (
     <div class="sidebar-list">
@@ -159,17 +167,20 @@ export function SessionList(props: SessionListProps) {
                       </Show>
                       <For each={group.sessions}>
                         {(session) => {
-                          const index = rowIndex()
+                          const index = () => indexByPath().get(session.path) ?? -1
                           return (
                             <SessionRow
                               ref={(el) => {
-                                rowRefs[index] = el
+                                rowRefs.set(session.path, el)
                               }}
                               session={session}
                               active={session.path === props.activeSessionPath}
                               pinned={props.pinnedSessions.has(session.path)}
-                              focused={focusIndex() === index}
-                              onFocus={() => setFocusIndex(index)}
+                              focused={focusIndex() === index()}
+                              onFocus={() => {
+                                const i = index()
+                                if (i >= 0) setFocusIndex(i)
+                              }}
                               onKeyDown={onListKeyDown}
                               onSelect={() => props.onSelectSession(session.path)}
                               onPin={() => props.onPinSession(session.path)}

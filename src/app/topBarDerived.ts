@@ -2,7 +2,7 @@
  * Derived TopBar state extracted from App.tsx to keep it under the
  * 300-LOC file budget (AGENTS.md).
  */
-import { createMemo } from 'solid-js'
+import { createMemo, until } from 'solid-js'
 import type { AppSessionMemos } from './appSessionMemos'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
@@ -16,6 +16,8 @@ export function createTopBarDerived(deps: {
   archive: ReturnType<typeof useAppArchive>
   fileManager: ReturnType<typeof useAppFileManager>
   gitSyncLabel: () => string
+  /** Reads the TopBar's registered rename starter; invoked once active. */
+  triggerRename?: () => (() => void) | undefined
 }) {
   const { session, memos, archive, fileManager } = deps
 
@@ -42,7 +44,21 @@ export function createTopBarDerived(deps: {
     if (p) void archive.handleArchiveSession(p)
   }
 
+  // Rename edits the TopBar's name field for the ACTIVE session, so the
+  // starter waits until the opened session is active — otherwise the input
+  // would prefill the previous session's title.
+  const openAndRename = (path: string) =>
+    void session
+      .openExistingSession(
+        // SAFETY: openExistingSession only reads `.path` from the item.
+        { path } as Parameters<typeof session.openExistingSession>[0]
+      )
+      .then(() => until(() => (memos.activeSessionPath() === path ? true : null)))
+      .then(() => deps.triggerRename?.()?.())
+      .catch(() => undefined)
+
   return {
+    openAndRename,
     visibleModels,
     gitUpstream,
     gitChangeCount,

@@ -1,8 +1,12 @@
 /**
  * Sidebar chrome state: persisted width/collapsed prefs plus a never-persisted
  * auto-collapse below 1200px window width or while the side panel is expanded.
+ *
+ * While auto-collapsed, toggling flips a session-only `expandOverride` instead
+ * of the persisted flag — it expands as a normal column over the auto rule and
+ * resets the moment the auto condition ends.
  */
-import { createSignal, onSettled } from 'solid-js'
+import { createSignal, createTrackedEffect, onSettled } from 'solid-js'
 
 export const SIDEBAR_WIDTH_PREF = 'panel.sidebar_width'
 export const SIDEBAR_COLLAPSED_PREF = 'panel.sidebar_collapsed'
@@ -14,31 +18,49 @@ export const SIDEBAR_AUTO_COLLAPSE_BELOW = 1200
 
 export interface SidebarChromeDeps {
   sidePanelExpanded: () => boolean
+  /** Optional veto (e.g. the Homescreen overlay is open) — toggle no-ops. */
+  toggleBlocked?: () => boolean
 }
 
 export function useSidebarChrome(deps: SidebarChromeDeps) {
   const [width, setWidthSignal] = createSignal(SIDEBAR_DEFAULT_WIDTH)
   const [userCollapsed, setUserCollapsed] = createSignal(false)
+  const [expandOverride, setExpandOverride] = createSignal(false)
   const [windowWidth, setWindowWidth] = createSignal(0)
 
   const autoCollapsed = () =>
     (windowWidth() > 0 && windowWidth() < SIDEBAR_AUTO_COLLAPSE_BELOW) || deps.sidePanelExpanded()
-  const collapsed = () => autoCollapsed() || userCollapsed()
+  const collapsed = () => (autoCollapsed() ? !expandOverride() : userCollapsed())
+
+  // The override only exists over the auto rule — once it lifts, the persisted
+  // user state decides again.
+  createTrackedEffect(() => {
+    if (!autoCollapsed()) setExpandOverride(false)
+  })
 
   const clampWidth = (value: number) =>
     Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, value))
 
   const resize = (delta: number) => {
-    const next = clampWidth(width() + delta)
-    setWidthSignal(next)
-    void window.openpi.setPref(SIDEBAR_WIDTH_PREF, String(next))
+    setWidthSignal(clampWidth(width() + delta))
+  }
+  /** Called once on drag end — the only place the width is persisted. */
+  const persistWidth = () => {
+    void window.openpi.setPref(SIDEBAR_WIDTH_PREF, String(width()))
   }
 
   const setCollapsed = (next: boolean) => {
     setUserCollapsed(next)
     void window.openpi.setPref(SIDEBAR_COLLAPSED_PREF, next ? 'true' : 'false')
   }
-  const toggleCollapsed = () => setCollapsed(!userCollapsed())
+  const toggleCollapsed = () => {
+    if (deps.toggleBlocked?.()) return
+    if (autoCollapsed()) {
+      setExpandOverride((v) => !v)
+      return
+    }
+    setCollapsed(!userCollapsed())
+  }
 
   onSettled(() => {
     setWindowWidth(window.innerWidth)
@@ -60,5 +82,5 @@ export function useSidebarChrome(deps: SidebarChromeDeps) {
     return () => window.removeEventListener('resize', onResize)
   })
 
-  return { width, collapsed, autoCollapsed, resize, setCollapsed, toggleCollapsed }
+  return { width, collapsed, autoCollapsed, resize, persistWidth, setCollapsed, toggleCollapsed }
 }

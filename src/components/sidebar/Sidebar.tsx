@@ -13,6 +13,7 @@ export interface SidebarProps extends SessionListProps {
   collapsed: boolean
   onToggleCollapsed: () => void
   onResize: (delta: number) => void
+  onResizeEnd: () => void
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -50,7 +51,12 @@ export function Sidebar(props: SidebarProps) {
             onDeleteSession={props.onDeleteSession}
           />
         </div>
-        <ResizeHandle direction="horizontal" onResize={props.onResize} class="sidebar-resize" />
+        <ResizeHandle
+          direction="horizontal"
+          onResize={props.onResize}
+          onResizeEnd={props.onResizeEnd}
+          class="sidebar-resize"
+        />
       </Show>
     </nav>
   )
