@@ -1,0 +1,116 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { commitFiles } from '../electron/git/gitMutations'
+
+// Pin identity: env vars beat .git/config, so a CI runner's empty identity cannot break commits.
+process.env.GIT_AUTHOR_NAME = 'OpenPi Test'
+process.env.GIT_AUTHOR_EMAIL = 'openpi@example.com'
+process.env.GIT_COMMITTER_NAME = 'OpenPi Test'
+process.env.GIT_COMMITTER_EMAIL = 'openpi@example.com'
+
+// Real git repositories are slow on Windows CI.
+const GIT_TEST_TIMEOUT_MS = 60_000
+let tmp: string | null = null
+
+function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+}
+
+/** A repo with one commit holding `README.md` and `old.txt`. */
+function makeRepo(): string {
+  tmp = mkdtempSync(join(tmpdir(), 'openpi-commit-only-'))
+  git(tmp, ['init', '-b', 'main'])
+  writeFileSync(join(tmp, 'README.md'), 'initial\n')
+  writeFileSync(join(tmp, 'old.txt'), 'old\n')
+  git(tmp, ['add', '--', 'README.md', 'old.txt'])
+  git(tmp, ['commit', '-m', 'initial'])
+  return tmp
+}
+
+const committedPaths = (repo: string) =>
+  git(repo, ['show', '--name-only', '--format=', 'HEAD']).split('\n').filter(Boolean).sort()
+const stagedPaths = (repo: string) =>
+  git(repo, ['diff', '--cached', '--name-only']).split('\n').filter(Boolean).sort()
+const commitCount = (repo: string) => git(repo, ['rev-list', '--count', 'HEAD']).trim()
+
+afterEach(() => {
+  if (tmp) rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  tmp = null
+})
+
+describe('commitFiles commits only the selected paths', () => {
+  const itGit = (name: string, fn: () => Promise<void>) => it(name, fn, GIT_TEST_TIMEOUT_MS)
+
+  itGit('leaves a path staged outside the selection staged and out of the commit', async () => {
+    const repo = makeRepo()
+    writeFileSync(join(repo, 'feature.txt'), 'feature\n')
+    writeFileSync(join(repo, 'secret.env'), 'TOKEN=x\n')
+    git(repo, ['add', '--', 'secret.env'])
+
+    await commitFiles(repo, ['feature.txt'], 'add feature')
+
+    expect(committedPaths(repo)).toEqual(['feature.txt'])
+    expect(stagedPaths(repo)).toEqual(['secret.env'])
+  })
+
+  itGit('commits a deleted file whether or not the deletion was already staged', async () => {
+    const repo = makeRepo()
+    unlinkSync(join(repo, 'old.txt'))
+    git(repo, ['rm', '--cached', '--', 'README.md'])
+    unlinkSync(join(repo, 'README.md'))
+
+    await commitFiles(repo, ['old.txt', 'README.md'], 'remove both')
+
+    expect(committedPaths(repo)).toEqual(['README.md', 'old.txt'])
+    expect(git(repo, ['ls-tree', '--name-only', 'HEAD']).trim()).toBe('')
+  })
+
+  itGit('skips a path missing from disk and from HEAD instead of failing the commit', async () => {
+    const repo = makeRepo()
+    writeFileSync(join(repo, 'feature.txt'), 'feature\n')
+
+    await commitFiles(repo, ['ghost.txt', 'feature.txt'], 'add feature')
+
+    expect(committedPaths(repo)).toEqual(['feature.txt'])
+  })
+
+  itGit('refuses when nothing selected can be committed, leaving the index alone', async () => {
+    const repo = makeRepo()
+    writeFileSync(join(repo, 'other.txt'), 'other\n')
+    git(repo, ['add', '--', 'other.txt'])
+
+    await expect(commitFiles(repo, ['ghost.txt'], 'nothing')).rejects.toThrow(/nothing to commit/i)
+
+    expect(commitCount(repo)).toBe('1')
+    expect(stagedPaths(repo)).toEqual(['other.txt'])
+  })
+
+  itGit('force-adds a selected file inside a gitignored directory', async () => {
+    const repo = makeRepo()
+    writeFileSync(join(repo, '.gitignore'), 'build/\n')
+    git(repo, ['add', '--', '.gitignore'])
+    git(repo, ['commit', '-m', 'ignore build'])
+    mkdirSync(join(repo, 'build'))
+    writeFileSync(join(repo, 'build', 'keep.txt'), 'keep\n')
+
+    await commitFiles(repo, ['build/keep.txt'], 'keep build file')
+
+    expect(committedPaths(repo)).toEqual(['build/keep.txt'])
+  })
+
+  itGit('an amend also leaves an unselected staged path out', async () => {
+    const repo = makeRepo()
+    writeFileSync(join(repo, 'README.md'), 'initial\nupdated\n')
+    writeFileSync(join(repo, 'secret.env'), 'TOKEN=x\n')
+    git(repo, ['add', '--', 'secret.env'])
+
+    await commitFiles(repo, ['README.md'], 'amended', false, { amend: true })
+
+    expect(commitCount(repo)).toBe('1')
+    expect(committedPaths(repo)).toEqual(['README.md', 'old.txt'])
+    expect(stagedPaths(repo)).toEqual(['secret.env'])
+  })
+})

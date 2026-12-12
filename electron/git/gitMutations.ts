@@ -77,6 +77,16 @@ async function assertIndexInsideWorkspace(git: ReturnType<typeof simpleGit>): Pr
   }
 }
 
+async function existsInHead(git: ReturnType<typeof simpleGit>, filePath: string): Promise<boolean> {
+  try {
+    // `./` resolves the path against cwd, like the pathspecs above, even in a subfolder.
+    await git.raw(['cat-file', '-e', `HEAD:./${filePath}`])
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function commitFiles(
   cwd: string,
   paths: string[],
@@ -92,14 +102,17 @@ export async function commitFiles(
     // refusal leaves the index untouched; the loop below only stages workspace paths.
     await assertIndexInsideWorkspace(git)
     // Stage each file explicitly — never use `git add .`
+    const committable: string[] = []
     for (const p of safePaths) {
       const existsOnDisk = fs.existsSync(path.join(cwd, p))
       if (!existsOnDisk) {
         try {
           await git.rm(['--cached', '--', literalPathspec(p)])
         } catch {
-          /* ghost — not in index, skip */
+          /* already out of the index */
         }
+        // A deletion is committable only if HEAD has the file; otherwise it is a ghost.
+        if (await existsInHead(git, p)) committable.push(p)
         continue
       }
       try {
@@ -111,10 +124,17 @@ export async function commitFiles(
           throw err
         }
       }
+      committable.push(p)
     }
-    const commitArgs = ['commit', '-m', message]
+    if (committable.length === 0 && !options.amend) {
+      throw new Error('Nothing to commit: none of the selected files has changes.')
+    }
+    // `--only` commits just these paths; anything else staged stays staged and out of the
+    // commit, so a file staged elsewhere (agent, terminal) never rides along.
+    const commitArgs = ['commit', '-m', message, '--only']
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')
+    commitArgs.push('--', ...committable.map(literalPathspec))
     await git.raw(commitArgs)
     if (push) {
       await git.push()
