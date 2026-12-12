@@ -22,6 +22,7 @@ vi.mock('electron', () => ({
 }))
 
 import { registerFileIpc } from '../electron/ipc/files'
+import { workspaceRelPath } from '../electron/services/workspacePath'
 
 type IpcHandler = (event: unknown, raw?: unknown) => unknown
 
@@ -140,5 +141,25 @@ describe('file IPC command safety', () => {
     } finally {
       fs.rmSync(outsideDir, { recursive: true, force: true })
     }
+  })
+
+  it('returns a forward-slash workspace-relative path for renames and copies', async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-relsep-'))
+    fs.mkdirSync(path.join(tempDir, 'dir'))
+    fs.writeFileSync(path.join(tempDir, 'dir', 'a.ts'), 'const a = 1\n', 'utf-8')
+    const handlers = createHandlers(tempDir)
+    const rename = handlers.get(IPC.RENAME_FILE)
+    const copy = handlers.get(IPC.COPY_FILE)
+    if (!rename || !copy) throw new Error('Expected RENAME_FILE and COPY_FILE handlers')
+
+    expect(await rename({}, { path: 'dir/a.ts', newName: 'b.ts' })).toBe('dir/b.ts')
+    expect(await copy({}, { path: 'dir/b.ts' })).toBe('dir/b-copy.ts')
+  })
+})
+
+describe('workspaceRelPath', () => {
+  it('normalizes separators to forward slashes for both platform APIs', () => {
+    expect(workspaceRelPath('C:\\ws', 'C:\\ws\\dir\\b.ts', path.win32)).toBe('dir/b.ts')
+    expect(workspaceRelPath('/ws', '/ws/dir/b.ts', path.posix)).toBe('dir/b.ts')
   })
 })

@@ -24,6 +24,18 @@ function assertNoSymlinkComponents(root: string, target: string, action: string)
   }
 }
 
+/**
+ * Workspace-relative path in the renderer's forward-slash id form (tree paths, preview tab
+ * ids). `pathApi` defaults to the platform's; tests pass `path.win32` or `path.posix`.
+ */
+export function workspaceRelPath(
+  cwd: string,
+  abs: string,
+  pathApi: path.PlatformPath = path
+): string {
+  return pathApi.relative(cwd, abs).split(pathApi.sep).join('/')
+}
+
 export function resolveWorkspacePath(cwd: string, relativePath: string, action: string): string {
   const workspaceRoot = path.resolve(cwd)
   const lexicalTarget = path.resolve(workspaceRoot, relativePath)
