@@ -10,7 +10,6 @@ import {
   reduceActivity,
   type ActivityEntry,
   type ActivityEvent,
-  type ActivityStatus,
 } from './sessionActivity'
 
 export type StopFn = () => Promise<void>
