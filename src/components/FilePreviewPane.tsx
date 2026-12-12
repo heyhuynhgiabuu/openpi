@@ -54,8 +54,12 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
 
   let paneRef: HTMLElement | undefined
   let previewScrollRef: HTMLDivElement | undefined
-  let editorHandleRef: FindEditorHandle | undefined
-  const editorEl = (): HTMLElement | undefined => editorHandleRef?.getScrollDom()
+  // A signal: the editor mounts asynchronously, so anything that waits for the handle must
+  // re-run when it arrives.
+  const [editorHandle, setEditorHandle] = createSignal<FindEditorHandle>()
+  const editorEl = (): HTMLElement | undefined => editorHandle()?.getScrollDom()
+  // The scroll element is not focusable; the handle focuses the editor itself.
+  const focusEditor = () => editorHandle()?.focus()
 
   const { syncEditorToPreview, syncPreviewToEditor } = createScrollSync({
     getEditorEl: editorEl,
@@ -65,7 +69,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   const find = useFilePreviewFind({
     getEditBuffer: editBuffer,
     setEditBuffer,
-    editorHandle: () => editorHandleRef,
+    editorHandle,
     getMode: mode,
     findOpen: () => props.findOpen ?? false,
     onFindOpened: props.onFindOpened,
@@ -133,8 +137,8 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   })
 
   createTrackedEffect(() => {
-    if (!props.background && mode() === 'edit' && !loading() && editorEl()) {
-      setTimeout(() => editorEl()?.focus(), 30)
+    if (!props.background && mode() === 'edit' && !loading() && editorHandle()) {
+      setTimeout(focusEditor, 30)
     }
   })
 
@@ -270,9 +274,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           onSyncEditorToPreview={syncEditorToPreview}
           onSyncPreviewToEditor={syncPreviewToEditor}
           onOpenFindBar={(withReplace) => find.openFindBar(readOnly() ? false : withReplace)}
-          onEditorHandleInit={(h) => {
-            editorHandleRef = h
-          }}
+          onEditorHandleInit={setEditorHandle}
           onAddLineComment={props.onAddLineComment}
         />
       </div>
