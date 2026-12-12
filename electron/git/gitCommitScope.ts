@@ -1,6 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
+import { literalPathspec } from './gitInternal'
 
 type Git = ReturnType<typeof simpleGit>
 
@@ -104,4 +105,23 @@ export async function withRenameSources(cwd: string, paths: string[]): Promise<s
     }
   }
   return [...paths, ...sources]
+}
+
+/**
+ * Every file a Git action on these paths would reach: a directory name selects all tracked
+ * and untracked (not ignored) files under it. Protected-path checks must see these, not just
+ * the names the renderer sent. Paths come back relative to `cwd`, like the inputs.
+ */
+export async function filesUnderPathspecs(cwd: string, paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return []
+  const out = await simpleGit({ baseDir: cwd }).raw([
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    ...paths.map(literalPathspec),
+  ])
+  return [...new Set(out.split('\0').filter((file) => file !== ''))]
 }

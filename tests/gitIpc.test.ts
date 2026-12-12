@@ -14,6 +14,7 @@ interface StubGitHostMethods {
   stageFile?: unknown
   withRenameSources?: unknown
   commitFiles?: unknown
+  filesUnderPathspecs?: unknown
 }
 
 function stubGitHost(host: StubGitHostMethods): GitIpcDeps['getGitHost'] {
@@ -125,7 +126,10 @@ describe('Git IPC cwd authorization', () => {
     const stageFile = vi.fn().mockResolvedValue(undefined)
     const filterBlockedPaths = vi.fn(() => ({ allowed: ['a.ts'], blocked: [] }))
     registerGitIpc({
-      ...createDeps(handlers, stubGitHost({ stageFile })),
+      ...createDeps(
+        handlers,
+        stubGitHost({ stageFile, filesUnderPathspecs: vi.fn().mockResolvedValue([]) })
+      ),
       filterBlockedPaths,
     })
     const stageHandler = handlers.get(IPC.GIT_STAGE)
@@ -141,7 +145,14 @@ describe('Git IPC cwd authorization', () => {
     const handlers = new Map<string, IpcHandler>()
     const withRenameSources = vi.fn().mockResolvedValue(['notes.txt', '.env'])
     const commitFiles = vi.fn()
-    const deps = createDeps(handlers, stubGitHost({ withRenameSources, commitFiles }))
+    const deps = createDeps(
+      handlers,
+      stubGitHost({
+        withRenameSources,
+        commitFiles,
+        filesUnderPathspecs: vi.fn().mockResolvedValue([]),
+      })
+    )
     deps.filterBlockedPaths = vi.fn(() => ({
       allowed: ['notes.txt'],
       blocked: [{ path: '.env', violation: { reason: 'protected' } }],
@@ -151,7 +162,7 @@ describe('Git IPC cwd authorization', () => {
     if (!handler) throw new Error('Expected GIT_COMMIT handler')
 
     await expect(handler({}, { paths: ['notes.txt'], message: 'rename' })).rejects.toThrow(
-      /Commit blocked: \.env/
+      /Cannot commit protected path \.env/
     )
     expect(withRenameSources).toHaveBeenCalledWith('/main-owned/worktree', ['notes.txt'])
     expect(deps.filterBlockedPaths).toHaveBeenCalledWith(

@@ -1,4 +1,3 @@
-import path from 'node:path'
 import type { IpcMain } from 'electron'
 import type {
   GenerateCommitMessageResult,
@@ -41,7 +40,7 @@ import type { filterBlockedPaths as filterProtectedPaths } from '../services/pro
 import type { DurableMainHost } from '../session/durableMainHost'
 import { isExistingNonGitDir, isNotGitRepoError } from './gitInternal'
 import { registerGitHunkIpc } from './hunkIpc'
-import { assertNotProtected } from './protectedGuard'
+import { assertReachNotProtected } from './protectedGuard'
 import { getRemoteGitFileDiff, getRemoteGitStatus } from './remoteGit'
 
 interface ConfirmMutationOptions {
@@ -123,8 +122,8 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
     const { path: filePath } = gitStageSchema.parse(raw)
-    assertNotProtected(deps, filePath, cwd, 'stage')
     const git = await deps.getGitHost()
+    await assertReachNotProtected(deps, git, [filePath], cwd, 'stage')
     await git.stageFile(cwd, filePath)
   })
   deps.ipcMain.handle(IPC.GIT_UNSTAGE, async (_event, raw: unknown): Promise<void> => {
@@ -141,26 +140,22 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const { paths, message, push, amend, signoff } = gitCommitSchema.parse(raw)
     const git = await deps.getGitHost()
     const selected = await git.withRenameSources(cwd, paths)
-    const { allowed: safePaths, blocked: blockedPaths } = deps.filterBlockedPaths(selected, cwd)
-    if (blockedPaths.length > 0) {
-      const labels = blockedPaths.map((blockedPath) => path.basename(blockedPath.path)).join(', ')
-      throw new Error(`Commit blocked: ${labels} matches a protected path policy.`)
-    }
-    await git.commitFiles(cwd, safePaths, message, push, { amend, signoff })
+    await assertReachNotProtected(deps, git, selected, cwd, 'commit')
+    await git.commitFiles(cwd, selected, message, push, { amend, signoff })
   })
 
   deps.ipcMain.handle(IPC.GIT_DISCARD, async (_event, raw: unknown): Promise<void> => {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
     const { path: filePath } = gitDiscardSchema.parse(raw)
-    assertNotProtected(deps, filePath, cwd, 'discard changes in')
+    const git = await deps.getGitHost()
+    await assertReachNotProtected(deps, git, [filePath], cwd, 'discard changes in')
     const approved = await deps.confirmHighRiskMutation({
       title: 'Discard file changes?',
       message: 'Confirm destructive Git discard',
       detail: `This will discard local changes for:\n\n${filePath}\n\nThis cannot be undone by OpenPi.`,
     })
     if (!approved) return
-    const git = await deps.getGitHost()
     await git.discardFile(cwd, filePath)
   })
 

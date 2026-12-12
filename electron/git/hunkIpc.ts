@@ -158,7 +158,7 @@ export function registerGitHunkIpc(deps: GitIpcDeps): void {
     }
     const { path: filePath, hunkPatch } = parsed
     assertHunkTargetsFile(hunkPatch, filePath)
-    assertNotProtected(deps, filePath, cwd, 'stage a hunk in')
+    assertNotProtected(deps, [filePath], cwd, 'stage a hunk in')
     const git = await deps.getGitHost()
     return git.stageHunk(cwd, filePath, hunkPatch)
   })
@@ -185,7 +185,7 @@ export function registerGitHunkIpc(deps: GitIpcDeps): void {
     }
     const { path: filePath, hunkPatch } = parsed
     assertHunkTargetsFile(hunkPatch, filePath)
-    assertNotProtected(deps, filePath, cwd, 'revert a hunk in')
+    assertNotProtected(deps, [filePath], cwd, 'revert a hunk in')
     const approved = await deps.confirmHighRiskMutation({
       title: 'Revert hunk?',
       message: 'Confirm hunk revert',
