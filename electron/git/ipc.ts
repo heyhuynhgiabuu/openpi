@@ -41,6 +41,7 @@ import type { filterBlockedPaths as filterProtectedPaths } from '../services/pro
 import type { DurableMainHost } from '../session/durableMainHost'
 import { isExistingNonGitDir, isNotGitRepoError } from './gitInternal'
 import { registerGitHunkIpc } from './hunkIpc'
+import { assertNotProtected } from './protectedGuard'
 import { getRemoteGitFileDiff, getRemoteGitStatus } from './remoteGit'
 
 interface ConfirmMutationOptions {
@@ -122,12 +123,7 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
     const { path: filePath } = gitStageSchema.parse(raw)
-    const { blocked } = deps.filterBlockedPaths([filePath], cwd)
-    if (blocked.length > 0) {
-      throw new Error(
-        `Cannot stage protected path: ${blocked[0]?.violation.reason ?? 'blocked path'}`
-      )
-    }
+    assertNotProtected(deps, filePath, cwd, 'stage')
     const git = await deps.getGitHost()
     await git.stageFile(cwd, filePath)
   })
@@ -157,6 +153,7 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return
     const { path: filePath } = gitDiscardSchema.parse(raw)
+    assertNotProtected(deps, filePath, cwd, 'discard changes in')
     const approved = await deps.confirmHighRiskMutation({
       title: 'Discard file changes?',
       message: 'Confirm destructive Git discard',

@@ -8,6 +8,7 @@ import {
 } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { GitIpcDeps } from './ipc'
+import { assertNotProtected } from './protectedGuard'
 import { getRemoteGitBranchBase } from './remoteGit'
 
 function resolveGitCwd(deps: GitIpcDeps): string | null {
@@ -157,12 +158,7 @@ export function registerGitHunkIpc(deps: GitIpcDeps): void {
     }
     const { path: filePath, hunkPatch } = parsed
     assertHunkTargetsFile(hunkPatch, filePath)
-    const { blocked } = deps.filterBlockedPaths([filePath], cwd)
-    if (blocked.length > 0) {
-      throw new Error(
-        `Cannot stage hunk in protected path: ${blocked[0]?.violation.reason ?? 'blocked'}`
-      )
-    }
+    assertNotProtected(deps, filePath, cwd, 'stage a hunk in')
     const git = await deps.getGitHost()
     return git.stageHunk(cwd, filePath, hunkPatch)
   })
@@ -189,6 +185,7 @@ export function registerGitHunkIpc(deps: GitIpcDeps): void {
     }
     const { path: filePath, hunkPatch } = parsed
     assertHunkTargetsFile(hunkPatch, filePath)
+    assertNotProtected(deps, filePath, cwd, 'revert a hunk in')
     const approved = await deps.confirmHighRiskMutation({
       title: 'Revert hunk?',
       message: 'Confirm hunk revert',
@@ -199,12 +196,6 @@ ${filePath}
 This cannot be undone by OpenPi.`,
     })
     if (!approved) return null
-    const { blocked } = deps.filterBlockedPaths([filePath], cwd)
-    if (blocked.length > 0) {
-      throw new Error(
-        `Cannot revert hunk in protected path: ${blocked[0]?.violation.reason ?? 'blocked'}`
-      )
-    }
     const git = await deps.getGitHost()
     return git.revertHunk(cwd, filePath, hunkPatch)
   })
