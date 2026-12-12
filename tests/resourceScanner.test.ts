@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -162,7 +162,7 @@ describe('scanDurableResources', () => {
 
   // File symlinks need extra privileges on Windows.
   it.skipIf(process.platform === 'win32')(
-    'skips a theme that links outside its folder and says why, keeping in-folder links',
+    'skips, unread, a theme linking outside its folder or to a non-json file, keeping in-folder links',
     () => {
       const { root, home, agentDir, workspace } = makeTree()
       const themes = path.join(agentDir, 'themes')
@@ -171,7 +171,11 @@ describe('scanDurableResources', () => {
       symlinkSync(path.join(themes, 'ocean.json'), path.join(themes, 'ocean-alias.json'))
       const outside = path.join(root, 'elsewhere.json')
       writeFileSync(outside, JSON.stringify({ name: 'Elsewhere' }))
+      // Unreadable, so a read before the containment check would surface as a parse failure.
+      chmodSync(outside, 0o000)
       symlinkSync(outside, path.join(themes, 'linked.json'))
+      writeFileSync(path.join(themes, 'colors.txt'), JSON.stringify({ name: 'Colors' }))
+      symlinkSync(path.join(themes, 'colors.txt'), path.join(themes, 'alias.json'))
 
       const result = scanDurableResources({
         userAgentDir: agentDir,
@@ -181,8 +185,13 @@ describe('scanDurableResources', () => {
 
       expect(result.themes.map((theme) => theme.name)).toEqual(['Ocean'])
       const skipped = result.diagnostics.filter((d) => d.message.startsWith('Skipped theme'))
-      expect(skipped).toHaveLength(1)
-      expect(skipped[0]?.path).toBe(path.join(themes, 'linked.json'))
+      expect(skipped.map((d) => d.path)).toEqual([
+        path.join(themes, 'alias.json'),
+        path.join(themes, 'linked.json'),
+      ])
+      expect(skipped[0]?.message).toContain('not a .json file')
+      expect(skipped[1]?.message).toContain('outside')
+      expect(result.diagnostics.filter((d) => d.message.startsWith('Failed to parse'))).toEqual([])
     }
   )
 

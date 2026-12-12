@@ -35,10 +35,15 @@ export function scanThemes(
         // Same rule as the theme IPC (electron/ipc/themes.ts): a theme whose real file is
         // outside its folder could never be previewed or applied, so say why, unread.
         const real = realpathSync(filePath)
-        if (!isPathInside(rootReal, real) || !real.toLowerCase().endsWith('.json')) {
+        const skipReason = !isPathInside(rootReal, real)
+          ? `it links to ${real}, outside ${root.dir}. Copy the theme file into that folder to use it.`
+          : !real.toLowerCase().endsWith('.json')
+            ? `it links to ${real}, which is not a .json file. Point the link at a .json theme file.`
+            : null
+        if (skipReason) {
           diagnostics.push({
             type: 'warning',
-            message: `Skipped theme ${filePath}: it links to ${real}, outside ${root.dir}. Copy the theme file into that folder to use it.`,
+            message: `Skipped theme ${filePath}: ${skipReason}`,
             path: filePath,
           })
           continue
