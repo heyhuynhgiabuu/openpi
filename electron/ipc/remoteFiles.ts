@@ -7,8 +7,13 @@ import {
   type FileTreeResult,
   type ListDirectoryResult,
 } from '../../src/lib/ipc'
-import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../src/lib/workspaceLocation'
+import {
+  isRemoteWorkspaceKey,
+  parseWorkspaceLocation,
+  remoteBasename,
+} from '../../src/lib/workspaceLocation'
 import { enrichTree, IGNORED_DIRS, MAX_FILE_TREE_NODES } from '../git/gitFileTree'
+import { isWithinRemoteRoot, resolveWithinRemoteRoot } from '../git/remotePath'
 import type * as GitHost from '../git/gitHost'
 import { isNotGitRepoError } from '../git/gitInternal'
 import { getRemoteGitFileStatusMap, type RemoteEnvProvider } from '../git/remoteGit'
@@ -22,19 +27,6 @@ const REMOTE_READ_LIMIT = 500_000
 export const REMOTE_FILE_MUTATION_ERROR =
   'File mutations from the local editor are not enabled for remote SSH workspaces in Phase 9.2.'
 
-function isWithinRemoteRoot(root: string, target: string): boolean {
-  const normRoot = path.posix.normalize(root).replace(/\/+$/, '') || '/'
-  const normTarget = path.posix.normalize(target).replace(/\/+$/, '') || '/'
-  if (normRoot === '/') return normTarget.startsWith('/')
-  return normTarget === normRoot || normTarget.startsWith(`${normRoot}/`)
-}
-
-function resolveRemoteCandidate(remoteCwd: string, relPath: string): string | null {
-  if (relPath.includes('\0')) return null
-  const normalized = path.posix.resolve(remoteCwd, relPath)
-  return isWithinRemoteRoot(remoteCwd, normalized) ? normalized : null
-}
-
 export async function readRemoteWorkspaceFile(
   durableHost: RemoteEnvProvider | null,
   workspaceKey: string,
@@ -43,7 +35,7 @@ export async function readRemoteWorkspaceFile(
   if (!durableHost) return null
   const loc = parseWorkspaceLocation(workspaceKey)
   if (loc.kind !== 'remote') return null
-  const candidate = resolveRemoteCandidate(loc.remoteCwd, relPath)
+  const candidate = resolveWithinRemoteRoot(loc.remoteCwd, relPath)
   if (!candidate) return null
   const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
   const [canonRoot, canonTarget] = await Promise.all([
@@ -83,7 +75,7 @@ export async function listRemoteWorkspaceDir(
   if (!durableHost) return []
   const loc = parseWorkspaceLocation(workspaceKey)
   if (loc.kind !== 'remote') return []
-  const candidate = resolveRemoteCandidate(loc.remoteCwd, relPath)
+  const candidate = resolveWithinRemoteRoot(loc.remoteCwd, relPath)
   if (!candidate) return []
   const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
   const [canonRoot, canonTarget] = await Promise.all([
@@ -115,7 +107,7 @@ export async function getRemoteWorkspaceFileTree(
   const env = await durableHost.getRemoteExecutionEnv(loc.targetId, loc.remoteCwd)
   const canonRoot = await env.canonicalPath(loc.remoteCwd, BACKGROUND_CONTEXT)
   if (!canonRoot.ok) return null
-  const rootName = path.posix.basename(loc.remoteCwd) || loc.remoteCwd
+  const rootName = remoteBasename(loc.remoteCwd)
 
   if (env.listFiles) {
     const listed = await env.listFiles(
