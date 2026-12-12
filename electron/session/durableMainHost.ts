@@ -82,11 +82,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return openMainMultiHarness({ ...deps, runtime, uiGate })
     }))
   }
-  const { tracker: activity, resync: syncActivitySubscriptions } = createDurableActivity({
+  const activity = createDurableActivity({
     getHarness,
     sessionIndex,
     onUpdate: (entry) => deps.onActivityUpdate?.(entry),
   })
+  const syncActivitySubscriptions = activity.resync
   const runMigrationsOnce = () =>
     closed
       ? Promise.resolve()

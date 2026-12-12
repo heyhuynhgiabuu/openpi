@@ -181,15 +181,6 @@ describe('reduceActivity — settle semantics', () => {
     expect(result.reason).toBe('faulted')
   })
 
-  it('agent_end carrying a run failure → error with the failure reason', () => {
-    const result = batch([
-      { type: 'agent_end', runFailure: { reason: 'turn_limit', detail: 'hit 25 turns' } },
-      { type: 'agent_settled' },
-    ])
-    expect(result.status).toBe('error')
-    expect(result.reason).toBe('hit 25 turns')
-  })
-
   it('agent_settled carrying a run failure → error with the failure reason', () => {
     const result = batch([
       { type: 'agent_settled', runFailure: { reason: 'model_error', detail: '429' } },

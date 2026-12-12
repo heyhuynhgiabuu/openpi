@@ -88,14 +88,6 @@ export function reduceActivity(
       return withStatus(entry, 'needs_input', now, event.title)
     case 'ui_prompt_end':
       return entry.status === 'needs_input' ? withStatus(entry, 'running', now) : entry
-    case 'agent_end':
-      // Non-retryable run failures reach the wire only via the settle
-      // events' runFailure (model_error / no_model / turn_limit / interrupted /
-      // restart_limit / nothing_to_answer / reset — faulted/orphaned already
-      // arrive as extension_error).
-      return event.runFailure
-        ? withStatus(entry, 'error', now, event.runFailure.detail ?? event.runFailure.reason)
-        : entry
     case 'agent_settled':
       // User stop — the run was interrupted on purpose; never notable.
       if (event.aborted === true) return withStatus(entry, 'idle', now)

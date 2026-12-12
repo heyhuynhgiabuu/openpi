@@ -8,6 +8,7 @@ import { extensionUiRequestSchema } from '../../src/lib/extensionUiTypes'
 import type * as GitHost from '../git/gitHost'
 import { captureAgentReviewEvent } from '../services/agentReview'
 import { patchSessionReadyFromEvent } from '../session/sessionWindow'
+import { truncate } from '../session/sessionEntryUtils'
 import type {
   showSystemNotification as notifySystem,
   playSoundEffect as playSound,
@@ -38,7 +39,11 @@ interface SidecarMessageDeps {
 }
 
 const agentSettledEventSchema = z
-  .object({ type: z.literal('agent_settled'), aborted: z.boolean() })
+  .object({
+    type: z.literal('agent_settled'),
+    aborted: z.boolean(),
+    runFailure: z.object({ reason: z.string(), detail: z.string().optional() }).optional(),
+  })
   .passthrough()
 
 interface SessionEventSummary {
@@ -106,6 +111,17 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
           if (!settled.success) return
           const cwd = deps.resolveActiveCwd()
           const location = cwd ? ` in ${path.basename(cwd)}` : ''
+          const failure = settled.data.runFailure
+          if (failure) {
+            const why = truncate(failure.detail ?? failure.reason, 120)
+            deps.showSystemNotification(
+              'notifyErrors',
+              'Agent failed',
+              `OpenPi stopped${location}: ${why}`
+            )
+            deps.playSoundEffect('soundErrors')
+            return
+          }
           deps.showSystemNotification(
             'notifyAgentStatus',
             settled.data.aborted ? 'Agent stopped' : 'Agent complete',

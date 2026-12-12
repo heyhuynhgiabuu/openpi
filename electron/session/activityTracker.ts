@@ -102,13 +102,18 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   }
 
   const untrack = async (id: number) => {
-    const existing = entries.get(id)
+    // Renderer must hear the removal — push one last idle entry so the row
+    // clears instead of lingering as a phantom unreviewed/error badge. Go
+    // through currentEntry (fresh title, wire-length truncation) and drop the
+    // stale reason — a >200-char reason would fail the preload schema.
+    const pushed = currentEntry(id)
     entries.delete(id)
     const stop = stops.get(id)
     stops.delete(id)
-    // Renderer must hear the removal — push one last idle entry so the row
-    // clears instead of lingering as a phantom unreviewed/error badge.
-    if (existing) deps.onUpdate({ ...existing.entry, status: 'idle' })
+    if (pushed) {
+      const { reason: _dropped, ...rest } = pushed
+      deps.onUpdate({ ...rest, status: 'idle' })
+    }
     await stop?.().catch(() => undefined)
   }
 
@@ -192,6 +197,12 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
           }
         } else if (tracked.active) {
           tracked.active = false
+          // Leaving a conversation the user was viewing settles its pending
+          // unreviewed/error — they saw it.
+          if (tracked.entry.status === 'unreviewed' || tracked.entry.status === 'error') {
+            tracked.entry = { ...tracked.entry, status: 'idle', since: now() }
+            push(id)
+          }
         }
       }
     },

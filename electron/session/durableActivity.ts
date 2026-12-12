@@ -1,13 +1,14 @@
 /**
  * durableActivity.ts — wires the Agent-inbox activity tracker into the
- * durable main host: subscription over `harness.subscribeEvents`, session
- * titles from the session index, pushes to the renderer, OS notifications.
+ * durable main host: subscriptions over `harness.subscribeEvents` (bounded to
+ * conversations the user opened this run), session titles from the session
+ * index, pushes to the renderer, OS notifications.
  */
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { showSystemNotification } from '../services/notificationHost'
 import { createActivityTracker, type ActivityTracker } from './activityTracker'
 import { durableSessionPath } from './durablePath'
-import { toActivityEvent, type ActivityEntry } from './sessionActivity'
+import { toActivityEvent, type ActivityEntry, type ActivityStatus } from './sessionActivity'
 import type { SessionIndexStore } from './sessionIndex'
 
 export interface DurableActivityDeps {
@@ -17,16 +18,27 @@ export interface DurableActivityDeps {
 }
 
 export interface DurableActivity {
-  tracker: ActivityTracker
-  /** Re-subscribe to the harness's current open-conversation set. */
+  setActive: (conversationId: number | null) => void
+  snapshot: () => ActivityEntry[]
+  /** Re-subscribe to the wanted subset of the harness's open conversations. */
   resync: (harness: MultiDurableHarness) => void
+  close: () => Promise<void>
 }
 
-// Agent inbox: reduce every tracked conversation's event stream into one
+/** Soft cap: only idle conversations can be dropped past this count. */
+const MAX_TRACKED_IDLE = 16
+
+const keepStatus = (status: ActivityStatus | undefined): boolean =>
+  status !== undefined && status !== 'idle'
+
+// Agent inbox: reduce every conversation the user opened this run into one
 // activity status each; the tracker subscribes through the harness so a run
-// keeps reporting after the user switches away from it.
+// keeps reporting after the user switches away. Bounding to opened
+// conversations matters: listOpenConversationIds also covers imported/migrated
+// JSONL sessions, and a watch pages transcripts — hundreds of them would be
+// expensive for entries nobody can see.
 export function createDurableActivity(deps: DurableActivityDeps): DurableActivity {
-  const tracker = createActivityTracker({
+  const tracker: ActivityTracker = createActivityTracker({
     subscribe: (conversationId, onEvent) =>
       deps
         .getHarness()
@@ -52,9 +64,34 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
       showSystemNotification(key, entry.title, body)
     },
   })
+  // Conversations the user actually opened or started, oldest → newest.
+  const openedIds: number[] = []
+  let activeId: number | null = null
   return {
-    tracker,
-    resync: (harness) =>
-      void tracker.sync(harness.listOpenConversationIds()).catch(() => undefined),
+    setActive(conversationId) {
+      activeId = conversationId
+      if (conversationId !== null) {
+        const at = openedIds.indexOf(conversationId)
+        if (at >= 0) openedIds.splice(at, 1)
+        openedIds.push(conversationId)
+      }
+      tracker.setActive(conversationId)
+    },
+    snapshot: () => tracker.snapshot(),
+    resync(harness) {
+      const open = new Set(harness.listOpenConversationIds())
+      const statuses = new Map(tracker.snapshot().map((e) => [e.conversationId, e.status]))
+      const wanted: number[] = []
+      let idleKept = 0
+      for (const id of [...openedIds].reverse()) {
+        if (!open.has(id)) continue
+        const retained = id === activeId || keepStatus(statuses.get(id))
+        if (!retained && idleKept >= MAX_TRACKED_IDLE) continue
+        wanted.unshift(id)
+        if (!retained) idleKept += 1
+      }
+      void tracker.sync(wanted).catch(() => undefined)
+    },
+    close: () => tracker.close(),
   }
 }

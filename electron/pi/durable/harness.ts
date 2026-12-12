@@ -6,7 +6,7 @@ import {
   type Models,
   type MutableModels,
 } from '@earendil-works/pi-ai'
-import { AssistantEntry, Harness, UserEntry, createRegistry } from '@earendil-works/pi-durable'
+import { Harness, createRegistry } from '@earendil-works/pi-durable'
 import type { SettledSubmissionRecord } from '@earendil-works/pi-durable'
 import { expandInput } from './sections'
 import { slashCommandsOf } from './commands'
@@ -297,6 +297,3 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     },
   }
 }
-
-/** Entry kinds the adapter surface cares about (pi.* kinds are pi-durable's own). */
-export const DURABLE_ENTRY_KINDS = { user: UserEntry.kind, assistant: AssistantEntry.kind } as const

@@ -211,3 +211,6 @@ export interface DurableHarness {
   waitIdle(): Promise<void>
   close(): Promise<void>
 }
+
+/** Entry kinds the adapter surface cares about (pi.* kinds are pi-durable's own). */
+export const DURABLE_ENTRY_KINDS = { user: 'pi.user', assistant: 'pi.assistant' } as const

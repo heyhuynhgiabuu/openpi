@@ -16,7 +16,6 @@ import {
   openTrackedConversation,
   promptConversation,
   queueConversation,
-  resolveSubagentOwnershipInStore,
   setConversationName,
   statsForConversation,
   trajectoryForTrackedConversation,
@@ -24,6 +23,7 @@ import {
   type TrackedConversation,
 } from './multiHarnessOps'
 import { stopBackgroundSubagent } from './subagentControl'
+import { resolveSubagentOwnershipInStore } from './subagentOwnership'
 import { effectiveAgentCwd } from './multiHarnessEnv'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
 import type {

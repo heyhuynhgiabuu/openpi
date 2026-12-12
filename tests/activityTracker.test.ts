@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createActivityTracker, type SubscribeFn } from '../electron/session/activityTracker'
 import type { ActivityEntry, ActivityEvent } from '../electron/session/sessionActivity'
+import { activityEntrySchema } from '../src/lib/ipc'
 
 interface FakeWorld {
   listeners: Map<number, Set<(event: ActivityEvent) => void>>
@@ -148,6 +149,30 @@ describe('activityTracker', () => {
     expect(tracker.snapshot().find((e) => e.conversationId === 2)?.status).toBe('error')
     tracker.setActive(2)
     expect(tracker.snapshot().find((e) => e.conversationId === 2)?.status).toBe('idle')
+  })
+
+  it('untrack pushes a truncated, reason-free idle entry that parses the wire schema', async () => {
+    const { world, tracker, emit } = makeWorld()
+    await tracker.sync([1])
+    emit(1, { type: 'extension_error', error: 'e'.repeat(500) })
+    await tracker.sync([])
+    const last = world.updates.filter((u) => u.conversationId === 1).at(-1)
+    expect(last?.status).toBe('idle')
+    expect(last?.reason).toBeUndefined()
+    expect(() => activityEntrySchema.parse(last)).not.toThrow()
+  })
+
+  it('leaving the active conversation clears its pending error/unreviewed to idle', async () => {
+    const { world, tracker, emit } = makeWorld()
+    await tracker.sync([1, 2])
+    tracker.setActive(2)
+    emit(2, { type: 'extension_error', error: 'seen while viewing' })
+    expect(tracker.snapshot().find((e) => e.conversationId === 2)?.status).toBe('error')
+    tracker.setActive(1)
+    const snap = tracker.snapshot()
+    expect(snap.find((e) => e.conversationId === 2)?.status).toBe('idle')
+    const pushed = world.updates.filter((u) => u.conversationId === 2).at(-1)
+    expect(pushed?.status).toBe('idle')
   })
 
   it('a conversation removed from sync unsubscribes, pushes a last idle entry and leaves the snapshot', async () => {
