@@ -2278,4 +2278,72 @@ body.panel-dragging {
   font-size: 13px;
   text-align: center;
   padding: 24px;
+/* ── Agent inbox (#302) ── */
+
+.inbox-section {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--surface-2);
+}
+
+.inbox-heading {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mute);
+  padding: 4px 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.inbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--graphite);
+  cursor: pointer;
+  text-align: left;
+}
+.inbox-row:hover {
+  background: var(--surface-soft);
+}
+
+.inbox-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.inbox-dot-needs_input {
+  background: var(--warn, #d19a26);
+}
+.inbox-dot-error {
+  background: var(--danger, #d04444);
+}
+.inbox-dot-unreviewed {
+  background: var(--accent, #4f7dd0);
+}
+
+.inbox-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.inbox-time {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.inbox-dot-running {
+  background: var(--ok, #3a9d5d);
 }
