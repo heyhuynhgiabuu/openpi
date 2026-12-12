@@ -144,6 +144,12 @@ Context files: Pi loads `AGENTS.md` (or `CLAUDE.md`) walking up from cwd plus `~
 
 ---
 
+## E2E Policy (owner decision 2026-12-12)
+
+The committed Playwright suite is minimal: `durableGate.spec.ts` and `adeSurfaces.spec.ts` (pinned by CI, `scripts/assertGateRan.mjs` and `tests/ciDurableGate.test.ts`), `smoke.spec.ts` (sandbox/preload baseline), and the manual pre-release `durablePrompt.spec.ts`. A feature's end-to-end check is **QA evidence, not a permanent suite**: write it as `tests/e2e/qa-<topic>.spec.ts` (gitignored), run it in the PR worktree, cite the run in the PR, and delete it with the worktree once the PR is merged and main is verified. Durable regression coverage belongs in unit/component tests.
+
+---
+
 ## Release and Changelog Rules
 
 Before tagging or claiming a release:
