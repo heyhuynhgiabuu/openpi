@@ -1,9 +1,11 @@
 import { useExtensionUiDialog } from '../hooks/useExtensionUiDialog'
+import { useOverlayRegistration } from '../lib/overlayState'
 import { ExtensionUiDialog } from './ExtensionUiDialog'
 
 /** Global overlay for Pi extension ctx.ui.confirm / select / input (RPC bridge). */
 export function ExtensionUiOverlay() {
   const dialog = useExtensionUiDialog()
+  useOverlayRegistration(() => dialog.request() !== null)
 
   return (
     <ExtensionUiDialog

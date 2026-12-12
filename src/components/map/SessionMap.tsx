@@ -26,6 +26,7 @@ import {
   useSessionMapKeys,
 } from './SessionMapChrome'
 import { TrajectoryLedger } from './TrajectoryLedger'
+import { useOverlayRegistration } from '../../lib/overlayState'
 
 export interface SessionMapProps {
   sessionPath: string
@@ -45,6 +46,7 @@ export interface SessionMapProps {
 }
 
 export const SessionMap: Component<SessionMapProps> = (props) => {
+  useOverlayRegistration(() => true)
   const { data, treeLoading, treeError, trajectoryRows } = useSessionMapData({
     getSessionPath: () => props.sessionPath,
     getLeafId: () => props.leafId,

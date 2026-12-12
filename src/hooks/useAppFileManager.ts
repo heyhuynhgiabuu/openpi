@@ -186,6 +186,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     openHistoryTab: tabs.openHistoryTab,
     openNewTab: tabs.openNewTab,
     openSideQuestionTab: tabs.openSideQuestionTab,
+    openBrowserTab: tabs.openBrowserTab,
     openSubagentTab: tabs.openSubagentTab,
     closeTabById: tabs.closeTabById,
     closeFile: tabs.closeFile,

@@ -16,6 +16,7 @@ import {
   isFilesPreviewTab,
   isHistoryPreviewTab,
   isNewPreviewTab,
+  isBrowserTab,
   isSideQuestionTab,
   isSpecialPreviewTab,
   makeSubagentPreviewTab,
@@ -37,6 +38,9 @@ const SubagentInspectorTab = lazy(() =>
 )
 const SideQuestionTab = lazy(() =>
   import('./SideQuestionTab').then((m) => ({ default: m.SideQuestionTab }))
+)
+const BrowserTab = lazy(() =>
+  import('../browser/BrowserTab').then((m) => ({ default: m.BrowserTab }))
 )
 
 const RAIL_MIN_PANEL_WIDTH = 640
@@ -94,6 +98,7 @@ export function ConversationPreviewSplit(props: {
   const hasHistoryTab = createMemo(() => fm.openFiles().some((tab) => isHistoryPreviewTab(tab)))
   const hasNewTab = createMemo(() => fm.openFiles().some((tab) => isNewPreviewTab(tab)))
   const hasSideQuestionTab = createMemo(() => fm.openFiles().some((tab) => isSideQuestionTab(tab)))
+  const hasBrowserTab = createMemo(() => fm.openFiles().some((tab) => isBrowserTab(tab)))
 
   const isFilesEmptyActive = createMemo(() => isFilesPreviewTab(props.activePreviewTab()))
   const activeRealFilePath = createMemo(() => {
@@ -107,6 +112,7 @@ export function ConversationPreviewSplit(props: {
   const isHistoryActive = createMemo(() => isHistoryPreviewTab(props.activePreviewTab()))
   const isNewTabActive = createMemo(() => isNewPreviewTab(props.activePreviewTab()))
   const isSideQuestionActive = createMemo(() => isSideQuestionTab(props.activePreviewTab()))
+  const isBrowserActive = createMemo(() => isBrowserTab(props.activePreviewTab()))
   const activeSubagentId = createMemo(() => parseSubagentPreviewTab(props.activePreviewTab()))
 
   const fileRailVisible = createMemo(
@@ -220,8 +226,15 @@ export function ConversationPreviewSplit(props: {
                   onOpenChanges={props.onOpenChanges}
                   onOpenHistory={fm.openHistoryTab}
                   onOpenSideQuestion={() => props.onOpenSideQuestion()}
+                  onOpenBrowser={fm.openBrowserTab}
                   onOpenSubagent={(childId) => fm.openSubagentTab(childId)}
                 />
+              </div>
+            </Show>
+
+            <Show when={hasBrowserTab()}>
+              <div class="preview-tab-panel" hidden={!isBrowserActive()}>
+                <BrowserTab active={isBrowserActive} />
               </div>
             </Show>
 
