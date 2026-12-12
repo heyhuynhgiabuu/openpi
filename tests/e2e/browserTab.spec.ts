@@ -1,9 +1,16 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { _electron as electron, expect, type Page, test } from '@playwright/test'
+import { _electron as electron, expect, test } from '@playwright/test'
+import {
+  guestUrls,
+  liveApp,
+  openBrowserTab,
+  serveFixture,
+  serveFrame,
+  type ElectronApp,
+} from './helpers/browserFixture'
 
 /**
  * E2E for the in-app Browser tab (#301 slice 1):
@@ -19,82 +26,6 @@ function initWorkspace(): string {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-bw-ws-')))
   execFileSync('git', ['init'], { cwd: dir, stdio: 'ignore' })
   return dir
-}
-
-function serveFixture(frameOrigin: string): Promise<{ server: http.Server; url: string }> {
-  const server = http.createServer((req, res) => {
-    res.setHeader('Content-Type', 'text/html')
-    if (req.url === '/second') {
-      res.setHeader('Set-Cookie', 'openpi-e2e-second=1; Path=/')
-      res.end('<!doctype html><html><body><h1>SECOND_PAGE</h1></body></html>')
-      return
-    }
-    if (req.url === '/set-cookie') {
-      res.setHeader('Set-Cookie', 'openpi-e2e-cookie=alive; Path=/; Max-Age=86400')
-      res.end('<!doctype html><html><body><h1>COOKIE_SET</h1></body></html>')
-      return
-    }
-    res.end(`<!doctype html><html><body>
-<h1 id="marker">OPENPI_BROWSER_FIXTURE</h1>
-<iframe src="${frameOrigin}/frame"></iframe>
-<img src="localfile:///?path=/etc/hosts"
-     onerror="window.__blockedResource=1" onload="window.__blockedResource=0">
-<script>
-  window.__popup = window.open('about:blank')
-</script></body></html>`)
-  })
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      const port = typeof address === 'object' && address !== null ? address.port : 0
-      resolve({ server, url: `http://127.0.0.1:${port}` })
-    })
-  })
-}
-
-// A second origin: the iframe lives here so its window.open is cross-origin.
-function serveFrame(): Promise<{ server: http.Server; url: string }> {
-  const server = http.createServer((req, res) => {
-    res.setHeader('Content-Type', 'text/html')
-    const origin = `http://${req.headers.host ?? '127.0.0.1'}`
-    if (req.url === '/frame') {
-      res.end(`<!doctype html><html><body><script>
-        window.__popup = window.open('${origin}/second')
-      </script></body></html>`)
-      return
-    }
-    res.end('<!doctype html><html><body><h1>FRAME_SECOND</h1></body></html>')
-  })
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      const port = typeof address === 'object' && address !== null ? address.port : 0
-      resolve({ server, url: `http://127.0.0.1:${port}` })
-    })
-  })
-}
-
-async function guestUrls(app: ElectronApp): Promise<string[]> {
-  return app.evaluate(({ webContents }) => webContents.getAllWebContents().map((wc) => wc.getURL()))
-}
-
-type ElectronApp = Awaited<ReturnType<typeof electron.launch>>
-
-/** Narrowed accessor — the test only calls this while `app` is live. */
-function liveApp(app: ElectronApp | undefined): ElectronApp {
-  if (!app) throw new Error('Electron app not running')
-  return app
-}
-
-async function openBrowserTab(page: Page) {
-  // Workbench must be live first (composer present, Files rail rendered).
-  await expect(page.locator('textarea').first()).toBeVisible({ timeout: 60_000 })
-  // The "+" button lives in the preview tab bar, which mounts once the Files
-  // surface is open — open it, then use "+" → Browser.
-  await page.locator('.rp-overview-item', { hasText: 'Files' }).click()
-  await page.locator('.ftb-search').click()
-  await page.locator('.new-tab-launcher').getByText('Browser', { exact: true }).click()
-  await expect(page.locator('.browser-address')).toBeVisible({ timeout: 15_000 })
 }
 
 test('Browser tab loads a local page in a sandboxed guest view', async () => {
@@ -180,6 +111,31 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
     const afterIframe = await guestUrls(liveApp(app))
     expect(afterIframe.some((u) => u === `${frameUrl}/second`)).toBe(false)
     expect(afterIframe.some((u) => u.startsWith(fixtureUrl))).toBe(true)
+
+    // DevTools still works: the front-end runs in the same partition but is
+    // not a guarded guest, so its devtools: requests pass the allow-list.
+    await page.locator('button[aria-label="DevTools"]').click()
+    const devToolsState = await liveApp(app).evaluate(async ({ webContents }, prefix) => {
+      const guest = webContents.getAllWebContents().find((wc) => wc.getURL().startsWith(prefix))
+      if (!guest) return 'no-guest'
+      for (let i = 0; i < 100; i++) {
+        const dtUrl = guest.devToolsWebContents?.getURL() ?? ''
+        if (guest.isDevToolsOpened() && dtUrl.startsWith('devtools://')) {
+          return { opened: true, dtUrl, crashed: guest.devToolsWebContents?.isCrashed() ?? true }
+        }
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      return {
+        opened: guest.isDevToolsOpened(),
+        dtUrl: guest.devToolsWebContents?.getURL() ?? '',
+        crashed: guest.devToolsWebContents?.isCrashed() ?? false,
+      }
+    }, fixtureUrl)
+    if (typeof devToolsState === 'string') throw new Error(devToolsState)
+    expect(devToolsState.opened).toBe(true)
+    expect(devToolsState.dtUrl.startsWith('devtools://')).toBe(true)
+    expect(devToolsState.crashed).toBe(false)
+    await page.locator('button[aria-label="DevTools"]').click()
 
     // A subresource to a non-allowlisted scheme is cancelled by webRequest.
     const blockedResource = await liveApp(app).evaluate(async ({ webContents }, prefix) => {

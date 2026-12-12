@@ -63,7 +63,7 @@ vi.mock('electron', () => ({
 }))
 
 import {
-  closeAllBrowserViews,
+  closeBrowserViewFor,
   createBrowserViewController,
 } from '../electron/services/browser/browserView'
 import type { BrowserWindow } from 'electron'
@@ -111,14 +111,21 @@ describe('createBrowserViewController bounds', () => {
     expect(view?.bounds).toEqual({ x: 0, y: 30, width: 1280, height: 600 })
   })
 
-  it('closeAllBrowserViews closes a live controller', () => {
+  it("closeBrowserViewFor closes only that window's controller", () => {
     const win = fakeWindow()
+    const other = fakeWindow()
     const controller = createBrowserViewController(win)
+    const otherController = createBrowserViewController(other)
     controller.setBounds({ x: 0, y: 0, width: 100, height: 100, visible: true })
     controller.navigate('https://example.com')
     expect(controller.exists()).toBe(true)
-    closeAllBrowserViews()
+    closeBrowserViewFor(win)
     expect(controller.exists()).toBe(false)
+    // A different window's controller is untouched; a fresh view starts clean.
+    expect(otherController.exists()).toBe(false)
+    otherController.setBounds({ x: 5, y: 5, width: 50, height: 50, visible: true })
+    otherController.navigate('https://example.com')
+    expect(otherController.exists()).toBe(true)
   })
 
   it('centers a device preset inside the available bounds', () => {

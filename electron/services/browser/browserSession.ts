@@ -42,14 +42,21 @@ export function guardBrowserSession(ses: Session): void {
     event.preventDefault()
   })
   ses.webRequest.onBeforeRequest((details, callback) => {
-    let allowed = false
+    let protocol = ''
     try {
-      allowed = ALLOWED_REQUEST_PROTOCOLS.has(new URL(details.url).protocol)
+      protocol = new URL(details.url).protocol
     } catch {
-      allowed = false
+      protocol = ''
     }
-    if (!allowed) callback({ cancel: true })
-    else callback({})
+    // devtools: is allowed only when the requester is NOT a guarded guest —
+    // that is the DevTools front-end's own webContents (and browser-internal
+    // requests with no webContents). A guest page can never load devtools:
+    // URLs, since its requests always carry the guarded webContents.
+    const guestRequest =
+      details.webContents !== undefined && isGuardedBrowserContents(details.webContents)
+    const allowed =
+      ALLOWED_REQUEST_PROTOCOLS.has(protocol) || (protocol === 'devtools:' && !guestRequest)
+    callback(allowed ? {} : { cancel: true })
   })
 }
 
@@ -124,7 +131,7 @@ export function guardBrowserApp(app: App): void {
   if (guardedApps.has(app)) return
   guardedApps.add(app)
   app.on('select-client-certificate', (event, webContents, _url, _list, callback) => {
-    if (webContents !== null && guardedContents.has(webContents)) {
+    if (webContents !== null && isGuardedBrowserContents(webContents)) {
       event.preventDefault()
       callback()
     }

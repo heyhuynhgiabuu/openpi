@@ -44,13 +44,14 @@ const SHORTCUT_MAP: ReadonlyMap<string, BrowserShortcut['key']> = new Map([
   ['ctrl+r', 'reload-page'],
 ])
 
-// Registry of live controllers so renderer teardown (reload, crash) can close
-// every guest view — a reloaded renderer has no Browser tab to hide them.
-const liveControllers = new Set<BrowserViewController>()
+// Registry of live controllers keyed by their window, so renderer teardown
+// (reload, crash) can close that window's guest view — a reloaded renderer
+// has no Browser tab to hide it.
+const liveControllers = new Map<BrowserWindow, BrowserViewController>()
 
-/** Close every live browser view (called when a renderer document goes away). */
-export function closeAllBrowserViews(): void {
-  for (const controller of liveControllers) controller.close()
+/** Close the browser view belonging to `win` (renderer document going away). */
+export function closeBrowserViewFor(win: BrowserWindow): void {
+  liveControllers.get(win)?.close()
 }
 
 export interface BrowserViewController {
@@ -224,6 +225,9 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
       if (!mainWindow.isDestroyed()) mainWindow.contentView.removeChildView(view)
       if (!view.webContents.isDestroyed()) view.webContents.close()
       view = null
+      // A re-created view must start fresh — no stale rect/device flash.
+      lastBounds = null
+      devicePreset = 'responsive'
     },
     exists: () => view !== null,
     webContents: () => (view ? view.webContents : null),
@@ -233,8 +237,8 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
     if (view && !view.webContents.isDestroyed()) view.webContents.close()
     view = null
     lastBounds = null
-    liveControllers.delete(controller)
+    liveControllers.delete(mainWindow)
   })
-  liveControllers.add(controller)
+  liveControllers.set(mainWindow, controller)
   return controller
 }

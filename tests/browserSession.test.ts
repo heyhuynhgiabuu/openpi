@@ -13,11 +13,17 @@ interface FakeSession {
   webRequest: {
     onBeforeRequest: (
       listener:
-        | ((details: { url: string }, callback: (response: { cancel?: boolean }) => void) => void)
+        | ((
+            details: { url: string; webContents?: unknown },
+            callback: (response: { cancel?: boolean }) => void
+          ) => void)
         | null
     ) => void
     beforeRequestListener:
-      | ((details: { url: string }, callback: (response: { cancel?: boolean }) => void) => void)
+      | ((
+          details: { url: string; webContents?: unknown },
+          callback: (response: { cancel?: boolean }) => void
+        ) => void)
       | null
   }
 }
@@ -197,7 +203,8 @@ describe('guardBrowserSession webRequest', () => {
     const listener = ses.webRequest.beforeRequestListener
     expect(listener).not.toBeNull()
     const responses: Array<{ cancel?: boolean }> = []
-    const send = (url: string) => listener?.({ url }, (r) => responses.push(r))
+    const send = (url: string, webContents?: unknown) =>
+      listener?.({ url, webContents }, (r) => responses.push(r))
     send('https://ok.example/page')
     send('http://127.0.0.1:3000/')
     send('ws://127.0.0.1:9/socket')
@@ -208,6 +215,15 @@ describe('guardBrowserSession webRequest', () => {
     send('file:///etc/hosts')
     send('chrome://gpu')
     send('not a url')
+    send('devtools://devtools/bundled/inspector.html')
+    // The DevTools front-end runs in the same partition but is not a guarded
+    // guest — its devtools: requests pass.
+    send('devtools://devtools/bundled/inspector.html', { foreign: true })
+    // A guarded guest asking for devtools: is still denied.
+    const guest = makeFakeContents()
+    // SAFETY: minimal WebContents-shaped fake.
+    guardBrowserContents(guest as never)
+    send('devtools://devtools/bundled/inspector.html', guest)
     expect(responses).toEqual([
       {},
       {},
@@ -218,6 +234,9 @@ describe('guardBrowserSession webRequest', () => {
       { cancel: true },
       { cancel: true },
       { cancel: true },
+      { cancel: true },
+      {},
+      {},
       { cancel: true },
     ])
   })
