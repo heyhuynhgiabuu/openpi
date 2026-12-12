@@ -6,6 +6,7 @@
 
 import { createMemo } from 'solid-js'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
+import { displayNameForWorkspaceLocation } from '../lib/workspaceLocation'
 
 type ReadyAccessor = () => NonNullable<ReturnType<typeof useOpenPiSession>['ready']>
 type SessionMemoSource = Pick<
@@ -25,7 +26,8 @@ export function createAppSessionMemos(session: SessionMemoSource, getReady: Read
   // after picking a new workspace or resuming a different session).
   const cwd = createMemo(() => getReady().cwd)
   const workspaceRoot = createMemo(() => getReady().rootCwd ?? cwd())
-  const workspaceName = createMemo(() => workspaceRoot().split('/').pop() ?? workspaceRoot())
+  // Remote roots are encoded `ssh://` keys and local Windows roots use backslashes; never split on `/`.
+  const workspaceName = createMemo(() => displayNameForWorkspaceLocation(workspaceRoot()))
   const worktreeBranch = createMemo(() => getReady().worktreeBranch ?? null)
   const activeSessionPath = createMemo(() => getReady().sessionFile)
   const displayName = createMemo(

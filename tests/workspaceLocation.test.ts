@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   displayNameForWorkspaceLocation,
+  localBasename,
   formatRemoteWorkspaceKey,
   isRemoteWorkspaceKey,
   parseWorkspaceLocation,
@@ -50,5 +51,19 @@ describe('workspaceLocation', () => {
     expect(remoteBasename('/')).toBe('/')
     expect(displayNameForWorkspaceLocation(key)).toBe('openpi')
     expect(displayNameForWorkspaceLocation(key, 'prod-box')).toBe('prod-box:openpi')
+  })
+})
+
+describe('localBasename', () => {
+  it.each([
+    ['/Users/dev/proj', 'proj'],
+    ['/Users/dev/proj/', 'proj'],
+    ['/Users/dev/foo\\bar', 'foo\\bar'],
+    ['C:\\Users\\dev\\proj', 'proj'],
+    ['c:/Users/dev/proj', 'proj'],
+    ['\\\\server\\share\\proj\\', 'proj'],
+    ['/', '/'],
+  ])('%s -> %s', (input, name) => {
+    expect(localBasename(input)).toBe(name)
   })
 })

@@ -130,6 +130,38 @@ describe('Worktree UI wiring', () => {
     })
   })
 
+  it.each([
+    ['ssh://prod-box/%2Fhome%2Fu%2Fproj', 'proj'],
+    ['C:\\Users\\dev\\proj', 'proj'],
+    ['/Users/dev/projects/openpi', 'openpi'],
+    ['/Users/dev/foo\\bar', 'foo\\bar'],
+    ['\\\\server\\share\\proj', 'proj'],
+  ])('names the workspace %s as %s, never an encoded key or full path', (root, name) => {
+    const ready: SessionReady = {
+      cwd: root,
+      sessionFile: 'durable://conv-ssh',
+      sessionId: 'conv-ssh',
+      sessionName: null,
+      model: null,
+      thinkingLevel: null,
+      runtime: 'durable',
+    }
+    const fakeSession = {
+      sessionName: null,
+      messages: [],
+      isStreaming: false,
+      localActivityAt: 0,
+      remoteSessionUpdatedAt: 0,
+      remoteSessionStatus: null,
+      remoteSessionMessages: [],
+    }
+
+    createRoot((dispose) => {
+      expect(createAppSessionMemos(fakeSession, () => ready).workspaceName()).toBe(name)
+      dispose()
+    })
+  })
+
   it('renders New worktree thread button and Worktree badge in TopBar', () => {
     const onNewWorktreeSession = vi.fn()
     const { getByLabelText, container, unmount } = render(() => (
