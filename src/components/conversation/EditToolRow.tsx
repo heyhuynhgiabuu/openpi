@@ -19,9 +19,11 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
 
   // Auto-switch between split (wide) and unified (narrow) diff view
   const [diffWidth, setDiffWidth] = createSignal(0)
-  let diffContainerEl: HTMLDivElement | undefined
+  // A signal, not a plain variable: the container mounts only when the card opens, often after
+  // the effect first ran, and the effect must re-run then to attach the observer.
+  const [diffContainerEl, setDiffContainerEl] = createSignal<HTMLDivElement>()
   createTrackedEffect(() => {
-    const el = diffContainerEl
+    const el = diffContainerEl()
     if (!el) return
     const ro = new ResizeObserver((entries) => {
       for (const e of entries) setDiffWidth(e.contentRect.width)
@@ -106,7 +108,7 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
             <pre class="edit-output">{props.card.output}</pre>
           </Show>
           <Show when={hasContent()}>
-            <div class="tool-diff-view" ref={diffContainerEl}>
+            <div class="tool-diff-view" ref={setDiffContainerEl}>
               <Show when={isWrite()}>
                 <For each={writeLines()}>
                   {(line) => (
