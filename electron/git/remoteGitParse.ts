@@ -2,6 +2,7 @@ import path from 'node:path'
 import { countDiffLines } from '../../src/lib/diffCount'
 import type { GitChangedFile, GitFileDiff, GitStatusResult } from '../../src/lib/ipc'
 import { effectiveStatus } from './gitInternal'
+import { remoteRelative } from './remotePath'
 
 export { sanitizeGitRef } from './gitRef'
 
@@ -212,11 +213,9 @@ export function buildWorkspaceStatusMap(
   workspaceCwd: string
 ): Map<string, string> {
   const statusMap = new Map<string, string>()
-  const normRepo = path.posix.normalize(repoRoot).replace(/\/+$/, '') || '/'
-  const normWs = path.posix.normalize(workspaceCwd).replace(/\/+$/, '') || '/'
-  const prefix = path.posix.relative(normRepo, normWs)
-  if (prefix === '..' || prefix.startsWith('../')) return statusMap
-  const stripPrefix = prefix && prefix !== '.' ? `${prefix}/` : ''
+  const rel = remoteRelative(repoRoot, workspaceCwd)
+  if (rel === null) return statusMap
+  const stripPrefix = rel === '' ? '' : `${rel}/`
   for (const file of files) {
     if (!stripPrefix) {
       statusMap.set(file.path, file.status)

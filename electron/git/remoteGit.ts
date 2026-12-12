@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { countContentLines } from '../../src/lib/diffCount'
 import type { GitFileDiff, GitStatusResult } from '../../src/lib/ipc'
@@ -13,6 +12,7 @@ import {
   sanitizeGitRef,
   sanitizeRelativeGitPath,
 } from './remoteGitParse'
+import { isWithinRemoteRoot, resolveWithinRemoteRoot } from './remotePath'
 
 const GIT_TIMEOUT_MS = 15_000
 const MAX_GIT_STDOUT_BYTES = 2 * 1024 * 1024
@@ -88,16 +88,11 @@ async function readRemoteWorkingFile(
   ctx: RemoteGitContext,
   relPath: string
 ): Promise<string | undefined> {
-  const target = path.posix.resolve(ctx.cwd, relPath)
+  const target = resolveWithinRemoteRoot(ctx.cwd, relPath)
+  if (!target) return undefined
   const canon = await ctx.env.canonicalPath(target, BACKGROUND_CONTEXT)
   if (!canon.ok) return undefined
-  const normRoot = path.posix.normalize(ctx.cwd).replace(/\/+$/, '') || '/'
-  const normTarget = path.posix.normalize(canon.value).replace(/\/+$/, '') || '/'
-  const insideRoot =
-    normRoot === '/'
-      ? normTarget.startsWith('/')
-      : normTarget === normRoot || normTarget.startsWith(`${normRoot}/`)
-  if (!insideRoot) return undefined
+  if (!isWithinRemoteRoot(ctx.cwd, canon.value)) return undefined
   const info = await ctx.env.fileInfo(canon.value, BACKGROUND_CONTEXT)
   if (!info.ok || info.value.kind !== 'file' || info.value.size > REMOTE_DIFF_READ_LIMIT) {
     return undefined
