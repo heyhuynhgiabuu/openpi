@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import {
   isDiffPreviewTab,
   isFilesPreviewTab,
@@ -170,6 +170,12 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
     })
     const active = before[activeFileIdx()]
     const nextActive = active === undefined ? undefined : (renamed(active) ?? active)
+    if (before.some((f) => renamed(f) === null && targets.has(f))) {
+      // The rename lands on a stale tab id: drop it and flush first so keyed-by-path panes
+      // for the old content dispose before the target id mounts again.
+      setOpenFiles(before.filter((f) => !targets.has(f) || renamed(f) !== null))
+      flush()
+    }
     setOpenFiles(newFiles)
     setActiveFileIdx(Math.max(0, nextActive === undefined ? 0 : newFiles.indexOf(nextActive)))
   }
