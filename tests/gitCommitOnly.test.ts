@@ -199,4 +199,22 @@ describe('commitFiles commits only the selected paths', () => {
 
     expect(await withRenameSources(repo, ['README.md'])).toEqual(['README.md'])
   })
+
+  itGit('never stages a file recreated at a rename source, even an ignored one', async () => {
+    const repo = makeRepo()
+    writeFileSync(join(repo, '.gitignore'), 'old.txt\n')
+    git(repo, ['add', '--', '.gitignore'])
+    git(repo, ['commit', '-m', 'ignore old.txt'])
+    git(repo, ['mv', 'old.txt', 'new.txt'])
+    writeFileSync(join(repo, 'old.txt'), 'SECRET=1\n')
+
+    const selection = await withRenameSources(repo, ['new.txt'])
+    expect(selection).toEqual(['new.txt'])
+    await commitFiles(repo, selection, 'rename old to new')
+
+    // The rename's destination is committed; the recreated file is not.
+    expect(git(repo, ['show', 'HEAD:new.txt'])).toBe('old\n')
+    expect(git(repo, ['show', 'HEAD:old.txt'])).toBe('old\n')
+    expect(() => git(repo, ['grep', 'SECRET', 'HEAD'])).toThrow()
+  })
 })

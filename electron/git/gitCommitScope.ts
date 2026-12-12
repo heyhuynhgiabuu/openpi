@@ -1,3 +1,5 @@
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import simpleGit from 'simple-git'
 
 type Git = ReturnType<typeof simpleGit>
@@ -38,8 +40,8 @@ export async function assertIndexMatchesSelection(git: Git, selected: string[]):
 
 /**
  * The panel shows a staged rename as one row (its destination), so a selection names only the
- * new path. Add each selected rename's source, so the commit also records the old path's
- * removal and protected-path checks see it too.
+ * new path. Add each selected rename's source that is gone from disk, so the commit also
+ * records the old path's removal and protected-path checks see it too.
  */
 export async function withRenameSources(cwd: string, paths: string[]): Promise<string[]> {
   const out = await simpleGit({ baseDir: cwd }).raw([
@@ -60,7 +62,10 @@ export async function withRenameSources(cwd: string, paths: string[]): Promise<s
       const from = fields[i + 1] ?? ''
       const to = fields[i + 2] ?? ''
       i += 2
-      if (status.startsWith('R') && from && selected.has(to) && !selected.has(from)) {
+      // Only a source gone from disk: a file recreated at the old path (often untracked or
+      // ignored) was not selected and must not be staged into the commit.
+      const removed = from !== '' && !fs.existsSync(path.join(cwd, from))
+      if (status.startsWith('R') && removed && selected.has(to) && !selected.has(from)) {
         sources.push(from)
       }
     } else {
