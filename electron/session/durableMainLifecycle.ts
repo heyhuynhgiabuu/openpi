@@ -135,7 +135,12 @@ export async function syncDurableSessionRow(
     sessionId: active.sessionId,
     cwd: active.cwd,
     workspacePath: active.workspacePath ?? wt?.rootCwd ?? active.cwd,
-    title: durableSessionTitle(stats.sessionName, active.sessionName, stats.firstUserText),
+    title: durableSessionTitle({
+      sessionName: stats.sessionName,
+      activeName: active.sessionName,
+      storedTitle: sessionIndex.getSessionTitle(sessionPath),
+      firstUserText: stats.firstUserText,
+    }),
     createdAt: active.startedAt,
     updatedAt: new Date().toISOString(),
     durableConversationId: active.conversationId,
