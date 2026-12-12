@@ -153,6 +153,39 @@ describe('commitFiles keeps hunk-level staging (#262)', () => {
     ])
   })
 
+  itGit('an amend whose selection is empty never sweeps in the staged index', async () => {
+    const { cwd } = makeRepo()
+    writeFileSync(join(cwd, 'secret.txt'), 'TOKEN=x\n')
+    git(cwd, ['add', '--', 'secret.txt'])
+
+    await commitFiles(cwd, ['ghost.txt'], 'reworded', false, { amend: true })
+
+    expect(git(cwd, ['log', '-1', '--format=%s']).trim()).toBe('reworded')
+    expect(git(cwd, ['ls-tree', '--name-only', 'HEAD']).trim().split('\n')).toEqual([
+      'f.txt',
+      'g.txt',
+    ])
+    expect(stagedPaths(cwd)).toEqual(['secret.txt'])
+  })
+
+  // Windows does not allow a directory name ending in a space.
+  it.skipIf(process.platform === 'win32')(
+    'commits in a repository whose directory name ends with a space',
+    async () => {
+      const { cwd } = makeRepo('trailing ')
+      git(cwd, ['init', '-b', 'main'])
+      git(cwd, ['add', '--', 'f.txt', 'g.txt'])
+      git(cwd, ['commit', '-m', 'inner'])
+      writeFileSync(join(cwd, 'f.txt'), 'a\nstaged\n')
+      git(cwd, ['add', '--', 'f.txt'])
+
+      await commitFiles(cwd, ['f.txt'], 'spaced')
+
+      expect(show(cwd, 'HEAD:f.txt')).toBe('a\nstaged\n')
+    },
+    GIT_TEST_TIMEOUT_MS
+  )
+
   itGit('leaves no temporary index behind, even when the commit fails', async () => {
     const { repo, cwd } = makeRepo()
     const hooks = join(repo, '.git', 'hooks')

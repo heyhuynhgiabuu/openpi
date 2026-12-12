@@ -62,12 +62,19 @@ const INHERITED_ENV_ALLOWANCES = {
   allowUnsafeTemplateDir: true,
 } as const
 
+/** Git's one-line path output minus its line ending; `trim()` would eat a trailing space. */
+function gitLine(out: string): string {
+  return out.replace(/\r?\n$/, '')
+}
+
 interface IndexEntry {
   info: string
   file: string
 }
 
 async function indexEntries(git: Git, paths: string[]): Promise<IndexEntry[]> {
+  // No pathspec would list the whole index, sweeping every staged file into the commit.
+  if (paths.length === 0) return []
   // `<mode> <object> <stage>\t<path>`. Pathspecs are cwd-relative; the output is repo-root
   // relative (`--full-name`), which is what `update-index --cacheinfo` expects.
   const out = await git.raw([
@@ -103,11 +110,11 @@ export async function commitFromIndex(
   paths: string[],
   commitArgs: string[]
 ): Promise<void> {
-  const gitPath = (
+  const gitPath = gitLine(
     await git.raw(['rev-parse', '--git-path', `openpi-commit-${randomUUID()}.index`])
-  ).trim()
+  )
   const tempIndex = path.resolve(cwd, gitPath)
-  const top = (await git.raw(['rev-parse', '--show-toplevel'])).trim()
+  const top = gitLine(await git.raw(['rev-parse', '--show-toplevel']))
   // Pathspecs are cwd-relative, so query from cwd; update the temp index from the top.
   const inCwd = simpleGit({ baseDir: cwd, unsafe: INHERITED_ENV_ALLOWANCES }).env({
     ...process.env,
