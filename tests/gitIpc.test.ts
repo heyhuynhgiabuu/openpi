@@ -15,6 +15,7 @@ interface StubGitHostMethods {
   withRenameSources?: unknown
   commitFiles?: unknown
   filesUnderPathspecs?: unknown
+  getGitFileDiff?: unknown
 }
 
 function stubGitHost(host: StubGitHostMethods): GitIpcDeps['getGitHost'] {
@@ -170,5 +171,52 @@ describe('Git IPC cwd authorization', () => {
       '/main-owned/worktree'
     )
     expect(commitFiles).not.toHaveBeenCalled()
+  })
+})
+
+describe('GIT_DIFF local result validation', () => {
+  it('parses a valid diff and strips unknown keys', async () => {
+    const handlers = new Map<string, IpcHandler>()
+    const getGitFileDiff = vi.fn().mockResolvedValue({
+      path: 'a.ts',
+      rawPatch: 'patch',
+      totalAdded: 1,
+      totalRemoved: 0,
+      isNew: false,
+      isDeleted: false,
+      truncatedFromBytes: 5,
+      extra: 'stripped',
+    })
+    const deps = createDeps(handlers, stubGitHost({ getGitFileDiff }))
+    registerGitIpc(deps)
+    const handler = handlers.get(IPC.GIT_DIFF)
+    if (!handler) throw new Error('Expected GIT_DIFF handler')
+    const result = await handler({}, { path: 'a.ts' })
+    expect(result).toEqual({
+      path: 'a.ts',
+      rawPatch: 'patch',
+      totalAdded: 1,
+      totalRemoved: 0,
+      isNew: false,
+      isDeleted: false,
+      truncatedFromBytes: 5,
+    })
+  })
+
+  it('rejects when the git host returns an invalid diff', async () => {
+    const handlers = new Map<string, IpcHandler>()
+    const getGitFileDiff = vi.fn().mockResolvedValue({
+      path: 'a.ts',
+      rawPatch: 'patch',
+      totalAdded: 'x',
+      totalRemoved: 0,
+      isNew: false,
+      isDeleted: false,
+    })
+    const deps = createDeps(handlers, stubGitHost({ getGitFileDiff }))
+    registerGitIpc(deps)
+    const handler = handlers.get(IPC.GIT_DIFF)
+    if (!handler) throw new Error('Expected GIT_DIFF handler')
+    await expect(handler({}, { path: 'a.ts' })).rejects.toThrow()
   })
 })
