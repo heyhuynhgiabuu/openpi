@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerResourcesIpc } from '../electron/ipc/resources'
-import { IPC } from '../src/lib/ipc'
+import { IPC, listDirectoryResultSchema } from '../src/lib/ipc'
 
 type IpcHandler = (event: unknown, raw?: unknown) => unknown
-type ListedEntry = { name: string; path: string; isDirectory: boolean }
 
 function makeFakeIpc() {
   const handlers = new Map<string, IpcHandler>()
@@ -32,6 +31,7 @@ describe('LIST_DIRECTORY symlink handling', () => {
   function listDirFor(workspace: string): IpcHandler {
     const { handlers, ipcMain } = makeFakeIpc()
     registerResourcesIpc({
+      // SAFETY: the fake only needs handle(); tests never touch real IpcMain methods.
       ipcMain: ipcMain as never,
       activeWorkspacePath: () => workspace,
       getCwd: () => workspace,
@@ -52,7 +52,7 @@ describe('LIST_DIRECTORY symlink handling', () => {
     symlinkSync(join(workspace, 'shared'), join(workspace, 'linked'))
 
     const listDir = listDirFor(workspace)
-    const entries = (await listDir({}, { path: 'linked' })) as ListedEntry[]
+    const entries = listDirectoryResultSchema.parse(await listDir({}, { path: 'linked' }))
     expect(entries.map((e) => e.name)).toEqual(['in.md'])
   })
 
@@ -68,7 +68,7 @@ describe('LIST_DIRECTORY symlink handling', () => {
     symlinkSync(outside, join(workspace, 'linked-out'))
 
     const listDir = listDirFor(workspace)
-    const inside = (await listDir({}, { path: 'linked-in/sub' })) as ListedEntry[]
+    const inside = listDirectoryResultSchema.parse(await listDir({}, { path: 'linked-in/sub' }))
     expect(inside.map((e) => e.name)).toEqual(['note.md'])
     expect(await listDir({}, { path: 'linked-out/sub' })).toEqual([])
   })
@@ -81,7 +81,7 @@ describe('LIST_DIRECTORY symlink handling', () => {
     symlinkSync(join(workspace, 'self'), join(workspace, 'self'))
 
     const listDir = listDirFor(workspace)
-    const entries = (await listDir({}, { path: '.' })) as ListedEntry[]
+    const entries = listDirectoryResultSchema.parse(await listDir({}, { path: '.' }))
     expect(entries.map((e) => e.name)).toEqual(['ok.md'])
   })
 
@@ -94,7 +94,7 @@ describe('LIST_DIRECTORY symlink handling', () => {
     const realpathSpy = vi.spyOn(fs, 'realpathSync')
 
     const listDir = listDirFor(workspace)
-    const entries = (await listDir({}, { path: '.' })) as ListedEntry[]
+    const entries = listDirectoryResultSchema.parse(await listDir({}, { path: '.' }))
     expect(entries.map((e) => e.name).sort()).toEqual(['dir', 'ok.md'])
 
     const touchedEntry = (spy: typeof statSpy | typeof realpathSpy) =>
