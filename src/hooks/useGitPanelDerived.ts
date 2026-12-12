@@ -1,5 +1,6 @@
 import { createMemo } from 'solid-js'
 import type { GitStatusResult, GitSyncAction } from '../lib/ipc'
+import { countChangedPaths } from '../lib/gitStats'
 
 export function useGitPanelDerived(config: {
   status: () => GitStatusResult | null
@@ -43,11 +44,7 @@ export function useGitPanelDerived(config: {
         (f) => !f.staged && f.status !== 'U'
       ) ?? []
   )
-  const totalChanged = createMemo(() => {
-    const files = status()?.files
-    if (!files || files.length === 0) return 0
-    return new Set(files.map((file) => file.path)).size
-  })
+  const totalChanged = createMemo(() => countChangedPaths(status()?.files))
 
   const branchLabel = createMemo(() => {
     const current = status()
