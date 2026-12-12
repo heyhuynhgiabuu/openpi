@@ -75,3 +75,21 @@ export function buildInstallArgs(pkgManager: PackageManager, version: string): s
   if (pkgManager === 'yarn') return ['add', '--exact', '--ignore-scripts', ...specs]
   return ['add', '--exact', ...specs]
 }
+
+const SHELL_SAFE_ARG = /^[\w@./:=+-]+$/
+
+/**
+ * On Windows npm, pnpm and yarn are `.cmd` shims, which Node only runs through a shell
+ * (`spawn npm ENOENT` otherwise); `cmd.exe` also finds `bun.exe`. Arguments then pass through
+ * `cmd.exe`, so every one must be a plain token: refuse anything a shell would interpret.
+ */
+export function installSpawnOptions(
+  args: string[],
+  platform: NodeJS.Platform = process.platform
+): { shell: boolean } {
+  if (platform !== 'win32') return { shell: false }
+  const unsafe = args.find((arg) => !SHELL_SAFE_ARG.test(arg))
+  if (unsafe !== undefined)
+    throw new Error(`Refusing to pass ${JSON.stringify(unsafe)} through a shell`)
+  return { shell: true }
+}
