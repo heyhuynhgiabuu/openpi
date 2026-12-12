@@ -138,7 +138,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
 
   createTrackedEffect(() => {
     if (!props.background && mode() === 'edit' && !loading() && editorHandle()) {
-      setTimeout(focusEditor, 30)
+      focusEditor()
     }
   })
 
