@@ -104,6 +104,7 @@ describe('LIST_DIRECTORY symlink handling', () => {
       })
     expect(touchedEntry(statSpy)).toBe(false)
     // realpathSync is still called once for cwd and once for the requested dir — not per entry.
+    expect(realpathSpy).toHaveBeenCalled()
     expect(touchedEntry(realpathSpy)).toBe(false)
   })
 })
