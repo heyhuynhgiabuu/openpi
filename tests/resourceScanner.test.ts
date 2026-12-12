@@ -159,4 +159,47 @@ describe('scanDurableResources', () => {
     expect(shared?.scope).toBe('project')
     expect(shared?.body).toBe('Project body')
   })
+
+  // File symlinks need extra privileges on Windows.
+  it.skipIf(process.platform === 'win32')(
+    'skips a theme that links outside its folder and says why, keeping in-folder links',
+    () => {
+      const { root, home, agentDir, workspace } = makeTree()
+      const themes = path.join(agentDir, 'themes')
+      mkdirSync(themes, { recursive: true })
+      writeFileSync(path.join(themes, 'ocean.json'), JSON.stringify({ name: 'Ocean' }))
+      symlinkSync(path.join(themes, 'ocean.json'), path.join(themes, 'ocean-alias.json'))
+      const outside = path.join(root, 'elsewhere.json')
+      writeFileSync(outside, JSON.stringify({ name: 'Elsewhere' }))
+      symlinkSync(outside, path.join(themes, 'linked.json'))
+
+      const result = scanDurableResources({
+        userAgentDir: agentDir,
+        workspacePath: workspace,
+        homeDir: home,
+      })
+
+      expect(result.themes.map((theme) => theme.name)).toEqual(['Ocean'])
+      const skipped = result.diagnostics.filter((d) => d.message.startsWith('Skipped theme'))
+      expect(skipped).toHaveLength(1)
+      expect(skipped[0]?.path).toBe(path.join(themes, 'linked.json'))
+    }
+  )
+
+  it('lists themes from a themes folder that is itself a link', () => {
+    const { root, home, agentDir, workspace } = makeTree()
+    const real = path.join(root, 'real-themes')
+    mkdirSync(real, { recursive: true })
+    writeFileSync(path.join(real, 'ocean.json'), JSON.stringify({ name: 'Ocean' }))
+    symlinkSync(real, path.join(agentDir, 'themes'), 'junction')
+
+    const result = scanDurableResources({
+      userAgentDir: agentDir,
+      workspacePath: workspace,
+      homeDir: home,
+    })
+
+    expect(result.themes.map((theme) => theme.name)).toEqual(['Ocean'])
+    expect(result.diagnostics.filter((d) => d.message.startsWith('Skipped theme'))).toEqual([])
+  })
 })
