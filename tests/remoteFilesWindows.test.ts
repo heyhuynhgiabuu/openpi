@@ -13,6 +13,7 @@ const WIN_CWD = 'C:\\Users\\me\\proj'
 const key = formatRemoteWorkspaceKey('devbox', WIN_CWD)
 
 function makeHost(overrides: Partial<ExecutionEnv>): DurableMainHost {
+  // SAFETY: the code under test only calls canonicalPath, fileInfo, readTextFile and listDir.
   const env = {
     canonicalPath: async (p: string) => ({ ok: true as const, value: p }),
     fileInfo: async (p: string) => ({
@@ -23,6 +24,7 @@ function makeHost(overrides: Partial<ExecutionEnv>): DurableMainHost {
     listDir: async () => ({ ok: true as const, value: [] }),
     ...overrides,
   } as unknown as ExecutionEnv
+  // SAFETY: remoteFiles only calls getRemoteExecutionEnv on the host.
   return {
     getRemoteExecutionEnv: async () => env,
   } as unknown as DurableMainHost
@@ -79,6 +81,8 @@ describe('Windows SSH workspace files', () => {
 
 describe('Windows SSH remote git working file reads', () => {
   function gitHost(files: Record<string, string>): DurableMainHost {
+    // SAFETY: remoteGit only calls getRemoteExecutionEnv, and the env only canonicalPath,
+    // fileInfo, readTextFile and exec.
     return {
       getRemoteExecutionEnv: vi.fn(async () => ({
         canonicalPath: async (p: string) => ({ ok: true as const, value: p }),

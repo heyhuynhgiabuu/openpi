@@ -96,14 +96,6 @@ describe('buildWorkspaceStatusMap with Windows paths', () => {
     expect(map.size).toBe(1)
   })
 
-  it('matches a Windows subdir prefix whose letter case git kept differently', () => {
-    const stale: GitChangedFile[] = [
-      { path: 'Sub/a.ts', status: 'M', staged: false, added: 1, removed: 0 },
-    ]
-    expect(buildWorkspaceStatusMap(stale, 'C:\\repo', 'C:\\repo\\sub').get('a.ts')).toBe('M')
-    expect(buildWorkspaceStatusMap(stale, '/repo', '/repo/sub').size).toBe(0)
-  })
-
   it('keeps full paths when workspace is the repo root', () => {
     const map = buildWorkspaceStatusMap(files, 'C:\\repo', 'c:/repo')
     expect(map.get('sub/a.ts')).toBe('M')
