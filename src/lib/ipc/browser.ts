@@ -41,12 +41,7 @@ export const browserStateSchema = z.object({
 })
 export type BrowserState = z.infer<typeof browserStateSchema>
 
-export const browserShortcutKeySchema = z.enum([
-  'command-palette',
-  'close-tab',
-  'focus-url',
-  'escape',
-])
+export const browserShortcutKeySchema = z.enum(['command-palette', 'close-tab', 'focus-url'])
 export const browserShortcutSchema = z.object({
   key: browserShortcutKeySchema,
 })

@@ -28,15 +28,14 @@ const DEVICE_SPECS: Record<Exclude<BrowserDevicePreset, 'responsive'>, DeviceSpe
   desktop: { width: 1440, height: 900 },
 }
 
-const SHORTCUT_MAP = {
-  'meta+shift+p': 'command-palette',
-  'ctrl+shift+p': 'command-palette',
-  'meta+w': 'close-tab',
-  'ctrl+w': 'close-tab',
-  'meta+l': 'focus-url',
-  'ctrl+l': 'focus-url',
-  escape: 'escape',
-} satisfies Record<string, BrowserShortcut['key']>
+const SHORTCUT_MAP: ReadonlyMap<string, BrowserShortcut['key']> = new Map([
+  ['meta+shift+p', 'command-palette'],
+  ['ctrl+shift+p', 'command-palette'],
+  ['meta+w', 'close-tab'],
+  ['ctrl+w', 'close-tab'],
+  ['meta+l', 'focus-url'],
+  ['ctrl+l', 'focus-url'],
+])
 
 export interface BrowserViewController {
   navigate(input: string): NavigationVerdict
@@ -143,11 +142,7 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
     wc.on('did-stop-loading', sendState)
     wc.on('before-input-event', (event, input) => {
       const chord = inputShortcutKey(input)
-      // SAFETY: `chord in SHORTCUT_MAP` narrows the key before indexing.
-      const key =
-        chord !== null && chord in SHORTCUT_MAP
-          ? SHORTCUT_MAP[chord as keyof typeof SHORTCUT_MAP]
-          : undefined
+      const key = chord === null ? undefined : SHORTCUT_MAP.get(chord)
       if (key === undefined) return
       event.preventDefault()
       if (!mainWindow.isDestroyed()) {

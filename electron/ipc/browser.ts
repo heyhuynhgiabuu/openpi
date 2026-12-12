@@ -4,12 +4,7 @@
  * controller is injectable so tests can exercise handlers without Electron.
  */
 import type { BrowserWindow, IpcMain } from 'electron'
-import type {
-  BrowserNavigateRequest,
-  BrowserNavigateResult,
-  BrowserSetBounds,
-  BrowserSetDevice,
-} from '../../src/lib/ipc'
+import type { BrowserNavigateResult, BrowserSetBounds, BrowserSetDevice } from '../../src/lib/ipc'
 import {
   browserHistoryRequestSchema,
   browserNavigateRequestSchema,
@@ -25,25 +20,30 @@ interface BrowserIpcDeps {
   ipcMain: IpcMain
   getMainWindow: () => BrowserWindow | null
   getController?: () => BrowserViewController | null
+  createController?: (win: BrowserWindow) => BrowserViewController
 }
 
 export function registerBrowserIpc(deps: BrowserIpcDeps): void {
-  let controller: BrowserViewController | null = null
+  let bound: { win: BrowserWindow; controller: BrowserViewController } | null = null
   const getController = (): BrowserViewController => {
     if (deps.getController) {
       const injected = deps.getController()
       if (!injected) throw new Error('Browser is unavailable')
       return injected
     }
-    if (!controller) {
-      const win = deps.getMainWindow()
+    const win = deps.getMainWindow()
+    // Recreate when the window changed (macOS close-and-reactivate) or the
+    // window the cached controller was built for is gone.
+    if (bound && (bound.win !== win || bound.win.isDestroyed())) bound = null
+    if (!bound) {
       if (!win) throw new Error('No main window')
-      controller = createBrowserViewController(win)
+      const make = deps.createController ?? createBrowserViewController
+      bound = { win, controller: make(win) }
     }
-    return controller
+    return bound.controller
   }
 
-  deps.ipcMain.handle(IPC.BROWSER_NAVIGATE, async (_event, raw: BrowserNavigateRequest) => {
+  deps.ipcMain.handle(IPC.BROWSER_NAVIGATE, async (_event, raw: unknown) => {
     const request = browserNavigateRequestSchema.parse(raw)
     const result = getController().navigate(request.url)
     const verdict: BrowserNavigateResult =

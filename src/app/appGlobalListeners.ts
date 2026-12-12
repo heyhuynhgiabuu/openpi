@@ -6,7 +6,6 @@
 
 import { onSettled } from 'solid-js'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
-import { isBrowserTab } from '../lib/previewTabs'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppKeybindings } from '../hooks/useAppKeybindings'
 import type { useAppPrefs } from '../hooks/useAppPrefs'
@@ -87,11 +86,6 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
           input?.select()
           break
         }
-        case 'escape':
-          if (deps.fileManager.openFiles().some((tab) => isBrowserTab(tab))) {
-            window.openpi.browser.browserHistory('stop').catch(() => undefined)
-          }
-          break
         default: {
           const neverKey: never = shortcut.key
           void neverKey

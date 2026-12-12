@@ -11,10 +11,10 @@ export interface BrowserTabProps {
 export function BrowserTab(props: BrowserTabProps) {
   const [state, setState] = createSignal<BrowserState | null>(null)
   const [blockedReason, setBlockedReason] = createSignal<string | null>(null)
-  let viewportEl: HTMLDivElement | undefined
+  const [placeholder, setPlaceholder] = createSignal<HTMLElement>()
 
   const viewVisible = () => props.active() && !overlaysOpen()
-  useBrowserBounds({ el: () => viewportEl, visible: viewVisible })
+  useBrowserBounds({ el: placeholder, visible: viewVisible })
 
   {
     const offState = window.openpi.browser.onBrowserState((next) => {
@@ -52,7 +52,7 @@ export function BrowserTab(props: BrowserTabProps) {
         onDevTools={() => void window.openpi.browser.browserDevTools().catch(() => undefined)}
       />
       <div
-        ref={viewportEl}
+        ref={setPlaceholder}
         class="browser-viewport"
         data-browser-viewport
         aria-label="Browser viewport"

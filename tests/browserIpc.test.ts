@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerBrowserIpc } from '../electron/ipc/browser'
-import { browserSetBoundsSchema, browserNavigateRequestSchema, IPC } from '../src/lib/ipc'
+import { browserNavigateRequestSchema, browserSetBoundsSchema, IPC } from '../src/lib/ipc'
+import type { BrowserViewController } from '../electron/services/browser/browserView'
+import type { BrowserWindow } from 'electron'
 
 describe('browser IPC schemas', () => {
   it.each([
@@ -24,26 +26,33 @@ describe('browser IPC schemas', () => {
   })
 })
 
+function fakeController(navigate: BrowserViewController['navigate']): BrowserViewController {
+  return {
+    navigate: vi.fn(navigate),
+    history: vi.fn(),
+    setBounds: vi.fn(),
+    setDevice: vi.fn(),
+    toggleDevTools: vi.fn(),
+    close: vi.fn(),
+    exists: () => true,
+    webContents: () => null,
+  }
+}
+
+function fakeWindow(): BrowserWindow {
+  // SAFETY: minimal BrowserWindow-shaped fake — isDestroyed + identity only.
+  return { isDestroyed: () => false } as never
+}
+
 describe('browser IPC handlers', () => {
-  function harness(
-    navigate: (url: string) => { type: 'ok'; url: string } | { type: 'blocked'; reason: string }
-  ) {
+  function harness(navigate: BrowserViewController['navigate']) {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     // SAFETY: minimal IpcMain-shaped fake capturing handle/on registrations.
     const ipcMain = {
       handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
       on: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
     } as never
-    const controller = {
-      navigate: vi.fn(navigate),
-      history: vi.fn(),
-      setBounds: vi.fn(),
-      setDevice: vi.fn(),
-      toggleDevTools: vi.fn(),
-      close: vi.fn(),
-      exists: () => true,
-      webContents: () => null,
-    }
+    const controller = fakeController(navigate)
     registerBrowserIpc({
       ipcMain,
       getMainWindow: () => null,
@@ -77,5 +86,51 @@ describe('browser IPC handlers', () => {
     const handler = handlers.get(IPC.BROWSER_SET_BOUNDS)
     handler?.({}, { x: 0.5, y: 0, width: 10, height: 10, visible: true })
     expect(controller.setBounds).not.toHaveBeenCalled()
+  })
+
+  it('rebuilds the controller when the main window changes or is destroyed', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    // SAFETY: minimal IpcMain-shaped fake.
+    const ipcMain = {
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      on: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+    } as never
+    const winA = fakeWindow()
+    const winB = fakeWindow()
+    let currentWin: BrowserWindow | null = winA
+    const made: BrowserViewController[] = []
+    registerBrowserIpc({
+      ipcMain,
+      getMainWindow: () => currentWin,
+      createController: (win) => {
+        const controller = fakeController(() => ({ type: 'ok', url: 'https://x/' }))
+        made.push(controller)
+        return controller
+      },
+    })
+    const navigate = handlers.get(IPC.BROWSER_NAVIGATE)
+
+    await navigate?.({}, { url: 'https://a.example' })
+    expect(made).toHaveLength(1)
+
+    // Same window reused — no rebuild.
+    await navigate?.({}, { url: 'https://a.example/2' })
+    expect(made).toHaveLength(1)
+
+    // Window replaced (macOS close-and-reactivate) → new controller.
+    currentWin = winB
+    await navigate?.({}, { url: 'https://b.example' })
+    expect(made).toHaveLength(2)
+
+    // Cached window destroyed → rebuild even if identity is unchanged.
+    let destroyed = false
+    // SAFETY: minimal BrowserWindow-shaped fake.
+    const winC = { isDestroyed: () => destroyed } as never as BrowserWindow
+    currentWin = winC
+    await navigate?.({}, { url: 'https://c.example' })
+    expect(made).toHaveLength(3)
+    destroyed = true
+    await navigate?.({}, { url: 'https://c.example/2' })
+    expect(made).toHaveLength(4)
   })
 })
