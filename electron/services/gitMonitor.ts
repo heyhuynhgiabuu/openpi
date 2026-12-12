@@ -12,13 +12,15 @@ export interface GitMonitorDeps {
 export function createRestartGitMonitoring(deps: GitMonitorDeps): (cwd: string) => Promise<void> {
   return async (cwd: string): Promise<void> => {
     if (isRemoteWorkspaceKey(cwd)) {
+      // Synchronous, before any await: a local restart issued right after this one must not
+      // run its remoteGitPoll.stop() before the poll was ever started.
+      deps.remoteGitPoll.start(cwd)
       if (hasGitHost()) {
         const git = await getGitHost()
         git.stopGitPoll()
         git.stopFileTreeWatch()
       }
       if (hasFffHost()) void getFffHost().then((host) => host.destroyFff())
-      deps.remoteGitPoll.start(cwd)
       return
     }
     deps.remoteGitPoll.stop()
