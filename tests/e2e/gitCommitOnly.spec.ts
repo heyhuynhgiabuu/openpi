@@ -7,7 +7,8 @@ import { _electron as electron, expect, test } from '@playwright/test'
 /**
  * A commit from the Git panel contains only the files it names. A protected file staged
  * elsewhere (the agent, a terminal) stays staged and never rides along (#211), and a staged
- * rename selected by its destination still removes the old path.
+ * rename selected by its destination still removes the old path. A partly staged file
+ * commits only its staged part.
  */
 test('a Git panel commit leaves a file staged elsewhere out of the commit', async () => {
   test.skip(
@@ -85,6 +86,16 @@ test('a Git panel commit leaves a file staged elsewhere out of the commit', asyn
       'GUIDE.md',
       'feature.txt',
     ])
+    expect(git('diff', '--cached', '--name-only').trim()).toBe('.env')
+
+    // Part of a file staged (as hunk staging leaves it): the commit takes only that part (#262).
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'feature\nstaged\n')
+    git('add', '--', 'feature.txt')
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'feature\nstaged\nunstaged\n')
+    await page.evaluate(() => window.openpi.git.commit(['feature.txt'], 'staged part', false))
+
+    expect(git('show', 'HEAD:feature.txt')).toBe('feature\nstaged\n')
+    expect(git('diff', '--name-only').trim()).toBe('feature.txt')
     expect(git('diff', '--cached', '--name-only').trim()).toBe('.env')
   } finally {
     await app.close().catch(() => {})
