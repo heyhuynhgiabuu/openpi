@@ -28,8 +28,9 @@ function buildMatcher(
           .map(escapeRegExp)
           .join('[\\\\/]+')
       : escapeRegExp(from.replace(/\/+$/, ''))
-  // Only whole path segments: `/Users/me` must not eat the front of `/Users/mexico`.
-  const sources = usable.map((r) => `${sourceOf(r.from)}(?![A-Za-z0-9._-])`)
+  // Only whole path segments: `/Users/me` must not eat the front of `/Users/mexico` or
+  // `/Users/me.txt`, yet a path that ends a sentence (`in /Users/me.`) must still be redacted.
+  const sources = usable.map((r) => `${sourceOf(r.from)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`)
   const pattern = new RegExp(sources.map((s) => `(${s})`).join('|'), windows ? 'gi' : 'g')
   const lookup = (match: string): string => {
     for (let i = 0; i < sources.length; i += 1) {

@@ -42,6 +42,35 @@ describe('redactPaths', () => {
     expect(out).toEqual({ a: '$PI_AGENT_DIR/x', b: '/users/me/y', c: '~', d: '/Users/mexico/z' })
   })
 
+  it('redacts a path that ends a sentence, but not a longer file name', () => {
+    const posix = redactPaths(
+      {
+        stop: 'cwd is /Users/me.',
+        ellipsis: 'in /Users/me...',
+        comma: '(/Users/me), /Users/me; /Users/me:1',
+        file: '/Users/me.txt and /Users/me.old/x',
+      },
+      [{ from: '/Users/me', to: '~' }],
+      'darwin'
+    )
+    expect(posix).toEqual({
+      stop: 'cwd is ~.',
+      ellipsis: 'in ~...',
+      comma: '(~), ~; ~:1',
+      file: '/Users/me.txt and /Users/me.old/x',
+    })
+
+    const windows = redactPaths(
+      { stop: 'home is C:\\Users\\Me.', named: 'C:\\Users\\a.b (x).' },
+      [
+        { from: 'C:\\Users\\Me', to: '~' },
+        { from: 'C:\\Users\\a.b (x)\\', to: '$WORKSPACE' },
+      ],
+      'win32'
+    )
+    expect(windows).toEqual({ stop: 'home is ~.', named: '$WORKSPACE.' })
+  })
+
   it('ignores empty replacements and keeps non-string values', () => {
     const value = { n: 1, ok: true, none: null, list: [2, 'x'] }
     expect(redactPaths(value, [{ from: '', to: '$WORKSPACE' }], 'win32')).toEqual(value)
