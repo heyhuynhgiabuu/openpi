@@ -71,6 +71,35 @@ describe('keybindings config', () => {
     expect(eventMatchesBinding(event, 'Unassigned')).toBe(false)
   })
 
+  describe('Cmd-based bindings across platforms', () => {
+    const press = (mods: { ctrlKey?: boolean; metaKey?: boolean }) =>
+      new KeyboardEvent('keydown', { key: 'r', shiftKey: true, ...mods })
+    const rename = KEYBINDING_CONFIG.renameSession.defaultKeys
+
+    it('off macOS, Ctrl fires a Cmd default (the Windows/Linux bug)', () => {
+      expect(eventMatchesBinding(press({ ctrlKey: true }), rename, false)).toBe(true)
+    })
+
+    it('off macOS, the Windows/Super key still fires it, and a binding written with Ctrl too', () => {
+      expect(eventMatchesBinding(press({ metaKey: true }), rename, false)).toBe(true)
+      expect(eventMatchesBinding(press({ ctrlKey: true }), 'Shift+Ctrl+R', false)).toBe(true)
+    })
+
+    it('on macOS, Cmd and Ctrl stay distinct', () => {
+      expect(eventMatchesBinding(press({ metaKey: true }), rename, true)).toBe(true)
+      expect(eventMatchesBinding(press({ ctrlKey: true }), rename, true)).toBe(false)
+      const ctrlC = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true })
+      expect(eventMatchesBinding(ctrlC, 'Ctrl+C', true)).toBe(true)
+      expect(eventMatchesBinding(ctrlC, 'Cmd+C', true)).toBe(false)
+    })
+
+    it('off macOS, modifiers other than Cmd/Ctrl still have to match', () => {
+      expect(eventMatchesBinding(press({ ctrlKey: true }), 'Cmd+R', false)).toBe(false)
+      const altR = new KeyboardEvent('keydown', { key: 'r', altKey: true, shiftKey: true })
+      expect(eventMatchesBinding(altR, rename, false)).toBe(false)
+    })
+  })
+
   it('loads only known persisted keybinding overrides', async () => {
     mockOpenPiPrefs({
       [KEYBINDINGS_PREF_KEY]: JSON.stringify({

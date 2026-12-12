@@ -1,4 +1,5 @@
 import { KEYBINDING_CONFIG } from './keybindingConfig'
+import { isMacPlatform } from './shortcutFormat'
 
 export { KEYBINDING_CONFIG }
 
@@ -198,10 +199,30 @@ export function findBinding(
   return entries.find((entry) => entry.id === actionId)?.keys ?? null
 }
 
-export function eventMatchesBinding(e: KeyboardEvent, binding: string | null | undefined): boolean {
+/**
+ * Bindings are written with macOS's `Cmd`. Off macOS, Cmd and Ctrl are the same modifier on
+ * both sides, so `Shift+Cmd+R` fires on Ctrl+Shift+R (and on the Windows/Super key).
+ */
+function platformBinding(keys: string, mac: boolean): string {
+  const normalized = normalizeBinding(keys)
+  if (mac) return normalized
+  return normalizeBinding(
+    splitKeyCombo(normalized)
+      .map((part, index, parts) => (index < parts.length - 1 && part === 'Cmd' ? 'Ctrl' : part))
+      .join('+')
+  )
+}
+
+export function eventMatchesBinding(
+  e: KeyboardEvent,
+  binding: string | null | undefined,
+  mac: boolean = isMacPlatform()
+): boolean {
   if (!binding || binding === 'Unassigned') return false
   const eventBinding = keyEventToBinding(e)
-  return eventBinding !== null && normalizeBinding(eventBinding) === normalizeBinding(binding)
+  return (
+    eventBinding !== null && platformBinding(eventBinding, mac) === platformBinding(binding, mac)
+  )
 }
 
 function parseCustomKeybindings(raw: string | null): Record<string, string> {
