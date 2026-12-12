@@ -3,6 +3,7 @@
  * base, and base-branch detection. All read-only.
  */
 
+import { numstatPaths } from './numstatPath'
 import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
 import { countDiffLines } from '../../src/lib/diffCount'
@@ -68,7 +69,9 @@ export async function getGitBranchDiff(
 
       const result: Record<string, GitFileDiff> = {}
       for (const f of summary.files) {
-        const filePath = f.file
+        // A rename is one entry named `old => new`; key it by the destination and diff both
+        // sides, or the patch would read as a whole new file.
+        const { from, to: filePath } = numstatPaths(f.file)
         const raw = await git.raw([
           'diff',
           '--no-color',
@@ -76,7 +79,7 @@ export async function getGitBranchDiff(
           `${effectiveBase}...HEAD`,
           '--unified=3',
           '--',
-          filePath,
+          ...(from === undefined ? [filePath] : [from, filePath]),
         ])
         const { added, removed } = countDiffLines(raw)
         result[filePath] = {

@@ -11,6 +11,7 @@
  * All read-only operations.
  */
 
+import { numstatDestination } from './numstatPath'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
@@ -86,7 +87,7 @@ export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
     const unstagedMap = new Map<string, { added: number; removed: number }>()
     for (const f of unstagedSummary?.files ?? []) {
       if (!f.binary) {
-        unstagedMap.set(f.file, {
+        unstagedMap.set(numstatDestination(f.file), {
           added: (f as { insertions: number }).insertions ?? 0,
           removed: (f as { deletions: number }).deletions ?? 0,
         })
@@ -96,7 +97,7 @@ export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
     const stagedMap = new Map<string, { added: number; removed: number }>()
     for (const f of stagedSummary?.files ?? []) {
       if (!f.binary) {
-        stagedMap.set(f.file, {
+        stagedMap.set(numstatDestination(f.file), {
           added: (f as { insertions: number }).insertions ?? 0,
           removed: (f as { deletions: number }).deletions ?? 0,
         })
