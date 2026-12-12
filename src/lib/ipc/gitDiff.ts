@@ -10,6 +10,8 @@ export const gitFileDiffSchema = z.object({
   totalRemoved: z.number(),
   isNew: z.boolean(),
   isDeleted: z.boolean(),
+  /** Set when only the start of a large untracked file is shown: the file's full size in bytes. */
+  truncatedFromBytes: z.number().int().nonnegative().optional(),
 })
 export type GitFileDiff = z.infer<typeof gitFileDiffSchema>
 

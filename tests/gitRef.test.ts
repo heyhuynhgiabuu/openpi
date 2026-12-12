@@ -111,7 +111,8 @@ describe('working-tree diff for files the reader declines', () => {
 
     expect(diff.isNew).toBe(true)
     expect(diff.totalAdded).toBe(100_000)
-    expect(diff.newContent?.endsWith('staging adds the whole file.\n')).toBe(true)
-    expect(diff.newContent).toContain('file is 750000 bytes')
+    // The label travels as data; the content is only the file's own leading lines.
+    expect(diff.truncatedFromBytes).toBe(750_000)
+    expect(diff.newContent).toBe('line\n'.repeat(100_000))
   })
 })

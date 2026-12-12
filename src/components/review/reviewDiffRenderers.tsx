@@ -5,7 +5,8 @@ import {
   parsePatchFiles,
   type SelectedLineRange,
 } from '@pierre/diffs'
-import { createTrackedEffect, onCleanup } from 'solid-js'
+import { DiffTruncatedNote } from '../git/DiffTruncatedNote'
+import { createMemo, createTrackedEffect, onCleanup } from 'solid-js'
 import type { AgentReviewChange, GitFileDiff } from '../../lib/ipc'
 import { type ResolvedColorScheme, useColorScheme } from '../../lib/colorScheme'
 import { installReviewContentLineSelection } from './reviewContentLineSelection'
@@ -189,5 +190,14 @@ export function GitDiffRenderer(props: {
     diffInstance = null
   })
 
-  return <div ref={containerRef!} class="review-diff-renderer" />
+  const truncatedFromBytes = createMemo(() =>
+    props.state?.status === 'loaded' ? props.state.diff?.truncatedFromBytes : undefined
+  )
+
+  return (
+    <>
+      <DiffTruncatedNote bytes={truncatedFromBytes()} />
+      <div ref={containerRef!} class="review-diff-renderer" />
+    </>
+  )
 }

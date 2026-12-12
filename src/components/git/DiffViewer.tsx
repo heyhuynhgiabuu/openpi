@@ -7,6 +7,7 @@
  * Authority: renderer only — no Git mutations here.
  */
 
+import { DiffTruncatedNote } from './DiffTruncatedNote'
 import { FileDiff, type FileDiffOptions, parseDiffFromFile, parsePatchFiles } from '@pierre/diffs'
 import { createTrackedEffect, createSignal, onCleanup, Show } from 'solid-js'
 import type { GitChangedFile, GitFileDiff } from '../../lib/ipc'
@@ -247,6 +248,7 @@ export function DiffViewer(props: DiffViewerProps) {
         </div>
       </div>
 
+      <DiffTruncatedNote bytes={props.diff.truncatedFromBytes} />
       <div class="diff-body">
         <Show
           when={hasDiffData()}
