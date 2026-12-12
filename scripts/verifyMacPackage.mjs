@@ -31,6 +31,32 @@ function assertMachOArchitecture(path, arch) {
   }
 }
 
+/** The fixed files the remote shell serves (electron/remote/shell.ts), packaged under pwa/. */
+export const PWA_SHELL_FILES = ['index.html', 'app.js', 'app.css']
+
+/** Non-code resources the app reads at runtime from `Contents/Resources`. */
+export function assertPackagedResources(resourcesDir) {
+  const changelog = resolve(resourcesDir, 'CHANGELOG.md')
+  if (!existsSync(changelog)) {
+    throw new Error(`Missing packaged changelog: ${changelog}`)
+  }
+
+  const daemonsDir = resolve(resourcesDir, 'pi-env-daemons')
+  for (const archive of ['pi-env-linux-x64.gz', 'pi-env-linux-arm64.gz']) {
+    const archivePath = resolve(daemonsDir, archive)
+    if (!existsSync(archivePath)) {
+      throw new Error(`Missing packaged remote pi-env daemon archive: ${archivePath}`)
+    }
+  }
+
+  for (const file of PWA_SHELL_FILES) {
+    const shellPath = resolve(resourcesDir, 'pwa', file)
+    if (!existsSync(shellPath)) {
+      throw new Error(`Missing packaged remote shell file: ${shellPath}`)
+    }
+  }
+}
+
 export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
   const releaseDir = resolve(projectDir, 'release', version)
   const appDirName = arch === 'arm64' ? 'mac-arm64' : 'mac'
@@ -92,18 +118,7 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
     }
   }
 
-  const changelog = resolve(resourcesDir, 'CHANGELOG.md')
-  if (!existsSync(changelog)) {
-    throw new Error(`Missing packaged changelog: ${changelog}`)
-  }
-
-  const daemonsDir = resolve(resourcesDir, 'pi-env-daemons')
-  for (const archive of ['pi-env-linux-x64.gz', 'pi-env-linux-arm64.gz']) {
-    const archivePath = resolve(daemonsDir, archive)
-    if (!existsSync(archivePath)) {
-      throw new Error(`Missing packaged remote pi-env daemon archive: ${archivePath}`)
-    }
-  }
+  assertPackagedResources(resourcesDir)
 
   return { appDir, nativeFiles }
 }
