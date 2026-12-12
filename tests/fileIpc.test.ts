@@ -55,22 +55,27 @@ describe('file IPC command safety', () => {
     const relativePath = 'name & echo compromised.ts'
     const fullPath = path.join(tempDir, relativePath)
     fs.writeFileSync(fullPath, 'const value=1\n', 'utf-8')
+    // The workspace's own oxfmt; FORMAT_FILE never falls back to `npx` (which would download).
+    const oxfmtDir = path.join(tempDir, 'node_modules', 'oxfmt')
+    fs.mkdirSync(path.join(oxfmtDir, 'bin'), { recursive: true })
+    fs.writeFileSync(
+      path.join(oxfmtDir, 'package.json'),
+      JSON.stringify({ name: 'oxfmt', bin: { oxfmt: 'bin/oxfmt' } })
+    )
+    fs.writeFileSync(path.join(oxfmtDir, 'bin', 'oxfmt'), '')
     execFileSyncMock.mockReturnValue('const value = 1\n')
     const handler = createHandlers(tempDir).get(IPC.FORMAT_FILE)
     if (!handler) throw new Error('Expected FORMAT_FILE handler')
 
     await handler({}, { path: relativePath })
 
+    expect(execFileSyncMock).toHaveBeenCalledTimes(1)
     expect(execFileSyncMock).toHaveBeenCalledWith(
-      'npx',
-      ['oxfmt', '--stdin-filepath', fullPath],
-      expect.objectContaining({
-        cwd: tempDir,
-        input: 'const value=1\n',
-        encoding: 'utf-8',
-        shell: false,
-      })
+      process.execPath,
+      [path.join(fs.realpathSync(oxfmtDir), 'bin', 'oxfmt'), '--stdin-filepath', fullPath],
+      expect.objectContaining({ cwd: tempDir, input: 'const value=1\n', encoding: 'utf-8' })
     )
+    expect(execFileSyncMock.mock.calls[0]?.[2]).not.toHaveProperty('shell')
     expect(execSyncMock).not.toHaveBeenCalled()
   })
 

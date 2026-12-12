@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { BrowserWindow, type IpcMain } from 'electron'
@@ -18,6 +17,7 @@ import { identityChanged, isGitMetadataPath } from './fileGuards'
 import { registerDeleteFileIpc } from './fileDelete'
 import { readRemoteWorkspaceFile, REMOTE_FILE_MUTATION_ERROR } from './remoteFiles'
 import { checkProtectedPath } from '../services/protectedPaths'
+import { formatWithWorkspaceOxfmt } from '../services/workspaceFormatter'
 import {
   moveWorkspaceEntryNoReplace,
   readWorkspaceBytes,
@@ -278,14 +278,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
     }
     try {
       const source = readWorkspaceFile(full, cwd)
-      const formatted = execFileSync('npx', ['oxfmt', '--stdin-filepath', full], {
-        cwd,
-        timeout: 15_000,
-        input: source,
-        encoding: 'utf-8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-        shell: false,
-      })
+      const formatted = formatWithWorkspaceOxfmt(cwd, full, source)
       writeWorkspaceFile(full, formatted, cwd)
       return formatted
     } catch (err) {
