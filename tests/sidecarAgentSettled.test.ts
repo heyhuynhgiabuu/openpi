@@ -97,7 +97,10 @@ describe('one failure alert per run', () => {
       ],
       handler as never
     )
+    // The retry alert itself went out under the errors pref (not
+    // notifyAgentStatus) — a status-pref-off user still hears the failure.
     expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify.mock.calls[0]?.[0]).toBe('notifyErrors')
   })
 
   it('a new run resets the flag — a second failed run alerts again', () => {

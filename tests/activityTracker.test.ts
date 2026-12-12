@@ -134,6 +134,17 @@ describe('activityTracker', () => {
     expect(tracker.snapshot().find((e) => e.conversationId === 2)?.status).toBe('unreviewed')
   })
 
+  it('compaction preserves the interrupted status and its reason', async () => {
+    const { tracker, emit } = makeWorld()
+    await tracker.sync([1])
+    emit(1, { type: 'extension_error', error: 'boom' })
+    emit(1, { type: 'compaction_start' })
+    emit(1, { type: 'compaction_end' })
+    const e = tracker.snapshot().find((s) => s.conversationId === 1)
+    expect(e?.status).toBe('error')
+    expect(e?.reason).toBe('boom')
+  })
+
   it('a failed compaction maps to error with errorMessage', async () => {
     const { tracker, emit } = makeWorld()
     await tracker.sync([1])

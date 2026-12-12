@@ -154,13 +154,16 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
         }
 
         if (event.type === 'auto_retry_end' && event.success === false) {
+          // Failures alert under the errors pref — using notifyAgentStatus
+          // here would suppress the agent_settled.runFailure alert even when
+          // the user has status notifications off and errors on.
           runErrorNotified = true
           deps.showSystemNotification(
-            'notifyAgentStatus',
-            'Agent needs attention',
+            'notifyErrors',
+            'Agent failed',
             event.finalError ?? 'Auto-retry failed.'
           )
-          deps.playSoundEffect('soundAgentStatus')
+          deps.playSoundEffect('soundErrors')
         }
 
         if (event.type === 'compaction_end' && event.errorMessage) {

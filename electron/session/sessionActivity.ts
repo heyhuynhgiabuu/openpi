@@ -9,6 +9,7 @@
  */
 
 import { NOTABLE_ACTIVITY_STATUSES } from '../../src/lib/ipc/activity'
+import { NOTHING_TO_COMPACT } from '../pi/durable/compaction'
 
 export type ActivityStatus =
   | 'needs_input'
@@ -68,7 +69,7 @@ export function reduceActivity(
   event: ActivityEvent,
   now: number,
   isActive: boolean,
-  run?: { inRun?: boolean; beforeCompaction?: ActivityStatus }
+  run?: { inRun?: boolean; beforeCompaction?: { status: ActivityStatus; reason?: string } }
 ): ActivityEntry {
   switch (event.type) {
     case 'agent_start':
@@ -77,13 +78,17 @@ export function reduceActivity(
     case 'compaction_start':
       return withStatus(entry, 'compacting', now)
     case 'compaction_end':
-      if (event.errorMessage !== undefined) {
+      // 'Nothing to compact' is informational, not a failure.
+      if (event.errorMessage !== undefined && event.errorMessage !== NOTHING_TO_COMPACT) {
         return withStatus(entry, 'error', now, event.errorMessage)
       }
       if (entry.status !== 'compacting') return entry
-      // A manual compaction on an idle session is not a run — fall back to the
-      // status compaction interrupted rather than latching 'running'.
-      return withStatus(entry, run?.beforeCompaction ?? (run?.inRun ? 'running' : 'idle'), now)
+      // A manual compaction on an idle session is not a run — restore the
+      // status (and reason) compaction interrupted rather than latching it.
+      if (run?.beforeCompaction) {
+        return withStatus(entry, run.beforeCompaction.status, now, run.beforeCompaction.reason)
+      }
+      return withStatus(entry, run?.inRun ? 'running' : 'idle', now)
     case 'auto_retry_end':
       return event.success === false
         ? withStatus(entry, 'error', now, event.finalError ?? 'Auto-retry failed')

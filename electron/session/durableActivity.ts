@@ -65,6 +65,8 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
     },
   })
   // Conversations the user actually opened or started, oldest → newest.
+  // Known limit: this starts empty each launch — a run resumed in the
+  // background after an app restart is not tracked until it is opened.
   const openedIds: number[] = []
   let activeId: number | null = null
   return {

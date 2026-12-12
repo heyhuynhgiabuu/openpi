@@ -36,19 +36,29 @@ describe('reduceActivity', () => {
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
         inRun: true,
-        beforeCompaction: 'running',
+        beforeCompaction: { status: 'running' },
       }).status
     ).toBe('running')
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
-        beforeCompaction: 'idle',
+        beforeCompaction: { status: 'idle' },
       }).status
     ).toBe('idle')
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
-        beforeCompaction: 'unreviewed',
+        beforeCompaction: { status: 'unreviewed' },
       }).status
     ).toBe('unreviewed')
+    // The interrupted status's reason is restored with it.
+    const restored = reduceActivity(
+      entry({ status: 'compacting' }),
+      { type: 'compaction_end' },
+      5,
+      false,
+      { beforeCompaction: { status: 'error', reason: 'boom' } }
+    )
+    expect(restored.status).toBe('error')
+    expect(restored.reason).toBe('boom')
     // No recorded pre-compaction status: in-run → running, otherwise idle.
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
@@ -69,7 +79,7 @@ describe('reduceActivity', () => {
       { type: 'compaction_end', errorMessage: 'context overflow' },
       5,
       false,
-      { inRun: true, beforeCompaction: 'running' }
+      { inRun: true, beforeCompaction: { status: 'running' } }
     )
     expect(failed.status).toBe('error')
     expect(failed.reason).toBe('context overflow')
@@ -276,5 +286,19 @@ describe('liveProjection → reduceActivity (real wire events)', () => {
     const docs = [{ docs: {} }, { docs: { [LIVE]: run } }, { docs: { [LIVE]: {} } }]
     expect(feedDocs(docs).status).toBe('unreviewed')
     expect(feedDocs(docs, true).status).toBe('idle')
+  })
+})
+
+describe('reduceActivity — compaction edge cases', () => {
+  it("'Nothing to compact' is informational — restores the interrupted status", () => {
+    const result = reduceActivity(
+      entry({ status: 'compacting' }),
+      { type: 'compaction_end', errorMessage: 'Nothing to compact (session too small)' },
+      5,
+      false,
+      { beforeCompaction: { status: 'error', reason: 'boom' } }
+    )
+    expect(result.status).toBe('error')
+    expect(result.reason).toBe('boom')
   })
 })

@@ -37,8 +37,8 @@ interface TrackedEntry {
   touched: number
   /** A run is in flight (agent_start/auto_retry_start → agent_settled). */
   inRun: boolean
-  /** Status before the current compaction, restored on compaction_end. */
-  beforeCompaction?: ActivityEntry['status']
+  /** Status + reason before the current compaction, restored on compaction_end. */
+  beforeCompaction?: { status: ActivityEntry['status']; reason?: string }
 }
 
 export interface ActivityTracker {
@@ -94,7 +94,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     if (event.type === 'agent_start' || event.type === 'auto_retry_start') {
       tracked.inRun = true
     } else if (event.type === 'compaction_start' && tracked.entry.status !== 'compacting') {
-      tracked.beforeCompaction = tracked.entry.status
+      tracked.beforeCompaction = { status: tracked.entry.status, reason: tracked.entry.reason }
     } else if (event.type === 'agent_settled') {
       tracked.inRun = false
       tracked.beforeCompaction = undefined
