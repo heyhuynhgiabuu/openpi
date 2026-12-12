@@ -553,6 +553,20 @@ Item 7 was the final gate before flipping the default; the owner explicitly acce
 
 **Explicitly out of scope:** Android/Termux local agent execution (the termux fork's embedding model), IM/Telegram-style agents, cloud relay, multi-user.
 
+## Phase 10 — Agent Evidence Loop (Browser, Inbox, Plan Review)
+
+**Goal:** keep checking an agent's UI work inside the workbench instead of leaving OpenPi to look at a dev server.
+
+| Slice | Item | Status |
+|---|---|---|
+| P0 | In-app Browser (#301) — human-driven WebContentsView tab | ◐ |
+| P0b | Agent browser control — decision doc first | ○ |
+| P1 | Agent inbox / activity model | ○ |
+| P1 | Plan & Walkthrough review via opt-in template | ○ |
+| P2 | Since-last-seen Changes, editable queued messages, ⌘L quote, duplicate session | ○ |
+
+Checking an agent's UI work is the slowest part of reviewing it: today the human leaves OpenPi to look at a dev server and pastes descriptions back. An in-app Browser tab keeps that check inside the workbench, and its element picker turns "this button" into exact context the way `<file_comment>` does for code. Agent browser control later lets Pi show evidence — screenshots, console errors — instead of claims, which keeps the human as the quality gate. Electron main owns the browser, agent access is loopback-only by default, and nothing Pi already provides is reimplemented.
+
 ## Testing Strategy
 
 Each phase gets the smallest reliable verification for its slice.
