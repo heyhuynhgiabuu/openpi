@@ -1,3 +1,5 @@
+import { isRemoteWorkspaceKey, parseWorkspaceLocation } from './workspaceLocation'
+
 export interface NormalizedOverviewPath {
   displayPath: string
   workspacePath: string | null
@@ -47,10 +49,21 @@ function normalizeSlashPath(raw: string): string {
   return raw.trim().replace(/\\/g, '/')
 }
 
+/** A workspace root as a filesystem path: an SSH key stands for its remote cwd. */
+function workspaceRootPath(cwd: string): string {
+  if (!isRemoteWorkspaceKey(cwd)) return cwd
+  try {
+    const parsed = parseWorkspaceLocation(cwd)
+    return parsed.kind === 'remote' ? parsed.remoteCwd : cwd
+  } catch {
+    return cwd
+  }
+}
+
 export function normalizeOverviewPath(rawPath: string, cwd: string): NormalizedOverviewPath | null {
   const cleaned = normalizeSlashPath(rawPath)
   if (!cleaned) return null
-  const normCwd = normalizeSlashPath(cwd).replace(/\/+$/, '')
+  const normCwd = normalizeSlashPath(workspaceRootPath(cwd)).replace(/\/+$/, '')
 
   if (cleaned.startsWith('~/') || cleaned === '~') {
     const name = cleaned.split('/').filter(Boolean).pop() ?? cleaned

@@ -30,6 +30,24 @@ function toolCard(
 describe('deriveOverviewSessionSummary', () => {
   const cwd = '/Users/dev/openpi'
 
+  it('resolves an SSH workspace root to its remote folder, so paths open', () => {
+    // The stored root is the encoded key; the tool reports absolute remote paths.
+    const sshRoot = 'ssh://prod-box/%2Fhome%2Fu%2Fproj'
+    const messages: Message[] = [
+      assistantMsg('a1', 'Created files', [
+        toolCard('write', { path: '/home/u/proj/docs/report.md' }),
+        toolCard('write', { path: '/home/u/other/note.md' }),
+      ]),
+    ]
+
+    const summary = deriveOverviewSessionSummary(messages, sshRoot)
+
+    expect(summary.artifacts.map((a) => ({ p: a.displayPath, ws: a.workspacePath }))).toEqual([
+      { p: '/home/u/other/note.md', ws: null },
+      { p: 'docs/report.md', ws: 'docs/report.md' },
+    ])
+  })
+
   it('derives artifacts and modified files with cwd normalization, pdf exclusion, and most-recent-first dedup', () => {
     const messages: Message[] = [
       assistantMsg('a1', 'Created files', [
