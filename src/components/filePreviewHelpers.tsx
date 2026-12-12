@@ -1,5 +1,6 @@
 import { createSignal, createTrackedEffect, onSettled } from 'solid-js'
 import { useColorScheme } from '../lib/colorScheme'
+import { isMacPlatform } from '../lib/shortcutFormat'
 import { ensureHighlighter, highlightCode } from '../lib/shiki'
 
 function escapeHtml(value: string): string {
@@ -89,9 +90,20 @@ export function useFilePreviewHotkeys(opts: {
   onSave: () => Promise<void>
   onClose: () => void
 }): void {
+  // Cmd on macOS, Ctrl elsewhere: macOS Ctrl+F/Ctrl+S belong to text fields and the terminal.
+  const primaryMod = (e: KeyboardEvent) => (isMacPlatform() ? e.metaKey : e.ctrlKey)
+  // Escape belongs to this pane when it starts inside it, or when nothing has focus
+  // (clicking preview text leaves focus on <body>); never when another control has it.
+  const escapeTargetsPane = (e: KeyboardEvent) => {
+    if (document.querySelector('[role="dialog"], [aria-modal="true"], .customizations-modal'))
+      return false
+    if (e.target === document.body || e.target === document.documentElement) return true
+    const paneRef = opts.getPaneRef()
+    return e.target instanceof Node && paneRef?.contains(e.target) === true
+  }
   onSettled(() => {
     const handleFindShortcut = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'f' || !(event.metaKey || event.ctrlKey)) return
+      if (event.key.toLowerCase() !== 'f' || !primaryMod(event)) return
       const paneRef = opts.getPaneRef()
       const target = event.target
       const activeElement = document.activeElement
@@ -112,21 +124,23 @@ export function useFilePreviewHotkeys(opts: {
     const handler = (e: KeyboardEvent) => {
       if (opts.isBackground()) return
       if (e.key === 'Escape') {
+        if (e.defaultPrevented || !escapeTargetsPane(e)) return
         if (opts.find.findOpen()) {
           opts.find.closeFindBar()
           return
         }
         opts.onClose()
+        return
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      if (primaryMod(e) && e.key.toLowerCase() === 's') {
         e.preventDefault()
         void opts.onSave()
       }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+      if (primaryMod(e) && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         opts.find.openFindBar(!opts.isReadOnly?.())
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+      if (primaryMod(e) && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         if (e.altKey) opts.find.openFindBar(!opts.isReadOnly?.())
         else opts.find.openFindBar()
