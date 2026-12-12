@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NOTHING_TO_COMPACT } from '../electron/pi/durable/compaction'
 import { createSidecarMessageHandler } from '../electron/pi/messages'
 
 type Deps = Parameters<typeof createSidecarMessageHandler>[0]
@@ -131,5 +132,23 @@ describe('one failure alert per run', () => {
       event: { type: 'extension_error', error: 'boom detail' },
     } as never)
     expect(notify.mock.calls[0]?.[2]).toBe('boom detail')
+  })
+
+  it('a nothing-to-compact compaction_end is not an error alert; a real failure is', () => {
+    const { handler, notify } = makeDeps()
+    const compactionEnd = (errorMessage: string) => ({
+      type: 'session_event' as const,
+      event: {
+        type: 'compaction_end',
+        reason: 'manual',
+        aborted: false,
+        willRetry: false,
+        errorMessage,
+      },
+    })
+    handler(compactionEnd(NOTHING_TO_COMPACT))
+    expect(notify).not.toHaveBeenCalled()
+    handler(compactionEnd('context overflow'))
+    expect(notify).toHaveBeenCalledWith('notifyErrors', 'OpenPi error', 'context overflow')
   })
 })

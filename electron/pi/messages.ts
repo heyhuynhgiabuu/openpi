@@ -14,6 +14,7 @@ import type {
   playSoundEffect as playSound,
 } from '../services/notificationHost'
 import type { SidecarMessage } from './hostProtocol'
+import { NOTHING_TO_COMPACT } from './durable/compaction'
 
 interface SidecarMessageDeps {
   getMainWindow: () => BrowserWindow | null
@@ -166,7 +167,11 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
           deps.playSoundEffect('soundErrors')
         }
 
-        if (event.type === 'compaction_end' && event.errorMessage) {
+        if (
+          event.type === 'compaction_end' &&
+          event.errorMessage &&
+          event.errorMessage !== NOTHING_TO_COMPACT
+        ) {
           deps.showSystemNotification('notifyErrors', 'OpenPi error', event.errorMessage)
           deps.playSoundEffect('soundErrors')
         }
