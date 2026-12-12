@@ -35,7 +35,8 @@ export interface FilePreviewBodyProps {
   safeMatchIndex: number
   searchHitLines: Set<number>
   activeSearchLine: number | null
-  previewScrollRef: HTMLDivElement | undefined
+  /** Callback ref: a plain element prop would hand the parent `undefined`, never the node. */
+  previewScrollRef: (el: HTMLDivElement) => void
   onEditBufferChange: (v: string) => void
   onSetMode: (mode: ViewMode) => void
   onSyncEditorToPreview: () => void
