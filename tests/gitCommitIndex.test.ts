@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -137,6 +137,20 @@ describe('commitFiles keeps hunk-level staging (#262)', () => {
 
     expect(show(cwd, 'HEAD:f.txt')).toBe('a\nresolved\n')
     expect(git(cwd, ['ls-files', '-u']).trim()).toBe('')
+  })
+
+  itGit('commits a file that replaced a same-named file with a directory', async () => {
+    const { cwd } = makeRepo()
+    unlinkSync(join(cwd, 'g.txt'))
+    mkdirSync(join(cwd, 'g.txt'))
+    writeFileSync(join(cwd, 'g.txt', 'inner'), 'inner\n')
+
+    await commitFiles(cwd, ['g.txt/inner'], 'file to dir')
+
+    expect(git(cwd, ['ls-tree', '-r', '--name-only', 'HEAD']).trim().split('\n')).toEqual([
+      'f.txt',
+      'g.txt/inner',
+    ])
   })
 
   itGit('leaves no temporary index behind, even when the commit fails', async () => {

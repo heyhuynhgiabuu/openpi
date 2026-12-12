@@ -127,7 +127,8 @@ export async function commitFromIndex(
     }
     if (wanted.length > 0) {
       const cacheinfo = wanted.flatMap((entry) => ['--cacheinfo', `${entry.info},${entry.file}`])
-      await temp.raw(['update-index', '--add', ...cacheinfo])
+      // `--replace`: a selected `d/e` may replace a file `d` from HEAD, as `git add` allows.
+      await temp.raw(['update-index', '--add', '--replace', ...cacheinfo])
     }
     await temp.raw(commitArgs)
   } finally {
