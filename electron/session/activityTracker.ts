@@ -1,14 +1,10 @@
 /**
  * activityTracker.ts — main-process owner of per-conversation activity state
- * for the Agent inbox. Subscribes to every open conversation's event stream,
- * reduces events via the pure reducer, marks the active conversation viewed,
- * and requests OS notifications on background transitions into needs_input /
- * error / unreviewed.
- *
- * Cost note: one `harness.subscribeEvents` watch per open conversation. The
- * harness already keeps those conversations in memory, so the extra watch is
- * an event-fan-out, not another live conversation. A run keeps reporting
- * after the user switches away — that is the whole point.
+ * for the Agent inbox. Subscribes to the event stream of every conversation
+ * it is asked to track (durableActivity bounds that to conversations the user
+ * opened this run), reduces events via the pure reducer, marks the active
+ * conversation viewed, and requests OS notifications on background
+ * transitions into needs_input / error / unreviewed.
  */
 import { truncate } from './sessionEntryUtils'
 import {
@@ -39,6 +35,10 @@ interface TrackedEntry {
   entry: ActivityEntry
   active: boolean
   touched: number
+  /** A run is in flight (agent_start/auto_retry_start → agent_settled). */
+  inRun: boolean
+  /** Status before the current compaction, restored on compaction_end. */
+  beforeCompaction?: ActivityEntry['status']
 }
 
 export interface ActivityTracker {
@@ -91,7 +91,15 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     if (!tracked) return
     const prevStatus = tracked.entry.status
     const prevReason = tracked.entry.reason
-    tracked.entry = reduceActivity(tracked.entry, event, now(), tracked.active)
+    if (event.type === 'agent_start' || event.type === 'auto_retry_start') {
+      tracked.inRun = true
+    } else if (event.type === 'compaction_start' && tracked.entry.status !== 'compacting') {
+      tracked.beforeCompaction = tracked.entry.status
+    } else if (event.type === 'agent_settled') {
+      tracked.inRun = false
+      tracked.beforeCompaction = undefined
+    }
+    tracked.entry = reduceActivity(tracked.entry, event, now(), tracked.active, tracked)
     tracked.touched = ++tick
     if (tracked.entry.status === prevStatus && tracked.entry.reason === prevReason) return
     push(id)
@@ -129,6 +137,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
         entry: { conversationId: id, ...meta, status: 'idle', since: now() },
         active: id === activeId,
         touched: ++tick,
+        inRun: false,
       })
     }
     let stop: StopFn
@@ -152,6 +161,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
         entry: { conversationId: id, ...meta, status: 'idle', since: now() },
         active: id === activeId,
         touched: ++tick,
+        inRun: false,
       })
     }
     stops.set(id, stop)

@@ -22,7 +22,9 @@ describe('InboxBadgeButton', () => {
   it('click fires onClick (opens the homescreen)', () => {
     const onClick = vi.fn()
     const { container } = render(() => <InboxBadgeButton count={2} onClick={onClick} />)
-    fireEvent.click(container.querySelector('.inbox-badge-btn')!)
+    const btn = container.querySelector('.inbox-badge-btn')
+    if (!btn) throw new Error('inbox badge button not rendered')
+    fireEvent.click(btn)
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 })

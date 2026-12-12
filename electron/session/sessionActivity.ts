@@ -67,7 +67,8 @@ export function reduceActivity(
   entry: ActivityEntry,
   event: ActivityEvent,
   now: number,
-  isActive: boolean
+  isActive: boolean,
+  run?: { inRun?: boolean; beforeCompaction?: ActivityStatus }
 ): ActivityEntry {
   switch (event.type) {
     case 'agent_start':
@@ -76,8 +77,13 @@ export function reduceActivity(
     case 'compaction_start':
       return withStatus(entry, 'compacting', now)
     case 'compaction_end':
-      // Compaction rides inside a run; the run continues unless a settle follows.
-      return entry.status === 'compacting' ? withStatus(entry, 'running', now) : entry
+      if (event.errorMessage !== undefined) {
+        return withStatus(entry, 'error', now, event.errorMessage)
+      }
+      if (entry.status !== 'compacting') return entry
+      // A manual compaction on an idle session is not a run — fall back to the
+      // status compaction interrupted rather than latching 'running'.
+      return withStatus(entry, run?.beforeCompaction ?? (run?.inRun ? 'running' : 'idle'), now)
     case 'auto_retry_end':
       return event.success === false
         ? withStatus(entry, 'error', now, event.finalError ?? 'Auto-retry failed')

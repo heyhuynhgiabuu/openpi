@@ -32,16 +32,47 @@ describe('reduceActivity', () => {
     expect(reduceActivity(entry(), { type }, 10, false).since).toBe(10)
   })
 
-  it('compaction_end returns to running only while compacting', () => {
+  it('compaction_end restores the pre-compaction status — running only in a run', () => {
+    expect(
+      reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
+        inRun: true,
+        beforeCompaction: 'running',
+      }).status
+    ).toBe('running')
+    expect(
+      reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
+        beforeCompaction: 'idle',
+      }).status
+    ).toBe('idle')
+    expect(
+      reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
+        beforeCompaction: 'unreviewed',
+      }).status
+    ).toBe('unreviewed')
+    // No recorded pre-compaction status: in-run → running, otherwise idle.
+    expect(
+      reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false, {
+        inRun: true,
+      }).status
+    ).toBe('running')
     expect(
       reduceActivity(entry({ status: 'compacting' }), { type: 'compaction_end' }, 5, false).status
-    ).toBe('running')
+    ).toBe('idle')
     expect(
       reduceActivity(entry({ status: 'running' }), { type: 'compaction_end' }, 5, false).status
     ).toBe('running')
-    expect(
-      reduceActivity(entry({ status: 'idle' }), { type: 'compaction_end' }, 5, false).status
-    ).toBe('idle')
+  })
+
+  it('compaction_end with errorMessage → error with that reason', () => {
+    const failed = reduceActivity(
+      entry({ status: 'compacting' }),
+      { type: 'compaction_end', errorMessage: 'context overflow' },
+      5,
+      false,
+      { inRun: true, beforeCompaction: 'running' }
+    )
+    expect(failed.status).toBe('error')
+    expect(failed.reason).toBe('context overflow')
   })
 
   it('auto_retry_end failure is an error with the final error message', () => {
