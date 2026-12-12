@@ -3,6 +3,7 @@ import { X } from '@/lib/icons'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { createSignal, createTrackedEffect, Show } from 'solid-js'
+import { useOverlayRegistration } from '../lib/overlayState'
 
 type ChangelogModalProps = {
   open: boolean
@@ -10,6 +11,7 @@ type ChangelogModalProps = {
 }
 
 export function ChangelogModal(props: ChangelogModalProps) {
+  useOverlayRegistration(() => props.open)
   const [html, setHtml] = createSignal<string | null>(null)
   const [loading, setLoading] = createSignal(false)
 

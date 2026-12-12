@@ -11,6 +11,7 @@ import { UnresolvedFile } from '@pierre/diffs'
 import { X } from '@/lib/icons'
 import { createTrackedEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { useColorScheme } from '../../lib/colorScheme'
+import { useOverlayRegistration } from '../../lib/overlayState'
 
 interface ConflictResolverModalProps {
   path: string
@@ -56,6 +57,7 @@ function ConflictRenderer(props: {
 }
 
 export function ConflictResolverModal(props: ConflictResolverModalProps) {
+  useOverlayRegistration(() => true)
   const [content, setContent] = createSignal<string | null>(null)
   const [resolvedContent, setResolvedContent] = createSignal<string | null>(null)
   const [loading, setLoading] = createSignal(true)

@@ -100,6 +100,8 @@ export default function App() {
   registerAppGlobalListeners({
     session,
     archive,
+    fileManager,
+    setCommandPaletteOpen,
     appPrefs,
     keybindings,
     setHiddenModels: fileManager.setHiddenModels,

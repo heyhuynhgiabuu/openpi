@@ -1,0 +1,81 @@
+/**
+ * browser.ts — IPC handlers for the in-app Browser tab. Registered through
+ * createAuthorizedIpcMain like every other privileged handler. The view
+ * controller is injectable so tests can exercise handlers without Electron.
+ */
+import type { BrowserWindow, IpcMain } from 'electron'
+import type { BrowserNavigateResult, BrowserSetBounds, BrowserSetDevice } from '../../src/lib/ipc'
+import {
+  browserHistoryRequestSchema,
+  browserNavigateRequestSchema,
+  browserNavigateResultSchema,
+  browserSetBoundsSchema,
+  browserSetDeviceSchema,
+  IPC,
+} from '../../src/lib/ipc'
+import type { BrowserViewController } from '../services/browser/browserView'
+import { createBrowserViewController } from '../services/browser/browserView'
+
+interface BrowserIpcDeps {
+  ipcMain: IpcMain
+  getMainWindow: () => BrowserWindow | null
+  getController?: () => BrowserViewController | null
+  createController?: (win: BrowserWindow) => BrowserViewController
+}
+
+export function registerBrowserIpc(deps: BrowserIpcDeps): void {
+  let bound: { win: BrowserWindow; controller: BrowserViewController } | null = null
+  const getController = (): BrowserViewController => {
+    if (deps.getController) {
+      const injected = deps.getController()
+      if (!injected) throw new Error('Browser is unavailable')
+      return injected
+    }
+    const win = deps.getMainWindow()
+    // Recreate when the window changed (macOS close-and-reactivate) or the
+    // window the cached controller was built for is gone.
+    if (bound && (bound.win !== win || bound.win.isDestroyed())) bound = null
+    if (!bound) {
+      if (!win) throw new Error('No main window')
+      const make = deps.createController ?? createBrowserViewController
+      bound = { win, controller: make(win) }
+    }
+    return bound.controller
+  }
+
+  deps.ipcMain.handle(IPC.BROWSER_NAVIGATE, async (_event, raw: unknown) => {
+    const request = browserNavigateRequestSchema.parse(raw)
+    const result = getController().navigate(request.url)
+    const verdict: BrowserNavigateResult =
+      result.type === 'ok' ? { type: 'ok' } : { type: 'blocked', reason: result.reason }
+    return browserNavigateResultSchema.parse(verdict)
+  })
+
+  deps.ipcMain.handle(IPC.BROWSER_HISTORY, async (_event, raw: unknown) => {
+    const request = browserHistoryRequestSchema.parse(raw)
+    getController().history(request.action)
+  })
+
+  deps.ipcMain.on(IPC.BROWSER_SET_BOUNDS, (_event, raw: unknown) => {
+    // one-way `send` has no error channel — log-and-drop like other .on handlers
+    const bounds = browserSetBoundsSchema.safeParse(raw)
+    if (!bounds.success) {
+      console.warn('[openpi:browser] ignored malformed BROWSER_SET_BOUNDS payload')
+      return
+    }
+    getController().setBounds(bounds.data satisfies BrowserSetBounds)
+  })
+
+  deps.ipcMain.handle(IPC.BROWSER_SET_DEVICE, async (_event, raw: unknown) => {
+    const request = browserSetDeviceSchema.parse(raw)
+    getController().setDevice(request.preset satisfies BrowserSetDevice['preset'])
+  })
+
+  deps.ipcMain.handle(IPC.BROWSER_DEVTOOLS, async () => {
+    getController().toggleDevTools()
+  })
+
+  deps.ipcMain.handle(IPC.BROWSER_CLOSE, async () => {
+    getController().close()
+  })
+}

@@ -9,6 +9,7 @@ import {
   makeFilesPreviewTab,
   makeHistoryPreviewTab,
   makeNewPreviewTab,
+  makeBrowserTab,
   makeSideQuestionTab,
   makeSubagentPreviewTab,
   activeIndexAfterClose,
@@ -108,6 +109,10 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
     selectPreviewTab(makeSideQuestionTab(), { replaceNewTab: true })
   }
 
+  const openBrowserTab = () => {
+    selectPreviewTab(makeBrowserTab(), { replaceNewTab: true })
+  }
+
   const openSubagentTab = (childConversationId: number, replaceActiveSubagent = false) => {
     selectPreviewTab(makeSubagentPreviewTab(childConversationId), {
       replaceNewTab: true,
@@ -193,6 +198,7 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
     openHistoryTab,
     openNewTab,
     openSideQuestionTab,
+    openBrowserTab,
     openSubagentTab,
     closeTabById,
     closeFile,

@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest'
+import { registerBrowserIpc } from '../electron/ipc/browser'
+import { browserNavigateRequestSchema, browserSetBoundsSchema, IPC } from '../src/lib/ipc'
+import type { BrowserViewController } from '../electron/services/browser/browserView'
+import type { BrowserWindow } from 'electron'
+
+describe('browser IPC schemas', () => {
+  it.each([
+    { x: 1.5, y: 0, width: 100, height: 100, visible: true },
+    { x: -1, y: 0, width: 100, height: 100, visible: true },
+    { x: 0, y: 0, width: 16385, height: 100, visible: true },
+    { x: 0, y: 0, width: 100, height: 100 },
+  ])('rejects malformed bounds %o', (bounds) => {
+    expect(() => browserSetBoundsSchema.parse(bounds)).toThrow()
+  })
+
+  it('accepts valid bounds', () => {
+    expect(
+      browserSetBoundsSchema.parse({ x: 0, y: 40, width: 1200, height: 700, visible: true })
+    ).toEqual({ x: 0, y: 40, width: 1200, height: 700, visible: true })
+  })
+
+  it('rejects empty and overlong urls', () => {
+    expect(() => browserNavigateRequestSchema.parse({ url: '' })).toThrow()
+    expect(() => browserNavigateRequestSchema.parse({ url: 'x'.repeat(2049) })).toThrow()
+  })
+})
+
+function fakeController(navigate: BrowserViewController['navigate']): BrowserViewController {
+  return {
+    navigate: vi.fn(navigate),
+    history: vi.fn(),
+    setBounds: vi.fn(),
+    setDevice: vi.fn(),
+    toggleDevTools: vi.fn(),
+    close: vi.fn(),
+    exists: () => true,
+    webContents: () => null,
+  }
+}
+
+function fakeWindow(): BrowserWindow {
+  // SAFETY: minimal BrowserWindow-shaped fake — isDestroyed + identity only.
+  return { isDestroyed: () => false } as never
+}
+
+describe('browser IPC handlers', () => {
+  function harness(navigate: BrowserViewController['navigate']) {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    // SAFETY: minimal IpcMain-shaped fake capturing handle/on registrations.
+    const ipcMain = {
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      on: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+    } as never
+    const controller = fakeController(navigate)
+    registerBrowserIpc({
+      ipcMain,
+      getMainWindow: () => null,
+      getController: () => controller,
+    })
+    return { handlers, controller }
+  }
+
+  it('BROWSER_NAVIGATE surfaces a blocked verdict without touching the view', async () => {
+    const navigate = vi.fn(() => ({
+      type: 'blocked' as const,
+      reason: 'Protocol file: is not allowed.',
+    }))
+    const { handlers } = harness(navigate)
+    const handler = handlers.get(IPC.BROWSER_NAVIGATE)
+    const result = await handler?.({}, { url: 'file:///etc/hosts' })
+    expect(result).toEqual({ type: 'blocked', reason: 'Protocol file: is not allowed.' })
+    expect(navigate).toHaveBeenCalledWith('file:///etc/hosts')
+  })
+
+  it('BROWSER_NAVIGATE rejects overlong urls before reaching the controller', async () => {
+    const navigate = vi.fn(() => ({ type: 'ok' as const, url: 'https://x/' }))
+    const { handlers } = harness(navigate)
+    const handler = handlers.get(IPC.BROWSER_NAVIGATE)
+    await expect(handler?.({}, { url: 'x'.repeat(2049) })).rejects.toThrow()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('BROWSER_SET_BOUNDS rejects float bounds', async () => {
+    const { handlers, controller } = harness(vi.fn())
+    const handler = handlers.get(IPC.BROWSER_SET_BOUNDS)
+    handler?.({}, { x: 0.5, y: 0, width: 10, height: 10, visible: true })
+    expect(controller.setBounds).not.toHaveBeenCalled()
+  })
+
+  it('rebuilds the controller when the main window changes or is destroyed', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    // SAFETY: minimal IpcMain-shaped fake.
+    const ipcMain = {
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      on: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+    } as never
+    const winA = fakeWindow()
+    const winB = fakeWindow()
+    let currentWin: BrowserWindow | null = winA
+    const made: BrowserViewController[] = []
+    registerBrowserIpc({
+      ipcMain,
+      getMainWindow: () => currentWin,
+      createController: (win) => {
+        const controller = fakeController(() => ({ type: 'ok', url: 'https://x/' }))
+        made.push(controller)
+        return controller
+      },
+    })
+    const navigate = handlers.get(IPC.BROWSER_NAVIGATE)
+
+    await navigate?.({}, { url: 'https://a.example' })
+    expect(made).toHaveLength(1)
+
+    // Same window reused — no rebuild.
+    await navigate?.({}, { url: 'https://a.example/2' })
+    expect(made).toHaveLength(1)
+
+    // Window replaced (macOS close-and-reactivate) → new controller.
+    currentWin = winB
+    await navigate?.({}, { url: 'https://b.example' })
+    expect(made).toHaveLength(2)
+
+    // Cached window destroyed → rebuild even if identity is unchanged.
+    let destroyed = false
+    // SAFETY: minimal BrowserWindow-shaped fake.
+    const winC = { isDestroyed: () => destroyed } as never as BrowserWindow
+    currentWin = winC
+    await navigate?.({}, { url: 'https://c.example' })
+    expect(made).toHaveLength(3)
+    destroyed = true
+    await navigate?.({}, { url: 'https://c.example/2' })
+    expect(made).toHaveLength(4)
+  })
+})

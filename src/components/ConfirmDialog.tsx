@@ -1,4 +1,5 @@
 import { createTrackedEffect, Show } from 'solid-js'
+import { useOverlayRegistration } from '../lib/overlayState'
 
 type Props = {
   open: boolean
@@ -11,6 +12,7 @@ type Props = {
 }
 
 export function ConfirmDialog(props: Props) {
+  useOverlayRegistration(() => props.open)
   let dialog: HTMLDialogElement | undefined
 
   createTrackedEffect(() => {

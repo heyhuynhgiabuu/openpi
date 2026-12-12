@@ -5,6 +5,7 @@
  */
 
 import { onSettled } from 'solid-js'
+import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppKeybindings } from '../hooks/useAppKeybindings'
 import type { useAppPrefs } from '../hooks/useAppPrefs'
@@ -12,6 +13,8 @@ import type { useOpenPiSession } from '../hooks/useOpenPiSession'
 
 export interface AppGlobalListenerDeps {
   session: ReturnType<typeof useOpenPiSession>
+  fileManager: ReturnType<typeof useAppFileManager>
+  setCommandPaletteOpen: (value: boolean) => void
   archive: ReturnType<typeof useAppArchive>
   appPrefs: ReturnType<typeof useAppPrefs>
   keybindings: ReturnType<typeof useAppKeybindings>
@@ -65,7 +68,37 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
     }
     document.addEventListener('openpi:open-customizations', openCustomizationsViaEvent)
 
+    // Shortcuts forwarded from the Browser guest view (⌘⇧P, ⌘W, ⌘L, ⌘R).
+    const removeBrowserShortcut = window.openpi.browser.onBrowserShortcut((shortcut) => {
+      switch (shortcut.key) {
+        case 'command-palette':
+          deps.setCommandPaletteOpen(true)
+          break
+        case 'close-tab': {
+          const tabs = deps.fileManager.openFiles()
+          const active = tabs[deps.fileManager.activeFileIdx()]
+          if (active !== undefined) deps.fileManager.closeTabById(active)
+          break
+        }
+        case 'focus-url': {
+          const input = document.querySelector<HTMLInputElement>('.browser-address')
+          input?.focus()
+          input?.select()
+          break
+        }
+        // ⌘R/ctrl+r inside the guest reloads the page, not the workbench.
+        case 'reload-page':
+          void window.openpi.browser.browserHistory('reload').catch(() => undefined)
+          break
+        default: {
+          const neverKey: never = shortcut.key
+          void neverKey
+        }
+      }
+    })
+
     return () => {
+      removeBrowserShortcut()
       removePrefs()
       removeKeydown()
       removeFileFindShortcut?.()

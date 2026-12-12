@@ -5,6 +5,7 @@ const FILES_PREVIEW_TAB = 'openpi-tab://files'
 const HISTORY_PREVIEW_TAB = 'openpi-tab://history'
 const NEW_PREVIEW_TAB = 'openpi-tab://new'
 const SIDE_QUESTION_TAB = 'openpi-tab://btw'
+const BROWSER_TAB = 'openpi-tab://browser'
 const SUBAGENT_TAB_PREFIX = 'openpi-subagent://'
 
 export function makeDiffPreviewTab(): string {
@@ -51,6 +52,14 @@ export function isSideQuestionTab(tab: string | undefined): boolean {
   return tab === SIDE_QUESTION_TAB
 }
 
+export function makeBrowserTab(): string {
+  return BROWSER_TAB
+}
+
+export function isBrowserTab(tab: string | undefined): boolean {
+  return tab === BROWSER_TAB
+}
+
 export function makeSubagentPreviewTab(childConversationId: number): string {
   return `${SUBAGENT_TAB_PREFIX}${childConversationId}`
 }
@@ -74,6 +83,7 @@ export function isSpecialPreviewTab(tab: string | undefined): boolean {
     isHistoryPreviewTab(tab) ||
     isNewPreviewTab(tab) ||
     isSideQuestionTab(tab) ||
+    isBrowserTab(tab) ||
     isSubagentPreviewTab(tab)
   )
 }
@@ -84,6 +94,7 @@ export function previewTabLabel(tab: string, subagents?: readonly OpenPiSubagent
   if (isHistoryPreviewTab(tab)) return 'History'
   if (isNewPreviewTab(tab)) return 'New Tab'
   if (isSideQuestionTab(tab)) return 'Side Question'
+  if (isBrowserTab(tab)) return 'Browser'
   const subagentId = parseSubagentPreviewTab(tab)
   if (subagentId !== null) {
     const match = subagents?.find((node) => node.childConversationIds.includes(subagentId))

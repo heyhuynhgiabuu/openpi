@@ -1,4 +1,5 @@
 import { createTrackedEffect, createSignal, lazy, Show, Loading } from 'solid-js'
+import { useOverlayRegistration } from '../../lib/overlayState'
 import type { ModelInfo } from '../../lib/ipc'
 import type { PaletteCommand } from '../CommandPalette'
 import type { ActiveTab } from '../customizations/CustomizationsModal'
@@ -64,6 +65,16 @@ interface AppOverlaysProps {
 }
 
 export function AppOverlays(props: AppOverlaysProps) {
+  useOverlayRegistration(
+    () =>
+      props.fileSearchOpen ||
+      props.commandPaletteOpen ||
+      props.customizationsOpen ||
+      props.connectProviderOpen ||
+      props.manageModelsOpen ||
+      props.sshModalOpen ||
+      props.archivePending !== null
+  )
   const [customizationsMounted, setCustomizationsMounted] = createSignal(false)
   createTrackedEffect(() => {
     if (props.customizationsOpen) setCustomizationsMounted(true)
