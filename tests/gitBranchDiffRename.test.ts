@@ -33,4 +33,25 @@ describe('getGitBranchDiff for renames', () => {
     expect(patch.totalRemoved).toBe(0)
     expect(patch.path).toBe('new.txt')
   })
+
+  it('keys a non-renamed file whose name contains " => " by its full name', async () => {
+    await repo.git.checkout('main')
+    repo.write('mod => me.txt', BODY)
+    await repo.stage()
+    await repo.commit('add hostile name')
+    await repo.git.branch(['-D', 'feature'])
+    await repo.git.checkoutLocalBranch('feature')
+    repo.write('mod => me.txt', `${BODY}extra\n`)
+    await repo.stage()
+    await repo.commit('edit hostile name')
+
+    const diff = await getGitBranchDiff(repo.cwd, 'main')
+    if (!diff) throw new Error('expected a branch diff')
+
+    expect(Object.keys(diff)).toEqual(['mod => me.txt'])
+    const patch = diff['mod => me.txt']
+    if (!patch) throw new Error('missing mod => me.txt entry')
+    expect(patch.totalAdded).toBe(1)
+    expect(patch.totalRemoved).toBe(0)
+  })
 })
