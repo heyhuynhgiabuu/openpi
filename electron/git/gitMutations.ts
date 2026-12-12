@@ -14,7 +14,12 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitSyncAction, GitSyncResult } from '../../src/lib/ipc'
-import { existsWithExactCase, mustCommitWholeIndex, stagedOutsideSelection } from './gitCommitScope'
+import {
+  existsWithExactCase,
+  hasCaseOnlyRename,
+  mustCommitWholeIndex,
+  stagedOutsideSelection,
+} from './gitCommitScope'
 import { assertSafeGitPathspec, literalPathspec } from './gitInternal'
 import { getWorkspacePrefix, toWorkspacePath } from './gitPrefix'
 import { assertSafeBranchName } from './gitRef'
@@ -133,23 +138,25 @@ export async function commitFiles(
       }
       committable.push(p)
     }
-    const mustTakeIndex = await mustCommitWholeIndex(git)
-    if (committable.length === 0 && !options.amend && !mustTakeIndex) {
+    // `--only` commits exactly the selection, whatever else gets staged meanwhile. Git refuses
+    // it mid-merge/cherry-pick and for a case-only rename; those take the whole index, which
+    // must then hold nothing unselected.
+    const wholeIndex = (await mustCommitWholeIndex(git)) || hasCaseOnlyRename(committable)
+    if (committable.length === 0 && !options.amend && !wholeIndex) {
       throw new Error('Nothing to commit: none of the selected files has changes.')
     }
-    const extra = await stagedOutsideSelection(git, safePaths)
-    if (mustTakeIndex && extra.length > 0) {
-      throw new Error(
-        `A merge or cherry-pick commit takes every staged change, and these are staged but not selected: ${extra.slice(0, 3).join(', ')}${extra.length > 3 ? ', …' : ''}. Select or unstage them first.`
-      )
+    if (wholeIndex) {
+      const extra = await stagedOutsideSelection(git, safePaths)
+      if (extra.length > 0) {
+        throw new Error(
+          `This commit (a merge, cherry-pick or case-only rename) takes every staged change, and these are staged but not selected: ${extra.slice(0, 3).join(', ')}${extra.length > 3 ? ', …' : ''}. Select or unstage them first.`
+        )
+      }
     }
     const commitArgs = ['commit', '-m', message]
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')
-    // The index holding exactly the selection is the usual case: commit it whole. Only when
-    // something else is staged (agent, terminal), `--only` commits just these paths and the
-    // rest stays staged. Git refuses `--only` mid-merge/cherry-pick, handled above.
-    if (extra.length > 0) commitArgs.push('--only', '--', ...committable.map(literalPathspec))
+    if (!wholeIndex) commitArgs.push('--only', '--', ...committable.map(literalPathspec))
     const headBefore = await headId(git)
     await git.raw(commitArgs)
     // simple-git resolves when git exits non-zero without stderr (e.g. "nothing to commit" on

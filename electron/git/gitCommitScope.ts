@@ -20,6 +20,23 @@ export async function mustCommitWholeIndex(git: Git): Promise<boolean> {
 }
 
 /**
+ * Two selected paths that differ only in case: a case-only rename (file or directory), which
+ * git cannot commit with `--only` on a case-insensitive disk ("will not add file alias").
+ */
+export function hasCaseOnlyRename(paths: string[]): boolean {
+  const seen = new Set<string>()
+  const lowered = new Set<string>()
+  for (const p of paths) {
+    if (seen.has(p)) continue
+    seen.add(p)
+    const key = p.toLowerCase()
+    if (lowered.has(key)) return true
+    lowered.add(key)
+  }
+  return false
+}
+
+/**
  * Staged paths the caller did not select. `--relative` gives cwd-relative names, like the
  * selected paths; outside-workspace entries are refused earlier by assertIndexInsideWorkspace.
  */

@@ -263,4 +263,17 @@ describe('commitFiles commits only the selected paths', () => {
 
     expect(git(repo, ['rev-parse', 'HEAD'])).toBe(before)
   })
+
+  itGit('refuses a case-only rename while something unselected is staged', async () => {
+    const repo = makeRepo()
+    git(repo, ['mv', 'old.txt', 'Old.txt'])
+    writeFileSync(join(repo, 'secret.env'), 'TOKEN=x\n')
+    git(repo, ['add', '--', 'secret.env'])
+
+    const selection = await withRenameSources(repo, ['Old.txt'])
+    await expect(commitFiles(repo, selection, 'capitalize old')).rejects.toThrow(/secret\.env/)
+
+    expect(commitCount(repo)).toBe('1')
+    expect(stagedPaths(repo)).toContain('secret.env')
+  })
 })
