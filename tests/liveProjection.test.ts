@@ -249,5 +249,9 @@ describe('createLiveProjection', () => {
       attempt: 2,
       finalError: '429 exhausted',
     })
+    // The failed run's taskId is the one that settled — the failure rides along.
+    expect(failed.find((e) => e.type === 'agent_settled')).toMatchObject({
+      runFailure: { reason: 'model_error', detail: '429 exhausted' },
+    })
   })
 })

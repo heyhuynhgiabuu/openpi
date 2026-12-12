@@ -8,6 +8,7 @@ import { extensionUiRequestSchema } from '../../src/lib/extensionUiTypes'
 import type * as GitHost from '../git/gitHost'
 import { captureAgentReviewEvent } from '../services/agentReview'
 import { patchSessionReadyFromEvent } from '../session/sessionWindow'
+import { truncate } from '../session/sessionEntryUtils'
 import type {
   showSystemNotification as notifySystem,
   playSoundEffect as playSound,
@@ -38,7 +39,11 @@ interface SidecarMessageDeps {
 }
 
 const agentSettledEventSchema = z
-  .object({ type: z.literal('agent_settled'), aborted: z.boolean() })
+  .object({
+    type: z.literal('agent_settled'),
+    aborted: z.boolean(),
+    runFailure: z.object({ reason: z.string(), detail: z.string().optional() }).optional(),
+  })
   .passthrough()
 
 interface SessionEventSummary {
@@ -47,9 +52,14 @@ interface SessionEventSummary {
   finalError?: string
   errorMessage?: string
   message?: string
+  error?: string
 }
 
 export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
+  // One failure alert per run: extension_error and exhausted retries already
+  // fire their own notifications — the agent_settled.runFailure notification
+  // must not repeat them. Reset when a new run starts.
+  let runErrorNotified = false
   return function handleSidecarMessage(msg: SidecarMessage): void {
     switch (msg.type) {
       case 'ready':
@@ -101,11 +111,28 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
           }
         }
 
+        if (event.type === 'agent_start') {
+          runErrorNotified = false
+        }
+
         if (event.type === 'agent_settled') {
           const settled = agentSettledEventSchema.safeParse(parsedEvent.data)
           if (!settled.success) return
           const cwd = deps.resolveActiveCwd()
           const location = cwd ? ` in ${path.basename(cwd)}` : ''
+          const failure = settled.data.runFailure
+          if (failure) {
+            if (!runErrorNotified) {
+              const why = truncate(failure.detail ?? failure.reason, 120)
+              deps.showSystemNotification(
+                'notifyErrors',
+                'Agent failed',
+                `OpenPi stopped${location}: ${why}`
+              )
+              deps.playSoundEffect('soundErrors')
+            }
+            return
+          }
           deps.showSystemNotification(
             'notifyAgentStatus',
             settled.data.aborted ? 'Agent stopped' : 'Agent complete',
@@ -117,15 +144,17 @@ export function createSidecarMessageHandler(deps: SidecarMessageDeps) {
         }
 
         if (event.type === 'extension_error') {
+          runErrorNotified = true
           deps.showSystemNotification(
             'notifyErrors',
             'OpenPi error',
-            String(event.message ?? 'extension error')
+            String(event.error ?? event.message ?? 'extension error')
           )
           deps.playSoundEffect('soundErrors')
         }
 
         if (event.type === 'auto_retry_end' && event.success === false) {
+          runErrorNotified = true
           deps.showSystemNotification(
             'notifyAgentStatus',
             'Agent needs attention',

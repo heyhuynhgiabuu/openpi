@@ -12,6 +12,8 @@ import { formatRelativeTime, groupSessions } from '../lib/sessionView'
 import { isMacPlatform } from '../lib/shortcutFormat'
 import { formatKeyLabel } from '../lib/keybindings'
 import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
+import { useSessionActivity } from '../hooks/useSessionActivity'
+import { InboxSection } from './sidebar/InboxSection'
 import { UsageCard } from './usage/UsageCard'
 
 interface Props {
@@ -31,6 +33,10 @@ interface Props {
 
 export function Homescreen(props: Props) {
   const [query, setQuery] = createSignal('')
+  const activity = useSessionActivity()
+  const activityByPath = createMemo(
+    () => new Map(activity().map((entry) => [entry.sessionPath, entry.status]))
+  )
 
   const filtered = createMemo(() => {
     const q = query().trim()
@@ -180,6 +186,13 @@ export function Homescreen(props: Props) {
               </div>
             </div>
 
+            <InboxSection
+              entries={activity()}
+              onOpen={(path) => {
+                props.onSelectSession(path)
+                props.onClose()
+              }}
+            />
             <div class="homescreen-sessions">
               <Show
                 when={filtered().length > 0}
@@ -211,6 +224,17 @@ export function Homescreen(props: Props) {
                               >
                                 <span class="homescreen-session-title">{title}</span>
                                 <span class="homescreen-session-meta">
+                                  <Show
+                                    when={
+                                      activityByPath().get(session.path) === 'running' ||
+                                      activityByPath().get(session.path) === 'compacting'
+                                    }
+                                  >
+                                    <span
+                                      class="inbox-dot inbox-dot-running"
+                                      title="Agent is running"
+                                    />
+                                  </Show>
                                   {formatRelativeTime(session.updatedAt)}
                                 </span>
                               </button>
