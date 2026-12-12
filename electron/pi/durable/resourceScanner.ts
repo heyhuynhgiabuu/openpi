@@ -4,15 +4,23 @@ import path from 'node:path'
 import { z } from 'zod'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { parseFrontmatter, parseFrontmatterBoolean } from './frontmatter'
+import {
+  type ResourceScanRoots,
+  readSortedDir,
+  recordOverride,
+  type ScannedScope,
+  type SkillRoot,
+  scopedSubdirs,
+} from './scanShared'
+import { type ScannedTheme, scanThemes } from './themeScan'
 
-const themeFileSchema = z.object({ name: z.string().optional() }).passthrough()
+export type { ResourceScanRoots, ScannedScope } from './scanShared'
+export type { ScannedTheme } from './themeScan'
 
 /**
  * Pure filesystem discovery for durable Skills, Prompt Templates, and Themes.
  * Zero legacy SDK imports and zero `npm` subprocesses.
  */
-
-export type ScannedScope = 'user' | 'project'
 
 export interface ScannedSkill {
   name: string
@@ -35,31 +43,11 @@ export interface ScannedPrompt {
   source: string
 }
 
-export interface ScannedTheme {
-  name: string
-  filePath: string
-  scope: ScannedScope
-  source: string
-}
-
 export interface ScannedResources {
   skills: ScannedSkill[]
   prompts: ScannedPrompt[]
   themes: ScannedTheme[]
   diagnostics: CustomizationDiagnostic[]
-}
-
-export interface ResourceScanRoots {
-  userAgentDir: string
-  workspacePath?: string | null
-  /** Optional home dir override for tests; defaults to `os.homedir()`. */
-  homeDir?: string
-}
-
-interface SkillRoot {
-  dir: string
-  scope: ScannedScope
-  source: string
 }
 
 function ancestorDirs(workspacePath: string): string[] {
@@ -124,15 +112,6 @@ function readSkillFile(filePath: string, root: SkillRoot): ScannedSkill | undefi
   }
 }
 
-function readSortedDir(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  try {
-    return readdirSync(dir).sort()
-  } catch {
-    return []
-  }
-}
-
 function collectSkillFiles(dir: string): string[] {
   const files: string[] = []
   for (const entry of readSortedDir(dir)) {
@@ -161,20 +140,6 @@ function realPathOrResolved(filePath: string): string {
   }
 }
 
-function recordOverride(
-  diagnostics: CustomizationDiagnostic[],
-  kind: string,
-  name: string,
-  nextPath: string,
-  prevPath: string
-): void {
-  diagnostics.push({
-    type: 'warning',
-    message: `${kind} "${name}" at ${nextPath} overrides ${prevPath}`,
-    path: nextPath,
-  })
-}
-
 function scanSkills(
   roots: ResourceScanRoots,
   diagnostics: CustomizationDiagnostic[]
@@ -198,20 +163,6 @@ function scanSkills(
     byName.set(key, skill)
   }
   return [...byName.values()]
-}
-
-function scopedSubdirs(roots: ResourceScanRoots, subdir: string): SkillRoot[] {
-  const dirs: SkillRoot[] = [
-    { dir: path.join(roots.userAgentDir, subdir), scope: 'user', source: 'user-global' },
-  ]
-  if (roots.workspacePath) {
-    dirs.push({
-      dir: path.join(roots.workspacePath, '.pi', subdir),
-      scope: 'project',
-      source: 'project-local',
-    })
-  }
-  return dirs
 }
 
 function scanPrompts(
@@ -247,44 +198,6 @@ function scanPrompts(
         recordOverride(diagnostics, 'Prompt', prompt.name, prompt.filePath, previous.filePath)
       }
       byName.set(key, prompt)
-    }
-  }
-  return [...byName.values()]
-}
-
-function scanThemes(
-  roots: ResourceScanRoots,
-  diagnostics: CustomizationDiagnostic[]
-): ScannedTheme[] {
-  const byName = new Map<string, ScannedTheme>()
-  for (const root of scopedSubdirs(roots, 'themes')) {
-    for (const entry of readSortedDir(root.dir)) {
-      if (!entry.endsWith('.json') || entry.startsWith('.')) continue
-      const filePath = path.resolve(root.dir, entry)
-      try {
-        const parsed = themeFileSchema.safeParse(JSON.parse(readFileSync(filePath, 'utf-8')))
-        if (!parsed.success) {
-          diagnostics.push({
-            type: 'warning',
-            message: `Invalid theme format in ${filePath}`,
-            path: filePath,
-          })
-          continue
-        }
-        const fallback = path.basename(entry, '.json')
-        const rawName = parsed.data.name?.trim()
-        const name = rawName && rawName.length > 0 ? rawName : fallback
-        const key = name.toLowerCase()
-        const previous = byName.get(key)
-        if (previous) recordOverride(diagnostics, 'Theme', name, filePath, previous.filePath)
-        byName.set(key, { name, filePath, scope: root.scope, source: root.source })
-      } catch (error) {
-        diagnostics.push({
-          type: 'warning',
-          message: `Failed to parse theme ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
-          path: filePath,
-        })
-      }
     }
   }
   return [...byName.values()]
