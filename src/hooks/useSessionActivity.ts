@@ -1,13 +1,17 @@
 /**
  * useSessionActivity — renderer mirror of the main-process activity tracker.
- * Seeds from SESSION_ACTIVITY_SNAPSHOT (which rehydrates the inbox after a
- * renderer reload — the tracker in main survives it) and applies
+ * Module-level singleton: one snapshot + one subscription shared by every
+ * consumer (TopBar badge, Homescreen inbox). Seeds from
+ * SESSION_ACTIVITY_SNAPSHOT (which rehydrates the inbox after a renderer
+ * reload — the tracker in main survives it) and applies
  * SESSION_ACTIVITY_UPDATE pushes keyed by conversationId.
  */
-import { createSignal, onSettled } from 'solid-js'
+import { createSignal, onSettled, type Accessor } from 'solid-js'
 import type { ActivityEntry } from '../lib/ipc'
 
-export function useSessionActivity(): () => ActivityEntry[] {
+let singleton: Accessor<ActivityEntry[]> | null = null
+
+function createActivityStore(): Accessor<ActivityEntry[]> {
   const [entries, setEntries] = createSignal<ActivityEntry[]>([])
 
   onSettled(() => {
@@ -36,4 +40,8 @@ export function useSessionActivity(): () => ActivityEntry[] {
   })
 
   return entries
+}
+
+export function useSessionActivity(): Accessor<ActivityEntry[]> {
+  return (singleton ??= createActivityStore())
 }

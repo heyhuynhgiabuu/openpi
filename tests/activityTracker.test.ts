@@ -9,7 +9,7 @@ interface FakeWorld {
   notifications: ActivityEntry[]
 }
 
-function makeWorld(cap = 8) {
+function makeWorld() {
   const world: FakeWorld = {
     listeners: new Map(),
     stopped: [],
@@ -35,12 +35,44 @@ function makeWorld(cap = 8) {
     onUpdate: (entry) => world.updates.push(entry),
     notify: (entry) => world.notifications.push(entry),
     now: () => ++now,
-    cap,
   })
   const emit = (id: number, event: ActivityEvent) => {
     for (const cb of world.listeners.get(id) ?? []) cb(event)
   }
   return { world, tracker, emit }
+}
+
+/** Controllable in-flight subscribe for one id, synchronous for others. */
+function makeControllableWorld(slowId: number) {
+  const world = {
+    stopped: [] as number[],
+    listeners: new Map<number, Set<(e: ActivityEvent) => void>>(),
+  }
+  let releaseFn: (() => void) | undefined
+  const subscribe = (id: number, cb: (e: ActivityEvent) => void) => {
+    let set = world.listeners.get(id)
+    if (!set) world.listeners.set(id, (set = new Set()))
+    set.add(cb)
+    const reg = Promise.resolve(async () => {
+      set.delete(cb)
+      world.stopped.push(id)
+    })
+    if (id !== slowId) return reg
+    return new Promise<() => Promise<void>>((resolve) => {
+      releaseFn = () => void reg.then(resolve)
+    })
+  }
+  const tracker = createActivityTracker({
+    subscribe,
+    resolveMeta: (id) => ({ sessionPath: `durable://${id}`, title: `S${id}` }),
+    onUpdate: () => undefined,
+    notify: () => undefined,
+  })
+  return {
+    world,
+    tracker,
+    release: () => releaseFn?.(),
+  }
 }
 
 describe('activityTracker', () => {
@@ -71,6 +103,17 @@ describe('activityTracker', () => {
     expect(world.notifications).toHaveLength(0)
   })
 
+  it('a session attached BEFORE its first sync is tracked as active — never unreviewed, never notifies', async () => {
+    const { world, tracker, emit } = makeWorld()
+    // attachActiveConversation calls setActive(id) before sync lands.
+    tracker.setActive(1)
+    await tracker.sync([1])
+    emit(1, { type: 'agent_start' })
+    emit(1, { type: 'agent_settled' })
+    expect(tracker.snapshot()[0]?.status).toBe('idle')
+    expect(world.notifications).toHaveLength(0)
+  })
+
   it('needs_input and error in the background notify with their reason', async () => {
     const { world, tracker, emit } = makeWorld()
     await tracker.sync([1, 2])
@@ -97,29 +140,56 @@ describe('activityTracker', () => {
     expect(snap.find((e) => e.conversationId === 1)?.status).toBe('idle')
   })
 
-  it('a conversation removed from sync unsubscribes and leaves the snapshot', async () => {
+  it('activating a conversation clears a pending error to idle', async () => {
+    const { tracker, emit } = makeWorld()
+    await tracker.sync([1, 2])
+    tracker.setActive(1)
+    emit(2, { type: 'extension_error', error: 'boom' })
+    expect(tracker.snapshot().find((e) => e.conversationId === 2)?.status).toBe('error')
+    tracker.setActive(2)
+    expect(tracker.snapshot().find((e) => e.conversationId === 2)?.status).toBe('idle')
+  })
+
+  it('a conversation removed from sync unsubscribes, pushes a last idle entry and leaves the snapshot', async () => {
     const { world, tracker, emit } = makeWorld()
     await tracker.sync([1, 2])
+    emit(1, { type: 'agent_start' })
+    emit(1, { type: 'agent_settled' })
     await tracker.sync([2])
     expect(world.stopped).toEqual([1])
     expect(tracker.snapshot().map((e) => e.conversationId)).toEqual([2])
+    const removed = world.updates.filter((u) => u.conversationId === 1).at(-1)
+    expect(removed?.status).toBe('idle')
     emit(1, { type: 'agent_start' })
-    expect(world.updates.filter((u) => u.conversationId === 1)).toHaveLength(0)
+    expect(world.updates.filter((u) => u.conversationId === 1)).toHaveLength(3)
   })
 
-  it('caps subscriptions at the 8 most recently active, keeping the active one', async () => {
-    const { world, tracker } = makeWorld(3)
+  it('subscribes to every open conversation (no cap)', async () => {
+    const { world, tracker } = makeWorld()
+    const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    await tracker.sync(ids)
+    expect(world.stopped).toEqual([])
+    expect(tracker.snapshot()).toHaveLength(10)
+    for (const id of ids) expect(world.listeners.has(id)).toBe(true)
+  })
+
+  it('pushes an update when only the reason changes (same status)', async () => {
+    const { world, tracker, emit } = makeWorld()
     await tracker.sync([1])
-    tracker.setActive(1)
-    await tracker.sync([1, 2, 3, 4])
-    expect(world.stopped).toEqual([2]) // oldest inactive evicted
-    expect(world.listeners.has(1)).toBe(true)
-    expect(
-      tracker
-        .snapshot()
-        .map((e) => e.conversationId)
-        .sort()
-    ).toEqual([1, 3, 4])
+    emit(1, { type: 'extension_error', error: 'first' })
+    emit(1, { type: 'extension_error', error: 'second' })
+    const errors = world.updates.filter((u) => u.conversationId === 1 && u.status === 'error')
+    expect(errors.map((u) => u.reason)).toEqual(['first', 'second'])
+  })
+
+  it('truncates title and reason to 200 chars before pushing and in the snapshot', async () => {
+    const { world, tracker, emit } = makeWorld()
+    await tracker.sync([1])
+    emit(1, { type: 'extension_error', error: 'e'.repeat(500) })
+    expect(world.updates.at(-1)?.reason?.length).toBe(200)
+    const snap = tracker.snapshot()[0]
+    expect(snap?.reason?.length).toBe(200)
+    expect(snap?.title?.length ?? 0).toBeLessThanOrEqual(200)
   })
 
   it('close() unsubscribes everything', async () => {
@@ -131,7 +201,7 @@ describe('activityTracker', () => {
   })
 })
 
-describe('activityTracker — concurrency, close and eviction safety', () => {
+describe('activityTracker — concurrency, close and re-track', () => {
   it('two concurrent sync() calls share one subscribe', async () => {
     const world = { calls: 0, listeners: new Map() }
     const subscribe = async (id: number, cb: (e: ActivityEvent) => void) => {
@@ -154,91 +224,43 @@ describe('activityTracker — concurrency, close and eviction safety', () => {
   })
 
   it('close() during an in-flight subscribe stops the late subscription', async () => {
-    const stopped: number[] = []
-    let resolveSub: ((stop: () => Promise<void>) => void) | undefined
-    const subscribe = () =>
-      new Promise<() => Promise<void>>((resolve) => {
-        resolveSub = resolve
-      })
-    const tracker = createActivityTracker({
-      subscribe,
-      resolveMeta: (id) => ({ sessionPath: `durable://${id}`, title: `S${id}` }),
-      onUpdate: () => undefined,
-      notify: () => undefined,
-    })
+    const { world, tracker, release } = makeControllableWorld(7)
     const tracking = tracker.sync([7])
     await tracker.close()
     // The subscribe resolves only now — its stop must fire immediately.
-    resolveSub?.(async () => {
-      stopped.push(7)
-    })
+    release()
     await tracking
-    expect(stopped).toEqual([7])
+    expect(world.stopped).toEqual([7])
     expect(tracker.snapshot()).toEqual([])
   })
 
   it('untracked while subscribe is in-flight → late stop still fires', async () => {
-    const stopped: number[] = []
-    let resolveSub: ((stop: () => Promise<void>) => void) | undefined
-    const subscribe = (id: number) => {
-      if (id !== 5) return Promise.resolve(async () => undefined)
-      return new Promise<() => Promise<void>>((resolve) => {
-        resolveSub = resolve
-      })
-    }
-    const tracker = createActivityTracker({
-      subscribe,
-      resolveMeta: (id) => ({ sessionPath: `durable://${id}`, title: `S${id}` }),
-      onUpdate: () => undefined,
-      notify: () => undefined,
-    })
+    const { world, tracker, release } = makeControllableWorld(5)
     const tracking = tracker.sync([5])
     // sync([2]) drops conv 5 while its subscribe is still in flight.
     const resync = tracker.sync([2])
-    resolveSub?.(async () => {
-      stopped.push(5)
-    })
+    release()
     await Promise.all([tracking, resync])
-    expect(stopped).toEqual([5])
+    expect(world.stopped).toEqual([5])
     expect(tracker.snapshot().map((e) => e.conversationId)).toEqual([2])
     await tracker.close()
   })
 
-  it('notable / running / active entries are never evicted — cap is soft', async () => {
-    const { world, tracker, emit } = makeWorld(1)
-    await tracker.sync([1])
-    emit(1, { type: 'agent_start' }) // running — not evictable
-    emit(1, { type: 'extension_error', error: 'boom' }) // error — notable
-    await tracker.sync([1, 2])
-    // cap=1 but conv 1 must not be dropped: both subscriptions live.
-    expect(world.stopped).toEqual([])
-    expect(
-      tracker
-        .snapshot()
-        .map((e) => e.conversationId)
-        .sort()
-    ).toEqual([1, 2])
-    await tracker.close()
-  })
-
-  it('idle entries are still evicted oldest-first within the cap', async () => {
-    const { world, tracker } = makeWorld(2)
-    await tracker.sync([1])
-    tracker.setActive(1)
-    await tracker.sync([1, 2, 3])
-    expect(world.stopped).toEqual([2])
-    expect(
-      tracker
-        .snapshot()
-        .map((e) => e.conversationId)
-        .sort()
-    ).toEqual([1, 3])
+  it('sync([1]) → sync([]) → sync([1]) while the subscribe is in-flight → conv 1 ends up tracked', async () => {
+    const { world, tracker, release } = makeControllableWorld(1)
+    const t1 = tracker.sync([1])
+    const t2 = tracker.sync([])
+    const t3 = tracker.sync([1])
+    release()
+    await Promise.all([t1, t2, t3])
+    expect(world.stopped.filter((id) => id === 1)).toEqual([])
+    expect(world.listeners.get(1)?.size).toBe(1)
+    expect(tracker.snapshot().map((e) => e.conversationId)).toEqual([1])
     await tracker.close()
   })
 
   it('re-resolves the title on push and on snapshot (late first-prompt title)', async () => {
     const titles = new Map([[1, 'Session 1']])
-    // SAFETY: test-fake update sink — entries are produced by the tracker itself.
     const world = {
       updates: [] as ActivityEntry[],
       listeners: new Map<number, Set<(e: ActivityEvent) => void>>(),
@@ -259,10 +281,10 @@ describe('activityTracker — concurrency, close and eviction safety', () => {
     })
     await tracker.sync([1])
     expect(tracker.snapshot()[0]?.title).toBe('Session 1')
-    titles.set(1, '')
+    titles.set(1, 'fix the flaky test')
     for (const cb of world.listeners.get(1) ?? []) cb({ type: 'agent_start' })
-    expect(world.updates.at(-1)?.title).toBe('')
-    expect(tracker.snapshot()[0]?.title).toBe('')
+    expect(world.updates.at(-1)?.title).toBe('fix the flaky test')
+    expect(tracker.snapshot()[0]?.title).toBe('fix the flaky test')
     await tracker.close()
   })
 })

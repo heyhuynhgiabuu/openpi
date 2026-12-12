@@ -139,8 +139,9 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     customizations ? expandInput(text, customizations) : text
   const bashRunner = createBashRunner(executionEnv.envForCwd(workspace), ctx)
   const queued = createQueuedTexts()
-  // Read once at the end of a run, so `agent_settled` can say whether the user stopped it.
-  let abortRequested = false
+  // Bumped on abort(); each event subscription keeps its own cursor so every
+  // subscriber reports "Agent stopped" once instead of racing for a shared flag.
+  let abortGeneration = 0
 
   /** The outcome of a settled input submission, with the answer text when the run answered. */
   const resultOf = async (settled: SettledSubmissionRecord): Promise<DurableSubmitResult> => {
@@ -210,7 +211,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     },
 
     async abort(): Promise<void> {
-      abortRequested = true
+      abortGeneration += 1
       await root.abort(ctx)
     },
 
@@ -237,11 +238,14 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     ): Promise<() => Promise<void>> {
       const handle = await attachDurableEvents(root, ctx, onEvent, {
         queuedText: queued.textFor,
-        consumeAborted: () => {
-          const aborted = abortRequested
-          abortRequested = false
-          return aborted
-        },
+        consumeAborted: (() => {
+          let seen = abortGeneration
+          return () => {
+            if (abortGeneration === seen) return false
+            seen = abortGeneration
+            return true
+          }
+        })(),
       })
       return handle.stop
     },

@@ -119,7 +119,7 @@ export async function openMultiDurableHarness(
       cwd,
       branches: branches ?? [conversation],
       queued: createQueuedTexts(),
-      abortRequested: false,
+      abortGeneration: 0,
     }
     tracked.set(id, entry)
     return entry
@@ -176,7 +176,7 @@ export async function openMultiDurableHarness(
     queue: (id, text, mode) => queueConversation(requireTracked(id), text, mode, ctx),
     async abort(conversationId: number): Promise<void> {
       const entry = requireTracked(conversationId)
-      entry.abortRequested = true
+      entry.abortGeneration += 1
       await entry.conversation.abort(ctx)
     },
     configure: (id, change) => configureConversation(requireTracked(id), change, ctx),
@@ -254,12 +254,15 @@ export async function openMultiDurableHarness(
     },
     async subscribeEvents(conversationId, onEvent) {
       const entry = requireTracked(conversationId)
+      // Per-subscription cursor: every subscriber sees a given abort once,
+      // rather than competing for a shared consumed flag.
+      let seenAbortGeneration = entry.abortGeneration
       const handle = await attachDurableEvents(entry.conversation, ctx, onEvent, {
         queuedText: entry.queued.textFor,
         consumeAborted: () => {
-          const aborted = entry.abortRequested
-          entry.abortRequested = false
-          return aborted
+          if (entry.abortGeneration === seenAbortGeneration) return false
+          seenAbortGeneration = entry.abortGeneration
+          return true
         },
       })
       const stop = async (): Promise<void> => {

@@ -29,7 +29,14 @@ export interface TrackedConversation {
   cwd: string
   branches: Conversation[]
   queued: QueuedTexts
-  abortRequested: boolean
+  /**
+   * Incremented on every abort(). A shared "consumed once" boolean lets
+   * whichever subscription polls first eat the flag — with two subscribers
+   * (foreground + activity tracker) the loser reports "Agent complete"
+   * instead of "Agent stopped". Each subscription snapshots the generation
+   * at subscribe time and reports aborted once when it advances.
+   */
+  abortGeneration: number
 }
 
 export async function settledSubmitResult(

@@ -37,6 +37,8 @@ export interface ActivityEvent {
   success?: boolean
   aborted?: boolean
   title?: string
+  /** Carried on agent_settled when the settled run ended in failure (liveProjection). */
+  runFailure?: { reason: string; detail?: string }
 }
 
 export function isNotableStatus(status: ActivityStatus): boolean {
@@ -86,7 +88,23 @@ export function reduceActivity(
       return withStatus(entry, 'needs_input', now, event.title)
     case 'ui_prompt_end':
       return entry.status === 'needs_input' ? withStatus(entry, 'running', now) : entry
+    case 'agent_end':
+      // Non-retryable run failures reach the wire only via the settle
+      // events' runFailure (model_error / no_model / turn_limit / interrupted /
+      // restart_limit / nothing_to_answer / reset — faulted/orphaned already
+      // arrive as extension_error).
+      return event.runFailure
+        ? withStatus(entry, 'error', now, event.runFailure.detail ?? event.runFailure.reason)
+        : entry
     case 'agent_settled':
+      // User stop — the run was interrupted on purpose; never notable.
+      if (event.aborted === true) return withStatus(entry, 'idle', now)
+      if (event.runFailure) {
+        return withStatus(entry, 'error', now, event.runFailure.detail ?? event.runFailure.reason)
+      }
+      // A failure already surfaced (extension_error / failed auto_retry_end)
+      // rides in the same batch — the settle must not overwrite it.
+      if (entry.status === 'error') return entry
       return withStatus(entry, isActive ? 'idle' : 'unreviewed', now)
     default:
       return entry
@@ -95,6 +113,8 @@ export function reduceActivity(
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined)
+const isRunFailure = (v: unknown): v is { reason?: unknown; detail?: unknown } =>
+  typeof v === 'object' && v !== null && 'reason' in v
 
 /**
  * Read a raw wire event (`Record<string, unknown>` from the live projection)
@@ -114,5 +134,12 @@ export function toActivityEvent(raw: Record<string, unknown>): ActivityEvent {
   if (title !== undefined) event.title = title
   if (success !== undefined) event.success = success
   if (aborted !== undefined) event.aborted = aborted
+  if (isRunFailure(raw.runFailure)) {
+    const reason = str(raw.runFailure.reason)
+    if (reason !== undefined) {
+      const detail = str(raw.runFailure.detail)
+      event.runFailure = detail !== undefined ? { reason, detail } : { reason }
+    }
+  }
   return event
 }

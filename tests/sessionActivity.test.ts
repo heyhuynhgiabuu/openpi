@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createLiveProjection } from '../electron/pi/durable/liveProjection'
 import {
   isNotableStatus,
   reduceActivity,
@@ -163,5 +164,95 @@ describe('IPC schema round-trip', () => {
   it('rejects over-long fields and unknown statuses', () => {
     expect(() => activityEntrySchema.parse(entry({ title: 'x'.repeat(201) }))).toThrow()
     expect(() => activityEntrySchema.parse({ ...entry(), status: 'mystery' })).toThrow()
+  })
+})
+
+describe('reduceActivity — settle semantics', () => {
+  const batch = (events: { type: string; [k: string]: unknown }[], active = false) =>
+    events.reduce((e, raw) => reduceActivity(e, toActivityEvent(raw), 1, active), entry())
+
+  it('extension_error in the same batch as agent_end + agent_settled stays error', () => {
+    const result = batch([
+      { type: 'extension_error', error: 'faulted' },
+      { type: 'agent_end' },
+      { type: 'agent_settled' },
+    ])
+    expect(result.status).toBe('error')
+    expect(result.reason).toBe('faulted')
+  })
+
+  it('agent_end carrying a run failure → error with the failure reason', () => {
+    const result = batch([
+      { type: 'agent_end', runFailure: { reason: 'turn_limit', detail: 'hit 25 turns' } },
+      { type: 'agent_settled' },
+    ])
+    expect(result.status).toBe('error')
+    expect(result.reason).toBe('hit 25 turns')
+  })
+
+  it('agent_settled carrying a run failure → error with the failure reason', () => {
+    const result = batch([
+      { type: 'agent_settled', runFailure: { reason: 'model_error', detail: '429' } },
+    ])
+    expect(result.status).toBe('error')
+    expect(result.reason).toBe('429')
+  })
+
+  it('aborted settle → idle (user stop is never notable), even on an error entry', () => {
+    const result = batch([{ type: 'agent_settled', aborted: true }])
+    expect(result.status).toBe('idle')
+  })
+})
+
+describe('liveProjection → reduceActivity (real wire events)', () => {
+  const LIVE = 'pi.live'
+  const feedDocs = (
+    batches: { docs: Record<string, unknown>; entries?: never[] }[],
+    active = false
+  ) => {
+    const project = createLiveProjection()
+    let state = entry()
+    for (const { docs, entries = [] } of batches) {
+      for (const raw of project(docs, entries)) {
+        state = reduceActivity(state, toActivityEvent(raw), 1, active)
+      }
+    }
+    return state
+  }
+  const run = { run: { taskId: 1, inputs: [], turns: 0 } }
+
+  it('a model_error with no retry surfaces as error on the settle', () => {
+    const state = feedDocs([
+      { docs: {} },
+      { docs: { [LIVE]: run } },
+      { docs: { [LIVE]: { runFailure: { taskId: 1, reason: 'model_error', detail: 'no key' } } } },
+    ])
+    expect(state.status).toBe('error')
+    expect(state.reason).toBe('no key')
+  })
+
+  it('an aborted run settles idle and never notable', () => {
+    const state = feedDocs([
+      { docs: {} },
+      { docs: { [LIVE]: run } },
+      { docs: { [LIVE]: { runFailure: { taskId: 1, reason: 'aborted' } } } },
+    ])
+    expect(state.status).toBe('idle')
+  })
+
+  it('a faulted run reports extension_error and the settle keeps it error', () => {
+    const state = feedDocs([
+      { docs: {} },
+      { docs: { [LIVE]: run } },
+      { docs: { [LIVE]: { runFailure: { taskId: 1, reason: 'faulted', detail: 'crash' } } } },
+    ])
+    expect(state.status).toBe('error')
+    expect(state.reason).toBe('crash')
+  })
+
+  it('a clean background settle still lands unreviewed; active stays idle', () => {
+    const docs = [{ docs: {} }, { docs: { [LIVE]: run } }, { docs: { [LIVE]: {} } }]
+    expect(feedDocs(docs).status).toBe('unreviewed')
+    expect(feedDocs(docs, true).status).toBe('idle')
   })
 })

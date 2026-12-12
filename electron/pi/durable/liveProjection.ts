@@ -9,6 +9,7 @@ import {
   makeDeltaEvent,
   parseInboxItems,
   parseLiveState,
+  type ParsedLiveState,
   textPartsOf,
   toolCallIdsOf,
 } from './liveDocs'
@@ -33,6 +34,7 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
   let initialized = false
   let activeRunTaskId: number | undefined
   let pendingSettle = false
+  let pendingSettleTaskId: number | undefined
   let runMessages: Message[] = []
   let turnOpen = false
   let turnAssistant: AssistantMessage | undefined
@@ -47,6 +49,22 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
   let activeRetryKey: string | undefined
   let activeRetryAttempt = 0
   let lastRunFailureTaskId: number | undefined
+
+  /**
+   * `runFailure` on the settle event only when the failed run is the one that
+   * just ended (taskId match) — a stale failure from an earlier run must not
+   * poison a clean settle. 'aborted' travels via the aborted flag instead.
+   */
+  const settleRunFailure = (liveDocs: ParsedLiveState, endedTaskId: number | undefined) => {
+    const failure = liveDocs.runFailure
+    if (!failure || endedTaskId === undefined || failure.taskId !== endedTaskId) return {}
+    if (failure.reason === 'aborted') return {}
+    const runFailure =
+      failure.detail === undefined
+        ? { reason: failure.reason }
+        : { reason: failure.reason, detail: failure.detail }
+    return { runFailure }
+  }
 
   const resetStreamState = (): void => {
     streamingStarted = false
@@ -273,6 +291,7 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
 
     if (nextRunTaskId === undefined && activeRunTaskId !== undefined) {
       resetTurnState(out)
+      const endedTaskId = activeRunTaskId
       out.push({ type: 'agent_end', messages: runMessages, willRetry: false })
       runMessages = []
       activeRunTaskId = undefined
@@ -280,13 +299,19 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
       if (inboxPending === 0) {
         const aborted =
           (options.consumeAborted?.() ?? false) || live.runFailure?.reason === 'aborted'
-        out.push({ type: 'agent_settled', aborted })
+        out.push({ type: 'agent_settled', aborted, ...settleRunFailure(live, endedTaskId) })
       } else {
         pendingSettle = true
+        pendingSettleTaskId = endedTaskId
       }
     } else if (pendingSettle && activeRunTaskId === undefined && inboxPending === 0) {
       pendingSettle = false
-      out.push({ type: 'agent_settled', aborted: options.consumeAborted?.() ?? false })
+      out.push({
+        type: 'agent_settled',
+        aborted: options.consumeAborted?.() ?? false,
+        ...settleRunFailure(live, pendingSettleTaskId),
+      })
+      pendingSettleTaskId = undefined
     }
 
     return out
