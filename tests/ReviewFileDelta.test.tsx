@@ -25,7 +25,7 @@ describe('ReviewFileDelta', () => {
   it('uses the loaded diff counts for an untracked file', () => {
     const { container } = render(() => (
       <ReviewFileDelta
-        item={{ added: 0, removed: 0 }}
+        item={{ added: 0, removed: 0, gitFile: { status: '?' } }}
         loadedDiff={{ totalAdded: 12, totalRemoved: 0 }}
       />
     ))
@@ -40,5 +40,14 @@ describe('ReviewFileDelta', () => {
       />
     ))
     expect(text(container)).toBe('+2 −2')
+  })
+  it('ignores the loaded diff for a rename, whose single-path diff counts every line as added', () => {
+    const { container } = render(() => (
+      <ReviewFileDelta
+        item={{ added: 0, removed: 0, gitFile: { status: 'R' } }}
+        loadedDiff={{ totalAdded: 4, totalRemoved: 0 }}
+      />
+    ))
+    expect(container.querySelector('.review-file-delta')).toBeNull()
   })
 })
