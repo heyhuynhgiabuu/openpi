@@ -10,16 +10,30 @@ import { installConversationViewBridge } from './helpers/conversationViewBridge'
  */
 describe('useConversationView shared subscription', () => {
   let bridge: ReturnType<typeof installConversationViewBridge>
+  // The holder count is module-level: dispose every root, even after a failed assertion.
+  let roots: (() => void)[] = []
   beforeEach(() => {
     bridge = installConversationViewBridge()
+    roots = []
   })
-  afterEach(() => bridge.restore())
+  afterEach(() => {
+    for (const dispose of roots) dispose()
+    flush()
+    bridge.restore()
+  })
 
   const mount = (initial: number | null) =>
     createRoot((dispose) => {
       const [id, setId] = createSignal<number | null>(initial)
       useConversationView(id)
-      return { setId, dispose }
+      let disposed = false
+      const once = () => {
+        if (disposed) return
+        disposed = true
+        dispose()
+      }
+      roots.push(once)
+      return { setId, dispose: once }
     })
 
   it('keeps the subscription while another consumer still shows the conversation', () => {
@@ -61,5 +75,37 @@ describe('useConversationView shared subscription', () => {
     only.dispose()
     flush()
     expect(bridge.unsubscribeSpy).toHaveBeenCalledWith(7)
+  })
+
+  it('A -> B -> A on one consumer leaves exactly one live holder of A', () => {
+    const view = mount(7)
+    flush()
+    view.setId(8)
+    flush()
+    view.setId(7)
+    flush()
+    expect(bridge.unsubscribeSpy).toHaveBeenCalledTimes(2)
+    expect(bridge.unsubscribeSpy).toHaveBeenNthCalledWith(1, 7)
+    expect(bridge.unsubscribeSpy).toHaveBeenNthCalledWith(2, 8)
+    view.dispose()
+    flush()
+    expect(bridge.unsubscribeSpy).toHaveBeenCalledTimes(3)
+    expect(bridge.unsubscribeSpy).toHaveBeenNthCalledWith(3, 7)
+  })
+
+  it('a sequence-gap resync re-subscribes without adding a holder', () => {
+    const mainPane = mount(7)
+    const inspector = mount(7)
+    flush()
+    // An incremental patch with no base fails to apply, so each consumer resyncs.
+    bridge.emitPatch({ conversationId: 7, seq: 5, isBase: false, ops: [] })
+    expect(bridge.subscribeSpy).toHaveBeenCalledTimes(4)
+
+    inspector.dispose()
+    flush()
+    expect(bridge.unsubscribeSpy).not.toHaveBeenCalled()
+    mainPane.dispose()
+    flush()
+    expect(bridge.unsubscribeSpy).toHaveBeenCalledTimes(1)
   })
 })
