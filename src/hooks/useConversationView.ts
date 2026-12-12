@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal } from 'solid-js'
 import { createConversationViewClient } from '../lib/conversationViewClient'
+import { acquireConversationView, releaseConversationView } from '../lib/conversationViewSubs'
 import { conversationViewToMessages, extractViewDerivedState } from '../lib/conversationViewAdapter'
 import type { OpenPiConversationEntry, OpenPiConversationView } from '../lib/ipc'
 import type { Message } from '../types/session'
@@ -79,14 +80,14 @@ export function useConversationView(getConversationId: () => number | null) {
         }
       })
 
-      void window.openpi.subscribeConversationView(conversationId).catch(() => undefined)
+      acquireConversationView(conversationId)
 
       // Solid 2 `createEffect(compute, effect)` expects a returned cleanup function.
       return () => {
         active = false
         stopPatch()
         client.reset()
-        void window.openpi.unsubscribeConversationView(conversationId).catch(() => undefined)
+        releaseConversationView(conversationId)
       }
     }
   )
