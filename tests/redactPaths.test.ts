@@ -77,7 +77,7 @@ describe('redactPaths', () => {
         accent: '/tmp/projecté/file',
         at: '/tmp/project@old/file',
         dash: '/tmp/project-old/file',
-        paren: '/tmp/project(1)/file',
+        paren: '$WORKSPACE(1)/file',
         real: '/tmp/project/file "/tmp/project" [/tmp/project]',
       },
       [{ from: '/tmp/project', to: '$WORKSPACE' }],
@@ -87,9 +87,68 @@ describe('redactPaths', () => {
       accent: '/tmp/projecté/file',
       at: '/tmp/project@old/file',
       dash: '/tmp/project-old/file',
-      paren: '/tmp/project(1)/file',
+      paren: '$WORKSPACE(1)/file',
       real: '$WORKSPACE/file "$WORKSPACE" [$WORKSPACE]',
     })
+  })
+
+  it('redacts a path followed by punctuation, a URL tail or a truncation ellipsis', () => {
+    const tails = [
+      '',
+      '.',
+      '...',
+      '?x=1',
+      '#frag',
+      '|x',
+      '&x',
+      '=x',
+      '!',
+      '*',
+      '+',
+      '<',
+      '(',
+      '[0]',
+      '{',
+      '%',
+      '~',
+      '$',
+      '^',
+      '…',
+      '”',
+      '’',
+      '»',
+      '。',
+      '）',
+      '%2F',
+      '%20',
+      ':1:2',
+      ',',
+      ';',
+      ':',
+      ')',
+      ']',
+      '}',
+      '>',
+      '"',
+      "'",
+      '`',
+      '\n',
+      '\r\n',
+      '\t',
+      '/x',
+      '\\x',
+    ]
+    for (const tail of tails) {
+      const out = redactPaths(`in /Users/me${tail}`, [{ from: '/Users/me', to: '~' }], 'darwin')
+      expect(out, `tail ${JSON.stringify(tail)}`).toBe(`in ~${tail}`)
+    }
+  })
+
+  it('still leaves a sibling name alone, with or without an accent', () => {
+    for (const sibling of ['mexico', 'mé', 'mée', 'me@old', 'me-x', 'me_x', 'me.txt', 'me.é']) {
+      const out = redactPaths(`/Users/${sibling}/x`, [{ from: '/Users/me', to: '~' }], 'darwin')
+      expect(out, sibling).toBe(`/Users/${sibling}/x`)
+    }
   })
 
   it('never redacts a filesystem root, which would match everywhere', () => {

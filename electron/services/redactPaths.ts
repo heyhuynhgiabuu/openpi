@@ -6,14 +6,14 @@ export interface PathReplacement {
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** What may follow a redacted path: a separator, whitespace, a quote or closing punctuation. */
-const END_CHARS = '\\\\/\\s"\'`,;:)\\]}>'
 /**
- * A match must end a path segment. Anything else after it (`é`, `@`, `-`, a letter) means a
- * longer name such as `/Users/mexico` or `/tmp/project@old`. A `.` ends it only when it ends
- * the text too (`in /Users/me.`), so `/Users/me.txt` is left alone.
+ * A character that continues a file name. A match must not be followed by one, so `/Users/me`
+ * leaves `/Users/mexico`, `/Users/mé`, `/tmp/project@old` and `me.txt` alone, while everything
+ * else after a path — punctuation, quotes, `?`, `#`, `%`, a truncation ellipsis — ends it and
+ * the path is redacted. Fails closed: only a name continuation is exempt.
  */
-const SEGMENT_END = `(?=$|[${END_CHARS}]|\\.(?=$|\\.|[${END_CHARS}]))`
+const NAME_CHAR = '[\\p{L}\\p{N}\\p{M}_@-]'
+const SEGMENT_END = `(?!${NAME_CHAR}|\\.${NAME_CHAR})`
 
 /**
  * Builds one matcher for all replacements, longest first so `~/x/agent` wins over `~`.
@@ -39,10 +39,10 @@ function buildMatcher(
           .join('[\\\\/]+')
       : escapeRegExp(trimmed(from))
   const sources = usable.map((r) => `${sourceOf(r.from)}${SEGMENT_END}`)
-  const pattern = new RegExp(sources.map((s) => `(${s})`).join('|'), windows ? 'gi' : 'g')
+  const pattern = new RegExp(sources.map((s) => `(${s})`).join('|'), windows ? 'giu' : 'gu')
   const lookup = (match: string): string => {
     for (let i = 0; i < sources.length; i += 1) {
-      if (new RegExp(`^(?:${sources[i]})$`, windows ? 'i' : '').test(match)) {
+      if (new RegExp(`^(?:${sources[i]})$`, windows ? 'iu' : 'u').test(match)) {
         return usable[i]?.to ?? match
       }
     }
