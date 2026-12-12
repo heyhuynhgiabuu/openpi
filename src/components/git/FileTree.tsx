@@ -29,7 +29,6 @@ export function FileTree(props: FileTreeProps) {
   const [expanded, setExpanded] = createSignal<Set<string>>(new Set())
   const [renamingPath, setRenamingPath] = createSignal<string | null>(null)
   const [renamingDraft, setRenamingDraft] = createSignal<string>('')
-  const [activeNodePath, setActiveNodePath] = createSignal<string | null>(null)
   let mounted = true
   let requestId = 0
 
@@ -74,9 +73,7 @@ export function FileTree(props: FileTreeProps) {
     if (target.isContentEditable) return true
     return false
   }
-  const getActiveNode = (): FileTreeNode | null => {
-    const path = activeNodePath()
-    if (!path) return null
+  const findNode = (path: string): FileTreeNode | null => {
     const findInTree = (n: FileTreeNode): FileTreeNode | null => {
       if (n.path === path) return n
       for (const child of n.children ?? []) {
@@ -93,9 +90,17 @@ export function FileTree(props: FileTreeProps) {
     }
     return null
   }
+  let rootRef: HTMLDivElement | undefined
+  // Keys act only on the tree row that has focus, never on a selection made earlier.
+  const focusedRowPath = (target: EventTarget | null): string | null => {
+    if (!(target instanceof HTMLElement) || rootRef?.contains(target) !== true) return null
+    return target.closest('[data-ftree-path]')?.getAttribute('data-ftree-path') ?? null
+  }
   const handleTreeKeydown = (e: KeyboardEvent) => {
     if (props.active === false || props.readOnly || isEditableTarget(e.target)) return
-    const node = getActiveNode()
+    const path = focusedRowPath(e.target)
+    if (!path) return
+    const node = findNode(path)
     if (!node) return
     const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey
     if (e.key === 'F2' && !e.shiftKey && !cmdOrCtrl && !e.altKey) {
@@ -222,7 +227,12 @@ export function FileTree(props: FileTreeProps) {
 
   const changedPaths = () => props.changedPaths ?? new Set<string>()
   return (
-    <div class="ftree-root">
+    <div
+      class="ftree-root"
+      ref={(el) => {
+        rootRef = el
+      }}
+    >
       <Show when={props.readOnly}>
         <div class="flex items-center justify-between border-b border-[var(--border)] px-2.5 py-1 text-[11px] opacity-75">
           <span>SSH · Read-only</span>
@@ -272,8 +282,6 @@ export function FileTree(props: FileTreeProps) {
                     el.select()
                   }
                 }}
-                activeNodePath={activeNodePath}
-                setActiveNodePath={setActiveNodePath}
                 selectedPath={props.selectedPath}
               />
             )}
