@@ -76,20 +76,24 @@ export function buildInstallArgs(pkgManager: PackageManager, version: string): s
   return ['add', '--exact', ...specs]
 }
 
-const SHELL_SAFE_ARG = /^[\w@./:=+-]+$/
+const SHELL_SAFE_ARG = /^[\w@./:+-]+$/
 
 /**
  * On Windows npm, pnpm and yarn are `.cmd` shims, which Node only runs through a shell
- * (`spawn npm ENOENT` otherwise); `cmd.exe` also finds `bun.exe`. Arguments then pass through
- * `cmd.exe`, so every one must be a plain token: refuse anything a shell would interpret.
+ * (`spawn npm ENOENT` otherwise); `cmd.exe` also finds `bun.exe`. Passing an args array
+ * alongside `shell: true` triggers Node's DEP0190 deprecation, so the Windows command is
+ * built as a single string instead. That string passes through `cmd.exe`, so every token
+ * must be plain: refuse anything a shell would interpret.
  */
-export function installSpawnOptions(
+export function installCommand(
+  pkgManager: PackageManager,
   args: string[],
   platform: NodeJS.Platform = process.platform
-): { shell: boolean } {
-  if (platform !== 'win32') return { shell: false }
-  const unsafe = args.find((arg) => !SHELL_SAFE_ARG.test(arg))
+): { file: string; args: string[]; shell: boolean } {
+  if (platform !== 'win32') return { file: pkgManager, args, shell: false }
+  const tokens = [pkgManager, ...args]
+  const unsafe = tokens.find((arg) => !SHELL_SAFE_ARG.test(arg))
   if (unsafe !== undefined)
     throw new Error(`Refusing to pass ${JSON.stringify(unsafe)} through a shell`)
-  return { shell: true }
+  return { file: tokens.join(' '), args: [], shell: true }
 }
