@@ -87,7 +87,8 @@ export function createTopBarDerived(deps: {
       .openExistingSession({ path })
       .then(() => waiting)
       .then((activated) => {
-        if (activated && generation === renameGeneration) deps.triggerRename?.()?.()
+        if (activated && generation === renameGeneration && memos.activeSessionPath() === path)
+          deps.triggerRename?.()?.()
       })
       .catch(() => undefined)
   }

@@ -90,6 +90,43 @@ describe('createTopBarDerived — openAndRename', () => {
     expect(triggerRename).not.toHaveBeenCalled()
   })
 
+  it('does not rename if focus moved on after activation resolved', async () => {
+    const [activePath, setActivePath] = createSignal<string | null>('/s/old.jsonl')
+    const triggerRename = vi.fn()
+    const openExistingSession = vi.fn(async () => undefined)
+    const deps = {
+      session: {
+        models: [],
+        gitStats: {},
+        openExistingSession,
+        createNewSession: vi.fn(),
+      },
+      memos: {
+        activeSessionPath: activePath,
+        cwd: () => '/ws/a',
+      },
+      archive: { pinnedSessions: () => new Set<string>() },
+      fileManager: { hiddenModels: () => new Set<string>() },
+      gitSyncLabel: () => '',
+      triggerRename: () => triggerRename,
+    }
+    // SAFETY: the fake supplies only the members openAndRename reads; the
+    // real types are not constructible in a unit test, hence the double hop.
+    const topBar = createRoot(() =>
+      createTopBarDerived(deps as unknown as Parameters<typeof createTopBarDerived>[0])
+    )
+
+    topBar.openAndRename('/s/new.jsonl')
+    // The target activates (the wait resolves) and the user navigates away in
+    // the same tick — the final check must still veto the rename.
+    setActivePath('/s/new.jsonl')
+    flush()
+    setActivePath('/s/other.jsonl')
+    flush()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(triggerRename).not.toHaveBeenCalled()
+  })
+
   it('worktree enablement follows the new-session target, not the active cwd', () => {
     const make = (target: string | null) => {
       const deps = {
