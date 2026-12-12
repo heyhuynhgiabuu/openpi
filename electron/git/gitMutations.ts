@@ -158,12 +158,16 @@ export async function commitFiles(
     if (options.signoff) commitArgs.push('--signoff')
     if (!wholeIndex) commitArgs.push('--only', '--', ...committable.map(literalPathspec))
     const headBefore = await headId(git)
-    await git.raw(commitArgs)
-    // simple-git resolves when git exits non-zero without stderr (e.g. "nothing to commit" on
-    // stdout), so confirm a commit was made. An amend can reproduce the same id; skip it.
-    if (!options.amend && (await headId(git)) === headBefore) {
-      throw new Error('Nothing was committed. The selected changes are still staged.')
-    }
+    // simple-git resolves when git exits non-zero with nothing on stderr ("nothing to commit"
+    // is on stdout) and rejects when anything else wrote to stderr, so check HEAD either way.
+    // An amend can reproduce the same id; skip it.
+    const failure = await git.raw(commitArgs).then(
+      () => null,
+      (error: unknown) => error
+    )
+    const unchanged = !options.amend && (await headId(git)) === headBefore
+    if (failure !== null && !(unchanged && isNothingToCommit(failure))) throw failure
+    if (unchanged) throw new Error('Nothing was committed. The selected changes are still staged.')
     if (push) {
       await git.push()
     }
@@ -284,3 +288,10 @@ export async function stashDrop(
 // ─── Hunk-level operations live in gitHunkMutations.ts ────────────────────
 
 export { revertHunk, stageHunk, unstageHunk, type HunkActionResult } from './gitHunkMutations'
+
+function isNothingToCommit(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /nothing to commit|nothing added to commit|no changes added to commit/.test(error.message)
+  )
+}
