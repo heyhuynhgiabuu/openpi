@@ -8,6 +8,7 @@ import {
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { GitHunkActions } from '../git/GitHunkActions'
+import { ReviewFileDelta } from './ReviewFileDelta'
 import { ReviewHunkActions } from './ReviewHunkActions'
 import { ReviewLineCommentAnnotation } from './ReviewLineCommentAnnotation'
 import { ReviewLineCommentChip } from './ReviewLineCommentChip'
@@ -154,10 +155,7 @@ export function ReviewFileCard(props: ReviewFileCardProps) {
         <span class={`review-file-status is-${props.item.statusLabel.toLowerCase()}`}>
           {props.item.statusLabel}
         </span>
-        <span class="review-file-delta">
-          <span class="git-delta-add">+{props.item.added}</span>{' '}
-          <span class="git-delta-rem">−{props.item.removed}</span>
-        </span>
+        <ReviewFileDelta item={props.item} loadedDiff={loadedGitDiff()} />
       </button>
 
       <Show when={props.expanded}>
