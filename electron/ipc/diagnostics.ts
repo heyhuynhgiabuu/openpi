@@ -6,6 +6,7 @@ import { diagnosticsBundleSchema, IPC } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import type * as CustomizationsHost from '../services/customizations'
+import { redactPaths } from '../services/redactPaths'
 import { redactObject } from '../services/secretRedact'
 import { getAgentDir, getAppInfo, safeFileStats } from '../services/shellEnv'
 import type { SessionState } from '../session/sessionHost'
@@ -21,19 +22,13 @@ interface DiagnosticsIpcDeps {
 }
 
 function redactDiagnosticPaths<T>(value: T, workspacePath?: string | null): T {
-  const replacements = [
-    [app.getPath('userData'), '$OPENPI_USER_DATA'],
-    [getAgentDir(), '$PI_AGENT_DIR'],
-    [workspacePath ?? '', '$WORKSPACE'],
-    [os.homedir(), '~'],
-    [app.getPath('home'), '~'],
-  ].filter(([from]) => from.length > 0)
-
-  let text = JSON.stringify(redactObject(value), null, 2)
-  for (const [from, to] of replacements.sort((a, b) => b[0].length - a[0].length)) {
-    text = text.split(from).join(to)
-  }
-  return JSON.parse(text) as T
+  return redactPaths(redactObject(value), [
+    { from: app.getPath('userData'), to: '$OPENPI_USER_DATA' },
+    { from: getAgentDir(), to: '$PI_AGENT_DIR' },
+    { from: workspacePath ?? '', to: '$WORKSPACE' },
+    { from: os.homedir(), to: '~' },
+    { from: app.getPath('home'), to: '~' },
+  ])
 }
 
 async function buildDiagnosticsBundle(
