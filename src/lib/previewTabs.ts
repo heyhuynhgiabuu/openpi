@@ -92,3 +92,20 @@ export function previewTabLabel(tab: string, subagents?: readonly OpenPiSubagent
   const normalized = tab.replace(/\\/g, '/')
   return normalized.split('/').pop() ?? normalized
 }
+
+/**
+ * Active index after some tabs close. A surviving active tab stays active even when tabs
+ * before it close; if it closed, the first surviving tab after it (else the last) takes over.
+ */
+export function activeIndexAfterClose(
+  before: readonly string[],
+  activeIdx: number,
+  after: readonly string[]
+): number {
+  if (after.length === 0) return 0
+  const active = before[activeIdx]
+  const kept = active === undefined ? -1 : after.indexOf(active)
+  if (kept >= 0) return kept
+  const survivorsBefore = before.slice(0, activeIdx).filter((tab) => after.includes(tab)).length
+  return Math.min(survivorsBefore, after.length - 1)
+}
