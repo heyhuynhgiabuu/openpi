@@ -95,10 +95,15 @@ export function getAgentDir(): string {
   return path.join(os.homedir() || app.getPath('home'), '.pi', 'agent')
 }
 
-export function isPathInside(parentPath: string, childPath: string): boolean {
-  const relative = path.relative(parentPath, childPath)
+/** `pathApi` defaults to the platform's; tests pass `path.win32` or `path.posix`. */
+export function isPathInside(
+  parentPath: string,
+  childPath: string,
+  pathApi: path.PlatformPath = path
+): boolean {
+  const relative = pathApi.relative(parentPath, childPath)
   if (relative === '') return true
   // Only a real `..` segment escapes; names like `..drafts` stay inside.
-  if (relative === '..' || relative.startsWith(`..${path.sep}`)) return false
-  return !path.isAbsolute(relative)
+  if (relative === '..' || relative.startsWith(`..${pathApi.sep}`)) return false
+  return !pathApi.isAbsolute(relative)
 }
