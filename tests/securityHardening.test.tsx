@@ -172,6 +172,40 @@ describe('main-process IPC hardening', () => {
     expect(drafts.map((e) => e.name)).toEqual(['note.md'])
   })
 
+  it('lists a symlink whose target stays inside the workspace, and drops a broken one', async () => {
+    const workspace = makeTmp('openpi-list-ws2-')
+    writeFileSync(join(workspace, 'ok.md'), '# ok')
+    mkdirSync(join(workspace, 'docs'))
+    writeFileSync(join(workspace, 'docs', 'note.md'), '# note')
+    // Inside the workspace: an alias to a file and a linked folder are real content.
+    symlinkSync(join(workspace, 'ok.md'), join(workspace, 'alias.md'))
+    symlinkSync(join(workspace, 'docs'), join(workspace, 'linked-docs'))
+    symlinkSync(join(workspace, 'gone.md'), join(workspace, 'broken.md'))
+
+    const { handlers, ipcMain } = makeFakeIpc()
+    registerResourcesIpc({
+      ipcMain: ipcMain as never,
+      activeWorkspacePath: () => workspace,
+      getCwd: () => workspace,
+      getDurableMainHost: () => null,
+    })
+    const listDir = handlers.get(IPC.LIST_DIRECTORY)
+    if (!listDir) throw new Error('Expected LIST_DIRECTORY handler')
+
+    const entries = (await listDir({}, { path: '.' })) as Array<{
+      name: string
+      isDirectory: boolean
+    }>
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        { name: 'ok.md', path: 'ok.md', isDirectory: false },
+        { name: 'alias.md', path: 'alias.md', isDirectory: false },
+        { name: 'linked-docs', path: 'linked-docs', isDirectory: true },
+      ])
+    )
+    expect(entries.map((e) => e.name)).not.toContain('broken.md')
+  })
+
   it('fails closed in agentReview IPC when getCwd() is null and ignores renderer payload.cwd', () => {
     const { handlers, ipcMain } = makeFakeIpc()
     registerAgentReviewIpc({ ipcMain: ipcMain as never, getCwd: () => null })
