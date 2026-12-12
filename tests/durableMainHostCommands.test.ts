@@ -103,7 +103,9 @@ describe('DurableMainHost command integration', () => {
     await unified?.close().catch(() => undefined)
     host = null
     unified = null
-    fs.rmSync(rootDir, { recursive: true, force: true })
+    // Windows can hold the workspace briefly after the execute_bash shell exits (EBUSY);
+    // Node retries EBUSY/EPERM/ENOTEMPTY with these options.
+    fs.rmSync(rootDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('verifies execute_bash, set_model, set_thinking, reload_session, compact, abort, and navigate_tree across reopen', async () => {
