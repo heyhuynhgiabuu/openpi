@@ -81,8 +81,10 @@ export function useAppArchive() {
 
   const handleArchiveGroup = (label: string, paths: string[]) => {
     if (archiveSkipConfirm()) {
-      unpinAll(paths)
-      void window.openpi.archiveSessions(paths)
+      // Keep pins on sessions the archive fails on.
+      void window.openpi.archiveSessions(paths).then((result) => {
+        if (result.archived === paths.length) unpinAll(paths)
+      })
       return
     }
     setArchivePending({ label, paths })
@@ -95,9 +97,10 @@ export function useAppArchive() {
       setArchiveSkipConfirm(true)
       void window.openpi.setPref('archive_skip_confirm', 'true')
     }
-    // The pin is dropped only now — a cancelled archive keeps it.
-    unpinAll(pending.paths)
-    await window.openpi.archiveSessions(pending.paths)
+    // Pins drop only after the archive succeeds — a cancelled or failed
+    // archive keeps them.
+    const result = await window.openpi.archiveSessions(pending.paths)
+    if (result.archived === pending.paths.length) unpinAll(pending.paths)
     setArchivePending(null)
   }
 

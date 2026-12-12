@@ -26,11 +26,12 @@ export function createTopBarDerived(deps: {
 
   const gitUpstream = createMemo(() => deps.gitSyncLabel() || null)
   const gitChangeCount = createMemo(() => changeCountOf(session.gitStats))
-  const onNewWorktreeSession = createMemo(() =>
-    !isRemoteWorkspaceKey(memos.cwd())
+  const onNewWorktreeSession = createMemo(() => {
+    const target = session.newSessionTarget()
+    return target && !isRemoteWorkspaceKey(target)
       ? () => void session.createNewSession('worktree').catch(() => undefined)
       : undefined
-  )
+  })
   const isPinnedSession = createMemo(() => {
     const p = memos.activeSessionPath()
     return p ? archive.pinnedSessions().has(p) : false

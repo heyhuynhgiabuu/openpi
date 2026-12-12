@@ -3,7 +3,7 @@ import { createRoot, flush } from 'solid-js'
 import { useAppArchive } from '../src/hooks/useAppArchive'
 
 const prefs = new Map<string, string>()
-const archiveSessions = vi.fn(async () => ({ archived: 1, failed: 0 }))
+const archiveSessions = vi.fn(async () => ({ archived: 1, skipped: 0 }))
 
 function makeArchive() {
   // SAFETY: the hook only touches the pref and archive surfaces of the bridge.
@@ -52,15 +52,34 @@ describe('useAppArchive', () => {
     expect(archiveSessions).toHaveBeenCalledWith(['/s/a.jsonl'])
   })
 
-  it('the skip-confirm branch also unpins when archiving', () => {
+  it('the skip-confirm branch also unpins when archiving', async () => {
     const archive = makeArchive()
     archive.setArchiveSkipConfirm(true)
     archive.togglePinSession('/s/b.jsonl')
     flush()
     archive.handleArchiveGroup('alpha', ['/s/b.jsonl'])
-    flush()
-    expect(archive.pinnedSessions().has('/s/b.jsonl')).toBe(false)
+    await vi.waitFor(() => expect(archive.pinnedSessions().has('/s/b.jsonl')).toBe(false))
     expect(archiveSessions).toHaveBeenCalledWith(['/s/b.jsonl'])
     expect(archive.archivePending()).toBeNull()
+  })
+
+  it('a failed archive keeps the pin', async () => {
+    const archive = makeArchive()
+    archive.togglePinSession('/s/c.jsonl')
+    flush()
+    archiveSessions.mockResolvedValueOnce({ archived: 0, skipped: 1 })
+    archive.handleArchiveGroup('alpha', ['/s/c.jsonl'])
+    flush()
+    await archive.handleArchiveConfirm(false)
+    flush()
+    // The archive did not happen — the pin survives.
+    expect(archive.pinnedSessions().has('/s/c.jsonl')).toBe(true)
+
+    archiveSessions.mockResolvedValueOnce({ archived: 0, skipped: 1 })
+    archive.setArchiveSkipConfirm(true)
+    archive.handleArchiveGroup('alpha', ['/s/c.jsonl'])
+    await Promise.resolve()
+    flush()
+    expect(archive.pinnedSessions().has('/s/c.jsonl')).toBe(true)
   })
 })

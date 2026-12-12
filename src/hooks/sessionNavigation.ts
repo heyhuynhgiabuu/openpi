@@ -82,11 +82,17 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
     }
   }
 
+  // The workspace a new session would be created in — also the rule callers
+  // use to decide whether worktree creation is even offered.
+  const newSessionTarget = () => {
+    const ready = deps.getReady()
+    return deps.sessionIndex.selectedWorkspaceForQuery() ?? ready?.rootCwd ?? ready?.cwd
+  }
+
   const createNewSession = async (mode?: 'local' | 'worktree', baseBranch?: string) => {
     const previousStack = deps.getParentStack()
     deps.setError(null)
-    const ready = deps.getReady()
-    const cwd = deps.sessionIndex.selectedWorkspaceForQuery() ?? ready?.rootCwd ?? ready?.cwd
+    const cwd = newSessionTarget()
     if (!cwd) return
     deps.setParentStack([])
     try {
@@ -98,5 +104,12 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
     }
   }
 
-  return { openWorkspace, openExistingSession, openSubSession, popToParent, createNewSession }
+  return {
+    openWorkspace,
+    openExistingSession,
+    openSubSession,
+    popToParent,
+    createNewSession,
+    newSessionTarget,
+  }
 }

@@ -39,31 +39,33 @@ export function SessionRowMenu(props: SessionRowMenuProps) {
     if (restoreFocus) props.onRestoreFocus()
   }
 
-  // Runs when the portaled menu mounts: position it from the anchor (flip
-  // upward near the viewport bottom) and hand focus to the first item.
+  // Runs when the portaled menu mounts. Measurement and focus hand-off are
+  // deferred to a microtask: the ref callback fires before @solidjs/web
+  // inserts the node (detached → 0×0 rect), and child item refs may not be
+  // populated yet either.
   const onMenuMount = (el: HTMLDivElement) => {
     menuRef = el
-    const point = props.anchor
-    const rect = point
-      ? { left: point.x, right: point.x, top: point.y, bottom: point.y }
-      : triggerRef?.getBoundingClientRect()
-    if (rect) {
-      const margin = 4
-      const size = el.getBoundingClientRect()
-      let top = rect.bottom + margin
-      if (top + size.height > window.innerHeight - margin) {
-        top = Math.max(margin, rect.top - size.height - margin)
+    queueMicrotask(() => {
+      const point = props.anchor
+      const rect = point
+        ? { left: point.x, right: point.x, top: point.y, bottom: point.y }
+        : triggerRef?.getBoundingClientRect()
+      if (rect) {
+        const margin = 4
+        const size = el.getBoundingClientRect()
+        let top = rect.bottom + margin
+        if (top + size.height > window.innerHeight - margin) {
+          top = Math.max(margin, rect.top - size.height - margin)
+        }
+        const left = Math.min(
+          Math.max(margin, rect.left),
+          Math.max(margin, window.innerWidth - size.width - margin)
+        )
+        el.style.left = `${left}px`
+        el.style.top = `${top}px`
       }
-      const left = Math.min(
-        Math.max(margin, rect.left),
-        Math.max(margin, window.innerWidth - size.width - margin)
-      )
-      el.style.left = `${left}px`
-      el.style.top = `${top}px`
-    }
-    // Child item refs may not be populated yet when the menu's own ref
-    // callback fires — defer the focus hand-off to a microtask.
-    queueMicrotask(() => itemRefs.find((item) => item.isConnected)?.focus())
+      itemRefs.find((item) => item.isConnected)?.focus()
+    })
   }
 
   createTrackedEffect(() => {
@@ -94,6 +96,15 @@ export function SessionRowMenu(props: SessionRowMenuProps) {
   }
 
   const onMenuKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Tab') {
+      // Tabbing out of the first/last item dismisses the menu — never trap.
+      const items = itemRefs.filter((el) => el.isConnected)
+      const current = items.findIndex((el) => el === document.activeElement)
+      const leaving =
+        (!event.shiftKey && current === items.length - 1) || (event.shiftKey && current === 0)
+      if (leaving) close(false)
+      return
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     event.stopPropagation()
@@ -118,7 +129,8 @@ export function SessionRowMenu(props: SessionRowMenuProps) {
         aria-expanded={props.open ? 'true' : 'false'}
         onClick={(event) => {
           event.stopPropagation()
-          props.onOpenChange(!props.open)
+          if (props.open) close(false)
+          else props.onOpenChange(true)
         }}
       >
         <MoreHorizontal size={13} />

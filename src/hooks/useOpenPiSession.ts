@@ -190,15 +190,21 @@ export function useOpenPiSession() {
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  const { openWorkspace, openExistingSession, openSubSession, popToParent, createNewSession } =
-    createSessionNavigation({
-      api: window.openpi,
-      getReady: ready,
-      getParentStack: parentStack,
-      setParentStack,
-      setError,
-      sessionIndex,
-    })
+  const {
+    openWorkspace,
+    openExistingSession,
+    openSubSession,
+    popToParent,
+    createNewSession,
+    newSessionTarget,
+  } = createSessionNavigation({
+    api: window.openpi,
+    getReady: ready,
+    getParentStack: parentStack,
+    setParentStack,
+    setError,
+    sessionIndex,
+  })
 
   // Getters are defined on the returned object (never spread a getter-bearing object).
   return applyGetters(
@@ -241,6 +247,7 @@ export function useOpenPiSession() {
       },
       popToParent,
       createNewSession,
+      newSessionTarget,
       selectWorkspace: sessionIndex.selectWorkspace,
       loadOlderSessionMessages: activeView.loadOlderSessionMessages,
       ...actions,

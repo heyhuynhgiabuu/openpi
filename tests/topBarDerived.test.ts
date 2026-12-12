@@ -90,6 +90,38 @@ describe('createTopBarDerived — openAndRename', () => {
     expect(triggerRename).not.toHaveBeenCalled()
   })
 
+  it('worktree enablement follows the new-session target, not the active cwd', () => {
+    const make = (target: string | null) => {
+      const deps = {
+        session: {
+          models: [],
+          gitStats: {},
+          openExistingSession: vi.fn(),
+          createNewSession: vi.fn(async () => undefined),
+          newSessionTarget: () => target,
+        },
+        memos: {
+          activeSessionPath: () => '/s/active.jsonl',
+          cwd: () => '/ws/local',
+        },
+        archive: { pinnedSessions: () => new Set<string>() },
+        fileManager: { hiddenModels: () => new Set<string>() },
+        gitSyncLabel: () => '',
+      }
+      // SAFETY: the fake supplies only the members the memo reads.
+      return createRoot(() =>
+        createTopBarDerived(deps as unknown as Parameters<typeof createTopBarDerived>[0])
+      )
+    }
+
+    // Remote selected workspace while the active session is local → disabled.
+    expect(make('ssh://host/ws').onNewWorktreeSession()).toBeUndefined()
+    // Local target → enabled.
+    expect(make('/ws/local')?.onNewWorktreeSession()).toBeInstanceOf(Function)
+    // No target at all → disabled.
+    expect(make(null).onNewWorktreeSession()).toBeUndefined()
+  })
+
   it('a newer openAndRename cancels the previous wait', async () => {
     const [activePath, setActivePath] = createSignal<string | null>(null)
     const triggerRename = vi.fn()
