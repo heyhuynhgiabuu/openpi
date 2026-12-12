@@ -107,4 +107,29 @@ describe('pwa sse lifecycle', () => {
     expect(storedToken()).toBeNull()
     close()
   })
+
+  it('keeps a multi-byte character that is split across network chunks', async () => {
+    storeToken('live-token')
+    const bytes = new TextEncoder().encode('event: m\ndata: {"text":"café ✓"}\n\n')
+    const cut = bytes.indexOf(0xc3) + 1 // inside the two-byte "é"
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, cut))
+        controller.enqueue(bytes.slice(cut))
+        controller.close()
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200 }))
+    )
+    const frames: unknown[] = []
+
+    const close = openEventStream(
+      (frame) => frames.push(frame.data),
+      () => {}
+    )
+    await vi.waitFor(() => expect(frames).toEqual([{ text: 'café ✓' }]))
+    close()
+  })
 })
