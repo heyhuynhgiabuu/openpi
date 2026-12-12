@@ -2,7 +2,7 @@ import path from 'node:path'
 import { countDiffLines } from '../../src/lib/diffCount'
 import type { GitChangedFile, GitFileDiff, GitStatusResult } from '../../src/lib/ipc'
 import { effectiveStatus } from './gitInternal'
-import { remoteRelative } from './remotePath'
+import { isWindowsRemotePath, remoteRelative } from './remotePath'
 
 export { sanitizeGitRef } from './gitRef'
 
@@ -216,10 +216,13 @@ export function buildWorkspaceStatusMap(
   const rel = remoteRelative(repoRoot, workspaceCwd)
   if (rel === null) return statusMap
   const stripPrefix = rel === '' ? '' : `${rel}/`
+  // Git can keep a folder's old letter case on Windows; this only picks badges, never reads.
+  const fold = isWindowsRemotePath(repoRoot) ? (p: string) => p.toLowerCase() : (p: string) => p
+  const foldedPrefix = fold(stripPrefix)
   for (const file of files) {
     if (!stripPrefix) {
       statusMap.set(file.path, file.status)
-    } else if (file.path.startsWith(stripPrefix)) {
+    } else if (fold(file.path).startsWith(foldedPrefix)) {
       statusMap.set(file.path.slice(stripPrefix.length), file.status)
     }
   }
