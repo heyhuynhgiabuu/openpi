@@ -57,4 +57,23 @@ describe('release changelog promotion', () => {
 
     expect(result).toContain('## [0.2.5] - 2026-07-26\n\n- Fixes and improvements')
   })
+
+  it('puts the new version above older ones when no Unreleased heading exists', () => {
+    const result = updateChangelogText(
+      '# Changelog\n\n## [0.2.4] - 2026-06-30\n\n- Four\n\n## [0.2.3] - 2026-06-01\n\n- Three\n',
+      '0.2.5',
+      '2026-07-26',
+      '- Five'
+    )
+
+    expect(result).toBe(
+      '# Changelog\n\n## [0.2.5] - 2026-07-26\n\n- Five\n\n## [0.2.4] - 2026-06-30\n\n- Four\n\n## [0.2.3] - 2026-06-01\n\n- Three\n'
+    )
+  })
+
+  it('appends after the title when the changelog has no versions yet', () => {
+    expect(updateChangelogText('# Changelog\n', '0.1.0', '2026-01-01', '- First')).toBe(
+      '# Changelog\n\n## [0.1.0] - 2026-01-01\n\n- First\n'
+    )
+  })
 })

@@ -133,7 +133,12 @@ export function updateChangelogText(current, version, date, notes) {
   const unreleasedHeading = '## [Unreleased]'
   const unreleasedStart = current.indexOf(unreleasedHeading)
   if (unreleasedStart < 0) {
-    return `${current.trim()}\n\n${entryHeading}\n\n${notes.trim()}\n`
+    // Newest first: above the latest release, which is what What's New shows at the top.
+    const entry = `${entryHeading}\n\n${notes.trim()}\n`
+    const firstVersion = current.indexOf('\n## [')
+    if (firstVersion < 0) return `${current.trim()}\n\n${entry}`
+    const head = current.slice(0, firstVersion).trimEnd()
+    return `${head}\n\n${entry}\n${current.slice(firstVersion + 1)}`
   }
 
   const bodyStart = unreleasedStart + unreleasedHeading.length
