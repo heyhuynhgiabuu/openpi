@@ -22,6 +22,7 @@ import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
 import { truncate } from './sessionEntryUtils'
+import { durableSessionTitle } from './durableTitle'
 import type { SessionIndexStore } from './sessionIndex'
 import { getSessionWorktree } from './worktreeStore'
 
@@ -118,7 +119,8 @@ export function metaForDurableConversation(
 export async function syncDurableSessionRow(
   active: ActiveDurableContext | null,
   getHarness: () => Promise<MultiDurableHarness>,
-  sessionIndex: SessionIndexStore
+  sessionIndex: SessionIndexStore,
+  onIndexChanged?: () => void
 ): Promise<void> {
   // Invariant #4: never insert task-owned subagent children into `sessions`.
   if (!active || active.ownerTaskId !== null) return
@@ -133,7 +135,7 @@ export async function syncDurableSessionRow(
     sessionId: active.sessionId,
     cwd: active.cwd,
     workspacePath: active.workspacePath ?? wt?.rootCwd ?? active.cwd,
-    title: stats.sessionName || active.sessionName || 'Untitled session',
+    title: durableSessionTitle(stats.sessionName, active.sessionName, stats.firstUserText),
     createdAt: active.startedAt,
     updatedAt: new Date().toISOString(),
     durableConversationId: active.conversationId,
@@ -142,6 +144,7 @@ export async function syncDurableSessionRow(
     messageCount: stats.messageCount,
     firstMessage: stats.firstUserText ? truncate(stats.firstUserText, 140) : '',
   })
+  onIndexChanged?.()
 }
 
 export async function exportDurableConversationFile(
