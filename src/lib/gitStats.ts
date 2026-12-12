@@ -19,7 +19,7 @@ export function gitStatsFromStatus(status: GitStatusCounts): GitStats {
     added: status.totalAdded,
     removed: status.totalRemoved,
     untracked: status.files.filter((file) => file.status === '?').length,
-    // A partly staged file is listed twice (staged and unstaged); it is one change.
+    // Distinct paths, the same rule as the Git panel's `totalChanged`.
     changed: new Set(status.files.map((file) => file.path)).size,
   }
 }

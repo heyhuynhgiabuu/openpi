@@ -17,7 +17,7 @@ function initRepo(): string {
   fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n')
   git('add', 'a.txt')
   git('commit', '-m', 'seed')
-  // One partly staged file (listed staged and unstaged) and one untracked file: two changes.
+  // One partly staged file and one untracked file: two changes.
   fs.writeFileSync(path.join(dir, 'a.txt'), 'one\ntwo\n')
   git('add', 'a.txt')
   fs.writeFileSync(path.join(dir, 'a.txt'), 'one\ntwo\nthree\n')

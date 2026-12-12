@@ -12,7 +12,7 @@ describe('gitStatsFromStatus / gitChangeCount', () => {
     expect(gitChangeCount(stats)).toBe(1)
   })
 
-  it('counts a partly staged file once, like the Git panel', () => {
+  it('counts distinct paths, like the Git panel, even if a path repeats', () => {
     const stats = gitStatsFromStatus({
       totalAdded: 3,
       totalRemoved: 1,
