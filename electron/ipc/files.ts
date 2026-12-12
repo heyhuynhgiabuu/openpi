@@ -23,6 +23,7 @@ import {
   readWorkspaceBytes,
   readWorkspaceFile,
   resolveWorkspacePath,
+  workspaceRelPath,
   writeWorkspaceBytes,
   writeWorkspaceFile,
 } from '../services/workspacePath'
@@ -171,7 +172,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
         message: `Rename ${path.basename(full)}?`,
         detail: `${(violation ?? sourceViolation)?.reason ?? ''}\n\nFrom: ${full}\nTo: ${target}`,
       })
-      if (!approved) return path.relative(cwd, full)
+      if (!approved) return workspaceRelPath(cwd, full)
       // Re-resolve and re-verify: protection or the filesystem may have changed
       // during the dialog (same TOCTOU discipline as write/delete).
       full = resolveWorkspacePath(cwd, relPath, 'rename')
@@ -193,7 +194,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
     }
     moveWorkspaceEntryNoReplace(full, target)
     deps.getMainWindow()?.webContents.send(IPC.FILE_TREE_CHANGED)
-    return path.relative(cwd, target)
+    return workspaceRelPath(cwd, target)
   })
 
   deps.ipcMain.handle(IPC.COPY_FILE, async (_event, raw: unknown): Promise<string> => {
@@ -229,7 +230,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
         message: `Copy to ${path.basename(dest)}?`,
         detail: `${destViolation.reason}\n\nPath: ${dest}`,
       })
-      if (!approved) return path.relative(cwd, dest)
+      if (!approved) return workspaceRelPath(cwd, dest)
       const reViolation = checkProtectedPath(
         resolveWorkspacePath(cwd, path.relative(cwd, dest), 'copy'),
         cwd
@@ -250,7 +251,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
       writeWorkspaceBytes(dest, readWorkspaceBytes(src, cwd), cwd, { exclusive: true })
     }
     deps.getMainWindow()?.webContents.send(IPC.FILE_TREE_CHANGED)
-    return path.relative(cwd, dest)
+    return workspaceRelPath(cwd, dest)
   })
 
   deps.ipcMain.handle(IPC.FORMAT_FILE, async (_event, raw: unknown): Promise<string> => {
