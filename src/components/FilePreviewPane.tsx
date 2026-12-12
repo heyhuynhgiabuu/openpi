@@ -55,7 +55,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   let paneRef: HTMLElement | undefined
   let previewScrollRef: HTMLDivElement | undefined
   let editorHandleRef: FindEditorHandle | undefined
-  const editorEl = (): HTMLElement | undefined => editorHandleRef?.getDom()
+  const editorEl = (): HTMLElement | undefined => editorHandleRef?.getScrollDom()
 
   const { syncEditorToPreview, syncPreviewToEditor } = createScrollSync({
     getEditorEl: editorEl,
@@ -262,7 +262,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           safeMatchIndex={find.safeMatchIndex()}
           searchHitLines={find.searchHitLines()}
           activeSearchLine={find.activeMatchLine()}
-          previewScrollRef={previewScrollRef}
+          previewScrollRef={(el) => {
+            previewScrollRef = el
+          }}
           onEditBufferChange={setEditBuffer}
           onSetMode={setMode}
           onSyncEditorToPreview={syncEditorToPreview}

@@ -8,7 +8,8 @@ import {
 
 export interface FindEditorHandle {
   focus: () => void
-  getDom: () => HTMLElement | undefined
+  /** The element that scrolls (CM6 `scrollDOM`), used to sync split-view scrolling. */
+  getScrollDom: () => HTMLElement | undefined
   selectRange: (from: number, to: number) => void
   selectRanges: (ranges: ReadonlyArray<{ from: number; to: number }>) => void
   replaceRange: (from: number, to: number, text: string) => void

@@ -32,7 +32,8 @@ export interface CodeMirrorEditorProps {
 function createHandle(view: EditorView): FindEditorHandle {
   return {
     focus: () => view.focus(),
-    getDom: () => view.dom,
+    // CM6 scrolls `.cm-scroller`, not the outer `.cm-editor`.
+    getScrollDom: () => view.scrollDOM,
     selectRange: (from, to) => {
       view.dispatch({
         selection: EditorSelection.range(from, to),
@@ -136,8 +137,12 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
 
     props.onHandleInit?.(createHandle(view))
     setReady(true)
+    const scroller = view.scrollDOM
+    const onScroll = () => props.onExtraScroll?.()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
 
     return () => {
+      scroller.removeEventListener('scroll', onScroll)
       props.onHandleInit?.(undefined)
       view?.destroy()
       view = undefined
