@@ -50,9 +50,18 @@ export function remoteBasename(remoteCwd: string): string {
   return lastSlash >= 0 ? normalized.slice(lastSlash + 1) || normalized : normalized
 }
 
+const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\)/
+
+/** Last segment of a local path. A backslash separates only in Windows paths; on POSIX it is part of a name. */
+export function localBasename(localPath: string): string {
+  if (WINDOWS_PATH.test(localPath)) return remoteBasename(localPath)
+  const normalized = localPath.replace(/\/+$/, '')
+  return normalized.slice(normalized.lastIndexOf('/') + 1) || localPath
+}
+
 export function displayNameForWorkspaceLocation(value: string, targetLabel?: string): string {
   if (!isRemoteWorkspaceKey(value)) {
-    const base = remoteBasename(value)
+    const base = localBasename(value)
     return base || value
   }
   try {
