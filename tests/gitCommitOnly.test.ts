@@ -264,6 +264,37 @@ describe('commitFiles commits only the selected paths', () => {
     expect(git(repo, ['rev-parse', 'HEAD'])).toBe(before)
   })
 
+  itGit('says nothing was committed even when git also writes to stderr', async () => {
+    const repo = makeRepo()
+    // Any stderr output (a hook, a CRLF warning on Windows) makes simple-git reject with git's text.
+    const hooks = join(repo, '.git', 'hooks')
+    mkdirSync(hooks, { recursive: true })
+    writeFileSync(join(hooks, 'pre-commit'), '#!/bin/sh\necho "hook ran" >&2\nexit 0\n', {
+      mode: 0o755,
+    })
+    const before = git(repo, ['rev-parse', 'HEAD'])
+
+    await expect(commitFiles(repo, ['README.md'], 'no change')).rejects.toThrow(
+      /Nothing was committed/
+    )
+
+    expect(git(repo, ['rev-parse', 'HEAD'])).toBe(before)
+  })
+
+  itGit("keeps git's own reason when a hook rejects the commit", async () => {
+    const repo = makeRepo()
+    const hooks = join(repo, '.git', 'hooks')
+    mkdirSync(hooks, { recursive: true })
+    writeFileSync(join(hooks, 'pre-commit'), '#!/bin/sh\necho "lint failed" >&2\nexit 1\n', {
+      mode: 0o755,
+    })
+    writeFileSync(join(repo, 'README.md'), 'changed\n')
+    git(repo, ['add', '--', 'README.md'])
+
+    await expect(commitFiles(repo, ['README.md'], 'blocked')).rejects.toThrow(/lint failed/)
+    expect(commitCount(repo)).toBe('1')
+  })
+
   itGit('refuses a case-only rename while something unselected is staged', async () => {
     const repo = makeRepo()
     git(repo, ['mv', 'old.txt', 'Old.txt'])
