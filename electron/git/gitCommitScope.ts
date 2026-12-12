@@ -10,8 +10,8 @@ async function refExists(git: Git, ref: string): Promise<boolean> {
 }
 
 /**
- * Git refuses a partial (`--only`) commit while a merge or cherry-pick is being concluded,
- * including a rebase stopped on a conflicting pick: that commit must take the whole index.
+ * Git refuses a partial (`--only`) commit while a merge or cherry-pick is being concluded:
+ * that commit must take the whole index. A revert or a stopped rebase still allows `--only`.
  */
 export async function mustCommitWholeIndex(git: Git): Promise<boolean> {
   return (await refExists(git, 'MERGE_HEAD')) || (await refExists(git, 'CHERRY_PICK_HEAD'))
