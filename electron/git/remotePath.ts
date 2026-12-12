@@ -6,11 +6,20 @@ export function isWindowsRemotePath(p: string): boolean {
   return WINDOWS_ABSOLUTE.test(p)
 }
 
+/**
+ * Only the drive letter is folded: names compare exactly, so a sibling that differs by case
+ * (per-directory case sensitivity, or Unicode folds like U+212A) is never treated as inside.
+ * Both sides come from the same host's realpath or share the typed root, so casing agrees.
+ */
+function windowsKey(p: string): string {
+  return path.win32.resolve(p).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+}
+
 export function isWithinRemoteRoot(root: string, target: string): boolean {
   if (isWindowsRemotePath(root)) {
     if (!isWindowsRemotePath(target)) return false
-    const resolvedRoot = path.win32.resolve(root).toLowerCase()
-    const resolvedTarget = path.win32.resolve(target).toLowerCase()
+    const resolvedRoot = windowsKey(root)
+    const resolvedTarget = windowsKey(target)
     if (resolvedTarget === resolvedRoot) return true
     const rootPrefix = resolvedRoot.endsWith('\\') ? resolvedRoot : `${resolvedRoot}\\`
     return resolvedTarget.startsWith(rootPrefix)

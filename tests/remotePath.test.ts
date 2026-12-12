@@ -38,9 +38,9 @@ describe('remotePath POSIX containment', () => {
 describe('remotePath Windows containment', () => {
   const root = 'C:\\Users\\me\\proj'
 
-  it('contains children across separator and case variants', () => {
+  it('contains children across separator and drive-letter case variants', () => {
     expect(isWithinRemoteRoot(root, 'C:\\Users\\me\\proj\\a.md')).toBe(true)
-    expect(isWithinRemoteRoot(root, 'c:\\users\\ME\\proj\\a.md')).toBe(true)
+    expect(isWithinRemoteRoot(root, 'c:\\Users\\me\\proj\\a.md')).toBe(true)
     expect(isWithinRemoteRoot(root, 'C:/Users/me/proj/a.md')).toBe(true)
     expect(isWithinRemoteRoot(root, root)).toBe(true)
   })
@@ -50,6 +50,8 @@ describe('remotePath Windows containment', () => {
     expect(isWithinRemoteRoot(root, 'C:\\Users\\me\\a.md')).toBe(false)
     expect(isWithinRemoteRoot(root, 'D:\\Users\\me\\proj\\a.md')).toBe(false)
     expect(isWithinRemoteRoot(root, '/Users/me/proj/a.md')).toBe(false)
+    expect(isWithinRemoteRoot(root, 'C:\\Users\\me\\PROJ\\a.md')).toBe(false)
+    expect(isWithinRemoteRoot('C:\\w\\projk', 'C:\\w\\proj\u212A\\s')).toBe(false)
   })
 
   it('handles drive roots and UNC roots', () => {
