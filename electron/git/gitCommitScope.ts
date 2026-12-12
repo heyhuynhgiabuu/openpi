@@ -57,8 +57,10 @@ export function existsWithExactCase(cwd: string, relPath: string): boolean {
   if (!fs.existsSync(path.join(cwd, relPath))) return false
   let dir = cwd
   for (const segment of relPath.split('/').filter(Boolean)) {
+    // NFC both sides: macOS keeps decomposed names on disk, git reports them precomposed.
+    const wanted = segment.normalize('NFC')
     try {
-      if (!fs.readdirSync(dir).includes(segment)) return false
+      if (!fs.readdirSync(dir).some((entry) => entry.normalize('NFC') === wanted)) return false
     } catch {
       return false
     }

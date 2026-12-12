@@ -276,4 +276,17 @@ describe('commitFiles commits only the selected paths', () => {
     expect(commitCount(repo)).toBe('1')
     expect(stagedPaths(repo)).toContain('secret.env')
   })
+
+  // Only macOS keeps a decomposed name on disk and matches it by its precomposed form.
+  const itMac = process.platform === 'darwin' ? itGit : it.skip
+  itMac('commits a new file whose name is stored decomposed on disk', async () => {
+    const repo = makeRepo()
+    writeFileSync(join(repo, 'cafe\u0301.txt'), 'coffee\n')
+
+    // Git, and so the panel, report the precomposed name.
+    await commitFiles(repo, ['caf\u00e9.txt'], 'add cafe')
+
+    expect(commitCount(repo)).toBe('2')
+    expect(git(repo, ['ls-tree', '--name-only', 'HEAD'])).toContain('caf')
+  })
 })
