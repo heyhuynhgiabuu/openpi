@@ -112,10 +112,12 @@ export function registerGitIpc(deps: GitIpcDeps): void {
     const cwd = resolveGitCwd(deps)
     if (!cwd) return null
     const git = await deps.getGitHost()
-    return git.getGitFileDiff(cwd, parsed.path, {
-      scope: parsed.scope,
-      baseBranch: parsed.baseBranch,
-    })
+    return gitFileDiffSchema.parse(
+      await git.getGitFileDiff(cwd, parsed.path, {
+        scope: parsed.scope,
+        baseBranch: parsed.baseBranch,
+      })
+    )
   })
 
   deps.ipcMain.handle(IPC.GIT_STAGE, async (_event, raw: unknown): Promise<void> => {
