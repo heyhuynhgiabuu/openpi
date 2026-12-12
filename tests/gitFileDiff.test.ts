@@ -43,6 +43,28 @@ describe('getGitFileDiff for untracked and deleted files (integration)', () => {
     }
   })
 
+  it('previews the start of an oversized untracked file and reports its size separately', async () => {
+    const line = `${'x'.repeat(99)}\n`
+    const big = line.repeat(6_000) // 600 KB, over the 500 KB preview cap
+    repo.write('src/big.txt', big)
+
+    const diff = await getGitFileDiff(repo.cwd, 'src/big.txt', { scope: 'unstaged' })
+
+    expect(diff.isNew).toBe(true)
+    expect(diff.truncatedFromBytes).toBe(big.length)
+    // The preview is the file's own leading lines: no note is mixed into the content.
+    expect(diff.newContent?.length).toBeGreaterThan(0)
+    expect(big.startsWith(diff.newContent ?? '-')).toBe(true)
+    expect(diff.newContent).not.toMatch(/truncated/)
+    expect(diff.totalAdded).toBe((diff.newContent ?? '').split('\n').length - 1)
+  })
+
+  it('reports no truncation for a small untracked file', async () => {
+    repo.write('src/small.ts', 'one\n')
+    const diff = await getGitFileDiff(repo.cwd, 'src/small.ts', { scope: 'unstaged' })
+    expect(diff.truncatedFromBytes).toBeUndefined()
+  })
+
   it('counts an untracked empty file as new with no lines', async () => {
     repo.write('src/empty.ts', '')
 

@@ -1992,6 +1992,14 @@
   min-width: 0;
 }
 
+.diff-truncated-note {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--hairline-soft);
+  color: var(--ash);
+  font-size: 12px;
+}
+
 .diff-empty {
   flex: 1;
   display: flex;

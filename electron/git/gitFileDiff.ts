@@ -52,16 +52,16 @@ async function readUntrackedFileDiff(
   }
   const preview = isUntracked ? readWorkingPreview(cwd, filePath) : null
   if (preview) {
-    const note = `\n… preview truncated: file is ${preview.totalBytes} bytes; staging adds the whole file.\n`
     return {
       path: filePath,
       rawPatch: '',
       oldContent: '',
-      newContent: `${preview.content}${note}`,
+      newContent: preview.content,
       totalAdded: countContentLines(preview.content),
       totalRemoved: 0,
       isNew: true,
       isDeleted: false,
+      truncatedFromBytes: preview.totalBytes,
     }
   }
   return emptyFileDiff(filePath)
