@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import {
   isDiffPreviewTab,
   isFilesPreviewTab,
@@ -155,10 +155,29 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
 
   const renameFileInPreviews = (oldPath: string, newPath: string) => {
     if (oldPath === newPath) return
+    const renamed = (f: string): string | null => {
+      if (isSpecialPreviewTab(f)) return null
+      if (f === oldPath) return newPath
+      if (f.startsWith(`${oldPath}/`)) return newPath + f.slice(oldPath.length)
+      return null
+    }
     const before = openFiles()
-    const newFiles = before.map((f) => (f === oldPath ? newPath : f))
-    if (newFiles.every((f, i) => f === before[i])) return
+    const targets = new Set(before.map(renamed).filter((f): f is string => f !== null))
+    if (targets.size === 0) return
+    const newFiles = before.flatMap((f) => {
+      const r = renamed(f)
+      return r !== null ? [r] : targets.has(f) ? [] : [f]
+    })
+    const active = before[activeFileIdx()]
+    const nextActive = active === undefined ? undefined : (renamed(active) ?? active)
+    if (before.some((f) => renamed(f) === null && targets.has(f))) {
+      // The rename lands on a stale tab id: drop it and flush first so keyed-by-path panes
+      // for the old content dispose before the target id mounts again.
+      setOpenFiles(before.filter((f) => !targets.has(f) || renamed(f) !== null))
+      flush()
+    }
     setOpenFiles(newFiles)
+    setActiveFileIdx(Math.max(0, nextActive === undefined ? 0 : newFiles.indexOf(nextActive)))
   }
 
   return {
