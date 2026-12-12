@@ -73,17 +73,23 @@ export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
         const realCwd = fs.realpathSync(cwd)
         const realFull = fs.realpathSync(full)
         if (!isPathInside(realCwd, realFull)) return []
-        return fs
-          .readdirSync(realFull, { withFileTypes: true })
-          .filter(
-            (entry) =>
-              !entry.isSymbolicLink() && (entry.name.endsWith('.md') || entry.isDirectory())
-          )
-          .map((entry) => ({
-            name: entry.name,
-            path: path.join(relPath, entry.name),
-            isDirectory: entry.isDirectory(),
-          }))
+        // A symlink is followed only when its target also stays inside the workspace, so a
+        // skills or prompts folder linked to a shared checkout is listed and a link out is not.
+        return fs.readdirSync(realFull, { withFileTypes: true }).flatMap((entry) => {
+          const entryPath = path.join(realFull, entry.name)
+          let target: fs.Stats
+          let realEntry: string
+          try {
+            target = fs.statSync(entryPath)
+            realEntry = fs.realpathSync(entryPath)
+          } catch {
+            return []
+          }
+          if (!isPathInside(realCwd, realEntry)) return []
+          const isDirectory = target.isDirectory()
+          if (!isDirectory && !entry.name.endsWith('.md')) return []
+          return [{ name: entry.name, path: path.join(relPath, entry.name), isDirectory }]
+        })
       } catch {
         return []
       }
