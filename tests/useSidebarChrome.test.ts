@@ -27,6 +27,8 @@ function setWindowWidth(value: number) {
 describe('useSidebarChrome', () => {
   beforeEach(() => {
     prefs.clear()
+    getPref.mockClear()
+    setPref.mockClear()
     // SAFETY: the tests only exercise the pref surface of the bridge; the
     // rest of the API is never reached, so a partial bridge is sufficient.
     Object.assign(window, { openpi: { getPref, setPref } })
@@ -34,7 +36,7 @@ describe('useSidebarChrome', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('clamps persisted and resized widths to 200–400 and round-trips via prefs', async () => {
+  it('clamps persisted and resized widths to 200–400, persisted on drag end', async () => {
     prefs.set(SIDEBAR_WIDTH_PREF, '900')
     const chrome = createRoot(() => useSidebarChrome({ sidePanelExpanded: () => false }))
     await flushPrefs()
@@ -43,11 +45,13 @@ describe('useSidebarChrome', () => {
     chrome.resize(-1000)
     flush()
     expect(chrome.width()).toBe(200)
-    expect(prefs.get(SIDEBAR_WIDTH_PREF)).toBe('200')
+    // Live resize does not write the pref; drag end does.
+    expect(setPref).not.toHaveBeenCalledWith(SIDEBAR_WIDTH_PREF, expect.anything())
     chrome.resize(120)
     flush()
+    chrome.persistWidth()
     expect(chrome.width()).toBe(320)
-    expect(prefs.get(SIDEBAR_WIDTH_PREF)).toBe('320')
+    expect(setPref).toHaveBeenCalledWith(SIDEBAR_WIDTH_PREF, '320')
   })
 
   it('restores and persists the collapsed flag', async () => {
@@ -80,5 +84,62 @@ describe('useSidebarChrome', () => {
     window.dispatchEvent(new Event('resize'))
     flush()
     expect(chrome.collapsed()).toBe(false)
+  })
+
+  it('toggling while auto-collapsed expands via a session-only override', async () => {
+    const chrome = createRoot(() => useSidebarChrome({ sidePanelExpanded: () => true }))
+    await flushPrefs()
+    expect(chrome.collapsed()).toBe(true)
+
+    chrome.toggleCollapsed()
+    flush()
+    expect(chrome.collapsed()).toBe(false)
+    expect(setPref).not.toHaveBeenCalledWith(SIDEBAR_COLLAPSED_PREF, expect.anything())
+
+    // Toggling back re-collapses under the auto rule.
+    chrome.toggleCollapsed()
+    flush()
+    expect(chrome.collapsed()).toBe(true)
+
+    // Expand again, then the auto condition ends — persisted state takes over.
+    chrome.toggleCollapsed()
+    flush()
+    expect(chrome.collapsed()).toBe(false)
+  })
+
+  it('the override resets when the auto condition ends and the persisted state applies', async () => {
+    prefs.set(SIDEBAR_COLLAPSED_PREF, 'true')
+    let expanded = true
+    const chrome = createRoot(() => useSidebarChrome({ sidePanelExpanded: () => expanded }))
+    await flushPrefs()
+    // Auto-collapsed despite the persisted collapse; toggling expands over it.
+    expect(chrome.collapsed()).toBe(true)
+    chrome.toggleCollapsed()
+    flush()
+    expect(chrome.collapsed()).toBe(false)
+
+    expanded = false
+    flush()
+    // Auto lifted: the override resets and the persisted collapse applies.
+    expect(chrome.collapsed()).toBe(true)
+    expect(prefs.get(SIDEBAR_COLLAPSED_PREF)).toBe('true')
+  })
+
+  it('toggle is a no-op while blocked (e.g. Homescreen open)', async () => {
+    let blocked = false
+    const chrome = createRoot(() =>
+      useSidebarChrome({ sidePanelExpanded: () => false, toggleBlocked: () => blocked })
+    )
+    await flushPrefs()
+    blocked = true
+    chrome.toggleCollapsed()
+    flush()
+    expect(chrome.collapsed()).toBe(false)
+    expect(setPref).not.toHaveBeenCalledWith(SIDEBAR_COLLAPSED_PREF, expect.anything())
+    blocked = false
+    chrome.toggleCollapsed()
+    flush()
+    expect(chrome.collapsed()).toBe(true)
+    expect(prefs.get(SIDEBAR_COLLAPSED_PREF)).toBe('true')
   })
 })
