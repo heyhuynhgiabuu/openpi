@@ -14,6 +14,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitSyncAction, GitSyncResult } from '../../src/lib/ipc'
+import { assertIndexMatchesSelection, mustCommitWholeIndex } from './gitCommitScope'
 import { assertSafeGitPathspec, literalPathspec } from './gitInternal'
 import { getWorkspacePrefix, toWorkspacePath } from './gitPrefix'
 import { assertSafeBranchName } from './gitRef'
@@ -126,15 +127,22 @@ export async function commitFiles(
       }
       committable.push(p)
     }
-    if (committable.length === 0 && !options.amend) {
+    const wholeIndex = await mustCommitWholeIndex(git)
+    if (committable.length === 0 && !options.amend && !wholeIndex) {
       throw new Error('Nothing to commit: none of the selected files has changes.')
     }
-    // `--only` commits just these paths; anything else staged stays staged and out of the
-    // commit, so a file staged elsewhere (agent, terminal) never rides along.
-    const commitArgs = ['commit', '-m', message, '--only']
+    const commitArgs = ['commit', '-m', message]
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')
-    commitArgs.push('--', ...committable.map(literalPathspec))
+    if (wholeIndex) {
+      // Concluding a merge or cherry-pick: git commits the whole index, so it must hold
+      // exactly the selection.
+      await assertIndexMatchesSelection(git, safePaths)
+    } else {
+      // `--only` commits just these paths; anything else staged stays staged and out of the
+      // commit, so a file staged elsewhere (agent, terminal) never rides along.
+      commitArgs.push('--only', '--', ...committable.map(literalPathspec))
+    }
     await git.raw(commitArgs)
     if (push) {
       await git.push()

@@ -113,4 +113,59 @@ describe('commitFiles commits only the selected paths', () => {
     expect(committedPaths(repo)).toEqual(['README.md', 'old.txt'])
     expect(stagedPaths(repo)).toEqual(['secret.env'])
   })
+
+  /** `main` and `side` both change README.md, so merging or picking `side` conflicts. */
+  function conflictingBranch(repo: string): void {
+    git(repo, ['switch', '-c', 'side'])
+    writeFileSync(join(repo, 'README.md'), 'side\n')
+    git(repo, ['commit', '-am', 'side change'])
+    git(repo, ['switch', 'main'])
+    writeFileSync(join(repo, 'README.md'), 'main\n')
+    git(repo, ['commit', '-am', 'main change'])
+  }
+
+  function resolveReadme(repo: string): void {
+    writeFileSync(join(repo, 'README.md'), 'resolved\n')
+    git(repo, ['add', '--', 'README.md'])
+  }
+
+  itGit('concludes a resolved merge, which git only allows as a whole-index commit', async () => {
+    const repo = makeRepo()
+    conflictingBranch(repo)
+    expect(() => git(repo, ['merge', 'side'])).toThrow()
+    resolveReadme(repo)
+
+    await commitFiles(repo, ['README.md'], 'merge side')
+
+    expect(git(repo, ['rev-list', '--parents', '-n', '1', 'HEAD']).trim().split(' ')).toHaveLength(
+      3
+    )
+    expect(git(repo, ['show', 'HEAD:README.md'])).toBe('resolved\n')
+  })
+
+  itGit('refuses a merge commit while something unselected is staged', async () => {
+    const repo = makeRepo()
+    conflictingBranch(repo)
+    expect(() => git(repo, ['merge', 'side'])).toThrow()
+    resolveReadme(repo)
+    writeFileSync(join(repo, 'secret.env'), 'TOKEN=x\n')
+    git(repo, ['add', '--', 'secret.env'])
+
+    await expect(commitFiles(repo, ['README.md'], 'merge side')).rejects.toThrow(/secret\.env/)
+
+    expect(git(repo, ['rev-parse', '--verify', 'MERGE_HEAD']).trim()).not.toBe('')
+    expect(stagedPaths(repo)).toEqual(['README.md', 'secret.env'])
+  })
+
+  itGit('concludes a resolved cherry-pick', async () => {
+    const repo = makeRepo()
+    conflictingBranch(repo)
+    expect(() => git(repo, ['cherry-pick', 'side'])).toThrow()
+    resolveReadme(repo)
+
+    await commitFiles(repo, ['README.md'], 'pick side')
+
+    expect(git(repo, ['log', '-1', '--format=%s']).trim()).toBe('pick side')
+    expect(git(repo, ['show', 'HEAD:README.md'])).toBe('resolved\n')
+  })
 })
