@@ -163,6 +163,14 @@ export const IPC = {
   SIDE_QUESTION_ASK: 'openpi:side-question-ask',
   SIDE_QUESTION_ABORT: 'openpi:side-question-abort',
 
+  // In-app Browser tab (renderer → main)
+  BROWSER_NAVIGATE: 'openpi:browser-navigate',
+  BROWSER_HISTORY: 'openpi:browser-history',
+  BROWSER_SET_BOUNDS: 'openpi:browser-set-bounds',
+  BROWSER_SET_DEVICE: 'openpi:browser-set-device',
+  BROWSER_DEVTOOLS: 'openpi:browser-devtools',
+  BROWSER_CLOSE: 'openpi:browser-close',
+
   GET_PROVIDERS: 'openpi:get-providers',
   SET_PROVIDER_KEY: 'openpi:set-provider-key',
   REMOVE_PROVIDER_KEY: 'openpi:remove-provider-key',
@@ -197,4 +205,6 @@ export const IPC = {
   EXTENSION_UI_REQUEST: 'openpi:extension-ui-request',
   AGENT_REVIEW_CHANGED: 'openpi:agent-review-changed',
   SIDE_QUESTION_EVENT: 'openpi:side-question-event',
+  BROWSER_STATE: 'openpi:browser-state',
+  BROWSER_SHORTCUT: 'openpi:browser-shortcut',
 } as const

@@ -4,6 +4,7 @@
 export * from './agentReview'
 export * from './app'
 export * from './artifacts'
+export * from './browser'
 export * from './channels'
 export * from './conversationView'
 export * from './customizations'

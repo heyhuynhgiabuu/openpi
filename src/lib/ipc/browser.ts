@@ -1,0 +1,53 @@
+import { z } from 'zod'
+
+export const browserNavigateRequestSchema = z.object({
+  url: z.string().min(1).max(2048),
+})
+export type BrowserNavigateRequest = z.infer<typeof browserNavigateRequestSchema>
+
+export const browserNavigateResultSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('ok') }),
+  z.object({ type: z.literal('blocked'), reason: z.string().min(1) }),
+])
+export type BrowserNavigateResult = z.infer<typeof browserNavigateResultSchema>
+
+export const browserHistoryRequestSchema = z.object({
+  action: z.enum(['back', 'forward', 'reload', 'stop']),
+})
+export type BrowserHistoryRequest = z.infer<typeof browserHistoryRequestSchema>
+
+const browserBoundSchema = z.number().int().min(0).max(16384)
+export const browserSetBoundsSchema = z.object({
+  x: browserBoundSchema,
+  y: browserBoundSchema,
+  width: browserBoundSchema,
+  height: browserBoundSchema,
+  visible: z.boolean(),
+})
+export type BrowserSetBounds = z.infer<typeof browserSetBoundsSchema>
+
+export const browserSetDeviceSchema = z.object({
+  preset: z.enum(['responsive', 'mobile', 'tablet', 'desktop']),
+})
+export type BrowserSetDevice = z.infer<typeof browserSetDeviceSchema>
+export type BrowserDevicePreset = BrowserSetDevice['preset']
+
+export const browserStateSchema = z.object({
+  url: z.string(),
+  title: z.string(),
+  loading: z.boolean(),
+  canGoBack: z.boolean(),
+  canGoForward: z.boolean(),
+})
+export type BrowserState = z.infer<typeof browserStateSchema>
+
+export const browserShortcutKeySchema = z.enum([
+  'command-palette',
+  'close-tab',
+  'focus-url',
+  'escape',
+])
+export const browserShortcutSchema = z.object({
+  key: browserShortcutKeySchema,
+})
+export type BrowserShortcut = z.infer<typeof browserShortcutSchema>
