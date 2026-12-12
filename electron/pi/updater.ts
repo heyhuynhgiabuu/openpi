@@ -9,7 +9,7 @@ import {
   buildInstallArgs,
   detectPackageManager,
   hasOnPath,
-  installSpawnOptions,
+  installCommand,
   pathLookupCommand,
   type PackageManager,
 } from './packageManager'
@@ -216,8 +216,9 @@ async function installBundledPi(
 ): Promise<PiUpdateInstallResult> {
   const args = buildInstallArgs(pkgManager, latestVersion)
   try {
-    const { stdout, stderr } = await execFileAsync(pkgManager, args, {
-      ...installSpawnOptions(args),
+    const cmd = installCommand(pkgManager, args)
+    const { stdout, stderr } = await execFileAsync(cmd.file, cmd.args, {
+      shell: cmd.shell,
       cwd: appPath,
       timeout: 5 * 60 * 1000,
       maxBuffer: 8 * 1024 * 1024,
