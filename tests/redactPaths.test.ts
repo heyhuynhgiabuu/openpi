@@ -71,6 +71,33 @@ describe('redactPaths', () => {
     expect(windows).toEqual({ stop: 'home is ~.', named: '$WORKSPACE.' })
   })
 
+  it('leaves a longer directory name alone, whatever character continues it', () => {
+    const out = redactPaths(
+      {
+        accent: '/tmp/projecté/file',
+        at: '/tmp/project@old/file',
+        dash: '/tmp/project-old/file',
+        paren: '/tmp/project(1)/file',
+        real: '/tmp/project/file "/tmp/project" [/tmp/project]',
+      },
+      [{ from: '/tmp/project', to: '$WORKSPACE' }],
+      'darwin'
+    )
+    expect(out).toEqual({
+      accent: '/tmp/projecté/file',
+      at: '/tmp/project@old/file',
+      dash: '/tmp/project-old/file',
+      paren: '/tmp/project(1)/file',
+      real: '$WORKSPACE/file "$WORKSPACE" [$WORKSPACE]',
+    })
+  })
+
+  it('never redacts a filesystem root, which would match everywhere', () => {
+    const bundle = { generatedAt: '2026-12-12', path: '/a/b', win: 'C:\\x' }
+    expect(redactPaths(bundle, [{ from: '/', to: '$WORKSPACE' }], 'darwin')).toEqual(bundle)
+    expect(redactPaths(bundle, [{ from: 'C:\\', to: '$WORKSPACE' }], 'win32')).toEqual(bundle)
+  })
+
   it('ignores empty replacements and keeps non-string values', () => {
     const value = { n: 1, ok: true, none: null, list: [2, 'x'] }
     expect(redactPaths(value, [{ from: '', to: '$WORKSPACE' }], 'win32')).toEqual(value)

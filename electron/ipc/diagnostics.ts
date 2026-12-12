@@ -21,7 +21,7 @@ interface DiagnosticsIpcDeps {
   getGitHost: () => Promise<typeof GitHost>
 }
 
-function redactDiagnosticPaths<T>(value: T, workspacePath?: string | null): T {
+function redactDiagnosticPaths(value: unknown, workspacePath?: string | null): unknown {
   return redactPaths(redactObject(value), [
     { from: app.getPath('userData'), to: '$OPENPI_USER_DATA' },
     { from: getAgentDir(), to: '$PI_AGENT_DIR' },
