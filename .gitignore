@@ -68,3 +68,6 @@ desktop.ini
 .pi/task-registry.json
 .pi/task-sessions.json
 .pi/artifacts/sessions/
+
+# ── QA-only e2e specs (run for a PR, never committed) ─────────────────
+tests/e2e/qa-*.spec.ts
