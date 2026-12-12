@@ -16,7 +16,6 @@ export function createRemoteGitPoll(deps: RemoteGitPollDeps): {
   let generation = 0
   let timer: ReturnType<typeof setInterval> | null = null
   let inFlightGen: number | null = null
-  let lastEmitted: string | null = null
 
   const stop = (): void => {
     generation += 1
@@ -24,7 +23,6 @@ export function createRemoteGitPoll(deps: RemoteGitPollDeps): {
       clearInterval(timer)
       timer = null
     }
-    lastEmitted = null
   }
 
   const poll = (workspaceKey: string, gen: number): void => {
@@ -34,9 +32,8 @@ export function createRemoteGitPoll(deps: RemoteGitPollDeps): {
       .getStatus(workspaceKey)
       .then((status) => {
         if (gen !== generation || status === null) return
-        const serialized = JSON.stringify(status)
-        if (serialized === lastEmitted) return
-        lastEmitted = serialized
+        // Emit every result like the local poll does: file contents may have changed
+        // even when the status itself is identical, and listeners refresh caches on it.
         deps.onChange(status)
       })
       .catch(() => {})

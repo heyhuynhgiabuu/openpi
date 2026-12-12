@@ -32,7 +32,7 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 describe('createRemoteGitPoll', () => {
-  it('emits the first status, skips identical, emits changed', async () => {
+  it('emits every poll, even an identical status', async () => {
     const getStatus = vi
       .fn()
       .mockResolvedValueOnce(status('main'))
@@ -46,10 +46,11 @@ describe('createRemoteGitPoll', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
 
     await vi.advanceTimersByTimeAsync(1000)
-    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledTimes(2)
+    expect(onChange).toHaveBeenLastCalledWith(status('main'))
 
     await vi.advanceTimersByTimeAsync(1000)
-    expect(onChange).toHaveBeenCalledTimes(2)
+    expect(onChange).toHaveBeenCalledTimes(3)
     expect(onChange).toHaveBeenLastCalledWith(status('main', 3))
     poll.stop()
   })
