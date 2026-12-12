@@ -4,7 +4,7 @@
  * sends intent (bounds, navigate, history) over IPC; state flows back via
  * BROWSER_STATE events.
  */
-import { session, WebContentsView } from 'electron'
+import { app, session, WebContentsView } from 'electron'
 import type { BrowserWindow, Input, Rectangle } from 'electron'
 import type {
   BrowserDevicePreset,
@@ -15,7 +15,12 @@ import type {
 } from '../../../src/lib/ipc'
 import { IPC } from '../../../src/lib/ipc'
 import { userNavigationAllowed, type NavigationVerdict } from './browserPolicy'
-import { BROWSER_PARTITION, guardBrowserContents, guardBrowserSession } from './browserSession'
+import {
+  BROWSER_PARTITION,
+  guardBrowserApp,
+  guardBrowserContents,
+  guardBrowserSession,
+} from './browserSession'
 
 interface DeviceSpec {
   width: number
@@ -35,7 +40,18 @@ const SHORTCUT_MAP: ReadonlyMap<string, BrowserShortcut['key']> = new Map([
   ['ctrl+w', 'close-tab'],
   ['meta+l', 'focus-url'],
   ['ctrl+l', 'focus-url'],
+  ['meta+r', 'reload-page'],
+  ['ctrl+r', 'reload-page'],
 ])
+
+// Registry of live controllers so renderer teardown (reload, crash) can close
+// every guest view — a reloaded renderer has no Browser tab to hide them.
+const liveControllers = new Set<BrowserViewController>()
+
+/** Close every live browser view (called when a renderer document goes away). */
+export function closeAllBrowserViews(): void {
+  for (const controller of liveControllers) controller.close()
+}
 
 export interface BrowserViewController {
   navigate(input: string): NavigationVerdict
@@ -123,6 +139,7 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
   const ensure = (): WebContentsView => {
     if (view) return view
     guardBrowserSession(session.fromPartition(BROWSER_PARTITION))
+    guardBrowserApp(app)
     view = new WebContentsView({
       webPreferences: {
         partition: BROWSER_PARTITION,
@@ -157,13 +174,7 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
     return view
   }
 
-  mainWindow.on('closed', () => {
-    if (view && !view.webContents.isDestroyed()) view.webContents.close()
-    view = null
-    lastBounds = null
-  })
-
-  return {
+  const controller: BrowserViewController = {
     navigate(input) {
       const verdict = userNavigationAllowed(input)
       if (verdict.type !== 'ok') return verdict
@@ -217,4 +228,13 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
     exists: () => view !== null,
     webContents: () => (view ? view.webContents : null),
   }
+
+  mainWindow.on('closed', () => {
+    if (view && !view.webContents.isDestroyed()) view.webContents.close()
+    view = null
+    lastBounds = null
+    liveControllers.delete(controller)
+  })
+  liveControllers.add(controller)
+  return controller
 }

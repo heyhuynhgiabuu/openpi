@@ -4,13 +4,25 @@
  * only covers the default session; this installs equivalent guards once on
  * the browser partition plus per-webContents guards on each guest view.
  */
-import type { Session, WebContents } from 'electron'
+import type { App, Session, WebContents } from 'electron'
 import { userNavigationAllowed } from './browserPolicy'
 
 export const BROWSER_PARTITION = 'persist:openpi-browser'
 
 const guardedSessions = new WeakSet<Session>()
 const guardedContents = new WeakSet<WebContents>()
+const guardedApps = new WeakSet<App>()
+
+// Requests to any other protocol — file:, openpi-preview:, chrome:, devtools:,
+// localfile: — are cancelled for the main frame, subframes and subresources.
+const ALLOWED_REQUEST_PROTOCOLS: ReadonlySet<string> = new Set([
+  'http:',
+  'https:',
+  'ws:',
+  'wss:',
+  'data:',
+  'blob:',
+])
 
 /**
  * Install session-level policy once per partition: all permission requests
@@ -29,6 +41,16 @@ export function guardBrowserSession(ses: Session): void {
   ses.on('will-download', (event) => {
     event.preventDefault()
   })
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    let allowed = false
+    try {
+      allowed = ALLOWED_REQUEST_PROTOCOLS.has(new URL(details.url).protocol)
+    } catch {
+      allowed = false
+    }
+    if (!allowed) callback({ cancel: true })
+    else callback({})
+  })
 }
 
 /**
@@ -45,12 +67,8 @@ export function guardBrowserContents(wc: WebContents): void {
     callback(false)
   })
 
-  // Never auto-offer a keychain client certificate to a site: preventDefault
-  // disables the default pick; the WebContents callback signature requires a
-  // Certificate argument, so it is intentionally left uncalled (no cert sent).
-  wc.on('select-client-certificate', (event) => {
-    event.preventDefault()
-  })
+  // Same policy as the main window: never reveal the local IP via WebRTC.
+  wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
 
   // A page's beforeunload must not trap navigation.
   wc.on('will-prevent-unload', (event) => {
@@ -59,12 +77,21 @@ export function guardBrowserContents(wc: WebContents): void {
 
   wc.setWindowOpenHandler((details) => {
     // Popups are always denied. An allowed target folds into the same view
-    // only when the opener is the top-level document — Electron's details
-    // carry no opener frame, so the referrer URL stands in: a frame-initiated
-    // open reports that frame's document URL, not the main frame's.
+    // only when the opener is same-origin with the current page — Electron's
+    // details carry no opener frame, so the referrer origin stands in: a
+    // cross-origin frame's open reports that frame's origin and is denied.
+    // An empty referrer (rel=noreferrer target=_blank links) is also denied,
+    // so such links do not open.
     const verdict = userNavigationAllowed(details.url)
-    const fromTopLevel = details.referrer.url !== '' && details.referrer.url === wc.getURL()
-    if (verdict.type === 'ok' && fromTopLevel && !wc.isDestroyed()) {
+    let sameOrigin = false
+    if (details.referrer.url !== '') {
+      try {
+        sameOrigin = new URL(details.referrer.url).origin === new URL(wc.getURL()).origin
+      } catch {
+        sameOrigin = false
+      }
+    }
+    if (verdict.type === 'ok' && sameOrigin && !wc.isDestroyed()) {
       void wc.loadURL(verdict.url).catch(() => undefined)
     }
     return { action: 'deny' }
@@ -77,5 +104,29 @@ export function guardBrowserContents(wc: WebContents): void {
   wc.on('will-redirect', (event) => preventIfBlocked(event, event.url))
   wc.on('will-frame-navigate', (details) => {
     if (details.isMainFrame) preventIfBlocked(details, details.url)
+  })
+}
+
+/**
+ * Whether a webContents is a guarded Browser guest — used by the app-level
+ * select-client-certificate handler to scope the decline to browser guests.
+ */
+export function isGuardedBrowserContents(wc: WebContents): boolean {
+  return guardedContents.has(wc)
+}
+
+/**
+ * App-level client-certificate policy, installed once: a site may request a
+ * TLS client certificate only from a guarded browser guest's webContents —
+ * decline it explicitly so the request does not stall waiting for a pick.
+ */
+export function guardBrowserApp(app: App): void {
+  if (guardedApps.has(app)) return
+  guardedApps.add(app)
+  app.on('select-client-certificate', (event, webContents, _url, _list, callback) => {
+    if (webContents !== null && guardedContents.has(webContents)) {
+      event.preventDefault()
+      callback()
+    }
   })
 }

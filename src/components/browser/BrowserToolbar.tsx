@@ -24,7 +24,11 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
 
   const submit = () => {
     const value = address().trim()
-    if (value) props.onNavigate(value)
+    if (value) {
+      props.onNavigate(value)
+      // Give up focus so the live URL sync can reflect redirects immediately.
+      addressEl?.blur()
+    }
   }
 
   return (

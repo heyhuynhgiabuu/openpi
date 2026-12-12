@@ -68,7 +68,7 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
     }
     document.addEventListener('openpi:open-customizations', openCustomizationsViaEvent)
 
-    // Shortcuts forwarded from the Browser guest view (⌘⇧P, ⌘W, ⌘L).
+    // Shortcuts forwarded from the Browser guest view (⌘⇧P, ⌘W, ⌘L, ⌘R).
     const removeBrowserShortcut = window.openpi.browser.onBrowserShortcut((shortcut) => {
       switch (shortcut.key) {
         case 'command-palette':
@@ -86,6 +86,10 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
           input?.select()
           break
         }
+        // ⌘R/ctrl+r inside the guest reloads the page, not the workbench.
+        case 'reload-page':
+          void window.openpi.browser.browserHistory('reload').catch(() => undefined)
+          break
         default: {
           const neverKey: never = shortcut.key
           void neverKey

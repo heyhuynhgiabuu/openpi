@@ -21,30 +21,49 @@ function initWorkspace(): string {
   return dir
 }
 
-function serveFixture(): Promise<{ server: http.Server; url: string }> {
+function serveFixture(frameOrigin: string): Promise<{ server: http.Server; url: string }> {
   const server = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'text/html')
-    const origin = `http://${req.headers.host ?? '127.0.0.1'}`
-    if (req.url === '/frame') {
-      // A frame document that tries to open a window — its referrer is this
-      // frame URL, not the top-level page, so the fold must be denied.
-      res.end(`<!doctype html><html><body><script>
-        window.__popup = window.open('${origin}/second')
-      </script></body></html>`)
-      return
-    }
     if (req.url === '/second') {
       res.setHeader('Set-Cookie', 'openpi-e2e-second=1; Path=/')
       res.end('<!doctype html><html><body><h1>SECOND_PAGE</h1></body></html>')
       return
     }
-    res.setHeader('Set-Cookie', 'openpi-e2e-cookie=alive; Path=/')
+    if (req.url === '/set-cookie') {
+      res.setHeader('Set-Cookie', 'openpi-e2e-cookie=alive; Path=/; Max-Age=86400')
+      res.end('<!doctype html><html><body><h1>COOKIE_SET</h1></body></html>')
+      return
+    }
     res.end(`<!doctype html><html><body>
 <h1 id="marker">OPENPI_BROWSER_FIXTURE</h1>
-<iframe src="/frame"></iframe>
+<iframe src="${frameOrigin}/frame"></iframe>
+<img src="localfile:///?path=/etc/hosts"
+     onerror="window.__blockedResource=1" onload="window.__blockedResource=0">
 <script>
   window.__popup = window.open('about:blank')
 </script></body></html>`)
+  })
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      const port = typeof address === 'object' && address !== null ? address.port : 0
+      resolve({ server, url: `http://127.0.0.1:${port}` })
+    })
+  })
+}
+
+// A second origin: the iframe lives here so its window.open is cross-origin.
+function serveFrame(): Promise<{ server: http.Server; url: string }> {
+  const server = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    const origin = `http://${req.headers.host ?? '127.0.0.1'}`
+    if (req.url === '/frame') {
+      res.end(`<!doctype html><html><body><script>
+        window.__popup = window.open('${origin}/second')
+      </script></body></html>`)
+      return
+    }
+    res.end('<!doctype html><html><body><h1>FRAME_SECOND</h1></body></html>')
   })
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
@@ -89,7 +108,8 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
   const workspace = initWorkspace()
   const home = path.join(profile, 'home')
   fs.mkdirSync(home, { recursive: true })
-  const { server, url: fixtureUrl } = await serveFixture()
+  const { server: frameServer, url: frameUrl } = await serveFrame()
+  const { server, url: fixtureUrl } = await serveFixture(frameUrl)
 
   const { PI_CODING_AGENT_DIR: _ignoredAgentDir, ...inheritedEnv } = process.env
   const launch = () =>
@@ -153,12 +173,26 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
       expect(Math.abs(viewBounds.height - placeholderRect.height)).toBeLessThanOrEqual(1)
     }
 
-    // The fixture iframe tried to window.open('/second'): the opener is a
-    // frame, not the main frame, so the fold is denied and the view is still
-    // on the fixture page.
+    // The cross-origin fixture iframe tried to window.open: the opener's
+    // origin differs from the page, so the fold is denied and the view is
+    // still on the fixture page.
     await page.waitForTimeout(1_000)
     const afterIframe = await guestUrls(liveApp(app))
-    expect(afterIframe.some((u) => u === `${fixtureUrl}/second`)).toBe(false)
+    expect(afterIframe.some((u) => u === `${frameUrl}/second`)).toBe(false)
+    expect(afterIframe.some((u) => u.startsWith(fixtureUrl))).toBe(true)
+
+    // A subresource to a non-allowlisted scheme is cancelled by webRequest.
+    const blockedResource = await liveApp(app).evaluate(async ({ webContents }, prefix) => {
+      const guest = webContents.getAllWebContents().find((wc) => wc.getURL().startsWith(prefix))
+      if (!guest) return 'no-guest'
+      for (let i = 0; i < 50; i++) {
+        const flag = await guest.executeJavaScript('window.__blockedResource')
+        if (flag === 1) return 1
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      return 'never'
+    }, fixtureUrl)
+    expect(blockedResource).toBe(1)
 
     // The guest has no preload: window.openpi is undefined there.
     const hasOpenpi = await liveApp(app).evaluate(async ({ webContents }, prefix) => {
@@ -218,20 +252,51 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
     await page.locator('.cpal-backdrop').click({ position: { x: 4, y: 4 } })
     await expect.poll(guestVisible, { timeout: 10_000 }).toBe(true)
 
+    // Reloading the main renderer destroys the guest view (the new renderer
+    // has no Browser tab to hide it).
+    await liveApp(app).evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.reload()
+    })
+    await expect
+      .poll(
+        async () =>
+          liveApp(app).evaluate(
+            ({ BrowserWindow }) =>
+              BrowserWindow.getAllWindows()[0]?.contentView.children.length ?? -1
+          ),
+        { timeout: 15_000 }
+      )
+      .toBe(0)
+
+    // Set the session cookie via its dedicated path (nothing else sets it).
+    await page.waitForSelector('textarea', { timeout: 60_000 })
+    await openBrowserTab(page)
+    await page.locator('.browser-address').fill(`${fixtureUrl}/set-cookie`)
+    await page.locator('.browser-address').press('Enter')
+    await expect
+      .poll(async () => (await guestUrls(liveApp(app))).some((u) => u.endsWith('/set-cookie')), {
+        timeout: 15_000,
+      })
+      .toBe(true)
+
+    // Sanity: the cookie exists in the in-memory session right away.
+    const cookieNow = await liveApp(app).evaluate(async ({ session }) => {
+      const ses = session.fromPartition('persist:openpi-browser')
+      const cookies = await ses.cookies.get({ name: 'openpi-e2e-cookie' })
+      // The persistent store flushes lazily — force it so the relaunch check
+      // below exercises disk persistence, not just the in-memory session.
+      await ses.cookies.flushStore()
+      return cookies[0]?.value ?? null
+    })
+    expect(cookieNow).toBe('alive')
+
     // Cookie persists across relaunch with the same user-data-dir.
     await app.close()
     app = undefined
     app = await launch()
-    const page2 = await app.firstWindow()
-    await expect(page2.locator('#root')).not.toBeEmpty()
-    await openBrowserTab(page2)
-    await page2.locator('.browser-address').fill(fixtureUrl + '/again')
-    await page2.locator('.browser-address').press('Enter')
-    await expect
-      .poll(async () => (await guestUrls(liveApp(app))).some((u) => u.startsWith(fixtureUrl)), {
-        timeout: 15_000,
-      })
-      .toBe(true)
+    await app.firstWindow()
+    // Read the persisted cookie straight from the partition before the guest
+    // ever navigates — the fixture only sets it on /set-cookie.
     const cookie = await liveApp(app).evaluate(async ({ session }) => {
       const ses = session.fromPartition('persist:openpi-browser')
       const cookies = await ses.cookies.get({ name: 'openpi-e2e-cookie' })
@@ -241,6 +306,7 @@ test('Browser tab loads a local page in a sandboxed guest view', async () => {
   } finally {
     await app?.close().catch(() => {})
     server.close()
+    frameServer.close()
     fs.rmSync(profile, { recursive: true, force: true })
     fs.rmSync(workspace, { recursive: true, force: true })
   }

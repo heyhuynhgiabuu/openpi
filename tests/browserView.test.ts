@@ -13,6 +13,8 @@ interface FakeView {
     navigationHistory: { canGoBack: () => boolean; canGoForward: () => boolean }
     loadURL: (url: string) => Promise<void>
     setWindowOpenHandler: (fn: unknown) => void
+    setWebRTCIPHandlingPolicy: (policy: string) => void
+    close: () => void
     isDestroyed: () => boolean
   }
 }
@@ -20,12 +22,16 @@ interface FakeView {
 const createdViews: FakeView[] = []
 
 vi.mock('electron', () => ({
+  app: {
+    on: () => undefined,
+  },
   session: {
     fromPartition: () => ({
       setPermissionRequestHandler: () => undefined,
       setPermissionCheckHandler: () => undefined,
       setDevicePermissionHandler: () => undefined,
       on: () => undefined,
+      webRequest: { onBeforeRequest: () => undefined },
     }),
   },
   WebContentsView: class {
@@ -41,6 +47,8 @@ vi.mock('electron', () => ({
         navigationHistory: { canGoBack: () => false, canGoForward: () => false },
         loadURL: vi.fn().mockResolvedValue(undefined),
         setWindowOpenHandler: () => undefined,
+        setWebRTCIPHandlingPolicy: () => undefined,
+        close: () => undefined,
         isDestroyed: () => false,
       }
       createdViews.push(this as unknown as FakeView)
@@ -54,16 +62,19 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { createBrowserViewController } from '../electron/services/browser/browserView'
+import {
+  closeAllBrowserViews,
+  createBrowserViewController,
+} from '../electron/services/browser/browserView'
 import type { BrowserWindow } from 'electron'
 
-function fakeWindow(): BrowserWindow {
+function fakeWindow(zoom = 1): BrowserWindow {
   // SAFETY: offset screen-space content bounds + real size — mirrors a macOS
   // window at position (1440, 300). isDestroyed/on/send are stubs.
   return {
     getContentBounds: () => ({ x: 1440, y: 332, width: 1280, height: 800 }),
     getContentSize: () => [1280, 800],
-    webContents: { getZoomFactor: () => 1, send: vi.fn() },
+    webContents: { getZoomFactor: () => zoom, send: vi.fn() },
     contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
     isDestroyed: () => false,
     on: () => undefined,
@@ -88,6 +99,26 @@ describe('createBrowserViewController bounds', () => {
     controller.navigate('https://example.com')
     const view = createdViews.at(-1)
     expect(view?.bounds).toEqual({ x: 0, y: 0, width: 1280, height: 800 })
+  })
+
+  it('scales and clamps bounds by the main renderer zoom factor', () => {
+    const win = fakeWindow(1.5)
+    const controller = createBrowserViewController(win)
+    controller.setBounds({ x: 40, y: 20, width: 860, height: 400, visible: true })
+    controller.navigate('https://example.com')
+    const view = createdViews.at(-1)
+    // Scaled: {60,30,1290,600}; width clamps to 1280 and x to 0, y stays 30.
+    expect(view?.bounds).toEqual({ x: 0, y: 30, width: 1280, height: 600 })
+  })
+
+  it('closeAllBrowserViews closes a live controller', () => {
+    const win = fakeWindow()
+    const controller = createBrowserViewController(win)
+    controller.setBounds({ x: 0, y: 0, width: 100, height: 100, visible: true })
+    controller.navigate('https://example.com')
+    expect(controller.exists()).toBe(true)
+    closeAllBrowserViews()
+    expect(controller.exists()).toBe(false)
   })
 
   it('centers a device preset inside the available bounds', () => {
