@@ -83,7 +83,6 @@ export function FilePreviewBody(props: FilePreviewBodyProps) {
             readOnly={props.readOnly}
             onChange={props.onEditBufferChange}
             onHandleInit={props.onEditorHandleInit}
-            onExtraScroll={props.onSyncEditorToPreview}
             onFindRequest={() => props.onOpenFindBar()}
             onReplaceRequest={replaceRequestHandler()}
             wordWrap={props.wordWrap}
