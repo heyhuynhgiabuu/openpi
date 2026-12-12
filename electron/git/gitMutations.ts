@@ -14,6 +14,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitSyncAction, GitSyncResult } from '../../src/lib/ipc'
+import { commitFromIndex, existsInHead, headId, stagedAmong } from './gitCommitIndex'
 import {
   existsWithExactCase,
   hasCaseOnlyRename,
@@ -83,21 +84,6 @@ async function assertIndexInsideWorkspace(git: ReturnType<typeof simpleGit>): Pr
   }
 }
 
-async function headId(git: ReturnType<typeof simpleGit>): Promise<string> {
-  // An unborn branch has no HEAD yet: empty, so its first commit still counts as a change.
-  return (await git.raw(['rev-parse', '--quiet', '--verify', 'HEAD']).catch(() => '')).trim()
-}
-
-async function existsInHead(git: ReturnType<typeof simpleGit>, filePath: string): Promise<boolean> {
-  try {
-    // `./` resolves the path against cwd, like the pathspecs above, even in a subfolder.
-    await git.raw(['cat-file', '-e', `HEAD:./${filePath}`])
-    return true
-  } catch {
-    return false
-  }
-}
-
 export async function commitFiles(
   cwd: string,
   paths: string[],
@@ -112,9 +98,15 @@ export async function commitFiles(
     // changes from outside it, which the panel cannot show (#217). Checked before staging so a
     // refusal leaves the index untouched; the loop below only stages workspace paths.
     await assertIndexInsideWorkspace(git)
-    // Stage each file explicitly — never use `git add .`
+    // Stage each file explicitly — never use `git add .`. A file with staged content keeps it:
+    // re-adding would sweep in the hunks the user left unstaged (#262).
+    const staged = await stagedAmong(git, safePaths)
     const committable: string[] = []
     for (const p of safePaths) {
+      if (staged.has(p)) {
+        committable.push(p)
+        continue
+      }
       // Exact case: after a case-only rename the old name is gone even on a case-insensitive disk.
       const existsOnDisk = existsWithExactCase(cwd, p)
       if (!existsOnDisk) {
@@ -138,8 +130,8 @@ export async function commitFiles(
       }
       committable.push(p)
     }
-    // `--only` commits exactly the selection, whatever else gets staged meanwhile. Git refuses
-    // it mid-merge/cherry-pick and for a case-only rename; those take the whole index, which
+    // A temporary index commits exactly the selection, whatever else is staged. Mid-merge or
+    // cherry-pick, and for a case-only rename, the whole index is committed instead, so it
     // must then hold nothing unselected.
     const wholeIndex = (await mustCommitWholeIndex(git)) || hasCaseOnlyRename(committable)
     if (committable.length === 0 && !options.amend && !wholeIndex) {
@@ -156,12 +148,14 @@ export async function commitFiles(
     const commitArgs = ['commit', '-m', message]
     if (options.amend) commitArgs.push('--amend')
     if (options.signoff) commitArgs.push('--signoff')
-    if (!wholeIndex) commitArgs.push('--only', '--', ...committable.map(literalPathspec))
     const headBefore = await headId(git)
     // simple-git resolves when git exits non-zero with nothing on stderr ("nothing to commit"
     // is on stdout) and rejects when anything else wrote to stderr, so check HEAD either way.
     // An amend can reproduce the same id; skip it.
-    const failure = await git.raw(commitArgs).then(
+    const run = wholeIndex
+      ? git.raw(commitArgs)
+      : commitFromIndex(git, cwd, committable, commitArgs)
+    const failure = await run.then(
       () => null,
       (error: unknown) => error
     )
