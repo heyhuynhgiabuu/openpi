@@ -11,6 +11,7 @@ import {
   makeNewPreviewTab,
   makeSideQuestionTab,
   makeSubagentPreviewTab,
+  activeIndexAfterClose,
 } from '../lib/previewTabs'
 
 export interface UsePreviewTabsOptions {
@@ -115,14 +116,15 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
   }
 
   const closeFile = (idx: number) => {
-    const closing = openFiles()[idx]
-    const newFiles = openFiles().filter((_, i) => i !== idx)
+    const before = openFiles()
+    const closing = before[idx]
+    const newFiles = before.filter((_, i) => i !== idx)
     setOpenFiles(newFiles)
     if (isDiffPreviewTab(closing) && idx === activeFileIdx()) {
       options.onActiveDiffTabClosed?.()
     }
     if (newFiles.length > 0) {
-      setActiveFileIdx((prev) => Math.min(prev, newFiles.length - 1))
+      setActiveFileIdx((prev) => activeIndexAfterClose(before, prev, newFiles))
     } else {
       setActiveFileIdx(0)
       options.onLastTabClosed?.()
@@ -136,14 +138,15 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
 
   const closeDeletedFilePreviews = (relPath: string, isDir: boolean) => {
     const prefix = `${relPath.replace(/\/+$/, '')}/`
-    const newFiles = openFiles().filter(
+    const before = openFiles()
+    const newFiles = before.filter(
       (file) =>
         isSpecialPreviewTab(file) || (file !== relPath && !(isDir && file.startsWith(prefix)))
     )
-    if (newFiles.length === openFiles().length) return
+    if (newFiles.length === before.length) return
     setOpenFiles(newFiles)
     if (newFiles.length > 0) {
-      setActiveFileIdx((prev) => Math.min(prev, newFiles.length - 1))
+      setActiveFileIdx((prev) => activeIndexAfterClose(before, prev, newFiles))
     } else {
       setActiveFileIdx(0)
       options.onLastTabClosed?.()

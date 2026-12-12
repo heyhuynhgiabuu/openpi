@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { OpenPiSubagentNode } from '../src/lib/ipc'
 import {
+  activeIndexAfterClose,
   diffPreviewPath,
   isDiffPreviewTab,
   isNewPreviewTab,
@@ -83,5 +84,34 @@ describe('special preview tabs (new tab & subagent inspector)', () => {
     expect(previewTabLabel(makeSubagentPreviewTab(42), subagents)).toBe('ADE Architecture Advisor')
     expect(previewTabLabel(makeSubagentPreviewTab(99), subagents)).toBe('Subagent #99')
     expect(previewTabLabel('src/components/App.tsx', subagents)).toBe('App.tsx')
+  })
+})
+
+describe('activeIndexAfterClose', () => {
+  const tabs = ['a', 'b', 'c', 'd']
+  const without = (...closed: string[]) => tabs.filter((tab) => !closed.includes(tab))
+
+  it('keeps the active tab when a tab before it closes', () => {
+    expect(activeIndexAfterClose(tabs, 1, without('a'))).toBe(0) // still 'b'
+    expect(activeIndexAfterClose(tabs, 3, without('a', 'b'))).toBe(1) // still 'd'
+  })
+
+  it('keeps the active tab when a tab after it closes', () => {
+    expect(activeIndexAfterClose(tabs, 1, without('c'))).toBe(1)
+  })
+
+  it('moves to the next surviving tab when the active tab closes', () => {
+    expect(activeIndexAfterClose(tabs, 1, without('b'))).toBe(1) // 'c'
+    expect(activeIndexAfterClose(tabs, 1, without('a', 'b', 'c'))).toBe(0) // 'd'
+  })
+
+  it('falls back to the last tab when nothing follows the closed active tab', () => {
+    expect(activeIndexAfterClose(tabs, 3, without('d'))).toBe(2)
+    expect(activeIndexAfterClose(tabs, 2, without('c', 'd'))).toBe(1)
+  })
+
+  it('returns 0 when no tabs remain or the index was out of range', () => {
+    expect(activeIndexAfterClose(tabs, 0, [])).toBe(0)
+    expect(activeIndexAfterClose(tabs, 9, without('a'))).toBe(2)
   })
 })
