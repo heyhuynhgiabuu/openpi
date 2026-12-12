@@ -40,6 +40,7 @@ import {
   Info as InfoNode,
   Keyboard as KeyboardNode,
   LayoutList as LayoutListNode,
+  ListOrdered as ListOrderedNode,
   Loader2 as Loader2Node,
   LogIn as LogInNode,
   LogOut as LogOutNode,
@@ -53,6 +54,8 @@ import {
   Package as PackageNode,
   Palette as PaletteNode,
   PanelBottomOpen as PanelBottomOpenNode,
+  PanelLeft as PanelLeftNode,
+  PanelLeftClose as PanelLeftCloseNode,
   PanelRight as PanelRightNode,
   Paperclip as PaperclipNode,
   Pencil as PencilNode,
@@ -194,6 +197,7 @@ export const Inbox = createIcon(InboxNode)
 export const Info = createIcon(InfoNode)
 export const Keyboard = createIcon(KeyboardNode)
 export const LayoutList = createIcon(LayoutListNode)
+export const ListOrdered = createIcon(ListOrderedNode)
 export const Loader2 = createIcon(Loader2Node)
 export const LogIn = createIcon(LogInNode)
 export const LogOut = createIcon(LogOutNode)
@@ -207,6 +211,8 @@ export const MoreVertical = createIcon(MoreVerticalNode)
 export const Package = createIcon(PackageNode)
 export const Palette = createIcon(PaletteNode)
 export const PanelBottomOpen = createIcon(PanelBottomOpenNode)
+export const PanelLeft = createIcon(PanelLeftNode)
+export const PanelLeftClose = createIcon(PanelLeftCloseNode)
 export const PanelRight = createIcon(PanelRightNode)
 export const Paperclip = createIcon(PaperclipNode)
 export const Pencil = createIcon(PencilNode)

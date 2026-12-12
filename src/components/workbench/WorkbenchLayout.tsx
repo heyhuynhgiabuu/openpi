@@ -13,6 +13,9 @@ import type { useWorkbenchLayout } from '../../hooks/useWorkbenchLayout'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { GitSyncAction, ModelInfo, SessionListItem } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
+import type { useSidebarChrome } from '../../app/useSidebarChrome'
+import type { useAppArchive } from '../../hooks/useAppArchive'
+import { Sidebar } from '../sidebar/Sidebar'
 import { ConversationWorkspace } from './ConversationWorkspace'
 
 const Homescreen = lazy(() => import('../Homescreen').then((m) => ({ default: m.Homescreen })))
@@ -35,6 +38,9 @@ export function WorkbenchLayout(props: {
   scrollToMessageId: string | null
   navigateToMessage: (entryId: string) => void
   visibleModels: () => ModelInfo[]
+  sidebar: ReturnType<typeof useSidebarChrome>
+  archive: ReturnType<typeof useAppArchive>
+  onRenameSession: (path: string) => void
   homescreenOpen: boolean
   setHomescreenOpen: (value: boolean) => void
   overviewOpen: boolean
@@ -144,76 +150,104 @@ export function WorkbenchLayout(props: {
       </Show>
 
       <Show when={!props.homescreenOpen}>
-        <div class="workbench-main">
-          <ConversationWorkspace
-            session={props.session}
-            agentReview={props.agentReview}
-            fm={fm}
-            cwd={memos.cwd()}
-            workspaceName={memos.workspaceName()}
+        <div class="workbench-body">
+          <Sidebar
+            width={props.sidebar.width()}
+            collapsed={props.sidebar.collapsed()}
+            onToggleCollapsed={props.sidebar.toggleCollapsed}
+            onResize={props.sidebar.resize}
+            sessions={props.session.sessions}
             activeSessionPath={memos.activeSessionPath()}
-            messages={memos.conversationMessages()}
-            isStreaming={memos.conversationStreaming()}
-            displayPreferences={props.displayPreferences}
-            scrollToMessageId={props.scrollToMessageId}
-            onNavigateToMessage={props.navigateToMessage}
-            onCancelTask={props.session.cancelTask}
-            branchLeafId={props.session.branchLeafId()}
-            treeVersion={props.session.treeVersion()}
-            onBranchFrom={props.session.navigateTree}
-            showRemoteSessionBar={memos.showRemoteSessionBar()}
-            promptHistory={memos.promptHistory()}
-            visibleModels={props.visibleModels()}
-            previewWidth={layout.previewWidth()}
-            sidePanelOpen={props.sidePanelOpen}
-            sidePanelExpanded={props.sidePanelExpanded}
-            onToggleSidePanelExpanded={props.onToggleSidePanelExpanded}
-            onCloseSidePanel={props.onCloseSidePanel}
-            fileRailOpen={props.fileRailOpen}
-            onToggleFileRail={props.onToggleFileRail}
-            changesRailOpen={props.changesRailOpen}
-            onToggleChangesRail={props.onToggleChangesRail}
-            reviewSource={reviewSource()}
-            onReviewSourceChange={setReviewSource}
-            onOpenReview={openReview}
-            changeCount={changeCount()}
-            onOpenFiles={openFilesSurface}
-            onOpenChanges={openChangesSurface}
-            pendingSideQuestion={pendingSideQuestion()}
-            onConsumePendingSideQuestion={() => setPendingSideQuestion(null)}
-            onOpenSideQuestion={openSideQuestion}
-            onConnectProvider={props.onConnectProvider}
-            onManageModels={props.onManageModels}
-            onResizePreview={layout.resizePreview}
-            onRequestFileSearch={() => props.setFileSearchOpen(true)}
-            onFindOpened={() => props.setFileFindOpen(false)}
-            onSyncLabelChange={props.setGitSyncLabel}
-            onSyncActionChange={props.setGitSyncAction}
-            onSyncMessageChange={props.setGitSyncMessage}
-            overviewOpen={props.overviewOpen}
-            overviewHandlers={{
-              onOpenReview: () => openReview(),
-              onOpenFiles: openFilesSurface,
-              onOpenChanges: openChangesSurface,
-              onOpenHistory: fm.openHistoryTab,
-              onOpenFileSearch: () => props.setFileSearchOpen(true),
-              onOpenTerminal: props.onOpenTerminal,
-              onOpenSideQuestion: () => openSideQuestion(),
-              onOpenSubagent: (childId) => fm.openSubagentTab(childId),
-            }}
+            pinnedSessions={props.archive.pinnedSessions()}
+            onSelectSession={(path: string) =>
+              void props.session.openExistingSession({ path } as SessionListItem)
+            }
+            onNewSession={() => void props.session.createNewSession().catch(() => undefined)}
+            onNewWorktreeSession={
+              !isRemoteWorkspaceKey(props.session.selectedWorkspacePath ?? memos.cwd())
+                ? () => void props.session.createNewSession('worktree').catch(() => undefined)
+                : undefined
+            }
+            onPinSession={props.archive.togglePinSession}
+            onArchiveSession={(target: SessionListItem) =>
+              props.archive.handleArchiveGroup(target.workspaceName || target.cwd, [target.path])
+            }
+            onRenameSession={props.onRenameSession}
+            onDeleteSession={props.requestDeleteSession}
           />
-        </div>
+          <div class="workbench-center">
+            <div class="workbench-main">
+              <ConversationWorkspace
+                session={props.session}
+                agentReview={props.agentReview}
+                fm={fm}
+                cwd={memos.cwd()}
+                workspaceName={memos.workspaceName()}
+                activeSessionPath={memos.activeSessionPath()}
+                messages={memos.conversationMessages()}
+                isStreaming={memos.conversationStreaming()}
+                displayPreferences={props.displayPreferences}
+                scrollToMessageId={props.scrollToMessageId}
+                onNavigateToMessage={props.navigateToMessage}
+                onCancelTask={props.session.cancelTask}
+                branchLeafId={props.session.branchLeafId()}
+                treeVersion={props.session.treeVersion()}
+                onBranchFrom={props.session.navigateTree}
+                showRemoteSessionBar={memos.showRemoteSessionBar()}
+                promptHistory={memos.promptHistory()}
+                visibleModels={props.visibleModels()}
+                previewWidth={layout.previewWidth()}
+                sidePanelOpen={props.sidePanelOpen}
+                sidePanelExpanded={props.sidePanelExpanded}
+                onToggleSidePanelExpanded={props.onToggleSidePanelExpanded}
+                onCloseSidePanel={props.onCloseSidePanel}
+                fileRailOpen={props.fileRailOpen}
+                onToggleFileRail={props.onToggleFileRail}
+                changesRailOpen={props.changesRailOpen}
+                onToggleChangesRail={props.onToggleChangesRail}
+                reviewSource={reviewSource()}
+                onReviewSourceChange={setReviewSource}
+                onOpenReview={openReview}
+                changeCount={changeCount()}
+                onOpenFiles={openFilesSurface}
+                onOpenChanges={openChangesSurface}
+                pendingSideQuestion={pendingSideQuestion()}
+                onConsumePendingSideQuestion={() => setPendingSideQuestion(null)}
+                onOpenSideQuestion={openSideQuestion}
+                onConnectProvider={props.onConnectProvider}
+                onManageModels={props.onManageModels}
+                onResizePreview={layout.resizePreview}
+                onRequestFileSearch={() => props.setFileSearchOpen(true)}
+                onFindOpened={() => props.setFileFindOpen(false)}
+                onSyncLabelChange={props.setGitSyncLabel}
+                onSyncActionChange={props.setGitSyncAction}
+                onSyncMessageChange={props.setGitSyncMessage}
+                overviewOpen={props.overviewOpen}
+                overviewHandlers={{
+                  onOpenReview: () => openReview(),
+                  onOpenFiles: openFilesSurface,
+                  onOpenChanges: openChangesSurface,
+                  onOpenHistory: fm.openHistoryTab,
+                  onOpenFileSearch: () => props.setFileSearchOpen(true),
+                  onOpenTerminal: props.onOpenTerminal,
+                  onOpenSideQuestion: () => openSideQuestion(),
+                  onOpenSubagent: (childId) => fm.openSubagentTab(childId),
+                }}
+              />
+            </div>
 
-        <Show when={terminalMounted()}>
-          <Loading>
-            <TerminalPanel
-              cwd={memos.cwd()}
-              isOpen={props.terminalOpen}
-              newTerminalRequest={props.newTerminalRequest}
-              onClose={() => props.setTerminalOpen(false)}
-            />
-          </Loading>
-        </Show>
+            <Show when={terminalMounted()}>
+              <Loading>
+                <TerminalPanel
+                  cwd={memos.cwd()}
+                  isOpen={props.terminalOpen}
+                  newTerminalRequest={props.newTerminalRequest}
+                  onClose={() => props.setTerminalOpen(false)}
+                />
+              </Loading>
+            </Show>
+          </div>
+        </div>
       </Show>
     </div>
   )

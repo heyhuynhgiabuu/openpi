@@ -1,0 +1,193 @@
+/**
+ * SessionList — the sidebar's session navigation: new-session actions, search,
+ * Pinned and Recent sections, and arrow-key roving-tabindex navigation.
+ */
+import { GitBranch, ListOrdered, Search } from '@/lib/icons'
+import { createMemo, createSignal, For, Show } from 'solid-js'
+import type { SessionListItem } from '../../lib/ipc'
+import type { GroupMode } from '../../types/session'
+import { buildSidebarSections } from '../../lib/sidebarSections'
+import { formatKeyLabel } from '../../lib/keybindings'
+import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
+import { isMacPlatform } from '../../lib/shortcutFormat'
+import { SessionRow } from './SessionRow'
+
+export interface SessionListProps {
+  sessions: SessionListItem[]
+  activeSessionPath: string | null
+  pinnedSessions: ReadonlySet<string>
+  onSelectSession: (path: string) => void
+  onNewSession: () => void
+  onNewWorktreeSession?: () => void
+  onPinSession: (path: string) => void
+  onArchiveSession: (session: SessionListItem) => void
+  onRenameSession: (path: string) => void
+  onDeleteSession: (path: string) => void
+}
+
+export function SessionList(props: SessionListProps) {
+  const [query, setQuery] = createSignal('')
+  const [groupBy, setGroupBy] = createSignal<GroupMode>('workspace')
+  const [focusIndex, setFocusIndex] = createSignal(0)
+  const rowRefs: HTMLButtonElement[] = []
+
+  const sections = createMemo(() =>
+    buildSidebarSections({
+      sessions: props.sessions,
+      pinned: props.pinnedSessions,
+      query: query(),
+      groupBy: groupBy(),
+    })
+  )
+
+  // Flattened rows across every section/group — the unit arrow keys walk.
+  const flatRows = createMemo(() =>
+    sections().flatMap((section) => section.groups.flatMap((group) => group.sessions))
+  )
+
+  const focusRow = (index: number) => {
+    const rows = flatRows()
+    if (rows.length === 0) return
+    const next = Math.max(0, Math.min(rows.length - 1, index))
+    setFocusIndex(next)
+    rowRefs[next]?.focus()
+  }
+
+  const onListKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      focusRow(focusIndex() + 1)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      focusRow(focusIndex() - 1)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      focusRow(0)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      focusRow(flatRows().length - 1)
+    } else if (event.key === 'Enter') {
+      const target = flatRows()[focusIndex()]
+      if (target) {
+        event.preventDefault()
+        props.onSelectSession(target.path)
+      }
+    }
+  }
+
+  const toggleGroupBy = () => setGroupBy((m) => (m === 'workspace' ? 'time' : 'workspace'))
+
+  // Running row index across nested For loops, for roving tabindex.
+  let rowCursor = 0
+  const rowIndex = () => {
+    const index = rowCursor
+    rowCursor += 1
+    return index
+  }
+
+  return (
+    <div class="sidebar-list">
+      <div class="sidebar-actions">
+        <button
+          type="button"
+          class="sidebar-new-session"
+          onClick={props.onNewSession}
+          title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
+        >
+          New session
+        </button>
+        <Show when={props.onNewWorktreeSession}>
+          {(onNewWorktree) => (
+            <button
+              type="button"
+              class="sidebar-new-worktree"
+              onClick={() => onNewWorktree()()}
+              title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
+              aria-label="New worktree session"
+            >
+              <GitBranch size={13} />
+            </button>
+          )}
+        </Show>
+      </div>
+
+      <div class="sidebar-search">
+        <Search size={13} class="sidebar-search-icon" />
+        <input
+          class="sidebar-search-input"
+          placeholder="Search sessions"
+          aria-label="Search sessions"
+          value={query()}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+        />
+      </div>
+
+      <div class="sidebar-list-scroll">
+        <Show
+          when={flatRows().length > 0}
+          fallback={
+            <div class="sidebar-empty">
+              {query().trim() ? `No sessions matching "${query()}"` : 'No sessions yet.'}
+            </div>
+          }
+        >
+          <For each={sections()}>
+            {(section) => (
+              <section class="sidebar-section" aria-label={section.label}>
+                <div class="sidebar-section-heading">
+                  <span>{section.label}</span>
+                  <Show when={section.key === 'recent'}>
+                    <button
+                      type="button"
+                      class="sidebar-group-toggle"
+                      title={groupBy() === 'workspace' ? 'Group by time' : 'Group by workspace'}
+                      aria-label="Toggle session grouping"
+                      onClick={toggleGroupBy}
+                    >
+                      <ListOrdered size={12} />
+                      {groupBy() === 'workspace' ? 'Workspace' : 'Time'}
+                    </button>
+                  </Show>
+                </div>
+                <For each={section.groups}>
+                  {(group) => (
+                    <div class="sidebar-group">
+                      <Show when={section.groups.length > 1 || section.key === 'recent'}>
+                        <Show when={section.key === 'recent'}>
+                          <div class="sidebar-group-label">{group.label}</div>
+                        </Show>
+                      </Show>
+                      <For each={group.sessions}>
+                        {(session) => {
+                          const index = rowIndex()
+                          return (
+                            <SessionRow
+                              ref={(el) => {
+                                rowRefs[index] = el
+                              }}
+                              session={session}
+                              active={session.path === props.activeSessionPath}
+                              pinned={props.pinnedSessions.has(session.path)}
+                              focused={focusIndex() === index}
+                              onFocus={() => setFocusIndex(index)}
+                              onKeyDown={onListKeyDown}
+                              onSelect={() => props.onSelectSession(session.path)}
+                              onPin={() => props.onPinSession(session.path)}
+                              onArchive={() => props.onArchiveSession(session)}
+                              onRename={() => props.onRenameSession(session.path)}
+                              onDelete={() => props.onDeleteSession(session.path)}
+                            />
+                          )
+                        }}
+                      </For>
+                    </div>
+                  )}
+                </For>
+              </section>
+            )}
+          </For>
+        </Show>
+      </div>
+    </div>
+  )
+}
