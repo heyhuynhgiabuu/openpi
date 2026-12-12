@@ -63,10 +63,12 @@ vi.mock('electron', () => ({
 }))
 
 import {
-  closeBrowserViewFor,
+  closeBrowserViewForRenderer,
   createBrowserViewController,
 } from '../electron/services/browser/browserView'
 import type { BrowserWindow } from 'electron'
+
+let nextRendererId = 1
 
 function fakeWindow(zoom = 1): BrowserWindow {
   // SAFETY: offset screen-space content bounds + real size — mirrors a macOS
@@ -74,7 +76,7 @@ function fakeWindow(zoom = 1): BrowserWindow {
   return {
     getContentBounds: () => ({ x: 1440, y: 332, width: 1280, height: 800 }),
     getContentSize: () => [1280, 800],
-    webContents: { getZoomFactor: () => zoom, send: vi.fn() },
+    webContents: { id: nextRendererId++, getZoomFactor: () => zoom, send: vi.fn() },
     contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
     isDestroyed: () => false,
     on: () => undefined,
@@ -111,20 +113,17 @@ describe('createBrowserViewController bounds', () => {
     expect(view?.bounds).toEqual({ x: 0, y: 30, width: 1280, height: 600 })
   })
 
-  it("closeBrowserViewFor closes only that window's controller", () => {
+  it("closeBrowserViewForRenderer closes only that renderer's view", () => {
     const win = fakeWindow()
     const other = fakeWindow()
     const controller = createBrowserViewController(win)
     const otherController = createBrowserViewController(other)
-    controller.setBounds({ x: 0, y: 0, width: 100, height: 100, visible: true })
-    controller.navigate('https://example.com')
-    expect(controller.exists()).toBe(true)
-    closeBrowserViewFor(win)
+    for (const c of [controller, otherController]) {
+      c.setBounds({ x: 0, y: 0, width: 100, height: 100, visible: true })
+      c.navigate('https://example.com')
+    }
+    closeBrowserViewForRenderer(win.webContents.id)
     expect(controller.exists()).toBe(false)
-    // A different window's controller is untouched; a fresh view starts clean.
-    expect(otherController.exists()).toBe(false)
-    otherController.setBounds({ x: 5, y: 5, width: 50, height: 50, visible: true })
-    otherController.navigate('https://example.com')
     expect(otherController.exists()).toBe(true)
   })
 
