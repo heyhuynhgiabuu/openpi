@@ -108,9 +108,10 @@ export async function withRenameSources(cwd: string, paths: string[]): Promise<s
 }
 
 /**
- * Every file a Git action on these paths would reach: a directory name selects all tracked
- * and untracked (not ignored) files under it. Protected-path checks must see these, not just
- * the names the renderer sent. Paths come back relative to `cwd`, like the inputs.
+ * Every file a Git action on these paths could reach: a directory name selects all tracked and
+ * untracked files under it, ignored ones included, because staging retries an ignored path with
+ * `git add --force`. Protected-path checks must see these, not just the names the renderer
+ * sent. Paths come back relative to `cwd`, like the inputs.
  */
 export async function filesUnderPathspecs(cwd: string, paths: string[]): Promise<string[]> {
   if (paths.length === 0) return []
@@ -119,7 +120,6 @@ export async function filesUnderPathspecs(cwd: string, paths: string[]): Promise
     '-z',
     '--cached',
     '--others',
-    '--exclude-standard',
     '--',
     ...paths.map(literalPathspec),
   ])

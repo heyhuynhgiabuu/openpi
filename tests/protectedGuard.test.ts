@@ -120,28 +120,34 @@ describe('filesUnderPathspecs', () => {
   const git = (cwd: string, args: string[]) =>
     execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
-  it('lists tracked (even deleted) and untracked files under a directory, not ignored ones', async () => {
+  it('lists tracked (even deleted), untracked and ignored files under a directory', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'openpi-reach-'))
     try {
       git(repo, ['init', '-b', 'main'])
       mkdirSync(join(repo, 'cfg', 'deep'), { recursive: true })
-      writeFileSync(join(repo, '.gitignore'), 'cfg/*.log\n')
+      writeFileSync(join(repo, '.gitignore'), 'cfg/*.log\nsecrets/\n')
       writeFileSync(join(repo, 'cfg', 'tracked.json'), '{}\n')
       writeFileSync(join(repo, 'cfg', 'gone.json'), '{}\n')
-      writeFileSync(join(repo, 'cfg*'), 'literal star\n')
-      git(repo, ['add', '--', '.gitignore', 'cfg', 'cfg*'])
+      writeFileSync(join(repo, 'cfg[1]'), 'brackets\n')
+      writeFileSync(join(repo, 'cfg1'), 'plain\n')
+      git(repo, ['add', '--', '.gitignore', 'cfg', ':(literal)cfg[1]', 'cfg1'])
       git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'init'])
       unlinkSync(join(repo, 'cfg', 'gone.json'))
       writeFileSync(join(repo, 'cfg', 'deep', 'new.txt'), 'new\n')
       writeFileSync(join(repo, 'cfg', 'noise.log'), 'ignored\n')
+      mkdirSync(join(repo, 'secrets', 'sub'), { recursive: true })
+      writeFileSync(join(repo, 'secrets', 'sub', 'key.pem'), 'k\n')
 
       expect((await filesUnderPathspecs(repo, ['cfg'])).sort()).toEqual([
         'cfg/deep/new.txt',
         'cfg/gone.json',
+        'cfg/noise.log',
         'cfg/tracked.json',
       ])
-      // Literal pathspecs: `cfg*` names that one file, not a glob over `cfg/`.
-      expect(await filesUnderPathspecs(repo, ['cfg*'])).toEqual(['cfg*'])
+      // An ignored directory: staging it falls back to `git add --force`, which reaches these.
+      expect(await filesUnderPathspecs(repo, ['secrets'])).toEqual(['secrets/sub/key.pem'])
+      // Literal pathspecs: `cfg[1]` names that one file; as a glob it would match `cfg1`.
+      expect(await filesUnderPathspecs(repo, ['cfg[1]'])).toEqual(['cfg[1]'])
       expect(await filesUnderPathspecs(repo, [])).toEqual([])
     } finally {
       rmSync(repo, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
