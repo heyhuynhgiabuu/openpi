@@ -75,3 +75,22 @@ describe('renameFileInPreviews', () => {
     })
   })
 })
+
+describe('closing preview tabs', () => {
+  it('keeps the active file when a tab before it closes', () => {
+    withTabs(['a.ts', 'b.ts', 'c.ts'], 1, (tabs) => {
+      tabs.closeFile(0)
+      flush()
+      expect(tabs.openFiles()).toEqual(['b.ts', 'c.ts'])
+      expect(tabs.openFiles()[tabs.activeFileIdx()]).toBe('b.ts')
+    })
+  })
+
+  it('keeps the active file when a deleted file before it closes its tab', () => {
+    withTabs(['a.ts', 'b.ts', 'c.ts'], 1, (tabs) => {
+      tabs.closeDeletedFilePreviews('a.ts', false)
+      flush()
+      expect(tabs.openFiles()[tabs.activeFileIdx()]).toBe('b.ts')
+    })
+  })
+})
