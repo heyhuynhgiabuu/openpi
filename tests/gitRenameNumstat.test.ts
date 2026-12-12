@@ -10,6 +10,9 @@ import { createTestRepo, type TestRepo } from './helpers/gitRepo'
  */
 const BODY = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
 
+// NTFS forbids '>' in file names, so no Windows checkout can hold a ' => ' name.
+const NTFS = process.platform === 'win32'
+
 describe('getGitStatus line counts for renames', () => {
   let repo: TestRepo
 
@@ -77,19 +80,22 @@ describe('getGitStatus line counts for renames', () => {
     expect(renamed.removed).toBe(0)
   })
 
-  it('keeps a non-renamed file whose name itself contains " => " at full counts', async () => {
-    repo.write('mod => me.txt', BODY)
-    await repo.stage()
-    await repo.commit('add hostile name')
-    repo.write('mod => me.txt', `${BODY}extra\n`)
+  it.skipIf(NTFS)(
+    'keeps a non-renamed file whose name itself contains " => " at full counts',
+    async () => {
+      repo.write('mod => me.txt', BODY)
+      await repo.stage()
+      await repo.commit('add hostile name')
+      repo.write('mod => me.txt', `${BODY}extra\n`)
 
-    const status = await getGitStatus(repo.cwd)
-    const file = status.files.find((f) => f.path === 'mod => me.txt')
-    if (!file) throw new Error(`missing mod => me.txt in ${JSON.stringify(status.files)}`)
+      const status = await getGitStatus(repo.cwd)
+      const file = status.files.find((f) => f.path === 'mod => me.txt')
+      if (!file) throw new Error(`missing mod => me.txt in ${JSON.stringify(status.files)}`)
 
-    expect(file.added).toBe(1)
-    expect(file.removed).toBe(0)
-  })
+      expect(file.added).toBe(1)
+      expect(file.removed).toBe(0)
+    }
+  )
 
   it('keys a rename whose both names contain braces by its destination', async () => {
     repo.write('br{ace}.txt', BODY)
@@ -106,7 +112,7 @@ describe('getGitStatus line counts for renames', () => {
     expect(renamed.removed).toBe(0)
   })
 
-  it('keys a rename whose both names contain " => " by its destination', async () => {
+  it.skipIf(NTFS)('keys a rename whose both names contain " => " by its destination', async () => {
     repo.write('x => y.txt', BODY)
     await repo.stage()
     await repo.commit('add arrow file')
