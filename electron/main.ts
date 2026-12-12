@@ -1,13 +1,15 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain } from 'electron'
-import type { GitStatusResult, OutputLine } from '../src/lib/ipc'
+import type { OutputLine } from '../src/lib/ipc'
 import { IPC } from '../src/lib/ipc'
-import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 import { registerMainIpcHandlers } from './ipc/register'
 import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
 import { checkPiUpdate } from './pi/updater'
+import { getRemoteGitStatus } from './git/remoteGit'
+import { createRemoteGitPoll } from './git/remoteGitPoll'
+import { createRestartGitMonitoring } from './services/gitMonitor'
 import { artifactWorkspacePath } from './services/artifactCwd'
 import { type ArtifactWatcher, startArtifactWatcher } from './services/artifactWatcher'
 import { createHighRiskConfirm } from './services/highRiskConfirm'
@@ -82,24 +84,15 @@ function emitOutputLine(line: OutputLine): void {
 
 installProcessCrashHooks(emitOutputLine)
 
-async function restartGitMonitoring(cwd: string): Promise<void> {
-  if (isRemoteWorkspaceKey(cwd)) {
-    if (hasGitHost()) {
-      const git = await getGitHost()
-      git.stopGitPoll()
-      git.stopFileTreeWatch()
-    }
-    if (hasFffHost()) void getFffHost().then((host) => host.destroyFff())
-    return
-  }
-  const git = await getGitHost()
-  git.startGitPoll(cwd, (status: GitStatusResult) => {
-    mainWindow?.webContents.send(IPC.GIT_STATUS_CHANGED, status)
-  })
-  git.startFileTreeWatch(cwd, () => {
-    mainWindow?.webContents.send(IPC.FILE_TREE_CHANGED)
-  })
-}
+const remoteGitPoll = createRemoteGitPoll({
+  getStatus: (key) => getRemoteGitStatus(durableMainHost, key),
+  onChange: (status) => mainWindow?.webContents.send(IPC.GIT_STATUS_CHANGED, status),
+})
+
+const restartGitMonitoring = createRestartGitMonitoring({
+  getMainWindow: () => mainWindow,
+  remoteGitPoll,
+})
 
 async function maybeCheckPiUpdateOnStartup(): Promise<void> {
   if (sessionIndex?.getPref('updates.check_on_startup') === 'false') return
@@ -228,6 +221,7 @@ app.whenReady().then(async () => {
   sessionHost.setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
   sessionHost.setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
   sessionHost.setOnStopGitMonitoring(() => {
+    remoteGitPoll.stop()
     void getGitHost().then((host) => {
       host.stopFileTreeWatch()
       host.stopGitPoll()
@@ -278,6 +272,7 @@ registerUnifiedShutdown(
   () => durableMainHost,
   () => unifiedDb,
   () => {
+    remoteGitPoll.stop()
     if (hasGitHost())
       void getGitHost().then((g) => {
         g.stopGitPoll()
