@@ -39,13 +39,16 @@ export interface SessionActionDeps {
 export function createSessionActions(deps: SessionActionDeps) {
   const { refs } = deps
 
-  const send = async (contextPrefix?: string) => {
-    const promptPayload = buildSessionPromptPayload(deps.input(), contextPrefix)
+  const send = async (contextPrefix?: string, textOverride?: string) => {
+    const promptPayload = buildSessionPromptPayload(textOverride ?? deps.input(), contextPrefix)
     const r = deps.ready()
     if (!promptPayload.text || !r) return
 
-    deps.setInput('')
-    if (refs.textareaEl) refs.textareaEl.style.height = 'auto'
+    // An explicit text (review-bar action) must not wipe the user's composer draft.
+    if (textOverride === undefined) {
+      deps.setInput('')
+      if (refs.textareaEl) refs.textareaEl.style.height = 'auto'
+    }
     deps.remoteSync.markLocalActivity()
     try {
       if (deps.queueMode() === 'steer')

@@ -11,6 +11,7 @@ import { IPC } from '../src/lib/ipc'
 
 const update = (text: string) => ({
   todoFiles: [{ source: 'TODO.md', openCount: 1, items: [{ text, checked: false }] }],
+  documents: [],
   timestamp: 1,
 })
 

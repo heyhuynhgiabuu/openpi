@@ -1592,3 +1592,61 @@
   overflow: hidden;
   padding: 0;
 }
+
+/* Plan / walkthrough review action bar (FilePreviewPane) */
+.fv-artifact-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-raised);
+}
+.fv-artifact-bar-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fv-artifact-bar-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--ash);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fv-artifact-btn {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast),
+    background var(--duration-fast);
+}
+.fv-artifact-btn:hover:not(:disabled) {
+  background: var(--surface-overlay, var(--surface-raised));
+}
+.fv-artifact-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.fv-artifact-btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+.fv-artifact-btn--primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}

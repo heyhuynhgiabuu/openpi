@@ -2,9 +2,11 @@
 import { createMemo, createSignal, createTrackedEffect } from 'solid-js'
 import { type FindEditorHandle, useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import { useFilePreviewSave } from '../hooks/useFilePreviewSave'
-import type { NewFileLineComment } from '../lib/fileLineComments'
+import { useArtifactDoc } from '../hooks/useArtifactDocuments'
+import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { localFileUrl } from '../lib/localFileUrl'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
+import { ArtifactReviewBar } from './ArtifactReviewBar'
 import type { ViewMode } from './FilePreviewBody'
 import { FilePreviewBody } from './FilePreviewBody'
 import { FilePreviewFindBar } from './FilePreviewFindBar'
@@ -30,6 +32,10 @@ interface FilePreviewPaneProps {
   fileRailOpen?: boolean
   onToggleFileRail?: () => void
   onClose: () => void
+  isStreaming?: boolean
+  lineComments?: readonly FileLineComment[]
+  /** Review bar: send prompt text through the composer pipeline (comments get prefixed). */
+  onSendPrompt?: (text: string) => void
 }
 
 export function FilePreviewPane(props: FilePreviewPaneProps) {
@@ -44,6 +50,10 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     props.relativePath.startsWith('/') ? props.relativePath : `${props.cwd}/${props.relativePath}`
   )
   const imgSrc = createMemo(() => localFileUrl(absPath()))
+
+  // `openpi:` plan/walkthrough docs force the raw preview (line-comment gutter) + review bar.
+  const artifactDoc = useArtifactDoc(normalizedPath)
+  const effectiveIsMarkdown = createMemo(() => isMarkdown() && !artifactDoc())
 
   const [content, setContent] = createSignal<string | null>(null)
   const [editBuffer, setEditBuffer] = createSignal('')
@@ -244,6 +254,13 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           onReplaceAll={find.replaceAll}
         />
 
+        <ArtifactReviewBar
+          doc={artifactDoc()}
+          isStreaming={Boolean(props.isStreaming)}
+          hasComments={Boolean(props.lineComments?.some((c) => c.path === normalizedPath()))}
+          onSendPrompt={props.onSendPrompt ?? (() => {})}
+        />
+
         <FilePreviewBody
           saveError={save.saveError()}
           readOnly={readOnly()}
@@ -255,7 +272,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           content={content()}
           mode={mode()}
           editBuffer={editBuffer()}
-          isMarkdown={isMarkdown()}
+          isMarkdown={effectiveIsMarkdown()}
           isHtml={isHtml()}
           wordWrap={wordWrap()}
           findOpen={find.findOpen()}

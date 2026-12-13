@@ -20,6 +20,12 @@ function writeTodo(cwd: string, content: string, name = 'TODO.md') {
   fs.writeFileSync(path.join(dir, name), content)
 }
 
+function writeArtifact(cwd: string, rel: string, content: string) {
+  const filePath = path.join(cwd, '.pi', 'artifacts', rel)
+  fs.mkdirSync(path.dirname(filePath), { recursive: true })
+  fs.writeFileSync(filePath, content)
+}
+
 function watch(getWorkspacePath: () => string | null) {
   const send = vi.fn()
   const watcher = startArtifactWatcher({
@@ -131,5 +137,115 @@ describe('artifactWatcher', () => {
 
     expect(updates()).toHaveLength(2)
     expect(updates()[1].todoFiles).toEqual([])
+  })
+
+  it('emits plan and walkthrough documents with title and status', () => {
+    const cwd = makeWorkspace()
+    writeArtifact(
+      cwd,
+      'plans/demo.md',
+      '---\nopenpi: plan\nstatus: awaiting_review\n---\n# Plan: demo\nbody\n'
+    )
+    writeArtifact(cwd, 'walkthroughs/demo.md', '---\nopenpi: walkthrough\n---\n# WT: demo\nbody\n')
+    const { watcher, updates } = watch(() => cwd)
+    watcher.stop()
+
+    expect(updates()).toHaveLength(1)
+    const docs = updates()[0].documents
+    expect(docs).toHaveLength(2)
+    expect(docs).toContainEqual(
+      expect.objectContaining({
+        kind: 'plan',
+        relPath: '.pi/artifacts/plans/demo.md',
+        title: 'Plan: demo',
+        status: 'awaiting_review',
+      })
+    )
+    expect(docs).toContainEqual(
+      expect.objectContaining({
+        kind: 'walkthrough',
+        relPath: '.pi/artifacts/walkthroughs/demo.md',
+        title: 'WT: demo',
+        status: null,
+      })
+    )
+  })
+
+  it('sorts documents newest first and falls back to the filename slug for the title', () => {
+    const cwd = makeWorkspace()
+    writeArtifact(cwd, 'plans/old.md', '---\nopenpi: plan\n---\nbody\n')
+    vi.advanceTimersByTime(10)
+    writeArtifact(cwd, 'plans/new.md', '---\nopenpi: plan\n---\n# New\nbody\n')
+    const { watcher, updates } = watch(() => cwd)
+    watcher.stop()
+
+    const docs = updates()[0].documents
+    expect(docs[0].relPath).toBe('.pi/artifacts/plans/new.md')
+    expect(docs[1]).toEqual(expect.objectContaining({ title: 'old' }))
+  })
+
+  it('ignores markdown without an openpi frontmatter marker', () => {
+    const cwd = makeWorkspace()
+    writeArtifact(cwd, 'plans/notes.md', '---\nstatus: awaiting_review\n---\n# Notes\n')
+    writeArtifact(cwd, 'plans/other.md', '---\nopenpi: other\n---\n# Other\n')
+    writeArtifact(cwd, 'plain.md', '# No frontmatter\n')
+    const { watcher, updates } = watch(() => cwd)
+    watcher.stop()
+
+    expect(updates()).toHaveLength(1)
+    expect(updates()[0].documents).toEqual([])
+  })
+
+  it('re-emits when a document changes or is deleted', () => {
+    const cwd = makeWorkspace()
+    writeArtifact(cwd, 'plans/demo.md', '---\nopenpi: plan\nstatus: awaiting_review\n---\n# P\n')
+    const { watcher, updates } = watch(() => cwd)
+
+    writeArtifact(cwd, 'plans/demo.md', '---\nopenpi: plan\nstatus: approved\n---\n# P\n')
+    vi.advanceTimersByTime(2000)
+    expect(updates().at(-1)?.documents[0].status).toBe('approved')
+
+    fs.rmSync(path.join(cwd, '.pi', 'artifacts', 'plans', 'demo.md'))
+    vi.advanceTimersByTime(2000)
+    watcher.stop()
+    expect(updates().at(-1)?.documents).toEqual([])
+  })
+
+  it('caps document candidates at 50 files', () => {
+    const cwd = makeWorkspace()
+    for (let i = 0; i < 60; i += 1) {
+      writeArtifact(
+        cwd,
+        'plans/p' + String(i).padStart(2, '0') + '.md',
+        '---\nopenpi: plan\n---\n# P' + i + '\n'
+      )
+    }
+    const { watcher, updates } = watch(() => cwd)
+    watcher.stop()
+
+    expect(updates()[0].documents.length).toBe(50)
+  })
+
+  it('ignores markdown deeper than one subfolder level', () => {
+    const cwd = makeWorkspace()
+    writeArtifact(cwd, 'plans/deep/x.md', '---\nopenpi: plan\n---\n# Deep\n')
+    const { watcher, updates } = watch(() => cwd)
+    watcher.stop()
+
+    expect(updates()[0].documents).toEqual([])
+  })
+
+  it('clears documents when the workspace changes', () => {
+    const a = makeWorkspace()
+    writeArtifact(a, 'plans/demo.md', '---\nopenpi: plan\n---\n# P\n')
+    const b = makeWorkspace()
+    let active = a
+    const { watcher, updates } = watch(() => active)
+
+    active = b
+    vi.advanceTimersByTime(2000)
+    watcher.stop()
+
+    expect(updates().at(-1)?.documents).toEqual([])
   })
 })
