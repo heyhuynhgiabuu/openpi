@@ -1,13 +1,19 @@
 /**
  * browserAgentBridge.ts — main-side control lock for agent-driven browser
  * control. At most one durable conversation controls the guest view at a
- * time; the lock is keyed by conversationId, released at run end or by the
- * user's Stop affordance (which releases the agent's CDP session but does
- * not abort the run). Per-conversation origin grants (see agentPolicy.ts)
- * live here and are cleared on release. Renderer is notified through the
- * BROWSER_AGENT_STATE push channel.
+ * time; the lock is keyed by conversationId, released at run end (`endRun`)
+ * or by the user's Stop affordance (`releaseControl('user-stop')` — which
+ * also marks the conversation stopped so it cannot re-seize control for the
+ * rest of that run; `endRun` clears the mark). Per-conversation origin
+ * grants (see agentPolicy.ts) live here and are cleared on release.
+ *
+ * While the agent controls, guest navigations are re-checked through
+ * `agentNavigationCheck` — registered with browserSession's guards by the
+ * IPC layer — and blocked attempts are recorded as notes for the next tool
+ * result. Renderer is notified through the BROWSER_AGENT_STATE push channel.
  */
 import type { BrowserAgentState } from '../../../src/lib/ipc'
+import { checkAgentNavigation } from './agentPolicy'
 import type { BrowserViewController } from './browserView'
 
 export interface BrowserAgentBridgeDeps {
@@ -17,27 +23,61 @@ export interface BrowserAgentBridgeDeps {
 
 export type AcquireControlResult = { type: 'ok' } | { type: 'blocked'; reason: string }
 
+/** Guest-navigation verdict consulted while (or not) the agent holds control. */
+export type AgentNavCheckResult = { type: 'allow' } | { type: 'block'; reason: string }
+
 export interface BrowserAgentBridge {
   acquireControl(conversationId: number): AcquireControlResult
   releaseControl(who: number | 'user-stop'): void
+  /** Run settled: release any held control and clear the stopped mark. */
+  endRun(conversationId: number): void
   isAgentControlling(): boolean
   controllingConversationId(): number | null
   controller(): BrowserViewController | null
   /** Lazily-created per-conversation origin grant set (cleared on release). */
   grantsFor(conversationId: number): Set<string>
+  /**
+   * Re-check a guest navigation while the agent controls (wired into
+   * browserSession's will-navigate/will-redirect/will-frame-navigate guards).
+   * Not controlling → allow (defer to the normal user-navigation policy).
+   */
+  agentNavigationCheck(url: string): AgentNavCheckResult
+  /** Blocked-navigation notes recorded for a conversation; drains the queue. */
+  drainNavNotes(conversationId: number): string[]
 }
 
 export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserAgentBridge {
   let controlling: number | null = null
   const grants = new Map<number, Set<string>>()
+  const stopped = new Set<number>()
+  const navNotes = new Map<number, string[]>()
 
   const state = (): BrowserAgentState =>
-    controlling === null
-      ? { controlling: false }
-      : { controlling: true, conversationId: controlling }
+    controlling === null ? { type: 'idle' } : { type: 'controlling', conversationId: controlling }
+
+  const note = (text: string) => {
+    if (controlling === null) return
+    let list = navNotes.get(controlling)
+    if (!list) navNotes.set(controlling, (list = []))
+    if (list.length < 20) list.push(text)
+  }
+
+  const release = () => {
+    if (controlling === null) return
+    const released = controlling
+    controlling = null
+    grants.delete(released)
+    deps.emit(state())
+  }
 
   return {
     acquireControl(conversationId) {
+      if (stopped.has(conversationId)) {
+        return {
+          type: 'blocked',
+          reason: 'The user stopped browser control for this run',
+        }
+      }
       if (controlling === null || controlling === conversationId) {
         const first = controlling === null
         controlling = conversationId
@@ -53,12 +93,16 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
       if (controlling === null) return
       if (who !== 'user-stop' && who !== controlling) return
       const released = controlling
-      controlling = null
-      grants.delete(released)
+      if (who === 'user-stop') stopped.add(released)
+      release()
       // Stop releases the debugger too — the user should never be left with a
       // hidden agent session still attached to the guest page.
       deps.getController()?.cdp().releaseOwner('agent', 'user stopped the agent')
-      deps.emit(state())
+    },
+    endRun(conversationId) {
+      stopped.delete(conversationId)
+      navNotes.delete(conversationId)
+      if (controlling === conversationId) release()
     },
     isAgentControlling() {
       return controlling !== null
@@ -73,6 +117,22 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
       let set = grants.get(conversationId)
       if (!set) grants.set(conversationId, (set = new Set()))
       return set
+    },
+    agentNavigationCheck(url) {
+      if (controlling === null) return { type: 'allow' }
+      const verdict = checkAgentNavigation(url, grants.get(controlling) ?? new Set<string>())
+      if (verdict.type === 'allow') return { type: 'allow' }
+      const reason =
+        verdict.type === 'ask'
+          ? `Blocked agent navigation to ${verdict.origin} (origin not allowed)`
+          : verdict.reason
+      note(`navigation to ${url.slice(0, 500)} blocked: ${reason}`)
+      return { type: 'block', reason }
+    },
+    drainNavNotes(conversationId) {
+      const list = navNotes.get(conversationId) ?? []
+      navNotes.delete(conversationId)
+      return list
     },
   }
 }

@@ -81,7 +81,7 @@ describe('cdpSession manager', () => {
     })
   })
 
-  it('re-acquiring as the same owner returns the held session', () => {
+  it('re-acquiring as the agent returns the held session; the picker may not re-enter', () => {
     const world = makeContents()
     const cdp = createCdpSessionManager({ contents: () => world.contents })
     const first = cdp.acquire('agent')
@@ -89,6 +89,15 @@ describe('cdpSession manager', () => {
     if (first.type !== 'ok' || again.type !== 'ok') throw new Error('expected ok')
     expect(again.session).toBe(first.session)
     expect(world.commands).toEqual([])
+
+    const world2 = makeContents()
+    const cdp2 = createCdpSessionManager({ contents: () => world2.contents })
+    expect(cdp2.acquire('picker').type).toBe('ok')
+    // A picker re-acquire is a restart racing a release — refuse it.
+    expect(cdp2.acquire('picker')).toEqual({
+      type: 'blocked',
+      reason: 'The element picker is already active',
+    })
   })
 
   it('enforces the explicit method allowlist', async () => {

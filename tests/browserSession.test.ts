@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   guardBrowserApp,
   guardBrowserContents,
   guardBrowserSession,
+  setBrowserAgentNavGuard,
 } from '../electron/services/browser/browserSession'
+
+afterEach(() => {
+  setBrowserAgentNavGuard(null)
+})
 
 interface FakeSession {
   setPermissionRequestHandler: ReturnType<typeof vi.fn>
@@ -192,6 +197,30 @@ describe('guardBrowserContents', () => {
     const event = { preventDefault: vi.fn(), url: 'file:///etc/hosts' }
     wc.handlers['will-navigate'](event)
     expect(event.preventDefault).toHaveBeenCalled()
+  })
+
+  it('prevents will-navigate when the agent nav guard blocks the origin', () => {
+    setBrowserAgentNavGuard((url) =>
+      url.startsWith('https://external.example')
+        ? { type: 'block', reason: 'origin not allowed' }
+        : { type: 'allow' }
+    )
+    const wc = makeFakeContents()
+    // SAFETY: minimal WebContents-shaped fake.
+    guardBrowserContents(wc as never)
+    const blocked = { preventDefault: vi.fn(), url: 'https://external.example/secret' }
+    wc.handlers['will-navigate'](blocked)
+    expect(blocked.preventDefault).toHaveBeenCalled()
+    const redirect = { preventDefault: vi.fn(), url: 'https://external.example/2' }
+    wc.handlers['will-redirect'](redirect)
+    expect(redirect.preventDefault).toHaveBeenCalled()
+    const frame = { preventDefault: vi.fn(), url: 'https://external.example/3', isMainFrame: true }
+    wc.handlers['will-frame-navigate'](frame)
+    expect(frame.preventDefault).toHaveBeenCalled()
+    // Allowed targets pass through to the normal user-navigation policy.
+    const ok = { preventDefault: vi.fn(), url: 'http://127.0.0.1:3000/' }
+    wc.handlers['will-navigate'](ok)
+    expect(ok.preventDefault).not.toHaveBeenCalled()
   })
 })
 

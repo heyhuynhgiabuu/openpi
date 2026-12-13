@@ -24,7 +24,7 @@ describe('browserAgentBridge', () => {
   it('locks to one conversation; same conversation re-enters', () => {
     const { bridge, emitted } = harness()
     expect(bridge.acquireControl(7)).toEqual({ type: 'ok' })
-    expect(emitted).toEqual([{ controlling: true, conversationId: 7 }])
+    expect(emitted).toEqual([{ type: 'controlling', conversationId: 7 }])
     expect(bridge.acquireControl(8)).toEqual({
       type: 'blocked',
       reason: 'Another conversation (7) is controlling the browser',
@@ -41,7 +41,7 @@ describe('browserAgentBridge', () => {
     bridge.grantsFor(7).add('https://example.com')
     bridge.releaseControl(7)
     expect(bridge.isAgentControlling()).toBe(false)
-    expect(emitted).toEqual([{ controlling: true, conversationId: 7 }, { controlling: false }])
+    expect(emitted).toEqual([{ type: 'controlling', conversationId: 7 }, { type: 'idle' }])
     // Grants were cleared: the set is rebuilt empty.
     expect(bridge.grantsFor(7).size).toBe(0)
     // A different conversation may now take control.
@@ -63,13 +63,58 @@ describe('browserAgentBridge', () => {
     bridge.releaseControl('user-stop')
     expect(bridge.isAgentControlling()).toBe(false)
     expect(releaseOwner).toHaveBeenCalledWith('agent', 'user stopped the agent')
-    expect(emitted).toEqual([{ controlling: true, conversationId: 9 }, { controlling: false }])
+    expect(emitted).toEqual([{ type: 'controlling', conversationId: 9 }, { type: 'idle' }])
   })
 
   it('exposes the current controller', () => {
     const controller = fakeController()
     const { bridge } = harness(controller)
     expect(bridge.controller()).toBe(controller)
+  })
+
+  it('user-stop marks the conversation stopped; it cannot re-seize control', () => {
+    const { bridge } = harness()
+    bridge.acquireControl(9)
+    bridge.releaseControl('user-stop')
+    expect(bridge.acquireControl(9)).toEqual({
+      type: 'blocked',
+      reason: 'The user stopped browser control for this run',
+    })
+    // Another conversation is unaffected.
+    expect(bridge.acquireControl(10)).toEqual({ type: 'ok' })
+  })
+
+  it('endRun releases held control and clears the stopped mark', () => {
+    const { bridge, emitted } = harness()
+    bridge.acquireControl(9)
+    bridge.releaseControl('user-stop')
+    bridge.endRun(9)
+    expect(bridge.acquireControl(9)).toEqual({ type: 'ok' })
+    bridge.endRun(9)
+    expect(bridge.isAgentControlling()).toBe(false)
+    expect(emitted.at(-1)).toEqual({ type: 'idle' })
+  })
+
+  it('agentNavigationCheck defers to user policy when not controlling', () => {
+    const { bridge } = harness()
+    expect(bridge.agentNavigationCheck('https://external.example/')).toEqual({ type: 'allow' })
+    expect(bridge.drainNavNotes(1)).toEqual([])
+  })
+
+  it('agentNavigationCheck blocks ungranted external origins and records a note', () => {
+    const { bridge } = harness()
+    bridge.acquireControl(7)
+    expect(bridge.agentNavigationCheck('http://127.0.0.1:8080/a')).toEqual({ type: 'allow' })
+    bridge.grantsFor(7).add('https://granted.example')
+    expect(bridge.agentNavigationCheck('https://granted.example/x')).toEqual({ type: 'allow' })
+    const denied = bridge.agentNavigationCheck('https://external.example/')
+    expect(denied.type).toBe('block')
+    expect(bridge.agentNavigationCheck('file:///etc/hosts').type).toBe('block')
+    const notes = bridge.drainNavNotes(7)
+    expect(notes).toHaveLength(2)
+    expect(notes[0]).toContain('https://external.example/')
+    // Drained.
+    expect(bridge.drainNavNotes(7)).toEqual([])
   })
 })
 
@@ -89,6 +134,9 @@ describe('BROWSER_AGENT_STOP IPC', () => {
       controllingConversationId: vi.fn(() => null),
       controller: vi.fn(() => null),
       grantsFor: vi.fn(() => new Set<string>()),
+      endRun: vi.fn(),
+      agentNavigationCheck: vi.fn(() => ({ type: 'allow' }) as const),
+      drainNavNotes: vi.fn(() => []),
     }
     registerBrowserIpc({
       ipcMain,

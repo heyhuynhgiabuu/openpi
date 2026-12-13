@@ -89,13 +89,11 @@ export function createElementPicker(deps: ElementPickerDeps) {
     const wc = pick.session.contents
     wc.removeListener('did-start-navigation', pick.onNavigate)
     wc.removeListener('before-input-event', pick.onInput)
-    // Restore inspect mode first (best-effort), then always release — the
-    // debugger must never stay attached after a pick. A lost session's send
-    // rejects, so release still runs via .then.
-    void pick.session
-      .send('Overlay.setInspectMode', { mode: 'none' })
-      .catch(() => undefined)
-      .then(() => pick.session.release())
+    // Restore inspect mode best-effort, then release synchronously — an async
+    // release would leave a window where a restarted pick re-acquires the
+    // doomed session and the pending cleanup detaches it underneath.
+    void pick.session.send('Overlay.setInspectMode', { mode: 'none' }).catch(() => undefined)
+    pick.session.release()
     deps.emit(result)
   }
 

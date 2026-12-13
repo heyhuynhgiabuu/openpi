@@ -120,9 +120,15 @@ export function createCdpSessionManager(deps: CdpSessionDeps): CdpSessionManager
 
   return {
     acquire(owner, handlers = {}) {
-      // Re-acquiring as the current owner is idempotent (agent re-entry).
       if (held) {
-        if (held.owner === owner) return { type: 'ok', session: held.session }
+        // Only the agent may re-enter an existing session (tool calls arrive
+        // on the same owner across a run). The picker is a one-shot flow: a
+        // same-owner acquire there is a restart racing a pending release, and
+        // handing back the old session would let stale cleanup detach it.
+        if (held.owner === owner) {
+          if (owner === 'agent') return { type: 'ok', session: held.session }
+          return { type: 'blocked', reason: 'The element picker is already active' }
+        }
         return { type: 'blocked', reason: BLOCKED_BY[held.owner] }
       }
       const wc = deps.contents()

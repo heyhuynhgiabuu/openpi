@@ -16,6 +16,7 @@ import {
 } from '../../src/lib/ipc'
 import type { BrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import { createBrowserAgentBridge } from '../services/browser/browserAgentBridge'
+import { setBrowserAgentNavGuard } from '../services/browser/browserSession'
 import type { BrowserViewController } from '../services/browser/browserView'
 import { createBrowserViewController } from '../services/browser/browserView'
 
@@ -108,6 +109,7 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
         if (win && !win.isDestroyed()) win.webContents.send(IPC.BROWSER_AGENT_STATE, state)
       },
     })
+  setBrowserAgentNavGuard((url) => bridge.agentNavigationCheck(url))
 
   deps.ipcMain.handle(IPC.BROWSER_AGENT_STOP, async () => {
     bridge.releaseControl('user-stop')
