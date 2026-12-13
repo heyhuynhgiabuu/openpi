@@ -2,10 +2,9 @@
  * Sidebar — the persistent left sessions navigation. Expanded: fixed-width
  * session list with a resize handle. Collapsed (manual or auto): 44px rail.
  */
-import { GitBranch, PanelLeftClose, Plus } from '@/lib/icons'
-import { createMemo, Show } from 'solid-js'
+import { GitBranch, Plus, Search } from '@/lib/icons'
+import { createSignal, onCleanup, Show } from 'solid-js'
 import { useSessionActivity } from '../../hooks/useSessionActivity'
-import { NOTABLE_ACTIVITY_STATUSES } from '../../lib/ipc'
 import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
 import { formatKeyLabel } from '../../lib/keybindings'
 import { isMacPlatform } from '../../lib/shortcutFormat'
@@ -26,18 +25,12 @@ export type SidebarProps = Omit<SessionListProps, 'activity'> & {
 
 export function Sidebar(props: SidebarProps) {
   const activity = useSessionActivity()
-  // Counts every notable attention entry, not just listed ones — the badge
-  // summarizes Needs attention, which is workspace-independent. Archived and
-  // deleted sessions can't inflate it: lifecycle IPC drops their tracker
-  // entries, whose final idle push clears the rows here.
-  const attentionCount = createMemo(
-    () =>
-      new Set(
-        activity()
-          .filter((entry) => NOTABLE_ACTIVITY_STATUSES.has(entry.status))
-          .map((entry) => entry.sessionPath)
-      ).size
-  )
+  const [searchOpen, setSearchOpen] = createSignal(false)
+  // /resume (openpi:focus-sidebar-search) opens the on-demand search field;
+  // the field focuses itself on mount.
+  const openSearch = () => setSearchOpen(true)
+  document.addEventListener('openpi:focus-sidebar-search', openSearch)
+  onCleanup(() => document.removeEventListener('openpi:focus-sidebar-search', openSearch))
 
   return (
     <nav class="app-sidebar" aria-label="Sessions" data-collapsed={props.collapsed || undefined}>
@@ -45,8 +38,6 @@ export function Sidebar(props: SidebarProps) {
         when={!props.collapsed}
         fallback={
           <SidebarRail
-            attentionCount={attentionCount()}
-            onExpand={props.onToggleCollapsed}
             onNewSession={props.onNewSession}
             onNewWorktreeSession={props.onNewWorktreeSession}
           />
@@ -58,37 +49,41 @@ export function Sidebar(props: SidebarProps) {
             <div class="sidebar-header-actions">
               <button
                 type="button"
-                class="sidebar-header-btn sidebar-new-session"
-                title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
-                aria-label="New session"
-                onClick={props.onNewSession}
+                class="sidebar-header-btn"
+                title="Search sessions"
+                aria-label="Toggle session search"
+                aria-pressed={searchOpen() ? 'true' : 'false'}
+                onClick={() => setSearchOpen((open) => !open)}
               >
-                <Plus size={15} />
+                <Search size={14} />
               </button>
-              <Show when={props.onNewWorktreeSession}>
-                {(onNewWorktree) => (
-                  <button
-                    type="button"
-                    class="sidebar-header-btn sidebar-new-worktree"
-                    title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
-                    aria-label="New worktree session"
-                    onClick={() => onNewWorktree()()}
-                  >
-                    <GitBranch size={14} />
-                  </button>
-                )}
-              </Show>
               <NotificationInbox onSelectSession={props.onSelectSession} />
-              <button
-                type="button"
-                class="sidebar-collapse"
-                title="Collapse sessions sidebar"
-                aria-label="Collapse sessions sidebar"
-                onClick={props.onToggleCollapsed}
-              >
-                <PanelLeftClose size={14} />
-              </button>
             </div>
+          </div>
+          <div class="sidebar-new-row">
+            <button
+              type="button"
+              class="sidebar-new-session"
+              title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
+              aria-label="New session"
+              onClick={props.onNewSession}
+            >
+              <Plus size={14} />
+              <span>New session</span>
+            </button>
+            <Show when={props.onNewWorktreeSession}>
+              {(onNewWorktree) => (
+                <button
+                  type="button"
+                  class="sidebar-row-action sidebar-new-worktree"
+                  title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
+                  aria-label="New worktree session"
+                  onClick={() => onNewWorktree()()}
+                >
+                  <GitBranch size={13} />
+                </button>
+              )}
+            </Show>
           </div>
           <SessionList
             sessions={props.sessions}
@@ -101,6 +96,8 @@ export function Sidebar(props: SidebarProps) {
             onArchiveSession={props.onArchiveSession}
             onRenameSession={props.onRenameSession}
             onDeleteSession={props.onDeleteSession}
+            searchOpen={searchOpen()}
+            onCloseSearch={() => setSearchOpen(false)}
           />
         </div>
         <ResizeHandle

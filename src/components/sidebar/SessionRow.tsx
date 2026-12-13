@@ -9,8 +9,9 @@ import type { ActivityStatus, SessionListItem } from '../../lib/ipc'
 import { formatCurrency, formatRelativeTime } from '../../lib/sessionView'
 import { sanitizeSessionTitle } from '../../lib/sessionTitle'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
+import { Check, Pin, PinOff } from '@/lib/icons'
 import { createSignal, Show } from 'solid-js'
-import { SessionActivityDot } from './SessionActivityDot'
+import { SessionActivityDot, SessionUnreadDot } from './SessionActivityDot'
 import { SessionRowMenu, type SessionRowMenuAnchor } from './SessionRowMenu'
 
 export interface SessionRowProps {
@@ -83,7 +84,10 @@ export function SessionRow(props: SessionRowProps) {
         }}
         title={props.session.cwd}
       >
-        <SessionActivityDot status={props.activityStatus} />
+        <SessionActivityDot
+          status={props.activityStatus}
+          worktreeBranch={props.session.worktreeBranch ?? null}
+        />
         <span class="sidebar-session-title">{title()}</span>
         <span class="sidebar-session-meta">
           <Show when={props.workspaceHint}>
@@ -102,20 +106,52 @@ export function SessionRow(props: SessionRowProps) {
             </span>
           </Show>
           <span class="sidebar-session-time">{formatRelativeTime(props.session.updatedAt)}</span>
+          <SessionUnreadDot status={props.activityStatus} />
         </span>
       </button>
-      <SessionRowMenu
-        pinned={props.pinned}
-        title={title()}
-        open={menuOpen()}
-        anchor={menuAnchor()}
-        onOpenChange={onMenuOpenChange}
-        onRestoreFocus={() => rowRef?.focus()}
-        onPin={props.onPin}
-        onArchive={props.onArchive}
-        onRename={props.onRename}
-        onDelete={props.onDelete}
-      />
+      {/* Hover/focus-only actions overlay the meta so they never reserve width. */}
+      <div class="sidebar-row-actions" data-open={menuOpen() || undefined}>
+        <button
+          type="button"
+          class="sidebar-row-action"
+          tabindex="-1"
+          title={props.pinned ? 'Unpin' : 'Pin'}
+          aria-label={`${props.pinned ? 'Unpin' : 'Pin'} ${title()}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            props.onPin()
+          }}
+        >
+          <Show when={props.pinned} fallback={<Pin size={13} />}>
+            <PinOff size={13} />
+          </Show>
+        </button>
+        <button
+          type="button"
+          class="sidebar-row-action"
+          tabindex="-1"
+          title="Mark done (archive)"
+          aria-label={`Archive ${title()}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            props.onArchive()
+          }}
+        >
+          <Check size={13} />
+        </button>
+        <SessionRowMenu
+          pinned={props.pinned}
+          title={title()}
+          open={menuOpen()}
+          anchor={menuAnchor()}
+          onOpenChange={onMenuOpenChange}
+          onRestoreFocus={() => rowRef?.focus()}
+          onPin={props.onPin}
+          onArchive={props.onArchive}
+          onRename={props.onRename}
+          onDelete={props.onDelete}
+        />
+      </div>
     </div>
   )
 }

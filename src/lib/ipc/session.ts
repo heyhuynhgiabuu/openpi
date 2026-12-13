@@ -119,6 +119,8 @@ export const sessionListItemSchema = z.object({
   entryCount: z.number(),
   branchCount: z.number(),
   lastModel: z.string(),
+  /** Branch of the isolated git worktree this session runs in (session_worktrees), if any. */
+  worktreeBranch: z.string().nullable().optional(),
   active: z.boolean(),
 })
 export type SessionListItem = z.infer<typeof sessionListItemSchema>

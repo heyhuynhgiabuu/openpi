@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@solidjs/testing-library'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionList } from '../src/components/sidebar/SessionList'
 import { SessionRow } from '../src/components/sidebar/SessionRow'
@@ -71,7 +71,10 @@ describe('SessionList', () => {
     const headings = [...container.querySelectorAll('.sidebar-section-heading')].map((el) =>
       el.textContent?.trim()
     )
-    expect(headings[0]).toContain('Pinned (1)')
+    expect(headings[0]).toContain('Pinned')
+    expect(
+      container.querySelector('.sidebar-section-heading .sidebar-section-count')?.textContent
+    ).toBe('1')
     const pinnedSection = container.querySelectorAll('.sidebar-section')[0]
     expect(pinnedSection?.textContent).toContain('keep me')
   })
@@ -96,7 +99,7 @@ describe('SessionList', () => {
   })
 
   it('filters rows via the search input', () => {
-    const { container } = renderList()
+    const { container } = renderList({ searchOpen: true })
     const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
     if (!input) throw new Error('search input not rendered')
     fireEvent.input(input, { target: { value: 'second' } })
@@ -110,7 +113,7 @@ describe('SessionList', () => {
 
 describe('SessionList — roving focus across re-renders', () => {
   it('after filtering and clearing, exactly one row is tabbable and arrows work', () => {
-    const { container } = renderList()
+    const { container } = renderList({ searchOpen: true })
     const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
     if (!input) throw new Error('search input not rendered')
     fireEvent.input(input, { target: { value: 'first' } })
@@ -171,5 +174,108 @@ describe('SessionRow', () => {
       (el) => el.textContent
     )
     expect(labels).toHaveLength(2)
+  })
+
+  it('hides the search field until opened and closes it on Escape, clearing the filter', () => {
+    const closed = renderList()
+    expect(closed.container.querySelector('.sidebar-search-input')).toBeNull()
+    closed.unmount()
+
+    const onCloseSearch = vi.fn()
+    const { container } = renderList({ searchOpen: true, onCloseSearch })
+    const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
+    if (!input) throw new Error('search input not rendered')
+    fireEvent.input(input, { target: { value: 'second' } })
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(1)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    flush()
+    expect(onCloseSearch).toHaveBeenCalledTimes(1)
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(2)
+  })
+
+  it('keeps the heading when the only section is collapsed', () => {
+    const { container } = renderList()
+    const toggle = container.querySelector<HTMLButtonElement>('.sidebar-section-toggle')
+    if (!toggle) throw new Error('section toggle missing')
+    fireEvent.click(toggle)
+    flush()
+    expect(container.querySelector('.sidebar-empty')).toBeNull()
+    expect(container.querySelector('.sidebar-section-toggle')?.textContent).toContain('Recent')
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(0)
+    fireEvent.click(toggle)
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(2)
+  })
+
+  it('collapses a section from its heading and drops its rows from arrow navigation', () => {
+    const pinned = session({ path: '/p.jsonl', title: 'keep me' })
+    const { container } = renderList({
+      sessions: [pinned, session({ title: 'other' })],
+      pinnedSessions: new Set(['/p.jsonl']),
+    })
+    const toggle = container.querySelector<HTMLButtonElement>('.sidebar-section-toggle')
+    if (!toggle) throw new Error('section toggle missing')
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(toggle)
+    flush()
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    const titles = [...container.querySelectorAll('.sidebar-session-title')].map(
+      (el) => el.textContent
+    )
+    expect(titles).toEqual(['other'])
+    const tabbable = [...container.querySelectorAll('.sidebar-session-open')].filter(
+      (el) => el.getAttribute('tabindex') === '0'
+    )
+    expect(tabbable).toHaveLength(1)
+  })
+})
+
+describe('SessionList — search lifecycle', () => {
+  it('closes search when the list unmounts (sidebar collapse)', async () => {
+    const onCloseSearch = vi.fn()
+    const { unmount } = renderList({ searchOpen: true, onCloseSearch })
+    unmount()
+    await Promise.resolve()
+    expect(onCloseSearch).toHaveBeenCalled()
+  })
+
+  it('shows matches inside a collapsed section while searching', () => {
+    const { container } = renderList({ searchOpen: true })
+    const toggle = container.querySelector<HTMLButtonElement>('.sidebar-section-toggle')
+    if (!toggle) throw new Error('section toggle missing')
+    fireEvent.click(toggle)
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(0)
+    const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
+    if (!input) throw new Error('search input not rendered')
+    fireEvent.input(input, { target: { value: 'second' } })
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(1)
+  })
+
+  it('drops the filter when search is closed from outside the field', () => {
+    const [open, setOpen] = createSignal(true)
+    const props = {
+      sessions: [session({ title: 'first thread' }), session({ title: 'second thread' })],
+      activity: [],
+      workspaces: [],
+      activeSessionPath: null,
+      pinnedSessions: new Set<string>(),
+      onSelectSession: vi.fn(),
+      onPinSession: vi.fn(),
+      onArchiveSession: vi.fn(),
+      onRenameSession: vi.fn(),
+      onDeleteSession: vi.fn(),
+    }
+    const { container } = render(() => <SessionList {...props} searchOpen={open()} />)
+    const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
+    if (!input) throw new Error('search input not rendered')
+    fireEvent.input(input, { target: { value: 'second' } })
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(1)
+    setOpen(false)
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(2)
   })
 })

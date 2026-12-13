@@ -1,4 +1,5 @@
 import { fireEvent, render } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../src/components/sidebar/Sidebar'
 
@@ -33,19 +34,33 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
   return { props, ...render(() => <Sidebar {...props} />) }
 }
 
-describe('Sidebar header actions', () => {
-  it('puts new session, new worktree, inbox, and collapse in one header row', () => {
+describe('Sidebar header and new-session row', () => {
+  it('keeps the header to search + inbox and puts New session in its own row', () => {
     const { container } = renderSidebar()
-    const labels = [...container.querySelectorAll('.sidebar-header-actions > button')].map(
+    const header = [...container.querySelectorAll('.sidebar-header-actions > button')].map(
       (button) => button.getAttribute('aria-label')
     )
-    expect(labels).toEqual([
-      'New session',
-      'New worktree session',
-      'Notifications',
-      'Collapse sessions sidebar',
-    ])
-    expect(container.querySelector('.sidebar-actions')).toBeNull()
+    expect(header).toEqual(['Toggle session search', 'Notifications'])
+    const newRow = [...container.querySelectorAll('.sidebar-new-row button')].map((button) =>
+      button.getAttribute('aria-label')
+    )
+    expect(newRow).toEqual(['New session', 'New worktree session'])
+    expect(container.querySelector('.sidebar-collapse')).toBeNull()
+  })
+
+  it('opens the search field from the header and from /resume', () => {
+    const { container, getByLabelText, unmount } = renderSidebar()
+    expect(container.querySelector('.sidebar-search-input')).toBeNull()
+    fireEvent.click(getByLabelText('Toggle session search'))
+    flush()
+    expect(container.querySelector('.sidebar-search-input')).toBeTruthy()
+    fireEvent.click(getByLabelText('Toggle session search'))
+    flush()
+    expect(container.querySelector('.sidebar-search-input')).toBeNull()
+    document.dispatchEvent(new CustomEvent('openpi:focus-sidebar-search'))
+    flush()
+    expect(container.querySelector('.sidebar-search-input')).toBeTruthy()
+    unmount()
   })
 
   it('wires the header icon buttons to their actions', () => {

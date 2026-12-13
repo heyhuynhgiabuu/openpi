@@ -1,14 +1,23 @@
 /**
- * SessionList — the sidebar's session navigation: new-session actions, search,
- * Needs attention, Pinned and Recent sections, and arrow-key roving-tabindex
- * navigation.
+ * SessionList — the sidebar's session navigation: the on-demand search field,
+ * collapsible Needs attention / Pinned / Recent sections, and arrow-key
+ * roving-tabindex navigation.
  */
-import { ListOrdered, Search } from '@/lib/icons'
-import { createMemo, createSignal, createTrackedEffect, For, Show, untrack } from 'solid-js'
+import { Folder, ListOrdered, Search, X } from '@/lib/icons'
+import {
+  createMemo,
+  createSignal,
+  createTrackedEffect,
+  For,
+  onCleanup,
+  Show,
+  untrack,
+} from 'solid-js'
 import type { ActivityEntry, ActivityStatus, SessionListItem, WorkspaceInfo } from '../../lib/ipc'
 import type { GroupMode } from '../../types/session'
 import { buildSidebarSections } from '../../lib/sidebarSections'
 import { SessionRow } from './SessionRow'
+import { SidebarSectionHeading } from './SidebarSectionHeading'
 
 export interface SessionListProps {
   sessions: SessionListItem[]
@@ -21,11 +30,27 @@ export interface SessionListProps {
   onArchiveSession: (session: SessionListItem) => void
   onRenameSession: (path: string) => void
   onDeleteSession: (session: SessionListItem) => void
+  /** The search field is on demand (header search button, /resume). */
+  searchOpen?: boolean
+  onCloseSearch?: () => void
 }
 
 export function SessionList(props: SessionListProps) {
   const [query, setQuery] = createSignal('')
   const [groupBy, setGroupBy] = createSignal<GroupMode>('workspace')
+  const [collapsedSections, setCollapsedSections] = createSignal<ReadonlySet<string>>(new Set())
+  // A search shows every match: collapse is ignored while a query is active.
+  // The filter only applies while the field is open — closing search from
+  // the header must not leave the list silently filtered.
+  const activeQuery = () => (props.searchOpen ? query() : '')
+  const isCollapsed = (key: string) => !activeQuery().trim() && collapsedSections().has(key)
+  const toggleSection = (key: string) =>
+    setCollapsedSections((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   // Focus is tracked by session path so inserting a row (new session, pin)
   // can't slide the roving tab stop onto a different session.
   const [focusPath, setFocusPath] = createSignal<string | null>(null)
@@ -38,7 +63,7 @@ export function SessionList(props: SessionListProps) {
       activity: props.activity,
       workspaces: props.workspaces,
       pinned: props.pinnedSessions,
-      query: query(),
+      query: activeQuery(),
       groupBy: groupBy(),
     })
   )
@@ -57,7 +82,9 @@ export function SessionList(props: SessionListProps) {
 
   // Flattened rows across every section/group — the unit arrow keys walk.
   const flatRows = createMemo(() =>
-    sections().flatMap((section) => section.groups.flatMap((group) => group.sessions))
+    sections().flatMap((section) =>
+      isCollapsed(section.key) ? [] : section.groups.flatMap((group) => group.sessions)
+    )
   )
   // Path → flat index, rebuilt whenever the visible rows change. No render-time
   // counters: a recreated row must resolve to the same index.
@@ -113,35 +140,68 @@ export function SessionList(props: SessionListProps) {
     }
   }
 
+  const closeSearch = () => {
+    setQuery('')
+    props.onCloseSearch?.()
+  }
+  // The list unmounts when the sidebar collapses and loses its query; close
+  // search too so a later re-expand doesn't remount an empty field that
+  // steals focus from the composer.
+  // Deferred: Solid forbids reactive writes inside a disposal (owned scope).
+  onCleanup(() => queueMicrotask(() => props.onCloseSearch?.()))
+
   const toggleGroupBy = () => setGroupBy((m) => (m === 'workspace' ? 'time' : 'workspace'))
 
   return (
     <div class="sidebar-list">
-      <div class="sidebar-search">
-        <Search size={13} class="sidebar-search-icon" />
-        <input
-          class="sidebar-search-input"
-          placeholder="Search sessions"
-          aria-label="Search sessions"
-          value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
-      </div>
+      <Show when={props.searchOpen}>
+        <div class="sidebar-search">
+          <Search size={13} class="sidebar-search-icon" />
+          <input
+            ref={(el) => queueMicrotask(() => el.focus())}
+            class="sidebar-search-input"
+            placeholder="Search sessions"
+            aria-label="Search sessions"
+            value={query()}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return
+              e.preventDefault()
+              closeSearch()
+            }}
+          />
+          <button
+            type="button"
+            class="sidebar-search-close"
+            title="Close search"
+            aria-label="Close search"
+            onClick={closeSearch}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      </Show>
 
       <div class="sidebar-list-scroll">
         <Show
-          when={flatRows().length > 0}
+          // Sections, not rows: collapsing every section must keep the headings.
+          when={sections().length > 0}
           fallback={
             <div class="sidebar-empty">
-              {query().trim() ? `No sessions matching "${query()}"` : 'No sessions yet.'}
+              {activeQuery().trim()
+                ? `No sessions matching "${activeQuery()}"`
+                : 'No sessions yet.'}
             </div>
           }
         >
           <For each={sections()} keyed={(section) => section.key}>
             {(section) => (
               <section class="sidebar-section" aria-label={section().label}>
-                <div class="sidebar-section-heading">
-                  <span>{section().label}</span>
+                <SidebarSectionHeading
+                  section={section()}
+                  collapsed={isCollapsed(section().key)}
+                  onToggle={() => toggleSection(section().key)}
+                >
                   <Show when={section().key === 'recent'}>
                     <button
                       type="button"
@@ -151,46 +211,53 @@ export function SessionList(props: SessionListProps) {
                       onClick={toggleGroupBy}
                     >
                       <ListOrdered size={12} />
-                      {groupBy() === 'workspace' ? 'Workspace' : 'Time'}
                     </button>
                   </Show>
-                </div>
-                <For each={section().groups} keyed={(group) => group.key}>
-                  {(group) => (
-                    <div class="sidebar-group">
-                      {/* A lone group's label repeats the only workspace/day — noise. */}
-                      <Show when={section().key === 'recent' && section().groups.length > 1}>
-                        <div class="sidebar-group-label">{group().label}</div>
-                      </Show>
-                      <For each={group().sessions} keyed={(session) => session.path}>
-                        {(session) => {
-                          const path = () => session().path
-                          const index = () => indexByPath().get(path()) ?? -1
-                          return (
-                            <SessionRow
-                              ref={(el) => {
-                                rowRefs.set(path(), el)
-                              }}
-                              session={session()}
-                              active={path() === props.activeSessionPath}
-                              pinned={props.pinnedSessions.has(path())}
-                              activityStatus={activityByPath().get(path())}
-                              workspaceHint={workspaceHintFor(session())}
-                              focused={focusedIndex() === index()}
-                              onFocus={() => setFocusPath(path())}
-                              onKeyDown={onListKeyDown}
-                              onSelect={() => props.onSelectSession(path())}
-                              onPin={() => props.onPinSession(path())}
-                              onArchive={() => props.onArchiveSession(session())}
-                              onRename={() => props.onRenameSession(path())}
-                              onDelete={() => props.onDeleteSession(session())}
-                            />
-                          )
-                        }}
-                      </For>
-                    </div>
-                  )}
-                </For>
+                </SidebarSectionHeading>
+                <Show when={!isCollapsed(section().key)}>
+                  <For each={section().groups} keyed={(group) => group.key}>
+                    {(group) => (
+                      <div class="sidebar-group">
+                        {/* A lone group's label repeats the only workspace/day — noise. */}
+                        <Show when={section().key === 'recent' && section().groups.length > 1}>
+                          <div class="sidebar-group-label">
+                            <Show when={groupBy() === 'workspace'}>
+                              <Folder size={12} class="sidebar-group-icon" />
+                            </Show>
+                            <span class="sidebar-group-name">{group().label}</span>
+                            <span class="sidebar-section-count">{group().sessions.length}</span>
+                          </div>
+                        </Show>
+                        <For each={group().sessions} keyed={(session) => session.path}>
+                          {(session) => {
+                            const path = () => session().path
+                            const index = () => indexByPath().get(path()) ?? -1
+                            return (
+                              <SessionRow
+                                ref={(el) => {
+                                  rowRefs.set(path(), el)
+                                }}
+                                session={session()}
+                                active={path() === props.activeSessionPath}
+                                pinned={props.pinnedSessions.has(path())}
+                                activityStatus={activityByPath().get(path())}
+                                workspaceHint={workspaceHintFor(session())}
+                                focused={focusedIndex() === index()}
+                                onFocus={() => setFocusPath(path())}
+                                onKeyDown={onListKeyDown}
+                                onSelect={() => props.onSelectSession(path())}
+                                onPin={() => props.onPinSession(path())}
+                                onArchive={() => props.onArchiveSession(session())}
+                                onRename={() => props.onRenameSession(path())}
+                                onDelete={() => props.onDeleteSession(session())}
+                              />
+                            )
+                          }}
+                        </For>
+                      </div>
+                    )}
+                  </For>
+                </Show>
               </section>
             )}
           </For>

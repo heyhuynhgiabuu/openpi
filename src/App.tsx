@@ -21,6 +21,7 @@ import { createSidePanelToggles, useWorkbenchChrome } from './app/useWorkbenchCh
 import { useSidebarChrome } from './app/useSidebarChrome'
 import { createTopBarDerived } from './app/topBarDerived'
 import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
+import { useAttentionCount } from './hooks/useAttentionCount'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction } from './lib/ipc'
 import type { KeybindingOverrides } from './lib/keybindings'
@@ -34,6 +35,7 @@ export default function App() {
     import('./components/customizations/CustomizationsModal').ActiveTab | undefined
   >(undefined)
   const chrome = useWorkbenchChrome()
+  const attentionCount = useAttentionCount()
   const sidebar = useSidebarChrome({
     sidePanelExpanded: chrome.sidePanelExpanded,
     // Cmd-B must not flip a sidebar hidden behind the Homescreen overlay.
@@ -175,6 +177,15 @@ export default function App() {
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
               onNewWorktreeSession={topBar.onNewWorktreeSession()}
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
+              onToggleSidebar={() => {
+                // The Homescreen hides the sidebar: leave it and show the sidebar.
+                if (!homescreenOpen()) return sidebar.toggleCollapsed()
+                setHomescreenOpen(false)
+                sidebar.expand()
+              }}
+              sidebarCollapsed={sidebar.collapsed()}
+              attentionCount={attentionCount()}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
               workspacePath={cwd()}
               isPinnedSession={topBar.isPinnedSession()}
               onTogglePinSession={topBar.togglePinActive}
