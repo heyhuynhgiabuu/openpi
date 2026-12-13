@@ -59,6 +59,7 @@ interface ActivePick {
   onDetach: (...args: unknown[]) => void
   onNavigate: (...args: unknown[]) => void
   onDestroyed: (...args: unknown[]) => void
+  onInput: (...args: unknown[]) => void
 }
 
 const INSPECT_HIGHLIGHT = {
@@ -96,6 +97,7 @@ export function createElementPicker(deps: ElementPickerDeps) {
     wc.debugger.removeListener('detach', pick.onDetach)
     wc.removeListener('did-start-navigation', pick.onNavigate)
     wc.removeListener('destroyed', pick.onDestroyed)
+    wc.removeListener('before-input-event', pick.onInput)
     const detach = () => {
       if (!wc.isDestroyed() && wc.debugger.isAttached()) {
         try {
@@ -176,9 +178,24 @@ export function createElementPicker(deps: ElementPickerDeps) {
       const pick: ActivePick = {
         contents: wc,
         onMessage: (_event, method, params) => {
+          if (method === 'Overlay.inspectModeCanceled') {
+            finish(pick, { type: 'cancelled' })
+            return
+          }
           if (method !== 'Overlay.inspectNodeRequested') return
           const parsed = inspectNodeParamsSchema.safeParse(params)
           if (parsed.success) void pickNode(pick, parsed.data.backendNodeId)
+        },
+        // The guest owns keyboard focus while picking, so renderer Esc handlers
+        // never fire — cancel on the native input event too.
+        onInput: (_event, input) => {
+          const parsed = z
+            .object({ type: z.string().optional(), key: z.string().optional() })
+            .passthrough()
+            .safeParse(input)
+          if (parsed.success && parsed.data.type === 'keyDown' && parsed.data.key === 'Escape') {
+            finish(pick, { type: 'cancelled' })
+          }
         },
         onDetach: () => finish(pick, { type: 'cancelled' }),
         onNavigate: (_event, _url, _isInPlace, isMainFrame) => {
@@ -191,6 +208,7 @@ export function createElementPicker(deps: ElementPickerDeps) {
       wc.debugger.on('detach', pick.onDetach)
       wc.on('did-start-navigation', pick.onNavigate)
       wc.on('destroyed', pick.onDestroyed)
+      wc.on('before-input-event', pick.onInput)
       try {
         await send(wc, 'DOM.enable')
         await send(wc, 'Overlay.enable')

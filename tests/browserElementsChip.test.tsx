@@ -4,11 +4,13 @@ import { render } from '@solidjs/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ComposerChipsRow } from '../src/components/composer/ComposerChipsRow'
+import { SendButton } from '../src/components/composer/SendButton'
 import { useAppFileManager } from '../src/hooks/useAppFileManager'
-import type { BrowserElementContext } from '../src/lib/browserElements'
+import type { BrowserElementItem } from '../src/lib/browserElements'
 import type { BrowserPickResult } from '../src/lib/ipc'
 
-const element: BrowserElementContext = {
+const element: BrowserElementItem = {
+  id: 'pick-1',
   url: 'http://page.test/',
   title: 'Page',
   selector: 'button#go.btn',
@@ -21,7 +23,7 @@ const rowProps = {
   loadedSkills: [],
   attachedFiles: [],
   lineComments: [],
-  browserElements: [] as BrowserElementContext[],
+  browserElements: [] as BrowserElementItem[],
   onRemoveAgent: () => {},
   onRemoveSkill: () => {},
   onRemoveFile: () => {},
@@ -52,7 +54,38 @@ describe('browser element chip', () => {
     expect(chip?.textContent).toContain('<button> button#go.btn')
     const remove = chip?.querySelector('.ctx-chip-remove') as HTMLButtonElement | null
     remove?.click()
-    expect(onRemove).toHaveBeenCalledWith('http://page.test/|button#go.btn')
+    expect(onRemove).toHaveBeenCalledWith('pick-1')
+  })
+})
+
+describe('SendButton with browser elements', () => {
+  const containers: HTMLElement[] = []
+  afterEach(() => containers.splice(0).forEach((el) => el.remove()))
+
+  it('is enabled with one picked element and empty input', () => {
+    const container = document.createElement('div')
+    containers.push(container)
+    document.body.append(container)
+    render(
+      () => (
+        <SendButton
+          isStreaming={false}
+          isShellRunning={false}
+          shellMode={false}
+          input=""
+          attachedFilesCount={0}
+          lineCommentsCount={0}
+          browserElementsCount={1}
+          loadedSkillsCount={0}
+          onSend={() => {}}
+          onShellSend={() => {}}
+          onAbort={() => {}}
+        />
+      ),
+      container
+    )
+    const btn = container.querySelector<HTMLButtonElement>('.composer-send-btn')
+    expect(btn?.disabled).toBe(false)
   })
 })
 
@@ -86,18 +119,23 @@ describe('useAppFileManager browser elements', () => {
         return d
       })
       {
-        for (let i = 0; i < 6; i += 1) {
-          pickListener?.({ type: 'picked', element: { ...element, selector: `sel${i}` } })
-        }
+        // Two distinct elements may share a selector (e.g. two li.item) — only an
+        // identical repick (same url + selector + html) dedupes.
         pickListener?.({ type: 'picked', element })
+        pickListener?.({
+          type: 'picked',
+          element: { ...element, html: '<button id="go">Other</button>' },
+        })
+        pickListener?.({ type: 'picked', element }) // exact repick — ignored
         flush()
-        expect(fm.browserElements()).toHaveLength(5)
-        expect(fm.browserElements().some((e) => e.selector === 'button#go.btn')).toBe(true)
-        expect(fm.browserElements().some((e) => e.selector === 'sel0')).toBe(false)
+        expect(fm.browserElements()).toHaveLength(2)
 
-        fm.removeBrowserElement(`${element.url}|${element.selector}`)
+        const first = fm.browserElements()[0]
+        expect(first?.id).toBeTruthy()
+        fm.removeBrowserElement(first?.id ?? '')
         flush()
-        expect(fm.browserElements()).toHaveLength(4)
+        expect(fm.browserElements()).toHaveLength(1)
+        expect(fm.browserElements()[0]?.html).toContain('Other')
 
         await fm.handleSend()
         expect(send).toHaveBeenCalledTimes(1)

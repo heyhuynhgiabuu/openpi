@@ -205,6 +205,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             attachedPaths={attachedSet()}
             attachedFilesCount={props.attachedFiles.length}
             lineCommentsCount={props.lineComments.length}
+            browserElementsCount={props.browserElements.length}
             loadedSkillsCount={props.loadedSkills.length}
             input={props.input}
             shellMode={shellMode()}

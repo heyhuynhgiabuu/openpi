@@ -1,5 +1,5 @@
 import { type Component, For, Show } from 'solid-js'
-import type { BrowserElementContext } from '../../lib/browserElements'
+import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type { SkillItem } from '../../lib/ipc'
 import { AgentChip, BrowserElementChip, FileChip, LineCommentChip, SkillChip } from './Chips'
@@ -10,12 +10,12 @@ export interface ComposerChipsRowProps {
   loadedSkills: SkillItem[]
   attachedFiles: string[]
   lineComments: FileLineComment[]
-  browserElements: BrowserElementContext[]
+  browserElements: BrowserElementItem[]
   onRemoveAgent: (name: string) => void
   onRemoveSkill: (name: string) => void
   onRemoveFile: (relPath: string) => void
   onRemoveLineComment: (id: string) => void
-  onRemoveBrowserElement: (key: string) => void
+  onRemoveBrowserElement: (id: string) => void
 }
 
 export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
@@ -58,7 +58,7 @@ export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
         {(element) => (
           <BrowserElementChip
             element={element}
-            onRemove={() => props.onRemoveBrowserElement(`${element.url}|${element.selector}`)}
+            onRemove={() => props.onRemoveBrowserElement(element.id)}
           />
         )}
       </For>

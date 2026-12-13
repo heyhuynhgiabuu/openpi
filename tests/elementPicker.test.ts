@@ -197,6 +197,29 @@ describe('elementPicker', () => {
     expect(emitted).toEqual([{ type: 'cancelled' }])
   })
 
+  it('Overlay.inspectModeCanceled cancels the pick and detaches', async () => {
+    const world = makeContents()
+    const { picker, emitted } = makePicker(world)
+    await picker.start()
+    world.emitDbg('message', 'Overlay.inspectModeCanceled')
+    await tick()
+    expect(emitted).toEqual([{ type: 'cancelled' }])
+    expect(world.debug.isAttached()).toBe(false)
+  })
+
+  it('Escape via the guest before-input-event cancels while the guest owns focus', async () => {
+    const world = makeContents()
+    const { picker, emitted } = makePicker(world)
+    await picker.start()
+    world.emitWc('before-input-event', { type: 'keyDown', key: 'Escape' })
+    await tick()
+    expect(emitted).toEqual([{ type: 'cancelled' }])
+    expect(world.debug.isAttached()).toBe(false)
+    // The input listener is removed with the pick: a later Escape is inert.
+    world.emitWc('before-input-event', { type: 'keyDown', key: 'Escape' })
+    expect(emitted).toHaveLength(1)
+  })
+
   it('a second start while picking is a no-op', async () => {
     const world = makeContents()
     const { picker } = makePicker(world)

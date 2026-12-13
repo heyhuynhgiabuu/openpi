@@ -3,6 +3,11 @@ import type { PickedBrowserElement } from './ipc'
 /** One element picked in the in-app browser — untrusted page data, never trusted markup. */
 export type BrowserElementContext = PickedBrowserElement
 
+/** A picked element as held by the composer: the id keys chips and removal. */
+export type BrowserElementItem = BrowserElementContext & { id: string }
+
+export const BROWSER_ELEMENTS_MAX = 5
+
 const escapeAttr = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 

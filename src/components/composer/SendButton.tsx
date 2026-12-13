@@ -8,6 +8,7 @@ interface SendButtonProps {
   input: string
   attachedFilesCount: number
   lineCommentsCount: number
+  browserElementsCount: number
   loadedSkillsCount: number
   onSend: () => void
   onShellSend: () => void
@@ -29,6 +30,7 @@ export const SendButton: Component<SendButtonProps> = (props) => {
               : !props.input.trim() &&
                 props.attachedFilesCount === 0 &&
                 props.lineCommentsCount === 0 &&
+                props.browserElementsCount === 0 &&
                 props.loadedSkillsCount === 0
           }
           title={props.shellMode ? 'Run shell command (Enter)' : 'Send (Enter)'}

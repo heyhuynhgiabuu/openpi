@@ -2,7 +2,7 @@ import { BookOpen, Bot, Globe, MessageSquare } from '@/lib/icons'
 import type { Component } from 'solid-js'
 import { Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
-import type { BrowserElementContext } from '../../lib/browserElements'
+import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import { formatCompactLineRange } from '../../lib/fileLineComments'
 import type { SkillItem } from '../../lib/ipc'
@@ -63,7 +63,7 @@ export const LineCommentChip: Component<LineCommentChipProps> = (props) => {
   )
 }
 
-type BrowserElementChipProps = { element: BrowserElementContext; onRemove: () => void }
+type BrowserElementChipProps = { element: BrowserElementItem; onRemove: () => void }
 
 export const BrowserElementChip: Component<BrowserElementChipProps> = (props) => (
   <span class="ctx-chip" title={`${props.element.url} — ${props.element.selector}`}>

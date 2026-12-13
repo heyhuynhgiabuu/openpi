@@ -3,7 +3,11 @@ import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComment
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, SkillItem } from '../lib/ipc'
 import { makeDiffPreviewTab } from '../lib/previewTabs'
-import { formatBrowserElementsPrompt, type BrowserElementContext } from '../lib/browserElements'
+import {
+  BROWSER_ELEMENTS_MAX,
+  formatBrowserElementsPrompt,
+  type BrowserElementItem,
+} from '../lib/browserElements'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 import { usePreviewTabs } from './usePreviewTabs'
 
@@ -18,7 +22,7 @@ interface UseAppFileManagerOptions {
 export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [attachedFiles, setAttachedFiles] = createSignal<string[]>([])
   const [lineComments, setLineComments] = createSignal<FileLineComment[]>([])
-  const [browserElements, setBrowserElements] = createSignal<BrowserElementContext[]>([])
+  const [browserElements, setBrowserElements] = createSignal<BrowserElementItem[]>([])
   const [loadedSkills, setLoadedSkills] = createSignal<SkillItem[]>([])
   const [hiddenModels, setHiddenModels] = createSignal<Set<string>>(new Set())
   const [diffFiles, setDiffFiles] = createSignal<GitChangedFile[]>([])
@@ -56,16 +60,20 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     setLineComments((prev) => prev.filter((comment) => comment.id !== id))
   }
 
-  const elementKey = (el: BrowserElementContext) => `${el.url}|${el.selector}`
-  const removeBrowserElement = (key: string) => {
-    setBrowserElements((prev) => prev.filter((el) => elementKey(el) !== key))
+  const removeBrowserElement = (id: string) => {
+    setBrowserElements((prev) => prev.filter((el) => el.id !== id))
   }
 
   const offPickResult = window.openpi?.browser?.onBrowserPickResult((result) => {
     if (result.type !== 'picked') return
-    const el = result.element
+    const el: BrowserElementItem = {
+      ...result.element,
+      id: globalThis.crypto?.randomUUID?.() ?? `pick-${Date.now()}`,
+    }
     setBrowserElements((prev) =>
-      prev.some((e) => elementKey(e) === elementKey(el)) ? prev : [...prev, el].slice(-5)
+      prev.some((e) => e.url === el.url && e.selector === el.selector && e.html === el.html)
+        ? prev
+        : [...prev, el].slice(-BROWSER_ELEMENTS_MAX)
     )
   })
   onCleanup(() => offPickResult?.())
