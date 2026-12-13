@@ -149,6 +149,7 @@ export function WorkbenchLayout(props: {
             }
             onRenameSession={props.onRenameSession}
             onDeleteSession={props.requestDeleteSession}
+            archive={props.archive}
           />
           <div class="workbench-center">
             <div class="workbench-main">

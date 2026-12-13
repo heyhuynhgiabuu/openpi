@@ -27,6 +27,7 @@ export async function listArchivedSessions(
     results.push({
       archivedPath: item.path,
       originalPath: item.path,
+      title: item.title,
       workspaceName: displayNameForPath(item.workspacePath),
       archivedAt: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
     })
@@ -73,7 +74,8 @@ export async function listArchivedSessions(
       const inner = dirName.replace(/^--/, '').replace(/--$/, '')
       const segments = inner.split('-').filter((segment) => segment.length > 0)
       const workspaceName = segments[segments.length - 1] ?? dirName
-      results.push({ archivedPath, originalPath, workspaceName, archivedAt: mtime })
+      const title = path.basename(originalPath).replace(/\.jsonl$/, '') || 'Untitled session'
+      results.push({ archivedPath, originalPath, title, workspaceName, archivedAt: mtime })
     }
   }
 

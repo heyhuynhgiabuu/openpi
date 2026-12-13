@@ -38,9 +38,14 @@ export async function loadDurableSessionMeta(
 
 export async function listArchivedDurableSessions(
   db: SqliteDatabase
-): Promise<Array<{ path: string; workspacePath: string; archivedAt: string }>> {
-  const rows = await db.all<{ path: string; workspace_path: string; archived_at: string }>(
-    `select path, workspace_path, archived_at from sessions
+): Promise<Array<{ path: string; title: string; workspacePath: string; archivedAt: string }>> {
+  const rows = await db.all<{
+    path: string
+    title: string
+    workspace_path: string
+    archived_at: string
+  }>(
+    `select path, title, workspace_path, archived_at from sessions
      where durable_conversation_id is not null
        and archived_at is not null
        and deleted_at is null
@@ -49,6 +54,7 @@ export async function listArchivedDurableSessions(
   )
   return rows.map((row) => ({
     path: row.path,
+    title: row.title,
     workspacePath: row.workspace_path,
     archivedAt: row.archived_at,
   }))

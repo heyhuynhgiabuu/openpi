@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   isNotableStatus,
   reduceActivity,
+  settleViewed,
   toActivityEvent,
   type ActivityEntry,
 } from '../electron/session/sessionActivity'
@@ -233,4 +234,22 @@ describe('reduceActivity — settle semantics', () => {
     const result = batch([{ type: 'agent_settled', aborted: true }])
     expect(result.status).toBe('idle')
   })
+})
+
+describe('settleViewed', () => {
+  it('settles unreviewed and error entries to idle with the new timestamp', () => {
+    expect(settleViewed(entry({ status: 'unreviewed' }), 42)).toEqual(
+      entry({ status: 'idle', since: 42 })
+    )
+    expect(settleViewed(entry({ status: 'error', reason: 'boom' }), 7)).toEqual(
+      entry({ status: 'idle', since: 7, reason: 'boom' })
+    )
+  })
+
+  it.each(['idle', 'running', 'needs_input', 'compacting'] as const)(
+    'leaves %s untouched',
+    (status) => {
+      expect(settleViewed(entry({ status }), 42)).toBeNull()
+    }
+  )
 })

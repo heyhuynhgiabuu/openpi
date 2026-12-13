@@ -95,6 +95,8 @@ export const sessionApi = {
     ipcRenderer.invoke(IPC.NOTIFICATIONS_MARK_READ, markNotificationsReadSchema.parse({ ids })),
   markAllNotificationsRead: (): Promise<void> =>
     ipcRenderer.invoke(IPC.NOTIFICATIONS_MARK_ALL_READ),
+  markAllActivityViewed: (): Promise<void> =>
+    ipcRenderer.invoke(IPC.SESSION_ACTIVITY_MARK_ALL_VIEWED),
   onNotificationsUpdate: (cb: (snapshot: NotificationSnapshot) => void): (() => void) => {
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- preload event payloads are unknown by construction and are safeParsed on the next line.
     const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {

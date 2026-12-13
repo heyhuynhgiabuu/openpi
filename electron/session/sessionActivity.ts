@@ -120,6 +120,16 @@ export function reduceActivity(
   }
 }
 
+/**
+ * Viewing a conversation settles a pending unreviewed/error into idle. Null
+ * when the entry has nothing to settle (running/needs_input/compacting are
+ * live states, never cleared by viewing).
+ */
+export function settleViewed(entry: ActivityEntry, at: number): ActivityEntry | null {
+  if (entry.status !== 'unreviewed' && entry.status !== 'error') return null
+  return { ...entry, status: 'idle', since: at }
+}
+
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined)
 const isRunFailure = (v: unknown): v is { reason?: unknown; detail?: unknown } =>
