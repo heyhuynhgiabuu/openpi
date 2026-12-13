@@ -2642,6 +2642,8 @@
 }
 .todo-list-tray__item--doing .todo-list-tray__icon {
   color: var(--ink);
+}
+.todo-list-tray__icon--spin {
   animation: spin 1.2s linear infinite;
 }
 .todo-list-tray__item--todo {

@@ -5,6 +5,8 @@
  */
 import { GitBranch, PanelLeft, Plus } from '@/lib/icons'
 import { Show } from 'solid-js'
+import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
+import { formatKeyLabel } from '../../lib/keybindings'
 
 interface Props {
   attentionCount: number
@@ -49,7 +51,7 @@ export function SidebarRail(props: Props) {
           <button
             type="button"
             class="sidebar-rail-button"
-            title="New worktree session"
+            title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
             aria-label="New worktree session"
             onClick={() => onNewWorktree()()}
           >

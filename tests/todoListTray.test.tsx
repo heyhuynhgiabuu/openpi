@@ -48,6 +48,20 @@ describe('TodoListTray', () => {
     ])
   })
 
+  it('spins the current item only while the agent is streaming', () => {
+    const idle = renderExpanded()
+    expect(idle.container.querySelector('.todo-list-tray__icon--spin')).toBeNull()
+    idle.unmount()
+    const result = render(() => <TodoListTray todoFiles={[file()]} isStreaming />)
+    const header = result.container.querySelector<HTMLButtonElement>('.todo-list-tray__header')
+    if (!header) throw new Error('tray header missing')
+    fireEvent.click(header)
+    flush()
+    const spinning = result.container.querySelectorAll('.todo-list-tray__icon--spin')
+    expect(spinning).toHaveLength(1)
+    expect(spinning[0]?.closest('li')?.className).toContain('todo-list-tray__item--doing')
+  })
+
   it('labels each item with its state for assistive technology', () => {
     const { container } = renderExpanded()
     const labels = [...container.querySelectorAll('.todo-list-tray__item')].map((item) =>

@@ -150,7 +150,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
             />
-            <TodoListTray todoFiles={props.session.todoFiles} />
+            <TodoListTray todoFiles={props.session.todoFiles} isStreaming={props.isStreaming} />
           </div>
 
           <ConversationWorkspaceBanners

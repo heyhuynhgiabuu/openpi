@@ -1,9 +1,18 @@
-import { CheckCircle2, ChevronDown, ChevronRight, CircleDashed, Loader2 } from '@/lib/icons'
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CircleDashed,
+  CircleDot,
+  Loader2,
+} from '@/lib/icons'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { TodoListFile } from '../lib/ipc'
 
 export interface TodoListTrayProps {
   todoFiles: TodoListFile[]
+  /** Only a running agent is "doing" anything — idle sessions show a static marker. */
+  isStreaming?: boolean
 }
 
 type TodoState = 'done' | 'doing' | 'todo'
@@ -65,8 +74,14 @@ export function TodoListTray(props: TodoListTrayProps) {
                       <Match when={stateAt(index()) === 'done'}>
                         <CheckCircle2 size={15} class="todo-list-tray__icon" />
                       </Match>
+                      <Match when={stateAt(index()) === 'doing' && props.isStreaming}>
+                        <Loader2
+                          size={15}
+                          class="todo-list-tray__icon todo-list-tray__icon--spin"
+                        />
+                      </Match>
                       <Match when={stateAt(index()) === 'doing'}>
-                        <Loader2 size={15} class="todo-list-tray__icon" />
+                        <CircleDot size={15} class="todo-list-tray__icon" />
                       </Match>
                       <Match when={stateAt(index()) === 'todo'}>
                         <CircleDashed size={15} class="todo-list-tray__icon" />
