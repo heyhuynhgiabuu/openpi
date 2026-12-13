@@ -132,7 +132,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return ready
     }
     stopActiveEvents = stop
-    activity.setActive(params.conversationId)
+    // Viewing a subagent child counts as viewing its root: child conversations
+    // never have `sessions` rows, so admitting them would synthesize activity
+    // rows whose archive/delete silently no-op (Invariant #4).
+    activity.setActive(
+      params.ownerTaskId == null ? params.conversationId : params.rootConversationId
+    )
     void syncActivitySubscriptions(harness)
     deps.onActiveConversationChanged?.()
     return ready

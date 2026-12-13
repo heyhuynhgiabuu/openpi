@@ -12,8 +12,9 @@ import { z } from 'zod'
 import type { SidecarMessage } from '../electron/pi/hostProtocol'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
-import { parseDurableSessionPath } from '../electron/session/durablePath'
+import { durableSessionPath, parseDurableSessionPath } from '../electron/session/durablePath'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { createConversationViewClient } from '../src/lib/conversationViewClient'
 
 const fauxHolder: {
   faux: ReturnType<typeof fauxProvider> | null
@@ -276,4 +277,92 @@ describe('DurableMainHost command integration', () => {
     })
     expect(reopened.sessionFile).toBe(switchedSessionFile)
   })
+
+  it(
+    'attaching a subagent child keeps activity rooted at the parent conversation',
+    { timeout: 60_000 },
+    async () => {
+      const first = await openHost()
+      unified = first.unified
+      host = first.host
+      const ready = await host.startSession(workspace)
+      const parentId = parseDurableSessionPath(ready.sessionFile ?? '')
+      if (parentId === null) throw new Error('no durable id in sessionFile')
+      const faux = fauxHolder.faux
+      if (!faux) throw new Error('faux provider not initialized')
+
+      const viewClient = createConversationViewClient()
+      let latestSubagentIds: number[] = []
+      const stopView = await host.subscribeActiveConversationView((patch) => {
+        const view = viewClient.apply(patch)
+        latestSubagentIds = view.subagents.flatMap((s) => s.childConversationIds)
+      })
+
+      faux.setResponses([
+        fauxAssistantMessage(
+          [fauxToolCall('subagent_spawn', { name: 'researcher', task: 'check files' })],
+          { stopReason: 'toolUse' }
+        ),
+        fauxAssistantMessage('child finished'),
+        fauxAssistantMessage('parent done'),
+      ])
+      host.sendCommand({ type: 'prompt', text: 'spawn researcher' })
+      const childId = await vi.waitFor(
+        () => {
+          const id = latestSubagentIds[0]
+          expect(id).toBeDefined()
+          return id
+        },
+        { timeout: 15_000 }
+      )
+      if (childId === undefined) throw new Error('no child conversation id')
+
+      // Let run 1 settle while viewed before prompting again.
+      await vi.waitFor(
+        () => {
+          expect(host?.activitySnapshot().find((e) => e.conversationId === parentId)?.status).toBe(
+            'idle'
+          )
+        },
+        { timeout: 15_000 }
+      )
+
+      // Run 2: a delayed response keeps the run in flight long enough to detach
+      // before it settles, so the root lands as 'unreviewed'.
+      faux.appendResponses([
+        async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1_500))
+          return fauxAssistantMessage('second turn')
+        },
+      ])
+      host.sendCommand({ type: 'prompt', text: 'again' })
+      await vi.waitFor(
+        () => {
+          expect(
+            emitted.filter((m) => m.type === 'session_event' && m.event.type === 'agent_start')
+              .length
+          ).toBe(2)
+        },
+        { timeout: 15_000 }
+      )
+      await host.detachForeground()
+      await vi.waitFor(
+        () => {
+          expect(host?.activitySnapshot().find((e) => e.conversationId === parentId)?.status).toBe(
+            'unreviewed'
+          )
+        },
+        { timeout: 15_000 }
+      )
+
+      // Opening the child (as the UI's subagent Open action does) must not admit
+      // a durable://<child> row — only the root entry, now viewed → idle.
+      await host.startSession(workspace, { sessionFile: durableSessionPath(childId) })
+      const entries = host.activitySnapshot()
+      expect(entries.map((e) => e.conversationId)).toEqual([parentId])
+      expect(entries.every((e) => e.sessionPath === durableSessionPath(parentId))).toBe(true)
+      expect(entries.find((e) => e.conversationId === parentId)?.status).toBe('idle')
+      await stopView?.().catch(() => undefined)
+    }
+  )
 })
