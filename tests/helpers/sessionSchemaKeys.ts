@@ -1,0 +1,23 @@
+/** Primary-key and index schema pins for the session sqlite database. */
+import { NOTIFICATION_INDEXES } from './notificationSchema'
+
+export const PRIMARY_KEYS: Array<[table: string, columns: string[]]> = [
+  ['sessions', ['path']],
+  ['session_entries', ['session_path', 'entry_id']],
+  ['workspaces', ['path']],
+  ['remote_targets', ['id']],
+  ['prefs', ['key']],
+  ['notification_events', ['id']],
+]
+
+/** [name, table, indexed columns, unique] — a unique index here would break inserts. */
+export const EXPECTED_INDEXES: Array<[string, string, string[], boolean]> = [
+  ['idx_sessions_workspace', 'sessions', ['workspace_path'], false],
+  ['idx_sessions_created', 'sessions', ['created_at'], false],
+  ['idx_sessions_updated', 'sessions', ['updated_at'], false],
+  ['idx_sessions_durable_conv', 'sessions', ['durable_conversation_id'], false],
+  ['idx_sessions_root_conv', 'sessions', ['root_conversation_id'], false],
+  ['idx_sessions_owner_task', 'sessions', ['owner_task_id'], false],
+  ['idx_session_entries_parent', 'session_entries', ['session_path', 'parent_id'], false],
+  ...NOTIFICATION_INDEXES,
+]

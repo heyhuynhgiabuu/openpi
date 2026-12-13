@@ -5,6 +5,11 @@
  * a missing column breaks the store at runtime ("no such column") or silently
  * changes stored numbers.
  */
+import {
+  NOTIFICATION_COLUMN_DEFAULTS,
+  NOTIFICATION_COLUMN_TYPES,
+  NOTIFICATION_NOT_NULL,
+} from './notificationSchema'
 
 export const SESSIONS_COLUMNS = [
   'path',
@@ -144,6 +149,7 @@ export const COLUMN_TYPES = {
   'remote_targets.last_connected_at': 'text',
   'prefs.key': 'text',
   'prefs.value': 'text',
+  ...NOTIFICATION_COLUMN_TYPES,
 }
 
 /** Declared type for a `table.column` key, or undefined if unlisted. */
@@ -203,6 +209,7 @@ export const NOT_NULL_COLUMNS: Array<[table: string, columns: string[]]> = [
   ['workspaces', ['display_name']],
   ['remote_targets', ['label', 'host', 'login_shell', 'host_key_alias', 'created_at']],
   ['prefs', ['value']],
+  ['notification_events', NOTIFICATION_NOT_NULL],
 ]
 
 /** Every column's declared default, or null when it has none. */
@@ -269,6 +276,7 @@ export const COLUMN_DEFAULTS = {
   'remote_targets.last_connected_at': null,
   'prefs.key': null,
   'prefs.value': null,
+  ...NOTIFICATION_COLUMN_DEFAULTS,
 }
 
 /**
@@ -279,21 +287,4 @@ export function expectedDefault(key: string): string | null | undefined {
   return Object.entries(COLUMN_DEFAULTS).find(([candidate]) => candidate === key)?.[1]
 }
 
-export const PRIMARY_KEYS: Array<[table: string, columns: string[]]> = [
-  ['sessions', ['path']],
-  ['session_entries', ['session_path', 'entry_id']],
-  ['workspaces', ['path']],
-  ['remote_targets', ['id']],
-  ['prefs', ['key']],
-]
-
-/** [name, table, indexed columns, unique] — a unique index here would break inserts. */
-export const EXPECTED_INDEXES: Array<[string, string, string[], boolean]> = [
-  ['idx_sessions_workspace', 'sessions', ['workspace_path'], false],
-  ['idx_sessions_created', 'sessions', ['created_at'], false],
-  ['idx_sessions_updated', 'sessions', ['updated_at'], false],
-  ['idx_sessions_durable_conv', 'sessions', ['durable_conversation_id'], false],
-  ['idx_sessions_root_conv', 'sessions', ['root_conversation_id'], false],
-  ['idx_sessions_owner_task', 'sessions', ['owner_task_id'], false],
-  ['idx_session_entries_parent', 'session_entries', ['session_path', 'parent_id'], false],
-]
+export { EXPECTED_INDEXES, PRIMARY_KEYS } from './sessionSchemaKeys'

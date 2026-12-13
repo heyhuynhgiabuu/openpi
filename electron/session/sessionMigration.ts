@@ -123,6 +123,23 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       branch_name text not null,
       created_at integer not null
     );
+
+    create table if not exists notification_events (
+      id integer primary key autoincrement,
+      conversation_id integer not null,
+      session_path text not null,
+      kind text not null,
+      title text not null,
+      reason text,
+      snippet text not null,
+      created_at text not null,
+      read_at text
+    );
+
+    create index if not exists idx_notification_events_created
+      on notification_events(created_at desc, id desc);
+    create unique index if not exists idx_notification_events_unread
+      on notification_events(session_path, kind) where read_at is null;
   `)
 
   // Additive migrations — safe to run on existing DBs.
