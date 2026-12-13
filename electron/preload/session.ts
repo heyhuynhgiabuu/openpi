@@ -10,6 +10,8 @@ import type {
   ModelInfo,
   NavigateSessionTreeRequest,
   NavigateSessionTreeResult,
+  NotificationItem,
+  NotificationSnapshot,
   OpenSession,
   PackageOperationRequest,
   PackageOperationResult,
@@ -39,6 +41,10 @@ import {
   IPC,
   activityEntrySchema,
   activitySnapshotSchema,
+  markNotificationsReadSchema,
+  notificationListSchema,
+  notificationSnapshotSchema,
+  notificationUnreadCountSchema,
   sideQuestionEventSchema,
 } from '../../src/lib/ipc'
 
@@ -78,6 +84,25 @@ export const sessionApi = {
     }
     ipcRenderer.on(IPC.SESSION_ACTIVITY_UPDATE, handler)
     return () => ipcRenderer.removeListener(IPC.SESSION_ACTIVITY_UPDATE, handler)
+  },
+  listNotifications: (): Promise<NotificationItem[]> =>
+    ipcRenderer.invoke(IPC.NOTIFICATIONS_LIST).then((raw) => notificationListSchema.parse(raw)),
+  notificationUnreadCount: (): Promise<number> =>
+    ipcRenderer
+      .invoke(IPC.NOTIFICATIONS_UNREAD_COUNT)
+      .then((raw) => notificationUnreadCountSchema.parse(raw)),
+  markNotificationsRead: (ids: readonly number[]): Promise<void> =>
+    ipcRenderer.invoke(IPC.NOTIFICATIONS_MARK_READ, markNotificationsReadSchema.parse({ ids })),
+  markAllNotificationsRead: (): Promise<void> =>
+    ipcRenderer.invoke(IPC.NOTIFICATIONS_MARK_ALL_READ),
+  onNotificationsUpdate: (cb: (snapshot: NotificationSnapshot) => void): (() => void) => {
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- preload event payloads are unknown by construction and are safeParsed on the next line.
+    const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
+      const parsed = notificationSnapshotSchema.safeParse(raw)
+      if (parsed.success) cb(parsed.data)
+    }
+    ipcRenderer.on(IPC.NOTIFICATIONS_UPDATE, handler)
+    return () => ipcRenderer.removeListener(IPC.NOTIFICATIONS_UPDATE, handler)
   },
   getSessionMessages: (
     path: string,

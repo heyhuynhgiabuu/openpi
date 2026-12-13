@@ -6,6 +6,13 @@
  * conversation viewed, and requests OS notifications on background
  * transitions into needs_input / error / unreviewed.
  */
+import { createCaptureQueue } from './captureQueue'
+import {
+  notificationKindForTransition,
+  notificationSnippet,
+  snippetFromAgentEndMessages,
+  type NotificationCapture,
+} from './notificationCapture'
 import { truncate } from './sessionEntryUtils'
 import {
   isNotableStatus,
@@ -32,6 +39,10 @@ export interface ActivityTrackerDeps {
   onUpdate: (entry: ActivityEntry) => void
   /** Request an OS notification for a background transition. */
   notify: (entry: ActivityEntry) => void
+  /** Persist one inbox row for a background transition; errors are contained by the tracker. */
+  captureNotification?: (input: NotificationCapture) => Promise<void> | void
+  /** Report a capture persistence failure without blocking activity updates. */
+  onCaptureError?: (conversationId: number, error: unknown) => void
   now?: () => number
 }
 
@@ -41,6 +52,8 @@ interface TrackedEntry {
   touched: number
   /** A run is in flight (agent_start/auto_retry_start → agent_settled). */
   inRun: boolean
+  /** Last assistant snippet replayed on this run's agent_end, consumed by notification capture. */
+  runSnippet?: string
   /** Status + reason before the current compaction, restored on compaction_end. */
   beforeCompaction?: { status: ActivityEntry['status']; reason?: string }
 }
@@ -59,6 +72,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   const now = deps.now ?? (() => Date.now())
   const entries = new Map<number, TrackedEntry>()
   const stops = new Map<number, StopFn>()
+  const captures = createCaptureQueue((id, error) => deps.onCaptureError?.(id, error))
   // id → shared subscribe promise: concurrent sync() calls (attach + snapshot
   // both trigger one) must not double-subscribe the same conversation.
   const inflight = new Map<number, Promise<void>>()
@@ -107,21 +121,49 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     if (!tracked) return
     const prevStatus = tracked.entry.status
     const prevReason = tracked.entry.reason
+    const at = now()
     if (event.type === 'agent_start' || event.type === 'auto_retry_start') {
       tracked.inRun = true
+      delete tracked.runSnippet
+    } else if (event.type === 'agent_end') {
+      const snippet = snippetFromAgentEndMessages(event.messages)
+      if (snippet) tracked.runSnippet = snippet
+      else delete tracked.runSnippet
     } else if (event.type === 'compaction_start' && tracked.entry.status !== 'compacting') {
       tracked.beforeCompaction = { status: tracked.entry.status, reason: tracked.entry.reason }
     } else if (event.type === 'agent_settled') {
       tracked.inRun = false
       tracked.beforeCompaction = undefined
     }
-    tracked.entry = reduceActivity(tracked.entry, event, now(), tracked.active, tracked)
+    tracked.entry = reduceActivity(tracked.entry, event, at, tracked.active, tracked)
+    const runSnippet = tracked.runSnippet
+    if (event.type === 'agent_settled') delete tracked.runSnippet
     tracked.touched = ++tick
     if (tracked.entry.status === prevStatus && tracked.entry.reason === prevReason) return
     push(id)
-    if (!tracked.active && isNotableStatus(tracked.entry.status)) {
+    if (!tracked.active) {
       const entry = currentEntry(id)
-      if (entry) deps.notify(entry)
+      if (!entry) return
+      const kind = notificationKindForTransition(
+        event,
+        { status: prevStatus, reason: prevReason },
+        entry
+      )
+      if (kind && deps.captureNotification) {
+        const input: NotificationCapture = {
+          conversationId: id,
+          sessionPath: entry.sessionPath,
+          kind,
+          title: entry.title,
+          reason: entry.reason ?? null,
+          snippet: notificationSnippet(kind, runSnippet, entry.reason),
+          createdAt: new Date(at).toISOString(),
+        }
+        // Persistence is fire-and-forget for the event stream, but remove()
+        // drains this queue before lifecycle cleanup can delete the rows.
+        captures.add(id, () => deps.captureNotification?.(input))
+      }
+      if (isNotableStatus(entry.status)) deps.notify(entry)
     }
   }
 
@@ -139,6 +181,9 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
       deps.onUpdate({ ...rest, status: 'idle' })
     }
     await stop?.().catch(() => undefined)
+    // Entries are deleted before stop(), so no new capture can start; draining
+    // here makes remove() a hard barrier for captures already in sqlite flight.
+    await captures.drain(id)
   }
 
   const trackInner = async (id: number): Promise<void> => {

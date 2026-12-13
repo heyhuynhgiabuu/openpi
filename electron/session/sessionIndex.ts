@@ -16,6 +16,10 @@ import { readCachedHistoryPage } from './sessionHistoryCache'
 import { canonicalizePath } from './sessionEntryUtils'
 import { runMigrations } from './sessionMigration'
 import {
+  archiveDurableSessionsWithNotifications,
+  deleteDurableSessionsWithNotifications,
+} from './notificationLifecycle'
+import {
   listArchivedDurableSessions as _listArchivedDurableSessions,
   listDurableBranchIds as _listDurableBranchIds,
   listDurableDeletionTargets as _listDurableDeletionTargets,
@@ -207,11 +211,25 @@ export class SessionIndexStore {
   listDurableBranchIds(rootId: number) {
     return _listDurableBranchIds(this.db, rootId)
   }
-  markDurableSessionsArchived(paths: readonly string[], archivedAt: string | null) {
+  markDurableSessionsArchived(
+    paths: readonly string[],
+    archivedAt: string | null,
+    notificationPaths: readonly string[] = []
+  ) {
+    if (notificationPaths.length > 0) {
+      return archiveDurableSessionsWithNotifications(this.db, paths, notificationPaths, archivedAt)
+    }
     return _markDurableSessionsArchived(this.db, paths, archivedAt)
   }
-  async markDurableSessionsDeleted(paths: readonly string[], deletedAt: string): Promise<number> {
-    const changes = await _markDurableSessionsDeleted(this.db, paths, deletedAt)
+  async markDurableSessionsDeleted(
+    paths: readonly string[],
+    deletedAt: string,
+    notificationPaths: readonly string[] = []
+  ): Promise<number> {
+    const changes =
+      notificationPaths.length > 0
+        ? await deleteDurableSessionsWithNotifications(this.db, paths, notificationPaths, deletedAt)
+        : await _markDurableSessionsDeleted(this.db, paths, deletedAt)
     for (const [p, meta] of await loadDurableSessionMeta(this.db)) this.durableMeta.set(p, meta)
     return changes
   }

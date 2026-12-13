@@ -22,6 +22,7 @@ import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { DurableMainProviders } from './durableMainProviders'
+import type { NotificationCapture } from './notificationCapture'
 import type { SessionIndexStore } from './sessionIndex'
 import type { ActivityEntry } from './sessionActivity'
 
@@ -34,6 +35,8 @@ export interface DurableMainHostDeps {
   onActiveConversationChanged?: () => void
   /** Push one inbox activity entry to the renderer. */
   onActivityUpdate?: (entry: ActivityEntry) => void
+  /** Persist one background terminal/attention event in the notifications inbox. */
+  captureNotification?: (input: NotificationCapture) => Promise<void> | void
   /** The durable session index row changed (title, counts); the renderer reloads its list. */
   onSessionIndexChanged?: () => void
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
@@ -65,8 +68,10 @@ export interface DurableMainHost {
   resolveExtensionUi(response: ExtensionUiResponse): boolean
   /** Agent inbox: current per-conversation activity entries. */
   activitySnapshot(): ActivityEntry[]
-  /** Drop one conversation's activity entry without changing harness conversation lifecycle. */
-  removeActivity(conversationId: number): Promise<void>
+  /** Drop one conversation's activity entry; resolves whether it had been opened this run. */
+  removeActivity(conversationId: number): Promise<boolean>
+  /** Best-effort re-admission after a lifecycle mutation fails and the conversation stays live. */
+  restoreActivity(conversationId: number): Promise<void>
   detachForeground(): Promise<void>
   abortConversation(conversationId: number): Promise<void>
   exportConversation(conversationId: number, targetPath: string): Promise<void>

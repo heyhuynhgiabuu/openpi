@@ -41,6 +41,7 @@ import { createPiEnvDaemonResolver } from './services/piEnvDaemonResolver'
 import { registerUnifiedShutdown } from './services/mainAppShutdown'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
 import { createRemoteTargetStore, type RemoteTargetStore } from './session/remoteTargetStore'
+import { createNotificationMainWiring } from './session/notificationMain'
 import { SessionIndexStore } from './session/sessionIndex'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
@@ -81,6 +82,11 @@ function emitOutputLine(line: OutputLine): void {
   if (outputBuffer.length > OUTPUT_BUFFER_MAX) outputBuffer.shift()
   mainWindow?.webContents.send(IPC.OUTPUT_APPEND, line)
 }
+
+const notifications = createNotificationMainWiring({
+  sendSnapshot: (snapshot) => mainWindow?.webContents.send(IPC.NOTIFICATIONS_UPDATE, snapshot),
+  emitOutputLine,
+})
 
 installProcessCrashHooks(emitOutputLine)
 
@@ -134,6 +140,8 @@ function registerHandlers(): void {
     getMainWindow: () => mainWindow,
     outputBuffer,
     getSessionIndex: () => sessionIndex,
+    getNotificationStore: notifications.getStore,
+    emitNotificationsChanged: notifications.emitNotificationsChanged,
     getRemoteTargetStore: () => remoteTargetStore,
     getCustomizationsHost,
     getFffHost,
@@ -172,6 +180,7 @@ app.whenReady().then(async () => {
 
   unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
   sessionIndex = await SessionIndexStore.open(unifiedDb.db)
+  notifications.open(unifiedDb.db)
   remoteTargetStore = createRemoteTargetStore(
     unifiedDb.db,
     path.join(app.getPath('userData'), 'ssh_known_hosts')
@@ -192,6 +201,7 @@ app.whenReady().then(async () => {
     emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
     onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
     onActivityUpdate: (entry) => mainWindow?.webContents.send(IPC.SESSION_ACTIVITY_UPDATE, entry),
+    captureNotification: notifications.captureNotification,
     onSessionIndexChanged: () => mainWindow?.webContents.send(IPC.SESSION_INDEX_UPDATED),
     resolveSshTarget: (targetId) =>
       Promise.resolve(remoteTargetStore?.resolveSshTarget(targetId) ?? null),

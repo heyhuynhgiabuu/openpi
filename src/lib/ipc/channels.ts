@@ -163,6 +163,10 @@ export const IPC = {
   SIDE_QUESTION_ASK: 'openpi:side-question-ask',
   SIDE_QUESTION_ABORT: 'openpi:side-question-abort',
   SESSION_ACTIVITY_SNAPSHOT: 'openpi:session-activity-snapshot',
+  NOTIFICATIONS_LIST: 'openpi:notifications-list',
+  NOTIFICATIONS_UNREAD_COUNT: 'openpi:notifications-unread-count',
+  NOTIFICATIONS_MARK_READ: 'openpi:notifications-mark-read',
+  NOTIFICATIONS_MARK_ALL_READ: 'openpi:notifications-mark-all-read',
 
   // In-app Browser tab (renderer → main)
   BROWSER_NAVIGATE: 'openpi:browser-navigate',
@@ -209,4 +213,5 @@ export const IPC = {
   BROWSER_STATE: 'openpi:browser-state',
   BROWSER_SHORTCUT: 'openpi:browser-shortcut',
   SESSION_ACTIVITY_UPDATE: 'openpi:session-activity-update',
+  NOTIFICATIONS_UPDATE: 'openpi:notifications-update',
 } as const

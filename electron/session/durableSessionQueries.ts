@@ -1,4 +1,4 @@
-import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import type { SqliteDatabase, SqliteExecutor } from '@earendil-works/chord/sqlite'
 
 /**
  * Durable-session metadata and lifecycle queries on the unified `sessions` table.
@@ -54,8 +54,8 @@ export async function listArchivedDurableSessions(
   }))
 }
 
-export async function markDurableSessionsArchived(
-  db: SqliteDatabase,
+export async function updateDurableSessionsArchived(
+  db: SqliteExecutor,
   paths: readonly string[],
   archivedAt: string | null
 ): Promise<number> {
@@ -82,6 +82,14 @@ export async function markDurableSessionsArchived(
   )
 }
 
+export function markDurableSessionsArchived(
+  db: SqliteDatabase,
+  paths: readonly string[],
+  archivedAt: string | null
+): Promise<number> {
+  return updateDurableSessionsArchived(db, paths, archivedAt)
+}
+
 export async function listDurableDeletionTargets(
   db: SqliteDatabase,
   paths: readonly string[]
@@ -106,31 +114,39 @@ export async function listDurableDeletionTargets(
   return rows.map((row) => Number(row.durable_conversation_id))
 }
 
-export async function markDurableSessionsDeleted(
-  db: SqliteDatabase,
+export async function updateDurableSessionsDeleted(
+  db: SqliteExecutor,
   paths: readonly string[],
   deletedAt: string
 ): Promise<number> {
   if (paths.length === 0) return 0
   const ph = paths.map(() => '?').join(', ')
+  return db.runCounted(
+    `update sessions set deleted_at = ?
+     where durable_conversation_id is not null and deleted_at is null and (
+       path in (${ph})
+       or (
+         (is_branch_head = 0 or owner_task_id is not null)
+         and coalesce(root_conversation_id, durable_conversation_id) in (
+           select coalesce(root_conversation_id, durable_conversation_id) from sessions
+           where path in (${ph}) and durable_conversation_id is not null
+         )
+       )
+     )`,
+    deletedAt,
+    ...paths,
+    ...paths
+  )
+}
+
+export async function markDurableSessionsDeleted(
+  db: SqliteDatabase,
+  paths: readonly string[],
+  deletedAt: string
+): Promise<number> {
   let changes = 0
   await db.transaction(async (tx) => {
-    changes = await tx.runCounted(
-      `update sessions set deleted_at = ?
-       where durable_conversation_id is not null and deleted_at is null and (
-         path in (${ph})
-         or (
-           (is_branch_head = 0 or owner_task_id is not null)
-           and coalesce(root_conversation_id, durable_conversation_id) in (
-             select coalesce(root_conversation_id, durable_conversation_id) from sessions
-             where path in (${ph}) and durable_conversation_id is not null
-           )
-         )
-       )`,
-      deletedAt,
-      ...paths,
-      ...paths
-    )
+    changes = await updateDurableSessionsDeleted(tx, paths, deletedAt)
   })
   return changes
 }

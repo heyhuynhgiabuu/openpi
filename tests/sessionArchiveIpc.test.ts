@@ -59,14 +59,17 @@ function durableLifecycleFixture() {
     database: null,
   } as unknown as SessionIndexStore
   const abortConversation = vi.fn(async () => undefined)
-  const removeActivity = vi.fn(async () => undefined)
-  // SAFETY: archiveIpc uses only abortConversation/removeActivity on the host.
+  const removeActivity = vi.fn(async () => true)
+  // SAFETY: archiveIpc uses only abort/remove/restore activity methods on the host.
   const host = {
     abortConversation,
     removeActivity,
+    restoreActivity: vi.fn(async () => undefined),
   } as unknown as DurableMainHost
   return { sessionIndex, host, abortConversation, removeActivity }
 }
+
+const cascadePaths = ['durable://7', 'durable://8']
 
 describe('session archive path authorization', () => {
   let tempDir: string
@@ -242,6 +245,11 @@ describe('session archive path authorization', () => {
     expect(lifecycle.sessionIndex.listDurableDeletionTargets).toHaveBeenCalledWith(['durable://7'])
     expect(lifecycle.abortConversation).not.toHaveBeenCalled()
     expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
+    expect(lifecycle.sessionIndex.markDurableSessionsArchived).toHaveBeenCalledWith(
+      ['durable://7'],
+      expect.any(String),
+      cascadePaths
+    )
   })
 
   it('deleting one durable session aborts and drops activity for its cascaded conversation ids', async () => {
@@ -259,6 +267,11 @@ describe('session archive path authorization', () => {
     })
     expect(lifecycle.abortConversation.mock.calls).toEqual([[7], [8]])
     expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
+    expect(lifecycle.sessionIndex.markDurableSessionsDeleted).toHaveBeenCalledWith(
+      ['durable://7'],
+      expect.any(String),
+      cascadePaths
+    )
   })
 
   it('bulk durable deletion also drops activity for cascaded conversation ids', async () => {
@@ -275,5 +288,10 @@ describe('session archive path authorization', () => {
       failed: 0,
     })
     expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
+    expect(lifecycle.sessionIndex.markDurableSessionsDeleted).toHaveBeenCalledWith(
+      ['durable://7'],
+      expect.any(String),
+      cascadePaths
+    )
   })
 })

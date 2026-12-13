@@ -8,6 +8,7 @@ import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { showSystemNotification } from '../services/notificationHost'
 import { createActivityTracker, type ActivityTracker } from './activityTracker'
 import { durableSessionPath } from './durablePath'
+import type { NotificationCapture } from './notificationCapture'
 import { toActivityEvent, type ActivityEntry, type ActivityStatus } from './sessionActivity'
 import type { SessionIndexStore } from './sessionIndex'
 
@@ -15,12 +16,16 @@ export interface DurableActivityDeps {
   getHarness: () => Promise<MultiDurableHarness>
   sessionIndex: SessionIndexStore
   onUpdate?: (entry: ActivityEntry) => void
+  captureNotification?: (input: NotificationCapture) => Promise<void> | void
+  log?: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
 export interface DurableActivity {
   setActive: (conversationId: number | null) => void
-  /** Drop one conversation from visibility tracking (archive/delete), without touching its harness conversation. */
-  removeActivity: (conversationId: number) => Promise<void>
+  /** Drop one conversation from visibility tracking; resolves whether it had been opened this run. */
+  removeActivity: (conversationId: number) => Promise<boolean>
+  /** Re-admit one conversation after a lifecycle mutation failed, then resync subscriptions. */
+  restoreActivity: (conversationId: number) => Promise<void>
   snapshot: () => ActivityEntry[]
   /** Re-subscribe to the wanted subset of the harness's open conversations. */
   resync: (harness: MultiDurableHarness) => void
@@ -60,6 +65,14 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
       return workspacePath ? { ...meta, workspacePath } : meta
     },
     onUpdate: (entry) => deps.onUpdate?.(entry),
+    captureNotification: deps.captureNotification,
+    onCaptureError: (conversationId, error) => {
+      const detail = error instanceof Error ? error.message : String(error)
+      deps.log?.(
+        'warn',
+        `[notifications] capture failed for session ${durableSessionPath(conversationId)}: ${detail}`
+      )
+    },
     notify: (entry) => {
       const key = entry.status === 'error' ? 'notifyErrors' : 'notifyAgentStatus'
       const body =
@@ -76,6 +89,23 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
   // background after an app restart is not tracked until it is opened.
   const openedIds: number[] = []
   let activeId: number | null = null
+  const wantedIds = (harness: MultiDurableHarness): number[] => {
+    const open = new Set(harness.listOpenConversationIds())
+    const statuses = new Map(tracker.snapshot().map((e) => [e.conversationId, e.status]))
+    const wanted: number[] = []
+    let idleKept = 0
+    for (const id of [...openedIds].reverse()) {
+      if (!open.has(id)) continue
+      const retained = id === activeId || keepStatus(statuses.get(id))
+      if (!retained && idleKept >= MAX_TRACKED_IDLE) continue
+      wanted.unshift(id)
+      if (!retained) idleKept += 1
+    }
+    return wanted
+  }
+  const syncWanted = async (harness: MultiDurableHarness): Promise<void> => {
+    await tracker.sync(wantedIds(harness))
+  }
   return {
     setActive(conversationId) {
       activeId = conversationId
@@ -88,24 +118,19 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
     },
     async removeActivity(conversationId) {
       const at = openedIds.indexOf(conversationId)
-      if (at >= 0) openedIds.splice(at, 1)
+      const wasOpened = at >= 0
+      if (wasOpened) openedIds.splice(at, 1)
       if (activeId === conversationId) activeId = null
       await tracker.remove(conversationId)
+      return wasOpened
+    },
+    async restoreActivity(conversationId) {
+      if (!openedIds.includes(conversationId)) openedIds.push(conversationId)
+      await syncWanted(await deps.getHarness())
     },
     snapshot: () => tracker.snapshot(),
     resync(harness) {
-      const open = new Set(harness.listOpenConversationIds())
-      const statuses = new Map(tracker.snapshot().map((e) => [e.conversationId, e.status]))
-      const wanted: number[] = []
-      let idleKept = 0
-      for (const id of [...openedIds].reverse()) {
-        if (!open.has(id)) continue
-        const retained = id === activeId || keepStatus(statuses.get(id))
-        if (!retained && idleKept >= MAX_TRACKED_IDLE) continue
-        wanted.unshift(id)
-        if (!retained) idleKept += 1
-      }
-      void tracker.sync(wanted).catch(() => undefined)
+      void syncWanted(harness).catch(() => undefined)
     },
     close: () => tracker.close(),
   }

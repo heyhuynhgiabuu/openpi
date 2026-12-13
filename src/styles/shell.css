@@ -2158,6 +2158,213 @@ body.panel-dragging {
   color: var(--ink);
   background: var(--surface-soft);
 }
+.sidebar-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sidebar-inbox-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--stone);
+  cursor: pointer;
+  padding: 0;
+}
+.sidebar-inbox-trigger:hover,
+.sidebar-inbox-trigger[data-expanded] {
+  color: var(--ink);
+  background: var(--surface-soft);
+}
+.sidebar-inbox-badge {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.notification-popover {
+  width: 340px;
+  padding: 0;
+  overflow: hidden;
+}
+.notification-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 430px;
+  font-size: 12px;
+}
+.notification-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.notification-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.notification-mark-all {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.notification-mark-all:hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+.notification-mark-all:disabled {
+  color: var(--ash);
+  cursor: default;
+}
+.notification-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+.notification-tab {
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--stone);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 3px 7px;
+}
+.notification-tab:hover {
+  color: var(--ink);
+  background: var(--surface-soft);
+}
+.notification-tab[data-active] {
+  color: var(--ink);
+  background: var(--surface-raised);
+  font-weight: 600;
+}
+.notification-list {
+  min-height: 88px;
+  overflow-y: auto;
+  padding: 4px;
+}
+.notification-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  padding: 16px;
+  color: var(--stone);
+  text-align: center;
+  line-height: 1.4;
+}
+.notification-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-soft);
+  text-align: left;
+  cursor: pointer;
+  padding: 8px;
+}
+.notification-row:hover {
+  background: var(--surface-soft);
+}
+.notification-row[data-unread] {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.notification-row[data-unread]:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-soft));
+}
+.notification-kind-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 5px;
+  background: var(--stone);
+}
+.notification-row[data-kind='finished'] .notification-kind-dot {
+  background: var(--success);
+}
+.notification-row[data-kind='needs_input'] .notification-kind-dot {
+  background: var(--warning);
+}
+.notification-row[data-kind='error'] .notification-kind-dot {
+  background: var(--danger);
+}
+.notification-row[data-kind='aborted'] .notification-kind-dot {
+  background: var(--stone);
+}
+.notification-row-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.notification-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.notification-row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.notification-row[data-unread] .notification-row-title {
+  font-weight: 650;
+}
+.notification-time {
+  flex-shrink: 0;
+  color: var(--ash);
+  font-size: 10px;
+}
+.notification-kind-label {
+  color: var(--stone);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.notification-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--ink-soft);
+  line-height: 1.35;
+  white-space: normal;
+}
 
 .sidebar-rail {
   width: 44px;

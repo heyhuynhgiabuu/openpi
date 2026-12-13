@@ -2,6 +2,7 @@ import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ADDITIVE_COLUMNS, runMigrations } from '../electron/session/sessionMigration'
+import { NOTIFICATION_COLUMNS } from './helpers/notificationSchema'
 import { addedColumn, schemaProbe } from './helpers/sessionDb'
 import {
   COLUMN_DEFAULTS,
@@ -45,10 +46,11 @@ describe('session index schema', () => {
     const { rows } = schemaProbe(db)
     const names = (
       await rows<{ name: string }>(
-        "select name from sqlite_master where type = 'table' order by name"
+        "select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name"
       )
     ).map((row) => row.name)
     expect(names).toEqual([
+      'notification_events',
       'prefs',
       'remote_targets',
       'session_entries',
@@ -65,6 +67,7 @@ describe('session index schema', () => {
     expect(await columnNames('workspaces')).toEqual(WORKSPACE_COLUMNS)
     expect(await columnNames('remote_targets')).toEqual(REMOTE_TARGET_COLUMNS)
     expect(await columnNames('prefs')).toEqual(PREF_COLUMNS)
+    expect(await columnNames('notification_events')).toEqual(NOTIFICATION_COLUMNS)
   })
 
   it('stores every column with its declared type', async () => {
@@ -76,7 +79,14 @@ describe('session index schema', () => {
       expect(info?.type.toLowerCase(), key).toBe(type)
     }
     // Every real column is covered, so a new column cannot slip in unpinned.
-    for (const table of ['sessions', 'session_entries', 'workspaces', 'remote_targets', 'prefs']) {
+    for (const table of [
+      'sessions',
+      'session_entries',
+      'workspaces',
+      'remote_targets',
+      'prefs',
+      'notification_events',
+    ]) {
       const covered = Object.keys(COLUMN_TYPES)
         .filter((key) => key.startsWith(`${table}.`))
         .map((key) => tableAndColumn(key)[1])

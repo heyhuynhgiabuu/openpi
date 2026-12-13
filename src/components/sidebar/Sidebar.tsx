@@ -7,6 +7,7 @@ import { createMemo, Show } from 'solid-js'
 import { useSessionActivity } from '../../hooks/useSessionActivity'
 import { NOTABLE_ACTIVITY_STATUSES } from '../../lib/ipc'
 import { ResizeHandle } from '../ResizeHandle'
+import { NotificationInbox } from './NotificationInbox'
 import { SessionList, type SessionListProps } from './SessionList'
 import { SidebarRail } from './SidebarRail'
 
@@ -48,15 +49,18 @@ export function Sidebar(props: SidebarProps) {
         <div class="sidebar-panel" style={{ width: `${props.width}px` }}>
           <div class="sidebar-header">
             <span class="sidebar-heading">Sessions</span>
-            <button
-              type="button"
-              class="sidebar-collapse"
-              title="Collapse sessions sidebar"
-              aria-label="Collapse sessions sidebar"
-              onClick={props.onToggleCollapsed}
-            >
-              <PanelLeftClose size={14} />
-            </button>
+            <div class="sidebar-header-actions">
+              <NotificationInbox onSelectSession={props.onSelectSession} />
+              <button
+                type="button"
+                class="sidebar-collapse"
+                title="Collapse sessions sidebar"
+                aria-label="Collapse sessions sidebar"
+                onClick={props.onToggleCollapsed}
+              >
+                <PanelLeftClose size={14} />
+              </button>
+            </div>
           </div>
           <SessionList
             sessions={props.sessions}
