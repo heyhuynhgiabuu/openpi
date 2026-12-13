@@ -9,7 +9,6 @@ import { showSystemNotification } from '../services/notificationHost'
 import { createActivityTracker, type ActivityTracker } from './activityTracker'
 import { durableSessionPath } from './durablePath'
 import { toActivityEvent, type ActivityEntry, type ActivityStatus } from './sessionActivity'
-import { displayNameForPath } from './sessionEntryUtils'
 import type { SessionIndexStore } from './sessionIndex'
 
 export interface DurableActivityDeps {
@@ -20,6 +19,8 @@ export interface DurableActivityDeps {
 
 export interface DurableActivity {
   setActive: (conversationId: number | null) => void
+  /** Drop one conversation from visibility tracking (archive/delete), without touching its harness conversation. */
+  removeActivity: (conversationId: number) => Promise<void>
   snapshot: () => ActivityEntry[]
   /** Re-subscribe to the wanted subset of the harness's open conversations. */
   resync: (harness: MultiDurableHarness) => void
@@ -48,15 +49,15 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
         ),
     resolveMeta: (conversationId) => {
       const sessionPath = durableSessionPath(conversationId)
-      const meta: { sessionPath: string; title: string; workspaceLabel?: string } = {
+      const meta = {
         sessionPath,
         title: deps.sessionIndex.getSessionTitle(sessionPath) ?? `Session ${conversationId}`,
       }
-      // The label lets a cross-workspace Needs-attention row say where the
-      // session lives — entries carry no workspace data of their own.
+      // The canonical workspace key lets the renderer derive the same label
+      // the workspace list shows (including the SSH target) and render the
+      // remote-workspace chip on a synthesized cross-workspace row.
       const workspacePath = deps.sessionIndex.getDurableWorkspacePath(sessionPath)
-      if (workspacePath) meta.workspaceLabel = displayNameForPath(workspacePath)
-      return meta
+      return workspacePath ? { ...meta, workspacePath } : meta
     },
     onUpdate: (entry) => deps.onUpdate?.(entry),
     notify: (entry) => {
@@ -84,6 +85,12 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
         openedIds.push(conversationId)
       }
       tracker.setActive(conversationId)
+    },
+    async removeActivity(conversationId) {
+      const at = openedIds.indexOf(conversationId)
+      if (at >= 0) openedIds.splice(at, 1)
+      if (activeId === conversationId) activeId = null
+      await tracker.remove(conversationId)
     },
     snapshot: () => tracker.snapshot(),
     resync(harness) {

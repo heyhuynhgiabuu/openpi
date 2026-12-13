@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildSidebarSections } from '../src/lib/sidebarSections'
 import type { ActivityEntry, SessionListItem } from '../src/lib/ipc'
+import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
 let seq = 0
 function session(partial: Partial<SessionListItem> = {}): SessionListItem {
@@ -192,15 +193,19 @@ describe('buildSidebarSections', () => {
     expect(none).toEqual([])
   })
 
-  it('surfaces a cross-workspace attention entry as a synthesized row keyed by the entry path', () => {
+  it('surfaces a cross-workspace attention entry with its real workspace path and target-qualified label', () => {
     const listed = session({ path: 'durable://1', title: 'local thread' })
+    const remotePath = formatRemoteWorkspaceKey('opaque-target-id', '/srv/app')
     const sections = buildSidebarSections({
       sessions: [listed],
       activity: [
         activity('durable://9', 'error', 100, {
           title: 'foreign thread',
-          workspaceLabel: 'other-project',
+          workspacePath: remotePath,
         }),
+      ],
+      workspaces: [
+        { path: remotePath, displayName: 'prod-box:app', lastOpenedAt: null, sessionCount: 1 },
       ],
       pinned: new Set(),
       query: '',
@@ -212,7 +217,8 @@ describe('buildSidebarSections', () => {
     // The row path is the entry's session path, so selecting it opens that
     // session through the same openExistingSession path as listed rows.
     expect(rows[0]?.title).toBe('foreign thread')
-    expect(rows[0]?.workspaceName).toBe('other-project')
+    expect(rows[0]?.workspacePath).toBe(remotePath)
+    expect(rows[0]?.workspaceName).toBe('prod-box:app')
     expect(paths(sections.find((s) => s.key === 'recent'))).toEqual(['durable://1'])
   })
 

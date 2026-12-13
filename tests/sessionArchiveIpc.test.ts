@@ -4,10 +4,17 @@ import path from 'node:path'
 import { shell } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerSessionArchiveIpc } from '../electron/session/archiveIpc'
+import type { DurableMainHost } from '../electron/session/durableMainTypes'
+import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import { IPC } from '../src/lib/ipc'
 
 vi.mock('electron', () => ({
   shell: { trashItem: vi.fn() },
+}))
+
+vi.mock('../electron/session/worktreeStore', () => ({
+  cleanupSessionWorktree: vi.fn(async () => undefined),
+  resolveReplacementCwd: vi.fn(async (_db: unknown, _path: string, cwd: string) => cwd),
 }))
 
 type IpcHandler = (event: unknown, raw?: unknown) => unknown
@@ -17,13 +24,22 @@ interface Fixture {
   handlers: Map<string, IpcHandler>
 }
 
-function createFixture(agentDir: string): Fixture {
+function createFixture(
+  agentDir: string,
+  overrides: {
+    sessionIndex?: SessionIndexStore
+    durableMainHost?: DurableMainHost
+  } = {}
+): Fixture {
   const handlers = new Map<string, IpcHandler>()
   const deps: Parameters<typeof registerSessionArchiveIpc>[0] = {
+    // SAFETY: the object implements only the handle() surface archiveIpc registers on.
     ipcMain: {
       handle: vi.fn((channel: string, handler: IpcHandler) => handlers.set(channel, handler)),
     } as unknown as Parameters<typeof registerSessionArchiveIpc>[0]['ipcMain'],
     getAgentDir: () => agentDir,
+    getSessionIndex: () => overrides.sessionIndex ?? null,
+    getDurableMainHost: () => overrides.durableMainHost ?? null,
     getActiveSessionFile: () => null,
     getActiveCwd: () => null,
     startSession: vi.fn(),
@@ -32,6 +48,24 @@ function createFixture(agentDir: string): Fixture {
   }
   registerSessionArchiveIpc(deps)
   return { agentDir, handlers }
+}
+
+function durableLifecycleFixture() {
+  // SAFETY: archiveIpc reads only these lifecycle methods plus database (passed to the mocked cleanup).
+  const sessionIndex = {
+    listDurableDeletionTargets: vi.fn(async () => [7, 8]),
+    markDurableSessionsArchived: vi.fn(async () => 2),
+    markDurableSessionsDeleted: vi.fn(async () => 2),
+    database: null,
+  } as unknown as SessionIndexStore
+  const abortConversation = vi.fn(async () => undefined)
+  const removeActivity = vi.fn(async () => undefined)
+  // SAFETY: archiveIpc uses only abortConversation/removeActivity on the host.
+  const host = {
+    abortConversation,
+    removeActivity,
+  } as unknown as DurableMainHost
+  return { sessionIndex, host, abortConversation, removeActivity }
 }
 
 describe('session archive path authorization', () => {
@@ -190,5 +224,56 @@ describe('session archive path authorization', () => {
 
     expect(fs.existsSync(outsidePath)).toBe(true)
     expect(fs.existsSync(outsidePath.slice(0, -'.archived'.length))).toBe(false)
+  })
+
+  it('archiving a durable session drops activity for its cascaded conversation ids', async () => {
+    const lifecycle = durableLifecycleFixture()
+    const { handlers } = createFixture(agentDir, {
+      sessionIndex: lifecycle.sessionIndex,
+      durableMainHost: lifecycle.host,
+    })
+    const archive = handlers.get(IPC.ARCHIVE_SESSIONS)
+    if (!archive) throw new Error('Expected ARCHIVE_SESSIONS handler')
+
+    await expect(archive({}, { paths: ['durable://7'] })).resolves.toEqual({
+      archived: 2,
+      skipped: 0,
+    })
+    expect(lifecycle.sessionIndex.listDurableDeletionTargets).toHaveBeenCalledWith(['durable://7'])
+    expect(lifecycle.abortConversation).not.toHaveBeenCalled()
+    expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
+  })
+
+  it('deleting one durable session aborts and drops activity for its cascaded conversation ids', async () => {
+    const lifecycle = durableLifecycleFixture()
+    const { handlers } = createFixture(agentDir, {
+      sessionIndex: lifecycle.sessionIndex,
+      durableMainHost: lifecycle.host,
+    })
+    const deleteSession = handlers.get(IPC.DELETE_SESSION)
+    if (!deleteSession) throw new Error('Expected DELETE_SESSION handler')
+
+    await expect(deleteSession({}, { path: 'durable://7' })).resolves.toEqual({
+      deleted: 1,
+      failed: 0,
+    })
+    expect(lifecycle.abortConversation.mock.calls).toEqual([[7], [8]])
+    expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
+  })
+
+  it('bulk durable deletion also drops activity for cascaded conversation ids', async () => {
+    const lifecycle = durableLifecycleFixture()
+    const { handlers } = createFixture(agentDir, {
+      sessionIndex: lifecycle.sessionIndex,
+      durableMainHost: lifecycle.host,
+    })
+    const deleteSessions = handlers.get(IPC.DELETE_SESSIONS)
+    if (!deleteSessions) throw new Error('Expected DELETE_SESSIONS handler')
+
+    await expect(deleteSessions({}, { paths: ['durable://7'] })).resolves.toEqual({
+      deleted: 2,
+      failed: 0,
+    })
+    expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
   })
 })

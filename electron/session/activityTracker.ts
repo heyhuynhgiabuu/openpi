@@ -22,11 +22,11 @@ export type SubscribeFn = (
 
 export interface ActivityTrackerDeps {
   subscribe: SubscribeFn
-  /** conversationId → {sessionPath, title, workspaceLabel} (session index row); re-read on every emit so a late first-prompt title replaces the placeholder. */
+  /** conversationId → {sessionPath, title, workspacePath} (session index row); re-read on every emit so a late first-prompt title replaces the placeholder. */
   resolveMeta: (conversationId: number) => {
     sessionPath: string
     title: string
-    workspaceLabel?: string
+    workspacePath?: string
   }
   /** Push a changed entry to the renderer. */
   onUpdate: (entry: ActivityEntry) => void
@@ -47,6 +47,7 @@ interface TrackedEntry {
 
 export interface ActivityTracker {
   sync: (conversationIds: readonly number[]) => Promise<void>
+  remove: (conversationId: number) => Promise<void>
   setActive: (conversationId: number | null) => void
   snapshot: () => ActivityEntry[]
   close: () => Promise<void>
@@ -79,22 +80,20 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     if (
       meta.sessionPath !== tracked.entry.sessionPath ||
       meta.title !== tracked.entry.title ||
-      meta.workspaceLabel !== tracked.entry.workspaceLabel
+      meta.workspacePath !== tracked.entry.workspacePath
     ) {
       const next: ActivityEntry = {
         ...tracked.entry,
         sessionPath: meta.sessionPath,
         title: meta.title,
       }
-      if (meta.workspaceLabel !== undefined) next.workspaceLabel = meta.workspaceLabel
-      else delete next.workspaceLabel
+      if (meta.workspacePath !== undefined) next.workspacePath = meta.workspacePath
+      else delete next.workspacePath
       tracked.entry = next
     }
     const out = { ...tracked.entry }
     out.title = truncate(out.title, MAX_TEXT)
     if (out.reason !== undefined) out.reason = truncate(out.reason, MAX_TEXT)
-    if (out.workspaceLabel !== undefined)
-      out.workspaceLabel = truncate(out.workspaceLabel, MAX_TEXT)
     return out
   }
 
@@ -143,7 +142,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   }
 
   const trackInner = async (id: number): Promise<void> => {
-    if (closed) return
+    if (closed || !wanted.has(id)) return
     const existing = entries.get(id)
     if (existing) {
       existing.touched = ++tick
@@ -165,8 +164,9 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
       return
     }
     if (closed || !wanted.has(id)) {
-      // Subscribe resolved after close(), or while a newer sync had already
-      // dropped this conversation — the late stop must fire or it leaks.
+      // Subscribe resolved after close(), or while a newer desired-set change
+      // (sync or explicit remove) had already dropped this conversation — the
+      // late stop must fire or it leaks.
       await stop().catch(() => undefined)
       return
     }
@@ -209,6 +209,10 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
         if (conversationIds.includes(id)) continue
         await untrack(id)
       }
+    },
+    async remove(conversationId) {
+      wanted.delete(conversationId)
+      await untrack(conversationId)
     },
     setActive(conversationId) {
       activeId = conversationId

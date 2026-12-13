@@ -4,6 +4,7 @@ import { SessionActivityDot } from '../src/components/sidebar/SessionActivityDot
 import { SessionList } from '../src/components/sidebar/SessionList'
 import { SidebarRail } from '../src/components/sidebar/SidebarRail'
 import type { ActivityEntry, ActivityStatus, SessionListItem } from '../src/lib/ipc'
+import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
 let seq = 0
 function session(partial: Partial<SessionListItem> = {}): SessionListItem {
@@ -55,6 +56,7 @@ function renderList(overrides: Partial<Parameters<typeof SessionList>[0]> = {}) 
   const props = {
     sessions: [],
     activity: [],
+    workspaces: [],
     activeSessionPath: null,
     pinnedSessions: new Set<string>(),
     onSelectSession: vi.fn(),
@@ -116,6 +118,26 @@ describe('sidebar activity sections and dots', () => {
     expect(openButton).toBeTruthy()
     openButton?.click()
     expect(onSelectSession).toHaveBeenCalledWith('durable://9')
+  })
+
+  it('renders a target-qualified workspace hint and SSH chip for a remote synthesized row', () => {
+    const remotePath = formatRemoteWorkspaceKey('opaque-target-id', '/srv/app')
+    const { container } = renderList({
+      sessions: [session({ path: 'durable://1', title: 'local thread' })],
+      workspaces: [
+        { path: remotePath, displayName: 'prod-box:app', lastOpenedAt: null, sessionCount: 1 },
+      ],
+      activity: [
+        activity('durable://9', 'error', Date.now(), {
+          title: 'remote thread',
+          workspacePath: remotePath,
+        }),
+      ],
+    })
+
+    const section = container.querySelector('.sidebar-section[aria-label="Needs attention"]')
+    expect(section?.querySelector('.sidebar-session-workspace')?.textContent).toBe('prod-box:app')
+    expect(section?.querySelector('.sidebar-session-ssh')?.textContent).toBe('SSH')
   })
 
   it('renders no workspace hint for a listed attention row', () => {

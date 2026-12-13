@@ -63,7 +63,7 @@ export function WorkbenchLayout(props: {
   setGitSyncLabel: (value: string) => void
   setGitSyncAction: (value: GitSyncAction | null) => void
   setGitSyncMessage: (value: string | null) => void
-  requestDeleteSession: (sessionPath: string) => void
+  requestDeleteSession: (session: Pick<SessionListItem, 'path' | 'title'>) => void
   onConnectProvider: () => void
   onManageModels: () => void
   onOpenSshWorkspace?: () => void
@@ -137,6 +137,7 @@ export function WorkbenchLayout(props: {
             onResize={props.sidebar.resize}
             onResizeEnd={props.sidebar.persistWidth}
             sessions={props.session.sessions}
+            workspaces={props.session.workspaces}
             activeSessionPath={memos.activeSessionPath()}
             pinnedSessions={props.archive.pinnedSessions()}
             onSelectSession={(path: string) => void props.session.openExistingSession({ path })}

@@ -65,6 +65,8 @@ export interface DurableMainHost {
   resolveExtensionUi(response: ExtensionUiResponse): boolean
   /** Agent inbox: current per-conversation activity entries. */
   activitySnapshot(): ActivityEntry[]
+  /** Drop one conversation's activity entry without changing harness conversation lifecycle. */
+  removeActivity(conversationId: number): Promise<void>
   detachForeground(): Promise<void>
   abortConversation(conversationId: number): Promise<void>
   exportConversation(conversationId: number, targetPath: string): Promise<void>

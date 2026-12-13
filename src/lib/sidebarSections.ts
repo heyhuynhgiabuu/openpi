@@ -7,22 +7,23 @@
  * the list is scoped to the selected workspace while entries are not, so a
  * session erroring or waiting in another workspace must still surface. Entries
  * whose session is listed merge with that row; the rest synthesize a minimal
- * row from what the entry carries (title, workspace label, status time).
- * Archived sessions need no filtering here: the main-process tracker only
- * subscribes to conversations open in the durable harness, and an archived
- * session can't be (re)opened — it can't gain live activity. The one gap, a
- * session archived while still open this run, is pre-existing tracker
- * behavior (see electron/session/durableActivity.ts), not this model's concern.
+ * row from what the entry carries (title, workspace path, status time).
+ * Archived and deleted sessions need no filtering here: the main-process
+ * lifecycle IPC explicitly drops their tracker entries and pushes the idle
+ * removal update that clears these rows.
  */
 import fuzzysort from 'fuzzysort'
-import type { ActivityEntry, SessionListItem } from './ipc'
+import type { ActivityEntry, SessionListItem, WorkspaceInfo } from './ipc'
 import { ACTIVITY_STATUS_RANK, NOTABLE_ACTIVITY_STATUSES } from './ipc'
 import type { GroupMode, SessionGroup } from '../types/session'
 import { groupSessions } from './sessionView'
+import { displayNameForWorkspaceLocation } from './workspaceLocation'
 
 export interface SidebarModelOptions {
   sessions: SessionListItem[]
   activity: ActivityEntry[]
+  /** Workspace-list names are authoritative for remote target-qualified labels. */
+  workspaces?: WorkspaceInfo[]
   pinned: ReadonlySet<string>
   query: string
   groupBy: GroupMode
@@ -41,7 +42,9 @@ export function buildSidebarSections(options: SidebarModelOptions): SidebarSecti
   // Rank order is fixed before the query filter because fuzzysort re-sorts by
   // match score — attention keeps status-rank/recency order either way.
   const attentionRows = attentionEntries.map(
-    (entry) => sessionsByPath.get(entry.sessionPath) ?? synthesizeAttentionRow(entry)
+    (entry) =>
+      sessionsByPath.get(entry.sessionPath) ??
+      synthesizeAttentionRow(entry, options.workspaces ?? [])
   )
   const rankByPath = new Map(attentionRows.map((row, index) => [row.path, index]))
   // Membership is query-independent (a non-matching session must not fall
@@ -103,14 +106,18 @@ function notableAttentionEntries(activity: ActivityEntry[]): ActivityEntry[] {
  * list. `updatedAt` uses the status-change time so the row's relative time
  * reads sensibly; tokens/cost stay zero (unknown outside the index row).
  */
-function synthesizeAttentionRow(entry: ActivityEntry): SessionListItem {
+function synthesizeAttentionRow(
+  entry: ActivityEntry,
+  workspaces: readonly WorkspaceInfo[]
+): SessionListItem {
   const since = new Date(entry.since).toISOString()
+  const workspacePath = entry.workspacePath ?? ''
   return {
     path: entry.sessionPath,
     id: `activity-${entry.conversationId}`,
     cwd: '',
-    workspacePath: '',
-    workspaceName: entry.workspaceLabel ?? '',
+    workspacePath,
+    workspaceName: workspaceLabelForEntry(entry, workspacePath, workspaces),
     title: entry.title,
     createdAt: since,
     updatedAt: since,
@@ -127,6 +134,26 @@ function synthesizeAttentionRow(entry: ActivityEntry): SessionListItem {
     lastModel: '',
     active: false,
   }
+}
+
+/**
+ * Prefer the workspace list's display name: remote workspace rows are written
+ * with the target label (`host:folder`), while the bare ssh:// key only knows
+ * the opaque target id. `workspaceLabel` is a legacy-payload fallback.
+ */
+function workspaceLabelForEntry(
+  entry: ActivityEntry,
+  workspacePath: string,
+  workspaces: readonly WorkspaceInfo[]
+): string {
+  if (workspacePath) {
+    const indexed = workspaces
+      .find((workspace) => workspace.path === workspacePath)
+      ?.displayName.trim()
+    if (indexed) return indexed
+    return displayNameForWorkspaceLocation(workspacePath)
+  }
+  return entry.workspaceLabel ?? ''
 }
 
 function filterSessions(sessions: SessionListItem[], query: string): SessionListItem[] {

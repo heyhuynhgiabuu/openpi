@@ -5,7 +5,7 @@
  */
 import { GitBranch, ListOrdered, Search } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, For, Show, untrack } from 'solid-js'
-import type { ActivityEntry, ActivityStatus, SessionListItem } from '../../lib/ipc'
+import type { ActivityEntry, ActivityStatus, SessionListItem, WorkspaceInfo } from '../../lib/ipc'
 import type { GroupMode } from '../../types/session'
 import { buildSidebarSections } from '../../lib/sidebarSections'
 import { formatKeyLabel } from '../../lib/keybindings'
@@ -16,6 +16,7 @@ import { SessionRow } from './SessionRow'
 export interface SessionListProps {
   sessions: SessionListItem[]
   activity: ActivityEntry[]
+  workspaces: WorkspaceInfo[]
   activeSessionPath: string | null
   pinnedSessions: ReadonlySet<string>
   onSelectSession: (path: string) => void
@@ -24,7 +25,7 @@ export interface SessionListProps {
   onPinSession: (path: string) => void
   onArchiveSession: (session: SessionListItem) => void
   onRenameSession: (path: string) => void
-  onDeleteSession: (path: string) => void
+  onDeleteSession: (session: SessionListItem) => void
 }
 
 export function SessionList(props: SessionListProps) {
@@ -40,6 +41,7 @@ export function SessionList(props: SessionListProps) {
     buildSidebarSections({
       sessions: props.sessions,
       activity: props.activity,
+      workspaces: props.workspaces,
       pinned: props.pinnedSessions,
       query: query(),
       groupBy: groupBy(),
@@ -53,7 +55,7 @@ export function SessionList(props: SessionListProps) {
     return map
   })
   // Rows absent from the workspace-scoped list are synthesized cross-workspace
-  // attention rows — they carry the entry's workspace label as a hint.
+  // attention rows — they carry the entry's derived workspace name as a hint.
   const listedPaths = createMemo(() => new Set(props.sessions.map((session) => session.path)))
   const workspaceHintFor = (session: SessionListItem) =>
     listedPaths().has(session.path) ? undefined : session.workspaceName || undefined
@@ -164,12 +166,12 @@ export function SessionList(props: SessionListProps) {
             </div>
           }
         >
-          <For each={sections()}>
+          <For each={sections()} keyed={(section) => section.key}>
             {(section) => (
-              <section class="sidebar-section" aria-label={section.label}>
+              <section class="sidebar-section" aria-label={section().label}>
                 <div class="sidebar-section-heading">
-                  <span>{section.label}</span>
-                  <Show when={section.key === 'recent'}>
+                  <span>{section().label}</span>
+                  <Show when={section().key === 'recent'}>
                     <button
                       type="button"
                       class="sidebar-group-toggle"
@@ -182,35 +184,36 @@ export function SessionList(props: SessionListProps) {
                     </button>
                   </Show>
                 </div>
-                <For each={section.groups}>
+                <For each={section().groups} keyed={(group) => group.key}>
                   {(group) => (
                     <div class="sidebar-group">
-                      <Show when={section.groups.length > 1 || section.key === 'recent'}>
-                        <Show when={section.key === 'recent'}>
-                          <div class="sidebar-group-label">{group.label}</div>
+                      <Show when={section().groups.length > 1 || section().key === 'recent'}>
+                        <Show when={section().key === 'recent'}>
+                          <div class="sidebar-group-label">{group().label}</div>
                         </Show>
                       </Show>
-                      <For each={group.sessions}>
+                      <For each={group().sessions} keyed={(session) => session.path}>
                         {(session) => {
-                          const index = () => indexByPath().get(session.path) ?? -1
+                          const path = () => session().path
+                          const index = () => indexByPath().get(path()) ?? -1
                           return (
                             <SessionRow
                               ref={(el) => {
-                                rowRefs.set(session.path, el)
+                                rowRefs.set(path(), el)
                               }}
-                              session={session}
-                              active={session.path === props.activeSessionPath}
-                              pinned={props.pinnedSessions.has(session.path)}
-                              activityStatus={activityByPath().get(session.path)}
-                              workspaceHint={workspaceHintFor(session)}
+                              session={session()}
+                              active={path() === props.activeSessionPath}
+                              pinned={props.pinnedSessions.has(path())}
+                              activityStatus={activityByPath().get(path())}
+                              workspaceHint={workspaceHintFor(session())}
                               focused={focusedIndex() === index()}
-                              onFocus={() => setFocusPath(session.path)}
+                              onFocus={() => setFocusPath(path())}
                               onKeyDown={onListKeyDown}
-                              onSelect={() => props.onSelectSession(session.path)}
-                              onPin={() => props.onPinSession(session.path)}
-                              onArchive={() => props.onArchiveSession(session)}
-                              onRename={() => props.onRenameSession(session.path)}
-                              onDelete={() => props.onDeleteSession(session.path)}
+                              onSelect={() => props.onSelectSession(path())}
+                              onPin={() => props.onPinSession(path())}
+                              onArchive={() => props.onArchiveSession(session())}
+                              onRename={() => props.onRenameSession(path())}
+                              onDelete={() => props.onDeleteSession(session())}
                             />
                           )
                         }}
