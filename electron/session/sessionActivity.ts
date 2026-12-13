@@ -25,6 +25,8 @@ export interface ActivityEntry {
   title: string
   status: ActivityStatus
   reason?: string
+  /** Canonical local path or ssh:// workspace key (resolved in main from the session index). */
+  workspacePath?: string
   since: number
 }
 

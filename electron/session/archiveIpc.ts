@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { type IpcMain, shell } from 'electron'
 import type { ArchivedSessionItem, ArchiveSessionsResult, OutputLine } from '../../src/lib/ipc'
 import {
@@ -9,9 +7,9 @@ import {
   IPC,
   unarchiveSessionsRequestSchema,
 } from '../../src/lib/ipc'
+import { listArchivedSessions } from './archivedList'
 import type { DurableMainHost } from './durableMainHost'
 import { durableSessionPath, isDurableSessionPath, parseDurableSessionPath } from './durablePath'
-import { displayNameForPath } from './sessionEntryUtils'
 import type { SessionIndexStore } from './sessionIndex'
 import { moveSessionFileNoReplace, resolveAuthorizedSessionFile } from './sessionPath'
 import { cleanupSessionWorktree, resolveReplacementCwd } from './worktreeStore'
@@ -29,6 +27,14 @@ interface SessionArchiveIpcDeps {
 }
 
 export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
+  const removeActivityEntries = async (conversationIds: readonly number[]): Promise<void> => {
+    const host = deps.getDurableMainHost?.()
+    if (!host) return
+    // Visibility cleanup is best-effort: the archive/delete mutation is the
+    // authoritative operation and must not fail because the host is closing.
+    await Promise.all(conversationIds.map((id) => host.removeActivity(id).catch(() => undefined)))
+  }
+
   deps.ipcMain.handle(
     IPC.ARCHIVE_SESSIONS,
     async (_event, raw: unknown): Promise<ArchiveSessionsResult> => {
@@ -71,10 +77,14 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       if (durablePaths.length > 0) {
         const index = deps.getSessionIndex?.()
         if (index) {
+          // The archival query cascades to the same non-head/child rows this
+          // target lookup returns; clear every cascaded conversation's entry.
+          const activityIds = await index.listDurableDeletionTargets(durablePaths)
           const changed = await index.markDurableSessionsArchived(
             durablePaths,
             new Date().toISOString()
           )
+          await removeActivityEntries(activityIds)
           archived += changed
           skipped += Math.max(0, durablePaths.length - changed)
         } else {
@@ -87,68 +97,9 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
     }
   )
 
-  deps.ipcMain.handle(IPC.LIST_ARCHIVED_SESSIONS, async (): Promise<ArchivedSessionItem[]> => {
-    const sessionsDir = path.join(deps.getAgentDir(), 'sessions')
-    const results: ArchivedSessionItem[] = []
-
-    const durableArchived = (await deps.getSessionIndex?.()?.listArchivedDurableSessions()) ?? []
-    for (const item of durableArchived) {
-      const parsedTime = Date.parse(item.archivedAt)
-      results.push({
-        archivedPath: item.path,
-        originalPath: item.path,
-        workspaceName: displayNameForPath(item.workspacePath),
-        archivedAt: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
-      })
-    }
-
-    let subdirs: string[]
-    try {
-      subdirs = fs.readdirSync(sessionsDir)
-    } catch {
-      return results.sort((a, b) => b.archivedAt - a.archivedAt)
-    }
-
-    for (const dirName of subdirs) {
-      const dirPath = path.join(sessionsDir, dirName)
-      let stat: fs.Stats
-      try {
-        stat = fs.lstatSync(dirPath)
-      } catch {
-        continue
-      }
-      if (!stat.isDirectory()) continue
-
-      let files: string[]
-      try {
-        files = fs.readdirSync(dirPath)
-      } catch {
-        continue
-      }
-
-      for (const file of files) {
-        if (!file.endsWith('.jsonl.archived')) continue
-        const submittedPath = path.join(dirPath, file)
-        let archivedPath: string
-        let mtime: number
-        try {
-          archivedPath = resolveAuthorizedSessionFile(deps.getAgentDir(), submittedPath, [
-            '.jsonl.archived',
-          ])
-          mtime = fs.lstatSync(archivedPath).mtimeMs
-        } catch {
-          continue
-        }
-        const originalPath = archivedPath.slice(0, -'.archived'.length)
-        const inner = dirName.replace(/^--/, '').replace(/--$/, '')
-        const segments = inner.split('-').filter((segment) => segment.length > 0)
-        const workspaceName = segments[segments.length - 1] ?? dirName
-        results.push({ archivedPath, originalPath, workspaceName, archivedAt: mtime })
-      }
-    }
-
-    return results.sort((a, b) => b.archivedAt - a.archivedAt)
-  })
+  deps.ipcMain.handle(IPC.LIST_ARCHIVED_SESSIONS, async (): Promise<ArchivedSessionItem[]> =>
+    listArchivedSessions(deps)
+  )
 
   deps.ipcMain.handle(IPC.UNARCHIVE_SESSIONS, async (_event, raw: unknown): Promise<void> => {
     const { paths } = unarchiveSessionsRequestSchema.parse(raw)
@@ -223,6 +174,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
             durablePaths,
             new Date().toISOString()
           )
+          await removeActivityEntries(targetIds)
           for (const dp of durablePaths) await cleanupSessionWorktree(index.database, dp)
           deleted += changed
           failed += Math.max(0, durablePaths.length - changed)
@@ -268,6 +220,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
             [sessionPath],
             new Date().toISOString()
           )
+          await removeActivityEntries(targetIds)
           await cleanupSessionWorktree(sessionIndex.database, sessionPath)
           if (changed > 0) deleted += 1
           else failed += 1

@@ -3,12 +3,14 @@
  * session list with a resize handle. Collapsed (manual or auto): 44px rail.
  */
 import { PanelLeftClose } from '@/lib/icons'
-import { Show } from 'solid-js'
+import { createMemo, Show } from 'solid-js'
+import { useSessionActivity } from '../../hooks/useSessionActivity'
+import { NOTABLE_ACTIVITY_STATUSES } from '../../lib/ipc'
 import { ResizeHandle } from '../ResizeHandle'
 import { SessionList, type SessionListProps } from './SessionList'
 import { SidebarRail } from './SidebarRail'
 
-export interface SidebarProps extends SessionListProps {
+export type SidebarProps = Omit<SessionListProps, 'activity'> & {
   width: number
   collapsed: boolean
   onToggleCollapsed: () => void
@@ -17,12 +19,30 @@ export interface SidebarProps extends SessionListProps {
 }
 
 export function Sidebar(props: SidebarProps) {
+  const activity = useSessionActivity()
+  // Counts every notable attention entry, not just listed ones — the badge
+  // summarizes Needs attention, which is workspace-independent. Archived and
+  // deleted sessions can't inflate it: lifecycle IPC drops their tracker
+  // entries, whose final idle push clears the rows here.
+  const attentionCount = createMemo(
+    () =>
+      new Set(
+        activity()
+          .filter((entry) => NOTABLE_ACTIVITY_STATUSES.has(entry.status))
+          .map((entry) => entry.sessionPath)
+      ).size
+  )
+
   return (
     <nav class="app-sidebar" aria-label="Sessions" data-collapsed={props.collapsed || undefined}>
       <Show
         when={!props.collapsed}
         fallback={
-          <SidebarRail onExpand={props.onToggleCollapsed} onNewSession={props.onNewSession} />
+          <SidebarRail
+            attentionCount={attentionCount()}
+            onExpand={props.onToggleCollapsed}
+            onNewSession={props.onNewSession}
+          />
         }
       >
         <div class="sidebar-panel" style={{ width: `${props.width}px` }}>
@@ -40,6 +60,8 @@ export function Sidebar(props: SidebarProps) {
           </div>
           <SessionList
             sessions={props.sessions}
+            activity={activity()}
+            workspaces={props.workspaces}
             activeSessionPath={props.activeSessionPath}
             pinnedSessions={props.pinnedSessions}
             onSelectSession={props.onSelectSession}

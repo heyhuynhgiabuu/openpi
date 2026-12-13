@@ -378,7 +378,7 @@
   color: var(--ink);
 }
 
-/* ── Homescreen — two-column (OpenCode v2 style) ──────────────── */
+/* ── Homescreen — Usage / Projects ──────────────── */
 .homescreen {
   flex: 1;
   display: flex;
@@ -395,9 +395,9 @@
 }
 
 .homescreen-main {
-  width: min(908px, 100%);
+  width: 100%;
   display: flex;
-  justify-content: center;
+  align-items: flex-start;
   min-height: 0;
   margin: 0 auto;
 }
@@ -482,197 +482,10 @@
   white-space: nowrap;
 }
 
-/* ── Right column: Sessions ── */
-.homescreen-right {
+.homescreen-usage {
   flex: 1;
-  max-width: 620px;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  padding: 0 24px;
-}
-
-.homescreen-search {
-  position: relative;
-  margin-bottom: 12px;
-}
-.homescreen-search-icon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--mute);
-  pointer-events: none;
-}
-.homescreen-search-input {
-  width: 100%;
-  padding: 7px 10px 7px 32px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-card);
-  color: var(--ink);
-  font-size: 13px;
-  outline: none;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-.homescreen-search-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
-}
-.homescreen-search-input::placeholder {
-  color: var(--mute);
-}
-
-.homescreen-right-header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-
-.homescreen-right-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.homescreen-new-session,
-.homescreen-new-worktree {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--graphite);
-  border-radius: 5px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.1s;
-}
-.homescreen-new-session:hover,
-.homescreen-new-worktree:hover {
-  background: var(--surface-soft);
-}
-
-.homescreen-sessions {
-  display: flex;
-  flex-direction: column;
-}
-
-.homescreen-session {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  border-radius: 5px;
-  transition: background 0.1s;
-}
-.homescreen-session:hover,
-.homescreen-session.is-active {
-  background: var(--surface-soft);
-}
-
-.homescreen-session-open {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
-  flex: 1;
-  padding: 6px 4px 6px 8px;
-  border: none;
-  background: transparent;
-  color: var(--graphite);
-  cursor: pointer;
-  text-align: left;
-}
-
-.homescreen-session-title {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.homescreen-session-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--mute);
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.homescreen-session-delete {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 8px;
-  border: none;
-  background: transparent;
-  color: var(--mute);
-  border-radius: 4px;
-  cursor: pointer;
-  opacity: 0;
-  transition:
-    opacity 0.12s ease,
-    background 0.12s ease,
-    color 0.12s ease;
-}
-
-.homescreen-session:hover .homescreen-session-delete,
-.homescreen-session-delete:focus-visible {
-  opacity: 1;
-}
-
-.homescreen-session-delete:hover {
-  background: var(--surface-2);
-  color: var(--danger, #d04444);
-}
-
-.homescreen-group {
-  margin-bottom: 8px;
-}
-
-.homescreen-group-label {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--mute);
-  padding: 8px 8px 4px;
-}
-
-.homescreen-empty {
-  padding: 32px 16px;
-  text-align: center;
-  color: var(--mute);
-  font-size: 13px;
-}
-
-.homescreen-empty-text {
-  padding: 16px 8px;
-  font-size: 12px;
-  color: var(--mute);
-  text-align: center;
-}
-
-.homescreen-session-workspace {
-  font-size: 11px;
-  color: var(--mute);
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.homescreen-empty {
-  padding: 32px 16px;
-  text-align: center;
-  color: var(--mute);
-  font-size: 13px;
+  padding-left: 24px;
 }
 
 .homescreen-empty-text {
@@ -2280,96 +2093,6 @@ body.panel-dragging {
   padding: 24px;
 }
 
-/* ── Agent inbox (#302) ── */
-
-.inbox-section {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--surface-2);
-}
-
-.inbox-heading {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--mute);
-  padding: 4px 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.inbox-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 4px 6px 8px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--graphite);
-  cursor: pointer;
-  text-align: left;
-}
-.inbox-row:hover {
-  background: var(--surface-soft);
-}
-
-.inbox-dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.inbox-dot-needs_input {
-  background: var(--warn, #d19a26);
-}
-.inbox-dot-error {
-  background: var(--danger, #d04444);
-}
-.inbox-dot-unreviewed {
-  background: var(--accent, #4f7dd0);
-}
-
-.inbox-title {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-}
-
-.inbox-time {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--mute);
-  white-space: nowrap;
-}
-.inbox-dot-running {
-  background: var(--ok, #3a9d5d);
-}
-
-.inbox-badge-btn {
-  position: relative;
-}
-.inbox-badge-count {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--danger, #d04444);
-  color: #fff;
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 14px;
-  text-align: center;
-  pointer-events: none;
-}
-
 /* ── Sessions sidebar (#308) ──────────────────────────────────────────── */
 .workbench-body {
   flex: 1;
@@ -2445,10 +2168,28 @@ body.panel-dragging {
   padding: 10px 0;
 }
 .sidebar-rail-button {
+  position: relative;
   width: 30px;
   height: 30px;
   justify-content: center;
   padding: 0;
+}
+.sidebar-rail-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--danger);
+  color: var(--on-dark);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .sidebar-list {
@@ -2592,6 +2333,60 @@ body.panel-dragging {
   outline: 1px solid var(--graphite);
   outline-offset: -1px;
 }
+.sidebar-activity-slot {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+.sidebar-activity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+.sidebar-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.sidebar-activity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.sidebar-activity-dot-needs_input {
+  background: var(--warning);
+}
+.sidebar-activity-dot-error {
+  background: var(--danger);
+}
+.sidebar-activity-dot-unreviewed {
+  background: var(--accent);
+}
+.sidebar-activity-spinner {
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sidebar-activity-spin 0.8s linear infinite;
+}
+@keyframes sidebar-activity-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .sidebar-session-title {
   flex: 1;
   min-width: 0;
@@ -2606,6 +2401,18 @@ body.panel-dragging {
   background: var(--surface-raised);
   padding: 0 4px;
   font-family: monospace;
+  font-size: 10px;
+  color: var(--stone);
+}
+.sidebar-session-workspace {
+  flex-shrink: 0;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  padding: 0 4px;
   font-size: 10px;
   color: var(--stone);
 }

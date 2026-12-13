@@ -1,9 +1,9 @@
 /**
  * useSessionActivity — renderer mirror of the main-process activity tracker.
  * Module-level singleton: one snapshot + one subscription shared by every
- * consumer (TopBar badge, Homescreen inbox). Created inside its own
+ * consumer (the sessions sidebar). Created inside its own
  * never-disposed root so an unmounting consumer can't kill the subscription.
- * Seeds from SESSION_ACTIVITY_SNAPSHOT (which rehydrates the inbox after a
+ * Seeds from SESSION_ACTIVITY_SNAPSHOT (which rehydrates the activity store after a
  * renderer reload — the tracker in main survives it) and applies
  * SESSION_ACTIVITY_UPDATE pushes keyed by conversationId.
  */
@@ -45,6 +45,6 @@ function createActivityStore(): Accessor<ActivityEntry[]> {
 
 export function useSessionActivity(): Accessor<ActivityEntry[]> {
   // runWithOwner(null) detaches the store's root from the calling consumer —
-  // TopBar/Homescreen unmounting must not dispose the shared subscription.
+  // Sidebar unmounting must not dispose the shared subscription.
   return (singleton ??= runWithOwner(null, () => createRoot(() => createActivityStore())))
 }

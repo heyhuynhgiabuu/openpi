@@ -16,6 +16,10 @@ export const activityEntrySchema = z.object({
   title: z.string().max(200),
   status: activityStatusSchema,
   reason: z.string().max(200).optional(),
+  /** Legacy display label retained so older activity payloads remain valid. */
+  workspaceLabel: z.string().max(200).optional(),
+  /** Canonical local path or ssh:// workspace key for renderer-side labels and SSH affordances. */
+  workspacePath: z.string().optional(),
   since: z.number(),
 })
 export type ActivityEntry = z.infer<typeof activityEntrySchema>
@@ -32,7 +36,7 @@ export const ACTIVITY_STATUS_RANK: Readonly<Record<ActivityStatus, number>> = {
   idle: 5,
 }
 
-/** Statuses that surface in the Inbox and trigger a background notification. */
+/** Statuses that surface in Needs attention and trigger a background notification. */
 export const NOTABLE_ACTIVITY_STATUSES: ReadonlySet<ActivityStatus> = new Set([
   'needs_input',
   'error',

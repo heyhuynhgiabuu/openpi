@@ -36,6 +36,8 @@ function session(partial: Partial<SessionListItem> = {}): SessionListItem {
 function renderList(overrides: Partial<Parameters<typeof SessionList>[0]> = {}) {
   const props = {
     sessions: [session({ title: 'first thread' }), session({ title: 'second thread' })],
+    activity: [],
+    workspaces: [],
     activeSessionPath: null,
     pinnedSessions: new Set<string>(),
     onSelectSession: vi.fn(),

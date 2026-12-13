@@ -221,6 +221,19 @@ describe('activityTracker', () => {
     expect(snap?.title?.length ?? 0).toBeLessThanOrEqual(200)
   })
 
+  it('explicit removal during an in-flight subscribe stops the late subscription and leaves no ghost', async () => {
+    const { world, tracker } = makeWorld()
+    const syncing = tracker.sync([1])
+    const removing = tracker.remove(1)
+
+    await Promise.all([syncing, removing])
+
+    expect(tracker.snapshot()).toEqual([])
+    expect(world.stopped).toEqual([1])
+    expect(world.listeners.get(1)?.size ?? 0).toBe(0)
+    expect(world.updates.filter((u) => u.conversationId === 1).at(-1)?.status).toBe('idle')
+  })
+
   it('close() unsubscribes everything', async () => {
     const { world, tracker } = makeWorld()
     await tracker.sync([1, 2])

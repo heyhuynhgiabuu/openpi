@@ -8,6 +8,7 @@ export interface DurableSessionMeta {
   rootConversationId: number | null
   ownerTaskId: number | null
   deleted: boolean
+  workspacePath: string
 }
 
 export async function loadDurableSessionMeta(
@@ -18,8 +19,9 @@ export async function loadDurableSessionMeta(
     root_conversation_id: number | null
     owner_task_id: number | null
     deleted_at: string | null
+    workspace_path: string
   }>(
-    'select path, root_conversation_id, owner_task_id, deleted_at from sessions where durable_conversation_id is not null'
+    'select path, root_conversation_id, owner_task_id, deleted_at, workspace_path from sessions where durable_conversation_id is not null'
   )
   const map = new Map<string, DurableSessionMeta>()
   for (const row of rows) {
@@ -28,6 +30,7 @@ export async function loadDurableSessionMeta(
         row.root_conversation_id != null ? Number(row.root_conversation_id) : null,
       ownerTaskId: row.owner_task_id != null ? Number(row.owner_task_id) : null,
       deleted: row.deleted_at !== null,
+      workspacePath: row.workspace_path,
     })
   }
   return map

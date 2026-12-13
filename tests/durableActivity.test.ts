@@ -2,15 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDurableActivity } from '../electron/session/durableActivity'
 import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { ActivityEntry } from '../electron/session/sessionActivity'
 
 vi.mock('../electron/services/notificationHost', () => ({
   showSystemNotification: vi.fn(),
 }))
 
-function makeWorld(openIds: number[] = []) {
+function makeWorld(openIds: number[] = [], workspacePath: string | null = null) {
   const listeners = new Map<number, Set<(event: Record<string, unknown>) => void>>()
   const subscribed: number[] = []
   const stopped: number[] = []
+  const pushed: ActivityEntry[] = []
   const harness = {
     listOpenConversationIds: () => [...openIds],
     subscribeEvents: async (id: number, cb: (e: Record<string, unknown>) => void) => {
@@ -24,11 +26,11 @@ function makeWorld(openIds: number[] = []) {
       }
     },
   }
-  // SAFETY: the fake covers only the harness surface durableActivity calls;
-  // anything else it would touch would throw TypeError, pinning the seam.
+  // SAFETY: durableActivity only reads getSessionTitle/getDurableWorkspacePath
+  // on the session index; anything else it would touch throws TypeError.
   const sessionIndex = {
     getSessionTitle: () => undefined,
-    // SAFETY: same — durableActivity only reads getSessionTitle.
+    getDurableWorkspacePath: () => workspacePath,
   } as unknown as SessionIndexStore
   // SAFETY: the fake covers only the harness surface durableActivity calls;
   // anything else it would touch would throw TypeError, pinning the seam.
@@ -36,11 +38,19 @@ function makeWorld(openIds: number[] = []) {
   const activity = createDurableActivity({
     getHarness: async () => typedHarness,
     sessionIndex,
+    onUpdate: (entry) => pushed.push(entry),
   })
   const emit = (id: number, event: Record<string, unknown>) => {
     for (const cb of listeners.get(id) ?? []) cb(event)
   }
-  return { activity, subscribed, stopped, emit, resync: () => activity.resync(typedHarness) }
+  return {
+    activity,
+    subscribed,
+    stopped,
+    pushed,
+    emit,
+    resync: () => activity.resync(typedHarness),
+  }
 }
 
 const openN = (activity: ReturnType<typeof makeWorld>['activity'], ids: number[]) => {
@@ -94,5 +104,40 @@ describe('durableActivity — bounded tracking', () => {
     expect(world.stopped).toEqual([3])
     expect(world.subscribed).toContain(20)
     expect(world.activity.snapshot().find((e) => e.conversationId === 2)?.status).toBe('error')
+  })
+
+  it('carries the canonical workspace path instead of deriving a display label in main', async () => {
+    const remotePath = 'ssh://opaque-target-id/%2Fsrv%2Fapp'
+    world = makeWorld([1], remotePath)
+    world.activity.setActive(1)
+    world.resync()
+    await new Promise((r) => setTimeout(r, 0))
+
+    const entry = world.activity.snapshot()[0]
+    expect(entry?.workspacePath).toBe(remotePath)
+    expect(entry && 'workspaceLabel' in entry).toBe(false)
+  })
+
+  it('removeActivity untracks an error session, pushes the idle removal, and prevents resync revival', async () => {
+    world.activity.setActive(2)
+    world.resync()
+    await new Promise((r) => setTimeout(r, 0))
+    world.emit(2, { type: 'extension_error', error: 'boom' })
+    expect(world.activity.snapshot().find((e) => e.conversationId === 2)?.status).toBe('error')
+    const pushesBeforeRemoval = world.pushed.length
+
+    await world.activity.removeActivity(2)
+
+    expect(world.activity.snapshot()).toEqual([])
+    expect(world.stopped).toEqual([2])
+    expect(world.pushed.length).toBe(pushesBeforeRemoval + 1)
+    const removal = world.pushed.at(-1)
+    expect(removal).toMatchObject({ conversationId: 2, status: 'idle' })
+    expect(removal?.reason).toBeUndefined()
+
+    world.resync()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(world.subscribed.filter((id) => id === 2)).toHaveLength(1)
+    expect(world.activity.snapshot()).toEqual([])
   })
 })
