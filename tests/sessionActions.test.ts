@@ -80,3 +80,14 @@ describe('navigateTree history mode (#71)', () => {
     expect(loadInitialMessages).not.toHaveBeenCalled()
   })
 })
+
+describe('send with explicit text (plan review bar)', () => {
+  it('sends the override without clearing the composer draft', async () => {
+    const { actions, setInput } = setup({ cancelled: false, leafId: null })
+    const prompt = vi.fn(async () => undefined)
+    vi.stubGlobal('openpi', { prompt })
+    await actions.send(undefined, 'Proceed with the plan in plan.md.')
+    expect(prompt).toHaveBeenCalledWith('Proceed with the plan in plan.md.', undefined)
+    expect(setInput).not.toHaveBeenCalled()
+  })
+})

@@ -5,8 +5,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
-import type { ArtifactUpdate, TodoListFile } from '../../src/lib/ipc'
+import type { ArtifactDocument, ArtifactUpdate, TodoListFile } from '../../src/lib/ipc'
 import { IPC } from '../../src/lib/ipc'
+import { scanArtifactDocuments } from './artifactDocuments'
 
 const POLL_MS = 2000
 
@@ -47,6 +48,8 @@ export interface ArtifactWatcher {
 
 export function startArtifactWatcher(deps: ArtifactWatcherDeps): ArtifactWatcher {
   const todoSnapshots = new Map<string, TodoSnapshot>()
+  let documents: ArtifactDocument[] = []
+  let documentsKey = ''
   let watchedDir: string | null = null
   let timer: NodeJS.Timeout | null = null
 
@@ -64,6 +67,7 @@ export function startArtifactWatcher(deps: ArtifactWatcherDeps): ArtifactWatcher
         .map((s) => s.todoFile)
         .filter((file) => file.openCount > 0)
         .sort((a, b) => a.source.localeCompare(b.source)),
+      documents,
       timestamp: Date.now(),
     }
     win.webContents.send(IPC.ARTIFACT_UPDATE, payload)
@@ -75,8 +79,10 @@ export function startArtifactWatcher(deps: ArtifactWatcherDeps): ArtifactWatcher
     if (dir !== watchedDir) {
       // Snapshots belong to one folder; a workspace switch must not carry them over.
       watchedDir = dir
-      dirty = todoSnapshots.size > 0
+      dirty = todoSnapshots.size > 0 || documents.length > 0
       todoSnapshots.clear()
+      documents = []
+      documentsKey = ''
     }
     if (!dir) {
       if (dirty) emit()
@@ -109,6 +115,14 @@ export function startArtifactWatcher(deps: ArtifactWatcherDeps): ArtifactWatcher
         todoSnapshots.clear()
         dirty = true
       }
+    }
+
+    const scanned = scanArtifactDocuments(dir, '.pi/artifacts')
+    const scannedKey = JSON.stringify(scanned)
+    if (scannedKey !== documentsKey) {
+      documentsKey = scannedKey
+      documents = scanned
+      dirty = true
     }
 
     if (dirty) emit()

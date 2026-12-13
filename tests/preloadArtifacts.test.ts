@@ -11,6 +11,7 @@ import { IPC } from '../src/lib/ipc'
 
 const update = (text: string) => ({
   todoFiles: [{ source: 'TODO.md', openCount: 1, items: [{ text, checked: false }] }],
+  documents: [],
   timestamp: 1,
 })
 
@@ -29,5 +30,22 @@ describe('preload onArtifactUpdate', () => {
     unsubscribe()
     ipc.emit(IPC.ARTIFACT_UPDATE, {}, update('after'))
     expect(cb).toHaveBeenCalledTimes(2)
+  })
+
+  it('replays the latest update to a subscriber that joins while others are listening', async () => {
+    const a = vi.fn()
+    eventsApi.onArtifactUpdate(a)
+    ipc.emit(IPC.ARTIFACT_UPDATE, {}, update('first'))
+    expect(a).toHaveBeenCalledWith(update('first'))
+
+    const b = vi.fn()
+    const unsubscribeB = eventsApi.onArtifactUpdate(b)
+    await Promise.resolve()
+    expect(b).toHaveBeenCalledWith(update('first'))
+
+    ipc.emit(IPC.ARTIFACT_UPDATE, {}, update('second'))
+    expect(a).toHaveBeenLastCalledWith(update('second'))
+    expect(b).toHaveBeenLastCalledWith(update('second'))
+    unsubscribeB()
   })
 })

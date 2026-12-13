@@ -14,7 +14,8 @@ import { usePreviewTabs } from './usePreviewTabs'
 interface UseAppFileManagerOptions {
   cwd: () => string
   input: () => string
-  send: (prefix?: string) => void
+  /** `text` bypasses the input signal — Solid 2 schedules out-of-scope writes. */
+  send: (prefix?: string, text?: string) => void
   onTabActivated?: () => void
   onLastTabClosed?: () => void
 }
@@ -86,14 +87,8 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     setLoadedSkills((prev) => prev.filter((s) => s.name !== name))
   }
 
-  const handleSend = async () => {
-    const hasContext =
-      loadedSkills().length > 0 ||
-      attachedFiles().length > 0 ||
-      lineComments().length > 0 ||
-      browserElements().length > 0
-    if (!options.input().trim() && !hasContext) return
-
+  /** Gather and consume all pending context items into a prompt prefix. */
+  const collectContextPrefix = async () => {
     let prefix = ''
 
     const skills = loadedSkills()
@@ -130,7 +125,22 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       setBrowserElements([])
     }
 
-    options.send(prefix || undefined)
+    return prefix
+  }
+
+  const handleSend = async () => {
+    const hasContext =
+      loadedSkills().length > 0 ||
+      attachedFiles().length > 0 ||
+      lineComments().length > 0 ||
+      browserElements().length > 0
+    if (!options.input().trim() && !hasContext) return
+    options.send((await collectContextPrefix()) || undefined)
+  }
+
+  /** Send an explicit prompt (e.g. a review-bar action) through the same prefix pipeline. */
+  const sendText = async (text: string) => {
+    options.send((await collectContextPrefix()) || undefined, text)
   }
 
   const toggleHiddenModel = (key: string) => {
@@ -235,6 +245,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     addLoadedSkill,
     removeLoadedSkill,
     handleSend,
+    sendText,
     toggleHiddenModel,
     openCommitDiff,
     navigateDiff,
