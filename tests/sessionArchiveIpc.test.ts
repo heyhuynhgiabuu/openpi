@@ -5,7 +5,6 @@ import { shell } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerSessionArchiveIpc } from '../electron/session/archiveIpc'
 import type { DurableMainHost } from '../electron/session/durableMainTypes'
-import type { NotificationStore } from '../electron/session/notificationStore'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import { IPC } from '../src/lib/ipc'
 
@@ -30,7 +29,6 @@ function createFixture(
   overrides: {
     sessionIndex?: SessionIndexStore
     durableMainHost?: DurableMainHost
-    notificationStore?: NotificationStore
   } = {}
 ): Fixture {
   const handlers = new Map<string, IpcHandler>()
@@ -42,7 +40,6 @@ function createFixture(
     getAgentDir: () => agentDir,
     getSessionIndex: () => overrides.sessionIndex ?? null,
     getDurableMainHost: () => overrides.durableMainHost ?? null,
-    getNotificationStore: () => overrides.notificationStore ?? null,
     getActiveSessionFile: () => null,
     getActiveCwd: () => null,
     startSession: vi.fn(),
@@ -63,16 +60,12 @@ function durableLifecycleFixture() {
   } as unknown as SessionIndexStore
   const abortConversation = vi.fn(async () => undefined)
   const removeActivity = vi.fn(async () => undefined)
-  // SAFETY: archiveIpc uses only deleteBySessionPaths on the notification store.
-  const notificationStore = {
-    deleteBySessionPaths: vi.fn(async () => 2),
-  } as unknown as NotificationStore
   // SAFETY: archiveIpc uses only abortConversation/removeActivity on the host.
   const host = {
     abortConversation,
     removeActivity,
   } as unknown as DurableMainHost
-  return { sessionIndex, host, abortConversation, removeActivity, notificationStore }
+  return { sessionIndex, host, abortConversation, removeActivity }
 }
 
 const cascadePaths = ['durable://7', 'durable://8']
@@ -240,7 +233,6 @@ describe('session archive path authorization', () => {
     const { handlers } = createFixture(agentDir, {
       sessionIndex: lifecycle.sessionIndex,
       durableMainHost: lifecycle.host,
-      notificationStore: lifecycle.notificationStore,
     })
     const archive = handlers.get(IPC.ARCHIVE_SESSIONS)
     if (!archive) throw new Error('Expected ARCHIVE_SESSIONS handler')
@@ -252,7 +244,11 @@ describe('session archive path authorization', () => {
     expect(lifecycle.sessionIndex.listDurableDeletionTargets).toHaveBeenCalledWith(['durable://7'])
     expect(lifecycle.abortConversation).not.toHaveBeenCalled()
     expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
-    expect(lifecycle.notificationStore.deleteBySessionPaths).toHaveBeenCalledWith(cascadePaths)
+    expect(lifecycle.sessionIndex.markDurableSessionsArchived).toHaveBeenCalledWith(
+      ['durable://7'],
+      expect.any(String),
+      cascadePaths
+    )
   })
 
   it('deleting one durable session aborts and drops activity for its cascaded conversation ids', async () => {
@@ -260,7 +256,6 @@ describe('session archive path authorization', () => {
     const { handlers } = createFixture(agentDir, {
       sessionIndex: lifecycle.sessionIndex,
       durableMainHost: lifecycle.host,
-      notificationStore: lifecycle.notificationStore,
     })
     const deleteSession = handlers.get(IPC.DELETE_SESSION)
     if (!deleteSession) throw new Error('Expected DELETE_SESSION handler')
@@ -271,7 +266,11 @@ describe('session archive path authorization', () => {
     })
     expect(lifecycle.abortConversation.mock.calls).toEqual([[7], [8]])
     expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
-    expect(lifecycle.notificationStore.deleteBySessionPaths).toHaveBeenCalledWith(cascadePaths)
+    expect(lifecycle.sessionIndex.markDurableSessionsDeleted).toHaveBeenCalledWith(
+      ['durable://7'],
+      expect.any(String),
+      cascadePaths
+    )
   })
 
   it('bulk durable deletion also drops activity for cascaded conversation ids', async () => {
@@ -279,7 +278,6 @@ describe('session archive path authorization', () => {
     const { handlers } = createFixture(agentDir, {
       sessionIndex: lifecycle.sessionIndex,
       durableMainHost: lifecycle.host,
-      notificationStore: lifecycle.notificationStore,
     })
     const deleteSessions = handlers.get(IPC.DELETE_SESSIONS)
     if (!deleteSessions) throw new Error('Expected DELETE_SESSIONS handler')
@@ -289,6 +287,10 @@ describe('session archive path authorization', () => {
       failed: 0,
     })
     expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
-    expect(lifecycle.notificationStore.deleteBySessionPaths).toHaveBeenCalledWith(cascadePaths)
+    expect(lifecycle.sessionIndex.markDurableSessionsDeleted).toHaveBeenCalledWith(
+      ['durable://7'],
+      expect.any(String),
+      cascadePaths
+    )
   })
 })

@@ -45,6 +45,8 @@ describe('NotificationPanel', () => {
 
     const first = container.querySelector<HTMLButtonElement>('.notification-row')
     if (!first) throw new Error('notification row not rendered')
+    // No overriding aria-label: the title, compact time, kind, and snippet remain spoken content.
+    expect(first.getAttribute('aria-label')).toBeNull()
     fireEvent.click(first)
     expect(props.onOpen).toHaveBeenCalledWith(props.items[0])
   })
@@ -54,11 +56,13 @@ describe('NotificationPanel', () => {
       items: [item('finished', '2026-02-01')],
       unreadCount: 0,
     })
-    fireEvent.click(getByRole('tab', { name: /Unread/ }))
+    const unread = getByRole('button', { name: /Unread/ })
+    fireEvent.click(unread)
     flush()
+    expect(unread.getAttribute('aria-pressed')).toBe('true')
     expect(container.querySelectorAll('.notification-row')).toHaveLength(0)
     expect(container.textContent).toContain('No unread notifications.')
-    fireEvent.click(getByRole('tab', { name: 'All' }))
+    fireEvent.click(getByRole('button', { name: 'All' }))
     flush()
     expect(container.querySelectorAll('.notification-row')).toHaveLength(1)
   })

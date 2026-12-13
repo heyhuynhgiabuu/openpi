@@ -111,6 +111,19 @@ async function pruneToFeedLimit(tx: SqliteExecutor): Promise<void> {
   )
 }
 
+/** Delete rows through a caller-supplied executor so lifecycle IPC can join one sqlite transaction. */
+export async function deleteNotificationRowsBySessionPaths(
+  db: SqliteExecutor,
+  rawPaths: readonly string[]
+): Promise<number> {
+  const paths = [...new Set(rawPaths.filter((path) => path.trim().length > 0))]
+  if (paths.length === 0) return 0
+  return db.runCounted(
+    `delete from notification_events where session_path in (${placeholders(paths.length)})`,
+    ...paths
+  )
+}
+
 export function createNotificationStore(db: SqliteDatabase): NotificationStore {
   const store: NotificationStore = {
     async insert(rawInput) {
@@ -198,13 +211,8 @@ export function createNotificationStore(db: SqliteDatabase): NotificationStore {
       )
     },
 
-    async deleteBySessionPaths(rawPaths) {
-      const paths = [...new Set(rawPaths.filter((path) => path.trim().length > 0))]
-      if (paths.length === 0) return 0
-      return db.runCounted(
-        `delete from notification_events where session_path in (${placeholders(paths.length)})`,
-        ...paths
-      )
+    deleteBySessionPaths(rawPaths) {
+      return deleteNotificationRowsBySessionPaths(db, rawPaths)
     },
 
     async snapshot() {

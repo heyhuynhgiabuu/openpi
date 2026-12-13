@@ -29,8 +29,6 @@ import {
 } from '../services/workbenchContext'
 import { registerRemoteIpc } from '../remote/settingsIpc'
 import type { RemoteHost } from '../remote/remoteHost'
-import { registerSessionArchiveIpc } from '../session/archiveIpc'
-import { parseDurableSessionPath } from '../session/durablePath'
 import { registerActivityIpc } from '../session/activityIpc'
 import { registerSessionsIpc } from '../session/ipc'
 import { registerNotificationIpc } from '../session/notificationIpc'
@@ -40,6 +38,8 @@ import type { RemoteTargetStore } from '../session/remoteTargetStore'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { threadCwdRegistry } from '../session/threadCwd'
 import { registerAgentReviewIpc } from './agentReview'
+import { registerArchiveIpc } from './archive'
+import { getCommitAgentContext } from './commitContext'
 import { registerBrowserIpc } from './browser'
 import { registerConversationViewIpc } from './conversationView'
 import { registerCustomizationsIpc } from './customizations'
@@ -83,30 +83,6 @@ interface RegisterMainIpcHandlersDeps {
     detail: string
   }) => Promise<boolean>
   emitOutputLine: (line: OutputLine) => void
-}
-
-async function getCommitAgentContext(
-  sessionIndex: SessionIndexStore | null
-): Promise<string | undefined> {
-  const sessionFile = sessionHost.getSessionState()?.sessionFile
-  if (!sessionFile) return undefined
-  try {
-    const durableId = parseDurableSessionPath(sessionFile)
-    const page =
-      durableId !== null
-        ? await sessionHost.getDurableMainHost()?.getSessionHistoryPage(durableId, { limit: 10 })
-        : sessionIndex
-          ? await sessionIndex.getSessionMessages(sessionFile, { limit: 10 })
-          : undefined
-    if (!page) return undefined
-    for (let index = page.messages.length - 1; index >= 0; index--) {
-      const message = page.messages[index]
-      if (message?.role === 'assistant' && message.text) return message.text
-    }
-  } catch {
-    // non-fatal — session messages may not be available
-  }
-  return undefined
 }
 
 export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): void {
@@ -279,17 +255,10 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getAgentDir,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
-  registerSessionArchiveIpc({
+  registerArchiveIpc({
     ipcMain: deps.ipcMain,
-    getAgentDir,
     getSessionIndex: deps.getSessionIndex,
-    getDurableMainHost: sessionHost.getDurableMainHost,
-    getNotificationStore: deps.getNotificationStore,
     emitNotificationsChanged: deps.emitNotificationsChanged,
-    getActiveSessionFile: () => sessionHost.getSessionState()?.sessionFile ?? null,
-    getActiveCwd: () => threadCwdRegistry.resolveSafe(),
-    startSession: sessionHost.startSession,
-    refreshSessionIndex: sessionHost.refreshSessionIndex,
     emitOutputLine: deps.emitOutputLine,
   })
   registerThemeIpc({

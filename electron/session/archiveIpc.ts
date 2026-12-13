@@ -10,7 +10,6 @@ import {
 import { listArchivedSessions } from './archivedList'
 import type { DurableMainHost } from './durableMainHost'
 import { durableSessionPath, isDurableSessionPath, parseDurableSessionPath } from './durablePath'
-import type { NotificationStore } from './notificationStore'
 import type { SessionIndexStore } from './sessionIndex'
 import { moveSessionFileNoReplace, resolveAuthorizedSessionFile } from './sessionPath'
 import { cleanupSessionWorktree, resolveReplacementCwd } from './worktreeStore'
@@ -20,7 +19,6 @@ interface SessionArchiveIpcDeps {
   getAgentDir: () => string
   getSessionIndex?: () => SessionIndexStore | null
   getDurableMainHost?: () => DurableMainHost | null
-  getNotificationStore?: () => NotificationStore | null
   emitNotificationsChanged?: () => Promise<void> | void
   getActiveSessionFile: () => string | null
   getActiveCwd: () => string | null
@@ -38,16 +36,11 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
     await Promise.all(conversationIds.map((id) => host.removeActivity(id).catch(() => undefined)))
   }
 
-  const deleteNotificationRows = async (sessionPaths: readonly string[]): Promise<void> => {
-    const store = deps.getNotificationStore?.()
-    if (!store || sessionPaths.length === 0) return
-    // Unlike activity visibility, persisted rows are lifecycle state: a sqlite
-    // failure surfaces here rather than silently leaving dead sessions in the inbox.
-    await store.deleteBySessionPaths(sessionPaths)
+  const emitNotificationsChanged = (): void => {
     try {
       void Promise.resolve(deps.emitNotificationsChanged?.()).catch(() => undefined)
     } catch {
-      // Renderer refresh is best-effort once lifecycle state is already deleted.
+      // Renderer refresh is best-effort once lifecycle state is already committed.
     }
   }
 
@@ -103,12 +96,15 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           // The archival query cascades to the same non-head/child rows this
           // target lookup returns; clear every cascaded conversation's entry.
           const activityIds = await index.listDurableDeletionTargets(durablePaths)
+          // Unsubscribe and drain in-flight captures before lifecycle state mutates;
+          // archive itself does not abort runs, so a natural settle could otherwise race.
+          await removeActivityEntries(activityIds)
           const changed = await index.markDurableSessionsArchived(
             durablePaths,
-            new Date().toISOString()
+            new Date().toISOString(),
+            notificationPathsFor(durablePaths, activityIds)
           )
-          await deleteNotificationRows(notificationPathsFor(durablePaths, activityIds))
-          await removeActivityEntries(activityIds)
+          emitNotificationsChanged()
           archived += changed
           skipped += Math.max(0, durablePaths.length - changed)
         } else {
@@ -184,6 +180,10 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           ...durablePaths,
           ...targetIds.map((id) => durableSessionPath(id)),
         ])
+        // Stop the event subscriptions before aborting: abort-induced settles cannot
+        // capture once the tracker entries are gone, and removeActivity drains any
+        // capture that was already in flight.
+        await removeActivityEntries(targetIds)
         for (const id of targetIds) {
           await deps.getDurableMainHost?.()?.abortConversation(id)
         }
@@ -196,10 +196,10 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         if (index) {
           const changed = await index.markDurableSessionsDeleted(
             durablePaths,
-            new Date().toISOString()
+            new Date().toISOString(),
+            [...targetPathSet]
           )
-          await deleteNotificationRows([...targetPathSet])
-          await removeActivityEntries(targetIds)
+          emitNotificationsChanged()
           for (const dp of durablePaths) await cleanupSessionWorktree(index.database, dp)
           deleted += changed
           failed += Math.max(0, durablePaths.length - changed)
@@ -231,6 +231,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           sessionPath,
           ...targetIds.map((id) => durableSessionPath(id)),
         ])
+        await removeActivityEntries(targetIds)
         for (const id of targetIds) {
           await deps.getDurableMainHost?.()?.abortConversation(id)
         }
@@ -243,10 +244,10 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         if (sessionIndex) {
           const changed = await sessionIndex.markDurableSessionsDeleted(
             [sessionPath],
-            new Date().toISOString()
+            new Date().toISOString(),
+            [...targetPathSet]
           )
-          await deleteNotificationRows([...targetPathSet])
-          await removeActivityEntries(targetIds)
+          emitNotificationsChanged()
           await cleanupSessionWorktree(sessionIndex.database, sessionPath)
           if (changed > 0) deleted += 1
           else failed += 1

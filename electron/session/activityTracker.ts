@@ -6,6 +6,7 @@
  * conversation viewed, and requests OS notifications on background
  * transitions into needs_input / error / unreviewed.
  */
+import { createCaptureQueue } from './captureQueue'
 import {
   notificationKindForTransition,
   notificationSnippet,
@@ -69,6 +70,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   const now = deps.now ?? (() => Date.now())
   const entries = new Map<number, TrackedEntry>()
   const stops = new Map<number, StopFn>()
+  const captures = createCaptureQueue()
   // id → shared subscribe promise: concurrent sync() calls (attach + snapshot
   // both trigger one) must not double-subscribe the same conversation.
   const inflight = new Map<number, Promise<void>>()
@@ -155,11 +157,9 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
           snippet: notificationSnippet(kind, runSnippet, entry.reason),
           createdAt: new Date(at).toISOString(),
         }
-        try {
-          void Promise.resolve(deps.captureNotification(input)).catch(() => undefined)
-        } catch {
-          // Inbox persistence must never break the live activity stream.
-        }
+        // Persistence is fire-and-forget for the event stream, but remove()
+        // drains this queue before lifecycle cleanup can delete the rows.
+        captures.add(id, () => deps.captureNotification?.(input))
       }
       if (isNotableStatus(entry.status)) deps.notify(entry)
     }
@@ -179,6 +179,9 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
       deps.onUpdate({ ...rest, status: 'idle' })
     }
     await stop?.().catch(() => undefined)
+    // Entries are deleted before stop(), so no new capture can start; draining
+    // here makes remove() a hard barrier for captures already in sqlite flight.
+    await captures.drain(id)
   }
 
   const trackInner = async (id: number): Promise<void> => {

@@ -138,6 +138,23 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
 
     create index if not exists idx_notification_events_created
       on notification_events(created_at desc, id desc);
+  `)
+
+  // Dev/corrupt databases may predate the partial unique index and already
+  // contain duplicate unread rows. Keep the newest row per key before creating
+  // the index; otherwise one bad row set makes startup migration fail hard.
+  await db.exec(`
+    delete from notification_events
+    where read_at is null and exists (
+      select 1 from notification_events newer
+      where newer.session_path = notification_events.session_path
+        and newer.kind = notification_events.kind
+        and newer.read_at is null
+        and (
+          newer.created_at > notification_events.created_at
+          or (newer.created_at = notification_events.created_at and newer.id > notification_events.id)
+        )
+    );
     create unique index if not exists idx_notification_events_unread
       on notification_events(session_path, kind) where read_at is null;
   `)

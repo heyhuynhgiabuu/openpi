@@ -65,11 +65,10 @@ export function NotificationPanel(props: NotificationPanelProps) {
           Mark all read
         </button>
       </div>
-      <div class="notification-tabs" role="tablist" aria-label="Notification filter">
+      <div class="notification-tabs">
         <button
           type="button"
-          role="tab"
-          aria-selected={filter() === 'all' ? 'true' : 'false'}
+          aria-pressed={filter() === 'all' ? 'true' : 'false'}
           class="notification-tab"
           data-active={filter() === 'all' || undefined}
           onClick={() => setFilter('all')}
@@ -78,8 +77,7 @@ export function NotificationPanel(props: NotificationPanelProps) {
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={filter() === 'unread' ? 'true' : 'false'}
+          aria-pressed={filter() === 'unread' ? 'true' : 'false'}
           class="notification-tab"
           data-active={filter() === 'unread' || undefined}
           onClick={() => setFilter('unread')}
@@ -99,7 +97,6 @@ export function NotificationPanel(props: NotificationPanelProps) {
                 class="notification-row"
                 data-kind={item.kind}
                 data-unread={item.readAt === null || undefined}
-                aria-label={`Open ${kindLabel(item.kind)} notification for ${item.title}`}
                 onClick={() => props.onOpen(item)}
               >
                 <span class="notification-kind-dot" aria-hidden="true" />
