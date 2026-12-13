@@ -59,11 +59,12 @@ function durableLifecycleFixture() {
     database: null,
   } as unknown as SessionIndexStore
   const abortConversation = vi.fn(async () => undefined)
-  const removeActivity = vi.fn(async () => undefined)
-  // SAFETY: archiveIpc uses only abortConversation/removeActivity on the host.
+  const removeActivity = vi.fn(async () => true)
+  // SAFETY: archiveIpc uses only abort/remove/restore activity methods on the host.
   const host = {
     abortConversation,
     removeActivity,
+    restoreActivity: vi.fn(async () => undefined),
   } as unknown as DurableMainHost
   return { sessionIndex, host, abortConversation, removeActivity }
 }

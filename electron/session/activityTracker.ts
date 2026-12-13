@@ -41,6 +41,8 @@ export interface ActivityTrackerDeps {
   notify: (entry: ActivityEntry) => void
   /** Persist one inbox row for a background transition; errors are contained by the tracker. */
   captureNotification?: (input: NotificationCapture) => Promise<void> | void
+  /** Report a capture persistence failure without blocking activity updates. */
+  onCaptureError?: (conversationId: number, error: unknown) => void
   now?: () => number
 }
 
@@ -70,7 +72,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   const now = deps.now ?? (() => Date.now())
   const entries = new Map<number, TrackedEntry>()
   const stops = new Map<number, StopFn>()
-  const captures = createCaptureQueue()
+  const captures = createCaptureQueue((id, error) => deps.onCaptureError?.(id, error))
   // id → shared subscribe promise: concurrent sync() calls (attach + snapshot
   // both trigger one) must not double-subscribe the same conversation.
   const inflight = new Map<number, Promise<void>>()

@@ -8,6 +8,7 @@ import {
   unarchiveSessionsRequestSchema,
 } from '../../src/lib/ipc'
 import { listArchivedSessions } from './archivedList'
+import { removeActivityEntries, withActivityRestoreOnFailure } from './activityLifecycle'
 import type { DurableMainHost } from './durableMainHost'
 import { durableSessionPath, isDurableSessionPath, parseDurableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
@@ -28,14 +29,6 @@ interface SessionArchiveIpcDeps {
 }
 
 export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
-  const removeActivityEntries = async (conversationIds: readonly number[]): Promise<void> => {
-    const host = deps.getDurableMainHost?.()
-    if (!host) return
-    // Visibility cleanup is best-effort: the archive/delete mutation is the
-    // authoritative operation and must not fail because the host is closing.
-    await Promise.all(conversationIds.map((id) => host.removeActivity(id).catch(() => undefined)))
-  }
-
   const emitNotificationsChanged = (): void => {
     try {
       void Promise.resolve(deps.emitNotificationsChanged?.()).catch(() => undefined)
@@ -98,11 +91,14 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           const activityIds = await index.listDurableDeletionTargets(durablePaths)
           // Unsubscribe and drain in-flight captures before lifecycle state mutates;
           // archive itself does not abort runs, so a natural settle could otherwise race.
-          await removeActivityEntries(activityIds)
-          const changed = await index.markDurableSessionsArchived(
-            durablePaths,
-            new Date().toISOString(),
-            notificationPathsFor(durablePaths, activityIds)
+          const activityHost = deps.getDurableMainHost?.()
+          const removedActivityIds = await removeActivityEntries(activityHost, activityIds)
+          const changed = await withActivityRestoreOnFailure(activityHost, removedActivityIds, () =>
+            index.markDurableSessionsArchived(
+              durablePaths,
+              new Date().toISOString(),
+              notificationPathsFor(durablePaths, activityIds)
+            )
           )
           emitNotificationsChanged()
           archived += changed
@@ -183,9 +179,10 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         // Stop the event subscriptions before aborting: abort-induced settles cannot
         // capture once the tracker entries are gone, and removeActivity drains any
         // capture that was already in flight.
-        await removeActivityEntries(targetIds)
+        const activityHost = deps.getDurableMainHost?.()
+        const removedActivityIds = await removeActivityEntries(activityHost, targetIds)
         for (const id of targetIds) {
-          await deps.getDurableMainHost?.()?.abortConversation(id)
+          await activityHost?.abortConversation(id)
         }
         const activeFile = deps.getActiveSessionFile()
         const activeCwd = deps.getActiveCwd()
@@ -194,10 +191,10 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           await deps.startSession(nextCwd).catch(() => undefined)
         }
         if (index) {
-          const changed = await index.markDurableSessionsDeleted(
-            durablePaths,
-            new Date().toISOString(),
-            [...targetPathSet]
+          const changed = await withActivityRestoreOnFailure(activityHost, removedActivityIds, () =>
+            index.markDurableSessionsDeleted(durablePaths, new Date().toISOString(), [
+              ...targetPathSet,
+            ])
           )
           emitNotificationsChanged()
           for (const dp of durablePaths) await cleanupSessionWorktree(index.database, dp)
@@ -231,9 +228,10 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           sessionPath,
           ...targetIds.map((id) => durableSessionPath(id)),
         ])
-        await removeActivityEntries(targetIds)
+        const activityHost = deps.getDurableMainHost?.()
+        const removedActivityIds = await removeActivityEntries(activityHost, targetIds)
         for (const id of targetIds) {
-          await deps.getDurableMainHost?.()?.abortConversation(id)
+          await activityHost?.abortConversation(id)
         }
         const activeFile = deps.getActiveSessionFile()
         const activeCwd = deps.getActiveCwd()
@@ -242,10 +240,10 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           await deps.startSession(nextCwd).catch(() => undefined)
         }
         if (sessionIndex) {
-          const changed = await sessionIndex.markDurableSessionsDeleted(
-            [sessionPath],
-            new Date().toISOString(),
-            [...targetPathSet]
+          const changed = await withActivityRestoreOnFailure(activityHost, removedActivityIds, () =>
+            sessionIndex.markDurableSessionsDeleted([sessionPath], new Date().toISOString(), [
+              ...targetPathSet,
+            ])
           )
           emitNotificationsChanged()
           await cleanupSessionWorktree(sessionIndex.database, sessionPath)

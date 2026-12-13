@@ -87,6 +87,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     sessionIndex,
     onUpdate: (entry) => deps.onActivityUpdate?.(entry),
     captureNotification: deps.captureNotification,
+    log,
   })
   const syncActivitySubscriptions = activity.resync
   const runMigrationsOnce = () =>
@@ -227,6 +228,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return activity.snapshot()
     },
     removeActivity: (conversationId) => activity.removeActivity(conversationId),
+    restoreActivity: (conversationId) => activity.restoreActivity(conversationId),
     async detachForeground(): Promise<void> {
       attachGeneration += 1
       await stopEvents()

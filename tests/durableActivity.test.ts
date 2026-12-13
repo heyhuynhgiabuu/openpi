@@ -12,7 +12,11 @@ vi.mock('../electron/services/notificationHost', () => ({
 function makeWorld(
   openIds: number[] = [],
   workspacePath: string | null = null,
-  captures?: NotificationCapture[]
+  options: {
+    captures?: NotificationCapture[]
+    captureNotification?: (input: NotificationCapture) => Promise<void> | void
+    logs?: Array<['info' | 'warn' | 'error', string]>
+  } = {}
 ) {
   const listeners = new Map<number, Set<(event: Record<string, unknown>) => void>>()
   const subscribed: number[] = []
@@ -40,15 +44,21 @@ function makeWorld(
   // SAFETY: the fake covers only the harness surface durableActivity calls;
   // anything else it would touch would throw TypeError, pinning the seam.
   const typedHarness = harness as unknown as MultiDurableHarness
+  const captures = options.captures
+  const captureNotification =
+    options.captureNotification ??
+    (captures
+      ? (input: NotificationCapture) => {
+          captures.push(input)
+        }
+      : undefined)
+  const logs = options.logs
   const activity = createDurableActivity({
     getHarness: async () => typedHarness,
     sessionIndex,
     onUpdate: (entry) => pushed.push(entry),
-    captureNotification: captures
-      ? (input) => {
-          captures.push(input)
-        }
-      : undefined,
+    captureNotification,
+    log: logs ? (level, text) => logs.push([level, text]) : undefined,
   })
   const emit = (id: number, event: Record<string, unknown>) => {
     for (const cb of listeners.get(id) ?? []) cb(event)
@@ -136,7 +146,7 @@ describe('durableActivity — bounded tracking', () => {
     expect(world.activity.snapshot().find((e) => e.conversationId === 2)?.status).toBe('error')
     const pushesBeforeRemoval = world.pushed.length
 
-    await world.activity.removeActivity(2)
+    expect(await world.activity.removeActivity(2)).toBe(true)
 
     expect(world.activity.snapshot()).toEqual([])
     expect(world.stopped).toEqual([2])
@@ -151,9 +161,45 @@ describe('durableActivity — bounded tracking', () => {
     expect(world.activity.snapshot()).toEqual([])
   })
 
+  it('restoreActivity re-admits a removed conversation so events reach the tracker again', async () => {
+    world.activity.setActive(2)
+    world.resync()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(await world.activity.removeActivity(2)).toBe(true)
+    expect(world.activity.snapshot()).toEqual([])
+
+    await world.activity.restoreActivity(2)
+    world.emit(2, { type: 'extension_error', error: 'still live' })
+
+    expect(world.subscribed.filter((id) => id === 2)).toHaveLength(2)
+    expect(world.activity.snapshot().find((e) => e.conversationId === 2)?.status).toBe('error')
+    expect(world.activity.snapshot().find((e) => e.conversationId === 2)?.reason).toBe('still live')
+  })
+
+  it('logs capture failures with the session path and error without blocking activity', async () => {
+    const logs: Array<['info' | 'warn' | 'error', string]> = []
+    world = makeWorld([1], null, {
+      logs,
+      captureNotification: () => Promise.reject(new Error('sqlite insert failed')),
+    })
+    world.activity.setActive(1)
+    world.activity.setActive(null)
+    world.resync()
+    await new Promise((r) => setTimeout(r, 0))
+
+    world.emit(1, { type: 'agent_start' })
+    world.emit(1, { type: 'agent_settled', aborted: false })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(logs).toEqual([
+      ['warn', '[notifications] capture failed for session durable://1: sqlite insert failed'],
+    ])
+    expect(world.activity.snapshot()[0]?.status).toBe('unreviewed')
+  })
+
   it('turns a raw background agent_end + agent_settled sequence into a finished capture', async () => {
     const captures: NotificationCapture[] = []
-    world = makeWorld([1], null, captures)
+    world = makeWorld([1], null, { captures })
     world.activity.setActive(1)
     world.activity.setActive(null) // opened this run, but no longer foreground
     world.resync()

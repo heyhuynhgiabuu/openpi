@@ -113,14 +113,24 @@ function registerLifecycle(
   handlers: Map<string, IpcHandler>
   abortConversation: ReturnType<typeof vi.fn>
   removeActivity: ReturnType<typeof vi.fn>
+  restoreActivity: ReturnType<typeof vi.fn>
 } {
   const handlers = new Map<string, IpcHandler>()
-  const removeActivity = vi.fn(async (id: number) => tracker.remove(id))
-  // SAFETY: this lifecycle test uses only abortConversation/removeActivity.
+  const removeActivity = vi.fn(async (id: number) => {
+    await tracker.remove(id)
+    return true
+  })
+  const restoredIds = new Set<number>()
+  const restoreActivity = vi.fn(async (id: number) => {
+    restoredIds.add(id)
+    await tracker.sync([...restoredIds])
+  })
+  // SAFETY: this lifecycle test uses only abortConversation/removeActivity/restoreActivity.
   const abortConversation = vi.fn(async () => undefined)
   const host = {
     abortConversation,
     removeActivity,
+    restoreActivity,
   } as unknown as DurableMainHost
   registerSessionArchiveIpc({
     // SAFETY: the object implements only the handle() surface archiveIpc registers on.
@@ -136,7 +146,7 @@ function registerLifecycle(
     refreshSessionIndex: vi.fn(),
     emitOutputLine: vi.fn(),
   })
-  return { handlers, abortConversation, removeActivity }
+  return { handlers, abortConversation, removeActivity, restoreActivity }
 }
 
 describe('durable lifecycle notification cleanup', () => {
@@ -165,6 +175,7 @@ describe('durable lifecycle notification cleanup', () => {
 
     await expect(deleting).resolves.toEqual({ deleted: 1, failed: 0 })
     expect(lifecycle.abortConversation).toHaveBeenCalled()
+    expect(lifecycle.restoreActivity).not.toHaveBeenCalled()
     expect(await notifications.list()).toEqual([])
     const rows = await index.database.all<{ deleted_at: string | null }>(
       `select deleted_at from sessions where path in ('durable://7', 'durable://8')`
@@ -172,7 +183,7 @@ describe('durable lifecycle notification cleanup', () => {
     expect(rows.every((row) => row.deleted_at !== null)).toBe(true)
   })
 
-  it('rolls back the lifecycle mutation when notification deletion fails, without leaving activity behind', async () => {
+  it('rolls back the lifecycle mutation when notification deletion fails and restores live tracking', async () => {
     const { index, notifications } = await openFixture()
     await notifications.insert({
       conversationId: 7,
@@ -200,7 +211,17 @@ describe('durable lifecycle notification cleanup', () => {
       /notification delete blocked/
     )
 
-    expect(capture.tracker.snapshot()).toEqual([])
+    expect(lifecycle.restoreActivity.mock.calls).toEqual([[7], [8]])
+    expect(
+      capture.tracker
+        .snapshot()
+        .map((entry) => entry.conversationId)
+        .sort((a, b) => a - b)
+    ).toEqual([7, 8])
+    capture.emit(7, { type: 'agent_start' })
+    expect(capture.tracker.snapshot().find((entry) => entry.conversationId === 7)?.status).toBe(
+      'running'
+    )
     const rows = await index.database.all<{ archived_at: string | null }>(
       `select archived_at from sessions where path in ('durable://7', 'durable://8')`
     )

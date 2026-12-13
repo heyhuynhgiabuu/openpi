@@ -43,6 +43,38 @@ function makeWorld() {
   return { world, tracker, emit }
 }
 
+async function expectCaptureFailureLogged(
+  captureNotification: () => Promise<void> | void,
+  expectedMessage: string
+): Promise<void> {
+  const listeners = new Map<number, (event: ActivityEvent) => void>()
+  const errors: Array<[number, unknown]> = []
+  const tracker = createActivityTracker({
+    subscribe: async (id, onEvent) => {
+      listeners.set(id, onEvent)
+      return async () => {
+        listeners.delete(id)
+      }
+    },
+    resolveMeta: (id) => ({ sessionPath: `durable://${id}`, title: `Session ${id}` }),
+    onUpdate: () => undefined,
+    notify: () => undefined,
+    captureNotification,
+    onCaptureError: (id, error) => errors.push([id, error]),
+  })
+  await tracker.sync([1])
+  listeners.get(1)?.({ type: 'agent_start' })
+  listeners.get(1)?.({ type: 'agent_settled', aborted: false })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(tracker.snapshot()[0]?.status).toBe('unreviewed')
+  expect(errors).toHaveLength(1)
+  expect(errors[0]?.[0]).toBe(1)
+  const error = errors[0]?.[1]
+  expect(error instanceof Error ? error.message : String(error)).toBe(expectedMessage)
+  await tracker.close()
+}
+
 describe('activityTracker', () => {
   it('background settle → unreviewed + one notification; second settle does not re-notify', async () => {
     const { world, tracker, emit } = makeWorld()
@@ -92,6 +124,19 @@ describe('activityTracker', () => {
     expect(world.notifications.map((n) => n.status)).toEqual(['needs_input', 'error'])
     expect(world.notifications[0]?.reason).toBe('Allow rm?')
     expect(world.notifications[1]?.reason).toBe('faulted')
+  })
+
+  it('logs an async capture failure without blocking the activity update', async () => {
+    await expectCaptureFailureLogged(
+      () => Promise.reject(new Error('sqlite insert failed')),
+      'sqlite insert failed'
+    )
+  })
+
+  it('logs a synchronous capture failure without blocking the activity update', async () => {
+    await expectCaptureFailureLogged(() => {
+      throw new Error('capture callback failed')
+    }, 'capture callback failed')
   })
 
   it('activating a conversation marks a pending unreviewed as viewed (idle)', async () => {

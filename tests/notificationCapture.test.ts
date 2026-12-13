@@ -1,5 +1,6 @@
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { describe, expect, it } from 'vitest'
+import { NOTHING_TO_COMPACT } from '../electron/pi/durable/compaction'
 import { createActivityTracker, type SubscribeFn } from '../electron/session/activityTracker'
 import {
   notificationSnippet,
@@ -180,6 +181,37 @@ describe('activityTracker notification capture', () => {
       kind: 'aborted',
       snippet: 'Partial answer before stop.',
     })
+  })
+
+  it('manual compaction restores unreviewed, needs_input, and error without recapturing them', async () => {
+    const world = makeTrackerWorld()
+    await world.tracker.sync([1, 2, 3, 4])
+    world.tracker.setActive(1)
+
+    world.emit(2, { type: 'agent_start' })
+    world.emit(2, agentEnd('Real answer preserved.'))
+    world.emit(2, { type: 'agent_settled', aborted: false })
+    world.emit(3, { type: 'ui_prompt_start', title: 'Allow the mutation?' })
+    world.emit(4, { type: 'extension_error', error: 'provider exploded' })
+    expect(world.captures.map((capture) => capture.kind)).toEqual([
+      'finished',
+      'needs_input',
+      'error',
+    ])
+
+    for (const id of [2, 3, 4]) {
+      world.emit(id, { type: 'compaction_start' })
+      world.emit(id, { type: 'compaction_end', errorMessage: NOTHING_TO_COMPACT })
+    }
+
+    expect(world.captures).toHaveLength(3)
+    expect(world.captures[0]?.snippet).toBe('Real answer preserved.')
+    const statuses = new Map(
+      world.tracker.snapshot().map((entry) => [entry.conversationId, entry.status])
+    )
+    expect(statuses.get(2)).toBe('unreviewed')
+    expect(statuses.get(3)).toBe('needs_input')
+    expect(statuses.get(4)).toBe('error')
   })
 
   it('a second background finish emits a replacement capture; sqlite dedupe leaves one unread row', async () => {
