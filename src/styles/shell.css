@@ -2262,7 +2262,7 @@ body.panel-dragging {
     background 120ms ease;
 }
 .sidebar-search-input::placeholder {
-  color: var(--ash);
+  color: var(--stone);
 }
 .sidebar-search-input:hover {
   border-color: var(--hairline);

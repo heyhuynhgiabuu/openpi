@@ -2589,6 +2589,10 @@
 .todo-list-tray__header:hover {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
+.todo-list-tray__header:focus-visible {
+  outline: 2px solid var(--graphite);
+  outline-offset: -2px;
+}
 .todo-list-tray__header svg {
   color: var(--stone);
   flex-shrink: 0;
@@ -2617,6 +2621,8 @@
   list-style: none;
   display: grid;
   gap: 5px;
+  max-height: 180px;
+  overflow-y: auto;
 }
 .todo-list-tray__item {
   display: flex;

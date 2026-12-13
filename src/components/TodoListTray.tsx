@@ -42,6 +42,7 @@ export function TodoListTray(props: TodoListTrayProps) {
                       'todo-list-tray__item': true,
                       'todo-list-tray__item--done': item.checked,
                     }}
+                    aria-label={`${item.checked ? 'Completed' : 'Open'}: ${item.text}`}
                   >
                     <Show
                       when={item.checked}

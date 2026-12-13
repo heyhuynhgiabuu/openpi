@@ -29,6 +29,14 @@ describe('TodoListTray', () => {
     expect(container.textContent).toContain('later step')
   })
 
+  it('labels each item with its state for assistive technology', () => {
+    const { container } = render(() => <TodoListTray todoFiles={[file()]} />)
+    const labels = [...container.querySelectorAll('.todo-list-tray__item')].map((item) =>
+      item.getAttribute('aria-label')
+    )
+    expect(labels).toEqual(['Completed: done step', 'Open: open step', 'Open: later step'])
+  })
+
   it('shows done/total progress and the source file', () => {
     const { container } = render(() => <TodoListTray todoFiles={[file()]} />)
     expect(container.querySelector('.todo-list-tray__progress')?.textContent?.trim()).toBe('1/3')
