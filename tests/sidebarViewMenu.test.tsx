@@ -168,4 +168,24 @@ describe('Sidebar View menu', () => {
     flush()
     expect(container.querySelector('.sidebar-archived')).toBeNull()
   })
+
+  it('Search from archived mode switches back to sessions and shows the field', async () => {
+    const { container } = renderSidebar({})
+    const popover = await openViewMenu(container)
+    const item = [...popover.querySelectorAll('.view-menu-item')].find(
+      (el) => el.textContent === 'Archived sessions'
+    )
+    if (!item) throw new Error('archived item not rendered')
+    fireEvent.click(item)
+    flush()
+    expect(container.querySelector('.sidebar-archived')).not.toBeNull()
+
+    const search = container.querySelector('button[aria-label="Toggle session search"]')
+    if (!search) throw new Error('search button not rendered')
+    fireEvent.click(search)
+    flush()
+
+    expect(container.querySelector('.sidebar-archived')).toBeNull()
+    expect(container.querySelector('.sidebar-search-input')).not.toBeNull()
+  })
 })

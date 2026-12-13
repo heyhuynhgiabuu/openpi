@@ -65,6 +65,13 @@ describe('ArchivedList', () => {
     expect(props.onDelete).toHaveBeenCalledWith('/s/a.jsonl.archived')
   })
 
+  it('focuses the Back button on mount so Escape works without extra navigation', () => {
+    const { container } = renderList()
+    const back = container.querySelector('button[aria-label="Back to sessions"]')
+    if (!back) throw new Error('back button not rendered')
+    expect(document.activeElement).toBe(back)
+  })
+
   it('Back button and Escape return to the sessions view', () => {
     const { container, props } = renderList()
     const back = container.querySelector('button[aria-label="Back to sessions"]')

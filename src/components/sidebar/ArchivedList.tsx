@@ -4,7 +4,7 @@
  * unarchive + delete-confirm paths, and the list refreshes through it.
  */
 import { ArrowLeft, RotateCcw, Trash2 } from '@/lib/icons'
-import { For, Show } from 'solid-js'
+import { For, onSettled, Show } from 'solid-js'
 import type { ArchivedSessionItem } from '../../lib/ipc'
 import { formatRelativeTime } from '../../lib/sessionView'
 
@@ -16,6 +16,8 @@ export interface ArchivedListProps {
 }
 
 export function ArchivedList(props: ArchivedListProps) {
+  let backRef: HTMLButtonElement | undefined
+  onSettled(() => backRef?.focus())
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- container-level Escape; row actions are real buttons
     <div
@@ -29,6 +31,7 @@ export function ArchivedList(props: ArchivedListProps) {
     >
       <div class="sidebar-section-heading">
         <button
+          ref={backRef}
           type="button"
           class="sidebar-section-toggle"
           aria-label="Back to sessions"

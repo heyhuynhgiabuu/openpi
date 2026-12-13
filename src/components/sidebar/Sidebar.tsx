@@ -87,7 +87,10 @@ export function Sidebar(props: SidebarProps) {
   })
   // /resume (openpi:focus-sidebar-search) opens the on-demand search field;
   // the field focuses itself on mount.
-  const openSearch = () => setSearchOpen(true)
+  const openSearch = () => {
+    setView('sessions')
+    setSearchOpen(true)
+  }
   document.addEventListener('openpi:focus-sidebar-search', openSearch)
   onCleanup(() => document.removeEventListener('openpi:focus-sidebar-search', openSearch))
 
@@ -112,7 +115,7 @@ export function Sidebar(props: SidebarProps) {
                 title="Search sessions"
                 aria-label="Toggle session search"
                 aria-pressed={searchOpen() ? 'true' : 'false'}
-                onClick={() => setSearchOpen((open) => !open)}
+                onClick={() => (searchOpen() ? setSearchOpen(false) : openSearch())}
               >
                 <Search size={14} />
               </button>
