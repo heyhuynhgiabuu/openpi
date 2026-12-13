@@ -171,8 +171,8 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
       timeout: 15_000,
     })
 
-    // 6. PR 4a: Worktree Session end-to-end from TopBar button
-    const wtButton = page.locator('button[aria-label="New worktree thread"]')
+    // 6. PR 4a: Worktree Session end-to-end from the sidebar button
+    const wtButton = page.locator('.sidebar-header button[aria-label="New worktree session"]')
     await expect(wtButton).toBeVisible()
     await wtButton.click()
 
@@ -233,7 +233,7 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
       })
 
     // Creating a normal session from inside the worktree session must succeed via rootCwd fallback
-    await page.locator('button[aria-label="New thread"]').click()
+    await page.locator('.sidebar-header button[aria-label="New session"]').click()
     await expect(wtChip).toBeHidden({ timeout: 20_000 })
     await expect(page.locator('.topbar-workspace-btn')).toHaveText(workspaceBasename)
   } finally {

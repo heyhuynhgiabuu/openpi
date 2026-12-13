@@ -15,6 +15,8 @@ import {
   ChevronRight as ChevronRightNode,
   ChevronUp as ChevronUpNode,
   CircleAlert as CircleAlertNode,
+  CircleDashed as CircleDashedNode,
+  CircleDot as CircleDotNode,
   Circle as CircleNode,
   Clock3 as Clock3Node,
   Clock as ClockNode,
@@ -173,6 +175,8 @@ export const ChevronDown = createIcon(ChevronDownNode)
 export const ChevronRight = createIcon(ChevronRightNode)
 export const ChevronUp = createIcon(ChevronUpNode)
 export const Circle = createIcon(CircleNode)
+export const CircleDashed = createIcon(CircleDashedNode)
+export const CircleDot = createIcon(CircleDotNode)
 export const CircleAlert = createIcon(CircleAlertNode)
 export const Clock = createIcon(ClockNode)
 export const Clock3 = createIcon(Clock3Node)

@@ -7,7 +7,6 @@ import type { AppSessionMemos } from './appSessionMemos'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
-import { gitChangeCount as changeCountOf } from '../lib/gitStats'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 
 export function createTopBarDerived(deps: {
@@ -25,7 +24,6 @@ export function createTopBarDerived(deps: {
     session.models.filter((m) => !fileManager.hiddenModels().has(`${m.provider}/${m.id}`))
 
   const gitUpstream = createMemo(() => deps.gitSyncLabel() || null)
-  const gitChangeCount = createMemo(() => changeCountOf(session.gitStats))
   const onNewWorktreeSession = createMemo(() => {
     const target = session.newSessionTarget()
     return target && !isRemoteWorkspaceKey(target)
@@ -97,7 +95,6 @@ export function createTopBarDerived(deps: {
     openAndRename,
     visibleModels,
     gitUpstream,
-    gitChangeCount,
     onNewWorktreeSession,
     isPinnedSession,
     togglePinActive,

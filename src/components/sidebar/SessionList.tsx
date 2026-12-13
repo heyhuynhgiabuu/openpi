@@ -3,14 +3,11 @@
  * Needs attention, Pinned and Recent sections, and arrow-key roving-tabindex
  * navigation.
  */
-import { GitBranch, ListOrdered, Search } from '@/lib/icons'
+import { ListOrdered, Search } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, For, Show, untrack } from 'solid-js'
 import type { ActivityEntry, ActivityStatus, SessionListItem, WorkspaceInfo } from '../../lib/ipc'
 import type { GroupMode } from '../../types/session'
 import { buildSidebarSections } from '../../lib/sidebarSections'
-import { formatKeyLabel } from '../../lib/keybindings'
-import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
-import { isMacPlatform } from '../../lib/shortcutFormat'
 import { SessionRow } from './SessionRow'
 
 export interface SessionListProps {
@@ -20,8 +17,6 @@ export interface SessionListProps {
   activeSessionPath: string | null
   pinnedSessions: ReadonlySet<string>
   onSelectSession: (path: string) => void
-  onNewSession: () => void
-  onNewWorktreeSession?: () => void
   onPinSession: (path: string) => void
   onArchiveSession: (session: SessionListItem) => void
   onRenameSession: (path: string) => void
@@ -122,30 +117,6 @@ export function SessionList(props: SessionListProps) {
 
   return (
     <div class="sidebar-list">
-      <div class="sidebar-actions">
-        <button
-          type="button"
-          class="sidebar-new-session"
-          onClick={props.onNewSession}
-          title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
-        >
-          New session
-        </button>
-        <Show when={props.onNewWorktreeSession}>
-          {(onNewWorktree) => (
-            <button
-              type="button"
-              class="sidebar-new-worktree"
-              onClick={() => onNewWorktree()()}
-              title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
-              aria-label="New worktree session"
-            >
-              <GitBranch size={13} />
-            </button>
-          )}
-        </Show>
-      </div>
-
       <div class="sidebar-search">
         <Search size={13} class="sidebar-search-icon" />
         <input
@@ -187,10 +158,9 @@ export function SessionList(props: SessionListProps) {
                 <For each={section().groups} keyed={(group) => group.key}>
                   {(group) => (
                     <div class="sidebar-group">
-                      <Show when={section().groups.length > 1 || section().key === 'recent'}>
-                        <Show when={section().key === 'recent'}>
-                          <div class="sidebar-group-label">{group().label}</div>
-                        </Show>
+                      {/* A lone group's label repeats the only workspace/day — noise. */}
+                      <Show when={section().key === 'recent' && section().groups.length > 1}>
+                        <div class="sidebar-group-label">{group().label}</div>
                       </Show>
                       <For each={group().sessions} keyed={(session) => session.path}>
                         {(session) => {

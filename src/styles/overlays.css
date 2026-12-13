@@ -2565,7 +2565,7 @@
 }
 
 .todo-list-tray {
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.5;
   color: var(--ink-soft);
   border: 1px solid var(--hairline-soft);
@@ -2576,9 +2576,9 @@
 .todo-list-tray__header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: none;
   background: transparent;
   color: var(--ink);
@@ -2597,30 +2597,24 @@
   color: var(--stone);
   flex-shrink: 0;
 }
-.todo-list-tray__title {
-  font-weight: 600;
-}
-.todo-list-tray__source {
-  color: var(--ash);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  min-width: 0;
-}
 .todo-list-tray__progress {
   color: var(--stone);
-  font-size: 11px;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
+.todo-list-tray__current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .todo-list-tray__items {
   margin: 0;
-  padding: 2px 10px 10px 10px;
+  padding: 2px 10px 10px;
   list-style: none;
   display: grid;
-  gap: 5px;
+  gap: 6px;
   max-height: 180px;
   overflow-y: auto;
 }
@@ -2632,16 +2626,31 @@
 .todo-list-tray__icon {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--stone);
 }
 .todo-list-tray__item--done {
-  color: var(--ash);
-}
-.todo-list-tray__item--done span {
-  text-decoration: line-through;
+  color: var(--ink-soft);
 }
 .todo-list-tray__item--done .todo-list-tray__icon {
-  color: var(--success, #4ade80);
+  color: var(--surface-soft);
+}
+.todo-list-tray__item--done .todo-list-tray__icon circle {
+  fill: var(--success, #4ade80);
+  stroke: var(--success, #4ade80);
+}
+.todo-list-tray__item--doing {
+  color: var(--ink);
+}
+.todo-list-tray__item--doing .todo-list-tray__icon {
+  color: var(--ink);
+}
+.todo-list-tray__icon--spin {
+  animation: spin 1.2s linear infinite;
+}
+.todo-list-tray__item--todo {
+  color: var(--stone);
+}
+.todo-list-tray__item--todo .todo-list-tray__icon {
+  color: var(--ash);
 }
 
 @keyframes widget-enter {

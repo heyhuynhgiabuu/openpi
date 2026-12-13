@@ -154,9 +154,7 @@ export default function App() {
               workspaceName={memos.workspaceName()}
               worktreeBranch={memos.worktreeBranch()}
               gitBranch={session.gitBranch}
-              gitStats={session.gitStats}
               gitUpstream={topBar.gitUpstream()}
-              gitChangeCount={topBar.gitChangeCount()}
               onBranchClick={() => toggleRefsRef?.()}
               sessionName={memos.displayName()}
               isStreaming={memos.conversationStreaming()}

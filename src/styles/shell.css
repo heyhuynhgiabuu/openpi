@@ -146,22 +146,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Changed-file count badge in TopBar */
-.topbar-change-count {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  font-size: 10px;
-  font-weight: 600;
-  border-radius: 8px;
-  background: var(--surface-soft);
-  color: var(--graphite);
-  border: 1px solid var(--hairline);
-}
 .topbar-awaiting {
   display: inline-flex;
   align-items: center;
@@ -173,24 +157,6 @@
   opacity: 0.75;
   flex-shrink: 0;
 }
-.topbar-branch-stats {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: 2px;
-  font-size: 10px;
-  opacity: 0.85;
-}
-.topbar-stat-add {
-  color: var(--status-added);
-}
-.topbar-stat-rem {
-  color: var(--status-deleted);
-}
-.topbar-stat-unt {
-  color: var(--graphite);
-}
-
 /* Right zone */
 .topbar-right-zone {
   display: flex;
@@ -2112,8 +2078,8 @@ body.panel-dragging {
   flex-shrink: 0;
   min-height: 0;
   display: flex;
-  border-right: 1px solid var(--hairline);
-  background: var(--surface-card);
+  border-right: 1px solid var(--hairline-soft);
+  background: var(--canvas);
 }
 .sidebar-panel {
   display: flex;
@@ -2138,6 +2104,7 @@ body.panel-dragging {
   color: var(--stone);
 }
 .sidebar-collapse,
+.sidebar-header-btn,
 .sidebar-group-toggle,
 .sidebar-rail-button,
 .sidebar-row-menu-trigger {
@@ -2152,6 +2119,7 @@ body.panel-dragging {
   padding: 3px;
 }
 .sidebar-collapse:hover,
+.sidebar-header-btn:hover,
 .sidebar-group-toggle:hover,
 .sidebar-rail-button:hover,
 .sidebar-row-menu-trigger:hover {
@@ -2405,43 +2373,6 @@ body.panel-dragging {
   display: flex;
   flex-direction: column;
 }
-.sidebar-actions {
-  display: flex;
-  gap: 6px;
-  padding: 0 12px 8px;
-}
-.sidebar-new-session {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 5px 8px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  font-size: 12px;
-  cursor: pointer;
-}
-.sidebar-new-session:hover {
-  border-color: var(--graphite);
-}
-.sidebar-new-worktree {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 8px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--stone);
-  cursor: pointer;
-}
-.sidebar-new-worktree:hover {
-  color: var(--ink);
-  border-color: var(--graphite);
-}
-
 .sidebar-search {
   position: relative;
   padding: 0 10px 10px;
