@@ -1,5 +1,6 @@
 import type { AwaitingPrompt } from '../../hooks/useOpenPiSession'
 import type { CoreSlashCommand } from '../../lib/coreCommands'
+import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type { ModelInfo, SessionStats, SkillItem } from '../../lib/ipc'
 import type { RunUsage } from '../../lib/runUsage'
@@ -33,6 +34,9 @@ export interface ComposerProps {
   /** File line comments captured from the file preview modal */
   lineComments: FileLineComment[]
   onRemoveLineComment: (id: string) => void
+  /** Elements picked in the in-app browser (untrusted page context) */
+  browserElements: BrowserElementItem[]
+  onRemoveBrowserElement: (id: string) => void
   /** Loaded skill items (prepended as context on send) */
   loadedSkills: SkillItem[]
   onAddSkill: (skill: SkillItem) => void

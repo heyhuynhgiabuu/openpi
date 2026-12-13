@@ -51,3 +51,29 @@ export const browserShortcutSchema = z.object({
   key: browserShortcutKeySchema,
 })
 export type BrowserShortcut = z.infer<typeof browserShortcutSchema>
+
+/** Same ok/blocked shape as navigation; the picker reuses the verdict contract. */
+export type BrowserPickStartResult = BrowserNavigateResult
+export const browserPickStartResultSchema = browserNavigateResultSchema
+
+const pickedElementRectSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+})
+export const pickedBrowserElementSchema = z.object({
+  url: z.string().max(2048),
+  title: z.string().max(512),
+  selector: z.string().max(512),
+  tag: z.string().min(1).max(64),
+  html: z.string().max(8300),
+  rect: pickedElementRectSchema.optional(),
+})
+export type PickedBrowserElement = z.infer<typeof pickedBrowserElementSchema>
+
+export const browserPickResultSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('picked'), element: pickedBrowserElementSchema }),
+  z.object({ type: z.literal('cancelled') }),
+])
+export type BrowserPickResult = z.infer<typeof browserPickResultSchema>

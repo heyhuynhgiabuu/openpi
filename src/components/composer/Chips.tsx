@@ -1,7 +1,8 @@
-import { BookOpen, Bot, MessageSquare } from '@/lib/icons'
+import { BookOpen, Bot, Globe, MessageSquare } from '@/lib/icons'
 import type { Component } from 'solid-js'
 import { Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
+import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import { formatCompactLineRange } from '../../lib/fileLineComments'
 import type { SkillItem } from '../../lib/ipc'
@@ -61,6 +62,26 @@ export const LineCommentChip: Component<LineCommentChipProps> = (props) => {
     </span>
   )
 }
+
+type BrowserElementChipProps = { element: BrowserElementItem; onRemove: () => void }
+
+export const BrowserElementChip: Component<BrowserElementChipProps> = (props) => (
+  <span class="ctx-chip" title={`${props.element.url} — ${props.element.selector}`}>
+    <span class="ctx-chip-icon">
+      <Globe size={11} />
+    </span>
+    <span class="ctx-chip-name">{`<${props.element.tag}> ${props.element.selector}`}</span>
+    <button
+      type="button"
+      class="ctx-chip-remove"
+      onClick={props.onRemove}
+      tabindex={-1}
+      aria-label={`Remove element ${props.element.selector}`}
+    >
+      ×
+    </button>
+  </span>
+)
 
 type AgentChipProps = {
   name: string

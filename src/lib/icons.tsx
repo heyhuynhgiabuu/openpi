@@ -53,6 +53,7 @@ import {
   Minimize2 as Minimize2Node,
   MonitorCog as MonitorCogNode,
   MoreHorizontal as MoreHorizontalNode,
+  MousePointerClick as MousePointerClickNode,
   MoreVertical as MoreVerticalNode,
   Package as PackageNode,
   Palette as PaletteNode,
@@ -213,6 +214,7 @@ export const MessageSquare = createIcon(MessageSquareNode)
 export const Minimize2 = createIcon(Minimize2Node)
 export const MonitorCog = createIcon(MonitorCogNode)
 export const MoreHorizontal = createIcon(MoreHorizontalNode)
+export const MousePointerClick = createIcon(MousePointerClickNode)
 export const MoreVertical = createIcon(MoreVerticalNode)
 export const Package = createIcon(PackageNode)
 export const Palette = createIcon(PaletteNode)

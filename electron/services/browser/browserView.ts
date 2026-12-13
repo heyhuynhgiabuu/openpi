@@ -15,6 +15,7 @@ import type {
 } from '../../../src/lib/ipc'
 import { IPC } from '../../../src/lib/ipc'
 import { userNavigationAllowed, type NavigationVerdict } from './browserPolicy'
+import { createElementPicker } from './elementPicker'
 import {
   BROWSER_PARTITION,
   guardBrowserApp,
@@ -60,6 +61,8 @@ export interface BrowserViewController {
   setBounds(bounds: BrowserSetBounds): void
   setDevice(preset: BrowserDevicePreset): void
   toggleDevTools(): void
+  pickStart(): ReturnType<ReturnType<typeof createElementPicker>['start']>
+  pickCancel(): void
   close(): void
   exists(): boolean
   webContents(): WebContentsView['webContents'] | null
@@ -92,6 +95,13 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
   let view: WebContentsView | null = null
   let lastBounds: BrowserSetBounds | null = null
   let devicePreset: BrowserDevicePreset = 'responsive'
+
+  const picker = createElementPicker({
+    contents: () => view?.webContents ?? null,
+    emit: (result) => {
+      if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.BROWSER_PICK_RESULT, result)
+    },
+  })
 
   const sendState = () => {
     if (!view || mainWindow.isDestroyed()) return
@@ -221,7 +231,10 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
       if (wc.isDevToolsOpened()) wc.closeDevTools()
       else wc.openDevTools({ mode: 'detach' })
     },
+    pickStart: () => picker.start(),
+    pickCancel: () => picker.cancel(),
     close() {
+      picker.cancel()
       if (!view) return
       if (!mainWindow.isDestroyed()) mainWindow.contentView.removeChildView(view)
       if (!view.webContents.isDestroyed()) view.webContents.close()
