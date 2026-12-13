@@ -2,8 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ToolCall } from '@earendil-works/pi-ai'
+import type { Context } from '@earendil-works/chord/context'
+import type { HookApi } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { reviewGate, type ReviewDecision } from '../electron/pi/durable/review'
+import { reviewGate, reviewToolHooks, type ReviewDecision } from '../electron/pi/durable/review'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 
 function blockOf(decision: ReviewDecision): string | undefined {
@@ -36,10 +38,17 @@ afterEach(async () => {
 /** Answers every request with `response(request)`, and records what was asked. */
 function answering(response: (request: ExtensionUiRequest) => ExtensionUiResponse) {
   const asked: ExtensionUiRequest[] = []
+  const convIds: Array<number | undefined> = []
   return {
     asked,
-    ask: (request: ExtensionUiRequest): Promise<ExtensionUiResponse> => {
+    convIds,
+    ask: (
+      request: ExtensionUiRequest,
+      _signal?: AbortSignal,
+      conversationId?: number
+    ): Promise<ExtensionUiResponse> => {
       asked.push(request)
+      convIds.push(conversationId)
       return Promise.resolve(response(request))
     },
   }
@@ -270,5 +279,20 @@ describe('durable pre-apply review', () => {
     )
 
     expect(blockOf(decision)).toContain('existing.txt')
+  })
+
+  it('passes the hook conversation id through to ask', async () => {
+    const target = join(root, 'new.txt')
+    const ui = answering(approveAll)
+    const hooks = reviewToolHooks({ enabled: true, ask: ui.ask, workspacePath: root })
+    // SAFETY: beforeTool only reads api.conversationId and context.abortSignal;
+    // a fuller HookApi/Context would touch services the review hook never calls.
+    const api = { conversationId: 7 } as unknown as HookApi
+    const context = { abortSignal: new AbortController().signal } as unknown as Context
+    const beforeTool = hooks.beforeTool
+    if (!beforeTool) throw new Error('reviewToolHooks must install beforeTool')
+    const decision = await beforeTool(call('write', { path: target, content: 'x' }), api, context)
+    expect(decision).toBeUndefined()
+    expect(ui.convIds).toEqual([7])
   })
 })

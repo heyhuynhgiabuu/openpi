@@ -12,6 +12,7 @@ import type {
 } from '@earendil-works/pi-durable'
 import { z } from 'zod'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
+import type { ReviewAsk } from './reviewAsk'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import {
   asRecord,
@@ -41,7 +42,7 @@ export interface DurableReviewOptions {
    * Sends one request and settles with the user's answer. It takes the run's abort signal so a
    * Stop, a new session, reload or fork ends the wait instead of leaving the run blocked.
    */
-  ask: (request: ExtensionUiRequest, signal?: AbortSignal) => Promise<ExtensionUiResponse>
+  ask: ReviewAsk
   /** Captured at registration: a hook is given no cwd, so relative paths resolve against this. */
   workspacePath?: string | null
   /** Optional dynamic workspace resolver for a multi-conversation Harness. */
@@ -110,6 +111,8 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
     const isRemote = isRemoteOverride ?? loc.kind === 'remote'
     const cwd = loc.kind === 'remote' ? loc.remoteCwd : loc.path
     const input = asRecord(call.arguments)
+    const ask = (request: ExtensionUiRequest, askSignal?: AbortSignal) =>
+      options.ask(request, askSignal, conversationId)
 
     if (call.name === 'write') {
       const target = str(input.path)
@@ -124,7 +127,7 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
         if (remote) {
           const shownPath = target
           if (remote.unpreviewable) {
-            const answer = await options.ask(
+            const answer = await ask(
               {
                 id: randomUUID(),
                 method: 'confirm',
@@ -144,7 +147,7 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
             removed: removed.length,
             added: added.length,
           }
-          const answer = await options.ask(
+          const answer = await ask(
             {
               id: randomUUID(),
               method: 'preapply_review',
@@ -161,7 +164,7 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
 
       const parts = writeReviewParts(input, cwd)
       if (parts) {
-        const answer = await options.ask(
+        const answer = await ask(
           {
             id: randomUUID(),
             method: 'preapply_review',
@@ -181,7 +184,7 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
       // exists, which reports "current content not previewable" rather than implying a safe create.
       const preview = previewForWrite(input, cwd)
       if (!preview) return undefined
-      const answer = await options.ask(
+      const answer = await ask(
         {
           id: randomUUID(),
           method: 'confirm',
@@ -198,7 +201,7 @@ export function reviewGate(options: DurableReviewOptions): ReviewGate {
     const target = str(input.path)
     if (!hunks || !target) return undefined
     const shownPath = displayPath(cwd, target)
-    const answer = await options.ask(
+    const answer = await ask(
       {
         id: randomUUID(),
         method: 'preapply_review',

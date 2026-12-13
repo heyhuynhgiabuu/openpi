@@ -1,0 +1,153 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createDurableActivity } from '../electron/session/durableActivity'
+import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
+import type { NotificationCapture } from '../electron/session/notificationCapture'
+import type { ActivityEntry, ActivityStatus } from '../electron/session/sessionActivity'
+import type { SessionIndexStore } from '../electron/session/sessionIndex'
+
+vi.mock('../electron/services/notificationHost', () => ({
+  showSystemNotification: vi.fn(),
+}))
+
+/**
+ * #316: the extension UI gate reports prompt open/close per conversation through
+ * DurableActivity.onPrompt — a background prompt must surface needs_input and one inbox
+ * capture, an unopened-but-running conversation must be admitted first, and a prompt for a
+ * conversation the harness no longer has open must produce nothing.
+ */
+
+function makeWorld(openIds: number[], options: { failFirstHarness?: boolean } = {}) {
+  const listeners = new Map<number, Set<(event: Record<string, unknown>) => void>>()
+  const pushed: ActivityEntry[] = []
+  const captures: NotificationCapture[] = []
+  const subscribed: number[] = []
+  const logs: Array<['info' | 'warn' | 'error', string]> = []
+  let harnessCalls = 0
+  const harness = {
+    listOpenConversationIds: () => [...openIds],
+    subscribeEvents: async (id: number, cb: (e: Record<string, unknown>) => void) => {
+      subscribed.push(id)
+      let set = listeners.get(id)
+      if (!set) listeners.set(id, (set = new Set()))
+      set.add(cb)
+      return async () => {
+        set.delete(cb)
+      }
+    },
+  }
+  // SAFETY: durableActivity only reads getSessionTitle/getDurableWorkspacePath on the index
+  // and subscribeEvents/listOpenConversationIds on the harness; other members would throw.
+  const sessionIndex = {
+    getSessionTitle: () => undefined,
+    getDurableWorkspacePath: () => null,
+  } as unknown as SessionIndexStore
+  // SAFETY: the fake covers only the harness surface durableActivity calls.
+  const typedHarness = harness as unknown as MultiDurableHarness
+  const activity = createDurableActivity({
+    getHarness: async () => {
+      harnessCalls += 1
+      if (options.failFirstHarness && harnessCalls === 1) throw new Error('harness unavailable')
+      return typedHarness
+    },
+    sessionIndex,
+    onUpdate: (entry) => pushed.push(entry),
+    captureNotification: (input) => {
+      captures.push(input)
+    },
+    log: (level, text) => logs.push([level, text]),
+  })
+  const statusOf = (id: number): ActivityStatus | undefined =>
+    activity.snapshot().find((e) => e.conversationId === id)?.status
+  // onPrompt chains admission then reporting asynchronously; spin until the state lands.
+  const until = async (check: () => boolean) => {
+    for (let i = 0; i < 100; i += 1) {
+      if (check()) return
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    throw new Error('condition never became true')
+  }
+  return {
+    activity,
+    pushed,
+    captures,
+    subscribed,
+    logs,
+    statusOf,
+    until,
+    resync: () => activity.resync(typedHarness),
+  }
+}
+
+describe('durableActivity.onPrompt — needs_input wiring', () => {
+  it('a background tracked conversation goes needs_input and captures one notification', async () => {
+    const world = makeWorld([1])
+    world.activity.setActive(1)
+    world.activity.setActive(null)
+    world.resync()
+    await world.until(() => world.statusOf(1) !== undefined)
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(1) === 'needs_input')
+    expect(world.captures).toHaveLength(1)
+    expect(world.captures[0]?.kind).toBe('needs_input')
+    expect(world.captures[0]?.reason).toBe('Confirm write on protected path')
+  })
+
+  it('the active conversation goes needs_input without a capture', async () => {
+    const world = makeWorld([1])
+    world.activity.setActive(1)
+    world.resync()
+    await world.until(() => world.statusOf(1) !== undefined)
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(1) === 'needs_input')
+    expect(world.captures).toHaveLength(0)
+  })
+
+  it('an unopened but still-open conversation is admitted, then goes needs_input', async () => {
+    const world = makeWorld([5])
+    world.activity.onPrompt(5, 'start', 'Confirm edit on protected path')
+    await world.until(() => world.statusOf(5) === 'needs_input')
+    expect(world.captures[0]?.kind).toBe('needs_input')
+  })
+
+  it('a prompt for a conversation the harness does not have open yields no entry', async () => {
+    const world = makeWorld([])
+    world.activity.onPrompt(9, 'start', 'Confirm write on protected path')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.statusOf(9)).toBeUndefined()
+    expect(world.captures).toHaveLength(0)
+  })
+
+  it('an end for a never-admitted conversation is a plain no-op', async () => {
+    // The end of a prompt whose conversation was archived while it hung must not
+    // resurrect a ghost row: no admission, no subscription, no entry.
+    const world = makeWorld([5])
+    world.activity.onPrompt(5, 'end', 'Confirm write on protected path')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.statusOf(5)).toBeUndefined()
+    expect(world.subscribed).toEqual([])
+  })
+
+  it('a failed admission logs a warning, and a later start retries', async () => {
+    const world = makeWorld([5], { failFirstHarness: true })
+    world.activity.onPrompt(5, 'start', 'Confirm write on protected path')
+    await world.until(() => world.logs.length > 0)
+    expect(world.logs[0]?.[0]).toBe('warn')
+    expect(world.logs[0]?.[1]).toContain('prompt start for 5 failed')
+    expect(world.statusOf(5)).toBeUndefined()
+
+    world.activity.onPrompt(5, 'start', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(5) === 'needs_input')
+    expect(world.subscribed).toEqual([5])
+  })
+
+  it('an end racing the start admission cannot leave needs_input stuck', async () => {
+    const world = makeWorld([5])
+    world.activity.onPrompt(5, 'start', 'Confirm write on protected path')
+    world.activity.onPrompt(5, 'end', 'Confirm write on protected path')
+    // Admission is async; the end must apply after it resolves, not be dropped into a
+    // not-yet-tracked entry map.
+    await world.until(() => world.statusOf(5) !== undefined)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.statusOf(5)).not.toBe('needs_input')
+  })
+})

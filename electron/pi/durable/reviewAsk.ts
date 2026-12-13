@@ -33,17 +33,22 @@ export interface ReviewAskDeps {
   /** Surfaces a failure; only ever a way to say why, never the reason to block. */
   log: (level: 'info' | 'warn' | 'error', text: string) => void
   /** Tells the renderer a prompt opened or closed, so its dialog cannot outlive the wait. */
-  emitPrompt?: (phase: 'start' | 'end', request: ExtensionUiRequest) => void
+  emitPrompt?: (
+    phase: 'start' | 'end',
+    request: ExtensionUiRequest,
+    conversationId?: number
+  ) => void
   defaultTimeoutMs: number
 }
 
 export type ReviewAsk = (
   request: ExtensionUiRequest,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  conversationId?: number
 ) => Promise<ExtensionUiResponse>
 
 export function createReviewAsk(deps: ReviewAskDeps): ReviewAsk {
-  return (request, signal) =>
+  return (request, signal, conversationId) =>
     new Promise<ExtensionUiResponse>((resolve, reject) => {
       if (signal?.aborted) {
         reject(new Error('the run was aborted before the review could be shown'))
@@ -59,7 +64,7 @@ export function createReviewAsk(deps: ReviewAskDeps): ReviewAsk {
         open = false
         signal?.removeEventListener('abort', onAbort)
         try {
-          deps.emitPrompt?.('end', request)
+          deps.emitPrompt?.('end', request, conversationId)
         } catch (error) {
           deps.log(
             'warn',
@@ -92,7 +97,7 @@ export function createReviewAsk(deps: ReviewAskDeps): ReviewAsk {
       signal?.addEventListener('abort', onAbort, { once: true })
 
       try {
-        deps.emitPrompt?.('start', request)
+        deps.emitPrompt?.('start', request, conversationId)
         deps.send(request)
       } catch (error) {
         // A send that never left would otherwise hang the tool call until the timeout.

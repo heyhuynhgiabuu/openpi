@@ -10,6 +10,7 @@ import { createActivityTracker, type ActivityTracker } from './activityTracker'
 import { durableSessionPath } from './durablePath'
 import type { NotificationCapture } from './notificationCapture'
 import { toActivityEvent, type ActivityEntry, type ActivityStatus } from './sessionActivity'
+import type { ActivityEvent } from './sessionActivity'
 import type { SessionIndexStore } from './sessionIndex'
 
 export interface DurableActivityDeps {
@@ -23,6 +24,8 @@ export interface DurableActivityDeps {
 export interface DurableActivity {
   setActive: (conversationId: number | null) => void
   markAllViewed: () => void
+  /** Report a review/policy prompt open or close; admits the conversation to tracking first when needed. */
+  onPrompt: (conversationId: number | undefined, phase: 'start' | 'end', title: string) => void
   /** Drop one conversation from visibility tracking; resolves whether it had been opened this run. */
   removeActivity: (conversationId: number) => Promise<boolean>
   /** Re-admit one conversation after a lifecycle mutation failed, then resync subscriptions. */
@@ -107,9 +110,46 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
   const syncWanted = async (harness: MultiDurableHarness): Promise<void> => {
     await tracker.sync(wantedIds(harness))
   }
+  // Prompt start/end must apply in order: an end arriving while the start's
+  // admission sync is still resolving would otherwise hit an empty entry map
+  // and leave the conversation stuck at needs_input. Only a start may admit a
+  // conversation — an end for a conversation that was never admitted (e.g. it
+  // was archived while the prompt hung) must not resurrect a ghost row.
+  const promptChains = new Map<number, Promise<void>>()
   return {
     markAllViewed() {
       tracker.markAllViewed()
+    },
+    onPrompt(conversationId, phase, title) {
+      if (conversationId === undefined) return
+      const event: ActivityEvent =
+        phase === 'start' ? { type: 'ui_prompt_start', title } : { type: 'ui_prompt_end' }
+      const previous = promptChains.get(conversationId) ?? Promise.resolve()
+      const next = previous
+        .then(async () => {
+          if (phase === 'start' && !openedIds.includes(conversationId)) {
+            openedIds.push(conversationId)
+            try {
+              // wantedIds drops conversations the harness does not have open, so an
+              // archived/deleted id never reaches the tracker.
+              await syncWanted(await deps.getHarness())
+            } catch (error) {
+              // Roll the admission back so a later start retries the sync.
+              const at = openedIds.indexOf(conversationId)
+              if (at >= 0) openedIds.splice(at, 1)
+              throw error
+            }
+          }
+          tracker.report(conversationId, event)
+        })
+        .catch((error) => {
+          const detail = error instanceof Error ? error.message : String(error)
+          deps.log?.('warn', `[activity] prompt ${phase} for ${conversationId} failed: ${detail}`)
+        })
+      promptChains.set(conversationId, next)
+      void next.finally(() => {
+        if (promptChains.get(conversationId) === next) promptChains.delete(conversationId)
+      })
     },
     setActive(conversationId) {
       activeId = conversationId

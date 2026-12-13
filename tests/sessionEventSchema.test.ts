@@ -28,6 +28,25 @@ describe('sessionEventSchema forward compatibility', () => {
   it('still rejects a known event kind with a malformed payload', () => {
     expect(() => sessionEventSchema.parse({ type: 'thinking_level_changed' })).toThrow()
   })
+
+  it('accepts the optional conversationId on ui_prompt events', () => {
+    const start = sessionEventSchema.parse({
+      type: 'ui_prompt_start',
+      id: 'req-1',
+      kind: 'confirm',
+      title: 'Confirm write',
+      conversationId: 7,
+    })
+    expect(start.type).toBe('ui_prompt_start')
+    const end = sessionEventSchema.parse({
+      type: 'ui_prompt_end',
+      id: 'req-1',
+      kind: 'confirm',
+      title: 'Confirm write',
+      conversationId: 7,
+    })
+    expect(end.type).toBe('ui_prompt_end')
+  })
 })
 
 /**
