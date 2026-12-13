@@ -144,6 +144,18 @@ describe('openpi.browser tools', () => {
     expect(out.text).toContain('ERR_NAME_NOT_RESOLVED')
   })
 
+  it('fragment-only navigation completes via did-navigate-in-page', async () => {
+    const d = makeDeps({
+      loadEvents: () =>
+        d.world.emitWc('did-navigate-in-page', null, 'http://127.0.0.1:8080/qa#frag', true),
+    })
+    const res = await d.exec('browser_navigate_page', { url: 'http://127.0.0.1:8080/qa#frag' })
+    expect(res?.isError).toBeFalsy()
+    const out = res?.output?.[0]
+    if (out?.type !== 'text') throw new Error('expected text')
+    expect(out.text).toContain('Navigated to')
+  })
+
   it('a guard-blocked redirect during load surfaces the note as an error', async () => {
     const d = makeDeps({})
     await d.exec('browser_navigate_page', { url: 'http://127.0.0.1:8080/qa' })

@@ -8,13 +8,13 @@ import { z } from 'zod'
 
 export const NAV_LOAD_TIMEOUT_MS = 30_000
 
+const LOAD_EVENTS = ['did-finish-load', 'did-fail-load', 'did-navigate-in-page'] as const
+type LoadEvent = (typeof LOAD_EVENTS)[number]
+
 /** The WebContents event seam the waiter needs — fakeable in tests. */
 export interface GuestLoadLike {
-  on(event: 'did-finish-load' | 'did-fail-load', listener: (...args: unknown[]) => void): void
-  removeListener(
-    event: 'did-finish-load' | 'did-fail-load',
-    listener: (...args: unknown[]) => void
-  ): void
+  on(event: LoadEvent, listener: (...args: unknown[]) => void): void
+  removeListener(event: LoadEvent, listener: (...args: unknown[]) => void): void
 }
 
 export type GuestLoadResult = { type: 'ok' } | { type: 'error'; reason: string }
@@ -37,6 +37,7 @@ export function awaitGuestLoad(
       clearTimeout(timer)
       wc.removeListener('did-finish-load', onFinish)
       wc.removeListener('did-fail-load', onFail)
+      wc.removeListener('did-navigate-in-page', onInPage)
       options.signal?.removeEventListener('abort', onAbort)
     }
     const done = (result: GuestLoadResult) => {
@@ -44,6 +45,13 @@ export function awaitGuestLoad(
       resolve(result)
     }
     const onFinish = () => done({ type: 'ok' })
+    // Fragment/same-document navigations never emit did-finish-load — the
+    // main-frame in-page event is their completion signal (args: event, url,
+    // isMainFrame, …).
+    const onInPage = (...args: unknown[]) => {
+      if (args[2] === false) return
+      done({ type: 'ok' })
+    }
     const onFail = (...args: unknown[]) => {
       const parsed = failLoadArgs.safeParse(args)
       if (!parsed.success) return
@@ -61,6 +69,7 @@ export function awaitGuestLoad(
     )
     wc.on('did-finish-load', onFinish)
     wc.on('did-fail-load', onFail)
+    wc.on('did-navigate-in-page', onInPage)
     if (options.signal?.aborted)
       return done({ type: 'error', reason: 'Aborted while waiting for the page.' })
     options.signal?.addEventListener('abort', onAbort, { once: true })
