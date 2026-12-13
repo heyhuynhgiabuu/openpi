@@ -2,7 +2,7 @@
 import { createMemo, createSignal, createTrackedEffect } from 'solid-js'
 import { type FindEditorHandle, useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import { useFilePreviewSave } from '../hooks/useFilePreviewSave'
-import { useArtifactDoc } from '../hooks/useArtifactDocuments'
+import { useArtifactPreviewSync } from '../hooks/useArtifactDocuments'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { localFileUrl } from '../lib/localFileUrl'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
@@ -34,7 +34,6 @@ interface FilePreviewPaneProps {
   onClose: () => void
   isStreaming?: boolean
   lineComments?: readonly FileLineComment[]
-  /** Review bar: send prompt text through the composer pipeline (comments get prefixed). */
   onSendPrompt?: (text: string) => void
 }
 
@@ -50,10 +49,6 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     props.relativePath.startsWith('/') ? props.relativePath : `${props.cwd}/${props.relativePath}`
   )
   const imgSrc = createMemo(() => localFileUrl(absPath()))
-
-  // `openpi:` plan/walkthrough docs force the raw preview (line-comment gutter) + review bar.
-  const artifactDoc = useArtifactDoc(normalizedPath)
-  const effectiveIsMarkdown = createMemo(() => isMarkdown() && !artifactDoc())
 
   const [content, setContent] = createSignal<string | null>(null)
   const [editBuffer, setEditBuffer] = createSignal('')
@@ -103,6 +98,25 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     if (result) setTruncated(result.truncated)
   }
 
+  const refreshIfClean = () => {
+    if (isImage() || !props.relativePath || isDirty()) return
+    void window.openpi
+      .readFile(props.relativePath, props.cwd)
+      .then((result) => {
+        if (!isDirty()) applyReadResult(result)
+      })
+      .catch(() => {})
+  }
+
+  // `openpi:` plan/walkthrough docs force raw preview + a review bar; on-disk changes
+  // refresh a clean preview.
+  const artifactDoc = useArtifactPreviewSync({
+    normalizedPath,
+    isClean: () => !isDirty() && !loading(),
+    reload: refreshIfClean,
+  })
+  const effectiveIsMarkdown = createMemo(() => isMarkdown() && !artifactDoc())
+
   createTrackedEffect(() => {
     const relPath = props.relativePath
     if (!relPath || isImage()) return
@@ -133,23 +147,8 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     const bg = Boolean(props.background)
     const becameActive = wasBackground && !bg
     wasBackground = bg
-    if (!becameActive || isImage() || !props.relativePath || isDirty()) return
-    let cancelled = false
-    void window.openpi
-      .readFile(props.relativePath, props.cwd)
-      .then((result) => {
-        if (!cancelled && !isDirty()) applyReadResult(result)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  })
-
-  createTrackedEffect(() => {
-    if (!props.background && mode() === 'edit' && !loading() && editorHandle()) {
-      focusEditor()
-    }
+    if (becameActive) refreshIfClean()
+    if (!bg && mode() === 'edit' && !loading() && editorHandle()) focusEditor()
   })
 
   const save = useFilePreviewSave({

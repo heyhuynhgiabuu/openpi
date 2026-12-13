@@ -3,7 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startArtifactWatcher } from '../electron/services/artifactWatcher'
-import { type ArtifactUpdate, artifactUpdateSchema, IPC } from '../src/lib/ipc'
+import {
+  type ArtifactUpdate,
+  artifactDocumentSchema,
+  artifactUpdateSchema,
+  IPC,
+} from '../src/lib/ipc'
 
 const tempDirs: string[] = []
 
@@ -235,6 +240,29 @@ describe('artifactWatcher', () => {
     expect(updates()[0].documents).toEqual([])
   })
 
+  it('skips documents whose filename contains unsafe characters', () => {
+    const cwd = makeWorkspace()
+    writeArtifact(cwd, 'plans/evil\nname.md', '---\nopenpi: plan\n---\n# Evil\n')
+    writeArtifact(cwd, 'plans/tick`md.md', '---\nopenpi: plan\n---\n# Tick\n')
+    writeArtifact(cwd, 'plans/tag<.md', '---\nopenpi: plan\n---\n# Tag\n')
+    writeArtifact(cwd, 'plans/ok.md', '---\nopenpi: plan\n---\n# Ok\n')
+    const { watcher, updates } = watch(() => cwd)
+    watcher.stop()
+
+    const docs = updates()[0].documents
+    expect(docs).toHaveLength(1)
+    expect(docs[0].relPath).toBe('.pi/artifacts/plans/ok.md')
+  })
+
+  it('skips documents inside a directory whose name is unsafe', () => {
+    const cwd = makeWorkspace()
+    writeArtifact(cwd, 'bad\tdir/demo.md', '---\nopenpi: plan\n---\n# P\n')
+    const { watcher, updates } = watch(() => cwd)
+    watcher.stop()
+
+    expect(updates()[0].documents).toEqual([])
+  })
+
   it('clears documents when the workspace changes', () => {
     const a = makeWorkspace()
     writeArtifact(a, 'plans/demo.md', '---\nopenpi: plan\n---\n# P\n')
@@ -247,5 +275,28 @@ describe('artifactWatcher', () => {
     watcher.stop()
 
     expect(updates().at(-1)?.documents).toEqual([])
+  })
+})
+
+describe('artifactDocumentSchema', () => {
+  it('rejects a relPath with control, backtick, or angle-bracket characters', () => {
+    const base = { kind: 'plan', title: 'T', status: null, mtimeMs: 1 }
+    for (const relPath of ['a\nb.md', 'a`b.md', 'a<b.md', 'a>b.md', 'a\u001fb.md']) {
+      expect(artifactDocumentSchema.safeParse({ ...base, relPath }).success).toBe(false)
+    }
+    expect(
+      artifactDocumentSchema.safeParse({ ...base, relPath: '.pi/artifacts/plans/ok.md' }).success
+    ).toBe(true)
+  })
+
+  it('normalizes control characters in titles to spaces', () => {
+    const parsed = artifactDocumentSchema.parse({
+      kind: 'plan',
+      relPath: '.pi/artifacts/plans/ok.md',
+      title: 'Plan\u0001two',
+      status: null,
+      mtimeMs: 1,
+    })
+    expect(parsed.title).toBe('Plan two')
   })
 })

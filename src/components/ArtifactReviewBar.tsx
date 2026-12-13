@@ -23,8 +23,8 @@ export function ArtifactReviewBar(props: ArtifactReviewBarProps) {
   )
   const feedbackText = createMemo(() =>
     isPlan()
-      ? `Revise the plan in ${props.doc?.relPath} per these comments, then end your turn.`
-      : `Address these comments on the walkthrough in ${props.doc?.relPath}.`
+      ? `Revise the plan in \`${props.doc?.relPath}\` per these comments, then end your turn.`
+      : `Address these comments on the walkthrough in \`${props.doc?.relPath}\`.`
   )
   const send = (text: string) => {
     if (!props.isStreaming) props.onSendPrompt(text)
@@ -52,7 +52,7 @@ export function ArtifactReviewBar(props: ArtifactReviewBarProps) {
             class="fv-artifact-btn fv-artifact-btn--primary"
             disabled={props.isStreaming}
             title="Tell the agent to proceed with this plan"
-            onClick={() => send(`Proceed with the plan in ${props.doc?.relPath}.`)}
+            onClick={() => send(`Proceed with the plan in \`${props.doc?.relPath}\`.`)}
           >
             Proceed
           </button>

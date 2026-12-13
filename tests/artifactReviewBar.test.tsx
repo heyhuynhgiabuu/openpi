@@ -3,6 +3,7 @@ import { createRoot, createSignal, flush } from 'solid-js'
 import { render } from '@solidjs/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FilePreviewPane } from '../src/components/FilePreviewPane'
+import { useArtifactPreviewSync } from '../src/hooks/useArtifactDocuments'
 import { formatFileLineCommentsPrompt } from '../src/lib/fileLineComments'
 import type { FileLineComment } from '../src/lib/fileLineComments'
 import type { ArtifactDocument, ArtifactUpdate } from '../src/lib/ipc'
@@ -55,12 +56,13 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
   })
 
   function mount(relativePath: string, initialComments: FileLineComment[] = []) {
+    const readFile = vi.fn(async () => ({ content: '# Doc\nline\n', truncated: false }))
     Object.defineProperty(window, 'openpi', {
       configurable: true,
       writable: true,
       value: {
         ...originalOpenPi,
-        readFile: vi.fn(async () => ({ content: '# Doc\nline\n', truncated: false })),
+        readFile,
         onArtifactUpdate: (cb: (p: ArtifactUpdate) => void) => {
           listeners.push(cb)
           return () => {}
@@ -98,7 +100,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
         d()
       }
     })
-    return { container, dispose, setStreaming, setLineComments, sent }
+    return { container, dispose, setStreaming, setLineComments, sent, readFile }
   }
 
   function pushDocs(docs: ArtifactDocument[]) {
@@ -123,7 +125,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
 
     const b = bar(container)
     expect(b).not.toBeNull()
-    expect(b!.textContent).toContain('Plan · awaiting_review')
+    expect(b?.textContent).toContain('Plan · awaiting_review')
     // raw CodePreview path — no markdown-rendered preview
     expect(container.querySelector('.fv-md-preview')).toBeNull()
 
@@ -142,13 +144,13 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain('<file_comment path="' + PLAN_PATH + '"')
     expect(sent[0]).toContain('rename this step')
-    expect(sent[0]).toContain(`Proceed with the plan in ${PLAN_PATH}.`)
+    expect(sent[0]).toContain(`Proceed with the plan in \`${PLAN_PATH}\`.`)
 
     dispose()
   })
 
   it('Send feedback sends the revision prompt and clears comments', async () => {
-    const { container, dispose, setLineComments, sent } = mount(PLAN_PATH, [makeComment()])
+    const { container, dispose, sent } = mount(PLAN_PATH, [makeComment()])
     pushDocs([planDoc])
     await settle()
 
@@ -156,7 +158,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
     await settle()
     expect(sent[0]).toContain('<file_comment')
     expect(sent[0]).toContain(
-      `Revise the plan in ${PLAN_PATH} per these comments, then end your turn.`
+      `Revise the plan in \`${PLAN_PATH}\` per these comments, then end your turn.`
     )
     dispose()
   })
@@ -177,12 +179,12 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
     pushDocs([wtDoc])
     await settle()
 
-    expect(bar(container)!.textContent).toContain('Walkthrough')
+    expect(bar(container)?.textContent).toContain('Walkthrough')
     const btns = buttons(container)
     expect(btns.map((x) => x.textContent?.trim())).toEqual(['Send feedback'])
     btns[0].click()
     await settle()
-    expect(sent[0]).toContain(`Address these comments on the walkthrough in ${WT_PATH}.`)
+    expect(sent[0]).toContain(`Address these comments on the walkthrough in \`${WT_PATH}\`.`)
     dispose()
   })
 
@@ -193,6 +195,52 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
 
     expect(bar(container)).toBeNull()
     expect(container.querySelector('.fv-md-preview')).not.toBeNull()
+    dispose()
+  })
+
+  it('re-reads a clean preview when the document mtime changes', async () => {
+    const { dispose, readFile } = mount(PLAN_PATH)
+    pushDocs([{ ...planDoc, mtimeMs: 10 }])
+    await settle()
+    expect(readFile).toHaveBeenCalledTimes(1)
+
+    pushDocs([{ ...planDoc, mtimeMs: 20 }])
+    await settle()
+    expect(readFile).toHaveBeenCalledTimes(2)
+    dispose()
+  })
+
+  it('does not reload a dirty preview when the document mtime changes', async () => {
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalOpenPi,
+        onArtifactUpdate: (cb: (p: ArtifactUpdate) => void) => {
+          listeners.push(cb)
+          return () => {}
+        },
+      },
+    })
+    const reload = vi.fn()
+    const clean = { value: false }
+    const dispose = createRoot((d) => {
+      useArtifactPreviewSync({
+        normalizedPath: () => PLAN_PATH,
+        isClean: () => clean.value,
+        reload,
+      })
+      return d
+    })
+    pushDocs([{ ...planDoc, mtimeMs: 10 }])
+    pushDocs([{ ...planDoc, mtimeMs: 20 }])
+    await settle()
+    expect(reload).not.toHaveBeenCalled()
+
+    clean.value = true
+    pushDocs([{ ...planDoc, mtimeMs: 30 }])
+    await settle()
+    expect(reload).toHaveBeenCalledTimes(1)
     dispose()
   })
 })
