@@ -2045,6 +2045,32 @@ body.panel-dragging {
   color: var(--danger, #e06c75);
 }
 
+.browser-agent-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--warn, #d19a66);
+  border: 1px solid var(--warn, #d19a66);
+  border-radius: 4px;
+}
+
+.browser-agent-stop {
+  background: none;
+  border: 1px solid var(--danger, #e06c75);
+  border-radius: 3px;
+  color: var(--danger, #e06c75);
+  font-size: 11px;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+
+.browser-agent-stop:hover {
+  background: var(--danger, #e06c75);
+  color: #fff;
+}
+
 .browser-viewport {
   flex: 1;
   min-height: 0;

@@ -32,10 +32,19 @@ export interface BrowserAgentBridge {
   /** Run settled: release any held control and clear the stopped mark. */
   endRun(conversationId: number): void
   isAgentControlling(): boolean
+  /** Current control state — also pushed on change via BROWSER_AGENT_STATE. */
+  state(): BrowserAgentState
   controllingConversationId(): number | null
   controller(): BrowserViewController | null
   /** Lazily-created per-conversation origin grant set (cleared on release). */
   grantsFor(conversationId: number): Set<string>
+  /**
+   * One-shot origin allowance covering an in-flight "Allow once" navigation:
+   * the redirect guard honors same-origin hops until `finishNav` (or release).
+   */
+  allowOnceNav(conversationId: number, origin: string): void
+  /** Ends a pending allow-once navigation window (finish/fail/timeout). */
+  finishNav(conversationId: number): void
   /**
    * Re-check a guest navigation while the agent controls (wired into
    * browserSession's will-navigate/will-redirect/will-frame-navigate guards).
@@ -49,6 +58,7 @@ export interface BrowserAgentBridge {
 export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserAgentBridge {
   let controlling: number | null = null
   const grants = new Map<number, Set<string>>()
+  const pendingNav = new Map<number, string>()
   const stopped = new Set<number>()
   const navNotes = new Map<number, string[]>()
 
@@ -67,6 +77,7 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
     const released = controlling
     controlling = null
     grants.delete(released)
+    pendingNav.delete(released)
     // The debugger never outlives control — a hidden agent session must not
     // stay attached to the guest page.
     deps.getController()?.cdp().releaseOwner('agent', cdpReason)
@@ -101,11 +112,13 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
     endRun(conversationId) {
       stopped.delete(conversationId)
       navNotes.delete(conversationId)
+      pendingNav.delete(conversationId)
       if (controlling === conversationId) release('agent run ended')
     },
     isAgentControlling() {
       return controlling !== null
     },
+    state,
     controllingConversationId() {
       return controlling
     },
@@ -117,9 +130,18 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
       if (!set) grants.set(conversationId, (set = new Set()))
       return set
     },
+    allowOnceNav(conversationId, origin) {
+      if (conversationId === controlling) pendingNav.set(conversationId, origin)
+    },
+    finishNav(conversationId) {
+      pendingNav.delete(conversationId)
+    },
     agentNavigationCheck(url) {
       if (controlling === null) return { type: 'allow' }
-      const verdict = checkAgentNavigation(url, grants.get(controlling) ?? new Set<string>())
+      const allowed = new Set<string>(grants.get(controlling) ?? [])
+      const pending = pendingNav.get(controlling)
+      if (pending !== undefined) allowed.add(pending)
+      const verdict = checkAgentNavigation(url, allowed)
       if (verdict.type === 'allow') return { type: 'allow' }
       const reason =
         verdict.type === 'ask'
@@ -134,4 +156,19 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
       return list
     },
   }
+}
+
+/**
+ * The app-wide bridge the durable `openpi.browser` extension reaches for. Set
+ * by the IPC layer at startup; null in tests/headless contexts, where the
+ * extension stays uninstalled.
+ */
+let installedBridge: BrowserAgentBridge | null = null
+
+export function initBrowserAgentBridge(bridge: BrowserAgentBridge): void {
+  installedBridge = bridge
+}
+
+export function getBrowserAgentBridge(): BrowserAgentBridge | null {
+  return installedBridge
 }

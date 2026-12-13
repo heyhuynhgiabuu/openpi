@@ -101,6 +101,8 @@ export interface DurableHarnessOptions {
   codemode?: boolean
   /** Install native `openpi.subagents` durable extension. Defaults to true when `tools !== false`. */
   subagents?: boolean
+  /** Install the `openpi.browser` agent tools (deferred). Remote opens reject control inside the tools. */
+  browserAgent?: DurableBrowserAgentWiring
   /** Optional SSH remote target for `@earendil-works/pi-env` `RemoteExecutionEnv`. */
   remote?: SshTarget
   /** Enable local `@earendil-works/pi-env` daemon (`LocalExecutionEnv`). Defaults to true for sqlite/jsonl, false for memory. */
@@ -114,6 +116,19 @@ export type DurablePolicyWiring = Pick<DurablePolicyOptions, 'ask' | 'timeoutMs'
 
 /** Everything the review hook needs except the cwd, which the harness supplies. */
 export type DurableReviewWiring = Omit<DurableReviewOptions, 'workspacePath'>
+
+/** Everything the `openpi.browser` tools need from the host. */
+export interface DurableBrowserAgentWiring {
+  /** The app-wide control bridge (electron/services/browser/browserAgentBridge). */
+  getBridge: () => import('../../services/browser/browserAgentBridge').BrowserAgentBridge | null
+  /** The approval ask, shared with the policy/review gates (uiGate.ask). */
+  ask?: import('./reviewAsk').ReviewAsk
+  /**
+   * Watch a conversation's run settle — covers conversations nobody tracks
+   * (subagent children), so the control lock always releases at run end.
+   */
+  watchRunSettled?: (conversationId: number, onSettled: () => void) => Promise<() => Promise<void>>
+}
 
 /** What a `navigate_tree` did: the new leaf's line (null before the first message), and any text to edit. */
 export interface DurableNavigation {

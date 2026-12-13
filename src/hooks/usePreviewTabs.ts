@@ -1,4 +1,4 @@
-import { createSignal, flush } from 'solid-js'
+import { createSignal, flush, onCleanup } from 'solid-js'
 import {
   isDiffPreviewTab,
   isFilesPreviewTab,
@@ -112,6 +112,13 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
   const openBrowserTab = () => {
     selectPreviewTab(makeBrowserTab(), { replaceNewTab: true })
   }
+
+  // When the agent takes control of the guest browser, surface the tab.
+  const offAgentState = window.openpi?.browser?.onBrowserAgentState?.((s) => {
+    // Always (re)open — selectPreviewTab dedupes an existing tab and activates it.
+    if (s.type === 'controlling') openBrowserTab()
+  })
+  if (offAgentState) onCleanup(offAgentState)
 
   const openSubagentTab = (childConversationId: number, replaceActiveSubagent = false) => {
     selectPreviewTab(makeSubagentPreviewTab(childConversationId), {

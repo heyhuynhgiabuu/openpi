@@ -127,6 +127,19 @@ describe('createBrowserViewController bounds', () => {
     expect(otherController.exists()).toBe(true)
   })
 
+  it('fires onViewClosed when the view is closed', () => {
+    const onViewClosed = vi.fn()
+    const win = fakeWindow()
+    const controller = createBrowserViewController(win, { onViewClosed })
+    // No view yet — closing early does not fire.
+    controller.close()
+    expect(onViewClosed).not.toHaveBeenCalled()
+    controller.setBounds({ x: 0, y: 0, width: 100, height: 100, visible: true })
+    controller.navigate('https://example.com')
+    controller.close()
+    expect(onViewClosed).toHaveBeenCalledTimes(1)
+  })
+
   it('centers a device preset inside the available bounds', () => {
     const win = fakeWindow()
     const controller = createBrowserViewController(win)

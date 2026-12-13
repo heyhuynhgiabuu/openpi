@@ -6,6 +6,7 @@
 import type { BrowserWindow, IpcMain } from 'electron'
 import type { BrowserNavigateResult, BrowserSetBounds, BrowserSetDevice } from '../../src/lib/ipc'
 import {
+  browserAgentStateSchema,
   browserHistoryRequestSchema,
   browserPickStartResultSchema,
   browserNavigateRequestSchema,
@@ -15,7 +16,10 @@ import {
   IPC,
 } from '../../src/lib/ipc'
 import type { BrowserAgentBridge } from '../services/browser/browserAgentBridge'
-import { createBrowserAgentBridge } from '../services/browser/browserAgentBridge'
+import {
+  createBrowserAgentBridge,
+  initBrowserAgentBridge,
+} from '../services/browser/browserAgentBridge'
 import { setBrowserAgentNavGuard } from '../services/browser/browserSession'
 import type { BrowserViewController } from '../services/browser/browserView'
 import { createBrowserViewController } from '../services/browser/browserView'
@@ -42,7 +46,16 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
     if (bound && (bound.win !== win || bound.win.isDestroyed())) bound = null
     if (!bound) {
       if (!win) throw new Error('No main window')
-      const make = deps.createController ?? createBrowserViewController
+      const make =
+        deps.createController ??
+        ((w: BrowserWindow) =>
+          createBrowserViewController(w, {
+            // View gone mid-control: release the lock now, not at run end.
+            onViewClosed: () => {
+              const holder = bridge.controllingConversationId()
+              if (holder !== null) bridge.releaseControl(holder)
+            },
+          }))
       bound = { win, controller: make(win) }
     }
     return bound.controller
@@ -109,9 +122,14 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
         if (win && !win.isDestroyed()) win.webContents.send(IPC.BROWSER_AGENT_STATE, state)
       },
     })
+  initBrowserAgentBridge(bridge)
   setBrowserAgentNavGuard((url) => bridge.agentNavigationCheck(url))
 
   deps.ipcMain.handle(IPC.BROWSER_AGENT_STOP, async () => {
     bridge.releaseControl('user-stop')
   })
+
+  deps.ipcMain.handle(IPC.BROWSER_AGENT_STATE_GET, async () =>
+    browserAgentStateSchema.parse(bridge.state())
+  )
 }

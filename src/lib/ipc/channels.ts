@@ -179,6 +179,7 @@ export const IPC = {
   BROWSER_PICK_START: 'openpi:browser-pick-start',
   BROWSER_PICK_CANCEL: 'openpi:browser-pick-cancel',
   BROWSER_AGENT_STOP: 'openpi:browser-agent-stop',
+  BROWSER_AGENT_STATE_GET: 'openpi:browser-agent-state-get',
 
   GET_PROVIDERS: 'openpi:get-providers',
   SET_PROVIDER_KEY: 'openpi:set-provider-key',

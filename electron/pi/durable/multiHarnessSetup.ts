@@ -9,7 +9,10 @@ import {
 } from '@earendil-works/pi-durable'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
+import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
+import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { createBashRunner, type BashRunner } from './bash'
+import { createBrowserToolsExtension } from './browserTools'
 import { installDurableCodemode } from './codemodeWiring'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
 import { installDurableMcp } from './mcpWiring'
@@ -40,6 +43,8 @@ export interface MultiHarnessEnvironment {
   evictRemoteTarget(targetId: string): void
   installCodemode(): { close(): Promise<void> }
   installMcp(): Promise<(() => Promise<void>) | undefined>
+  /** Install `openpi.browser` tools + the fit-images hook when a bridge exists. */
+  installBrowserTools(): Promise<void>
   cancelAllBash(): void
   clearCaches(): void
 }
@@ -195,6 +200,30 @@ export function createMultiHarnessEnvironment(
           message: `MCP init skipped: ${error instanceof Error ? error.message : String(error)}`,
         })
         return undefined
+      }
+    },
+    async installBrowserTools() {
+      const wiring = options.browserAgent
+      if (!wiring || options.tools === false) return
+      registry.install(
+        createBrowserToolsExtension({
+          getBridge: wiring.getBridge,
+          ask: wiring.ask,
+          isRemoteConversation: async (conversationId, read, hookCtx) =>
+            (await resolveToolContext(conversationId, read, hookCtx)).isRemote,
+          watchRunSettled: wiring.watchRunSettled,
+        })
+      )
+      // Screenshots reach the model as image content; fit them to the model's
+      // limits before commit (MCP image tools benefit too).
+      try {
+        const processor = await createNodePhotonImages()
+        registry.install(createFitImagesExtension(processor))
+      } catch (error) {
+        diagnostics.push({
+          type: 'warning',
+          message: `fit-images skipped: ${error instanceof Error ? error.message : String(error)}`,
+        })
       }
     },
     cancelAllBash() {

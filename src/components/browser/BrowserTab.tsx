@@ -12,6 +12,7 @@ export function BrowserTab(props: BrowserTabProps) {
   const [state, setState] = createSignal<BrowserState | null>(null)
   const [blockedReason, setBlockedReason] = createSignal<string | null>(null)
   const [picking, setPicking] = createSignal(false)
+  const [agentControlling, setAgentControlling] = createSignal(false)
   const [placeholder, setPlaceholder] = createSignal<HTMLElement>()
 
   const viewVisible = () => props.active() && !overlaysOpen()
@@ -23,9 +24,18 @@ export function BrowserTab(props: BrowserTabProps) {
       setBlockedReason(null)
     })
     const offPick = window.openpi.browser.onBrowserPickResult(() => setPicking(false))
+    const offAgent = window.openpi.browser.onBrowserAgentState((s) =>
+      setAgentControlling(s.type === 'controlling')
+    )
+    // The `controlling` push that opened this tab fired before mount — fetch it.
+    void window.openpi.browser
+      .browserAgentGetState()
+      .then((s) => setAgentControlling(s.type === 'controlling'))
+      .catch(() => undefined)
     onCleanup(() => {
       offState()
       offPick()
+      offAgent()
       void window.openpi.browser.browserPickCancel().catch(() => undefined)
       void window.openpi.browser.browserClose().catch(() => undefined)
     })
@@ -88,6 +98,8 @@ export function BrowserTab(props: BrowserTabProps) {
         }
         picking={picking}
         onPickToggle={togglePick}
+        agentControlling={agentControlling}
+        onStopAgent={() => void window.openpi.browser.browserAgentStop().catch(() => undefined)}
       />
       <div
         ref={setPlaceholder}

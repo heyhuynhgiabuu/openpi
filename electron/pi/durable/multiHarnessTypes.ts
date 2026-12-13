@@ -20,7 +20,7 @@ import type {
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
 import type { ImportResult } from './importer'
-import type { DurablePolicyWiring, DurableReviewWiring } from './types'
+import type { DurableBrowserAgentWiring, DurablePolicyWiring, DurableReviewWiring } from './types'
 import type {
   DurableCompaction,
   DurableModelRef,
@@ -56,6 +56,8 @@ export interface MultiDurableHarnessOptions {
   policy?: boolean | DurablePolicyWiring
   /** Install pre-apply review `beforeTool` gate. */
   review?: DurableReviewWiring
+  /** Install the `openpi.browser` agent tools (deferred) + the fit-images hook. */
+  browserAgent?: DurableBrowserAgentWiring
   /** Compaction overrides. */
   compaction?: { keepRecentTokens?: number }
   /** Optional SSH remote target for `@earendil-works/pi-env`. */
@@ -189,6 +191,12 @@ export interface MultiDurableHarness {
     conversationId: number,
     onEvent: (event: Record<string, unknown>) => void
   ): Promise<() => Promise<void>>
+
+  /**
+   * Like subscribeEvents but for ANY conversation in the store — including
+   * untracked ones (subagent children). Fires once per run settle.
+   */
+  watchRunSettled(conversationId: number, onSettled: () => void): Promise<() => Promise<void>>
 
   clearCaches(): void
   getRemoteExecutionEnv(targetId: string, remoteCwd: string): Promise<ExecutionEnv>
