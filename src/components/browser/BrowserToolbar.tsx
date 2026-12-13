@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Code2, RotateCcw, Square } from '@/lib/icons'
+import { ArrowLeft, ChevronRight, Code2, MousePointerClick, RotateCcw, Square } from '@/lib/icons'
 import { createSignal, createTrackedEffect, Show } from 'solid-js'
 import type { BrowserDevicePreset, BrowserState } from '../../lib/ipc'
 
@@ -9,6 +9,8 @@ export interface BrowserToolbarProps {
   onHistory: (action: 'back' | 'forward' | 'reload' | 'stop') => void
   onDevice: (preset: BrowserDevicePreset) => void
   onDevTools: () => void
+  picking: () => boolean
+  onPickToggle: () => void
 }
 
 export function BrowserToolbar(props: BrowserToolbarProps) {
@@ -110,6 +112,16 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         <option value="tablet">Tablet 820×1180</option>
         <option value="desktop">Desktop 1440×900</option>
       </select>
+      <button
+        type="button"
+        class="browser-tool-btn"
+        aria-label="Pick element"
+        aria-pressed={props.picking() ? 'true' : 'false'}
+        title={props.picking() ? 'Cancel element pick (Esc)' : 'Pick element'}
+        onClick={() => props.onPickToggle()}
+      >
+        <MousePointerClick size={15} />
+      </button>
       <button
         type="button"
         class="browser-tool-btn"

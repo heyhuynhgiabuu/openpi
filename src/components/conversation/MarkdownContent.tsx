@@ -19,7 +19,15 @@ function escapeHtml(value: string): string {
 
 export function sanitizeMarkdownHtml(html: string): string {
   return DOMPurify.sanitize(html, {
-    ADD_TAGS: ['button', 'input', 'file_comment', 'selected_code', 'comment'],
+    ADD_TAGS: [
+      'button',
+      'input',
+      'file_comment',
+      'selected_code',
+      'comment',
+      'browser_element',
+      'element_html',
+    ],
     ADD_ATTR: [
       'class',
       'type',

@@ -172,6 +172,8 @@ export const Composer: Component<ComposerProps> = (props) => {
             onRemoveSkill={props.onRemoveSkill}
             onRemoveFile={props.onRemoveFile}
             onRemoveLineComment={props.onRemoveLineComment}
+            browserElements={props.browserElements}
+            onRemoveBrowserElement={props.onRemoveBrowserElement}
           />
 
           <ShellBanner shellMode={shellMode()} onCancel={() => setShellMode(false)} />

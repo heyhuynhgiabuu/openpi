@@ -1,8 +1,9 @@
-import { createSignal } from 'solid-js'
+import { createSignal, onCleanup } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, SkillItem } from '../lib/ipc'
 import { makeDiffPreviewTab } from '../lib/previewTabs'
+import { formatBrowserElementsPrompt, type BrowserElementContext } from '../lib/browserElements'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 import { usePreviewTabs } from './usePreviewTabs'
 
@@ -17,6 +18,7 @@ interface UseAppFileManagerOptions {
 export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [attachedFiles, setAttachedFiles] = createSignal<string[]>([])
   const [lineComments, setLineComments] = createSignal<FileLineComment[]>([])
+  const [browserElements, setBrowserElements] = createSignal<BrowserElementContext[]>([])
   const [loadedSkills, setLoadedSkills] = createSignal<SkillItem[]>([])
   const [hiddenModels, setHiddenModels] = createSignal<Set<string>>(new Set())
   const [diffFiles, setDiffFiles] = createSignal<GitChangedFile[]>([])
@@ -54,6 +56,20 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     setLineComments((prev) => prev.filter((comment) => comment.id !== id))
   }
 
+  const elementKey = (el: BrowserElementContext) => `${el.url}|${el.selector}`
+  const removeBrowserElement = (key: string) => {
+    setBrowserElements((prev) => prev.filter((el) => elementKey(el) !== key))
+  }
+
+  const offPickResult = window.openpi?.browser?.onBrowserPickResult((result) => {
+    if (result.type !== 'picked') return
+    const el = result.element
+    setBrowserElements((prev) =>
+      prev.some((e) => elementKey(e) === elementKey(el)) ? prev : [...prev, el].slice(-5)
+    )
+  })
+  onCleanup(() => offPickResult?.())
+
   const addLoadedSkill = (skill: SkillItem) => {
     setLoadedSkills((prev) => (prev.some((s) => s.name === skill.name) ? prev : [...prev, skill]))
   }
@@ -64,7 +80,10 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
 
   const handleSend = async () => {
     const hasContext =
-      loadedSkills().length > 0 || attachedFiles().length > 0 || lineComments().length > 0
+      loadedSkills().length > 0 ||
+      attachedFiles().length > 0 ||
+      lineComments().length > 0 ||
+      browserElements().length > 0
     if (!options.input().trim() && !hasContext) return
 
     let prefix = ''
@@ -94,6 +113,13 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       const commentsPrefix = formatFileLineCommentsPrompt(comments)
       prefix = prefix ? `${prefix}\n\n${commentsPrefix}` : commentsPrefix
       setLineComments([])
+    }
+
+    const elements = browserElements()
+    if (elements.length > 0) {
+      const elementsPrefix = formatBrowserElementsPrompt(elements)
+      prefix = prefix ? `${prefix}\n\n${elementsPrefix}` : elementsPrefix
+      setBrowserElements([])
     }
 
     options.send(prefix || undefined)
@@ -153,6 +179,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     // state
     attachedFiles,
     lineComments,
+    browserElements,
     loadedSkills,
     hiddenModels,
     openFiles: tabs.openFiles,
@@ -196,6 +223,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     removeAttachedFile,
     addLineComment,
     removeLineComment,
+    removeBrowserElement,
     addLoadedSkill,
     removeLoadedSkill,
     handleSend,

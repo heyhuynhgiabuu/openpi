@@ -11,6 +11,7 @@ export interface BrowserTabProps {
 export function BrowserTab(props: BrowserTabProps) {
   const [state, setState] = createSignal<BrowserState | null>(null)
   const [blockedReason, setBlockedReason] = createSignal<string | null>(null)
+  const [picking, setPicking] = createSignal(false)
   const [placeholder, setPlaceholder] = createSignal<HTMLElement>()
 
   const viewVisible = () => props.active() && !overlaysOpen()
@@ -21,10 +22,28 @@ export function BrowserTab(props: BrowserTabProps) {
       setState(next)
       setBlockedReason(null)
     })
+    const offPick = window.openpi.browser.onBrowserPickResult(() => setPicking(false))
     onCleanup(() => {
       offState()
+      offPick()
+      void window.openpi.browser.browserPickCancel().catch(() => undefined)
       void window.openpi.browser.browserClose().catch(() => undefined)
     })
+  }
+
+  const togglePick = () => {
+    if (picking()) {
+      setPicking(false)
+      void window.openpi.browser.browserPickCancel().catch(() => undefined)
+      return
+    }
+    void window.openpi.browser
+      .browserPickStart()
+      .then((result) => {
+        if (result.type === 'blocked') setBlockedReason(result.reason)
+        else setPicking(true)
+      })
+      .catch((err: unknown) => setBlockedReason(err instanceof Error ? err.message : String(err)))
   }
 
   const navigate = (url: string) => {
@@ -38,7 +57,15 @@ export function BrowserTab(props: BrowserTabProps) {
   }
 
   return (
-    <div class="browser-tab">
+    <div
+      class="browser-tab"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && picking()) {
+          setPicking(false)
+          void window.openpi.browser.browserPickCancel().catch(() => undefined)
+        }
+      }}
+    >
       <BrowserToolbar
         state={state}
         blockedReason={blockedReason}
@@ -50,6 +77,8 @@ export function BrowserTab(props: BrowserTabProps) {
           void window.openpi.browser.browserSetDevice(preset).catch(() => undefined)
         }
         onDevTools={() => void window.openpi.browser.browserDevTools().catch(() => undefined)}
+        picking={picking}
+        onPickToggle={togglePick}
       />
       <div
         ref={setPlaceholder}

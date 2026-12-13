@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerBrowserIpc } from '../electron/ipc/browser'
-import { browserNavigateRequestSchema, browserSetBoundsSchema, IPC } from '../src/lib/ipc'
+import {
+  browserNavigateRequestSchema,
+  browserPickResultSchema,
+  browserSetBoundsSchema,
+  IPC,
+} from '../src/lib/ipc'
 import type { BrowserViewController } from '../electron/services/browser/browserView'
 import type { BrowserWindow } from 'electron'
 
@@ -20,6 +25,30 @@ describe('browser IPC schemas', () => {
     ).toEqual({ x: 0, y: 40, width: 1200, height: 700, visible: true })
   })
 
+  it('accepts picked and cancelled pick results, rejects malformed ones', () => {
+    expect(
+      browserPickResultSchema.parse({
+        type: 'picked',
+        element: {
+          url: 'http://x.test/',
+          title: 'T',
+          selector: 'button#go',
+          tag: 'button',
+          html: '<button/>',
+          rect: { x: 1, y: 2, width: 3, height: 4 },
+        },
+      }).type
+    ).toBe('picked')
+    expect(browserPickResultSchema.parse({ type: 'cancelled' }).type).toBe('cancelled')
+    expect(() => browserPickResultSchema.parse({ type: 'picked' })).toThrow()
+    expect(() =>
+      browserPickResultSchema.parse({
+        type: 'picked',
+        element: { url: 'u', title: 't', selector: 's', tag: 'b', html: 'x'.repeat(8301) },
+      })
+    ).toThrow()
+  })
+
   it('rejects empty and overlong urls', () => {
     expect(() => browserNavigateRequestSchema.parse({ url: '' })).toThrow()
     expect(() => browserNavigateRequestSchema.parse({ url: 'x'.repeat(2049) })).toThrow()
@@ -33,6 +62,8 @@ function fakeController(navigate: BrowserViewController['navigate']): BrowserVie
     setBounds: vi.fn(),
     setDevice: vi.fn(),
     toggleDevTools: vi.fn(),
+    pickStart: vi.fn(async () => ({ type: 'ok' }) as const),
+    pickCancel: vi.fn(),
     close: vi.fn(),
     exists: () => true,
     webContents: () => null,
@@ -132,5 +163,18 @@ describe('browser IPC handlers', () => {
     destroyed = true
     await navigate?.({}, { url: 'https://c.example/2' })
     expect(made).toHaveLength(4)
+  })
+  it('routes pick start/cancel through the controller and validates the result', async () => {
+    const { handlers, controller } = harness(() => ({ type: 'ok', url: 'https://x.test/' }))
+    expect(await handlers.get(IPC.BROWSER_PICK_START)?.()).toEqual({ type: 'ok' })
+    expect(controller.pickStart).toHaveBeenCalled()
+    await handlers.get(IPC.BROWSER_PICK_CANCEL)?.()
+    expect(controller.pickCancel).toHaveBeenCalled()
+
+    // SAFETY: narrowing the mock surface to override the pick result.
+    ;(controller.pickStart as ReturnType<typeof vi.fn>).mockResolvedValue({
+      type: 'nope',
+    })
+    await expect(handlers.get(IPC.BROWSER_PICK_START)?.()).rejects.toThrow()
   })
 })

@@ -7,6 +7,7 @@ import type { BrowserWindow, IpcMain } from 'electron'
 import type { BrowserNavigateResult, BrowserSetBounds, BrowserSetDevice } from '../../src/lib/ipc'
 import {
   browserHistoryRequestSchema,
+  browserPickStartResultSchema,
   browserNavigateRequestSchema,
   browserNavigateResultSchema,
   browserSetBoundsSchema,
@@ -77,5 +78,14 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
 
   deps.ipcMain.handle(IPC.BROWSER_CLOSE, async () => {
     getController().close()
+  })
+
+  deps.ipcMain.handle(IPC.BROWSER_PICK_START, async () => {
+    const result = await getController().pickStart()
+    return browserPickStartResultSchema.parse(result)
+  })
+
+  deps.ipcMain.handle(IPC.BROWSER_PICK_CANCEL, async () => {
+    getController().pickCancel()
   })
 }

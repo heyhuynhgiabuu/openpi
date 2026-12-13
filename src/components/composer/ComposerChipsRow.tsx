@@ -1,7 +1,8 @@
 import { type Component, For, Show } from 'solid-js'
+import type { BrowserElementContext } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type { SkillItem } from '../../lib/ipc'
-import { AgentChip, FileChip, LineCommentChip, SkillChip } from './Chips'
+import { AgentChip, BrowserElementChip, FileChip, LineCommentChip, SkillChip } from './Chips'
 import type { AgentMentionOption } from './useComposerPickers'
 
 export interface ComposerChipsRowProps {
@@ -9,10 +10,12 @@ export interface ComposerChipsRowProps {
   loadedSkills: SkillItem[]
   attachedFiles: string[]
   lineComments: FileLineComment[]
+  browserElements: BrowserElementContext[]
   onRemoveAgent: (name: string) => void
   onRemoveSkill: (name: string) => void
   onRemoveFile: (relPath: string) => void
   onRemoveLineComment: (id: string) => void
+  onRemoveBrowserElement: (key: string) => void
 }
 
 export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
@@ -20,6 +23,7 @@ export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
     when={
       props.attachedFiles.length > 0 ||
       props.lineComments.length > 0 ||
+      props.browserElements.length > 0 ||
       props.loadedSkills.length > 0 ||
       props.agentMentions.length > 0
     }
@@ -47,6 +51,14 @@ export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
           <LineCommentChip
             comment={comment}
             onRemove={() => props.onRemoveLineComment(comment.id)}
+          />
+        )}
+      </For>
+      <For each={props.browserElements}>
+        {(element) => (
+          <BrowserElementChip
+            element={element}
+            onRemove={() => props.onRemoveBrowserElement(`${element.url}|${element.selector}`)}
           />
         )}
       </For>

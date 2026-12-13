@@ -180,6 +180,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             onRemoveFile={props.fm.removeAttachedFile}
             lineComments={props.fm.lineComments()}
             onRemoveLineComment={props.fm.removeLineComment}
+            browserElements={props.fm.browserElements()}
+            onRemoveBrowserElement={props.fm.removeBrowserElement}
             loadedSkills={props.fm.loadedSkills()}
             onAddSkill={props.fm.addLoadedSkill}
             onRemoveSkill={props.fm.removeLoadedSkill}
