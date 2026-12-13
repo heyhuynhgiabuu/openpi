@@ -8,6 +8,7 @@ import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { showSystemNotification } from '../services/notificationHost'
 import { createActivityTracker, type ActivityTracker } from './activityTracker'
 import { durableSessionPath } from './durablePath'
+import type { NotificationCapture } from './notificationCapture'
 import { toActivityEvent, type ActivityEntry, type ActivityStatus } from './sessionActivity'
 import type { SessionIndexStore } from './sessionIndex'
 
@@ -15,6 +16,7 @@ export interface DurableActivityDeps {
   getHarness: () => Promise<MultiDurableHarness>
   sessionIndex: SessionIndexStore
   onUpdate?: (entry: ActivityEntry) => void
+  captureNotification?: (input: NotificationCapture) => Promise<void> | void
 }
 
 export interface DurableActivity {
@@ -60,6 +62,7 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
       return workspacePath ? { ...meta, workspacePath } : meta
     },
     onUpdate: (entry) => deps.onUpdate?.(entry),
+    captureNotification: deps.captureNotification,
     notify: (entry) => {
       const key = entry.status === 'error' ? 'notifyErrors' : 'notifyAgentStatus'
       const body =

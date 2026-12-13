@@ -10,6 +10,7 @@
 
 import { NOTABLE_ACTIVITY_STATUSES } from '../../src/lib/ipc/activity'
 import { NOTHING_TO_COMPACT } from '../pi/durable/compaction'
+import { agentEndMessageSchema, type AgentEndMessage } from './notificationCapture'
 
 export type ActivityStatus =
   | 'needs_input'
@@ -40,6 +41,9 @@ export interface ActivityEvent {
   success?: boolean
   aborted?: boolean
   title?: string
+  /** Narrowed replay payload on agent_end; the reducer ignores it, notification capture reads it. */
+  messages?: AgentEndMessage[]
+  willRetry?: boolean
   /** Carried on agent_settled when the settled run ended in failure (liveProjection). */
   runFailure?: { reason: string; detail?: string }
 }
@@ -133,12 +137,22 @@ export function toActivityEvent(raw: Record<string, unknown>): ActivityEvent {
   const title = str(raw.title)
   const success = bool(raw.success)
   const aborted = bool(raw.aborted)
+  const willRetry = bool(raw.willRetry)
   if (error !== undefined) event.error = error
   if (finalError !== undefined) event.finalError = finalError
   if (errorMessage !== undefined) event.errorMessage = errorMessage
   if (title !== undefined) event.title = title
   if (success !== undefined) event.success = success
   if (aborted !== undefined) event.aborted = aborted
+  if (willRetry !== undefined) event.willRetry = willRetry
+  if (Array.isArray(raw.messages)) {
+    const messages: AgentEndMessage[] = []
+    for (const rawMessage of raw.messages) {
+      const parsed = agentEndMessageSchema.safeParse(rawMessage)
+      if (parsed.success) messages.push(parsed.data)
+    }
+    event.messages = messages
+  }
   if (isRunFailure(raw.runFailure)) {
     const reason = str(raw.runFailure.reason)
     if (reason !== undefined) {

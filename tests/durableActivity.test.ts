@@ -2,13 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDurableActivity } from '../electron/session/durableActivity'
 import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { NotificationCapture } from '../electron/session/notificationCapture'
 import type { ActivityEntry } from '../electron/session/sessionActivity'
 
 vi.mock('../electron/services/notificationHost', () => ({
   showSystemNotification: vi.fn(),
 }))
 
-function makeWorld(openIds: number[] = [], workspacePath: string | null = null) {
+function makeWorld(
+  openIds: number[] = [],
+  workspacePath: string | null = null,
+  captures?: NotificationCapture[]
+) {
   const listeners = new Map<number, Set<(event: Record<string, unknown>) => void>>()
   const subscribed: number[] = []
   const stopped: number[] = []
@@ -39,6 +44,11 @@ function makeWorld(openIds: number[] = [], workspacePath: string | null = null) 
     getHarness: async () => typedHarness,
     sessionIndex,
     onUpdate: (entry) => pushed.push(entry),
+    captureNotification: captures
+      ? (input) => {
+          captures.push(input)
+        }
+      : undefined,
   })
   const emit = (id: number, event: Record<string, unknown>) => {
     for (const cb of listeners.get(id) ?? []) cb(event)
@@ -139,5 +149,39 @@ describe('durableActivity — bounded tracking', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(world.subscribed.filter((id) => id === 2)).toHaveLength(1)
     expect(world.activity.snapshot()).toEqual([])
+  })
+
+  it('turns a raw background agent_end + agent_settled sequence into a finished capture', async () => {
+    const captures: NotificationCapture[] = []
+    world = makeWorld([1], null, captures)
+    world.activity.setActive(1)
+    world.activity.setActive(null) // opened this run, but no longer foreground
+    world.resync()
+    await new Promise((r) => setTimeout(r, 0))
+
+    world.emit(1, { type: 'agent_start' })
+    world.emit(1, {
+      type: 'agent_end',
+      willRetry: false,
+      messages: [
+        { role: 'user', content: 'finish the patch', timestamp: 1 },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'hidden' },
+            { type: 'text', text: 'Patch finished.\n\nDetails follow.' },
+          ],
+          timestamp: 2,
+        },
+      ],
+    })
+    world.emit(1, { type: 'agent_settled', aborted: false })
+
+    expect(captures).toHaveLength(1)
+    expect(captures[0]).toMatchObject({
+      conversationId: 1,
+      kind: 'finished',
+      snippet: 'Patch finished.',
+    })
   })
 })

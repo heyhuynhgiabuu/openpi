@@ -10,6 +10,7 @@ import {
 import { listArchivedSessions } from './archivedList'
 import type { DurableMainHost } from './durableMainHost'
 import { durableSessionPath, isDurableSessionPath, parseDurableSessionPath } from './durablePath'
+import type { NotificationStore } from './notificationStore'
 import type { SessionIndexStore } from './sessionIndex'
 import { moveSessionFileNoReplace, resolveAuthorizedSessionFile } from './sessionPath'
 import { cleanupSessionWorktree, resolveReplacementCwd } from './worktreeStore'
@@ -19,6 +20,8 @@ interface SessionArchiveIpcDeps {
   getAgentDir: () => string
   getSessionIndex?: () => SessionIndexStore | null
   getDurableMainHost?: () => DurableMainHost | null
+  getNotificationStore?: () => NotificationStore | null
+  emitNotificationsChanged?: () => Promise<void> | void
   getActiveSessionFile: () => string | null
   getActiveCwd: () => string | null
   startSession: (cwd: string) => Promise<void>
@@ -34,6 +37,26 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
     // authoritative operation and must not fail because the host is closing.
     await Promise.all(conversationIds.map((id) => host.removeActivity(id).catch(() => undefined)))
   }
+
+  const deleteNotificationRows = async (sessionPaths: readonly string[]): Promise<void> => {
+    const store = deps.getNotificationStore?.()
+    if (!store || sessionPaths.length === 0) return
+    // Unlike activity visibility, persisted rows are lifecycle state: a sqlite
+    // failure surfaces here rather than silently leaving dead sessions in the inbox.
+    await store.deleteBySessionPaths(sessionPaths)
+    try {
+      void Promise.resolve(deps.emitNotificationsChanged?.()).catch(() => undefined)
+    } catch {
+      // Renderer refresh is best-effort once lifecycle state is already deleted.
+    }
+  }
+
+  const notificationPathsFor = (
+    submittedPaths: readonly string[],
+    conversationIds: readonly number[]
+  ): string[] => [
+    ...new Set([...submittedPaths, ...conversationIds.map((id) => durableSessionPath(id))]),
+  ]
 
   deps.ipcMain.handle(
     IPC.ARCHIVE_SESSIONS,
@@ -84,6 +107,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
             durablePaths,
             new Date().toISOString()
           )
+          await deleteNotificationRows(notificationPathsFor(durablePaths, activityIds))
           await removeActivityEntries(activityIds)
           archived += changed
           skipped += Math.max(0, durablePaths.length - changed)
@@ -174,6 +198,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
             durablePaths,
             new Date().toISOString()
           )
+          await deleteNotificationRows([...targetPathSet])
           await removeActivityEntries(targetIds)
           for (const dp of durablePaths) await cleanupSessionWorktree(index.database, dp)
           deleted += changed
@@ -220,6 +245,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
             [sessionPath],
             new Date().toISOString()
           )
+          await deleteNotificationRows([...targetPathSet])
           await removeActivityEntries(targetIds)
           await cleanupSessionWorktree(sessionIndex.database, sessionPath)
           if (changed > 0) deleted += 1

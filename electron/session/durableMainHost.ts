@@ -86,6 +86,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     getHarness,
     sessionIndex,
     onUpdate: (entry) => deps.onActivityUpdate?.(entry),
+    captureNotification: deps.captureNotification,
   })
   const syncActivitySubscriptions = activity.resync
   const runMigrationsOnce = () =>
