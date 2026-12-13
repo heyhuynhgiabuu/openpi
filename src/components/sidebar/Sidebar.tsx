@@ -20,14 +20,17 @@ export type SidebarProps = Omit<SessionListProps, 'activity'> & {
 
 export function Sidebar(props: SidebarProps) {
   const activity = useSessionActivity()
-  const attentionCount = createMemo(
-    () =>
-      new Set(
-        activity()
-          .filter((entry) => NOTABLE_ACTIVITY_STATUSES.has(entry.status))
-          .map((entry) => entry.sessionPath)
-      ).size
-  )
+  const attentionCount = createMemo(() => {
+    const listedPaths = new Set(props.sessions.map((session) => session.path))
+    return new Set(
+      activity()
+        .filter(
+          (entry) =>
+            NOTABLE_ACTIVITY_STATUSES.has(entry.status) && listedPaths.has(entry.sessionPath)
+        )
+        .map((entry) => entry.sessionPath)
+    ).size
+  })
 
   return (
     <nav class="app-sidebar" aria-label="Sessions" data-collapsed={props.collapsed || undefined}>
