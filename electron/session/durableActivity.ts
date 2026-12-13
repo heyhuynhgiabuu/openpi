@@ -19,6 +19,8 @@ export interface DurableActivityDeps {
   onUpdate?: (entry: ActivityEntry) => void
   captureNotification?: (input: NotificationCapture) => Promise<void> | void
   log?: (level: 'info' | 'warn' | 'error', text: string) => void
+  /** Called when a conversation's run settles — used to release the browser control lock. */
+  onRunSettled?: (conversationId: number) => void
 }
 
 export interface DurableActivity {
@@ -53,11 +55,13 @@ const keepStatus = (status: ActivityStatus | undefined): boolean =>
 export function createDurableActivity(deps: DurableActivityDeps): DurableActivity {
   const tracker: ActivityTracker = createActivityTracker({
     subscribe: (conversationId, onEvent) =>
-      deps
-        .getHarness()
-        .then((harness) =>
-          harness.subscribeEvents(conversationId, (event) => onEvent(toActivityEvent(event)))
-        ),
+      deps.getHarness().then((harness) =>
+        harness.subscribeEvents(conversationId, (event) => {
+          const parsed = toActivityEvent(event)
+          if (parsed.type === 'agent_settled') deps.onRunSettled?.(conversationId)
+          onEvent(parsed)
+        })
+      ),
     resolveMeta: (conversationId) => {
       const sessionPath = durableSessionPath(conversationId)
       const meta = {

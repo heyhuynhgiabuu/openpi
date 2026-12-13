@@ -58,7 +58,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
   options.registerProviders?.(registryModels)
   const models: Models = options.models ?? registryModels
   const registry = createRegistry()
-  const prepared = await prepareRegistry(registry, {
+  const { customizations, diagnostics } = await prepareRegistry(registry, {
     userAgentDir: options.userAgentDir,
     workspacePath: options.workspacePath,
     projectTrusted: options.projectTrusted,
@@ -66,8 +66,9 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     subagents: options.subagents,
     policy: options.policy,
     review: options.review,
+    browserAgent: options.browserAgent,
+    remote: options.remote,
   })
-  const { customizations, diagnostics } = prepared
   const workspace = options.workspacePath ?? process.cwd()
   const executionEnv = createDurableExecutionEnv({
     cwd: workspace,

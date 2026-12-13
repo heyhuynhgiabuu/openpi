@@ -93,7 +93,13 @@ function clampRect(rect: Rectangle, container: Rectangle): Rectangle {
   }
 }
 
-export function createBrowserViewController(mainWindow: BrowserWindow): BrowserViewController {
+export function createBrowserViewController(
+  mainWindow: BrowserWindow,
+  deps?: {
+    /** The guest view was closed (user close or window teardown). */
+    onViewClosed?: () => void
+  }
+): BrowserViewController {
   const ownerId = mainWindow.webContents.id
   let view: WebContentsView | null = null
   let lastBounds: BrowserSetBounds | null = null
@@ -251,6 +257,7 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
       // A re-created view must start fresh — no stale rect/device flash.
       lastBounds = null
       devicePreset = 'responsive'
+      deps?.onViewClosed?.()
     },
     exists: () => view !== null,
     webContents: () => (view ? view.webContents : null),
@@ -258,10 +265,12 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
   }
 
   mainWindow.on('closed', () => {
+    const hadView = view !== null
     if (view && !view.webContents.isDestroyed()) view.webContents.close()
     view = null
     lastBounds = null
     liveControllers.delete(ownerId)
+    if (hadView) deps?.onViewClosed?.()
   })
   liveControllers.set(ownerId, controller)
   return controller

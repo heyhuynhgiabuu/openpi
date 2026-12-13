@@ -151,6 +151,7 @@ describe('BROWSER_AGENT_STOP IPC', () => {
       isAgentControlling: vi.fn(() => false),
       controllingConversationId: vi.fn(() => null),
       controller: vi.fn(() => null),
+      state: vi.fn(() => ({ type: 'idle' }) as const),
       grantsFor: vi.fn(() => new Set<string>()),
       endRun: vi.fn(),
       agentNavigationCheck: vi.fn(() => ({ type: 'allow' }) as const),

@@ -11,6 +11,8 @@ export interface BrowserToolbarProps {
   onDevTools: () => void
   picking: () => boolean
   onPickToggle: () => void
+  agentControlling: () => boolean
+  onStopAgent: () => void
 }
 
 export function BrowserToolbar(props: BrowserToolbarProps) {
@@ -130,6 +132,14 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
       >
         <Code2 size={15} />
       </button>
+      <Show when={props.agentControlling()}>
+        <div class="browser-agent-badge" role="status">
+          <span>Agent is controlling this browser</span>
+          <button type="button" class="browser-agent-stop" onClick={() => props.onStopAgent()}>
+            Stop
+          </button>
+        </div>
+      </Show>
       <Show when={props.blockedReason()}>
         {(reason) => (
           <div class="browser-blocked" role="status">

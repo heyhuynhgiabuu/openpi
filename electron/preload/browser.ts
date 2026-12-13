@@ -65,6 +65,11 @@ export const browserApi = {
 
   browserAgentStop: (): Promise<void> => ipcRenderer.invoke(IPC.BROWSER_AGENT_STOP),
 
+  browserAgentGetState: (): Promise<BrowserAgentState> =>
+    ipcRenderer
+      .invoke(IPC.BROWSER_AGENT_STATE_GET)
+      .then((raw: unknown) => browserAgentStateSchema.parse(raw)),
+
   onBrowserAgentState: (cb: (state: BrowserAgentState) => void): (() => void) => {
     const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
       const parsed = browserAgentStateSchema.safeParse(raw)

@@ -32,6 +32,8 @@ export interface BrowserAgentBridge {
   /** Run settled: release any held control and clear the stopped mark. */
   endRun(conversationId: number): void
   isAgentControlling(): boolean
+  /** Current control state — also pushed on change via BROWSER_AGENT_STATE. */
+  state(): BrowserAgentState
   controllingConversationId(): number | null
   controller(): BrowserViewController | null
   /** Lazily-created per-conversation origin grant set (cleared on release). */
@@ -106,6 +108,7 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
     isAgentControlling() {
       return controlling !== null
     },
+    state,
     controllingConversationId() {
       return controlling
     },
@@ -134,4 +137,19 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
       return list
     },
   }
+}
+
+/**
+ * The app-wide bridge the durable `openpi.browser` extension reaches for. Set
+ * by the IPC layer at startup; null in tests/headless contexts, where the
+ * extension stays uninstalled.
+ */
+let installedBridge: BrowserAgentBridge | null = null
+
+export function initBrowserAgentBridge(bridge: BrowserAgentBridge): void {
+  installedBridge = bridge
+}
+
+export function getBrowserAgentBridge(): BrowserAgentBridge | null {
+  return installedBridge
 }

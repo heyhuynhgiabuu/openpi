@@ -4,6 +4,7 @@
  * durableMainHost.ts under the 300-LOC file budget.
  */
 import type { SidecarMessage } from '../pi/hostProtocol'
+import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { createDurableActivity, type DurableActivity } from './durableActivity'
 import { createMainExtensionUiGate, type MainExtensionUiGate } from './durableMainUiGate'
@@ -37,6 +38,7 @@ export function createDurableMainActivity(deps: {
     onUpdate: (entry) => deps.hostDeps.onActivityUpdate?.(entry),
     captureNotification: deps.hostDeps.captureNotification,
     log: deps.hostDeps.log,
+    onRunSettled: (conversationId) => getBrowserAgentBridge()?.endRun(conversationId),
   })
   const uiGate = createMainExtensionUiGate({
     emitSidecarMessage: deps.emitSidecarMessage,

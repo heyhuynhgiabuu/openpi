@@ -3,11 +3,13 @@ import { ToolTask, defineExtension, hook } from '@earendil-works/pi-durable'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { loadCustomizationsExtension } from './sections'
 import type { DurableCustomizations } from './customizations'
+import { createBrowserToolsExtension } from './browserTools'
 import { policyToolHooks } from './policy'
 import { reviewToolHooks } from './review'
 import { discoverSubagentPresets } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
-import type { DurablePolicyWiring, DurableReviewWiring } from './types'
+import type { SshTarget } from './executionEnv'
+import type { DurableBrowserAgentWiring, DurablePolicyWiring, DurableReviewWiring } from './types'
 
 /**
  * The extensions an open installs before the harness exists, and the customizations they came from.
@@ -34,6 +36,8 @@ export async function prepareRegistry(
     subagents?: boolean
     policy?: boolean | DurablePolicyWiring
     review?: DurableReviewWiring
+    browserAgent?: DurableBrowserAgentWiring
+    remote?: SshTarget
   }
 ): Promise<PreparedRegistry> {
   const diagnostics: CustomizationDiagnostic[] = []
@@ -84,6 +88,16 @@ export async function prepareRegistry(
       projectTrusted: options.projectTrusted,
     })
     registry.install(createSubagentsExtension(presets))
+  }
+  if (options.browserAgent) {
+    const wiring = options.browserAgent
+    registry.install(
+      createBrowserToolsExtension({
+        getBridge: wiring.getBridge,
+        ask: wiring.ask,
+        isRemoteConversation: async () => options.remote !== undefined,
+      })
+    )
   }
   return { customizations, diagnostics }
 }

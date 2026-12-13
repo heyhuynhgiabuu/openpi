@@ -3,9 +3,11 @@ import type {
   Conversation,
   ConversationView,
   EntryRecord,
+  Harness,
   TranscriptView,
 } from '@earendil-works/pi-durable'
 import { ConversationTranscript } from '@earendil-works/pi-durable'
+import { conversationIdOf } from './ids'
 import { createLiveProjection, type LiveProjectionOptions, type WireEvent } from './liveProjection'
 
 /**
@@ -85,4 +87,34 @@ export async function attachDurableEvents(
       await handle.stop()
     },
   }
+}
+
+/**
+ * Watch ANY conversation — tracked or not (e.g. a subagent child) — for its
+ * run-settle event. The browser-agent lock relies on this: a conversation that
+ * acquires control must release it at run end even when nothing else watches.
+ */
+export async function watchConversationSettled(
+  harness: Harness,
+  context: Context,
+  activeStops: Set<() => Promise<void>>,
+  conversationId: number,
+  onSettled: () => void
+): Promise<() => Promise<void>> {
+  const conversation = await harness.conversation(conversationIdOf(conversationId), context)
+  if (!conversation) throw new Error(`Durable conversation ${conversationId} not found`)
+  const handle = await attachDurableEvents(
+    conversation,
+    context,
+    (event) => {
+      if (event.type === 'agent_settled') onSettled()
+    },
+    { consumeAborted: () => false }
+  )
+  const stop = async (): Promise<void> => {
+    activeStops.delete(stop)
+    await handle.stop()
+  }
+  activeStops.add(stop)
+  return stop
 }

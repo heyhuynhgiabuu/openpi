@@ -11,6 +11,7 @@ import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
 import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
+import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
 import type { ActiveDurableContext } from './durableMainCommands'
 import type { MainExtensionUiGate } from './durableMainUiGate'
@@ -54,7 +55,9 @@ export function openMainMultiHarness(deps: {
   ) => string
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }): Promise<MultiDurableHarness> {
-  return openMultiDurableHarness({
+  // The wiring's settle watcher resolves the harness lazily — it is only
+  // called from inside tool execution, long after open resolves.
+  const harnessPromise = openMultiDurableHarness({
     storage: deps.unifiedDb.storage,
     models: deps.runtime.models,
     userAgentDir: deps.getAgentDir(),
@@ -68,11 +71,18 @@ export function openMainMultiHarness(deps: {
       ask: deps.uiGate.ask,
       timeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
     },
+    browserAgent: {
+      getBridge: getBrowserAgentBridge,
+      ask: deps.uiGate.ask,
+      watchRunSettled: (conversationId, onSettled) =>
+        harnessPromise.then((harness) => harness.watchRunSettled(conversationId, onSettled)),
+    },
     onReport: (r) => {
       const msg = r.error instanceof Error ? r.error.message : String(r.error)
       deps.log(r.kind === 'task_interrupted' ? 'warn' : 'error', `[durable] ${r.kind}: ${msg}`)
     },
   })
+  return harnessPromise
 }
 
 export interface AttachConversationParams {

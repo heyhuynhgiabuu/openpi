@@ -4,7 +4,7 @@ import { Harness, type Conversation } from '@earendil-works/pi-durable'
 import { CodingTools } from '@earendil-works/pi-durable/tools'
 import { mergeConversationBranches } from './branches'
 import { slashCommandsOf } from './commands'
-import { attachDurableEvents } from './events'
+import { attachDurableEvents, watchConversationSettled } from './events'
 import { importSessionInto } from './importer'
 import {
   bashInConversation,
@@ -88,6 +88,7 @@ export async function openMultiDurableHarness(
   if (options.tools !== false) env.registry.install(CodingTools)
   const codemode = env.installCodemode()
   const closeMcp = await env.installMcp()
+  await env.installBrowserTools()
 
   function requireTracked(conversationId: number): TrackedConversation {
     const entry = tracked.get(conversationId)
@@ -272,6 +273,7 @@ export async function openMultiDurableHarness(
       activeStops.add(stop)
       return stop
     },
+    watchRunSettled: (id, cb) => watchConversationSettled(harness, ctx, activeStops, id, cb),
     clearCaches: () => env.clearCaches(),
     getRemoteExecutionEnv: (id, cwd) => env.envController.manager.envForRemote(id, cwd),
     openRemoteTerminal: (id, opts) => env.envController.manager.openRemoteTerminal(id, opts),
