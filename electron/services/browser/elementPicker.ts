@@ -1,10 +1,9 @@
 /**
  * elementPicker.ts — drives CDP Overlay inspect mode on the browser view's
  * webContents: the user clicks an element in-page and the result is emitted to
- * the renderer as untrusted composer context. DOM domain only — the page must
- * never gain script execution from this surface (no Runtime.evaluate /
- * callFunctionOn). The contents are accessed through a minimal seam so the
- * picker is unit-testable with a fake.
+ * the renderer as untrusted composer context. The debugger is acquired through
+ * the shared cdpSession manager — DOM/Overlay domain only, mutually exclusive
+ * with agent control (no Runtime.evaluate / callFunctionOn).
  */
 import { z } from 'zod'
 
@@ -13,6 +12,7 @@ import type {
   BrowserPickStartResult,
   PickedBrowserElement,
 } from '../../../src/lib/ipc'
+import type { CdpSession, CdpSessionManager } from './cdpSession'
 import { buildElementSelector, sanitizePickedHtml } from './elementSanitize'
 
 // CDP responses are an external boundary: parse, don't assert.
@@ -49,16 +49,13 @@ export interface PickerWebContentsLike {
 }
 
 export interface ElementPickerDeps {
-  contents: () => PickerWebContentsLike | null
+  cdp: CdpSessionManager
   emit: (result: BrowserPickResult) => void
 }
 
 interface ActivePick {
-  contents: PickerWebContentsLike
-  onMessage: (...args: unknown[]) => void
-  onDetach: (...args: unknown[]) => void
+  session: CdpSession
   onNavigate: (...args: unknown[]) => void
-  onDestroyed: (...args: unknown[]) => void
   onInput: (...args: unknown[]) => void
 }
 
@@ -86,34 +83,19 @@ function rectFromBorder(border: unknown): PickedBrowserElement['rect'] {
 export function createElementPicker(deps: ElementPickerDeps) {
   let active: ActivePick | null = null
 
-  const send = (wc: PickerWebContentsLike, method: string, params?: Record<string, unknown>) =>
-    wc.debugger.sendCommand(method, params)
-
   const finish = (pick: ActivePick, result: BrowserPickResult) => {
     if (active !== pick) return
     active = null
-    const wc = pick.contents
-    wc.debugger.removeListener('message', pick.onMessage)
-    wc.debugger.removeListener('detach', pick.onDetach)
+    const wc = pick.session.contents
     wc.removeListener('did-start-navigation', pick.onNavigate)
-    wc.removeListener('destroyed', pick.onDestroyed)
     wc.removeListener('before-input-event', pick.onInput)
-    const detach = () => {
-      if (!wc.isDestroyed() && wc.debugger.isAttached()) {
-        try {
-          wc.debugger.detach()
-        } catch {
-          /* contents closing */
-        }
-      }
-    }
-    // Restore inspect mode first (best-effort), then always detach — the
-    // debugger must never stay attached after a pick.
-    if (!wc.isDestroyed() && wc.debugger.isAttached()) {
-      void send(wc, 'Overlay.setInspectMode', { mode: 'none' })
-        .catch(() => undefined)
-        .then(detach)
-    }
+    // Restore inspect mode first (best-effort), then always release — the
+    // debugger must never stay attached after a pick. A lost session's send
+    // rejects, so release still runs via .then.
+    void pick.session
+      .send('Overlay.setInspectMode', { mode: 'none' })
+      .catch(() => undefined)
+      .then(() => pick.session.release())
     deps.emit(result)
   }
 
@@ -136,15 +118,14 @@ export function createElementPicker(deps: ElementPickerDeps) {
   }
 
   const pickNode = async (pick: ActivePick, backendNodeId: number) => {
-    const wc = pick.contents
+    const wc = pick.session.contents
+    const send = pick.session.send
     try {
-      const { tag, id, classes } = describeNode(
-        await send(wc, 'DOM.describeNode', { backendNodeId })
-      )
-      const outer = outerHtmlSchema.safeParse(await send(wc, 'DOM.getOuterHTML', { backendNodeId }))
+      const { tag, id, classes } = describeNode(await send('DOM.describeNode', { backendNodeId }))
+      const outer = outerHtmlSchema.safeParse(await send('DOM.getOuterHTML', { backendNodeId }))
       let rect: PickedBrowserElement['rect']
       try {
-        const box = boxModelSchema.safeParse(await send(wc, 'DOM.getBoxModel', { backendNodeId }))
+        const box = boxModelSchema.safeParse(await send('DOM.getBoxModel', { backendNodeId }))
         rect = box.success ? rectFromBorder(box.data.model?.border) : undefined
       } catch {
         rect = undefined
@@ -166,18 +147,13 @@ export function createElementPicker(deps: ElementPickerDeps) {
   return {
     async start(): Promise<BrowserPickStartResult> {
       if (active) return { type: 'ok' }
-      const wc = deps.contents()
-      if (!wc || wc.isDestroyed()) {
-        return { type: 'blocked', reason: 'Open a page in the browser first' }
+      let pick: ActivePick | null = null
+      const cancelPick = () => {
+        if (pick) finish(pick, { type: 'cancelled' })
       }
-      try {
-        wc.debugger.attach('1.3')
-      } catch {
-        return { type: 'blocked', reason: 'Close DevTools to pick an element' }
-      }
-      const pick: ActivePick = {
-        contents: wc,
-        onMessage: (_event, method, params) => {
+      const acquired = deps.cdp.acquire('picker', {
+        onMessage: (method, params) => {
+          if (!pick) return
           if (method === 'Overlay.inspectModeCanceled') {
             finish(pick, { type: 'cancelled' })
             return
@@ -186,6 +162,13 @@ export function createElementPicker(deps: ElementPickerDeps) {
           const parsed = inspectNodeParamsSchema.safeParse(params)
           if (parsed.success) void pickNode(pick, parsed.data.backendNodeId)
         },
+        onLost: cancelPick,
+      })
+      if (acquired.type === 'blocked') return acquired
+      const session = acquired.session
+      const wc = session.contents
+      pick = {
+        session,
         // The guest owns keyboard focus while picking, so renderer Esc handlers
         // never fire — cancel on the native input event too.
         onInput: (_event, input) => {
@@ -194,30 +177,25 @@ export function createElementPicker(deps: ElementPickerDeps) {
             .passthrough()
             .safeParse(input)
           if (parsed.success && parsed.data.type === 'keyDown' && parsed.data.key === 'Escape') {
-            finish(pick, { type: 'cancelled' })
+            cancelPick()
           }
         },
-        onDetach: () => finish(pick, { type: 'cancelled' }),
         onNavigate: (_event, _url, _isInPlace, isMainFrame) => {
-          if (isMainFrame) finish(pick, { type: 'cancelled' })
+          if (isMainFrame) cancelPick()
         },
-        onDestroyed: () => finish(pick, { type: 'cancelled' }),
       }
       active = pick
-      wc.debugger.on('message', pick.onMessage)
-      wc.debugger.on('detach', pick.onDetach)
       wc.on('did-start-navigation', pick.onNavigate)
-      wc.on('destroyed', pick.onDestroyed)
       wc.on('before-input-event', pick.onInput)
       try {
-        await send(wc, 'DOM.enable')
-        await send(wc, 'Overlay.enable')
-        await send(wc, 'Overlay.setInspectMode', {
+        await session.send('DOM.enable')
+        await session.send('Overlay.enable')
+        await session.send('Overlay.setInspectMode', {
           mode: 'searchForNode',
           highlightConfig: INSPECT_HIGHLIGHT,
         })
       } catch {
-        finish(pick, { type: 'cancelled' })
+        cancelPick()
         return { type: 'blocked', reason: 'Could not start the element picker' }
       }
       return { type: 'ok' }

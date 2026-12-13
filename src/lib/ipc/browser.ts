@@ -77,3 +77,10 @@ export const browserPickResultSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cancelled') }),
 ])
 export type BrowserPickResult = z.infer<typeof browserPickResultSchema>
+
+/** Whether an agent conversation currently controls the guest browser view. */
+export const browserAgentStateSchema = z.object({
+  controlling: z.boolean(),
+  conversationId: z.number().optional(),
+})
+export type BrowserAgentState = z.infer<typeof browserAgentStateSchema>

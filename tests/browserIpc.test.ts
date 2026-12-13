@@ -61,12 +61,15 @@ function fakeController(navigate: BrowserViewController['navigate']): BrowserVie
     history: vi.fn(),
     setBounds: vi.fn(),
     setDevice: vi.fn(),
-    toggleDevTools: vi.fn(),
+    toggleDevTools: vi.fn(() => ({ type: 'ok' }) as const),
     pickStart: vi.fn(async () => ({ type: 'ok' }) as const),
     pickCancel: vi.fn(),
     close: vi.fn(),
     exists: () => true,
     webContents: () => null,
+    cdp: () => {
+      throw new Error('no cdp in this fake')
+    },
   }
 }
 
