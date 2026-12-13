@@ -20,17 +20,19 @@ export type SidebarProps = Omit<SessionListProps, 'activity'> & {
 
 export function Sidebar(props: SidebarProps) {
   const activity = useSessionActivity()
-  const attentionCount = createMemo(() => {
-    const listedPaths = new Set(props.sessions.map((session) => session.path))
-    return new Set(
-      activity()
-        .filter(
-          (entry) =>
-            NOTABLE_ACTIVITY_STATUSES.has(entry.status) && listedPaths.has(entry.sessionPath)
-        )
-        .map((entry) => entry.sessionPath)
-    ).size
-  })
+  // Counts every notable attention entry, not just listed ones — the badge
+  // summarizes Needs attention, which is workspace-independent. Archived
+  // sessions can't inflate it: they can't be (re)opened in the durable
+  // harness, so the tracker produces no new entries for them (see
+  // sidebarSections.ts for the one pre-existing gap).
+  const attentionCount = createMemo(
+    () =>
+      new Set(
+        activity()
+          .filter((entry) => NOTABLE_ACTIVITY_STATUSES.has(entry.status))
+          .map((entry) => entry.sessionPath)
+      ).size
+  )
 
   return (
     <nav class="app-sidebar" aria-label="Sessions" data-collapsed={props.collapsed || undefined}>

@@ -30,13 +30,21 @@ function session(partial: Partial<SessionListItem> = {}): SessionListItem {
   }
 }
 
-function activity(sessionPath: string, status: ActivityEntry['status'], since = 0): ActivityEntry {
+let activitySeq = 0
+function activity(
+  sessionPath: string,
+  status: ActivityEntry['status'],
+  since = 0,
+  extra: Partial<ActivityEntry> = {}
+): ActivityEntry {
+  activitySeq += 1
   return {
     sessionPath,
-    conversationId: 1,
+    conversationId: activitySeq,
     title: sessionPath,
     status,
     since,
+    ...extra,
   }
 }
 
@@ -177,6 +185,91 @@ describe('buildSidebarSections', () => {
     const none = buildSidebarSections({
       sessions: [keep],
       activity: [],
+      pinned: new Set(),
+      query: 'zzzz-nomatch',
+      groupBy: 'workspace',
+    })
+    expect(none).toEqual([])
+  })
+
+  it('surfaces a cross-workspace attention entry as a synthesized row keyed by the entry path', () => {
+    const listed = session({ path: 'durable://1', title: 'local thread' })
+    const sections = buildSidebarSections({
+      sessions: [listed],
+      activity: [
+        activity('durable://9', 'error', 100, {
+          title: 'foreign thread',
+          workspaceLabel: 'other-project',
+        }),
+      ],
+      pinned: new Set(),
+      query: '',
+      groupBy: 'workspace',
+    })
+    expect(sections[0]?.key).toBe('attention')
+    const rows = sections[0]?.groups[0]?.sessions ?? []
+    expect(rows.map((row) => row.path)).toEqual(['durable://9'])
+    // The row path is the entry's session path, so selecting it opens that
+    // session through the same openExistingSession path as listed rows.
+    expect(rows[0]?.title).toBe('foreign thread')
+    expect(rows[0]?.workspaceName).toBe('other-project')
+    expect(paths(sections.find((s) => s.key === 'recent'))).toEqual(['durable://1'])
+  })
+
+  it('merges attention entries with the listed session row when present', () => {
+    const listed = session({ path: 'durable://2', title: 'real title', cost: 1.5 })
+    const sections = buildSidebarSections({
+      sessions: [listed],
+      activity: [activity('durable://2', 'needs_input', 100, { title: 'stale entry title' })],
+      pinned: new Set(),
+      query: '',
+      groupBy: 'workspace',
+    })
+    const rows = sections[0]?.groups[0]?.sessions ?? []
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.title).toBe('real title')
+    expect(rows[0]?.cost).toBe(1.5)
+  })
+
+  it('dedupes repeated attention entries for one session and keeps pinned exclusion', () => {
+    const pinned = session({ path: '/pinned.jsonl' })
+    const sections = buildSidebarSections({
+      sessions: [pinned],
+      activity: [
+        activity('durable://9', 'error', 100),
+        activity('durable://9', 'unreviewed', 200),
+        activity('/pinned.jsonl', 'error', 50),
+      ],
+      pinned: new Set(['/pinned.jsonl', 'durable://9']),
+      query: '',
+      groupBy: 'workspace',
+    })
+    expect(sections.map((s) => s.key)).toEqual(['attention'])
+    // needs_input/error outrank unreviewed; one row per session, no pinned echo.
+    expect(paths(sections[0])).toEqual(['durable://9', '/pinned.jsonl'])
+    const all = sections.flatMap((section) => paths(section) ?? [])
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('filters attention rows by the search query like other rows', () => {
+    const listed = session({ path: '/listed.jsonl', title: 'refactor parser' })
+    const sections = buildSidebarSections({
+      sessions: [listed],
+      activity: [
+        activity('/listed.jsonl', 'error', 100),
+        activity('durable://9', 'needs_input', 200, { title: 'unrelated foreign' }),
+      ],
+      pinned: new Set(),
+      query: 'parser',
+      groupBy: 'workspace',
+    })
+    expect(sections.map((s) => s.key)).toEqual(['attention'])
+    expect(paths(sections[0])).toEqual(['/listed.jsonl'])
+    // A non-matching attention session stays out of pinned/recent too —
+    // attention membership is query-independent, only visibility is filtered.
+    const none = buildSidebarSections({
+      sessions: [listed],
+      activity: [activity('/listed.jsonl', 'error', 100)],
       pinned: new Set(),
       query: 'zzzz-nomatch',
       groupBy: 'workspace',

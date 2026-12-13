@@ -112,6 +112,7 @@ export default function App() {
     setHiddenModels: fileManager.setHiddenModels,
     setFileFindOpen: fileManager.setFileFindOpen,
     setHomescreenOpen,
+    expandSidebar: sidebar.expand,
     setCustomizationsOpen,
     setCustomizationsInitialTab,
   })

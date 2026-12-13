@@ -16,6 +16,8 @@ export const activityEntrySchema = z.object({
   title: z.string().max(200),
   status: activityStatusSchema,
   reason: z.string().max(200).optional(),
+  /** Short workspace display name — lets a cross-workspace attention row say where it lives. */
+  workspaceLabel: z.string().max(200).optional(),
   since: z.number(),
 })
 export type ActivityEntry = z.infer<typeof activityEntrySchema>

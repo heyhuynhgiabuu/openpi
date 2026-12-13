@@ -34,7 +34,9 @@ export function useCoreSlashCommands(
       onLogout: () => actions.onConnectProvider(),
       onNewSession: () => void session.createNewSession(),
       onOpenResumeDialog: () => {
-        document.dispatchEvent(new CustomEvent('openpi:open-homescreen'))
+        // The sidebar's session search is the resume picker — the Homescreen
+        // no longer lists sessions.
+        document.dispatchEvent(new CustomEvent('openpi:focus-sidebar-search'))
       },
       onCycleThinking: () => {
         const order: readonly string[] =

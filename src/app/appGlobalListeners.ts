@@ -21,6 +21,7 @@ export interface AppGlobalListenerDeps {
   setHiddenModels: (value: Set<string>) => void
   setFileFindOpen: (value: boolean) => void
   setHomescreenOpen: (value: boolean) => void
+  expandSidebar: () => void
   setCustomizationsOpen: (value: boolean) => void
   setCustomizationsInitialTab: (value: string | undefined) => void
 }
@@ -49,10 +50,18 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
       queueMicrotask(() => deps.setFileFindOpen(true))
     })
 
-    // Allow slash commands (e.g. /resume) to open the homescreen
-    // overlay without threading a new prop through the entire tree.
-    const openHomescreenViaEvent = () => deps.setHomescreenOpen(true)
-    document.addEventListener('openpi:open-homescreen', openHomescreenViaEvent)
+    // /resume focuses the sidebar's session search (the resume picker).
+    // The Homescreen overlay unmounts the sidebar, so close it first, expand
+    // the rail if collapsed, and focus after the remounted input exists —
+    // same reach-into-the-DOM pattern as the browser-address focus below.
+    const focusSidebarSearchViaEvent = () => {
+      deps.setHomescreenOpen(false)
+      deps.expandSidebar()
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLInputElement>('.sidebar-search-input')?.focus()
+      })
+    }
+    document.addEventListener('openpi:focus-sidebar-search', focusSidebarSearchViaEvent)
 
     // Allow slash commands (e.g. /settings) to open the customizations
     // modal directly to a specific tab. The event detail carries the
@@ -102,7 +111,7 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
       removePrefs()
       removeKeydown()
       removeFileFindShortcut?.()
-      document.removeEventListener('openpi:open-homescreen', openHomescreenViaEvent)
+      document.removeEventListener('openpi:focus-sidebar-search', focusSidebarSearchViaEvent)
       document.removeEventListener('openpi:open-customizations', openCustomizationsViaEvent)
     }
   })

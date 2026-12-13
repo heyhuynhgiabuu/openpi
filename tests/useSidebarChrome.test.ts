@@ -142,4 +142,25 @@ describe('useSidebarChrome', () => {
     expect(chrome.collapsed()).toBe(true)
     expect(prefs.get(SIDEBAR_COLLAPSED_PREF)).toBe('true')
   })
+
+  it('expand clears a user collapse persistently', async () => {
+    prefs.set(SIDEBAR_COLLAPSED_PREF, 'true')
+    const chrome = createRoot(() => useSidebarChrome({ sidePanelExpanded: () => false }))
+    await flushPrefs()
+    expect(chrome.collapsed()).toBe(true)
+    chrome.expand()
+    flush()
+    expect(chrome.collapsed()).toBe(false)
+    expect(prefs.get(SIDEBAR_COLLAPSED_PREF)).toBe('false')
+  })
+
+  it('expand over an auto-collapse uses the session-only override', async () => {
+    const chrome = createRoot(() => useSidebarChrome({ sidePanelExpanded: () => true }))
+    await flushPrefs()
+    expect(chrome.collapsed()).toBe(true)
+    chrome.expand()
+    flush()
+    expect(chrome.collapsed()).toBe(false)
+    expect(setPref).not.toHaveBeenCalledWith(SIDEBAR_COLLAPSED_PREF, expect.anything())
+  })
 })

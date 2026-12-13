@@ -31,10 +31,7 @@ export function SessionActivityDot(props: { status?: ActivityStatus }) {
     <span class="sidebar-activity-slot">
       <Show when={visibleStatus()}>
         {(status) => (
-          <span
-            class={`sidebar-activity sidebar-activity-${status()}`}
-            title={STATUS_LABELS[status()]}
-          >
+          <span class="sidebar-activity" title={STATUS_LABELS[status()]}>
             <span class="sidebar-sr-only">{STATUS_LABELS[status()]}</span>
             <Show
               when={isSpinner(status())}

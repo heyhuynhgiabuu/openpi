@@ -28,7 +28,8 @@ function makeWorld(openIds: number[] = []) {
   // anything else it would touch would throw TypeError, pinning the seam.
   const sessionIndex = {
     getSessionTitle: () => undefined,
-    // SAFETY: same — durableActivity only reads getSessionTitle.
+    getDurableWorkspacePath: () => null,
+    // SAFETY: same — durableActivity only reads getSessionTitle/getDurableWorkspacePath.
   } as unknown as SessionIndexStore
   // SAFETY: the fake covers only the harness surface durableActivity calls;
   // anything else it would touch would throw TypeError, pinning the seam.

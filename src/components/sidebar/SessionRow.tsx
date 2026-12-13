@@ -18,6 +18,8 @@ export interface SessionRowProps {
   active: boolean
   pinned: boolean
   activityStatus?: ActivityStatus
+  /** Workspace label shown for cross-workspace attention rows only. */
+  workspaceHint?: string
   /** Roving tabindex: only the focused row is tabbable. */
   focused: boolean
   ref?: (el: HTMLButtonElement) => void
@@ -84,6 +86,13 @@ export function SessionRow(props: SessionRowProps) {
         <SessionActivityDot status={props.activityStatus} />
         <span class="sidebar-session-title">{title()}</span>
         <span class="sidebar-session-meta">
+          <Show when={props.workspaceHint}>
+            {(hint) => (
+              <span class="sidebar-session-workspace" title={`In workspace ${hint()}`}>
+                {hint()}
+              </span>
+            )}
+          </Show>
           <Show when={isRemoteWorkspaceKey(props.session.workspacePath)}>
             <span class="sidebar-session-ssh">SSH</span>
           </Show>

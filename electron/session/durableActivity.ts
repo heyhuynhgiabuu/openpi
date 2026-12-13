@@ -9,6 +9,7 @@ import { showSystemNotification } from '../services/notificationHost'
 import { createActivityTracker, type ActivityTracker } from './activityTracker'
 import { durableSessionPath } from './durablePath'
 import { toActivityEvent, type ActivityEntry, type ActivityStatus } from './sessionActivity'
+import { displayNameForPath } from './sessionEntryUtils'
 import type { SessionIndexStore } from './sessionIndex'
 
 export interface DurableActivityDeps {
@@ -47,10 +48,15 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
         ),
     resolveMeta: (conversationId) => {
       const sessionPath = durableSessionPath(conversationId)
-      return {
+      const meta: { sessionPath: string; title: string; workspaceLabel?: string } = {
         sessionPath,
         title: deps.sessionIndex.getSessionTitle(sessionPath) ?? `Session ${conversationId}`,
       }
+      // The label lets a cross-workspace Needs-attention row say where the
+      // session lives — entries carry no workspace data of their own.
+      const workspacePath = deps.sessionIndex.getDurableWorkspacePath(sessionPath)
+      if (workspacePath) meta.workspaceLabel = displayNameForPath(workspacePath)
+      return meta
     },
     onUpdate: (entry) => deps.onUpdate?.(entry),
     notify: (entry) => {

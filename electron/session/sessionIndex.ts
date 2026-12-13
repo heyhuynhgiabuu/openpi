@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import type {
@@ -12,14 +11,8 @@ import type {
   WorkspaceInfo,
   WorkspaceTrustResult,
 } from '../../src/lib/ipc'
-import {
-  emptyHistoryPage,
-  historyPageCacheKey,
-  listSessionInfos,
-  normalizeHistoryLimit,
-  readSessionHistoryPage,
-  type SessionHistoryPageOptions,
-} from './sessionEntries'
+import { listSessionInfos, type SessionHistoryPageOptions } from './sessionEntries'
+import { readCachedHistoryPage } from './sessionHistoryCache'
 import { canonicalizePath } from './sessionEntryUtils'
 import { runMigrations } from './sessionMigration'
 import {
@@ -192,6 +185,8 @@ export class SessionIndexStore {
         existing?.rootConversationId ?? input.rootConversationId ?? input.durableConversationId,
       ownerTaskId: input.ownerTaskId ?? null,
       deleted: existing?.deleted ?? false,
+      // Mirrors upsertDurableSessionRow's workspace column derivation.
+      workspacePath: canonicalizePath((input.workspacePath ?? input.cwd).trim()),
     })
   }
 
@@ -201,6 +196,10 @@ export class SessionIndexStore {
   }
   getDurableRootConversationId(sessionPath: string): number | null {
     return this.durableMeta.get(sessionPath)?.rootConversationId ?? null
+  }
+  /** Sync workspace lookup for the durable activity tracker's meta resolution. */
+  getDurableWorkspacePath(sessionPath: string): string | null {
+    return this.durableMeta.get(sessionPath)?.workspacePath ?? null
   }
   setDurableBranchHead(rootId: number, activeId: number) {
     return _setDurableBranchHead(this.db, rootId, activeId)
@@ -244,28 +243,7 @@ export class SessionIndexStore {
     sessionPath: string,
     options: SessionHistoryPageOptions = {}
   ): Promise<SessionHistoryPage> {
-    try {
-      const stat = fs.statSync(sessionPath)
-      const cacheKey = historyPageCacheKey(
-        sessionPath,
-        normalizeHistoryLimit(options.limit),
-        options.beforeEntryId,
-        options.leafId
-      )
-      const cached = this.messageCache.get(cacheKey)
-      if (cached && cached.mtime >= stat.mtimeMs) return cached.page
-
-      if (this.messageCache.size >= this.MAX_CACHE_ENTRIES) {
-        const firstKey = this.messageCache.keys().next().value
-        if (firstKey !== undefined) this.messageCache.delete(firstKey)
-      }
-
-      const page = await readSessionHistoryPage(sessionPath, options)
-      this.messageCache.set(cacheKey, { mtime: stat.mtimeMs, page })
-      return page
-    } catch {
-      return emptyHistoryPage(options.limit ?? 50)
-    }
+    return readCachedHistoryPage(this.messageCache, this.MAX_CACHE_ENTRIES, sessionPath, options)
   }
 
   // ── Session tree ────────────────────────────────────────────────────────────

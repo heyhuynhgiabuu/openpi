@@ -2404,6 +2404,18 @@ body.panel-dragging {
   font-size: 10px;
   color: var(--stone);
 }
+.sidebar-session-workspace {
+  flex-shrink: 0;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  padding: 0 4px;
+  font-size: 10px;
+  color: var(--stone);
+}
 .sidebar-session-cost {
   flex-shrink: 0;
   font-size: 11px;

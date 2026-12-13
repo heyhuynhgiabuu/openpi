@@ -52,6 +52,11 @@ export function SessionList(props: SessionListProps) {
     }
     return map
   })
+  // Rows absent from the workspace-scoped list are synthesized cross-workspace
+  // attention rows — they carry the entry's workspace label as a hint.
+  const listedPaths = createMemo(() => new Set(props.sessions.map((session) => session.path)))
+  const workspaceHintFor = (session: SessionListItem) =>
+    listedPaths().has(session.path) ? undefined : session.workspaceName || undefined
 
   // Flattened rows across every section/group — the unit arrow keys walk.
   const flatRows = createMemo(() =>
@@ -197,6 +202,7 @@ export function SessionList(props: SessionListProps) {
                               active={session.path === props.activeSessionPath}
                               pinned={props.pinnedSessions.has(session.path)}
                               activityStatus={activityByPath().get(session.path)}
+                              workspaceHint={workspaceHintFor(session)}
                               focused={focusedIndex() === index()}
                               onFocus={() => setFocusPath(session.path)}
                               onKeyDown={onListKeyDown}

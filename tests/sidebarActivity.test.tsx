@@ -33,13 +33,21 @@ function session(partial: Partial<SessionListItem> = {}): SessionListItem {
   }
 }
 
-function activity(sessionPath: string, status: ActivityStatus, since = 0): ActivityEntry {
+let activitySeq = 0
+function activity(
+  sessionPath: string,
+  status: ActivityStatus,
+  since = 0,
+  extra: Partial<ActivityEntry> = {}
+): ActivityEntry {
+  activitySeq += 1
   return {
     sessionPath,
-    conversationId: 1,
+    conversationId: activitySeq,
     title: sessionPath,
     status,
     since,
+    ...extra,
   }
 }
 
@@ -80,6 +88,43 @@ describe('sidebar activity sections and dots', () => {
     )
     expect(attentionTitles).toHaveLength(1)
     expect(container.querySelector('.sidebar-sr-only')?.textContent).toBe('Agent needs input')
+  })
+
+  it('renders a cross-workspace attention row with a workspace hint and opens it on click', () => {
+    const listed = session({ path: 'durable://1', title: 'local thread' })
+    const onSelectSession = vi.fn()
+    const { container } = renderList({
+      sessions: [listed],
+      activity: [
+        activity('durable://9', 'error', Date.now(), {
+          title: 'foreign thread',
+          workspaceLabel: 'other-project',
+        }),
+      ],
+      onSelectSession,
+    })
+
+    const section = container.querySelector('.sidebar-section[aria-label="Needs attention"]')
+    expect(section?.textContent).toContain('foreign thread')
+    const hint = section?.querySelector('.sidebar-session-workspace')
+    expect(hint?.textContent).toBe('other-project')
+    // Listed rows in the current workspace carry no hint.
+    const rows = container.querySelectorAll('.sidebar-session-workspace')
+    expect(rows).toHaveLength(1)
+
+    const openButton = section?.querySelector<HTMLButtonElement>('.sidebar-session-open')
+    expect(openButton).toBeTruthy()
+    openButton?.click()
+    expect(onSelectSession).toHaveBeenCalledWith('durable://9')
+  })
+
+  it('renders no workspace hint for a listed attention row', () => {
+    const listed = session({ path: 'durable://1', title: 'local thread' })
+    const { container } = renderList({
+      sessions: [listed],
+      activity: [activity('durable://1', 'error', Date.now())],
+    })
+    expect(container.querySelector('.sidebar-session-workspace')).toBeNull()
   })
 
   it('renders accessible dots for attention states', () => {

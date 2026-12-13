@@ -61,6 +61,14 @@ export function useSidebarChrome(deps: SidebarChromeDeps) {
     }
     setCollapsed(!userCollapsed())
   }
+  /** Unconditional expand — events like /resume need the list visible regardless of how it collapsed. */
+  const expand = () => {
+    if (autoCollapsed()) {
+      setExpandOverride(true)
+      return
+    }
+    setCollapsed(false)
+  }
 
   onSettled(() => {
     setWindowWidth(window.innerWidth)
@@ -82,5 +90,14 @@ export function useSidebarChrome(deps: SidebarChromeDeps) {
     return () => window.removeEventListener('resize', onResize)
   })
 
-  return { width, collapsed, autoCollapsed, resize, persistWidth, setCollapsed, toggleCollapsed }
+  return {
+    width,
+    collapsed,
+    autoCollapsed,
+    resize,
+    persistWidth,
+    setCollapsed,
+    toggleCollapsed,
+    expand,
+  }
 }
