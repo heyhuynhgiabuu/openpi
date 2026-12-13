@@ -231,3 +231,24 @@ describe('durableActivity — bounded tracking', () => {
     })
   })
 })
+
+describe('durableActivity — markAllViewed', () => {
+  it('settles every unreviewed/error entry to idle and pushes updates', async () => {
+    const world = makeWorld([1, 2])
+    openN(world.activity, [1, 2])
+    world.resync()
+    await new Promise((r) => setTimeout(r, 0))
+
+    world.emit(1, { type: 'agent_settled', aborted: false })
+    world.emit(2, { type: 'extension_error', error: 'boom' })
+    const statuses = new Map(world.activity.snapshot().map((e) => [e.conversationId, e.status]))
+    expect(statuses.get(1)).toBe('unreviewed')
+    expect(statuses.get(2)).toBe('error')
+
+    world.pushed.length = 0
+    world.activity.markAllViewed()
+
+    expect(world.activity.snapshot().every((e) => e.status === 'idle')).toBe(true)
+    expect(world.pushed.map((e) => e.conversationId).sort()).toEqual([1, 2])
+  })
+})

@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@solidjs/testing-library'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../src/components/sidebar/Sidebar'
 
@@ -12,6 +12,14 @@ vi.mock('../src/components/sidebar/NotificationInbox', () => ({
 }))
 
 function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
+  // SAFETY: the component only touches the pref + activity bridges.
+  Object.assign(window, {
+    openpi: {
+      getPref: vi.fn(async () => null),
+      setPref: vi.fn(async () => undefined),
+      markAllActivityViewed: vi.fn(async () => undefined),
+    },
+  })
   const props = {
     sessions: [],
     workspaces: [],
@@ -29,6 +37,12 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
     onArchiveSession: vi.fn(),
     onRenameSession: vi.fn(),
     onDeleteSession: vi.fn(),
+    archive: {
+      archivedSessions: createSignal([])[0],
+      loadArchivedSessions: vi.fn(async () => undefined),
+      handleUnarchiveSession: vi.fn(async () => undefined),
+      handleDeleteArchivedSession: vi.fn(async () => undefined),
+    },
     ...overrides,
   }
   return { props, ...render(() => <Sidebar {...props} />) }
@@ -40,7 +54,7 @@ describe('Sidebar header and new-session row', () => {
     const header = [...container.querySelectorAll('.sidebar-header-actions > button')].map(
       (button) => button.getAttribute('aria-label')
     )
-    expect(header).toEqual(['Toggle session search', 'Notifications'])
+    expect(header).toEqual(['Toggle session search', 'View options', 'Notifications'])
     const newRow = [...container.querySelectorAll('.sidebar-new-row button')].map((button) =>
       button.getAttribute('aria-label')
     )

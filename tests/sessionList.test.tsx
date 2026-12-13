@@ -40,6 +40,9 @@ function renderList(overrides: Partial<Parameters<typeof SessionList>[0]> = {}) 
     workspaces: [],
     activeSessionPath: null,
     pinnedSessions: new Set<string>(),
+    groupBy: 'workspace' as const,
+    sortBy: 'updated' as const,
+    onMarkAllDone: vi.fn(),
     onSelectSession: vi.fn(),
     onPinSession: vi.fn(),
     onArchiveSession: vi.fn(),
@@ -267,6 +270,9 @@ describe('SessionList — search lifecycle', () => {
       onArchiveSession: vi.fn(),
       onRenameSession: vi.fn(),
       onDeleteSession: vi.fn(),
+      groupBy: 'workspace' as const,
+      sortBy: 'updated' as const,
+      onMarkAllDone: vi.fn(),
     }
     const { container } = render(() => <SessionList {...props} searchOpen={open()} />)
     const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')

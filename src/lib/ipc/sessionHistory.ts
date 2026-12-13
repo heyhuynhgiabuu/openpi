@@ -67,6 +67,7 @@ export type RemoteSessionUpdate = z.infer<typeof remoteSessionUpdateSchema>
 export const archivedSessionItemSchema = z.object({
   archivedPath: z.string(),
   originalPath: z.string(),
+  title: z.string(),
   workspaceName: z.string(),
   /** File mtime in ms */
   archivedAt: z.number(),

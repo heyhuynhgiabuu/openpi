@@ -3,7 +3,7 @@
  * collapsible Needs attention / Pinned / Recent sections, and arrow-key
  * roving-tabindex navigation.
  */
-import { Folder, ListOrdered, Search, X } from '@/lib/icons'
+import { CheckCheck, Folder, Search, X } from '@/lib/icons'
 import {
   createMemo,
   createSignal,
@@ -15,7 +15,7 @@ import {
 } from 'solid-js'
 import type { ActivityEntry, ActivityStatus, SessionListItem, WorkspaceInfo } from '../../lib/ipc'
 import type { GroupMode } from '../../types/session'
-import { buildSidebarSections } from '../../lib/sidebarSections'
+import { buildSidebarSections, type SidebarSortMode } from '../../lib/sidebarSections'
 import { SessionRow } from './SessionRow'
 import { SidebarSectionHeading } from './SidebarSectionHeading'
 
@@ -25,6 +25,11 @@ export interface SessionListProps {
   workspaces: WorkspaceInfo[]
   activeSessionPath: string | null
   pinnedSessions: ReadonlySet<string>
+  /** Group/sort modes are owned by Sidebar (View menu). */
+  groupBy: GroupMode
+  sortBy: SidebarSortMode
+  /** Settle all pending attention entries + mark inbox notifications read. */
+  onMarkAllDone: () => void
   onSelectSession: (path: string) => void
   onPinSession: (path: string) => void
   onArchiveSession: (session: SessionListItem) => void
@@ -37,7 +42,6 @@ export interface SessionListProps {
 
 export function SessionList(props: SessionListProps) {
   const [query, setQuery] = createSignal('')
-  const [groupBy, setGroupBy] = createSignal<GroupMode>('workspace')
   const [collapsedSections, setCollapsedSections] = createSignal<ReadonlySet<string>>(new Set())
   // A search shows every match: collapse is ignored while a query is active.
   // The filter only applies while the field is open — closing search from
@@ -64,7 +68,8 @@ export function SessionList(props: SessionListProps) {
       workspaces: props.workspaces,
       pinned: props.pinnedSessions,
       query: activeQuery(),
-      groupBy: groupBy(),
+      groupBy: props.groupBy,
+      sortBy: props.sortBy,
     })
   )
   const activityByPath = createMemo(() => {
@@ -150,8 +155,6 @@ export function SessionList(props: SessionListProps) {
   // Deferred: Solid forbids reactive writes inside a disposal (owned scope).
   onCleanup(() => queueMicrotask(() => props.onCloseSearch?.()))
 
-  const toggleGroupBy = () => setGroupBy((m) => (m === 'workspace' ? 'time' : 'workspace'))
-
   return (
     <div class="sidebar-list">
       <Show when={props.searchOpen}>
@@ -202,15 +205,15 @@ export function SessionList(props: SessionListProps) {
                   collapsed={isCollapsed(section().key)}
                   onToggle={() => toggleSection(section().key)}
                 >
-                  <Show when={section().key === 'recent'}>
+                  <Show when={section().key === 'attention'}>
                     <button
                       type="button"
                       class="sidebar-group-toggle"
-                      title={groupBy() === 'workspace' ? 'Group by time' : 'Group by workspace'}
-                      aria-label="Toggle session grouping"
-                      onClick={toggleGroupBy}
+                      title="Mark all done"
+                      aria-label="Mark all done"
+                      onClick={props.onMarkAllDone}
                     >
-                      <ListOrdered size={12} />
+                      <CheckCheck size={12} />
                     </button>
                   </Show>
                 </SidebarSectionHeading>
@@ -221,7 +224,7 @@ export function SessionList(props: SessionListProps) {
                         {/* A lone group's label repeats the only workspace/day — noise. */}
                         <Show when={section().key === 'recent' && section().groups.length > 1}>
                           <div class="sidebar-group-label">
-                            <Show when={groupBy() === 'workspace'}>
+                            <Show when={props.groupBy === 'workspace'}>
                               <Folder size={12} class="sidebar-group-icon" />
                             </Show>
                             <span class="sidebar-group-name">{group().label}</span>

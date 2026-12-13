@@ -2762,3 +2762,114 @@ body.panel-dragging {
 .sidebar-row-menu-item.is-danger {
   color: var(--danger);
 }
+
+/* ── Sidebar view menu ───────────────────────────────────────────────────── */
+.view-menu-popover {
+  width: 220px;
+  padding: 6px;
+  font-size: 12px;
+}
+.view-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+}
+.view-menu-label {
+  flex: 1;
+  font-size: 11px;
+  color: var(--stone);
+}
+.view-menu-option {
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--stone);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 3px 7px;
+}
+.view-menu-option:hover {
+  color: var(--ink);
+  background: var(--surface-soft);
+}
+.view-menu-option[data-checked] {
+  color: var(--ink);
+  background: var(--surface-raised);
+  font-weight: 600;
+}
+.view-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  border: 0;
+  background: var(--hairline);
+}
+.view-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+.view-menu-item:hover {
+  background: var(--surface-soft);
+}
+.view-menu-item:focus-visible {
+  outline: 1px solid var(--graphite);
+  outline-offset: -1px;
+}
+
+/* ── Sidebar archived view ───────────────────────────────────────────────── */
+.sidebar-archived-row {
+  gap: 4px;
+  padding-right: 4px;
+}
+.sidebar-archived-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+}
+.sidebar-archived-main .sidebar-session-title {
+  flex: 0 1 auto;
+}
+.sidebar-archived-meta {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sidebar-archived-workspace {
+  min-width: 0;
+  max-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--stone);
+}
+.sidebar-archived-action {
+  flex-shrink: 0;
+}
+.sidebar-archived-row:not(:hover, :focus-within) .sidebar-archived-action {
+  width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.sidebar-archived-row:hover .sidebar-archived-action,
+.sidebar-archived-row:focus-within .sidebar-archived-action {
+  opacity: 1;
+}

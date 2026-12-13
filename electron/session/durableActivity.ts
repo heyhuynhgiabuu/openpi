@@ -22,6 +22,7 @@ export interface DurableActivityDeps {
 
 export interface DurableActivity {
   setActive: (conversationId: number | null) => void
+  markAllViewed: () => void
   /** Drop one conversation from visibility tracking; resolves whether it had been opened this run. */
   removeActivity: (conversationId: number) => Promise<boolean>
   /** Re-admit one conversation after a lifecycle mutation failed, then resync subscriptions. */
@@ -107,6 +108,9 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
     await tracker.sync(wantedIds(harness))
   }
   return {
+    markAllViewed() {
+      tracker.markAllViewed()
+    },
     setActive(conversationId) {
       activeId = conversationId
       if (conversationId !== null) {

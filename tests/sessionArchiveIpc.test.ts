@@ -56,6 +56,7 @@ function durableLifecycleFixture() {
     listDurableDeletionTargets: vi.fn(async () => [7, 8]),
     markDurableSessionsArchived: vi.fn(async () => 2),
     markDurableSessionsDeleted: vi.fn(async () => 2),
+    listArchivedDurableSessions: vi.fn(async () => []),
     database: null,
   } as unknown as SessionIndexStore
   const abortConversation = vi.fn(async () => undefined)
@@ -139,6 +140,31 @@ describe('session archive path authorization', () => {
 
     await expect(archive({}, { paths: [linkPath] })).resolves.toEqual({ archived: 0, skipped: 1 })
     expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true)
+  })
+
+  it('lists archived items with a title — index title for durable, filename for legacy', async () => {
+    const legacyPath = path.join(sessionDir, 'thread-name.jsonl')
+    fs.writeFileSync(`${legacyPath}.archived`, '{}\n')
+    const { sessionIndex } = durableLifecycleFixture()
+    vi.mocked(sessionIndex.listArchivedDurableSessions).mockResolvedValue([
+      {
+        path: 'durable://7',
+        title: 'Durable thread title',
+        workspacePath: '/ws/alpha',
+        archivedAt: '2026-01-02T00:00:00.000Z',
+      },
+    ])
+    const { handlers } = createFixture(agentDir, { sessionIndex })
+    const listArchived = handlers.get(IPC.LIST_ARCHIVED_SESSIONS)
+    if (!listArchived) throw new Error('Expected LIST_ARCHIVED_SESSIONS handler')
+
+    // SAFETY: the handler returns a schema-validated ArchivedSessionItem[];
+    // the fake IpcHandler signature erases the payload type.
+    const items = (await listArchived({})) as { archivedPath: string; title: string }[]
+    expect(items.find((i) => i.archivedPath === 'durable://7')?.title).toBe('Durable thread title')
+    expect(items.find((i) => i.archivedPath === `${legacyPath}.archived`)?.title).toBe(
+      'thread-name'
+    )
   })
 
   it('does not list archived sessions through a symlinked directory', async () => {

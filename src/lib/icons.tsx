@@ -9,6 +9,7 @@ import {
   Blocks as BlocksNode,
   BookOpen as BookOpenNode,
   Bot as BotNode,
+  CheckCheck as CheckCheckNode,
   CheckCircle2 as CheckCircle2Node,
   Check as CheckNode,
   ChevronDown as ChevronDownNode,
@@ -170,6 +171,7 @@ export const Blocks = createIcon(BlocksNode)
 export const BookOpen = createIcon(BookOpenNode)
 export const Bot = createIcon(BotNode)
 export const Check = createIcon(CheckNode)
+export const CheckCheck = createIcon(CheckCheckNode)
 export const CheckCircle2 = createIcon(CheckCircle2Node)
 export const ChevronDown = createIcon(ChevronDownNode)
 export const ChevronRight = createIcon(ChevronRightNode)

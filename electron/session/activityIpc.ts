@@ -17,4 +17,7 @@ export function registerActivityIpc(deps: ActivityIpcDeps): void {
     const snapshot = deps.getDurableMainHost()?.activitySnapshot() ?? []
     return activitySnapshotSchema.parse(snapshot)
   })
+  deps.ipcMain.handle(IPC.SESSION_ACTIVITY_MARK_ALL_VIEWED, async () => {
+    deps.getDurableMainHost()?.markAllActivityViewed()
+  })
 }

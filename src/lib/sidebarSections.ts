@@ -19,6 +19,8 @@ import type { GroupMode, SessionGroup } from '../types/session'
 import { groupSessions } from './sessionView'
 import { displayNameForWorkspaceLocation } from './workspaceLocation'
 
+export type SidebarSortMode = 'updated' | 'created'
+
 export interface SidebarModelOptions {
   sessions: SessionListItem[]
   activity: ActivityEntry[]
@@ -27,6 +29,8 @@ export interface SidebarModelOptions {
   pinned: ReadonlySet<string>
   query: string
   groupBy: GroupMode
+  /** Row ordering for Pinned/Recent; attention keeps status rank. Default 'updated'. */
+  sortBy?: SidebarSortMode
 }
 
 export interface SidebarSection {
@@ -56,10 +60,16 @@ export function buildSidebarSections(options: SidebarModelOptions): SidebarSecti
   const attentionSessions = [...filterSessions(attentionRows, options.query)].sort(
     (a, b) => (rankByPath.get(a.path) ?? 0) - (rankByPath.get(b.path) ?? 0)
   )
-  const pinnedSessions = filtered.filter(
+  // An active query keeps fuzzysort's match ranking; otherwise Pinned/Recent
+  // rows take the view-menu sort (stable, newest first).
+  const sortField = options.sortBy === 'created' ? 'createdAt' : 'updatedAt'
+  const ordered = options.query.trim()
+    ? filtered
+    : [...filtered].sort((a, b) => b[sortField].localeCompare(a[sortField]))
+  const pinnedSessions = ordered.filter(
     (session) => options.pinned.has(session.path) && !inAttention(session)
   )
-  const recentSessions = filtered.filter(
+  const recentSessions = ordered.filter(
     (session) => !options.pinned.has(session.path) && !inAttention(session)
   )
 

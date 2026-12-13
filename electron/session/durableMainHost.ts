@@ -29,7 +29,7 @@ import type {
   StartDurableSessionOptions,
 } from './durableMainTypes'
 import { createMainExtensionUiGate } from './durableMainUiGate'
-import { createDurableActivity } from './durableActivity'
+import { createDurableMainActivity } from './durableMainActivity'
 import { createDurableMainViewManager } from './durableMainViews'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
@@ -82,14 +82,9 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return openMainMultiHarness({ ...deps, runtime, uiGate })
     }))
   }
-  const activity = createDurableActivity({
-    getHarness,
-    sessionIndex,
-    onUpdate: (entry) => deps.onActivityUpdate?.(entry),
-    captureNotification: deps.captureNotification,
-    log,
-  })
-  const syncActivitySubscriptions = activity.resync
+  const activityHost = createDurableMainActivity({ getHarness, sessionIndex, hostDeps: deps })
+  const activity = activityHost.activity
+  const syncActivitySubscriptions = activityHost.resync
   const runMigrationsOnce = () =>
     closed
       ? Promise.resolve()
@@ -225,10 +220,11 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       void getHarness()
         .then((harness) => syncActivitySubscriptions(harness))
         .catch(() => undefined)
-      return activity.snapshot()
+      return activityHost.snapshot()
     },
-    removeActivity: (conversationId) => activity.removeActivity(conversationId),
-    restoreActivity: (conversationId) => activity.restoreActivity(conversationId),
+    markAllActivityViewed: activityHost.markAllViewed,
+    removeActivity: (conversationId) => activityHost.remove(conversationId),
+    restoreActivity: (conversationId) => activityHost.restore(conversationId),
     async detachForeground(): Promise<void> {
       attachGeneration += 1
       await stopEvents()
@@ -285,7 +281,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       await views.closeAll()
       await stopEvents()
       active = null
-      await activity.close()
+      await activityHost.close()
       await Promise.allSettled([
         authSyncPromise,
         migrationsPromise,

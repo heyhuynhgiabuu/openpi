@@ -68,6 +68,7 @@ export interface DurableMainHost {
   resolveExtensionUi(response: ExtensionUiResponse): boolean
   /** Agent inbox: current per-conversation activity entries. */
   activitySnapshot(): ActivityEntry[]
+  markAllActivityViewed(): void
   /** Drop one conversation's activity entry; resolves whether it had been opened this run. */
   removeActivity(conversationId: number): Promise<boolean>
   /** Best-effort re-admission after a lifecycle mutation fails and the conversation stays live. */

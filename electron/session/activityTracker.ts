@@ -17,6 +17,7 @@ import { truncate } from './sessionEntryUtils'
 import {
   isNotableStatus,
   reduceActivity,
+  settleViewed,
   type ActivityEntry,
   type ActivityEvent,
 } from './sessionActivity'
@@ -62,6 +63,8 @@ export interface ActivityTracker {
   sync: (conversationIds: readonly number[]) => Promise<void>
   remove: (conversationId: number) => Promise<void>
   setActive: (conversationId: number | null) => void
+  /** Settle every pending unreviewed/error entry to idle (sidebar "Mark all done"). */
+  markAllViewed: () => void
   snapshot: () => ActivityEntry[]
   close: () => Promise<void>
 }
@@ -114,6 +117,14 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   const push = (id: number) => {
     const entry = currentEntry(id)
     if (entry) deps.onUpdate(entry)
+  }
+
+  /** Viewed conversations settle pending unreviewed/error into idle. */
+  const settleEntry = (id: number, tracked: TrackedEntry, at: number) => {
+    const settled = settleViewed(tracked.entry, at)
+    if (!settled) return
+    tracked.entry = settled
+    push(id)
   }
 
   const onEvent = (id: number, event: ActivityEvent) => {
@@ -193,13 +204,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
       existing.touched = ++tick
       if (stops.has(id)) return
     } else {
-      const meta = deps.resolveMeta(id)
-      entries.set(id, {
-        entry: { conversationId: id, ...meta, status: 'idle', since: now() },
-        active: id === activeId,
-        touched: ++tick,
-        inRun: false,
-      })
+      entries.set(id, newTracked(id))
     }
     let stop: StopFn
     try {
@@ -217,17 +222,16 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     }
     // An untrack-then-re-want while the subscribe was in flight leaves no
     // entry; recreate it so the re-track is not silently swallowed.
-    if (!entries.has(id)) {
-      const meta = deps.resolveMeta(id)
-      entries.set(id, {
-        entry: { conversationId: id, ...meta, status: 'idle', since: now() },
-        active: id === activeId,
-        touched: ++tick,
-        inRun: false,
-      })
-    }
+    if (!entries.has(id)) entries.set(id, newTracked(id))
     stops.set(id, stop)
   }
+
+  const newTracked = (id: number): TrackedEntry => ({
+    entry: { conversationId: id, ...deps.resolveMeta(id), status: 'idle', since: now() },
+    active: id === activeId,
+    touched: ++tick,
+    inRun: false,
+  })
 
   const track = (id: number): Promise<void> => {
     const running = inflight.get(id)
@@ -261,26 +265,24 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     },
     setActive(conversationId) {
       activeId = conversationId
+      const at = now()
       for (const [id, tracked] of entries) {
+        // Viewed, whether the user arrived at this conversation or left the
+        // one they were viewing.
         if (id === conversationId) {
           tracked.active = true
           tracked.touched = ++tick
-          // Viewed: a pending unreviewed/error settles into idle — the user
-          // has now seen the conversation.
-          if (tracked.entry.status === 'unreviewed' || tracked.entry.status === 'error') {
-            tracked.entry = { ...tracked.entry, status: 'idle', since: now() }
-            push(id)
-          }
         } else if (tracked.active) {
           tracked.active = false
-          // Leaving a conversation the user was viewing settles its pending
-          // unreviewed/error — they saw it.
-          if (tracked.entry.status === 'unreviewed' || tracked.entry.status === 'error') {
-            tracked.entry = { ...tracked.entry, status: 'idle', since: now() }
-            push(id)
-          }
+        } else {
+          continue
         }
+        settleEntry(id, tracked, at)
       }
+    },
+    markAllViewed() {
+      const at = now()
+      for (const [id, tracked] of entries) settleEntry(id, tracked, at)
     },
     snapshot: () =>
       [...entries.keys()]
