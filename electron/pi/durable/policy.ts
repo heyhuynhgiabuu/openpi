@@ -39,6 +39,11 @@ const DEFAULT_FILE_TOOLS = ['write', 'edit', 'read']
 const DEFAULT_MUTATING_FILE_TOOLS = ['write', 'edit']
 const DEFAULT_SHELL_TOOL = 'bash'
 const DEFAULT_TIMEOUT_MS = 600_000
+const BROWSER_SCRIPT_BLOCK = 'Blocked by desktop policy: browser script execution denied'
+const SCRIPT_PREVIEW_MAX = 2048
+
+/** `mcp__<server>__evaluate_script` — the one MCP tool that executes arbitrary JS in a page. */
+const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_]+)__evaluate_script$/
 
 /** Read a string argument without trusting the caller's shape. */
 function stringArg(args: Record<string, unknown>, key: string): string | undefined {
@@ -190,6 +195,28 @@ export async function evaluateToolPolicy(
 ): Promise<{ block: string } | undefined> {
   const hardDecision = beforeToolPolicy(call, options)
   if (hardDecision) return hardDecision
+
+  // An MCP `evaluate_script` call (any server) runs arbitrary JavaScript inside a browser page
+  // with no path to scope-check — it needs an explicit per-call confirmation, denied by default.
+  const scriptCall = MCP_EVALUATE_SCRIPT_RE.exec(call.name)
+  if (scriptCall) {
+    if (!options.ask) return { block: BROWSER_SCRIPT_BLOCK }
+    const args = call.arguments ?? {}
+    const script =
+      stringArg(args, 'function') ?? stringArg(args, 'script') ?? stringArg(args, 'code') ?? ''
+    const answer = await options.ask(
+      {
+        id: randomUUID(),
+        method: 'confirm',
+        title: 'Allow the agent to run JavaScript in the browser?',
+        message: `MCP server: ${scriptCall[1]}\n\n${script.slice(0, SCRIPT_PREVIEW_MAX)}`,
+        timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      },
+      signal
+    )
+    if (answer.cancelled !== true && answer.confirmed === true) return undefined
+    return { block: BROWSER_SCRIPT_BLOCK }
+  }
 
   if (!options.ask) return undefined
   const confirmTools = options.fileTools ?? DEFAULT_MUTATING_FILE_TOOLS
