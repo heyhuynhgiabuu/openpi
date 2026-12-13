@@ -5,12 +5,13 @@
  * Authority: purely presentational; parent owns the open-file and tab state.
  */
 
-import { Bot, Clock3, FilePen, FolderOpen, MessageCircle, Plus, X } from '@/lib/icons'
+import { Bot, Clock3, FilePen, FolderOpen, Globe, MessageCircle, Plus, X } from '@/lib/icons'
 import { For } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
 import type { OpenPiSubagentNode } from '../lib/ipc'
 import {
   diffPreviewPath,
+  isBrowserTab,
   isDiffPreviewTab,
   isFilesPreviewTab,
   isHistoryPreviewTab,
@@ -36,6 +37,7 @@ function renderTabIcon(file: string) {
   if (isSubagentPreviewTab(file)) return <Bot size={13} />
   if (isSideQuestionTab(file)) return <MessageCircle size={13} />
   if (isNewPreviewTab(file)) return <Plus size={13} />
+  if (isBrowserTab(file)) return <Globe size={13} class="ftb-icon-browser" />
   const normalized = file.replace(/\\/g, '/')
   return <FileIcon name={normalized.split('/').pop() ?? file} size={13} />
 }
