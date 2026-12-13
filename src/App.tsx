@@ -177,7 +177,12 @@ export default function App() {
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
               onNewWorktreeSession={topBar.onNewWorktreeSession()}
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
-              onToggleSidebar={sidebar.toggleCollapsed}
+              onToggleSidebar={() => {
+                // The Homescreen hides the sidebar: leave it and show the sidebar.
+                if (!homescreenOpen()) return sidebar.toggleCollapsed()
+                setHomescreenOpen(false)
+                sidebar.expand()
+              }}
               sidebarCollapsed={sidebar.collapsed()}
               attentionCount={attentionCount()}
               onOpenCommandPalette={() => setCommandPaletteOpen(true)}

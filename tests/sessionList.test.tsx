@@ -230,3 +230,27 @@ describe('SessionRow', () => {
     expect(tabbable).toHaveLength(1)
   })
 })
+
+describe('SessionList — search lifecycle', () => {
+  it('closes search when the list unmounts (sidebar collapse)', async () => {
+    const onCloseSearch = vi.fn()
+    const { unmount } = renderList({ searchOpen: true, onCloseSearch })
+    unmount()
+    await Promise.resolve()
+    expect(onCloseSearch).toHaveBeenCalled()
+  })
+
+  it('shows matches inside a collapsed section while searching', () => {
+    const { container } = renderList({ searchOpen: true })
+    const toggle = container.querySelector<HTMLButtonElement>('.sidebar-section-toggle')
+    if (!toggle) throw new Error('section toggle missing')
+    fireEvent.click(toggle)
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(0)
+    const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
+    if (!input) throw new Error('search input not rendered')
+    fireEvent.input(input, { target: { value: 'second' } })
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(1)
+  })
+})

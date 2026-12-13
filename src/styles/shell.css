@@ -2409,6 +2409,8 @@ body.panel-dragging {
 }
 .sidebar-search {
   position: relative;
+  display: flex;
+  align-items: center;
   padding: 0 10px 10px;
 }
 .sidebar-search-icon {
@@ -2522,10 +2524,6 @@ body.panel-dragging {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sidebar-search {
-  display: flex;
-  align-items: center;
-}
 .sidebar-search-close {
   position: absolute;
   right: 16px;
@@ -2573,9 +2571,14 @@ body.panel-dragging {
 .sidebar-row-actions[data-open] {
   display: inline-flex;
 }
+/* opacity (not visibility) keeps the meta's screen-reader text exposed. */
 .sidebar-session:hover .sidebar-session-meta,
 .sidebar-session:focus-within .sidebar-session-meta {
-  visibility: hidden;
+  opacity: 0;
+}
+/* Keyboard focus on an unhovered, inactive row: fade into the sidebar canvas. */
+.sidebar-session:focus-within:not(:hover):not(.is-active) .sidebar-row-actions {
+  background: linear-gradient(to right, transparent, var(--canvas) 12px);
 }
 .sidebar-row-action {
   display: inline-flex;
@@ -2619,6 +2622,7 @@ body.panel-dragging {
   outline-offset: -1px;
 }
 .sidebar-activity-slot {
+  position: relative;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -2636,9 +2640,6 @@ body.panel-dragging {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
-}
-.sidebar-activity-slot {
-  position: relative;
 }
 .sidebar-activity-idle {
   width: 4px;

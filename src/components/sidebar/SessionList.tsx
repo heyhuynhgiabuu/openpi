@@ -4,7 +4,15 @@
  * roving-tabindex navigation.
  */
 import { Folder, ListOrdered, Search, X } from '@/lib/icons'
-import { createMemo, createSignal, createTrackedEffect, For, Show, untrack } from 'solid-js'
+import {
+  createMemo,
+  createSignal,
+  createTrackedEffect,
+  For,
+  onCleanup,
+  Show,
+  untrack,
+} from 'solid-js'
 import type { ActivityEntry, ActivityStatus, SessionListItem, WorkspaceInfo } from '../../lib/ipc'
 import type { GroupMode } from '../../types/session'
 import { buildSidebarSections } from '../../lib/sidebarSections'
@@ -31,7 +39,8 @@ export function SessionList(props: SessionListProps) {
   const [query, setQuery] = createSignal('')
   const [groupBy, setGroupBy] = createSignal<GroupMode>('workspace')
   const [collapsedSections, setCollapsedSections] = createSignal<ReadonlySet<string>>(new Set())
-  const isCollapsed = (key: string) => collapsedSections().has(key)
+  // A search shows every match: collapse is ignored while a query is active.
+  const isCollapsed = (key: string) => !query().trim() && collapsedSections().has(key)
   const toggleSection = (key: string) =>
     setCollapsedSections((current) => {
       const next = new Set(current)
@@ -132,6 +141,11 @@ export function SessionList(props: SessionListProps) {
     setQuery('')
     props.onCloseSearch?.()
   }
+  // The list unmounts when the sidebar collapses and loses its query; close
+  // search too so a later re-expand doesn't remount an empty field that
+  // steals focus from the composer.
+  // Deferred: Solid forbids reactive writes inside a disposal (owned scope).
+  onCleanup(() => queueMicrotask(() => props.onCloseSearch?.()))
 
   const toggleGroupBy = () => setGroupBy((m) => (m === 'workspace' ? 'time' : 'workspace'))
 
