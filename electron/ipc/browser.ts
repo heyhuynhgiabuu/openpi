@@ -14,6 +14,9 @@ import {
   browserSetDeviceSchema,
   IPC,
 } from '../../src/lib/ipc'
+import type { BrowserAgentBridge } from '../services/browser/browserAgentBridge'
+import { createBrowserAgentBridge } from '../services/browser/browserAgentBridge'
+import { setBrowserAgentNavGuard } from '../services/browser/browserSession'
 import type { BrowserViewController } from '../services/browser/browserView'
 import { createBrowserViewController } from '../services/browser/browserView'
 
@@ -22,6 +25,7 @@ interface BrowserIpcDeps {
   getMainWindow: () => BrowserWindow | null
   getController?: () => BrowserViewController | null
   createController?: (win: BrowserWindow) => BrowserViewController
+  agentBridge?: BrowserAgentBridge
 }
 
 export function registerBrowserIpc(deps: BrowserIpcDeps): void {
@@ -73,7 +77,8 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
   })
 
   deps.ipcMain.handle(IPC.BROWSER_DEVTOOLS, async () => {
-    getController().toggleDevTools()
+    const result = getController().toggleDevTools()
+    return browserNavigateResultSchema.parse(result)
   })
 
   deps.ipcMain.handle(IPC.BROWSER_CLOSE, async () => {
@@ -87,5 +92,26 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
 
   deps.ipcMain.handle(IPC.BROWSER_PICK_CANCEL, async () => {
     getController().pickCancel()
+  })
+
+  const bridge =
+    deps.agentBridge ??
+    createBrowserAgentBridge({
+      getController: () => {
+        try {
+          return getController()
+        } catch {
+          return null
+        }
+      },
+      emit: (state) => {
+        const win = deps.getMainWindow()
+        if (win && !win.isDestroyed()) win.webContents.send(IPC.BROWSER_AGENT_STATE, state)
+      },
+    })
+  setBrowserAgentNavGuard((url) => bridge.agentNavigationCheck(url))
+
+  deps.ipcMain.handle(IPC.BROWSER_AGENT_STOP, async () => {
+    bridge.releaseControl('user-stop')
   })
 }

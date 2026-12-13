@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { createCdpSessionManager } from '../electron/services/browser/cdpSession'
 import {
   createElementPicker,
   type PickerWebContentsLike,
@@ -87,11 +88,12 @@ function makeContents(options: FakeOptions = {}) {
 
 function makePicker(world: ReturnType<typeof makeContents>) {
   const emitted: BrowserPickResult[] = []
+  const cdp = createCdpSessionManager({ contents: () => world.contents })
   const picker = createElementPicker({
-    contents: () => world.contents,
+    cdp,
     emit: (result) => emitted.push(result),
   })
-  return { picker, emitted }
+  return { picker, emitted, cdp }
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
@@ -228,9 +230,40 @@ describe('elementPicker', () => {
     expect(world.commands.filter((c) => c.method === 'DOM.enable')).toHaveLength(1)
   })
 
+  it('a restart after cancel gets a fresh session with its own events', async () => {
+    const world = makeContents()
+    const { picker, emitted } = makePicker(world)
+    await picker.start()
+    picker.cancel()
+    expect(emitted).toEqual([{ type: 'cancelled' }])
+    // finish() released synchronously — the debugger is already free.
+    expect(world.debug.isAttached()).toBe(false)
+
+    expect(await picker.start()).toEqual({ type: 'ok' })
+    expect(world.debug.isAttached()).toBe(true)
+    // The new pick receives events; a stale cleanup could not leave it detached.
+    world.emitDbg('message', 'Overlay.inspectNodeRequested', { backendNodeId: 9 })
+    await tick()
+    expect(emitted).toHaveLength(2)
+    expect(emitted[1]?.type).toBe('picked')
+    expect(world.debug.isAttached()).toBe(false)
+  })
+
+  it('is blocked while the agent holds the cdp session', async () => {
+    const world = makeContents()
+    const { picker, cdp } = makePicker(world)
+    expect(cdp.acquire('agent').type).toBe('ok')
+    expect(await picker.start()).toEqual({
+      type: 'blocked',
+      reason: 'The agent is controlling the browser',
+    })
+    expect(world.commands).toEqual([])
+  })
+
   it('blocks when there is no browser contents', async () => {
     const emitted: BrowserPickResult[] = []
-    const picker = createElementPicker({ contents: () => null, emit: (r) => emitted.push(r) })
+    const cdp = createCdpSessionManager({ contents: () => null })
+    const picker = createElementPicker({ cdp, emit: (r) => emitted.push(r) })
     expect(await picker.start()).toEqual({
       type: 'blocked',
       reason: 'Open a page in the browser first',

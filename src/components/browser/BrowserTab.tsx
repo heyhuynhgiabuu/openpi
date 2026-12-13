@@ -76,7 +76,16 @@ export function BrowserTab(props: BrowserTabProps) {
         onDevice={(preset: BrowserDevicePreset) =>
           void window.openpi.browser.browserSetDevice(preset).catch(() => undefined)
         }
-        onDevTools={() => void window.openpi.browser.browserDevTools().catch(() => undefined)}
+        onDevTools={() =>
+          void window.openpi.browser
+            .browserDevTools()
+            .then((result) => {
+              if (result.type === 'blocked') setBlockedReason(result.reason)
+            })
+            .catch((err: unknown) =>
+              setBlockedReason(err instanceof Error ? err.message : String(err))
+            )
+        }
         picking={picking}
         onPickToggle={togglePick}
       />

@@ -61,6 +61,20 @@ export function guardBrowserSession(ses: Session): void {
 }
 
 /**
+ * While an agent conversation controls the guest view, in-page navigations it
+ * causes (clicking links, submitting forms via Input.*, redirects) are
+ * re-checked by this callback — registered once by the IPC layer, which owns
+ * the browserAgentBridge. Return `allow` to defer to the normal user policy.
+ */
+export type AgentNavGuard = (url: string) => { type: 'allow' } | { type: 'block'; reason: string }
+
+let agentNavGuard: AgentNavGuard | null = null
+
+export function setBrowserAgentNavGuard(guard: AgentNavGuard | null): void {
+  agentNavGuard = guard
+}
+
+/**
  * Install per-guest guards once per webContents: certificate errors always
  * rejected, popups denied (allowed URLs load in the same view), and
  * will-navigate / will-redirect / will-frame-navigate run the shared policy.
@@ -105,6 +119,10 @@ export function guardBrowserContents(wc: WebContents): void {
   })
 
   const preventIfBlocked = (event: { preventDefault(): void }, url: string) => {
+    if (agentNavGuard?.(url).type === 'block') {
+      event.preventDefault()
+      return
+    }
     if (userNavigationAllowed(url).type !== 'ok') event.preventDefault()
   }
   wc.on('will-navigate', (event) => preventIfBlocked(event, event.url))

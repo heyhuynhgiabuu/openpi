@@ -9,12 +9,14 @@ import type { BrowserWindow, Input, Rectangle } from 'electron'
 import type {
   BrowserDevicePreset,
   BrowserHistoryRequest,
+  BrowserNavigateResult,
   BrowserSetBounds,
   BrowserShortcut,
   BrowserState,
 } from '../../../src/lib/ipc'
 import { IPC } from '../../../src/lib/ipc'
 import { userNavigationAllowed, type NavigationVerdict } from './browserPolicy'
+import { createCdpSessionManager, type CdpSessionManager } from './cdpSession'
 import { createElementPicker } from './elementPicker'
 import {
   BROWSER_PARTITION,
@@ -60,12 +62,13 @@ export interface BrowserViewController {
   history(action: BrowserHistoryRequest['action']): void
   setBounds(bounds: BrowserSetBounds): void
   setDevice(preset: BrowserDevicePreset): void
-  toggleDevTools(): void
+  toggleDevTools(): BrowserNavigateResult
   pickStart(): ReturnType<ReturnType<typeof createElementPicker>['start']>
   pickCancel(): void
   close(): void
   exists(): boolean
   webContents(): WebContentsView['webContents'] | null
+  cdp(): CdpSessionManager
 }
 
 function inputShortcutKey(input: Input): string | null {
@@ -96,8 +99,9 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
   let lastBounds: BrowserSetBounds | null = null
   let devicePreset: BrowserDevicePreset = 'responsive'
 
+  const cdp = createCdpSessionManager({ contents: () => view?.webContents ?? null })
   const picker = createElementPicker({
-    contents: () => view?.webContents ?? null,
+    cdp,
     emit: (result) => {
       if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.BROWSER_PICK_RESULT, result)
     },
@@ -227,9 +231,14 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
       applyBounds()
     },
     toggleDevTools() {
+      // DevTools would silently detach the agent's debugger — refuse while it holds control.
+      if (cdp.holder() === 'agent') {
+        return { type: 'blocked', reason: 'The agent is controlling the browser' }
+      }
       const wc = ensure().webContents
       if (wc.isDevToolsOpened()) wc.closeDevTools()
       else wc.openDevTools({ mode: 'detach' })
+      return { type: 'ok' }
     },
     pickStart: () => picker.start(),
     pickCancel: () => picker.cancel(),
@@ -245,6 +254,7 @@ export function createBrowserViewController(mainWindow: BrowserWindow): BrowserV
     },
     exists: () => view !== null,
     webContents: () => (view ? view.webContents : null),
+    cdp: () => cdp,
   }
 
   mainWindow.on('closed', () => {

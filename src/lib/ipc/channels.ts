@@ -178,6 +178,7 @@ export const IPC = {
   BROWSER_CLOSE: 'openpi:browser-close',
   BROWSER_PICK_START: 'openpi:browser-pick-start',
   BROWSER_PICK_CANCEL: 'openpi:browser-pick-cancel',
+  BROWSER_AGENT_STOP: 'openpi:browser-agent-stop',
 
   GET_PROVIDERS: 'openpi:get-providers',
   SET_PROVIDER_KEY: 'openpi:set-provider-key',
@@ -216,6 +217,7 @@ export const IPC = {
   BROWSER_STATE: 'openpi:browser-state',
   BROWSER_SHORTCUT: 'openpi:browser-shortcut',
   BROWSER_PICK_RESULT: 'openpi:browser-pick-result',
+  BROWSER_AGENT_STATE: 'openpi:browser-agent-state',
   SESSION_ACTIVITY_UPDATE: 'openpi:session-activity-update',
   NOTIFICATIONS_UPDATE: 'openpi:notifications-update',
 } as const
