@@ -55,8 +55,17 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
     vi.restoreAllMocks()
   })
 
-  function mount(relativePath: string, initialComments: FileLineComment[] = []) {
-    const readFile = vi.fn(async () => ({ content: '# Doc\nline\n', truncated: false }))
+  function mount(
+    relativePath: () => string,
+    initialComments: FileLineComment[] = [],
+    readFile: (
+      path: string,
+      cwd: string
+    ) => Promise<{
+      content: string
+      truncated: boolean
+    } | null> = vi.fn(async () => ({ content: '# Doc\nline\n', truncated: false }))
+  ) {
     Object.defineProperty(window, 'openpi', {
       configurable: true,
       writable: true,
@@ -84,7 +93,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
       const unmount = render(
         () => (
           <FilePreviewPane
-            relativePath={relativePath}
+            relativePath={relativePath()}
             cwd="/tmp/repo"
             workspaceName="repo"
             isStreaming={isStreaming()}
@@ -113,7 +122,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
   ]
 
   it('shows the plan bar, forces raw preview, and sends Proceed with file comments', async () => {
-    const { container, dispose, setLineComments, sent } = mount(PLAN_PATH)
+    const { container, dispose, setLineComments, sent } = mount(() => PLAN_PATH)
     await settle()
 
     // doc not yet known → no bar, markdown preview renders
@@ -150,7 +159,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
   })
 
   it('Send feedback sends the revision prompt and clears comments', async () => {
-    const { container, dispose, sent } = mount(PLAN_PATH, [makeComment()])
+    const { container, dispose, sent } = mount(() => PLAN_PATH, [makeComment()])
     pushDocs([planDoc])
     await settle()
 
@@ -164,7 +173,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
   })
 
   it('disables both buttons while streaming', async () => {
-    const { container, dispose, setStreaming } = mount(PLAN_PATH, [makeComment()])
+    const { container, dispose, setStreaming } = mount(() => PLAN_PATH, [makeComment()])
     pushDocs([planDoc])
     setStreaming(true)
     await settle()
@@ -175,7 +184,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
   })
 
   it('walkthrough docs show only Send feedback', async () => {
-    const { container, dispose, sent } = mount(WT_PATH, [makeComment(WT_PATH)])
+    const { container, dispose, sent } = mount(() => WT_PATH, [makeComment(WT_PATH)])
     pushDocs([wtDoc])
     await settle()
 
@@ -189,7 +198,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
   })
 
   it('plain markdown files show no bar', async () => {
-    const { container, dispose } = mount('docs/notes.md')
+    const { container, dispose } = mount(() => 'docs/notes.md')
     pushDocs([planDoc, wtDoc])
     await settle()
 
@@ -199,7 +208,7 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
   })
 
   it('re-reads a clean preview when the document mtime changes', async () => {
-    const { dispose, readFile } = mount(PLAN_PATH)
+    const { dispose, readFile } = mount(() => PLAN_PATH)
     pushDocs([{ ...planDoc, mtimeMs: 10 }])
     await settle()
     expect(readFile).toHaveBeenCalledTimes(1)
@@ -241,6 +250,71 @@ describe('ArtifactReviewBar in FilePreviewPane', () => {
     pushDocs([{ ...planDoc, mtimeMs: 30 }])
     await settle()
     expect(reload).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
+  it('does not apply a refresh that resolves after the previewed path changed', async () => {
+    type ReadResult = { content: string; truncated: boolean } | null
+    const pending: Array<(result: ReadResult) => void> = []
+    let deferred = false
+    const readFile = vi.fn((): Promise<ReadResult> =>
+      deferred
+        ? new Promise<ReadResult>((resolve) => pending.push(resolve))
+        : Promise.resolve({ content: '# Doc\nline\n', truncated: false })
+    )
+    const [relativePath, setRelativePath] = createSignal(PLAN_PATH)
+    const { container, dispose } = mount(relativePath, [], readFile)
+    pushDocs([{ ...planDoc, mtimeMs: 10 }])
+    await settle()
+
+    deferred = true
+    pushDocs([{ ...planDoc, mtimeMs: 20 }])
+    await settle()
+    setRelativePath('src/other.ts')
+    await settle()
+    expect(pending).toHaveLength(2)
+
+    const [staleRefresh, nextLoad] = pending.splice(0)
+    staleRefresh({ content: 'STALE', truncated: false })
+    nextLoad({ content: 'fresh other', truncated: false })
+    await settle()
+
+    expect(container.textContent).toContain('fresh other')
+    expect(container.textContent).not.toContain('STALE')
+    dispose()
+  })
+
+  it('does not apply a refresh superseded by a newer load for the same path', async () => {
+    type ReadResult = { content: string; truncated: boolean } | null
+    const pending: Array<(result: ReadResult) => void> = []
+    let deferred = false
+    const readFile = vi.fn((): Promise<ReadResult> =>
+      deferred
+        ? new Promise<ReadResult>((resolve) => pending.push(resolve))
+        : Promise.resolve({ content: '# Doc\nline\n', truncated: false })
+    )
+    const [relativePath, setRelativePath] = createSignal(PLAN_PATH)
+    const { container, dispose } = mount(relativePath, [], readFile)
+    pushDocs([{ ...planDoc, mtimeMs: 10 }])
+    await settle()
+
+    deferred = true
+    pushDocs([{ ...planDoc, mtimeMs: 20 }])
+    await settle()
+    setRelativePath('src/b.ts')
+    await settle()
+    setRelativePath(PLAN_PATH)
+    await settle()
+    expect(pending).toHaveLength(3)
+
+    const [staleRefresh, cancelledLoad, newestLoad] = pending.splice(0)
+    staleRefresh({ content: 'STALE', truncated: false })
+    cancelledLoad({ content: 'ignored', truncated: false })
+    newestLoad({ content: 'newest plan', truncated: false })
+    await settle()
+
+    expect(container.textContent).toContain('newest plan')
+    expect(container.textContent).not.toContain('STALE')
     dispose()
   })
 })

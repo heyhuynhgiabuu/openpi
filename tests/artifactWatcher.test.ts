@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isSafeArtifactName } from '../electron/services/artifactDocuments'
 import { startArtifactWatcher } from '../electron/services/artifactWatcher'
 import {
   type ArtifactUpdate,
@@ -240,27 +241,43 @@ describe('artifactWatcher', () => {
     expect(updates()[0].documents).toEqual([])
   })
 
-  it('skips documents whose filename contains unsafe characters', () => {
-    const cwd = makeWorkspace()
-    writeArtifact(cwd, 'plans/evil\nname.md', '---\nopenpi: plan\n---\n# Evil\n')
-    writeArtifact(cwd, 'plans/tick`md.md', '---\nopenpi: plan\n---\n# Tick\n')
-    writeArtifact(cwd, 'plans/tag<.md', '---\nopenpi: plan\n---\n# Tag\n')
-    writeArtifact(cwd, 'plans/ok.md', '---\nopenpi: plan\n---\n# Ok\n')
-    const { watcher, updates } = watch(() => cwd)
-    watcher.stop()
+  it.skipIf(process.platform === 'win32')(
+    'skips documents whose filename contains unsafe characters',
+    () => {
+      const cwd = makeWorkspace()
+      writeArtifact(cwd, 'plans/evil\nname.md', '---\nopenpi: plan\n---\n# Evil\n')
+      writeArtifact(cwd, 'plans/tick`md.md', '---\nopenpi: plan\n---\n# Tick\n')
+      writeArtifact(cwd, 'plans/tag<.md', '---\nopenpi: plan\n---\n# Tag\n')
+      writeArtifact(cwd, 'plans/ok.md', '---\nopenpi: plan\n---\n# Ok\n')
+      const { watcher, updates } = watch(() => cwd)
+      watcher.stop()
 
-    const docs = updates()[0].documents
-    expect(docs).toHaveLength(1)
-    expect(docs[0].relPath).toBe('.pi/artifacts/plans/ok.md')
-  })
+      const docs = updates()[0].documents
+      expect(docs).toHaveLength(1)
+      expect(docs[0].relPath).toBe('.pi/artifacts/plans/ok.md')
+    }
+  )
 
-  it('skips documents inside a directory whose name is unsafe', () => {
-    const cwd = makeWorkspace()
-    writeArtifact(cwd, 'bad\tdir/demo.md', '---\nopenpi: plan\n---\n# P\n')
-    const { watcher, updates } = watch(() => cwd)
-    watcher.stop()
+  it.skipIf(process.platform === 'win32')(
+    'skips documents inside a directory whose name is unsafe',
+    () => {
+      const cwd = makeWorkspace()
+      writeArtifact(cwd, 'bad\tdir/demo.md', '---\nopenpi: plan\n---\n# P\n')
+      const { watcher, updates } = watch(() => cwd)
+      watcher.stop()
 
-    expect(updates()[0].documents).toEqual([])
+      expect(updates()[0].documents).toEqual([])
+    }
+  )
+
+  it('rejects artifact entry names that are unsafe for prompts', () => {
+    expect(isSafeArtifactName('demo.md')).toBe(true)
+    expect(isSafeArtifactName('plans')).toBe(true)
+    expect(isSafeArtifactName('plan\nname.md')).toBe(false)
+    expect(isSafeArtifactName('`code`.md')).toBe(false)
+    expect(isSafeArtifactName('<script>.md')).toBe(false)
+    expect(isSafeArtifactName('plan>evil.md')).toBe(false)
+    expect(isSafeArtifactName('a\u007fb.md')).toBe(false)
   })
 
   it('clears documents when the workspace changes', () => {

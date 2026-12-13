@@ -27,6 +27,10 @@ interface DocCandidate {
 // eslint-disable-next-line no-control-regex -- deliberately matching control characters to skip the file
 const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f`<>]/u
 
+export function isSafeArtifactName(name: string): boolean {
+  return !UNSAFE_NAME_CHARS.test(name)
+}
+
 function pushDirEntries(absDir: string, relPrefix: string, out: DocCandidate[]): void {
   let entries: fs.Dirent[]
   try {
@@ -37,7 +41,7 @@ function pushDirEntries(absDir: string, relPrefix: string, out: DocCandidate[]):
   for (const entry of entries) {
     if (out.length >= MAX_FILES) return
     // Unsafe names never become documents — they would be pasted into prompts.
-    if (UNSAFE_NAME_CHARS.test(entry.name)) continue
+    if (!isSafeArtifactName(entry.name)) continue
     const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name
     if (entry.isFile() && /\.md$/i.test(entry.name)) {
       const absPath = path.join(absDir, entry.name)

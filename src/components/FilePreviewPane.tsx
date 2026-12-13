@@ -3,6 +3,7 @@ import { createMemo, createSignal, createTrackedEffect } from 'solid-js'
 import { type FindEditorHandle, useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import { useFilePreviewSave } from '../hooks/useFilePreviewSave'
 import { useArtifactPreviewSync } from '../hooks/useArtifactDocuments'
+import { useFileReload } from '../hooks/useFileReload'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { localFileUrl } from '../lib/localFileUrl'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
@@ -98,22 +99,18 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     if (result) setTruncated(result.truncated)
   }
 
-  const refreshIfClean = () => {
-    if (isImage() || !props.relativePath || isDirty()) return
-    void window.openpi
-      .readFile(props.relativePath, props.cwd)
-      .then((result) => {
-        if (!isDirty()) applyReadResult(result)
-      })
-      .catch(() => {})
-  }
+  const fileReload = useFileReload({
+    path: () => props.relativePath,
+    cwd: () => props.cwd,
+    canRead: () => !isImage() && props.relativePath.length > 0,
+    isClean: () => !isDirty(),
+    apply: applyReadResult,
+  })
 
-  // `openpi:` plan/walkthrough docs force raw preview + a review bar; on-disk changes
-  // refresh a clean preview.
   const artifactDoc = useArtifactPreviewSync({
     normalizedPath,
     isClean: () => !isDirty() && !loading(),
-    reload: refreshIfClean,
+    reload: fileReload.refresh,
   })
   const effectiveIsMarkdown = createMemo(() => isMarkdown() && !artifactDoc())
 
@@ -122,6 +119,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     if (!relPath || isImage()) return
 
     let cancelled = false
+    fileReload.invalidate()
     setLoading(true)
 
     void window.openpi
@@ -147,8 +145,11 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
     const bg = Boolean(props.background)
     const becameActive = wasBackground && !bg
     wasBackground = bg
-    if (becameActive) refreshIfClean()
-    if (!bg && mode() === 'edit' && !loading() && editorHandle()) focusEditor()
+    if (becameActive) fileReload.refresh()
+  })
+
+  createTrackedEffect(() => {
+    if (!props.background && mode() === 'edit' && !loading() && editorHandle()) focusEditor()
   })
 
   const save = useFilePreviewSave({
