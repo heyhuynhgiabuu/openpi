@@ -1,10 +1,11 @@
 /**
  * SessionList — the sidebar's session navigation: new-session actions, search,
- * Pinned and Recent sections, and arrow-key roving-tabindex navigation.
+ * Needs attention, Pinned and Recent sections, and arrow-key roving-tabindex
+ * navigation.
  */
 import { GitBranch, ListOrdered, Search } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, For, Show, untrack } from 'solid-js'
-import type { SessionListItem } from '../../lib/ipc'
+import type { ActivityEntry, ActivityStatus, SessionListItem } from '../../lib/ipc'
 import type { GroupMode } from '../../types/session'
 import { buildSidebarSections } from '../../lib/sidebarSections'
 import { formatKeyLabel } from '../../lib/keybindings'
@@ -14,6 +15,7 @@ import { SessionRow } from './SessionRow'
 
 export interface SessionListProps {
   sessions: SessionListItem[]
+  activity: ActivityEntry[]
   activeSessionPath: string | null
   pinnedSessions: ReadonlySet<string>
   onSelectSession: (path: string) => void
@@ -37,11 +39,19 @@ export function SessionList(props: SessionListProps) {
   const sections = createMemo(() =>
     buildSidebarSections({
       sessions: props.sessions,
+      activity: props.activity,
       pinned: props.pinnedSessions,
       query: query(),
       groupBy: groupBy(),
     })
   )
+  const activityByPath = createMemo(() => {
+    const map = new Map<string, ActivityStatus>()
+    for (const entry of props.activity) {
+      if (!map.has(entry.sessionPath)) map.set(entry.sessionPath, entry.status)
+    }
+    return map
+  })
 
   // Flattened rows across every section/group — the unit arrow keys walk.
   const flatRows = createMemo(() =>
@@ -186,6 +196,7 @@ export function SessionList(props: SessionListProps) {
                               session={session}
                               active={session.path === props.activeSessionPath}
                               pinned={props.pinnedSessions.has(session.path)}
+                              activityStatus={activityByPath().get(session.path)}
                               focused={focusedIndex() === index()}
                               onFocus={() => setFocusPath(session.path)}
                               onKeyDown={onListKeyDown}

@@ -13,7 +13,6 @@ import { isMacPlatform } from '../lib/shortcutFormat'
 import { formatKeyLabel } from '../lib/keybindings'
 import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
 import { useSessionActivity } from '../hooks/useSessionActivity'
-import { InboxSection } from './sidebar/InboxSection'
 import { UsageCard } from './usage/UsageCard'
 
 interface Props {
@@ -186,13 +185,6 @@ export function Homescreen(props: Props) {
               </div>
             </div>
 
-            <InboxSection
-              entries={activity()}
-              onOpen={(path) => {
-                props.onSelectSession(path)
-                props.onClose()
-              }}
-            />
             <div class="homescreen-sessions">
               <Show
                 when={filtered().length > 0}

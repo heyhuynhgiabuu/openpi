@@ -1,20 +1,23 @@
 /**
- * SessionRow — one session in the sidebar list: title, relative time,
- * cost badge (tokens in the tooltip) and an SSH chip for remote workspaces.
+ * SessionRow — one session in the sidebar list: activity status, title,
+ * relative time, cost badge (tokens in the tooltip) and an SSH chip for
+ * remote workspaces.
  * The row menu opens from the "…" trigger, Shift+F10 / the ContextMenu key
  * on a focused row, or a right-click — and returns focus here on close.
  */
-import type { SessionListItem } from '../../lib/ipc'
+import type { ActivityStatus, SessionListItem } from '../../lib/ipc'
 import { formatCurrency, formatRelativeTime } from '../../lib/sessionView'
 import { sanitizeSessionTitle } from '../../lib/sessionTitle'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { createSignal, Show } from 'solid-js'
+import { SessionActivityDot } from './SessionActivityDot'
 import { SessionRowMenu, type SessionRowMenuAnchor } from './SessionRowMenu'
 
 export interface SessionRowProps {
   session: SessionListItem
   active: boolean
   pinned: boolean
+  activityStatus?: ActivityStatus
   /** Roving tabindex: only the focused row is tabbable. */
   focused: boolean
   ref?: (el: HTMLButtonElement) => void
@@ -78,6 +81,7 @@ export function SessionRow(props: SessionRowProps) {
         }}
         title={props.session.cwd}
       >
+        <SessionActivityDot status={props.activityStatus} />
         <span class="sidebar-session-title">{title()}</span>
         <span class="sidebar-session-meta">
           <Show when={isRemoteWorkspaceKey(props.session.workspacePath)}>

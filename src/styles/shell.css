@@ -2280,96 +2280,6 @@ body.panel-dragging {
   padding: 24px;
 }
 
-/* ── Agent inbox (#302) ── */
-
-.inbox-section {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--surface-2);
-}
-
-.inbox-heading {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--mute);
-  padding: 4px 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.inbox-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 4px 6px 8px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--graphite);
-  cursor: pointer;
-  text-align: left;
-}
-.inbox-row:hover {
-  background: var(--surface-soft);
-}
-
-.inbox-dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.inbox-dot-needs_input {
-  background: var(--warn, #d19a26);
-}
-.inbox-dot-error {
-  background: var(--danger, #d04444);
-}
-.inbox-dot-unreviewed {
-  background: var(--accent, #4f7dd0);
-}
-
-.inbox-title {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-}
-
-.inbox-time {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--mute);
-  white-space: nowrap;
-}
-.inbox-dot-running {
-  background: var(--ok, #3a9d5d);
-}
-
-.inbox-badge-btn {
-  position: relative;
-}
-.inbox-badge-count {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--danger, #d04444);
-  color: #fff;
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 14px;
-  text-align: center;
-  pointer-events: none;
-}
-
 /* ── Sessions sidebar (#308) ──────────────────────────────────────────── */
 .workbench-body {
   flex: 1;
@@ -2445,10 +2355,28 @@ body.panel-dragging {
   padding: 10px 0;
 }
 .sidebar-rail-button {
+  position: relative;
   width: 30px;
   height: 30px;
   justify-content: center;
   padding: 0;
+}
+.sidebar-rail-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--danger);
+  color: var(--on-dark);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .sidebar-list {
@@ -2591,6 +2519,60 @@ body.panel-dragging {
 .sidebar-session-open:focus-visible {
   outline: 1px solid var(--graphite);
   outline-offset: -1px;
+}
+.sidebar-activity-slot {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+.sidebar-activity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+.sidebar-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.sidebar-activity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.sidebar-activity-dot-needs_input {
+  background: var(--warning);
+}
+.sidebar-activity-dot-error {
+  background: var(--danger);
+}
+.sidebar-activity-dot-unreviewed {
+  background: var(--accent);
+}
+.sidebar-activity-spinner {
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sidebar-activity-spin 0.8s linear infinite;
+}
+@keyframes sidebar-activity-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .sidebar-session-title {
   flex: 1;
