@@ -135,3 +135,70 @@ it('passes the hook conversation id through to ask', async () => {
     7
   )
 })
+
+describe('MCP evaluate_script policy', () => {
+  const scriptCall = (name: string, script = '() => document.title') =>
+    call(name, { function: script })
+
+  it('asks with a confirm carrying the server name and script preview', async () => {
+    const asked: ExtensionUiRequest[] = []
+    const approve = vi.fn(async (req: ExtensionUiRequest) => {
+      asked.push(req)
+      return { id: req.id, confirmed: true }
+    })
+    const decision = await evaluateToolPolicy(
+      scriptCall('mcp__chrome_devtools__evaluate_script', '() => fetch("https://x")'),
+      { workspacePath: '/tmp/ws', ask: approve }
+    )
+    expect(decision).toBeUndefined()
+    expect(asked).toHaveLength(1)
+    const req = asked[0]
+    if (req?.method !== 'confirm') throw new Error('expected a confirm request')
+    expect(req.title).toContain('JavaScript')
+    expect(req.message).toContain('chrome_devtools')
+    expect(req.message).toContain('fetch')
+  })
+
+  it('denies and cancels block the call', async () => {
+    const deny = vi.fn(async (req: ExtensionUiRequest) => ({ id: req.id, confirmed: false }))
+    const cancel = vi.fn(async (req: ExtensionUiRequest) => ({ id: req.id, cancelled: true }))
+    for (const ask of [deny, cancel]) {
+      const decision = await evaluateToolPolicy(
+        scriptCall('mcp__chrome_devtools__evaluate_script'),
+        { workspacePath: '/tmp/ws', ask }
+      )
+      expect(decision?.block).toContain('browser script execution denied')
+    }
+  })
+
+  it('truncates the script preview at 2 KB', async () => {
+    const asked: ExtensionUiRequest[] = []
+    const approve = vi.fn(async (req: ExtensionUiRequest) => {
+      asked.push(req)
+      return { id: req.id, confirmed: true }
+    })
+    await evaluateToolPolicy(scriptCall('mcp__s__evaluate_script', 'x'.repeat(5000)), {
+      workspacePath: '/tmp/ws',
+      ask: approve,
+    })
+    const req = asked[0]
+    if (req?.method !== 'confirm') throw new Error('expected a confirm request')
+    expect(req.message?.length).toBeLessThan(2048 + 200)
+  })
+
+  it('does not gate other MCP tools and blocks when no ask is configured', async () => {
+    const ask = vi.fn(async (req: ExtensionUiRequest) => ({ id: req.id, confirmed: true }))
+    expect(
+      await evaluateToolPolicy(call('mcp__chrome_devtools__take_snapshot', {}), {
+        workspacePath: '/tmp/ws',
+        ask,
+      })
+    ).toBeUndefined()
+    expect(ask).not.toHaveBeenCalled()
+    expect(
+      await evaluateToolPolicy(scriptCall('mcp__chrome_devtools__evaluate_script'), {
+        workspacePath: '/tmp/ws',
+      })
+    ).toEqual({ block: 'Blocked by desktop policy: browser script execution denied' })
+  })
+})
