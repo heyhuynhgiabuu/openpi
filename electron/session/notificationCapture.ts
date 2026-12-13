@@ -100,7 +100,7 @@ export function notificationSnippet(
   runSnippet: string | undefined,
   reason: string | undefined
 ): string {
-  if (runSnippet) return runSnippet
+  if ((kind === 'finished' || kind === 'aborted') && runSnippet) return runSnippet
   switch (kind) {
     case 'finished':
       return 'Run finished'

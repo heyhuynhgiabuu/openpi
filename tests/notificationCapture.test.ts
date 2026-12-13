@@ -2,6 +2,7 @@ import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { describe, expect, it } from 'vitest'
 import { createActivityTracker, type SubscribeFn } from '../electron/session/activityTracker'
 import {
+  notificationSnippet,
   snippetFromAgentEndMessages,
   type NotificationCapture,
 } from '../electron/session/notificationCapture'
@@ -100,6 +101,15 @@ describe('snippetFromAgentEndMessages', () => {
   it('returns null when the payload has no assistant text', () => {
     expect(snippetFromAgentEndMessages([userText('hello')])).toBeNull()
     expect(snippetFromAgentEndMessages(undefined)).toBeNull()
+  })
+
+  it('uses run text only for terminal run rows and reasons for attention rows', () => {
+    expect(notificationSnippet('finished', 'assistant text', undefined)).toBe('assistant text')
+    expect(notificationSnippet('aborted', 'assistant text', undefined)).toBe('assistant text')
+    expect(notificationSnippet('needs_input', 'stale run text', 'Allow?')).toBe('Allow?')
+    expect(notificationSnippet('error', 'stale run text', 'boom')).toBe('boom')
+    expect(notificationSnippet('needs_input', undefined, undefined)).toBe('Waiting for input')
+    expect(notificationSnippet('error', undefined, undefined)).toBe('Run failed')
   })
 })
 
