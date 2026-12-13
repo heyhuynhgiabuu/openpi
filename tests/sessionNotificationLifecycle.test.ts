@@ -70,7 +70,7 @@ interface TrackerFixture {
   releaseCapture: () => void
 }
 
-function createTrackerFixture(notifications: NotificationStore): TrackerFixture {
+function createTrackerFixture(notifications: NotificationStore, probes?: string[]): TrackerFixture {
   const listeners = new Map<number, (event: ActivityEvent) => void>()
   let releaseCapture: () => void = () => undefined
   let markCaptureStarted: () => void = () => undefined
@@ -89,7 +89,9 @@ function createTrackerFixture(notifications: NotificationStore): TrackerFixture 
   const tracker = createActivityTracker({
     subscribe: async (id, onEvent) => {
       listeners.set(id, onEvent)
+      probes?.push(`subscribe:${id}`)
       return async () => {
+        probes?.push(`stop:${id}`)
         listeners.delete(id)
       }
     },
@@ -181,6 +183,44 @@ describe('durable lifecycle notification cleanup', () => {
       `select deleted_at from sessions where path in ('durable://7', 'durable://8')`
     )
     expect(rows.every((row) => row.deleted_at !== null)).toBe(true)
+  })
+
+  it('serializes overlapping deletes so restore cannot reopen a conversation mid-drain', async () => {
+    const { index, notifications } = await openFixture()
+    await index.database.exec(`
+      create trigger reject_notification_delete
+      before delete on notification_events
+      begin
+        select raise(abort, 'notification delete blocked');
+      end;
+    `)
+    // Make target lookup immediate so timing cannot decide whether the queued second
+    // operation reaches the drain; the mutation still uses the real store.
+    vi.spyOn(index, 'listDurableDeletionTargets').mockImplementation(async () => [8])
+    const probes: string[] = []
+    const capture = createTrackerFixture(notifications, probes)
+    await capture.tracker.sync([8])
+    capture.emit(8, { type: 'agent_start' })
+    capture.emit(8, { type: 'agent_settled', aborted: false })
+    await capture.captureStarted
+    probes.length = 0
+
+    const lifecycle = registerLifecycle(index, capture.tracker)
+    const deleteSession = lifecycle.handlers.get(IPC.DELETE_SESSION)
+    if (!deleteSession) throw new Error('Expected DELETE_SESSION handler')
+    const first = Promise.resolve(deleteSession({}, { path: 'durable://8' }))
+    await vi.waitFor(() => {
+      expect(lifecycle.removeActivity).toHaveBeenCalledTimes(1)
+    })
+    const second = Promise.resolve(deleteSession({}, { path: 'durable://8' }))
+    const firstRejection = expect(first).rejects.toThrow(/notification delete blocked/)
+    const secondRejection = expect(second).rejects.toThrow(/notification delete blocked/)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(lifecycle.removeActivity).toHaveBeenCalledTimes(1)
+    capture.releaseCapture()
+    await Promise.all([firstRejection, secondRejection])
+    expect(probes).toEqual(['stop:8', 'subscribe:8', 'stop:8', 'subscribe:8'])
   })
 
   it('rolls back the lifecycle mutation when notification deletion fails and restores live tracking', async () => {

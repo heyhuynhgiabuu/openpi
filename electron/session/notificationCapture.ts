@@ -123,6 +123,10 @@ export function notificationKindForTransition(
   ) {
     return 'finished'
   }
+  // ui_prompt_start currently never reaches this tracker in production: the
+  // global MainExtensionUiGate ask carries no conversation identity and prompt
+  // events only flow through the foreground sidecar stream (#316). This
+  // capture arm activates once that conversation-scoped wiring lands.
   if (
     event.type === 'ui_prompt_start' &&
     next.status === 'needs_input' &&

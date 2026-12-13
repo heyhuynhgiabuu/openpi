@@ -2,6 +2,19 @@ import type { DurableMainHost } from './durableMainTypes'
 
 type ActivityHost = DurableMainHost | null | undefined
 
+/** Serialize lifecycle critical sections; a rejected operation still releases the queue. */
+export function createLifecycleSerializer() {
+  let tail: Promise<void> = Promise.resolve()
+  return function serializeLifecycle<T>(operation: () => Promise<T>): Promise<T> {
+    const run = tail.then(operation)
+    tail = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
+  }
+}
+
 /**
  * Archive/delete visibility cleanup is best-effort: the lifecycle mutation is
  * the authoritative operation and must not fail because the host is closing.
