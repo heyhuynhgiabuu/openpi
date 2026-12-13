@@ -84,6 +84,24 @@ describe('browserAgentBridge', () => {
     expect(bridge.acquireControl(10)).toEqual({ type: 'ok' })
   })
 
+  it('releaseControl(conversationId) releases the agent cdp session too', () => {
+    const releaseOwner = vi.fn()
+    const { bridge } = harness(fakeController(releaseOwner))
+    bridge.acquireControl(7)
+    bridge.releaseControl(7)
+    expect(bridge.isAgentControlling()).toBe(false)
+    expect(releaseOwner).toHaveBeenCalledWith('agent', 'browser control released')
+  })
+
+  it('endRun releases the agent cdp session when control was held', () => {
+    const releaseOwner = vi.fn()
+    const { bridge } = harness(fakeController(releaseOwner))
+    bridge.acquireControl(9)
+    bridge.endRun(9)
+    expect(bridge.isAgentControlling()).toBe(false)
+    expect(releaseOwner).toHaveBeenCalledWith('agent', 'agent run ended')
+  })
+
   it('endRun releases held control and clears the stopped mark', () => {
     const { bridge, emitted } = harness()
     bridge.acquireControl(9)

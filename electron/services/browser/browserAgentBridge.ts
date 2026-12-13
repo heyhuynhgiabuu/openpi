@@ -62,11 +62,14 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
     if (list.length < 20) list.push(text)
   }
 
-  const release = () => {
+  const release = (cdpReason: string) => {
     if (controlling === null) return
     const released = controlling
     controlling = null
     grants.delete(released)
+    // The debugger never outlives control — a hidden agent session must not
+    // stay attached to the guest page.
+    deps.getController()?.cdp().releaseOwner('agent', cdpReason)
     deps.emit(state())
   }
 
@@ -92,17 +95,13 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
     releaseControl(who) {
       if (controlling === null) return
       if (who !== 'user-stop' && who !== controlling) return
-      const released = controlling
-      if (who === 'user-stop') stopped.add(released)
-      release()
-      // Stop releases the debugger too — the user should never be left with a
-      // hidden agent session still attached to the guest page.
-      deps.getController()?.cdp().releaseOwner('agent', 'user stopped the agent')
+      if (who === 'user-stop') stopped.add(controlling)
+      release(who === 'user-stop' ? 'user stopped the agent' : 'browser control released')
     },
     endRun(conversationId) {
       stopped.delete(conversationId)
       navNotes.delete(conversationId)
-      if (controlling === conversationId) release()
+      if (controlling === conversationId) release('agent run ended')
     },
     isAgentControlling() {
       return controlling !== null
