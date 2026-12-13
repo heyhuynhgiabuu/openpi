@@ -2,7 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { OutputLine } from '../src/lib/ipc'
-import { IPC } from '../src/lib/ipc'
+import { IPC, notificationSnapshotSchema } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
 import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
@@ -41,6 +41,8 @@ import { createPiEnvDaemonResolver } from './services/piEnvDaemonResolver'
 import { registerUnifiedShutdown } from './services/mainAppShutdown'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
 import { createRemoteTargetStore, type RemoteTargetStore } from './session/remoteTargetStore'
+import type { NotificationCapture } from './session/notificationCapture'
+import { createNotificationStore, type NotificationStore } from './session/notificationStore'
 import { SessionIndexStore } from './session/sessionIndex'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
@@ -63,6 +65,7 @@ let artifactWatcher: ArtifactWatcher | null = null
 let appInitialized = false
 let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
+let notificationStore: NotificationStore | null = null
 let remoteTargetStore: RemoteTargetStore | null = null
 let durableMainHost: DurableMainHost | null = null
 
@@ -80,6 +83,26 @@ function emitOutputLine(line: OutputLine): void {
   outputBuffer.push(line)
   if (outputBuffer.length > OUTPUT_BUFFER_MAX) outputBuffer.shift()
   mainWindow?.webContents.send(IPC.OUTPUT_APPEND, line)
+}
+
+async function emitNotificationsChanged(): Promise<void> {
+  if (!notificationStore) return
+  try {
+    const snapshot = notificationSnapshotSchema.parse(await notificationStore.snapshot())
+    mainWindow?.webContents.send(IPC.NOTIFICATIONS_UPDATE, snapshot)
+  } catch (error) {
+    emitOutputLine({
+      level: 'warn',
+      text: `[notifications] snapshot push failed: ${error instanceof Error ? error.message : String(error)}`,
+      ts: Date.now(),
+    })
+  }
+}
+
+async function captureNotification(input: NotificationCapture): Promise<void> {
+  if (!notificationStore) return
+  await notificationStore.insert(input)
+  await emitNotificationsChanged()
 }
 
 installProcessCrashHooks(emitOutputLine)
@@ -134,6 +157,8 @@ function registerHandlers(): void {
     getMainWindow: () => mainWindow,
     outputBuffer,
     getSessionIndex: () => sessionIndex,
+    getNotificationStore: () => notificationStore,
+    emitNotificationsChanged,
     getRemoteTargetStore: () => remoteTargetStore,
     getCustomizationsHost,
     getFffHost,
@@ -172,6 +197,7 @@ app.whenReady().then(async () => {
 
   unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
   sessionIndex = await SessionIndexStore.open(unifiedDb.db)
+  notificationStore = createNotificationStore(unifiedDb.db)
   remoteTargetStore = createRemoteTargetStore(
     unifiedDb.db,
     path.join(app.getPath('userData'), 'ssh_known_hosts')
@@ -192,6 +218,7 @@ app.whenReady().then(async () => {
     emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
     onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
     onActivityUpdate: (entry) => mainWindow?.webContents.send(IPC.SESSION_ACTIVITY_UPDATE, entry),
+    captureNotification,
     onSessionIndexChanged: () => mainWindow?.webContents.send(IPC.SESSION_INDEX_UPDATED),
     resolveSshTarget: (targetId) =>
       Promise.resolve(remoteTargetStore?.resolveSshTarget(targetId) ?? null),

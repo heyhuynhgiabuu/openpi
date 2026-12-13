@@ -33,6 +33,8 @@ import { registerSessionArchiveIpc } from '../session/archiveIpc'
 import { parseDurableSessionPath } from '../session/durablePath'
 import { registerActivityIpc } from '../session/activityIpc'
 import { registerSessionsIpc } from '../session/ipc'
+import { registerNotificationIpc } from '../session/notificationIpc'
+import type { NotificationStore } from '../session/notificationStore'
 import * as sessionHost from '../session/sessionHost'
 import type { RemoteTargetStore } from '../session/remoteTargetStore'
 import type { SessionIndexStore } from '../session/sessionIndex'
@@ -64,6 +66,8 @@ interface RegisterMainIpcHandlersDeps {
   getMainWindow: () => BrowserWindow | null
   outputBuffer: OutputLine[]
   getSessionIndex: () => SessionIndexStore | null
+  getNotificationStore?: () => NotificationStore | null
+  emitNotificationsChanged?: () => Promise<void> | void
   getRemoteTargetStore?: () => RemoteTargetStore | null
   getRemoteHost: () => RemoteHost | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
@@ -219,6 +223,11 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     ipcMain: deps.ipcMain,
     getDurableMainHost: sessionHost.getDurableMainHost,
   })
+  registerNotificationIpc({
+    ipcMain: deps.ipcMain,
+    getNotificationStore: deps.getNotificationStore ?? (() => null),
+    onChanged: deps.emitNotificationsChanged,
+  })
   registerCustomizationsIpc({
     ipcMain: deps.ipcMain,
     getAgentDir,
@@ -275,6 +284,8 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getAgentDir,
     getSessionIndex: deps.getSessionIndex,
     getDurableMainHost: sessionHost.getDurableMainHost,
+    getNotificationStore: deps.getNotificationStore,
+    emitNotificationsChanged: deps.emitNotificationsChanged,
     getActiveSessionFile: () => sessionHost.getSessionState()?.sessionFile ?? null,
     getActiveCwd: () => threadCwdRegistry.resolveSafe(),
     startSession: sessionHost.startSession,

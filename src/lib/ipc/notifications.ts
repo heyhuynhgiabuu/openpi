@@ -17,9 +17,12 @@ export const notificationItemSchema = z.object({
 })
 export type NotificationItem = z.infer<typeof notificationItemSchema>
 
+export const notificationListSchema = z.array(notificationItemSchema).max(200)
+export const notificationUnreadCountSchema = z.number().int().nonnegative()
+
 export const notificationSnapshotSchema = z.object({
-  items: z.array(notificationItemSchema).max(200),
-  unreadCount: z.number().int().nonnegative(),
+  items: notificationListSchema,
+  unreadCount: notificationUnreadCountSchema,
 })
 export type NotificationSnapshot = z.infer<typeof notificationSnapshotSchema>
 
