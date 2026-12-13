@@ -237,4 +237,32 @@ describe('durableActivity.onPrompt — needs_input wiring', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(world.statusOf(5)).not.toBe('needs_input')
   })
+
+  it('endRemoval hands authority back to the index: archived refuses, unarchived admits', async () => {
+    // The removal mark guards only the mutation window. Once archive lands the index
+    // says archived (refused); unarchive flips it back and prompts must flow again.
+    const archivedIds = [1]
+    const world = makeWorld([1], { archivedIds })
+    await world.activity.removeActivity(1)
+    world.activity.endRemoval(1)
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.statusOf(1)).toBeUndefined()
+    expect(world.subscribed).toEqual([])
+
+    archivedIds.length = 0 // markDurableSessionsArchived(paths, null) landed
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(1) === 'needs_input')
+    expect(world.captures[0]?.kind).toBe('needs_input')
+  })
+
+  it('endRemoval releases a never-opened id after the mutation settles', async () => {
+    // A failed mutation can strand the mark on cascade ids that were never tracked.
+    const world = makeWorld([5])
+    await world.activity.removeActivity(5)
+    world.activity.endRemoval(5)
+    world.activity.onPrompt(5, 'start', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(5) === 'needs_input')
+    expect(world.captures[0]?.kind).toBe('needs_input')
+  })
 })

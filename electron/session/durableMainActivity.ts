@@ -21,6 +21,7 @@ export interface DurableMainActivity {
   onPrompt: (conversationId: number | undefined, phase: 'start' | 'end', title: string) => void
   remove: (conversationId: number) => Promise<boolean>
   restore: (conversationId: number) => Promise<void>
+  endRemoval: (conversationId: number) => void
   close: () => Promise<void>
 }
 
@@ -51,6 +52,7 @@ export function createDurableMainActivity(deps: {
     onPrompt: activity.onPrompt,
     remove: activity.removeActivity,
     restore: activity.restoreActivity,
+    endRemoval: activity.endRemoval,
     close: activity.close,
   }
 }

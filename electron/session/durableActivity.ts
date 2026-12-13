@@ -30,6 +30,8 @@ export interface DurableActivity {
   removeActivity: (conversationId: number) => Promise<boolean>
   /** Re-admit one conversation after a lifecycle mutation failed, then resync subscriptions. */
   restoreActivity: (conversationId: number) => Promise<void>
+  /** Clear the removal mark once the mutation settled; the session index is authoritative from then on. */
+  endRemoval: (conversationId: number) => void
   snapshot: () => ActivityEntry[]
   /** Re-subscribe to the wanted subset of the harness's open conversations. */
   resync: (harness: MultiDurableHarness) => void
@@ -227,6 +229,9 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
       if (activeId === conversationId) activeId = null
       await tracker.remove(conversationId)
       return wasOpened
+    },
+    endRemoval(conversationId) {
+      removedIds.delete(conversationId)
     },
     async restoreActivity(conversationId) {
       removedIds.delete(conversationId)

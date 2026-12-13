@@ -81,8 +81,14 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
         await deps.startSession(nextCwd).catch(() => undefined)
       }
       if (!index) return { changed: 0, indexAvailable: false }
-      const changed = await withActivityRestoreOnFailure(activityHost, removedActivityIds, () =>
-        index.markDurableSessionsDeleted(durablePaths, new Date().toISOString(), [...targetPathSet])
+      const changed = await withActivityRestoreOnFailure(
+        activityHost,
+        targetIds,
+        removedActivityIds,
+        () =>
+          index.markDurableSessionsDeleted(durablePaths, new Date().toISOString(), [
+            ...targetPathSet,
+          ])
       )
       emitNotificationsChanged()
       for (const dp of durablePaths) await cleanupSessionWorktree(index.database, dp)
@@ -141,6 +147,7 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
             const removedActivityIds = await removeActivityEntries(activityHost, activityIds)
             const changed = await withActivityRestoreOnFailure(
               activityHost,
+              activityIds,
               removedActivityIds,
               () =>
                 index.markDurableSessionsArchived(

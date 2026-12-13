@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
+import { durableSessionPath } from '../electron/session/durablePath'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 
 const openDbs: SqliteDatabase[] = []
@@ -112,5 +113,27 @@ describe('SessionIndexStore production adapter', () => {
 
     expect(await store.getSessionWorkspace('/sessions/thread.jsonl')).toBe(workspacePath)
     expect(await store.getSessionWorkspace('/sessions/missing.jsonl')).toBeNull()
+  })
+  it('markDurableSessionsArchived toggles isDurableSessionArchivedOrDeleted both ways', async () => {
+    const { store } = await createMemoryStore()
+    const sessionPath = durableSessionPath(42)
+    await store.upsertDurableSession({
+      path: sessionPath,
+      sessionId: 'durable-42',
+      cwd: '/tmp/project',
+      title: 'Session',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      durableConversationId: 42,
+    })
+    expect(store.isDurableSessionArchivedOrDeleted(sessionPath)).toBe(false)
+
+    await store.markDurableSessionsArchived([sessionPath], new Date().toISOString())
+    expect(store.isDurableSessionArchivedOrDeleted(sessionPath)).toBe(true)
+
+    // Unarchive goes through the same writer with a null timestamp; the
+    // refreshed durableMeta must flip the admission guard back off.
+    await store.markDurableSessionsArchived([sessionPath], null)
+    expect(store.isDurableSessionArchivedOrDeleted(sessionPath)).toBe(false)
   })
 })

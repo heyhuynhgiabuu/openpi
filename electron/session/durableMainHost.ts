@@ -227,6 +227,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     markAllActivityViewed: activityHost.markAllViewed,
     removeActivity: (conversationId) => activityHost.remove(conversationId),
     restoreActivity: (conversationId) => activityHost.restore(conversationId),
+    endRemoval: (conversationId) => activityHost.endRemoval(conversationId),
     async detachForeground(): Promise<void> {
       attachGeneration += 1
       await stopEvents()

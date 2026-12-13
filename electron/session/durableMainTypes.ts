@@ -73,6 +73,8 @@ export interface DurableMainHost {
   removeActivity(conversationId: number): Promise<boolean>
   /** Best-effort re-admission after a lifecycle mutation fails and the conversation stays live. */
   restoreActivity(conversationId: number): Promise<void>
+  /** Clear the removal mark once a lifecycle mutation settled; never blocks the mutation itself. */
+  endRemoval(conversationId: number): void
   detachForeground(): Promise<void>
   abortConversation(conversationId: number): Promise<void>
   exportConversation(conversationId: number, targetPath: string): Promise<void>
