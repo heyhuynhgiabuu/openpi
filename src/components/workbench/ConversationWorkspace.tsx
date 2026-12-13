@@ -260,6 +260,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             onOpenHistory={() => props.overviewHandlers.onOpenHistory()}
             onOpenFileSearch={() => props.overviewHandlers.onOpenFileSearch()}
             onOpenTerminal={props.overviewHandlers.onOpenTerminal}
+            onOpenBrowser={props.overviewHandlers.onOpenBrowser}
             onOpenSideQuestion={props.overviewHandlers.onOpenSideQuestion}
             onOpenSubagent={(id) => props.overviewHandlers.onOpenSubagent(id)}
             onOpenFile={props.fm.openFile}

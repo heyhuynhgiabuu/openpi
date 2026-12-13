@@ -206,6 +206,7 @@ export function WorkbenchLayout(props: {
                   onOpenHistory: fm.openHistoryTab,
                   onOpenFileSearch: () => props.setFileSearchOpen(true),
                   onOpenTerminal: props.onOpenTerminal,
+                  onOpenBrowser: fm.openBrowserTab,
                   onOpenSideQuestion: () => openSideQuestion(),
                   onOpenSubagent: (childId) => fm.openSubagentTab(childId),
                 }}

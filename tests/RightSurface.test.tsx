@@ -82,6 +82,35 @@ describe('RightPanelOverview', () => {
     expect(onOpenFileSearch).toHaveBeenCalledTimes(1)
     expect(onOpenSubagent).toHaveBeenCalledWith(101)
   })
+
+  it('renders a Browser item that opens the Browser tab, and honors the visibility toggle', () => {
+    const onOpenBrowser = vi.fn()
+    const base = {
+      changeCount: 0,
+      reviewChangeCount: 0,
+      subagents: [],
+      onOpenReview: vi.fn(),
+      onOpenFiles: vi.fn(),
+      onOpenChanges: vi.fn(),
+      onOpenHistory: vi.fn(),
+      onOpenFileSearch: vi.fn(),
+      onOpenSubagent: vi.fn(),
+    }
+
+    const shown = render(() => <RightPanelOverview {...base} onOpenBrowser={onOpenBrowser} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Browser$/i }))
+    expect(onOpenBrowser).toHaveBeenCalledTimes(1)
+    shown.unmount()
+
+    render(() => (
+      <RightPanelOverview
+        {...base}
+        onOpenBrowser={onOpenBrowser}
+        visibleSections={{ browser: false }}
+      />
+    ))
+    expect(screen.queryByRole('button', { name: /^Browser$/i })).toBeNull()
+  })
 })
 
 describe('NewTabLauncher', () => {
