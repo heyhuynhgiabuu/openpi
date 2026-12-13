@@ -37,6 +37,7 @@ import {
   House as HouseNode,
   type IconNode,
   Info as InfoNode,
+  Inbox as InboxNode,
   Keyboard as KeyboardNode,
   LayoutList as LayoutListNode,
   ListOrdered as ListOrderedNode,
@@ -193,6 +194,7 @@ export const Globe = createIcon(GlobeNode)
 export const GripVertical = createIcon(GripVerticalNode)
 export const House = createIcon(HouseNode)
 export const Info = createIcon(InfoNode)
+export const Inbox = createIcon(InboxNode)
 export const Keyboard = createIcon(KeyboardNode)
 export const LayoutList = createIcon(LayoutListNode)
 export const ListOrdered = createIcon(ListOrderedNode)
