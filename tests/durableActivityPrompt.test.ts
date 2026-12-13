@@ -16,7 +16,16 @@ vi.mock('../electron/services/notificationHost', () => ({
  * conversation the harness no longer has open must produce nothing.
  */
 
-function makeWorld(openIds: number[], options: { failFirstHarness?: boolean } = {}) {
+function makeWorld(
+  openIds: number[],
+  options: {
+    failFirstHarness?: boolean
+    /** child conversationId → root conversationId, as the session index would report it. */
+    roots?: Record<number, number>
+    /** conversationIds the session index reports as archived or deleted. */
+    archivedIds?: number[]
+  } = {}
+) {
   const listeners = new Map<number, Set<(event: Record<string, unknown>) => void>>()
   const pushed: ActivityEntry[] = []
   const captures: NotificationCapture[] = []
@@ -35,11 +44,16 @@ function makeWorld(openIds: number[], options: { failFirstHarness?: boolean } = 
       }
     },
   }
-  // SAFETY: durableActivity only reads getSessionTitle/getDurableWorkspacePath on the index
+  const durableId = (path: string) => Number(path.replace('durable://', ''))
+  // SAFETY: durableActivity only reads getSessionTitle/getDurableWorkspacePath/
+  // getDurableRootConversationId/isDurableSessionArchivedOrDeleted on the index
   // and subscribeEvents/listOpenConversationIds on the harness; other members would throw.
   const sessionIndex = {
     getSessionTitle: () => undefined,
     getDurableWorkspacePath: () => null,
+    getDurableRootConversationId: (path: string) => options.roots?.[durableId(path)] ?? null,
+    isDurableSessionArchivedOrDeleted: (path: string) =>
+      options.archivedIds?.includes(durableId(path)) ?? false,
   } as unknown as SessionIndexStore
   // SAFETY: the fake covers only the harness surface durableActivity calls.
   const typedHarness = harness as unknown as MultiDurableHarness
@@ -138,6 +152,79 @@ describe('durableActivity.onPrompt — needs_input wiring', () => {
     world.activity.onPrompt(5, 'start', 'Confirm write on protected path')
     await world.until(() => world.statusOf(5) === 'needs_input')
     expect(world.subscribed).toEqual([5])
+  })
+
+  it('a removed (archived/deleted) conversation is not re-admitted by a prompt start', async () => {
+    // Archive/delete drops the row from tracking but leaves the run — and its
+    // pending prompt — alive in the harness.
+    const world = makeWorld([1])
+    await world.activity.removeActivity(1)
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.statusOf(1)).toBeUndefined()
+    expect(world.subscribed).toEqual([])
+    expect(world.captures).toHaveLength(0)
+  })
+
+  it('restoreActivity clears the removal mark, so prompts track again', async () => {
+    const world = makeWorld([1])
+    await world.activity.removeActivity(1)
+    await world.activity.restoreActivity(1)
+    await world.until(() => world.statusOf(1) !== undefined)
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(1) === 'needs_input')
+    expect(world.captures[0]?.kind).toBe('needs_input')
+  })
+
+  it('a conversation the session index marks archived/deleted is skipped', async () => {
+    const world = makeWorld([1], { archivedIds: [1] })
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.statusOf(1)).toBeUndefined()
+    expect(world.subscribed).toEqual([])
+  })
+
+  it('a subagent child prompt attributes needs_input to the root conversation', async () => {
+    const world = makeWorld([1], { roots: { 7: 1 } })
+    world.activity.setActive(1)
+    world.activity.setActive(null)
+    world.resync()
+    await world.until(() => world.statusOf(1) !== undefined)
+    world.activity.onPrompt(7, 'start', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(1) === 'needs_input')
+    expect(world.statusOf(7)).toBeUndefined()
+    expect(world.captures).toHaveLength(1)
+    expect(world.captures[0]?.conversationId).toBe(1)
+
+    world.activity.onPrompt(7, 'end', 'Confirm write on protected path')
+    await world.until(() => world.statusOf(1) !== 'needs_input')
+    expect(world.statusOf(7)).toBeUndefined()
+  })
+
+  it('overlapping parent and child prompts keep needs_input until the last one ends', async () => {
+    const world = makeWorld([1], { roots: { 7: 1 } })
+    world.activity.setActive(1)
+    world.resync()
+    await world.until(() => world.statusOf(1) !== undefined)
+    world.activity.onPrompt(1, 'start', 'Confirm write on protected path')
+    world.activity.onPrompt(7, 'start', 'Confirm edit on protected path')
+    await world.until(() => world.statusOf(1) === 'needs_input')
+
+    world.activity.onPrompt(1, 'end', 'Confirm write on protected path')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.statusOf(1)).toBe('needs_input')
+
+    world.activity.onPrompt(7, 'end', 'Confirm edit on protected path')
+    await world.until(() => world.statusOf(1) !== 'needs_input')
+  })
+
+  it('a prompt with no resolvable conversation logs and produces no entry', async () => {
+    const world = makeWorld([1])
+    world.activity.onPrompt(9, 'start', 'Confirm write on protected path')
+    await world.until(() => world.logs.length > 0)
+    expect(world.logs[0]?.[0]).toBe('info')
+    expect(world.statusOf(9)).toBeUndefined()
+    expect(world.subscribed).toEqual([])
   })
 
   it('an end racing the start admission cannot leave needs_input stuck', async () => {

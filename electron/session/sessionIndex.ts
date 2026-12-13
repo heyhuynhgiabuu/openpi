@@ -189,6 +189,7 @@ export class SessionIndexStore {
         existing?.rootConversationId ?? input.rootConversationId ?? input.durableConversationId,
       ownerTaskId: input.ownerTaskId ?? null,
       deleted: existing?.deleted ?? false,
+      archived: existing?.archived ?? false,
       // Mirrors upsertDurableSessionRow's workspace column derivation.
       workspacePath: canonicalizePath((input.workspacePath ?? input.cwd).trim()),
     })
@@ -201,6 +202,11 @@ export class SessionIndexStore {
   getDurableRootConversationId(sessionPath: string): number | null {
     return this.durableMeta.get(sessionPath)?.rootConversationId ?? null
   }
+  /** Sync lifecycle lookup for the activity tracker's prompt admission checks. */
+  isDurableSessionArchivedOrDeleted(sessionPath: string): boolean {
+    const meta = this.durableMeta.get(sessionPath)
+    return meta !== undefined && (meta.deleted || meta.archived)
+  }
   /** Sync workspace lookup for the durable activity tracker's meta resolution. */
   getDurableWorkspacePath(sessionPath: string): string | null {
     return this.durableMeta.get(sessionPath)?.workspacePath ?? null
@@ -211,15 +217,22 @@ export class SessionIndexStore {
   listDurableBranchIds(rootId: number) {
     return _listDurableBranchIds(this.db, rootId)
   }
-  markDurableSessionsArchived(
+  async markDurableSessionsArchived(
     paths: readonly string[],
     archivedAt: string | null,
     notificationPaths: readonly string[] = []
   ) {
-    if (notificationPaths.length > 0) {
-      return archiveDurableSessionsWithNotifications(this.db, paths, notificationPaths, archivedAt)
-    }
-    return _markDurableSessionsArchived(this.db, paths, archivedAt)
+    const changes =
+      notificationPaths.length > 0
+        ? await archiveDurableSessionsWithNotifications(
+            this.db,
+            paths,
+            notificationPaths,
+            archivedAt
+          )
+        : await _markDurableSessionsArchived(this.db, paths, archivedAt)
+    for (const [p, meta] of await loadDurableSessionMeta(this.db)) this.durableMeta.set(p, meta)
+    return changes
   }
   async markDurableSessionsDeleted(
     paths: readonly string[],
