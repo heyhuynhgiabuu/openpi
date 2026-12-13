@@ -83,7 +83,7 @@ describe('sidebar activity sections and dots', () => {
     const sections = container.querySelectorAll('.sidebar-section')
     expect(sections[0]?.getAttribute('aria-label')).toBe('Needs attention')
     expect(sections[0]?.textContent).toContain('attention thread')
-    expect(sections[1]?.getAttribute('aria-label')).toBe('Pinned (1)')
+    expect(sections[1]?.getAttribute('aria-label')).toBe('Pinned')
     const attentionTitles = [...container.querySelectorAll('.sidebar-session-title')].filter(
       (el) => el.textContent === 'attention thread'
     )

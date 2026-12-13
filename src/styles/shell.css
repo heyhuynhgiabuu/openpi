@@ -2099,11 +2099,45 @@ body.panel-dragging {
   padding: 10px 12px 6px;
 }
 .sidebar-heading {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--ink);
+}
+.sidebar-new-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 6px 4px;
+  border-radius: 6px;
+}
+.sidebar-new-row:hover {
+  background: var(--surface-soft);
+}
+.sidebar-new-session {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.sidebar-new-session svg {
   color: var(--stone);
+}
+.sidebar-new-row .sidebar-new-worktree {
+  margin-right: 4px;
+  opacity: 0;
+}
+.sidebar-new-row:hover .sidebar-new-worktree,
+.sidebar-new-row:focus-within .sidebar-new-worktree {
+  opacity: 1;
 }
 .sidebar-header-btn,
 .sidebar-group-toggle,
@@ -2424,28 +2458,87 @@ body.panel-dragging {
 .sidebar-section-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 6px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  padding: 8px 2px 2px;
+}
+.sidebar-section-toggle {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
   color: var(--stone);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+.sidebar-section-toggle:hover {
+  color: var(--ink-soft);
+}
+.sidebar-section-icon.is-attention {
+  color: var(--warning);
+}
+.sidebar-section-count {
+  color: var(--ash);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar-section-chevron {
+  display: inline-flex;
+  opacity: 0;
+}
+.sidebar-section-heading:hover .sidebar-section-chevron,
+.sidebar-section-toggle:focus-visible .sidebar-section-chevron,
+.sidebar-section-heading[data-collapsed] .sidebar-section-chevron {
+  opacity: 1;
+}
+.sidebar-section-trailing {
+  display: inline-flex;
+  opacity: 0;
+}
+.sidebar-section-heading:hover .sidebar-section-trailing,
+.sidebar-section-trailing:focus-within {
+  opacity: 1;
 }
 .sidebar-group-toggle {
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: none;
-  letter-spacing: 0;
-  padding: 2px 5px;
+  padding: 4px;
 }
 .sidebar-group-label {
-  padding: 4px 6px 2px;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 2px;
+  font-size: 12px;
   color: var(--stone);
+}
+.sidebar-group-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.sidebar-search {
+  display: flex;
+  align-items: center;
+}
+.sidebar-search-close {
+  position: absolute;
+  right: 16px;
+  display: inline-flex;
+  padding: 3px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--stone);
+  cursor: pointer;
+}
+.sidebar-search-close:hover {
+  color: var(--ink);
 }
 
 /* Rows are single-line, ~30px: title left, badges + relative time right. */

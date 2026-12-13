@@ -32,6 +32,8 @@ export interface SidebarModelOptions {
 export interface SidebarSection {
   key: 'attention' | 'pinned' | 'recent'
   label: string
+  /** Rows in the section, shown next to the heading (Devin-style "Pinned 3"). */
+  count: number
   groups: SessionGroup[]
 }
 
@@ -66,13 +68,15 @@ export function buildSidebarSections(options: SidebarModelOptions): SidebarSecti
     sections.push({
       key: 'attention',
       label: 'Needs attention',
+      count: attentionSessions.length,
       groups: [{ key: 'attention', label: 'Needs attention', sessions: attentionSessions }],
     })
   }
   if (pinnedSessions.length > 0) {
     sections.push({
       key: 'pinned',
-      label: `Pinned (${pinnedSessions.length})`,
+      label: 'Pinned',
+      count: pinnedSessions.length,
       groups: [{ key: 'pinned', label: 'Pinned', sessions: pinnedSessions }],
     })
   }
@@ -80,6 +84,7 @@ export function buildSidebarSections(options: SidebarModelOptions): SidebarSecti
     sections.push({
       key: 'recent',
       label: 'Recent',
+      count: recentSessions.length,
       groups: groupSessions(recentSessions, options.groupBy),
     })
   }

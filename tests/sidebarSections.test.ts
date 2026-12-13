@@ -64,7 +64,8 @@ describe('buildSidebarSections', () => {
       groupBy: 'workspace',
     })
     expect(sections.map((s) => s.key)).toEqual(['pinned', 'recent'])
-    expect(sections[0]?.label).toBe('Pinned (1)')
+    expect(sections[0]?.label).toBe('Pinned')
+    expect(sections[0]?.count).toBe(1)
     expect(paths(sections[0])).toEqual(['/a.jsonl'])
     expect(paths(sections[1])).toEqual(['/b.jsonl'])
   })
