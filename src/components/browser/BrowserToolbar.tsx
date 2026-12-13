@@ -1,4 +1,12 @@
-import { ArrowLeft, ChevronRight, Code2, MousePointerClick, RotateCcw, Square } from '@/lib/icons'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ChevronRight,
+  Code2,
+  MousePointerClick,
+  RotateCcw,
+  Square,
+} from '@/lib/icons'
 import { createSignal, createTrackedEffect, Show } from 'solid-js'
 import type { BrowserDevicePreset, BrowserState } from '../../lib/ipc'
 
@@ -13,6 +21,7 @@ export interface BrowserToolbarProps {
   onPickToggle: () => void
   agentControlling: () => boolean
   onStopAgent: () => void
+  onAttachConsole: () => void
 }
 
 export function BrowserToolbar(props: BrowserToolbarProps) {
@@ -132,6 +141,18 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
       >
         <Code2 size={15} />
       </button>
+      <Show when={(props.state()?.consoleErrorCount ?? 0) > 0}>
+        <button
+          type="button"
+          class="browser-tool-btn browser-console-badge"
+          aria-label={`Attach ${props.state()?.consoleErrorCount} console errors to chat`}
+          title={`${props.state()?.consoleErrorCount} console errors — attach to chat`}
+          onClick={() => props.onAttachConsole()}
+        >
+          <AlertTriangle size={15} />
+          <span class="browser-console-count">{props.state()?.consoleErrorCount}</span>
+        </button>
+      </Show>
       <Show when={props.agentControlling()}>
         <div class="browser-agent-badge" role="status">
           <span>Agent is controlling this browser</span>

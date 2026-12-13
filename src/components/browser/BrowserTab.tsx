@@ -1,11 +1,13 @@
 import { createSignal, onCleanup, Show } from 'solid-js'
-import type { BrowserDevicePreset, BrowserState } from '../../lib/ipc'
+import type { BrowserConsoleEntry, BrowserDevicePreset, BrowserState } from '../../lib/ipc'
 import { overlaysOpen } from '../../lib/overlayState'
 import { useBrowserBounds } from '../../hooks/useBrowserBounds'
 import { BrowserToolbar } from './BrowserToolbar'
 
 export interface BrowserTabProps {
   active: () => boolean
+  /** Attach the newest console errors/warnings to the composer. */
+  onAttachConsole?: (entries: BrowserConsoleEntry[]) => void
 }
 
 export function BrowserTab(props: BrowserTabProps) {
@@ -99,6 +101,12 @@ export function BrowserTab(props: BrowserTabProps) {
         picking={picking}
         onPickToggle={togglePick}
         agentControlling={agentControlling}
+        onAttachConsole={() =>
+          void window.openpi.browser
+            .browserConsoleErrors()
+            .then((result) => props.onAttachConsole?.(result.entries))
+            .catch(() => undefined)
+        }
         onStopAgent={() => void window.openpi.browser.browserAgentStop().catch(() => undefined)}
       />
       <div

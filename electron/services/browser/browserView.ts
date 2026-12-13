@@ -7,9 +7,11 @@
 import { app, session, WebContentsView } from 'electron'
 import type { BrowserWindow, Input, Rectangle } from 'electron'
 import type {
+  BrowserConsoleEntry,
   BrowserDevicePreset,
   BrowserHistoryRequest,
   BrowserNavigateResult,
+  BrowserPickResult,
   BrowserSetBounds,
   BrowserShortcut,
   BrowserState,
@@ -17,6 +19,8 @@ import type {
 import { IPC } from '../../../src/lib/ipc'
 import { userNavigationAllowed, type NavigationVerdict } from './browserPolicy'
 import { createCdpSessionManager, type CdpSessionManager } from './cdpSession'
+import { createConsoleRing } from './consoleRing'
+import { attachBrowserContextMenu } from './browserMenu'
 import { createElementPicker } from './elementPicker'
 import {
   BROWSER_PARTITION,
@@ -69,6 +73,7 @@ export interface BrowserViewController {
   exists(): boolean
   webContents(): WebContentsView['webContents'] | null
   cdp(): CdpSessionManager
+  consoleErrors(): BrowserConsoleEntry[]
 }
 
 function inputShortcutKey(input: Input): string | null {
@@ -106,13 +111,14 @@ export function createBrowserViewController(
   let devicePreset: BrowserDevicePreset = 'responsive'
 
   const cdp = createCdpSessionManager({ contents: () => view?.webContents ?? null })
-  const picker = createElementPicker({
-    cdp,
-    emit: (result) => {
-      if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.BROWSER_PICK_RESULT, result)
-    },
-  })
+  const emitPickResult = (r: BrowserPickResult) => {
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.BROWSER_PICK_RESULT, r)
+  }
+  const ring = createConsoleRing({ onChange: () => sendStateDebounced() })
+  const picker = createElementPicker({ cdp, emit: emitPickResult })
 
+  // Console chatter bursts during page load — collapse pushes to 250 ms.
+  let stateTimer: NodeJS.Timeout | null = null
   const sendState = () => {
     if (!view || mainWindow.isDestroyed()) return
     const wc = view.webContents
@@ -122,8 +128,16 @@ export function createBrowserViewController(
       loading: wc.isLoading(),
       canGoBack: wc.navigationHistory.canGoBack(),
       canGoForward: wc.navigationHistory.canGoForward(),
+      consoleErrorCount: ring.count(),
     }
     mainWindow.webContents.send(IPC.BROWSER_STATE, state)
+  }
+  const sendStateDebounced = () => {
+    if (stateTimer) return
+    stateTimer = setTimeout(() => {
+      stateTimer = null
+      sendState()
+    }, 250)
   }
 
   const applyBounds = () => {
@@ -177,6 +191,14 @@ export function createBrowserViewController(
     })
     const wc = view.webContents
     guardBrowserContents(wc)
+    ring.attach(wc)
+    attachBrowserContextMenu(wc, {
+      emit: emitPickResult,
+      pickStart: () => void picker.start(),
+      openDevTools: () => void controller.toggleDevTools(),
+      agentControlled: () => cdp.holder() === 'agent',
+      page: () => ({ url: wc.getURL(), title: wc.getTitle() }),
+    })
     wc.on('did-navigate', sendState)
     wc.on('did-navigate-in-page', sendState)
     wc.on('page-title-updated', sendState)
@@ -262,6 +284,7 @@ export function createBrowserViewController(
     exists: () => view !== null,
     webContents: () => (view ? view.webContents : null),
     cdp: () => cdp,
+    consoleErrors: () => ring.snapshot(20),
   }
 
   mainWindow.on('closed', () => {

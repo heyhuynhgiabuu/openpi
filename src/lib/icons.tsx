@@ -77,6 +77,7 @@ import {
   Sparkles as SparklesNode,
   Square as SquareNode,
   Terminal as TerminalNode,
+  TextQuote as TextQuoteNode,
   TerminalSquare as TerminalSquareNode,
   ToggleLeft as ToggleLeftNode,
   Trash2 as Trash2Node,
@@ -238,6 +239,7 @@ export const SlidersHorizontal = createIcon(SlidersHorizontalNode)
 export const Sparkles = createIcon(SparklesNode)
 export const Square = createIcon(SquareNode)
 export const Terminal = createIcon(TerminalNode)
+export const TextQuote = createIcon(TextQuoteNode)
 export const TerminalSquare = createIcon(TerminalSquareNode)
 export const ToggleLeft = createIcon(ToggleLeftNode)
 export const Trash2 = createIcon(Trash2Node)

@@ -1,6 +1,7 @@
 import { ipcRenderer } from 'electron'
 import type {
   BrowserAgentState,
+  BrowserConsoleErrorsResult,
   BrowserDevicePreset,
   BrowserNavigateResult,
   BrowserPickResult,
@@ -11,7 +12,7 @@ import type {
 } from '../../src/lib/ipc'
 import {
   browserAgentStateSchema,
-  browserNavigateResultSchema,
+  browserConsoleErrorsResultSchema,
   browserPickResultSchema,
   browserShortcutSchema,
   browserStateSchema,
@@ -64,6 +65,11 @@ export const browserApi = {
   },
 
   browserAgentStop: (): Promise<void> => ipcRenderer.invoke(IPC.BROWSER_AGENT_STOP),
+
+  browserConsoleErrors: (): Promise<BrowserConsoleErrorsResult> =>
+    ipcRenderer
+      .invoke(IPC.BROWSER_CONSOLE_ERRORS)
+      .then((raw: unknown) => browserConsoleErrorsResultSchema.parse(raw)),
 
   browserAgentGetState: (): Promise<BrowserAgentState> =>
     ipcRenderer

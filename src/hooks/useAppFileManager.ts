@@ -1,13 +1,9 @@
-import { createSignal, onCleanup } from 'solid-js'
+import { createSignal } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, SkillItem } from '../lib/ipc'
 import { makeDiffPreviewTab } from '../lib/previewTabs'
-import {
-  BROWSER_ELEMENTS_MAX,
-  formatBrowserElementsPrompt,
-  type BrowserElementItem,
-} from '../lib/browserElements'
+import { useBrowserContext } from './useBrowserContext'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 import { usePreviewTabs } from './usePreviewTabs'
 
@@ -23,7 +19,7 @@ interface UseAppFileManagerOptions {
 export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [attachedFiles, setAttachedFiles] = createSignal<string[]>([])
   const [lineComments, setLineComments] = createSignal<FileLineComment[]>([])
-  const [browserElements, setBrowserElements] = createSignal<BrowserElementItem[]>([])
+  const browserCtx = useBrowserContext()
   const [loadedSkills, setLoadedSkills] = createSignal<SkillItem[]>([])
   const [hiddenModels, setHiddenModels] = createSignal<Set<string>>(new Set())
   const [diffFiles, setDiffFiles] = createSignal<GitChangedFile[]>([])
@@ -60,24 +56,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const removeLineComment = (id: string) => {
     setLineComments((prev) => prev.filter((comment) => comment.id !== id))
   }
-
-  const removeBrowserElement = (id: string) => {
-    setBrowserElements((prev) => prev.filter((el) => el.id !== id))
-  }
-
-  const offPickResult = window.openpi?.browser?.onBrowserPickResult((result) => {
-    if (result.type !== 'picked') return
-    const el: BrowserElementItem = {
-      ...result.element,
-      id: globalThis.crypto?.randomUUID?.() ?? `pick-${Date.now()}`,
-    }
-    setBrowserElements((prev) =>
-      prev.some((e) => e.url === el.url && e.selector === el.selector && e.html === el.html)
-        ? prev
-        : [...prev, el].slice(-BROWSER_ELEMENTS_MAX)
-    )
-  })
-  onCleanup(() => offPickResult?.())
 
   const addLoadedSkill = (skill: SkillItem) => {
     setLoadedSkills((prev) => (prev.some((s) => s.name === skill.name) ? prev : [...prev, skill]))
@@ -118,12 +96,8 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       setLineComments([])
     }
 
-    const elements = browserElements()
-    if (elements.length > 0) {
-      const elementsPrefix = formatBrowserElementsPrompt(elements)
-      prefix = prefix ? `${prefix}\n\n${elementsPrefix}` : elementsPrefix
-      setBrowserElements([])
-    }
+    const browserPrefix = browserCtx.collectPrefix()
+    if (browserPrefix) prefix = prefix ? `${prefix}\n\n${browserPrefix}` : browserPrefix
 
     return prefix
   }
@@ -133,7 +107,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       loadedSkills().length > 0 ||
       attachedFiles().length > 0 ||
       lineComments().length > 0 ||
-      browserElements().length > 0
+      browserCtx.hasContext()
     if (!options.input().trim() && !hasContext) return
     options.send((await collectContextPrefix()) || undefined)
   }
@@ -197,7 +171,9 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     // state
     attachedFiles,
     lineComments,
-    browserElements,
+    browserElements: browserCtx.browserElements,
+    browserSelections: browserCtx.browserSelections,
+    browserConsole: browserCtx.browserConsole,
     loadedSkills,
     hiddenModels,
     openFiles: tabs.openFiles,
@@ -241,7 +217,10 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     removeAttachedFile,
     addLineComment,
     removeLineComment,
-    removeBrowserElement,
+    removeBrowserElement: browserCtx.removeBrowserElement,
+    removeBrowserSelection: browserCtx.removeBrowserSelection,
+    removeBrowserConsole: browserCtx.removeBrowserConsole,
+    addBrowserConsole: browserCtx.addBrowserConsole,
     addLoadedSkill,
     removeLoadedSkill,
     handleSend,

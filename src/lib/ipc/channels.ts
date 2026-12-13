@@ -219,6 +219,7 @@ export const IPC = {
   BROWSER_SHORTCUT: 'openpi:browser-shortcut',
   BROWSER_PICK_RESULT: 'openpi:browser-pick-result',
   BROWSER_AGENT_STATE: 'openpi:browser-agent-state',
+  BROWSER_CONSOLE_ERRORS: 'openpi:browser-console-errors',
   SESSION_ACTIVITY_UPDATE: 'openpi:session-activity-update',
   NOTIFICATIONS_UPDATE: 'openpi:notifications-update',
 } as const

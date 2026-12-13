@@ -239,7 +239,7 @@ export function ConversationPreviewSplit(props: {
 
             <Show when={hasBrowserTab()}>
               <div class="preview-tab-panel" hidden={!isBrowserActive()}>
-                <BrowserTab active={isBrowserActive} />
+                <BrowserTab active={isBrowserActive} onAttachConsole={fm.addBrowserConsole} />
               </div>
             </Show>
 
