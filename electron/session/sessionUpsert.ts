@@ -67,7 +67,11 @@ export async function upsertJsonlSessionRow(
     await tx.run(
       `insert into workspaces(path, display_name, last_opened_at)
        values (?, ?, coalesce((select last_opened_at from workspaces where path = ?), null))
-       on conflict(path) do update set display_name = excluded.display_name`,
+       on conflict(path) do update set
+         display_name = case
+           when workspaces.remote_target_id is not null then workspaces.display_name
+           else excluded.display_name
+         end`,
       workspacePath,
       displayNameForPath(workspacePath),
       workspacePath
@@ -190,7 +194,11 @@ export async function upsertDurableSessionRow(
   await tx.run(
     `insert into workspaces(path, display_name, last_opened_at)
      values (?, ?, coalesce((select last_opened_at from workspaces where path = ?), null))
-     on conflict(path) do update set display_name = excluded.display_name`,
+     on conflict(path) do update set
+       display_name = case
+         when workspaces.remote_target_id is not null then workspaces.display_name
+         else excluded.display_name
+       end`,
     workspacePath,
     displayNameForPath(workspacePath),
     workspacePath
