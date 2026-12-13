@@ -37,7 +37,10 @@ async function openFixture(): Promise<{
   const db = await openNodeSqliteDatabase(':memory:')
   databases.push(db)
   const index = await SessionIndexStore.open(db)
-  await index.upsertWorkspace('/workspace')
+  // upsertWorkspace canonicalizes the key (`/workspace` resolves to a
+  // drive-qualified path on Windows) — the FK inserts must use the key it
+  // actually stored, not the input literal.
+  const workspaceKey = await index.upsertWorkspace('/workspace')
   for (const [id, rootId, head] of [
     [7, 7, 1],
     [8, 7, 0],
@@ -46,9 +49,11 @@ async function openFixture(): Promise<{
       `insert into sessions(
          path, session_id, cwd, workspace_path, title, created_at, updated_at,
          durable_conversation_id, root_conversation_id, is_branch_head
-       ) values (?, ?, '/workspace', '/workspace', ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', ?, ?, ?)`,
+       ) values (?, ?, ?, ?, ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', ?, ?, ?)`,
       `durable://${id}`,
       `session-${id}`,
+      workspaceKey,
+      workspaceKey,
       `Session ${id}`,
       id,
       rootId,
