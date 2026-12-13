@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@solidjs/testing-library'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionList } from '../src/components/sidebar/SessionList'
 import { SessionRow } from '../src/components/sidebar/SessionRow'
@@ -252,5 +252,30 @@ describe('SessionList — search lifecycle', () => {
     fireEvent.input(input, { target: { value: 'second' } })
     flush()
     expect(container.querySelectorAll('.sidebar-session')).toHaveLength(1)
+  })
+
+  it('drops the filter when search is closed from outside the field', () => {
+    const [open, setOpen] = createSignal(true)
+    const props = {
+      sessions: [session({ title: 'first thread' }), session({ title: 'second thread' })],
+      activity: [],
+      workspaces: [],
+      activeSessionPath: null,
+      pinnedSessions: new Set<string>(),
+      onSelectSession: vi.fn(),
+      onPinSession: vi.fn(),
+      onArchiveSession: vi.fn(),
+      onRenameSession: vi.fn(),
+      onDeleteSession: vi.fn(),
+    }
+    const { container } = render(() => <SessionList {...props} searchOpen={open()} />)
+    const input = container.querySelector<HTMLInputElement>('.sidebar-search-input')
+    if (!input) throw new Error('search input not rendered')
+    fireEvent.input(input, { target: { value: 'second' } })
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(1)
+    setOpen(false)
+    flush()
+    expect(container.querySelectorAll('.sidebar-session')).toHaveLength(2)
   })
 })

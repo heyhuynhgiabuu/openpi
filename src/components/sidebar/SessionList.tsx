@@ -40,7 +40,10 @@ export function SessionList(props: SessionListProps) {
   const [groupBy, setGroupBy] = createSignal<GroupMode>('workspace')
   const [collapsedSections, setCollapsedSections] = createSignal<ReadonlySet<string>>(new Set())
   // A search shows every match: collapse is ignored while a query is active.
-  const isCollapsed = (key: string) => !query().trim() && collapsedSections().has(key)
+  // The filter only applies while the field is open — closing search from
+  // the header must not leave the list silently filtered.
+  const activeQuery = () => (props.searchOpen ? query() : '')
+  const isCollapsed = (key: string) => !activeQuery().trim() && collapsedSections().has(key)
   const toggleSection = (key: string) =>
     setCollapsedSections((current) => {
       const next = new Set(current)
@@ -60,7 +63,7 @@ export function SessionList(props: SessionListProps) {
       activity: props.activity,
       workspaces: props.workspaces,
       pinned: props.pinnedSessions,
-      query: query(),
+      query: activeQuery(),
       groupBy: groupBy(),
     })
   )
@@ -185,7 +188,9 @@ export function SessionList(props: SessionListProps) {
           when={sections().length > 0}
           fallback={
             <div class="sidebar-empty">
-              {query().trim() ? `No sessions matching "${query()}"` : 'No sessions yet.'}
+              {activeQuery().trim()
+                ? `No sessions matching "${activeQuery()}"`
+                : 'No sessions yet.'}
             </div>
           }
         >
