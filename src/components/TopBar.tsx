@@ -2,13 +2,10 @@
  * TopBar — SolidJS version.
  * Three-zone header: homescreen + new session · session tabs · workspace + git + settings.
  */
-import { GitBranch, House, Plus } from '@/lib/icons'
+import { GitBranch, House } from '@/lib/icons'
 import { createTrackedEffect, createMemo, createSignal, Show } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
-import { isMacPlatform } from '../lib/shortcutFormat'
-import { formatKeyLabel } from '../lib/keybindings'
-import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
 import { formatSessionTabTitle } from '../lib/sessionTitle'
 import { SessionProgressDot } from './conversation/SessionProgressDot'
 import { TopBarRightZone } from './TopBarRightZone'
@@ -18,9 +15,7 @@ interface Props {
   workspaceName: string
   worktreeBranch?: string | null
   gitBranch: string | null
-  gitStats?: { added: number; removed: number; untracked: number; changed?: number } | null
   gitUpstream?: string | null
-  gitChangeCount?: number | null
   onBranchClick?: () => void
   sessionName: string
   isStreaming: boolean
@@ -108,7 +103,7 @@ export function TopBar(props: Props) {
 
   return (
     <header class="topbar drag">
-      {/* ── Left zone: homescreen + new session ── */}
+      {/* ── Left zone: homescreen (new session lives in the sidebar) ── */}
       <div class="topbar-left-zone">
         <div class="topbar-left-buttons">
           <button
@@ -120,28 +115,6 @@ export function TopBar(props: Props) {
           >
             <House size={16} />
           </button>
-          <button
-            type="button"
-            class="topbar-icon-btn no-drag"
-            onClick={props.onNewSession}
-            title={`New thread (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
-            aria-label="New thread"
-          >
-            <Plus size={16} />
-          </button>
-          <Show when={props.onNewWorktreeSession}>
-            {(onNewWorktree) => (
-              <button
-                type="button"
-                class="topbar-icon-btn no-drag"
-                onClick={() => onNewWorktree()()}
-                title={`New worktree thread (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
-                aria-label="New worktree thread"
-              >
-                <GitBranch size={15} />
-              </button>
-            )}
-          </Show>
         </div>
       </div>
 
@@ -198,34 +171,9 @@ export function TopBar(props: Props) {
               >
                 <GitBranch size={11} class="topbar-branch-icon" />
                 {getBranch()}
-                <Show
-                  when={
-                    props.gitStats &&
-                    (props.gitStats.added > 0 ||
-                      props.gitStats.removed > 0 ||
-                      props.gitStats.untracked > 0)
-                  }
-                >
-                  <span class="topbar-branch-stats">
-                    <Show when={props.gitStats!.added > 0}>
-                      <span class="topbar-stat-add">+{props.gitStats!.added}</span>
-                    </Show>
-                    <Show when={props.gitStats!.removed > 0}>
-                      <span class="topbar-stat-rem">-{props.gitStats!.removed}</span>
-                    </Show>
-                    <Show when={props.gitStats!.untracked > 0}>
-                      <span class="topbar-stat-unt">?{props.gitStats!.untracked}</span>
-                    </Show>
-                  </span>
-                </Show>
               </button>
               <Show when={props.gitUpstream}>
                 <span class="topbar-upstream-chip">{props.gitUpstream}</span>
-              </Show>
-              <Show when={props.gitChangeCount && props.gitChangeCount > 0}>
-                <span class="topbar-change-count" title="Changed files">
-                  {props.gitChangeCount}
-                </span>
               </Show>
             </>
           )}

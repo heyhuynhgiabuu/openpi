@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, fireEvent } from '@solidjs/testing-library'
+import { render } from '@solidjs/testing-library'
 import { createRoot } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { createAppSessionMemos } from '../src/app/appSessionMemos'
@@ -162,9 +162,8 @@ describe('Worktree UI wiring', () => {
     })
   })
 
-  it('renders New worktree thread button and Worktree badge in TopBar', () => {
-    const onNewWorktreeSession = vi.fn()
-    const { getByLabelText, container, unmount } = render(() => (
+  it('shows the Worktree badge in TopBar without duplicating sidebar session actions', () => {
+    const { queryByLabelText, container, unmount } = render(() => (
       <TopBar
         workspaceName="openpi"
         worktreeBranch="openpi/a1b2c3d4"
@@ -178,14 +177,15 @@ describe('Worktree UI wiring', () => {
         activeSessionPath="durable://conv-1"
         onSelectSession={() => undefined}
         onNewSession={() => undefined}
-        onNewWorktreeSession={onNewWorktreeSession}
+        onNewWorktreeSession={() => undefined}
         onToggleHomescreen={() => undefined}
       />
     ))
 
-    const wtBtn = getByLabelText('New worktree thread')
-    fireEvent.click(wtBtn)
-    expect(onNewWorktreeSession).toHaveBeenCalledTimes(1)
+    // New session / worktree actions live in the sidebar (and the More menu);
+    // the TopBar must not render a second copy.
+    expect(queryByLabelText('New worktree thread')).toBeNull()
+    expect(queryByLabelText('New thread')).toBeNull()
 
     const chip = container.querySelector('.topbar-worktree-chip')
     expect(chip?.textContent).toBe('Worktree')

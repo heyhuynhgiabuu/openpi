@@ -1,4 +1,4 @@
-import { render } from '@solidjs/testing-library'
+import { fireEvent, render } from '@solidjs/testing-library'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionActivityDot } from '../src/components/sidebar/SessionActivityDot'
 import { SessionList } from '../src/components/sidebar/SessionList'
@@ -60,7 +60,6 @@ function renderList(overrides: Partial<Parameters<typeof SessionList>[0]> = {}) 
     activeSessionPath: null,
     pinnedSessions: new Set<string>(),
     onSelectSession: vi.fn(),
-    onNewSession: vi.fn(),
     onPinSession: vi.fn(),
     onArchiveSession: vi.fn(),
     onRenameSession: vi.fn(),
@@ -209,5 +208,18 @@ describe('SidebarRail attention badge', () => {
   it('caps counts above 99', () => {
     const { container } = renderRail(120)
     expect(container.querySelector('.sidebar-rail-badge')?.textContent).toBe('99+')
+  })
+  it('offers a worktree session action when wired', () => {
+    const onNewWorktreeSession = vi.fn()
+    const { getByLabelText } = render(() => (
+      <SidebarRail
+        attentionCount={0}
+        onExpand={() => undefined}
+        onNewSession={() => undefined}
+        onNewWorktreeSession={onNewWorktreeSession}
+      />
+    ))
+    fireEvent.click(getByLabelText('New worktree session'))
+    expect(onNewWorktreeSession).toHaveBeenCalledTimes(1)
   })
 })

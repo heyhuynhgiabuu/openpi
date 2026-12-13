@@ -41,7 +41,6 @@ function renderList(overrides: Partial<Parameters<typeof SessionList>[0]> = {}) 
     activeSessionPath: null,
     pinnedSessions: new Set<string>(),
     onSelectSession: vi.fn(),
-    onNewSession: vi.fn(),
     onPinSession: vi.fn(),
     onArchiveSession: vi.fn(),
     onRenameSession: vi.fn(),
@@ -155,5 +154,22 @@ describe('SessionRow', () => {
     ))
     expect(container.querySelector('.sidebar-session')?.classList.contains('is-active')).toBe(true)
     expect(container.querySelector('.sidebar-session-ssh')?.textContent).toBe('SSH')
+  })
+
+  it('labels workspace groups only when there is more than one', () => {
+    const single = renderList()
+    expect(single.container.querySelectorAll('.sidebar-group-label')).toHaveLength(0)
+    single.unmount()
+
+    const { container } = renderList({
+      sessions: [
+        session({ title: 'a', cwd: '/ws/a', workspacePath: '/ws/a', workspaceName: 'alpha' }),
+        session({ title: 'b', cwd: '/ws/b', workspacePath: '/ws/b', workspaceName: 'beta' }),
+      ],
+    })
+    const labels = [...container.querySelectorAll('.sidebar-group-label')].map(
+      (el) => el.textContent
+    )
+    expect(labels).toHaveLength(2)
   })
 })

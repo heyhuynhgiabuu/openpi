@@ -51,7 +51,6 @@ function listProps(overrides: Partial<Parameters<typeof SessionList>[0]> = {}) {
     activeSessionPath: null,
     pinnedSessions: new Set<string>(),
     onSelectSession: vi.fn(),
-    onNewSession: vi.fn(),
     onPinSession: vi.fn(),
     onArchiveSession: vi.fn(),
     onRenameSession: vi.fn(),

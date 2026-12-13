@@ -2,10 +2,13 @@
  * Sidebar — the persistent left sessions navigation. Expanded: fixed-width
  * session list with a resize handle. Collapsed (manual or auto): 44px rail.
  */
-import { PanelLeftClose } from '@/lib/icons'
+import { GitBranch, PanelLeftClose, Plus } from '@/lib/icons'
 import { createMemo, Show } from 'solid-js'
 import { useSessionActivity } from '../../hooks/useSessionActivity'
 import { NOTABLE_ACTIVITY_STATUSES } from '../../lib/ipc'
+import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
+import { formatKeyLabel } from '../../lib/keybindings'
+import { isMacPlatform } from '../../lib/shortcutFormat'
 import { ResizeHandle } from '../ResizeHandle'
 import { NotificationInbox } from './NotificationInbox'
 import { SessionList, type SessionListProps } from './SessionList'
@@ -17,6 +20,8 @@ export type SidebarProps = Omit<SessionListProps, 'activity'> & {
   onToggleCollapsed: () => void
   onResize: (delta: number) => void
   onResizeEnd: () => void
+  onNewSession: () => void
+  onNewWorktreeSession?: () => void
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -43,6 +48,7 @@ export function Sidebar(props: SidebarProps) {
             attentionCount={attentionCount()}
             onExpand={props.onToggleCollapsed}
             onNewSession={props.onNewSession}
+            onNewWorktreeSession={props.onNewWorktreeSession}
           />
         }
       >
@@ -50,6 +56,28 @@ export function Sidebar(props: SidebarProps) {
           <div class="sidebar-header">
             <span class="sidebar-heading">Sessions</span>
             <div class="sidebar-header-actions">
+              <button
+                type="button"
+                class="sidebar-header-btn sidebar-new-session"
+                title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
+                aria-label="New session"
+                onClick={props.onNewSession}
+              >
+                <Plus size={15} />
+              </button>
+              <Show when={props.onNewWorktreeSession}>
+                {(onNewWorktree) => (
+                  <button
+                    type="button"
+                    class="sidebar-header-btn sidebar-new-worktree"
+                    title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
+                    aria-label="New worktree session"
+                    onClick={() => onNewWorktree()()}
+                  >
+                    <GitBranch size={14} />
+                  </button>
+                )}
+              </Show>
               <NotificationInbox onSelectSession={props.onSelectSession} />
               <button
                 type="button"
@@ -69,8 +97,6 @@ export function Sidebar(props: SidebarProps) {
             activeSessionPath={props.activeSessionPath}
             pinnedSessions={props.pinnedSessions}
             onSelectSession={props.onSelectSession}
-            onNewSession={props.onNewSession}
-            onNewWorktreeSession={props.onNewWorktreeSession}
             onPinSession={props.onPinSession}
             onArchiveSession={props.onArchiveSession}
             onRenameSession={props.onRenameSession}
