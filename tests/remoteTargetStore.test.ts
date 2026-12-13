@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
@@ -9,7 +10,9 @@ import {
   toSshTargetConfig,
 } from '../electron/session/remoteTargetStore'
 import { runMigrations } from '../electron/session/sessionMigration'
-import { upsertWorkspace } from '../electron/session/sessionQueries'
+import { buildSessionInfo } from '../electron/session/sessionEntries'
+import { setWorkspaceTrust, upsertWorkspace } from '../electron/session/sessionQueries'
+import { upsertDurableSessionRow, upsertJsonlSessionRow } from '../electron/session/sessionUpsert'
 import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
 let db: SqliteDatabase
@@ -99,5 +102,71 @@ describe('remoteTargetStore', () => {
       key
     )
     expect(afterReopen?.display_name).toBe('Build:openpi')
+  })
+
+  it('preserves the remote label through session upserts and trust writes', async () => {
+    const store = createRemoteTargetStore(db, '/tmp/known_hosts')
+    const saved = await store.saveTarget({ label: 'Build', host: 'build.lan' })
+    const key = await store.upsertRemoteWorkspace(saved.id, '/srv/openpi')
+    const name = async () =>
+      (
+        await db.get<{ display_name: string }>(
+          'select display_name from workspaces where path = ?',
+          key
+        )
+      )?.display_name
+
+    await upsertDurableSessionRow(db, {
+      path: '/sessions/durable-1.jsonl',
+      sessionId: 'durable-1',
+      cwd: key,
+      title: 'durable session',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      durableConversationId: 7,
+    })
+    expect(await name()).toBe('Build:openpi')
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-jsonl-'))
+    const file = path.join(dir, 's.jsonl')
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        type: 'session',
+        id: 'j1',
+        cwd: key,
+        timestamp: '2026-01-01T00:00:00.000Z',
+      }) + '\n'
+    )
+    const info = buildSessionInfo(file)
+    expect(info).not.toBeNull()
+    if (info) await upsertJsonlSessionRow(db, info, 0, () => {})
+    expect(await name()).toBe('Build:openpi')
+    fs.rmSync(dir, { recursive: true, force: true })
+
+    await setWorkspaceTrust(db, key, true)
+    expect(await name()).toBe('Build:openpi')
+  })
+
+  it('still updates the display name for a local workspace', async () => {
+    const local = path.join(os.tmpdir(), 'localws')
+    await db.run("insert into workspaces(path, display_name) values (?, 'OldLabel')", local)
+    await upsertDurableSessionRow(db, {
+      path: '/sessions/durable-2.jsonl',
+      sessionId: 'durable-2',
+      cwd: local,
+      title: 'local session',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      durableConversationId: 8,
+    })
+    expect(
+      (
+        await db.get<{ display_name: string }>(
+          'select display_name from workspaces where path = ?',
+          local
+        )
+      )?.display_name
+    ).toBe('localws')
   })
 })
