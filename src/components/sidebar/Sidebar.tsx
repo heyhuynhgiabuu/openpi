@@ -3,9 +3,8 @@
  * session list with a resize handle. Collapsed (manual or auto): 44px rail.
  */
 import { GitBranch, Plus } from '@/lib/icons'
-import { createMemo, Show } from 'solid-js'
+import { Show } from 'solid-js'
 import { useSessionActivity } from '../../hooks/useSessionActivity'
-import { NOTABLE_ACTIVITY_STATUSES } from '../../lib/ipc'
 import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
 import { formatKeyLabel } from '../../lib/keybindings'
 import { isMacPlatform } from '../../lib/shortcutFormat'
@@ -26,18 +25,6 @@ export type SidebarProps = Omit<SessionListProps, 'activity'> & {
 
 export function Sidebar(props: SidebarProps) {
   const activity = useSessionActivity()
-  // Counts every notable attention entry, not just listed ones — the badge
-  // summarizes Needs attention, which is workspace-independent. Archived and
-  // deleted sessions can't inflate it: lifecycle IPC drops their tracker
-  // entries, whose final idle push clears the rows here.
-  const attentionCount = createMemo(
-    () =>
-      new Set(
-        activity()
-          .filter((entry) => NOTABLE_ACTIVITY_STATUSES.has(entry.status))
-          .map((entry) => entry.sessionPath)
-      ).size
-  )
 
   return (
     <nav class="app-sidebar" aria-label="Sessions" data-collapsed={props.collapsed || undefined}>
@@ -45,8 +32,6 @@ export function Sidebar(props: SidebarProps) {
         when={!props.collapsed}
         fallback={
           <SidebarRail
-            attentionCount={attentionCount()}
-            onExpand={props.onToggleCollapsed}
             onNewSession={props.onNewSession}
             onNewWorktreeSession={props.onNewWorktreeSession}
           />

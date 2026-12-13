@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@solidjs/testing-library'
 import { describe, expect, it, vi } from 'vitest'
-import { SessionActivityDot } from '../src/components/sidebar/SessionActivityDot'
+import { SessionActivityDot, SessionUnreadDot } from '../src/components/sidebar/SessionActivityDot'
 import { SessionList } from '../src/components/sidebar/SessionList'
 import { SidebarRail } from '../src/components/sidebar/SidebarRail'
 import type { ActivityEntry, ActivityStatus, SessionListItem } from '../src/lib/ipc'
@@ -148,20 +148,46 @@ describe('sidebar activity sections and dots', () => {
     expect(container.querySelector('.sidebar-session-workspace')).toBeNull()
   })
 
-  it('renders accessible dots for attention states', () => {
-    const cases: { status: ActivityStatus; label: string }[] = [
-      { status: 'needs_input', label: 'Agent needs input' },
-      { status: 'error', label: 'Agent error' },
-      { status: 'unreviewed', label: 'Agent output is unreviewed' },
+  it('renders Devin-style leading icons for attention states', () => {
+    const cases: { status: ActivityStatus; label: string; selector: string }[] = [
+      {
+        status: 'needs_input',
+        label: 'Agent needs input',
+        selector: '.sidebar-activity-needs-input',
+      },
+      { status: 'error', label: 'Agent error', selector: '.sidebar-activity-error' },
     ]
     for (const testCase of cases) {
       const { container, unmount } = render(() => <SessionActivityDot status={testCase.status} />)
-      const indicator = container.querySelector('.sidebar-sr-only')
-      expect(indicator?.textContent).toBe(testCase.label)
-      expect(container.querySelector('.sidebar-activity-dot')).toBeTruthy()
+      expect(container.querySelector('.sidebar-sr-only')?.textContent).toBe(testCase.label)
+      expect(container.querySelector(testCase.selector)).toBeTruthy()
       expect(container.querySelector('.sidebar-activity-spinner')).toBeNull()
       unmount()
     }
+  })
+
+  it('shows unreviewed output as a trailing unread dot, not a leading icon', () => {
+    const leading = render(() => <SessionActivityDot status="unreviewed" />)
+    expect(leading.container.querySelector('.sidebar-sr-only')).toBeNull()
+    expect(leading.container.querySelector('.sidebar-activity-idle')).toBeTruthy()
+    leading.unmount()
+    const trailing = render(() => <SessionUnreadDot status="unreviewed" />)
+    expect(trailing.container.querySelector('.sidebar-activity-unread')).toBeTruthy()
+    expect(trailing.container.querySelector('.sidebar-sr-only')?.textContent).toBe(
+      'Agent output is unreviewed'
+    )
+    trailing.unmount()
+    const idle = render(() => <SessionUnreadDot status="idle" />)
+    expect(idle.container.querySelector('.sidebar-activity-unread')).toBeNull()
+    idle.unmount()
+  })
+
+  it('marks idle worktree sessions with a branch icon', () => {
+    const { container } = render(() => (
+      <SessionActivityDot status="idle" worktreeBranch="openpi/a1b2" />
+    ))
+    expect(container.querySelector('.sidebar-activity-worktree')).toBeTruthy()
+    expect(container.querySelector('.sidebar-activity-idle')).toBeNull()
   })
 
   it('renders accessible spinners for running and compacting', () => {
@@ -178,47 +204,23 @@ describe('sidebar activity sections and dots', () => {
     }
   })
 
-  it('renders no status indicator for idle sessions', () => {
+  it('renders a muted dot without status text for idle sessions', () => {
     const { container } = render(() => <SessionActivityDot status="idle" />)
     expect(container.querySelector('.sidebar-sr-only')).toBeNull()
+    expect(container.querySelector('.sidebar-activity-idle')).toBeTruthy()
   })
 })
 
-describe('SidebarRail attention badge', () => {
-  const renderRail = (attentionCount: number) =>
-    render(() => (
-      <SidebarRail
-        attentionCount={attentionCount}
-        onExpand={() => undefined}
-        onNewSession={() => undefined}
-      />
-    ))
-
-  it('is hidden at zero', () => {
-    const { container } = renderRail(0)
-    expect(container.querySelector('.sidebar-rail-badge')).toBeNull()
-  })
-
-  it('shows the attention count', () => {
-    const { container, getByLabelText } = renderRail(3)
-    expect(container.querySelector('.sidebar-rail-badge')?.textContent).toBe('3')
-    expect(getByLabelText('Expand sessions sidebar, 3 need attention')).toBeTruthy()
-  })
-
-  it('caps counts above 99', () => {
-    const { container } = renderRail(120)
-    expect(container.querySelector('.sidebar-rail-badge')?.textContent).toBe('99+')
-  })
-  it('offers a worktree session action when wired', () => {
+describe('SidebarRail', () => {
+  it('offers create actions only — expanding lives on the TopBar toggle', () => {
     const onNewWorktreeSession = vi.fn()
-    const { getByLabelText } = render(() => (
-      <SidebarRail
-        attentionCount={0}
-        onExpand={() => undefined}
-        onNewSession={() => undefined}
-        onNewWorktreeSession={onNewWorktreeSession}
-      />
+    const { container, getByLabelText } = render(() => (
+      <SidebarRail onNewSession={() => undefined} onNewWorktreeSession={onNewWorktreeSession} />
     ))
+    const labels = [...container.querySelectorAll('.sidebar-rail-button')].map((b) =>
+      b.getAttribute('aria-label')
+    )
+    expect(labels).toEqual(['New session', 'New worktree session'])
     fireEvent.click(getByLabelText('New worktree session'))
     expect(onNewWorktreeSession).toHaveBeenCalledTimes(1)
   })

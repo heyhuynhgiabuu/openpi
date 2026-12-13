@@ -38,6 +38,9 @@ interface Props {
   onNewWorktreeSession?: () => void
   onToggleHomescreen: () => void
   onToggleSidebar?: () => void
+  /** Sidebar collapsed: the toggle then carries the Needs attention count the hidden list would show. */
+  sidebarCollapsed?: boolean
+  attentionCount?: number
   onOpenCommandPalette?: () => void
   workspacePath?: string
   isPinnedSession?: boolean
@@ -105,6 +108,8 @@ export function TopBar(props: Props) {
     }
   }
 
+  const railAttention = () => (props.sidebarCollapsed ? (props.attentionCount ?? 0) : 0)
+
   return (
     <header class="topbar drag">
       {/* ── Left zone: sidebar toggle, homescreen, command palette ── */}
@@ -114,12 +119,21 @@ export function TopBar(props: Props) {
             {(onToggle) => (
               <button
                 type="button"
-                class="topbar-icon-btn no-drag"
+                class="topbar-icon-btn topbar-sidebar-toggle no-drag"
                 onClick={() => onToggle()()}
                 title={`Toggle sessions sidebar (${formatKeyLabel(KEYBINDING_CONFIG.toggleSidebar.defaultKeys)})`}
-                aria-label="Toggle sessions sidebar"
+                aria-label={
+                  railAttention() > 0
+                    ? `Toggle sessions sidebar, ${railAttention()} need attention`
+                    : 'Toggle sessions sidebar'
+                }
               >
                 <PanelLeft size={16} />
+                <Show when={railAttention() > 0}>
+                  <span class="sidebar-rail-badge" aria-hidden="true">
+                    {railAttention() > 99 ? '99+' : railAttention()}
+                  </span>
+                </Show>
               </button>
             )}
           </Show>

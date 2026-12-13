@@ -223,4 +223,34 @@ describe('Worktree UI wiring', () => {
     expect(onOpenCommandPalette).toHaveBeenCalledTimes(1)
     unmount()
   })
+
+  it('shows the Needs attention count on the sidebar toggle only while collapsed', () => {
+    const base = {
+      workspaceName: 'openpi',
+      gitBranch: 'main',
+      sessionName: 's',
+      isStreaming: false,
+      onRenameSession: () => undefined,
+      onOpenWorkspace: () => undefined,
+      onOpenSettings: () => undefined,
+      sessions: [],
+      activeSessionPath: null,
+      onSelectSession: () => undefined,
+      onNewSession: () => undefined,
+      onToggleHomescreen: () => undefined,
+      onToggleSidebar: () => undefined,
+    }
+    const expanded = render(() => <TopBar {...base} attentionCount={3} sidebarCollapsed={false} />)
+    expect(expanded.container.querySelector('.sidebar-rail-badge')).toBeNull()
+    expanded.unmount()
+
+    const collapsed = render(() => <TopBar {...base} attentionCount={3} sidebarCollapsed />)
+    expect(collapsed.container.querySelector('.sidebar-rail-badge')?.textContent).toBe('3')
+    expect(collapsed.getByLabelText('Toggle sessions sidebar, 3 need attention')).toBeTruthy()
+    collapsed.unmount()
+
+    const capped = render(() => <TopBar {...base} attentionCount={120} sidebarCollapsed />)
+    expect(capped.container.querySelector('.sidebar-rail-badge')?.textContent).toBe('99+')
+    capped.unmount()
+  })
 })

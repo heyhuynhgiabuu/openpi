@@ -37,6 +37,7 @@ type SessionRow = {
   branch_count: number
   last_model: string
   file_mtime: number
+  worktree_branch?: string | null
 }
 
 // ── Workspace queries ───────────────────────────────────────────────────────
@@ -249,7 +250,9 @@ export async function listSessions(
        path, session_id, cwd, workspace_path, title, created_at, updated_at,
        message_count, first_message, '' as all_messages_text, parent_session_path,
        input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost,
-       entry_count, branch_count, last_model
+       entry_count, branch_count, last_model,
+       (select branch_name from session_worktrees w where w.session_path = sessions.path)
+         as worktree_branch
      from sessions
      where ${where.join(' and ')}
      order by ${orderBy}
@@ -277,6 +280,7 @@ export async function listSessions(
     entryCount: Number(row.entry_count),
     branchCount: Number(row.branch_count),
     lastModel: row.last_model ?? '',
+    worktreeBranch: row.worktree_branch ?? null,
     active: activeSessionPath === row.path,
   }))
 }
