@@ -2237,29 +2237,39 @@ body.panel-dragging {
 
 .sidebar-search {
   position: relative;
-  padding: 0 12px 8px;
+  padding: 0 10px 10px;
 }
 .sidebar-search-icon {
   position: absolute;
-  left: 22px;
-  top: 8px;
+  left: 20px;
+  top: 9px;
   color: var(--stone);
   pointer-events: none;
 }
 .sidebar-search-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 5px 8px 5px 26px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: transparent;
+  padding: 6px 10px 6px 28px;
+  border: 1px solid var(--hairline-soft);
+  border-radius: 8px;
+  background: var(--surface-soft);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 12.5px;
   font-family: inherit;
   outline: none;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+.sidebar-search-input::placeholder {
+  color: var(--ash);
+}
+.sidebar-search-input:hover {
+  border-color: var(--hairline);
 }
 .sidebar-search-input:focus {
   border-color: var(--graphite);
+  background: var(--surface-raised, var(--surface-soft));
 }
 
 .sidebar-list-scroll {

@@ -2566,33 +2566,76 @@
 
 .todo-list-tray {
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--ink-soft);
-  padding: 8px 12px;
   border: 1px solid var(--hairline-soft);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface-soft);
+  overflow: hidden;
+}
+.todo-list-tray__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.todo-list-tray__header:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.todo-list-tray__header svg {
+  color: var(--stone);
+  flex-shrink: 0;
 }
 .todo-list-tray__title {
-  margin-bottom: 6px;
-  color: var(--ink);
   font-weight: 600;
+}
+.todo-list-tray__source {
+  color: var(--ash);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.todo-list-tray__progress {
+  color: var(--stone);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 .todo-list-tray__items {
   margin: 0;
-  padding: 0 0 0 4px;
+  padding: 2px 10px 10px 10px;
   list-style: none;
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 .todo-list-tray__item {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
+}
+.todo-list-tray__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--stone);
 }
 .todo-list-tray__item--done {
   color: var(--ash);
+}
+.todo-list-tray__item--done span {
   text-decoration: line-through;
+}
+.todo-list-tray__item--done .todo-list-tray__icon {
+  color: var(--success, #4ade80);
 }
 
 @keyframes widget-enter {
