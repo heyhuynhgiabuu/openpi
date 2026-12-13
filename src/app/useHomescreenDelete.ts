@@ -1,6 +1,6 @@
 /**
- * Two-step homescreen session delete: clicking delete opens a confirm modal
- * with the session title; confirming moves the file to the OS trash via IPC.
+ * Two-step session delete: clicking delete opens a confirm modal with the
+ * session title; confirming moves the file to the OS trash via IPC.
  * For active .jsonl files the IPC archives first, then trashes.
  */
 

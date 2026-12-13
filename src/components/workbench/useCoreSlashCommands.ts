@@ -34,8 +34,6 @@ export function useCoreSlashCommands(
       onLogout: () => actions.onConnectProvider(),
       onNewSession: () => void session.createNewSession(),
       onOpenResumeDialog: () => {
-        // Open the homescreen overlay, which lists all sessions and
-        // workspaces — the natural place to pick something to resume.
         document.dispatchEvent(new CustomEvent('openpi:open-homescreen'))
       },
       onCycleThinking: () => {

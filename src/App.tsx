@@ -201,7 +201,6 @@ export default function App() {
               onRenameSession={topBar.openAndRename}
               onNewWorktreeSession={topBar.onNewWorktreeSession()}
               homescreenOpen={homescreenOpen()}
-              setHomescreenOpen={setHomescreenOpen}
               overviewOpen={chrome.overviewOpen()}
               sidePanelOpen={chrome.sidePanelOpen()}
               sidePanelExpanded={chrome.sidePanelExpanded()}

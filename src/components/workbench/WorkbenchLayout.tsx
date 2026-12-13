@@ -12,7 +12,6 @@ import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 import type { useWorkbenchLayout } from '../../hooks/useWorkbenchLayout'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { GitSyncAction, ModelInfo, SessionListItem } from '../../lib/ipc'
-import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { useSidebarChrome } from '../../app/useSidebarChrome'
 import type { useAppArchive } from '../../hooks/useAppArchive'
 import { Sidebar } from '../sidebar/Sidebar'
@@ -44,7 +43,6 @@ export function WorkbenchLayout(props: {
   /** Same source as topBar.onNewWorktreeSession — one enablement rule. */
   onNewWorktreeSession?: () => void
   homescreenOpen: boolean
-  setHomescreenOpen: (value: boolean) => void
   overviewOpen: boolean
   sidePanelOpen: boolean
   sidePanelExpanded: boolean
@@ -118,33 +116,14 @@ export function WorkbenchLayout(props: {
   return (
     <div class="workbench" ref={layout.setWorkbenchRef}>
       <Show when={props.homescreenOpen}>
-        <Loading fallback={<div class="homescreen-loading">Loading sessions…</div>}>
+        <Loading fallback={<div class="homescreen-loading">Loading usage…</div>}>
           <Homescreen
             sessions={props.session.sessions}
             workspaces={props.session.workspaces}
             selectedWorkspacePath={props.session.selectedWorkspacePath}
-            activeSessionPath={memos.activeSessionPath()}
-            onSelectSession={(path: string) => void props.session.openExistingSession({ path })}
-            onNewSession={() =>
-              void props.session
-                .createNewSession()
-                .then(() => props.setHomescreenOpen(false))
-                .catch(() => undefined)
-            }
-            onNewWorktreeSession={
-              !isRemoteWorkspaceKey(props.session.selectedWorkspacePath ?? memos.cwd())
-                ? () =>
-                    void props.session
-                      .createNewSession('worktree')
-                      .then(() => props.setHomescreenOpen(false))
-                      .catch(() => undefined)
-                : undefined
-            }
             onSelectWorkspace={(path: string) => void props.session.selectWorkspace(path)}
             onOpenWorkspace={() => void props.session.openWorkspace()}
             onOpenSshWorkspace={props.onOpenSshWorkspace}
-            onDeleteSession={props.requestDeleteSession}
-            onClose={() => props.setHomescreenOpen(false)}
           />
         </Loading>
       </Show>
