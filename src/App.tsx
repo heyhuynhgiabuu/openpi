@@ -1,5 +1,4 @@
 import { createMemo, createSignal, Show } from 'solid-js'
-import { gitChangeCount as changeCountOf } from './lib/gitStats'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExtensionUiOverlay } from './components/ExtensionUiOverlay'
 import { RefsPickerPanel } from './components/git/RefsPickerPanel'
@@ -19,11 +18,12 @@ import { registerAppGlobalListeners } from './app/appGlobalListeners'
 import { createAppSessionMemos } from './app/appSessionMemos'
 import { useHomescreenDelete } from './app/useHomescreenDelete'
 import { createSidePanelToggles, useWorkbenchChrome } from './app/useWorkbenchChrome'
+import { useSidebarChrome } from './app/useSidebarChrome'
+import { createTopBarDerived } from './app/topBarDerived'
 import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
-import type { AppInfo, GitSyncAction, SessionListItem } from './lib/ipc'
+import type { AppInfo, GitSyncAction } from './lib/ipc'
 import type { KeybindingOverrides } from './lib/keybindings'
-import { isRemoteWorkspaceKey } from './lib/workspaceLocation'
 
 export default function App() {
   const session = useOpenPiSession()
@@ -34,6 +34,11 @@ export default function App() {
     import('./components/customizations/CustomizationsModal').ActiveTab | undefined
   >(undefined)
   const chrome = useWorkbenchChrome()
+  const sidebar = useSidebarChrome({
+    sidePanelExpanded: chrome.sidePanelExpanded,
+    // Cmd-B must not flip a sidebar hidden behind the Homescreen overlay.
+    toggleBlocked: () => homescreenOpen(),
+  })
   const [scrollToMessageId, setScrollToMessageId] = createSignal<string | null>(null)
   // ConversationPane strips the `:` suffix; the nonce makes a repeat jump re-fire.
   const navigateToMessage = (entryId: string) => setScrollToMessageId(`${entryId}:${Date.now()}`)
@@ -77,7 +82,7 @@ export default function App() {
     setFileSearchOpen: fileManager.setFileSearchOpen,
     setFileFindOpen: fileManager.setFileFindOpen,
     setCustomizationsOpen,
-    toggleSidebar: () => setHomescreenOpen((prev) => !prev),
+    toggleSidebar: sidebar.toggleCollapsed,
     openFiles: fileManager.openFiles,
     activeFileIdx: fileManager.activeFileIdx,
     closeFile: fileManager.closeFile,
@@ -128,28 +133,14 @@ export default function App() {
         const cwd = memos.cwd
         const activeSessionPath = memos.activeSessionPath
 
-        const visibleModels = () =>
-          session.models.filter((m) => !fileManager.hiddenModels().has(`${m.provider}/${m.id}`))
-
-        const gitUpstream = createMemo(() => gitSyncLabel() || null)
-        const gitChangeCount = createMemo(() => changeCountOf(session.gitStats))
-        const onNewWorktreeSession = createMemo(() =>
-          !isRemoteWorkspaceKey(memos.cwd())
-            ? () => void session.createNewSession('worktree').catch(() => undefined)
-            : undefined
-        )
-        const isPinnedSession = createMemo(() => {
-          const p = activeSessionPath()
-          return p ? archive.pinnedSessions().has(p) : false
+        const topBar = createTopBarDerived({
+          session,
+          memos,
+          archive,
+          fileManager,
+          gitSyncLabel,
+          triggerRename: () => triggerRename,
         })
-        const togglePinActive = () => {
-          const p = activeSessionPath()
-          if (p) archive.togglePinSession(p)
-        }
-        const archiveActive = () => {
-          const p = activeSessionPath()
-          if (p) void archive.handleArchiveSession(p)
-        }
         return (
           <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
             <RefsPickerPanel
@@ -163,8 +154,8 @@ export default function App() {
               worktreeBranch={memos.worktreeBranch()}
               gitBranch={session.gitBranch}
               gitStats={session.gitStats}
-              gitUpstream={gitUpstream()}
-              gitChangeCount={gitChangeCount()}
+              gitUpstream={topBar.gitUpstream()}
+              gitChangeCount={topBar.gitChangeCount()}
               onBranchClick={() => toggleRefsRef?.()}
               sessionName={memos.displayName()}
               isStreaming={memos.conversationStreaming()}
@@ -181,16 +172,14 @@ export default function App() {
               // ── Session tabs ──
               sessions={session.sessions}
               activeSessionPath={activeSessionPath()}
-              onSelectSession={(path: string) =>
-                void session.openExistingSession({ path } as SessionListItem)
-              }
+              onSelectSession={(path: string) => void session.openExistingSession({ path })}
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
-              onNewWorktreeSession={onNewWorktreeSession()}
+              onNewWorktreeSession={topBar.onNewWorktreeSession()}
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
               workspacePath={cwd()}
-              isPinnedSession={isPinnedSession()}
-              onTogglePinSession={togglePinActive}
-              onArchiveSession={archiveActive}
+              isPinnedSession={topBar.isPinnedSession()}
+              onTogglePinSession={topBar.togglePinActive}
+              onArchiveSession={topBar.archiveActive}
               overviewOpen={chrome.overviewOpen()}
               onToggleOverview={chrome.toggleOverview}
               rightPanelOpen={chrome.sidePanelOpen()}
@@ -206,7 +195,11 @@ export default function App() {
               displayPreferences={displayPreferences()}
               scrollToMessageId={scrollToMessageId()}
               navigateToMessage={navigateToMessage}
-              visibleModels={visibleModels}
+              visibleModels={topBar.visibleModels}
+              sidebar={sidebar}
+              archive={archive}
+              onRenameSession={topBar.openAndRename}
+              onNewWorktreeSession={topBar.onNewWorktreeSession()}
               homescreenOpen={homescreenOpen()}
               setHomescreenOpen={setHomescreenOpen}
               overviewOpen={chrome.overviewOpen()}

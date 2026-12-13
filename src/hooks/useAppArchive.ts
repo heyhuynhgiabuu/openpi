@@ -47,31 +47,44 @@ export function useAppArchive() {
     }
   }
 
+  const unpinSession = (path: string) => {
+    setPinnedSessions((prev) => {
+      if (!prev.has(path)) return prev
+      const next = new Set(prev)
+      next.delete(path)
+      void window.openpi.setPref('pinned_sessions', JSON.stringify([...next]))
+      return next
+    })
+  }
+
   const togglePinSession = (path: string) => {
+    if (pinnedSessions().has(path)) {
+      unpinSession(path)
+      return
+    }
     setPinnedSessions((prev) => {
       const next = new Set(prev)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      next.add(path)
       void window.openpi.setPref('pinned_sessions', JSON.stringify([...next]))
       return next
     })
   }
 
   const handleArchiveSession = async (path: string) => {
-    if (pinnedSessions().has(path)) {
-      setPinnedSessions((prev) => {
-        const next = new Set(prev)
-        next.delete(path)
-        void window.openpi.setPref('pinned_sessions', JSON.stringify([...next]))
-        return next
-      })
-    }
+    unpinSession(path)
     await window.openpi.archiveSessions([path])
+  }
+
+  const unpinAll = (paths: string[]) => {
+    for (const path of paths) unpinSession(path)
   }
 
   const handleArchiveGroup = (label: string, paths: string[]) => {
     if (archiveSkipConfirm()) {
-      void window.openpi.archiveSessions(paths)
+      // Keep pins on sessions the archive fails on.
+      void window.openpi.archiveSessions(paths).then((result) => {
+        if (result.archived === paths.length) unpinAll(paths)
+      })
       return
     }
     setArchivePending({ label, paths })
@@ -84,7 +97,10 @@ export function useAppArchive() {
       setArchiveSkipConfirm(true)
       void window.openpi.setPref('archive_skip_confirm', 'true')
     }
-    await window.openpi.archiveSessions(pending.paths)
+    // Pins drop only after the archive succeeds — a cancelled or failed
+    // archive keeps them.
+    const result = await window.openpi.archiveSessions(pending.paths)
+    if (result.archived === pending.paths.length) unpinAll(pending.paths)
     setArchivePending(null)
   }
 
@@ -98,6 +114,7 @@ export function useAppArchive() {
       .then((v) => {
         if (v) {
           try {
+            // SAFETY: the pref is written by this module as a JSON string[].
             setPinnedSessions(new Set(JSON.parse(v) as string[]))
           } catch {
             /* ignore */

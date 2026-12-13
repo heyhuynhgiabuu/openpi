@@ -1755,13 +1755,17 @@
   backdrop-filter: blur(2px);
 }
 .arc-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1001;
   background: var(--surface-card);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--r-md);
   width: 420px;
   max-width: calc(100vw - 48px);
   padding: 20px;
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 16px;
