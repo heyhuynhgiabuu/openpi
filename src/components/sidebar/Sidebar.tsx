@@ -2,7 +2,7 @@
  * Sidebar — the persistent left sessions navigation. Expanded: fixed-width
  * session list with a resize handle. Collapsed (manual or auto): 44px rail.
  */
-import { GitBranch, PanelLeftClose, Plus } from '@/lib/icons'
+import { GitBranch, Plus } from '@/lib/icons'
 import { createMemo, Show } from 'solid-js'
 import { useSessionActivity } from '../../hooks/useSessionActivity'
 import { NOTABLE_ACTIVITY_STATUSES } from '../../lib/ipc'
@@ -79,15 +79,6 @@ export function Sidebar(props: SidebarProps) {
                 )}
               </Show>
               <NotificationInbox onSelectSession={props.onSelectSession} />
-              <button
-                type="button"
-                class="sidebar-collapse"
-                title="Collapse sessions sidebar"
-                aria-label="Collapse sessions sidebar"
-                onClick={props.onToggleCollapsed}
-              >
-                <PanelLeftClose size={14} />
-              </button>
             </div>
           </div>
           <SessionList

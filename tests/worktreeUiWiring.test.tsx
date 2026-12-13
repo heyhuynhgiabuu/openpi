@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from '@solidjs/testing-library'
+import { fireEvent, render } from '@solidjs/testing-library'
 import { createRoot } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { createAppSessionMemos } from '../src/app/appSessionMemos'
@@ -189,6 +189,38 @@ describe('Worktree UI wiring', () => {
 
     const chip = container.querySelector('.topbar-worktree-chip')
     expect(chip?.textContent).toBe('Worktree')
+    unmount()
+  })
+
+  it('orders the TopBar left zone: sidebar toggle, Home, command palette', () => {
+    const onToggleSidebar = vi.fn()
+    const onOpenCommandPalette = vi.fn()
+    const { container, getByLabelText, unmount } = render(() => (
+      <TopBar
+        workspaceName="openpi"
+        gitBranch="main"
+        sessionName="s"
+        isStreaming={false}
+        onRenameSession={() => undefined}
+        onOpenWorkspace={() => undefined}
+        onOpenSettings={() => undefined}
+        sessions={[]}
+        activeSessionPath={null}
+        onSelectSession={() => undefined}
+        onNewSession={() => undefined}
+        onToggleHomescreen={() => undefined}
+        onToggleSidebar={onToggleSidebar}
+        onOpenCommandPalette={onOpenCommandPalette}
+      />
+    ))
+    const labels = [...container.querySelectorAll('.topbar-left-buttons > button')].map((b) =>
+      b.getAttribute('aria-label')
+    )
+    expect(labels).toEqual(['Toggle sessions sidebar', 'Show homescreen', 'Open command palette'])
+    fireEvent.click(getByLabelText('Toggle sessions sidebar'))
+    fireEvent.click(getByLabelText('Open command palette'))
+    expect(onToggleSidebar).toHaveBeenCalledTimes(1)
+    expect(onOpenCommandPalette).toHaveBeenCalledTimes(1)
     unmount()
   })
 })

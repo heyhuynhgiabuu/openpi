@@ -2,7 +2,9 @@
  * TopBar — SolidJS version.
  * Three-zone header: homescreen + new session · session tabs · workspace + git + settings.
  */
-import { GitBranch, House } from '@/lib/icons'
+import { GitBranch, House, PanelLeft, Search } from '@/lib/icons'
+import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
+import { formatKeyLabel } from '../lib/keybindings'
 import { createTrackedEffect, createMemo, createSignal, Show } from 'solid-js'
 import type { ModelInfo, SessionListItem } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
@@ -35,6 +37,8 @@ interface Props {
   onNewSession: () => void
   onNewWorktreeSession?: () => void
   onToggleHomescreen: () => void
+  onToggleSidebar?: () => void
+  onOpenCommandPalette?: () => void
   workspacePath?: string
   isPinnedSession?: boolean
   onTogglePinSession?: () => void
@@ -103,9 +107,22 @@ export function TopBar(props: Props) {
 
   return (
     <header class="topbar drag">
-      {/* ── Left zone: homescreen (new session lives in the sidebar) ── */}
+      {/* ── Left zone: sidebar toggle, homescreen, command palette ── */}
       <div class="topbar-left-zone">
         <div class="topbar-left-buttons">
+          <Show when={props.onToggleSidebar}>
+            {(onToggle) => (
+              <button
+                type="button"
+                class="topbar-icon-btn no-drag"
+                onClick={() => onToggle()()}
+                title={`Toggle sessions sidebar (${formatKeyLabel(KEYBINDING_CONFIG.toggleSidebar.defaultKeys)})`}
+                aria-label="Toggle sessions sidebar"
+              >
+                <PanelLeft size={16} />
+              </button>
+            )}
+          </Show>
           <button
             type="button"
             class="topbar-icon-btn no-drag"
@@ -115,6 +132,19 @@ export function TopBar(props: Props) {
           >
             <House size={16} />
           </button>
+          <Show when={props.onOpenCommandPalette}>
+            {(onOpen) => (
+              <button
+                type="button"
+                class="topbar-icon-btn no-drag"
+                onClick={() => onOpen()()}
+                title={`Search commands and sessions (${formatKeyLabel(KEYBINDING_CONFIG.openCommandPalette.defaultKeys)})`}
+                aria-label="Open command palette"
+              >
+                <Search size={15} />
+              </button>
+            )}
+          </Show>
         </div>
       </div>
 

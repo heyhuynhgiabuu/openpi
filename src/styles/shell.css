@@ -2103,7 +2103,6 @@ body.panel-dragging {
   text-transform: uppercase;
   color: var(--stone);
 }
-.sidebar-collapse,
 .sidebar-header-btn,
 .sidebar-group-toggle,
 .sidebar-rail-button,
@@ -2118,7 +2117,6 @@ body.panel-dragging {
   cursor: pointer;
   padding: 3px;
 }
-.sidebar-collapse:hover,
 .sidebar-header-btn:hover,
 .sidebar-group-toggle:hover,
 .sidebar-rail-button:hover,

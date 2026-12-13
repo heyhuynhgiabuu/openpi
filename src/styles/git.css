@@ -2227,7 +2227,8 @@
   z-index: 9100;
   display: flex;
   justify-content: center;
-  padding-top: 300px;
+  align-items: flex-start;
+  padding-top: clamp(56px, 12vh, 120px);
   background: rgba(0, 0, 0, 0.18);
 }
 

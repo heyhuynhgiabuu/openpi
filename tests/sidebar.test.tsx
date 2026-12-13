@@ -34,17 +34,14 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
 }
 
 describe('Sidebar header actions', () => {
-  it('puts new session, new worktree, inbox, and collapse in one header row', () => {
+  it('puts new session, new worktree, and inbox in one header row', () => {
     const { container } = renderSidebar()
     const labels = [...container.querySelectorAll('.sidebar-header-actions > button')].map(
       (button) => button.getAttribute('aria-label')
     )
-    expect(labels).toEqual([
-      'New session',
-      'New worktree session',
-      'Notifications',
-      'Collapse sessions sidebar',
-    ])
+    expect(labels).toEqual(['New session', 'New worktree session', 'Notifications'])
+    // Collapse moved to the TopBar sidebar toggle.
+    expect(container.querySelector('.sidebar-collapse')).toBeNull()
     expect(container.querySelector('.sidebar-actions')).toBeNull()
   })
 

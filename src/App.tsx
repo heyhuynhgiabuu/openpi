@@ -175,6 +175,8 @@ export default function App() {
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
               onNewWorktreeSession={topBar.onNewWorktreeSession()}
               onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
+              onToggleSidebar={sidebar.toggleCollapsed}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
               workspacePath={cwd()}
               isPinnedSession={topBar.isPinnedSession()}
               onTogglePinSession={topBar.togglePinActive}
