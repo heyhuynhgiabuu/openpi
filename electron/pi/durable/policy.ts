@@ -3,7 +3,8 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import type { DocumentReader, ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
-import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
+import type { ExtensionUiRequest } from '../../../src/lib/extensionUiTypes'
+import type { ReviewAsk } from './reviewAsk'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import { checkProtectedPath } from '../../services/protectedPaths'
 import { highRiskShellReason } from '../../services/highRisk'
@@ -29,7 +30,7 @@ export interface DurablePolicyOptions {
   /** Tool whose `command` argument is checked against the high-risk shell patterns. */
   shellTool?: string
   /** Optional confirmation prompt for `soft` and `scope` protected-path violations. */
-  ask?: (request: ExtensionUiRequest, signal?: AbortSignal) => Promise<ExtensionUiResponse>
+  ask?: ReviewAsk
   /** Confirmation timeout in ms (defaults to 10 minutes). */
   timeoutMs?: number
 }
@@ -226,11 +227,20 @@ export function policyToolHooks(options: DurablePolicyOptions = {}): ToolHooks {
   return {
     beforeTool: async (call, api, context) => {
       const convId = Number(api.conversationId)
+      const askFn = options.ask
+      const boundAsk = askFn
+        ? (request: ExtensionUiRequest, signal?: AbortSignal) => askFn(request, signal, convId)
+        : undefined
       if (options.resolvePolicyContext) {
         const resolved = await options.resolvePolicyContext(convId, api, context)
         return evaluateToolPolicy(
           call,
-          { ...options, workspacePath: resolved.workspacePath, isRemote: resolved.isRemote },
+          {
+            ...options,
+            ask: boundAsk,
+            workspacePath: resolved.workspacePath,
+            isRemote: resolved.isRemote,
+          },
           context.abortSignal
         )
       }
@@ -242,7 +252,7 @@ export function policyToolHooks(options: DurablePolicyOptions = {}): ToolHooks {
         : options.isRemote
       return evaluateToolPolicy(
         call,
-        { ...options, workspacePath: resolvedWorkspace, isRemote },
+        { ...options, ask: boundAsk, workspacePath: resolvedWorkspace, isRemote },
         context.abortSignal
       )
     },

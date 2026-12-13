@@ -47,19 +47,43 @@ async function restoreActivityEntries(
 }
 
 /**
+ * Clear the removal mark for every id a lifecycle section passed to
+ * removeActivityEntries — not just the opened subset — once the mutation
+ * settled. The mark only guards the in-flight window; the session index is
+ * authoritative after the write lands, so success must release it too.
+ * Best-effort like the rest of this module: a closing host must not fail the
+ * lifecycle result.
+ */
+export function endActivityRemovals(host: ActivityHost, conversationIds: readonly number[]): void {
+  if (!host) return
+  for (const id of conversationIds) {
+    try {
+      host.endRemoval(id)
+    } catch {
+      /* host closing */
+    }
+  }
+}
+
+/**
  * Run the lifecycle mutation after activity removal. If it fails, the durable
  * conversations are still live, so best-effort re-admit them before surfacing
  * the original error; restore failure must not mask that mutation error.
+ * Either way the removal marks are released afterwards — re-admitted on
+ * failure, index-authoritative on success.
  */
 export async function withActivityRestoreOnFailure<T>(
   host: ActivityHost,
-  conversationIds: readonly number[],
+  removedIds: readonly number[],
+  restorableIds: readonly number[],
   operation: () => Promise<T>
 ): Promise<T> {
   try {
     return await operation()
   } catch (error) {
-    await restoreActivityEntries(host, conversationIds)
+    await restoreActivityEntries(host, restorableIds)
     throw error
+  } finally {
+    endActivityRemovals(host, removedIds)
   }
 }

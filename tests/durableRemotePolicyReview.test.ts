@@ -114,7 +114,8 @@ describe('remote policy, review, and branch/subagent WorkspaceEnvDoc inheritance
     )
     expect(askConfirm).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'confirm' }),
-      undefined
+      undefined,
+      1
     )
 
     // Remote edit displays clean remote path (never ssh:// or local process.cwd()).

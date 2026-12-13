@@ -131,6 +131,7 @@ const sessionEventKnownSchema = z.discriminatedUnion('type', [
       id: z.string(),
       kind: z.string(),
       title: z.string(),
+      conversationId: z.number().optional(),
     })
     .passthrough(),
   z
@@ -139,6 +140,7 @@ const sessionEventKnownSchema = z.discriminatedUnion('type', [
       id: z.string(),
       kind: z.string(),
       title: z.string(),
+      conversationId: z.number().optional(),
     })
     .passthrough(),
 ])

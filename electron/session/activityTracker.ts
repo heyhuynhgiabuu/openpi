@@ -6,6 +6,7 @@
  * conversation viewed, and requests OS notifications on background
  * transitions into needs_input / error / unreviewed.
  */
+import { createTrackerEntryOps } from './activityTrackerEntries'
 import { createCaptureQueue } from './captureQueue'
 import {
   notificationKindForTransition,
@@ -13,11 +14,9 @@ import {
   snippetFromAgentEndMessages,
   type NotificationCapture,
 } from './notificationCapture'
-import { truncate } from './sessionEntryUtils'
 import {
   isNotableStatus,
   reduceActivity,
-  settleViewed,
   type ActivityEntry,
   type ActivityEvent,
 } from './sessionActivity'
@@ -47,33 +46,25 @@ export interface ActivityTrackerDeps {
   now?: () => number
 }
 
-interface TrackedEntry {
-  entry: ActivityEntry
-  active: boolean
-  touched: number
-  /** A run is in flight (agent_start/auto_retry_start → agent_settled). */
-  inRun: boolean
-  /** Last assistant snippet replayed on this run's agent_end, consumed by notification capture. */
-  runSnippet?: string
-  /** Status + reason before the current compaction, restored on compaction_end. */
-  beforeCompaction?: { status: ActivityEntry['status']; reason?: string }
-}
-
 export interface ActivityTracker {
   sync: (conversationIds: readonly number[]) => Promise<void>
   remove: (conversationId: number) => Promise<void>
   setActive: (conversationId: number | null) => void
+  /** Feed an event into a tracked conversation from outside the event stream (e.g. UI prompts). */
+  report: (conversationId: number, event: ActivityEvent) => void
   /** Settle every pending unreviewed/error entry to idle (sidebar "Mark all done"). */
   markAllViewed: () => void
   snapshot: () => ActivityEntry[]
   close: () => Promise<void>
 }
 
-const MAX_TEXT = 200
-
 export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracker {
   const now = deps.now ?? (() => Date.now())
-  const entries = new Map<number, TrackedEntry>()
+  const { entries, touch, currentEntry, push, settleEntry, newTracked } = createTrackerEntryOps({
+    resolveMeta: deps.resolveMeta,
+    onUpdate: deps.onUpdate,
+    now,
+  })
   const stops = new Map<number, StopFn>()
   const captures = createCaptureQueue((id, error) => deps.onCaptureError?.(id, error))
   // id → shared subscribe promise: concurrent sync() calls (attach + snapshot
@@ -87,45 +78,6 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
   let activeId: number | null = null
   let closed = false
   let syncGen = 0
-  let tick = 0
-
-  /** Fresh title/sessionPath on every read + wire-length caps so a renamed/first-prompt title shows and nothing exceeds the IPC schema. */
-  const currentEntry = (id: number): ActivityEntry | null => {
-    const tracked = entries.get(id)
-    if (!tracked) return null
-    const meta = deps.resolveMeta(id)
-    if (
-      meta.sessionPath !== tracked.entry.sessionPath ||
-      meta.title !== tracked.entry.title ||
-      meta.workspacePath !== tracked.entry.workspacePath
-    ) {
-      const next: ActivityEntry = {
-        ...tracked.entry,
-        sessionPath: meta.sessionPath,
-        title: meta.title,
-      }
-      if (meta.workspacePath !== undefined) next.workspacePath = meta.workspacePath
-      else delete next.workspacePath
-      tracked.entry = next
-    }
-    const out = { ...tracked.entry }
-    out.title = truncate(out.title, MAX_TEXT)
-    if (out.reason !== undefined) out.reason = truncate(out.reason, MAX_TEXT)
-    return out
-  }
-
-  const push = (id: number) => {
-    const entry = currentEntry(id)
-    if (entry) deps.onUpdate(entry)
-  }
-
-  /** Viewed conversations settle pending unreviewed/error into idle. */
-  const settleEntry = (id: number, tracked: TrackedEntry, at: number) => {
-    const settled = settleViewed(tracked.entry, at)
-    if (!settled) return
-    tracked.entry = settled
-    push(id)
-  }
 
   const onEvent = (id: number, event: ActivityEvent) => {
     const tracked = entries.get(id)
@@ -149,7 +101,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     tracked.entry = reduceActivity(tracked.entry, event, at, tracked.active, tracked)
     const runSnippet = tracked.runSnippet
     if (event.type === 'agent_settled') delete tracked.runSnippet
-    tracked.touched = ++tick
+    tracked.touched = touch()
     if (tracked.entry.status === prevStatus && tracked.entry.reason === prevReason) return
     push(id)
     if (!tracked.active) {
@@ -201,10 +153,10 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     if (closed || !wanted.has(id)) return
     const existing = entries.get(id)
     if (existing) {
-      existing.touched = ++tick
+      existing.touched = touch()
       if (stops.has(id)) return
     } else {
-      entries.set(id, newTracked(id))
+      entries.set(id, newTracked(id, activeId))
     }
     let stop: StopFn
     try {
@@ -222,16 +174,9 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
     }
     // An untrack-then-re-want while the subscribe was in flight leaves no
     // entry; recreate it so the re-track is not silently swallowed.
-    if (!entries.has(id)) entries.set(id, newTracked(id))
+    if (!entries.has(id)) entries.set(id, newTracked(id, activeId))
     stops.set(id, stop)
   }
-
-  const newTracked = (id: number): TrackedEntry => ({
-    entry: { conversationId: id, ...deps.resolveMeta(id), status: 'idle', since: now() },
-    active: id === activeId,
-    touched: ++tick,
-    inRun: false,
-  })
 
   const track = (id: number): Promise<void> => {
     const running = inflight.get(id)
@@ -263,6 +208,9 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
       wanted.delete(conversationId)
       await untrack(conversationId)
     },
+    report(conversationId, event) {
+      onEvent(conversationId, event)
+    },
     setActive(conversationId) {
       activeId = conversationId
       const at = now()
@@ -271,7 +219,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps): ActivityTracke
         // one they were viewing.
         if (id === conversationId) {
           tracked.active = true
-          tracked.touched = ++tick
+          tracked.touched = touch()
         } else if (tracked.active) {
           tracked.active = false
         } else {

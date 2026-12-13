@@ -26,6 +26,7 @@ function harness() {
   >()
   const sent: ExtensionUiRequest[] = []
   const phases: string[] = []
+  const convIds: Array<number | undefined> = []
   const logs: string[] = []
   let fulfilments = 0
   const deps: ReviewAskDeps = {
@@ -44,13 +45,17 @@ function harness() {
       return true
     },
     log: (level, text) => logs.push(`${level}: ${text}`),
-    emitPrompt: (phase) => phases.push(phase),
+    emitPrompt: (phase, _request, conversationId) => {
+      phases.push(phase)
+      convIds.push(conversationId)
+    },
     defaultTimeoutMs: 1000,
   }
   return {
     deps,
     sent,
     phases,
+    convIds,
     logs,
     registered,
     fulfilments: () => fulfilments,
@@ -99,6 +104,33 @@ describe('review ask', () => {
     // would look like it settled a live prompt.
     expect(h.registered.has('req-1')).toBe(false)
     expect(h.phases).toEqual(['start', 'end'])
+  })
+
+  it('reports the conversation id to emitPrompt on start and on every end path', async () => {
+    // Resolve: start and end both carry the caller's conversation id.
+    const h = harness()
+    const ask = createReviewAsk(h.deps)
+    const pending = ask(request, undefined, 7)
+    h.answer({ id: 'req-1', approved: [0] })
+    await pending
+    expect(h.convIds).toEqual([7, 7])
+
+    // Timeout (settled as cancelled by the registry): the end still names the conversation.
+    const h2 = harness()
+    const ask2 = createReviewAsk(h2.deps)
+    const pending2 = ask2({ ...request, id: 'req-2' }, undefined, 9)
+    h2.answer({ id: 'req-2', cancelled: true })
+    await pending2
+    expect(h2.convIds).toEqual([9, 9])
+
+    // Abort: the run is over, but the open prompt still has to be reported closed.
+    const h3 = harness()
+    const ask3 = createReviewAsk(h3.deps)
+    const controller = new AbortController()
+    const pending3 = ask3({ ...request, id: 'req-3' }, controller.signal, 11)
+    controller.abort()
+    await expect(pending3).rejects.toThrow('aborted')
+    expect(h3.convIds).toEqual([11, 11])
   })
 
   it('does not send anything when the run is already aborted', async () => {

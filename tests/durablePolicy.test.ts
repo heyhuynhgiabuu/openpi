@@ -1,6 +1,12 @@
 import type { ToolCall } from '@earendil-works/pi-ai'
+import type { Context } from '@earendil-works/chord/context'
+import type { HookApi } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
-import { beforeToolPolicy, evaluateToolPolicy } from '../electron/pi/durable/policy'
+import {
+  beforeToolPolicy,
+  evaluateToolPolicy,
+  policyToolHooks,
+} from '../electron/pi/durable/policy'
 import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
 import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
@@ -109,4 +115,23 @@ describe('durable tool policy', () => {
     )
     expect(cancelledScope?.block).toContain('confirmation denied')
   })
+})
+
+it('passes the hook conversation id through to ask', async () => {
+  const ask = vi.fn(async (req: ExtensionUiRequest) => ({ id: req.id, confirmed: true }))
+  const hooks = policyToolHooks({ workspacePath: '/tmp/ws', ask })
+  // SAFETY: beforeTool only reads api.conversationId and context.abortSignal;
+  // a fuller HookApi/Context would touch services the policy hook never calls.
+  const api = { conversationId: 7 } as unknown as HookApi
+  const context = { abortSignal: new AbortController().signal } as unknown as Context
+  const beforeTool = hooks.beforeTool
+  if (!beforeTool) throw new Error('policyToolHooks must install beforeTool')
+  // ~/.zshrc is a soft protected-path violation, so the gate must ask.
+  const decision = await beforeTool(call('write', { path: '~/.zshrc' }), api, context)
+  expect(decision).toBeUndefined()
+  expect(ask).toHaveBeenCalledWith(
+    expect.objectContaining({ method: 'confirm' }),
+    expect.anything(),
+    7
+  )
 })

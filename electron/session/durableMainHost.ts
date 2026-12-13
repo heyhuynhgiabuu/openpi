@@ -28,7 +28,6 @@ import type {
   DurableMainHostDeps,
   StartDurableSessionOptions,
 } from './durableMainTypes'
-import { createMainExtensionUiGate } from './durableMainUiGate'
 import { createDurableMainActivity } from './durableMainActivity'
 import { createDurableMainViewManager } from './durableMainViews'
 
@@ -48,7 +47,13 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   const assertOpen = () => {
     if (closed) throw new Error('DurableMainHost is closed')
   }
-  const uiGate = createMainExtensionUiGate({ emitSidecarMessage, log })
+  const activityHost = createDurableMainActivity({
+    getHarness: () => getHarness(),
+    sessionIndex,
+    hostDeps: deps,
+    emitSidecarMessage,
+  })
+  const { uiGate, activity, resync: syncActivitySubscriptions } = activityHost
 
   const getCredentialStore = () => {
     assertOpen()
@@ -82,9 +87,6 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return openMainMultiHarness({ ...deps, runtime, uiGate })
     }))
   }
-  const activityHost = createDurableMainActivity({ getHarness, sessionIndex, hostDeps: deps })
-  const activity = activityHost.activity
-  const syncActivitySubscriptions = activityHost.resync
   const runMigrationsOnce = () =>
     closed
       ? Promise.resolve()
@@ -225,6 +227,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     markAllActivityViewed: activityHost.markAllViewed,
     removeActivity: (conversationId) => activityHost.remove(conversationId),
     restoreActivity: (conversationId) => activityHost.restore(conversationId),
+    endRemoval: (conversationId) => activityHost.endRemoval(conversationId),
     async detachForeground(): Promise<void> {
       attachGeneration += 1
       await stopEvents()
