@@ -17,9 +17,11 @@ describe('openpi.browser input + page tools', () => {
   it('click dispatches the mouse event sequence at the box-model center', async () => {
     const { exec, world } = makeDeps({})
     await exec('browser_take_snapshot', {})
-    // uids: heading=1 textbox=2 button=3 (backendDOMNodeId order from AX fixture)
-    const res = await exec('browser_click', { uid: 3 })
+    // uids: root=1 heading=2 textbox=3 button=4 → button's backendNodeId is 103
+    const res = await exec('browser_click', { uid: 4 })
     expect(res?.isError).toBeFalsy()
+    const box = world.commands.find((c) => c.method === 'DOM.getBoxModel')
+    expect(box?.params?.backendNodeId).toBe(103)
     const mouse = world.commands.filter((c) => c.method === 'Input.dispatchMouseEvent')
     expect(mouse.map((c) => c.params?.type)).toEqual([
       'mouseMoved',
@@ -28,6 +30,28 @@ describe('openpi.browser input + page tools', () => {
     ])
     expect(mouse[0]?.params?.x).toBe(35)
     expect(mouse[0]?.params?.y).toBe(32.5)
+  })
+
+  it('wait_for polling does not remap published uids', async () => {
+    const { exec, world } = makeDeps({})
+    await exec('browser_take_snapshot', {}) // publishes uid=4 → backendNodeId 103
+    // The page changes under us; a remapped tree would shift every uid.
+    world.setAxTree({
+      nodes: [
+        {
+          nodeId: '9',
+          backendDOMNodeId: 900,
+          role: { value: 'heading' },
+          name: { value: 'QA Heading' },
+        },
+      ],
+    })
+    const wait = await exec('browser_wait_for', { text: ['QA Heading'], timeout: 2000 })
+    expect(wait?.isError).toBeFalsy()
+    const res = await exec('browser_click', { uid: 4 })
+    expect(res?.isError).toBeFalsy()
+    const box = world.commands.find((c) => c.method === 'DOM.getBoxModel')
+    expect(box?.params?.backendNodeId).toBe(103) // still the original snapshot's map
   })
 
   it('stale uid returns an error instead of dispatching', async () => {
@@ -40,10 +64,13 @@ describe('openpi.browser input + page tools', () => {
   it('fill focuses, selects-all, and inserts text', async () => {
     const { exec, world } = makeDeps({})
     await exec('browser_take_snapshot', {})
-    const res = await exec('browser_fill', { uid: 2, value: 'hello' })
+    // textbox is uid=3 → backendNodeId 102
+    const res = await exec('browser_fill', { uid: 3, value: 'hello' })
     expect(res?.isError).toBeFalsy()
+    const focus = world.commands.find((c) => c.method === 'DOM.focus')
+    expect(focus?.params?.backendNodeId).toBe(102)
     const methods = world.commands.map((c) => c.method)
-    expect(methods).toContain('DOM.focus')
+    expect(methods).toContain('Input.insertText')
     expect(methods).toContain('Input.insertText')
     const insert = world.commands.find((c) => c.method === 'Input.insertText')
     expect(insert?.params?.text).toBe('hello')
@@ -59,6 +86,14 @@ describe('openpi.browser input + page tools', () => {
     expect(keys.map((k) => k.params?.type)).toEqual(['keyDown', 'keyUp'])
     expect(keys[0]?.params?.key).toBe('Enter')
     expect(keys[0]?.params?.modifiers).toBe(2)
+  })
+
+  it('press_key accepts the Space alias', async () => {
+    const { exec, world } = makeDeps({})
+    const res = await exec('browser_press_key', { key: 'Space' })
+    expect(res?.isError).toBeFalsy()
+    const keys = world.commands.filter((c) => c.method === 'Input.dispatchKeyEvent')
+    expect(keys[0]?.params?.windowsVirtualKeyCode).toBe(32)
   })
 
   it('press_key rejects unknown key names', async () => {

@@ -115,9 +115,8 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
 
   // When the agent takes control of the guest browser, surface the tab.
   const offAgentState = window.openpi?.browser?.onBrowserAgentState?.((s) => {
-    if (s.type === 'controlling' && !openFiles().includes(makeBrowserTab())) {
-      openBrowserTab()
-    }
+    // Always (re)open — selectPreviewTab dedupes an existing tab and activates it.
+    if (s.type === 'controlling') openBrowserTab()
   })
   if (offAgentState) onCleanup(offAgentState)
 

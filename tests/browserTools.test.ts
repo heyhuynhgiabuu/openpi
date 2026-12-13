@@ -117,6 +117,56 @@ describe('openpi.browser tools', () => {
     expect(out.text).toContain('evil.example')
   })
 
+  it('user-stop during the navigation ask → error, no grant recorded', async () => {
+    const d = makeDeps({
+      ask: async () => {
+        d.bridge.releaseControl('user-stop')
+        return { id: 'r', value: 'Allow for this conversation' }
+      },
+    })
+    const res = await d.exec('browser_navigate_page', { url: 'https://external.example/' })
+    expect(res?.isError).toBe(true)
+    const out = res?.output?.[0]
+    if (out?.type !== 'text') throw new Error('expected text')
+    expect(out.text).toContain('released while waiting')
+    expect(d.bridge.grantsFor(7).size).toBe(0)
+  })
+
+  it('navigate awaits the load: did-fail-load reports an error', async () => {
+    const d = makeDeps({
+      loadEvents: () =>
+        d.world.emitWc('did-fail-load', null, -105, 'ERR_NAME_NOT_RESOLVED', 'http://x/', true),
+    })
+    const res = await d.exec('browser_navigate_page', { url: 'http://127.0.0.1:8080/qa' })
+    expect(res?.isError).toBe(true)
+    const out = res?.output?.[0]
+    if (out?.type !== 'text') throw new Error('expected text')
+    expect(out.text).toContain('ERR_NAME_NOT_RESOLVED')
+  })
+
+  it('a guard-blocked redirect during load surfaces the note as an error', async () => {
+    const d = makeDeps({})
+    await d.exec('browser_navigate_page', { url: 'http://127.0.0.1:8080/qa' })
+    // Simulate the redirect guard recording a blocked hop mid-load.
+    d.bridge.agentNavigationCheck('https://evil.example/')
+    const res = await d.exec('browser_navigate_page', { url: 'http://127.0.0.1:8080/qa2' })
+    expect(res?.isError).toBe(true)
+    const out = res?.output?.[0]
+    if (out?.type !== 'text') throw new Error('expected text')
+    expect(out.text).toContain('evil.example')
+  })
+
+  it('allow-once opens a same-origin redirect window closed by finishNav', async () => {
+    const askOnce = async () => ({ id: 'r', value: 'Allow once' })
+    const d = makeDeps({ ask: askOnce })
+    const res = await d.exec('browser_navigate_page', { url: 'https://external.example/' })
+    expect(res?.isError).toBeFalsy()
+    // Pending allowance ended with the navigation: grants stay empty…
+    expect(d.bridge.grantsFor(7).size).toBe(0)
+    // …and a later same-origin check is back to ask.
+    expect(d.bridge.agentNavigationCheck('https://external.example/x').type).toBe('block')
+  })
+
   it('after user-stop, same conversation gets the stopped error until endRun', async () => {
     const { exec, bridge } = makeDeps({})
     await exec('browser_navigate_page', { url: 'http://127.0.0.1:8080/qa' }, 7)

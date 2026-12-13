@@ -37,6 +37,7 @@ export const AX_TREE = {
 
 export function makeWorld(options: { attachThrows?: boolean } = {}) {
   const commands: Array<{ method: string; params?: Record<string, unknown> }> = []
+  let axTree: unknown = AX_TREE
   const dbgListeners = new Map<string, Set<Listener>>()
   const wcListeners = new Map<string, Set<Listener>>()
   const bind = (map: Map<string, Set<Listener>>) => (event: string, listener: Listener) => {
@@ -61,9 +62,13 @@ export function makeWorld(options: { attachThrows?: boolean } = {}) {
     },
     async sendCommand(method: string, params?: Record<string, unknown>) {
       commands.push({ method, params })
-      if (method === 'Accessibility.getFullAXTree') return AX_TREE
-      if (method === 'DOM.getBoxModel')
+      if (method === 'Accessibility.getFullAXTree') return axTree
+      if (method === 'DOM.getBoxModel') {
+        // Strict: only the fixture's real backend ids have a box.
+        const id = params?.backendNodeId
+        if (typeof id !== 'number' || id < 100 || id > 103) return {}
         return { model: { border: [10, 20, 60, 20, 60, 45, 10, 45] } }
+      }
       if (method === 'Page.captureScreenshot') return { data: 'iVBORw0KGgoAAAANSUhEUg==' }
       return {}
     },
@@ -85,7 +90,12 @@ export function makeWorld(options: { attachThrows?: boolean } = {}) {
   const typed = contents as unknown as PickerWebContentsLike
   const emitDbg = (event: string, ...args: unknown[]) =>
     [...(dbgListeners.get(event) ?? [])].forEach((l) => l(null, ...args))
-  return { contents: typed, debug, commands, emitDbg }
+  const emitWc = (event: string, ...args: unknown[]) =>
+    [...(wcListeners.get(event) ?? [])].forEach((l) => l(...args))
+  const setAxTree = (tree: unknown) => {
+    axTree = tree
+  }
+  return { contents: typed, debug, commands, emitDbg, emitWc, setAxTree }
 }
 
 function makeApi(conversationId = 7) {
@@ -97,6 +107,8 @@ function makeApi(conversationId = 7) {
 export function makeDeps(opts: {
   world?: ReturnType<typeof makeWorld>
   navigate?: (url: string) => { type: string; reason?: string }
+  /** Replace the default did-finish-load emission after an ok navigate. */
+  loadEvents?: () => void
   ask?: ReviewAsk
   isRemote?: boolean
 }) {
@@ -106,7 +118,15 @@ export function makeDeps(opts: {
   // SAFETY: only cdp()/navigate() are used by the tools path.
   const controller = {
     cdp: () => cdp,
-    navigate: opts.navigate ?? (() => ({ type: 'ok' })),
+    // Navigation completes on the next microtask — the tool awaits did-finish-load.
+    navigate: (url: string) => {
+      const verdict = (opts.navigate ?? (() => ({ type: 'ok' })))(url)
+      if (verdict.type === 'ok')
+        queueMicrotask(() =>
+          opts.loadEvents ? opts.loadEvents() : world.emitWc('did-finish-load')
+        )
+      return verdict
+    },
     webContents: () => world.contents,
   } as unknown as BrowserViewController
   const bridge = createBrowserAgentBridge({

@@ -10,13 +10,13 @@ import {
 import {
   capturePng,
   clickBackendNode,
-  dispatchKey,
   fillBackendNode,
-  parseKeyInput,
   type AgentPage,
   type ConsoleEntry,
 } from '../../services/browser/agentSession'
+import { dispatchKey, parseKeyInput } from '../../services/browser/agentKeys'
 import type { CdpSession } from '../../services/browser/cdpSession'
+import { awaitGuestLoad, NAV_LOAD_TIMEOUT_MS } from '../../services/browser/loadWait'
 import { createToolGate, toolFail, toolText, type ToolResult } from './browserToolGate'
 import type { BrowserToolsDeps } from './browserTools'
 
@@ -32,12 +32,19 @@ export interface BrowserToolHost {
 const sleep = (ms: number, signal?: AbortSignal): Promise<boolean> =>
   new Promise((resolve) => {
     if (signal?.aborted) return resolve(false)
-    const timer = setTimeout(() => resolve(true), ms)
-    const onAbort = () => {
+    const cleanup = () => {
       clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const onAbort = () => {
+      cleanup()
       resolve(false)
     }
-    signal?.addEventListener('abort', onAbort, { once: true })
+    const timer = setTimeout(() => {
+      cleanup()
+      resolve(true)
+    }, ms)
+    signal?.addEventListener('abort', onAbort)
   })
 
 const consoleText = (entries: ConsoleEntry[]): string =>
@@ -81,10 +88,34 @@ export function buildBrowserTools(host: BrowserToolHost) {
         )
         const grant = interpretAgentNavResponse(response)
         if (grant === 'deny') return fail(`Navigation to ${verdict.origin} denied by the user.`)
+        // The user may have stopped control while the ask was open — re-verify
+        // (without re-acquiring) before recording grants or navigating.
+        if (bridge.controllingConversationId() !== api.conversationId) {
+          return fail('Browser control was released while waiting for approval.')
+        }
         if (grant === 'allow-conversation') bridge.grantsFor(api.conversationId).add(verdict.origin)
+        else bridge.allowOnceNav(api.conversationId, verdict.origin)
       }
       const nav = controller.navigate(url)
-      if (nav.type !== 'ok') return fail(nav.reason)
+      if (nav.type !== 'ok') {
+        bridge.finishNav(api.conversationId)
+        return fail(nav.reason)
+      }
+      const wc = controller.webContents()
+      if (wc) {
+        const loaded = await awaitGuestLoad(wc, {
+          signal: context.abortSignal,
+          timeoutMs: NAV_LOAD_TIMEOUT_MS,
+        })
+        bridge.finishNav(api.conversationId)
+        const notes = bridge.drainNavNotes(api.conversationId)
+        if (notes.length > 0) {
+          return fail(`Navigation blocked by policy: ${notes.join('; ')} (page: ${wc.getURL()})`)
+        }
+        if (loaded.type === 'error') return fail(loaded.reason)
+        return text(`Navigated to ${wc.getURL()} — ${wc.getTitle()}`)
+      }
+      bridge.finishNav(api.conversationId)
       return text(withNotes(bridge, api.conversationId, `Navigated to ${url}`))
     },
   })
@@ -217,11 +248,13 @@ export function buildBrowserTools(host: BrowserToolHost) {
       const deadline = Date.now() + timeout
       const needles = args.text.map((t) => t.toLowerCase())
       for (;;) {
-        const built = await ready.page.snapshot(
+        // Text-only: polling must not republish uids (they belong to the last
+        // browser_take_snapshot the model saw).
+        const pageText = await ready.page.snapshotText(
           ready.page.session.contents.getURL(),
           ready.page.session.contents.getTitle()
         )
-        const hay = built.text.toLowerCase()
+        const hay = pageText.toLowerCase()
         const hit = args.text.find((_, i) => hay.includes(needles[i] ?? ''))
         if (hit !== undefined) {
           return text(withNotes(ready.bridge, api.conversationId, `Found "${hit}"`))

@@ -82,7 +82,9 @@ export function buildSnapshot(axTreeRaw: unknown, pageUrl: string, title: string
   const parsed = axTreeSchema.safeParse(axTreeRaw)
   const nodes = parsed.success ? parsed.data.nodes : []
   const uids = new Map<number, number>()
-  const header = `page: ${title || '(untitled)'} — ${pageUrl}`
+  const shortTitle = (title || '(untitled)').slice(0, 200)
+  const shortUrl = pageUrl.slice(0, 500)
+  const header = `page: ${shortTitle} — ${shortUrl}`
   const lines = [SNAPSHOT_FENCE, header]
   let length = SNAPSHOT_FENCE.length + 1 + header.length
   let nextUid = 1

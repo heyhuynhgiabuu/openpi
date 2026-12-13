@@ -6,6 +6,7 @@
 import { z } from 'zod'
 
 import type { CdpSession, CdpSessionManager } from './cdpSession'
+import { dispatchKey, selectAllKey } from './agentKeys'
 import { buildSnapshot, type BuiltSnapshot } from './snapshot'
 
 export const CONSOLE_RING_MAX = 200
@@ -24,7 +25,10 @@ export interface AgentPage {
   console: ConsoleEntry[]
   /** Whether the event domains (Page/DOM/Runtime/Log) were enabled this session. */
   enabled: boolean
+  /** Full snapshot — publishes the fresh uid map (invalidates older uids). */
   snapshot(url: string, title: string): Promise<BuiltSnapshot>
+  /** Text-only snapshot for polling — never touches the published uid map. */
+  snapshotText(url: string, title: string): Promise<string>
 }
 
 /** Enable the domains the agent needs (console + navigation events). Idempotent. */
@@ -153,80 +157,29 @@ export function acquireAgentPage(
   const existing = states.get(acquired.session)
   if (existing) return { type: 'ok', page: existing }
   const session = acquired.session
+  // Shared tree fetch + render; does not publish uids.
+  const snapshotBuilt = async (url: string, title: string): Promise<BuiltSnapshot> => {
+    const raw = await session.send('Accessibility.getFullAXTree', { depth: -1 })
+    const parsed = axTreeSchema.safeParse(raw)
+    return buildSnapshot(parsed.success ? parsed.data : { nodes: [] }, url, title)
+  }
   const page: AgentPage = {
     session,
     uids: new Map(),
     console: [],
     enabled: false,
     async snapshot(url, title) {
-      const raw = await session.send('Accessibility.getFullAXTree', { depth: -1 })
-      const parsed = axTreeSchema.safeParse(raw)
-      const built = buildSnapshot(parsed.success ? parsed.data : { nodes: [] }, url, title)
+      const built = await snapshotBuilt(url, title)
       this.uids.clear()
       for (const [uid, backendNodeId] of built.uids) this.uids.set(uid, backendNodeId)
       return built
     },
+    async snapshotText(url, title) {
+      return (await snapshotBuilt(url, title)).text
+    },
   }
   states.set(session, page)
   return { type: 'ok', page }
-}
-
-export interface KeySpec {
-  key: string
-  code: string
-  windowsVirtualKeyCode: number
-  text?: string
-}
-
-const NAMED_KEYS: Record<string, KeySpec> = {
-  Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
-  Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
-  Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
-  Backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
-  Delete: { key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
-  ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
-  ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
-  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
-  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
-  Home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
-  End: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
-  PageUp: { key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 },
-  PageDown: { key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34 },
-  ' ': { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
-}
-
-const MODIFIER_BITS: Record<string, number> = { Alt: 1, Control: 2, Ctrl: 2, Meta: 4, Shift: 8 }
-
-export interface ParsedKey {
-  key: KeySpec
-  modifiers: number
-}
-
-/** Parse `Enter`, `Control+Shift+ArrowLeft`, `a`, … into a key + modifier mask. */
-export function parseKeyInput(input: string): ParsedKey | null {
-  const parts = input.split('+')
-  const keyName = parts[parts.length - 1] ?? ''
-  let modifiers = 0
-  for (const mod of parts.slice(0, -1)) {
-    const bit = MODIFIER_BITS[mod]
-    if (bit === undefined) return null
-    modifiers |= bit
-  }
-  const named = NAMED_KEYS[keyName]
-  if (named) return { key: named, modifiers }
-  if (keyName.length === 1) {
-    const upper = keyName.toUpperCase()
-    return {
-      key: {
-        key: keyName,
-        code: /^[A-Z]$/.test(upper) ? `Key${upper}` : keyName,
-        windowsVirtualKeyCode: upper.charCodeAt(0),
-        text: modifiers === 0 || modifiers === 8 ? keyName : undefined,
-      },
-      modifiers,
-    }
-  }
-  return null
 }
 
 const quadCenter = (border: number[]): { x: number; y: number } => {
@@ -270,25 +223,9 @@ export async function fillBackendNode(
 ): Promise<{ type: 'ok' } | { type: 'error'; reason: string }> {
   await page.session.send('DOM.focus', { backendNodeId })
   // Select-all replaces existing content before the text is inserted.
-  const selectAll: ParsedKey = {
-    key: { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 },
-    modifiers: isMac ? (MODIFIER_BITS.Meta ?? 4) : 2,
-  }
-  await dispatchKey(page.session, selectAll)
+  await dispatchKey(page.session, selectAllKey(isMac))
   await page.session.send('Input.insertText', { text: value })
   return { type: 'ok' }
-}
-
-export async function dispatchKey(session: CdpSession, parsed: ParsedKey): Promise<void> {
-  const params: Record<string, unknown> = {
-    key: parsed.key.key,
-    code: parsed.key.code,
-    windowsVirtualKeyCode: parsed.key.windowsVirtualKeyCode,
-    modifiers: parsed.modifiers,
-  }
-  if (parsed.key.text !== undefined) params.text = parsed.key.text
-  await session.send('Input.dispatchKeyEvent', { ...params, type: 'keyDown' })
-  await session.send('Input.dispatchKeyEvent', { ...params, type: 'keyUp' })
 }
 
 /** PNG bytes → base64, or null when CDP returned an unexpected shape. */

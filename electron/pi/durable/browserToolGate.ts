@@ -17,7 +17,10 @@ import type { BrowserViewController } from '../../services/browser/browserView'
 import type { CdpSession } from '../../services/browser/cdpSession'
 import type { BrowserToolsDeps } from './browserTools'
 
-export type ToolResult = { output: (TextContent | ImageContent)[]; isError?: boolean }
+export interface ToolResult {
+  output: (TextContent | ImageContent)[]
+  isError?: boolean
+}
 
 export const toolText = (t: string): ToolResult => ({ output: [{ type: 'text', text: t }] })
 export const toolFail = (t: string): ToolResult => ({
@@ -25,7 +28,10 @@ export const toolFail = (t: string): ToolResult => ({
   isError: true,
 })
 
-type GateErr = { type: 'err'; result: ToolResult }
+interface GateErr {
+  type: 'err'
+  result: ToolResult
+}
 export type ToolGate =
   | { type: 'ok'; bridge: BrowserAgentBridge; controller: BrowserViewController }
   | GateErr
@@ -41,13 +47,17 @@ export function createToolGate(deps: BrowserToolsDeps, states: WeakMap<CdpSessio
     if (!watch || settleWatchers.has(conversationId)) return
     settleWatchers.add(conversationId)
     let settled = false
+    let stop: (() => Promise<void>) | null = null
+    const stopWatcher = () => void stop?.().catch(() => undefined)
     void watch(conversationId, () => {
       settled = true
       settleWatchers.delete(conversationId)
+      stopWatcher()
       bridge.endRun(conversationId)
     }).then(
-      (stop) => {
-        if (settled) void stop().catch(() => undefined)
+      (handle) => {
+        if (settled) void handle().catch(() => undefined)
+        else stop = handle
       },
       () => settleWatchers.delete(conversationId)
     )

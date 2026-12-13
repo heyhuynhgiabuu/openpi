@@ -134,6 +134,25 @@ describe('browserAgentBridge', () => {
     // Drained.
     expect(bridge.drainNavNotes(7)).toEqual([])
   })
+
+  it('allowOnceNav opens a same-origin window until finishNav or release', () => {
+    const { bridge } = harness()
+    bridge.acquireControl(7)
+    bridge.allowOnceNav(7, 'https://external.example')
+    // Same-origin hops are honored while the navigation is in flight…
+    expect(bridge.agentNavigationCheck('https://external.example/redirect')).toEqual({
+      type: 'allow',
+    })
+    // …but cross-origin redirects are still blocked.
+    expect(bridge.agentNavigationCheck('https://other.example/').type).toBe('block')
+    bridge.finishNav(7)
+    expect(bridge.agentNavigationCheck('https://external.example/redirect').type).toBe('block')
+    // A pending allowance never outlives the lock.
+    bridge.allowOnceNav(7, 'https://external.example')
+    bridge.releaseControl(7)
+    bridge.acquireControl(8)
+    expect(bridge.agentNavigationCheck('https://external.example/').type).toBe('block')
+  })
 })
 
 describe('BROWSER_AGENT_STOP IPC', () => {
@@ -153,6 +172,8 @@ describe('BROWSER_AGENT_STOP IPC', () => {
       controller: vi.fn(() => null),
       state: vi.fn(() => ({ type: 'idle' }) as const),
       grantsFor: vi.fn(() => new Set<string>()),
+      allowOnceNav: vi.fn(),
+      finishNav: vi.fn(),
       endRun: vi.fn(),
       agentNavigationCheck: vi.fn(() => ({ type: 'allow' }) as const),
       drainNavNotes: vi.fn(() => []),
