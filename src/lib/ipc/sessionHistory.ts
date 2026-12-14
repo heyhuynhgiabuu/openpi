@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { promptImageMimeTypeSchema } from './session'
+
 export const sessionMessagesRequestSchema = z.object({
   path: z.string().min(1),
   /** Maximum rendered messages to return. Main caps this defensively. */
@@ -23,10 +25,17 @@ export const sessionHistoryToolCardSchema = z.object({
 })
 export type SessionHistoryToolCard = z.infer<typeof sessionHistoryToolCardSchema>
 
+export const sessionHistoryImageSchema = z.object({
+  data: z.string().min(1),
+  mimeType: promptImageMimeTypeSchema,
+})
+export type SessionHistoryImage = z.infer<typeof sessionHistoryImageSchema>
+
 export const sessionHistoryMessageSchema = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant']),
   text: z.string(),
+  images: z.array(sessionHistoryImageSchema).optional(),
   thinking: z.string().optional(),
   toolCards: z.array(sessionHistoryToolCardSchema),
   inputTokens: z.number().optional(),

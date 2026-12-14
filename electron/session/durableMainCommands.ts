@@ -7,11 +7,12 @@ import type { ModelInfo, SessionReady } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { sessionInfoMessage, statsMessage } from '../pi/durableInfo'
-import { promptText, errorText } from '../pi/durablePrompt'
+import { errorText } from '../pi/durablePrompt'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { parseThinkingLevel } from './durableAuthSync'
+import { dispatchInputCommand } from './durableMainInput'
 import { toModelInfo } from './durableMainProviders'
 import { durableSessionPath } from './durablePath'
 
@@ -83,41 +84,10 @@ export async function dispatchDurableCommand(
   const convId = active.conversationId
 
   switch (cmd.type) {
-    case 'prompt': {
-      const expanded = await harness.renderInput(convId, cmd.text.trim())
-      const parsed = promptText(cmd, () => expanded, 'prompt')
-      if (parsed.unknownCommand) {
-        deps.emitMessage({
-          type: 'session_event',
-          event: {
-            type: 'extension_error',
-            extensionPath: 'openpi',
-            event: 'prompt',
-            error: `Unknown command ${parsed.unknownCommand}`,
-          },
-        })
-        return
-      }
-      const origin: ActiveDurableContext = { ...active }
-      void harness
-        .prompt(convId, parsed.text)
-        .then(() => deps.syncActiveSessionRow(origin))
-        .catch((err) => deps.log('error', `[durable] prompt failed: ${errorText(err)}`))
-      return
-    }
-
+    case 'prompt':
     case 'steer':
-    case 'follow_up': {
-      const origin: ActiveDurableContext = { ...active }
-      const expanded = await harness.renderInput(convId, cmd.text.trim())
-      const parsed = promptText(cmd, () => expanded, 'queue')
-      const mode = cmd.type === 'steer' ? 'steer' : 'followUp'
-      const queued = await harness.queue(convId, parsed.text, mode)
-      void queued.settled
-        .then(() => deps.syncActiveSessionRow(origin))
-        .catch((err) => deps.log('warn', `[durable] queued prompt failed: ${errorText(err)}`))
-      return
-    }
+    case 'follow_up':
+      return dispatchInputCommand(cmd, active, harness, deps)
 
     case 'execute_bash': {
       const result = await harness.executeBash(convId, cmd.command, {

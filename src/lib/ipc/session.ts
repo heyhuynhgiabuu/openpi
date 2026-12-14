@@ -1,10 +1,31 @@
 import { z } from 'zod'
 import { modelInfoSchema } from './providers'
 
-export const sessionPromptSchema = z.object({
-  text: z.string().min(1).max(100_000),
-  contextPrefix: z.string().min(1).max(100_000).optional(),
+export const MAX_PROMPT_IMAGES = 4
+export const MAX_PROMPT_IMAGE_BASE64_LENGTH = 11_000_000
+
+export const promptImageMimeTypeSchema = z.enum([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+])
+export const promptImageSchema = z.object({
+  data: z.string().min(1).max(MAX_PROMPT_IMAGE_BASE64_LENGTH),
+  mimeType: promptImageMimeTypeSchema,
 })
+export type PromptImage = z.infer<typeof promptImageSchema>
+
+export const sessionPromptSchema = z
+  .object({
+    text: z.string().max(100_000),
+    contextPrefix: z.string().min(1).max(100_000).optional(),
+    images: z.array(promptImageSchema).max(MAX_PROMPT_IMAGES).optional(),
+  })
+  .refine(
+    (value) => value.text.length > 0 || (value.images?.length ?? 0) > 0,
+    'Prompt must include text or at least one image'
+  )
 export type SessionPrompt = z.infer<typeof sessionPromptSchema>
 
 export const sessionBashSchema = z.object({

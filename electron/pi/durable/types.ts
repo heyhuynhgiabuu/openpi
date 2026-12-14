@@ -1,5 +1,5 @@
 import type { ModelThinkingLevel, Models, MutableModels } from '@earendil-works/pi-ai'
-import type { EntryRecord, Report, TaskGraph } from '@earendil-works/pi-durable'
+import type { EntryRecord, Report, TaskGraph, UserInput } from '@earendil-works/pi-durable'
 export type { EntryRecord, TaskGraph }
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import type { SshTarget } from './executionEnv'
@@ -146,7 +146,7 @@ export interface DurableHarness {
    * expansion happens once, at the call site, so a template body that starts with another `/name`
    * is not expanded a second time.
    */
-  prompt(text: string): Promise<DurableSubmitResult>
+  prompt(content: UserInput): Promise<DurableSubmitResult>
   /** The agent's stored choices, resolved: the thinking level in force, and the model when set. */
   agentState(): Promise<{ model?: DurableModelRef; thinkingLevel: ModelThinkingLevel }>
   /** Change the model and/or thinking level for the next request; a given field replaces the stored one. */
@@ -187,7 +187,7 @@ export interface DurableHarness {
    * admitted, not once answered (like the SDK's `steer()`); `settled` tracks the outcome. With no
    * run in progress the message starts one. `text` must already be through `renderInput`.
    */
-  queue(text: string, mode: 'steer' | 'followUp'): Promise<DurableQueued>
+  queue(content: UserInput, mode: 'steer' | 'followUp'): Promise<DurableQueued>
   /**
    * Abort the root conversation: withdraw queued inputs, signal the live run, and resolve once it
    * is idle. A `prompt()` still awaiting the aborted run settles `unanswered`. Idempotent.

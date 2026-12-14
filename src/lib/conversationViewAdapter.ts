@@ -63,8 +63,16 @@ export function conversationViewToMessages(
         : null
     switch (entry.role) {
       case 'user': {
-        const { text } = parseViewContent(entry.content)
-        messages.push({ id, role: 'user', text, toolCards: [], timestamp: entry.timestamp })
+        const { text, images } = parseViewContent(entry.content)
+        const user: SessionHistoryMessage = {
+          id,
+          role: 'user',
+          text,
+          toolCards: [],
+          timestamp: entry.timestamp,
+        }
+        if (images.length > 0) user.images = images
+        messages.push(user)
         prevEventMs = entryMs
         break
       }

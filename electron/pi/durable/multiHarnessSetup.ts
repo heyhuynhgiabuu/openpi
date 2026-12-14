@@ -11,6 +11,7 @@ import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
+import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
 import { createBrowserToolsExtension } from './browserTools'
 import { installDurableCodemode } from './codemodeWiring'
@@ -43,6 +44,8 @@ export interface MultiHarnessEnvironment {
   evictRemoteTarget(targetId: string): void
   installCodemode(): { close(): Promise<void> }
   installMcp(): Promise<(() => Promise<void>) | undefined>
+  /** Memoized Photon processor; undefined when the WASM fails to load. */
+  getImageProcessor(): Promise<ImageProcessor | undefined>
   /** Install `openpi.browser` tools + the fit-images hook when a bridge exists. */
   installBrowserTools(): Promise<void>
   cancelAllBash(): void
@@ -57,6 +60,22 @@ export function createMultiHarnessEnvironment(
   const diagnostics: CustomizationDiagnostic[] = []
   const customizationsCache = new Map<string, DurableCustomizations>()
   const bashRunners = new Map<string, BashRunner>()
+
+  // One WASM load per app: shared by prompt-image fitting and fit-images hooks.
+  let imageProcessorPromise: Promise<ImageProcessor | undefined> | undefined
+  const getImageProcessor = (): Promise<ImageProcessor | undefined> => {
+    imageProcessorPromise ??= createNodePhotonImages().then(
+      (processor) => processor,
+      (error) => {
+        diagnostics.push({
+          type: 'warning',
+          message: `image processor unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        })
+        return undefined
+      }
+    )
+    return imageProcessorPromise
+  }
 
   const isTrusted = (cwd?: string): boolean =>
     cwd && !isRemoteWorkspaceKey(cwd) ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
@@ -155,6 +174,7 @@ export function createMultiHarnessEnvironment(
     registry,
     envController,
     diagnostics,
+    getImageProcessor,
     resolveCustomizations,
     async bashRunnerFor(conversationId: number, cwd: string): Promise<BashRunner> {
       const state = envController.stateOf(conversationId) ?? workspaceEnvStateFromKey(cwd)
@@ -216,15 +236,8 @@ export function createMultiHarnessEnvironment(
       )
       // Screenshots reach the model as image content; fit them to the model's
       // limits before commit (MCP image tools benefit too).
-      try {
-        const processor = await createNodePhotonImages()
-        registry.install(createFitImagesExtension(processor))
-      } catch (error) {
-        diagnostics.push({
-          type: 'warning',
-          message: `fit-images skipped: ${error instanceof Error ? error.message : String(error)}`,
-        })
-      }
+      const processor = await getImageProcessor()
+      if (processor) registry.install(createFitImagesExtension(processor))
     },
     cancelAllBash() {
       for (const runner of bashRunners.values()) runner.cancelAll()
