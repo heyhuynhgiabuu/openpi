@@ -278,11 +278,11 @@
   border: 1px solid var(--hairline);
   object-fit: cover;
 }
-.user-bubble-images + .md-content {
-  margin-top: 8px;
-}
 .user-bubble .md-content {
   margin-top: 0;
+}
+.user-bubble .user-bubble-images + .md-content {
+  margin-top: 8px;
 }
 .user-bubble .md-content p {
   margin: 0;

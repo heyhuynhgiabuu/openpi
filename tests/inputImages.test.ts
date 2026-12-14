@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { formatImageQueueLabel, preparePromptInput } from '../electron/pi/durable/inputImages'
+import { makeTestModel } from './helpers/testModel'
 import {
   MAX_PROMPT_IMAGES,
   MAX_PROMPT_IMAGE_BASE64_LENGTH,
@@ -15,10 +16,8 @@ const image = (data: string, mimeType: 'image/png' | 'image/jpeg' = 'image/png')
   mimeType,
 })
 
-// SAFETY: minimal shape the vision gate reads — id/name/input; Models registry is not needed.
-const visionModel = { id: 'v1', name: 'Vision', input: ['text', 'image'] } as never
-// SAFETY: same minimal shape, no image modality.
-const textOnlyModel = { id: 't1', name: 'TextOnly', input: ['text'] } as never
+const visionModel = makeTestModel({ id: 'v1', name: 'Vision', input: ['text', 'image'] })
+const textOnlyModel = makeTestModel({ id: 't1', name: 'TextOnly', input: ['text'] })
 
 const passingProcessor = {
   prepare: async (bytes: Uint8Array, mimeType: string) => ({

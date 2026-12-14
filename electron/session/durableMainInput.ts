@@ -4,7 +4,7 @@
  * Photon fitting), and submission. Extracted from durableMainCommands to keep
  * both files under the size cap.
  */
-import { prepareActivePromptInput } from '../pi/durable/inputImages'
+import { prepareActivePromptInput, type InputImageModelsRuntime } from '../pi/durable/inputImages'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { promptText, errorText } from '../pi/durablePrompt'
 import type { SidecarCommand } from '../pi/hostProtocol'
@@ -12,11 +12,23 @@ import type { ActiveDurableContext, DurableMainCommandDeps } from './durableMain
 
 type InputCommand = Extract<SidecarCommand, { type: 'prompt' | 'steer' | 'follow_up' }>
 
+export type InputHarness = Pick<
+  MultiDurableHarness,
+  'renderInput' | 'prompt' | 'queue' | 'getImageProcessor'
+>
+
+export type InputCommandDeps = Pick<
+  DurableMainCommandDeps,
+  'emitMessage' | 'log' | 'syncActiveSessionRow'
+> & {
+  getModelsRuntime: () => Promise<InputImageModelsRuntime>
+}
+
 export async function dispatchInputCommand(
   cmd: InputCommand,
   active: ActiveDurableContext,
-  harness: MultiDurableHarness,
-  deps: DurableMainCommandDeps
+  harness: InputHarness,
+  deps: InputCommandDeps
 ): Promise<void> {
   const convId = active.conversationId
   const expanded = await harness.renderInput(convId, cmd.text.trim())

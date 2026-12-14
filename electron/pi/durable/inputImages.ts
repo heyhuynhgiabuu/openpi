@@ -1,16 +1,21 @@
 /**
  * inputImages.ts — validation, vision gate, and Photon fitting for images
- * attached to prompt/steer/follow-up input, plus the display label the
- * transcript shows for them. Owned by the durable adapter: the only place
- * pi-ai/pi-durable image types are assembled into `UserInput` content arrays.
+ * attached to prompt/steer/follow-up input, plus their transcript display
+ * label. The only place pi-ai/pi-durable image types become `UserInput` arrays.
  */
 import type { Api, ImageContent, Model, TextContent } from '@earendil-works/pi-ai'
 import type { UserInput } from '@earendil-works/pi-durable'
 import { fitImage } from '@earendil-works/pi-durable/images/fit'
 import { imageLimits, type ImageProcessor } from '@earendil-works/pi-durable/tools'
 import type { ModelInfo, PromptImage } from '../../../src/lib/ipc'
-import type { OpenPiModelsRuntime } from '../../services/credentials/modelsRuntime'
 import type { MultiDurableHarness } from './multiHarnessTypes'
+
+/** Narrow structural shapes so tests can build fully typed fixtures without casts. */
+export type InputImageHarness = Pick<MultiDurableHarness, 'getImageProcessor'>
+
+export interface InputImageModelsRuntime {
+  models: { getModel: (provider: string, id: string) => Model<Api> | undefined }
+}
 
 // `fromBase64`/`INLINE_IMAGE_TYPES` live in pi-durable's internal image-processor
 // module and are not re-exported publicly; main is Node, so Buffer decodes, and
@@ -100,8 +105,8 @@ export async function prepareActivePromptInput(
   text: string,
   images: PromptImage[] | undefined,
   deps: {
-    harness: MultiDurableHarness
-    getModelsRuntime: () => Promise<OpenPiModelsRuntime>
+    harness: InputImageHarness
+    getModelsRuntime: () => Promise<InputImageModelsRuntime>
   }
 ): Promise<PreparePromptInputResult> {
   if (!images?.length) return preparePromptInput({ text })
