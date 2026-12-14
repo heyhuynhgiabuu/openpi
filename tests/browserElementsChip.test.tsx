@@ -33,6 +33,8 @@ const rowProps = {
   browserConsole: null,
   onRemoveBrowserSelection: () => {},
   onRemoveBrowserConsole: () => {},
+  attachedImages: [],
+  onRemoveImage: () => {},
 }
 
 describe('browser element chip', () => {
@@ -81,6 +83,7 @@ describe('SendButton with browser elements', () => {
           lineCommentsCount={0}
           browserElementsCount={1}
           browserContextCount={0}
+          attachedImagesCount={0}
           loadedSkillsCount={0}
           onSend={() => {}}
           onShellSend={() => {}}

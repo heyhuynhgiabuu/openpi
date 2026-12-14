@@ -11,6 +11,7 @@ import { useComposerDropdowns } from './composer/useComposerDropdowns'
 import { useComposerInput } from './composer/useComposerInput'
 import { useComposerKeybindings } from './composer/useComposerKeybindings'
 import { useComposerPickers } from './composer/useComposerPickers'
+import { useComposerImages } from './composer/useComposerImages'
 import { useComposerTextareaKeyboard } from './composer/useComposerTextareaKeyboard'
 import { usePromptHistory } from './composer/usePromptHistory'
 
@@ -84,6 +85,8 @@ export const Composer: Component<ComposerProps> = (props) => {
     closeFileMentionPicker: pickers.closeFileMentionPicker,
   })
 
+  const images = useComposerImages({ onAddImageFiles: props.onAddImageFiles })
+
   const dropdowns = useComposerDropdowns({
     models: () => props.models,
     setSlashOpen: pickers.setSlashOpen,
@@ -153,7 +156,7 @@ export const Composer: Component<ComposerProps> = (props) => {
 
         {/* ── Composer box ─────────────────────────────────────────────── */}
         <div
-          class={`composer-box${shellMode() ? ' is-shell-mode' : ''}${
+          class={`composer-box${shellMode() ? ' is-shell-mode' : ''}${images.dragOver() ? ' is-drag-over' : ''}${
             props.isStreaming
               ? props.queueMode === 'steer'
                 ? ' is-steer-mode'
@@ -162,7 +165,20 @@ export const Composer: Component<ComposerProps> = (props) => {
                   : ''
               : ''
           }`}
+          onDragOver={images.onDragOver}
+          onDragLeave={images.onDragLeave}
+          onDrop={images.onDrop}
         >
+          <Show when={props.imageError}>
+            {(error) => (
+              <div class="composer-image-error" role="alert">
+                <span>{error()}</span>
+                <button type="button" onClick={props.onClearImageError} aria-label="Dismiss">
+                  ×
+                </button>
+              </div>
+            )}
+          </Show>
           <ComposerChipsRow
             agentMentions={pickers.agentMentions()}
             loadedSkills={props.loadedSkills}
@@ -178,6 +194,8 @@ export const Composer: Component<ComposerProps> = (props) => {
             onRemoveBrowserSelection={props.onRemoveBrowserSelection}
             browserConsole={props.browserConsole}
             onRemoveBrowserConsole={props.onRemoveBrowserConsole}
+            attachedImages={props.attachedImages}
+            onRemoveImage={props.onRemoveImage}
           />
 
           <ShellBanner shellMode={shellMode()} onCancel={() => setShellMode(false)} />
@@ -202,6 +220,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             value={props.input}
             onInput={textareaOnInput}
             onKeyDown={textareaOnKeyDown}
+            onPaste={images.onPaste}
           />
 
           <ComposerToolbar
@@ -211,6 +230,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             lineCommentsCount={props.lineComments.length}
             browserElementsCount={props.browserElements.length}
             browserContextCount={props.browserSelections.length + (props.browserConsole ? 1 : 0)}
+            attachedImagesCount={props.attachedImages.length}
             loadedSkillsCount={props.loadedSkills.length}
             input={props.input}
             shellMode={shellMode()}

@@ -1,9 +1,10 @@
 import { createSignal } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
-import type { GitChangedFile, GitFileDiff, SkillItem } from '../lib/ipc'
+import type { GitChangedFile, GitFileDiff, PromptImage, SkillItem } from '../lib/ipc'
 import { makeDiffPreviewTab } from '../lib/previewTabs'
 import { useBrowserContext } from './useBrowserContext'
+import { useImageAttachments } from './useImageAttachments'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 import { usePreviewTabs } from './usePreviewTabs'
 
@@ -11,7 +12,7 @@ interface UseAppFileManagerOptions {
   cwd: () => string
   input: () => string
   /** `text` bypasses the input signal — Solid 2 schedules out-of-scope writes. */
-  send: (prefix?: string, text?: string) => void
+  send: (prefix?: string, text?: string, images?: PromptImage[]) => void
   onTabActivated?: () => void
   onLastTabClosed?: () => void
 }
@@ -20,6 +21,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [attachedFiles, setAttachedFiles] = createSignal<string[]>([])
   const [lineComments, setLineComments] = createSignal<FileLineComment[]>([])
   const browserCtx = useBrowserContext()
+  const imageCtx = useImageAttachments()
   const [loadedSkills, setLoadedSkills] = createSignal<SkillItem[]>([])
   const [hiddenModels, setHiddenModels] = createSignal<Set<string>>(new Set())
   const [diffFiles, setDiffFiles] = createSignal<GitChangedFile[]>([])
@@ -107,14 +109,25 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       loadedSkills().length > 0 ||
       attachedFiles().length > 0 ||
       lineComments().length > 0 ||
-      browserCtx.hasContext()
+      browserCtx.hasContext() ||
+      imageCtx.attachedImages().length > 0
     if (!options.input().trim() && !hasContext) return
-    options.send((await collectContextPrefix()) || undefined)
+    const images = imageCtx.consumeImages()
+    options.send(
+      (await collectContextPrefix()) || undefined,
+      undefined,
+      images.length > 0 ? images : undefined
+    )
   }
 
   /** Send an explicit prompt (e.g. a review-bar action) through the same prefix pipeline. */
   const sendText = async (text: string) => {
-    options.send((await collectContextPrefix()) || undefined, text)
+    const images = imageCtx.consumeImages()
+    options.send(
+      (await collectContextPrefix()) || undefined,
+      text,
+      images.length > 0 ? images : undefined
+    )
   }
 
   const toggleHiddenModel = (key: string) => {
@@ -217,6 +230,12 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     removeAttachedFile,
     addLineComment,
     removeLineComment,
+    attachedImages: imageCtx.attachedImages,
+    imageError: imageCtx.imageError,
+    addAttachedImage: imageCtx.addImageData,
+    addAttachedImageFiles: imageCtx.addImageFiles,
+    removeAttachedImage: imageCtx.removeAttachedImage,
+    clearImageError: imageCtx.clearImageError,
     removeBrowserElement: browserCtx.removeBrowserElement,
     removeBrowserSelection: browserCtx.removeBrowserSelection,
     removeBrowserConsole: browserCtx.removeBrowserConsole,

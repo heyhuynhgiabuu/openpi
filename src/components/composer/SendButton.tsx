@@ -10,6 +10,7 @@ interface SendButtonProps {
   lineCommentsCount: number
   browserElementsCount: number
   browserContextCount: number
+  attachedImagesCount: number
   loadedSkillsCount: number
   onSend: () => void
   onShellSend: () => void
@@ -33,6 +34,7 @@ export const SendButton: Component<SendButtonProps> = (props) => {
                 props.lineCommentsCount === 0 &&
                 props.browserElementsCount === 0 &&
                 props.browserContextCount === 0 &&
+                props.attachedImagesCount === 0 &&
                 props.loadedSkillsCount === 0
           }
           title={props.shellMode ? 'Run shell command (Enter)' : 'Send (Enter)'}

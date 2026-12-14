@@ -1,6 +1,7 @@
 import type { AwaitingPrompt } from '../../hooks/useOpenPiSession'
 import type { CoreSlashCommand } from '../../lib/coreCommands'
 import type { BrowserConsoleItem, BrowserSelectionItem } from '../../lib/browserContext'
+import type { AttachedImage } from '../../lib/attachedImages'
 import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type { ModelInfo, SessionStats, SkillItem } from '../../lib/ipc'
@@ -44,6 +45,12 @@ export interface ComposerProps {
   /** Attached browser console error/warning snapshot, if any */
   browserConsole: BrowserConsoleItem | null
   onRemoveBrowserConsole: (id: string) => void
+  /** Pasted/dropped image attachments */
+  attachedImages: AttachedImage[]
+  imageError: string | null
+  onAddImageFiles: (files: readonly File[]) => Promise<void>
+  onRemoveImage: (id: string) => void
+  onClearImageError: () => void
   /** Loaded skill items (prepended as context on send) */
   loadedSkills: SkillItem[]
   onAddSkill: (skill: SkillItem) => void
