@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { createRoot, flush } from 'solid-js'
 import { render } from '@solidjs/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ImageChip } from '../src/components/composer/Chips'
 import { SendButton } from '../src/components/composer/SendButton'
 import { createSessionActions, type SessionActionDeps } from '../src/hooks/session/sessionActions'
+import { useAppFileManager } from '../src/hooks/useAppFileManager'
 import type { AttachedImage } from '../src/lib/attachedImages'
 import type { PromptImage } from '../src/lib/ipc'
 
@@ -150,5 +152,75 @@ describe('session send with images', () => {
     const { actions, prompt } = setup('prompt', '')
     await actions.send()
     expect(prompt).not.toHaveBeenCalled()
+  })
+})
+
+describe('useAppFileManager session key guard', () => {
+  const setup = () => {
+    const send = vi.fn()
+    let key: string | null = 'durable://1'
+    let fm!: ReturnType<typeof useAppFileManager>
+    const dispose = createRoot((d) => {
+      fm = useAppFileManager({
+        cwd: () => '/repo',
+        input: () => '',
+        send,
+        sessionKey: () => key,
+      })
+      return d
+    })
+    return {
+      send,
+      fm,
+      dispose,
+      setKey: (k: string | null) => {
+        key = k
+      },
+    }
+  }
+
+  const startCapture = (fm: ReturnType<typeof useAppFileManager>) => {
+    let resolveOp!: () => void
+    const op = new Promise<void>((resolve) => {
+      resolveOp = resolve
+    }).then(() => {
+      fm.addAttachedImage({ data: PNG_1PX, mimeType: 'image/png', name: 'shot.png' })
+    })
+    fm.trackPendingImage(op)
+    return { resolveOp }
+  }
+
+  it('abandons the send when the conversation changes mid-capture', async () => {
+    const { send, fm, dispose, setKey } = setup()
+    try {
+      const { resolveOp } = startCapture(fm)
+      const p = fm.handleSend()
+      setKey('durable://2')
+      resolveOp()
+      await p
+      flush()
+      expect(send).not.toHaveBeenCalled()
+      expect(fm.attachedImages()).toHaveLength(1)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('sends the captured image when the conversation is unchanged', async () => {
+    const { send, fm, dispose } = setup()
+    try {
+      const { resolveOp } = startCapture(fm)
+      const p = fm.handleSend()
+      resolveOp()
+      await p
+      flush()
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenCalledWith(undefined, undefined, [
+        { data: PNG_1PX, mimeType: 'image/png' },
+      ])
+      expect(fm.attachedImages()).toHaveLength(0)
+    } finally {
+      dispose()
+    }
   })
 })

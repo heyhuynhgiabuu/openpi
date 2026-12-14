@@ -13,6 +13,8 @@ interface UseAppFileManagerOptions {
   input: () => string
   /** `text` bypasses the input signal — Solid 2 schedules out-of-scope writes. */
   send: (prefix?: string, text?: string, images?: PromptImage[]) => void
+  /** Stable identity of the active conversation — a send abandons ship when it changes mid-flight. */
+  sessionKey?: () => string | null
   onTabActivated?: () => void
   onLastTabClosed?: () => void
 }
@@ -104,8 +106,12 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     return prefix
   }
 
+  const key = () => options.sessionKey?.() ?? null
+
   const handleSend = async () => {
+    const originSession = key()
     await imageCtx.waitForPending()
+    if (key() !== originSession) return
     const hasContext =
       loadedSkills().length > 0 ||
       attachedFiles().length > 0 ||
@@ -114,14 +120,18 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       imageCtx.hasImages()
     if (!options.input().trim() && !hasContext) return
     const prefix = await collectContextPrefix()
+    if (key() !== originSession) return
     const images = imageCtx.consumeImages()
     options.send(prefix || undefined, undefined, images.length > 0 ? images : undefined)
   }
 
   /** Send an explicit prompt (e.g. a review-bar action) through the same prefix pipeline. */
   const sendText = async (text: string) => {
-    const prefix = await collectContextPrefix()
+    const originSession = key()
     await imageCtx.waitForPending()
+    if (key() !== originSession) return
+    const prefix = await collectContextPrefix()
+    if (key() !== originSession) return
     const images = imageCtx.consumeImages()
     options.send(prefix || undefined, text, images.length > 0 ? images : undefined)
   }

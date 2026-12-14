@@ -51,6 +51,7 @@ export default function App() {
     cwd: () => session.selectedWorkspacePath ?? '',
     input: () => session.input,
     send: (prefix, text, images) => void session.send(prefix, text, images),
+    sessionKey: () => session.ready?.sessionFile ?? null,
     onTabActivated: chrome.openSidePanel,
     onLastTabClosed: chrome.closeSidePanel,
   })
