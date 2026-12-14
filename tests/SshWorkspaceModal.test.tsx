@@ -150,6 +150,8 @@ describe('SshWorkspaceModal', () => {
     await waitFor(() =>
       expect(screen.getByText('No SSH targets yet. Add a host to get started.')).toBeTruthy()
     )
+    expect(screen.queryByText(/optional/i)).toBeNull()
+    expect(screen.getByText('*')).toBeTruthy()
     expect(screen.queryByText('Cancel')).toBeNull()
     expect(screen.getByText('Add target')).toBeTruthy()
   })

@@ -66,9 +66,7 @@ export function SshTargetForm(props: SshTargetFormProps) {
       <Show when={props.lead}>{(getLead) => <p class="ssh-form-lead">{getLead()}</p>}</Show>
       <div class="ssh-form-grid">
         <label class="ssh-form-field">
-          <span class="cp-form-label">
-            Display name <span class="cp-form-label-optional">(optional)</span>
-          </span>
+          <span class="cp-form-label">Display name</span>
           <input
             type="text"
             class="cp-form-input"
@@ -78,7 +76,12 @@ export function SshTargetForm(props: SshTargetFormProps) {
           />
         </label>
         <label class="ssh-form-field">
-          <span class="cp-form-label">Host or SSH config alias</span>
+          <span class="cp-form-label">
+            Host or SSH config alias{' '}
+            <span class="ssh-form-required" aria-hidden="true">
+              *
+            </span>
+          </span>
           <input
             type="text"
             class={inputClass('host')}
@@ -93,9 +96,7 @@ export function SshTargetForm(props: SshTargetFormProps) {
 
       <div class="ssh-form-grid">
         <label class="ssh-form-field">
-          <span class="cp-form-label">
-            User <span class="cp-form-label-optional">(optional)</span>
-          </span>
+          <span class="cp-form-label">User</span>
           <input
             type="text"
             class="cp-form-input"
@@ -105,9 +106,7 @@ export function SshTargetForm(props: SshTargetFormProps) {
           />
         </label>
         <label class="ssh-form-field">
-          <span class="cp-form-label">
-            Port <span class="cp-form-label-optional">(optional)</span>
-          </span>
+          <span class="cp-form-label">Port</span>
           <input
             type="text"
             inputmode="numeric"
@@ -122,9 +121,7 @@ export function SshTargetForm(props: SshTargetFormProps) {
 
       <div class="ssh-form-grid">
         <label class="ssh-form-field">
-          <span class="cp-form-label">
-            Identity file <span class="cp-form-label-optional">(optional)</span>
-          </span>
+          <span class="cp-form-label">Identity file</span>
           <input
             type="text"
             class="cp-form-input"
@@ -134,9 +131,7 @@ export function SshTargetForm(props: SshTargetFormProps) {
           />
         </label>
         <label class="ssh-form-field">
-          <span class="cp-form-label">
-            SSH config file <span class="cp-form-label-optional">(optional)</span>
-          </span>
+          <span class="cp-form-label">SSH config file</span>
           <input
             type="text"
             class="cp-form-input"

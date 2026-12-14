@@ -595,7 +595,7 @@
 }
 .cp-form-label-optional {
   font-weight: 400;
-  color: var(--ash);
+  color: var(--mute);
 }
 .cp-form-hint {
   font-size: 11.5px;
@@ -615,6 +615,9 @@
   background: var(--surface-inset);
   outline: none;
   box-sizing: border-box;
+}
+.cp-form-input::placeholder {
+  color: var(--ash);
 }
 .cp-form-input:focus {
   border-color: var(--graphite);
@@ -4792,6 +4795,18 @@
 .ssh-sheet {
   width: 660px;
   overscroll-behavior: contain;
+  background: var(--canvas);
+  border-color: var(--hairline);
+}
+.ssh-sheet .cp-form-input {
+  background: var(--surface-soft);
+  border-color: var(--hairline);
+}
+.ssh-sheet .cp-form-input:focus {
+  border-color: var(--hairline-strong);
+}
+.ssh-sheet .cp-form-input.is-error {
+  border-color: var(--danger, #f87171);
 }
 .ssh-header {
   padding-bottom: 10px;
@@ -4811,7 +4826,6 @@
   overflow: hidden;
 }
 .ssh-target-list {
-  background: var(--surface-inset);
   border-right: 1px solid var(--hairline);
   display: flex;
   flex-direction: column;
@@ -4839,11 +4853,11 @@
   color: var(--ink);
 }
 .ssh-target-item:hover {
-  background: var(--surface-raised);
+  background: var(--surface-soft);
 }
 .ssh-target-item.is-selected {
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  background: var(--surface-card);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .ssh-target-label {
   font-size: 12.5px;
@@ -4944,7 +4958,7 @@
   padding: 10px 12px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
-  background: var(--surface-inset);
+  background: var(--surface-soft);
 }
 .ssh-scan-lead {
   font-size: 12px;
@@ -4957,7 +4971,7 @@
   margin: 0;
   padding: 8px;
   border-radius: var(--r-sm);
-  background: var(--canvas);
+  background: var(--surface-inset);
   font-family: var(--font-mono, monospace);
   font-size: 11px;
   color: var(--graphite);
@@ -4984,7 +4998,7 @@
   align-items: center;
   gap: 5px;
   padding: 5px 10px;
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
   background: transparent;
   font-size: 12px;
@@ -4992,7 +5006,8 @@
   cursor: pointer;
 }
 .ssh-btn:hover:not(:disabled) {
-  background: var(--surface-raised);
+  background: var(--surface-soft);
+  border-color: var(--hairline-strong);
 }
 .ssh-btn:disabled {
   opacity: 0.45;
@@ -5084,6 +5099,9 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+.ssh-form-required {
+  color: var(--danger);
 }
 .ssh-form-field {
   display: flex;
