@@ -1,6 +1,7 @@
 import type { ModelThinkingLevel, Models } from '@earendil-works/pi-ai'
-import type { Report, Storage } from '@earendil-works/pi-durable'
+import type { Report, Storage, UserInput } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
+import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import type { SshConnectOptions } from '@earendil-works/pi-env'
 import type {
   OpenRemoteTerminalOptions,
@@ -122,8 +123,15 @@ export interface MultiDurableHarness {
   hasConversation(conversationId: number): boolean
   listOpenConversationIds(): number[]
 
-  prompt(conversationId: number, text: string): Promise<DurableSubmitResult>
-  queue(conversationId: number, text: string, mode: 'steer' | 'followUp'): Promise<DurableQueued>
+  prompt(conversationId: number, content: UserInput): Promise<DurableSubmitResult>
+  queue(
+    conversationId: number,
+    content: UserInput,
+    mode: 'steer' | 'followUp',
+    displayText?: string
+  ): Promise<DurableQueued>
+  /** Shared Photon image processor; undefined when unavailable. */
+  getImageProcessor(): Promise<ImageProcessor | undefined>
   abort(conversationId: number): Promise<void>
   configure(
     conversationId: number,

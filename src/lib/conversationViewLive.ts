@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import type { OpenPiConversationView, SessionHistoryMessage } from './ipc'
+import {
+  promptImageMimeTypeSchema,
+  type OpenPiConversationView,
+  type PromptImage,
+  type SessionHistoryMessage,
+} from './ipc'
 import type { Message, SystemMessage, ToolCard } from '../types/session'
 
 /**
@@ -17,6 +22,8 @@ const contentPartSchema = z
     id: z.string().optional(),
     name: z.string().optional(),
     arguments: z.unknown().optional(),
+    data: z.string().optional(),
+    mimeType: z.string().optional(),
   })
   .passthrough()
 
@@ -32,11 +39,13 @@ export function parseViewContent(content: unknown): {
   text: string
   thinking?: string
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>
+  images: PromptImage[]
 } {
-  if (typeof content === 'string') return { text: content, toolCalls: [] }
-  if (!Array.isArray(content)) return { text: '', toolCalls: [] }
+  if (typeof content === 'string') return { text: content, toolCalls: [], images: [] }
+  if (!Array.isArray(content)) return { text: '', toolCalls: [], images: [] }
   const textParts: string[] = []
   const thinkingParts: string[] = []
+  const images: PromptImage[] = []
   const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []
   for (const part of content) {
     const parsed = contentPartSchema.safeParse(part)
@@ -49,12 +58,15 @@ export function parseViewContent(content: unknown): {
     } else if (rec.type === 'toolCall' && rec.id !== undefined && rec.name !== undefined) {
       const args = recordSchema.safeParse(rec.arguments)
       toolCalls.push({ id: rec.id, name: rec.name, args: args.success ? args.data : {} })
+    } else if (rec.type === 'image' && rec.data !== undefined && rec.data.length > 0) {
+      // Only raster types ever reach the DOM — never SVG/HTML, even in base64.
+      const mime = promptImageMimeTypeSchema.safeParse(rec.mimeType)
+      if (mime.success) images.push({ data: rec.data, mimeType: mime.data })
     }
   }
   const thinking = thinkingParts.join('\n')
-  return thinking
-    ? { text: textParts.join(''), thinking, toolCalls }
-    : { text: textParts.join(''), toolCalls }
+  const text = textParts.join('')
+  return thinking ? { text, thinking, toolCalls, images } : { text, toolCalls, images }
 }
 
 export function appendLiveMessages(
@@ -68,10 +80,10 @@ export function appendLiveMessages(
       ? streamingMessageSchema.safeParse(live.streamingMessage)
       : null
 
-  const parsedContent =
+  const parsedContent: ReturnType<typeof parseViewContent> =
     liveMsgParsed?.success === true
       ? parseViewContent(liveMsgParsed.data.content)
-      : { text: '', toolCalls: [] }
+      : { text: '', toolCalls: [], images: [] }
 
   const liveCards = new Map<string, ToolCard>()
   for (const call of parsedContent.toolCalls) {

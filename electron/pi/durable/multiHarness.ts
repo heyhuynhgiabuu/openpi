@@ -46,9 +46,8 @@ import { expandInput } from './sections'
 /**
  * Single multi-conversation Durable Harness hosted in Electron Main (Stage 3.3).
  *
- * Hosts concurrent conversations across multiple workspaces on one shared `Storage` (`openpi.sqlite`
- * `pi_*` tables) without aborting background conversations when the UI switches active threads.
- * Pure TypeScript + pi-durable only (zero Electron or legacy SDK imports).
+ * Hosts concurrent conversations across workspaces on one shared `Storage` without aborting
+ * background conversations when the UI switches threads. Pure pi-durable, zero Electron imports.
  */
 
 const ctx: Context = BACKGROUND_CONTEXT
@@ -173,8 +172,10 @@ export async function openMultiDurableHarness(
 
     hasConversation: (id) => tracked.has(id),
     listOpenConversationIds: () => [...tracked.keys()],
-    prompt: (id, text) => promptConversation(requireTracked(id), text, ctx),
-    queue: (id, text, mode) => queueConversation(requireTracked(id), text, mode, ctx),
+    prompt: (id, content) => promptConversation(requireTracked(id), content, ctx),
+    queue: (id, content, mode, displayText) =>
+      queueConversation(requireTracked(id), content, mode, ctx, displayText),
+    getImageProcessor: () => env.getImageProcessor(),
     async abort(conversationId: number): Promise<void> {
       const entry = requireTracked(conversationId)
       entry.abortGeneration += 1
@@ -255,8 +256,7 @@ export async function openMultiDurableHarness(
     },
     async subscribeEvents(conversationId, onEvent) {
       const entry = requireTracked(conversationId)
-      // Per-subscription cursor: every subscriber sees a given abort once,
-      // rather than competing for a shared consumed flag.
+      // Per-subscription cursor: each subscriber sees a given abort once.
       let seenAbortGeneration = entry.abortGeneration
       const handle = await attachDurableEvents(entry.conversation, ctx, onEvent, {
         queuedText: entry.queued.textFor,

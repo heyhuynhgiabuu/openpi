@@ -1,5 +1,5 @@
 import type { ExtensionUiRequest } from '../../src/lib/extensionUiTypes'
-import type { NavigateSessionTreeResult, ProviderLoginEvent } from '../../src/lib/ipc'
+import type { NavigateSessionTreeResult, PromptImage, ProviderLoginEvent } from '../../src/lib/ipc'
 
 /**
  * Shared command & event protocol types between Electron IPC / RemoteHost
@@ -15,9 +15,9 @@ export type SidecarCommand =
       requestId?: string
       workspaceTrusted?: boolean
     }
-  | { type: 'prompt'; text: string; contextPrefix?: string }
-  | { type: 'steer'; text: string; contextPrefix?: string }
-  | { type: 'follow_up'; text: string; contextPrefix?: string }
+  | { type: 'prompt'; text: string; contextPrefix?: string; images?: PromptImage[] }
+  | { type: 'steer'; text: string; contextPrefix?: string; images?: PromptImage[] }
+  | { type: 'follow_up'; text: string; contextPrefix?: string; images?: PromptImage[] }
   | { type: 'list_prompt_templates'; requestId: string; cwd?: string; workspaceTrusted?: boolean }
   | { type: 'list_slash_commands'; requestId: string; cwd?: string; workspaceTrusted?: boolean }
   | { type: 'list_skills'; requestId: string; cwd?: string; workspaceTrusted?: boolean }

@@ -266,6 +266,21 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.user-bubble-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.user-bubble-image {
+  max-width: 160px;
+  max-height: 160px;
+  border-radius: var(--r-md, 8px);
+  border: 1px solid var(--hairline);
+  object-fit: cover;
+}
+.user-bubble-images + .md-content {
+  margin-top: 8px;
+}
 .user-bubble .md-content {
   margin-top: 0;
 }

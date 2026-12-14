@@ -6,6 +6,7 @@ import {
   type Harness,
   type SettledSubmissionRecord,
   type Storage,
+  type UserInput,
 } from '@earendil-works/pi-durable'
 import { runAndRecord, type BashRunner } from './bash'
 import { forkAtLine, navigate, readAll } from './branches'
@@ -58,32 +59,37 @@ export async function settledSubmitResult(
 
 export async function promptConversation(
   entry: TrackedConversation,
-  text: string,
+  content: UserInput,
   ctx: Context
 ): Promise<DurableSubmitResult> {
-  const submission = await entry.conversation.submit({ type: 'input', content: text }, ctx)
+  const submission = await entry.conversation.submit({ type: 'input', content }, ctx)
   return settledSubmitResult(entry.conversation, await submission.wait(ctx), ctx)
+}
+
+// The queue tracker displays strings — image input falls back to its label.
+function queueLabel(content: UserInput, displayText?: string): string {
+  if (displayText !== undefined) return displayText
+  return typeof content === 'string' ? content : '[image input]'
 }
 
 export async function queueConversation(
   entry: TrackedConversation,
-  text: string,
+  content: UserInput,
   mode: 'steer' | 'followUp',
-  ctx: Context
+  ctx: Context,
+  displayText?: string
 ) {
-  entry.queued.expect(text)
+  const label = queueLabel(content, displayText)
+  entry.queued.expect(label)
   let submission: Awaited<ReturnType<Conversation['submit']>>
   try {
-    submission = await entry.conversation.submit(
-      { type: 'input', content: text, whenBusy: mode },
-      ctx
-    )
+    submission = await entry.conversation.submit({ type: 'input', content, whenBusy: mode }, ctx)
   } catch (error) {
-    entry.queued.cancel(text)
+    entry.queued.cancel(label)
     throw error
   }
   const id = Number(submission.id)
-  entry.queued.bind(id, text)
+  entry.queued.bind(id, label)
   const forget = (): void => entry.queued.forget(id)
   const settled = submission.wait(ctx).then((s) => settledSubmitResult(entry.conversation, s, ctx))
   settled.then(forget, forget)

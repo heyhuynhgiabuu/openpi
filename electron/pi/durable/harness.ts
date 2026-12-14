@@ -7,7 +7,7 @@ import {
   type MutableModels,
 } from '@earendil-works/pi-ai'
 import { Harness, createRegistry } from '@earendil-works/pi-durable'
-import type { SettledSubmissionRecord } from '@earendil-works/pi-durable'
+import type { SettledSubmissionRecord, UserInput } from '@earendil-works/pi-durable'
 import { expandInput } from './sections'
 import { slashCommandsOf } from './commands'
 import { computeStats, SESSION_NAME_KIND, type DurableStats } from './stats'
@@ -140,8 +140,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     customizations ? expandInput(text, customizations) : text
   const bashRunner = createBashRunner(executionEnv.envForCwd(workspace), ctx)
   const queued = createQueuedTexts()
-  // Bumped on abort(); each event subscription keeps its own cursor so every
-  // subscriber reports "Agent stopped" once instead of racing for a shared flag.
+  // Bumped on abort(); per-subscription cursors mean no racing for a shared flag.
   let abortGeneration = 0
 
   /** The outcome of a settled input submission, with the answer text when the run answered. */
@@ -162,22 +161,24 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
   }
 
   return {
-    async prompt(text: string): Promise<DurableSubmitResult> {
-      const submission = await root.submit({ type: 'input', content: text }, ctx)
+    async prompt(content: UserInput): Promise<DurableSubmitResult> {
+      const submission = await root.submit({ type: 'input', content }, ctx)
       return resultOf(await submission.wait(ctx))
     },
 
-    async queue(text: string, mode: 'steer' | 'followUp'): Promise<DurableQueued> {
-      queued.expect(text)
+    async queue(content: UserInput, mode: 'steer' | 'followUp'): Promise<DurableQueued> {
+      // The tracker displays strings — image input degrades to a label.
+      const label = typeof content === 'string' ? content : '[image input]'
+      queued.expect(label)
       let submission: Awaited<ReturnType<typeof root.submit>>
       try {
-        submission = await root.submit({ type: 'input', content: text, whenBusy: mode }, ctx)
+        submission = await root.submit({ type: 'input', content, whenBusy: mode }, ctx)
       } catch (error) {
-        queued.cancel(text)
+        queued.cancel(label)
         throw error
       }
       const id = Number(submission.id)
-      queued.bind(id, text)
+      queued.bind(id, label)
       const forget = (): void => queued.forget(id)
       const settled = submission.wait(ctx).then(resultOf)
       settled.then(forget, forget)
@@ -283,8 +284,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     },
 
     async waitIdle(): Promise<void> {
-      // `waitForIdle` enables scheduling before waiting (`harness.js`), so this both resumes an
-      // interrupted run and settles with it.
+      // `waitForIdle` also resumes an interrupted run and settles with it.
       await harness.waitForIdle(ctx)
     },
 
