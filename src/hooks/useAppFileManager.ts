@@ -105,6 +105,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   }
 
   const handleSend = async () => {
+    await imageCtx.waitForPending()
     const hasContext =
       loadedSkills().length > 0 ||
       attachedFiles().length > 0 ||
@@ -120,6 +121,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   /** Send an explicit prompt (e.g. a review-bar action) through the same prefix pipeline. */
   const sendText = async (text: string) => {
     const prefix = await collectContextPrefix()
+    await imageCtx.waitForPending()
     const images = imageCtx.consumeImages()
     options.send(prefix || undefined, text, images.length > 0 ? images : undefined)
   }

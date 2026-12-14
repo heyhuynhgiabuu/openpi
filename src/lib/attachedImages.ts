@@ -36,7 +36,12 @@ export async function readImageFile(file: File): Promise<ReadImageFileResult> {
   if (file.size > MAX_IMAGE_FILE_BYTES) {
     return { type: 'error', reason: 'Image exceeds the 8 MB attachment limit.' }
   }
-  const bytes = new Uint8Array(await file.arrayBuffer())
+  let bytes: Uint8Array
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer())
+  } catch {
+    return { type: 'error', reason: 'Could not read image file.' }
+  }
   const data = toBase64Chunked(bytes)
   if (data.length > MAX_PROMPT_IMAGE_BASE64_LENGTH) {
     return { type: 'error', reason: 'Image exceeds the 8 MB attachment limit.' }

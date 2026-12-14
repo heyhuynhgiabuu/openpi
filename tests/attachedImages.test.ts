@@ -154,6 +154,58 @@ describe('useImageAttachments', () => {
       expect(ctx.imageError()).toBeNull()
     }))
 
+  it('readImageFile returns an error when arrayBuffer rejects, batch continues', () =>
+    withCtx(async (ctx) => {
+      const broken = makeFile(pngBytes(), 'broken.png')
+      broken.arrayBuffer = async () => {
+        throw new Error('read failed')
+      }
+      const direct = await readImageFile(broken)
+      expect(direct).toEqual({ type: 'error', reason: 'Could not read image file.' })
+
+      const good = makeFile(pngBytes(), 'good.png')
+      await ctx.addImageFiles([broken, good])
+      flush()
+      expect(ctx.imageError()).toBe('Could not read image file.')
+      expect(ctx.attachedImages()).toHaveLength(1)
+      expect(ctx.attachedImages()[0]?.name).toBe('good.png')
+    }))
+
+  it('waitForPending blocks until in-flight batches finish, nothing leaks', () =>
+    withCtx(async (ctx) => {
+      let release!: (buf: ArrayBuffer) => void
+      const gate = new Promise<ArrayBuffer>((resolve) => {
+        release = resolve
+      })
+      const slow = makeFile(pngBytes(), 'slow.png')
+      slow.arrayBuffer = async () => gate
+      const pending = ctx.addImageFiles([slow])
+
+      // Still in flight: nothing attached yet, waiter must not resolve.
+      let unblocked = false
+      void ctx.waitForPending().then(() => {
+        unblocked = true
+      })
+      await Promise.resolve()
+      flush()
+      expect(ctx.attachedImages()).toHaveLength(0)
+      expect(unblocked).toBe(false)
+
+      const bytes = new Uint8Array(Buffer.from(PNG_1PX, 'base64'))
+      const buf = new ArrayBuffer(bytes.byteLength)
+      new Uint8Array(buf).set(bytes)
+      release(buf)
+      await pending
+      await ctx.waitForPending()
+      flush()
+      expect(unblocked).toBe(true)
+      const consumed = ctx.consumeImages()
+      flush()
+      expect(consumed).toHaveLength(1)
+      expect(consumed[0]?.mimeType).toBe('image/png')
+      expect(ctx.attachedImages()).toHaveLength(0)
+    }))
+
   it('addImageFiles records the first read error', () =>
     withCtx(async (ctx) => {
       const bad = makeFile(new Uint8Array(0), 'empty.png')

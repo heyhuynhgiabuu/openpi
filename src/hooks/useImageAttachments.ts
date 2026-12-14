@@ -14,6 +14,7 @@ export function useImageAttachments() {
   // Solid 2 defers writes until flush — mutation logic reads this mirror, never the stale signal.
   let images: AttachedImage[] = []
   const syncImages = () => setAttachedImages([...images])
+  const pendingReads = new Set<Promise<void>>()
 
   const addImageData = (input: {
     data: string
@@ -41,22 +42,31 @@ export function useImageAttachments() {
     return true
   }
 
-  const addImageFiles = async (files: readonly File[]): Promise<void> => {
-    let firstError: string | null = null
-    let stoppedByCap = false
-    for (const file of files) {
-      const result = await readImageFile(file)
-      if (result.type === 'error') {
-        firstError ??= result.reason
-        continue
+  const addImageFiles = (files: readonly File[]): Promise<void> => {
+    // Parallel reads, then one synchronous apply: a batch never splits across messages.
+    const op = (async () => {
+      const results = await Promise.all(files.map((file) => readImageFile(file)))
+      let firstError: string | null = null
+      let stoppedByCap = false
+      for (const result of results) {
+        if (result.type === 'error') {
+          firstError ??= result.reason
+          continue
+        }
+        if (!addImageData(result)) {
+          stoppedByCap = true
+          break
+        }
       }
-      if (!addImageData(result)) {
-        stoppedByCap = true
-        break
-      }
-    }
-    if (firstError) setImageError(firstError)
-    else if (!stoppedByCap) setImageError(null)
+      if (firstError) setImageError(firstError)
+      else if (!stoppedByCap) setImageError(null)
+    })()
+    pendingReads.add(op)
+    return op.finally(() => pendingReads.delete(op))
+  }
+
+  const waitForPending = async () => {
+    while (pendingReads.size > 0) await Promise.all([...pendingReads])
   }
 
   const removeAttachedImage = (id: string) => {
@@ -86,5 +96,6 @@ export function useImageAttachments() {
     removeAttachedImage,
     clearImageError,
     consumeImages,
+    waitForPending,
   }
 }
