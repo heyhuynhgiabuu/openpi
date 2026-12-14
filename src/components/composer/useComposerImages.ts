@@ -24,7 +24,16 @@ export function useComposerImages(deps: {
     setDragOver(true)
   }
 
-  const onDragLeave = () => setDragOver(false)
+  const onDragLeave = (e: DragEvent) => {
+    if (
+      e.currentTarget instanceof Node &&
+      e.relatedTarget instanceof Node &&
+      e.currentTarget.contains(e.relatedTarget)
+    ) {
+      return
+    }
+    setDragOver(false)
+  }
 
   const onDrop = (e: DragEvent) => {
     setDragOver(false)

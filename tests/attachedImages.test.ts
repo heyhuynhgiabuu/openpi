@@ -18,10 +18,14 @@ function pngBytes(): Uint8Array {
 }
 
 function makeFile(bytes: Uint8Array, name = 'shot.png', type = 'image/png'): File {
-  const file = new File([bytes.buffer as ArrayBuffer], name, { type })
+  // Copy into a fresh buffer: `bytes.buffer` may be a larger pooled allocation,
+  // and the AGENTS.md no-`as` rule applies to fixtures too.
+  const buf = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(buf).set(bytes)
+  const file = new File([buf], name, { type })
   // jsdom 26 Blob lacks arrayBuffer(); browsers have it. Fill the gap so the
   // production read path is exercised as-is.
-  file.arrayBuffer = async () => bytes.buffer as ArrayBuffer
+  file.arrayBuffer = async () => buf
   return file
 }
 

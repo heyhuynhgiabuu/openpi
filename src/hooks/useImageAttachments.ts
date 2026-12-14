@@ -1,7 +1,6 @@
 /**
  * useImageAttachments.ts — composer state for pasted/dropped image attachments:
- * dedupe, the 4-per-message cap, first-error surfacing, and consumption into
- * `PromptImage[]` on send.
+ * dedupe, the 4-per-message cap, errors, and `PromptImage[]` consumption.
  */
 import { createSignal } from 'solid-js'
 import { MAX_PROMPT_IMAGES, type PromptImage } from '../lib/ipc'
@@ -12,8 +11,7 @@ const nextId = () => globalThis.crypto?.randomUUID?.() ?? `img-${Date.now()}`
 export function useImageAttachments() {
   const [attachedImages, setAttachedImages] = createSignal<AttachedImage[]>([])
   const [imageError, setImageError] = createSignal<string | null>(null)
-  // Solid 2 schedules out-of-scope writes until flush — mutation logic must
-  // not read the signal back (stale mid-batch), so this mirror is the truth.
+  // Solid 2 defers writes until flush — mutation logic reads this mirror, never the stale signal.
   let images: AttachedImage[] = []
   const syncImages = () => setAttachedImages([...images])
 
@@ -77,9 +75,12 @@ export function useImageAttachments() {
     return consumed
   }
 
+  const hasImages = () => images.length > 0
+
   return {
     attachedImages,
     imageError,
+    hasImages,
     addImageData,
     addImageFiles,
     removeAttachedImage,

@@ -110,24 +110,18 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       attachedFiles().length > 0 ||
       lineComments().length > 0 ||
       browserCtx.hasContext() ||
-      imageCtx.attachedImages().length > 0
+      imageCtx.hasImages()
     if (!options.input().trim() && !hasContext) return
+    const prefix = await collectContextPrefix()
     const images = imageCtx.consumeImages()
-    options.send(
-      (await collectContextPrefix()) || undefined,
-      undefined,
-      images.length > 0 ? images : undefined
-    )
+    options.send(prefix || undefined, undefined, images.length > 0 ? images : undefined)
   }
 
   /** Send an explicit prompt (e.g. a review-bar action) through the same prefix pipeline. */
   const sendText = async (text: string) => {
+    const prefix = await collectContextPrefix()
     const images = imageCtx.consumeImages()
-    options.send(
-      (await collectContextPrefix()) || undefined,
-      text,
-      images.length > 0 ? images : undefined
-    )
+    options.send(prefix || undefined, text, images.length > 0 ? images : undefined)
   }
 
   const toggleHiddenModel = (key: string) => {
