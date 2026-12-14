@@ -65,8 +65,6 @@ export function ConversationPreviewSplit(props: {
   previewWidth: number
   onRequestFileSearch: () => void
   onFindOpened: () => void
-  isStreaming: boolean
-  onSendPrompt: (text: string) => void
   activeParentConversationId: number | null
   subagents: readonly OpenPiSubagentNode[]
   displayPreferences: DisplayPreferences
@@ -178,9 +176,6 @@ export function ConversationPreviewSplit(props: {
                 onRequestFileSearch={props.onRequestFileSearch}
                 onFindOpened={props.onFindOpened}
                 onAddLineComment={fm.addLineComment}
-                isStreaming={props.isStreaming}
-                lineComments={fm.lineComments()}
-                onSendPrompt={props.onSendPrompt}
                 onCloseFileTab={fm.closeTabById}
                 onFileClick={fm.openFile}
                 onFileDeleted={fm.closeDeletedFilePreviews}

@@ -41,17 +41,14 @@ type SendChannel = (text: string, contextPrefix?: string, images?: PromptImage[]
 export function createSessionActions(deps: SessionActionDeps) {
   const { refs } = deps
 
-  const send = async (contextPrefix?: string, textOverride?: string, images?: PromptImage[]) => {
-    const promptPayload = buildSessionPromptPayload(textOverride ?? deps.input(), contextPrefix)
+  const send = async (contextPrefix?: string, images?: PromptImage[]) => {
+    const promptPayload = buildSessionPromptPayload(deps.input(), contextPrefix)
     const r = deps.ready()
     const hasImages = (images?.length ?? 0) > 0
     if ((!promptPayload.text && !hasImages) || !r) return
 
-    // An explicit text (review-bar action) must not wipe the user's composer draft.
-    if (textOverride === undefined) {
-      deps.setInput('')
-      if (refs.textareaEl) refs.textareaEl.style.height = 'auto'
-    }
+    deps.setInput('')
+    if (refs.textareaEl) refs.textareaEl.style.height = 'auto'
     deps.remoteSync.markLocalActivity()
     // Images go as a third arg only when present — existing callers/tests assert two.
     const submit = (fn: SendChannel) =>
