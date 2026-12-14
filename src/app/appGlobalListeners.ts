@@ -24,6 +24,7 @@ export interface AppGlobalListenerDeps {
   expandSidebar: () => void
   setCustomizationsOpen: (value: boolean) => void
   setCustomizationsInitialTab: (value: string | undefined) => void
+  setConnectProviderOpen: (value: boolean) => void
 }
 
 export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
@@ -77,6 +78,11 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
     }
     document.addEventListener('openpi:open-customizations', openCustomizationsViaEvent)
 
+    // Auth-expired cards (and similar surfaces) open the Connect Provider
+    // modal; a pending login intent picked up on mount starts the OAuth flow.
+    const openConnectProviderViaEvent = () => deps.setConnectProviderOpen(true)
+    document.addEventListener('openpi:connect-provider', openConnectProviderViaEvent)
+
     // Shortcuts forwarded from the Browser guest view (⌘⇧P, ⌘W, ⌘L, ⌘R).
     const removeBrowserShortcut = window.openpi.browser.onBrowserShortcut((shortcut) => {
       switch (shortcut.key) {
@@ -113,6 +119,7 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
       removeFileFindShortcut?.()
       document.removeEventListener('openpi:focus-sidebar-search', focusSidebarSearchViaEvent)
       document.removeEventListener('openpi:open-customizations', openCustomizationsViaEvent)
+      document.removeEventListener('openpi:connect-provider', openConnectProviderViaEvent)
     }
   })
 }

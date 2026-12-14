@@ -116,6 +116,8 @@ export const openPiLiveStateSchema = z.object({
     .object({
       reason: z.string(),
       detail: z.string().optional(),
+      /** Set by main when the failure is a dead OAuth refresh token. */
+      authProvider: z.string().optional(),
     })
     .optional(),
   retry: z

@@ -1,6 +1,7 @@
 import { createTrackedEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import type { AuthImportPreview, CustomProviderInfo, ProviderInfo } from '../../lib/ipc'
 import { getProviderLabel } from '../../lib/providers'
+import { takeProviderLoginIntent } from '../../lib/providerLoginIntent'
 import { CustomProviderFormView } from './CustomProviderFormView'
 import { ProviderListView } from './ProviderListView'
 import {
@@ -80,6 +81,8 @@ export function ConnectProviderModal(props: Props) {
 
   onSettled(() => {
     void loadProviders()
+    const autoLogin = takeProviderLoginIntent()
+    if (autoLogin !== null) void loginProvider(autoLogin, setLoginPhase)
     const unsub = window.openpi.onProviderLoginEvent((event) =>
       handleProviderLoginEvent({
         event,

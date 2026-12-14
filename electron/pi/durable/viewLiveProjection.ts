@@ -6,6 +6,8 @@ import type {
   OpenPiNestedToolSlot,
   OpenPiToolSlot,
 } from '../../../src/lib/ipc/conversationView'
+import { redact } from '../../services/secretRedact'
+import { authExpiredProvider } from './authFailure'
 import { extractTextContent } from './viewEntryProjection'
 export { projectSubagents } from './viewSubagentProjection'
 
@@ -189,7 +191,16 @@ export function projectLiveDoc(docs: Readonly<Record<string, JsonObject>>): {
     const failure: NonNullable<OpenPiLiveState['runFailure']> = {
       reason: parsedRunFailure.data.reason,
     }
-    if (parsedRunFailure.data.detail !== undefined) failure.detail = parsedRunFailure.data.detail
+    const provider = authExpiredProvider(parsedRunFailure.data.reason, parsedRunFailure.data.detail)
+    if (provider) {
+      failure.authProvider = provider
+      // The error body can echo credential material — scrub before render.
+      if (parsedRunFailure.data.detail !== undefined) {
+        failure.detail = redact(parsedRunFailure.data.detail)
+      }
+    } else if (parsedRunFailure.data.detail !== undefined) {
+      failure.detail = parsedRunFailure.data.detail
+    }
     live.runFailure = failure
   }
   if (parsedGen.success && parsedGen.data.retry) {

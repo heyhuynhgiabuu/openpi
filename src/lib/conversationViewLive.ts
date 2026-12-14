@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { OpenPiConversationView, SessionHistoryMessage } from './ipc'
-import type { Message, ToolCard } from '../types/session'
+import type { Message, SystemMessage, ToolCard } from '../types/session'
 
 /**
  * Projects `OpenPiConversationView.live` (streaming assistant message, live tool slots,
@@ -170,7 +170,7 @@ export function appendLiveMessages(
     })
   }
   if (live.runFailure) {
-    messages.push({
+    const failure: SystemMessage = {
       id: `live-failure-${view.conversationId}`,
       role: 'system',
       kind: 'extension',
@@ -178,6 +178,10 @@ export function appendLiveMessages(
         ? `${live.runFailure.reason}: ${live.runFailure.detail}`
         : live.runFailure.reason,
       done: true,
-    })
+    }
+    if (live.runFailure.authProvider !== undefined) {
+      failure.authProvider = live.runFailure.authProvider
+    }
+    messages.push(failure)
   }
 }
