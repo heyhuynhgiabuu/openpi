@@ -234,6 +234,8 @@ export function ConversationPreviewSplit(props: {
                   onAttachConsole={fm.addBrowserConsole}
                   onAttachImage={fm.addAttachedImage}
                   onTrackPendingImage={fm.trackPendingImage}
+                  pendingUrl={fm.pendingBrowserUrl}
+                  onConsumePendingUrl={fm.consumePendingBrowserUrl}
                 />
               </div>
             </Show>
