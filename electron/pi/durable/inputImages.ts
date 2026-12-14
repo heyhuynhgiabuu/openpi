@@ -8,6 +8,9 @@ import type { Api, ImageContent, Model, TextContent } from '@earendil-works/pi-a
 import type { UserInput } from '@earendil-works/pi-durable'
 import { fitImage } from '@earendil-works/pi-durable/images/fit'
 import { imageLimits, type ImageProcessor } from '@earendil-works/pi-durable/tools'
+import type { ModelInfo, PromptImage } from '../../../src/lib/ipc'
+import type { OpenPiModelsRuntime } from '../../services/credentials/modelsRuntime'
+import type { MultiDurableHarness } from './multiHarnessTypes'
 
 // `fromBase64`/`INLINE_IMAGE_TYPES` live in pi-durable's internal image-processor
 // module and are not re-exported publicly; main is Node, so Buffer decodes, and
@@ -18,9 +21,15 @@ const INLINE_IMAGE_TYPES: ReadonlySet<string> = new Set([
   'image/gif',
   'image/webp',
 ])
-import type { ModelInfo, PromptImage } from '../../../src/lib/ipc'
-import type { OpenPiModelsRuntime } from '../../services/credentials/modelsRuntime'
-import type { MultiDurableHarness } from './multiHarnessTypes'
+
+// Strict shape check — Buffer.from silently drops invalid characters.
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/
+
+function decodeBase64(data: string): Uint8Array | null {
+  if (data.length % 4 !== 0 || !BASE64_RE.test(data)) return null
+  const bytes = new Uint8Array(Buffer.from(data, 'base64'))
+  return bytes.byteLength > 0 ? bytes : null
+}
 
 export type PreparePromptInputResult =
   | { type: 'ok'; content: UserInput; displayText: string }
@@ -49,16 +58,9 @@ export async function preparePromptInput(options: {
   const prepared: ImageContent[] = []
   const notes: string[] = []
   for (const img of images) {
+    const bytes = decodeBase64(img.data)
+    if (!bytes) return { type: 'error', message: 'Attached image data is invalid.' }
     if (processor) {
-      let bytes: Uint8Array
-      try {
-        bytes = new Uint8Array(Buffer.from(img.data, 'base64'))
-      } catch {
-        return { type: 'error', message: 'Attached image data is invalid.' }
-      }
-      if (bytes.byteLength === 0) {
-        return { type: 'error', message: 'Attached image data is invalid.' }
-      }
       const fitted = await fitImage(bytes, img.mimeType, limits, processor)
       if (fitted.kind === 'omitted') return { type: 'error', message: fitted.note }
       prepared.push(fitted.image)
@@ -77,7 +79,11 @@ export async function preparePromptInput(options: {
   const content: (TextContent | ImageContent)[] = []
   if (text.length > 0) content.push({ type: 'text', text })
   content.push(...prepared)
-  if (notes.length > 0) content.push({ type: 'text', text: notes.join('\n') })
+  // parseViewContent joins text parts with '', so notes need a leading break.
+  if (notes.length > 0) {
+    const prefix = text.length > 0 ? '\n\n' : ''
+    content.push({ type: 'text', text: `${prefix}${notes.join('\n')}` })
+  }
   return {
     type: 'ok',
     content,

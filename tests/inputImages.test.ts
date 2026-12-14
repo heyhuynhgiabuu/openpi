@@ -97,7 +97,28 @@ describe('preparePromptInput', () => {
     expect(types).toEqual(['text', 'image', 'text'])
     const note = result.content[2]
     expect(note.type).toBe('text')
-    if (note.type === 'text') expect(note.text).toMatch(/resized|4000|1000/i)
+    if (note.type === 'text') {
+      expect(note.text).toMatch(/resized|4000|1000/i)
+      // Text parts are joined with '' downstream, so notes need a leading break.
+      expect(note.text.startsWith('\n\n')).toBe(true)
+    }
+  })
+
+  it('rejects malformed base64 with a processor', async () => {
+    const result = await preparePromptInput({
+      text: '',
+      images: [image('not-base64!!!')],
+      processor: passingProcessor,
+    })
+    expect(result).toEqual({ type: 'error', message: 'Attached image data is invalid.' })
+  })
+
+  it('rejects malformed base64 without a processor', async () => {
+    const result = await preparePromptInput({
+      text: '',
+      images: [image('not-base64!!!')],
+    })
+    expect(result).toEqual({ type: 'error', message: 'Attached image data is invalid.' })
   })
 
   it('surfaces the omission note when the processor cannot prepare', async () => {
