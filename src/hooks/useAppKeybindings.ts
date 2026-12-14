@@ -74,8 +74,8 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       command('openProject', () => void options.openWorkspace()),
       {
         id: 'connectSshWorkspace',
-        label: 'Connect SSH Workspace…',
-        description: 'Add or connect a remote SSH workspace (Phase 9.1)',
+        label: 'Connect SSH workspace…',
+        description: 'Add or connect to a workspace on a remote host over SSH',
         keys: '',
         run: () => options.openSshWorkspace(),
       },

@@ -1,5 +1,5 @@
-import { createSignal, For, onSettled, Show } from 'solid-js'
-import { Globe, Plus, X } from '@/lib/icons'
+import { createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
+import { Plus, TerminalSquare, X } from '@/lib/icons'
 import type {
   RemoteTargetSummary,
   SaveRemoteTargetRequest,
@@ -8,6 +8,7 @@ import type {
 } from '../../lib/ipc'
 import { SshTargetForm } from './SshTargetForm'
 import { SshTargetPanel } from './SshTargetPanel'
+import { useSshTargets } from './useSshTargets'
 
 interface SshWorkspaceModalProps {
   onClose: () => void
@@ -15,33 +16,32 @@ interface SshWorkspaceModalProps {
 }
 
 export function SshWorkspaceModal(props: SshWorkspaceModalProps) {
-  const [targets, setTargets] = createSignal<RemoteTargetSummary[]>([])
-  const [selectedId, setSelectedId] = createSignal<string | null>(null)
   const [editing, setEditing] = createSignal<'new' | RemoteTargetSummary | null>(null)
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   const [scanResult, setScanResult] = createSignal<ScanSshHostKeyResult | null>(null)
   const [testResult, setTestResult] = createSignal<TestSshTargetResult | null>(null)
-  const [remoteCwd, setRemoteCwd] = createSignal('')
-
-  const selected = () => targets().find((t) => t.id === selectedId()) ?? null
-
-  const loadTargets = async (preferId?: string) => {
-    try {
-      const list = await window.openpi.listRemoteTargets()
-      setTargets(list)
-      const nextId = preferId ?? selectedId() ?? list[0]?.id ?? null
-      setSelectedId(list.some((t) => t.id === nextId) ? nextId : (list[0]?.id ?? null))
-      const cur = list.find((t) => t.id === nextId)
-      if (cur?.detectedPlatform?.home && !remoteCwd()) setRemoteCwd(cur.detectedPlatform.home)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    }
-  }
+  const list = useSshTargets((message) => setError(message))
+  const {
+    targets,
+    selectedId,
+    setSelectedId,
+    remoteCwd,
+    setRemoteCwd,
+    loaded,
+    selected,
+    loadTargets,
+  } = list
 
   onSettled(() => {
     void loadTargets()
   })
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') props.onClose()
+  }
+  document.addEventListener('keydown', onKeyDown)
+  onCleanup(() => document.removeEventListener('keydown', onKeyDown))
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -126,31 +126,34 @@ export function SshWorkspaceModal(props: SshWorkspaceModalProps) {
 
   return (
     <div
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Connect SSH Workspace"
+      class="modal-backdrop ssh-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) props.onClose()
+      }}
     >
-      <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-2xl">
-        <div class="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-          <div class="flex items-center gap-2 text-sm font-semibold">
-            <Globe size={15} />
-            <span>SSH Remote Workspaces (Phase 9.1)</span>
+      <div
+        class="modal-sheet ssh-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ssh-modal-title"
+      >
+        <div class="cp-header ssh-header">
+          <div class="ssh-header-title">
+            <TerminalSquare size={15} />
+            <h2 id="ssh-modal-title" class="cp-title">
+              Connect SSH workspace
+            </h2>
           </div>
-          <button
-            type="button"
-            class="rounded p-1 opacity-70 hover:opacity-100"
-            onClick={props.onClose}
-          >
-            <X size={16} />
+          <button type="button" class="modal-close-btn" aria-label="Close" onClick={props.onClose}>
+            <X size={15} />
           </button>
         </div>
 
-        <div class="grid min-h-[360px] flex-1 grid-cols-[210px_1fr] overflow-hidden">
-          <div class="flex flex-col border-r border-[var(--border)] p-2.5">
+        <div class="ssh-body">
+          <div class="ssh-target-list">
             <button
               type="button"
-              class="mb-2 flex items-center justify-center gap-1.5 rounded border border-[var(--border)] px-2.5 py-1.5 text-xs hover:bg-[var(--bg-elevated)] disabled:opacity-40"
+              class="ssh-btn ssh-add-target"
               disabled={busy()}
               onClick={() => {
                 setEditing('new')
@@ -160,40 +163,25 @@ export function SshWorkspaceModal(props: SshWorkspaceModalProps) {
               <Plus size={13} />
               <span>Add SSH target</span>
             </button>
-            <div class="flex flex-1 flex-col gap-1 overflow-y-auto">
-              <For
-                each={targets()}
-                fallback={<p class="px-2 py-4 text-xs opacity-60">No SSH targets saved.</p>}
-              >
+            <div class="ssh-target-scroll">
+              <For each={targets()}>
                 {(t) => (
                   <button
                     type="button"
                     disabled={busy()}
-                    class={`flex flex-col items-start rounded px-2.5 py-2 text-left text-xs disabled:opacity-50 ${
-                      selectedId() === t.id && !editing()
-                        ? 'bg-[var(--bg-elevated)] font-medium'
-                        : 'hover:bg-[var(--bg-elevated)]/60'
-                    }`}
+                    class={`ssh-target-item${selectedId() === t.id && !editing() ? ' is-selected' : ''}`}
                     onClick={() => selectTarget(t)}
                   >
-                    <span class="w-full truncate">{t.label}</span>
-                    <span class="w-full truncate text-[11px] opacity-60">
-                      {t.user ? `${t.user}@${t.host}` : t.host}
-                    </span>
+                    <span class="ssh-target-label">{t.label}</span>
+                    <span class="ssh-target-host">{t.user ? `${t.user}@${t.host}` : t.host}</span>
                   </button>
                 )}
               </For>
             </div>
           </div>
 
-          <div class="flex flex-col gap-3 overflow-y-auto p-4">
-            <Show when={error()}>
-              {(msg) => (
-                <div class="rounded border border-red-500/40 bg-red-500/10 p-2.5 text-xs text-red-300">
-                  {msg()}
-                </div>
-              )}
-            </Show>
+          <div class="ssh-detail">
+            <Show when={error()}>{(msg) => <div class="ssh-error-banner">{msg()}</div>}</Show>
 
             <Show
               when={editing()}
@@ -202,9 +190,16 @@ export function SshWorkspaceModal(props: SshWorkspaceModalProps) {
                 <Show
                   when={selected()}
                   fallback={
-                    <p class="text-xs opacity-60">
-                      Select or add an SSH target to connect a remote workspace.
-                    </p>
+                    <Show when={loaded() && targets().length === 0}>
+                      <SshTargetForm
+                        initial={null}
+                        busy={busy()}
+                        lead="No SSH targets yet. Add a host to get started."
+                        showCancel={false}
+                        onSave={handleSave}
+                        onCancel={() => setEditing(null)}
+                      />
+                    </Show>
                   }
                 >
                   {(getTarget) => (
@@ -231,6 +226,7 @@ export function SshWorkspaceModal(props: SshWorkspaceModalProps) {
                 <SshTargetForm
                   initial={editTarget === 'new' ? null : editTarget}
                   busy={busy()}
+                  showCancel={targets().length > 0}
                   onSave={handleSave}
                   onCancel={() => setEditing(null)}
                 />

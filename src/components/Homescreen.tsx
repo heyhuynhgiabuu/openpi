@@ -2,7 +2,7 @@
  * Homescreen — the Usage / Projects page. Session navigation, search and
  * session actions live in the persistent sidebar, not in this overlay.
  */
-import { FolderOpen, Globe } from '@/lib/icons'
+import { FolderOpen, TerminalSquare } from '@/lib/icons'
 import { createMemo, For, Show } from 'solid-js'
 import type { SessionListItem, WorkspaceInfo } from '../lib/ipc'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
@@ -48,11 +48,12 @@ export function Homescreen(props: Props) {
                 <Show when={props.onOpenSshWorkspace}>
                   <button
                     type="button"
-                    class="homescreen-left-add"
+                    class="homescreen-left-ssh"
                     title="Connect SSH workspace"
                     onClick={props.onOpenSshWorkspace}
                   >
-                    <Globe size={13} />
+                    <TerminalSquare size={13} />
+                    <span>SSH…</span>
                   </button>
                 </Show>
                 <button
@@ -83,9 +84,7 @@ export function Homescreen(props: Props) {
                     >
                       <span class="homescreen-project-name">{workspace.displayName}</span>
                       <Show when={isRemote}>
-                        <span class="ml-1.5 rounded bg-[var(--bg-elevated)] px-1 py-0.5 font-mono text-[10px] opacity-75">
-                          SSH
-                        </span>
+                        <span class="homescreen-ssh-badge">SSH</span>
                       </Show>
                     </button>
                   )

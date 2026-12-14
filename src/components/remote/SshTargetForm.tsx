@@ -1,12 +1,18 @@
-import { createSignal } from 'solid-js'
+import { createSignal, Show } from 'solid-js'
 import type { RemoteTargetSummary, SaveRemoteTargetRequest } from '../../lib/ipc'
 
 interface SshTargetFormProps {
   initial?: RemoteTargetSummary | null
   busy: boolean
+  /** One-line intro shown above the form (e.g. the empty-state lead). */
+  lead?: string
+  /** Hide the Cancel button when there is nothing to return to. */
+  showCancel?: boolean
   onSave: (input: SaveRemoteTargetRequest) => Promise<void>
   onCancel: () => void
 }
+
+type FieldError = 'host' | 'port' | null
 
 export function SshTargetForm(props: SshTargetFormProps) {
   const [label, setLabel] = createSignal(props.initial?.label ?? '')
@@ -17,11 +23,16 @@ export function SshTargetForm(props: SshTargetFormProps) {
   const [configFile, setConfigFile] = createSignal(props.initial?.configFile ?? '')
   const [loginShell, setLoginShell] = createSignal(props.initial?.loginShell ?? false)
   const [formError, setFormError] = createSignal<string | null>(null)
+  const [fieldError, setFieldError] = createSignal<FieldError>(null)
+
+  const inputClass = (field: Exclude<FieldError, null>) =>
+    `cp-form-input${fieldError() === field ? ' is-error' : ''}`
 
   const handleSubmit = async (e: SubmitEvent) => {
     e.preventDefault()
     const trimmedHost = host().trim()
     if (!trimmedHost) {
+      setFieldError('host')
       setFormError('Host or ~/.ssh/config alias is required.')
       return
     }
@@ -30,11 +41,13 @@ export function SshTargetForm(props: SshTargetFormProps) {
     if (rawPort) {
       const n = Number(rawPort)
       if (!Number.isInteger(n) || n < 1 || n > 65535) {
+        setFieldError('port')
         setFormError('Port must be an integer between 1 and 65535.')
         return
       }
       parsedPort = n
     }
+    setFieldError(null)
     setFormError(null)
     await props.onSave({
       id: props.initial?.id,
@@ -49,23 +62,27 @@ export function SshTargetForm(props: SshTargetFormProps) {
   }
 
   return (
-    <form class="flex flex-col gap-3" onSubmit={(e) => void handleSubmit(e)}>
-      <div class="grid grid-cols-2 gap-2.5">
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="opacity-70">Display name</span>
+    <form class="ssh-form" onSubmit={(e) => void handleSubmit(e)}>
+      <Show when={props.lead}>{(getLead) => <p class="ssh-form-lead">{getLead()}</p>}</Show>
+      <div class="ssh-form-grid">
+        <label class="ssh-form-field">
+          <span class="cp-form-label">
+            Display name <span class="cp-form-label-optional">(optional)</span>
+          </span>
           <input
             type="text"
-            class="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-sm"
+            class="cp-form-input"
             placeholder="devbox"
             value={label()}
             onInput={(e) => setLabel(e.currentTarget.value)}
           />
         </label>
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="opacity-70">Host or SSH config alias *</span>
+        <label class="ssh-form-field">
+          <span class="cp-form-label">Host or SSH config alias</span>
           <input
             type="text"
-            class="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-sm"
+            class={inputClass('host')}
+            aria-invalid={fieldError() === 'host' ? 'true' : undefined}
             placeholder="dev.example.com"
             value={host()}
             onInput={(e) => setHost(e.currentTarget.value)}
@@ -74,23 +91,28 @@ export function SshTargetForm(props: SshTargetFormProps) {
         </label>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="opacity-70">User (optional)</span>
+      <div class="ssh-form-grid">
+        <label class="ssh-form-field">
+          <span class="cp-form-label">
+            User <span class="cp-form-label-optional">(optional)</span>
+          </span>
           <input
             type="text"
-            class="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-sm"
+            class="cp-form-input"
             placeholder="ubuntu"
             value={user()}
             onInput={(e) => setUser(e.currentTarget.value)}
           />
         </label>
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="opacity-70">Port (optional)</span>
+        <label class="ssh-form-field">
+          <span class="cp-form-label">
+            Port <span class="cp-form-label-optional">(optional)</span>
+          </span>
           <input
             type="text"
             inputmode="numeric"
-            class="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-sm"
+            class={inputClass('port')}
+            aria-invalid={fieldError() === 'port' ? 'true' : undefined}
             placeholder="22"
             value={port()}
             onInput={(e) => setPort(e.currentTarget.value)}
@@ -98,22 +120,26 @@ export function SshTargetForm(props: SshTargetFormProps) {
         </label>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="opacity-70">Identity file (optional)</span>
+      <div class="ssh-form-grid">
+        <label class="ssh-form-field">
+          <span class="cp-form-label">
+            Identity file <span class="cp-form-label-optional">(optional)</span>
+          </span>
           <input
             type="text"
-            class="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-sm"
+            class="cp-form-input"
             placeholder="~/.ssh/id_ed25519"
             value={identityFile()}
             onInput={(e) => setIdentityFile(e.currentTarget.value)}
           />
         </label>
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="opacity-70">SSH config file (optional)</span>
+        <label class="ssh-form-field">
+          <span class="cp-form-label">
+            SSH config file <span class="cp-form-label-optional">(optional)</span>
+          </span>
           <input
             type="text"
-            class="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-sm"
+            class="cp-form-input"
             placeholder="~/.ssh/config"
             value={configFile()}
             onInput={(e) => setConfigFile(e.currentTarget.value)}
@@ -121,7 +147,7 @@ export function SshTargetForm(props: SshTargetFormProps) {
         </label>
       </div>
 
-      <label class="flex items-center gap-2 text-xs opacity-80">
+      <label class="ssh-form-checkbox">
         <input
           type="checkbox"
           checked={loginShell()}
@@ -130,22 +156,15 @@ export function SshTargetForm(props: SshTargetFormProps) {
         <span>Launch remote daemon through login shell ($SHELL -l)</span>
       </label>
 
-      {formError() ? <p class="text-xs text-red-400">{formError()}</p> : null}
+      <Show when={formError()}>{(msg) => <p class="cp-form-hint is-error">{msg()}</p>}</Show>
 
-      <div class="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          class="rounded border border-[var(--border)] px-3 py-1.5 text-xs"
-          onClick={props.onCancel}
-          disabled={props.busy}
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="rounded bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white"
-          disabled={props.busy}
-        >
+      <div class="ssh-form-actions">
+        <Show when={props.showCancel ?? true}>
+          <button type="button" class="ssh-btn" onClick={props.onCancel} disabled={props.busy}>
+            Cancel
+          </button>
+        </Show>
+        <button type="submit" class="ssh-btn-primary" disabled={props.busy}>
           {props.initial ? 'Save target' : 'Add target'}
         </button>
       </div>

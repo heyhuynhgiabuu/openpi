@@ -234,11 +234,11 @@ export function FileTree(props: FileTreeProps) {
       }}
     >
       <Show when={props.readOnly}>
-        <div class="flex items-center justify-between border-b border-[var(--border)] px-2.5 py-1 text-[11px] opacity-75">
+        <div class="flex items-center justify-between border-b border-[var(--hairline)] px-2.5 py-1 text-[11px] text-[var(--mute)]">
           <span>SSH · Read-only</span>
           <button
             type="button"
-            class="cursor-pointer rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]"
+            class="cursor-pointer rounded px-1.5 py-0.5 hover:bg-[var(--surface-raised)]"
             onClick={() => void refreshTree(false)}
           >
             Refresh
