@@ -26,7 +26,9 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.7.0 (shipped) + ADE milestones on `main` (v0.8.0 candidate)
+## Current Status (beta) — v0.8.0
+
+**v0.8.0 additions on `main` (2026-12-14):** persistent sessions sidebar + local Notifications inbox (activity dots, Needs attention, View/Archive controls), sandboxed in-app Browser tab with `openpi.browser` agent control, element picker, console errors, screenshot capture and localhost link routing, end-to-end composer image attachments, and redesigned SSH Remote Workspaces + streamlined Welcome screen.
 
 **ADE workbench milestones shipped on `main` (2026-12-10, PRs `#174`, `#176`, `#178`, `#180`):**
 - Preview-first ADE File Reader (`CodePreview.tsx`, Shiki + rendered Markdown, hover line comments, lazy CM6 on Raw/Edit), Conversation narrative (`TurnWorklog`, sticky `TurnDiffPill`, inline markdown pills), Unified Right Surface (`Overview` + `+` `NewTabLauncher` + `SubagentInspectorTab`), hardened Git worktrees (named `openpi/<shortId>` branches, SQLite `session_worktrees`, TopBar/Homescreen UI wiring), and `/btw` Side Question pure context Q&A — gated by `tests/e2e/adeSurfaces.spec.ts` in CI.
@@ -45,7 +47,6 @@ Done so far:
 - **File editor improvements**: CodeMirror 6 editor, format-on-save (Biome), word wrap toggle, FORMAT_FILE IPC, find-with-replace.
 - **Extensions UI**: enable/disable toggle per extension, preference persistence, reload button.
 - **Terminal tabs**: renameable tabs, add/close/switch, process exit indicators.
-- **Onboarding flow**: first-run detection, enhanced welcome screen with setup guide.
 - **Harness lint pre-commit hook** and full docs/ product documentation directory.
 - Runtime OpenPi branding: app name/version from Electron main, shared metadata, OpenPi icon set.
 - CI/CD baseline: PR/main verification, tag-triggered beta release across macOS/Windows/Linux.
@@ -64,7 +65,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 1,448+ tests across 229+ files plus `npm run smoke:electron` and automated Linux Playwright `durableGate.spec.ts` + `adeSurfaces.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,365 tests across 364 files plus `npm run smoke:electron` and automated Linux Playwright `durableGate.spec.ts` + `adeSurfaces.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
