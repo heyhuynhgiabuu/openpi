@@ -1,5 +1,5 @@
 import { createRoot, flush } from 'solid-js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   extractClipboardImages,
@@ -204,6 +204,29 @@ describe('useImageAttachments', () => {
       expect(consumed).toHaveLength(1)
       expect(consumed[0]?.mimeType).toBe('image/png')
       expect(ctx.attachedImages()).toHaveLength(0)
+    }))
+
+  it('stops reading at the cap — trailing files are never decoded', () =>
+    withCtx(async (ctx) => {
+      const total = MAX_PROMPT_IMAGES + 3
+      const spies: ReturnType<typeof vi.fn>[] = []
+      const files: File[] = []
+      for (let n = 0; n < total; n++) {
+        // Distinct bytes per file so dedupe cannot collapse the batch.
+        const file = makeFile(new Uint8Array([n, n + 1, n + 2, n + 3]), `f${n}.png`)
+        const spy = vi.fn(file.arrayBuffer)
+        spies.push(spy)
+        file.arrayBuffer = spy
+        files.push(file)
+      }
+      await ctx.addImageFiles(files)
+      flush()
+      expect(ctx.attachedImages()).toHaveLength(MAX_PROMPT_IMAGES)
+      expect(ctx.imageError()).toBe(
+        `Up to ${MAX_PROMPT_IMAGES} images can be attached per message.`
+      )
+      for (const spy of spies.slice(0, MAX_PROMPT_IMAGES)) expect(spy).toHaveBeenCalled()
+      for (const spy of spies.slice(MAX_PROMPT_IMAGES)) expect(spy).not.toHaveBeenCalled()
     }))
 
   it('addImageFiles records the first read error', () =>

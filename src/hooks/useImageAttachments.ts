@@ -45,21 +45,30 @@ export function useImageAttachments() {
   const addImageFiles = (files: readonly File[]): Promise<void> => {
     // Parallel reads, then one synchronous apply: a batch never splits across messages.
     const op = (async () => {
-      const results = await Promise.all(files.map((file) => readImageFile(file)))
+      // Sequential reads that stop at the cap — a large drop must not decode
+      // megabytes of files that can never attach. Applied atomically after.
+      const accepted: { data: string; mimeType: PromptImage['mimeType']; name: string }[] = []
       let firstError: string | null = null
       let stoppedByCap = false
-      for (const result of results) {
+      for (const file of files) {
+        if (images.length + accepted.length >= MAX_PROMPT_IMAGES) {
+          stoppedByCap = true
+          break
+        }
+        const result = await readImageFile(file)
         if (result.type === 'error') {
           firstError ??= result.reason
           continue
         }
-        if (!addImageData(result)) {
-          stoppedByCap = true
-          break
-        }
+        const dupe = (img: { data: string; mimeType: string }) =>
+          img.mimeType === result.mimeType && img.data === result.data
+        if (!images.some(dupe) && !accepted.some(dupe)) accepted.push(result)
       }
+      for (const item of accepted) addImageData(item)
       if (firstError) setImageError(firstError)
-      else if (!stoppedByCap) setImageError(null)
+      else if (stoppedByCap) {
+        setImageError(`Up to ${MAX_PROMPT_IMAGES} images can be attached per message.`)
+      } else setImageError(null)
     })()
     pendingReads.add(op)
     return op.finally(() => pendingReads.delete(op))
