@@ -132,7 +132,8 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return ready
     }
     stopActiveEvents = stop
-    activity.setActive(params.conversationId)
+    const activeId = params.ownerTaskId == null ? params.conversationId : params.rootConversationId
+    activity.setActive(activeId) // children have no `sessions` rows — view the root (Invariant #4)
     void syncActivitySubscriptions(harness)
     deps.onActiveConversationChanged?.()
     return ready
