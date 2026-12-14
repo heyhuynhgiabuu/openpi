@@ -6,7 +6,7 @@
 
 import { flush } from 'solid-js'
 import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
-import type { BashExecutionResult, ModelInfo } from '../../lib/ipc'
+import type { BashExecutionResult, ModelInfo, PromptImage } from '../../lib/ipc'
 import { buildSessionPromptPayload } from '../../lib/sessionPrompt'
 import { taskCancelCommand } from '../../lib/taskToolHelpers'
 import type { Message } from '../../types/session'
@@ -36,13 +36,16 @@ export interface SessionActionDeps {
   sessionHistory: Pick<ReturnType<typeof useSessionHistory>, 'loadInitialMessages'>
 }
 
+type SendChannel = (text: string, contextPrefix?: string, images?: PromptImage[]) => Promise<void>
+
 export function createSessionActions(deps: SessionActionDeps) {
   const { refs } = deps
 
-  const send = async (contextPrefix?: string, textOverride?: string) => {
+  const send = async (contextPrefix?: string, textOverride?: string, images?: PromptImage[]) => {
     const promptPayload = buildSessionPromptPayload(textOverride ?? deps.input(), contextPrefix)
     const r = deps.ready()
-    if (!promptPayload.text || !r) return
+    const hasImages = (images?.length ?? 0) > 0
+    if ((!promptPayload.text && !hasImages) || !r) return
 
     // An explicit text (review-bar action) must not wipe the user's composer draft.
     if (textOverride === undefined) {
@@ -50,14 +53,17 @@ export function createSessionActions(deps: SessionActionDeps) {
       if (refs.textareaEl) refs.textareaEl.style.height = 'auto'
     }
     deps.remoteSync.markLocalActivity()
+    // Images go as a third arg only when present — existing callers/tests assert two.
+    const submit = (fn: SendChannel) =>
+      hasImages
+        ? fn(promptPayload.text, promptPayload.contextPrefix, images)
+        : fn(promptPayload.text, promptPayload.contextPrefix)
     try {
-      if (deps.queueMode() === 'steer')
-        await window.openpi.steer(promptPayload.text, promptPayload.contextPrefix)
-      else if (deps.queueMode() === 'followup')
-        await window.openpi.followUp(promptPayload.text, promptPayload.contextPrefix)
+      if (deps.queueMode() === 'steer') await submit(window.openpi.steer)
+      else if (deps.queueMode() === 'followup') await submit(window.openpi.followUp)
       else {
         refs.justSentPrompt = true
-        await window.openpi.prompt(promptPayload.text, promptPayload.contextPrefix)
+        await submit(window.openpi.prompt)
       }
     } catch (err) {
       deps.setError(err instanceof Error ? err.message : String(err))

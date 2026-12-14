@@ -17,6 +17,7 @@ import type {
   PackageOperationResult,
   PathProtectionResult,
   PickWorkspaceResult,
+  PromptImage,
   ReadTaskSessionHistory as ReadTaskSessionHistoryPayload,
   ResolveSubSessionPath as ResolveSubSessionPathPayload,
   SessionHistoryPage,
@@ -52,12 +53,21 @@ export const sessionApi = {
   getAppInfo: (): Promise<AppInfo> => ipcRenderer.invoke(IPC.GET_APP_INFO),
   pickWorkspace: (): Promise<PickWorkspaceResult> => ipcRenderer.invoke(IPC.PICK_WORKSPACE),
 
-  prompt: (text: string, contextPrefix?: string): Promise<void> =>
-    ipcRenderer.invoke(IPC.SESSION_PROMPT, { text, contextPrefix }),
-  steer: (text: string, contextPrefix?: string): Promise<void> =>
-    ipcRenderer.invoke(IPC.SESSION_STEER, { text, contextPrefix }),
-  followUp: (text: string, contextPrefix?: string): Promise<void> =>
-    ipcRenderer.invoke(IPC.SESSION_FOLLOW_UP, { text, contextPrefix }),
+  prompt: (text: string, contextPrefix?: string, images?: PromptImage[]): Promise<void> =>
+    ipcRenderer.invoke(
+      IPC.SESSION_PROMPT,
+      images?.length ? { text, contextPrefix, images } : { text, contextPrefix }
+    ),
+  steer: (text: string, contextPrefix?: string, images?: PromptImage[]): Promise<void> =>
+    ipcRenderer.invoke(
+      IPC.SESSION_STEER,
+      images?.length ? { text, contextPrefix, images } : { text, contextPrefix }
+    ),
+  followUp: (text: string, contextPrefix?: string, images?: PromptImage[]): Promise<void> =>
+    ipcRenderer.invoke(
+      IPC.SESSION_FOLLOW_UP,
+      images?.length ? { text, contextPrefix, images } : { text, contextPrefix }
+    ),
   bash: (command: string, excludeFromContext = false): Promise<BashExecutionResult> =>
     ipcRenderer.invoke(IPC.SESSION_BASH, { command, excludeFromContext }),
   abort: (): Promise<void> => ipcRenderer.invoke(IPC.SESSION_ABORT),

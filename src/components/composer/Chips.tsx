@@ -6,6 +6,7 @@ import type { BrowserConsoleItem, BrowserSelectionItem } from '../../lib/browser
 import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import { formatCompactLineRange } from '../../lib/fileLineComments'
+import type { AttachedImage } from '../../lib/attachedImages'
 import type { SkillItem } from '../../lib/ipc'
 
 type FileChipProps = { relPath: string; onRemove: () => void }
@@ -127,6 +128,33 @@ export const BrowserConsoleChip: Component<BrowserConsoleChipProps> = (props) =>
       onClick={props.onRemove}
       tabindex={-1}
       aria-label="Remove console errors"
+    >
+      ×
+    </button>
+  </span>
+)
+
+interface ImageChipProps {
+  image: AttachedImage
+  onRemove: () => void
+}
+
+export const ImageChip: Component<ImageChipProps> = (props) => (
+  <span class="ctx-chip image-chip" title={props.image.name}>
+    {/* aria-hidden: the name renders beside the thumbnail, so alt text would duplicate it */}
+    <img
+      class="ctx-chip-thumb"
+      src={`data:${props.image.mimeType};base64,${props.image.data}`}
+      alt=""
+      aria-hidden="true"
+    />
+    <span class="ctx-chip-name">{props.image.name}</span>
+    <button
+      type="button"
+      class="ctx-chip-remove"
+      onClick={props.onRemove}
+      tabindex={-1}
+      aria-label={`Remove ${props.image.name}`}
     >
       ×
     </button>

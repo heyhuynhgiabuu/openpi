@@ -18,6 +18,7 @@ export interface ComposerToolbarProps {
   lineCommentsCount: number
   browserElementsCount: number
   browserContextCount: number
+  attachedImagesCount: number
   loadedSkillsCount: number
   input: string
   shellMode: boolean
@@ -140,6 +141,7 @@ export const ComposerToolbar: Component<ComposerToolbarProps> = (props) => (
         lineCommentsCount={props.lineCommentsCount}
         browserElementsCount={props.browserElementsCount}
         browserContextCount={props.browserContextCount}
+        attachedImagesCount={props.attachedImagesCount}
         loadedSkillsCount={props.loadedSkillsCount}
         onSend={props.onSend}
         onShellSend={props.onShellSend}

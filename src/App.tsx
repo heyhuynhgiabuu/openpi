@@ -50,7 +50,7 @@ export default function App() {
   const fileManager = useAppFileManager({
     cwd: () => session.selectedWorkspacePath ?? '',
     input: () => session.input,
-    send: (prefix, text) => void session.send(prefix, text),
+    send: (prefix, text, images) => void session.send(prefix, text, images),
     onTabActivated: chrome.openSidePanel,
     onLastTabClosed: chrome.closeSidePanel,
   })

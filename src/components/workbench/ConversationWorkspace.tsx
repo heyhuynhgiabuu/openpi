@@ -186,6 +186,11 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             onRemoveBrowserSelection={props.fm.removeBrowserSelection}
             browserConsole={props.fm.browserConsole()}
             onRemoveBrowserConsole={props.fm.removeBrowserConsole}
+            attachedImages={props.fm.attachedImages()}
+            imageError={props.fm.imageError()}
+            onAddImageFiles={props.fm.addAttachedImageFiles}
+            onRemoveImage={props.fm.removeAttachedImage}
+            onClearImageError={props.fm.clearImageError}
             loadedSkills={props.fm.loadedSkills()}
             onAddSkill={props.fm.addLoadedSkill}
             onRemoveSkill={props.fm.removeLoadedSkill}

@@ -2791,6 +2791,45 @@
   color: var(--ink);
 }
 
+.image-chip {
+  padding-left: 2px;
+}
+
+.ctx-chip-thumb {
+  width: 20px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.composer-box.is-drag-over {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--hairline-strong));
+  background: color-mix(in srgb, var(--surface-soft) 88%, var(--accent) 12%);
+}
+
+.composer-image-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--r-xs);
+  background: var(--error-soft);
+  border: 1px solid var(--error-line);
+  color: var(--error);
+  font-size: 11.5px;
+}
+.composer-image-error button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
 /* ─── Add-context (+) button ─────────────────────────────────────────────── */
 
 .composer-add-ctx-btn {
