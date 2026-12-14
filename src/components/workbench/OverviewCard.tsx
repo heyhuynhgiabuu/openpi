@@ -1,6 +1,6 @@
 import { Check, MoreVertical } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
-import type { OpenPiSubagentNode } from '../../lib/ipc'
+import type { OpenPiSubagentNode, TodoListFile } from '../../lib/ipc'
 import {
   DEFAULT_OVERVIEW_SECTIONS,
   OVERVIEW_SECTION_ITEMS,
@@ -18,6 +18,8 @@ export interface OverviewCardProps {
   changeCount: number | null
   reviewChangeCount: number
   subagents: readonly OpenPiSubagentNode[]
+  todoFiles?: TodoListFile[]
+  isStreaming?: boolean
   messages?: readonly Message[]
   cwd?: string
   onOpenReview: () => void
@@ -153,6 +155,8 @@ export function OverviewCard(props: OverviewCardProps) {
           changeCount={props.changeCount}
           reviewChangeCount={props.reviewChangeCount}
           subagents={props.subagents}
+          todoFiles={props.todoFiles}
+          isStreaming={props.isStreaming}
           sessionSummary={sessionSummary()}
           visibleSections={sections()}
           onOpenReview={props.onOpenReview}

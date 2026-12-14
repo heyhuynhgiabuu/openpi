@@ -2989,6 +2989,92 @@
   color: var(--mute);
 }
 
+.rp-overview-todo-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-overview-todo-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-overview-todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-overview-todo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 10px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--stone);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rp-overview-todo:hover {
+  background: var(--surface-soft);
+}
+
+.rp-overview-todo-icon {
+  flex-shrink: 0;
+  color: var(--ash);
+}
+
+.rp-overview-todo-state {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+.rp-overview-todo-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-overview-todo--done {
+  color: var(--mute);
+}
+
+.rp-overview-todo--done .rp-overview-todo-icon {
+  color: var(--success, #4ade80);
+}
+
+.rp-overview-todo--doing {
+  color: var(--ink);
+}
+
+.rp-overview-todo--doing .rp-overview-todo-icon {
+  color: var(--ink);
+}
+
+.rp-overview-todo-icon--spin {
+  animation: spin 1s linear infinite;
+}
+
 .rp-overview-subagent-list {
   display: flex;
   flex-direction: column;

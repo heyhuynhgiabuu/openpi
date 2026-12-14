@@ -8,6 +8,7 @@ export type OverviewSectionKey =
   | 'terminal'
   | 'browser'
   | 'sideQuestion'
+  | 'todos'
   | 'subagents'
   | 'artifacts'
   | 'modifiedFiles'
@@ -25,6 +26,7 @@ export const DEFAULT_OVERVIEW_SECTIONS: OverviewSectionsVisibility = {
   terminal: true,
   browser: true,
   sideQuestion: true,
+  todos: true,
   subagents: true,
   artifacts: true,
   modifiedFiles: true,
@@ -41,6 +43,7 @@ export const OVERVIEW_SECTION_ITEMS: readonly { key: OverviewSectionKey; label: 
   { key: 'terminal', label: 'Terminal' },
   { key: 'browser', label: 'Browser' },
   { key: 'sideQuestion', label: 'Side Question' },
+  { key: 'todos', label: 'TODOs' },
   { key: 'subagents', label: 'Subagents' },
   { key: 'artifacts', label: 'Artifacts' },
   { key: 'modifiedFiles', label: 'Modified Files' },
@@ -58,6 +61,7 @@ export const savedOverviewSectionsSchema = z
     terminal: z.boolean().optional(),
     browser: z.boolean().optional(),
     sideQuestion: z.boolean().optional(),
+    todos: z.boolean().optional(),
     subagents: z.boolean().optional(),
     artifacts: z.boolean().optional(),
     modifiedFiles: z.boolean().optional(),

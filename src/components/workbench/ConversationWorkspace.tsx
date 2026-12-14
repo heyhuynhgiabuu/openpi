@@ -9,7 +9,6 @@ import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
 import { TurnDiffPill } from '../conversation/TurnDiffPill'
 import { SubagentWidget } from '../SubagentWidget'
-import { TodoListTray } from '../TodoListTray'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { OverviewCard, type OverviewCardProps } from './OverviewCard'
@@ -150,7 +149,6 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
             />
-            <TodoListTray todoFiles={props.session.todoFiles} isStreaming={props.isStreaming} />
           </div>
 
           <ConversationWorkspaceBanners
@@ -259,6 +257,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             changeCount={props.changeCount}
             reviewChangeCount={reviewChangeCount()}
             subagents={props.session.subagents}
+            todoFiles={props.session.todoFiles}
+            isStreaming={props.isStreaming}
             messages={props.messages}
             cwd={props.cwd}
             onOpenReview={() => props.overviewHandlers.onOpenReview()}
