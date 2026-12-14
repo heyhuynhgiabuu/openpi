@@ -43,6 +43,7 @@ describe('durable tool policy', () => {
       '@\u00A0/../.git/config',
       'file:///tmp/openpi-ok/%2egit/config',
       '@file:///tmp/openpi-ok/%2egit/config',
+      'file:/tmp/openpi-ok/%2egit/config',
     ]) {
       const decision = beforeToolPolicy(call('read', { path: target }), {
         workspacePath: '/tmp/openpi-ok',
@@ -68,12 +69,15 @@ describe('durable tool policy', () => {
       })
       expect(decision?.block, target).toContain('remote-git-metadata')
     }
-    expect(
-      beforeToolPolicy(call('read', { path: 'file:///etc/shadow' }), {
-        workspacePath: formatRemoteWorkspaceKey('devbox', '/srv/app'),
-        isRemote: true,
-      })?.block
-    ).toContain('remote-etc')
+    for (const target of ['file:///etc/shadow', 'file:/etc/shadow']) {
+      expect(
+        beforeToolPolicy(call('read', { path: target }), {
+          workspacePath: formatRemoteWorkspaceKey('devbox', '/srv/app'),
+          isRemote: true,
+        })?.block,
+        target
+      ).toContain('remote-etc')
+    }
     expect(
       await evaluateToolPolicy(call('write', { path: 'src/a.txt' }), {
         workspacePath: formatRemoteWorkspaceKey('winbox', 'C:\\Users\\me\\proj'),

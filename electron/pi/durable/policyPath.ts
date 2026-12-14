@@ -36,7 +36,7 @@ function decodeFileUrl(
   workspacePath: string | null | undefined,
   isRemote?: boolean
 ): string {
-  if (!/^file:\/\//i.test(target)) return target
+  if (!/^file:/i.test(target)) return target
   try {
     return fileURLToPath(
       target,

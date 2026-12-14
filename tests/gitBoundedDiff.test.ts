@@ -81,6 +81,24 @@ describe('bounded local oversize diffs (integration)', () => {
     expect(diff.truncatedFromBytes).toBeGreaterThanOrEqual(rewrittenBytes)
   })
 
+  it('reports actual file size rather than inflating to the 500 KB cap when a 300 KB rewrite produces an oversize patch', async () => {
+    const original =
+      Array.from({ length: 3_000 }, (_, i) => `old ${i} ${'a'.repeat(90)}`).join('\n') + '\n'
+    const rewritten =
+      Array.from({ length: 3_000 }, (_, i) => `new ${i} ${'b'.repeat(90)}`).join('\n') + '\n'
+    const fileBytes = Buffer.byteLength(rewritten, 'utf8')
+    expect(fileBytes).toBeLessThan(MAX_DIFF_PREVIEW_BYTES)
+
+    repo.write('src/medium-rewrite.txt', original)
+    await repo.stage()
+    await repo.commit('add 300 KB file')
+    repo.write('src/medium-rewrite.txt', rewritten)
+
+    const diff = await getGitFileDiff(repo.cwd, 'src/medium-rewrite.txt', { scope: 'unstaged' })
+    expect(Buffer.byteLength(diff.rawPatch, 'utf8')).toBeLessThanOrEqual(MAX_DIFF_PREVIEW_BYTES)
+    expect(diff.truncatedFromBytes).toBe(fileBytes)
+  })
+
   it('handles small edits and oversize rewrites/renames on branch diffs safely', async () => {
     const original =
       Array.from({ length: 6_000 }, (_, i) => `base ${i} ${'a'.repeat(90)}`).join('\n') + '\n'

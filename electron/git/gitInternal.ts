@@ -148,7 +148,8 @@ async function maxBlobPairBytes(
     readGitBlobSize(git, oldSpec),
     readGitBlobSize(git, newSpec),
   ])
-  return Math.max(oldSize ?? 0, newSize ?? 0, MAX_DIFF_PREVIEW_BYTES)
+  const known = Math.max(oldSize ?? 0, newSize ?? 0)
+  return known > 0 ? known : MAX_DIFF_PREVIEW_BYTES
 }
 
 async function readBoundedBlobPair(
@@ -195,7 +196,8 @@ export async function readTruncatedDiffBytes(
   const workingSize = readWorkingFileSize(cwd, filePath)
   const indexSize = await readGitBlobSize(git, showSpec('', filePath))
   const oldSize = indexSize ?? (await readGitBlobSize(git, showSpec('HEAD', filePath)))
-  return Math.max(oldSize ?? 0, workingSize ?? 0, MAX_DIFF_PREVIEW_BYTES)
+  const known = Math.max(oldSize ?? 0, workingSize ?? 0)
+  return known > 0 ? known : MAX_DIFF_PREVIEW_BYTES
 }
 
 export async function readDiffContents(

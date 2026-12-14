@@ -186,7 +186,8 @@ async function maxRemoteBlobPairBytes(
     readRemoteGitBlobSize(ctx, oldSpec),
     readRemoteGitBlobSize(ctx, newSpec),
   ])
-  return Math.max(oldSize ?? 0, newSize ?? 0, fallbackBytes, REMOTE_DIFF_READ_LIMIT)
+  const known = Math.max(oldSize ?? 0, newSize ?? 0)
+  return known > 0 ? known : Math.max(fallbackBytes, REMOTE_DIFF_READ_LIMIT)
 }
 
 async function readRemoteTruncatedDiffBytes(
@@ -206,7 +207,8 @@ async function readRemoteTruncatedDiffBytes(
   const working = await resolveRemoteWorkingFile(ctx, safePath)
   const indexSize = await readRemoteGitBlobSize(ctx, `:0:${safePath}`)
   const oldSize = indexSize ?? (await readRemoteGitBlobSize(ctx, `HEAD:${safePath}`))
-  return Math.max(oldSize ?? 0, working?.size ?? 0, fallbackBytes, REMOTE_DIFF_READ_LIMIT)
+  const known = Math.max(oldSize ?? 0, working?.size ?? 0)
+  return known > 0 ? known : Math.max(fallbackBytes, REMOTE_DIFF_READ_LIMIT)
 }
 
 async function finalizeRemoteScopedDiff(
