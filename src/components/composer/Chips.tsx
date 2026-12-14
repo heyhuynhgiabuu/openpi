@@ -84,7 +84,10 @@ export const BrowserElementChip: Component<BrowserElementChipProps> = (props) =>
   </span>
 )
 
-type BrowserSelectionChipProps = { selection: BrowserSelectionItem; onRemove: () => void }
+interface BrowserSelectionChipProps {
+  selection: BrowserSelectionItem
+  onRemove: () => void
+}
 
 export const BrowserSelectionChip: Component<BrowserSelectionChipProps> = (props) => {
   const preview = () => `"${props.selection.text.replace(/\s+/g, ' ').trim().slice(0, 40)}"`
@@ -107,7 +110,10 @@ export const BrowserSelectionChip: Component<BrowserSelectionChipProps> = (props
   )
 }
 
-type BrowserConsoleChipProps = { item: BrowserConsoleItem; onRemove: () => void }
+interface BrowserConsoleChipProps {
+  item: BrowserConsoleItem
+  onRemove: () => void
+}
 
 export const BrowserConsoleChip: Component<BrowserConsoleChipProps> = (props) => (
   <span class="ctx-chip" title="Browser console errors and warnings">
