@@ -11,8 +11,7 @@ import { usePreviewTabs } from './usePreviewTabs'
 interface UseAppFileManagerOptions {
   cwd: () => string
   input: () => string
-  /** `text` bypasses the input signal — Solid 2 schedules out-of-scope writes. */
-  send: (prefix?: string, text?: string, images?: PromptImage[]) => void
+  send: (prefix?: string, images?: PromptImage[]) => void
   /** Stable identity of the active conversation — a send abandons ship when it changes mid-flight. */
   sessionKey?: () => string | null
   onTabActivated?: () => void
@@ -129,18 +128,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     const prefix = await collectContextPrefix(originSession)
     if (prefix === null) return
     const images = imageCtx.consumeImages()
-    options.send(prefix || undefined, undefined, images.length > 0 ? images : undefined)
-  }
-
-  /** Send an explicit prompt (e.g. a review-bar action) through the same prefix pipeline. */
-  const sendText = async (text: string) => {
-    const originSession = key()
-    await imageCtx.waitForPending()
-    if (key() !== originSession) return
-    const prefix = await collectContextPrefix(originSession)
-    if (prefix === null) return
-    const images = imageCtx.consumeImages()
-    options.send(prefix || undefined, text, images.length > 0 ? images : undefined)
+    options.send(prefix || undefined, images.length > 0 ? images : undefined)
   }
 
   const toggleHiddenModel = (key: string) => {
@@ -257,7 +245,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     addLoadedSkill,
     removeLoadedSkill,
     handleSend,
-    sendText,
     toggleHiddenModel,
     openCommitDiff,
     navigateDiff,

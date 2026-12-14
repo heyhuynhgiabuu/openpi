@@ -123,7 +123,7 @@ describe('session send with images', () => {
 
   it('sends image-only prompts with images as the third arg', async () => {
     const { actions, prompt } = setup('prompt', '')
-    await actions.send(undefined, undefined, [IMAGE])
+    await actions.send(undefined, [IMAGE])
     expect(prompt).toHaveBeenCalledWith('', undefined, [IMAGE])
   })
 
@@ -137,12 +137,12 @@ describe('session send with images', () => {
 
   it('routes steer and followup with images too', async () => {
     const steerWorld = setup('steer', 'look at this')
-    await steerWorld.actions.send(undefined, undefined, [IMAGE])
+    await steerWorld.actions.send(undefined, [IMAGE])
     expect(steerWorld.steer).toHaveBeenCalledWith('look at this', undefined, [IMAGE])
     expect(steerWorld.prompt).not.toHaveBeenCalled()
 
     const followWorld = setup('followup', '')
-    await followWorld.actions.send(undefined, undefined, [IMAGE])
+    await followWorld.actions.send(undefined, [IMAGE])
     expect(followWorld.followUp).toHaveBeenCalledWith('', undefined, [IMAGE])
   })
 

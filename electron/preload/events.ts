@@ -35,16 +35,14 @@ const sessionReadyChannel = createReplayChannel<SessionReady>(
   }
 )
 
-// Artifact updates are sticky: the latest payload is replayed to every new listener
-// (a preview opened after the watcher emitted must still see the current documents).
-const artifactUpdateListeners = new Set<(payload: ArtifactUpdate) => void>()
-let latestArtifactUpdate: ArtifactUpdate | null = null
-ipcRenderer.on(IPC.ARTIFACT_UPDATE, (_event, raw: unknown) => {
-  const parsed = artifactUpdateSchema.safeParse(raw)
-  if (!parsed.success) return
-  latestArtifactUpdate = parsed.data
-  for (const listener of [...artifactUpdateListeners]) listener(parsed.data)
-})
+// Main sends the current TODO list on every renderer load, before the renderer has subscribed.
+const artifactUpdateChannel = createReplayChannel<ArtifactUpdate>(
+  (onRaw) => ipcRenderer.on(IPC.ARTIFACT_UPDATE, (_event, raw: unknown) => onRaw(raw)),
+  (raw) => {
+    const parsed = artifactUpdateSchema.safeParse(raw)
+    return parsed.success ? parsed.data : null
+  }
+)
 
 export const eventsApi = {
   sendPrompt: (text: string): Promise<void> => ipcRenderer.invoke(IPC.SEND_PROMPT, { text }),
@@ -97,18 +95,7 @@ export const eventsApi = {
     return () => ipcRenderer.removeListener(IPC.REMOTE_SESSION_UPDATE, handler)
   },
 
-  onArtifactUpdate: (cb: (payload: ArtifactUpdate) => void) => {
-    artifactUpdateListeners.add(cb)
-    const pending = latestArtifactUpdate
-    if (pending !== null) {
-      queueMicrotask(() => {
-        if (artifactUpdateListeners.has(cb)) cb(pending)
-      })
-    }
-    return () => {
-      artifactUpdateListeners.delete(cb)
-    }
-  },
+  onArtifactUpdate: (cb: (payload: ArtifactUpdate) => void) => artifactUpdateChannel.subscribe(cb),
 
   onFileFindShortcut: (fn: () => void) => {
     const handler = () => fn()

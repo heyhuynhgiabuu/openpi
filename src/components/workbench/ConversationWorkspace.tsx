@@ -236,8 +236,6 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           previewWidth={props.previewWidth}
           onRequestFileSearch={props.onRequestFileSearch}
           onFindOpened={props.onFindOpened}
-          isStreaming={props.isStreaming}
-          onSendPrompt={(text) => void props.fm.sendText(text)}
           activeParentConversationId={activeParentConversationId()}
           subagents={props.session.subagents}
           displayPreferences={props.displayPreferences}

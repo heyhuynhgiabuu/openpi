@@ -66,9 +66,7 @@ describe('useAppFileManager session key guard', () => {
       await p
       flush()
       expect(send).toHaveBeenCalledTimes(1)
-      expect(send).toHaveBeenCalledWith(undefined, undefined, [
-        { data: PNG_1PX, mimeType: 'image/png' },
-      ])
+      expect(send).toHaveBeenCalledWith(undefined, [{ data: PNG_1PX, mimeType: 'image/png' }])
       expect(fm.attachedImages()).toHaveLength(0)
     } finally {
       dispose()

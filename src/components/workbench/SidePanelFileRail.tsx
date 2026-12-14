@@ -1,5 +1,5 @@
 import { createMemo, createSignal, createTrackedEffect, For, lazy, Loading, Show } from 'solid-js'
-import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
+import type { NewFileLineComment } from '../../lib/fileLineComments'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { FilesEmptyPane } from './FilesEmptyPane'
 
@@ -66,9 +66,6 @@ export interface SidePanelFilesViewProps {
   onRequestFileSearch: () => void
   onFindOpened: () => void
   onAddLineComment: (comment: NewFileLineComment) => void
-  isStreaming: boolean
-  lineComments: readonly FileLineComment[]
-  onSendPrompt: (text: string) => void
   onCloseFileTab: (relPath: string) => void
   onFileClick: (relPath: string) => void
   onFileDeleted: (relPath: string, isDir: boolean) => void
@@ -98,9 +95,6 @@ export function SidePanelFilesView(props: SidePanelFilesViewProps) {
                   findOpen={isFindOpen()}
                   onFindOpened={props.onFindOpened}
                   onAddLineComment={props.onAddLineComment}
-                  isStreaming={props.isStreaming}
-                  lineComments={props.lineComments}
-                  onSendPrompt={props.onSendPrompt}
                   fileRailOpen={props.fileRailOpen}
                   onToggleFileRail={props.onToggleFileRail}
                   onClose={() => props.onCloseFileTab(relPath)}
