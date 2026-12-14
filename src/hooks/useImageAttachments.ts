@@ -78,6 +78,15 @@ export function useImageAttachments() {
     return op.finally(() => pendingReads.delete(op))
   }
 
+  const trackPending = (op: Promise<unknown>): void => {
+    const done = op.then(
+      () => undefined,
+      () => undefined
+    )
+    pendingReads.add(done)
+    void done.finally(() => pendingReads.delete(done))
+  }
+
   const waitForPending = async () => {
     while (pendingReads.size > 0) await Promise.all([...pendingReads])
   }
@@ -109,6 +118,7 @@ export function useImageAttachments() {
     removeAttachedImage,
     clearImageError,
     consumeImages,
+    trackPending,
     waitForPending,
   }
 }

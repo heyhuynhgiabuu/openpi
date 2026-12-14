@@ -17,8 +17,19 @@ const toolbarProps = {
   onDevTools: () => {},
   picking: () => false,
   onPickToggle: () => {},
+  capturing: () => false,
+  onCapture: () => {},
   onAttachConsole: () => {},
 }
+
+const openState = () => ({
+  url: 'http://x.test/',
+  title: 'X',
+  loading: false,
+  canGoBack: false,
+  canGoForward: false,
+  consoleErrorCount: 0,
+})
 
 describe('browser agent badge', () => {
   const containers: HTMLElement[] = []
@@ -136,6 +147,62 @@ describe('browser tab auto-open on agent control', () => {
       flush()
     } finally {
       root.dispose()
+    }
+  })
+})
+
+describe('browser toolbar camera button', () => {
+  const containers: HTMLElement[] = []
+  afterEach(() => containers.splice(0).forEach((el) => el.remove()))
+
+  function renderToolbar(overrides: {
+    state?: () => import('../src/lib/ipc').BrowserState | null
+    capturing?: () => boolean
+    onCapture?: () => void
+  }) {
+    const container = document.createElement('div')
+    containers.push(container)
+    document.body.append(container)
+    render(
+      () => (
+        <BrowserToolbar
+          {...toolbarProps}
+          state={overrides.state ?? (() => null)}
+          capturing={overrides.capturing ?? (() => false)}
+          onCapture={overrides.onCapture ?? (() => {})}
+          agentControlling={() => false}
+          onStopAgent={() => {}}
+        />
+      ),
+      container
+    )
+    return container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Attach screenshot to chat"]'
+    )
+  }
+
+  it('exists and is disabled when no page state is present', () => {
+    const btn = renderToolbar({})
+    expect(btn).toBeTruthy()
+    expect(btn?.disabled).toBe(true)
+  })
+
+  it('is disabled while a capture is in flight', () => {
+    expect(renderToolbar({ state: openState, capturing: () => true })?.disabled).toBe(true)
+  })
+
+  it('is enabled with an open page and invokes onCapture on click', () => {
+    const onCapture = vi.fn()
+    const btn = renderToolbar({ state: openState, onCapture })
+    expect(btn?.disabled).toBe(false)
+    btn?.click()
+    expect(onCapture).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays disabled before the navigation URL commits', () => {
+    for (const url of ['', 'about:blank']) {
+      const committed = () => ({ ...openState(), url })
+      expect(renderToolbar({ state: committed })?.disabled).toBe(true)
     }
   })
 })

@@ -8,14 +8,20 @@ export interface BrowserTabProps {
   active: () => boolean
   /** Attach the newest console errors/warnings to the composer. */
   onAttachConsole?: (entries: BrowserConsoleEntry[]) => void
+  /** Attach a viewport screenshot to the composer; false when the cap is hit. */
+  onAttachImage?: (image: { data: string; mimeType: 'image/png'; name?: string }) => boolean
+  /** Register an in-flight capture so Send waits for the chip to land. */
+  onTrackPendingImage?: (op: Promise<unknown>) => void
 }
 
 export function BrowserTab(props: BrowserTabProps) {
   const [state, setState] = createSignal<BrowserState | null>(null)
   const [blockedReason, setBlockedReason] = createSignal<string | null>(null)
   const [picking, setPicking] = createSignal(false)
+  const [capturing, setCapturing] = createSignal(false)
   const [agentControlling, setAgentControlling] = createSignal(false)
   const [placeholder, setPlaceholder] = createSignal<HTMLElement>()
+  let disposed = false
 
   const viewVisible = () => props.active() && !overlaysOpen()
   useBrowserBounds({ el: placeholder, visible: viewVisible })
@@ -47,6 +53,7 @@ export function BrowserTab(props: BrowserTabProps) {
       .then((s) => setAgentControlling(s.type === 'controlling'))
       .catch(() => undefined)
     onCleanup(() => {
+      disposed = true
       offState()
       offPick()
       offAgent()
@@ -64,6 +71,32 @@ export function BrowserTab(props: BrowserTabProps) {
     void window.openpi.browser
       .browserPickStart()
       .catch((err: unknown) => setBlockedReason(err instanceof Error ? err.message : String(err)))
+  }
+
+  const capture = () => {
+    if (capturing()) return
+    setCapturing(true)
+    setBlockedReason(null)
+    const run = window.openpi.browser
+      .browserCapture()
+      .then((result) => {
+        if (disposed) return
+        if (result.type === 'blocked') setBlockedReason(result.reason)
+        else {
+          props.onAttachImage?.({
+            data: result.data,
+            mimeType: result.mimeType,
+            name: result.name,
+          })
+        }
+      })
+      .catch((err: unknown) => {
+        if (!disposed) setBlockedReason(err instanceof Error ? err.message : String(err))
+      })
+      .finally(() => {
+        if (!disposed) setCapturing(false)
+      })
+    props.onTrackPendingImage?.(run)
   }
 
   const navigate = (url: string) => {
@@ -108,6 +141,8 @@ export function BrowserTab(props: BrowserTabProps) {
         }
         picking={picking}
         onPickToggle={togglePick}
+        capturing={capturing}
+        onCapture={capture}
         agentControlling={agentControlling}
         onAttachConsole={() =>
           void window.openpi.browser

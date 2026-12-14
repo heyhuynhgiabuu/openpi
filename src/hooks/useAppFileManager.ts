@@ -13,6 +13,8 @@ interface UseAppFileManagerOptions {
   input: () => string
   /** `text` bypasses the input signal — Solid 2 schedules out-of-scope writes. */
   send: (prefix?: string, text?: string, images?: PromptImage[]) => void
+  /** Stable identity of the active conversation — a send abandons ship when it changes mid-flight. */
+  sessionKey?: () => string | null
   onTabActivated?: () => void
   onLastTabClosed?: () => void
 }
@@ -67,45 +69,56 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     setLoadedSkills((prev) => prev.filter((s) => s.name !== name))
   }
 
-  /** Gather and consume all pending context items into a prompt prefix. */
-  const collectContextPrefix = async () => {
-    let prefix = ''
-
+  /**
+   * Read-then-clear: every async read completes before anything is consumed,
+   * so a conversation switch mid-read leaves all context intact (null out).
+   */
+  const collectContextPrefix = async (originSession: string | null): Promise<string | null> => {
     const skills = loadedSkills()
-    if (skills.length > 0) {
-      const skillReads = await Promise.all(
-        skills.map((s) => window.openpi.readSkillFile(`${s.path}/SKILL.md`).catch(() => null))
-      )
-      const skillBlocks = buildSkillContextBlocks(skills, skillReads)
-      if (skillBlocks.length > 0) {
-        prefix = skillBlocks.join('\n\n')
-      }
-      setLoadedSkills([])
-    }
-
     const files = attachedFiles()
+    const skillReads =
+      skills.length > 0
+        ? await Promise.all(
+            skills.map((s) => window.openpi.readSkillFile(`${s.path}/SKILL.md`).catch(() => null))
+          )
+        : []
+    const reads =
+      files.length > 0
+        ? await Promise.all(files.map((p) => window.openpi.readFile(p).catch(() => null)))
+        : []
+    if (key() !== originSession) return null
+
+    // Consume exactly what was snapshotted — items added mid-read survive.
+    let prefix = ''
+    if (skills.length > 0) {
+      const skillBlocks = buildSkillContextBlocks(skills, skillReads)
+      if (skillBlocks.length > 0) prefix = skillBlocks.join('\n\n')
+      const skillNames = new Set(skills.map((s) => s.name))
+      setLoadedSkills((prev) => prev.filter((s) => !skillNames.has(s.name)))
+    }
     if (files.length > 0) {
-      const reads = await Promise.all(files.map((p) => window.openpi.readFile(p).catch(() => null)))
       const filePrefix = buildFileContextBlocks(files, reads).join('\n\n')
       prefix = prefix ? `${prefix}\n\n${filePrefix}` : filePrefix
-      setAttachedFiles([])
+      const fileSet = new Set(files)
+      setAttachedFiles((prev) => prev.filter((p) => !fileSet.has(p)))
     }
-
     const comments = lineComments()
     if (comments.length > 0) {
       const commentsPrefix = formatFileLineCommentsPrompt(comments)
       prefix = prefix ? `${prefix}\n\n${commentsPrefix}` : commentsPrefix
       setLineComments([])
     }
-
     const browserPrefix = browserCtx.collectPrefix()
     if (browserPrefix) prefix = prefix ? `${prefix}\n\n${browserPrefix}` : browserPrefix
-
     return prefix
   }
 
+  const key = () => options.sessionKey?.() ?? null
+
   const handleSend = async () => {
+    const originSession = key()
     await imageCtx.waitForPending()
+    if (key() !== originSession) return
     const hasContext =
       loadedSkills().length > 0 ||
       attachedFiles().length > 0 ||
@@ -113,15 +126,19 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       browserCtx.hasContext() ||
       imageCtx.hasImages()
     if (!options.input().trim() && !hasContext) return
-    const prefix = await collectContextPrefix()
+    const prefix = await collectContextPrefix(originSession)
+    if (prefix === null) return
     const images = imageCtx.consumeImages()
     options.send(prefix || undefined, undefined, images.length > 0 ? images : undefined)
   }
 
   /** Send an explicit prompt (e.g. a review-bar action) through the same prefix pipeline. */
   const sendText = async (text: string) => {
-    const prefix = await collectContextPrefix()
+    const originSession = key()
     await imageCtx.waitForPending()
+    if (key() !== originSession) return
+    const prefix = await collectContextPrefix(originSession)
+    if (prefix === null) return
     const images = imageCtx.consumeImages()
     options.send(prefix || undefined, text, images.length > 0 ? images : undefined)
   }
@@ -231,6 +248,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     addAttachedImage: imageCtx.addImageData,
     addAttachedImageFiles: imageCtx.addImageFiles,
     removeAttachedImage: imageCtx.removeAttachedImage,
+    trackPendingImage: imageCtx.trackPending,
     clearImageError: imageCtx.clearImageError,
     removeBrowserElement: browserCtx.removeBrowserElement,
     removeBrowserSelection: browserCtx.removeBrowserSelection,

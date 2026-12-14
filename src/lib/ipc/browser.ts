@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_PROMPT_IMAGE_BASE64_LENGTH } from './session'
 
 export const browserNavigateRequestSchema = z.object({
   url: z.string().min(1).max(2048),
@@ -111,3 +112,14 @@ export const browserAgentStateSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('controlling'), conversationId: z.number() }),
 ])
 export type BrowserAgentState = z.infer<typeof browserAgentStateSchema>
+
+export const browserCaptureResultSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('ok'),
+    data: z.string().min(1).max(MAX_PROMPT_IMAGE_BASE64_LENGTH),
+    mimeType: z.literal('image/png'),
+    name: z.string().min(1).max(120),
+  }),
+  z.object({ type: z.literal('blocked'), reason: z.string().min(1) }),
+])
+export type BrowserCaptureResult = z.infer<typeof browserCaptureResultSchema>

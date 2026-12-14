@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerBrowserIpc } from '../electron/ipc/browser'
 import {
+  browserCaptureResultSchema,
   browserConsoleErrorsResultSchema,
   browserNavigateRequestSchema,
   browserPickResultSchema,
@@ -8,6 +9,7 @@ import {
   browserStateSchema,
   IPC,
 } from '../src/lib/ipc'
+import type { CapturableWebContents } from '../electron/services/browser/capturePage'
 import type { BrowserViewController } from '../electron/services/browser/browserView'
 import type { BrowserWindow } from 'electron'
 
@@ -124,7 +126,10 @@ function fakeWindow(): BrowserWindow {
 }
 
 describe('browser IPC handlers', () => {
-  function harness(navigate: BrowserViewController['navigate']) {
+  function harness(
+    navigate: BrowserViewController['navigate'],
+    options?: { getCapturableWebContents?: () => CapturableWebContents | null }
+  ) {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     // SAFETY: minimal IpcMain-shaped fake capturing handle/on registrations.
     const ipcMain = {
@@ -136,6 +141,7 @@ describe('browser IPC handlers', () => {
       ipcMain,
       getMainWindow: () => null,
       getController: () => controller,
+      getCapturableWebContents: options?.getCapturableWebContents,
     })
     return { handlers, controller }
   }
@@ -232,5 +238,32 @@ describe('browser IPC handlers', () => {
       type: 'nope',
     })
     await expect(handlers.get(IPC.BROWSER_PICK_START)?.()).rejects.toThrow()
+  })
+
+  it('BROWSER_CAPTURE blocks when no view is open', async () => {
+    const { handlers } = harness(vi.fn())
+    const result = await handlers.get(IPC.BROWSER_CAPTURE)?.({})
+    expect(browserCaptureResultSchema.parse(result)).toEqual({
+      type: 'blocked',
+      reason: 'No page is open to capture.',
+    })
+  })
+
+  it('BROWSER_CAPTURE returns a schema-valid screenshot when a page is open', async () => {
+    const png = Buffer.from('png-bytes')
+    const capturable: CapturableWebContents = {
+      isDestroyed: () => false,
+      getTitle: () => 'Example Domain',
+      getURL: () => 'https://example.com/',
+      capturePage: async () => ({ isEmpty: () => false, toPNG: () => png }),
+    }
+    const { handlers } = harness(vi.fn(), { getCapturableWebContents: () => capturable })
+    const result = await handlers.get(IPC.BROWSER_CAPTURE)?.({})
+    expect(browserCaptureResultSchema.parse(result)).toEqual({
+      type: 'ok',
+      data: png.toString('base64'),
+      mimeType: 'image/png',
+      name: 'Example Domain.png',
+    })
   })
 })

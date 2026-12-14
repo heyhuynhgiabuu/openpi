@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  Camera,
   ChevronRight,
   Code2,
   MousePointerClick,
@@ -19,6 +20,8 @@ export interface BrowserToolbarProps {
   onDevTools: () => void
   picking: () => boolean
   onPickToggle: () => void
+  capturing: () => boolean
+  onCapture: () => void
   agentControlling: () => boolean
   onStopAgent: () => void
   onAttachConsole: () => void
@@ -132,6 +135,16 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         onClick={() => props.onPickToggle()}
       >
         <MousePointerClick size={15} />
+      </button>
+      <button
+        type="button"
+        class="browser-tool-btn"
+        aria-label="Attach screenshot to chat"
+        title="Attach screenshot to chat"
+        disabled={!props.state()?.url || props.state()?.url === 'about:blank' || props.capturing()}
+        onClick={() => props.onCapture()}
+      >
+        <Camera size={15} />
       </button>
       <button
         type="button"

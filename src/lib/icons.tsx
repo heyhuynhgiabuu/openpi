@@ -53,6 +53,7 @@ import {
   Minimize2 as Minimize2Node,
   MonitorCog as MonitorCogNode,
   MoreHorizontal as MoreHorizontalNode,
+  Camera as CameraNode,
   MousePointerClick as MousePointerClickNode,
   MoreVertical as MoreVerticalNode,
   Package as PackageNode,
@@ -176,6 +177,7 @@ export const Check = createIcon(CheckNode)
 export const CheckCheck = createIcon(CheckCheckNode)
 export const CheckCircle2 = createIcon(CheckCircle2Node)
 export const ChevronDown = createIcon(ChevronDownNode)
+export const Camera = createIcon(CameraNode)
 export const ChevronRight = createIcon(ChevronRightNode)
 export const ChevronUp = createIcon(ChevronUpNode)
 export const Circle = createIcon(CircleNode)

@@ -98,11 +98,7 @@ describe('useImageAttachments', () => {
 
   // Signal writes need an owned root in Solid 2 dev mode, then flush().
   function withCtx<T>(fn: (ctx: ReturnType<typeof useImageAttachments>) => T): T {
-    let ctx!: ReturnType<typeof useImageAttachments>
-    const dispose = createRoot((d) => {
-      ctx = useImageAttachments()
-      return d
-    })
+    const { ctx, dispose } = createRoot((d) => ({ ctx: useImageAttachments(), dispose: d }))
     try {
       return fn(ctx)
     } finally {
@@ -173,7 +169,7 @@ describe('useImageAttachments', () => {
 
   it('waitForPending blocks until in-flight batches finish, nothing leaks', () =>
     withCtx(async (ctx) => {
-      let release!: (buf: ArrayBuffer) => void
+      let release: (buf: ArrayBuffer) => void = () => {}
       const gate = new Promise<ArrayBuffer>((resolve) => {
         release = resolve
       })
@@ -203,6 +199,35 @@ describe('useImageAttachments', () => {
       flush()
       expect(consumed).toHaveLength(1)
       expect(consumed[0]?.mimeType).toBe('image/png')
+      expect(ctx.attachedImages()).toHaveLength(0)
+    }))
+
+  it('trackPending holds waitForPending until a capture op lands its image', () =>
+    withCtx(async (ctx) => {
+      let resolveOp: () => void = () => {}
+      const op = new Promise<void>((resolve) => {
+        resolveOp = resolve
+      }).then(() => {
+        ctx.addImageData({ data: PNG_1PX, mimeType: 'image/png', name: 'Browser screenshot.png' })
+      })
+      ctx.trackPending(op)
+
+      let unblocked = false
+      void ctx.waitForPending().then(() => {
+        unblocked = true
+      })
+      await Promise.resolve()
+      flush()
+      expect(unblocked).toBe(false)
+      expect(ctx.attachedImages()).toHaveLength(0)
+
+      resolveOp()
+      await ctx.waitForPending()
+      flush()
+      expect(unblocked).toBe(true)
+      const consumed = ctx.consumeImages()
+      flush()
+      expect(consumed).toEqual([{ data: PNG_1PX, mimeType: 'image/png' }])
       expect(ctx.attachedImages()).toHaveLength(0)
     }))
 
