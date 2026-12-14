@@ -6,9 +6,15 @@ Surface state of the desktop workbench as of the latest release. Not a rule surf
 
 OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.7.0 shipped · v0.8.0 ADE milestones on `main`)
+## Beta (v0.8.0)
 
 ### Shipped
+
+- **v0.8.0 ADE additions:**
+  - Persistent sessions sidebar with live activity dots, Needs attention section, persisted local Notifications popover (`All` / `Unread`), background `needs_input` routing for review/policy prompts, View menu (`Group by`, `Sort by`, `Mark all done`, recoverable Archived sessions), and checklist-card TODO tray.
+  - In-app sandboxed Browser tab (`WebContentsView`) with `openpi.browser` agent control (CDP-allowlisted navigate/snapshot/click/fill/press_key/screenshot/console/wait tools, direct or via Codemode) + `chrome-devtools-mcp` recipe with mandatory `evaluate_script` approval, element picker, right-click Add to chat, console error attachment, toolbar screenshot capture, per-host navigation approval gates, and loopback/localhost link routing from chat.
+  - End-to-end image prompt attachments across `prompt` / `steer` / `followUp` (renderer → preload → main → `pi-durable`) with automatic model vision checks, image resizing, transcript rendering, and composer clipboard paste / drag-and-drop thumbnail chips.
+  - Redesigned SSH Remote Workspaces modal (opaque themed shell, numbered Verify/Test/Open steps, two-step delete confirmation, Escape/backdrop dismissal, Homescreen `SSH…` chip, Welcome `Connect via SSH` entry) and streamlined Welcome screen without the stale onboarding wall.
 
 - **ADE workbench milestones (on `main` since `v0.7.0`, PRs `#174`, `#176`, `#178`, `#180`):**
   - Preview-first ADE File Reader (`CodePreview.tsx` with Shiki + rendered Markdown, hover line comments, lazy-loaded CodeMirror 6 on Raw/Edit, unified CSS-token syntax theme, 13 unused editor/theme packages removed).
@@ -36,7 +42,7 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
  - Agent review: unified Review tab now has a source dropdown for `Git changes` vs `Last turn changes`; last-turn mode uses agent snapshots, file accordions, proper diff rendering, Keep/Revert/Revert all, coalesces repeated edits per file, and supports diff line comments with hover `+`, content-row multi-select, saved annotations, composer chips, and structured `<file_comment>` prompt context.
  - Pre-apply review (v0.2.11): opt-in gate (**Settings → General → Agent policy**, or `OPENPI_PREAPPLY_REVIEW=1`) implemented as a durable `beforeTool` hook that stops Pi's `edit`/`write` before the write lands. Inside OpenPi an `edit` opens a hunk review where unselected hunks are dropped from the call, so Pi's own tool applies exactly what was kept; `write` is whole-file allow/deny through a text confirm; `bash` writes stay ungated.
  - Session map (v0.2.10): `/map` opens the whole session tree as an overlay — every root-to-leaf branch, the current-leaf marker, jump to an entry, text filter, branch switching through Pi's tree navigation, and live refresh while Pi writes entries.
- - CI: PR/main checks (lint, typecheck, 229+ test files / 1,448+ tests on Ubuntu and Windows, build on four platforms, Electron 45 launch smoke + automated Linux Playwright `durableGate.spec.ts` and `adeSurfaces.spec.ts`); tag-triggered beta releases (macOS/Windows/Linux, `dry_run` dispatch supported). **Signing/notarization not configured (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).**
+ - CI: PR/main checks (lint, typecheck, 364 test files / 2,365 tests on Ubuntu and Windows, build on four platforms, Electron 45 launch smoke + automated Linux Playwright `durableGate.spec.ts` and `adeSurfaces.spec.ts`); tag-triggered beta releases (macOS/Windows/Linux, `dry_run` dispatch supported). **Signing/notarization not configured (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).**
 - **Phase 7 P0:** live token/cost per turn in the composer badge, hunk-level Keep/Revert for last-turn review, empty history page while Pi flushes a new session (#7).
 
 ### Next (Phase 9.4+ — see ROADMAP)
