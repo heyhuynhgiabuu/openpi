@@ -11,10 +11,11 @@ import {
   Terminal,
 } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import type { OpenPiSubagentNode } from '../../lib/ipc'
+import type { OpenPiSubagentNode, TodoListFile } from '../../lib/ipc'
 import type { OverviewSectionKey, OverviewSectionsVisibility } from '../../lib/overviewSections'
 import type { OverviewSessionSummary } from '../../lib/overviewSessionSummary'
 import { OverviewSessionSections } from './OverviewSessionSections'
+import { OverviewTodos } from './OverviewTodos'
 
 export {
   DEFAULT_OVERVIEW_SECTIONS,
@@ -29,6 +30,8 @@ export interface RightPanelOverviewProps {
   changeCount: number | null
   reviewChangeCount: number
   subagents: readonly OpenPiSubagentNode[]
+  todoFiles?: TodoListFile[]
+  isStreaming?: boolean
   sessionSummary?: OverviewSessionSummary
   visibleSections?: Partial<OverviewSectionsVisibility>
   onOpenReview: () => void
@@ -162,6 +165,14 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
           </button>
         </Show>
       </div>
+
+      <Show when={showSection('todos')}>
+        <OverviewTodos
+          todoFiles={props.todoFiles}
+          isStreaming={props.isStreaming}
+          onOpenFile={props.onOpenFile}
+        />
+      </Show>
 
       <Show when={showSection('subagents')}>
         <section class="rp-overview-section" aria-label="Subagents">
