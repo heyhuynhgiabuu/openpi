@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain } from 'electron'
+import { registerLazyOAuthFlows } from '@earendil-works/pi-ai/lazy-oauth'
 import type { OutputLine } from '../src/lib/ipc'
 import { IPC } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
@@ -48,6 +49,12 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url))
 
 // Enrich macOS Finder/Dock stripped PATH from user login shell so npm/git/node resolve.
 enrichPathFromLoginShell()
+
+// pi-ai's OAuth flows load through a bundler-opaque variable specifier that
+// resolves against out/main/*.js at runtime — unreachable in the bundle.
+// Registering the lazy loaders swaps in literal imports the bundler emits as
+// chunks (login and token refresh both go through them).
+registerLazyOAuthFlows()
 
 app.setName('OpenPi')
 app.setAppUserModelId('dev.openpi.app')
