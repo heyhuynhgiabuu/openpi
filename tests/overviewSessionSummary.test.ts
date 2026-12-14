@@ -239,5 +239,7 @@ describe('parseSavedOverviewSections', () => {
       files: false,
       terminal: false,
     })
+    // Keys absent from stored prefs — including the newer Browser entry — stay visible.
+    expect(parsed.browser).toBe(true)
   })
 })

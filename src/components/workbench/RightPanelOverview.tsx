@@ -4,6 +4,7 @@ import {
   FilePen,
   FolderOpen,
   GitBranch,
+  Globe,
   Loader2,
   MessageCircle,
   Search,
@@ -36,6 +37,7 @@ export interface RightPanelOverviewProps {
   onOpenHistory: () => void
   onOpenFileSearch: () => void
   onOpenTerminal?: () => void
+  onOpenBrowser?: () => void
   onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
   onOpenFile?: (relPath: string) => void
@@ -139,6 +141,13 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
           <button type="button" class="rp-overview-item" onClick={() => props.onOpenTerminal?.()}>
             <Terminal size={14} class="rp-overview-icon" />
             <span class="rp-overview-label">Terminal</span>
+          </button>
+        </Show>
+
+        <Show when={props.onOpenBrowser && showSection('browser')}>
+          <button type="button" class="rp-overview-item" onClick={() => props.onOpenBrowser?.()}>
+            <Globe size={14} class="rp-overview-icon" />
+            <span class="rp-overview-label">Browser</span>
           </button>
         </Show>
 
