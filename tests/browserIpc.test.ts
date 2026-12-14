@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerBrowserIpc } from '../electron/ipc/browser'
 import {
+  browserCaptureResultSchema,
   browserConsoleErrorsResultSchema,
   browserNavigateRequestSchema,
   browserPickResultSchema,
@@ -232,5 +233,35 @@ describe('browser IPC handlers', () => {
       type: 'nope',
     })
     await expect(handlers.get(IPC.BROWSER_PICK_START)?.()).rejects.toThrow()
+  })
+
+  it('BROWSER_CAPTURE blocks when no view is open', async () => {
+    const { handlers } = harness(vi.fn())
+    const result = await handlers.get(IPC.BROWSER_CAPTURE)?.({})
+    expect(browserCaptureResultSchema.parse(result)).toEqual({
+      type: 'blocked',
+      reason: 'No page is open to capture.',
+    })
+  })
+
+  it('BROWSER_CAPTURE returns a schema-valid screenshot when a page is open', async () => {
+    const { handlers, controller } = harness(vi.fn())
+    const png = Buffer.from('png-bytes')
+    const fakeWebContents = {
+      isDestroyed: () => false,
+      getTitle: () => 'Example Domain',
+      getURL: () => 'https://example.com/',
+      capturePage: async () => ({ isEmpty: () => false, toPNG: () => png }),
+    }
+    // SAFETY: minimal WebContents-shaped fake — the handler only reads the four
+    // capture surface methods through the structural CapturableWebContents view.
+    controller.webContents = () => fakeWebContents as never
+    const result = await handlers.get(IPC.BROWSER_CAPTURE)?.({})
+    expect(browserCaptureResultSchema.parse(result)).toEqual({
+      type: 'ok',
+      data: png.toString('base64'),
+      mimeType: 'image/png',
+      name: 'Example Domain.png',
+    })
   })
 })

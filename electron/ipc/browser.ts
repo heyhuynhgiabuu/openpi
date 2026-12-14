@@ -7,6 +7,7 @@ import type { BrowserWindow, IpcMain } from 'electron'
 import type { BrowserNavigateResult, BrowserSetBounds, BrowserSetDevice } from '../../src/lib/ipc'
 import {
   browserAgentStateSchema,
+  browserCaptureResultSchema,
   browserConsoleErrorsResultSchema,
   browserHistoryRequestSchema,
   browserPickStartResultSchema,
@@ -21,6 +22,7 @@ import {
   createBrowserAgentBridge,
   initBrowserAgentBridge,
 } from '../services/browser/browserAgentBridge'
+import { captureBrowserPage } from '../services/browser/capturePage'
 import { setBrowserAgentNavGuard } from '../services/browser/browserSession'
 import type { BrowserViewController } from '../services/browser/browserView'
 import { createBrowserViewController } from '../services/browser/browserView'
@@ -136,5 +138,9 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
 
   deps.ipcMain.handle(IPC.BROWSER_CONSOLE_ERRORS, async () =>
     browserConsoleErrorsResultSchema.parse({ entries: getController().consoleErrors() })
+  )
+
+  deps.ipcMain.handle(IPC.BROWSER_CAPTURE, async () =>
+    browserCaptureResultSchema.parse(await captureBrowserPage(getController().webContents()))
   )
 }

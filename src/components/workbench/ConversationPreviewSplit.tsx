@@ -1,8 +1,4 @@
-/**
- * Unified Side Panel: resize handle, tabbed header with Expand/Close actions,
- * and context-scoped collapsible rails (Workspace FileTree for Files/FilePreview,
- * GitPanel Changes for Review, and SubagentInspector's subagents rail).
- */
+/** Unified Side Panel: resize handle, tabbed header, context-scoped rails. */
 
 import { createMemo, createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
@@ -239,7 +235,11 @@ export function ConversationPreviewSplit(props: {
 
             <Show when={hasBrowserTab()}>
               <div class="preview-tab-panel" hidden={!isBrowserActive()}>
-                <BrowserTab active={isBrowserActive} onAttachConsole={fm.addBrowserConsole} />
+                <BrowserTab
+                  active={isBrowserActive}
+                  onAttachConsole={fm.addBrowserConsole}
+                  onAttachImage={fm.addAttachedImage}
+                />
               </div>
             </Show>
 
