@@ -42,7 +42,7 @@ export function PackagesPane(props: PackagesPaneProps) {
           <div class="flex flex-col gap-2">
             <For each={props.items}>
               {(item) => (
-                <div class="flex items-center justify-between rounded-md border border-[var(--border)] bg-[var(--bg-elevated)]/40 px-3 py-2 text-xs">
+                <div class="flex items-center justify-between rounded-md border border-[var(--hairline)] bg-[var(--surface-inset)] px-3 py-2 text-xs">
                   <span class="font-medium">{item.name}</span>
                   <span class="opacity-65">
                     {SCOPE_LABELS[item.scope]} · read-only (inactive on durable runtime)

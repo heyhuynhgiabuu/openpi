@@ -411,6 +411,33 @@
     background 0.1s,
     color 0.1s;
 }
+.homescreen-left-ssh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--mute);
+  border-radius: 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.homescreen-left-ssh:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.homescreen-ssh-badge {
+  margin-left: 6px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-raised);
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  color: var(--graphite);
+}
 .homescreen-left-add:hover {
   background: var(--surface-soft);
   color: var(--ink);

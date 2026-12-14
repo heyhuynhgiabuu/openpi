@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Show } from 'solid-js'
+import { createMemo, createSignal, lazy, Loading, Show } from 'solid-js'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExtensionUiOverlay } from './components/ExtensionUiOverlay'
 import { RefsPickerPanel } from './components/git/RefsPickerPanel'
@@ -23,6 +23,10 @@ import { useSidebarChrome } from './app/useSidebarChrome'
 import { createTopBarDerived } from './app/topBarDerived'
 import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
 import { useAttentionCount } from './hooks/useAttentionCount'
+
+const SshWorkspaceModal = lazy(() =>
+  import('./components/remote/SshWorkspaceModal').then((m) => ({ default: m.SshWorkspaceModal }))
+)
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction } from './lib/ipc'
 import type { KeybindingOverrides } from './lib/keybindings'
@@ -114,157 +118,168 @@ export default function App() {
   })
 
   return (
-    <Show
-      when={session.ready}
-      fallback={
-        <Welcome
-          appName={appName()}
-          appVersionLabel={appVersionLabel()}
-          onOpen={session.openWorkspace}
-          error={session.error}
-        />
-      }
-    >
-      {(getReady) => {
-        const memos = createAppSessionMemos(session, getReady)
-        const cwd = memos.cwd
-        const activeSessionPath = memos.activeSessionPath
+    <>
+      <Show
+        when={session.ready}
+        fallback={
+          <Welcome
+            appName={appName()}
+            appVersionLabel={appVersionLabel()}
+            onOpen={session.openWorkspace}
+            onOpenSshWorkspace={() => modals.setSshModalOpen(true)}
+            error={session.error}
+          />
+        }
+      >
+        {(getReady) => {
+          const memos = createAppSessionMemos(session, getReady)
+          const cwd = memos.cwd
+          const activeSessionPath = memos.activeSessionPath
 
-        const topBar = createTopBarDerived({
-          session,
-          memos,
-          archive,
-          fileManager,
-          gitSyncLabel,
-          triggerRename: () => triggerRename,
-        })
-        return (
-          <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
-            <RefsPickerPanel
-              cwd={cwd()}
-              registerToggle={(fn) => {
-                toggleRefsRef = fn
-              }}
-            />
-            <TopBar
-              workspaceName={memos.workspaceName()}
-              worktreeBranch={memos.worktreeBranch()}
-              gitBranch={session.gitBranch}
-              gitUpstream={topBar.gitUpstream()}
-              onBranchClick={() => toggleRefsRef?.()}
-              sessionName={memos.displayName()}
-              isStreaming={memos.conversationStreaming()}
-              awaitingPrompt={session.awaitingPrompt}
-              onRenameSession={session.setSessionName}
-              onOpenWorkspace={session.openWorkspace}
-              onOpenSettings={() => modals.setCustomizationsOpen(true)}
-              startRenameRef={(fn) => {
-                triggerRename = fn
-              }}
-              models={session.models}
-              currentModel={session.currentModel}
-              onSelectModel={session.selectModel}
-              // ── Session tabs ──
-              sessions={session.sessions}
-              activeSessionPath={activeSessionPath()}
-              onSelectSession={(path: string) => void session.openExistingSession({ path })}
-              onNewSession={() => void session.createNewSession().catch(() => undefined)}
-              onNewWorktreeSession={topBar.onNewWorktreeSession()}
-              onToggleHomescreen={() => modals.setHomescreenOpen((v) => !v)}
-              onToggleSidebar={() => {
-                // The Homescreen hides the sidebar: leave it and show the sidebar.
-                if (!modals.homescreenOpen()) return sidebar.toggleCollapsed()
-                modals.setHomescreenOpen(false)
-                sidebar.expand()
-              }}
-              sidebarCollapsed={sidebar.collapsed()}
-              attentionCount={attentionCount()}
-              onOpenCommandPalette={() => modals.setCommandPaletteOpen(true)}
-              workspacePath={cwd()}
-              isPinnedSession={topBar.isPinnedSession()}
-              onTogglePinSession={topBar.togglePinActive}
-              onArchiveSession={topBar.archiveActive}
-              overviewOpen={chrome.overviewOpen()}
-              onToggleOverview={chrome.toggleOverview}
-              rightPanelOpen={chrome.sidePanelOpen()}
-              onToggleRightPanel={toggleSidePanel}
-            />
+          const topBar = createTopBarDerived({
+            session,
+            memos,
+            archive,
+            fileManager,
+            gitSyncLabel,
+            triggerRename: () => triggerRename,
+          })
+          return (
+            <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
+              <RefsPickerPanel
+                cwd={cwd()}
+                registerToggle={(fn) => {
+                  toggleRefsRef = fn
+                }}
+              />
+              <TopBar
+                workspaceName={memos.workspaceName()}
+                worktreeBranch={memos.worktreeBranch()}
+                gitBranch={session.gitBranch}
+                gitUpstream={topBar.gitUpstream()}
+                onBranchClick={() => toggleRefsRef?.()}
+                sessionName={memos.displayName()}
+                isStreaming={memos.conversationStreaming()}
+                awaitingPrompt={session.awaitingPrompt}
+                onRenameSession={session.setSessionName}
+                onOpenWorkspace={session.openWorkspace}
+                onOpenSettings={() => modals.setCustomizationsOpen(true)}
+                startRenameRef={(fn) => {
+                  triggerRename = fn
+                }}
+                models={session.models}
+                currentModel={session.currentModel}
+                onSelectModel={session.selectModel}
+                // ── Session tabs ──
+                sessions={session.sessions}
+                activeSessionPath={activeSessionPath()}
+                onSelectSession={(path: string) => void session.openExistingSession({ path })}
+                onNewSession={() => void session.createNewSession().catch(() => undefined)}
+                onNewWorktreeSession={topBar.onNewWorktreeSession()}
+                onToggleHomescreen={() => modals.setHomescreenOpen((v) => !v)}
+                onToggleSidebar={() => {
+                  // The Homescreen hides the sidebar: leave it and show the sidebar.
+                  if (!modals.homescreenOpen()) return sidebar.toggleCollapsed()
+                  modals.setHomescreenOpen(false)
+                  sidebar.expand()
+                }}
+                sidebarCollapsed={sidebar.collapsed()}
+                attentionCount={attentionCount()}
+                onOpenCommandPalette={() => modals.setCommandPaletteOpen(true)}
+                workspacePath={cwd()}
+                isPinnedSession={topBar.isPinnedSession()}
+                onTogglePinSession={topBar.togglePinActive}
+                onArchiveSession={topBar.archiveActive}
+                overviewOpen={chrome.overviewOpen()}
+                onToggleOverview={chrome.toggleOverview}
+                rightPanelOpen={chrome.sidePanelOpen()}
+                onToggleRightPanel={toggleSidePanel}
+              />
 
-            <WorkbenchLayout
-              session={session}
-              fm={fileManager}
-              agentReview={agentReview}
-              layout={layout}
-              memos={memos}
-              displayPreferences={displayPreferences()}
-              scrollToMessageId={scrollToMessageId()}
-              navigateToMessage={navigateToMessage}
-              visibleModels={topBar.visibleModels}
-              sidebar={sidebar}
-              archive={archive}
-              onRenameSession={topBar.openAndRename}
-              onNewWorktreeSession={topBar.onNewWorktreeSession()}
-              homescreenOpen={modals.homescreenOpen()}
-              overviewOpen={chrome.overviewOpen()}
-              sidePanelOpen={chrome.sidePanelOpen()}
-              sidePanelExpanded={chrome.sidePanelExpanded()}
-              onToggleSidePanelExpanded={chrome.toggleSidePanelExpanded}
-              onCloseSidePanel={chrome.closeSidePanel}
-              fileRailOpen={chrome.fileRailOpen()}
-              setFileRailOpen={chrome.setFileRailOpen}
-              onToggleFileRail={chrome.toggleFileRail}
-              changesRailOpen={chrome.changesRailOpen()}
-              setChangesRailOpen={chrome.setChangesRailOpen}
-              onToggleChangesRail={chrome.toggleChangesRail}
-              terminalOpen={chrome.terminalOpen()}
-              newTerminalRequest={chrome.newTerminalRequest()}
-              setTerminalOpen={chrome.setTerminalOpen}
-              onOpenTerminal={chrome.openTerminal}
-              setFileSearchOpen={fileManager.setFileSearchOpen}
-              setFileFindOpen={fileManager.setFileFindOpen}
-              setGitSyncLabel={setGitSyncLabel}
-              setGitSyncAction={setGitSyncAction}
-              setGitSyncMessage={setGitSyncMessage}
-              requestDeleteSession={requestDeleteSession}
-              onConnectProvider={() => modals.setConnectProviderOpen(true)}
-              onManageModels={() => modals.setManageModelsOpen(true)}
-              onOpenSshWorkspace={() => modals.setSshModalOpen(true)}
-            />
-            <ToolShimmerPane />
-            <AppOverlays
-              cwd={cwd()}
-              fileSearchOpen={fileManager.fileSearchOpen()}
-              modals={modals}
-              archivePending={archive.archivePending()}
-              commands={keybindings.paletteCommands()}
-              sessions={session.sessions}
-              appName={appName()}
-              appVersionLabel={appVersionLabel()}
-              models={session.models}
-              currentModel={session.currentModel}
-              hiddenModels={fileManager.hiddenModels()}
-              onCloseFileSearch={() => fileManager.setFileSearchOpen(false)}
-              onOpenFile={fileManager.openFile}
-              onOpenSession={session.openExistingSession}
-              onSelectModel={session.selectModel}
-              onError={session.setError}
-              onProviderConnected={() => session.refreshModels()}
-              onArchiveConfirm={(skipNext) => void archive.handleArchiveConfirm(skipNext)}
-              onArchiveCancel={() => archive.setArchivePending(null)}
-              onToggleHiddenModel={fileManager.toggleHiddenModel}
-            />
-            <ExtensionUiOverlay />
-            <ConfirmDialog
-              open={pendingDelete() !== null}
-              title="Delete session?"
-              message={`This will move "${pendingDelete()?.title ?? ''}" to the OS trash. You can restore it from there if needed.`}
-              confirmLabel="Delete"
-              onConfirm={() => void confirmDeleteSession()}
-              onCancel={() => setPendingDelete(null)}
-            />
-          </div>
-        )
-      }}
-    </Show>
+              <WorkbenchLayout
+                session={session}
+                fm={fileManager}
+                agentReview={agentReview}
+                layout={layout}
+                memos={memos}
+                displayPreferences={displayPreferences()}
+                scrollToMessageId={scrollToMessageId()}
+                navigateToMessage={navigateToMessage}
+                visibleModels={topBar.visibleModels}
+                sidebar={sidebar}
+                archive={archive}
+                onRenameSession={topBar.openAndRename}
+                onNewWorktreeSession={topBar.onNewWorktreeSession()}
+                homescreenOpen={modals.homescreenOpen()}
+                overviewOpen={chrome.overviewOpen()}
+                sidePanelOpen={chrome.sidePanelOpen()}
+                sidePanelExpanded={chrome.sidePanelExpanded()}
+                onToggleSidePanelExpanded={chrome.toggleSidePanelExpanded}
+                onCloseSidePanel={chrome.closeSidePanel}
+                fileRailOpen={chrome.fileRailOpen()}
+                setFileRailOpen={chrome.setFileRailOpen}
+                onToggleFileRail={chrome.toggleFileRail}
+                changesRailOpen={chrome.changesRailOpen()}
+                setChangesRailOpen={chrome.setChangesRailOpen}
+                onToggleChangesRail={chrome.toggleChangesRail}
+                terminalOpen={chrome.terminalOpen()}
+                newTerminalRequest={chrome.newTerminalRequest()}
+                setTerminalOpen={chrome.setTerminalOpen}
+                onOpenTerminal={chrome.openTerminal}
+                setFileSearchOpen={fileManager.setFileSearchOpen}
+                setFileFindOpen={fileManager.setFileFindOpen}
+                setGitSyncLabel={setGitSyncLabel}
+                setGitSyncAction={setGitSyncAction}
+                setGitSyncMessage={setGitSyncMessage}
+                requestDeleteSession={requestDeleteSession}
+                onConnectProvider={() => modals.setConnectProviderOpen(true)}
+                onManageModels={() => modals.setManageModelsOpen(true)}
+                onOpenSshWorkspace={() => modals.setSshModalOpen(true)}
+              />
+              <ToolShimmerPane />
+              <AppOverlays
+                cwd={cwd()}
+                fileSearchOpen={fileManager.fileSearchOpen()}
+                modals={modals}
+                archivePending={archive.archivePending()}
+                commands={keybindings.paletteCommands()}
+                sessions={session.sessions}
+                appName={appName()}
+                appVersionLabel={appVersionLabel()}
+                models={session.models}
+                currentModel={session.currentModel}
+                hiddenModels={fileManager.hiddenModels()}
+                onCloseFileSearch={() => fileManager.setFileSearchOpen(false)}
+                onOpenFile={fileManager.openFile}
+                onOpenSession={session.openExistingSession}
+                onSelectModel={session.selectModel}
+                onError={session.setError}
+                onProviderConnected={() => session.refreshModels()}
+                onArchiveConfirm={(skipNext) => void archive.handleArchiveConfirm(skipNext)}
+                onArchiveCancel={() => archive.setArchivePending(null)}
+                onToggleHiddenModel={fileManager.toggleHiddenModel}
+              />
+              <ExtensionUiOverlay />
+              <ConfirmDialog
+                open={pendingDelete() !== null}
+                title="Delete session?"
+                message={`This will move "${pendingDelete()?.title ?? ''}" to the OS trash. You can restore it from there if needed.`}
+                confirmLabel="Delete"
+                onConfirm={() => void confirmDeleteSession()}
+                onCancel={() => setPendingDelete(null)}
+              />
+            </div>
+          )
+        }}
+      </Show>
+      <Show when={modals.sshModalOpen()}>
+        <Loading>
+          <SshWorkspaceModal
+            onClose={() => modals.setSshModalOpen(false)}
+            onOpenRemoteWorkspace={(key) => modals.openRemoteWorkspace(key, session.setError)}
+          />
+        </Loading>
+      </Show>
+    </>
   )
 }

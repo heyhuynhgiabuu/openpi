@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import type { IpcMain } from 'electron'
 import type { CustomizationsInventory, PackageOperationResult } from '../../src/lib/ipc'
 import {
@@ -37,19 +35,6 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
       runtime: 'durable',
     })
     return customizationsInventorySchema.parse(inventory)
-  })
-
-  deps.ipcMain.handle(IPC.GET_FIRST_RUN, async (): Promise<boolean> => {
-    const sessionsDir = path.join(deps.getAgentDir(), 'sessions')
-    try {
-      const entries = fs.readdirSync(sessionsDir, { withFileTypes: true })
-      for (const entry of entries) {
-        if (entry.isFile() && entry.name.endsWith('.jsonl')) return false
-      }
-    } catch {
-      // sessions dir doesn't exist yet — definitely first run
-    }
-    return true
   })
 
   deps.ipcMain.handle(IPC.SET_EXTENSION_ENABLED, async (_event, raw: unknown): Promise<void> => {

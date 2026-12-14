@@ -1,4 +1,4 @@
-import { Show } from 'solid-js'
+import { createSignal, createTrackedEffect, onCleanup, Show } from 'solid-js'
 import { Shield, ShieldAlert, Trash2 } from '@/lib/icons'
 import type { RemoteTargetSummary, ScanSshHostKeyResult, TestSshTargetResult } from '../../lib/ipc'
 
@@ -19,12 +19,43 @@ interface SshTargetPanelProps {
 }
 
 export function SshTargetPanel(props: SshTargetPanelProps) {
+  const [confirmingDelete, setConfirmingDelete] = createSignal(false)
+  let deleteTimer: ReturnType<typeof setTimeout> | undefined
+
+  const clearDeleteTimer = () => {
+    if (deleteTimer !== undefined) clearTimeout(deleteTimer)
+    deleteTimer = undefined
+  }
+  onCleanup(clearDeleteTimer)
+
+  // A pending confirmation must never carry over to a different target.
+  let confirmTargetId: string | null = null
+  createTrackedEffect(() => {
+    if (props.target.id !== confirmTargetId) {
+      confirmTargetId = props.target.id
+      clearDeleteTimer()
+      setConfirmingDelete(false)
+    }
+  })
+
+  const handleDeleteClick = () => {
+    if (confirmingDelete()) {
+      clearDeleteTimer()
+      setConfirmingDelete(false)
+      props.onDelete()
+      return
+    }
+    setConfirmingDelete(true)
+    clearDeleteTimer()
+    deleteTimer = setTimeout(() => setConfirmingDelete(false), 3500)
+  }
+
   return (
     <>
-      <div class="flex items-start justify-between gap-2">
+      <div class="ssh-detail-head">
         <div>
-          <div class="text-sm font-semibold">{props.target.label}</div>
-          <div class="text-xs opacity-70">
+          <div class="ssh-detail-title">{props.target.label}</div>
+          <div class="ssh-detail-subtitle">
             {props.target.user ? `${props.target.user}@` : ''}
             {props.target.host}
             {props.target.port ? `:${props.target.port}` : ''}
@@ -33,59 +64,54 @@ export function SshTargetPanel(props: SshTargetPanelProps) {
               : ''}
           </div>
         </div>
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            class="rounded border border-[var(--border)] px-2 py-1 text-xs"
-            onClick={props.onEdit}
-            disabled={props.busy}
-          >
+        <div class="ssh-detail-actions">
+          <button type="button" class="ssh-btn" onClick={props.onEdit} disabled={props.busy}>
             Edit
           </button>
           <button
             type="button"
-            class="rounded border border-[var(--border)] p-1 text-red-400"
+            class={confirmingDelete() ? 'ssh-btn-danger' : 'ssh-btn ssh-btn-icon'}
+            aria-label="Delete target"
             title="Delete target"
-            onClick={props.onDelete}
+            onClick={handleDeleteClick}
             disabled={props.busy}
           >
-            <Trash2 size={13} />
+            {confirmingDelete() ? 'Confirm delete?' : <Trash2 size={13} />}
           </button>
         </div>
       </div>
 
-      <div class="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)]/40 p-3">
-        <div class="mb-2 flex items-center justify-between text-xs">
-          <span class="flex items-center gap-1.5 font-medium">
+      <section class="ssh-section">
+        <div class="ssh-step-header">
+          <span class="ssh-step-num">1</span>
+          <span>Verify host key</span>
+        </div>
+        <div class="ssh-step-body">
+          <span class="ssh-status-line">
             {props.target.hostKeyTrusted ? (
               <>
-                <Shield size={14} class="text-emerald-400" />
+                <Shield size={14} class="ssh-status-ok" />
                 <span>Host key trusted</span>
               </>
             ) : (
               <>
-                <ShieldAlert size={14} class="text-amber-400" />
+                <ShieldAlert size={14} class="ssh-status-warn" />
                 <span>Host key not verified</span>
               </>
             )}
           </span>
-          <div class="flex gap-1.5">
-            <button
-              type="button"
-              class="rounded border border-[var(--border)] px-2 py-1 text-xs"
-              onClick={props.onScan}
-              disabled={props.busy}
-            >
-              Scan Host Key
+          <div class="ssh-step-actions">
+            <button type="button" class="ssh-btn" onClick={props.onScan} disabled={props.busy}>
+              Scan host key
             </button>
             <Show when={props.target.hostKeyTrusted}>
               <button
                 type="button"
-                class="rounded border border-[var(--border)] px-2 py-1 text-xs text-amber-300"
+                class="ssh-btn-quiet"
                 onClick={props.onForget}
                 disabled={props.busy}
               >
-                Forget Host Key
+                Forget key
               </button>
             </Show>
           </div>
@@ -93,74 +119,100 @@ export function SshTargetPanel(props: SshTargetPanelProps) {
 
         <Show when={props.scanResult}>
           {(getScan) => (
-            <div class="mt-2 flex flex-col gap-2 rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
-              <p class="font-medium text-amber-200">
+            <div class="ssh-scan-card">
+              <p class="ssh-scan-lead">
                 Verify this SHA-256 fingerprint out-of-band before trusting:
               </p>
-              <pre class="overflow-x-auto rounded bg-black/30 p-2 font-mono text-[11px]">
-                {getScan().fingerprints.join('\n')}
-              </pre>
+              <pre class="ssh-fingerprint">{getScan().fingerprints.join('\n')}</pre>
               <Show when={getScan().alreadyTrusted}>
-                <p class="text-[11px] text-amber-300">
+                <p class="ssh-scan-note">
                   A host key is already stored for this target. If the server key changed, click
-                  Forget Host Key first.
+                  Forget key first.
                 </p>
               </Show>
-              <div class="flex justify-end">
+              <div class="ssh-scan-actions">
                 <button
                   type="button"
-                  class="rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white"
+                  class="ssh-btn-primary"
                   onClick={() => props.onAccept(getScan())}
                   disabled={props.busy}
                 >
-                  Trust Host Key
+                  Trust this key
                 </button>
               </div>
             </div>
           )}
         </Show>
-      </div>
+      </section>
 
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="rounded border border-[var(--border)] px-3 py-1.5 text-xs"
-          onClick={props.onTest}
-          disabled={props.busy || !props.target.hostKeyTrusted}
-        >
-          Test Connection
-        </button>
-        <Show when={props.testResult}>
-          {(getRes) => (
-            <span class={`text-xs ${getRes().ok ? 'text-emerald-400' : 'text-red-400'}`}>
-              {getRes().ok
-                ? `Connected (${getRes().platform?.platform}/${getRes().platform?.arch}, home: ${getRes().platform?.home})`
-                : (getRes().error ?? 'Connection failed')}
-            </span>
-          )}
-        </Show>
-      </div>
+      <section class="ssh-section">
+        <div class="ssh-step-header">
+          <span class="ssh-step-num">2</span>
+          <span>Test connection</span>
+        </div>
+        <div class="ssh-step-body">
+          <button
+            type="button"
+            class="ssh-btn"
+            onClick={props.onTest}
+            disabled={props.busy || !props.target.hostKeyTrusted}
+            title={!props.target.hostKeyTrusted ? 'Verify the host key first' : undefined}
+          >
+            Test connection
+          </button>
+          <Show when={!props.target.hostKeyTrusted && !props.testResult}>
+            <span class="ssh-step-hint">Verify the host key in step 1 first.</span>
+          </Show>
+          <Show when={props.testResult}>
+            {(getRes) => (
+              <span
+                class={
+                  getRes().ok ? 'ssh-status-ok ssh-test-result' : 'ssh-status-err ssh-test-result'
+                }
+              >
+                {getRes().ok
+                  ? `Connected (${getRes().platform?.platform}/${getRes().platform?.arch}, home: ${getRes().platform?.home})`
+                  : (getRes().error ?? 'Connection failed')}
+              </span>
+            )}
+          </Show>
+        </div>
+      </section>
 
-      <div class="flex flex-col gap-1.5 pt-1">
-        <label class="text-xs opacity-75">Remote folder path</label>
-        <div class="flex gap-2">
+      <section class="ssh-section">
+        <div class="ssh-step-header">
+          <span class="ssh-step-num">3</span>
+          <span>Open folder</span>
+        </div>
+        <label class="cp-form-label" for="ssh-remote-path">
+          Remote folder path
+        </label>
+        <div class="ssh-open-row">
           <input
+            id="ssh-remote-path"
             type="text"
-            class="flex-1 rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono text-xs"
+            class="cp-form-input ssh-path-input"
             placeholder="/home/ubuntu/project"
             value={props.remoteCwd}
             onInput={(e) => props.onRemoteCwdChange(e.currentTarget.value)}
           />
           <button
             type="button"
-            class="rounded bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+            class="ssh-btn-primary"
             disabled={props.busy || !props.target.hostKeyTrusted || !props.remoteCwd.trim()}
+            title={
+              !props.target.hostKeyTrusted
+                ? 'Verify the host key first'
+                : !props.remoteCwd.trim()
+                  ? 'Enter a remote folder path'
+                  : undefined
+            }
             onClick={props.onOpenWorkspace}
           >
-            Open Remote Workspace
+            Open workspace
           </button>
         </div>
-      </div>
+      </section>
     </>
   )
 }

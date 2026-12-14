@@ -4787,3 +4787,319 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── Connect SSH Workspace modal ───────────────────────────────────────────── */
+.ssh-sheet {
+  width: 660px;
+  overscroll-behavior: contain;
+}
+.ssh-header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.ssh-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.ssh-body {
+  display: grid;
+  grid-template-columns: 204px 1fr;
+  min-height: 380px;
+  flex: 1;
+  overflow: hidden;
+}
+.ssh-target-list {
+  background: var(--surface-inset);
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+}
+.ssh-target-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  flex: 1;
+}
+.ssh-target-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+}
+.ssh-target-item:hover {
+  background: var(--surface-raised);
+}
+.ssh-target-item.is-selected {
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.ssh-target-label {
+  font-size: 12.5px;
+  font-weight: 560;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ssh-target-host {
+  font-size: 11px;
+  color: var(--mute);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ssh-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 14px 16px;
+}
+.ssh-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ssh-detail-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ssh-detail-subtitle {
+  font-size: 12px;
+  color: var(--mute);
+}
+.ssh-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ssh-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ssh-step-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ssh-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--graphite);
+}
+.ssh-step-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ssh-step-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.ssh-step-hint {
+  font-size: 11.5px;
+  color: var(--mute);
+}
+.ssh-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.ssh-scan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+}
+.ssh-scan-lead {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--ink);
+  margin: 0;
+}
+.ssh-fingerprint {
+  overflow-x: auto;
+  margin: 0;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  background: var(--canvas);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--graphite);
+}
+.ssh-scan-note {
+  font-size: 11.5px;
+  color: var(--mute);
+  margin: 0;
+}
+.ssh-scan-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.ssh-error-banner {
+  padding: 8px 10px;
+  border: 1px solid var(--error-line);
+  border-radius: var(--r-sm);
+  background: var(--error-soft);
+  font-size: 12px;
+  color: var(--danger);
+}
+.ssh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ssh-btn:hover:not(:disabled) {
+  background: var(--surface-raised);
+}
+.ssh-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ssh-btn-icon {
+  padding: 5px 7px;
+}
+.ssh-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.ssh-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ssh-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--error-line);
+  border-radius: var(--r-sm);
+  background: var(--error-soft);
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--danger);
+  cursor: pointer;
+}
+.ssh-btn-quiet {
+  border: none;
+  background: transparent;
+  padding: 5px 6px;
+  font-size: 12px;
+  color: var(--mute);
+  cursor: pointer;
+}
+.ssh-btn-quiet:hover:not(:disabled) {
+  color: var(--ink);
+}
+.ssh-btn-quiet:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ssh-status-ok {
+  color: var(--success);
+}
+.ssh-status-warn {
+  color: var(--warning);
+}
+.ssh-status-err {
+  color: var(--danger);
+}
+.ssh-test-result {
+  font-size: 12px;
+}
+.ssh-add-target {
+  justify-content: center;
+  width: 100%;
+}
+.ssh-open-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ssh-path-input {
+  flex: 1;
+  font-family: var(--font-mono, monospace);
+}
+.ssh-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ssh-form-lead {
+  font-size: 12.5px;
+  color: var(--mute);
+  margin: 0;
+}
+.ssh-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ssh-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ssh-form-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--graphite);
+}
+.ssh-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
