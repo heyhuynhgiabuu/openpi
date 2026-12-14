@@ -22,7 +22,7 @@ import {
   createBrowserAgentBridge,
   initBrowserAgentBridge,
 } from '../services/browser/browserAgentBridge'
-import { captureBrowserPage } from '../services/browser/capturePage'
+import { captureBrowserPage, type CapturableWebContents } from '../services/browser/capturePage'
 import { setBrowserAgentNavGuard } from '../services/browser/browserSession'
 import type { BrowserViewController } from '../services/browser/browserView'
 import { createBrowserViewController } from '../services/browser/browserView'
@@ -33,6 +33,7 @@ interface BrowserIpcDeps {
   getController?: () => BrowserViewController | null
   createController?: (win: BrowserWindow) => BrowserViewController
   agentBridge?: BrowserAgentBridge
+  getCapturableWebContents?: () => CapturableWebContents | null
 }
 
 export function registerBrowserIpc(deps: BrowserIpcDeps): void {
@@ -140,7 +141,10 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
     browserConsoleErrorsResultSchema.parse({ entries: getController().consoleErrors() })
   )
 
-  deps.ipcMain.handle(IPC.BROWSER_CAPTURE, async () =>
-    browserCaptureResultSchema.parse(await captureBrowserPage(getController().webContents()))
-  )
+  deps.ipcMain.handle(IPC.BROWSER_CAPTURE, async () => {
+    const wc = deps.getCapturableWebContents
+      ? deps.getCapturableWebContents()
+      : getController().webContents()
+    return browserCaptureResultSchema.parse(await captureBrowserPage(wc))
+  })
 }

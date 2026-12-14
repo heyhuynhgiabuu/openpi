@@ -198,4 +198,11 @@ describe('browser toolbar camera button', () => {
     btn?.click()
     expect(onCapture).toHaveBeenCalledTimes(1)
   })
+
+  it('stays disabled before the navigation URL commits', () => {
+    for (const url of ['', 'about:blank']) {
+      const committed = () => ({ ...openState(), url })
+      expect(renderToolbar({ state: committed })?.disabled).toBe(true)
+    }
+  })
 })

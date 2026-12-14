@@ -10,6 +10,8 @@ export interface BrowserTabProps {
   onAttachConsole?: (entries: BrowserConsoleEntry[]) => void
   /** Attach a viewport screenshot to the composer; false when the cap is hit. */
   onAttachImage?: (image: { data: string; mimeType: 'image/png'; name?: string }) => boolean
+  /** Register an in-flight capture so Send waits for the chip to land. */
+  onTrackPendingImage?: (op: Promise<unknown>) => void
 }
 
 export function BrowserTab(props: BrowserTabProps) {
@@ -75,7 +77,7 @@ export function BrowserTab(props: BrowserTabProps) {
     if (capturing()) return
     setCapturing(true)
     setBlockedReason(null)
-    void window.openpi.browser
+    const run = window.openpi.browser
       .browserCapture()
       .then((result) => {
         if (disposed) return
@@ -94,6 +96,7 @@ export function BrowserTab(props: BrowserTabProps) {
       .finally(() => {
         if (!disposed) setCapturing(false)
       })
+    props.onTrackPendingImage?.(run)
   }
 
   const navigate = (url: string) => {

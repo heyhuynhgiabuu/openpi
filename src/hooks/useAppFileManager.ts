@@ -231,6 +231,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     addAttachedImage: imageCtx.addImageData,
     addAttachedImageFiles: imageCtx.addImageFiles,
     removeAttachedImage: imageCtx.removeAttachedImage,
+    trackPendingImage: imageCtx.trackPending,
     clearImageError: imageCtx.clearImageError,
     removeBrowserElement: browserCtx.removeBrowserElement,
     removeBrowserSelection: browserCtx.removeBrowserSelection,

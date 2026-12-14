@@ -206,6 +206,35 @@ describe('useImageAttachments', () => {
       expect(ctx.attachedImages()).toHaveLength(0)
     }))
 
+  it('trackPending holds waitForPending until a capture op lands its image', () =>
+    withCtx(async (ctx) => {
+      let resolveOp!: () => void
+      const op = new Promise<void>((resolve) => {
+        resolveOp = resolve
+      }).then(() => {
+        ctx.addImageData({ data: PNG_1PX, mimeType: 'image/png', name: 'Browser screenshot.png' })
+      })
+      ctx.trackPending(op)
+
+      let unblocked = false
+      void ctx.waitForPending().then(() => {
+        unblocked = true
+      })
+      await Promise.resolve()
+      flush()
+      expect(unblocked).toBe(false)
+      expect(ctx.attachedImages()).toHaveLength(0)
+
+      resolveOp()
+      await ctx.waitForPending()
+      flush()
+      expect(unblocked).toBe(true)
+      const consumed = ctx.consumeImages()
+      flush()
+      expect(consumed).toEqual([{ data: PNG_1PX, mimeType: 'image/png' }])
+      expect(ctx.attachedImages()).toHaveLength(0)
+    }))
+
   it('stops reading at the cap — trailing files are never decoded', () =>
     withCtx(async (ctx) => {
       const total = MAX_PROMPT_IMAGES + 3

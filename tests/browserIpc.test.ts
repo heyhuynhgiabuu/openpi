@@ -9,6 +9,7 @@ import {
   browserStateSchema,
   IPC,
 } from '../src/lib/ipc'
+import type { CapturableWebContents } from '../electron/services/browser/capturePage'
 import type { BrowserViewController } from '../electron/services/browser/browserView'
 import type { BrowserWindow } from 'electron'
 
@@ -125,7 +126,10 @@ function fakeWindow(): BrowserWindow {
 }
 
 describe('browser IPC handlers', () => {
-  function harness(navigate: BrowserViewController['navigate']) {
+  function harness(
+    navigate: BrowserViewController['navigate'],
+    options?: { getCapturableWebContents?: () => CapturableWebContents | null }
+  ) {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     // SAFETY: minimal IpcMain-shaped fake capturing handle/on registrations.
     const ipcMain = {
@@ -137,6 +141,7 @@ describe('browser IPC handlers', () => {
       ipcMain,
       getMainWindow: () => null,
       getController: () => controller,
+      getCapturableWebContents: options?.getCapturableWebContents,
     })
     return { handlers, controller }
   }
@@ -245,17 +250,14 @@ describe('browser IPC handlers', () => {
   })
 
   it('BROWSER_CAPTURE returns a schema-valid screenshot when a page is open', async () => {
-    const { handlers, controller } = harness(vi.fn())
     const png = Buffer.from('png-bytes')
-    const fakeWebContents = {
+    const capturable: CapturableWebContents = {
       isDestroyed: () => false,
       getTitle: () => 'Example Domain',
       getURL: () => 'https://example.com/',
       capturePage: async () => ({ isEmpty: () => false, toPNG: () => png }),
     }
-    // SAFETY: minimal WebContents-shaped fake — the handler only reads the four
-    // capture surface methods through the structural CapturableWebContents view.
-    controller.webContents = () => fakeWebContents as never
+    const { handlers } = harness(vi.fn(), { getCapturableWebContents: () => capturable })
     const result = await handlers.get(IPC.BROWSER_CAPTURE)?.({})
     expect(browserCaptureResultSchema.parse(result)).toEqual({
       type: 'ok',

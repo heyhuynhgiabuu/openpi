@@ -89,7 +89,6 @@ export function ConversationPreviewSplit(props: {
   createTrackedEffect(() => {
     if (props.sidePanelOpen && fm.openFiles().length > 0) setHasOpenedOnce(true)
   })
-
   const fileTabs = createMemo(() => fm.openFiles().filter((tab) => !isSpecialPreviewTab(tab)))
   const hasFilesEmptyTab = createMemo(() => fm.openFiles().some((tab) => isFilesPreviewTab(tab)))
   const hasReviewTab = createMemo(() => fm.openFiles().some((tab) => isDiffPreviewTab(tab)))
@@ -239,6 +238,7 @@ export function ConversationPreviewSplit(props: {
                   active={isBrowserActive}
                   onAttachConsole={fm.addBrowserConsole}
                   onAttachImage={fm.addAttachedImage}
+                  onTrackPendingImage={fm.trackPendingImage}
                 />
               </div>
             </Show>

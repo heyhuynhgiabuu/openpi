@@ -141,7 +141,7 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         class="browser-tool-btn"
         aria-label="Attach screenshot to chat"
         title="Attach screenshot to chat"
-        disabled={!props.state() || props.capturing()}
+        disabled={!props.state()?.url || props.state()?.url === 'about:blank' || props.capturing()}
         onClick={() => props.onCapture()}
       >
         <Camera size={15} />
