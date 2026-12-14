@@ -159,16 +159,15 @@ describe('useAppFileManager session key guard', () => {
   const setup = () => {
     const send = vi.fn()
     let key: string | null = 'durable://1'
-    let fm!: ReturnType<typeof useAppFileManager>
-    const dispose = createRoot((d) => {
-      fm = useAppFileManager({
+    const { fm, dispose } = createRoot((d) => ({
+      fm: useAppFileManager({
         cwd: () => '/repo',
         input: () => '',
         send,
         sessionKey: () => key,
-      })
-      return d
-    })
+      }),
+      dispose: d,
+    }))
     return {
       send,
       fm,
@@ -180,7 +179,7 @@ describe('useAppFileManager session key guard', () => {
   }
 
   const startCapture = (fm: ReturnType<typeof useAppFileManager>) => {
-    let resolveOp!: () => void
+    let resolveOp: () => void = () => {}
     const op = new Promise<void>((resolve) => {
       resolveOp = resolve
     }).then(() => {
@@ -221,6 +220,59 @@ describe('useAppFileManager session key guard', () => {
       expect(fm.attachedImages()).toHaveLength(0)
     } finally {
       dispose()
+    }
+  })
+
+  it('loses nothing when the conversation changes mid file-read', async () => {
+    const originalOpenPi = window.openpi
+    let releaseRead: (content: { content: string } | null) => void = () => {}
+    let onRead: () => void = () => {}
+    let readStartedResolve: () => void = () => {}
+    const readStarted = new Promise<void>((resolve) => {
+      readStartedResolve = resolve
+    })
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalOpenPi,
+        readFile: () => {
+          // Flip the key from INSIDE the read so the bail happens after the
+          // async file-read await — the read-then-clear path under test.
+          onRead()
+          return new Promise((resolve) => {
+            releaseRead = resolve
+          })
+        },
+      },
+    })
+    try {
+      const { send, fm, dispose, setKey } = setup()
+      try {
+        fm.addAttachedFile('src/a.ts')
+        fm.addAttachedImage({ data: PNG_1PX, mimeType: 'image/png', name: 'shot.png' })
+        flush()
+        onRead = () => {
+          setKey('durable://2')
+          readStartedResolve()
+        }
+        const p = fm.handleSend()
+        await readStarted
+        releaseRead({ content: 'hello' })
+        await p
+        flush()
+        expect(send).not.toHaveBeenCalled()
+        expect(fm.attachedFiles()).toEqual(['src/a.ts'])
+        expect(fm.attachedImages()).toHaveLength(1)
+      } finally {
+        dispose()
+      }
+    } finally {
+      Object.defineProperty(window, 'openpi', {
+        configurable: true,
+        writable: true,
+        value: originalOpenPi,
+      })
     }
   })
 })
