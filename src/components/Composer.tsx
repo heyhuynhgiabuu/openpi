@@ -174,6 +174,10 @@ export const Composer: Component<ComposerProps> = (props) => {
             onRemoveLineComment={props.onRemoveLineComment}
             browserElements={props.browserElements}
             onRemoveBrowserElement={props.onRemoveBrowserElement}
+            browserSelections={props.browserSelections}
+            onRemoveBrowserSelection={props.onRemoveBrowserSelection}
+            browserConsole={props.browserConsole}
+            onRemoveBrowserConsole={props.onRemoveBrowserConsole}
           />
 
           <ShellBanner shellMode={shellMode()} onCancel={() => setShellMode(false)} />
@@ -206,6 +210,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             attachedFilesCount={props.attachedFiles.length}
             lineCommentsCount={props.lineComments.length}
             browserElementsCount={props.browserElements.length}
+            browserContextCount={props.browserSelections.length + (props.browserConsole ? 1 : 0)}
             loadedSkillsCount={props.loadedSkills.length}
             input={props.input}
             shellMode={shellMode()}

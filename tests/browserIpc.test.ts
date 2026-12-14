@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerBrowserIpc } from '../electron/ipc/browser'
 import {
+  browserConsoleErrorsResultSchema,
   browserNavigateRequestSchema,
   browserPickResultSchema,
   browserSetBoundsSchema,
+  browserStateSchema,
   IPC,
 } from '../src/lib/ipc'
 import type { BrowserViewController } from '../electron/services/browser/browserView'
@@ -53,6 +55,48 @@ describe('browser IPC schemas', () => {
     expect(() => browserNavigateRequestSchema.parse({ url: '' })).toThrow()
     expect(() => browserNavigateRequestSchema.parse({ url: 'x'.repeat(2049) })).toThrow()
   })
+
+  it('accepts a selection pick result and rejects oversized ones', () => {
+    const parsed = browserPickResultSchema.parse({
+      type: 'selection',
+      text: 'some text',
+      url: 'http://x.test/',
+      title: 'T',
+    })
+    expect(parsed.type).toBe('selection')
+    expect(() =>
+      browserPickResultSchema.parse({
+        type: 'selection',
+        text: 'x'.repeat(8193),
+        url: 'u',
+        title: 't',
+      })
+    ).toThrow()
+    expect(() =>
+      browserPickResultSchema.parse({ type: 'selection', text: 'x', title: 't' })
+    ).toThrow()
+  })
+
+  it('requires consoleErrorCount on browser state', () => {
+    const state = browserStateSchema.parse({
+      url: 'u',
+      title: 't',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      consoleErrorCount: 3,
+    })
+    expect(state.consoleErrorCount).toBe(3)
+    expect(() =>
+      browserStateSchema.parse({
+        url: 'u',
+        title: 't',
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+      })
+    ).toThrow()
+  })
 })
 
 function fakeController(navigate: BrowserViewController['navigate']): BrowserViewController {
@@ -67,6 +111,7 @@ function fakeController(navigate: BrowserViewController['navigate']): BrowserVie
     close: vi.fn(),
     exists: () => true,
     webContents: () => null,
+    consoleErrors: () => [],
     cdp: () => {
       throw new Error('no cdp in this fake')
     },
@@ -113,6 +158,14 @@ describe('browser IPC handlers', () => {
     const handler = handlers.get(IPC.BROWSER_NAVIGATE)
     await expect(handler?.({}, { url: 'x'.repeat(2049) })).rejects.toThrow()
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('BROWSER_CONSOLE_ERRORS returns the ring snapshot', async () => {
+    const { handlers, controller } = harness(vi.fn())
+    controller.consoleErrors = () => [{ level: 'error', text: 'boom', location: 'http://x/a.js:3' }]
+    const handler = handlers.get(IPC.BROWSER_CONSOLE_ERRORS)
+    const result = await handler?.({})
+    expect(browserConsoleErrorsResultSchema.parse(result).entries[0]?.text).toBe('boom')
   })
 
   it('BROWSER_SET_BOUNDS rejects float bounds', async () => {

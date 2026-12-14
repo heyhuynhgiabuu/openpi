@@ -7,6 +7,7 @@ interface FakeView {
   setVisible: (v: boolean) => void
   webContents: {
     on: (event: string, fn: (...args: unknown[]) => void) => void
+    emit: (event: string, ...args: unknown[]) => void
     getURL: () => string
     getTitle: () => string
     isLoading: () => boolean
@@ -39,8 +40,12 @@ vi.mock('electron', () => ({
     bounds: FakeView['bounds'] = null
     visible: FakeView['visible'] = null
     constructor() {
+      const listeners = new Map<string, (...args: unknown[]) => void>()
       this.webContents = {
-        on: () => undefined,
+        on: (event: string, fn: (...args: unknown[]) => void) => {
+          listeners.set(event, fn)
+        },
+        emit: (event: string, ...args: unknown[]) => listeners.get(event)?.(...args),
         getURL: () => '',
         getTitle: () => '',
         isLoading: () => false,
@@ -138,6 +143,32 @@ describe('createBrowserViewController bounds', () => {
     controller.navigate('https://example.com')
     controller.close()
     expect(onViewClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears the console ring on close and pushes count 0', () => {
+    const win = fakeWindow()
+    const controller = createBrowserViewController(win)
+    controller.setBounds({ x: 0, y: 0, width: 100, height: 100, visible: true })
+    controller.navigate('https://example.com')
+    const wc = createdViews.at(-1)?.webContents
+    wc?.emit('console-message', {
+      level: 'error',
+      message: 'boom',
+      sourceId: 'https://example.com/app.js',
+      lineNumber: 12,
+    })
+    expect(controller.consoleErrors()).toHaveLength(1)
+    controller.close()
+    // SAFETY: fakeWindow stubs send as a vi.fn; narrowing to inspect its calls.
+    const send = win.webContents.send as unknown as ReturnType<typeof vi.fn>
+    const states = send.mock.calls
+      .filter((call) => call[0] === 'openpi:browser-state')
+      // SAFETY: BROWSER_STATE payloads carry the zod-shaped BrowserState.
+      .map((call) => call[1] as { consoleErrorCount: number })
+    expect(states.at(-1)?.consoleErrorCount).toBe(0)
+    // A reopened view starts with an empty ring.
+    controller.navigate('https://example.com')
+    expect(controller.consoleErrors()).toHaveLength(0)
   })
 
   it('centers a device preset inside the available bounds', () => {

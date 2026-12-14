@@ -1,8 +1,17 @@
 import { type Component, For, Show } from 'solid-js'
+import type { BrowserConsoleItem, BrowserSelectionItem } from '../../lib/browserContext'
 import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type { SkillItem } from '../../lib/ipc'
-import { AgentChip, BrowserElementChip, FileChip, LineCommentChip, SkillChip } from './Chips'
+import {
+  AgentChip,
+  BrowserConsoleChip,
+  BrowserElementChip,
+  BrowserSelectionChip,
+  FileChip,
+  LineCommentChip,
+  SkillChip,
+} from './Chips'
 import type { AgentMentionOption } from './useComposerPickers'
 
 export interface ComposerChipsRowProps {
@@ -11,11 +20,15 @@ export interface ComposerChipsRowProps {
   attachedFiles: string[]
   lineComments: FileLineComment[]
   browserElements: BrowserElementItem[]
+  browserSelections: BrowserSelectionItem[]
+  browserConsole: BrowserConsoleItem | null
   onRemoveAgent: (name: string) => void
   onRemoveSkill: (name: string) => void
   onRemoveFile: (relPath: string) => void
   onRemoveLineComment: (id: string) => void
   onRemoveBrowserElement: (id: string) => void
+  onRemoveBrowserSelection: (id: string) => void
+  onRemoveBrowserConsole: (id: string) => void
 }
 
 export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
@@ -24,6 +37,8 @@ export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
       props.attachedFiles.length > 0 ||
       props.lineComments.length > 0 ||
       props.browserElements.length > 0 ||
+      props.browserSelections.length > 0 ||
+      props.browserConsole !== null ||
       props.loadedSkills.length > 0 ||
       props.agentMentions.length > 0
     }
@@ -62,6 +77,22 @@ export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
           />
         )}
       </For>
+      <For each={props.browserSelections}>
+        {(selection) => (
+          <BrowserSelectionChip
+            selection={selection}
+            onRemove={() => props.onRemoveBrowserSelection(selection.id)}
+          />
+        )}
+      </For>
+      <Show when={props.browserConsole}>
+        {(item) => (
+          <BrowserConsoleChip
+            item={item()}
+            onRemove={() => props.onRemoveBrowserConsole(item().id)}
+          />
+        )}
+      </Show>
     </div>
   </Show>
 )

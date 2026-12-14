@@ -7,6 +7,7 @@ import type { BrowserWindow, IpcMain } from 'electron'
 import type { BrowserNavigateResult, BrowserSetBounds, BrowserSetDevice } from '../../src/lib/ipc'
 import {
   browserAgentStateSchema,
+  browserConsoleErrorsResultSchema,
   browserHistoryRequestSchema,
   browserPickStartResultSchema,
   browserNavigateRequestSchema,
@@ -131,5 +132,9 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
 
   deps.ipcMain.handle(IPC.BROWSER_AGENT_STATE_GET, async () =>
     browserAgentStateSchema.parse(bridge.state())
+  )
+
+  deps.ipcMain.handle(IPC.BROWSER_CONSOLE_ERRORS, async () =>
+    browserConsoleErrorsResultSchema.parse({ entries: getController().consoleErrors() })
   )
 }

@@ -7,6 +7,7 @@
 import { app, session, WebContentsView } from 'electron'
 import type { BrowserWindow, Input, Rectangle } from 'electron'
 import type {
+  BrowserConsoleEntry,
   BrowserDevicePreset,
   BrowserHistoryRequest,
   BrowserNavigateResult,
@@ -17,7 +18,8 @@ import type {
 import { IPC } from '../../../src/lib/ipc'
 import { userNavigationAllowed, type NavigationVerdict } from './browserPolicy'
 import { createCdpSessionManager, type CdpSessionManager } from './cdpSession'
-import { createElementPicker } from './elementPicker'
+import { createConsoleRing } from './consoleRing'
+import { createPickWiring, type PickWiring } from './pickWiring'
 import {
   BROWSER_PARTITION,
   guardBrowserApp,
@@ -63,12 +65,13 @@ export interface BrowserViewController {
   setBounds(bounds: BrowserSetBounds): void
   setDevice(preset: BrowserDevicePreset): void
   toggleDevTools(): BrowserNavigateResult
-  pickStart(): ReturnType<ReturnType<typeof createElementPicker>['start']>
+  pickStart(): ReturnType<PickWiring['start']>
   pickCancel(): void
   close(): void
   exists(): boolean
   webContents(): WebContentsView['webContents'] | null
   cdp(): CdpSessionManager
+  consoleErrors(): BrowserConsoleEntry[]
 }
 
 function inputShortcutKey(input: Input): string | null {
@@ -95,10 +98,8 @@ function clampRect(rect: Rectangle, container: Rectangle): Rectangle {
 
 export function createBrowserViewController(
   mainWindow: BrowserWindow,
-  deps?: {
-    /** The guest view was closed (user close or window teardown). */
-    onViewClosed?: () => void
-  }
+  /** `onViewClosed` fires when the guest view closes (close() or teardown). */
+  deps?: { onViewClosed?: () => void }
 ): BrowserViewController {
   const ownerId = mainWindow.webContents.id
   let view: WebContentsView | null = null
@@ -106,13 +107,19 @@ export function createBrowserViewController(
   let devicePreset: BrowserDevicePreset = 'responsive'
 
   const cdp = createCdpSessionManager({ contents: () => view?.webContents ?? null })
-  const picker = createElementPicker({
+  const emit = (channel: string, payload: unknown) => {
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
+  }
+  const ring = createConsoleRing({ onChange: () => sendStateDebounced() })
+  const pick = createPickWiring({
     cdp,
-    emit: (result) => {
-      if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.BROWSER_PICK_RESULT, result)
-    },
+    emitResult: (r) => emit(IPC.BROWSER_PICK_RESULT, r),
+    emitState: (s) => emit(IPC.BROWSER_PICK_STATE, s),
+    openDevTools: () => void controller.toggleDevTools(),
   })
 
+  // Console chatter bursts during page load — collapse pushes to 250 ms.
+  let stateTimer: NodeJS.Timeout | null = null
   const sendState = () => {
     if (!view || mainWindow.isDestroyed()) return
     const wc = view.webContents
@@ -122,8 +129,16 @@ export function createBrowserViewController(
       loading: wc.isLoading(),
       canGoBack: wc.navigationHistory.canGoBack(),
       canGoForward: wc.navigationHistory.canGoForward(),
+      consoleErrorCount: ring.count(),
     }
     mainWindow.webContents.send(IPC.BROWSER_STATE, state)
+  }
+  const sendStateDebounced = () => {
+    if (stateTimer) return
+    stateTimer = setTimeout(() => {
+      stateTimer = null
+      sendState()
+    }, 250)
   }
 
   const applyBounds = () => {
@@ -177,6 +192,8 @@ export function createBrowserViewController(
     })
     const wc = view.webContents
     guardBrowserContents(wc)
+    ring.attach(wc)
+    pick.attachMenu(wc)
     wc.on('did-navigate', sendState)
     wc.on('did-navigate-in-page', sendState)
     wc.on('page-title-updated', sendState)
@@ -246,10 +263,13 @@ export function createBrowserViewController(
       else wc.openDevTools({ mode: 'detach' })
       return { type: 'ok' }
     },
-    pickStart: () => picker.start(),
-    pickCancel: () => picker.cancel(),
+    pickStart: pick.start,
+    pickCancel: pick.cancel,
     close() {
-      picker.cancel()
+      pick.cancel()
+      ring.clear()
+      // Push the zeroed count while the view still exists, before teardown.
+      sendState()
       if (!view) return
       if (!mainWindow.isDestroyed()) mainWindow.contentView.removeChildView(view)
       if (!view.webContents.isDestroyed()) view.webContents.close()
@@ -262,10 +282,12 @@ export function createBrowserViewController(
     exists: () => view !== null,
     webContents: () => (view ? view.webContents : null),
     cdp: () => cdp,
+    consoleErrors: () => ring.snapshot(20),
   }
 
   mainWindow.on('closed', () => {
     const hadView = view !== null
+    ring.clear()
     if (view && !view.webContents.isDestroyed()) view.webContents.close()
     view = null
     lastBounds = null

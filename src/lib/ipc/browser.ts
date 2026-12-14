@@ -32,12 +32,25 @@ export const browserSetDeviceSchema = z.object({
 export type BrowserSetDevice = z.infer<typeof browserSetDeviceSchema>
 export type BrowserDevicePreset = BrowserSetDevice['preset']
 
+export const browserConsoleEntrySchema = z.object({
+  level: z.enum(['error', 'warning']),
+  text: z.string().max(500),
+  location: z.string().max(512),
+})
+export type BrowserConsoleEntry = z.infer<typeof browserConsoleEntrySchema>
+
+export const browserConsoleErrorsResultSchema = z.object({
+  entries: z.array(browserConsoleEntrySchema).max(20),
+})
+export type BrowserConsoleErrorsResult = z.infer<typeof browserConsoleErrorsResultSchema>
+
 export const browserStateSchema = z.object({
   url: z.string(),
   title: z.string(),
   loading: z.boolean(),
   canGoBack: z.boolean(),
   canGoForward: z.boolean(),
+  consoleErrorCount: z.number().int().min(0),
 })
 export type BrowserState = z.infer<typeof browserStateSchema>
 
@@ -75,8 +88,22 @@ export type PickedBrowserElement = z.infer<typeof pickedBrowserElementSchema>
 export const browserPickResultSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('picked'), element: pickedBrowserElementSchema }),
   z.object({ type: z.literal('cancelled') }),
+  z.object({
+    type: z.literal('selection'),
+    text: z.string().max(8192),
+    url: z.string().max(2048),
+    title: z.string().max(512),
+  }),
 ])
 export type BrowserPickResult = z.infer<typeof browserPickResultSchema>
+
+/** Picker lifecycle pushed to the renderer regardless of who started the pick. */
+export const browserPickStateSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('picking') }),
+  z.object({ type: z.literal('idle') }),
+  z.object({ type: z.literal('blocked'), reason: z.string().min(1) }),
+])
+export type BrowserPickState = z.infer<typeof browserPickStateSchema>
 
 /** Whether an agent conversation currently controls the guest browser view. */
 export const browserAgentStateSchema = z.discriminatedUnion('type', [

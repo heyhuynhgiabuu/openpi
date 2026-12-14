@@ -1,18 +1,21 @@
 import { ipcRenderer } from 'electron'
 import type {
   BrowserAgentState,
+  BrowserConsoleErrorsResult,
   BrowserDevicePreset,
   BrowserNavigateResult,
   BrowserPickResult,
   BrowserPickStartResult,
+  BrowserPickState,
   BrowserSetBounds,
   BrowserShortcut,
   BrowserState,
 } from '../../src/lib/ipc'
 import {
   browserAgentStateSchema,
-  browserNavigateResultSchema,
+  browserConsoleErrorsResultSchema,
   browserPickResultSchema,
+  browserPickStateSchema,
   browserShortcutSchema,
   browserStateSchema,
   IPC,
@@ -52,6 +55,17 @@ export const browserApi = {
     }
   },
 
+  onBrowserPickState: (cb: (state: BrowserPickState) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
+      const parsed = browserPickStateSchema.safeParse(raw)
+      if (parsed.success) cb(parsed.data)
+    }
+    ipcRenderer.on(IPC.BROWSER_PICK_STATE, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.BROWSER_PICK_STATE, handler)
+    }
+  },
+
   onBrowserState: (cb: (state: BrowserState) => void): (() => void) => {
     const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
       const parsed = browserStateSchema.safeParse(raw)
@@ -64,6 +78,11 @@ export const browserApi = {
   },
 
   browserAgentStop: (): Promise<void> => ipcRenderer.invoke(IPC.BROWSER_AGENT_STOP),
+
+  browserConsoleErrors: (): Promise<BrowserConsoleErrorsResult> =>
+    ipcRenderer
+      .invoke(IPC.BROWSER_CONSOLE_ERRORS)
+      .then((raw: unknown) => browserConsoleErrorsResultSchema.parse(raw)),
 
   browserAgentGetState: (): Promise<BrowserAgentState> =>
     ipcRenderer

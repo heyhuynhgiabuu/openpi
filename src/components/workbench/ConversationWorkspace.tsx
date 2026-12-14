@@ -182,6 +182,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             onRemoveLineComment={props.fm.removeLineComment}
             browserElements={props.fm.browserElements()}
             onRemoveBrowserElement={props.fm.removeBrowserElement}
+            browserSelections={props.fm.browserSelections()}
+            onRemoveBrowserSelection={props.fm.removeBrowserSelection}
+            browserConsole={props.fm.browserConsole()}
+            onRemoveBrowserConsole={props.fm.removeBrowserConsole}
             loadedSkills={props.fm.loadedSkills()}
             onAddSkill={props.fm.addLoadedSkill}
             onRemoveSkill={props.fm.removeLoadedSkill}

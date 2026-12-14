@@ -29,6 +29,10 @@ const rowProps = {
   onRemoveFile: () => {},
   onRemoveLineComment: () => {},
   onRemoveBrowserElement: () => {},
+  browserSelections: [],
+  browserConsole: null,
+  onRemoveBrowserSelection: () => {},
+  onRemoveBrowserConsole: () => {},
 }
 
 describe('browser element chip', () => {
@@ -76,6 +80,7 @@ describe('SendButton with browser elements', () => {
           attachedFilesCount={0}
           lineCommentsCount={0}
           browserElementsCount={1}
+          browserContextCount={0}
           loadedSkillsCount={0}
           onSend={() => {}}
           onShellSend={() => {}}
@@ -145,6 +150,106 @@ describe('useAppFileManager browser elements', () => {
         expect(prefix).toContain('```html')
         flush()
         expect(fm.browserElements()).toHaveLength(0)
+      }
+      dispose()
+    } finally {
+      Object.defineProperty(window, 'openpi', {
+        configurable: true,
+        writable: true,
+        value: originalOpenPi,
+      })
+    }
+  })
+})
+
+describe('browser context chips', () => {
+  const containers: HTMLElement[] = []
+  afterEach(() => containers.splice(0).forEach((el) => el.remove()))
+
+  const selection = { id: 'sel-1', text: 'select me', url: 'http://x.test/', title: 'X' }
+  const consoleItem = {
+    id: 'con-1',
+    entries: [{ level: 'error' as const, text: 'boom', location: 'http://x/a.js:3' }],
+  }
+
+  it('renders a quoted selection chip and a console count chip', () => {
+    const container = document.createElement('div')
+    containers.push(container)
+    document.body.append(container)
+    render(
+      () => (
+        <ComposerChipsRow
+          {...rowProps}
+          browserSelections={[selection]}
+          browserConsole={consoleItem}
+        />
+      ),
+      container
+    )
+    const chips = [...container.querySelectorAll('.ctx-chip')]
+    expect(chips[0]?.textContent).toContain('"select me"')
+    expect(chips[1]?.textContent).toContain('Console · 1 errors')
+  })
+})
+
+describe('useAppFileManager browser context', () => {
+  it('collects selections (capped, deduped) and the console snapshot on send', async () => {
+    const originalOpenPi = window.openpi
+    let pickListener: ((r: BrowserPickResult) => void) | undefined
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalOpenPi,
+        browser: {
+          ...originalOpenPi?.browser,
+          onBrowserPickResult: (cb: (r: BrowserPickResult) => void) => {
+            pickListener = cb
+            return () => {}
+          },
+        },
+      },
+    })
+    try {
+      const send = vi.fn()
+      let fm!: ReturnType<typeof useAppFileManager>
+      const dispose = createRoot((d) => {
+        fm = useAppFileManager({ cwd: () => '/repo', input: () => 'look', send })
+        return d
+      })
+      {
+        pickListener?.({
+          type: 'selection',
+          text: 'first',
+          url: 'http://x.test/',
+          title: 'X',
+        })
+        pickListener?.({
+          type: 'selection',
+          text: 'first',
+          url: 'http://x.test/',
+          title: 'X',
+        })
+        for (let i = 0; i < 6; i++)
+          pickListener?.({ type: 'selection', text: `s${i}`, url: 'u', title: 't' })
+        flush()
+        expect(fm.browserSelections()).toHaveLength(5)
+
+        fm.addBrowserConsole([
+          { level: 'error', text: 'boom', location: 'http://x/a.js:3' },
+          { level: 'warning', text: 'warn', location: 'http://x/b.js:1' },
+        ])
+        flush()
+        expect(fm.browserConsole()?.entries).toHaveLength(2)
+
+        await fm.handleSend()
+        const prefix = send.mock.calls[0]?.[0] as string
+        expect(prefix).toContain('<browser_selection')
+        expect(prefix).toContain('<browser_console>')
+        expect(prefix).toContain('[error] boom (http://x/a.js:3)')
+        flush()
+        expect(fm.browserSelections()).toHaveLength(0)
+        expect(fm.browserConsole()).toBeNull()
       }
       dispose()
     } finally {

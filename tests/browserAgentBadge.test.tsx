@@ -17,6 +17,7 @@ const toolbarProps = {
   onDevTools: () => {},
   picking: () => false,
   onPickToggle: () => {},
+  onAttachConsole: () => {},
 }
 
 describe('browser agent badge', () => {
@@ -39,6 +40,50 @@ describe('browser agent badge', () => {
     expect(stop).toBeTruthy()
     stop?.click()
     expect(onStop).toHaveBeenCalled()
+  })
+
+  it('shows a console-error badge only when the count is positive', () => {
+    const onAttach = vi.fn()
+    const withErrors = () => ({
+      url: 'http://x.test/',
+      title: 'X',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      consoleErrorCount: 2,
+    })
+    const container = document.createElement('div')
+    containers.push(container)
+    document.body.append(container)
+    render(
+      () => (
+        <BrowserToolbar
+          {...toolbarProps}
+          state={withErrors}
+          agentControlling={() => false}
+          onStopAgent={() => {}}
+          onAttachConsole={onAttach}
+        />
+      ),
+      container
+    )
+    const badge = container.querySelector<HTMLButtonElement>('.browser-console-badge')
+    expect(badge?.textContent).toContain('2')
+    badge?.click()
+    expect(onAttach).toHaveBeenCalled()
+  })
+
+  it('hides the console badge when there are no errors', () => {
+    const container = document.createElement('div')
+    containers.push(container)
+    document.body.append(container)
+    render(
+      () => (
+        <BrowserToolbar {...toolbarProps} agentControlling={() => false} onStopAgent={() => {}} />
+      ),
+      container
+    )
+    expect(container.querySelector('.browser-console-badge')).toBeNull()
   })
 
   it('hides the badge when not controlling', () => {

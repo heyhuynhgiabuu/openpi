@@ -1,5 +1,6 @@
 import type { AwaitingPrompt } from '../../hooks/useOpenPiSession'
 import type { CoreSlashCommand } from '../../lib/coreCommands'
+import type { BrowserConsoleItem, BrowserSelectionItem } from '../../lib/browserContext'
 import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type { ModelInfo, SessionStats, SkillItem } from '../../lib/ipc'
@@ -37,6 +38,12 @@ export interface ComposerProps {
   /** Elements picked in the in-app browser (untrusted page context) */
   browserElements: BrowserElementItem[]
   onRemoveBrowserElement: (id: string) => void
+  /** Text selections added from the in-app browser context menu */
+  browserSelections: BrowserSelectionItem[]
+  onRemoveBrowserSelection: (id: string) => void
+  /** Attached browser console error/warning snapshot, if any */
+  browserConsole: BrowserConsoleItem | null
+  onRemoveBrowserConsole: (id: string) => void
   /** Loaded skill items (prepended as context on send) */
   loadedSkills: SkillItem[]
   onAddSkill: (skill: SkillItem) => void
