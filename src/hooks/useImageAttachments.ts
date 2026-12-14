@@ -43,7 +43,6 @@ export function useImageAttachments() {
   }
 
   const addImageFiles = (files: readonly File[]): Promise<void> => {
-    // Parallel reads, then one synchronous apply: a batch never splits across messages.
     const op = (async () => {
       // Sequential reads that stop at the cap — a large drop must not decode
       // megabytes of files that can never attach. Applied atomically after.
@@ -64,7 +63,12 @@ export function useImageAttachments() {
           img.mimeType === result.mimeType && img.data === result.data
         if (!images.some(dupe) && !accepted.some(dupe)) accepted.push(result)
       }
-      for (const item of accepted) addImageData(item)
+      for (const item of accepted) {
+        if (!addImageData(item)) {
+          stoppedByCap = true
+          break
+        }
+      }
       if (firstError) setImageError(firstError)
       else if (stoppedByCap) {
         setImageError(`Up to ${MAX_PROMPT_IMAGES} images can be attached per message.`)
