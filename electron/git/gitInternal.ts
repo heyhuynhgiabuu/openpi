@@ -10,10 +10,9 @@ import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import type { GitChangedFile, GitFileDiff, GitOperation } from '../../src/lib/ipc'
 import { isPathInside } from '../services/shellEnv'
+import { cutAtLastLine, decodeUtf8Prefix, MAX_DIFF_PREVIEW_BYTES } from './gitPatchTruncate'
 import { assertSafeBranchName } from './gitRef'
 import { showSpec } from './gitPrefix'
-
-const MAX_WORKING_DIFF_BYTES = 500_000
 
 export function assertSafeGitPathspec(filePath: string): string {
   if (!filePath || filePath.includes('\0') || path.isAbsolute(filePath)) {
@@ -63,34 +62,65 @@ function resolveWorkingTarget(cwd: string, filePath: string): { target: string; 
   return { target, stat: fs.lstatSync(target) }
 }
 
+export async function readGitBlobSize(
+  git: ReturnType<typeof simpleGit>,
+  spec: string
+): Promise<number | null> {
+  try {
+    const raw = (await git.raw(['cat-file', '-s', spec])).trim()
+    if (!/^\d+$/.test(raw)) return null
+    const size = Number.parseInt(raw, 10)
+    return Number.isSafeInteger(size) ? size : null
+  } catch {
+    return null
+  }
+}
+
+export function readWorkingFileSize(cwd: string, filePath: string): number | null {
+  try {
+    const { stat } = resolveWorkingTarget(cwd, filePath)
+    return stat.isFile() ? stat.size : null
+  } catch {
+    return null
+  }
+}
+
+function diskEntryExists(targetPath: string): boolean {
+  try {
+    fs.lstatSync(targetPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function readWorkingText(cwd: string, filePath: string): string | null {
   try {
     const { target, stat } = resolveWorkingTarget(cwd, filePath)
     // Git stores a symlink as its target string; never follow it out of the worktree.
     if (stat.isSymbolicLink()) return fs.readlinkSync(target)
-    if (!stat.isFile() || stat.size > MAX_WORKING_DIFF_BYTES) return null
+    if (!stat.isFile() || stat.size > MAX_DIFF_PREVIEW_BYTES) return null
     return fs.readFileSync(target, 'utf8')
   } catch {
     return null
   }
 }
 
-/** First MAX_WORKING_DIFF_BYTES of an oversize regular file, cut at the last full line. */
+/** First MAX_DIFF_PREVIEW_BYTES of an oversize regular file, cut at the last full line. */
 export function readWorkingPreview(
   cwd: string,
   filePath: string
 ): { content: string; totalBytes: number } | null {
   try {
     const { target, stat } = resolveWorkingTarget(cwd, filePath)
-    if (!stat.isFile() || stat.size <= MAX_WORKING_DIFF_BYTES) return null
-    const buffer = Buffer.alloc(MAX_WORKING_DIFF_BYTES)
+    if (!stat.isFile() || stat.size <= MAX_DIFF_PREVIEW_BYTES) return null
+    const buffer = Buffer.alloc(MAX_DIFF_PREVIEW_BYTES)
     const fd = fs.openSync(target, 'r')
     try {
-      const read = fs.readSync(fd, buffer, 0, MAX_WORKING_DIFF_BYTES, 0)
-      const text = buffer.subarray(0, read).toString('utf8')
-      const lastNewline = text.lastIndexOf('\n')
+      const read = fs.readSync(fd, buffer, 0, MAX_DIFF_PREVIEW_BYTES, 0)
+      const text = decodeUtf8Prefix(buffer.subarray(0, read))
       return {
-        content: lastNewline >= 0 ? text.slice(0, lastNewline + 1) : text,
+        content: cutAtLastLine(text),
         totalBytes: stat.size,
       }
     } finally {
@@ -109,6 +139,67 @@ async function resolveMergeBase(
   return mergeBase.trim() || baseRef
 }
 
+async function maxBlobPairBytes(
+  git: ReturnType<typeof simpleGit>,
+  oldSpec: string,
+  newSpec: string
+): Promise<number> {
+  const [oldSize, newSize] = await Promise.all([
+    readGitBlobSize(git, oldSpec),
+    readGitBlobSize(git, newSpec),
+  ])
+  const known = Math.max(oldSize ?? 0, newSize ?? 0)
+  return known > 0 ? known : MAX_DIFF_PREVIEW_BYTES
+}
+
+async function readBoundedBlobPair(
+  git: ReturnType<typeof simpleGit>,
+  oldSpec: string,
+  newSpec: string
+): Promise<Pick<GitFileDiff, 'oldContent' | 'newContent'>> {
+  const [oldSize, newSize] = await Promise.all([
+    readGitBlobSize(git, oldSpec),
+    readGitBlobSize(git, newSpec),
+  ])
+  if (
+    (oldSize !== null && oldSize > MAX_DIFF_PREVIEW_BYTES) ||
+    (newSize !== null && newSize > MAX_DIFF_PREVIEW_BYTES)
+  ) {
+    return {}
+  }
+  const [oldContent, newContent] = await Promise.all([
+    readGitText(git, oldSpec),
+    readGitText(git, newSpec),
+  ])
+  return { oldContent: oldContent ?? '', newContent: newContent ?? '' }
+}
+
+export async function readTruncatedDiffBytes(
+  cwd: string,
+  git: ReturnType<typeof simpleGit>,
+  filePath: string,
+  source: 'working' | 'index' | 'branch',
+  baseRef?: string,
+  oldFilePath?: string
+): Promise<number> {
+  if (source === 'branch') {
+    const base = baseRef ? await resolveMergeBase(git, assertSafeBranchName(baseRef)) : 'HEAD'
+    return maxBlobPairBytes(
+      git,
+      showSpec(base, oldFilePath ?? filePath),
+      showSpec('HEAD', filePath)
+    )
+  }
+  if (source === 'index') {
+    return maxBlobPairBytes(git, showSpec('HEAD', filePath), showSpec('', filePath))
+  }
+  const workingSize = readWorkingFileSize(cwd, filePath)
+  const indexSize = await readGitBlobSize(git, showSpec('', filePath))
+  const oldSize = indexSize ?? (await readGitBlobSize(git, showSpec('HEAD', filePath)))
+  const known = Math.max(oldSize ?? 0, workingSize ?? 0)
+  return known > 0 ? known : MAX_DIFF_PREVIEW_BYTES
+}
+
 export async function readDiffContents(
   cwd: string,
   git: ReturnType<typeof simpleGit>,
@@ -118,26 +209,31 @@ export async function readDiffContents(
 ): Promise<Pick<GitFileDiff, 'oldContent' | 'newContent'>> {
   if (source === 'branch') {
     const base = baseRef ? await resolveMergeBase(git, assertSafeBranchName(baseRef)) : 'HEAD'
-    const [oldContent, newContent] = await Promise.all([
-      readGitText(git, showSpec(base, filePath)),
-      readGitText(git, showSpec('HEAD', filePath)),
-    ])
-    return { oldContent: oldContent ?? '', newContent: newContent ?? '' }
+    return readBoundedBlobPair(git, showSpec(base, filePath), showSpec('HEAD', filePath))
   }
-  // `./` resolves the path against the cwd, so subfolder workspaces read the right blob (#217).
-  const indexContent = await readGitText(git, showSpec('', filePath))
   if (source === 'index') {
-    const headContent = (await readGitText(git, showSpec('HEAD', filePath))) ?? ''
-    return { oldContent: headContent, newContent: indexContent ?? '' }
+    // `./` resolves the path against the cwd, so subfolder workspaces read the right blob (#217).
+    return readBoundedBlobPair(git, showSpec('HEAD', filePath), showSpec('', filePath))
   }
   // Unstaged changes are working tree vs index, so staged hunks are not shown again. An unmerged
   // path has no stage-0 entry during a conflict; fall back to HEAD (ours) as before.
-  const oldContent = indexContent ?? (await readGitText(git, showSpec('HEAD', filePath))) ?? ''
   const working = readWorkingText(cwd, filePath)
   // Present but unreadable (over the size cap, escaping symlink parent): omit contents so the
   // renderer falls back to rawPatch instead of showing every line as removed.
-  if (working === null && fs.existsSync(path.resolve(cwd, filePath))) return {}
-  return { oldContent, newContent: working ?? '' }
+  if (working === null && diskEntryExists(path.resolve(cwd, filePath))) return {}
+  const indexSpec = showSpec('', filePath)
+  const indexSize = await readGitBlobSize(git, indexSpec)
+  let oldContent: string | null
+  if (indexSize !== null) {
+    if (indexSize > MAX_DIFF_PREVIEW_BYTES) return {}
+    oldContent = await readGitText(git, indexSpec)
+  } else {
+    const headSpec = showSpec('HEAD', filePath)
+    const headSize = await readGitBlobSize(git, headSpec)
+    if (headSize !== null && headSize > MAX_DIFF_PREVIEW_BYTES) return {}
+    oldContent = await readGitText(git, headSpec)
+  }
+  return { oldContent: oldContent ?? '', newContent: working ?? '' }
 }
 
 export function resolveGitDir(cwd: string, gitDir: string): string {

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it } from 'vitest'
+import { DiffTruncatedNote } from '../src/components/git/DiffTruncatedNote'
 import { GitHunkActions } from '../src/components/git/GitHunkActions'
 import type { GitFileDiff } from '../src/lib/ipc'
 
@@ -34,10 +35,10 @@ const diff: GitFileDiff = {
 
 const noop = () => undefined
 
-function renderActions() {
+function renderActions(overrideDiff: GitFileDiff = diff) {
   return render(() => (
     <GitHunkActions
-      diff={diff}
+      diff={overrideDiff}
       scope="unstaged"
       onStageFile={noop}
       onUnstageFile={noop}
@@ -86,5 +87,28 @@ describe('GitHunkActions per-hunk counts', () => {
     )
 
     expect(sums).toEqual({ added: diff.totalAdded, removed: diff.totalRemoved })
+  })
+
+  it('hides per-hunk controls on truncated diffs while keeping file-level actions', () => {
+    const { queryByTitle, queryByText, getByTitle } = renderActions({
+      ...diff,
+      truncatedFromBytes: 600_000,
+    })
+
+    expect(queryByTitle('Expand hunks')).toBeNull()
+    expect(queryByText(/hunks/)).toBeNull()
+    expect(getByTitle('Stage entire file')).toBeTruthy()
+    expect(getByTitle('Revert entire file (discard working tree changes)')).toBeTruthy()
+  })
+})
+
+describe('DiffTruncatedNote copy', () => {
+  it('distinguishes untracked files from tracked/staged/branch diffs', () => {
+    const untracked = render(() => <DiffTruncatedNote bytes={600 * 1024} />)
+    expect(untracked.container.textContent).toContain('Staging adds the whole file.')
+
+    const tracked = render(() => <DiffTruncatedNote bytes={600 * 1024} kind="diff" />)
+    expect(tracked.container.textContent).toContain("Showing the start of this 600 KB file's diff.")
+    expect(tracked.container.textContent).not.toContain('Staging adds the whole file.')
   })
 })

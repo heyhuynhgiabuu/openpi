@@ -1,3 +1,6 @@
+import { homedir } from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { Context } from '@earendil-works/chord/context'
 import type { HookApi } from '@earendil-works/pi-durable'
@@ -32,6 +35,66 @@ describe('durable tool policy', () => {
       isRemote: true,
     })
     expect(remote?.block).toContain('remote-git-metadata')
+  })
+
+  it('hard-blocks read on .git metadata locally and remotely (including @-prefix, file://, and Unicode spaces)', async () => {
+    const localWs = path.resolve('/tmp/openpi-ok')
+    const localGitFileUrl = pathToFileURL(path.join(localWs, '.git', 'config')).href.replace(
+      '.git',
+      '%2egit'
+    )
+    const localGitSingleSlashUrl = localGitFileUrl.replace(/^file:\/\/\//, 'file:/')
+    const sshFileUrl = pathToFileURL(path.join(homedir(), '.ssh', 'id_rsa')).href
+
+    for (const target of [
+      '.git/config',
+      path.join(localWs, '.git', 'HEAD'),
+      '@.git/config',
+      '@\u00A0/../.git/config',
+      localGitFileUrl,
+      `@${localGitFileUrl}`,
+      localGitSingleSlashUrl,
+    ]) {
+      const decision = beforeToolPolicy(call('read', { path: target }), {
+        workspacePath: localWs,
+      })
+      expect(decision?.block, target).toContain('git-metadata')
+    }
+    expect(
+      beforeToolPolicy(call('write', { path: sshFileUrl }), {
+        workspacePath: localWs,
+      })?.block
+    ).toContain('ssh-dir')
+
+    for (const target of [
+      '.git/config',
+      '@.git/config',
+      '@\u00A0/../.git/HEAD',
+      'file:///srv/app/%2egit/config',
+      '@file:///srv/app/%2egit/config',
+    ]) {
+      const decision = beforeToolPolicy(call('read', { path: target }), {
+        workspacePath: formatRemoteWorkspaceKey('devbox', '/srv/app'),
+        isRemote: true,
+      })
+      expect(decision?.block, target).toContain('remote-git-metadata')
+    }
+    for (const target of ['file:///etc/shadow', 'file:/etc/shadow']) {
+      expect(
+        beforeToolPolicy(call('read', { path: target }), {
+          workspacePath: formatRemoteWorkspaceKey('devbox', '/srv/app'),
+          isRemote: true,
+        })?.block,
+        target
+      ).toContain('remote-etc')
+    }
+    expect(
+      await evaluateToolPolicy(call('write', { path: 'src/a.txt' }), {
+        workspacePath: formatRemoteWorkspaceKey('winbox', 'C:\\Users\\me\\proj'),
+        isRemote: true,
+        ask: vi.fn(async (req: ExtensionUiRequest) => ({ id: req.id, confirmed: false })),
+      })
+    ).toBeUndefined()
   })
 
   it('lets ordinary workspace writes through', () => {

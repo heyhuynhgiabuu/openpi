@@ -86,15 +86,52 @@ export async function listRemoteWorkspaceDir(
   if (!isWithinRemoteRoot(canonRoot.value, canonTarget.value)) return []
   const listed = await env.listDir(canonTarget.value, BACKGROUND_CONTEXT)
   if (!listed.ok) return []
-  return listed.value
-    .filter(
-      (entry) => entry.kind === 'directory' || (entry.kind === 'file' && entry.name.endsWith('.md'))
-    )
-    .map((entry) => ({
+  const normRelPath = relPath.replace(/\\/g, '/')
+  const entries: ListDirectoryResult = []
+  for (const entry of listed.value) {
+    if (
+      !entry.name ||
+      entry.name === '.' ||
+      entry.name === '..' ||
+      entry.name.includes('/') ||
+      entry.name.includes('\\')
+    ) {
+      continue
+    }
+    if (entry.kind === 'directory') {
+      entries.push({
+        name: entry.name,
+        path: path.posix.join(normRelPath, entry.name),
+        isDirectory: true,
+      })
+      continue
+    }
+    if (entry.kind === 'file') {
+      if (entry.name.endsWith('.md')) {
+        entries.push({
+          name: entry.name,
+          path: path.posix.join(normRelPath, entry.name),
+          isDirectory: false,
+        })
+      }
+      continue
+    }
+    if (entry.kind !== 'symlink') continue
+    const entryTarget = resolveWithinRemoteRoot(canonTarget.value, entry.name)
+    if (!entryTarget) continue
+    const realEntry = await env.canonicalPath(entryTarget, BACKGROUND_CONTEXT)
+    if (!realEntry.ok || !isWithinRemoteRoot(canonRoot.value, realEntry.value)) continue
+    const info = await env.fileInfo(realEntry.value, BACKGROUND_CONTEXT)
+    if (!info.ok) continue
+    const isDirectory = info.value.kind === 'directory'
+    if (!isDirectory && (info.value.kind !== 'file' || !entry.name.endsWith('.md'))) continue
+    entries.push({
       name: entry.name,
-      path: path.posix.join(relPath, entry.name),
-      isDirectory: entry.kind === 'directory',
-    }))
+      path: path.posix.join(normRelPath, entry.name),
+      isDirectory,
+    })
+  }
+  return entries
 }
 
 export async function getRemoteWorkspaceFileTree(

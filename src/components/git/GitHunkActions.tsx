@@ -34,7 +34,9 @@ export function GitHunkActions(props: GitHunkActionsProps) {
   const [hunkResults, setHunkResults] = createSignal<Record<number, string>>({})
   const [fileBusy, setFileBusy] = createSignal<string | null>(null)
 
-  const hunks = createMemo(() => splitRawPatch(props.diff.rawPatch))
+  const hunks = createMemo(() =>
+    props.diff.truncatedFromBytes !== undefined ? [] : splitRawPatch(props.diff.rawPatch)
+  )
   const hunkCount = createMemo(() => hunks().length)
 
   const showStage = () => props.scope === 'unstaged'
