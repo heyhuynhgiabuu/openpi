@@ -76,7 +76,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const collectContextPrefix = async (originSession: string | null): Promise<string | null> => {
     const skills = loadedSkills()
     const files = attachedFiles()
-    const comments = lineComments()
     const skillReads =
       skills.length > 0
         ? await Promise.all(
@@ -89,17 +88,21 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
         : []
     if (key() !== originSession) return null
 
+    // Consume exactly what was snapshotted — items added mid-read survive.
     let prefix = ''
     if (skills.length > 0) {
       const skillBlocks = buildSkillContextBlocks(skills, skillReads)
       if (skillBlocks.length > 0) prefix = skillBlocks.join('\n\n')
-      setLoadedSkills([])
+      const skillNames = new Set(skills.map((s) => s.name))
+      setLoadedSkills((prev) => prev.filter((s) => !skillNames.has(s.name)))
     }
     if (files.length > 0) {
       const filePrefix = buildFileContextBlocks(files, reads).join('\n\n')
       prefix = prefix ? `${prefix}\n\n${filePrefix}` : filePrefix
-      setAttachedFiles([])
+      const fileSet = new Set(files)
+      setAttachedFiles((prev) => prev.filter((p) => !fileSet.has(p)))
     }
+    const comments = lineComments()
     if (comments.length > 0) {
       const commentsPrefix = formatFileLineCommentsPrompt(comments)
       prefix = prefix ? `${prefix}\n\n${commentsPrefix}` : commentsPrefix
