@@ -9,7 +9,7 @@
  * carry a field instead of making the renderer string-match.
  */
 
-const REFRESH_FAILURE = /oauth refresh failed for (\w+)/i
+const REFRESH_FAILURE = /oauth refresh failed for ([a-z0-9][a-z0-9_-]*)/i
 const DEAD_GRANT = /invalid_grant/i
 const AUTH_HTTP_STATUS = /\bstatus[=:\s]+40[01]\b/i
 
@@ -23,5 +23,5 @@ export function authExpiredProvider(reason: string, detail?: string): string | n
   const refresh = REFRESH_FAILURE.exec(detail)
   if (!refresh?.[1]) return null
   if (!DEAD_GRANT.test(detail) && !AUTH_HTTP_STATUS.test(detail)) return null
-  return refresh[1]
+  return refresh[1].toLowerCase()
 }

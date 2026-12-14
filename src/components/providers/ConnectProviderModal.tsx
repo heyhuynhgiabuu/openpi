@@ -81,8 +81,7 @@ export function ConnectProviderModal(props: Props) {
 
   onSettled(() => {
     void loadProviders()
-    const autoLogin = takeProviderLoginIntent()
-    if (autoLogin !== null) void loginProvider(autoLogin, setLoginPhase)
+    // Subscribe before any auto-start so early login events can't be missed.
     const unsub = window.openpi.onProviderLoginEvent((event) =>
       handleProviderLoginEvent({
         event,
@@ -93,6 +92,8 @@ export function ConnectProviderModal(props: Props) {
         loadProviders: () => void loadProviders(),
       })
     )
+    const autoLogin = takeProviderLoginIntent()
+    if (autoLogin !== null) void loginProvider(autoLogin, setLoginPhase)
     return () => unsub()
   })
 

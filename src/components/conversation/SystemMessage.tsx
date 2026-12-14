@@ -18,7 +18,7 @@ export const SystemMsg: Component<SystemMsgProps> = (props) => {
 
   const isCompaction = () => props.message.kind === 'compaction'
   const isExtensionError = () => props.message.kind === 'extension'
-  const isAuthExpired = () => props.message.authProvider !== undefined
+  const isAuthExpired = () => Boolean(props.message.authProvider)
   const authProviderLabel = () => getProviderLabel(props.message.authProvider ?? '')
   const modifiedFiles = () => props.message.modifiedFiles ?? []
   const readFiles = () => props.message.readFiles ?? []
@@ -43,7 +43,10 @@ export const SystemMsg: Component<SystemMsgProps> = (props) => {
           <button
             type="button"
             class="system-msg-signin"
-            onClick={() => requestProviderLogin(props.message.authProvider ?? '')}
+            onClick={() => {
+              const provider = props.message.authProvider
+              if (provider) requestProviderLogin(provider)
+            }}
           >
             Sign in
           </button>

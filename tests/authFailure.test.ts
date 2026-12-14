@@ -19,6 +19,21 @@ describe('authExpiredProvider', () => {
     ).toBe('openai')
   })
 
+  it('captures hyphenated provider ids in full', () => {
+    expect(
+      authExpiredProvider(
+        'model_error',
+        'OAuth refresh failed for openai-codex: status=400 invalid_grant'
+      )
+    ).toBe('openai-codex')
+    expect(
+      authExpiredProvider(
+        'model_error',
+        'OAuth refresh failed for GitHub-Copilot: status=400 invalid_grant'
+      )
+    ).toBe('github-copilot')
+  })
+
   it('leaves unrelated refresh errors and non-oauth failures untagged', () => {
     expect(
       authExpiredProvider('model_error', 'OAuth refresh failed for anthropic: network unreachable')
