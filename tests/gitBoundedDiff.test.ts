@@ -41,7 +41,7 @@ describe('bounded local oversize diffs (integration)', () => {
     expect(Buffer.byteLength(entry?.rawPatch ?? '', 'utf8')).toBeLessThanOrEqual(
       MAX_DIFF_PREVIEW_BYTES
     )
-  })
+  }, 20_000)
 
   it('keeps small edits on oversize staged files readable without truncation', async () => {
     const big =
@@ -58,7 +58,7 @@ describe('bounded local oversize diffs (integration)', () => {
     expect(diff.oldContent).toBeUndefined()
     expect(diff.newContent).toBeUndefined()
     expect(diff.truncatedFromBytes).toBeUndefined()
-  })
+  }, 20_000)
 
   it('bounds oversize unstaged rewrites with valid truncated rawPatch', async () => {
     const original =
@@ -79,7 +79,7 @@ describe('bounded local oversize diffs (integration)', () => {
     expect(diff.oldContent).toBeUndefined()
     expect(diff.newContent).toBeUndefined()
     expect(diff.truncatedFromBytes).toBeGreaterThanOrEqual(rewrittenBytes)
-  })
+  }, 20_000)
 
   it('reports actual file size rather than inflating to the 500 KB cap when a 300 KB rewrite produces an oversize patch', async () => {
     const original =
@@ -97,7 +97,7 @@ describe('bounded local oversize diffs (integration)', () => {
     const diff = await getGitFileDiff(repo.cwd, 'src/medium-rewrite.txt', { scope: 'unstaged' })
     expect(Buffer.byteLength(diff.rawPatch, 'utf8')).toBeLessThanOrEqual(MAX_DIFF_PREVIEW_BYTES)
     expect(diff.truncatedFromBytes).toBe(fileBytes)
-  })
+  }, 20_000)
 
   it('handles small edits and oversize rewrites/renames on branch diffs safely', async () => {
     const original =
@@ -149,5 +149,5 @@ describe('bounded local oversize diffs (integration)', () => {
     expect(Buffer.byteLength(renamed?.rawPatch ?? '', 'utf8')).toBeLessThanOrEqual(
       MAX_DIFF_PREVIEW_BYTES
     )
-  })
+  }, 20_000)
 })

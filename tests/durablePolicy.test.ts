@@ -1,4 +1,6 @@
 import { homedir } from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { ToolCall } from '@earendil-works/pi-ai'
 import type { Context } from '@earendil-works/chord/context'
 import type { HookApi } from '@earendil-works/pi-durable'
@@ -36,23 +38,31 @@ describe('durable tool policy', () => {
   })
 
   it('hard-blocks read on .git metadata locally and remotely (including @-prefix, file://, and Unicode spaces)', async () => {
+    const localWs = path.resolve('/tmp/openpi-ok')
+    const localGitFileUrl = pathToFileURL(path.join(localWs, '.git', 'config')).href.replace(
+      '.git',
+      '%2egit'
+    )
+    const localGitSingleSlashUrl = localGitFileUrl.replace(/^file:\/\/\//, 'file:/')
+    const sshFileUrl = pathToFileURL(path.join(homedir(), '.ssh', 'id_rsa')).href
+
     for (const target of [
       '.git/config',
-      '/tmp/openpi-ok/.git/HEAD',
+      path.join(localWs, '.git', 'HEAD'),
       '@.git/config',
       '@\u00A0/../.git/config',
-      'file:///tmp/openpi-ok/%2egit/config',
-      '@file:///tmp/openpi-ok/%2egit/config',
-      'file:/tmp/openpi-ok/%2egit/config',
+      localGitFileUrl,
+      `@${localGitFileUrl}`,
+      localGitSingleSlashUrl,
     ]) {
       const decision = beforeToolPolicy(call('read', { path: target }), {
-        workspacePath: '/tmp/openpi-ok',
+        workspacePath: localWs,
       })
       expect(decision?.block, target).toContain('git-metadata')
     }
     expect(
-      beforeToolPolicy(call('write', { path: `file://${homedir()}/.ssh/id_rsa` }), {
-        workspacePath: '/tmp/openpi-ok',
+      beforeToolPolicy(call('write', { path: sshFileUrl }), {
+        workspacePath: localWs,
       })?.block
     ).toContain('ssh-dir')
 

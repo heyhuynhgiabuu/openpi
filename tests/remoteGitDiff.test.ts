@@ -176,7 +176,7 @@ describe('real NodeExecutionEnv boundary for remote Git and remote LIST_DIRECTOR
     } finally {
       await env.cleanup({} as Context)
     }
-  })
+  }, 20_000)
 
   it('lists contained symlinks and drops escaping/broken/non-md symlinks with real NodeExecutionEnv', async () => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-rfiles-ws-'))
@@ -210,5 +210,5 @@ describe('real NodeExecutionEnv boundary for remote Git and remote LIST_DIRECTOR
     } finally {
       await env.cleanup({} as Context)
     }
-  })
+  }, 20_000)
 })

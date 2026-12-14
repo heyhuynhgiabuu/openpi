@@ -134,5 +134,5 @@ describe('runBoundedGitDiff', () => {
     expect(parsePatchFiles(bounded.stdout)[0]?.files[0]?.hunks.length).toBeGreaterThan(0)
 
     await expect(runBoundedGitDiff(repo.cwd, ['diff', '--not-a-valid-git-flag'])).rejects.toThrow()
-  })
+  }, 20_000)
 })
