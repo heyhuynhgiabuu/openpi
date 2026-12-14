@@ -996,6 +996,30 @@
 .system-msg-file-count {
   font-weight: 500;
 }
+/* Expired-OAuth card: sign-in CTA + collapsed raw details */
+.system-msg-signin {
+  flex-shrink: 0;
+  padding: 1px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--accent, #7c6cff);
+  color: var(--accent-contrast, #fff);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.system-msg-signin:hover {
+  filter: brightness(1.08);
+}
+.system-msg-details {
+  margin: 6px 0 0 22px;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--graphite);
+}
 /* Files & changes panel */
 .system-msg-files {
   display: flex;

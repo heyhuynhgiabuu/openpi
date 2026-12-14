@@ -18,6 +18,8 @@ export type SystemMessage = {
   summary?: string
   readFiles?: string[]
   modifiedFiles?: string[]
+  /** Dead OAuth refresh token — the card offers a sign-in affordance. */
+  authProvider?: string
 }
 
 /**

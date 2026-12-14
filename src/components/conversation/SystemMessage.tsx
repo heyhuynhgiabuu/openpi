@@ -1,5 +1,7 @@
 import { ChevronDown, FileCode, FilePen } from '@/lib/icons'
 import { type Component, createSignal, For, Show } from 'solid-js'
+import { getProviderLabel } from '../../lib/providers'
+import { requestProviderLogin } from '../../lib/providerLoginIntent'
 import type { SystemMessage } from '../../types/session'
 
 interface SystemMsgProps {
@@ -16,6 +18,8 @@ export const SystemMsg: Component<SystemMsgProps> = (props) => {
 
   const isCompaction = () => props.message.kind === 'compaction'
   const isExtensionError = () => props.message.kind === 'extension'
+  const isAuthExpired = () => Boolean(props.message.authProvider)
+  const authProviderLabel = () => getProviderLabel(props.message.authProvider ?? '')
   const modifiedFiles = () => props.message.modifiedFiles ?? []
   const readFiles = () => props.message.readFiles ?? []
   const hasFiles = () => modifiedFiles().length > 0 || readFiles().length > 0
@@ -29,7 +33,34 @@ export const SystemMsg: Component<SystemMsgProps> = (props) => {
     >
       <div class="system-msg-row">
         <span class="system-msg-icon">{isCompaction() ? '⟳' : isExtensionError() ? '⚠' : '↺'}</span>
-        <span class="system-msg-text">{props.message.text}</span>
+        <span class="system-msg-text">
+          {isAuthExpired()
+            ? `Your ${authProviderLabel()} sign-in has expired or was used by another app (for example the pi CLI). Sign in again to continue.`
+            : props.message.text}
+        </span>
+
+        <Show when={isAuthExpired()}>
+          <button
+            type="button"
+            class="system-msg-signin"
+            onClick={() => {
+              const provider = props.message.authProvider
+              if (provider) requestProviderLogin(provider)
+            }}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            class={`system-msg-toggle${expanded() ? ' is-open' : ''}`}
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded() ? 'true' : 'false'}
+            title={expanded() ? 'Hide details' : 'Show details'}
+          >
+            Details
+            <ChevronDown size={11} strokeWidth={2} />
+          </button>
+        </Show>
 
         <Show when={isCompaction() && props.message.done && hasFiles()}>
           <button
@@ -46,6 +77,10 @@ export const SystemMsg: Component<SystemMsgProps> = (props) => {
           </button>
         </Show>
       </div>
+
+      <Show when={isAuthExpired() && expanded()}>
+        <pre class="system-msg-details">{props.message.text}</pre>
+      </Show>
 
       <Show when={expanded() && hasFiles()}>
         <div class="system-msg-files">

@@ -117,6 +117,7 @@ export default function App() {
     expandSidebar: sidebar.expand,
     setCustomizationsOpen,
     setCustomizationsInitialTab,
+    setConnectProviderOpen,
   })
 
   return (
