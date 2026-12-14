@@ -24,6 +24,8 @@ export interface ConsoleRing {
   count(): number
   /** Newest-first entries, capped at `limit`. */
   snapshot(limit?: number): BrowserConsoleEntry[]
+  /** Drop everything (view closed — a reopened view starts empty). */
+  clear(): void
 }
 
 export function createConsoleRing(opts?: { onChange?: () => void }): ConsoleRing {
@@ -45,5 +47,8 @@ export function createConsoleRing(opts?: { onChange?: () => void }): ConsoleRing
     record,
     count: () => entries.reduce((n, e) => (e.level === 'error' ? n + 1 : n), 0),
     snapshot: (limit = 20) => entries.slice(-limit).reverse(),
+    clear: () => {
+      entries.length = 0
+    },
   }
 }

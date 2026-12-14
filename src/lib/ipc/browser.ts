@@ -97,6 +97,14 @@ export const browserPickResultSchema = z.discriminatedUnion('type', [
 ])
 export type BrowserPickResult = z.infer<typeof browserPickResultSchema>
 
+/** Picker lifecycle pushed to the renderer regardless of who started the pick. */
+export const browserPickStateSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('picking') }),
+  z.object({ type: z.literal('idle') }),
+  z.object({ type: z.literal('blocked'), reason: z.string().min(1) }),
+])
+export type BrowserPickState = z.infer<typeof browserPickStateSchema>
+
 /** Whether an agent conversation currently controls the guest browser view. */
 export const browserAgentStateSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('idle') }),

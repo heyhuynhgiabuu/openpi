@@ -6,6 +6,7 @@ import type {
   BrowserNavigateResult,
   BrowserPickResult,
   BrowserPickStartResult,
+  BrowserPickState,
   BrowserSetBounds,
   BrowserShortcut,
   BrowserState,
@@ -14,6 +15,7 @@ import {
   browserAgentStateSchema,
   browserConsoleErrorsResultSchema,
   browserPickResultSchema,
+  browserPickStateSchema,
   browserShortcutSchema,
   browserStateSchema,
   IPC,
@@ -50,6 +52,17 @@ export const browserApi = {
     ipcRenderer.on(IPC.BROWSER_PICK_RESULT, handler)
     return () => {
       ipcRenderer.removeListener(IPC.BROWSER_PICK_RESULT, handler)
+    }
+  },
+
+  onBrowserPickState: (cb: (state: BrowserPickState) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, raw: unknown) => {
+      const parsed = browserPickStateSchema.safeParse(raw)
+      if (parsed.success) cb(parsed.data)
+    }
+    ipcRenderer.on(IPC.BROWSER_PICK_STATE, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.BROWSER_PICK_STATE, handler)
     }
   },
 

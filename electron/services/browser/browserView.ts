@@ -11,7 +11,6 @@ import type {
   BrowserDevicePreset,
   BrowserHistoryRequest,
   BrowserNavigateResult,
-  BrowserPickResult,
   BrowserSetBounds,
   BrowserShortcut,
   BrowserState,
@@ -20,8 +19,7 @@ import { IPC } from '../../../src/lib/ipc'
 import { userNavigationAllowed, type NavigationVerdict } from './browserPolicy'
 import { createCdpSessionManager, type CdpSessionManager } from './cdpSession'
 import { createConsoleRing } from './consoleRing'
-import { attachBrowserContextMenu } from './browserMenu'
-import { createElementPicker } from './elementPicker'
+import { createPickWiring, type PickWiring } from './pickWiring'
 import {
   BROWSER_PARTITION,
   guardBrowserApp,
@@ -67,7 +65,7 @@ export interface BrowserViewController {
   setBounds(bounds: BrowserSetBounds): void
   setDevice(preset: BrowserDevicePreset): void
   toggleDevTools(): BrowserNavigateResult
-  pickStart(): ReturnType<ReturnType<typeof createElementPicker>['start']>
+  pickStart(): ReturnType<PickWiring['start']>
   pickCancel(): void
   close(): void
   exists(): boolean
@@ -100,10 +98,8 @@ function clampRect(rect: Rectangle, container: Rectangle): Rectangle {
 
 export function createBrowserViewController(
   mainWindow: BrowserWindow,
-  deps?: {
-    /** The guest view was closed (user close or window teardown). */
-    onViewClosed?: () => void
-  }
+  /** `onViewClosed` fires when the guest view closes (close() or teardown). */
+  deps?: { onViewClosed?: () => void }
 ): BrowserViewController {
   const ownerId = mainWindow.webContents.id
   let view: WebContentsView | null = null
@@ -111,11 +107,16 @@ export function createBrowserViewController(
   let devicePreset: BrowserDevicePreset = 'responsive'
 
   const cdp = createCdpSessionManager({ contents: () => view?.webContents ?? null })
-  const emitPickResult = (r: BrowserPickResult) => {
-    if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.BROWSER_PICK_RESULT, r)
+  const emit = (channel: string, payload: unknown) => {
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
   }
   const ring = createConsoleRing({ onChange: () => sendStateDebounced() })
-  const picker = createElementPicker({ cdp, emit: emitPickResult })
+  const pick = createPickWiring({
+    cdp,
+    emitResult: (r) => emit(IPC.BROWSER_PICK_RESULT, r),
+    emitState: (s) => emit(IPC.BROWSER_PICK_STATE, s),
+    openDevTools: () => void controller.toggleDevTools(),
+  })
 
   // Console chatter bursts during page load — collapse pushes to 250 ms.
   let stateTimer: NodeJS.Timeout | null = null
@@ -192,13 +193,7 @@ export function createBrowserViewController(
     const wc = view.webContents
     guardBrowserContents(wc)
     ring.attach(wc)
-    attachBrowserContextMenu(wc, {
-      emit: emitPickResult,
-      pickStart: () => void picker.start(),
-      openDevTools: () => void controller.toggleDevTools(),
-      agentControlled: () => cdp.holder() === 'agent',
-      page: () => ({ url: wc.getURL(), title: wc.getTitle() }),
-    })
+    pick.attachMenu(wc)
     wc.on('did-navigate', sendState)
     wc.on('did-navigate-in-page', sendState)
     wc.on('page-title-updated', sendState)
@@ -268,10 +263,13 @@ export function createBrowserViewController(
       else wc.openDevTools({ mode: 'detach' })
       return { type: 'ok' }
     },
-    pickStart: () => picker.start(),
-    pickCancel: () => picker.cancel(),
+    pickStart: pick.start,
+    pickCancel: pick.cancel,
     close() {
-      picker.cancel()
+      pick.cancel()
+      ring.clear()
+      // Push the zeroed count while the view still exists, before teardown.
+      sendState()
       if (!view) return
       if (!mainWindow.isDestroyed()) mainWindow.contentView.removeChildView(view)
       if (!view.webContents.isDestroyed()) view.webContents.close()
@@ -289,6 +287,7 @@ export function createBrowserViewController(
 
   mainWindow.on('closed', () => {
     const hadView = view !== null
+    ring.clear()
     if (view && !view.webContents.isDestroyed()) view.webContents.close()
     view = null
     lastBounds = null

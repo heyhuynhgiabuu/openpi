@@ -218,6 +218,7 @@ export const IPC = {
   BROWSER_STATE: 'openpi:browser-state',
   BROWSER_SHORTCUT: 'openpi:browser-shortcut',
   BROWSER_PICK_RESULT: 'openpi:browser-pick-result',
+  BROWSER_PICK_STATE: 'openpi:browser-pick-state',
   BROWSER_AGENT_STATE: 'openpi:browser-agent-state',
   BROWSER_CONSOLE_ERRORS: 'openpi:browser-console-errors',
   SESSION_ACTIVITY_UPDATE: 'openpi:session-activity-update',

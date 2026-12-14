@@ -25,7 +25,19 @@ export function BrowserTab(props: BrowserTabProps) {
       setState(next)
       setBlockedReason(null)
     })
-    const offPick = window.openpi.browser.onBrowserPickResult(() => setPicking(false))
+    // Picker lifecycle pushes drive the toolbar state — regardless of whether
+    // the pick came from the toolbar or the guest's context menu.
+    const offPick = window.openpi.browser.onBrowserPickState((next) => {
+      if (next.type === 'picking') {
+        setPicking(true)
+        setBlockedReason(null)
+      } else if (next.type === 'idle') {
+        setPicking(false)
+      } else {
+        setPicking(false)
+        setBlockedReason(next.reason)
+      }
+    })
     const offAgent = window.openpi.browser.onBrowserAgentState((s) =>
       setAgentControlling(s.type === 'controlling')
     )
@@ -43,18 +55,14 @@ export function BrowserTab(props: BrowserTabProps) {
     })
   }
 
+  // Picker state flows back over BROWSER_PICK_STATE — never set it locally.
   const togglePick = () => {
     if (picking()) {
-      setPicking(false)
       void window.openpi.browser.browserPickCancel().catch(() => undefined)
       return
     }
     void window.openpi.browser
       .browserPickStart()
-      .then((result) => {
-        if (result.type === 'blocked') setBlockedReason(result.reason)
-        else setPicking(true)
-      })
       .catch((err: unknown) => setBlockedReason(err instanceof Error ? err.message : String(err)))
   }
 
