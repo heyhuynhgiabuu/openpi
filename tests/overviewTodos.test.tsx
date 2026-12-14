@@ -134,6 +134,7 @@ describe('OverviewTodos', () => {
     ))
     expect(multiple.container.textContent).toContain('TODO.md')
     expect(multiple.container.textContent).toContain('TODO-review.md')
+    expect(multiple.container.querySelectorAll('.rp-overview-todo-source')).toHaveLength(2)
   })
 
   it('hides when no file has open items', () => {

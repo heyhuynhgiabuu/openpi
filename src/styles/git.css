@@ -2995,6 +2995,12 @@
   gap: 2px;
 }
 
+.rp-overview-todo-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .rp-overview-todo-list {
   display: flex;
   flex-direction: column;

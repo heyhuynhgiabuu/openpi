@@ -77,7 +77,9 @@ export function OverviewTodos(props: OverviewTodosProps) {
             return (
               <div class="rp-overview-todo-group">
                 <Show when={activeFiles().length > 1}>
-                  <div class="rp-overview-subheading">{file.source}</div>
+                  <div class="rp-overview-subheading rp-overview-todo-source" title={file.source}>
+                    {file.source}
+                  </div>
                 </Show>
                 <ul class="rp-overview-todo-list">
                   <For each={visibleEntries()}>
