@@ -19,6 +19,7 @@ export function BrowserTab(props: BrowserTabProps) {
   const [capturing, setCapturing] = createSignal(false)
   const [agentControlling, setAgentControlling] = createSignal(false)
   const [placeholder, setPlaceholder] = createSignal<HTMLElement>()
+  let disposed = false
 
   const viewVisible = () => props.active() && !overlaysOpen()
   useBrowserBounds({ el: placeholder, visible: viewVisible })
@@ -50,6 +51,7 @@ export function BrowserTab(props: BrowserTabProps) {
       .then((s) => setAgentControlling(s.type === 'controlling'))
       .catch(() => undefined)
     onCleanup(() => {
+      disposed = true
       offState()
       offPick()
       offAgent()
@@ -76,6 +78,7 @@ export function BrowserTab(props: BrowserTabProps) {
     void window.openpi.browser
       .browserCapture()
       .then((result) => {
+        if (disposed) return
         if (result.type === 'blocked') setBlockedReason(result.reason)
         else {
           props.onAttachImage?.({
@@ -85,8 +88,12 @@ export function BrowserTab(props: BrowserTabProps) {
           })
         }
       })
-      .catch((err: unknown) => setBlockedReason(err instanceof Error ? err.message : String(err)))
-      .finally(() => setCapturing(false))
+      .catch((err: unknown) => {
+        if (!disposed) setBlockedReason(err instanceof Error ? err.message : String(err))
+      })
+      .finally(() => {
+        if (!disposed) setCapturing(false)
+      })
   }
 
   const navigate = (url: string) => {

@@ -43,6 +43,9 @@ export async function captureBrowserPage(
   if (!url || url === 'about:blank') {
     return { type: 'blocked', reason: 'No page is open to capture.' }
   }
+  // Read synchronously-accessed state before the await: if the guest view
+  // closes mid-capture, post-await getters throw `Object has been destroyed`.
+  const title = wc.getTitle()
   let img: CapturableImage
   try {
     img = await wc.capturePage()
@@ -57,5 +60,5 @@ export async function captureBrowserPage(
   if (data.length > MAX_PROMPT_IMAGE_BASE64_LENGTH) {
     return { type: 'blocked', reason: 'Screenshot exceeds the attachment size limit.' }
   }
-  return { type: 'ok', data, mimeType: 'image/png', name: captureName(wc.getTitle(), url) }
+  return { type: 'ok', data, mimeType: 'image/png', name: captureName(title, url) }
 }

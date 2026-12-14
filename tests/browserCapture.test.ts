@@ -103,6 +103,13 @@ describe('captureBrowserPage', () => {
     )
     expect(generic.type).toBe('ok')
     if (generic.type === 'ok') expect(generic.name).toBe('localhost.png')
+
+    // data: urls have an empty hostname — the generic fallback name applies.
+    const fallback = await captureBrowserPage(
+      fakeWebContents({ title: '', url: 'data:text/html,hi' })
+    )
+    expect(fallback.type).toBe('ok')
+    if (fallback.type === 'ok') expect(fallback.name).toBe('Browser screenshot.png')
   })
 
   it('truncates long titles and does not double-append .png', async () => {
