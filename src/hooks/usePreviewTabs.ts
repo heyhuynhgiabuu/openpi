@@ -1,4 +1,5 @@
 import { createSignal, flush, onCleanup } from 'solid-js'
+import { isLoopbackHttpUrl, OPEN_BROWSER_URL_EVENT } from '../lib/localBrowserUrl'
 import {
   isDiffPreviewTab,
   isFilesPreviewTab,
@@ -14,6 +15,11 @@ import {
   makeSubagentPreviewTab,
   activeIndexAfterClose,
 } from '../lib/previewTabs'
+
+export interface PendingBrowserUrl {
+  url: string
+  nonce: number
+}
 
 export interface UsePreviewTabsOptions {
   onTabActivated?: () => void
@@ -113,6 +119,30 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
     selectPreviewTab(makeBrowserTab(), { replaceNewTab: true })
   }
 
+  // Loopback link clicks from the conversation arrive as a document event —
+  // the nonce re-fires navigation when the same URL is clicked twice.
+  let browserUrlNonce = 0
+  const [pendingBrowserUrl, setPendingBrowserUrl] = createSignal<PendingBrowserUrl | null>(null)
+
+  const openBrowserUrl = (url: string) => {
+    browserUrlNonce += 1
+    setPendingBrowserUrl({ url, nonce: browserUrlNonce })
+    openBrowserTab()
+  }
+
+  const consumePendingBrowserUrl = (nonce: number) => {
+    setPendingBrowserUrl((cur) => (cur?.nonce === nonce ? null : cur))
+  }
+
+  const onOpenBrowserUrl = (event: Event) => {
+    if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') return
+    if (!isLoopbackHttpUrl(event.detail)) return
+    event.preventDefault()
+    openBrowserUrl(event.detail)
+  }
+  document.addEventListener(OPEN_BROWSER_URL_EVENT, onOpenBrowserUrl)
+  onCleanup(() => document.removeEventListener(OPEN_BROWSER_URL_EVENT, onOpenBrowserUrl))
+
   // When the agent takes control of the guest browser, surface the tab.
   const offAgentState = window.openpi?.browser?.onBrowserAgentState?.((s) => {
     // Always (re)open — selectPreviewTab dedupes an existing tab and activates it.
@@ -206,6 +236,9 @@ export function usePreviewTabs(options: UsePreviewTabsOptions = {}) {
     openNewTab,
     openSideQuestionTab,
     openBrowserTab,
+    openBrowserUrl,
+    pendingBrowserUrl,
+    consumePendingBrowserUrl,
     openSubagentTab,
     closeTabById,
     closeFile,

@@ -17,6 +17,7 @@ import { useWorkbenchLayout } from './hooks/useWorkbenchLayout'
 import { registerAppGlobalListeners } from './app/appGlobalListeners'
 import { createAppSessionMemos } from './app/appSessionMemos'
 import { useHomescreenDelete } from './app/useHomescreenDelete'
+import { useAppModals } from './app/useAppModals'
 import { createSidePanelToggles, useWorkbenchChrome } from './app/useWorkbenchChrome'
 import { useSidebarChrome } from './app/useSidebarChrome'
 import { createTopBarDerived } from './app/topBarDerived'
@@ -30,22 +31,17 @@ export default function App() {
   const session = useOpenPiSession()
   const agentReview = useAgentReviewChanges()
 
-  const [customizationsOpen, setCustomizationsOpen] = createSignal(false)
-  const [customizationsInitialTab, setCustomizationsInitialTab] = createSignal<
-    import('./components/customizations/CustomizationsModal').ActiveTab | undefined
-  >(undefined)
+  const modals = useAppModals()
   const chrome = useWorkbenchChrome()
   const attentionCount = useAttentionCount()
   const sidebar = useSidebarChrome({
     sidePanelExpanded: chrome.sidePanelExpanded,
     // Cmd-B must not flip a sidebar hidden behind the Homescreen overlay.
-    toggleBlocked: () => homescreenOpen(),
+    toggleBlocked: () => modals.homescreenOpen(),
   })
   const [scrollToMessageId, setScrollToMessageId] = createSignal<string | null>(null)
   // ConversationPane strips the `:` suffix; the nonce makes a repeat jump re-fire.
   const navigateToMessage = (entryId: string) => setScrollToMessageId(`${entryId}:${Date.now()}`)
-  const [homescreenOpen, setHomescreenOpen] = createSignal(false)
-
   const layout = useWorkbenchLayout()
   const fileManager = useAppFileManager({
     cwd: () => session.selectedWorkspacePath ?? '',
@@ -63,10 +59,6 @@ export default function App() {
   let toggleRefsRef: (() => void) | undefined
   const [_gitSyncAction, setGitSyncAction] = createSignal<GitSyncAction | null>(null)
   const [_gitSyncMessage, setGitSyncMessage] = createSignal<string | null>(null)
-  const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false)
-  const [connectProviderOpen, setConnectProviderOpen] = createSignal(false)
-  const [manageModelsOpen, setManageModelsOpen] = createSignal(false)
-  const [sshModalOpen, setSshModalOpen] = createSignal(false)
   const archive = useAppArchive()
   const [displayPreferences, setDisplayPreferences] = createSignal<DisplayPreferences>({
     ...DEFAULT_DISPLAY_PREFERENCES,
@@ -75,7 +67,7 @@ export default function App() {
   let triggerRename: (() => void) | undefined
   const keybindings = useAppKeybindings({
     customKeybindings,
-    setCommandPaletteOpen,
+    setCommandPaletteOpen: modals.setCommandPaletteOpen,
     setTerminalOpen: chrome.setTerminalOpen,
     setNewTerminalRequest: chrome.setNewTerminalRequest,
     isSidePanelOpen: chrome.sidePanelOpen,
@@ -84,7 +76,7 @@ export default function App() {
     toggleOverviewPanel: chrome.toggleOverview,
     setFileSearchOpen: fileManager.setFileSearchOpen,
     setFileFindOpen: fileManager.setFileFindOpen,
-    setCustomizationsOpen,
+    setCustomizationsOpen: modals.setCustomizationsOpen,
     toggleSidebar: sidebar.toggleCollapsed,
     openFiles: fileManager.openFiles,
     activeFileIdx: fileManager.activeFileIdx,
@@ -94,7 +86,7 @@ export default function App() {
     isStreaming: () => session.isStreaming,
     createNewSession: (mode, baseBranch) => session.createNewSession(mode, baseBranch),
     openWorkspace: () => session.openWorkspace(),
-    openSshWorkspace: () => setSshModalOpen(true),
+    openSshWorkspace: () => modals.setSshModalOpen(true),
   })
   const [appInfo, setAppInfo] = createSignal<AppInfo | null>(null)
   const appPrefs = useAppPrefs({ setAppInfo, setDisplayPreferences, setCustomKeybindings })
@@ -109,16 +101,16 @@ export default function App() {
     session,
     archive,
     fileManager,
-    setCommandPaletteOpen,
+    setCommandPaletteOpen: modals.setCommandPaletteOpen,
     appPrefs,
     keybindings,
     setHiddenModels: fileManager.setHiddenModels,
     setFileFindOpen: fileManager.setFileFindOpen,
-    setHomescreenOpen,
+    setHomescreenOpen: modals.setHomescreenOpen,
     expandSidebar: sidebar.expand,
-    setCustomizationsOpen,
-    setCustomizationsInitialTab,
-    setConnectProviderOpen,
+    setCustomizationsOpen: modals.setCustomizationsOpen,
+    setCustomizationsInitialTab: modals.setCustomizationsInitialTab,
+    setConnectProviderOpen: modals.setConnectProviderOpen,
   })
 
   return (
@@ -165,7 +157,7 @@ export default function App() {
               awaitingPrompt={session.awaitingPrompt}
               onRenameSession={session.setSessionName}
               onOpenWorkspace={session.openWorkspace}
-              onOpenSettings={() => setCustomizationsOpen(true)}
+              onOpenSettings={() => modals.setCustomizationsOpen(true)}
               startRenameRef={(fn) => {
                 triggerRename = fn
               }}
@@ -178,16 +170,16 @@ export default function App() {
               onSelectSession={(path: string) => void session.openExistingSession({ path })}
               onNewSession={() => void session.createNewSession().catch(() => undefined)}
               onNewWorktreeSession={topBar.onNewWorktreeSession()}
-              onToggleHomescreen={() => setHomescreenOpen((v) => !v)}
+              onToggleHomescreen={() => modals.setHomescreenOpen((v) => !v)}
               onToggleSidebar={() => {
                 // The Homescreen hides the sidebar: leave it and show the sidebar.
-                if (!homescreenOpen()) return sidebar.toggleCollapsed()
-                setHomescreenOpen(false)
+                if (!modals.homescreenOpen()) return sidebar.toggleCollapsed()
+                modals.setHomescreenOpen(false)
                 sidebar.expand()
               }}
               sidebarCollapsed={sidebar.collapsed()}
               attentionCount={attentionCount()}
-              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+              onOpenCommandPalette={() => modals.setCommandPaletteOpen(true)}
               workspacePath={cwd()}
               isPinnedSession={topBar.isPinnedSession()}
               onTogglePinSession={topBar.togglePinActive}
@@ -212,7 +204,7 @@ export default function App() {
               archive={archive}
               onRenameSession={topBar.openAndRename}
               onNewWorktreeSession={topBar.onNewWorktreeSession()}
-              homescreenOpen={homescreenOpen()}
+              homescreenOpen={modals.homescreenOpen()}
               overviewOpen={chrome.overviewOpen()}
               sidePanelOpen={chrome.sidePanelOpen()}
               sidePanelExpanded={chrome.sidePanelExpanded()}
@@ -234,20 +226,15 @@ export default function App() {
               setGitSyncAction={setGitSyncAction}
               setGitSyncMessage={setGitSyncMessage}
               requestDeleteSession={requestDeleteSession}
-              onConnectProvider={() => setConnectProviderOpen(true)}
-              onManageModels={() => setManageModelsOpen(true)}
-              onOpenSshWorkspace={() => setSshModalOpen(true)}
+              onConnectProvider={() => modals.setConnectProviderOpen(true)}
+              onManageModels={() => modals.setManageModelsOpen(true)}
+              onOpenSshWorkspace={() => modals.setSshModalOpen(true)}
             />
             <ToolShimmerPane />
             <AppOverlays
               cwd={cwd()}
               fileSearchOpen={fileManager.fileSearchOpen()}
-              commandPaletteOpen={commandPaletteOpen()}
-              customizationsOpen={customizationsOpen()}
-              customizationsInitialTab={customizationsInitialTab()}
-              connectProviderOpen={connectProviderOpen()}
-              manageModelsOpen={manageModelsOpen()}
-              sshModalOpen={sshModalOpen()}
+              modals={modals}
               archivePending={archive.archivePending()}
               commands={keybindings.paletteCommands()}
               sessions={session.sessions}
@@ -258,30 +245,13 @@ export default function App() {
               hiddenModels={fileManager.hiddenModels()}
               onCloseFileSearch={() => fileManager.setFileSearchOpen(false)}
               onOpenFile={fileManager.openFile}
-              onCloseCommandPalette={() => setCommandPaletteOpen(false)}
               onOpenSession={session.openExistingSession}
-              onCloseCustomizations={() => setCustomizationsOpen(false)}
               onSelectModel={session.selectModel}
               onError={session.setError}
-              onCloseConnectProvider={() => setConnectProviderOpen(false)}
               onProviderConnected={() => session.refreshModels()}
               onArchiveConfirm={(skipNext) => void archive.handleArchiveConfirm(skipNext)}
               onArchiveCancel={() => archive.setArchivePending(null)}
               onToggleHiddenModel={fileManager.toggleHiddenModel}
-              onCloseManageModels={() => setManageModelsOpen(false)}
-              onConnectProviderFromModels={() => {
-                setManageModelsOpen(false)
-                setConnectProviderOpen(true)
-              }}
-              onCloseSshModal={() => setSshModalOpen(false)}
-              onOpenRemoteWorkspace={(workspaceKey) => {
-                setHomescreenOpen(false)
-                void window.openpi
-                  .newSession(workspaceKey)
-                  .catch((err) =>
-                    session.setError(err instanceof Error ? err.message : String(err))
-                  )
-              }}
             />
             <ExtensionUiOverlay />
             <ConfirmDialog

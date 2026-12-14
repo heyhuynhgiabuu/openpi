@@ -2,7 +2,7 @@ import { createTrackedEffect, createSignal, lazy, Show, Loading } from 'solid-js
 import { useOverlayRegistration } from '../../lib/overlayState'
 import type { ModelInfo } from '../../lib/ipc'
 import type { PaletteCommand } from '../CommandPalette'
-import type { ActiveTab } from '../customizations/CustomizationsModal'
+import type { useAppModals } from '../../app/useAppModals'
 import { ArchiveConfirmModal } from '../sidebar/ArchiveConfirmModal'
 
 const CommandPalette = lazy(() =>
@@ -32,12 +32,7 @@ interface ArchivePending {
 interface AppOverlaysProps {
   cwd: string | null
   fileSearchOpen: boolean
-  commandPaletteOpen: boolean
-  customizationsOpen: boolean
-  customizationsInitialTab?: ActiveTab
-  connectProviderOpen: boolean
-  manageModelsOpen: boolean
-  sshModalOpen: boolean
+  modals: ReturnType<typeof useAppModals>
   archivePending: ArchivePending | null
   commands: PaletteCommand[]
   sessions: Parameters<typeof CommandPalette>[0]['sessions']
@@ -48,36 +43,29 @@ interface AppOverlaysProps {
   hiddenModels: Set<string>
   onCloseFileSearch: () => void
   onOpenFile: (path: string) => void
-  onCloseCommandPalette: () => void
   onOpenSession: Parameters<typeof CommandPalette>[0]['onOpenSession']
-  onCloseCustomizations: () => void
   onSelectModel: (model: ModelInfo) => void
   onError: (error: string | null) => void
-  onCloseConnectProvider: () => void
   onProviderConnected: () => void
   onArchiveConfirm: (skipNext: boolean) => void
   onArchiveCancel: () => void
   onToggleHiddenModel: (key: string) => void
-  onCloseManageModels: () => void
-  onConnectProviderFromModels: () => void
-  onCloseSshModal: () => void
-  onOpenRemoteWorkspace: (workspaceKey: string) => void
 }
 
 export function AppOverlays(props: AppOverlaysProps) {
   useOverlayRegistration(
     () =>
       props.fileSearchOpen ||
-      props.commandPaletteOpen ||
-      props.customizationsOpen ||
-      props.connectProviderOpen ||
-      props.manageModelsOpen ||
-      props.sshModalOpen ||
+      props.modals.commandPaletteOpen() ||
+      props.modals.customizationsOpen() ||
+      props.modals.connectProviderOpen() ||
+      props.modals.manageModelsOpen() ||
+      props.modals.sshModalOpen() ||
       props.archivePending !== null
   )
   const [customizationsMounted, setCustomizationsMounted] = createSignal(false)
   createTrackedEffect(() => {
-    if (props.customizationsOpen) setCustomizationsMounted(true)
+    if (props.modals.customizationsOpen()) setCustomizationsMounted(true)
   })
 
   return (
@@ -92,13 +80,13 @@ export function AppOverlays(props: AppOverlaysProps) {
         </Loading>
       </Show>
 
-      <Show when={props.commandPaletteOpen}>
+      <Show when={props.modals.commandPaletteOpen()}>
         <Loading>
           <CommandPalette
             cwd={props.cwd}
             commands={props.commands}
             sessions={props.sessions}
-            onClose={props.onCloseCommandPalette}
+            onClose={() => props.modals.setCommandPaletteOpen(false)}
             onOpenFile={props.onOpenFile}
             onOpenSession={props.onOpenSession}
           />
@@ -108,24 +96,24 @@ export function AppOverlays(props: AppOverlaysProps) {
       <Show when={customizationsMounted()}>
         <Loading>
           <CustomizationsModal
-            open={props.customizationsOpen}
+            open={props.modals.customizationsOpen()}
             appName={props.appName}
             appVersionLabel={props.appVersionLabel}
             models={props.models}
             currentModel={props.currentModel}
             onSelectModel={props.onSelectModel}
-            onClose={props.onCloseCustomizations}
+            onClose={() => props.modals.setCustomizationsOpen(false)}
             onError={props.onError}
             cwd={props.cwd}
-            initialTab={props.customizationsInitialTab}
+            initialTab={props.modals.customizationsInitialTab()}
           />
         </Loading>
       </Show>
 
-      <Show when={props.connectProviderOpen}>
+      <Show when={props.modals.connectProviderOpen()}>
         <Loading>
           <ConnectProviderModal
-            onClose={props.onCloseConnectProvider}
+            onClose={() => props.modals.setConnectProviderOpen(false)}
             onConnected={props.onProviderConnected}
           />
         </Loading>
@@ -142,23 +130,23 @@ export function AppOverlays(props: AppOverlaysProps) {
         )}
       </Show>
 
-      <Show when={props.manageModelsOpen}>
+      <Show when={props.modals.manageModelsOpen()}>
         <Loading>
           <ManageModelsModal
             models={props.models}
             hiddenModels={props.hiddenModels}
             onToggle={props.onToggleHiddenModel}
-            onClose={props.onCloseManageModels}
-            onConnectProvider={props.onConnectProviderFromModels}
+            onClose={() => props.modals.setManageModelsOpen(false)}
+            onConnectProvider={props.modals.connectProviderFromModels}
           />
         </Loading>
       </Show>
 
-      <Show when={props.sshModalOpen}>
+      <Show when={props.modals.sshModalOpen()}>
         <Loading>
           <SshWorkspaceModal
-            onClose={props.onCloseSshModal}
-            onOpenRemoteWorkspace={props.onOpenRemoteWorkspace}
+            onClose={() => props.modals.setSshModalOpen(false)}
+            onOpenRemoteWorkspace={(key) => props.modals.openRemoteWorkspace(key, props.onError)}
           />
         </Loading>
       </Show>

@@ -1,7 +1,8 @@
-import { createSignal, onCleanup, Show } from 'solid-js'
+import { createSignal, createTrackedEffect, onCleanup, Show } from 'solid-js'
 import type { BrowserConsoleEntry, BrowserDevicePreset, BrowserState } from '../../lib/ipc'
 import { overlaysOpen } from '../../lib/overlayState'
 import { useBrowserBounds } from '../../hooks/useBrowserBounds'
+import type { PendingBrowserUrl } from '../../hooks/usePreviewTabs'
 import { BrowserToolbar } from './BrowserToolbar'
 
 export interface BrowserTabProps {
@@ -12,6 +13,10 @@ export interface BrowserTabProps {
   onAttachImage?: (image: { data: string; mimeType: 'image/png'; name?: string }) => boolean
   /** Register an in-flight capture so Send waits for the chip to land. */
   onTrackPendingImage?: (op: Promise<unknown>) => void
+  /** Loopback URL waiting to be navigated once the tab is mounted. */
+  pendingUrl?: () => PendingBrowserUrl | null
+  /** Acknowledge a consumed pending URL by nonce. */
+  onConsumePendingUrl?: (nonce: number) => void
 }
 
 export function BrowserTab(props: BrowserTabProps) {
@@ -108,6 +113,15 @@ export function BrowserTab(props: BrowserTabProps) {
       })
       .catch((err: unknown) => setBlockedReason(err instanceof Error ? err.message : String(err)))
   }
+
+  // Registered after the state subscriptions above: the tab is listening
+  // before any pending navigation fires, so blocked verdicts surface here.
+  createTrackedEffect(() => {
+    const next = props.pendingUrl?.()
+    if (!next) return
+    props.onConsumePendingUrl?.(next.nonce)
+    navigate(next.url)
+  })
 
   return (
     <div
