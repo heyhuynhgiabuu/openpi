@@ -617,7 +617,7 @@
   box-sizing: border-box;
 }
 .cp-form-input::placeholder {
-  color: var(--ash);
+  color: var(--stone);
 }
 .cp-form-input:focus {
   border-color: var(--graphite);
