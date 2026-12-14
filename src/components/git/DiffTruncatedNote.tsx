@@ -5,13 +5,18 @@ function formatSize(bytes: number): string {
   return `${Math.round(bytes / 1024)} KB`
 }
 
-/** Says that a large untracked file's diff is only its first part, outside the diff itself. */
-export function DiffTruncatedNote(props: { bytes: number | undefined }) {
+/** Says that an oversize file or diff preview is only its first part, outside the diff itself. */
+export function DiffTruncatedNote(props: {
+  bytes: number | undefined
+  kind?: 'untracked' | 'diff'
+}) {
   return (
     <Show when={props.bytes}>
       {(bytes) => (
         <p class="diff-truncated-note" role="note">
-          Showing the start of this {formatSize(bytes())} file. Staging adds the whole file.
+          {props.kind === 'diff'
+            ? `Showing the start of this ${formatSize(bytes())} file's diff.`
+            : `Showing the start of this ${formatSize(bytes())} file. Staging adds the whole file.`}
         </p>
       )}
     </Show>

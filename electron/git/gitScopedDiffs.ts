@@ -8,7 +8,40 @@ import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
 import { countDiffLines } from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
+import { readTruncatedDiffBytes } from './gitInternal'
+import { runBoundedGitDiff } from './gitPatchTruncate'
 import { assertSafeBranchName } from './gitRef'
+
+async function buildScopedPatchDiff(
+  cwd: string,
+  git: ReturnType<typeof simpleGit>,
+  filePath: string,
+  patch: { stdout: string; truncated: boolean },
+  source: 'index' | 'branch',
+  baseRef?: string,
+  fromPath?: string
+): Promise<GitFileDiff> {
+  const { added, removed } = countDiffLines(patch.stdout)
+  const diff: GitFileDiff = {
+    path: filePath,
+    rawPatch: patch.stdout,
+    totalAdded: added,
+    totalRemoved: removed,
+    isNew: added > 0 && removed === 0,
+    isDeleted: removed > 0 && added === 0,
+  }
+  if (patch.truncated) {
+    diff.truncatedFromBytes = await readTruncatedDiffBytes(
+      cwd,
+      git,
+      filePath,
+      source,
+      baseRef,
+      fromPath
+    )
+  }
+  return diff
+}
 
 /**
  * Get the diff of all staged files (`git diff --staged`).
@@ -26,7 +59,7 @@ export async function getGitStagedDiff(cwd: string): Promise<Record<string, GitF
 
       const result: Record<string, GitFileDiff> = {}
       for (const f of stagedFiles) {
-        const raw = await git.raw([
+        const patch = await runBoundedGitDiff(cwd, [
           'diff',
           '--no-color',
           '--relative',
@@ -35,15 +68,7 @@ export async function getGitStagedDiff(cwd: string): Promise<Record<string, GitF
           '--',
           f,
         ])
-        const { added, removed } = countDiffLines(raw)
-        result[f] = {
-          path: f,
-          rawPatch: raw,
-          totalAdded: added,
-          totalRemoved: removed,
-          isNew: added > 0 && removed === 0,
-          isDeleted: removed > 0 && added === 0,
-        }
+        result[f] = await buildScopedPatchDiff(cwd, git, f, patch, 'index')
       }
       return result
     } catch {
@@ -84,7 +109,7 @@ export async function getGitBranchDiff(
         // sides, or the patch would read as a whole new file.
         const from = f.from ?? undefined
         const filePath = f.path
-        const raw = await git.raw([
+        const patch = await runBoundedGitDiff(cwd, [
           'diff',
           '--no-color',
           '--relative',
@@ -93,15 +118,15 @@ export async function getGitBranchDiff(
           '--',
           ...(from === undefined ? [filePath] : [from, filePath]),
         ])
-        const { added, removed } = countDiffLines(raw)
-        result[filePath] = {
-          path: filePath,
-          rawPatch: raw,
-          totalAdded: added,
-          totalRemoved: removed,
-          isNew: added > 0 && removed === 0,
-          isDeleted: removed > 0 && added === 0,
-        }
+        result[filePath] = await buildScopedPatchDiff(
+          cwd,
+          git,
+          filePath,
+          patch,
+          'branch',
+          effectiveBase,
+          from
+        )
       }
       return result
     } catch {

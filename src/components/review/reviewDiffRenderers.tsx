@@ -193,10 +193,13 @@ export function GitDiffRenderer(props: {
   const truncatedFromBytes = createMemo(() =>
     props.state?.status === 'loaded' ? props.state.diff?.truncatedFromBytes : undefined
   )
+  const truncatedKind = createMemo<'untracked' | 'diff'>(() =>
+    props.state?.status === 'loaded' && props.state.diff?.rawPatch ? 'diff' : 'untracked'
+  )
 
   return (
     <>
-      <DiffTruncatedNote bytes={truncatedFromBytes()} />
+      <DiffTruncatedNote bytes={truncatedFromBytes()} kind={truncatedKind()} />
       <div ref={containerRef!} class="review-diff-renderer" />
     </>
   )

@@ -10,9 +10,11 @@ import { withGitLock } from './gitLock'
 import {
   effectiveStatus,
   readDiffContents,
+  readTruncatedDiffBytes,
   readWorkingPreview,
   readWorkingText,
 } from './gitInternal'
+import { runBoundedGitDiff } from './gitPatchTruncate'
 import { getWorkspaceStatus } from './gitPrefix'
 import { assertCommitHash, assertSafeBranchName } from './gitRef'
 
@@ -24,6 +26,35 @@ function emptyFileDiff(filePath: string): GitFileDiff {
     totalRemoved: 0,
     isNew: false,
     isDeleted: false,
+  }
+}
+
+async function buildTrackedFileDiff(
+  cwd: string,
+  git: ReturnType<typeof simpleGit>,
+  filePath: string,
+  patch: { stdout: string; truncated: boolean },
+  source: 'working' | 'index' | 'branch',
+  options: { allowNew: boolean; baseRef?: string }
+): Promise<GitFileDiff> {
+  const { added, removed } = countDiffLines(patch.stdout)
+  const baseDiff: GitFileDiff = {
+    path: filePath,
+    rawPatch: patch.stdout,
+    totalAdded: added,
+    totalRemoved: removed,
+    isNew: options.allowNew && added > 0 && removed === 0,
+    isDeleted: removed > 0 && added === 0,
+  }
+  if (patch.truncated) {
+    return {
+      ...baseDiff,
+      truncatedFromBytes: await readTruncatedDiffBytes(cwd, git, filePath, source, options.baseRef),
+    }
+  }
+  return {
+    ...baseDiff,
+    ...(await readDiffContents(cwd, git, filePath, source, options.baseRef)),
   }
 }
 
@@ -80,7 +111,7 @@ export async function getGitFileDiff(
       // ─── Branch scope: merge-base(base, HEAD) vs HEAD ───────────────────
       if (scope === 'branch') {
         const base = options.baseBranch ?? 'main'
-        const raw = await git.raw([
+        const patch = await runBoundedGitDiff(cwd, [
           'diff',
           '--no-color',
           '--relative',
@@ -89,23 +120,16 @@ export async function getGitFileDiff(
           '--',
           filePath,
         ])
-        if (!raw.trim()) return emptyFileDiff(filePath)
-        const { added, removed } = countDiffLines(raw)
-        const contents = await readDiffContents(cwd, git, filePath, 'branch', base)
-        return {
-          path: filePath,
-          rawPatch: raw,
-          ...contents,
-          totalAdded: added,
-          totalRemoved: removed,
-          isNew: added > 0 && removed === 0,
-          isDeleted: removed > 0 && added === 0,
-        }
+        if (!patch.stdout.trim()) return emptyFileDiff(filePath)
+        return buildTrackedFileDiff(cwd, git, filePath, patch, 'branch', {
+          allowNew: true,
+          baseRef: base,
+        })
       }
 
       // ─── Staged scope: index vs HEAD ─────────────────────────────────────
       if (scope === 'staged') {
-        const raw = await git.raw([
+        const patch = await runBoundedGitDiff(cwd, [
           'diff',
           '--no-color',
           '--relative',
@@ -114,22 +138,13 @@ export async function getGitFileDiff(
           '--',
           filePath,
         ])
-        if (!raw.trim()) return emptyFileDiff(filePath)
-        const { added, removed } = countDiffLines(raw)
-        return {
-          path: filePath,
-          rawPatch: raw,
-          ...(await readDiffContents(cwd, git, filePath, 'index')),
-          totalAdded: added,
-          totalRemoved: removed,
-          isNew: false,
-          isDeleted: removed > 0 && added === 0,
-        }
+        if (!patch.stdout.trim()) return emptyFileDiff(filePath)
+        return buildTrackedFileDiff(cwd, git, filePath, patch, 'index', { allowNew: false })
       }
 
       // ─── Unstaged scope: working tree vs index ───────────────────────────
       if (scope === 'unstaged') {
-        const raw = await git.raw([
+        const patch = await runBoundedGitDiff(cwd, [
           'diff',
           '--no-color',
           '--relative',
@@ -137,23 +152,21 @@ export async function getGitFileDiff(
           '--',
           filePath,
         ])
-        if (!raw.trim()) return readUntrackedFileDiff(cwd, git, filePath)
-        const { added, removed } = countDiffLines(raw)
-        return {
-          path: filePath,
-          rawPatch: raw,
-          ...(await readDiffContents(cwd, git, filePath, 'working')),
-          totalAdded: added,
-          totalRemoved: removed,
-          isNew: added > 0 && removed === 0,
-          isDeleted: removed > 0 && added === 0,
-        }
+        if (!patch.stdout.trim()) return readUntrackedFileDiff(cwd, git, filePath)
+        return buildTrackedFileDiff(cwd, git, filePath, patch, 'working', { allowNew: true })
       }
 
       // ─── Auto scope: fallback chain (unstaged → staged → untracked) ──────
-      const raw = await git.raw(['diff', '--no-color', '--relative', '--unified=3', '--', filePath])
-      if (!raw.trim()) {
-        const stagedRaw = await git.raw([
+      const patch = await runBoundedGitDiff(cwd, [
+        'diff',
+        '--no-color',
+        '--relative',
+        '--unified=3',
+        '--',
+        filePath,
+      ])
+      if (!patch.stdout.trim()) {
+        const stagedPatch = await runBoundedGitDiff(cwd, [
           'diff',
           '--no-color',
           '--relative',
@@ -162,28 +175,10 @@ export async function getGitFileDiff(
           '--',
           filePath,
         ])
-        if (!stagedRaw.trim()) return readUntrackedFileDiff(cwd, git, filePath)
-        const { added, removed } = countDiffLines(stagedRaw)
-        return {
-          path: filePath,
-          rawPatch: stagedRaw,
-          ...(await readDiffContents(cwd, git, filePath, 'index')),
-          totalAdded: added,
-          totalRemoved: removed,
-          isNew: false,
-          isDeleted: removed > 0 && added === 0,
-        }
+        if (!stagedPatch.stdout.trim()) return readUntrackedFileDiff(cwd, git, filePath)
+        return buildTrackedFileDiff(cwd, git, filePath, stagedPatch, 'index', { allowNew: false })
       }
-      const { added, removed } = countDiffLines(raw)
-      return {
-        path: filePath,
-        rawPatch: raw,
-        ...(await readDiffContents(cwd, git, filePath, 'working')),
-        totalAdded: added,
-        totalRemoved: removed,
-        isNew: added > 0 && removed === 0,
-        isDeleted: removed > 0 && added === 0,
-      }
+      return buildTrackedFileDiff(cwd, git, filePath, patch, 'working', { allowNew: true })
     } catch {
       return {
         path: filePath,

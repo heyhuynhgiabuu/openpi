@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { homedir } from 'node:os'
-import path from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import type { DocumentReader, ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
 import type { ExtensionUiRequest } from '../../../src/lib/extensionUiTypes'
 import type { ReviewAsk } from './reviewAsk'
-import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import { checkProtectedPath } from '../../services/protectedPaths'
 import { highRiskShellReason } from '../../services/highRisk'
+import { checkRemoteProtectedPath, resolveToolPath } from './policyPath'
 
 /** Policy decisions the durable runtime must honor, mirroring the SDK-path gates in Electron main. */
 export interface DurablePolicyOptions {
@@ -49,97 +47,6 @@ const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_]+)__evaluate_script$/
 function stringArg(args: Record<string, unknown>, key: string): string | undefined {
   const value = args[key]
   return typeof value === 'string' ? value : undefined
-}
-
-/**
- * Expand a leading `~` before policy checks. `checkProtectedPath` compares absolute paths, so a
- * model-written `~/.ssh/id_rsa` would otherwise slip past the hard rules.
- */
-function expandHome(target: string): string {
-  if (target === '~') return homedir()
-  if (target.startsWith('~/') || target.startsWith('~\\'))
-    return path.join(homedir(), target.slice(2))
-  return target
-}
-
-/**
- * Resolve the path the way the tool will: `~` against the real home, relative paths against the
- * tool's working directory. Falling back to `process.cwd()` would let `.ssh/id_rsa` slip past the
- * hard rules whenever Electron was started outside the workspace.
- */
-function unwrapWorkspaceCwd(workspacePath: string | null | undefined): string | null {
-  if (!workspacePath) return null
-  const loc = parseWorkspaceLocation(workspacePath)
-  return loc.kind === 'remote' ? loc.remoteCwd : loc.path
-}
-
-function resolveToolPath(
-  target: string,
-  workspacePath: string | null | undefined,
-  isRemote?: boolean
-): string {
-  if (isRemote) {
-    // On SSH remotes, never expand `~` with the local host's `os.homedir()` or host `path.resolve()`.
-    const clean = target.replace(/\\/g, '/')
-    if (clean === '~') return '~'
-    if (clean.startsWith('~/')) {
-      const rest = path.posix.normalize(clean.slice(2))
-      if (rest === '.' || rest === '') return '~'
-      if (rest.startsWith('..')) return path.posix.resolve('/', rest)
-      return `~/${rest}`
-    }
-    if (clean.startsWith('/')) return path.posix.resolve('/', clean)
-    const base = unwrapWorkspaceCwd(workspacePath) ?? '/'
-    return path.posix.resolve(base, clean)
-  }
-  const expanded = expandHome(target)
-  if (path.isAbsolute(expanded)) return expanded
-  return path.resolve(workspacePath ?? process.cwd(), expanded)
-}
-
-function checkRemoteProtectedPath(
-  target: string,
-  workspacePath: string | null | undefined
-): { level: 'hard' | 'soft' | 'scope'; rule: string; reason: string } | null {
-  const normalized = target.replace(/\\/g, '/')
-  const hardPatterns: Array<[RegExp, string, string]> = [
-    [/(^|\/)\.ssh(\/|$)/i, 'remote-ssh', 'SSH keys and config are hard-protected'],
-    [/(^|\/)\.aws(\/|$)/i, 'remote-aws', 'AWS credentials are hard-protected'],
-    [/(^|\/)\.gnupg(\/|$)/i, 'remote-gnupg', 'GPG keys are hard-protected'],
-    [/(^|\/)\.git\/objects(\/|$)/i, 'remote-git-objects', 'Git object store is hard-protected'],
-    [/(^|\/)\.git(\/|$)/i, 'remote-git-metadata', 'Git metadata (hooks, config) is hard-protected'],
-    [/(^|\/)\.pi\/agent\/auth/i, 'remote-pi-auth', 'Pi agent auth credentials are hard-protected'],
-    [/^\/etc\/(shadow|passwd|sudoers)/i, 'remote-etc', 'System auth files are hard-protected'],
-  ]
-  for (const [pattern, rule, reason] of hardPatterns) {
-    if (pattern.test(normalized)) return { level: 'hard', rule, reason }
-  }
-  if (/(^|\/)\.env(\.|$)/i.test(normalized)) {
-    return { level: 'soft', rule: 'remote-env', reason: 'Environment secret file (.env*)' }
-  }
-  if (/(^|\/)\.(bashrc|zshrc|profile|bash_profile|zprofile)$/i.test(normalized)) {
-    return { level: 'soft', rule: 'remote-shell-rc', reason: 'Shell startup file' }
-  }
-  if (normalized === '~' || normalized.startsWith('~/')) {
-    return {
-      level: 'scope',
-      rule: 'remote-home-scope',
-      reason: 'Path targets remote home directory outside workspace',
-    }
-  }
-  const effectiveWs = unwrapWorkspaceCwd(workspacePath)
-  if (effectiveWs) {
-    const cleanWs = path.posix.resolve('/', effectiveWs.replace(/\\/g, '/'))
-    const cleanTarget = path.posix.resolve('/', normalized)
-    if (cleanTarget !== cleanWs && !cleanTarget.startsWith(cleanWs === '/' ? '/' : `${cleanWs}/`)) {
-      return {
-        level: 'scope',
-        rule: 'remote-workspace-scope',
-        reason: `Path is outside remote workspace (${cleanWs})`,
-      }
-    }
-  }
-  return null
 }
 
 /**

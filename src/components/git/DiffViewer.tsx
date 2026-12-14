@@ -9,7 +9,7 @@
 
 import { DiffTruncatedNote } from './DiffTruncatedNote'
 import { FileDiff, type FileDiffOptions, parseDiffFromFile, parsePatchFiles } from '@pierre/diffs'
-import { createTrackedEffect, createSignal, onCleanup, Show } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, onCleanup, Show } from 'solid-js'
 import type { GitChangedFile, GitFileDiff } from '../../lib/ipc'
 import { type ResolvedColorScheme, useColorScheme } from '../../lib/colorScheme'
 
@@ -179,6 +179,9 @@ export function DiffViewer(props: DiffViewerProps) {
       props.diff.rawPatch ||
       (props.diff.oldContent !== undefined && props.diff.newContent !== undefined)
     )
+  const truncatedKind = createMemo<'untracked' | 'diff'>(() =>
+    props.diff.rawPatch ? 'diff' : 'untracked'
+  )
 
   return (
     <section class="diff-overlay" aria-label="Diff viewer">
@@ -248,7 +251,7 @@ export function DiffViewer(props: DiffViewerProps) {
         </div>
       </div>
 
-      <DiffTruncatedNote bytes={props.diff.truncatedFromBytes} />
+      <DiffTruncatedNote bytes={props.diff.truncatedFromBytes} kind={truncatedKind()} />
       <div class="diff-body">
         <Show
           when={hasDiffData()}
