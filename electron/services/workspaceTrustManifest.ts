@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
+import { isUnder } from './protectedPathsNorm'
 
 export type TrustConfigKind = 'mcp' | 'settings' | 'agents' | 'extensions'
 
@@ -39,11 +40,6 @@ interface CollectedEntry {
   blockedReason?: string
 }
 
-const isWithinDir = (targetReal: string, rootReal: string): boolean => {
-  const rel = path.relative(rootReal, targetReal)
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
-}
-
 function readBoundedBytes(filePath: string, maxBytes: number): BoundedReadResult {
   try {
     const st = fs.statSync(filePath)
@@ -73,10 +69,8 @@ function readBoundedBytes(filePath: string, maxBytes: number): BoundedReadResult
 function checkBoundary(filePath: string, workspaceReal: string, label: string) {
   try {
     const st = fs.statSync(filePath)
-    const real = fs.realpathSync(filePath)
-    const blocked = isWithinDir(real, workspaceReal)
-      ? null
-      : `${label} resolves outside the workspace`
+    const real = fs.realpathSync.native(filePath)
+    const blocked = isUnder(real, workspaceReal) ? null : `${label} resolves outside the workspace`
     return { blocked, isDir: st.isDirectory(), dangling: false, real }
   } catch {
     return {
@@ -110,11 +104,11 @@ function collectFilesSorted(
   workspaceReal: string,
   labelPrefix: string,
   filter?: (rel: string) => boolean
-) {
+): { entries: CollectedEntry[]; truncated: boolean } {
   const dirBound = checkBoundary(dir, workspaceReal, labelPrefix)
   if (dirBound.blocked) {
     return {
-      entries: [{ rel: '.', blockedReason: dirBound.blocked }] as CollectedEntry[],
+      entries: [{ rel: '.', blockedReason: dirBound.blocked }],
       truncated: false,
     }
   }
@@ -217,7 +211,7 @@ export function computeWorkspaceTrustManifest(cwd: string): WorkspaceTrustManife
   const untrustableKinds: TrustConfigKind[] = []
   let workspaceReal = cwd
   try {
-    workspaceReal = fs.realpathSync(cwd)
+    workspaceReal = fs.realpathSync.native(cwd)
   } catch {
     workspaceReal = cwd
   }
