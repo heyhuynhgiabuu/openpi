@@ -126,7 +126,7 @@ function matchesPathRule(
   )
 }
 
-function matchesMcpRule(pattern: string, toolName: string): boolean {
+function matchesMcpRule(action: PermissionRuleAction, pattern: string, toolName: string): boolean {
   if (pattern === toolName) return true
   if (!pattern.startsWith('mcp__')) return false
   const body = pattern.slice('mcp__'.length)
@@ -134,17 +134,20 @@ function matchesMcpRule(pattern: string, toolName: string): boolean {
     const ruleServer = body.slice(0, -3)
     return ruleServer.length > 0 && toolName.startsWith(`mcp__${uniqueServerSegment(ruleServer)}__`)
   }
-  // Test every `__` boundary so raw server names containing `__` (e.g. `team__prod-api`)
-  // and tool names containing `__` both resolve unambiguously via the hashed server segment.
+  const splits: Array<{ server: string; tool: string }> = []
   for (let idx = body.indexOf('__'); idx !== -1; idx = body.indexOf('__', idx + 1)) {
-    const ruleServer = body.slice(0, idx)
-    const ruleTool = body.slice(idx + 2)
-    if (!ruleServer || !ruleTool) continue
-    if (toolName === `mcp__${uniqueServerSegment(ruleServer)}__${sanitizeMcpSegment(ruleTool)}`) {
-      return true
-    }
+    const server = body.slice(0, idx)
+    const tool = body.slice(idx + 2)
+    if (server && tool) splits.push({ server, tool })
   }
-  return false
+  // Permissive `allow` rules only normalize unambiguous single-`__` raw patterns so an exact allow
+  // can never broaden onto a second server; canonical exposed names still match via exact equality above.
+  // Restrictive `deny`/`ask` rules fail closed across every valid `__` split boundary.
+  if (action === 'allow' && splits.length !== 1) return false
+  return splits.some(
+    ({ server, tool }) =>
+      toolName === `mcp__${uniqueServerSegment(server)}__${sanitizeMcpSegment(tool)}`
+  )
 }
 
 function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {
@@ -153,7 +156,7 @@ function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {
     case 'file_write':
       return matchesPathRule(rule.scope, rule.action, rule.pattern, target)
     case 'mcp_tool':
-      return matchesMcpRule(rule.pattern, target)
+      return matchesMcpRule(rule.action, rule.pattern, target)
     case 'browser_url':
       return rule.pattern.toLowerCase() === target.toLowerCase()
     default: {

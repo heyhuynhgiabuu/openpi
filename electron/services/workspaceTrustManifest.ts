@@ -1,16 +1,5 @@
 import { createHash } from 'node:crypto'
-import {
-  closeSync,
-  existsSync,
-  lstatSync,
-  openSync,
-  readdirSync,
-  readlinkSync,
-  readSync,
-  realpathSync,
-  statSync,
-  type Dirent,
-} from 'node:fs'
+import * as fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 
@@ -25,12 +14,16 @@ export interface WorkspaceTrustManifest {
   version: 1
   hashes: Partial<Record<TrustConfigKind, string>>
   summaryItems: TrustConfigItem[]
+  /** Non-empty when executable config hit size/count/depth limits or an external/dangling symlink. */
+  incompleteReasons: string[]
+  untrustableKinds: TrustConfigKind[]
 }
 
 export interface TrustManifestVerification {
   valid: boolean
   changedKinds: TrustConfigKind[]
   summaryItems: TrustConfigItem[]
+  incompleteReasons: string[]
 }
 
 const TRUST_KINDS: readonly TrustConfigKind[] = ['mcp', 'settings', 'agents', 'extensions']
@@ -39,107 +32,98 @@ const MAX_MANIFEST_DEPTH = 8
 const MAX_FILE_HASH_BYTES = 1_048_576
 const MAX_TOTAL_HASH_BYTES = 4_194_304
 
-type BoundedReadResult =
-  | { kind: 'bytes'; data: Buffer }
-  | { kind: 'oversized'; size: number; mtimeMs: number }
-  | { kind: 'unavailable' }
+type BoundedReadResult = { kind: 'bytes'; data: Buffer } | { kind: 'oversized' | 'unavailable' }
 
 interface CollectedEntry {
   rel: string
-  externalSymlink: boolean
+  blockedReason?: string
 }
 
-function safeRealpath(target: string): string {
-  try {
-    return realpathSync(target)
-  } catch {
-    return target
-  }
-}
-
-function isWithinDir(targetReal: string, rootReal: string): boolean {
+const isWithinDir = (targetReal: string, rootReal: string): boolean => {
   const rel = path.relative(rootReal, targetReal)
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
 }
 
-function formatExternalSymlinkToken(full: string): string {
-  let linkTarget = ''
-  try {
-    linkTarget = readlinkSync(full)
-  } catch {
-    linkTarget = '<unreadable>'
-  }
-  try {
-    const st = statSync(full)
-    const real = safeRealpath(full)
-    return `<ext-symlink:${linkTarget}|${real}|${st.size}|${Math.trunc(st.mtimeMs)}|${Math.trunc(st.ctimeMs)}|${st.ino}>`
-  } catch {
-    return `<symlink:${linkTarget}>`
-  }
-}
-
 function readBoundedBytes(filePath: string, maxBytes: number): BoundedReadResult {
   try {
-    const st = statSync(filePath)
+    const st = fs.statSync(filePath)
     if (!st.isFile()) return { kind: 'unavailable' }
-    if (st.size > maxBytes || maxBytes <= 0) {
-      return { kind: 'oversized', size: st.size, mtimeMs: Math.trunc(st.mtimeMs) }
-    }
-    const fd = openSync(filePath, 'r')
+    if (st.size > maxBytes || maxBytes <= 0) return { kind: 'oversized' }
+    const fd = fs.openSync(filePath, 'r')
     try {
       const cap = Math.min(maxBytes, Math.max(st.size, 0)) + 1
       const buf = Buffer.allocUnsafe(cap)
       let offset = 0
       while (offset < cap) {
-        const n = readSync(fd, buf, offset, cap - offset, offset)
+        const n = fs.readSync(fd, buf, offset, cap - offset, offset)
         if (n <= 0) break
         offset += n
       }
-      if (offset > maxBytes || offset === cap) {
-        return { kind: 'oversized', size: offset, mtimeMs: Math.trunc(st.mtimeMs) }
-      }
-      return { kind: 'bytes', data: buf.subarray(0, offset) }
+      return offset > maxBytes || offset === cap
+        ? { kind: 'oversized' }
+        : { kind: 'bytes', data: buf.subarray(0, offset) }
     } finally {
-      closeSync(fd)
+      fs.closeSync(fd)
     }
   } catch {
     return { kind: 'unavailable' }
   }
 }
 
-function hashSingleFile(filePath: string, workspaceReal: string): string | null {
+function checkBoundary(filePath: string, workspaceReal: string, label: string) {
   try {
-    if (
-      lstatSync(filePath).isSymbolicLink() &&
-      !isWithinDir(safeRealpath(filePath), workspaceReal)
-    ) {
-      return createHash('sha256').update(formatExternalSymlinkToken(filePath)).digest('hex')
-    }
-    const read = readBoundedBytes(filePath, MAX_FILE_HASH_BYTES)
-    if (read.kind === 'unavailable') return null
-    const payload =
-      read.kind === 'oversized' ? `<oversized:${read.size}:${read.mtimeMs}>` : read.data
-    return createHash('sha256').update(payload).digest('hex')
+    const st = fs.statSync(filePath)
+    const real = fs.realpathSync(filePath)
+    const blocked = isWithinDir(real, workspaceReal)
+      ? null
+      : `${label} resolves outside the workspace`
+    return { blocked, isDir: st.isDirectory(), dangling: false, real }
   } catch {
-    return null
+    return {
+      blocked: `${label} is a dangling or unreadable symlink`,
+      isDir: false,
+      dangling: true,
+      real: '',
+    }
   }
+}
+
+function hashSingleFile(filePath: string, workspaceReal: string, label: string) {
+  try {
+    fs.lstatSync(filePath)
+  } catch {
+    return { hash: null, present: false as const }
+  }
+  const bound = checkBoundary(filePath, workspaceReal, label)
+  if (bound.blocked) return { hash: null, present: true as const, incompleteReason: bound.blocked }
+  const read = readBoundedBytes(filePath, MAX_FILE_HASH_BYTES)
+  if (read.kind === 'bytes') {
+    return { hash: createHash('sha256').update(read.data).digest('hex'), present: true as const }
+  }
+  const reason =
+    read.kind === 'oversized' ? `${label} exceeds 1 MiB limit` : `${label} is unreadable`
+  return { hash: null, present: true as const, incompleteReason: reason }
 }
 
 function collectFilesSorted(
   dir: string,
   workspaceReal: string,
+  labelPrefix: string,
   filter?: (rel: string) => boolean
-): { entries: CollectedEntry[]; truncated: boolean } {
-  const dirReal = safeRealpath(dir)
-  if (!isWithinDir(dirReal, workspaceReal)) {
-    return { entries: [{ rel: '.', externalSymlink: true }], truncated: false }
+) {
+  const dirBound = checkBoundary(dir, workspaceReal, labelPrefix)
+  if (dirBound.blocked) {
+    return {
+      entries: [{ rel: '.', blockedReason: dirBound.blocked }] as CollectedEntry[],
+      truncated: false,
+    }
   }
   const out: CollectedEntry[] = []
   let truncated = false
-  const visitedDirs = new Set<string>([dirReal])
+  const visited = new Set<string>([dirBound.real])
   const descend = (full: string, rel: string, real: string, depth: number): void => {
-    if (visitedDirs.has(real)) return
-    visitedDirs.add(real)
+    if (visited.has(real)) return
+    visited.add(real)
     walk(full, rel, depth + 1)
   }
   const walk = (current: string, prefix: string, depth: number): void => {
@@ -147,14 +131,16 @@ function collectFilesSorted(
       truncated = true
       return
     }
-    let entries: Dirent[]
+    let entries: fs.Dirent[]
     try {
-      entries = readdirSync(current, { withFileTypes: true })
+      entries = fs.readdirSync(current, { withFileTypes: true })
     } catch {
+      const targetLabel = prefix ? `${labelPrefix}/${prefix}` : labelPrefix
+      out.push({ rel: prefix || '.', blockedReason: `${targetLabel} is unreadable` })
       return
     }
-    const sorted = [...entries].sort((a, b) => String(a.name).localeCompare(String(b.name)))
-    for (const entry of sorted) {
+    entries.sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    for (const entry of entries) {
       if (out.length >= MAX_MANIFEST_FILES) {
         truncated = true
         return
@@ -164,25 +150,16 @@ function collectFilesSorted(
       const full = path.join(current, name)
       const matches = !filter || filter(rel)
       if (entry.isSymbolicLink()) {
-        const real = safeRealpath(full)
-        try {
-          const st = statSync(full)
-          if (!isWithinDir(real, workspaceReal)) {
-            // Never walk or read content outside the workspace (prevents ~/ or /proc/kcore DoS).
-            if (st.isDirectory() || matches) out.push({ rel, externalSymlink: true })
-          } else if (st.isDirectory()) {
-            descend(full, rel, real, depth)
-          } else if (st.isFile() && matches) {
-            out.push({ rel, externalSymlink: false })
-          }
-        } catch {
-          if (matches) out.push({ rel, externalSymlink: true })
-        }
+        const s = checkBoundary(full, workspaceReal, `${labelPrefix}/${rel}`)
+        if (s.blocked && (s.isDir || s.dangling || matches))
+          out.push({ rel, blockedReason: s.blocked })
+        else if (!s.blocked && s.isDir) descend(full, rel, s.real, depth)
+        else if (!s.blocked && matches) out.push({ rel })
       } else if (entry.isDirectory()) {
-        descend(full, rel, safeRealpath(full), depth)
-      } else if (entry.isFile() && matches) {
-        out.push({ rel, externalSymlink: false })
-      }
+        const d = checkBoundary(full, workspaceReal, `${labelPrefix}/${rel}`)
+        if (d.blocked) out.push({ rel, blockedReason: d.blocked })
+        else descend(full, rel, d.real, depth)
+      } else if (entry.isFile() && matches) out.push({ rel })
     }
   }
   walk(dir, '', 0)
@@ -192,63 +169,85 @@ function collectFilesSorted(
 function hashDirectory(
   dir: string,
   workspaceReal: string,
+  labelPrefix: string,
   filter?: (rel: string) => boolean
-): { hash: string; files: string[] } | null {
-  if (!existsSync(dir)) return null
-  const { entries, truncated } = collectFilesSorted(dir, workspaceReal, filter)
+) {
+  try {
+    const lst = fs.lstatSync(dir)
+    if (!lst.isSymbolicLink() && !lst.isDirectory()) return null
+    if (lst.isSymbolicLink()) {
+      const b = checkBoundary(dir, workspaceReal, labelPrefix)
+      if (b.blocked) return { hash: null, files: ['.'], incompleteReasons: [b.blocked] }
+      if (!b.isDir) return null
+    }
+  } catch {
+    return null
+  }
+  const { entries, truncated } = collectFilesSorted(dir, workspaceReal, labelPrefix, filter)
   if (entries.length === 0 && !truncated) return null
   const h = createHash('sha256')
+  const incompleteReasons: string[] = []
   let remainingBytes = MAX_TOTAL_HASH_BYTES
   for (const item of entries) {
-    const full = item.rel === '.' ? dir : path.join(dir, item.rel)
-    if (item.externalSymlink) {
-      h.update(item.rel).update('\0').update(formatExternalSymlinkToken(full)).update('\0')
+    if (item.blockedReason) {
+      incompleteReasons.push(item.blockedReason)
       continue
     }
-    const limit = Math.min(MAX_FILE_HASH_BYTES, remainingBytes)
-    const read = readBoundedBytes(full, limit)
+    const read = readBoundedBytes(
+      item.rel === '.' ? dir : path.join(dir, item.rel),
+      Math.min(MAX_FILE_HASH_BYTES, remainingBytes)
+    )
     if (read.kind === 'bytes') {
       remainingBytes -= read.data.length
       h.update(item.rel).update('\0').update(read.data).update('\0')
-    } else if (read.kind === 'oversized') {
-      h.update(item.rel).update(`\0<oversized:${read.size}:${read.mtimeMs}>\0`)
     } else {
-      h.update(item.rel).update('\0<unreadable>\0')
+      const why = read.kind === 'oversized' ? 'exceeds trust manifest size budget' : 'unreadable'
+      incompleteReasons.push(`${labelPrefix}/${item.rel} ${why}`)
     }
   }
-  if (truncated) h.update('\0<truncated>\0')
+  if (truncated) incompleteReasons.push(`${labelPrefix} exceeds manifest file/depth limit`)
   const files = entries.length > 0 ? entries.map((e) => e.rel) : ['<truncated>']
-  return { hash: h.digest('hex'), files }
+  return { hash: incompleteReasons.length === 0 ? h.digest('hex') : null, files, incompleteReasons }
 }
 
-/**
- * Compute a deterministic SHA-256 manifest of executable project config inside `<cwd>/.pi/`:
- * `.pi/mcp.json`, `.pi/settings.json`, `.pi/agents/*.md`, and `.pi/extensions/**`.
- */
 export function computeWorkspaceTrustManifest(cwd: string): WorkspaceTrustManifest {
   const hashes: Partial<Record<TrustConfigKind, string>> = {}
   const summaryItems: TrustConfigItem[] = []
-  const workspaceReal = safeRealpath(cwd)
+  const incompleteReasons: string[] = []
+  const untrustableKinds: TrustConfigKind[] = []
+  let workspaceReal = cwd
+  try {
+    workspaceReal = fs.realpathSync(cwd)
+  } catch {
+    workspaceReal = cwd
+  }
   const piDir = path.join(workspaceReal, '.pi')
 
-  const addFile = (kind: 'mcp' | 'settings', file: string, label: string): void => {
-    const hash = hashSingleFile(path.join(piDir, file), workspaceReal)
-    if (!hash) return
-    hashes[kind] = hash
+  const record = (kind: TrustConfigKind, hash: string | null, reasons: readonly string[]): void => {
+    if (reasons.length > 0) {
+      incompleteReasons.push(...reasons)
+      untrustableKinds.push(kind)
+    } else if (hash) hashes[kind] = hash
+  }
+  for (const [kind, file, label] of [
+    ['mcp', 'mcp.json', '.pi/mcp.json (project MCP servers)'],
+    ['settings', 'settings.json', '.pi/settings.json (project Pi settings)'],
+  ] as const) {
+    const res = hashSingleFile(path.join(piDir, file), workspaceReal, `.pi/${file}`)
+    if (!res.present) continue
     summaryItems.push({ kind, label })
+    record(kind, res.hash, res.incompleteReason ? [res.incompleteReason] : [])
   }
-  const addDir = (kind: 'agents' | 'extensions', sub: string, filter?: (r: string) => boolean) => {
-    const res = hashDirectory(path.join(piDir, sub), workspaceReal, filter)
-    if (!res) return
-    hashes[kind] = res.hash
+  for (const [kind, sub, filter] of [
+    ['agents', 'agents', (rel: string) => rel.endsWith('.md')],
+    ['extensions', 'extensions', undefined],
+  ] as const) {
+    const res = hashDirectory(path.join(piDir, sub), workspaceReal, `.pi/${sub}`, filter)
+    if (!res) continue
     for (const rel of res.files) summaryItems.push({ kind, label: `.pi/${sub}/${rel}` })
+    record(kind, res.hash, res.incompleteReasons)
   }
-
-  addFile('mcp', 'mcp.json', '.pi/mcp.json (project MCP servers)')
-  addFile('settings', 'settings.json', '.pi/settings.json (project Pi settings)')
-  addDir('agents', 'agents', (rel) => rel.endsWith('.md'))
-  addDir('extensions', 'extensions')
-  return { version: 1, hashes, summaryItems }
+  return { version: 1, hashes, summaryItems, incompleteReasons, untrustableKinds }
 }
 
 export function serializeTrustManifest(manifest: WorkspaceTrustManifest): string {
@@ -275,23 +274,23 @@ function parseStoredHashes(raw: string | null): Partial<Record<TrustConfigKind, 
   }
 }
 
-/**
- * Verify that the on-disk executable config in `cwd` matches the stored manifest hash.
- * Legacy rows (`storedJson === null`) stay valid when no executable config exists on disk,
- * and require one-time re-approval if `.pi/mcp.json`, `.pi/agents/`, `.pi/settings.json`,
- * or `.pi/extensions/` exist.
- */
 export function verifyWorkspaceTrustManifest(
   storedJson: string | null,
   cwd: string
 ): TrustManifestVerification {
   const current = computeWorkspaceTrustManifest(cwd)
   const stored = parseStoredHashes(storedJson)
-  const changedKinds: TrustConfigKind[] = []
+  const changedKinds: TrustConfigKind[] = [...current.untrustableKinds]
   for (const kind of TRUST_KINDS) {
     const next = current.hashes[kind]
-    // Removing a previously trusted config file does not expand trust; adding or editing does.
-    if (next !== undefined && next !== stored?.[kind]) changedKinds.push(kind)
+    if (next !== undefined && next !== stored?.[kind] && !changedKinds.includes(kind)) {
+      changedKinds.push(kind)
+    }
   }
-  return { valid: changedKinds.length === 0, changedKinds, summaryItems: current.summaryItems }
+  return {
+    valid: changedKinds.length === 0 && current.incompleteReasons.length === 0,
+    changedKinds,
+    summaryItems: current.summaryItems,
+    incompleteReasons: current.incompleteReasons,
+  }
 }

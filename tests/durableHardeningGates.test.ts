@@ -96,6 +96,30 @@ describe('durableHardeningGates — browser child mode propagation & volatile as
     // Wildcard rule for raw server containing `__`.
     const wildcardRule = { ...rule, id: 'r3', pattern: 'mcp__team__prod-api__*' }
     expect(matchPermissionRule([wildcardRule], 'local', 'mcp_tool', exposed)).toBe('deny')
+
+    // Permissive `allow` rule with ambiguous multi-`__` raw pattern must NOT reach another server.
+    const ambiguousAllow = { ...rule, id: 'r4', action: 'allow' as const }
+    expect(matchPermissionRule([ambiguousAllow], 'local', 'mcp_tool', exposed)).toBeNull()
+    expect(
+      matchPermissionRule(
+        [ambiguousAllow],
+        'local',
+        'mcp_tool',
+        mcpToolName('team', 'prod-api__delete-item')
+      )
+    ).toBeNull()
+
+    // Canonical exposed tool name `allow` rule matches ONLY that exact server/tool.
+    const canonicalAllow = { ...ambiguousAllow, id: 'r5', pattern: exposed }
+    expect(matchPermissionRule([canonicalAllow], 'local', 'mcp_tool', exposed)).toBe('allow')
+    expect(
+      matchPermissionRule(
+        [canonicalAllow],
+        'local',
+        'mcp_tool',
+        mcpToolName('team', 'prod-api__delete-item')
+      )
+    ).toBeNull()
   })
 
   it('backfills rootConversationId for legacy subagents without stored link (Greptile P1)', async () => {

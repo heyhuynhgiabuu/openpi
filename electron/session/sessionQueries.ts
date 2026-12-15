@@ -70,9 +70,11 @@ export async function setWorkspaceTrust(
   const trustedAt = trusted ? new Date().toISOString() : null
   let manifestJson: string | null = null
   if (trusted && !isRemoteWorkspaceKey(workspacePath)) {
-    const current = trustManifest.serializeTrustManifest(
-      trustManifest.computeWorkspaceTrustManifest(workspacePath)
-    )
+    const manifest = trustManifest.computeWorkspaceTrustManifest(workspacePath)
+    if (manifest.incompleteReasons.length > 0) {
+      throw new Error(`Cannot trust workspace: ${manifest.incompleteReasons.join('; ')}`)
+    }
+    const current = trustManifest.serializeTrustManifest(manifest)
     if (expectedManifestJson !== undefined && current !== expectedManifestJson) {
       throw new Error(
         'Workspace configuration changed while awaiting trust confirmation. Review and try again.'
