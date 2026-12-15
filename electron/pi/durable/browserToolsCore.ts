@@ -76,7 +76,10 @@ export function buildBrowserTools(host: BrowserToolHost) {
       const verdict = checkAgentNavigation(args.url, bridge.grantsFor(api.conversationId))
       if (verdict.type === 'block') return fail(verdict.reason)
       const url = verdict.url
-      if (verdict.type === 'ask') {
+      if (verdict.type === 'allow' && deps.durableOriginGate) {
+        // Cover in-flight same-origin redirects for durably approved loopback/explicitly-allowed navigations.
+        bridge.allowOnceNav(api.conversationId, new URL(url).origin)
+      } else if (verdict.type === 'ask') {
         if (deps.durableOriginGate) {
           // `openpi.policy` already ran the durable `parkAtGate` origin check before `execute()`.
           bridge.allowOnceNav(api.conversationId, verdict.origin)
