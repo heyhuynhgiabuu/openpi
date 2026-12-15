@@ -47,7 +47,7 @@ export function TopBar(props: Props) {
     <header class="topbar drag">
       <div class="topbar-left-zone" aria-hidden="true" />
 
-      <div class="topbar-center no-drag">
+      <div class="topbar-center">
         <TopBarSessionTabs
           tabs={props.sessionTabs}
           activeSurface={props.activeSurface}

@@ -936,7 +936,7 @@ body.panel-dragging {
 
 .main-panel {
   border-radius: var(--r-lg);
-  margin: 0 0 8px 8px;
+  margin: 10px;
   min-width: 0;
   flex: 1;
   min-height: 0;
@@ -2366,6 +2366,7 @@ body.panel-dragging {
   min-height: 0;
   display: flex;
   background: var(--canvas);
+  border-inline-end: 1px solid var(--hairline);
 }
 .sidebar-panel {
   display: flex;

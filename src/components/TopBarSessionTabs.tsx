@@ -35,7 +35,7 @@ export function TopBarSessionTabs(props: TopBarSessionTabsProps) {
 
   return (
     <nav class="topbar-tabs-nav" aria-label="Open surfaces">
-      <div class="topbar-tabs">
+      <div class="topbar-tabs no-drag">
         <div
           class={`topbar-tab topbar-tab--home${isHomeActive() ? ' is-active' : ''}`}
           data-active={isHomeActive() ? 'true' : undefined}
@@ -132,7 +132,7 @@ export function TopBarSessionTabs(props: TopBarSessionTabsProps) {
 
       <button
         type="button"
-        class="topbar-tab-add"
+        class="topbar-tab-add no-drag"
         onClick={() => props.onNewSession()}
         title={`New session (${formatKeyLabel(KEYBINDING_CONFIG.newSession.defaultKeys)})`}
         aria-label="New session"
