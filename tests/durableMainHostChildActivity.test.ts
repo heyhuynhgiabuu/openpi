@@ -133,6 +133,7 @@ describe('DurableMainHost child activity', () => {
         ),
         fauxAssistantMessage('child finished'),
         fauxAssistantMessage('parent done'),
+        fauxAssistantMessage('parent acknowledged background child completion'),
       ])
       host.sendCommand({ type: 'prompt', text: 'spawn researcher' })
       const childId = await vi.waitFor(
@@ -157,6 +158,9 @@ describe('DurableMainHost child activity', () => {
 
       // Run 2: a delayed response keeps the run in flight long enough to detach
       // before it settles, so the root lands as 'unreviewed'.
+      const startsBeforeRun2 = emitted.filter(
+        (m) => m.type === 'session_event' && m.event.type === 'agent_start'
+      ).length
       faux.appendResponses([
         async () => {
           await new Promise((resolve) => setTimeout(resolve, 1_500))
@@ -169,7 +173,7 @@ describe('DurableMainHost child activity', () => {
           expect(
             emitted.filter((m) => m.type === 'session_event' && m.event.type === 'agent_start')
               .length
-          ).toBe(2)
+          ).toBeGreaterThan(startsBeforeRun2)
         },
         { timeout: 15_000 }
       )

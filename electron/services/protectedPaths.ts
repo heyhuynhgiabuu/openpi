@@ -11,8 +11,16 @@
  *   SCOPE  — blocked when path is outside the trusted workspace boundary
  */
 
-import os from 'node:os'
 import path from 'node:path'
+import {
+  canonicalizeLocalPath,
+  homeDir,
+  isExact,
+  isExactHome,
+  isUnder,
+  isUnderHome,
+} from './protectedPathsNorm'
+export { canonicalizeLocalPath }
 
 export type ProtectionLevel = 'hard' | 'soft' | 'scope'
 
@@ -37,55 +45,99 @@ type ProtectedRule = {
 // Rule definitions
 // ---------------------------------------------------------------------------
 
-const HOME = os.homedir()
-
-/** Expand ~ to the real home dir and normalise separators */
-function homeDir(...parts: string[]): string {
-  return path.join(HOME, ...parts)
-}
-
-const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32'
-
-function normalizeForCompare(targetPath: string): string {
-  return CASE_INSENSITIVE_FS ? targetPath.toLowerCase() : targetPath
-}
-
-/** True when targetPath is equal to or nested inside parentDir */
-function isUnder(targetPath: string, parentDir: string): boolean {
-  const rel = path.relative(normalizeForCompare(parentDir), normalizeForCompare(targetPath))
-  if (rel === '..' || rel.startsWith(`..${path.sep}`)) return false
-  return !path.isAbsolute(rel)
-}
-
-/** True when targetPath is exactly filePath */
-function isExact(targetPath: string, filePath: string): boolean {
-  return normalizeForCompare(targetPath) === normalizeForCompare(filePath)
-}
-
 function hasGitMetadataSegment(targetPath: string): boolean {
   return targetPath.split(/[\\/]/).some((segment) => segment.toLowerCase() === '.git')
+}
+
+const SAFE_ENV_TEMPLATES = new Set(['.env.example', '.env.sample', '.env.template', '.env.dist'])
+const SSH_PRIVATE_KEY_RE = /^id_(?:rsa|ed25519|ecdsa|dsa|ed25519_sk|ecdsa_sk)$/i
+
+function isEnvSecretFile(targetPath: string): boolean {
+  const base = path.basename(targetPath).toLowerCase()
+  if (base === '.env') return true
+  return base.startsWith('.env.') && !SAFE_ENV_TEMPLATES.has(base)
+}
+
+function isSshPrivateKeyFile(targetPath: string): boolean {
+  return SSH_PRIVATE_KEY_RE.test(path.basename(targetPath))
+}
+
+function isPiMemoryFile(targetPath: string): boolean {
+  const normalized = targetPath.replace(/\\/g, '/').toLowerCase()
+  return (
+    normalized.endsWith('/.pi/memory.md') ||
+    isExactHome(targetPath, '.pi', 'MEMORY.md') ||
+    isExactHome(targetPath, '.pi', 'agent', 'MEMORY.md')
+  )
+}
+
+function isProjectPiExecutableConfig(targetPath: string): boolean {
+  const normalized = targetPath.replace(/\\/g, '/').toLowerCase()
+  return (
+    /\/\.pi\/extensions(?:\/|$)/.test(normalized) ||
+    normalized.endsWith('/.pi/mcp.json') ||
+    normalized.endsWith('/.pi/settings.json')
+  )
 }
 
 const HARD_RULES: ProtectedRule[] = [
   {
     rule: 'ssh-dir',
     level: 'hard',
-    reason: 'Writing to ~/.ssh could expose or overwrite private SSH keys.',
-    matches: (p) => isUnder(p, homeDir('.ssh')),
+    reason: 'Access to ~/.ssh could expose or overwrite private SSH keys.',
+    matches: (p) => isUnderHome(p, '.ssh'),
+  },
+  {
+    rule: 'ssh-private-key',
+    level: 'hard',
+    reason: 'Direct access to SSH private key files is blocked.',
+    matches: (p) => isSshPrivateKeyFile(p),
+  },
+  {
+    rule: 'aws-credentials',
+    level: 'hard',
+    reason: 'Access to ~/.aws could expose or overwrite AWS cloud credentials.',
+    matches: (p) => isUnderHome(p, '.aws'),
+  },
+  {
+    rule: 'kube-config',
+    level: 'hard',
+    reason: 'Access to ~/.kube could expose or overwrite Kubernetes cluster credentials.',
+    matches: (p) => isUnderHome(p, '.kube'),
+  },
+  {
+    rule: 'env-secrets',
+    level: 'hard',
+    reason: 'Environment secret files (.env / .env.*) are hard-protected.',
+    matches: (p) => isEnvSecretFile(p),
+  },
+  {
+    rule: 'shell-history-auth',
+    level: 'hard',
+    reason: 'Shell history and auth credential files are hard-protected.',
+    matches: (p) =>
+      isExactHome(p, '.bash_history') ||
+      isExactHome(p, '.zsh_history') ||
+      isExactHome(p, '.fish_history') ||
+      isExactHome(p, '.local', 'share', 'fish', 'fish_history') ||
+      isExactHome(p, '.netrc') ||
+      isExactHome(p, '.npmrc') ||
+      isExactHome(p, '.pypirc') ||
+      isExactHome(p, '.git-credentials') ||
+      isExactHome(p, '.docker', 'config.json'),
   },
   {
     rule: 'gnupg-dir',
     level: 'hard',
-    reason: 'Writing to ~/.gnupg could expose or overwrite GPG keys and trust chains.',
-    matches: (p) => isUnder(p, homeDir('.gnupg')),
+    reason: 'Access to ~/.gnupg could expose or overwrite GPG keys and trust chains.',
+    matches: (p) => isUnderHome(p, '.gnupg'),
   },
   {
     rule: 'pi-auth-storage',
     level: 'hard',
-    reason: 'OpenPi manages model credentials through safeStorage — direct writes are blocked.',
+    reason: 'OpenPi manages model credentials through safeStorage — direct access is blocked.',
     matches: (p) =>
-      isUnder(p, homeDir('.pi', 'agent', 'auth')) ||
-      isExact(p, homeDir('.pi', 'agent', 'auth.json')),
+      isUnderHome(p, '.pi', 'agent', 'auth') || isExactHome(p, '.pi', 'agent', 'auth.json'),
   },
   {
     rule: 'git-objects',
@@ -139,45 +191,57 @@ const SOFT_RULES: ProtectedRule[] = [
     reason: 'Modifying ~/.gitconfig changes your global Git identity and behaviour.',
     matches: (p) => isExact(p, homeDir('.gitconfig')) || isExact(p, homeDir('.gitconfig_global')),
   },
+  {
+    rule: 'pi-memory',
+    level: 'soft',
+    reason: 'Curated MEMORY.md files require explicit user approval before modification.',
+    matches: (p) => isPiMemoryFile(p),
+  },
+  {
+    rule: 'pi-project-config',
+    level: 'soft',
+    reason: 'Project .pi extensions, MCP, and settings files require explicit user approval.',
+    matches: (p) => isProjectPiExecutableConfig(p),
+  },
 ]
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
+function evaluateRules(
+  candidates: readonly string[],
+  rules: readonly ProtectedRule[]
+): PathViolation | null {
+  for (const rule of rules) {
+    if (candidates.some((candidate) => rule.matches(candidate))) {
+      return { rule: rule.rule, level: rule.level, reason: rule.reason }
+    }
+  }
+  return null
+}
 
 /**
- * Check whether targetPath is protected.
- *
- * @param targetPath  Absolute, normalised path to inspect.
- * @param workspacePath  If provided, paths strictly outside this workspace are
- *   considered scope violations (level 'scope').
- * @returns  The first matching violation, or null when no protection applies.
+ * Check whether targetPath (both lexical and canonical realpath) is protected.
  */
 export function checkProtectedPath(
   targetPath: string,
   workspacePath?: string | null
 ): PathViolation | null {
   const resolved = path.resolve(targetPath)
+  const canonical = canonicalizeLocalPath(resolved)
+  const candidates = canonical === resolved ? [resolved] : [resolved, canonical]
 
-  for (const rule of HARD_RULES) {
-    if (rule.matches(resolved)) {
-      return { rule: rule.rule, level: rule.level, reason: rule.reason }
-    }
-  }
+  const hard = evaluateRules(candidates, HARD_RULES)
+  if (hard) return hard
 
-  for (const rule of SOFT_RULES) {
-    if (rule.matches(resolved)) {
-      return { rule: rule.rule, level: rule.level, reason: rule.reason }
-    }
-  }
+  const soft = evaluateRules(candidates, SOFT_RULES)
+  if (soft) return soft
 
   if (workspacePath) {
-    const resolvedWorkspace = path.resolve(workspacePath)
-    if (!isUnder(resolved, resolvedWorkspace)) {
+    const resolvedWs = path.resolve(workspacePath)
+    const canonicalWs = canonicalizeLocalPath(resolvedWs)
+    if (!isUnder(canonical, canonicalWs)) {
       return {
         rule: 'outside-workspace',
         level: 'scope',
-        reason: `Path is outside the active workspace (${path.basename(resolvedWorkspace)}). Confirm before writing.`,
+        reason: `Path is outside the active workspace (${path.basename(resolvedWs)}). Confirm before accessing.`,
       }
     }
   }
@@ -185,14 +249,11 @@ export function checkProtectedPath(
   return null
 }
 
-/**
- * Returns true when the path is HARD-blocked and must never be written.
- * Callers that only need a boolean gate (e.g. Git stage filter) can use this
- * instead of inspecting the full violation object.
- */
 export function isHardBlocked(targetPath: string): boolean {
   const resolved = path.resolve(targetPath)
-  return HARD_RULES.some((rule) => rule.matches(resolved))
+  const canonical = canonicalizeLocalPath(resolved)
+  const candidates = canonical === resolved ? [resolved] : [resolved, canonical]
+  return evaluateRules(candidates, HARD_RULES) !== null
 }
 
 /**

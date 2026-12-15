@@ -9,8 +9,9 @@ import {
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { runStartupAuthSync } from './durableAuthSync'
 import { buildAttachedConversationState } from './durableMainAttach'
-import { dispatchDurableCommand, type ActiveDurableContext } from './durableMainCommands'
+import type { ActiveDurableContext } from './durableMainCommands'
 import { createDurableCommandDeps } from './durableCommandDeps'
+import { createDurableCommandQueue } from './durableMainCommandQueue'
 import {
   exportDurableConversationFile,
   metaForDurableConversation,
@@ -43,7 +44,6 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
   let stopActiveEvents: (() => Promise<void>) | null = null
   let attachGeneration = 0
   let closed = false
-  let commandChain: Promise<void> = Promise.resolve()
   const assertOpen = () => {
     if (closed) throw new Error('DurableMainHost is closed')
   }
@@ -170,6 +170,13 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     const msg = err instanceof Error ? err.message : String(err)
     deps.log('error', `[durable] command ${type} failed: ${msg}`)
   }
+  const commandQueue = createDurableCommandQueue({
+    getActive: () => active,
+    isClosed: () => closed,
+    assertOpen,
+    commandDeps,
+    onError: onCmdError,
+  })
   return {
     providers,
     warmup: runMigrationsOnce,
@@ -191,35 +198,10 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
         attach: attachActiveConversation,
       })
     },
-    sendCommand(cmd: SidecarCommand): boolean {
-      const target = active
-      if (!target || closed) return false
-      const targetDeps = {
-        ...commandDeps,
-        getActive: () => (active?.conversationId === target.conversationId ? active : target),
-      }
-      commandChain = commandChain.then(() =>
-        closed
-          ? undefined
-          : dispatchDurableCommand(cmd, targetDeps).then(
-              () => undefined,
-              (err) => onCmdError(cmd.type, err)
-            )
-      )
-      return true
-    },
-    async requestCommand<T extends SidecarMessage>(
-      cmd: SidecarCommand & { requestId: string }
-    ): Promise<T> {
-      assertOpen()
-      const response = await dispatchDurableCommand(cmd, commandDeps)
-      if (!response) throw new Error(`Durable command "${cmd.type}" produced no response`)
-      return response as T
-    },
+    sendCommand: commandQueue.sendCommand,
+    requestCommand: commandQueue.requestCommand,
     resolveExtensionUi: (response) => uiGate.resolve(response),
     activitySnapshot: () => {
-      // Refresh which conversations are tracked before handing the list out —
-      // a resync completes asynchronously for the next snapshot.
       void getHarness()
         .then((harness) => syncActivitySubscriptions(harness))
         .catch(() => undefined)
@@ -277,11 +259,23 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     evictRemoteTarget: (targetId) => {
       void harnessPromise?.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)
     },
+    onWorkspaceTrustChanged: async (cwd) => {
+      await harnessPromise?.then((h) => h.syncWorkspaceTrust(cwd)).catch(() => undefined)
+    },
+    replayPendingUiGates: async () => {
+      const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
+      await harness?.replayPendingUiGates().catch(() => undefined)
+    },
+    searchWorkspaceFiles: async (cwd, query, pageSize) => {
+      const harness = await getHarness().catch(() => null)
+      return harness ? harness.searchWorkspaceFiles(cwd, query, pageSize) : null
+    },
     async close(): Promise<void> {
       closed = true
       attachGeneration += 1
       providers.cancelAllLogins()
       uiGate.cancelAll()
+      await commandQueue.drain(1500)
       await views.closeAll()
       await stopEvents()
       active = null

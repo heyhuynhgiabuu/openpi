@@ -82,19 +82,35 @@ describe('durable customizations discovery', () => {
     expect(audit?.body).toContain('audit content')
   })
 
-  it('finds project skills under .pi/skills and .agents/skills', async () => {
+  it('finds project skills under .pi/skills and .agents/skills when trusted, and blocks them when untrusted', async () => {
     await writeSkill(join(workspacePath, '.pi', 'skills'), 'project-skill')
     await writeSkill(join(workspacePath, '.agents', 'skills'), 'agents-skill')
-    const found = await discoverCustomizations({ userAgentDir: agentDir, workspacePath })
+    const untrusted = await discoverCustomizations({
+      userAgentDir: agentDir,
+      workspacePath,
+      projectTrusted: false,
+    })
+    expect(untrusted.skills.map((s) => s.name)).not.toContain('project-skill')
+    expect(untrusted.skills.map((s) => s.name)).not.toContain('agents-skill')
+
+    const found = await discoverCustomizations({
+      userAgentDir: agentDir,
+      workspacePath,
+      projectTrusted: true,
+    })
     const names = found.skills.map((skill) => skill.name)
     expect(names).toContain('project-skill')
     expect(names).toContain('agents-skill')
   })
 
-  it('lets a project skill override a user skill with the same name', async () => {
+  it('lets a project skill override a user skill with the same name when trusted', async () => {
     await writeSkill(join(agentDir, 'skills'), 'shared')
     await writeSkill(join(workspacePath, '.pi', 'skills'), 'shared')
-    const found = await discoverCustomizations({ userAgentDir: agentDir, workspacePath })
+    const found = await discoverCustomizations({
+      userAgentDir: agentDir,
+      workspacePath,
+      projectTrusted: true,
+    })
     const shared = found.skills.filter((skill) => skill.name === 'shared')
     expect(shared).toHaveLength(1)
     expect(shared[0].filePath).toContain(join('.pi', 'skills'))
@@ -132,19 +148,23 @@ describe('stripFrontmatter', () => {
 })
 
 describe('durable customizations sections', () => {
-  it('keeps a typed-only skill out of the model-facing section', async () => {
+  it('renders a compact skill index only (not skill.body) and omits slash-only skills', async () => {
     // `disableModelInvocation` means the model must not be offered this skill, only `/skill:name`.
-    // Hiding it at discovery would be enough, but it has to stay discoverable, so the filter lives
-    // in the section and this is what catches its removal.
+    // Model-invocable skills appear as name + description + file path only, never full `skill.body`.
     await writeSkill(join(agentDir, 'skills'), 'manual', 'disable-model-invocation: true\n')
     await writeSkill(join(agentDir, 'skills'), 'review')
     const { found } = await loadCustomizationsExtension({ userAgentDir: agentDir, workspacePath })
     const rendered = await skillsSection(found.skills).render(PROMPT_INPUT, BACKGROUND)
-    expect(rendered).toContain('review body')
+    expect(rendered).toContain('**review**')
+    expect(rendered).toContain('review description')
+    expect(rendered).toContain('SKILL.md')
+    expect(rendered).not.toContain('review body')
+    expect(rendered).not.toContain('manual')
     expect(rendered).not.toContain('manual body')
+    expect(expandInput('/skill:review', found)).toContain('review body')
   })
 
-  it('renders discovered skills and prompts into sections', async () => {
+  it('renders discovered skills index and prompts into sections', async () => {
     await writeSkill(join(agentDir, 'skills'), 'review')
     await writePrompt(join(agentDir, 'prompts'), 'audit')
     const { extension, found } = await loadCustomizationsExtension({
@@ -157,12 +177,13 @@ describe('durable customizations sections', () => {
       if (text !== undefined) rendered.push(text)
     }
     const all = rendered.join('\n')
-    // Skills are model-facing context; prompt templates are advertised by name only, because their
-    // bodies carry $1/$ARGUMENTS placeholders that only resolve at invocation.
-    expect(all).toContain('review body')
+    // Both skills and prompt templates advertise compact index metadata only; bodies load on demand.
+    expect(all).toContain('**review**')
+    expect(all).not.toContain('review body')
     expect(all).toContain('/audit')
     expect(all).not.toContain('audit content')
     expect(expandInput('/audit', found)).toContain('audit content')
+    expect(expandInput('/skill:review', found)).toContain('review body')
   })
 
   it('substitutes template arguments at invocation time', async () => {

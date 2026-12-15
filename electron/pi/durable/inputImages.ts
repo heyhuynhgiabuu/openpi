@@ -1,12 +1,29 @@
 /**
- * inputImages.ts — validation, vision gate, and Photon fitting for images
+ * inputImages.ts — validation, vision gate, and pi-images fitting for images
  * attached to prompt/steer/follow-up input, plus their transcript display
  * label. The only place pi-ai/pi-durable image types become `UserInput` arrays.
  */
 import type { Api, ImageContent, Model, TextContent } from '@earendil-works/pi-ai'
 import type { UserInput } from '@earendil-works/pi-durable'
 import { fitImage } from '@earendil-works/pi-durable/images/fit'
+import { createNodePiImages } from '@earendil-works/pi-durable/images/pi-images/node'
 import { imageLimits, type ImageProcessor } from '@earendil-works/pi-durable/tools'
+
+export function createMemoizedPiImages(
+  onWarning: (message: string) => void
+): () => Promise<ImageProcessor | undefined> {
+  let promise: Promise<ImageProcessor | undefined> | undefined
+  return () =>
+    (promise ??= createNodePiImages().then(
+      (p) => p,
+      (err) => {
+        onWarning(
+          `image processor unavailable: ${err instanceof Error ? err.message : String(err)}`
+        )
+        return undefined
+      }
+    ))
+}
 import type { ModelInfo, PromptImage } from '../../../src/lib/ipc'
 import type { MultiDurableHarness } from './multiHarnessTypes'
 

@@ -9,12 +9,14 @@ import type { RemoteDeviceRow } from './devices'
 import { RemoteDeviceStore } from './devices'
 import { GateRegistry, type GateSnapshot, type OpenedGate } from './gates'
 import {
+  clearDurablePending,
   interceptExtensionUi,
   resolveFromRenderer,
   withdrawFromPromptEnd,
   type ExtensionUiRelay,
 } from './extensionUiBridge'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
+import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
 import type { RemoteCapabilities } from './protocol'
 import { createRemoteHandlers } from './handlers'
 import { SseHub, type RemoteViewSubscriber } from './sse'
@@ -34,6 +36,10 @@ export interface RemoteHostDeps {
   onAudit?: (line: string) => void
   /** Optional durable ConversationView delta subscriber for SSE `view_patch` frames. */
   subscribeView?: RemoteViewSubscriber
+  /** Optional durable trajectory loader for `GET /api/session/:id` on `durable://` sessions. */
+  getDurableTrajectory?: (conversationId: number) => Promise<SessionTrajectoryResponse>
+  /** Optional replay hook called when Remote enables so already-parked durable gates appear. */
+  onRemoteEnabled?: () => Promise<void>
 }
 
 export interface RemoteToggleResult {
@@ -84,6 +90,7 @@ export class RemoteHost {
     this.auth = null
     this.deviceStore = null
     this.controlEnabled = false
+    clearDurablePending()
     hub?.stop()
     await server?.stop()
   }
@@ -133,15 +140,10 @@ export class RemoteHost {
   }
 
   /** Shows the one 6-digit code; any previous pending pairing is replaced. */
-  beginPairing(): { code: string; expiresAt: number } {
-    return this.requireEnabled().beginPairing()
-  }
-
-  cancelPairing(): void {
+  beginPairing = (): { code: string; expiresAt: number } => this.requireEnabled().beginPairing()
+  cancelPairing = (): void => {
     this.auth?.cancelPending()
   }
-
-  /** Device rows WITHOUT token material — this crosses the IPC boundary. */
   async devices(): Promise<Array<Omit<RemoteDeviceRow, 'tokenHash'>>> {
     const rows = (await this.deviceStore?.list()) ?? []
     return rows.map(({ tokenHash: _hash, ...row }) => row)
@@ -227,6 +229,7 @@ export class RemoteHost {
       const handlers = createRemoteHandlers({
         auth: this.deps.sessionAuth,
         sessionIndex: this.deps.sessionIndex,
+        getDurableTrajectory: this.deps.getDurableTrajectory,
         registry,
         control,
       })
@@ -244,6 +247,7 @@ export class RemoteHost {
       this.server = server
       this.deviceStore = store
       hub.start()
+      void this.deps.onRemoteEnabled?.().catch(() => undefined)
       return { port: server.port }
     } catch (error) {
       this.auth = null
@@ -266,31 +270,27 @@ export interface RemoteHostFactoryDeps {
   sendSidecar?: (command: SidecarCommand) => boolean
   onAudit?: (line: string) => void
   subscribeView?: RemoteViewSubscriber
+  getDurableTrajectory?: (conversationId: number) => Promise<SessionTrajectoryResponse>
+  onRemoteEnabled?: () => Promise<void>
 }
 
 export function createRemoteHost(deps: RemoteHostFactoryDeps): RemoteHost {
+  const { getAgentDir, getSessionState, sessionIndex, activeWorkspacePath, ...rest } = deps
   return new RemoteHost({
-    sessionIndex: deps.sessionIndex,
+    ...rest,
+    sessionIndex,
     sessionAuth: {
-      getAgentDir: deps.getAgentDir,
-      getSessionState: deps.getSessionState,
-      getSessionIndex: deps.sessionIndex,
-      activeWorkspacePath: deps.activeWorkspacePath,
+      getAgentDir,
+      getSessionState,
+      getSessionIndex: sessionIndex,
+      activeWorkspacePath,
     },
-    shellDir: deps.shellDir,
-    sendSidecar: deps.sendSidecar,
-    onAudit: deps.onAudit,
-    subscribeView: deps.subscribeView,
   })
 }
 
-/** Built PWA location: resources in a packaged app, the build dir in dev. */
-export function defaultShellDir(paths: {
+export const defaultShellDir = (paths: {
   packaged: boolean
   resourcesPath: string
   appPath: string
-}): string {
-  return paths.packaged
-    ? path.join(paths.resourcesPath, 'pwa')
-    : path.join(paths.appPath, 'out', 'pwa')
-}
+}): string =>
+  paths.packaged ? path.join(paths.resourcesPath, 'pwa') : path.join(paths.appPath, 'out', 'pwa')

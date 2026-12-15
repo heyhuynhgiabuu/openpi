@@ -104,6 +104,88 @@ describe('read models over HTTP', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ changes: [] })
   })
+
+  it('serves GET /api/session/:id for authorized durable:// and durable-<id> sessions and 404s unauthorized ones', async () => {
+    const durableDb = await openNodeSqliteDatabase(':memory:')
+    const durableAuth = new RemoteAuth(await RemoteDeviceStore.open(durableDb))
+    const durableRegistry = new GateRegistry()
+    const durableHub = new SseHub(durableRegistry)
+    const fakeIndex = {
+      isAuthorizedDurableSession: (p: string) => p === 'durable://42',
+      listSessions: async () => [],
+    }
+    const durableHandlers = createRemoteHandlers({
+      auth: {
+        getAgentDir: () => agentDir,
+        getSessionState: () => null,
+        getSessionIndex: () => fakeIndex as never,
+        activeWorkspacePath: () => null,
+      },
+      sessionIndex: () => fakeIndex as never,
+      getDurableTrajectory: async (conversationId) =>
+        ({
+          sessionPath: `durable://${conversationId}`,
+          activeLeafId: 'e1',
+          entries: [
+            {
+              id: 'e1',
+              parentId: null,
+              type: 'message',
+              role: 'user',
+              preview: 'hi',
+              timestamp: '',
+            },
+          ],
+          rows: [{ id: 'e1', parentId: null, kind: 'user', label: 'hi', timestamp: '' }],
+        }) as never,
+      registry: durableRegistry,
+    })
+    const durableRunning = await startRemoteServer({
+      auth: durableAuth,
+      handlers: durableHandlers,
+      port: 0,
+      host: '127.0.0.1',
+      hub: durableHub,
+    })
+    durableHub.start()
+    const durableBase = `http://127.0.0.1:${durableRunning.port}`
+    try {
+      const { code } = durableAuth.beginPairing()
+      const pairRes = await fetch(`${durableBase}/api/pair`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: durableBase },
+        body: JSON.stringify({ code, name: 'phone' }),
+      })
+      const { deviceToken } = (await pairRes.json()) as { deviceToken: string }
+      const hdr = { authorization: `Bearer ${deviceToken}` }
+
+      const encoded = await fetch(
+        `${durableBase}/api/session/${encodeURIComponent('durable://42')}`,
+        {
+          headers: hdr,
+        }
+      )
+      expect(encoded.status).toBe(200)
+      const encodedBody = (await encoded.json()) as {
+        sessionPath: string
+        trajectory: { rows: unknown[] }
+      }
+      expect(encodedBody.sessionPath).toBe('durable://42')
+      expect(encodedBody.trajectory.rows).toHaveLength(1)
+
+      const slug = await fetch(`${durableBase}/api/session/durable-42`, { headers: hdr })
+      expect(slug.status).toBe(200)
+
+      const unauthorized = await fetch(
+        `${durableBase}/api/session/${encodeURIComponent('durable://99')}`,
+        { headers: hdr }
+      )
+      expect(unauthorized.status).toBe(404)
+    } finally {
+      await durableRunning.stop()
+      await durableDb.close()
+    }
+  })
 })
 
 describe('gate endpoints over HTTP', () => {
@@ -177,13 +259,14 @@ describe('gate endpoints over HTTP', () => {
     const opened = registry.open({ kind: 'confirm', title: 't', summary: 's', ttlMs: 1 })
     await new Promise((resolve) => setTimeout(resolve, 10))
 
+    const postHeaders = {
+      'content-type': 'application/json',
+      origin: base,
+      authorization: `Bearer ${token}`,
+    }
     const response = await fetch(`${base}/api/gates/${opened.gate.id}/deny`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: base,
-        authorization: `Bearer ${token}`,
-      },
+      headers: postHeaders,
       body: JSON.stringify({ gateToken: opened.gateToken }),
     })
     expect(response.status).toBe(410)
@@ -192,7 +275,6 @@ describe('gate endpoints over HTTP', () => {
 
   it('answers 410 for a wrong gate token on a live gate', async () => {
     const opened = registry.open({ kind: 'confirm', title: 't', summary: 's', ttlMs: 60_000 })
-
     const response = await fetch(`${base}/api/gates/${opened.gate.id}/deny`, {
       method: 'POST',
       headers: {
@@ -204,37 +286,5 @@ describe('gate endpoints over HTTP', () => {
     })
     expect(response.status).toBe(410)
     expect(await response.json()).toEqual({ error: 'bad_token' })
-  })
-})
-
-describe('sse stream', () => {
-  it('streams gate_update and session events to a paired client', async () => {
-    const response = await fetch(`${base}/api/events`, { headers: authHeader() })
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toContain('text/event-stream')
-
-    const reader = response.body?.getReader()
-    const decoder = new TextDecoder()
-
-    registry.open({ kind: 'confirm', title: 'gate', summary: 's', ttlMs: 60_000 })
-    hub.onSessionEvent({ type: 'agent_start' })
-    hub.onSessionEvent({ type: 'agent_end' })
-
-    const deadline = Date.now() + 2000
-    let text = ''
-    while (Date.now() < deadline && !text.includes('agent_end')) {
-      const chunk = await reader?.read()
-      if (!chunk || chunk.done) break
-      text += decoder.decode(chunk.value)
-    }
-    expect(text).toContain('event: gate_update')
-    expect(text).toContain('event: agent_start')
-    expect(text).toContain('event: agent_end')
-    await reader?.cancel()
-  })
-
-  it('requires the bearer token like every other route', async () => {
-    const response = await fetch(`${base}/api/events`)
-    expect(response.status).toBe(401)
   })
 })

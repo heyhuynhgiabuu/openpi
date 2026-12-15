@@ -10,6 +10,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { FileFinder, FileItem, GrepMatch, GrepOptions, SearchOptions } from '@ff-labs/fff-node'
+import {
+  closeLocalPiEnvFileSearch,
+  initLocalPiEnvFileSearch,
+  searchLocalPiEnvFiles,
+} from '../pi/durable/fileSearch'
 import { fallbackFileSearch, fallbackGrep } from './fffFallback'
 import { byteRangeToInclusiveChars } from './fffRanges'
 
@@ -61,6 +66,8 @@ export async function initFff(cwd: string): Promise<void> {
   // Destroy previous instance
   destroyFff()
   currentCwd = cwd
+  // Warm up pi-env nucleo file search in background (used by fffFileSearch).
+  void initLocalPiEnvFileSearch(cwd)
 
   let FileFinderCtor: typeof FileFinder
   try {
@@ -127,7 +134,8 @@ async function importFffNode(): Promise<typeof import('@ff-labs/fff-node')> {
   return import('@ff-labs/fff-node')
 }
 
-export function destroyFff(): void {
+export function destroyFff(closeConnection = false): void {
+  void closeLocalPiEnvFileSearch(closeConnection)
   if (finder) {
     try {
       finder.destroy()
@@ -141,12 +149,20 @@ export function destroyFff(): void {
 // ─── File search ──────────────────────────────────────────────────────────────
 
 /**
- * Frecency-ranked fuzzy file search.
- * Empty query returns all indexed files sorted by frecency.
+ * Fuzzy file search powered by `pi-env@1.10.0` `openFileSearch` (nucleo background
+ * tree, deferred `node_modules`), falling back to `@ff-labs/fff-node` and then the
+ * pure Node filesystem walker when unavailable.
  */
 export async function fffFileSearch(query: string, pageSize = 80): Promise<FffFileResult[]> {
   const cwd = currentCwd
-  if (!finder || !cwd) return fallbackFileSearch(cwd, query, pageSize)
+  if (!cwd) return []
+  try {
+    const piEnvItems = await searchLocalPiEnvFiles(cwd, query, pageSize)
+    if (piEnvItems !== null) return piEnvItems
+  } catch (e) {
+    console.warn('[fffHost] pi-env openFileSearch error:', e)
+  }
+  if (!finder) return fallbackFileSearch(cwd, query, pageSize)
   try {
     await waitForInitialScan(1200)
     const opts: SearchOptions = { pageSize }

@@ -1,9 +1,10 @@
 /**
  * durableMainInput.ts — prompt/steer/follow-up dispatch for the active durable
  * conversation: slash-command expansion, image preparation (vision gate +
- * Photon fitting), and submission. Extracted from durableMainCommands to keep
+ * pi-images fitting), and submission. Extracted from durableMainCommands to keep
  * both files under the size cap.
  */
+import { randomUUID } from 'node:crypto'
 import { prepareActivePromptInput, type InputImageModelsRuntime } from '../pi/durable/inputImages'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { promptText, errorText } from '../pi/durablePrompt'
@@ -54,15 +55,22 @@ export async function dispatchInputCommand(
     return
   }
   const origin: ActiveDurableContext = { ...active }
+  const requestId = cmd.requestId ?? `ipc:${convId}:${cmd.type}:${randomUUID()}`
   if (cmd.type === 'prompt') {
     void harness
-      .prompt(convId, prepared.content)
+      .prompt(convId, prepared.content, requestId)
       .then(() => deps.syncActiveSessionRow(origin))
       .catch((err) => deps.log('error', `[durable] prompt failed: ${errorText(err)}`))
     return
   }
   const mode = cmd.type === 'steer' ? 'steer' : 'followUp'
-  const queued = await harness.queue(convId, prepared.content, mode, prepared.displayText)
+  const queued = await harness.queue(
+    convId,
+    prepared.content,
+    mode,
+    prepared.displayText,
+    requestId
+  )
   void queued.settled
     .then(() => deps.syncActiveSessionRow(origin))
     .catch((err) => deps.log('warn', `[durable] queued prompt failed: ${errorText(err)}`))

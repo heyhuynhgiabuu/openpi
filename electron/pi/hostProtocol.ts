@@ -15,9 +15,27 @@ export type SidecarCommand =
       requestId?: string
       workspaceTrusted?: boolean
     }
-  | { type: 'prompt'; text: string; contextPrefix?: string; images?: PromptImage[] }
-  | { type: 'steer'; text: string; contextPrefix?: string; images?: PromptImage[] }
-  | { type: 'follow_up'; text: string; contextPrefix?: string; images?: PromptImage[] }
+  | {
+      type: 'prompt'
+      text: string
+      contextPrefix?: string
+      images?: PromptImage[]
+      requestId?: string
+    }
+  | {
+      type: 'steer'
+      text: string
+      contextPrefix?: string
+      images?: PromptImage[]
+      requestId?: string
+    }
+  | {
+      type: 'follow_up'
+      text: string
+      contextPrefix?: string
+      images?: PromptImage[]
+      requestId?: string
+    }
   | { type: 'list_prompt_templates'; requestId: string; cwd?: string; workspaceTrusted?: boolean }
   | { type: 'list_slash_commands'; requestId: string; cwd?: string; workspaceTrusted?: boolean }
   | { type: 'list_skills'; requestId: string; cwd?: string; workspaceTrusted?: boolean }

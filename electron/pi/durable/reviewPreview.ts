@@ -8,6 +8,7 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
+import { resolveToolPath } from './policyPath'
 
 /** Lines of diff shown in the dialog before it is cut off. */
 const MAX_PREVIEW_LINES = 120
@@ -43,7 +44,7 @@ export function text(value: unknown): string | null {
 }
 
 export function displayPath(cwd: string, path: string): string {
-  const absolute = isAbsolute(path) ? path : resolve(cwd, path)
+  const absolute = resolveToolPath(path, cwd, false)
   const prefix = `${resolve(cwd)}/`
   return absolute.startsWith(prefix) ? absolute.slice(prefix.length) : path
 }
@@ -182,7 +183,7 @@ export function previewForWrite(
   const content = text(input.content)
   if (!path || content === null) return null
 
-  const absolute = isAbsolute(path) ? path : resolve(cwd, path)
+  const absolute = resolveToolPath(path, cwd, false)
   const current = readTextFile(absolute)
   if (current === null) {
     // The file is missing, or it exists but review cannot read it (binary, too
@@ -258,7 +259,7 @@ export function writeReviewParts(
   if (!path || content === null) return null
 
   const shownPath = displayPath(cwd, path)
-  const absolute = isAbsolute(path) ? path : resolve(cwd, path)
+  const absolute = resolveToolPath(path, cwd, false)
   const current = readTextFile(absolute)
 
   if (current === null) {

@@ -2,8 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { registerLazyOAuthFlows } from '@earendil-works/pi-ai/lazy-oauth'
-import type { OutputLine } from '../src/lib/ipc'
-import { IPC } from '../src/lib/ipc'
+import { IPC, type OutputLine } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
 import { createSidecarMessageHandler } from './pi/messages'
 import { createRemoteHost, defaultShellDir, type RemoteHost } from './remote/remoteHost'
@@ -226,6 +225,13 @@ app.whenReady().then(async () => {
       durableMainHost
         ? durableMainHost.subscribeActiveConversationView(listener)
         : Promise.resolve(null),
+    getDurableTrajectory: (conversationId) => {
+      if (!durableMainHost) throw new Error('Durable host is not ready')
+      return durableMainHost.getSessionTrajectory(conversationId)
+    },
+    onRemoteEnabled: async () => {
+      await durableMainHost?.replayPendingUiGates()
+    },
     sendSidecar: (cmd) => durableMainHost?.sendCommand(cmd) ?? false,
     onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
     shellDir: defaultShellDir({
@@ -235,56 +241,46 @@ app.whenReady().then(async () => {
     }),
   })
 
-  // Wire sessionHost callbacks
   sessionHost.setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
   sessionHost.setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
   sessionHost.setOnStopGitMonitoring(() => {
     remoteGitPoll.stop()
-    void getGitHost().then((host) => {
-      host.stopFileTreeWatch()
-      host.stopGitPoll()
+    void getGitHost().then((h) => {
+      h.stopFileTreeWatch()
+      h.stopGitPoll()
     })
-    void getFffHost().then((host) => host.destroyFff())
+    void getFffHost().then((h) => h.destroyFff())
   })
   sessionHost.setOnMaybeCheckPiUpdate(() => {
     void maybeCheckPiUpdateOnStartup().catch((err) => {
-      const line: OutputLine = {
+      emitOutputLine({
         level: 'warn',
         text: `[updates] ${err instanceof Error ? err.message : String(err)}`,
         ts: Date.now(),
-      }
-      emitOutputLine(line)
+      })
     })
   })
-
   registerHandlers()
   initAutoUpdater(() => mainWindow)
   createWindow()
   appInitialized = true
-
   startStatusWatchers({
     getMainWindow: () => mainWindow,
     getSessionIndex: () => sessionIndex,
     checkForAppUpdate,
   })
-
   artifactWatcher = startArtifactWatcher({
     getMainWindow: () => mainWindow,
     getWorkspacePath: artifactWorkspacePath,
   })
-
   app.on('before-quit', () => artifactWatcher?.stop())
 })
-
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
-
 app.on('activate', () => {
-  // Before whenReady finishes, handlers and hosts don't exist yet; it creates the first window.
   if (appInitialized && BrowserWindow.getAllWindows().length === 0) createWindow()
 })
-
 registerUnifiedShutdown(
   app,
   () => durableMainHost,
@@ -296,7 +292,7 @@ registerUnifiedShutdown(
         g.stopGitPoll()
         g.stopFileTreeWatch()
       })
-    if (hasFffHost()) void getFffHost().then((host) => host.destroyFff())
+    if (hasFffHost()) void getFffHost().then((host) => host.destroyFff(true))
     sessionHost.clearSessionState()
     if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())
     void remoteHost?.disable()

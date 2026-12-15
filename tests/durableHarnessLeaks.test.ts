@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => ({
  * needs two spawned processes for the same throw, so the collision is constructed here instead.
  */
 vi.mock('../electron/pi/durable/mcp', () => ({
-  loadMcpExtension: async () => {
+  startMcpServers: (registry: { install: (ext: unknown) => void }) => {
     mocks.bridge()
     const tool = (name: string) => ({
       name,
@@ -52,7 +52,13 @@ vi.mock('../electron/pi/durable/mcp', () => ({
         : [tool('mcp__a_b__echo')],
       hooks: [],
     }
-    return { extension, errors: [], close: mocks.closeMcp }
+    try {
+      registry.install(extension)
+    } catch (error) {
+      void mocks.closeMcp()
+      throw error
+    }
+    return { ready: Promise.resolve(), errors: [], close: mocks.closeMcp }
   },
 }))
 

@@ -77,7 +77,11 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
   const pendingPrompts = new Map<string, (value: string) => void>()
 
   const scan = (cwd?: string) =>
-    scanDurableResources({ userAgentDir: deps.getAgentDir(), workspacePath: cwd ?? null })
+    scanDurableResources({
+      userAgentDir: deps.getAgentDir(),
+      workspacePath: cwd ?? null,
+      projectTrusted: cwd && deps.sessionIndex ? deps.sessionIndex.isWorkspaceTrusted(cwd) : false,
+    })
 
   function waitForPrompt(providerId: string, event: ProviderLoginEvent): Promise<string> {
     deps.emitLoginEvent(event)

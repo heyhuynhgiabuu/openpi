@@ -45,6 +45,10 @@ export function createDurableMainActivity(deps: {
     log: deps.hostDeps.log,
     onPrompt: (id, phase, request) => activity.onPrompt(id, phase, request.title),
   })
+  uiGate.bindDurableResolver(async (response) => {
+    const harness = await deps.getHarness().catch(() => null)
+    return harness ? harness.resolveUiGate(response) : false
+  })
   return {
     activity,
     uiGate,

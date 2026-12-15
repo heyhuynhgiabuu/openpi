@@ -5,6 +5,7 @@ import { readSettingsFlags } from '../../services/mcpConfigRead'
 
 export interface DurableCodemodeHandle {
   installed: boolean
+  extensionName?: string
   close: () => Promise<void>
 }
 
@@ -16,7 +17,7 @@ export interface DurableCodemodeOptions {
   projectTrusted?: boolean
 }
 
-function isCodemodeDisabledInSettings(options: DurableCodemodeOptions): boolean {
+export function isCodemodeDisabledInSettings(options: DurableCodemodeOptions): boolean {
   if (!options.userAgentDir) return false
   const flags = readSettingsFlags({
     agentDir: options.userAgentDir,
@@ -24,6 +25,14 @@ function isCodemodeDisabledInSettings(options: DurableCodemodeOptions): boolean 
     workspaceTrusted: options.projectTrusted === true && Boolean(options.workspacePath),
   })
   return flags.disabledBuiltins.has('codemode')
+}
+
+export function disabledCodemodeExtensionFor(
+  extensionName: string | undefined,
+  options: DurableCodemodeOptions
+): string[] {
+  if (!extensionName || !options.workspacePath) return []
+  return isCodemodeDisabledInSettings(options) ? [extensionName] : []
 }
 
 /**
@@ -38,14 +47,16 @@ export function installDurableCodemode(
     return { installed: false, close: async () => {} }
   }
   const sandbox = new CodemodeSandbox()
+  const extension = createCodemodeExtension({ sandbox })
   try {
-    registry.install(createCodemodeExtension({ sandbox }))
+    registry.install(extension)
   } catch (error) {
     void sandbox.close().catch(() => undefined)
     throw error
   }
   return {
     installed: true,
+    extensionName: extension.name,
     close: () => sandbox.close(),
   }
 }

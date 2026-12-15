@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -181,8 +182,29 @@ export function loadDurableMcpConfig(options: {
   return { servers: [...servers.values()], errors }
 }
 
+function sanitizeMcpSegment(value: string): string {
+  return value.replace(/[^A-Za-z0-9_]/g, '_')
+}
+
+function uniqueServerSegment(server: string): string {
+  const clean = sanitizeMcpSegment(server)
+  if (clean === server) return clean
+  const suffix = createHash('sha256').update(server).digest('hex').slice(0, 6)
+  return `${clean}_${suffix}`
+}
+
+/** Per-server code-mode / durable tool namespace: `mcp__<server>`, collision-safe. */
+export function mcpNamespace(server: string): string {
+  return `mcp__${uniqueServerSegment(server)}`
+}
+
+/** Per-server durable extension name for isolated namespace registration. */
+export function mcpExtensionName(server: string, scopeTag?: string): string {
+  const seg = uniqueServerSegment(server)
+  return scopeTag ? `openpi.mcp.${scopeTag}.${seg}` : `openpi.mcp.${seg}`
+}
+
 /** Tool name as the model and code-mode scripts see it: `mcp__<server>__<tool>`, sanitized. */
 export function mcpToolName(server: string, tool: string): string {
-  const clean = (value: string) => value.replace(/[^A-Za-z0-9_]/g, '_')
-  return `mcp__${clean(server)}__${clean(tool)}`
+  return `${mcpNamespace(server)}__${sanitizeMcpSegment(tool)}`
 }

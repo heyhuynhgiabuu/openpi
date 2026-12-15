@@ -98,6 +98,19 @@ export interface RemoteSessionItem {
   cost: number
 }
 
+/** Generates a unique requestId that works on both HTTPS and plain HTTP LAN origins. */
+function createRequestId(): string {
+  if (typeof crypto !== 'undefined') {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+    if (typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16)
+      crypto.getRandomValues(bytes)
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+    }
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
 export const api = {
   pair: async (code: string, name: string): Promise<{ deviceToken: string }> => {
     const response = await fetch('/api/pair', {
@@ -120,20 +133,20 @@ export const api = {
   capabilities: async (): Promise<RemoteCapabilities> =>
     remoteCapabilitiesSchema.parse(await request<unknown>('/api/capabilities')),
   sessionList: () => request<{ sessions: RemoteSessionItem[] }>('/api/session-list'),
-  sendPrompt: (text: string) =>
+  sendPrompt: (text: string, requestId?: string) =>
     request<{ ok: boolean }>('/api/session/prompt', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, requestId: requestId ?? createRequestId() }),
     }),
-  sendSteer: (text: string) =>
+  sendSteer: (text: string, requestId?: string) =>
     request<{ ok: boolean }>('/api/session/steer', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, requestId: requestId ?? createRequestId() }),
     }),
-  sendFollowUp: (text: string) =>
+  sendFollowUp: (text: string, requestId?: string) =>
     request<{ ok: boolean }>('/api/session/follow-up', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, requestId: requestId ?? createRequestId() }),
     }),
   abortSession: () =>
     request<{ ok: boolean }>('/api/session/abort', {

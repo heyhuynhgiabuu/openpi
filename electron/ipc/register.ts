@@ -183,6 +183,8 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   registerSearchIpc({
     ipcMain: deps.ipcMain,
     getCwd: () => localOnly(threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace()),
+    getWorkspaceKey: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
+    getDurableMainHost: sessionHost.getDurableMainHost,
     ensureFffInitialized: deps.ensureFffInitialized,
   })
   registerResourcesIpc({

@@ -21,6 +21,7 @@ export const sessionPromptSchema = z
     text: z.string().max(100_000),
     contextPrefix: z.string().min(1).max(100_000).optional(),
     images: z.array(promptImageSchema).max(MAX_PROMPT_IMAGES).optional(),
+    requestId: z.string().trim().min(1).max(128).optional(),
   })
   .refine(
     (value) => value.text.length > 0 || (value.images?.length ?? 0) > 0,

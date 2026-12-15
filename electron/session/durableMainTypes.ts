@@ -111,5 +111,12 @@ export interface DurableMainHost {
     options: OpenRemoteTerminalOptions
   ): Promise<RemoteTerminalSession>
   evictRemoteTarget(targetId: string): void
+  onWorkspaceTrustChanged(cwd: string): Promise<void>
+  replayPendingUiGates(): Promise<void>
+  searchWorkspaceFiles(
+    cwd: string,
+    query: string,
+    pageSize?: number
+  ): Promise<Array<{ relativePath: string; fileName: string; dir: string }> | null>
   close(): Promise<void>
 }

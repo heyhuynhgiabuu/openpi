@@ -1,22 +1,28 @@
 import type { Context } from '@earendil-works/chord/context'
 import {
+  AgentDoc,
   ToolTask,
   createRegistry,
   defineExtension,
   hook,
   type DocumentReader,
+  type Harness,
   type Registry,
 } from '@earendil-works/pi-durable'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
-import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
 import { createBrowserToolsExtension } from './browserTools'
-import { installDurableCodemode } from './codemodeWiring'
+import { disabledCodemodeExtensionFor, installDurableCodemode } from './codemodeWiring'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
-import { installDurableMcp } from './mcpWiring'
+import type { PiEnvFileResult } from './fileSearch'
+import { createWorkspaceFileSearchPool } from './fileSearchPool'
+import { conversationIdOf } from './ids'
+import { createMemoizedPiImages } from './inputImages'
+import { createWorkspaceMcpController, warnUntrustedProjectConfig } from './mcpWiring'
+import { resolveRegistryExtensions } from './multiHarnessMcp'
 import {
   createMultiHarnessEnvController,
   effectiveAgentCwd,
@@ -29,24 +35,28 @@ import { reviewToolHooks } from './review'
 import { dynamicCustomizationsExtension } from './sections'
 import { discoverSubagentPresets } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
-
-/**
- * Registry, dynamic per-workspace customizations cache, execution env, and bash runner pool
- * for `openMultiDurableHarness`. Zero `electron` or legacy SDK imports.
- */
+import { createDurableUiGateController, type DurableUiGateController } from './uiGate'
 
 export interface MultiHarnessEnvironment {
   readonly registry: Registry
   readonly envController: MultiHarnessEnvController
+  readonly uiGate: DurableUiGateController
   readonly diagnostics: CustomizationDiagnostic[]
+  bindHarness(harness: Harness): void
   resolveCustomizations(cwd?: string): Promise<DurableCustomizations>
   bashRunnerFor(conversationId: number, cwd: string): Promise<BashRunner>
   evictRemoteTarget(targetId: string): void
   installCodemode(): { close(): Promise<void> }
   installMcp(): Promise<(() => Promise<void>) | undefined>
-  /** Memoized Photon processor; undefined when the WASM fails to load. */
+  syncWorkspaceTrust(workspacePath: string): Promise<void>
+  foreignMcpExtensionsFor(workspacePath: string): string[]
+  searchWorkspaceFiles(
+    cwd: string,
+    query: string,
+    pageSize?: number
+  ): Promise<PiEnvFileResult[] | null>
+  closeFileSearches(): Promise<void>
   getImageProcessor(): Promise<ImageProcessor | undefined>
-  /** Install `openpi.browser` tools + the fit-images hook when a bridge exists. */
   installBrowserTools(): Promise<void>
   cancelAllBash(): void
   clearCaches(): void
@@ -60,22 +70,23 @@ export function createMultiHarnessEnvironment(
   const diagnostics: CustomizationDiagnostic[] = []
   const customizationsCache = new Map<string, DurableCustomizations>()
   const bashRunners = new Map<string, BashRunner>()
+  const warnedUntrustedWorkspaces = new Set<string>()
+  let harnessRef: Harness | null = null
+  let codemodeExtName: string | undefined
 
-  // One WASM load per app: shared by prompt-image fitting and fit-images hooks.
-  let imageProcessorPromise: Promise<ImageProcessor | undefined> | undefined
-  const getImageProcessor = (): Promise<ImageProcessor | undefined> => {
-    imageProcessorPromise ??= createNodePhotonImages().then(
-      (processor) => processor,
-      (error) => {
-        diagnostics.push({
-          type: 'warning',
-          message: `image processor unavailable: ${error instanceof Error ? error.message : String(error)}`,
-        })
-        return undefined
-      }
-    )
-    return imageProcessorPromise
-  }
+  const localWorkspaceOf = (cwd?: string | null): string =>
+    cwd && !isRemoteWorkspaceKey(cwd) ? cwd : ''
+
+  const warnUntrusted = (ws: string, trusted: boolean): void =>
+    warnUntrustedProjectConfig(ws, trusted, warnedUntrustedWorkspaces, diagnostics)
+  const uiGate = createDurableUiGateController({
+    getHarness: () => harnessRef,
+    onGateOpened: options.onUiGateOpened,
+    onGateClosed: options.onUiGateClosed,
+  })
+  const getImageProcessor = createMemoizedPiImages((message) =>
+    diagnostics.push({ type: 'warning', message })
+  )
 
   const isTrusted = (cwd?: string): boolean =>
     cwd && !isRemoteWorkspaceKey(cwd) ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
@@ -101,7 +112,7 @@ export function createMultiHarnessEnvironment(
     }
     const trusted = remote ? false : isTrusted(cwd)
     const effectiveWorkspace = remote ? null : (cwd ?? null)
-    const key = `${effectiveWorkspace ?? ''}\u0000${trusted ? '1' : '0'}`
+    const key = `${effectiveWorkspace ?? ''}\u0000${trusted ? '1' : '0'}\u0000${remote ? '1' : '0'}`
     const cached = customizationsCache.get(key)
     if (cached) return cached
     const found = await discoverCustomizations({
@@ -109,8 +120,9 @@ export function createMultiHarnessEnvironment(
       workspacePath: effectiveWorkspace,
       projectTrusted: trusted,
     })
-    customizationsCache.set(key, found)
-    return found
+    const result = remote ? { ...found, isRemote: true } : found
+    customizationsCache.set(key, result)
+    return result
   }
 
   const resolveToolContext = async (
@@ -123,7 +135,11 @@ export function createMultiHarnessEnvironment(
       return { workspacePath: state.remoteCwd, isRemote: true }
     }
     const ws = workspaceOf(conversationId)
-    return { workspacePath: ws ? effectiveAgentCwd(ws) : null, isRemote: false }
+    if (ws) return { workspacePath: effectiveAgentCwd(ws), isRemote: false }
+    // Fallback to persisted AgentDoc.cwd so restarted unopened conversations/subagents
+    // can never bypass workspace scope checks with workspacePath: null.
+    const agent = await read.snapshot(AgentDoc, conversationIdOf(conversationId), hookCtx)
+    return { workspacePath: agent?.cwd ?? null, isRemote: false }
   }
 
   const registry = createRegistry()
@@ -140,6 +156,9 @@ export function createMultiHarnessEnvironment(
             ToolTask,
             policyToolHooks({
               ...policyWiring,
+              durableGate: uiGate.hookBridge,
+              userAgentDir: options.userAgentDir,
+              requireWorkspaceScope: true,
               resolvePolicyContext: resolveToolContext,
             })
           ),
@@ -156,24 +175,52 @@ export function createMultiHarnessEnvironment(
             ToolTask,
             reviewToolHooks({
               ...options.review,
+              durableGate: uiGate.hookBridge,
               resolveReviewContext: resolveToolContext,
-              readRemoteFile: (conversationId, filePath) =>
-                envController.readRemoteFileForReview(conversationId, filePath, ctx),
+              readRemoteFile: (conversationId, filePath, _signal, hookCtx) =>
+                envController.readRemoteFileForReview(conversationId, filePath, hookCtx ?? ctx),
             })
           ),
         ],
       })
     )
   }
+  const fileSearchPool = createWorkspaceFileSearchPool(envController)
+  const mcpController = createWorkspaceMcpController({
+    registry,
+    userAgentDir: options.userAgentDir,
+    toolsEnabled: options.tools !== false,
+    isTrusted,
+    localWorkspaceOf,
+    warnedUntrusted: warnedUntrustedWorkspaces,
+    diagnostics,
+  })
   if (options.tools !== false && options.subagents !== false) {
-    const presets = discoverSubagentPresets({ userAgentDir: options.userAgentDir })
-    registry.install(createSubagentsExtension(presets))
+    registry.install(
+      createSubagentsExtension(
+        (cwd) => {
+          const ws = localWorkspaceOf(cwd)
+          const trusted = isTrusted(ws)
+          warnUntrusted(ws, trusted)
+          return discoverSubagentPresets({
+            userAgentDir: options.userAgentDir,
+            workspacePath: ws || null,
+            projectTrusted: trusted,
+          })
+        },
+        (cwd) => resolveRegistryExtensions(registry, mcpController.foreignExtensionsFor(cwd ?? ''))
+      )
+    )
   }
 
   return {
     registry,
     envController,
+    uiGate,
     diagnostics,
+    bindHarness(harness: Harness): void {
+      harnessRef = harness
+    },
     getImageProcessor,
     resolveCustomizations,
     async bashRunnerFor(conversationId: number, cwd: string): Promise<BashRunner> {
@@ -191,37 +238,43 @@ export function createMultiHarnessEnvironment(
     evictRemoteTarget(targetId: string): void {
       const prefix = `${targetId}\u0000`
       for (const [key, runner] of bashRunners.entries()) {
-        if (key.startsWith(prefix)) {
-          runner.cancelAll()
-          bashRunners.delete(key)
-        }
+        if (!key.startsWith(prefix)) continue
+        runner.cancelAll()
+        bashRunners.delete(key)
       }
       envController.evictTarget(targetId)
     },
     installCodemode() {
-      return installDurableCodemode(registry, {
+      const handle = installDurableCodemode(registry, {
         enabled: options.codemode ?? options.tools !== false,
         userAgentDir: options.userAgentDir,
+        workspacePath: null,
         projectTrusted: false,
       })
+      codemodeExtName = handle.extensionName
+      return handle
     },
     async installMcp() {
-      if (!options.userAgentDir || options.tools === false) return undefined
-      try {
-        const mcp = await installDurableMcp(
-          registry,
-          { agentDir: options.userAgentDir, workspacePath: '', projectTrusted: false },
-          diagnostics
-        )
-        return mcp.close
-      } catch (error) {
-        diagnostics.push({
-          type: 'warning',
-          message: `MCP init skipped: ${error instanceof Error ? error.message : String(error)}`,
-        })
-        return undefined
-      }
+      await mcpController.sync(options.initialWorkspacePath ?? '')
+      return () => mcpController.close()
     },
+    async syncWorkspaceTrust(ws: string) {
+      customizationsCache.clear()
+      await mcpController.sync(ws)
+    },
+    foreignMcpExtensionsFor: (ws) => {
+      const localWs = localWorkspaceOf(ws)
+      return [
+        ...mcpController.foreignExtensionsFor(ws),
+        ...disabledCodemodeExtensionFor(codemodeExtName, {
+          userAgentDir: options.userAgentDir,
+          workspacePath: localWs,
+          projectTrusted: isTrusted(localWs),
+        }),
+      ]
+    },
+    searchWorkspaceFiles: (cwd, query, pageSize) => fileSearchPool.search(cwd, query, pageSize),
+    closeFileSearches: () => fileSearchPool.closeAll(),
     async installBrowserTools() {
       const wiring = options.browserAgent
       if (!wiring || options.tools === false) return
@@ -234,8 +287,6 @@ export function createMultiHarnessEnvironment(
           watchRunSettled: wiring.watchRunSettled,
         })
       )
-      // Screenshots reach the model as image content; fit them to the model's
-      // limits before commit (MCP image tools benefit too).
       const processor = await getImageProcessor()
       if (processor) registry.install(createFitImagesExtension(processor))
     },
@@ -243,8 +294,6 @@ export function createMultiHarnessEnvironment(
       for (const runner of bashRunners.values()) runner.cancelAll()
       bashRunners.clear()
     },
-    clearCaches() {
-      customizationsCache.clear()
-    },
+    clearCaches: () => customizationsCache.clear(),
   }
 }

@@ -7,6 +7,7 @@ import type { SessionEvent } from '../src/lib/ipc'
 function stubBridge() {
   let onRequest: ((request: ExtensionUiRequest) => void) | undefined
   let onEvent: ((event: SessionEvent) => void) | undefined
+  const resolveExtensionUi = vi.fn()
   vi.stubGlobal('openpi', {
     onExtensionUiRequest: (cb: (request: ExtensionUiRequest) => void) => {
       onRequest = cb
@@ -16,11 +17,12 @@ function stubBridge() {
       onEvent = cb
       return () => {}
     },
-    resolveExtensionUi: vi.fn(),
+    resolveExtensionUi,
   })
   return {
     request: (request: ExtensionUiRequest) => onRequest?.(request),
     event: (event: SessionEvent) => onEvent?.(event),
+    resolveExtensionUi,
   }
 }
 
@@ -73,5 +75,23 @@ describe('extension ui dialog lifecycle', () => {
 
     expect(root.dialog.request()?.id).toBe('a')
     root.dispose()
+  })
+
+  it('queues parallel gates FIFO without overwriting and preserves durable gate:* on unmount', async () => {
+    const { bridge, root } = await setup()
+
+    bridge.request({ id: 'gate:1:10:policy:c1', method: 'confirm', title: 'First?' })
+    bridge.request({ id: 'gate:1:11:policy:c2', method: 'confirm', title: 'Second?' })
+    flush()
+    expect(root.dialog.request()?.id).toBe('gate:1:10:policy:c1')
+
+    root.dialog.respond({ confirmed: true })
+    flush()
+    expect(root.dialog.request()?.id).toBe('gate:1:11:policy:c2')
+
+    // Unmounting (e.g. renderer reload Cmd+R) must NOT auto-cancel durable `gate:*`.
+    bridge.resolveExtensionUi.mockClear()
+    root.dispose()
+    expect(bridge.resolveExtensionUi).not.toHaveBeenCalled()
   })
 })

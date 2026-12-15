@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
-import { discoverContextFiles } from '../electron/pi/durable/contextFiles'
+import { discoverContextFiles, discoverMemoryFiles } from '../electron/pi/durable/contextFiles'
+import { formatMemorySection } from '../electron/pi/durable/sections'
 import { openDurableHarness } from '../electron/pi/durable/harness'
 
 const dirs: string[] = []
@@ -89,5 +90,63 @@ describe('discoverContextFiles', () => {
     } finally {
       await harness.close()
     }
+  })
+
+  it('loads curated global and trusted project MEMORY.md as a bounded index with provenance', () => {
+    const { agentDir, workspace } = makeTree()
+    writeFileSync(path.join(agentDir, 'MEMORY.md'), 'global memory note')
+    mkdirSync(path.join(workspace, '.pi'), { recursive: true })
+    writeFileSync(
+      path.join(workspace, '.pi', 'MEMORY.md'),
+      Array.from({ length: 15 }, (_, i) => `line-${i + 1}`).join('\n')
+    )
+
+    const untrusted = discoverMemoryFiles({
+      userAgentDir: agentDir,
+      workspacePath: workspace,
+      projectTrusted: false,
+    })
+    expect(untrusted.map((m) => m.scope)).toEqual(['global'])
+
+    const trusted = discoverMemoryFiles({
+      userAgentDir: agentDir,
+      workspacePath: workspace,
+      projectTrusted: true,
+      maxLines: 5,
+    })
+    expect(trusted).toHaveLength(2)
+    expect(trusted[1]?.scope).toBe('project')
+    expect(trusted[1]?.truncated).toBe(true)
+    expect(trusted[1]?.content).toContain('line-5')
+    expect(trusted[1]?.content).not.toContain('line-6')
+    expect(trusted[1]?.content).toContain('truncated MEMORY.md')
+
+    const rendered = formatMemorySection(trusted)
+    expect(rendered).toContain('# Curated Memory')
+    expect(rendered).toContain('explicit user approval')
+    expect(rendered).toContain('(project)')
+  })
+
+  it('truncates multi-byte UTF-8 MEMORY.md on codepoint boundaries with zero U+FFFD and enforces 24 KiB cap', () => {
+    const { agentDir, workspace } = makeTree()
+    // 4-byte emoji + 3-byte Vietnamese chars that would split mid-sequence on naive Buffer.subarray.
+    const multiByte = '🚀 Tiếng Việt bảo mật — '.repeat(800)
+    writeFileSync(path.join(agentDir, 'MEMORY.md'), multiByte, 'utf8')
+    mkdirSync(path.join(workspace, '.pi'), { recursive: true })
+    writeFileSync(path.join(workspace, '.pi', 'MEMORY.md'), '🔥 Dự án — '.repeat(2000), 'utf8')
+
+    const files = discoverMemoryFiles({
+      userAgentDir: agentDir,
+      workspacePath: workspace,
+      projectTrusted: true,
+      maxBytes: 15_000,
+    })
+    expect(files.length).toBeGreaterThanOrEqual(1)
+    let totalBytes = 0
+    for (const file of files) {
+      expect(file.content).not.toContain('\uFFFD')
+      totalBytes += Buffer.byteLength(file.content, 'utf8')
+    }
+    expect(totalBytes).toBeLessThanOrEqual(24 * 1024 + 512)
   })
 })

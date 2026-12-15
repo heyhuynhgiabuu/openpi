@@ -9,6 +9,7 @@ import type {
   RemoteTerminalSession,
 } from './remoteEnvManager'
 export type { OpenRemoteTerminalOptions, RemoteTerminalSession }
+import type { ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import type {
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
@@ -22,6 +23,8 @@ import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
 import type { ImportResult } from './importer'
 import type { DurableBrowserAgentWiring, DurablePolicyWiring, DurableReviewWiring } from './types'
+import type { PendingUiGateSummary } from './uiGate'
+export type { PendingUiGateSummary }
 import type {
   DurableCompaction,
   DurableModelRef,
@@ -81,6 +84,12 @@ export interface MultiDurableHarnessOptions {
   useLocalDaemon?: boolean
   /** Report callback for faulted/interrupted durable tasks. */
   onReport?: (report: Report) => void
+  /** Called when a durable `beforeTool` gate parks (or rehydrates on restart). */
+  onUiGateOpened?: (gate: PendingUiGateSummary) => void
+  /** Called when a durable `beforeTool` gate is resolved via signal. */
+  onUiGateClosed?: (gate: PendingUiGateSummary) => void
+  /** Initial local workspace path for loading trusted project MCP/codemode config. */
+  initialWorkspacePath?: string | null
 }
 
 export interface ManagedConversationState {
@@ -123,14 +132,19 @@ export interface MultiDurableHarness {
   hasConversation(conversationId: number): boolean
   listOpenConversationIds(): number[]
 
-  prompt(conversationId: number, content: UserInput): Promise<DurableSubmitResult>
+  prompt(
+    conversationId: number,
+    content: UserInput,
+    requestId?: string
+  ): Promise<DurableSubmitResult>
   queue(
     conversationId: number,
     content: UserInput,
     mode: 'steer' | 'followUp',
-    displayText?: string
+    displayText?: string,
+    requestId?: string
   ): Promise<DurableQueued>
-  /** Shared Photon image processor; undefined when unavailable. */
+  /** Shared pi-images processor; undefined when unavailable. */
   getImageProcessor(): Promise<ImageProcessor | undefined>
   abort(conversationId: number): Promise<void>
   configure(
@@ -220,6 +234,30 @@ export interface MultiDurableHarness {
     parentConversationId: number,
     selector: { name?: string; childConversationId?: number }
   ): Promise<StopSubagentResult>
+  /** Deliver a UI approval/denial signal to a durable parked `beforeTool` gate. */
+  resolveUiGate(response: ExtensionUiResponse): Promise<boolean>
+  /** List currently persisted live sleeping UI gates. */
+  listPendingUiGates(): Promise<PendingUiGateSummary[]>
+  /** Rehydrate surviving parked UI gates after restart and re-emit them to UI/Remote. */
+  rehydratePendingUiGates(): Promise<PendingUiGateSummary[]>
+  /** Re-emit every live sleeping gate (used on renderer reload & RemoteHost enable). */
+  replayPendingUiGates(): Promise<PendingUiGateSummary[]>
+  /** Read-only trajectory projection without opening/tracking or calling `harness.resume()`. */
+  readSessionTrajectory(
+    conversationId: number,
+    sessionPath: string,
+    header: SessionFileHeader,
+    branchConversationIds?: readonly number[],
+    leafId?: string
+  ): Promise<SessionTrajectoryResponse>
+  /** Fuzzy file search over the shared `pi-env` local or remote execution env. */
+  searchWorkspaceFiles(
+    cwd: string,
+    query: string,
+    pageSize?: number
+  ): Promise<Array<{ relativePath: string; fileName: string; dir: string }> | null>
+  /** Reconcile workspace trust state (MCP, codemode, customizations cache) for `workspacePath`. */
+  syncWorkspaceTrust(workspacePath: string): Promise<void>
   waitIdle(): Promise<void>
   close(): Promise<void>
 }

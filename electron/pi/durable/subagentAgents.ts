@@ -129,12 +129,18 @@ export function discoverSubagentPresets(options: {
  */
 export function buildChildAgentChange(
   preset: SubagentPreset | undefined,
-  parentAgent: Pick<Agent, 'extensions' | 'tools' | 'callable'>
+  parentAgent: Pick<Agent, 'extensions' | 'tools' | 'callable'>,
+  extraRemovedExtensions?: readonly Extension[]
 ): AgentChange {
   const subagentsExt: Extension | undefined = parentAgent.extensions.find(
     (ext) => ext.name === SUBAGENTS_EXTENSION_NAME
   )
-  const extensions = subagentsExt ? { remove: [subagentsExt] } : undefined
+  const removed: Extension[] = []
+  if (subagentsExt) removed.push(subagentsExt)
+  for (const ext of extraRemovedExtensions ?? []) {
+    if (!removed.some((r) => r.name === ext.name)) removed.push(ext)
+  }
+  const extensions = removed.length > 0 ? { remove: removed } : undefined
 
   const availableTools = new Map<string, ToolRegistration>()
   for (const tool of [...parentAgent.tools, ...parentAgent.callable]) {

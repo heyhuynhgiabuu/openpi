@@ -80,6 +80,7 @@ describe('scanDurableResources', () => {
       userAgentDir: agentDir,
       workspacePath: workspace,
       homeDir: home,
+      projectTrusted: true,
     })
 
     expect(result.skills.map((s) => s.name).sort()).toEqual([
@@ -115,6 +116,7 @@ describe('scanDurableResources', () => {
       userAgentDir: agentDir,
       workspacePath: workspace,
       homeDir: home,
+      projectTrusted: true,
     })
 
     expect(result.prompts).toHaveLength(1)
@@ -154,6 +156,7 @@ describe('scanDurableResources', () => {
       userAgentDir: agentDir,
       workspacePath: workspace,
       homeDir: home,
+      projectTrusted: true,
     })
     const shared = result.skills.find((s) => s.name === 'shared')
     expect(shared?.scope).toBe('project')
@@ -206,6 +209,7 @@ describe('scanDurableResources', () => {
       userAgentDir: agentDir,
       workspacePath: workspace,
       homeDir: home,
+      projectTrusted: true,
     })
 
     expect(result.themes.map((theme) => theme.name)).toEqual(['Ocean'])

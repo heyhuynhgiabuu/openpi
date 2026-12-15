@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
+import { createRegistry } from '@earendil-works/pi-durable'
 import { openDurableHarness } from '../electron/pi/durable/harness'
-import { loadMcpExtension } from '../electron/pi/durable/mcp'
-import { loadDurableMcpConfig } from '../electron/pi/durable/mcpConfig'
+import { loadMcpExtension, startMcpServers } from '../electron/pi/durable/mcp'
+import { loadDurableMcpConfig, mcpNamespace } from '../electron/pi/durable/mcpConfig'
 import { MCP_ECHO_PREFIX } from './fixtures/mcp-stdio-server.js'
 
 /**
@@ -246,6 +247,13 @@ describe('durable mcp bridge cleanup', () => {
     } finally {
       await bridge.close()
     }
+  })
+
+  it('registers per-server namespaces without blocking startup', async () => {
+    const registry = createRegistry()
+    const handle = startMcpServers(registry, [], undefined, () => undefined)
+    await handle.ready
+    await handle.close()
   })
 })
 

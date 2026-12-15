@@ -154,6 +154,29 @@ export function projectEntryRecord(record: EntryRecord): OpenPiConversationEntry
     return entry
   }
 
+  if (record.kind === 'openpi.subagent.settled') {
+    const data: Record<string, unknown> =
+      record.data !== null && typeof record.data === 'object' && !Array.isArray(record.data)
+        ? (record.data as Record<string, unknown>)
+        : {}
+    const name = typeof data.name === 'string' ? data.name : 'subagent'
+    const status = typeof data.status === 'string' ? data.status : 'done'
+    const preview = typeof data.answerPreview === 'string' ? data.answerPreview : ''
+    const reason = typeof data.reason === 'string' ? data.reason : ''
+    const fallbackText =
+      status === 'done'
+        ? `[Background subagent "${name}" completed]${preview ? `\n\n${preview}` : ''}`
+        : `[Background subagent "${name}" ended without an answer${reason ? ` (${reason})` : ''}]`
+    return {
+      id,
+      kind: record.kind,
+      timestamp,
+      role: 'custom',
+      content: msgData?.content ?? fallbackText,
+      details: record.data,
+    }
+  }
+
   if (!msgData) return null
   if (record.kind === 'pi.system') return null
   const custom: OpenPiConversationEntry = {

@@ -101,10 +101,11 @@ export function registerSessionsIpc(deps: SessionsIpcDeps): void {
   registerSessionLifecycleIpc(deps)
 
   deps.ipcMain.handle(IPC.SEND_PROMPT, async (_event, raw: unknown): Promise<void> => {
-    const { text, images } = sessionPromptSchema.parse(raw)
+    const { text, images, requestId } = sessionPromptSchema.parse(raw)
     if (!(await deps.ensureActiveSession())) return
     const cmd: Extract<SidecarCommand, { type: 'prompt' }> = { type: 'prompt', text }
     if (images && images.length > 0) cmd.images = images
+    if (requestId) cmd.requestId = requestId
     deps.sendSidecar(cmd)
   })
 
@@ -132,37 +133,40 @@ export function registerSessionsIpc(deps: SessionsIpcDeps): void {
 
   deps.ipcMain.handle(IPC.SESSION_PROMPT, async (_event, raw: unknown) => {
     if (!(await deps.ensureActiveSession())) return
-    const { text, contextPrefix, images } = sessionPromptSchema.parse(raw)
+    const { text, contextPrefix, images, requestId } = sessionPromptSchema.parse(raw)
     const cmd: Extract<SidecarCommand, { type: 'prompt' }> = {
       type: 'prompt',
       text,
       contextPrefix: injectWorkbenchPrefix(contextPrefix, deps.buildWorkbenchContextPrefix),
     }
     if (images && images.length > 0) cmd.images = images
+    if (requestId) cmd.requestId = requestId
     deps.sendSidecar(cmd)
   })
 
   deps.ipcMain.handle(IPC.SESSION_STEER, async (_event, raw: unknown) => {
     if (!(await deps.ensureActiveSession())) return
-    const { text, contextPrefix, images } = sessionPromptSchema.parse(raw)
+    const { text, contextPrefix, images, requestId } = sessionPromptSchema.parse(raw)
     const cmd: Extract<SidecarCommand, { type: 'steer' }> = {
       type: 'steer',
       text,
       contextPrefix: injectWorkbenchPrefix(contextPrefix, deps.buildWorkbenchContextPrefix),
     }
     if (images && images.length > 0) cmd.images = images
+    if (requestId) cmd.requestId = requestId
     deps.sendSidecar(cmd)
   })
 
   deps.ipcMain.handle(IPC.SESSION_FOLLOW_UP, async (_event, raw: unknown) => {
     if (!(await deps.ensureActiveSession())) return
-    const { text, contextPrefix, images } = sessionPromptSchema.parse(raw)
+    const { text, contextPrefix, images, requestId } = sessionPromptSchema.parse(raw)
     const cmd: Extract<SidecarCommand, { type: 'follow_up' }> = {
       type: 'follow_up',
       text,
       contextPrefix: injectWorkbenchPrefix(contextPrefix, deps.buildWorkbenchContextPrefix),
     }
     if (images && images.length > 0) cmd.images = images
+    if (requestId) cmd.requestId = requestId
     deps.sendSidecar(cmd)
   })
 

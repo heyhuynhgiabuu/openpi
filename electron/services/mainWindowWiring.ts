@@ -43,6 +43,7 @@ export function openMainWindow(deps: MainWindowWiringDeps): void {
           void deps
             .getDurableMainHost()
             ?.warmup()
+            .then(() => deps.getDurableMainHost()?.replayPendingUiGates())
             .then(() => sessionHost.refreshSessionIndex()),
         setPtySender: (w) =>
           void getPtyHost().then((pty) => {

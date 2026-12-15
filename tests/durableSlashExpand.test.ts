@@ -29,6 +29,7 @@ const found: DurableCustomizations = {
     },
   ],
   contextFiles: [],
+  memoryFiles: [],
   diagnostics: [],
 }
 

@@ -19,21 +19,44 @@ import type { DurableCustomizations } from './customizations'
  * Themes stay renderer-owned (presentation only).
  */
 
-/** Render the model-invocable skills as one section; `undefined` when there are none. */
-export function skillsSection(all: DurableCustomizations['skills']): PromptSection {
+const MAX_SKILL_DESCRIPTION_CHARS = 240
+const MAX_SKILLS_INDEX_CHARS = 16 * 1024
+
+/** Compact skill index (name, concise description, optional file path) — never dumps full `skill.body`. */
+export function formatSkillsIndex(
+  all: DurableCustomizations['skills'],
+  includeFilePaths = true
+): string | undefined {
   // `disableModelInvocation` skills are offered only by `/skill:name`, never in the prompt.
   const skills = all.filter((skill) => !skill.slashOnly)
-  return section('skills', () => {
-    if (skills.length === 0) return undefined
-    // The base directory matters: a skill may reference bundled files relative to it.
-    const body = skills
-      .map(
-        (skill) =>
-          `## ${skill.name}\n${skill.description}\nBase directory: ${skill.baseDir}\n\n${skill.body}`
-      )
-      .join('\n\n')
-    return `Load a skill when its description matches the task.\n\n${body}`
-  })
+  if (skills.length === 0) return undefined
+  const header = includeFilePaths
+    ? 'Available skills — read the listed SKILL.md file on demand when its description matches the task:\n\n'
+    : 'Available user skills — the user can expand any of these into the conversation via `/skill:<name>`:\n\n'
+  const lines: string[] = []
+  let total = header.length
+  for (const skill of skills) {
+    const rawDesc = skill.description.replace(/\s+/g, ' ').trim()
+    const desc =
+      rawDesc.length > MAX_SKILL_DESCRIPTION_CHARS
+        ? `${rawDesc.slice(0, MAX_SKILL_DESCRIPTION_CHARS - 1)}…`
+        : rawDesc
+    const summary = desc ? `: ${desc}` : ''
+    const location = includeFilePaths ? ` (file: \`${skill.filePath}\`)` : ''
+    const line = `- **${skill.name}**${summary}${location}`
+    if (total + line.length + 1 > MAX_SKILLS_INDEX_CHARS) {
+      lines.push('- *(additional skills omitted to stay within prompt budget)*')
+      break
+    }
+    lines.push(line)
+    total += line.length + 1
+  }
+  return `${header}${lines.join('\n')}`
+}
+
+/** Render the model-invocable skills as one compact index section; `undefined` when there are none. */
+export function skillsSection(all: DurableCustomizations['skills']): PromptSection {
+  return section('skills', () => formatSkillsIndex(all))
 }
 
 /** Advertise the prompt templates; bodies are expanded on invocation, never offered as context. */
@@ -58,12 +81,26 @@ export function contextFilesSection(files: DurableCustomizations['contextFiles']
   })
 }
 
+/** Render curated `MEMORY.md` files as a bounded read-only index with explicit provenance. */
+export function formatMemorySection(
+  files: DurableCustomizations['memoryFiles']
+): string | undefined {
+  if (files.length === 0) return undefined
+  const blocks = files.map((file) => `## ${file.path} (${file.scope})\n\n${file.content}`)
+  return `# Curated Memory\n\nBounded read-only memory index (modifications require explicit user approval):\n\n${blocks.join('\n\n')}`
+}
+
+export function memorySection(files: DurableCustomizations['memoryFiles']): PromptSection {
+  return section('memory', () => formatMemorySection(files))
+}
+
 /** The customizations extension, built from already-discovered resources. */
 export function customizationsExtension(found: DurableCustomizations): Extension<ToolRegistration> {
   return defineExtension({
     name: 'openpi.customizations',
     sections: [
       contextFilesSection(found.contextFiles),
+      memorySection(found.memoryFiles),
       skillsSection(found.skills),
       promptsSection(found.prompts),
     ],
@@ -90,21 +127,21 @@ export function dynamicCustomizationsExtension(
         const blocks = found.contextFiles.map((file) => `## ${file.path}\n\n${file.content}`)
         return `# Project Context\n\nProject-specific instructions and guidelines:\n\n${blocks.join('\n\n')}`
       }),
+      section('memory', async (input, context) => {
+        const found = await resolve(input.agent.cwd, {
+          conversationId: Number(input.conversationId),
+          read: input.read,
+          context,
+        })
+        return formatMemorySection(found.memoryFiles)
+      }),
       section('skills', async (input, context) => {
         const found = await resolve(input.agent.cwd, {
           conversationId: Number(input.conversationId),
           read: input.read,
           context,
         })
-        const skills = found.skills.filter((skill) => !skill.slashOnly)
-        if (skills.length === 0) return undefined
-        const body = skills
-          .map(
-            (skill) =>
-              `## ${skill.name}\n${skill.description}\nBase directory: ${skill.baseDir}\n\n${skill.body}`
-          )
-          .join('\n\n')
-        return `Load a skill when its description matches the task.\n\n${body}`
+        return formatSkillsIndex(found.skills, !found.isRemote)
       }),
       section('prompts', async (input, context) => {
         const found = await resolve(input.agent.cwd, {

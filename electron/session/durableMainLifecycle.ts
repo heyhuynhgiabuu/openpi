@@ -42,7 +42,7 @@ export async function openMainModelsRuntime(deps: {
   })
 }
 
-export function openMainMultiHarness(deps: {
+export async function openMainMultiHarness(deps: {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
   getAgentDir: () => string
@@ -55,12 +55,14 @@ export function openMainMultiHarness(deps: {
   ) => string
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }): Promise<MultiDurableHarness> {
+  const initialWorkspacePath = await deps.sessionIndex.getLastWorkspace().catch(() => null)
   // The wiring's settle watcher resolves the harness lazily — it is only
   // called from inside tool execution, long after open resolves.
   const harnessPromise = openMultiDurableHarness({
     storage: deps.unifiedDb.storage,
     models: deps.runtime.models,
     userAgentDir: deps.getAgentDir(),
+    initialWorkspacePath,
     isWorkspaceTrusted: (cwd) => deps.sessionIndex.isWorkspaceTrusted(cwd),
     resolveSshTarget: deps.resolveSshTarget,
     resolveRemoteBinary: deps.resolveRemoteBinary,
@@ -77,6 +79,8 @@ export function openMainMultiHarness(deps: {
       watchRunSettled: (conversationId, onSettled) =>
         harnessPromise.then((harness) => harness.watchRunSettled(conversationId, onSettled)),
     },
+    onUiGateOpened: (gate) => deps.uiGate.onDurableGateOpened(gate),
+    onUiGateClosed: (gate) => deps.uiGate.onDurableGateClosed(gate),
     onReport: (r) => {
       const msg = r.error instanceof Error ? r.error.message : String(r.error)
       deps.log(r.kind === 'task_interrupted' ? 'warn' : 'error', `[durable] ${r.kind}: ${msg}`)

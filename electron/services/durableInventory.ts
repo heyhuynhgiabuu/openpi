@@ -48,7 +48,11 @@ export function discoverDurableCustomizationsInventory(options: {
   applyPreference: (item: CustomizationItem) => CustomizationItem
 }): CustomizationsInventory {
   const { cwd, agentDir, workspaceTrusted, applyPreference } = options
-  const scanned = scanDurableResources({ userAgentDir: agentDir, workspacePath: cwd })
+  const scanned = scanDurableResources({
+    userAgentDir: agentDir,
+    workspacePath: cwd,
+    projectTrusted: workspaceTrusted,
+  })
   const diagnostics = [...scanned.diagnostics]
   const items: CustomizationItem[] = []
 

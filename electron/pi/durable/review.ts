@@ -1,19 +1,23 @@
 /**
  * Pre-apply review for the durable runtime (Phase 8 item 9 Slice B).
  * Fails closed on ask/teardown errors; `edit` supports partial hunk approval, `write` is all-or-nothing.
+ * Uses durable `parkAtGate` (`{ sleep: { signals } }`) when `durableGate` is wired.
  */
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@earendil-works/chord/context'
-import type {
-  DocumentReader,
-  JsonObject,
-  ToolHookCall,
-  ToolHooks,
-} from '@earendil-works/pi-durable'
-import { z } from 'zod'
+import type { DocumentReader, ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import type { ReviewAsk } from './reviewAsk'
+import type { DurableUiGateHookBridge, GateSleep } from './uiGate'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
+import {
+  confirmVerdict,
+  editVerdict,
+  reviewDenial,
+  writeVerdict,
+  type ReviewDecision,
+} from './reviewVerdict'
+export type { ReviewDecision }
 import {
   asRecord,
   confirmMessage,
@@ -38,11 +42,10 @@ export interface DurableReviewOptions {
   enabled: boolean
   /** Optional live enabled predicate for multi-conversation hosts whose preference can toggle. */
   isEnabled?: () => boolean
-  /**
-   * Sends one request and settles with the user's answer. It takes the run's abort signal so a
-   * Stop, a new session, reload or fork ends the wait instead of leaving the run blocked.
-   */
-  ask: ReviewAsk
+  /** Optional durable `parkAtGate` bridge (`beforeTool` sleeps on signal; survives restarts). */
+  durableGate?: DurableUiGateHookBridge
+  /** Legacy in-memory ask transport (retained for unit tests & non-parked callers). */
+  ask?: ReviewAsk
   /** Captured at registration: a hook is given no cwd, so relative paths resolve against this. */
   workspacePath?: string | null
   /** Optional dynamic workspace resolver for a multi-conversation Harness. */
@@ -57,7 +60,8 @@ export interface DurableReviewOptions {
   readRemoteFile?: (
     conversationId: number,
     filePath: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    hookCtx?: Context
   ) => Promise<RemoteReviewReadResult | null>
   /** Reviewing a diff takes longer than a yes/no glance; the SDK gate waits ten minutes too. */
   timeoutMs?: number
@@ -67,20 +71,6 @@ export interface DurableReviewOptions {
 
 const DEFAULT_REVIEW_TOOLS = ['write', 'edit']
 const DEFAULT_TIMEOUT_MS = 600_000
-
-/** A refusal the model reads as a tool result, so it learns why rather than seeing a failure. */
-function denial(shownPath: string, reason: string): { block: string } {
-  return {
-    block: `Blocked by the OpenPi pre-apply review of ${shownPath}: ${reason}. The change was not applied. Do not retry it unchanged without addressing this.`,
-  }
-}
-
-/**
- * The decision on its own. `beforeTool` also receives a `HookApi` and a `Context`, and this gate
- * reads only the context's abort signal. Keeping the decision separate is what lets it be tested
- * without fabricating SDK objects, and `reviewToolHooks` adapts it to the hook shape.
- */
-export type ReviewDecision = { block: string } | { arguments: JsonObject } | undefined
 
 export interface ReviewGate {
   decide(
@@ -92,194 +82,146 @@ export interface ReviewGate {
   ): Promise<ReviewDecision>
 }
 
-export function reviewGate(options: DurableReviewOptions): ReviewGate {
+interface PlannedReview {
+  request: ExtensionUiRequest
+  evaluate: (answer: ExtensionUiResponse) => ReviewDecision
+}
+
+async function planReview(
+  options: DurableReviewOptions,
+  call: ToolHookCall,
+  signal?: AbortSignal,
+  workspaceOverride?: string | null,
+  conversationId?: number,
+  isRemoteOverride?: boolean,
+  hookCtx?: Context
+): Promise<PlannedReview | null> {
   const reviewTools = options.reviewTools ?? DEFAULT_REVIEW_TOOLS
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const timeout = options.durableGate ? undefined : (options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const active = options.isEnabled ? options.isEnabled() : options.enabled
+  if (!active || !reviewTools.includes(call.name)) return null
 
-  async function decide(
-    call: ToolHookCall,
-    signal?: AbortSignal,
-    workspaceOverride?: string | null,
-    conversationId?: number,
-    isRemoteOverride?: boolean
-  ): Promise<ReviewDecision> {
-    const active = options.isEnabled ? options.isEnabled() : options.enabled
-    if (!active) return undefined
-    if (!reviewTools.includes(call.name)) return undefined
-    const rawCwd = workspaceOverride ?? options.workspacePath ?? process.cwd()
-    const loc = parseWorkspaceLocation(rawCwd)
-    const isRemote = isRemoteOverride ?? loc.kind === 'remote'
-    const cwd = loc.kind === 'remote' ? loc.remoteCwd : loc.path
-    const input = asRecord(call.arguments)
-    const ask = (request: ExtensionUiRequest, askSignal?: AbortSignal) =>
-      options.ask(request, askSignal, conversationId)
+  const rawCwd = workspaceOverride ?? options.workspacePath ?? process.cwd()
+  const loc = parseWorkspaceLocation(rawCwd)
+  const isRemote = isRemoteOverride ?? loc.kind === 'remote'
+  const cwd = loc.kind === 'remote' ? loc.remoteCwd : loc.path
+  const input = asRecord(call.arguments)
 
-    if (call.name === 'write') {
-      const target = str(input.path)
-      const nextContent = typeof input.content === 'string' ? input.content : null
-      if (
-        target &&
-        nextContent !== null &&
-        conversationId !== undefined &&
-        options.readRemoteFile
-      ) {
-        const remote = await options.readRemoteFile(conversationId, target, signal)
-        if (remote) {
-          const shownPath = target
-          if (remote.unpreviewable) {
-            const answer = await ask(
-              {
-                id: randomUUID(),
-                method: 'confirm',
-                title: `Review before applying: ${shownPath}`,
-                message: `Overwrite remote file ${shownPath} (current content not previewable).`,
-                timeout: timeoutMs,
-              },
-              signal
-            )
-            return confirmVerdict(shownPath, answer)
+  if (call.name === 'write') {
+    const target = str(input.path)
+    const nextContent = typeof input.content === 'string' ? input.content : null
+    if (target && nextContent !== null && conversationId !== undefined && options.readRemoteFile) {
+      const remote = await options.readRemoteFile(conversationId, target, signal, hookCtx)
+      if (remote) {
+        const shownPath = target
+        if (remote.unpreviewable) {
+          const request: ExtensionUiRequest = {
+            id: randomUUID(),
+            method: 'confirm',
+            title: `Review before applying: ${shownPath}`,
+            message: `Overwrite remote file ${shownPath} (current content not previewable).`,
           }
-          const summary = remote.exists ? `Modify ${shownPath}` : `Create ${shownPath}`
-          const beforeText = remote.exists ? (remote.content ?? '') : ''
-          const { removed, added } = diffParts(beforeText, nextContent)
-          const hunk = {
-            diff: diffRegion(beforeText, nextContent),
-            removed: removed.length,
-            added: added.length,
+          if (timeout !== undefined) request.timeout = timeout
+          return {
+            request,
+            evaluate: (answer) => confirmVerdict(shownPath, answer),
           }
-          const answer = await ask(
-            {
-              id: randomUUID(),
-              method: 'preapply_review',
-              title: `Review before applying: ${shownPath}`,
-              review: { path: shownPath, summary, hunks: [hunk] },
-              timeout: timeoutMs,
-            },
-            signal
-          )
-          return verdict(shownPath, answer, 1)
+        }
+        const summary = remote.exists ? `Modify ${shownPath}` : `Create ${shownPath}`
+        const beforeText = remote.exists ? (remote.content ?? '') : ''
+        const { removed, added } = diffParts(beforeText, nextContent)
+        const hunk = {
+          diff: diffRegion(beforeText, nextContent),
+          removed: removed.length,
+          added: added.length,
+        }
+        const request: ExtensionUiRequest = {
+          id: randomUUID(),
+          method: 'preapply_review',
+          title: `Review before applying: ${shownPath}`,
+          review: { path: shownPath, summary, hunks: [hunk] },
+        }
+        if (timeout !== undefined) request.timeout = timeout
+        return {
+          request,
+          evaluate: (answer) => writeVerdict(shownPath, answer, 1),
         }
       }
-      if (isRemote) return undefined
-
-      const parts = writeReviewParts(input, cwd)
-      if (parts) {
-        const answer = await ask(
-          {
-            id: randomUUID(),
-            method: 'preapply_review',
-            title: `Review before applying: ${parts.shownPath}`,
-            review: { path: parts.shownPath, summary: parts.summary, hunks: parts.hunks },
-            timeout: timeoutMs,
-          },
-          signal
-        )
-        return verdict(parts.shownPath, answer, parts.hunks.length)
-      }
-
-      // The hunk view returns nothing for an existing file it cannot read as text — binary, over the
-      // read limit, unreadable — and for an empty create. Stepping aside there was a real hole: a
-      // blind overwrite of a large file applied with no prompt at all. The SDK gate does not step
-      // aside either; it falls back to a text confirm. So does this, using whatever description
-      // exists, which reports "current content not previewable" rather than implying a safe create.
-      const preview = previewForWrite(input, cwd)
-      if (!preview) return undefined
-      const answer = await ask(
-        {
-          id: randomUUID(),
-          method: 'confirm',
-          title: `Review before applying: ${preview.path}`,
-          message: `${preview.summary}\n\n${confirmMessage(preview)}`,
-          timeout: timeoutMs,
-        },
-        signal
-      )
-      return confirmVerdict(preview.path, answer)
     }
+    if (isRemote) return null
 
-    const hunks = editHunks(input)
-    const target = str(input.path)
-    if (!hunks || !target) return undefined
-    const shownPath = displayPath(cwd, target)
-    const answer = await ask(
-      {
+    const parts = writeReviewParts(input, cwd)
+    if (parts) {
+      const request: ExtensionUiRequest = {
         id: randomUUID(),
         method: 'preapply_review',
-        title: `Review before applying: ${shownPath}`,
-        review: { path: shownPath, summary: hunksSummary(hunks), hunks },
-        timeout: timeoutMs,
-      },
-      signal
-    )
-    return editVerdict(shownPath, answer, hunks.length, call.arguments)
+        title: `Review before applying: ${parts.shownPath}`,
+        review: { path: parts.shownPath, summary: parts.summary, hunks: parts.hunks },
+      }
+      if (timeout !== undefined) request.timeout = timeout
+      return {
+        request,
+        evaluate: (answer) => writeVerdict(parts.shownPath, answer, parts.hunks.length),
+      }
+    }
+
+    const preview = previewForWrite(input, cwd)
+    if (!preview) return null
+    const request: ExtensionUiRequest = {
+      id: randomUUID(),
+      method: 'confirm',
+      title: `Review before applying: ${preview.path}`,
+      message: `${preview.summary}\n\n${confirmMessage(preview)}`,
+    }
+    if (timeout !== undefined) request.timeout = timeout
+    return {
+      request,
+      evaluate: (answer) => confirmVerdict(preview.path, answer),
+    }
   }
 
-  return { decide }
-}
-
-const editArgsSchema = z.object({
-  path: z.string(),
-  edits: z.array(z.object({ oldText: z.string(), newText: z.string() })),
-})
-
-/** Reads an answer for `edit`: supports full approval or partial hunk rewriting via `{ arguments }`. */
-function editVerdict(
-  shownPath: string,
-  answer: ExtensionUiResponse,
-  hunkCount: number,
-  rawArgs: unknown
-): ReviewDecision {
-  if (answer.cancelled === true || answer.approved === undefined)
-    return denial(shownPath, 'the review was not answered')
-  if (answer.approved.length === 0) return denial(shownPath, 'the user denied the change')
-
-  const uniqueSorted = [...new Set(answer.approved)].sort((a, b) => a - b)
-  const validIndices = uniqueSorted.every(
-    (index) => Number.isInteger(index) && index >= 0 && index < hunkCount
-  )
-  if (!validIndices) return denial(shownPath, 'the review returned invalid hunk indexes')
-  if (uniqueSorted.length === hunkCount) return undefined
-
-  const parsed = editArgsSchema.safeParse(rawArgs)
-  if (!parsed.success || parsed.data.edits.length !== hunkCount) {
-    return denial(shownPath, 'partial approval is unavailable for this edit payload')
+  const hunks = editHunks(input)
+  const target = str(input.path)
+  if (!hunks || !target) return null
+  const shownPath = displayPath(cwd, target)
+  const request: ExtensionUiRequest = {
+    id: randomUUID(),
+    method: 'preapply_review',
+    title: `Review before applying: ${shownPath}`,
+    review: { path: shownPath, summary: hunksSummary(hunks), hunks },
   }
-  const keptEdits = uniqueSorted.map((index) => parsed.data.edits[index])
-  const rewritten: JsonObject = { path: parsed.data.path, edits: keptEdits }
-  return { arguments: rewritten }
+  if (timeout !== undefined) request.timeout = timeout
+  return {
+    request,
+    evaluate: (answer) => editVerdict(shownPath, answer, hunks.length, call.arguments),
+  }
 }
 
-/** Reads an answer for `write` as approve-or-refuse (whole-file writes are all or nothing). */
-function verdict(
-  shownPath: string,
-  answer: ExtensionUiResponse,
-  hunkCount: number
-): { block: string } | undefined {
-  if (answer.cancelled === true || answer.approved === undefined)
-    return denial(shownPath, 'the review was not answered')
-  if (answer.approved.length === 0) return denial(shownPath, 'the user denied the change')
-  if (answer.approved.length < hunkCount)
-    return denial(
-      shownPath,
-      'the user approved only some of the changes, and whole-file writes apply all or none'
-    )
-  return undefined
-}
-
-/** Reads a yes/no answer: only an explicit `true` approves; cancellation wins. */
-function confirmVerdict(
-  shownPath: string,
-  answer: ExtensionUiResponse
-): { block: string } | undefined {
-  if (answer.cancelled === true) return denial(shownPath, 'the review was not answered')
-  if (answer.confirmed === true) return undefined
-  return denial(shownPath, 'the user denied this change')
+export function reviewGate(options: DurableReviewOptions): ReviewGate {
+  return {
+    async decide(call, signal, workspaceOverride, conversationId, isRemoteOverride) {
+      const planned = await planReview(
+        options,
+        call,
+        signal,
+        workspaceOverride,
+        conversationId,
+        isRemoteOverride
+      )
+      if (!planned) return undefined
+      if (!options.ask) {
+        return reviewDenial(planned.request.title, 'no review prompt transport is configured')
+      }
+      const answer = await options.ask(planned.request, signal, conversationId)
+      return planned.evaluate(answer)
+    },
+  }
 }
 
 export function reviewToolHooks(options: DurableReviewOptions): ToolHooks {
   const gate = reviewGate(options)
   return {
-    beforeTool: async (call, api, context) => {
+    beforeTool: async (call, api, context): Promise<ReviewDecision | { sleep: GateSleep }> => {
       const convId = Number(api.conversationId)
       const resolved = options.resolveReviewContext
         ? await options.resolveReviewContext(convId, api, context)
@@ -287,6 +229,30 @@ export function reviewToolHooks(options: DurableReviewOptions): ToolHooks {
             workspacePath: options.resolveWorkspace ? options.resolveWorkspace(convId) : undefined,
             isRemote: false,
           }
+      if (options.durableGate) {
+        const planned = await planReview(
+          options,
+          call,
+          context.abortSignal,
+          resolved.workspacePath ?? undefined,
+          convId,
+          resolved.isRemote,
+          context
+        )
+        if (!planned) return undefined
+        const signalKey = `review:${call.id}`
+        const answer = await options.durableGate.readDecision(api, signalKey, context)
+        if (answer !== undefined) return planned.evaluate(answer)
+        return options.durableGate.park(
+          {
+            taskId: api.taskId,
+            conversationId: api.conversationId,
+            signalKey,
+            request: planned.request,
+          },
+          context
+        )
+      }
       return gate.decide(
         call,
         context.abortSignal,

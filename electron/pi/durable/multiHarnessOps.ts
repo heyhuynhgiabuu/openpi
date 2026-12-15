@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { Context } from '@earendil-works/chord/context'
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import {
@@ -9,13 +10,12 @@ import {
   type UserInput,
 } from '@earendil-works/pi-durable'
 import { runAndRecord, type BashRunner } from './bash'
-import { forkAtLine, navigate, readAll } from './branches'
+import { forkAtLine, navigate } from './branches'
 import { conversationIdOf } from './ids'
 import { runCompaction } from './compaction'
 import { effectiveAgentCwd } from './multiHarnessEnv'
 import type { QueuedTexts } from './queued'
-import { writeSessionTree, type SessionFileHeader } from './sessionFile'
-import { buildDurableSessionTrajectory, buildDurableSessionTree } from './sessionMapProjection'
+import type { SessionFileHeader } from './sessionFile'
 import { computeStats, SESSION_NAME_KIND } from './stats'
 import type { DurableModelRef, DurableSubmitResult } from './types'
 import { answerText } from './view'
@@ -60,9 +60,14 @@ export async function settledSubmitResult(
 export async function promptConversation(
   entry: TrackedConversation,
   content: UserInput,
-  ctx: Context
+  ctx: Context,
+  requestId?: string
 ): Promise<DurableSubmitResult> {
-  const submission = await entry.conversation.submit({ type: 'input', content }, ctx)
+  const effectiveRequestId = requestId ?? `prompt:${Number(entry.conversation.id)}:${randomUUID()}`
+  const submission = await entry.conversation.submit(
+    { type: 'input', content, requestId: effectiveRequestId },
+    ctx
+  )
   return settledSubmitResult(entry.conversation, await submission.wait(ctx), ctx)
 }
 
@@ -77,13 +82,19 @@ export async function queueConversation(
   content: UserInput,
   mode: 'steer' | 'followUp',
   ctx: Context,
-  displayText?: string
+  displayText?: string,
+  requestId?: string
 ) {
   const label = queueLabel(content, displayText)
+  const effectiveRequestId =
+    requestId ?? `queue:${Number(entry.conversation.id)}:${mode}:${randomUUID()}`
   entry.queued.expect(label)
   let submission: Awaited<ReturnType<Conversation['submit']>>
   try {
-    submission = await entry.conversation.submit({ type: 'input', content, whenBusy: mode }, ctx)
+    submission = await entry.conversation.submit(
+      { type: 'input', content, whenBusy: mode, requestId: effectiveRequestId },
+      ctx
+    )
   } catch (error) {
     entry.queued.cancel(label)
     throw error
@@ -222,7 +233,8 @@ export async function openTrackedConversation(
   tracked: Map<number, TrackedConversation>,
   input: { conversationId: number; cwd: string; branchConversationIds?: number[] },
   register: (conv: Conversation, cwd: string, branches?: Conversation[]) => TrackedConversation,
-  ctx: Context
+  ctx: Context,
+  beforeResume?: (entry: TrackedConversation) => Promise<void>
 ): Promise<TrackedConversation> {
   const existing = tracked.get(input.conversationId)
   if (existing) {
@@ -236,6 +248,7 @@ export async function openTrackedConversation(
         ctx
       )
     }
+    if (beforeResume) await beforeResume(existing)
     return existing
   }
   const conv = await harness.conversation(conversationIdOf(input.conversationId), ctx)
@@ -247,45 +260,9 @@ export async function openTrackedConversation(
     undefined,
     ctx
   )
+  // Register & reconcile MCP isolation BEFORE resuming so resumed tasks see exact cwd/env/MCPs.
+  const entry = register(conv, input.cwd, branches)
+  if (beforeResume) await beforeResume(entry)
   harness.resume()
-  return register(conv, input.cwd, branches)
-}
-
-export async function exportTrackedConversation(
-  entry: TrackedConversation,
-  targetPath: string,
-  header: SessionFileHeader,
-  ctx: Context
-) {
-  return writeSessionTree(targetPath, header, await readAll(entry.branches, ctx))
-}
-
-export async function treeForTrackedConversation(
-  entry: TrackedConversation,
-  sessionPath: string,
-  header: SessionFileHeader,
-  leafId: string | undefined,
-  ctx: Context
-) {
-  return buildDurableSessionTree({
-    sessionPath,
-    header,
-    histories: await readAll(entry.branches, ctx),
-    leafId,
-  })
-}
-
-export async function trajectoryForTrackedConversation(
-  entry: TrackedConversation,
-  sessionPath: string,
-  header: SessionFileHeader,
-  leafId: string | undefined,
-  ctx: Context
-) {
-  return buildDurableSessionTrajectory({
-    sessionPath,
-    header,
-    histories: await readAll(entry.branches, ctx),
-    leafId,
-  })
+  return entry
 }
