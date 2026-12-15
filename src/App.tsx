@@ -40,8 +40,6 @@ export default function App() {
   const attentionCount = useAttentionCount()
   const sidebar = useSidebarChrome({
     sidePanelExpanded: chrome.sidePanelExpanded,
-    // Cmd-B must not flip a sidebar hidden behind the Homescreen overlay.
-    toggleBlocked: () => modals.homescreenOpen(),
   })
   const [scrollToMessageId, setScrollToMessageId] = createSignal<string | null>(null)
   // ConversationPane strips the `:` suffix; the nonce makes a repeat jump re-fire.
@@ -88,7 +86,10 @@ export default function App() {
     // TopBar registers its rename starter after this runs; read it when the shortcut fires.
     triggerRename: () => triggerRename?.(),
     isStreaming: () => session.isStreaming,
-    createNewSession: (mode, baseBranch) => session.createNewSession(mode, baseBranch),
+    createNewSession: (mode, baseBranch) => {
+      if (modals.homescreenOpen()) modals.setHomescreenOpen(false)
+      return session.createNewSession(mode, baseBranch)
+    },
     openWorkspace: () => session.openWorkspace(),
     openSshWorkspace: () => modals.setSshModalOpen(true),
   })
@@ -143,6 +144,8 @@ export default function App() {
             fileManager,
             gitSyncLabel,
             triggerRename: () => triggerRename,
+            homescreenOpen: modals.homescreenOpen,
+            onExitHomescreen: () => modals.setHomescreenOpen(false),
           })
           return (
             <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
@@ -163,7 +166,6 @@ export default function App() {
                 awaitingPrompt={session.awaitingPrompt}
                 onRenameSession={session.setSessionName}
                 onOpenWorkspace={session.openWorkspace}
-                onOpenSettings={() => modals.setCustomizationsOpen(true)}
                 startRenameRef={(fn) => {
                   triggerRename = fn
                 }}
@@ -173,19 +175,11 @@ export default function App() {
                 // ── Session tabs ──
                 sessions={session.sessions}
                 activeSessionPath={activeSessionPath()}
-                onSelectSession={(path: string) => void session.openExistingSession({ path })}
-                onNewSession={() => void session.createNewSession().catch(() => undefined)}
+                onSelectSession={topBar.selectSession}
+                onNewSession={topBar.createNewSession}
                 onNewWorktreeSession={topBar.onNewWorktreeSession()}
-                onToggleHomescreen={() => modals.setHomescreenOpen((v) => !v)}
-                onToggleSidebar={() => {
-                  // The Homescreen hides the sidebar: leave it and show the sidebar.
-                  if (!modals.homescreenOpen()) return sidebar.toggleCollapsed()
-                  modals.setHomescreenOpen(false)
-                  sidebar.expand()
-                }}
-                sidebarCollapsed={sidebar.collapsed()}
-                attentionCount={attentionCount()}
-                onOpenCommandPalette={() => modals.setCommandPaletteOpen(true)}
+                homescreenOpen={modals.homescreenOpen()}
+                onExitHomescreen={() => modals.setHomescreenOpen(false)}
                 workspacePath={cwd()}
                 isPinnedSession={topBar.isPinnedSession()}
                 onTogglePinSession={topBar.togglePinActive}
@@ -208,6 +202,12 @@ export default function App() {
                 visibleModels={topBar.visibleModels}
                 sidebar={sidebar}
                 archive={archive}
+                attentionCount={attentionCount()}
+                onOpenHome={() => modals.setHomescreenOpen(true)}
+                onOpenSearch={() => modals.setCommandPaletteOpen(true)}
+                onOpenSettings={() => modals.setCustomizationsOpen(true)}
+                onSelectSession={topBar.selectSession}
+                onNewSession={topBar.createNewSession}
                 onRenameSession={topBar.openAndRename}
                 onNewWorktreeSession={topBar.onNewWorktreeSession()}
                 homescreenOpen={modals.homescreenOpen()}
@@ -251,7 +251,7 @@ export default function App() {
                 hiddenModels={fileManager.hiddenModels()}
                 onCloseFileSearch={() => fileManager.setFileSearchOpen(false)}
                 onOpenFile={fileManager.openFile}
-                onOpenSession={session.openExistingSession}
+                onOpenSession={(target) => topBar.selectSession(target.path)}
                 onSelectModel={session.selectModel}
                 onError={session.setError}
                 onProviderConnected={() => session.refreshModels()}

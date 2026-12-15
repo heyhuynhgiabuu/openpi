@@ -121,15 +121,19 @@ export function NotificationPanel(props: NotificationPanelProps) {
 
 export interface NotificationInboxProps {
   onSelectSession: (path: string) => void
+  triggerClass?: string
+  badgeClass?: string
+  iconSize?: number
+  label?: string
+  placement?: 'bottom-start' | 'right-start'
 }
 
 export function NotificationInbox(props: NotificationInboxProps) {
   const notifications = useNotifications()
   const [open, setOpen] = createSignal(false)
+  const label = () => props.label ?? 'Inbox'
   const triggerLabel = createMemo(() =>
-    notifications.unreadCount() > 0
-      ? `Notifications, ${notifications.unreadCount()} unread`
-      : 'Notifications'
+    notifications.unreadCount() > 0 ? `${label()}, ${notifications.unreadCount()} unread` : label()
   )
 
   const openItem = (item: NotificationItem): void => {
@@ -145,17 +149,20 @@ export function NotificationInbox(props: NotificationInboxProps) {
     <Popover
       open={open()}
       onOpenChange={(next) => setOpen(next)}
-      placement="bottom-start"
-      gutter={6}
+      placement={props.placement ?? 'right-start'}
+      gutter={8}
     >
       <PopoverTrigger
-        class="sidebar-inbox-trigger"
-        title="Notifications"
+        class={props.triggerClass ?? 'app-rail-btn'}
+        title={label()}
         aria-label={triggerLabel()}
       >
-        <Inbox size={14} />
+        <Inbox size={props.iconSize ?? 16} aria-hidden="true" />
         <Show when={notifications.unreadCount() > 0}>
-          <span class="sidebar-inbox-badge" aria-hidden="true">
+          <span
+            class={props.badgeClass ?? 'app-rail-badge app-rail-badge--unread'}
+            aria-hidden="true"
+          >
             {notifications.unreadCount() > 99 ? '99+' : notifications.unreadCount()}
           </span>
         </Show>

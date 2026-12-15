@@ -33,13 +33,9 @@
   gap: 0;
 }
 
-/* Left zone: traffic-lights space + sidebar toggle */
+/* Left zone: macOS hiddenInset traffic-lights spacer */
 .topbar-left-zone {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-left: 76px; /* macOS hiddenInset traffic lights */
-  padding-right: 8px;
+  inline-size: 76px;
   flex-shrink: 0;
 }
 
@@ -174,9 +170,6 @@
 }
 
 /* Icon buttons in topbar */
-.topbar-sidebar-toggle {
-  position: relative;
-}
 .topbar-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -260,13 +253,6 @@
 }
 
 /* ── TopBar: session tabs ───────────────────────────────────────────── */
-.topbar-left-buttons {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-left: 4px;
-}
-
 .topbar-tabs {
   display: flex;
   align-items: center;
@@ -350,6 +336,7 @@
 /* ── Homescreen — Usage / Projects ──────────────── */
 .homescreen {
   flex: 1;
+  min-height: 0;
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -2194,7 +2181,6 @@ body.panel-dragging {
 }
 .sidebar-header-btn,
 .sidebar-group-toggle,
-.sidebar-rail-button,
 .sidebar-row-menu-trigger {
   display: inline-flex;
   align-items: center;
@@ -2208,7 +2194,6 @@ body.panel-dragging {
 }
 .sidebar-header-btn:hover,
 .sidebar-group-toggle:hover,
-.sidebar-rail-button:hover,
 .sidebar-row-menu-trigger:hover {
   color: var(--ink);
   background: var(--surface-soft);
@@ -2218,41 +2203,100 @@ body.panel-dragging {
   align-items: center;
   gap: 2px;
 }
-.sidebar-inbox-trigger {
+
+/* ── Permanent application rail (#346) ─────────────────────────────────── */
+.app-rail {
+  inline-size: 44px;
+  flex-shrink: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 8px 10px;
+  background: var(--canvas);
+  border-inline-end: 1px solid var(--hairline-soft);
+}
+.app-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  inline-size: 100%;
+}
+.app-rail-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 4px;
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--stone);
   cursor: pointer;
-  padding: 0;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
-.sidebar-inbox-trigger:hover,
-.sidebar-inbox-trigger[data-expanded] {
-  color: var(--ink);
+.app-rail-btn:hover,
+.app-rail-btn[data-expanded] {
   background: var(--surface-soft);
+  color: var(--ink);
 }
-.sidebar-inbox-badge {
+.app-rail-btn[data-active],
+.app-rail-btn[aria-current='page'] {
+  background: var(--surface-card);
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+.app-rail-btn[aria-current='page']::before {
+  content: '';
   position: absolute;
-  top: -3px;
-  right: -5px;
-  min-width: 14px;
-  height: 14px;
+  inset-inline-start: -8px;
+  inset-block: 5px;
+  inline-size: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--ink);
+}
+.app-rail-btn:focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .app-rail-btn[aria-current='page']::before {
+    background: Highlight;
+  }
+  .app-rail-btn[data-active],
+  .app-rail-btn[aria-current='page'] {
+    border-color: Highlight;
+  }
+}
+.app-rail-badge {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -5px;
+  min-inline-size: 14px;
+  block-size: 14px;
   box-sizing: border-box;
-  padding: 0 3px;
+  padding-inline: 3px;
   border-radius: 7px;
-  background: var(--accent);
-  color: #fff;
   font-size: 9px;
   font-weight: 700;
   line-height: 14px;
   text-align: center;
   pointer-events: none;
+}
+.app-rail-badge--attention {
+  background: var(--danger);
+  color: var(--on-dark);
+}
+.app-rail-badge--unread {
+  background: var(--accent);
+  color: #fff;
 }
 
 .notification-popover {
@@ -2419,39 +2463,6 @@ body.panel-dragging {
   color: var(--ink-soft);
   line-height: 1.35;
   white-space: normal;
-}
-
-.sidebar-rail {
-  width: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 0;
-}
-.sidebar-rail-button {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  justify-content: center;
-  padding: 0;
-}
-.sidebar-rail-badge {
-  position: absolute;
-  top: -3px;
-  right: -4px;
-  min-width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--danger);
-  color: var(--on-dark);
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 14px;
-  text-align: center;
-  pointer-events: none;
 }
 
 .sidebar-list {

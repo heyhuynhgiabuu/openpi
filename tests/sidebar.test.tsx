@@ -7,10 +7,6 @@ vi.mock('../src/hooks/useSessionActivity', () => ({
   useSessionActivity: () => () => [],
 }))
 
-vi.mock('../src/components/sidebar/NotificationInbox', () => ({
-  NotificationInbox: () => <button type="button" aria-label="Notifications" />,
-}))
-
 function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
   // SAFETY: the component only touches the pref + activity bridges.
   Object.assign(window, {
@@ -27,7 +23,6 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
     pinnedSessions: new Set<string>(),
     width: 260,
     collapsed: false,
-    onToggleCollapsed: vi.fn(),
     onResize: vi.fn(),
     onResizeEnd: vi.fn(),
     onSelectSession: vi.fn(),
@@ -49,17 +44,25 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
 }
 
 describe('Sidebar header and new-session row', () => {
-  it('keeps the header to search + inbox and puts New session in its own row', () => {
+  it('keeps the header to search + view options and puts New session in its own row', () => {
     const { container } = renderSidebar()
     const header = [...container.querySelectorAll('.sidebar-header-actions > button')].map(
       (button) => button.getAttribute('aria-label')
     )
-    expect(header).toEqual(['Toggle session search', 'View options', 'Notifications'])
+    expect(header).toEqual(['Toggle session search', 'View options'])
     const newRow = [...container.querySelectorAll('.sidebar-new-row button')].map((button) =>
       button.getAttribute('aria-label')
     )
     expect(newRow).toEqual(['New session', 'New worktree session'])
     expect(container.querySelector('.sidebar-collapse')).toBeNull()
+  })
+
+  it('renders nothing when collapsed instead of a collapsed SidebarRail fallback', () => {
+    const { container, queryByLabelText } = renderSidebar({ collapsed: true })
+    expect(container.querySelector('.app-sidebar')).toBeNull()
+    expect(container.querySelector('.sidebar-rail')).toBeNull()
+    expect(queryByLabelText('New session')).toBeNull()
+    expect(queryByLabelText('New worktree session')).toBeNull()
   })
 
   it('opens the search field from the header and from /resume', () => {

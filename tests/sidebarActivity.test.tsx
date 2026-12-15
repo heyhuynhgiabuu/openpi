@@ -1,8 +1,7 @@
-import { fireEvent, render } from '@solidjs/testing-library'
+import { render } from '@solidjs/testing-library'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionActivityDot, SessionUnreadDot } from '../src/components/sidebar/SessionActivityDot'
 import { SessionList } from '../src/components/sidebar/SessionList'
-import { SidebarRail } from '../src/components/sidebar/SidebarRail'
 import type { ActivityEntry, ActivityStatus, SessionListItem } from '../src/lib/ipc'
 import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
@@ -211,20 +210,5 @@ describe('sidebar activity sections and dots', () => {
     const { container } = render(() => <SessionActivityDot status="idle" />)
     expect(container.querySelector('.sidebar-sr-only')).toBeNull()
     expect(container.querySelector('.sidebar-activity-idle')).toBeTruthy()
-  })
-})
-
-describe('SidebarRail', () => {
-  it('offers create actions only — expanding lives on the TopBar toggle', () => {
-    const onNewWorktreeSession = vi.fn()
-    const { container, getByLabelText } = render(() => (
-      <SidebarRail onNewSession={() => undefined} onNewWorktreeSession={onNewWorktreeSession} />
-    ))
-    const labels = [...container.querySelectorAll('.sidebar-rail-button')].map((b) =>
-      b.getAttribute('aria-label')
-    )
-    expect(labels).toEqual(['New session', 'New worktree session'])
-    fireEvent.click(getByLabelText('New worktree session'))
-    expect(onNewWorktreeSession).toHaveBeenCalledTimes(1)
   })
 })

@@ -13,13 +13,10 @@ export const SIDEBAR_COLLAPSED_PREF = 'panel.sidebar_collapsed'
 export const SIDEBAR_MIN_WIDTH = 200
 export const SIDEBAR_MAX_WIDTH = 400
 export const SIDEBAR_DEFAULT_WIDTH = 260
-export const SIDEBAR_RAIL_WIDTH = 44
 export const SIDEBAR_AUTO_COLLAPSE_BELOW = 1200
 
 export interface SidebarChromeDeps {
   sidePanelExpanded: () => boolean
-  /** Optional veto (e.g. the Homescreen overlay is open) — toggle no-ops. */
-  toggleBlocked?: () => boolean
 }
 
 export function useSidebarChrome(deps: SidebarChromeDeps) {
@@ -54,7 +51,6 @@ export function useSidebarChrome(deps: SidebarChromeDeps) {
     void window.openpi.setPref(SIDEBAR_COLLAPSED_PREF, next ? 'true' : 'false')
   }
   const toggleCollapsed = () => {
-    if (deps.toggleBlocked?.()) return
     if (autoCollapsed()) {
       setExpandOverride((v) => !v)
       return
