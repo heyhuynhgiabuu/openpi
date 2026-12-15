@@ -76,6 +76,11 @@ export interface RemoteGate {
   kind: 'confirm' | 'input'
   title: string
   summary: string
+  attribution?: {
+    workspaceName?: string
+    sessionTitle?: string
+    subagentName?: string
+  }
   payload?: unknown
   createdAt: number
   expiresAt: number

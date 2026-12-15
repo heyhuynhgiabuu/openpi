@@ -33,6 +33,16 @@ export const confirmRememberOptionSchema = z.object({
 })
 export type ConfirmRememberOption = z.infer<typeof confirmRememberOptionSchema>
 
+export const extensionUiContextSchema = z.object({
+  conversationId: z.number().int().positive(),
+  rootConversationId: z.number().int().positive().optional(),
+  sessionTitle: z.string().optional(),
+  workspaceName: z.string().optional(),
+  workspacePath: z.string().optional(),
+  subagentName: z.string().optional(),
+})
+export type ExtensionUiContext = z.infer<typeof extensionUiContextSchema>
+
 /** Pi RPC extension UI request (see pi-coding-agent/docs/rpc.md). */
 export const extensionUiRequestSchema = z.discriminatedUnion('method', [
   z.object({
@@ -41,6 +51,7 @@ export const extensionUiRequestSchema = z.discriminatedUnion('method', [
     title: z.string(),
     message: z.string().optional(),
     rememberOptions: z.array(confirmRememberOptionSchema).optional(),
+    context: extensionUiContextSchema.optional(),
     timeout: z.number().optional(),
   }),
   z.object({
@@ -48,6 +59,7 @@ export const extensionUiRequestSchema = z.discriminatedUnion('method', [
     method: z.literal('select'),
     title: z.string(),
     options: z.array(z.string()),
+    context: extensionUiContextSchema.optional(),
     timeout: z.number().optional(),
   }),
   z.object({
@@ -55,6 +67,7 @@ export const extensionUiRequestSchema = z.discriminatedUnion('method', [
     method: z.literal('input'),
     title: z.string(),
     placeholder: z.string().optional(),
+    context: extensionUiContextSchema.optional(),
     timeout: z.number().optional(),
   }),
   z.object({
@@ -62,6 +75,7 @@ export const extensionUiRequestSchema = z.discriminatedUnion('method', [
     method: z.literal('editor'),
     title: z.string(),
     prefill: z.string().optional(),
+    context: extensionUiContextSchema.optional(),
     timeout: z.number().optional(),
   }),
   z.object({
@@ -69,6 +83,7 @@ export const extensionUiRequestSchema = z.discriminatedUnion('method', [
     method: z.literal('preapply_review'),
     title: z.string(),
     review: preapplyReviewSchema,
+    context: extensionUiContextSchema.optional(),
     timeout: z.number().optional(),
   }),
 ])

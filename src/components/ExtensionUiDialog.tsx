@@ -1,6 +1,20 @@
 import { For, Show } from 'solid-js'
-import type { ExtensionUiRequest, PermissionRememberScope } from '../lib/extensionUiTypes'
+import type {
+  ExtensionUiContext,
+  ExtensionUiRequest,
+  PermissionRememberScope,
+} from '../lib/extensionUiTypes'
 import { PreapplyReview } from './PreapplyReview'
+
+function formatAttribution(ctx: ExtensionUiContext | undefined): string | null {
+  if (!ctx) return null
+  const parts = [
+    ctx.workspaceName,
+    ctx.sessionTitle,
+    ctx.subagentName ? `Subagent: ${ctx.subagentName}` : undefined,
+  ].filter((v): v is string => Boolean(v))
+  return parts.length > 0 ? parts.join(' · ') : null
+}
 
 type Props = {
   request: ExtensionUiRequest | null
@@ -15,11 +29,15 @@ export function ExtensionUiDialog(props: Props) {
   return (
     <Show when={props.request} keyed>
       {(r) => {
+        const attribution = formatAttribution(r.context)
         if (r.method === 'confirm') {
           return (
             <div class="extension-ui-overlay ask-overlay" role="presentation">
               <div class="ask-modal" role="alertdialog" aria-modal="true">
                 <div class="ask-modal-header">
+                  <Show when={attribution}>
+                    {(label) => <span class="ask-modal-context">{label()}</span>}
+                  </Show>
                   <span class="ask-modal-title">{r.title}</span>
                 </div>
                 <Show when={r.message}>{(msg) => <p class="ask-modal-body">{msg()}</p>}</Show>
@@ -89,6 +107,9 @@ export function ExtensionUiDialog(props: Props) {
             <div class="extension-ui-overlay ask-overlay" role="presentation">
               <div class="ask-modal" role="dialog" aria-modal="true">
                 <div class="ask-modal-header">
+                  <Show when={attribution}>
+                    {(label) => <span class="ask-modal-context">{label()}</span>}
+                  </Show>
                   <span class="ask-modal-title">{r.title}</span>
                 </div>
                 <div class="ask-options">
@@ -116,6 +137,9 @@ export function ExtensionUiDialog(props: Props) {
             <div class="extension-ui-overlay ask-overlay" role="presentation">
               <div class="ask-modal" role="dialog" aria-modal="true">
                 <div class="ask-modal-header">
+                  <Show when={attribution}>
+                    {(label) => <span class="ask-modal-context">{label()}</span>}
+                  </Show>
                   <span class="ask-modal-title">{r.title}</span>
                 </div>
                 <input
@@ -147,7 +171,14 @@ export function ExtensionUiDialog(props: Props) {
         }
 
         if (r.method === 'preapply_review') {
-          return <PreapplyReview title={r.title} review={r.review} onApply={props.onApply} />
+          return (
+            <PreapplyReview
+              title={r.title}
+              attribution={attribution}
+              review={r.review}
+              onApply={props.onApply}
+            />
+          )
         }
 
         if (r.method === 'editor') {
@@ -156,6 +187,9 @@ export function ExtensionUiDialog(props: Props) {
             <div class="extension-ui-overlay ask-overlay" role="presentation">
               <div class="ask-modal" role="dialog" aria-modal="true">
                 <div class="ask-modal-header">
+                  <Show when={attribution}>
+                    {(label) => <span class="ask-modal-context">{label()}</span>}
+                  </Show>
                   <span class="ask-modal-title">{r.title}</span>
                 </div>
                 <textarea

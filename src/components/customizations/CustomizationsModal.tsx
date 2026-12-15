@@ -116,6 +116,12 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
     )
   )
 
+  const projectTrustItems = createMemo(() => inventory()?.projectTrustItems ?? [])
+
+  const hasProjectTrustConfig = createMemo(
+    () => projectExtensions().length > 0 || projectTrustItems().length > 0
+  )
+
   const themeItems = createMemo(() =>
     (inventory()?.items ?? []).filter((item) => item.type === 'themes')
   )
@@ -127,11 +133,8 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
   const trustWorkspace = async () => {
     if (!props.cwd) return
     // Show a confirmation dialog before enabling workspace trust so the user
-    // sees all extensions that will become executable.
-    const projectExts = (inventory()?.items ?? []).filter(
-      (item) => item.type === 'extensions' && item.scope === 'project'
-    )
-    if (projectExts.length > 0 && !pendingTrustConfirm()) {
+    // sees all project-local executable config that will be trusted.
+    if (hasProjectTrustConfig() && !pendingTrustConfirm()) {
       setPendingTrustConfirm(true)
       return
     }
@@ -145,10 +148,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
   }
 
   const trustBannerVisible = createMemo(
-    () =>
-      activeType() === 'extensions' &&
-      projectExtensions().length > 0 &&
-      inventory()?.workspaceTrusted === false
+    () => hasProjectTrustConfig() && inventory()?.workspaceTrusted === false
   )
 
   return (
@@ -185,6 +185,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                   <WorkspaceTrustBanner
                     visible={trustBannerVisible()}
                     projectExtensions={projectExtensions()}
+                    projectTrustItems={projectTrustItems()}
                     pendingConfirm={pendingTrustConfirm()}
                     onTrust={() => void trustWorkspace()}
                     onCancelConfirm={() => setPendingTrustConfirm(false)}

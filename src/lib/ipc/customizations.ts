@@ -84,9 +84,16 @@ export const mcpBuiltinStatusSchema = z.object({
 })
 export type McpBuiltinStatus = z.infer<typeof mcpBuiltinStatusSchema>
 
+export const projectTrustConfigItemSchema = z.object({
+  kind: z.enum(['mcp', 'settings', 'agents', 'extensions']),
+  label: z.string(),
+})
+export type ProjectTrustConfigItem = z.infer<typeof projectTrustConfigItemSchema>
+
 export const customizationsInventorySchema = z.object({
   cwd: z.string().nullable(),
   workspaceTrusted: z.boolean(),
+  projectTrustItems: z.array(projectTrustConfigItemSchema).optional(),
   runtime: z.enum(['sdk', 'durable']).optional(),
   mcpStatus: mcpBuiltinStatusSchema.optional(),
   items: z.array(customizationItemSchema),

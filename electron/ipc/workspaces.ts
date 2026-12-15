@@ -19,6 +19,10 @@ import type * as GitHost from '../git/gitHost'
 import { getRemoteGitBranch } from '../git/remoteGit'
 import type * as CustomizationsHost from '../services/customizations'
 import { checkProtectedPath } from '../services/protectedPaths'
+import {
+  computeWorkspaceTrustManifest,
+  serializeTrustManifest,
+} from '../services/workspaceTrustManifest'
 import type { DurableMainHost } from '../session/durableMainHost'
 import type { SessionIndexStore } from '../session/sessionIndex'
 
@@ -108,7 +112,10 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
       if (isRemoteWorkspaceKey(cwd)) {
         return workspaceTrustResultSchema.parse(await sessionIndex.setWorkspaceTrust(cwd, trusted))
       }
+      let approvedManifestJson: string | undefined
       if (trusted && !sessionIndex.isWorkspaceTrusted(cwd)) {
+        const manifest = computeWorkspaceTrustManifest(cwd)
+        approvedManifestJson = serializeTrustManifest(manifest)
         const { discoverCustomizations } = await deps.getCustomizationsHost()
         const inventory = await discoverCustomizations({
           cwd,
@@ -118,11 +125,24 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
         const projectExtensions = inventory.items.filter(
           (item) => item.type === 'extensions' && item.scope === 'project'
         )
-        if (projectExtensions.length > 0) {
+        const lines = [
+          ...manifest.summaryItems.map((item) => `• [${item.kind}] ${item.label}`),
+          ...projectExtensions
+            .filter((ext) => !manifest.summaryItems.some((m) => m.label.includes(ext.name)))
+            .map((item) => `• [extension] ${item.name}: ${item.path ?? item.source}`),
+        ]
+        if (lines.length > 0) {
+          const mismatch = sessionIndex.getWorkspaceTrustMismatch(cwd)
+          const title =
+            mismatch.length > 0 ? 'Re-trust modified workspace config?' : 'Trust workspace config?'
+          const message =
+            mismatch.length > 0
+              ? `Executable project config changed (${mismatch.join(', ')}). Review and re-trust before running.`
+              : 'Confirm workspace trust before enabling executable project resources (.pi/mcp.json, .pi/agents, .pi/extensions, .pi/settings.json).'
           const approved = await deps.confirmHighRiskMutation({
-            title: 'Trust workspace extensions?',
-            message: 'Confirm workspace trust before enabling executable project resources.',
-            detail: `This will allow ${projectExtensions.length} project extension${projectExtensions.length === 1 ? '' : 's'} to run with full Node permissions:\n\n${projectExtensions.map((item) => `• ${item.name}: ${item.path ?? item.source}`).join('\n')}`,
+            title,
+            message,
+            detail: `This will allow ${lines.length} project resource${lines.length === 1 ? '' : 's'} to run:\n\n${lines.join('\n')}`,
           })
           if (!approved) {
             return workspaceTrustResultSchema.parse({ cwd, trusted: false, trustedAt: null })
@@ -130,7 +150,7 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
         }
       }
       const result = workspaceTrustResultSchema.parse(
-        await sessionIndex.setWorkspaceTrust(cwd, trusted)
+        await sessionIndex.setWorkspaceTrust(cwd, trusted, approvedManifestJson)
       )
       await deps.getDurableMainHost?.()?.onWorkspaceTrustChanged(cwd)
       return result

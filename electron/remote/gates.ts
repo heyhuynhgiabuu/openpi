@@ -17,11 +17,19 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 
 export type GateKind = 'confirm' | 'input'
 
+export interface GateAttribution {
+  workspaceName?: string
+  sessionTitle?: string
+  subagentName?: string
+}
+
 export interface GateSnapshot {
   id: string
   kind: GateKind
   title: string
   summary: string
+  /** Optional origin attribution (workspace / session / subagent) for multi-conversation clarity. */
+  attribution?: GateAttribution
   /** Opaque review payload (pre-apply hunks); rendered read-only remotely. */
   payload?: unknown
   createdAt: number
@@ -77,6 +85,7 @@ export class GateRegistry {
     kind: GateKind
     title: string
     summary: string
+    attribution?: GateAttribution
     payload?: unknown
     /** `null` creates a non-expiring durable gate (cleared only by explicit settle or withdraw). */
     ttlMs: number | null
@@ -91,6 +100,7 @@ export class GateRegistry {
       createdAt: now,
       expiresAt,
     }
+    if (input.attribution !== undefined) gate.attribution = input.attribution
     if (input.payload !== undefined) gate.payload = input.payload
     const gateToken = randomBytes(24).toString('base64url')
 

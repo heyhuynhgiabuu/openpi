@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openUnifiedDatabase } from '../electron/services/unifiedDb'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { mcpToolName } from '../electron/services/mcpNaming'
 import {
   matchPermissionRule,
   normalizeRulePattern,
@@ -248,5 +249,36 @@ describe('permissionStore — SQLite persistence, normalization & precedence', (
     } finally {
       await unified.close()
     }
+  })
+
+  it('matches hyphenated MCP server/tool rules without double-hashing or colliding with underscore servers', () => {
+    const exposedTool = mcpToolName('my-server', 'do-thing')
+    expect(normalizeRulePattern('local', 'mcp_tool', 'mcp__my-server__*')).toBe('mcp__my-server__*')
+    expect(normalizeRulePattern('local', 'mcp_tool', 'mcp__my-server__do-thing')).toBe(
+      'mcp__my-server__do-thing'
+    )
+
+    const wildcardRule = [
+      {
+        id: 'h1',
+        scope: 'local' as const,
+        category: 'mcp_tool' as const,
+        action: 'allow' as const,
+        pattern: 'mcp__my-server__*',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ]
+    expect(matchPermissionRule(wildcardRule, 'local', 'mcp_tool', exposedTool)).toBe('allow')
+
+    const exactHyphenRule = [{ ...wildcardRule[0], id: 'h2', pattern: 'mcp__my-server__do-thing' }]
+    expect(matchPermissionRule(exactHyphenRule, 'local', 'mcp_tool', exposedTool)).toBe('allow')
+
+    // Saved already-hashed tool name from "Always allow" matches without double-hashing.
+    const savedHashedRule = [{ ...wildcardRule[0], id: 'h3', pattern: exposedTool }]
+    expect(matchPermissionRule(savedHashedRule, 'local', 'mcp_tool', exposedTool)).toBe('allow')
+
+    // A distinct server literally named `my_server` must NOT collide with `my-server`.
+    const underscoreRule = [{ ...wildcardRule[0], id: 'h4', pattern: 'mcp__my_server__*' }]
+    expect(matchPermissionRule(underscoreRule, 'local', 'mcp_tool', exposedTool)).toBeNull()
   })
 })

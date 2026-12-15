@@ -1,10 +1,7 @@
 import type { SqliteDatabase, SqliteValue } from '@earendil-works/chord/sqlite'
-import type {
-  SessionListItem,
-  SessionListOptions,
-  WorkspaceInfo,
-  WorkspaceTrustResult,
-} from '../../src/lib/ipc'
+import type * as ipc from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import * as trustManifest from '../services/workspaceTrustManifest'
 import { canonicalizePath, displayNameForPath } from './sessionEntryUtils'
 
 // ── Internal row types ──────────────────────────────────────────────────────
@@ -42,48 +39,59 @@ type SessionRow = {
 
 // ── Workspace queries ───────────────────────────────────────────────────────
 
+const UPSERT_WORKSPACE_SQL = `insert into workspaces(path, display_name, last_opened_at)
+  values (?, ?, ?)
+  on conflict(path) do update set
+    display_name = case
+      when workspaces.remote_target_id is not null then workspaces.display_name
+      else excluded.display_name
+    end,
+    last_opened_at = excluded.last_opened_at`
+
+const upsertWorkspaceArgs = (workspacePath: string): [string, string, string] => [
+  workspacePath,
+  displayNameForPath(workspacePath),
+  new Date().toISOString(),
+]
+
 export async function upsertWorkspace(db: SqliteDatabase, cwd: string): Promise<string> {
   const workspacePath = canonicalizePath(cwd)
-  await db.run(
-    `insert into workspaces(path, display_name, last_opened_at)
-     values (?, ?, ?)
-     on conflict(path) do update set
-       display_name = case
-         when workspaces.remote_target_id is not null then workspaces.display_name
-         else excluded.display_name
-       end,
-       last_opened_at = excluded.last_opened_at`,
-    workspacePath,
-    displayNameForPath(workspacePath),
-    new Date().toISOString()
-  )
+  await db.run(UPSERT_WORKSPACE_SQL, ...upsertWorkspaceArgs(workspacePath))
   return workspacePath
 }
 
 export async function setWorkspaceTrust(
   db: SqliteDatabase,
   cwd: string,
-  trusted: boolean
-): Promise<WorkspaceTrustResult> {
+  trusted: boolean,
+  expectedManifestJson?: string
+): Promise<ipc.WorkspaceTrustResult & { manifestJson: string | null }> {
   const workspacePath = canonicalizePath(cwd)
   const trustedAt = trusted ? new Date().toISOString() : null
+  let manifestJson: string | null = null
+  if (trusted && !isRemoteWorkspaceKey(workspacePath)) {
+    const manifest = trustManifest.computeWorkspaceTrustManifest(workspacePath)
+    if (manifest.incompleteReasons.length > 0) {
+      throw new Error(`Cannot trust workspace: ${manifest.incompleteReasons.join('; ')}`)
+    }
+    const current = trustManifest.serializeTrustManifest(manifest)
+    if (expectedManifestJson !== undefined && current !== expectedManifestJson) {
+      throw new Error(
+        'Workspace configuration changed while awaiting trust confirmation. Review and try again.'
+      )
+    }
+    manifestJson = expectedManifestJson ?? current
+  }
   await db.transaction(async (tx) => {
+    await tx.run(UPSERT_WORKSPACE_SQL, ...upsertWorkspaceArgs(workspacePath))
     await tx.run(
-      `insert into workspaces(path, display_name, last_opened_at)
-       values (?, ?, ?)
-       on conflict(path) do update set
-         display_name = case
-           when workspaces.remote_target_id is not null then workspaces.display_name
-           else excluded.display_name
-         end,
-         last_opened_at = excluded.last_opened_at`,
-      workspacePath,
-      displayNameForPath(workspacePath),
-      new Date().toISOString()
+      'update workspaces set trusted_at = ?, trusted_manifest_json = ? where path = ?',
+      trustedAt,
+      manifestJson,
+      workspacePath
     )
-    await tx.run('update workspaces set trusted_at = ? where path = ?', trustedAt, workspacePath)
   })
-  return { cwd: workspacePath, trusted, trustedAt }
+  return { cwd: workspacePath, trusted, trustedAt, manifestJson }
 }
 
 export async function isWorkspaceTrusted(db: SqliteDatabase, cwd: string): Promise<boolean> {
@@ -95,11 +103,13 @@ export async function isWorkspaceTrusted(db: SqliteDatabase, cwd: string): Promi
   return Boolean(row?.trusted_at)
 }
 
-export async function loadTrustedWorkspaces(db: SqliteDatabase): Promise<Set<string>> {
-  const rows = await db.all<{ path: string }>(
-    'select path from workspaces where trusted_at is not null'
+export async function loadTrustedWorkspaces(
+  db: SqliteDatabase
+): Promise<Map<string, string | null>> {
+  const rows = await db.all<{ path: string; trusted_manifest_json: string | null }>(
+    'select path, trusted_manifest_json from workspaces where trusted_at is not null'
   )
-  return new Set(rows.map((row) => row.path))
+  return new Map(rows.map((row) => [row.path, row.trusted_manifest_json]))
 }
 
 export async function loadSessionTitles(
@@ -129,7 +139,7 @@ export async function getLastWorkspace(db: SqliteDatabase): Promise<string | nul
   return row?.path ?? null
 }
 
-export async function listWorkspaces(db: SqliteDatabase): Promise<WorkspaceInfo[]> {
+export async function listWorkspaces(db: SqliteDatabase): Promise<ipc.WorkspaceInfo[]> {
   const rows = await db.all<WorkspaceRow>(
     `select w.path, w.display_name, w.last_opened_at,
        count(s.path) as session_count
@@ -203,10 +213,10 @@ export async function setPref(db: SqliteDatabase, key: string, value: string): P
 
 export async function listSessions(
   db: SqliteDatabase,
-  options: SessionListOptions = {},
+  options: ipc.SessionListOptions = {},
   activeSessionPath?: string | null,
   workspacePath?: string
-): Promise<SessionListItem[]> {
+): Promise<ipc.SessionListItem[]> {
   const showRecent = options.showRecent ?? true
   const recentDays = options.recentDays ?? 30
   const sortBy = options.sortBy ?? 'created'

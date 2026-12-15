@@ -1,6 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import type { Agent, AgentChange, Extension, ToolRegistration } from '@earendil-works/pi-durable'
+import type { Context } from '@earendil-works/chord/context'
+import type {
+  Agent,
+  AgentChange,
+  DocumentReader,
+  Extension,
+  ToolRegistration,
+} from '@earendil-works/pi-durable'
 
 /**
  * Pure filesystem discovery for subagent presets (`~/.pi/agent/agents/*.md` and
@@ -18,6 +25,40 @@ export interface SubagentPreset {
   readonly: boolean
   tools?: string[]
   maxTurns?: number
+}
+
+export interface SubagentResolveContext {
+  conversationId: number
+  read: DocumentReader
+  context: Context
+}
+
+export type SubagentPresetSource =
+  | readonly SubagentPreset[]
+  | ((
+      cwd?: string,
+      resolveCtx?: SubagentResolveContext
+    ) => readonly SubagentPreset[] | Promise<readonly SubagentPreset[]>)
+
+export type SubagentForeignExtensionsSource = (
+  cwd?: string,
+  resolveCtx?: SubagentResolveContext
+) => readonly Extension[] | Promise<readonly Extension[]>
+
+export const resolveSubagentPresets = async (
+  source: SubagentPresetSource,
+  cwd?: string,
+  resolveCtx?: SubagentResolveContext
+): Promise<readonly SubagentPreset[]> =>
+  typeof source === 'function' ? await source(cwd, resolveCtx) : source
+
+export const findSubagentPreset = (
+  presets: readonly SubagentPreset[],
+  name: string | undefined
+): SubagentPreset | undefined => {
+  if (!name) return undefined
+  const key = name.trim().toLowerCase()
+  return presets.find((c) => c.name.toLowerCase() === key)
 }
 
 function parseFrontmatter(raw: string): { fields: Record<string, string>; body: string } {

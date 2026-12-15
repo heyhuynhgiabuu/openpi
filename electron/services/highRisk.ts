@@ -29,8 +29,13 @@ export const HIGH_RISK_COMMAND_PATTERNS: Array<{ pattern: RegExp; reason: string
   },
   {
     pattern:
-      /(?:~\/|\/|\$\{?HOME\}?\/)(?:\.aws\/credentials|\.kube\/config|\.ssh\/id_[A-Za-z0-9_]+|\.netrc|\.git-credentials|\.pi\/agent\/auth(?:\.json)?)\b|\/etc\/shadow\b/i,
+      /(?:~\/|\/|\$\{?HOME\}?\/)(?:\.aws\/credentials|\.kube\/config|\.ssh\/id_[A-Za-z0-9_]+|\.netrc|\.git-credentials|\.pi\/agent\/auth(?:\.json)?)\b|(?:\/private)?\/etc\/(?:shadow|sudoers(?:\.d\b)?)\b/i,
     reason: 'accessing sensitive credential file via shell is blocked',
+  },
+  {
+    pattern:
+      /(?:Application\\?\s+Support[\\/]+|\.config[\\/]+|AppData[\\/]+[^\\/\s]+[\\/]+)(?:OpenPi|Electron)[\\/]+(?:openpi\.sqlite(?:-(?:wal|shm))?|ssh_known_hosts)\b/i,
+    reason: 'accessing OpenPi application database or known_hosts via shell is blocked',
   },
   {
     pattern:

@@ -10,7 +10,7 @@ import {
   Wrench,
 } from '@/lib/icons'
 import { For, Show } from 'solid-js'
-import type { CustomizationItem, CustomizationType } from '../../lib/ipc'
+import type { CustomizationItem, CustomizationType, ProjectTrustConfigItem } from '../../lib/ipc'
 import { Badge } from '../common/Badge'
 import type { ActiveTab } from './CustomizationsModal'
 
@@ -122,20 +122,35 @@ export function CustomizationsRail(props: {
 export function WorkspaceTrustBanner(props: {
   visible: boolean
   projectExtensions: CustomizationItem[]
+  projectTrustItems?: ProjectTrustConfigItem[]
   pendingConfirm: boolean
   onTrust: () => void
   onCancelConfirm: () => void
 }) {
+  const trustItems = () => {
+    if (props.projectTrustItems && props.projectTrustItems.length > 0) {
+      return props.projectTrustItems.map((item) => ({
+        title: item.label,
+        detail: item.kind,
+      }))
+    }
+    return props.projectExtensions.map((ext) => ({
+      title: ext.name,
+      detail: ext.path?.replace(/^\/Users\/[^/]+\//, '~/') ?? 'extensions',
+    }))
+  }
+
   return (
     <Show when={props.visible}>
       <div class="trust-banner">
         <Wrench size={16} />
         <div>
-          <strong>Project-local extensions are discoverable but not trusted</strong>
+          <strong>Project-local configuration is not trusted</strong>
           <span>
-            {props.projectExtensions.length} extension
-            {props.projectExtensions.length === 1 ? '' : 's'} can execute arbitrary Node code.
-            OpenPi will not load workspace extensions until you explicitly trust this workspace.
+            {trustItems().length} project-local executable{' '}
+            {trustItems().length === 1 ? 'item' : 'items'} (.pi/mcp.json, .pi/agents,
+            .pi/settings.json, .pi/extensions) require explicit workspace trust before OpenPi will
+            load them.
           </span>
         </div>
         <Show
@@ -148,17 +163,15 @@ export function WorkspaceTrustBanner(props: {
         >
           <div class="trust-confirm-panel">
             <p class="trust-confirm-warning">
-              ⚠ The following extensions will be granted full system permissions (file system,
-              network, shell). Review source before trusting.
+              ⚠ The following project-local files will be trusted and allowed to run or configure
+              tools, MCP servers, or subagents. Review source before trusting.
             </p>
             <ul class="trust-confirm-list">
-              <For each={props.projectExtensions}>
-                {(ext) => (
+              <For each={trustItems()}>
+                {(item) => (
                   <li>
-                    <strong>{ext.name}</strong>
-                    <span class="trust-confirm-path">
-                      {ext.path?.replace(/^\/Users\/[^/]+\//, '~/')}
-                    </span>
+                    <strong>{item.title}</strong>
+                    <span class="trust-confirm-path">{item.detail}</span>
                   </li>
                 )}
               </For>

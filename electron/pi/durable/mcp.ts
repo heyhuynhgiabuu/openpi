@@ -16,6 +16,7 @@ import type {
   ToolNamespace,
   ToolRegistration,
 } from '@earendil-works/pi-durable'
+import { scrubLocalBashEnv } from '../../services/envScrub'
 import { mcpExtensionName, mcpNamespace, mcpToolName, type DurableMcpServer } from './mcpConfig'
 
 interface ServerTool {
@@ -52,8 +53,8 @@ function createTransport(server: DurableMcpServer, cwd: string | undefined): Mcp
   const opts: StdioTransportOptions = {
     command: server.command,
     args: server.args,
-    env: server.env,
-    inheritEnv: true,
+    env: { ...scrubLocalBashEnv(process.env), ...server.env },
+    inheritEnv: false,
     stderr: 'pipe',
   }
   const resolvedCwd = server.cwd ?? cwd
@@ -105,7 +106,8 @@ function namespaceFor(server: DurableMcpServer, pending?: boolean): ToolNamespac
 
 function buildToolsForSession(
   session: ServerSession,
-  onWarning: (message: string) => void
+  onWarning: (message: string) => void,
+  guardExecution?: () => string | null
 ): ToolRegistration[] {
   const ns = namespaceFor(session.server)
   const tools: ToolRegistration[] = []
@@ -120,6 +122,8 @@ function buildToolsForSession(
         args: Record<string, unknown>,
         api: Parameters<Parameters<typeof defineTool>[0]['execute']>[1]
       ) => {
+        const blocked = guardExecution?.()
+        if (blocked) return { output: [{ type: 'text' as const, text: blocked }], isError: true }
         const result = await session.client.callTool(serverName, args, {
           timeoutMs: session.timeoutMs,
         })
@@ -158,7 +162,8 @@ export function startMcpServers(
   servers: readonly DurableMcpServer[],
   cwd: string | undefined,
   onWarning?: (message: string) => void,
-  scopeTag?: string
+  scopeTag?: string,
+  guardExecution?: () => string | null
 ): McpServerBridgeHandle {
   const enabled = servers.filter((server) => server.enabled && server.exposure !== 'hidden')
   const errors: string[] = []
@@ -202,7 +207,7 @@ export function startMcpServers(
         await session.client.close().catch(() => undefined)
         return
       }
-      const tools = buildToolsForSession(session, recordWarning)
+      const tools = buildToolsForSession(session, recordWarning, guardExecution)
       installExt(
         defineExtension({
           name: extName,

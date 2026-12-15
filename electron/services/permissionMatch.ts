@@ -8,9 +8,10 @@ import type {
 } from '../../src/lib/permissionTypes'
 import { isWindowsRemotePath } from '../git/remotePath'
 import { userNavigationAllowed } from './browser/browserPolicy'
+import { sanitizeMcpSegment, uniqueServerSegment } from './mcpNaming'
 import { canonicalizeLocalPath, isUnder, normalizeForCompare } from './protectedPathsNorm'
 
-const MCP_RULE_PATTERN_RE = /^mcp__([A-Za-z0-9_]+)__(?:([A-Za-z0-9_.-]+)|\*)$/
+const MCP_RULE_PATTERN_RE = /^mcp__([A-Za-z0-9_.:/@-]+)__(?:([A-Za-z0-9_.-]+)|\*)$/
 
 function expandLocalHome(raw: string): string {
   if (raw === '~') return homedir()
@@ -125,13 +126,28 @@ function matchesPathRule(
   )
 }
 
-function matchesMcpRule(pattern: string, toolName: string): boolean {
+function matchesMcpRule(action: PermissionRuleAction, pattern: string, toolName: string): boolean {
   if (pattern === toolName) return true
-  if (pattern.endsWith('__*')) {
-    const prefix = pattern.slice(0, -1) // keeps trailing `__`
-    return toolName.startsWith(prefix)
+  if (!pattern.startsWith('mcp__')) return false
+  const body = pattern.slice('mcp__'.length)
+  if (body.endsWith('__*')) {
+    const ruleServer = body.slice(0, -3)
+    return ruleServer.length > 0 && toolName.startsWith(`mcp__${uniqueServerSegment(ruleServer)}__`)
   }
-  return false
+  const splits: Array<{ server: string; tool: string }> = []
+  for (let idx = body.indexOf('__'); idx !== -1; idx = body.indexOf('__', idx + 1)) {
+    const server = body.slice(0, idx)
+    const tool = body.slice(idx + 2)
+    if (server && tool) splits.push({ server, tool })
+  }
+  // Permissive `allow` rules only normalize unambiguous single-`__` raw patterns so an exact allow
+  // can never broaden onto a second server; canonical exposed names still match via exact equality above.
+  // Restrictive `deny`/`ask` rules fail closed across every valid `__` split boundary.
+  if (action === 'allow' && splits.length !== 1) return false
+  return splits.some(
+    ({ server, tool }) =>
+      toolName === `mcp__${uniqueServerSegment(server)}__${sanitizeMcpSegment(tool)}`
+  )
 }
 
 function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {
@@ -140,7 +156,7 @@ function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {
     case 'file_write':
       return matchesPathRule(rule.scope, rule.action, rule.pattern, target)
     case 'mcp_tool':
-      return matchesMcpRule(rule.pattern, target)
+      return matchesMcpRule(rule.action, rule.pattern, target)
     case 'browser_url':
       return rule.pattern.toLowerCase() === target.toLowerCase()
     default: {

@@ -20,7 +20,7 @@
 
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import { PREAPPLY_REVIEW_MARKER } from '../../src/lib/extensionUiTypes'
-import type { OpenedGate } from './gates'
+import type { GateAttribution, OpenedGate } from './gates'
 
 export type ExtensionUiRelay = (response: ExtensionUiResponse) => void
 
@@ -92,6 +92,7 @@ export function interceptExtensionUi(input: {
   openGate: (gate: {
     title: string
     summary: string
+    attribution?: GateAttribution
     payload?: unknown
     ttlMs: number | null
   }) => OpenedGate | null
@@ -119,12 +120,24 @@ export function interceptExtensionUi(input: {
     summary = typeof parsed?.summary === 'string' ? parsed.summary : ''
   }
 
-  const gate = input.openGate({
+  const ctx = request.context
+  let attribution: GateAttribution | undefined
+  if (ctx) {
+    const next: GateAttribution = {}
+    if (ctx.workspaceName) next.workspaceName = ctx.workspaceName
+    if (ctx.sessionTitle) next.sessionTitle = ctx.sessionTitle
+    if (ctx.subagentName) next.subagentName = ctx.subagentName
+    if (next.workspaceName || next.sessionTitle || next.subagentName) attribution = next
+  }
+
+  const gateInput: Parameters<typeof input.openGate>[0] = {
     title: request.title,
     summary: summary.slice(0, 500),
     payload: gatePayload(request),
     ttlMs,
-  })
+  }
+  if (attribution) gateInput.attribution = attribution
+  const gate = input.openGate(gateInput)
   if (!gate) return false
 
   const entry: PendingBridge = {

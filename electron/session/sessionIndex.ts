@@ -11,6 +11,8 @@ import type {
   WorkspaceInfo,
   WorkspaceTrustResult,
 } from '../../src/lib/ipc'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import { verifyWorkspaceTrustManifest } from '../services/workspaceTrustManifest'
 import { listSessionInfos, type SessionHistoryPageOptions } from './sessionEntries'
 import { readCachedHistoryPage } from './sessionHistoryCache'
 import { canonicalizePath } from './sessionEntryUtils'
@@ -19,28 +21,9 @@ import {
   archiveDurableSessionsWithNotifications,
   deleteDurableSessionsWithNotifications,
 } from './notificationLifecycle'
-import {
-  listArchivedDurableSessions as _listArchivedDurableSessions,
-  listDurableBranchIds as _listDurableBranchIds,
-  listDurableDeletionTargets as _listDurableDeletionTargets,
-  loadDurableSessionMeta,
-  markDurableSessionsArchived as _markDurableSessionsArchived,
-  markDurableSessionsDeleted as _markDurableSessionsDeleted,
-  setDurableBranchHead as _setDurableBranchHead,
-  type DurableSessionMeta,
-} from './durableSessionQueries'
-import {
-  deleteMissingSessions as _deleteMissingSessions,
-  getLastWorkspace as _getLastWorkspace,
-  listSessions as _listSessions,
-  listWorkspaces as _listWorkspaces,
-  loadAllPrefs,
-  loadSessionTitles,
-  loadTrustedWorkspaces,
-  setPref as _setPref,
-  setWorkspaceTrust as _setWorkspaceTrust,
-  upsertWorkspace as _upsertWorkspace,
-} from './sessionQueries'
+import * as dsq from './durableSessionQueries'
+import type { DurableSessionMeta } from './durableSessionQueries'
+import * as sq from './sessionQueries'
 import { buildSessionTree } from './sessionTreeBuilder'
 import { buildSessionTrajectory } from './sessionTrajectory'
 import {
@@ -56,7 +39,7 @@ export class SessionIndexStore {
   private readonly db: SqliteDatabase
   private readonly ownsDb: boolean
   private readonly prefsCache = new Map<string, string>()
-  private readonly trustedWorkspaces = new Set<string>()
+  private readonly trustedWorkspaces = new Map<string, string | null>()
   private readonly sessionTitles = new Map<string, string>()
   private readonly durableMeta = new Map<string, DurableSessionMeta>()
   private readonly MAX_CACHE_ENTRIES = 8
@@ -97,15 +80,15 @@ export class SessionIndexStore {
 
   private async hydrateCaches(): Promise<void> {
     const [prefs, trusted, titles, durable] = await Promise.all([
-      loadAllPrefs(this.db),
-      loadTrustedWorkspaces(this.db),
-      loadSessionTitles(this.db),
-      loadDurableSessionMeta(this.db),
+      sq.loadAllPrefs(this.db),
+      sq.loadTrustedWorkspaces(this.db),
+      sq.loadSessionTitles(this.db),
+      dsq.loadDurableSessionMeta(this.db),
     ])
     this.prefsCache.clear()
     for (const [k, v] of prefs) this.prefsCache.set(k, v)
     this.trustedWorkspaces.clear()
-    for (const cwd of trusted) this.trustedWorkspaces.add(cwd)
+    for (const [cwd, manifestJson] of trusted) this.trustedWorkspaces.set(cwd, manifestJson)
     this.sessionTitles.clear()
     for (const [p, title] of titles) this.sessionTitles.set(p, title)
     this.durableMeta.clear()
@@ -119,26 +102,41 @@ export class SessionIndexStore {
   // ── Workspace methods ───────────────────────────────────────────────────────
 
   async upsertWorkspace(cwd: string): Promise<string> {
-    return _upsertWorkspace(this.db, cwd)
+    return sq.upsertWorkspace(this.db, cwd)
   }
 
-  async setWorkspaceTrust(cwd: string, trusted: boolean): Promise<WorkspaceTrustResult> {
-    const result = await _setWorkspaceTrust(this.db, cwd, trusted)
-    if (trusted) this.trustedWorkspaces.add(result.cwd)
+  async setWorkspaceTrust(
+    cwd: string,
+    trusted: boolean,
+    expectedManifestJson?: string
+  ): Promise<WorkspaceTrustResult> {
+    const result = await sq.setWorkspaceTrust(this.db, cwd, trusted, expectedManifestJson)
+    if (trusted) this.trustedWorkspaces.set(result.cwd, result.manifestJson)
     else this.trustedWorkspaces.delete(result.cwd)
-    return result
+    return { cwd: result.cwd, trusted: result.trusted, trustedAt: result.trustedAt }
   }
 
   isWorkspaceTrusted(cwd: string): boolean {
-    return this.trustedWorkspaces.has(canonicalizePath(cwd))
+    const canonical = canonicalizePath(cwd)
+    if (!this.trustedWorkspaces.has(canonical)) return false
+    if (isRemoteWorkspaceKey(canonical)) return true
+    const storedJson = this.trustedWorkspaces.get(canonical) ?? null
+    return verifyWorkspaceTrustManifest(storedJson, canonical).valid
+  }
+
+  getWorkspaceTrustMismatch(cwd: string): string[] {
+    const canonical = canonicalizePath(cwd)
+    if (!this.trustedWorkspaces.has(canonical) || isRemoteWorkspaceKey(canonical)) return []
+    const storedJson = this.trustedWorkspaces.get(canonical) ?? null
+    return verifyWorkspaceTrustManifest(storedJson, canonical).changedKinds
   }
 
   async getLastWorkspace(): Promise<string | null> {
-    return _getLastWorkspace(this.db)
+    return sq.getLastWorkspace(this.db)
   }
 
   async listWorkspaces(): Promise<WorkspaceInfo[]> {
-    return _listWorkspaces(this.db)
+    return sq.listWorkspaces(this.db)
   }
 
   // ── Session refresh + listing ────────────────────────────────────────────────
@@ -159,8 +157,8 @@ export class SessionIndexStore {
       }
     })
 
-    await _deleteMissingSessions(this.db, seen, workspacePath)
-    const titles = await loadSessionTitles(this.db, workspacePath)
+    await sq.deleteMissingSessions(this.db, seen, workspacePath)
+    const titles = await sq.loadSessionTitles(this.db, workspacePath)
     if (!workspacePath) this.sessionTitles.clear()
     for (const [p, title] of titles) this.sessionTitles.set(p, title)
     return this.listSessions({}, activeSessionPath, workspacePath)
@@ -171,7 +169,7 @@ export class SessionIndexStore {
     activeSessionPath?: string | null,
     workspacePath?: string
   ): Promise<SessionListItem[]> {
-    return _listSessions(this.db, options, activeSessionPath, workspacePath)
+    return sq.listSessions(this.db, options, activeSessionPath, workspacePath)
   }
 
   async getUsageSummary(request: UsageSummaryRequest = {}): Promise<UsageSummary> {
@@ -212,10 +210,10 @@ export class SessionIndexStore {
     return this.durableMeta.get(sessionPath)?.workspacePath ?? null
   }
   setDurableBranchHead(rootId: number, activeId: number) {
-    return _setDurableBranchHead(this.db, rootId, activeId)
+    return dsq.setDurableBranchHead(this.db, rootId, activeId)
   }
   listDurableBranchIds(rootId: number) {
-    return _listDurableBranchIds(this.db, rootId)
+    return dsq.listDurableBranchIds(this.db, rootId)
   }
   async markDurableSessionsArchived(
     paths: readonly string[],
@@ -230,8 +228,8 @@ export class SessionIndexStore {
             notificationPaths,
             archivedAt
           )
-        : await _markDurableSessionsArchived(this.db, paths, archivedAt)
-    for (const [p, meta] of await loadDurableSessionMeta(this.db)) this.durableMeta.set(p, meta)
+        : await dsq.markDurableSessionsArchived(this.db, paths, archivedAt)
+    for (const [p, meta] of await dsq.loadDurableSessionMeta(this.db)) this.durableMeta.set(p, meta)
     return changes
   }
   async markDurableSessionsDeleted(
@@ -242,12 +240,12 @@ export class SessionIndexStore {
     const changes =
       notificationPaths.length > 0
         ? await deleteDurableSessionsWithNotifications(this.db, paths, notificationPaths, deletedAt)
-        : await _markDurableSessionsDeleted(this.db, paths, deletedAt)
-    for (const [p, meta] of await loadDurableSessionMeta(this.db)) this.durableMeta.set(p, meta)
+        : await dsq.markDurableSessionsDeleted(this.db, paths, deletedAt)
+    for (const [p, meta] of await dsq.loadDurableSessionMeta(this.db)) this.durableMeta.set(p, meta)
     return changes
   }
   listDurableDeletionTargets(paths: readonly string[]): Promise<number[]> {
-    return _listDurableDeletionTargets(this.db, paths)
+    return dsq.listDurableDeletionTargets(this.db, paths)
   }
   async findDurableSessionByJsonl(jsonlPath: string): Promise<number | null> {
     const row = await this.db.get<{ durable_conversation_id: number | null }>(
@@ -257,7 +255,7 @@ export class SessionIndexStore {
     return row?.durable_conversation_id != null ? Number(row.durable_conversation_id) : null
   }
   listArchivedDurableSessions() {
-    return _listArchivedDurableSessions(this.db)
+    return dsq.listArchivedDurableSessions(this.db)
   }
   async getSessionWorkspace(sessionPath: string): Promise<string | null> {
     const row = await this.db.get<{ workspace_path: string }>(
@@ -278,23 +276,18 @@ export class SessionIndexStore {
   }
 
   // ── Session tree ────────────────────────────────────────────────────────────
-
   getSessionTree(sessionPath: string, leafId?: string): SessionTreeResponse {
     return buildSessionTree(sessionPath, leafId)
   }
-
   getSessionTrajectory(sessionPath: string, leafId?: string): SessionTrajectoryResponse {
     return buildSessionTrajectory(sessionPath, leafId)
   }
-
   // ── Preferences (write-through cache over single SqliteDatabase queue) ──────
-
   getPref(key: string): string | null {
     return this.prefsCache.get(key) ?? null
   }
-
   async setPref(key: string, value: string): Promise<void> {
-    await _setPref(this.db, key, value)
+    await sq.setPref(this.db, key, value)
     this.prefsCache.set(key, value)
   }
 

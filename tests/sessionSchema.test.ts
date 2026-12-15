@@ -161,6 +161,7 @@ describe('ADDITIVE_COLUMNS', () => {
       'session_entries.model',
       'session_entries.provider',
       'workspaces.trusted_at',
+      'workspaces.trusted_manifest_json',
       'workspaces.remote_target_id',
       'workspaces.remote_cwd',
     ])

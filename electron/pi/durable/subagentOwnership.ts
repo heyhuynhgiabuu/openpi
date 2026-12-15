@@ -27,3 +27,21 @@ export async function resolveSubagentOwnershipInStore(
   }
   return null
 }
+
+/**
+ * Cached owner-root resolver for legacy task-owned subagents created before `rootConversationId`
+ * was persisted on `ConversationPolicyDoc`.
+ */
+export function createOwnerRootResolver(
+  storage: Storage
+): (conversationId: number, ctx: Context) => Promise<number | undefined> {
+  const cache = new Map<number, number | null>()
+  return async (conversationId, ctx) => {
+    const cached = cache.get(conversationId)
+    if (cached !== undefined) return cached ?? undefined
+    const owner = await resolveSubagentOwnershipInStore(storage, conversationId, ctx)
+    const rootId = owner?.rootConversationId ?? null
+    cache.set(conversationId, rootId)
+    return rootId ?? undefined
+  }
+}
