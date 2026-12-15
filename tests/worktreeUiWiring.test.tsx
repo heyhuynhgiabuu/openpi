@@ -172,9 +172,19 @@ describe('Worktree UI wiring', () => {
         isStreaming={false}
         onRenameSession={() => undefined}
         onOpenWorkspace={() => undefined}
-        sessions={[]}
+        sessionTabs={[
+          {
+            path: 'durable://conv-1',
+            title: 'Worktree run',
+            status: 'idle',
+            worktreeBranch: 'openpi/a1b2c3d4',
+          },
+        ]}
+        activeSurface={{ type: 'session', path: 'durable://conv-1' }}
         activeSessionPath="durable://conv-1"
+        onSelectHome={() => undefined}
         onSelectSession={() => undefined}
+        onCloseTab={() => undefined}
         onNewSession={() => undefined}
         onNewWorktreeSession={() => undefined}
       />
@@ -199,9 +209,12 @@ describe('Worktree UI wiring', () => {
         isStreaming={false}
         onRenameSession={() => undefined}
         onOpenWorkspace={() => undefined}
-        sessions={[]}
+        sessionTabs={[]}
+        activeSurface={{ type: 'home' }}
         activeSessionPath={null}
+        onSelectHome={() => undefined}
         onSelectSession={() => undefined}
+        onCloseTab={() => undefined}
         onNewSession={() => undefined}
       />
     ))

@@ -1,0 +1,43 @@
+const DIALOG_SELECTOR = '[role="dialog"], .customizations-modal'
+
+/**
+ * Keeps composer focus synchronous across session-tab switches and Homescreen
+ * exits so keystrokes typed right after clicking a tab are never dropped.
+ */
+export function createComposerFocusController(
+  getTextarea: () => HTMLTextAreaElement | undefined,
+  setTextarea: (el: HTMLTextAreaElement) => void
+) {
+  let pendingFocus = false
+
+  const canAutoFocus = () => !document.querySelector(DIALOG_SELECTOR)
+
+  const focusNow = (el: HTMLTextAreaElement | undefined): boolean => {
+    if (!el || !el.isConnected || !canAutoFocus()) return false
+    if (document.activeElement !== el) el.focus()
+    return true
+  }
+
+  const focusComposer = () => {
+    if (!canAutoFocus()) return
+    if (focusNow(getTextarea())) {
+      pendingFocus = false
+      return
+    }
+    pendingFocus = true
+  }
+
+  const setTextareaRef = (el: HTMLTextAreaElement) => {
+    setTextarea(el)
+    if (!pendingFocus) return
+    if (focusNow(el)) {
+      pendingFocus = false
+      return
+    }
+    queueMicrotask(() => {
+      if (pendingFocus && getTextarea() === el && focusNow(el)) pendingFocus = false
+    })
+  }
+
+  return { focusComposer, setTextareaRef }
+}

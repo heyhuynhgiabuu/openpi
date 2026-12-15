@@ -8,6 +8,7 @@ import { isSubSessionPath } from '../lib/subSessionNavigation'
 import type { TaskHistoryEntry } from '../lib/taskHistory'
 import type { Message } from '../types/session'
 import { createSessionNavigation, type ParentStackEntry } from './sessionNavigation'
+import { createComposerFocusController } from './session/composerFocus'
 import { createSessionActions } from './session/sessionActions'
 import { createSessionEventHandle, type SessionPipeRefs } from './session/sessionEventPipe'
 import { registerRefreshEffects, registerSessionIpc } from './session/sessionIpcWiring'
@@ -152,12 +153,17 @@ export function useOpenPiSession() {
     taskHistory,
   })
 
+  const composerFocus = createComposerFocusController(
+    () => refs.textareaEl,
+    (el) => void (refs.textareaEl = el)
+  )
+
   registerRefreshEffects({
     ready,
     currentModel,
     setCurrentModel: (model) => setCurrentModel(model),
     setModels,
-    setTextareaFocus: () => refs.textareaEl?.focus(),
+    setTextareaFocus: composerFocus.focusComposer,
     sessionIndex,
   })
 
@@ -214,23 +220,14 @@ export function useOpenPiSession() {
       resolveTaskIdForCard: resolvers.resolveTaskIdForCard,
       resolveTaskStatusForTaskId: resolvers.resolveTaskStatusForTaskId,
 
-      // Ref setters — pass as `ref={session.setBottomRef}` in JSX:
-      setBottomRef: (el: HTMLDivElement) => {
-        refs.bottomEl = el
-      },
-      // Raw signal accessors — consumers call them (session.branchLeafId()).
+      setBottomRef: (el: HTMLDivElement) => void (refs.bottomEl = el),
       branchLeafId,
       treeVersion,
-      setTextareaRef: (el: HTMLTextAreaElement) => {
-        refs.textareaEl = el
-      },
-
-      // Setters
+      setTextareaRef: composerFocus.setTextareaRef,
+      focusComposer: composerFocus.focusComposer,
       setInput,
       setError,
       setQueueMode,
-
-      // Navigation + actions
       openWorkspace,
       openExistingSession,
       openSubSession,
@@ -251,11 +248,7 @@ export function useOpenPiSession() {
       selectWorkspace: sessionIndex.selectWorkspace,
       loadOlderSessionMessages: activeView.loadOlderSessionMessages,
       ...actions,
-      clearTasks: () => {
-        trackers.clearAll()
-      },
-
-      // Sub-session navigation (raw accessors — consumers call them)
+      clearTasks: () => trackers.clearAll(),
       parentStack,
       isSubSession,
     },
@@ -274,6 +267,8 @@ export function useOpenPiSession() {
       currentModel,
       workspaces: sessionIndex.workspaces,
       sessions: sessionIndex.sessions,
+      sessionsLoaded: sessionIndex.sessionsLoaded,
+      loadedWorkspacePath: sessionIndex.loadedWorkspacePath,
       selectedWorkspacePath: sessionIndex.selectedWorkspacePath,
       gitBranch,
       workspaceSummary,

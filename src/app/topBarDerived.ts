@@ -7,6 +7,8 @@ import type { AppSessionMemos } from './appSessionMemos'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
+import { usePrimaryTabs } from '../hooks/usePrimaryTabs'
+import type { ActivityEntry } from '../lib/ipc'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 
 export function createTopBarDerived(deps: {
@@ -18,7 +20,9 @@ export function createTopBarDerived(deps: {
   /** Reads the TopBar's registered rename starter; invoked once active. */
   triggerRename?: () => (() => void) | undefined
   homescreenOpen?: () => boolean
+  onOpenHome?: () => void
   onExitHomescreen?: () => void
+  activity?: () => ActivityEntry[]
 }) {
   const { session, memos, archive, fileManager } = deps
 
@@ -109,7 +113,25 @@ export function createTopBarDerived(deps: {
       pendingRenameCancel = () => finish(false)
     })
 
+  const primaryTabs = usePrimaryTabs({
+    sessions: () => session.sessions ?? [],
+    sessionsLoaded: () => session.sessionsLoaded ?? false,
+    loadedWorkspacePath: () => session.loadedWorkspacePath ?? null,
+    selectedWorkspacePath: () => session.selectedWorkspacePath ?? null,
+    activity: () => deps.activity?.() ?? [],
+    activeSessionPath: memos.activeSessionPath,
+    activeSessionTitle: () => memos.displayName?.() ?? '',
+    activeWorktreeBranch: () => memos.worktreeBranch?.() ?? null,
+    homescreenOpen: () => deps.homescreenOpen?.() ?? false,
+    onOpenHome: () => deps.onOpenHome?.(),
+    onReturnToActiveSession: returnToActiveSession,
+    onOpenSession: selectSession,
+    onCreateSession: createNewSession,
+    onFocusComposer: () => session.focusComposer?.(),
+  })
+
   const openAndRename = (path: string) => {
+    primaryTabs.ensureSessionTab(path)
     exitHomescreen()
     renameGeneration += 1
     const generation = renameGeneration
@@ -130,6 +152,7 @@ export function createTopBarDerived(deps: {
     selectSession,
     returnToActiveSession,
     createNewSession,
+    primaryTabs,
     visibleModels,
     gitUpstream,
     onNewWorktreeSession,

@@ -23,6 +23,7 @@ import { useSidebarChrome } from './app/useSidebarChrome'
 import { createTopBarDerived } from './app/topBarDerived'
 import { useWorkbenchContextBridge } from './app/useWorkbenchContextBridge'
 import { useAttentionCount } from './hooks/useAttentionCount'
+import { useSessionActivity } from './hooks/useSessionActivity'
 
 const SshWorkspaceModal = lazy(() =>
   import('./components/remote/SshWorkspaceModal').then((m) => ({ default: m.SshWorkspaceModal }))
@@ -37,6 +38,7 @@ export default function App() {
 
   const modals = useAppModals()
   const chrome = useWorkbenchChrome()
+  const activity = useSessionActivity()
   const attentionCount = useAttentionCount()
   const sidebar = useSidebarChrome({
     sidePanelExpanded: chrome.sidePanelExpanded,
@@ -145,8 +147,11 @@ export default function App() {
             gitSyncLabel,
             triggerRename: () => triggerRename,
             homescreenOpen: modals.homescreenOpen,
+            onOpenHome: () => modals.setHomescreenOpen(true),
             onExitHomescreen: () => modals.setHomescreenOpen(false),
+            activity,
           })
+          const { primaryTabs } = topBar
           return (
             <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
               <RefsPickerPanel
@@ -172,14 +177,14 @@ export default function App() {
                 models={session.models}
                 currentModel={session.currentModel}
                 onSelectModel={session.selectModel}
-                // ── Session tabs ──
-                sessions={session.sessions}
+                sessionTabs={primaryTabs.sessionTabs()}
+                activeSurface={primaryTabs.activeSurface()}
                 activeSessionPath={activeSessionPath()}
-                onSelectSession={topBar.selectSession}
-                onNewSession={topBar.createNewSession}
+                onSelectHome={primaryTabs.selectHome}
+                onSelectSession={primaryTabs.openOrActivateSession}
+                onCloseTab={primaryTabs.closeSessionTab}
+                onNewSession={primaryTabs.createSession}
                 onNewWorktreeSession={topBar.onNewWorktreeSession()}
-                homescreenOpen={modals.homescreenOpen()}
-                onExitHomescreen={topBar.returnToActiveSession}
                 workspacePath={cwd()}
                 isPinnedSession={topBar.isPinnedSession()}
                 onTogglePinSession={topBar.togglePinActive}
@@ -203,11 +208,11 @@ export default function App() {
                 sidebar={sidebar}
                 archive={archive}
                 attentionCount={attentionCount()}
-                onOpenHome={() => modals.setHomescreenOpen(true)}
+                onOpenHome={primaryTabs.selectHome}
                 onOpenSearch={() => modals.setCommandPaletteOpen(true)}
                 onOpenSettings={() => modals.setCustomizationsOpen(true)}
-                onSelectSession={topBar.selectSession}
-                onNewSession={topBar.createNewSession}
+                onSelectSession={primaryTabs.openOrActivateSession}
+                onNewSession={primaryTabs.createSession}
                 onRenameSession={topBar.openAndRename}
                 onNewWorktreeSession={topBar.onNewWorktreeSession()}
                 homescreenOpen={modals.homescreenOpen()}
@@ -251,7 +256,7 @@ export default function App() {
                 hiddenModels={fileManager.hiddenModels()}
                 onCloseFileSearch={() => fileManager.setFileSearchOpen(false)}
                 onOpenFile={fileManager.openFile}
-                onOpenSession={(target) => topBar.selectSession(target.path)}
+                onOpenSession={(target) => primaryTabs.openOrActivateSession(target.path)}
                 onSelectModel={session.selectModel}
                 onError={session.setError}
                 onProviderConnected={() => session.refreshModels()}

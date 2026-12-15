@@ -3,7 +3,8 @@ import { createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TopBar } from '../src/components/TopBar'
 import { AppRail, type AppRailProps } from '../src/components/workbench/AppRail'
-import type { NotificationItem, SessionListItem } from '../src/lib/ipc'
+import type { PrimarySessionTab } from '../src/hooks/usePrimaryTabs'
+import type { NotificationItem } from '../src/lib/ipc'
 
 const [mockItems, setMockItems] = createSignal<NotificationItem[]>([])
 const [mockUnread, setMockUnread] = createSignal(0)
@@ -41,29 +42,8 @@ function makeNotification(id: number, sessionPath: string): NotificationItem {
   }
 }
 
-function makeSession(path: string, title: string): SessionListItem {
-  return {
-    path,
-    id: path,
-    cwd: '/ws/openpi',
-    workspacePath: '/ws/openpi',
-    workspaceName: 'openpi',
-    title,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-02T00:00:00Z',
-    messageCount: 1,
-    firstMessage: title,
-    parentSessionPath: null,
-    inputTokens: 0,
-    outputTokens: 0,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    cost: 0,
-    entryCount: 1,
-    branchCount: 0,
-    lastModel: '',
-    active: false,
-  }
+function makeTab(path: string, title: string): PrimarySessionTab {
+  return { path, title, status: 'idle', worktreeBranch: null }
 }
 
 function renderRail(overrides: Partial<AppRailProps> = {}) {
@@ -168,11 +148,11 @@ describe('AppRail', () => {
   })
 })
 
-describe('TopBar active-tab Homescreen exit and deduplication', () => {
-  it('exits Homescreen without reloading when clicking the active session tab', () => {
+describe('TopBar primary surface tab forwarding and deduplication', () => {
+  it('forwards session tab clicks while on Home and omits duplicated rail controls', () => {
     const onSelectSession = vi.fn()
-    const onExitHomescreen = vi.fn()
-    const sessions = [makeSession('durable://1', 'Alpha'), makeSession('durable://2', 'Beta')]
+    const onSelectHome = vi.fn()
+    const sessionTabs = [makeTab('durable://1', 'Alpha'), makeTab('durable://2', 'Beta')]
 
     const { getByText, queryByLabelText } = render(() => (
       <TopBar
@@ -182,12 +162,13 @@ describe('TopBar active-tab Homescreen exit and deduplication', () => {
         isStreaming={false}
         onRenameSession={() => undefined}
         onOpenWorkspace={() => undefined}
-        sessions={sessions}
+        sessionTabs={sessionTabs}
+        activeSurface={{ type: 'home' }}
         activeSessionPath="durable://1"
+        onSelectHome={onSelectHome}
         onSelectSession={onSelectSession}
+        onCloseTab={() => undefined}
         onNewSession={() => undefined}
-        homescreenOpen={true}
-        onExitHomescreen={onExitHomescreen}
       />
     ))
 
@@ -198,14 +179,12 @@ describe('TopBar active-tab Homescreen exit and deduplication', () => {
     expect(queryByLabelText('Customize OpenPi')).toBeNull()
 
     fireEvent.click(getByText('Alpha'))
-    expect(onExitHomescreen).toHaveBeenCalledTimes(1)
-    expect(onSelectSession).not.toHaveBeenCalled()
+    expect(onSelectSession).toHaveBeenCalledWith('durable://1')
   })
 
-  it('does not reload or call onExitHomescreen when clicking the active tab outside Home', () => {
-    const onSelectSession = vi.fn()
-    const onExitHomescreen = vi.fn()
-    const sessions = [makeSession('durable://1', 'Alpha')]
+  it('forwards pinned Home clicks when a session surface is active', () => {
+    const onSelectHome = vi.fn()
+    const sessionTabs = [makeTab('durable://1', 'Alpha')]
 
     const { getByText } = render(() => (
       <TopBar
@@ -215,17 +194,17 @@ describe('TopBar active-tab Homescreen exit and deduplication', () => {
         isStreaming={false}
         onRenameSession={() => undefined}
         onOpenWorkspace={() => undefined}
-        sessions={sessions}
+        sessionTabs={sessionTabs}
+        activeSurface={{ type: 'session', path: 'durable://1' }}
         activeSessionPath="durable://1"
-        onSelectSession={onSelectSession}
+        onSelectHome={onSelectHome}
+        onSelectSession={() => undefined}
+        onCloseTab={() => undefined}
         onNewSession={() => undefined}
-        homescreenOpen={false}
-        onExitHomescreen={onExitHomescreen}
       />
     ))
 
-    fireEvent.click(getByText('Alpha'))
-    expect(onExitHomescreen).not.toHaveBeenCalled()
-    expect(onSelectSession).not.toHaveBeenCalled()
+    fireEvent.click(getByText('Home'))
+    expect(onSelectHome).toHaveBeenCalledTimes(1)
   })
 })

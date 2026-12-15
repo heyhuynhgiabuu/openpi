@@ -3,10 +3,10 @@
  * Header strip: macOS traffic-light spacer · session tabs + workspace/git · right-zone actions.
  */
 import { GitBranch } from '@/lib/icons'
-import { createTrackedEffect, createMemo, createSignal, Show } from 'solid-js'
-import type { ModelInfo, SessionListItem } from '../lib/ipc'
+import { createSignal, createTrackedEffect, Show } from 'solid-js'
+import type { ModelInfo } from '../lib/ipc'
 import type { AwaitingPrompt } from '../hooks/useOpenPiSession'
-import { formatSessionTabTitle } from '../lib/sessionTitle'
+import type { PrimarySessionTab, PrimarySurface } from '../hooks/usePrimaryTabs'
 import { SessionProgressDot } from './conversation/SessionProgressDot'
 import { TopBarRightZone } from './TopBarRightZone'
 import { TopBarSessionTabs } from './TopBarSessionTabs'
@@ -27,14 +27,15 @@ interface Props {
   models?: ModelInfo[]
   currentModel?: ModelInfo | null
   onSelectModel?: (model: ModelInfo) => void
-  // ── Session tabs ─────────────────────────────────────────────────
-  sessions: SessionListItem[]
+  // ── Primary surface tabs ─────────────────────────────────────────
+  sessionTabs: PrimarySessionTab[]
+  activeSurface: PrimarySurface
   activeSessionPath: string | null
+  onSelectHome: () => void
   onSelectSession: (path: string) => void
+  onCloseTab: (path: string) => void
   onNewSession: () => void
   onNewWorktreeSession?: () => void
-  homescreenOpen?: boolean
-  onExitHomescreen?: () => void
   workspacePath?: string
   isPinnedSession?: boolean
   onTogglePinSession?: () => void
@@ -51,10 +52,16 @@ export function TopBar(props: Props) {
   let inputRef!: HTMLInputElement
 
   const startEdit = () => {
+    if (props.activeSurface.type !== 'session') return
     setDraft(props.sessionName)
     setEditing(true)
     setTimeout(() => inputRef?.select(), 0)
   }
+
+  createTrackedEffect(() => {
+    const surface = props.activeSurface
+    if (surface.type !== 'session') setEditing(false)
+  })
 
   props.startRenameRef?.(startEdit)
 
@@ -64,52 +71,15 @@ export function TopBar(props: Props) {
     setEditing(false)
   }
 
-  const [openSessionPaths, setOpenSessionPaths] = createSignal<string[]>([])
-
-  createTrackedEffect(() => {
-    const activePath = props.activeSessionPath
-    if (!activePath) return
-    setOpenSessionPaths((paths) => (paths.includes(activePath) ? paths : [...paths, activePath]))
-  })
-
-  const sessionTabs = createMemo(() => {
-    const knownPaths = new Set(props.sessions.map((session) => session.path))
-    const activePath = props.activeSessionPath
-    const paths = openSessionPaths().filter((path) => path === activePath || knownPaths.has(path))
-
-    if (activePath && !paths.includes(activePath)) paths.push(activePath)
-
-    return paths.map((path) => {
-      const session = props.sessions.find((item) => item.path === path)
-      const rawTitle = session?.title || (path === activePath ? props.sessionName : '')
-      return {
-        path,
-        title: formatSessionTabTitle(rawTitle),
-      }
-    })
-  })
-
-  const closeSessionTab = (path: string) => {
-    const remainingPaths = sessionTabs()
-      .map((session) => session.path)
-      .filter((sessionPath) => sessionPath !== path)
-
-    setOpenSessionPaths((paths) => paths.filter((sessionPath) => sessionPath !== path))
-
-    if (path === props.activeSessionPath && remainingPaths.length > 0) {
-      props.onSelectSession(remainingPaths[remainingPaths.length - 1])
-    }
-  }
-
   return (
     <header class="topbar drag">
       <div class="topbar-left-zone" aria-hidden="true" />
 
-      {/* ── Center zone: session tabs + workspace + git ── */}
+      {/* ── Center zone: primary surface tabs + workspace + git ── */}
       <div class="topbar-center no-drag">
         <TopBarSessionTabs
-          tabs={sessionTabs()}
-          activeSessionPath={props.activeSessionPath}
+          tabs={props.sessionTabs}
+          activeSurface={props.activeSurface}
           editing={editing()}
           draft={draft()}
           onInputRef={(el) => {
@@ -119,13 +89,13 @@ export function TopBar(props: Props) {
           onCommitEdit={commitEdit}
           onCancelEdit={() => setEditing(false)}
           onStartEdit={startEdit}
+          onSelectHome={props.onSelectHome}
           onSelectSession={props.onSelectSession}
-          onCloseTab={closeSessionTab}
-          homescreenOpen={props.homescreenOpen}
-          onExitHomescreen={props.onExitHomescreen}
+          onCloseTab={props.onCloseTab}
+          onNewSession={props.onNewSession}
         />
 
-        <Show when={sessionTabs().length > 0 || editing()}>
+        <Show when={props.sessionTabs.length > 0 || editing()}>
           <span class="topbar-sep">in</span>
         </Show>
 

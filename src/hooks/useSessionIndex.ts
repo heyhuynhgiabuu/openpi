@@ -8,6 +8,8 @@ const WORKSPACE_PREVIEW_LIMIT = 8
 export function useSessionIndex(getFallbackWorkspacePath: () => string | null) {
   const [workspaces, setWorkspaces] = createSignal<WorkspaceInfo[]>([])
   const [sessions, setSessions] = createSignal<SessionListItem[]>([])
+  const [sessionsLoaded, setSessionsLoaded] = createSignal(false)
+  const [loadedWorkspacePath, setLoadedWorkspacePath] = createSignal<string | null>(null)
   const [selectedWorkspacePath, setSelectedWorkspacePath] = createSignal<string | null>(null)
   const [sessionQuery, setSessionQuery] = createSignal('')
   const [sortBy, setSortBy] = createSignal<SortMode>('created')
@@ -32,6 +34,8 @@ export function useSessionIndex(getFallbackWorkspacePath: () => string | null) {
     ])
     setWorkspaces(workspaceList)
     setSessions(sessionList)
+    setLoadedWorkspacePath(workspacePath ?? null)
+    setSessionsLoaded(true)
     if (!selectedWorkspacePath()) {
       const fallback = workspacePath ?? workspaceList[0]?.path ?? null
       if (fallback) setSelectedWorkspacePath(fallback)
@@ -55,6 +59,8 @@ export function useSessionIndex(getFallbackWorkspacePath: () => string | null) {
   return {
     workspaces,
     sessions,
+    sessionsLoaded,
+    loadedWorkspacePath,
     selectedWorkspacePath,
     sessionQuery,
     sortBy,
