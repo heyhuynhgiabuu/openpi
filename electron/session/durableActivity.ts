@@ -152,9 +152,17 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
             if (harness.listOpenConversationIds().includes(conversationId)) {
               target = conversationId
             } else {
-              const root = deps.sessionIndex.getDurableRootConversationId(
+              let root = deps.sessionIndex.getDurableRootConversationId(
                 durableSessionPath(conversationId)
               )
+              if (root === null && typeof harness.resolveSubagentOwnership === 'function') {
+                // Task-owned subagent children are excluded from `sessions` (Invariant #4);
+                // walk `pi_conversations` ownership to attribute their prompts to the root.
+                const owned = await harness
+                  .resolveSubagentOwnership(conversationId)
+                  .catch(() => null)
+                root = owned?.rootConversationId ?? null
+              }
               if (root === null) {
                 deps.log?.(
                   'info',

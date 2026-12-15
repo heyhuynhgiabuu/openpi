@@ -87,7 +87,7 @@ interface PlannedReview {
   evaluate: (answer: ExtensionUiResponse) => ReviewDecision
 }
 
-async function planReview(
+export async function planReview(
   options: DurableReviewOptions,
   call: ToolHookCall,
   signal?: AbortSignal,

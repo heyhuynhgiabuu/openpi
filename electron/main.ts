@@ -38,6 +38,8 @@ import { checkForAppUpdate, initAutoUpdater } from './services/updater'
 import * as sessionHost from './session/sessionHost'
 import { createDurableMainHost, type DurableMainHost } from './session/durableMainHost'
 import { createPiEnvDaemonResolver } from './services/piEnvDaemonResolver'
+import { openPermissionStore, type PermissionStore } from './services/permissionStore'
+import { registerHardProtectedRoots } from './services/protectedPaths'
 import { registerUnifiedShutdown } from './services/mainAppShutdown'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
 import { createRemoteTargetStore, type RemoteTargetStore } from './session/remoteTargetStore'
@@ -70,6 +72,7 @@ let artifactWatcher: ArtifactWatcher | null = null
 let appInitialized = false
 let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
+let permissionStore: PermissionStore | null = null
 let remoteTargetStore: RemoteTargetStore | null = null
 let durableMainHost: DurableMainHost | null = null
 
@@ -108,15 +111,13 @@ const restartGitMonitoring = createRestartGitMonitoring({
 
 async function maybeCheckPiUpdateOnStartup(): Promise<void> {
   if (sessionIndex?.getPref('updates.check_on_startup') === 'false') return
-
   const result = await checkPiUpdate()
   if (result.updateAvailable) {
-    const line: OutputLine = {
+    emitOutputLine({
       level: 'info',
       text: `[updates] Pi ${result.latestVersion} is available; current bundled SDK is ${result.currentVersion}.`,
       ts: Date.now(),
-    }
-    emitOutputLine(line)
+    })
   }
 }
 
@@ -146,6 +147,7 @@ function registerHandlers(): void {
     getMainWindow: () => mainWindow,
     outputBuffer,
     getSessionIndex: () => sessionIndex,
+    getPermissionStore: () => permissionStore,
     getNotificationStore: notifications.getStore,
     emitNotificationsChanged: notifications.emitNotificationsChanged,
     getRemoteTargetStore: () => remoteTargetStore,
@@ -184,8 +186,10 @@ app.whenReady().then(async () => {
   // Deferred workspaces (no session yet) still preview images.
   handleLocalFileProtocol(() => sessionHost.resolveActiveCwd() || null)
 
+  registerHardProtectedRoots([app.getPath('userData')])
   unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
   sessionIndex = await SessionIndexStore.open(unifiedDb.db)
+  permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
   notifications.open(unifiedDb.db)
   remoteTargetStore = createRemoteTargetStore(
     unifiedDb.db,
@@ -202,6 +206,7 @@ app.whenReady().then(async () => {
   durableMainHost = createDurableMainHost({
     unifiedDb,
     sessionIndex,
+    permissionStore,
     getAgentDir,
     emitSidecarMessage: handleSidecarMessage,
     emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
@@ -240,25 +245,21 @@ app.whenReady().then(async () => {
       appPath: app.getAppPath(),
     }),
   })
-
   sessionHost.setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
   sessionHost.setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
   sessionHost.setOnStopGitMonitoring(() => {
     remoteGitPoll.stop()
-    void getGitHost().then((h) => {
-      h.stopFileTreeWatch()
-      h.stopGitPoll()
-    })
+    void getGitHost().then((h) => (h.stopFileTreeWatch(), h.stopGitPoll()))
     void getFffHost().then((h) => h.destroyFff())
   })
   sessionHost.setOnMaybeCheckPiUpdate(() => {
-    void maybeCheckPiUpdateOnStartup().catch((err) => {
+    void maybeCheckPiUpdateOnStartup().catch((err) =>
       emitOutputLine({
         level: 'warn',
         text: `[updates] ${err instanceof Error ? err.message : String(err)}`,
         ts: Date.now(),
       })
-    })
+    )
   })
   registerHandlers()
   initAutoUpdater(() => mainWindow)
@@ -287,11 +288,7 @@ registerUnifiedShutdown(
   () => unifiedDb,
   () => {
     remoteGitPoll.stop()
-    if (hasGitHost())
-      void getGitHost().then((g) => {
-        g.stopGitPoll()
-        g.stopFileTreeWatch()
-      })
+    if (hasGitHost()) void getGitHost().then((g) => (g.stopGitPoll(), g.stopFileTreeWatch()))
     if (hasFffHost()) void getFffHost().then((host) => host.destroyFff(true))
     sessionHost.clearSessionState()
     if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())

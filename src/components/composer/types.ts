@@ -4,7 +4,13 @@ import type { BrowserConsoleItem, BrowserSelectionItem } from '../../lib/browser
 import type { AttachedImage } from '../../lib/attachedImages'
 import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
-import type { ModelInfo, SessionStats, SkillItem } from '../../lib/ipc'
+import type {
+  ConversationPermissionState,
+  ModelInfo,
+  PermissionMode,
+  SessionStats,
+  SkillItem,
+} from '../../lib/ipc'
 import type { RunUsage } from '../../lib/runUsage'
 
 export type QueueMode = 'prompt' | 'steer' | 'followup'
@@ -82,4 +88,7 @@ export interface ComposerProps {
   availableAgentTypes?: { name: string; description: string }[]
   /** OpenPi core slash commands (intercepted before Pi session dispatch). */
   coreCommands?: () => CoreSlashCommand[]
+  /** Per-conversation permission mode state & setter (Strict / Scoped / YOLO). */
+  permissionState?: ConversationPermissionState
+  onSelectPermissionMode?: (mode: PermissionMode) => void
 }

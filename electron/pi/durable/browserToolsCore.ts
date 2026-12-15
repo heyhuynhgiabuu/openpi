@@ -76,25 +76,34 @@ export function buildBrowserTools(host: BrowserToolHost) {
       const verdict = checkAgentNavigation(args.url, bridge.grantsFor(api.conversationId))
       if (verdict.type === 'block') return fail(verdict.reason)
       const url = verdict.url
-      if (verdict.type === 'ask') {
-        if (!deps.ask)
-          return fail(
-            `Navigation to ${verdict.origin} requires approval and no approval channel is available.`
+      if (verdict.type === 'allow' && deps.durableOriginGate) {
+        // Cover in-flight same-origin redirects for durably approved loopback/explicitly-allowed navigations.
+        bridge.allowOnceNav(api.conversationId, new URL(url).origin)
+      } else if (verdict.type === 'ask') {
+        if (deps.durableOriginGate) {
+          // `openpi.policy` already ran the durable `parkAtGate` origin check before `execute()`.
+          bridge.allowOnceNav(api.conversationId, verdict.origin)
+        } else {
+          if (!deps.ask)
+            return fail(
+              `Navigation to ${verdict.origin} requires approval and no approval channel is available.`
+            )
+          const response = await deps.ask(
+            buildAgentNavRequest(`browser-nav-${api.callId}`, verdict.origin),
+            context.abortSignal,
+            api.conversationId
           )
-        const response = await deps.ask(
-          buildAgentNavRequest(`browser-nav-${api.callId}`, verdict.origin),
-          context.abortSignal,
-          api.conversationId
-        )
-        const grant = interpretAgentNavResponse(response)
-        if (grant === 'deny') return fail(`Navigation to ${verdict.origin} denied by the user.`)
-        // The user may have stopped control while the ask was open — re-verify
-        // (without re-acquiring) before recording grants or navigating.
-        if (bridge.controllingConversationId() !== api.conversationId) {
-          return fail('Browser control was released while waiting for approval.')
+          const grant = interpretAgentNavResponse(response)
+          if (grant === 'deny') return fail(`Navigation to ${verdict.origin} denied by the user.`)
+          // The user may have stopped control while the ask was open — re-verify
+          // (without re-acquiring) before recording grants or navigating.
+          if (bridge.controllingConversationId() !== api.conversationId) {
+            return fail('Browser control was released while waiting for approval.')
+          }
+          if (grant === 'allow-conversation')
+            bridge.grantsFor(api.conversationId).add(verdict.origin)
+          else bridge.allowOnceNav(api.conversationId, verdict.origin)
         }
-        if (grant === 'allow-conversation') bridge.grantsFor(api.conversationId).add(verdict.origin)
-        else bridge.allowOnceNav(api.conversationId, verdict.origin)
       }
       const nav = controller.navigate(url)
       if (nav.type !== 'ok') {

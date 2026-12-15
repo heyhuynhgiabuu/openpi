@@ -3481,3 +3481,94 @@
   background: var(--purple, #a78bfa);
   flex-shrink: 0;
 }
+
+/* ── Composer Permission Mode Picker ────────────────────────────────── */
+.composer-permission-btn.is-mode-strict > svg:first-child {
+  color: #f59e0b;
+}
+
+.composer-permission-btn.is-mode-yolo > svg:first-child {
+  color: #4ade80;
+}
+
+.composer-permission-menu {
+  width: max-content;
+  min-width: 390px;
+  max-width: min(520px, calc(100vw - 32px));
+  max-height: none;
+  overflow: visible;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.composer-permission-header {
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mute);
+}
+
+.composer-drop-item.composer-permission-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.composer-permission-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.composer-permission-option.is-active .composer-permission-icon {
+  color: var(--ink);
+}
+
+.composer-permission-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.composer-permission-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.composer-permission-title-row .composer-drop-name {
+  font-size: 13.5px;
+  font-weight: 540;
+  color: var(--ink);
+}
+
+.composer-permission-desc {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-permission-check {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  flex-shrink: 0;
+  margin-left: 8px;
+}

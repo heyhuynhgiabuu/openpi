@@ -239,7 +239,9 @@ function remoteResponseFor(
     (outcome.approved && count !== null ? Array.from({ length: count }, (_, i) => i) : undefined)
 
   if (request.method === 'confirm') {
-    return { id: request.id, confirmed: outcome.approved }
+    const resp: ExtensionUiResponse = { id: request.id, confirmed: outcome.approved }
+    if (request.rememberOptions?.length) resp.rememberScope = 'once'
+    return resp
   }
   if (request.method === 'preapply_review') {
     return { id: request.id, approved: approvedIndexes ?? [], remember: false }

@@ -24,6 +24,15 @@ export const preapplyReviewSchema = z.object({
 export type PreapplyHunk = z.infer<typeof preapplyHunkSchema>
 export type PreapplyReview = z.infer<typeof preapplyReviewSchema>
 
+export const permissionRememberScopeSchema = z.enum(['once', 'conversation', 'always'])
+export type PermissionRememberScope = z.infer<typeof permissionRememberScopeSchema>
+
+export const confirmRememberOptionSchema = z.object({
+  scope: z.enum(['conversation', 'always']),
+  label: z.string(),
+})
+export type ConfirmRememberOption = z.infer<typeof confirmRememberOptionSchema>
+
 /** Pi RPC extension UI request (see pi-coding-agent/docs/rpc.md). */
 export const extensionUiRequestSchema = z.discriminatedUnion('method', [
   z.object({
@@ -31,6 +40,7 @@ export const extensionUiRequestSchema = z.discriminatedUnion('method', [
     method: z.literal('confirm'),
     title: z.string(),
     message: z.string().optional(),
+    rememberOptions: z.array(confirmRememberOptionSchema).optional(),
     timeout: z.number().optional(),
   }),
   z.object({
@@ -75,6 +85,8 @@ export const extensionUiResponseSchema = z
     approved: z.array(z.number().int().nonnegative()).optional(),
     /** The user asked to skip review for the rest of the turn. */
     remember: z.boolean().optional(),
+    /** Optional desktop-only permission grant scope ('once' | 'conversation' | 'always'). */
+    rememberScope: permissionRememberScopeSchema.optional(),
   })
   .strict()
 

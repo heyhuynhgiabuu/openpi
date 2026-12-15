@@ -59,6 +59,14 @@ export const IPC = {
   // Preferences
   GET_PREF: 'openpi:get-pref',
   SET_PREF: 'openpi:set-pref',
+
+  // Permissions (Phase 1: Strict / Scoped / YOLO)
+  PERMISSIONS_GET_SETTINGS: 'openpi:permissions-get-settings',
+  PERMISSIONS_SET_DEFAULT_MODE: 'openpi:permissions-set-default-mode',
+  PERMISSIONS_ADD_RULE: 'openpi:permissions-add-rule',
+  PERMISSIONS_DELETE_RULE: 'openpi:permissions-delete-rule',
+  PERMISSIONS_GET_CONVERSATION: 'openpi:permissions-get-conversation',
+  PERMISSIONS_SET_CONVERSATION_MODE: 'openpi:permissions-set-conversation-mode',
   REMOTE_STATUS: 'openpi:remote-status',
   REMOTE_SET_ENABLED: 'openpi:remote-set-enabled',
   REMOTE_SET_CONTROL_ENABLED: 'openpi:remote-set-control-enabled',
@@ -223,4 +231,5 @@ export const IPC = {
   BROWSER_CAPTURE: 'openpi:browser-capture',
   SESSION_ACTIVITY_UPDATE: 'openpi:session-activity-update',
   NOTIFICATIONS_UPDATE: 'openpi:notifications-update',
+  PERMISSIONS_CHANGED: 'openpi:permissions-changed',
 } as const

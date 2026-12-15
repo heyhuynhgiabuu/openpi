@@ -10,6 +10,7 @@ import { checkPiUpdate, installPiUpdate } from '../pi/updater'
 import type * as CustomizationsHost from '../services/customizations'
 import type * as FffHost from '../services/fffHost'
 import { emitSessionError, playSoundEffectId } from '../services/notificationHost'
+import type { PermissionStore } from '../services/permissionStore'
 import { registerHtmlPreviewIpc } from '../services/previewProtocol'
 import { filterBlockedPaths } from '../services/protectedPaths'
 import type { PtyHost } from '../services/ptyHost'
@@ -45,6 +46,7 @@ import { registerConversationViewIpc } from './conversationView'
 import { registerCustomizationsIpc } from './customizations'
 import { registerDiagnosticsIpc } from './diagnostics'
 import { registerFileIpc } from './files'
+import { registerPermissionsIpc } from './permissions'
 import { registerPreferencesIpc } from './preferences'
 import { registerPtyIpc } from './pty'
 import { registerRemoteTargetsIpc } from './remoteTargets'
@@ -66,6 +68,7 @@ interface RegisterMainIpcHandlersDeps {
   getMainWindow: () => BrowserWindow | null
   outputBuffer: OutputLine[]
   getSessionIndex: () => SessionIndexStore | null
+  getPermissionStore?: () => PermissionStore | null
   getNotificationStore?: () => NotificationStore | null
   emitNotificationsChanged?: () => Promise<void> | void
   getRemoteTargetStore?: () => RemoteTargetStore | null
@@ -117,6 +120,13 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     ipcMain: deps.ipcMain,
     getPref: (key) => deps.getSessionIndex()?.getPref(key) ?? null,
     setPref: (key, value) => deps.getSessionIndex()?.setPref(key, value),
+  })
+  registerPermissionsIpc({
+    ipcMain: deps.ipcMain,
+    getMainWindow: deps.getMainWindow,
+    getPermissionStore: deps.getPermissionStore ?? (() => null),
+    getDurableMainHost: sessionHost.getDurableMainHost,
+    getActiveCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
   })
   registerRemoteIpc({
     ipcMain: deps.ipcMain,

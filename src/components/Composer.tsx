@@ -270,6 +270,12 @@ export const Composer: Component<ComposerProps> = (props) => {
             pickerRef={dropdowns.setPickerRef}
             modelRef={dropdowns.setModelRef}
             thinkingRef={dropdowns.setThinkingRef}
+            permissionOpen={dropdowns.permissionOpen()}
+            permissionState={props.permissionState}
+            onTogglePermission={dropdowns.togglePermission}
+            onSelectPermissionMode={props.onSelectPermissionMode}
+            onClosePermission={() => dropdowns.setPermissionOpen(false)}
+            permissionRef={dropdowns.setPermissionRef}
           />
         </div>
 

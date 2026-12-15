@@ -1,3 +1,4 @@
+import path from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import type {
   ConversationRecord,
@@ -8,6 +9,7 @@ import type {
 } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
+import { isWindowsRemotePath } from '../../git/remotePath'
 import { conversationIdOf } from './ids'
 import type { RemoteReviewReadResult } from './review'
 import {
@@ -43,6 +45,11 @@ export interface MultiHarnessEnvController {
     remotePath: string,
     ctx: Context
   ): Promise<RemoteReviewReadResult | null>
+  canonicalizeRemotePath(
+    conversationId: number,
+    remotePath: string,
+    ctx: Context
+  ): Promise<string | null>
   resolveExecutionEnvForConversation(conversationId: number, cwd: string): Promise<ExecutionEnv>
   evictTarget(targetId: string): void
   close(): Promise<void>
@@ -169,6 +176,36 @@ export function createMultiHarnessEnvController(
       const read = await remoteEnv.readTextFile(remotePath, ctx)
       if (!read.ok || read.value.includes('\0')) return { exists: true, unpreviewable: true }
       return { exists: true, content: read.value }
+    },
+
+    async canonicalizeRemotePath(
+      conversationId: number,
+      remotePath: string,
+      ctx: Context
+    ): Promise<string | null> {
+      const state = envStates.get(conversationId)
+      if (!state || state.kind !== 'remote') return null
+      const remoteEnv = await manager.envForRemote(state.targetId, state.remoteCwd)
+      const direct = await remoteEnv.canonicalPath(remotePath, ctx)
+      if (direct.ok) return direct.value
+      if (direct.error.code !== 'not_found') return null
+      const isWin = isWindowsRemotePath(remotePath) || isWindowsRemotePath(state.remoteCwd)
+      const pathMod = isWin ? path.win32 : path.posix
+      const missing: string[] = []
+      let cursor = isWin ? remotePath.replace(/\//g, '\\') : remotePath
+      for (let hops = 0; hops < 64; hops += 1) {
+        const parent = pathMod.dirname(cursor)
+        if (!parent || parent === cursor) return null
+        missing.unshift(pathMod.basename(cursor))
+        cursor = parent
+        const res = await remoteEnv.canonicalPath(cursor, ctx)
+        if (res.ok) {
+          const joined = pathMod.join(res.value, ...missing)
+          return isWin ? joined.replace(/\\/g, '/') : joined
+        }
+        if (res.error.code !== 'not_found') return null
+      }
+      return null
     },
 
     async resolveExecutionEnvForConversation(

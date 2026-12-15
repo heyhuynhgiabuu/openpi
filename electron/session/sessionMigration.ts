@@ -138,6 +138,35 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
 
     create index if not exists idx_notification_events_created
       on notification_events(created_at desc, id desc);
+
+    create table if not exists permission_rules (
+      id text primary key,
+      scope text not null,
+      category text not null,
+      action text not null,
+      pattern text not null,
+      created_at text not null
+    );
+
+    create index if not exists idx_permission_rules_scope_cat
+      on permission_rules(scope, category);
+  `)
+
+  // Deduplicate any pre-existing duplicate (scope, category, pattern) rows before enforcing uniqueness.
+  await db.exec(`
+    delete from permission_rules
+    where exists (
+      select 1 from permission_rules newer
+      where newer.scope = permission_rules.scope
+        and newer.category = permission_rules.category
+        and newer.pattern = permission_rules.pattern
+        and (
+          newer.created_at > permission_rules.created_at
+          or (newer.created_at = permission_rules.created_at and newer.id > permission_rules.id)
+        )
+    );
+    create unique index if not exists idx_permission_rules_unique_key
+      on permission_rules(scope, category, pattern);
   `)
 
   // Dev/corrupt databases may predate the partial unique index and already

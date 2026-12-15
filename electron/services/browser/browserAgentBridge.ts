@@ -26,6 +26,12 @@ export type AcquireControlResult = { type: 'ok' } | { type: 'blocked'; reason: s
 /** Guest-navigation verdict consulted while (or not) the agent holds control. */
 export type AgentNavCheckResult = { type: 'allow' } | { type: 'block'; reason: string }
 
+export interface BrowserOriginPolicy {
+  isAllowed(conversationId: number, origin: string): boolean
+  isDenied(conversationId: number, origin: string): boolean
+  requiresAsk?(conversationId: number, origin: string): boolean
+}
+
 export interface BrowserAgentBridge {
   acquireControl(conversationId: number): AcquireControlResult
   releaseControl(who: number | 'user-stop'): void
@@ -36,8 +42,10 @@ export interface BrowserAgentBridge {
   state(): BrowserAgentState
   controllingConversationId(): number | null
   controller(): BrowserViewController | null
-  /** Lazily-created per-conversation origin grant set (cleared on release). */
+  /** Lazily-created per-conversation origin grant set (persists across turns of the conversation). */
   grantsFor(conversationId: number): Set<string>
+  /** Attach synchronous origin policy (global browser_url rules + YOLO mode). */
+  setOriginPolicy?(policy: BrowserOriginPolicy | null): void
   /**
    * One-shot origin allowance covering an in-flight "Allow once" navigation:
    * the redirect guard honors same-origin hops until `finishNav` (or release).
@@ -57,6 +65,7 @@ export interface BrowserAgentBridge {
 
 export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserAgentBridge {
   let controlling: number | null = null
+  let originPolicy: BrowserOriginPolicy | null = null
   const grants = new Map<number, Set<string>>()
   const pendingNav = new Map<number, string>()
   const stopped = new Set<number>()
@@ -130,6 +139,9 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
       if (!set) grants.set(conversationId, (set = new Set()))
       return set
     },
+    setOriginPolicy(policy) {
+      originPolicy = policy
+    },
     allowOnceNav(conversationId, origin) {
       if (conversationId === controlling) pendingNav.set(conversationId, origin)
     },
@@ -142,7 +154,34 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
       const pending = pendingNav.get(controlling)
       if (pending !== undefined) allowed.add(pending)
       const verdict = checkAgentNavigation(url, allowed)
-      if (verdict.type === 'allow') return { type: 'allow' }
+      if (verdict.type === 'allow') {
+        try {
+          const origin = new URL(verdict.url).origin
+          if (originPolicy?.isDenied(controlling, origin)) {
+            const reason = `Blocked agent navigation to ${origin} (denied by permission rule)`
+            note(`navigation to ${url.slice(0, 500)} blocked: ${reason}`)
+            return { type: 'block', reason }
+          }
+          if (originPolicy?.requiresAsk?.(controlling, origin) && pending !== origin) {
+            const reason = `Blocked agent navigation to ${origin} (approval required by permission rule)`
+            note(`navigation to ${url.slice(0, 500)} blocked: ${reason}`)
+            return { type: 'block', reason }
+          }
+        } catch {
+          // fall through
+        }
+        return { type: 'allow' }
+      }
+      if (verdict.type === 'ask') {
+        if (originPolicy?.isDenied(controlling, verdict.origin)) {
+          const reason = `Blocked agent navigation to ${verdict.origin} (denied by permission rule)`
+          note(`navigation to ${url.slice(0, 500)} blocked: ${reason}`)
+          return { type: 'block', reason }
+        }
+        if (originPolicy?.isAllowed(controlling, verdict.origin)) {
+          return { type: 'allow' }
+        }
+      }
       const reason =
         verdict.type === 'ask'
           ? `Blocked agent navigation to ${verdict.origin} (origin not allowed)`

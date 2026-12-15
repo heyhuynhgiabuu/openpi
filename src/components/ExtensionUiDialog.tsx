@@ -1,10 +1,10 @@
 import { For, Show } from 'solid-js'
-import type { ExtensionUiRequest } from '../lib/extensionUiTypes'
+import type { ExtensionUiRequest, PermissionRememberScope } from '../lib/extensionUiTypes'
 import { PreapplyReview } from './PreapplyReview'
 
 type Props = {
   request: ExtensionUiRequest | null
-  onConfirm: (confirmed: boolean) => void
+  onConfirm: (confirmed: boolean, rememberScope?: PermissionRememberScope) => void
   onSelect: (value: string | undefined) => void
   onInput: (value: string | undefined) => void
   onApply: (approved: number[], remember: boolean) => void
@@ -13,9 +13,8 @@ type Props = {
 
 export function ExtensionUiDialog(props: Props) {
   return (
-    <Show when={props.request}>
-      {(req) => {
-        const r = req()
+    <Show when={props.request} keyed>
+      {(r) => {
         if (r.method === 'confirm') {
           return (
             <div class="extension-ui-overlay ask-overlay" role="presentation">
@@ -25,23 +24,60 @@ export function ExtensionUiDialog(props: Props) {
                 </div>
                 <Show when={r.message}>{(msg) => <p class="ask-modal-body">{msg()}</p>}</Show>
                 <div class="ask-modal-footer">
-                  <button type="button" class="ask-btn ask-btn-ghost" onClick={props.onCancel}>
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    class="ask-btn ask-btn-primary"
-                    onClick={() => props.onConfirm(false)}
+                  <Show
+                    when={r.rememberOptions && r.rememberOptions.length > 0}
+                    fallback={
+                      <>
+                        <button
+                          type="button"
+                          class="ask-btn ask-btn-ghost"
+                          onClick={props.onCancel}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          class="ask-btn ask-btn-primary"
+                          onClick={() => props.onConfirm(false)}
+                        >
+                          No
+                        </button>
+                        <button
+                          type="button"
+                          class="ask-btn ask-btn-primary"
+                          onClick={() => props.onConfirm(true)}
+                        >
+                          Yes
+                        </button>
+                      </>
+                    }
                   >
-                    No
-                  </button>
-                  <button
-                    type="button"
-                    class="ask-btn ask-btn-primary"
-                    onClick={() => props.onConfirm(true)}
-                  >
-                    Yes
-                  </button>
+                    <button
+                      type="button"
+                      class="ask-btn ask-btn-ghost"
+                      onClick={() => props.onConfirm(false)}
+                    >
+                      Deny
+                    </button>
+                    <button
+                      type="button"
+                      class="ask-btn ask-btn-primary"
+                      onClick={() => props.onConfirm(true, 'once')}
+                    >
+                      Allow once
+                    </button>
+                    <For each={r.rememberOptions ?? []}>
+                      {(opt) => (
+                        <button
+                          type="button"
+                          class="ask-btn ask-btn-secondary"
+                          onClick={() => props.onConfirm(true, opt.scope)}
+                        >
+                          {opt.label}
+                        </button>
+                      )}
+                    </For>
+                  </Show>
                 </div>
               </div>
             </div>

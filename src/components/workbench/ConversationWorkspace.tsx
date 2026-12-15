@@ -1,84 +1,19 @@
 import { createTrackedEffect, createMemo, createSignal, lazy, Show, Loading } from 'solid-js'
-import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
-import type { useAppFileManager } from '../../hooks/useAppFileManager'
-import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
-import type { DisplayPreferences } from '../../lib/displayPreferences'
+import { useConversationPermission } from '../../hooks/useConversationPermission'
 import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
-import type { GitSyncAction, ModelInfo } from '../../lib/ipc'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
 import { TurnDiffPill } from '../conversation/TurnDiffPill'
 import { SubagentWidget } from '../SubagentWidget'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
-import { OverviewCard, type OverviewCardProps } from './OverviewCard'
+import { OverviewCard } from './OverviewCard'
 import { SubSessionBreadcrumb } from './SubSessionBreadcrumb'
+import type { ConversationWorkspaceProps } from './conversationWorkspaceTypes'
 import { useCoreSlashCommands } from './useCoreSlashCommands'
 import { useTaskAgents } from './useTaskAgents'
 
 const SessionMap = lazy(() => import('../map/SessionMap').then((m) => ({ default: m.SessionMap })))
-
-type OpenPiSession = ReturnType<typeof useOpenPiSession>
-type AgentReview = ReturnType<typeof useAgentReviewChanges>
-type ConversationMessages = Parameters<typeof ConversationPane>[0]['messages']
-
-interface ConversationWorkspaceProps {
-  session: OpenPiSession
-  agentReview: AgentReview
-  cwd: string
-  workspaceName: string
-  activeSessionPath: string | null
-  messages: ConversationMessages
-  isStreaming: boolean
-  displayPreferences: DisplayPreferences
-  scrollToMessageId: string | null
-  onNavigateToMessage: (entryId: string) => void
-  onCancelTask: (taskId: string) => Promise<void>
-  branchLeafId: string | null
-  treeVersion: number
-  onBranchFrom: (entryId: string) => Promise<void>
-  showRemoteSessionBar: boolean
-  promptHistory: string[]
-  visibleModels: ModelInfo[]
-  previewWidth: number
-  sidePanelOpen: boolean
-  sidePanelExpanded: boolean
-  onToggleSidePanelExpanded: () => void
-  onCloseSidePanel: () => void
-  fileRailOpen: boolean
-  onToggleFileRail: () => void
-  changesRailOpen: boolean
-  onToggleChangesRail: () => void
-  reviewSource: 'git' | 'last-turn'
-  onReviewSourceChange: (source: 'git' | 'last-turn') => void
-  onOpenReview: (preferLastTurn?: boolean) => void
-  changeCount: number | null
-  onOpenFiles: () => void
-  onOpenChanges: () => void
-  pendingSideQuestion: string | null
-  onConsumePendingSideQuestion: () => void
-  onOpenSideQuestion: (question?: string) => void
-  onConnectProvider: () => void
-  onManageModels: () => void
-  onResizePreview: (delta: number) => void
-  onRequestFileSearch: () => void
-  onFindOpened: () => void
-  onSyncLabelChange?: (label: string) => void
-  onSyncActionChange?: (action: GitSyncAction | null) => void
-  onSyncMessageChange?: (message: string | null) => void
-  overviewOpen: boolean
-  overviewHandlers: Omit<
-    OverviewCardProps,
-    | 'changeCount'
-    | 'reviewChangeCount'
-    | 'subagents'
-    | 'messages'
-    | 'cwd'
-    | 'onOpenFile'
-    | 'onOpenExternal'
-  >
-  fm: ReturnType<typeof useAppFileManager>
-}
 
 export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   const activePreviewTab = createMemo(() => props.fm.openFiles()[props.fm.activeFileIdx()] ?? '')
@@ -86,6 +21,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   const activeParentConversationId = createMemo(() =>
     parseDurableConversationId(props.activeSessionPath)
   )
+  const permission = useConversationPermission({
+    sessionKey: () => props.activeSessionPath,
+    cwd: () => props.cwd,
+  })
   const [sessionMapOpen, setSessionMapOpen] = createSignal(false)
 
   const taskAgents = useTaskAgents(() => props.cwd)
@@ -234,6 +173,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             runUsage={props.session.runUsage}
             availableAgentTypes={taskAgents()}
             coreCommands={() => coreCommands()}
+            permissionState={permission.state()}
+            onSelectPermissionMode={permission.setMode}
           />
         </div>
 

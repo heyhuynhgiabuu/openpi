@@ -11,7 +11,9 @@ export function ExtensionUiOverlay() {
     <ExtensionUiDialog
       request={dialog.request()}
       onCancel={dialog.dismiss}
-      onConfirm={(confirmed) => dialog.respond({ confirmed })}
+      onConfirm={(confirmed, rememberScope) =>
+        dialog.respond(rememberScope ? { confirmed, rememberScope } : { confirmed })
+      }
       onSelect={(value) => dialog.respond(value ? { value } : { cancelled: true })}
       onInput={(value) => dialog.respond(value ? { value } : { cancelled: true })}
       onApply={(approved, remember) => dialog.respond({ approved, remember })}

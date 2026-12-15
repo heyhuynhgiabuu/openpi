@@ -10,24 +10,12 @@ import {
 } from '@earendil-works/pi-durable'
 import { arr, bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
-import {
-  decodeGateRecord,
-  formatGateId,
-  isGateTaskStale,
-  stripTimeout,
-  taskIdOf,
-  toSignalPayload,
-  type PendingUiGateRecord,
-  type PendingUiGateSummary,
-} from './uiGateRecords'
+import * as rec from './uiGateRecords'
+import type { PendingUiGateRecord, PendingUiGateSummary } from './uiGateRecords'
+import { grantMetaKey, type PolicyGrantMeta } from './policyDoc'
 
-export { formatGateId, isGateTaskStale, type PendingUiGateRecord, type PendingUiGateSummary }
-
-/**
- * Durable UI approval gate (`parkAtGate`): replaces volatile in-memory Promises + 10m timeouts
- * with `beforeTool` returning `{ sleep: { signals: [...] } }`, persisted gate metadata in
- * `PendingUiGatesDoc` (session-scoped), and typed signal wakeup via `UiGateResponseSignal`.
- */
+export { type PendingUiGateRecord, type PendingUiGateSummary }
+export const { formatGateId, isGateTaskStale } = rec
 
 export type GateSleep = {
   readonly until?: number
@@ -44,6 +32,7 @@ export const UiGateResponseSignal = defineSignal({
     value: opt(str()),
     approved: opt(arr(num())),
     remember: opt(bool()),
+    rememberScope: opt(str()),
   }),
 })
 
@@ -71,6 +60,7 @@ export interface DurableUiGateHookBridge {
       conversationId: ConversationId
       signalKey: string
       request: ExtensionUiRequest
+      grantMeta?: PolicyGrantMeta
     },
     context: Context
   ): Promise<{ sleep: GateSleep }>
@@ -91,6 +81,9 @@ export function createDurableUiGateController(deps: {
   getHarness: () => Harness | null
   onGateOpened?: (gate: PendingUiGateSummary) => void
   onGateClosed?: (gate: PendingUiGateSummary) => void
+  onGrantConversation?: (conversationId: number, grant: PolicyGrantMeta) => Promise<void> | void
+  onGrantAlways?: (grant: PolicyGrantMeta) => Promise<void> | void
+  onSkipPreApplyTurn?: (conversationId: number) => Promise<void> | void
 }): DurableUiGateController {
   const emittedInProcess = new Map<string, PendingUiGateSummary>()
 
@@ -105,12 +98,12 @@ export function createDurableUiGateController(deps: {
       []
     const active: PendingUiGateSummary[] = []
     for (const record of records) {
-      const summary = decodeGateRecord(record)
+      const summary = rec.decodeGateRecord(record)
       const task =
         Number.isSafeInteger(record.taskId) && record.taskId > 0
-          ? await harness.getTask(taskIdOf(record.taskId), ctx)
+          ? await harness.getTask(rec.taskIdOf(record.taskId), ctx)
           : undefined
-      if (!summary || isGateTaskStale(task)) {
+      if (!summary || rec.isGateTaskStale(task)) {
         stale.push({ gateId: record.gateId, taskId: record.taskId, summary })
         continue
       }
@@ -118,16 +111,16 @@ export function createDurableUiGateController(deps: {
     }
 
     if (stale.length > 0) {
-      const pruned: Array<{ gateId: string; summary: PendingUiGateSummary | null }> = []
+      const pruned: typeof stale = []
       await harness.commit(async (tx) => {
         // Re-check every candidate task inside the tx BEFORE mutating doc to avoid racing `park()`.
-        const toDelete: Array<{ gateId: string; summary: PendingUiGateSummary | null }> = []
+        const toDelete: typeof stale = []
         for (const item of stale) {
           const fresh =
             Number.isSafeInteger(item.taskId) && item.taskId > 0
-              ? await tx.task(taskIdOf(item.taskId))
+              ? await tx.task(rec.taskIdOf(item.taskId))
               : undefined
-          if (!item.summary || isGateTaskStale(fresh)) toDelete.push(item)
+          if (!item.summary || rec.isGateTaskStale(fresh)) toDelete.push(item)
         }
         if (toDelete.length === 0) return
         const doc = await tx.doc(PendingUiGatesDoc)
@@ -151,12 +144,12 @@ export function createDurableUiGateController(deps: {
   const hookBridge: DurableUiGateHookBridge = {
     async readDecision(api, signalKey, context): Promise<ExtensionUiResponse | undefined> {
       const sig = await api.readSignal(UiGateResponseSignal, signalKey, context)
-      return sig?.kind === 'value' ? sig.value : undefined
+      return sig?.kind === 'value' ? rec.decodeSignalResponse(sig.value) : undefined
     },
 
     async park(entry, context): Promise<{ sleep: GateSleep }> {
-      const gateId = formatGateId(entry.taskId, entry.signalKey)
-      const stampedRequest = stripTimeout(entry.request, gateId)
+      const gateId = rec.formatGateId(entry.taskId, entry.signalKey)
+      const stampedRequest = rec.stripTimeout(entry.request, gateId)
       const record: PendingUiGateRecord = {
         gateId,
         taskId: Number(entry.taskId),
@@ -165,6 +158,7 @@ export function createDurableUiGateController(deps: {
         requestJson: JSON.stringify(stampedRequest),
         createdAt: Date.now(),
       }
+      if (entry.grantMeta) record.grantMetaJson = JSON.stringify(entry.grantMeta)
       const harness = deps.getHarness()
       if (harness) {
         // Skip redundant commit when `beforeTool` reruns on registry changes (e.g. MCP connect).
@@ -199,52 +193,103 @@ export function createDurableUiGateController(deps: {
       const harness = deps.getHarness()
       if (!harness) return false
 
-      let closedSummary: PendingUiGateSummary | null = null
+      const snap = await harness.snapshot(PendingUiGatesDoc, ctx)
+      const preview =
+        snap && Object.hasOwn(snap.gates, response.id) ? snap.gates[response.id] : undefined
+      if (!preview) return false
+
+      const previewSummary = rec.decodeGateRecord(preview)
+      const previewGrant = rec.decodeGrantMeta(preview.grantMetaJson)
+      const approvedConfirm = response.cancelled !== true && response.confirmed === true
+      const promoteScope =
+        approvedConfirm &&
+        previewGrant &&
+        rec.isRememberScopeAllowed(previewSummary, response.rememberScope)
+          ? response.rememberScope
+          : null
+
+      // Persist grants & turn-skip BEFORE signaling Gate 1 so the woken tool/next call sees them immediately.
+      if (promoteScope === 'conversation' && previewGrant) {
+        await deps.onGrantConversation?.(preview.conversationId, previewGrant)
+      } else if (promoteScope === 'always' && previewGrant) {
+        await deps.onGrantAlways?.(previewGrant)
+      }
+      if (
+        previewSummary?.request.method === 'preapply_review' &&
+        response.cancelled !== true &&
+        response.remember === true &&
+        (response.approved?.length ?? 0) > 0
+      ) {
+        await deps.onSkipPreApplyTurn?.(preview.conversationId)
+      }
+
+      const closedSummaries: PendingUiGateSummary[] = []
+      const promotedKey = promoteScope && previewGrant ? grantMetaKey(previewGrant) : null
+      let siblingsToWake: PendingUiGateRecord[] = []
       const delivered = await harness.commit(async (tx) => {
         const doc = await tx.doc(PendingUiGatesDoc)
-        // Require the gate to be tracked in PendingUiGatesDoc so callers cannot signal arbitrary tasks.
         const stored = Object.hasOwn(doc.gates, response.id) ? doc.gates[response.id] : undefined
         if (!stored) return false
-
         const result = await tx.signal(
-          taskIdOf(stored.taskId),
+          rec.taskIdOf(stored.taskId),
           UiGateResponseSignal,
           stored.signalKey,
-          toSignalPayload(response)
+          rec.toSignalPayload(response)
         )
-        closedSummary = decodeGateRecord(stored)
+        const mainSummary = rec.decodeGateRecord(stored)
+        if (mainSummary) closedSummaries.push(mainSummary)
         delete doc.gates[response.id]
+        if (promotedKey && promoteScope) {
+          siblingsToWake = rec.findMatchingSiblingGates(
+            doc.gates,
+            promotedKey,
+            stored.conversationId,
+            promoteScope,
+            grantMetaKey
+          )
+        }
         return result === 'delivered' || result === 'duplicate'
       }, ctx)
 
-      emittedInProcess.delete(response.id)
-      if (closedSummary) deps.onGateClosed?.(closedSummary)
-      // Ensure scheduling is enabled even when approving a rehydrated gate before openConversation().
+      // Signal each sibling in its own tx (pi-durable forbids Tx.signal reads after a write).
+      for (const sibling of siblingsToWake) {
+        await harness.commit(async (tx) => {
+          const doc = await tx.doc(PendingUiGatesDoc)
+          if (!Object.hasOwn(doc.gates, sibling.gateId)) return
+          await tx.signal(
+            rec.taskIdOf(sibling.taskId),
+            UiGateResponseSignal,
+            sibling.signalKey,
+            rec.toSignalPayload({ id: sibling.gateId, confirmed: true })
+          )
+          const summary = rec.decodeGateRecord(sibling)
+          if (summary) closedSummaries.push(summary)
+          delete doc.gates[sibling.gateId]
+        }, ctx)
+      }
+
+      for (const summary of closedSummaries) {
+        emittedInProcess.delete(summary.gateId)
+        deps.onGateClosed?.(summary)
+      }
       if (delivered) harness.resume()
       return delivered
     },
 
     listPendingGates: (ctx) => pruneAndList(ctx),
     prunePendingGates: (ctx) => pruneAndList(ctx),
+    rehydratePendingGates: (ctx) => emitActiveGates(ctx, false),
+    replayPendingGates: (ctx) => emitActiveGates(ctx, true),
+  }
 
-    async rehydratePendingGates(ctx: Context): Promise<PendingUiGateSummary[]> {
-      const active = await pruneAndList(ctx)
-      for (const gate of active) {
-        if (!emittedInProcess.has(gate.gateId)) {
-          emittedInProcess.set(gate.gateId, gate)
-          deps.onGateOpened?.(gate)
-        }
-      }
-      return active
-    },
-
-    async replayPendingGates(ctx: Context): Promise<PendingUiGateSummary[]> {
-      const active = await pruneAndList(ctx)
-      for (const gate of active) {
+  async function emitActiveGates(ctx: Context, force: boolean): Promise<PendingUiGateSummary[]> {
+    const active = await pruneAndList(ctx)
+    for (const gate of active) {
+      if (force || !emittedInProcess.has(gate.gateId)) {
         emittedInProcess.set(gate.gateId, gate)
         deps.onGateOpened?.(gate)
       }
-      return active
-    },
+    }
+    return active
   }
 }

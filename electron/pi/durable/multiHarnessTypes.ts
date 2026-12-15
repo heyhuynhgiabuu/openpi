@@ -10,6 +10,8 @@ import type {
 } from './remoteEnvManager'
 export type { OpenRemoteTerminalOptions, RemoteTerminalSession }
 import type { ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
+import type { ConversationPermissionState, PermissionMode } from '../../../src/lib/permissionTypes'
+import type { PermissionStore } from '../../services/permissionStore'
 import type {
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
@@ -90,6 +92,8 @@ export interface MultiDurableHarnessOptions {
   onUiGateClosed?: (gate: PendingUiGateSummary) => void
   /** Initial local workspace path for loading trusted project MCP/codemode config. */
   initialWorkspacePath?: string | null
+  /** Main-process permission store (global defaults + rule table). */
+  permissionStore?: PermissionStore
 }
 
 export interface ManagedConversationState {
@@ -258,6 +262,15 @@ export interface MultiDurableHarness {
   ): Promise<Array<{ relativePath: string; fileName: string; dir: string }> | null>
   /** Reconcile workspace trust state (MCP, codemode, customizations cache) for `workspacePath`. */
   syncWorkspaceTrust(workspacePath: string): Promise<void>
+  /** Read effective/override/default permission mode for a conversation. */
+  getConversationPermission(conversationId: number): Promise<ConversationPermissionState>
+  /** Set (or clear with `null`) per-conversation permission mode override. */
+  setConversationPermissionMode(
+    conversationId: number,
+    mode: PermissionMode | null
+  ): Promise<ConversationPermissionState>
+  /** Clear turn-scoped pre-apply review skip flag when a run settles or aborts. */
+  clearTurnSkipPreApply(conversationId: number): Promise<void>
   waitIdle(): Promise<void>
   close(): Promise<void>
 }

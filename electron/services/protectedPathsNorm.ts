@@ -73,3 +73,26 @@ export function isExactHome(targetPath: string, ...parts: string[]): boolean {
     isExact(targetPath, path.join(REAL_HOME, ...parts))
   )
 }
+
+const extraHardRoots = new Set<string>()
+
+/** Register runtime-resolved hard-protected roots (e.g. Electron `userData` holding `openpi.sqlite`). */
+export function registerHardProtectedRoots(roots: readonly string[]): void {
+  for (const root of roots) {
+    const trimmed = root.trim()
+    if (!trimmed) continue
+    extraHardRoots.add(path.resolve(trimmed))
+    extraHardRoots.add(canonicalizeLocalPath(trimmed))
+  }
+}
+
+export function clearHardProtectedRoots(): void {
+  extraHardRoots.clear()
+}
+
+export function isUnderExtraHardRoot(targetPath: string): boolean {
+  for (const root of extraHardRoots) {
+    if (isUnder(targetPath, root)) return true
+  }
+  return false
+}

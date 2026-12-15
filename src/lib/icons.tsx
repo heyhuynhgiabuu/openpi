@@ -45,6 +45,7 @@ import {
   LayoutList as LayoutListNode,
   ListOrdered as ListOrderedNode,
   Loader2 as Loader2Node,
+  Lock as LockNode,
   LogIn as LogInNode,
   LogOut as LogOutNode,
   Maximize2 as Maximize2Node,
@@ -209,6 +210,7 @@ export const Keyboard = createIcon(KeyboardNode)
 export const LayoutList = createIcon(LayoutListNode)
 export const ListOrdered = createIcon(ListOrderedNode)
 export const Loader2 = createIcon(Loader2Node)
+export const Lock = createIcon(LockNode)
 export const LogIn = createIcon(LogInNode)
 export const LogOut = createIcon(LogOutNode)
 export const Maximize2 = createIcon(Maximize2Node)

@@ -1,9 +1,11 @@
 import type { WebContents } from 'electron'
 import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type {
+  ConversationPermissionState,
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
   ModelInfo,
+  PermissionMode,
   ProviderLoginEvent,
   SessionHistoryPage,
   SessionReady,
@@ -20,6 +22,7 @@ import type {
 } from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import type { PermissionStore } from '../services/permissionStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { DurableMainProviders } from './durableMainProviders'
 import type { NotificationCapture } from './notificationCapture'
@@ -29,6 +32,7 @@ import type { ActivityEntry } from './sessionActivity'
 export interface DurableMainHostDeps {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
+  permissionStore?: PermissionStore
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
@@ -118,5 +122,12 @@ export interface DurableMainHost {
     query: string,
     pageSize?: number
   ): Promise<Array<{ relativePath: string; fileName: string; dir: string }> | null>
+  getActiveConversationPermission(
+    fallbackCwd?: string | null
+  ): Promise<ConversationPermissionState | null>
+  setActiveConversationPermissionMode(
+    mode: PermissionMode | null,
+    fallbackCwd?: string | null
+  ): Promise<ConversationPermissionState | null>
   close(): Promise<void>
 }

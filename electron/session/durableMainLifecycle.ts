@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
+import type { PermissionMode } from '../../src/lib/permissionTypes'
 import { readPolicyPreferences } from '../../src/lib/policyPreferences'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'
@@ -9,6 +9,7 @@ import type { RemotePlatform, SshConnectOptions } from '../pi/durable/remoteEnvM
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
 import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import type { PermissionStore } from '../services/permissionStore'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
@@ -45,6 +46,7 @@ export async function openMainModelsRuntime(deps: {
 export async function openMainMultiHarness(deps: {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
+  permissionStore?: PermissionStore
   getAgentDir: () => string
   runtime: OpenPiModelsRuntime
   uiGate: MainExtensionUiGate
@@ -63,6 +65,7 @@ export async function openMainMultiHarness(deps: {
     models: deps.runtime.models,
     userAgentDir: deps.getAgentDir(),
     initialWorkspacePath,
+    permissionStore: deps.permissionStore,
     isWorkspaceTrusted: (cwd) => deps.sessionIndex.isWorkspaceTrusted(cwd),
     resolveSshTarget: deps.resolveSshTarget,
     resolveRemoteBinary: deps.resolveRemoteBinary,
@@ -81,10 +84,11 @@ export async function openMainMultiHarness(deps: {
     },
     onUiGateOpened: (gate) => deps.uiGate.onDurableGateOpened(gate),
     onUiGateClosed: (gate) => deps.uiGate.onDurableGateClosed(gate),
-    onReport: (r) => {
-      const msg = r.error instanceof Error ? r.error.message : String(r.error)
-      deps.log(r.kind === 'task_interrupted' ? 'warn' : 'error', `[durable] ${r.kind}: ${msg}`)
-    },
+    onReport: (r) =>
+      deps.log(
+        r.kind === 'task_interrupted' ? 'warn' : 'error',
+        `[durable] ${r.kind}: ${r.error instanceof Error ? r.error.message : String(r.error)}`
+      ),
   })
   return harnessPromise
 }
@@ -222,6 +226,7 @@ export async function resolveAndAttachDurableSession(deps: {
   sessionFile?: string
   initialModel?: { provider: string; modelId: string }
   initialThinkingLevel?: string
+  pendingPermissionMode?: PermissionMode | null
   agentDir: string
   sessionIndex: SessionIndexStore
   harness: MultiDurableHarness
@@ -239,36 +244,35 @@ export async function resolveAndAttachDurableSession(deps: {
   const chooseModel = () =>
     resolveNewConversationModel(runtime, settings, deps.initialModel, deps.initialThinkingLevel)
 
+  const attachDurable = (
+    conversationId: number,
+    rootConversationId: number,
+    targetCwd: string,
+    extra?: { ownerTaskId?: number | null; workspacePath?: string }
+  ): Promise<SessionReady> =>
+    attach({
+      conversationId,
+      rootConversationId,
+      cwd: targetCwd,
+      ...extra,
+      sessionId: `durable-${conversationId}`,
+      startedAt: new Date().toISOString(),
+    })
+
   const openExisting = async (conversationId: number): Promise<SessionReady> => {
     const sessionPath = durableSessionPath(conversationId)
     if (!sessionIndex.isAuthorizedDurableSession(sessionPath)) {
       const subagent = await authorizeDurableSubagent(conversationId, harness, sessionIndex, cwd)
-      if (!subagent) {
-        throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
-      }
+      if (!subagent) throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
       await harness.openConversation({ conversationId, cwd: subagent.cwd })
-      return attach({
-        conversationId,
-        rootConversationId: subagent.rootConversationId,
+      return attachDurable(conversationId, subagent.rootConversationId, subagent.cwd, {
         ownerTaskId: subagent.ownerTaskId,
-        cwd: subagent.cwd,
-        sessionId: `durable-${conversationId}`,
-        startedAt: new Date().toISOString(),
       })
     }
-    const rootConversationId =
-      sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
-    const branchConversationIds = await sessionIndex.listDurableBranchIds(rootConversationId)
+    const rootId = sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
+    const branchConversationIds = await sessionIndex.listDurableBranchIds(rootId)
     await harness.openConversation({ conversationId, cwd, branchConversationIds })
-    return attach({
-      conversationId,
-      rootConversationId,
-      ownerTaskId: null,
-      cwd,
-      workspacePath,
-      sessionId: `durable-${conversationId}`,
-      startedAt: new Date().toISOString(),
-    })
+    return attachDurable(conversationId, rootId, cwd, { ownerTaskId: null, workspacePath })
   }
 
   if (sessionFile) {
@@ -276,25 +280,15 @@ export async function resolveAndAttachDurableSession(deps: {
     if (durableId !== null) return openExisting(durableId)
     const source = await findOrImportJsonl({ sessionFile, cwd, sessionIndex, harness, chooseModel })
     if (source.type === 'existing') return openExisting(source.conversationId)
-    return attach({
-      conversationId: source.conversationId,
-      rootConversationId: source.conversationId,
-      cwd,
-      sessionId: `durable-${source.conversationId}`,
-      startedAt: new Date().toISOString(),
-    })
+    return attachDurable(source.conversationId, source.conversationId, cwd)
   }
 
   const { modelRef, thinkingLevel } = await chooseModel()
   const created = await harness.createConversation(
     thinkingLevel ? { cwd, model: modelRef, thinkingLevel } : { cwd, model: modelRef }
   )
-  return attach({
-    conversationId: created.conversationId,
-    rootConversationId: created.conversationId,
-    cwd,
-    workspacePath,
-    sessionId: `durable-${created.conversationId}`,
-    startedAt: new Date().toISOString(),
-  })
+  if (deps.pendingPermissionMode) {
+    await harness.setConversationPermissionMode(created.conversationId, deps.pendingPermissionMode)
+  }
+  return attachDurable(created.conversationId, created.conversationId, cwd, { workspacePath })
 }

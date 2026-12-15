@@ -1,12 +1,18 @@
 import { Paperclip } from '@/lib/icons'
 import { type Component, Show } from 'solid-js'
-import type { ModelInfo, SessionStats } from '../../lib/ipc'
+import type {
+  ConversationPermissionState,
+  ModelInfo,
+  PermissionMode,
+  SessionStats,
+} from '../../lib/ipc'
 import type { RunUsage } from '../../lib/runUsage'
 import { isMacPlatform } from '../../lib/shortcutFormat'
 import { ContextUsageButton, RunUsageBadge, TpsBadge } from './Badges'
 import { ContextPicker } from './ContextPicker'
 import { DeliveryMode } from './DeliveryMode'
 import { ModelPicker } from './ModelPicker'
+import { PermissionPicker } from './PermissionPicker'
 import { SendButton } from './SendButton'
 import { ThinkingPicker } from './ThinkingPicker'
 import type { QueueMode } from './types'
@@ -55,6 +61,12 @@ export interface ComposerToolbarProps {
   pickerRef: (el: HTMLDivElement) => void
   modelRef: (el: HTMLDivElement) => void
   thinkingRef: (el: HTMLDivElement) => void
+  permissionOpen?: boolean
+  permissionState?: ConversationPermissionState
+  onTogglePermission?: () => void
+  onSelectPermissionMode?: (mode: PermissionMode) => void
+  onClosePermission?: () => void
+  permissionRef?: (el: HTMLDivElement) => void
 }
 
 export const ComposerToolbar: Component<ComposerToolbarProps> = (props) => (
@@ -121,6 +133,26 @@ export const ComposerToolbar: Component<ComposerToolbarProps> = (props) => (
           <Show when={usage().turns > 0}>
             <span class="composer-toolbar-divider" aria-hidden="true" />
             <RunUsageBadge usage={usage()} streaming={props.isStreaming} />
+          </Show>
+        )}
+      </Show>
+
+      <Show when={props.permissionState}>
+        {(state) => (
+          <Show when={props.onSelectPermissionMode}>
+            {(onSelect) => (
+              <>
+                <span class="composer-toolbar-divider" aria-hidden="true" />
+                <PermissionPicker
+                  open={props.permissionOpen ?? false}
+                  state={state()}
+                  onToggle={() => props.onTogglePermission?.()}
+                  onSelect={(mode) => onSelect()(mode)}
+                  onClose={() => props.onClosePermission?.()}
+                  wrapperRef={(el) => props.permissionRef?.(el)}
+                />
+              </>
+            )}
           </Show>
         )}
       </Show>
