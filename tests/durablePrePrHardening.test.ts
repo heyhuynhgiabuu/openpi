@@ -18,6 +18,7 @@ import {
   SUBAGENTS_EXTENSION_NAME,
 } from '../electron/pi/durable/subagentAgents'
 import { isGateTaskStale } from '../electron/pi/durable/uiGate'
+import { discoverDurableCustomizationsInventory } from '../electron/services/durableInventory'
 
 const FIXTURE = path.resolve(__dirname, 'fixtures/mcp-stdio-server.js')
 const dirs: string[] = []
@@ -157,5 +158,34 @@ describe('Pre-PR P1 hardening regressions', () => {
     } finally {
       await ctrl.close()
     }
+  })
+
+  it('Greptile P2: discoverDurableCustomizationsInventory honors workspaceTrusted for project skills', () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-inv-trust-')))
+    dirs.push(root)
+    const agentDir = path.join(root, 'agent')
+    const ws = path.join(root, 'ws')
+    fs.mkdirSync(agentDir, { recursive: true })
+    fs.mkdirSync(path.join(ws, '.pi', 'skills', 'untrusted-proj'), { recursive: true })
+    fs.writeFileSync(
+      path.join(ws, '.pi', 'skills', 'untrusted-proj', 'SKILL.md'),
+      '---\nname: untrusted-proj\ndescription: Untrusted\n---\nbody\n'
+    )
+
+    const untrusted = discoverDurableCustomizationsInventory({
+      cwd: ws,
+      agentDir,
+      workspaceTrusted: false,
+      applyPreference: (item) => item,
+    })
+    expect(untrusted.items.some((i) => i.name === 'untrusted-proj')).toBe(false)
+
+    const trusted = discoverDurableCustomizationsInventory({
+      cwd: ws,
+      agentDir,
+      workspaceTrusted: true,
+      applyPreference: (item) => item,
+    })
+    expect(trusted.items.some((i) => i.name === 'untrusted-proj')).toBe(true)
   })
 })

@@ -12,15 +12,15 @@ import {
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
-import { createNodePiImages } from '@earendil-works/pi-durable/images/pi-images/node'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
 import { createBrowserToolsExtension } from './browserTools'
-import { installDurableCodemode } from './codemodeWiring'
+import { disabledCodemodeExtensionFor, installDurableCodemode } from './codemodeWiring'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
 import type { PiEnvFileResult } from './fileSearch'
 import { createWorkspaceFileSearchPool } from './fileSearchPool'
 import { conversationIdOf } from './ids'
+import { createMemoizedPiImages } from './inputImages'
 import { createWorkspaceMcpController, warnUntrustedProjectConfig } from './mcpWiring'
 import { resolveRegistryExtensions } from './multiHarnessMcp'
 import {
@@ -72,32 +72,21 @@ export function createMultiHarnessEnvironment(
   const bashRunners = new Map<string, BashRunner>()
   const warnedUntrustedWorkspaces = new Set<string>()
   let harnessRef: Harness | null = null
+  let codemodeExtName: string | undefined
 
   const localWorkspaceOf = (cwd?: string | null): string =>
     cwd && !isRemoteWorkspaceKey(cwd) ? cwd : ''
 
   const warnUntrusted = (ws: string, trusted: boolean): void =>
     warnUntrustedProjectConfig(ws, trusted, warnedUntrustedWorkspaces, diagnostics)
-
   const uiGate = createDurableUiGateController({
     getHarness: () => harnessRef,
     onGateOpened: options.onUiGateOpened,
     onGateClosed: options.onUiGateClosed,
   })
-
-  // One WASM load per app: shared by prompt-image fitting and fit-images hooks.
-  let imageProcessorPromise: Promise<ImageProcessor | undefined> | undefined
-  const getImageProcessor = () =>
-    (imageProcessorPromise ??= createNodePiImages().then(
-      (p) => p,
-      (err) => {
-        diagnostics.push({
-          type: 'warning',
-          message: `image processor unavailable: ${err instanceof Error ? err.message : String(err)}`,
-        })
-        return undefined
-      }
-    ))
+  const getImageProcessor = createMemoizedPiImages((message) =>
+    diagnostics.push({ type: 'warning', message })
+  )
 
   const isTrusted = (cwd?: string): boolean =>
     cwd && !isRemoteWorkspaceKey(cwd) ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
@@ -249,31 +238,41 @@ export function createMultiHarnessEnvironment(
     evictRemoteTarget(targetId: string): void {
       const prefix = `${targetId}\u0000`
       for (const [key, runner] of bashRunners.entries()) {
-        if (key.startsWith(prefix)) {
-          runner.cancelAll()
-          bashRunners.delete(key)
-        }
+        if (!key.startsWith(prefix)) continue
+        runner.cancelAll()
+        bashRunners.delete(key)
       }
       envController.evictTarget(targetId)
     },
     installCodemode() {
-      const ws = localWorkspaceOf(options.initialWorkspacePath)
-      return installDurableCodemode(registry, {
+      const handle = installDurableCodemode(registry, {
         enabled: options.codemode ?? options.tools !== false,
         userAgentDir: options.userAgentDir,
-        workspacePath: ws || null,
-        projectTrusted: isTrusted(ws),
+        workspacePath: null,
+        projectTrusted: false,
       })
+      codemodeExtName = handle.extensionName
+      return handle
     },
     async installMcp() {
       await mcpController.sync(options.initialWorkspacePath ?? '')
       return () => mcpController.close()
     },
-    async syncWorkspaceTrust(workspacePath: string) {
+    async syncWorkspaceTrust(ws: string) {
       customizationsCache.clear()
-      await mcpController.sync(workspacePath)
+      await mcpController.sync(ws)
     },
-    foreignMcpExtensionsFor: (ws) => mcpController.foreignExtensionsFor(ws),
+    foreignMcpExtensionsFor: (ws) => {
+      const localWs = localWorkspaceOf(ws)
+      return [
+        ...mcpController.foreignExtensionsFor(ws),
+        ...disabledCodemodeExtensionFor(codemodeExtName, {
+          userAgentDir: options.userAgentDir,
+          workspacePath: localWs,
+          projectTrusted: isTrusted(localWs),
+        }),
+      ]
+    },
     searchWorkspaceFiles: (cwd, query, pageSize) => fileSearchPool.search(cwd, query, pageSize),
     closeFileSearches: () => fileSearchPool.closeAll(),
     async installBrowserTools() {

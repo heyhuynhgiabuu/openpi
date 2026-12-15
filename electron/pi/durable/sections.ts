@@ -32,7 +32,7 @@ export function formatSkillsIndex(
   if (skills.length === 0) return undefined
   const header = includeFilePaths
     ? 'Available skills — read the listed SKILL.md file on demand when its description matches the task:\n\n'
-    : 'Available skills — invoke via `/skill:<name>` when its description matches the task:\n\n'
+    : 'Available user skills — the user can expand any of these into the conversation via `/skill:<name>`:\n\n'
   const lines: string[] = []
   let total = header.length
   for (const skill of skills) {

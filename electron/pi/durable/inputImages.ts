@@ -6,7 +6,24 @@
 import type { Api, ImageContent, Model, TextContent } from '@earendil-works/pi-ai'
 import type { UserInput } from '@earendil-works/pi-durable'
 import { fitImage } from '@earendil-works/pi-durable/images/fit'
+import { createNodePiImages } from '@earendil-works/pi-durable/images/pi-images/node'
 import { imageLimits, type ImageProcessor } from '@earendil-works/pi-durable/tools'
+
+export function createMemoizedPiImages(
+  onWarning: (message: string) => void
+): () => Promise<ImageProcessor | undefined> {
+  let promise: Promise<ImageProcessor | undefined> | undefined
+  return () =>
+    (promise ??= createNodePiImages().then(
+      (p) => p,
+      (err) => {
+        onWarning(
+          `image processor unavailable: ${err instanceof Error ? err.message : String(err)}`
+        )
+        return undefined
+      }
+    ))
+}
 import type { ModelInfo, PromptImage } from '../../../src/lib/ipc'
 import type { MultiDurableHarness } from './multiHarnessTypes'
 
