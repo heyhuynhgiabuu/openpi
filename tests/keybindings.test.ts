@@ -107,7 +107,7 @@ describe('keybindings config', () => {
         altKey: true,
         metaKey: true,
       })
-      expect(keyEventToBinding(cmdOptO)).toBe('Alt+Cmd+O')
+      expect(keyEventToBinding(cmdOptO, true)).toBe('Alt+Cmd+O')
       expect(
         eventMatchesBinding(cmdOptO, KEYBINDING_CONFIG.toggleOverviewPanel.defaultKeys, true)
       ).toBe(true)
@@ -138,7 +138,7 @@ describe('keybindings config', () => {
         code: 'ArrowUp',
         altKey: true,
       })
-      expect(keyEventToBinding(altUp)).toBe('Alt+Up')
+      expect(keyEventToBinding(altUp, true)).toBe('Alt+Up')
 
       // Non-QWERTY Alt shortcut with valid ASCII e.key preserves the layout key instead of QWERTY e.code.
       const azertyCtrlAltA = new KeyboardEvent('keydown', {
@@ -147,7 +147,18 @@ describe('keybindings config', () => {
         altKey: true,
         ctrlKey: true,
       })
-      expect(keyEventToBinding(azertyCtrlAltA)).toBe('Ctrl+Alt+A')
+      expect(keyEventToBinding(azertyCtrlAltA, true)).toBe('Ctrl+Alt+A')
+
+      // Windows AltGr text entry (e.g. Polish AltGr+O -> 'ó') must not match Overview shortcut.
+      const windowsAltGrO = new KeyboardEvent('keydown', {
+        key: 'ó',
+        code: 'KeyO',
+        ctrlKey: true,
+        altKey: true,
+      })
+      expect(
+        eventMatchesBinding(windowsAltGrO, KEYBINDING_CONFIG.toggleOverviewPanel.defaultKeys, false)
+      ).toBe(false)
     })
   })
 
