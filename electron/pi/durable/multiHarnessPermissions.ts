@@ -49,6 +49,7 @@ export function installPolicyAndReviewExtensions(params: {
     hookCtx?: Context
   ) => Promise<RemoteReviewReadResult | null>
   onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
+  resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
 }): void {
   const {
     registry,
@@ -58,6 +59,7 @@ export function installPolicyAndReviewExtensions(params: {
     canonicalizeRemotePath,
     readRemoteFile,
     onPolicyDocRead,
+    resolveOwnerRootId,
   } = params
   const unifiedReview = options.review
     ? {
@@ -87,6 +89,7 @@ export function installPolicyAndReviewExtensions(params: {
               review: unifiedReview,
               gateBrowserNavigation: Boolean(options.browserAgent && options.tools !== false),
               onPolicyDocRead,
+              resolveOwnerRootId,
             })
           ),
         ],
@@ -124,6 +127,7 @@ export function createHarnessPermissionController(deps: {
   getHarness: () => Harness | null
   permissionStore?: PermissionStore
   getBrowserBridge?: () => BrowserAgentBridge | null
+  resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
   ctx: Context
 }): HarnessPermissionController {
   const modeCache = new Map<number, PermissionMode | null>()
@@ -167,6 +171,19 @@ export function createHarnessPermissionController(deps: {
     })
   }
 
+  const toState = (
+    conversationId: number,
+    scope: PermissionScope,
+    overrideMode: PermissionMode | null,
+    defaultMode: PermissionMode
+  ): ConversationPermissionState => ({
+    conversationId,
+    scope,
+    effectiveMode: overrideMode ?? defaultMode,
+    overrideMode,
+    defaultMode,
+  })
+
   return {
     async getConversationPermission(
       conversationId: number,
@@ -175,29 +192,18 @@ export function createHarnessPermissionController(deps: {
       const scope: PermissionScope = isRemote ? 'remote' : 'local'
       const defaultMode = defaultModeFor(scope)
       const harness = deps.getHarness()
-      if (!harness) {
-        return {
-          conversationId,
-          scope,
-          effectiveMode: defaultMode,
-          overrideMode: null,
-          defaultMode,
-        }
-      }
-      const doc = await readConversationPolicy(harness, conversationId, deps.ctx)
+      if (!harness) return toState(conversationId, scope, null, defaultMode)
+      const doc = await readConversationPolicy(
+        harness,
+        conversationId,
+        deps.ctx,
+        deps.resolveOwnerRootId
+      )
       const overrideMode = doc.modeOverride ?? null
       if (doc.rootConversationId !== undefined) trackChild(doc.rootConversationId, conversationId)
       modeCache.set(conversationId, overrideMode)
-      if (doc.allowedOrigins?.length) {
-        for (const origin of doc.allowedOrigins) recordOrigin(conversationId, origin)
-      }
-      return {
-        conversationId,
-        scope,
-        effectiveMode: overrideMode ?? defaultMode,
-        overrideMode,
-        defaultMode,
-      }
+      for (const origin of doc.allowedOrigins ?? []) recordOrigin(conversationId, origin)
+      return toState(conversationId, scope, overrideMode, defaultMode)
     },
 
     async setConversationPermissionMode(
@@ -216,13 +222,7 @@ export function createHarnessPermissionController(deps: {
       for (const childId of childrenByRoot.get(conversationId) ?? []) {
         modeCache.set(childId, normalized)
       }
-      return {
-        conversationId,
-        scope,
-        effectiveMode: normalized ?? defaultMode,
-        overrideMode: normalized,
-        defaultMode,
-      }
+      return toState(conversationId, scope, normalized, defaultMode)
     },
 
     async clearTurnSkipPreApply(conversationId: number): Promise<void> {

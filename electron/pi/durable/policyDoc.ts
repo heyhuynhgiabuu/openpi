@@ -137,7 +137,8 @@ export async function inheritConversationPolicyOnCreate(
 export async function readConversationPolicy(
   read: DocumentReader,
   conversationId: number,
-  ctx: Context
+  ctx: Context,
+  resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
 ): Promise<ConversationPolicyState> {
   if (typeof read.snapshot !== 'function') return {}
   const convId = conversationIdOf(conversationId)
@@ -147,21 +148,23 @@ export async function readConversationPolicy(
   ])
   const base = snap ?? {}
   let merged: ConversationPolicyState = base
-  if (base.rootConversationId !== undefined && base.rootConversationId !== conversationId) {
+  const effectiveRootId =
+    base.rootConversationId ??
+    (resolveOwnerRootId ? await resolveOwnerRootId(conversationId, ctx) : undefined)
+  if (effectiveRootId !== undefined && effectiveRootId !== conversationId) {
     const rootSnap = await read.snapshot(
       ConversationPolicyDoc,
-      conversationIdOf(base.rootConversationId),
+      conversationIdOf(effectiveRootId),
       ctx
     )
-    if (rootSnap) {
-      merged = {
-        ...base,
-        modeOverride: rootSnap.modeOverride,
-        allowedOrigins: unionLists(rootSnap.allowedOrigins, base.allowedOrigins),
-        allowedMcpTools: unionLists(rootSnap.allowedMcpTools, base.allowedMcpTools),
-        allowedReadPaths: unionLists(rootSnap.allowedReadPaths, base.allowedReadPaths),
-        allowedWritePaths: unionLists(rootSnap.allowedWritePaths, base.allowedWritePaths),
-      }
+    merged = {
+      ...base,
+      rootConversationId: effectiveRootId,
+      modeOverride: rootSnap?.modeOverride,
+      allowedOrigins: unionLists(rootSnap?.allowedOrigins, base.allowedOrigins),
+      allowedMcpTools: unionLists(rootSnap?.allowedMcpTools, base.allowedMcpTools),
+      allowedReadPaths: unionLists(rootSnap?.allowedReadPaths, base.allowedReadPaths),
+      allowedWritePaths: unionLists(rootSnap?.allowedWritePaths, base.allowedWritePaths),
     }
   }
   if (turn?.skipPreApplyReview) return { ...merged, skipPreApplyReview: true }

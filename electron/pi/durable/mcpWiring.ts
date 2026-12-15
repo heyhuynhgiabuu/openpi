@@ -178,13 +178,28 @@ export function createWorkspaceMcpController(deps: {
         if (activeWorkspaceServers.some((s) => s.enabled && s.exposure !== 'hidden')) {
           ensureToolSearch()
         }
+        let poolHandle: McpServerBridgeHandle | null = null
+        const guardExecution = (): string | null => {
+          if (deps.isTrusted(ws)) return null
+          const stale = poolHandle
+          void enqueue(async () => {
+            const current = workspacePools.get(ws)
+            if (stale && current?.handle === stale) {
+              workspacePools.delete(ws)
+              await stale.close().catch(() => undefined)
+            }
+          })
+          return `Blocked: workspace "${ws}" trust was revoked after project configuration changed. Re-trust the workspace in Customizations to use project MCP servers.`
+        }
         const handle = startMcpServers(
           deps.registry,
           activeWorkspaceServers,
           ws,
           (message) => deps.diagnostics.push({ type: 'warning', message }),
-          workspaceScopeTag(ws)
+          workspaceScopeTag(ws),
+          guardExecution
         )
+        poolHandle = handle
         workspacePools.set(ws, { trusted: true, configSig, handle, shadowedGlobalExtensions })
       })
     },

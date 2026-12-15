@@ -39,51 +39,49 @@ type SessionRow = {
 
 // ── Workspace queries ───────────────────────────────────────────────────────
 
+const UPSERT_WORKSPACE_SQL = `insert into workspaces(path, display_name, last_opened_at)
+  values (?, ?, ?)
+  on conflict(path) do update set
+    display_name = case
+      when workspaces.remote_target_id is not null then workspaces.display_name
+      else excluded.display_name
+    end,
+    last_opened_at = excluded.last_opened_at`
+
+const upsertWorkspaceArgs = (workspacePath: string): [string, string, string] => [
+  workspacePath,
+  displayNameForPath(workspacePath),
+  new Date().toISOString(),
+]
+
 export async function upsertWorkspace(db: SqliteDatabase, cwd: string): Promise<string> {
   const workspacePath = canonicalizePath(cwd)
-  await db.run(
-    `insert into workspaces(path, display_name, last_opened_at)
-     values (?, ?, ?)
-     on conflict(path) do update set
-       display_name = case
-         when workspaces.remote_target_id is not null then workspaces.display_name
-         else excluded.display_name
-       end,
-       last_opened_at = excluded.last_opened_at`,
-    workspacePath,
-    displayNameForPath(workspacePath),
-    new Date().toISOString()
-  )
+  await db.run(UPSERT_WORKSPACE_SQL, ...upsertWorkspaceArgs(workspacePath))
   return workspacePath
 }
 
 export async function setWorkspaceTrust(
   db: SqliteDatabase,
   cwd: string,
-  trusted: boolean
+  trusted: boolean,
+  expectedManifestJson?: string
 ): Promise<ipc.WorkspaceTrustResult & { manifestJson: string | null }> {
   const workspacePath = canonicalizePath(cwd)
   const trustedAt = trusted ? new Date().toISOString() : null
-  const manifestJson =
-    trusted && !isRemoteWorkspaceKey(workspacePath)
-      ? trustManifest.serializeTrustManifest(
-          trustManifest.computeWorkspaceTrustManifest(workspacePath)
-        )
-      : null
-  await db.transaction(async (tx) => {
-    await tx.run(
-      `insert into workspaces(path, display_name, last_opened_at)
-       values (?, ?, ?)
-       on conflict(path) do update set
-         display_name = case
-           when workspaces.remote_target_id is not null then workspaces.display_name
-           else excluded.display_name
-         end,
-         last_opened_at = excluded.last_opened_at`,
-      workspacePath,
-      displayNameForPath(workspacePath),
-      new Date().toISOString()
+  let manifestJson: string | null = null
+  if (trusted && !isRemoteWorkspaceKey(workspacePath)) {
+    const current = trustManifest.serializeTrustManifest(
+      trustManifest.computeWorkspaceTrustManifest(workspacePath)
     )
+    if (expectedManifestJson !== undefined && current !== expectedManifestJson) {
+      throw new Error(
+        'Workspace configuration changed while awaiting trust confirmation. Review and try again.'
+      )
+    }
+    manifestJson = expectedManifestJson ?? current
+  }
+  await db.transaction(async (tx) => {
+    await tx.run(UPSERT_WORKSPACE_SQL, ...upsertWorkspaceArgs(workspacePath))
     await tx.run(
       'update workspaces set trusted_at = ?, trusted_manifest_json = ? where path = ?',
       trustedAt,

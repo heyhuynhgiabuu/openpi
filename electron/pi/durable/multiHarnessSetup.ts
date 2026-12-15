@@ -30,6 +30,7 @@ import {
 } from './multiHarnessPermissions'
 import { dynamicCustomizationsExtension } from './sections'
 import { discoverSubagentPresets, type SubagentResolveContext } from './subagentAgents'
+import { createOwnerRootResolver } from './subagentOwnership'
 import { createSubagentsExtension } from './subagents'
 import { createDurableUiGateController, type DurableUiGateController } from './uiGate'
 
@@ -74,13 +75,19 @@ export function createMultiHarnessEnvironment(
 
   const localWorkspaceOf = (cwd?: string | null): string =>
     cwd && !isRemoteWorkspaceKey(cwd) ? cwd : ''
-
   const warnUntrusted = (ws: string, trusted: boolean): void =>
     warnUntrustedProjectConfig(ws, trusted, warnedUntrustedWorkspaces, diagnostics)
+  const resolveOwnerRootId = createOwnerRootResolver(options.storage)
+  const isTrusted = (cwd?: string): boolean =>
+    cwd && !isRemoteWorkspaceKey(cwd) ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
+  const pushWarn = (message: string): void => {
+    diagnostics.push({ type: 'warning', message })
+  }
   const permissions = createHarnessPermissionController({
     getHarness: () => harnessRef,
     permissionStore: options.permissionStore,
     getBrowserBridge: options.browserAgent?.getBridge,
+    resolveOwnerRootId,
     ctx,
   })
   const uiGate = createDurableUiGateController({
@@ -91,13 +98,7 @@ export function createMultiHarnessEnvironment(
     onGrantAlways: permissions.onGrantAlways,
     onSkipPreApplyTurn: permissions.onSkipPreApplyTurn,
   })
-  const getImageProcessor = createMemoizedPiImages((message) =>
-    diagnostics.push({ type: 'warning', message })
-  )
-
-  const isTrusted = (cwd?: string): boolean =>
-    cwd && !isRemoteWorkspaceKey(cwd) ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
-
+  const getImageProcessor = createMemoizedPiImages(pushWarn)
   const envController = createMultiHarnessEnvController({
     defaultCwd: process.cwd(),
     useLocalDaemon: options.useLocalDaemon ?? true,
@@ -105,7 +106,7 @@ export function createMultiHarnessEnvironment(
     resolveRemoteBinary: options.resolveRemoteBinary,
     createRemoteEnv: options.createRemoteEnv,
     openRemoteTerminal: options.openRemoteTerminal,
-    onWarning: (message) => diagnostics.push({ type: 'warning', message }),
+    onWarning: pushWarn,
   })
 
   async function resolveCustomizations(
@@ -138,9 +139,7 @@ export function createMultiHarnessEnvironment(
     hookCtx: Context
   ): Promise<{ workspacePath: string | null; isRemote: boolean }> => {
     const state = await envController.ensureState(conversationId, read, hookCtx)
-    if (state.kind === 'remote') {
-      return { workspacePath: state.remoteCwd, isRemote: true }
-    }
+    if (state.kind === 'remote') return { workspacePath: state.remoteCwd, isRemote: true }
     const ws = workspaceOf(conversationId)
     if (ws) return { workspacePath: effectiveAgentCwd(ws), isRemote: false }
     // Fallback to persisted AgentDoc.cwd so restarted unopened conversations/subagents
@@ -150,9 +149,7 @@ export function createMultiHarnessEnvironment(
   }
 
   const registry = createRegistry()
-  if (options.userAgentDir) {
-    registry.install(dynamicCustomizationsExtension(resolveCustomizations))
-  }
+  if (options.userAgentDir) registry.install(dynamicCustomizationsExtension(resolveCustomizations))
   installPolicyAndReviewExtensions({
     registry,
     options,
@@ -163,6 +160,7 @@ export function createMultiHarnessEnvironment(
     readRemoteFile: (id, filePath, _s, hookCtx) =>
       envController.readRemoteFileForReview(id, filePath, hookCtx ?? ctx),
     onPolicyDocRead: (id, doc) => permissions.syncFromPolicyDoc(id, doc),
+    resolveOwnerRootId,
   })
   const fileSearchPool = createWorkspaceFileSearchPool(envController)
   const mcpController = createWorkspaceMcpController({
@@ -221,8 +219,10 @@ export function createMultiHarnessEnvironment(
         state.kind === 'remote' ? `${state.targetId}\u0000${state.remoteCwd}` : `local\u0000${cwd}`
       let runner = bashRunners.get(runnerKey)
       if (!runner) {
-        const execEnv = await envController.resolveExecutionEnvForConversation(conversationId, cwd)
-        runner = createBashRunner(execEnv, ctx)
+        runner = createBashRunner(
+          await envController.resolveExecutionEnvForConversation(conversationId, cwd),
+          ctx
+        )
         bashRunners.set(runnerKey, runner)
       }
       return runner
@@ -282,8 +282,8 @@ export function createMultiHarnessEnvironment(
           getBridge: wiring.getBridge,
           ask: wiring.ask,
           durableOriginGate: options.policy !== false,
-          isRemoteConversation: async (conversationId, read, hookCtx) =>
-            (await resolveToolContext(conversationId, read, hookCtx)).isRemote,
+          isRemoteConversation: async (id, read, hookCtx) =>
+            (await resolveToolContext(id, read, hookCtx)).isRemote,
           watchRunSettled: wiring.watchRunSettled,
         })
       )

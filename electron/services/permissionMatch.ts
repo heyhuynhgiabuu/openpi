@@ -11,7 +11,7 @@ import { userNavigationAllowed } from './browser/browserPolicy'
 import { sanitizeMcpSegment, uniqueServerSegment } from './mcpNaming'
 import { canonicalizeLocalPath, isUnder, normalizeForCompare } from './protectedPathsNorm'
 
-const MCP_RULE_PATTERN_RE = /^mcp__([A-Za-z0-9_.:/@-]+?)__(?:([A-Za-z0-9_.-]+)|\*)$/
+const MCP_RULE_PATTERN_RE = /^mcp__([A-Za-z0-9_.:/@-]+)__(?:([A-Za-z0-9_.-]+)|\*)$/
 
 function expandLocalHome(raw: string): string {
   if (raw === '~') return homedir()
@@ -128,17 +128,23 @@ function matchesPathRule(
 
 function matchesMcpRule(pattern: string, toolName: string): boolean {
   if (pattern === toolName) return true
-  const match = MCP_RULE_PATTERN_RE.exec(pattern)
-  if (!match) return false
-  const ruleServer = match[1]
-  const ruleTool = match[2]
-  if (!ruleServer) return false
-  const exposedServer = uniqueServerSegment(ruleServer)
-  if (pattern.endsWith('__*')) {
-    return toolName.startsWith(`mcp__${exposedServer}__`)
+  if (!pattern.startsWith('mcp__')) return false
+  const body = pattern.slice('mcp__'.length)
+  if (body.endsWith('__*')) {
+    const ruleServer = body.slice(0, -3)
+    return ruleServer.length > 0 && toolName.startsWith(`mcp__${uniqueServerSegment(ruleServer)}__`)
   }
-  if (!ruleTool) return false
-  return toolName === `mcp__${exposedServer}__${sanitizeMcpSegment(ruleTool)}`
+  // Test every `__` boundary so raw server names containing `__` (e.g. `team__prod-api`)
+  // and tool names containing `__` both resolve unambiguously via the hashed server segment.
+  for (let idx = body.indexOf('__'); idx !== -1; idx = body.indexOf('__', idx + 1)) {
+    const ruleServer = body.slice(0, idx)
+    const ruleTool = body.slice(idx + 2)
+    if (!ruleServer || !ruleTool) continue
+    if (toolName === `mcp__${uniqueServerSegment(ruleServer)}__${sanitizeMcpSegment(ruleTool)}`) {
+      return true
+    }
+  }
+  return false
 }
 
 function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {

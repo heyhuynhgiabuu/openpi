@@ -105,8 +105,12 @@ export class SessionIndexStore {
     return sq.upsertWorkspace(this.db, cwd)
   }
 
-  async setWorkspaceTrust(cwd: string, trusted: boolean): Promise<WorkspaceTrustResult> {
-    const result = await sq.setWorkspaceTrust(this.db, cwd, trusted)
+  async setWorkspaceTrust(
+    cwd: string,
+    trusted: boolean,
+    expectedManifestJson?: string
+  ): Promise<WorkspaceTrustResult> {
+    const result = await sq.setWorkspaceTrust(this.db, cwd, trusted, expectedManifestJson)
     if (trusted) this.trustedWorkspaces.set(result.cwd, result.manifestJson)
     else this.trustedWorkspaces.delete(result.cwd)
     return { cwd: result.cwd, trusted: result.trusted, trustedAt: result.trustedAt }

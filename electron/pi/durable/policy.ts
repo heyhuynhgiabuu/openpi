@@ -47,6 +47,8 @@ export interface DurablePolicyOptions {
   gateBrowserNavigation?: boolean
   /** Syncs in-memory caches (e.g. browser originPolicy) whenever ConversationPolicyDoc is read. */
   onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
+  /** Backfills root conversation lookup for legacy task-owned subagents without `rootConversationId`. */
+  resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
 }
 
 /**
@@ -104,7 +106,7 @@ async function evaluateDurablePolicyHook(
   const convId = Number(api.conversationId)
   const reviewSignalKey = `review:${call.id}`
   const [policyDoc, canonicalRemotePath, savedReviewAnswer] = await Promise.all([
-    readConversationPolicy(api, convId, context),
+    readConversationPolicy(api, convId, context, options.resolveOwnerRootId),
     resolveCanonicalRemote(call, options, convId, context),
     options.durableGate
       ? options.durableGate.readDecision(api, reviewSignalKey, context)

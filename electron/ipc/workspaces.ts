@@ -19,7 +19,10 @@ import type * as GitHost from '../git/gitHost'
 import { getRemoteGitBranch } from '../git/remoteGit'
 import type * as CustomizationsHost from '../services/customizations'
 import { checkProtectedPath } from '../services/protectedPaths'
-import { computeWorkspaceTrustManifest } from '../services/workspaceTrustManifest'
+import {
+  computeWorkspaceTrustManifest,
+  serializeTrustManifest,
+} from '../services/workspaceTrustManifest'
 import type { DurableMainHost } from '../session/durableMainHost'
 import type { SessionIndexStore } from '../session/sessionIndex'
 
@@ -109,8 +112,10 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
       if (isRemoteWorkspaceKey(cwd)) {
         return workspaceTrustResultSchema.parse(await sessionIndex.setWorkspaceTrust(cwd, trusted))
       }
+      let approvedManifestJson: string | undefined
       if (trusted && !sessionIndex.isWorkspaceTrusted(cwd)) {
         const manifest = computeWorkspaceTrustManifest(cwd)
+        approvedManifestJson = serializeTrustManifest(manifest)
         const { discoverCustomizations } = await deps.getCustomizationsHost()
         const inventory = await discoverCustomizations({
           cwd,
@@ -145,7 +150,7 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
         }
       }
       const result = workspaceTrustResultSchema.parse(
-        await sessionIndex.setWorkspaceTrust(cwd, trusted)
+        await sessionIndex.setWorkspaceTrust(cwd, trusted, approvedManifestJson)
       )
       await deps.getDurableMainHost?.()?.onWorkspaceTrustChanged(cwd)
       return result
