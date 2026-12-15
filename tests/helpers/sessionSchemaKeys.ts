@@ -21,5 +21,6 @@ export const EXPECTED_INDEXES: Array<[string, string, string[], boolean]> = [
   ['idx_sessions_owner_task', 'sessions', ['owner_task_id'], false],
   ['idx_session_entries_parent', 'session_entries', ['session_path', 'parent_id'], false],
   ['idx_permission_rules_scope_cat', 'permission_rules', ['scope', 'category'], false],
+  ['idx_permission_rules_unique_key', 'permission_rules', ['scope', 'category', 'pattern'], true],
   ...NOTIFICATION_INDEXES,
 ]

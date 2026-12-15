@@ -66,8 +66,6 @@ export function checkPathViolation(
   return lexical
 }
 
-const ACTION_RANK: Readonly<Record<PermissionRuleAction, number>> = { allow: 1, ask: 2, deny: 3 }
-
 function matchFileRule(
   rules: readonly PermissionRule[],
   scope: PermissionScope,
@@ -78,9 +76,10 @@ function matchFileRule(
   const lexical = matchPermissionRule(rules, scope, category, resolved)
   if (!canonicalRemote || canonicalRemote === resolved) return lexical
   const canonical = matchPermissionRule(rules, scope, category, canonicalRemote)
-  if (lexical === null) return canonical
-  if (canonical === null) return lexical
-  return ACTION_RANK[canonical] > ACTION_RANK[lexical] ? canonical : lexical
+  if (lexical === 'deny' || canonical === 'deny') return 'deny'
+  if (lexical === 'ask' || canonical === 'ask') return 'ask'
+  // Remote `allow` requires the canonical destination to stay inside the allowed rule.
+  return canonical === 'allow' ? 'allow' : null
 }
 
 export async function planFileToolPolicy(params: {
@@ -115,11 +114,18 @@ export async function planFileToolPolicy(params: {
       reason: `Blocked by permission rule: ${call.name} on ${resolved} is denied.`,
     }
   }
+  const canonicalPath = options.isRemote
+    ? (options.canonicalRemotePath ?? resolved)
+    : canonicalizeLocalPath(resolved)
+  const matchesGrantedPath = (granted: string) =>
+    !options.isRemote && CASE_INSENSITIVE_FS
+      ? granted.toLowerCase() === canonicalPath.toLowerCase()
+      : granted === canonicalPath
   const convAllowed =
     ruleAction !== 'ask' &&
     (category === 'file_read'
-      ? doc.allowedReadPaths?.includes(resolved) === true
-      : doc.allowedWritePaths?.includes(resolved) === true)
+      ? doc.allowedReadPaths?.some(matchesGrantedPath) === true
+      : doc.allowedWritePaths?.some(matchesGrantedPath) === true)
   const explicitlyAllowed = ruleAction === 'allow' || convAllowed
 
   let violation = checkPathViolation(resolved, options)
@@ -205,10 +211,10 @@ export async function planFileToolPolicy(params: {
             { scope: 'always', label: 'Always allow' },
           ]
   return makeConfirm(
-    `Confirm ${call.name} on protected path`,
+    violation ? `Confirm ${call.name} on protected path` : `Confirm ${call.name}`,
     `${reason}\n\nPath: ${resolved}\nRule: ${ruleLabel}`,
     `Blocked by desktop policy: ${reason} (${ruleLabel}) — confirmation denied`,
     rememberOptions,
-    rememberOptions ? { kind: category, path: resolved, scope } : undefined
+    rememberOptions ? { kind: category, path: canonicalPath, scope } : undefined
   )
 }

@@ -87,7 +87,12 @@ export function normalizeRulePattern(
   }
 }
 
-function matchesPathRule(scope: PermissionScope, pattern: string, target: string): boolean {
+function matchesPathRule(
+  scope: PermissionScope,
+  action: PermissionRuleAction,
+  pattern: string,
+  target: string
+): boolean {
   if (scope === 'remote') {
     const rawPattern = normalizeRemotePath(pattern)
     const rawTarget = normalizeRemotePath(target)
@@ -103,6 +108,14 @@ function matchesPathRule(scope: PermissionScope, pattern: string, target: string
   const resolvedTarget = path.resolve(target)
   const canonicalTarget = canonicalizeLocalPath(resolvedTarget)
   const resolvedPattern = path.resolve(pattern)
+  // Permissive `allow` rules require canonical target containment against the stored pattern
+  // without re-following symlinks on the pattern (prevents symlink escape / later symlink swap).
+  if (action === 'allow') {
+    return (
+      isUnder(canonicalTarget, resolvedPattern) ||
+      normalizeForCompare(canonicalTarget) === normalizeForCompare(resolvedPattern)
+    )
+  }
   const canonicalPattern = canonicalizeLocalPath(resolvedPattern)
   return (
     isUnder(resolvedTarget, resolvedPattern) ||
@@ -125,7 +138,7 @@ function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {
   switch (rule.category) {
     case 'file_read':
     case 'file_write':
-      return matchesPathRule(rule.scope, rule.pattern, target)
+      return matchesPathRule(rule.scope, rule.action, rule.pattern, target)
     case 'mcp_tool':
       return matchesMcpRule(rule.pattern, target)
     case 'browser_url':

@@ -18,7 +18,7 @@ import {
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
   tempDirs.push(dir)
   return dir
 }
@@ -184,5 +184,69 @@ describe('permissionStore — SQLite persistence, normalization & precedence', (
     expect(matchPermissionRule(rules, 'remote', 'file_read', 'c:/users/dev/secrets/key.txt')).toBe(
       'deny'
     )
+  })
+
+  it('does not widen local allow rules through symlinks escaping the allowed path', () => {
+    const root = makeTempDir('openpi-perm-symlink-allow-')
+    const allowedDir = path.join(root, 'allowed')
+    const outsideDir = path.join(root, 'outside')
+    fs.mkdirSync(allowedDir)
+    fs.mkdirSync(outsideDir)
+    const outsideFile = path.join(outsideDir, 'secret.txt')
+    fs.writeFileSync(outsideFile, 'outside')
+    const escapeLink = path.join(allowedDir, 'escape.txt')
+    fs.symlinkSync(outsideFile, escapeLink)
+
+    const rules = [
+      {
+        id: 'allow-dir',
+        scope: 'local' as const,
+        category: 'file_write' as const,
+        action: 'allow' as const,
+        pattern: allowedDir,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ]
+    expect(matchPermissionRule(rules, 'local', 'file_write', escapeLink)).toBeNull()
+    expect(
+      matchPermissionRule(rules, 'local', 'file_write', path.join(allowedDir, 'inside.txt'))
+    ).toBe('allow')
+
+    // Allowed file path later replaced by a symlink pointing outside must NOT stay allowed.
+    const swappedFile = path.join(allowedDir, 'swapped.txt')
+    fs.symlinkSync(outsideFile, swappedFile)
+    const fileRule = [
+      {
+        id: 'allow-file',
+        scope: 'local' as const,
+        category: 'file_write' as const,
+        action: 'allow' as const,
+        pattern: swappedFile,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ]
+    expect(matchPermissionRule(fileRule, 'local', 'file_write', swappedFile)).toBeNull()
+  })
+
+  it('deduplicates concurrent addRule calls via serialized upsert + unique index', async () => {
+    const dir = makeTempDir('openpi-perm-parallel-add-')
+    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    try {
+      const index = await SessionIndexStore.open(unified.db)
+      const store = await openPermissionStore(unified.db, index)
+      const input = {
+        scope: 'local' as const,
+        category: 'mcp_tool' as const,
+        action: 'allow' as const,
+        pattern: 'mcp__github__list_issues',
+      }
+      const [a, b] = await Promise.all([store.addRule(input), store.addRule(input)])
+      expect(a.id).toBe(b.id)
+      expect(store.listRules('local')).toHaveLength(1)
+      const rows = await unified.db.all<{ id: string }>('select id from permission_rules')
+      expect(rows).toHaveLength(1)
+    } finally {
+      await unified.close()
+    }
   })
 })

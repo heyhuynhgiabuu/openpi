@@ -71,6 +71,12 @@ export async function openPermissionStore(
   }
 
   const listeners = new Set<(snapshot: PermissionSettingsSnapshot) => void>()
+  let writeChain: Promise<unknown> = Promise.resolve()
+  const enqueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = writeChain.then(fn, fn)
+    writeChain = next.catch(() => undefined)
+    return next
+  }
 
   const getDefaultMode = (scope: PermissionScope): PermissionMode =>
     parsePermissionMode(prefs.getPref(PERMISSION_MODE_PREF_KEYS[scope]))
@@ -109,55 +115,59 @@ export async function openPermissionStore(
       return scope ? rules.filter((r) => r.scope === scope) : rules.slice()
     },
 
-    async addRule(rawInput: AddPermissionRuleInput): Promise<PermissionRule> {
-      const input = addPermissionRuleInputSchema.parse(rawInput)
-      const pattern = normalizeRulePattern(input.scope, input.category, input.pattern)
-      const existing = rules.find(
-        (r) => r.scope === input.scope && r.category === input.category && r.pattern === pattern
-      )
-      if (existing) {
-        if (existing.action !== input.action) {
-          await db.run(
-            'update permission_rules set action = ? where id = ?',
-            input.action,
-            existing.id
-          )
-          const updated: PermissionRule = { ...existing, action: input.action }
-          rules = rules.map((r) => (r.id === existing.id ? updated : r))
-          notify()
-          return updated
+    addRule(rawInput: AddPermissionRuleInput): Promise<PermissionRule> {
+      return enqueue(async () => {
+        const input = addPermissionRuleInputSchema.parse(rawInput)
+        const pattern = normalizeRulePattern(input.scope, input.category, input.pattern)
+        const existing = rules.find(
+          (r) => r.scope === input.scope && r.category === input.category && r.pattern === pattern
+        )
+        if (existing) {
+          if (existing.action !== input.action) {
+            await db.run(
+              'update permission_rules set action = ? where id = ?',
+              input.action,
+              existing.id
+            )
+            const updated: PermissionRule = { ...existing, action: input.action }
+            rules = rules.map((r) => (r.id === existing.id ? updated : r))
+            notify()
+            return updated
+          }
+          return existing
         }
-        return existing
-      }
 
-      const created: PermissionRule = {
-        id: randomUUID(),
-        scope: input.scope,
-        category: input.category,
-        action: input.action,
-        pattern,
-        createdAt: new Date().toISOString(),
-      }
-      await db.run(
-        'insert into permission_rules (id, scope, category, action, pattern, created_at) values (?, ?, ?, ?, ?, ?)',
-        created.id,
-        created.scope,
-        created.category,
-        created.action,
-        created.pattern,
-        created.createdAt
-      )
-      rules = [...rules, created]
-      notify()
-      return created
+        const created: PermissionRule = {
+          id: randomUUID(),
+          scope: input.scope,
+          category: input.category,
+          action: input.action,
+          pattern,
+          createdAt: new Date().toISOString(),
+        }
+        await db.run(
+          'insert into permission_rules (id, scope, category, action, pattern, created_at) values (?, ?, ?, ?, ?, ?) on conflict(scope, category, pattern) do update set action = excluded.action',
+          created.id,
+          created.scope,
+          created.category,
+          created.action,
+          created.pattern,
+          created.createdAt
+        )
+        rules = [...rules, created]
+        notify()
+        return created
+      })
     },
 
-    async deleteRule(id: string): Promise<boolean> {
-      const count = await db.runCounted('delete from permission_rules where id = ?', id)
-      if (count === 0) return false
-      rules = rules.filter((r) => r.id !== id)
-      notify()
-      return true
+    deleteRule(id: string): Promise<boolean> {
+      return enqueue(async () => {
+        const count = await db.runCounted('delete from permission_rules where id = ?', id)
+        if (count === 0) return false
+        rules = rules.filter((r) => r.id !== id)
+        notify()
+        return true
+      })
     },
 
     getSnapshot,

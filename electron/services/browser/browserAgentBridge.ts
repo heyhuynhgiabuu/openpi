@@ -29,6 +29,7 @@ export type AgentNavCheckResult = { type: 'allow' } | { type: 'block'; reason: s
 export interface BrowserOriginPolicy {
   isAllowed(conversationId: number, origin: string): boolean
   isDenied(conversationId: number, origin: string): boolean
+  requiresAsk?(conversationId: number, origin: string): boolean
 }
 
 export interface BrowserAgentBridge {
@@ -158,6 +159,11 @@ export function createBrowserAgentBridge(deps: BrowserAgentBridgeDeps): BrowserA
           const origin = new URL(verdict.url).origin
           if (originPolicy?.isDenied(controlling, origin)) {
             const reason = `Blocked agent navigation to ${origin} (denied by permission rule)`
+            note(`navigation to ${url.slice(0, 500)} blocked: ${reason}`)
+            return { type: 'block', reason }
+          }
+          if (originPolicy?.requiresAsk?.(controlling, origin) && pending !== origin) {
+            const reason = `Blocked agent navigation to ${origin} (approval required by permission rule)`
             note(`navigation to ${url.slice(0, 500)} blocked: ${reason}`)
             return { type: 'block', reason }
           }

@@ -102,16 +102,25 @@ async function evaluateDurablePolicyHook(
   context: Context
 ): Promise<ReviewDecision | { sleep: GateSleep }> {
   const convId = Number(api.conversationId)
-  const [policyDoc, canonicalRemotePath] = await Promise.all([
+  const reviewSignalKey = `review:${call.id}`
+  const [policyDoc, canonicalRemotePath, savedReviewAnswer] = await Promise.all([
     readConversationPolicy(api, convId, context),
     resolveCanonicalRemote(call, options, convId, context),
+    options.durableGate
+      ? options.durableGate.readDecision(api, reviewSignalKey, context)
+      : Promise.resolve(undefined),
   ])
   options.onPolicyDocRead?.(convId, policyDoc)
+
+  // If this exact call already has a answered pre-apply review gate, ignore skipPreApplyReview
+  // so `plan.evaluate(savedReviewAnswer)` still filters rejected hunks on wakeup.
+  const effectivePolicyDoc =
+    savedReviewAnswer !== undefined ? { ...policyDoc, skipPreApplyReview: false } : policyDoc
 
   const plan = await planUnifiedPolicy(call, {
     ...options,
     durable: Boolean(options.durableGate),
-    policyDoc,
+    policyDoc: effectivePolicyDoc,
     canonicalRemotePath,
     conversationId: convId,
     signal: context.abortSignal,
@@ -121,7 +130,10 @@ async function evaluateDurablePolicyHook(
   if (plan.kind === 'block') return { block: plan.reason }
 
   if (options.durableGate) {
-    const answer = await options.durableGate.readDecision(api, plan.signalKey, context)
+    const answer =
+      plan.signalKey === reviewSignalKey && savedReviewAnswer !== undefined
+        ? savedReviewAnswer
+        : await options.durableGate.readDecision(api, plan.signalKey, context)
     if (answer !== undefined) return plan.evaluate(answer)
     return options.durableGate.park(
       {

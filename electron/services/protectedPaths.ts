@@ -155,7 +155,9 @@ const HARD_RULES: ProtectedRule[] = [
     level: 'hard',
     reason: 'System authentication and sudoers files are hard-protected.',
     matches: (p) =>
-      /^\/(?:private\/)?etc\/(?:shadow|passwd|sudoers(?:$|[\\/])|sudoers\.d(?:$|[\\/]))/i.test(p),
+      /^(?:[a-z]:)?[\\/](?:private[\\/])?etc[\\/](?:shadow|passwd|sudoers(?:$|[\\/])|sudoers\.d(?:$|[\\/]))/i.test(
+        p
+      ),
   },
   {
     rule: 'openpi-app-data',

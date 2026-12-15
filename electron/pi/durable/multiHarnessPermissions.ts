@@ -148,6 +148,10 @@ export function createHarnessPermissionController(deps: {
         const rules = deps.permissionStore?.listRules('local') ?? []
         return matchPermissionRule(rules, 'local', 'browser_url', origin) === 'deny'
       },
+      requiresAsk(_conversationId, origin) {
+        const rules = deps.permissionStore?.listRules('local') ?? []
+        return matchPermissionRule(rules, 'local', 'browser_url', origin) === 'ask'
+      },
       isAllowed(conversationId, origin) {
         const rules = deps.permissionStore?.listRules('local') ?? []
         const matched = matchPermissionRule(rules, 'local', 'browser_url', origin)
