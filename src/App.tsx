@@ -6,6 +6,7 @@ import { ToolShimmerPane } from './components/ToolShimmerPane'
 import { TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
 import { AppOverlays } from './components/workbench/AppOverlays'
+import { SessionSubHeader } from './components/workbench/SessionSubHeader'
 import { WorkbenchLayout } from './components/workbench/WorkbenchLayout'
 import { useAgentReviewChanges } from './hooks/useAgentReviewChanges'
 import { useAppArchive } from './hooks/useAppArchive'
@@ -161,41 +162,43 @@ export default function App() {
                 }}
               />
               <TopBar
-                workspaceName={memos.workspaceName()}
-                worktreeBranch={memos.worktreeBranch()}
-                gitBranch={session.gitBranch}
-                gitUpstream={topBar.gitUpstream()}
-                onBranchClick={() => toggleRefsRef?.()}
                 sessionName={memos.displayName()}
-                isStreaming={memos.conversationStreaming()}
-                awaitingPrompt={session.awaitingPrompt}
                 onRenameSession={session.setSessionName}
-                onOpenWorkspace={session.openWorkspace}
                 startRenameRef={(fn) => {
                   triggerRename = fn
                 }}
-                models={session.models}
-                currentModel={session.currentModel}
-                onSelectModel={session.selectModel}
                 sessionTabs={primaryTabs.sessionTabs()}
                 activeSurface={primaryTabs.activeSurface()}
-                activeSessionPath={activeSessionPath()}
                 onSelectHome={primaryTabs.selectHome}
                 onSelectSession={primaryTabs.openOrActivateSession}
                 onCloseTab={primaryTabs.closeSessionTab}
                 onNewSession={primaryTabs.createSession}
-                onNewWorktreeSession={topBar.onNewWorktreeSession()}
-                workspacePath={cwd()}
-                isPinnedSession={topBar.isPinnedSession()}
-                onTogglePinSession={topBar.togglePinActive}
-                onArchiveSession={topBar.archiveActive}
-                overviewOpen={chrome.overviewOpen()}
-                onToggleOverview={chrome.toggleOverview}
-                rightPanelOpen={chrome.sidePanelOpen()}
-                onToggleRightPanel={toggleSidePanel}
               />
 
               <WorkbenchLayout
+                sessionHeader={
+                  <SessionSubHeader
+                    workspaceName={memos.workspaceName()}
+                    workspacePath={cwd()}
+                    worktreeBranch={memos.worktreeBranch()}
+                    gitBranch={session.gitBranch}
+                    gitUpstream={topBar.gitUpstream()}
+                    onOpenWorkspace={session.openWorkspace}
+                    onBranchClick={() => toggleRefsRef?.()}
+                    sessionName={memos.displayName()}
+                    activeSessionPath={activeSessionPath()}
+                    isPinnedSession={topBar.isPinnedSession()}
+                    onRename={() => triggerRename?.()}
+                    onTogglePinSession={topBar.togglePinActive}
+                    onArchiveSession={topBar.archiveActive}
+                    onNewSession={primaryTabs.createSession}
+                    onNewWorktreeSession={topBar.onNewWorktreeSession()}
+                    overviewOpen={chrome.overviewOpen()}
+                    onToggleOverview={chrome.toggleOverview}
+                    rightPanelOpen={chrome.sidePanelOpen()}
+                    onToggleRightPanel={toggleSidePanel}
+                  />
+                }
                 session={session}
                 fm={fileManager}
                 agentReview={agentReview}
@@ -208,7 +211,6 @@ export default function App() {
                 sidebar={sidebar}
                 archive={archive}
                 attentionCount={attentionCount()}
-                onOpenHome={primaryTabs.selectHome}
                 onOpenSearch={() => modals.setCommandPaletteOpen(true)}
                 onOpenSettings={() => modals.setCustomizationsOpen(true)}
                 onSelectSession={primaryTabs.openOrActivateSession}

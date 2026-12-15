@@ -49,10 +49,8 @@ function makeTab(path: string, title: string): PrimarySessionTab {
 function renderRail(overrides: Partial<AppRailProps> = {}) {
   const props: AppRailProps = {
     sessionsOpen: true,
-    homescreenOpen: false,
     attentionCount: 0,
     onToggleSessions: vi.fn(),
-    onOpenHome: vi.fn(),
     onOpenSearch: vi.fn(),
     onSelectSession: vi.fn(),
     onOpenSettings: vi.fn(),
@@ -62,7 +60,7 @@ function renderRail(overrides: Partial<AppRailProps> = {}) {
 }
 
 describe('AppRail', () => {
-  it('renders semantic navigation landmark with ordered primary actions and no create buttons', () => {
+  it('renders semantic navigation landmark with utility actions and no duplicate Home or create buttons', () => {
     const { container, queryByLabelText } = renderRail()
     const nav = container.querySelector('nav.app-rail')
     expect(nav).toBeTruthy()
@@ -72,36 +70,20 @@ describe('AppRail', () => {
     const topLabels = [...container.querySelectorAll('.app-rail-group:first-child button')].map(
       (btn) => btn.getAttribute('aria-label')
     )
-    expect(topLabels).toEqual(['Sessions', 'Home', 'Search', 'Inbox'])
+    expect(topLabels).toEqual(['Sessions', 'Search', 'Inbox'])
 
     const bottomLabels = [...container.querySelectorAll('.app-rail-group--bottom button')].map(
       (btn) => btn.getAttribute('aria-label')
     )
     expect(bottomLabels).toEqual(['Settings'])
 
+    expect(queryByLabelText('Home')).toBeNull()
     expect(queryByLabelText('New session')).toBeNull()
     expect(queryByLabelText('New worktree session')).toBeNull()
   })
 
-  it('activates Home when inactive and is a no-op with active state while on Home', () => {
-    const first = renderRail({ homescreenOpen: false })
-    const homeInactive = first.getByLabelText('Home')
-    expect(homeInactive.getAttribute('aria-current')).toBeNull()
-    expect(homeInactive.getAttribute('data-active')).toBeNull()
-    fireEvent.click(homeInactive)
-    expect(first.props.onOpenHome).toHaveBeenCalledTimes(1)
-    first.unmount()
-
-    const second = renderRail({ homescreenOpen: true })
-    const homeActive = second.getByLabelText('Home')
-    expect(homeActive.getAttribute('aria-current')).toBe('page')
-    expect(homeActive.getAttribute('data-active')).toBe('true')
-    fireEvent.click(homeActive)
-    expect(second.props.onOpenHome).not.toHaveBeenCalled()
-  })
-
   it('wires Sessions toggle, Search command palette, and Settings actions', () => {
-    const { props, getByLabelText } = renderRail({ sessionsOpen: false, homescreenOpen: true })
+    const { props, getByLabelText } = renderRail({ sessionsOpen: false })
     const sessionsBtn = getByLabelText('Sessions')
     expect(sessionsBtn.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(sessionsBtn)
@@ -111,7 +93,6 @@ describe('AppRail', () => {
     expect(props.onToggleSessions).toHaveBeenCalledTimes(1)
     expect(props.onOpenSearch).toHaveBeenCalledTimes(1)
     expect(props.onOpenSettings).toHaveBeenCalledTimes(1)
-    expect(props.onOpenHome).not.toHaveBeenCalled()
   })
 
   it('renders Sessions attention badge and Inbox unread badge independently with 99+ cap', () => {
@@ -156,15 +137,10 @@ describe('TopBar primary surface tab forwarding and deduplication', () => {
 
     const { getByText, queryByLabelText } = render(() => (
       <TopBar
-        workspaceName="openpi"
-        gitBranch="main"
         sessionName="Alpha"
-        isStreaming={false}
         onRenameSession={() => undefined}
-        onOpenWorkspace={() => undefined}
         sessionTabs={sessionTabs}
         activeSurface={{ type: 'home' }}
-        activeSessionPath="durable://1"
         onSelectHome={onSelectHome}
         onSelectSession={onSelectSession}
         onCloseTab={() => undefined}
@@ -188,15 +164,10 @@ describe('TopBar primary surface tab forwarding and deduplication', () => {
 
     const { getByText } = render(() => (
       <TopBar
-        workspaceName="openpi"
-        gitBranch="main"
         sessionName="Alpha"
-        isStreaming={false}
         onRenameSession={() => undefined}
-        onOpenWorkspace={() => undefined}
         sessionTabs={sessionTabs}
         activeSurface={{ type: 'session', path: 'durable://1' }}
-        activeSessionPath="durable://1"
         onSelectHome={onSelectHome}
         onSelectSession={() => undefined}
         onCloseTab={() => undefined}

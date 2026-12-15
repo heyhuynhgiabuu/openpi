@@ -176,11 +176,13 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
     await expect(wtButton).toBeVisible()
     await wtButton.click()
 
-    const wtChip = page.locator('.topbar-worktree-chip')
+    const wtChip = page.locator('.session-subheader [data-location="worktree"]')
     await expect(wtChip).toBeVisible({ timeout: 30_000 })
     await expect(wtChip).toHaveText('Worktree')
-    await expect(page.locator('.topbar-branch')).toContainText('openpi/', { timeout: 15_000 })
-    await expect(page.locator('.topbar-workspace-btn')).toHaveText(workspaceBasename)
+    await expect(page.locator('.session-subheader-branch')).toContainText('openpi/', {
+      timeout: 15_000,
+    })
+    await expect(page.locator('.session-subheader-workspace')).toHaveText(workspaceBasename)
 
     if (screenshotDir) {
       if (!(await page.locator('.overview-float-card').isVisible())) {
@@ -235,7 +237,7 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
     // Creating a normal session from inside the worktree session must succeed via rootCwd fallback
     await page.locator('.sidebar-new-row button[aria-label="New session"]').click()
     await expect(wtChip).toBeHidden({ timeout: 20_000 })
-    await expect(page.locator('.topbar-workspace-btn')).toHaveText(workspaceBasename)
+    await expect(page.locator('.session-subheader-workspace')).toHaveText(workspaceBasename)
   } finally {
     await app?.close()
     fs.rmSync(profile, { recursive: true, force: true })

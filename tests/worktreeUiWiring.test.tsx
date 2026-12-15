@@ -4,6 +4,7 @@ import { createRoot } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { createAppSessionMemos } from '../src/app/appSessionMemos'
 import { TopBar } from '../src/components/TopBar'
+import { SessionSubHeader } from '../src/components/workbench/SessionSubHeader'
 import { createSessionNavigation } from '../src/hooks/sessionNavigation'
 import { useAppKeybindings } from '../src/hooks/useAppKeybindings'
 import type { SessionReady } from '../src/lib/ipc'
@@ -162,56 +163,41 @@ describe('Worktree UI wiring', () => {
     })
   })
 
-  it('shows the Worktree badge in TopBar without duplicating sidebar session actions', () => {
+  it('shows the Worktree badge in SessionSubHeader without duplicating sidebar session actions', () => {
     const { queryByLabelText, container, unmount } = render(() => (
-      <TopBar
+      <SessionSubHeader
         workspaceName="openpi"
+        workspacePath="/ws/openpi"
         worktreeBranch="openpi/a1b2c3d4"
         gitBranch="openpi/a1b2c3d4"
         sessionName="Worktree run"
-        isStreaming={false}
-        onRenameSession={() => undefined}
-        onOpenWorkspace={() => undefined}
-        sessionTabs={[
-          {
-            path: 'durable://conv-1',
-            title: 'Worktree run',
-            status: 'idle',
-            worktreeBranch: 'openpi/a1b2c3d4',
-          },
-        ]}
-        activeSurface={{ type: 'session', path: 'durable://conv-1' }}
         activeSessionPath="durable://conv-1"
-        onSelectHome={() => undefined}
-        onSelectSession={() => undefined}
-        onCloseTab={() => undefined}
+        onRename={() => undefined}
+        onOpenWorkspace={() => undefined}
         onNewSession={() => undefined}
         onNewWorktreeSession={() => undefined}
       />
     ))
 
     // New session / worktree actions live in the sidebar (and the More menu);
-    // the TopBar must not render a second copy.
+    // the sub-header must not render a second inline copy.
     expect(queryByLabelText('New worktree thread')).toBeNull()
     expect(queryByLabelText('New thread')).toBeNull()
 
-    const chip = container.querySelector('.topbar-worktree-chip')
+    const chip = container.querySelector(
+      '.session-subheader-location-chip[data-location="worktree"]'
+    )
     expect(chip?.textContent).toBe('Worktree')
     unmount()
   })
 
-  it('keeps the macOS left spacer in TopBar without duplicated rail controls', () => {
+  it('keeps the macOS left spacer in TopBar with only primary tabs and no duplicated rail controls', () => {
     const { container, queryByLabelText, unmount } = render(() => (
       <TopBar
-        workspaceName="openpi"
-        gitBranch="main"
         sessionName="s"
-        isStreaming={false}
         onRenameSession={() => undefined}
-        onOpenWorkspace={() => undefined}
         sessionTabs={[]}
         activeSurface={{ type: 'home' }}
-        activeSessionPath={null}
         onSelectHome={() => undefined}
         onSelectSession={() => undefined}
         onCloseTab={() => undefined}
@@ -224,6 +210,8 @@ describe('Worktree UI wiring', () => {
     expect(queryByLabelText('Show homescreen')).toBeNull()
     expect(queryByLabelText('Open command palette')).toBeNull()
     expect(queryByLabelText('Customize OpenPi')).toBeNull()
+    expect(queryByLabelText('Toggle Overview Panel')).toBeNull()
+    expect(queryByLabelText('Toggle Side Panel')).toBeNull()
     unmount()
   })
 })

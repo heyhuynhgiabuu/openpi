@@ -246,18 +246,13 @@ describe('TopBarSessionTabs', () => {
 
     const { queryByLabelText } = render(() => (
       <TopBar
-        workspaceName="openpi"
-        gitBranch="main"
         sessionName="Alpha"
-        isStreaming={false}
         onRenameSession={() => undefined}
-        onOpenWorkspace={() => undefined}
         startRenameRef={(fn) => {
           startRename = fn
         }}
         sessionTabs={tabs}
         activeSurface={surface()}
-        activeSessionPath="durable://1"
         onSelectHome={() => setSurface({ type: 'home' })}
         onSelectSession={(path) => setSurface({ type: 'session', path })}
         onCloseTab={() => undefined}

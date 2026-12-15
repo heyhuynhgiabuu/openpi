@@ -69,7 +69,6 @@ function stubProps(
   sidebar: ReturnType<typeof useSidebarChrome>,
   opts: {
     homescreenOpen: () => boolean
-    setHomescreenOpen: (v: boolean) => void
     sidePanelExpanded: () => boolean
     onSelectSession: (path: string) => void
   }
@@ -115,7 +114,6 @@ function stubProps(
     visibleModels: () => [],
     sidebar,
     attentionCount: 2,
-    onOpenHome: () => opts.setHomescreenOpen(true),
     onOpenSearch: noop,
     onOpenSettings: noop,
     onSelectSession: opts.onSelectSession,
@@ -207,7 +205,6 @@ function renderWorkbench(initialHome = false) {
 
     const layoutProps = stubProps(sidebar, {
       homescreenOpen,
-      setHomescreenOpen,
       sidePanelExpanded,
       onSelectSession,
     })
@@ -217,6 +214,7 @@ function renderWorkbench(initialHome = false) {
   return {
     ...render(() => <Harness />),
     homescreenOpen,
+    setHomescreenOpen,
     onOpenExistingSession,
     cleanupKeydown: () => cleanupKeydown?.(),
   }
@@ -229,10 +227,11 @@ describe('WorkbenchLayout + AppRail coexistence', () => {
 
     const railBefore = view.container.querySelector('nav.app-rail')
     expect(railBefore).toBeTruthy()
+    expect(view.queryByLabelText('Home')).toBeNull()
     expect(view.container.querySelector('.app-sidebar')).toBeTruthy()
     expect(view.queryByTestId('conversation-workspace')).toBeTruthy()
 
-    fireEvent.click(view.getByLabelText('Home'))
+    view.setHomescreenOpen(true)
     flush()
     await vi.waitFor(() => expect(view.queryByTestId('homescreen')).toBeTruthy())
     expect(view.container.querySelector('nav.app-rail')).toBe(railBefore)
