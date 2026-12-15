@@ -252,7 +252,7 @@
 /* Floating variant rendered via Portal just below the topbar */
 .git-refs-picker--floating {
   position: fixed;
-  top: 50px; /* topbar (48px) + 2px gap */
+  top: 42px; /* topbar (40px) + 2px gap */
   left: 25%;
   transform: translateX(-50%);
   z-index: 1000;

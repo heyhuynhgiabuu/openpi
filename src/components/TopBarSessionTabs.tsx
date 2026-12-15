@@ -44,12 +44,12 @@ export function TopBarSessionTabs(props: TopBarSessionTabsProps) {
           <button
             type="button"
             class="topbar-tab-main"
+            aria-label="Home"
             aria-current={isHomeActive() ? 'page' : undefined}
             onClick={() => props.onSelectHome()}
             title="Home"
           >
-            <House size={13} class="topbar-tab-home-icon" aria-hidden="true" />
-            <span class="topbar-tab-label">Home</span>
+            <House size={14} class="topbar-tab-home-icon" aria-hidden="true" />
           </button>
         </div>
 

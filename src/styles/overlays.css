@@ -2373,7 +2373,7 @@
 /* ─── Merge conflict resolver ───────────────────────────────────────────── */
 .git-conflict-overlay {
   position: fixed;
-  top: 48px;
+  top: 40px;
   left: 0;
   right: 0;
   bottom: 0;
