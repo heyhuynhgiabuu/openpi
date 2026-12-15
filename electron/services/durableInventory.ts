@@ -11,6 +11,7 @@ import {
   riskLevelForType,
 } from './customizationHelpers'
 import { inspectMcpAndBuiltins } from './mcpStatus'
+import { computeWorkspaceTrustManifest } from './workspaceTrustManifest'
 
 function markLegacyExtensionInactive(item: CustomizationItem): CustomizationItem {
   if (item.type !== 'extensions') return item
@@ -121,9 +122,11 @@ export function discoverDurableCustomizationsInventory(options: {
   }
 
   const finalItems = dedupeItems(items).map(applyPreference).map(markLegacyExtensionInactive)
+  const trustManifest = computeWorkspaceTrustManifest(cwd)
   return {
     cwd,
     workspaceTrusted,
+    projectTrustItems: trustManifest.summaryItems,
     runtime: 'durable',
     mcpStatus: inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted, runtime: 'durable' }),
     items: finalItems,

@@ -59,8 +59,19 @@ export function GateCards(props: { state: GateState; onUnauthenticated: () => vo
           const parsed = preapplyReviewSchema.safeParse(gate.payload)
           const review = parsed.success ? parsed.data : undefined
           const invalid = gate.payload !== undefined && !parsed.success
+          const attr = gate.attribution
+          const attrParts = attr
+            ? [
+                attr.workspaceName,
+                attr.sessionTitle,
+                attr.subagentName ? `Subagent: ${attr.subagentName}` : undefined,
+              ].filter((v): v is string => Boolean(v))
+            : []
           return (
             <div class="card gate">
+              <Show when={attrParts.length > 0}>
+                <p class="muted gate-attribution">{attrParts.join(' · ')}</p>
+              </Show>
               <strong>{gate.title}</strong>
               <p class="muted">{gate.summary}</p>
               <Show when={review}>

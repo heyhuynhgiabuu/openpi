@@ -1,4 +1,8 @@
-import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
+import type {
+  ExtensionUiContext,
+  ExtensionUiRequest,
+  ExtensionUiResponse,
+} from '../../src/lib/extensionUiTypes'
 import type { PendingUiGateSummary } from '../pi/durable/multiHarnessTypes'
 import { createReviewAsk, type ReviewAsk } from '../pi/durable/reviewAsk'
 import type { SidecarMessage } from '../pi/hostProtocol'
@@ -40,6 +44,8 @@ export function createMainExtensionUiGate(deps: {
     phase: 'start' | 'end',
     request: ExtensionUiRequest
   ) => void
+  /** Optional async resolver attaching workspace/session/subagent attribution onto UI prompts. */
+  resolveGateContext?: (conversationId: number) => Promise<ExtensionUiContext | undefined>
 }): MainExtensionUiGate {
   const pendingUi = new Map<string, PendingEntry>()
   const durableGates = new Map<string, PendingUiGateSummary>()
@@ -71,7 +77,7 @@ export function createMainExtensionUiGate(deps: {
     return true
   }
 
-  const ask = createReviewAsk({
+  const rawAsk = createReviewAsk({
     send: (request: ExtensionUiRequest) =>
       deps.emitSidecarMessage({ type: 'extension_ui_request', request }),
     register: (id, timeoutMs, resolve, _reject) => {
@@ -86,13 +92,35 @@ export function createMainExtensionUiGate(deps: {
     defaultTimeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
   })
 
+  const ask: ReviewAsk = async (request, signal, conversationId) => {
+    if (conversationId !== undefined && !request.context && deps.resolveGateContext) {
+      const context = await deps.resolveGateContext(conversationId).catch(() => undefined)
+      if (context) return rawAsk({ ...request, context }, signal, conversationId)
+    }
+    return rawAsk(request, signal, conversationId)
+  }
+
   return {
     ask,
 
     onDurableGateOpened(gate: PendingUiGateSummary): void {
       durableGates.set(gate.gateId, gate)
       emitPromptEvent('start', gate.request, gate.conversationId)
-      deps.emitSidecarMessage({ type: 'extension_ui_request', request: gate.request })
+      if (!deps.resolveGateContext || gate.request.context) {
+        deps.emitSidecarMessage({ type: 'extension_ui_request', request: gate.request })
+        return
+      }
+      void deps
+        .resolveGateContext(gate.conversationId)
+        .then((context) => {
+          if (!durableGates.has(gate.gateId)) return
+          const enriched: ExtensionUiRequest = context ? { ...gate.request, context } : gate.request
+          deps.emitSidecarMessage({ type: 'extension_ui_request', request: enriched })
+        })
+        .catch(() => {
+          if (!durableGates.has(gate.gateId)) return
+          deps.emitSidecarMessage({ type: 'extension_ui_request', request: gate.request })
+        })
     },
 
     onDurableGateClosed(gate: PendingUiGateSummary): void {

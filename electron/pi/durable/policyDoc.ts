@@ -17,6 +17,8 @@ const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform ==
  * index-signature compatibility with `JsonObject`.
  */
 export type ConversationPolicyState = {
+  /** Root parent conversation ID for task-owned subagents (live source of truth for `modeOverride`). */
+  rootConversationId?: number
   modeOverride?: PermissionMode
   allowedOrigins?: string[]
   allowedMcpTools?: string[]
@@ -61,32 +63,68 @@ function appendUnique(list: string[] | undefined, value: string): string[] {
   return list.includes(value) ? list : [...list, value]
 }
 
+function unionLists(a?: readonly string[], b?: readonly string[]): string[] | undefined {
+  if (!a?.length) return b?.length ? [...b] : undefined
+  if (!b?.length) return [...a]
+  const out = [...a]
+  for (const item of b) if (!out.includes(item)) out.push(item)
+  return out
+}
+
 /**
- * Inherit parent conversation's policy override and grants onto task-owned subagents.
- * Forks already inherit `ConversationPolicyDoc` automatically via `fork: 'current'`.
+ * Link task-owned subagents to their root parent conversation so `modeOverride` changes on the
+ * parent propagate live on the child's next tool call (surviving restarts).
+ * Forks are independent sessions and inherit `ConversationPolicyDoc` via `fork: 'current'`.
  */
 export async function inheritConversationPolicyOnCreate(
   tx: Tx,
   conversation: ConversationRecord
 ): Promise<ConversationPolicyState | null> {
   const parentId = conversation.owner?.conversationId
-  if (parentId === undefined) return null
-  const parentDoc = await tx.doc(ConversationPolicyDoc, parentId)
-  const hasState =
-    parentDoc.modeOverride !== undefined ||
-    (parentDoc.allowedOrigins?.length ?? 0) > 0 ||
-    (parentDoc.allowedMcpTools?.length ?? 0) > 0 ||
-    (parentDoc.allowedReadPaths?.length ?? 0) > 0 ||
-    (parentDoc.allowedWritePaths?.length ?? 0) > 0
-  if (!hasState) return null
+  if (parentId !== undefined) {
+    const parentDoc = await tx.doc(ConversationPolicyDoc, parentId)
+    const rootId = parentDoc.rootConversationId ?? Number(parentId)
+    const rootDoc =
+      rootId === Number(parentId)
+        ? parentDoc
+        : await tx.doc(ConversationPolicyDoc, conversationIdOf(rootId))
 
+    const draft = await tx.doc(ConversationPolicyDoc, conversation.id)
+    draft.rootConversationId = rootId
+    if (rootDoc.allowedOrigins?.length) draft.allowedOrigins = [...rootDoc.allowedOrigins]
+    if (rootDoc.allowedMcpTools?.length) draft.allowedMcpTools = [...rootDoc.allowedMcpTools]
+    if (rootDoc.allowedReadPaths?.length) draft.allowedReadPaths = [...rootDoc.allowedReadPaths]
+    if (rootDoc.allowedWritePaths?.length) draft.allowedWritePaths = [...rootDoc.allowedWritePaths]
+    return {
+      rootConversationId: rootId,
+      modeOverride: rootDoc.modeOverride,
+      allowedOrigins: draft.allowedOrigins ? [...draft.allowedOrigins] : undefined,
+      allowedMcpTools: draft.allowedMcpTools ? [...draft.allowedMcpTools] : undefined,
+      allowedReadPaths: draft.allowedReadPaths ? [...draft.allowedReadPaths] : undefined,
+      allowedWritePaths: draft.allowedWritePaths ? [...draft.allowedWritePaths] : undefined,
+    }
+  }
+
+  if (conversation.parent === undefined) return null
+  // Detach forks of task-owned subagents from the original root so they become independent
+  // sessions with a snapshot of the root's policy at fork time.
   const draft = await tx.doc(ConversationPolicyDoc, conversation.id)
-  if (parentDoc.modeOverride !== undefined) draft.modeOverride = parentDoc.modeOverride
-  if (parentDoc.allowedOrigins?.length) draft.allowedOrigins = [...parentDoc.allowedOrigins]
-  if (parentDoc.allowedMcpTools?.length) draft.allowedMcpTools = [...parentDoc.allowedMcpTools]
-  if (parentDoc.allowedReadPaths?.length) draft.allowedReadPaths = [...parentDoc.allowedReadPaths]
-  if (parentDoc.allowedWritePaths?.length)
-    draft.allowedWritePaths = [...parentDoc.allowedWritePaths]
+  if (draft.rootConversationId === undefined) return null
+  const rootId = draft.rootConversationId
+  delete draft.rootConversationId
+  if (rootId !== Number(conversation.id) && rootId !== Number(conversation.parent.conversationId)) {
+    const rootDoc = await tx.doc(ConversationPolicyDoc, conversationIdOf(rootId))
+    if (rootDoc.modeOverride !== undefined) draft.modeOverride = rootDoc.modeOverride
+    else delete draft.modeOverride
+    const origins = unionLists(rootDoc.allowedOrigins, draft.allowedOrigins)
+    const mcpTools = unionLists(rootDoc.allowedMcpTools, draft.allowedMcpTools)
+    const readPaths = unionLists(rootDoc.allowedReadPaths, draft.allowedReadPaths)
+    const writePaths = unionLists(rootDoc.allowedWritePaths, draft.allowedWritePaths)
+    if (origins) draft.allowedOrigins = origins
+    if (mcpTools) draft.allowedMcpTools = mcpTools
+    if (readPaths) draft.allowedReadPaths = readPaths
+    if (writePaths) draft.allowedWritePaths = writePaths
+  }
   return {
     modeOverride: draft.modeOverride,
     allowedOrigins: draft.allowedOrigins ? [...draft.allowedOrigins] : undefined,
@@ -108,8 +146,26 @@ export async function readConversationPolicy(
     read.snapshot(TurnPolicyDoc, convId, ctx),
   ])
   const base = snap ?? {}
-  if (turn?.skipPreApplyReview) return { ...base, skipPreApplyReview: true }
-  return base
+  let merged: ConversationPolicyState = base
+  if (base.rootConversationId !== undefined && base.rootConversationId !== conversationId) {
+    const rootSnap = await read.snapshot(
+      ConversationPolicyDoc,
+      conversationIdOf(base.rootConversationId),
+      ctx
+    )
+    if (rootSnap) {
+      merged = {
+        ...base,
+        modeOverride: rootSnap.modeOverride,
+        allowedOrigins: unionLists(rootSnap.allowedOrigins, base.allowedOrigins),
+        allowedMcpTools: unionLists(rootSnap.allowedMcpTools, base.allowedMcpTools),
+        allowedReadPaths: unionLists(rootSnap.allowedReadPaths, base.allowedReadPaths),
+        allowedWritePaths: unionLists(rootSnap.allowedWritePaths, base.allowedWritePaths),
+      }
+    }
+  }
+  if (turn?.skipPreApplyReview) return { ...merged, skipPreApplyReview: true }
+  return merged
 }
 
 export async function setConversationModeOverride(

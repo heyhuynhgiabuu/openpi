@@ -64,6 +64,7 @@ export const WORKSPACE_COLUMNS = [
   'display_name',
   'last_opened_at',
   'trusted_at',
+  'trusted_manifest_json',
   'remote_target_id',
   'remote_cwd',
 ]
@@ -133,6 +134,7 @@ export const COLUMN_TYPES = {
   'workspaces.display_name': 'text',
   'workspaces.last_opened_at': 'text',
   'workspaces.trusted_at': 'text',
+  'workspaces.trusted_manifest_json': 'text',
   'workspaces.remote_target_id': 'text',
   'workspaces.remote_cwd': 'text',
   'remote_targets.id': 'text',
@@ -260,6 +262,7 @@ export const COLUMN_DEFAULTS = {
   'workspaces.display_name': null,
   'workspaces.last_opened_at': null,
   'workspaces.trusted_at': null,
+  'workspaces.trusted_manifest_json': null,
   'workspaces.remote_target_id': null,
   'workspaces.remote_cwd': null,
   'remote_targets.id': null,

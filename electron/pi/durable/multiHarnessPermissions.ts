@@ -128,6 +128,14 @@ export function createHarnessPermissionController(deps: {
 }): HarnessPermissionController {
   const modeCache = new Map<number, PermissionMode | null>()
   const conversationOrigins = new Map<number, Set<string>>()
+  const childrenByRoot = new Map<number, Set<number>>()
+
+  const trackChild = (rootId: number, childId: number): void => {
+    if (rootId === childId) return
+    let set = childrenByRoot.get(rootId)
+    if (!set) childrenByRoot.set(rootId, (set = new Set()))
+    set.add(childId)
+  }
 
   const recordOrigin = (conversationId: number, origin: string): void => {
     let set = conversationOrigins.get(conversationId)
@@ -143,18 +151,14 @@ export function createHarnessPermissionController(deps: {
 
   const attachBrowserBridge = (bridge: BrowserAgentBridge | null): void => {
     if (!bridge?.setOriginPolicy) return
+    const rules = () => deps.permissionStore?.listRules('local') ?? []
     bridge.setOriginPolicy({
-      isDenied(_conversationId, origin) {
-        const rules = deps.permissionStore?.listRules('local') ?? []
-        return matchPermissionRule(rules, 'local', 'browser_url', origin) === 'deny'
-      },
-      requiresAsk(_conversationId, origin) {
-        const rules = deps.permissionStore?.listRules('local') ?? []
-        return matchPermissionRule(rules, 'local', 'browser_url', origin) === 'ask'
-      },
+      isDenied: (_id, origin) =>
+        matchPermissionRule(rules(), 'local', 'browser_url', origin) === 'deny',
+      requiresAsk: (_id, origin) =>
+        matchPermissionRule(rules(), 'local', 'browser_url', origin) === 'ask',
       isAllowed(conversationId, origin) {
-        const rules = deps.permissionStore?.listRules('local') ?? []
-        const matched = matchPermissionRule(rules, 'local', 'browser_url', origin)
+        const matched = matchPermissionRule(rules(), 'local', 'browser_url', origin)
         if (matched === 'deny' || matched === 'ask') return false
         if (matched === 'allow') return true
         if (conversationOrigins.get(conversationId)?.has(origin)) return true
@@ -182,6 +186,7 @@ export function createHarnessPermissionController(deps: {
       }
       const doc = await readConversationPolicy(harness, conversationId, deps.ctx)
       const overrideMode = doc.modeOverride ?? null
+      if (doc.rootConversationId !== undefined) trackChild(doc.rootConversationId, conversationId)
       modeCache.set(conversationId, overrideMode)
       if (doc.allowedOrigins?.length) {
         for (const origin of doc.allowedOrigins) recordOrigin(conversationId, origin)
@@ -208,6 +213,9 @@ export function createHarnessPermissionController(deps: {
         await setConversationModeOverride(harness, conversationId, normalized, deps.ctx)
       }
       modeCache.set(conversationId, normalized)
+      for (const childId of childrenByRoot.get(conversationId) ?? []) {
+        modeCache.set(childId, normalized)
+      }
       return {
         conversationId,
         scope,
@@ -224,6 +232,7 @@ export function createHarnessPermissionController(deps: {
     },
 
     syncFromPolicyDoc(conversationId: number, doc: ConversationPolicyState): void {
+      if (doc.rootConversationId !== undefined) trackChild(doc.rootConversationId, conversationId)
       modeCache.set(conversationId, doc.modeOverride ?? null)
       if (doc.allowedOrigins?.length) {
         for (const origin of doc.allowedOrigins) recordOrigin(conversationId, origin)
@@ -237,6 +246,9 @@ export function createHarnessPermissionController(deps: {
       }
       if (grant.kind === 'origin') {
         recordOrigin(conversationId, grant.origin)
+        for (const childId of childrenByRoot.get(conversationId) ?? []) {
+          recordOrigin(childId, grant.origin)
+        }
       }
     },
 

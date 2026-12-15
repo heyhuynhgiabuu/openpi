@@ -60,6 +60,7 @@ export function installDurableMcp(
 
 interface PoolEntry {
   trusted: boolean
+  configSig: string
   handle: McpServerBridgeHandle
   shadowedGlobalExtensions: string[]
 }
@@ -137,18 +138,26 @@ export function createWorkspaceMcpController(deps: {
         const trusted = deps.isTrusted(ws)
         warnUntrustedProjectConfig(ws, trusted, deps.warnedUntrusted, deps.diagnostics)
         const existing = workspacePools.get(ws)
-        if (existing && existing.trusted === trusted) return
-        if (existing) {
-          workspacePools.delete(ws)
-          await existing.handle.close().catch(() => undefined)
+        if (!trusted) {
+          if (existing) {
+            workspacePools.delete(ws)
+            await existing.handle.close().catch(() => undefined)
+          }
+          return
         }
-        if (!trusted || closed) return
         // Load with real `agentDir` so project `.pi/mcp.json` overrides of global servers validate & merge.
         const mergedCfg = loadDurableMcpConfig({
           agentDir: deps.userAgentDir,
           workspacePath: ws,
           projectTrusted: true,
         })
+        const configSig = JSON.stringify(mergedCfg.servers)
+        if (existing && existing.trusted && existing.configSig === configSig) return
+        if (existing) {
+          workspacePools.delete(ws)
+          await existing.handle.close().catch(() => undefined)
+        }
+        if (closed) return
         deps.diagnostics.push(
           ...mergedCfg.errors.map((message) => ({ type: 'warning' as const, message }))
         )
@@ -176,7 +185,7 @@ export function createWorkspaceMcpController(deps: {
           (message) => deps.diagnostics.push({ type: 'warning', message }),
           workspaceScopeTag(ws)
         )
-        workspacePools.set(ws, { trusted: true, handle, shadowedGlobalExtensions })
+        workspacePools.set(ws, { trusted: true, configSig, handle, shadowedGlobalExtensions })
       })
     },
 

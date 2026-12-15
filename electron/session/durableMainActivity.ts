@@ -3,9 +3,12 @@
  * the tracker wiring plus the public pass-throughs, extracted to keep
  * durableMainHost.ts under the 300-LOC file budget.
  */
+import path from 'node:path'
+import type { ExtensionUiContext } from '../../src/lib/extensionUiTypes'
 import type { SidecarMessage } from '../pi/hostProtocol'
 import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import { durableSessionPath } from './durablePath'
 import { createDurableActivity, type DurableActivity } from './durableActivity'
 import { createMainExtensionUiGate, type MainExtensionUiGate } from './durableMainUiGate'
 import type { DurableMainHostDeps } from './durableMainTypes'
@@ -46,10 +49,34 @@ export function createDurableMainActivity(deps: {
         .catch(() => undefined)
     },
   })
+  const resolveGateContext = async (
+    conversationId: number
+  ): Promise<ExtensionUiContext | undefined> => {
+    const harness = await deps.getHarness().catch(() => null)
+    const owned = harness
+      ? await harness.resolveSubagentOwnership(conversationId).catch(() => null)
+      : null
+    const rootId = owned ? owned.rootConversationId : conversationId
+    const sessionPath = durableSessionPath(rootId)
+    const sessionTitle = deps.sessionIndex.getSessionTitle(sessionPath) ?? undefined
+    const workspacePath = deps.sessionIndex.getDurableWorkspacePath(sessionPath) ?? undefined
+    const workspaceName = workspacePath ? path.basename(workspacePath) || workspacePath : undefined
+    const ctx: ExtensionUiContext = { conversationId }
+    if (rootId !== conversationId) {
+      ctx.rootConversationId = rootId
+      ctx.subagentName = `#${conversationId}`
+    }
+    if (sessionTitle) ctx.sessionTitle = sessionTitle
+    if (workspaceName) ctx.workspaceName = workspaceName
+    if (workspacePath) ctx.workspacePath = workspacePath
+    return ctx
+  }
+
   const uiGate = createMainExtensionUiGate({
     emitSidecarMessage: deps.emitSidecarMessage,
     log: deps.hostDeps.log,
     onPrompt: (id, phase, request) => activity.onPrompt(id, phase, request.title),
+    resolveGateContext,
   })
   uiGate.bindDurableResolver(async (response) => {
     const harness = await deps.getHarness().catch(() => null)

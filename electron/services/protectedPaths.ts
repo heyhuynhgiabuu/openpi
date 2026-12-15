@@ -73,7 +73,7 @@ function isPiMemoryFile(targetPath: string): boolean {
 function isProjectPiExecutableConfig(targetPath: string): boolean {
   const normalized = targetPath.replace(/\\/g, '/').toLowerCase()
   return (
-    /\/\.pi\/extensions(?:\/|$)/.test(normalized) ||
+    /\/\.pi\/(?:extensions|agents)(?:\/|$)/.test(normalized) ||
     normalized.endsWith('/.pi/mcp.json') ||
     normalized.endsWith('/.pi/settings.json')
   )

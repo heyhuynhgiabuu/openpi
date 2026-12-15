@@ -1,8 +1,9 @@
-import { For, createSignal } from 'solid-js'
+import { For, Show, createSignal } from 'solid-js'
 import type { PreapplyReview as Review } from '../lib/extensionUiTypes'
 
 type Props = {
   title: string
+  attribution?: string | null
   review: Review
   /**
    * Denying is an answer, not a dismissal: it sends an empty selection so the
@@ -35,6 +36,9 @@ export function PreapplyReview(props: Props) {
     <div class="extension-ui-overlay ask-overlay" role="presentation">
       <dialog open class="ask-modal ask-modal-review" aria-modal="true">
         <div class="ask-modal-header">
+          <Show when={props.attribution}>
+            {(label) => <span class="ask-modal-context">{label()}</span>}
+          </Show>
           <span class="ask-modal-title">{props.title}</span>
           <span class="ask-modal-counter">{props.review.summary}</span>
         </div>

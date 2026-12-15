@@ -122,6 +122,16 @@ export function checkRemoteProtectedPath(
   ) {
     return { level: 'hard', rule: 'remote-env', reason: 'Environment secret file (.env*)' }
   }
+  if (
+    /(^|\/)\.pi\/(?:mcp\.json|settings\.json|agents(?:\/|$)|extensions(?:\/|$))/i.test(normalized)
+  ) {
+    return {
+      level: 'soft',
+      rule: 'remote-pi-project-config',
+      reason:
+        'Project .pi executable config (.pi/mcp.json, .pi/agents/, .pi/settings.json) requires explicit user approval',
+    }
+  }
   if (/(^|\/)\.pi\/(?:agent\/)?memory\.md$/i.test(normalized)) {
     return {
       level: 'soft',

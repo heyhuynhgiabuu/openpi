@@ -8,9 +8,10 @@ import type {
 } from '../../src/lib/permissionTypes'
 import { isWindowsRemotePath } from '../git/remotePath'
 import { userNavigationAllowed } from './browser/browserPolicy'
+import { sanitizeMcpSegment, uniqueServerSegment } from './mcpNaming'
 import { canonicalizeLocalPath, isUnder, normalizeForCompare } from './protectedPathsNorm'
 
-const MCP_RULE_PATTERN_RE = /^mcp__([A-Za-z0-9_]+)__(?:([A-Za-z0-9_.-]+)|\*)$/
+const MCP_RULE_PATTERN_RE = /^mcp__([A-Za-z0-9_.:/@-]+?)__(?:([A-Za-z0-9_.-]+)|\*)$/
 
 function expandLocalHome(raw: string): string {
   if (raw === '~') return homedir()
@@ -127,11 +128,17 @@ function matchesPathRule(
 
 function matchesMcpRule(pattern: string, toolName: string): boolean {
   if (pattern === toolName) return true
+  const match = MCP_RULE_PATTERN_RE.exec(pattern)
+  if (!match) return false
+  const ruleServer = match[1]
+  const ruleTool = match[2]
+  if (!ruleServer) return false
+  const exposedServer = uniqueServerSegment(ruleServer)
   if (pattern.endsWith('__*')) {
-    const prefix = pattern.slice(0, -1) // keeps trailing `__`
-    return toolName.startsWith(prefix)
+    return toolName.startsWith(`mcp__${exposedServer}__`)
   }
-  return false
+  if (!ruleTool) return false
+  return toolName === `mcp__${exposedServer}__${sanitizeMcpSegment(ruleTool)}`
 }
 
 function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {

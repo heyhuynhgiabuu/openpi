@@ -25,6 +25,7 @@ export const ADDITIVE_COLUMNS: Array<[string, string]> = [
   ['session_entries', "add column model text not null default ''"],
   ['session_entries', "add column provider text not null default ''"],
   ['workspaces', 'add column trusted_at text'],
+  ['workspaces', 'add column trusted_manifest_json text'],
   ['workspaces', 'add column remote_target_id text'],
   ['workspaces', 'add column remote_cwd text'],
 ]
@@ -36,6 +37,7 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       display_name text not null,
       last_opened_at text,
       trusted_at text,
+      trusted_manifest_json text,
       remote_target_id text,
       remote_cwd text
     );

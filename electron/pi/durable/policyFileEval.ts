@@ -189,10 +189,13 @@ export async function planFileToolPolicy(params: {
     }
   }
 
+  // Broad directory `Allow` rules waive `scope` (outside-workspace), but never waive `soft`
+  // protected files (`.pi/mcp.json`, `.pi/agents/`, `.zshrc`, `MEMORY.md`); only an explicit
+  // per-conversation approval of that exact canonical file waives `soft`.
+  const violationWaived =
+    violation === null ? true : violation.level === 'soft' ? convAllowed : explicitlyAllowed
   const needsConfirm =
-    wantsMutationGate ||
-    (violation !== null && !explicitlyAllowed && mode !== 'yolo') ||
-    ruleAction === 'ask'
+    wantsMutationGate || (!violationWaived && mode !== 'yolo') || ruleAction === 'ask'
   if (!needsConfirm) return { kind: 'allow' }
 
   const reason =

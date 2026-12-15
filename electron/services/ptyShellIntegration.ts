@@ -1,6 +1,7 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { withoutElectronOwnVars } from './envScrub'
 
 export interface ShellLaunchConfig {
   shell: string
@@ -45,14 +46,6 @@ case ";$PROMPT_COMMAND;" in
 esac
 __openpi_emit_prompt_marker
 `
-
-function stringEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  const nextEnv: Record<string, string> = {}
-  for (const [key, value] of Object.entries(env)) {
-    if (typeof value === 'string') nextEnv[key] = value
-  }
-  return nextEnv
-}
 
 function shellName(shellPath: string): string {
   return path
@@ -105,8 +98,9 @@ function writeIfChanged(filePath: string, content: string): void {
 }
 
 export function buildShellLaunchConfig(shell: string, cwd: string): ShellLaunchConfig {
+  // Strip Electron/Chromium host-internal vars only; keep user shell vars and OPENPI_* integration vars.
   const env: Record<string, string> = {
-    ...stringEnv(process.env),
+    ...withoutElectronOwnVars(process.env),
     TERM: 'xterm-256color',
     COLORTERM: 'truecolor',
     [OPENPI_TERMINAL_ENV]: '1',

@@ -10,7 +10,8 @@ import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import {
   buildChildAgentChange,
   SUBAGENTS_EXTENSION_NAME,
-  type SubagentPreset,
+  type SubagentForeignExtensionsSource,
+  type SubagentResolveContext,
 } from './subagentAgents'
 import {
   createBackgroundSubagentTools,
@@ -38,7 +39,7 @@ const runOutput = obj({ status: str(), conversationId: num(), answer: str() })
  */
 export function createSubagentsExtension(
   presetSource: SubagentPresetSource = [],
-  foreignExtensionsFor?: (cwd?: string) => readonly Extension[]
+  foreignExtensionsFor?: SubagentForeignExtensionsSource
 ): Extension<ToolRegistration> {
   const runTool = defineTool({
     name: 'subagent_run',
@@ -48,7 +49,12 @@ export function createSubagentsExtension(
     replay: 'safe',
     execute: async (args, api, context) => {
       const parentAgent = await api.agent(context)
-      const presets = resolveSubagentPresets(presetSource, parentAgent.cwd)
+      const resolveCtx: SubagentResolveContext = {
+        conversationId: Number(api.conversationId),
+        read: api,
+        context,
+      }
+      const presets = await resolveSubagentPresets(presetSource, parentAgent.cwd, resolveCtx)
       const preset = findSubagentPreset(presets, args.preset)
       if (args.preset && !preset) {
         return {
@@ -56,17 +62,17 @@ export function createSubagentsExtension(
           isError: true,
         }
       }
+      // Resolve before `api.commit` because `ensureState` reads snapshots on the Session line.
+      const foreign = foreignExtensionsFor
+        ? await foreignExtensionsFor(parentAgent.cwd, resolveCtx)
+        : undefined
       const childId = await api.commit(async (tx) => {
         const existing = (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0]
         if (existing !== undefined) return existing.id
         const created = await tx.createConversation({
           ownership: { kind: 'task', taskId: api.taskId },
         })
-        await configure(
-          tx,
-          created.id,
-          buildChildAgentChange(preset, parentAgent, foreignExtensionsFor?.(parentAgent.cwd))
-        )
+        await configure(tx, created.id, buildChildAgentChange(preset, parentAgent, foreign))
         return created.id
       }, context)
 

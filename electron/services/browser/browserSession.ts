@@ -98,12 +98,10 @@ export function guardBrowserContents(wc: WebContents): void {
 
   wc.setWindowOpenHandler((details) => {
     // Popups are always denied. An allowed target folds into the same view
-    // only when the opener is same-origin with the current page — Electron's
-    // details carry no opener frame, so the referrer origin stands in: a
-    // cross-origin frame's open reports that frame's origin and is denied.
-    // An empty referrer (rel=noreferrer target=_blank links) is also denied,
-    // so such links do not open.
+    // only when the opener is same-origin with the current page AND passes
+    // the active agent navigation guard (programmatic loadURL skips will-navigate).
     const verdict = userNavigationAllowed(details.url)
+    if (verdict.type !== 'ok') return { action: 'deny' }
     let sameOrigin = false
     if (details.referrer.url !== '') {
       try {
@@ -112,7 +110,9 @@ export function guardBrowserContents(wc: WebContents): void {
         sameOrigin = false
       }
     }
-    if (verdict.type === 'ok' && sameOrigin && !wc.isDestroyed()) {
+    if (!sameOrigin) return { action: 'deny' }
+    if (agentNavGuard?.(verdict.url).type === 'block') return { action: 'deny' }
+    if (!wc.isDestroyed()) {
       void wc.loadURL(verdict.url).catch(() => undefined)
     }
     return { action: 'deny' }

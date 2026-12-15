@@ -1,11 +1,6 @@
 import type { Context } from '@earendil-works/chord/context'
-import {
-  AgentDoc,
-  createRegistry,
-  type DocumentReader,
-  type Harness,
-  type Registry,
-} from '@earendil-works/pi-durable'
+import type * as pi from '@earendil-works/pi-durable'
+import { AgentDoc, createRegistry } from '@earendil-works/pi-durable'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
@@ -34,17 +29,17 @@ import {
   type HarnessPermissionController,
 } from './multiHarnessPermissions'
 import { dynamicCustomizationsExtension } from './sections'
-import { discoverSubagentPresets } from './subagentAgents'
+import { discoverSubagentPresets, type SubagentResolveContext } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
 import { createDurableUiGateController, type DurableUiGateController } from './uiGate'
 
 export interface MultiHarnessEnvironment {
-  readonly registry: Registry
+  readonly registry: pi.Registry
   readonly envController: MultiHarnessEnvController
   readonly uiGate: DurableUiGateController
   readonly permissions: HarnessPermissionController
   readonly diagnostics: CustomizationDiagnostic[]
-  bindHarness(harness: Harness): void
+  bindHarness(harness: pi.Harness): void
   resolveCustomizations(cwd?: string): Promise<DurableCustomizations>
   bashRunnerFor(conversationId: number, cwd: string): Promise<BashRunner>
   evictRemoteTarget(targetId: string): void
@@ -74,7 +69,7 @@ export function createMultiHarnessEnvironment(
   const customizationsCache = new Map<string, DurableCustomizations>()
   const bashRunners = new Map<string, BashRunner>()
   const warnedUntrustedWorkspaces = new Set<string>()
-  let harnessRef: Harness | null = null
+  let harnessRef: pi.Harness | null = null
   let codemodeExtName: string | undefined
 
   const localWorkspaceOf = (cwd?: string | null): string =>
@@ -115,7 +110,7 @@ export function createMultiHarnessEnvironment(
 
   async function resolveCustomizations(
     cwd?: string,
-    meta?: { conversationId: number; read: DocumentReader; context: Context }
+    meta?: { conversationId: number; read: pi.DocumentReader; context: Context }
   ): Promise<DurableCustomizations> {
     let remote = Boolean(cwd && isRemoteWorkspaceKey(cwd))
     if (!remote && meta) {
@@ -139,7 +134,7 @@ export function createMultiHarnessEnvironment(
 
   const resolveToolContext = async (
     conversationId: number,
-    read: DocumentReader,
+    read: pi.DocumentReader,
     hookCtx: Context
   ): Promise<{ workspacePath: string | null; isRemote: boolean }> => {
     const state = await envController.ensureState(conversationId, read, hookCtx)
@@ -180,19 +175,31 @@ export function createMultiHarnessEnvironment(
     diagnostics,
   })
   if (options.tools !== false && options.subagents !== false) {
+    const isRemoteSub = async (cwd?: string, sub?: SubagentResolveContext): Promise<boolean> =>
+      isRemoteWorkspaceKey(cwd ?? '') ||
+      Boolean(
+        sub &&
+        (await envController.ensureState(sub.conversationId, sub.read, sub.context)).kind ===
+          'remote'
+      )
     registry.install(
       createSubagentsExtension(
-        (cwd) => {
-          const ws = localWorkspaceOf(cwd)
-          const trusted = isTrusted(ws)
-          warnUntrusted(ws, trusted)
+        async (cwd, sub) => {
+          const remote = await isRemoteSub(cwd, sub)
+          const ws = remote ? '' : localWorkspaceOf(cwd)
+          const trusted = !remote && isTrusted(ws)
+          if (!remote) warnUntrusted(ws, trusted)
           return discoverSubagentPresets({
             userAgentDir: options.userAgentDir,
             workspacePath: ws || null,
             projectTrusted: trusted,
           })
         },
-        (cwd) => resolveRegistryExtensions(registry, mcpController.foreignExtensionsFor(cwd ?? ''))
+        async (cwd, sub) =>
+          resolveRegistryExtensions(
+            registry,
+            mcpController.foreignExtensionsFor((await isRemoteSub(cwd, sub)) ? '' : (cwd ?? ''))
+          )
       )
     )
   }
@@ -203,7 +210,7 @@ export function createMultiHarnessEnvironment(
     uiGate,
     permissions,
     diagnostics,
-    bindHarness(harness: Harness): void {
+    bindHarness(harness: pi.Harness): void {
       harnessRef = harness
     },
     getImageProcessor,
@@ -247,17 +254,14 @@ export function createMultiHarnessEnvironment(
       customizationsCache.clear()
       await mcpController.sync(ws)
     },
-    foreignMcpExtensionsFor: (ws) => {
-      const localWs = localWorkspaceOf(ws)
-      return [
-        ...mcpController.foreignExtensionsFor(ws),
-        ...disabledCodemodeExtensionFor(codemodeExtName, {
-          userAgentDir: options.userAgentDir,
-          workspacePath: localWs,
-          projectTrusted: isTrusted(localWs),
-        }),
-      ]
-    },
+    foreignMcpExtensionsFor: (ws) => [
+      ...mcpController.foreignExtensionsFor(ws),
+      ...disabledCodemodeExtensionFor(codemodeExtName, {
+        userAgentDir: options.userAgentDir,
+        workspacePath: localWorkspaceOf(ws),
+        projectTrusted: isTrusted(localWorkspaceOf(ws)),
+      }),
+    ],
     searchWorkspaceFiles: (cwd, query, pageSize) => fileSearchPool.search(cwd, query, pageSize),
     closeFileSearches: () => fileSearchPool.closeAll(),
     installCodingTools() {

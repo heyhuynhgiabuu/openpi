@@ -194,6 +194,7 @@ export class RemoteHost {
           kind: 'confirm',
           title: gate.title,
           summary: gate.summary,
+          attribution: gate.attribution,
           payload: gate.payload,
           ttlMs: gate.ttlMs,
         }),

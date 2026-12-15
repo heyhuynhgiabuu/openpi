@@ -19,7 +19,7 @@ export const DEFAULT_FILE_TOOLS = ['write', 'edit', 'read'] as const
 export const DEFAULT_SHELL_TOOL = 'bash'
 export const DEFAULT_POLICY_TIMEOUT_MS = 600_000
 const BROWSER_NAV_TOOL = 'browser_navigate_page'
-const MCP_TOOL_RE = /^mcp__([A-Za-z0-9_]+)__(.+)$/
+const MCP_TOOL_RE = /^mcp__([A-Za-z0-9_]+?)__(.+)$/
 const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_]+)__evaluate_script$/
 const PREVIEW_MAX = 2048
 

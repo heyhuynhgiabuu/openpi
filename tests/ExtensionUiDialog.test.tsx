@@ -3,6 +3,7 @@ import { render } from '@solidjs/testing-library'
 import { createSignal, flush } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { ExtensionUiDialog } from '../src/components/ExtensionUiDialog'
+import { WorkspaceTrustBanner } from '../src/components/customizations/CustomizationsChrome'
 import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
 
 describe('ExtensionUiDialog — keyed back-to-back gate transitions (P0-5)', () => {
@@ -47,5 +48,99 @@ describe('ExtensionUiDialog — keyed back-to-back gate transitions (P0-5)', () 
     expect(getByText('Second gate title')).toBeTruthy()
     expect(getByText('Second gate body')).toBeTruthy()
     expect(getByText('Always allow')).toBeTruthy()
+  })
+
+  it('renders workspace/session/subagent attribution when context is present', () => {
+    const req: ExtensionUiRequest = {
+      id: 'gate:4:k4',
+      method: 'confirm',
+      title: 'Confirm bash command',
+      message: 'echo hi',
+      context: {
+        conversationId: 4,
+        rootConversationId: 1,
+        workspaceName: 'openpi',
+        sessionTitle: 'Hardening',
+        subagentName: '#4',
+      },
+    }
+    const { getByText } = render(() => (
+      <ExtensionUiDialog
+        request={req}
+        onConfirm={vi.fn()}
+        onSelect={vi.fn()}
+        onInput={vi.fn()}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    ))
+    expect(getByText('openpi · Hardening · Subagent: #4')).toBeTruthy()
+  })
+
+  it('renders attribution on preapply_review and select dialogs (P1-5)', () => {
+    const preapplyReq: ExtensionUiRequest = {
+      id: 'gate:5:k5',
+      method: 'preapply_review',
+      title: 'Review edit to app.ts',
+      review: {
+        path: 'app.ts',
+        summary: '1 hunk',
+        hunks: [{ diff: '-old\n+new', added: 1, removed: 1 }],
+      },
+      context: {
+        conversationId: 5,
+        workspaceName: 'openpi',
+        sessionTitle: 'Refactor',
+      },
+    }
+    const { getByText: getPreapplyText } = render(() => (
+      <ExtensionUiDialog
+        request={preapplyReq}
+        onConfirm={vi.fn()}
+        onSelect={vi.fn()}
+        onInput={vi.fn()}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    ))
+    expect(getPreapplyText('openpi · Refactor')).toBeTruthy()
+
+    const selectReq: ExtensionUiRequest = {
+      id: 'gate:6:k6',
+      method: 'select',
+      title: 'Choose target',
+      options: ['A', 'B'],
+      context: {
+        conversationId: 6,
+        workspaceName: 'openpi',
+        subagentName: 'worker',
+      },
+    }
+    const { getByText: getSelectText } = render(() => (
+      <ExtensionUiDialog
+        request={selectReq}
+        onConfirm={vi.fn()}
+        onSelect={vi.fn()}
+        onInput={vi.fn()}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    ))
+    expect(getSelectText('openpi · Subagent: worker')).toBeTruthy()
+  })
+
+  it('renders WorkspaceTrustBanner for non-extension .pi config items (P1-2)', () => {
+    const { getByText } = render(() => (
+      <WorkspaceTrustBanner
+        visible={true}
+        projectExtensions={[]}
+        projectTrustItems={[{ kind: 'mcp', label: '.pi/mcp.json (project MCP servers)' }]}
+        pendingConfirm={true}
+        onTrust={vi.fn()}
+        onCancelConfirm={vi.fn()}
+      />
+    ))
+    expect(getByText('.pi/mcp.json (project MCP servers)')).toBeTruthy()
+    expect(getByText('Confirm trust')).toBeTruthy()
   })
 })
