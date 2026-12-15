@@ -203,9 +203,9 @@ describe('Phase 9.4 remote prompt/steer/follow-up/abort controls', () => {
 
     expect([r1.status, r2.status, r3.status, r4.status]).toEqual([200, 200, 200, 200])
     expect(env.commands).toEqual([
-      { type: 'prompt', text: 'SECRET_PROMPT_TEXT' },
-      { type: 'steer', text: 'check tests' },
-      { type: 'follow_up', text: 'summarize' },
+      { type: 'prompt', text: 'SECRET_PROMPT_TEXT', requestId: expect.any(String) },
+      { type: 'steer', text: 'check tests', requestId: expect.any(String) },
+      { type: 'follow_up', text: 'summarize', requestId: expect.any(String) },
       { type: 'abort' },
     ])
     expect(env.auditLines).toHaveLength(4)

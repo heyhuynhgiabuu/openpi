@@ -98,7 +98,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
   let closeMcp: (() => Promise<void>) | undefined
   if (options.mcp && options.workspacePath) {
     try {
-      const mcp = await installDurableMcp(
+      const mcp = installDurableMcp(
         registry,
         {
           agentDir: options.userAgentDir ?? '',
@@ -107,6 +107,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
         },
         diagnostics
       )
+      await mcp.ready
       closeMcp = mcp.close
     } catch (error) {
       await releaseOnFailure(
@@ -253,41 +254,23 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     },
 
     async exportSession(path: string, header: SessionFileHeader): Promise<SessionFileResult> {
-      // The file is the archive of the session: every branch's whole history, not the active context.
       return writeSessionTree(path, header, await readAll(branches, ctx))
     },
-
     async fork(lineId: string, header: SessionFileHeader): Promise<number> {
       return Number((await forkAtLine(branches, header, lineId, ctx)).id)
     },
-
     async navigate(lineId: string, header: SessionFileHeader): Promise<DurableNavigation> {
       const outcome = await navigate(harness, branches, header, lineId, ctx)
       root = activeBranch(branches)
       return outcome
     },
-
-    busy() {
-      return busyWith(harness, ctx)
-    },
-
-    conversationIds(): number[] {
-      return branches.map((branch) => Number(branch.id))
-    },
-
-    compact(instructions?: string): Promise<DurableCompaction> {
-      return runCompaction(harness, root, instructions, ctx)
-    },
-
-    executeBash(command: string, bash?: { excludeFromContext?: boolean }): Promise<BashResult> {
-      return runAndRecord(bashRunner, root, ctx, command, workspace, bash?.excludeFromContext)
-    },
-
-    async waitIdle(): Promise<void> {
-      // `waitForIdle` also resumes an interrupted run and settles with it.
-      await harness.waitForIdle(ctx)
-    },
-
+    busy: () => busyWith(harness, ctx),
+    conversationIds: () => branches.map((branch) => Number(branch.id)),
+    compact: (instructions?: string): Promise<DurableCompaction> =>
+      runCompaction(harness, root, instructions, ctx),
+    executeBash: (command: string, bash?: { excludeFromContext?: boolean }): Promise<BashResult> =>
+      runAndRecord(bashRunner, root, ctx, command, workspace, bash?.excludeFromContext),
+    waitIdle: () => harness.waitForIdle(ctx),
     async close(): Promise<void> {
       bashRunner.cancelAll()
       try {

@@ -1,56 +1,64 @@
-import { configure, defineTool, type ToolRegistration } from '@earendil-works/pi-durable'
-import { arr, num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
+import {
+  configure,
+  defineTool,
+  type Extension,
+  type ToolRegistration,
+} from '@earendil-works/pi-durable'
 import { buildChildAgentChange, type SubagentPreset } from './subagentAgents'
 import {
+  messageOutput,
+  messageParams,
+  spawnOutput,
+  spawnParams,
+  stopOutput,
+  stopParams,
   StopSubagentSignal,
+  SUBAGENT_SETTLED_KIND,
+  SubagentAnchorTask,
+  SubagentRegistryDoc,
+  subagentWakeKey,
+  WakeAnchorSignal,
+  type BackgroundSubagentEntry,
+} from './subagentControl'
+import { createSubagentListTool } from './subagentList'
+
+export {
+  StopSubagentSignal,
+  SUBAGENT_SETTLED_KIND,
   SubagentAnchorTask,
   SubagentRegistryDoc,
   type BackgroundSubagentEntry,
-} from './subagentControl'
+}
 
-export { StopSubagentSignal, SubagentAnchorTask, SubagentRegistryDoc, type BackgroundSubagentEntry }
+export type SubagentPresetSource =
+  | readonly SubagentPreset[]
+  | ((cwd?: string) => readonly SubagentPreset[])
 
-const spawnParams = obj({
-  name: str({ description: 'Unique name for the background subagent', minLength: 1 }),
-  task: str({ description: 'Initial task prompt for the background subagent', minLength: 1 }),
-  preset: opt(str({ description: 'Optional agent preset name from .pi/agents/*.md' })),
-})
-const spawnOutput = obj({ name: str(), conversationId: num(), status: str() })
+export const resolveSubagentPresets = (source: SubagentPresetSource, cwd?: string) =>
+  typeof source === 'function' ? source(cwd) : source
 
-const messageParams = obj({
-  name: str({ description: 'Name of the background subagent', minLength: 1 }),
-  message: str({ description: 'Message to send to the subagent', minLength: 1 }),
-  mode: opt(oneOf(['steer', 'followUp'])),
-})
-const messageOutput = obj({ name: str(), conversationId: num(), status: str() })
-
-const stopParams = obj({
-  name: str({ description: 'Name of the background subagent to stop', minLength: 1 }),
-})
-const stopOutput = obj({ name: str(), conversationId: num(), status: str() })
-
-const listOutput = obj({
-  subagents: arr(obj({ name: str(), conversationId: num(), status: str(), preset: opt(str()) })),
-})
-
-export function findSubagentPreset(
+export const findSubagentPreset = (
   presets: readonly SubagentPreset[],
   name: string | undefined
-): SubagentPreset | undefined {
+): SubagentPreset | undefined => {
   if (!name) return undefined
   const key = name.trim().toLowerCase()
-  return presets.find((candidate) => candidate.name.toLowerCase() === key)
+  return presets.find((c) => c.name.toLowerCase() === key)
 }
 
 export function createBackgroundSubagentTools(
-  presets: readonly SubagentPreset[]
+  presetSource: SubagentPresetSource,
+  foreignExtensionsFor?: (cwd?: string) => readonly Extension[]
 ): ToolRegistration[] {
   const spawnTool = defineTool({
     name: 'subagent_spawn',
     description: 'Spawn a persistent background subagent that continues across parent turns.',
     parameters: spawnParams,
     structuredOutputSchema: spawnOutput,
+    replay: 'safe',
     execute: async (args, api, context) => {
+      const parentAgent = await api.agent(context)
+      const presets = resolveSubagentPresets(presetSource, parentAgent.cwd)
       const preset = findSubagentPreset(presets, args.preset)
       if (args.preset && !preset) {
         return {
@@ -58,7 +66,7 @@ export function createBackgroundSubagentTools(
           isError: true,
         }
       }
-      const parentAgent = await api.agent(context)
+      const spawnKey = `spawn:${api.taskId}`
       const outcome = await api.commit(async (tx) => {
         const reg = await tx.doc(SubagentRegistryDoc, api.conversationId)
         const existing = Object.hasOwn(reg.agents, args.name) ? reg.agents[args.name] : undefined
@@ -77,7 +85,11 @@ export function createBackgroundSubagentTools(
         const conv = await tx.createConversation({
           ownership: { kind: 'task', taskId: anchorTaskId },
         })
-        await configure(tx, conv.id, buildChildAgentChange(preset, parentAgent))
+        await configure(
+          tx,
+          conv.id,
+          buildChildAgentChange(preset, parentAgent, foreignExtensionsFor?.(parentAgent.cwd))
+        )
         const entry: BackgroundSubagentEntry = {
           name: args.name,
           conversationId: conv.id,
@@ -86,6 +98,10 @@ export function createBackgroundSubagentTools(
           preset: preset ? preset.name : null,
           status: 'running',
           startedAt: Date.now(),
+          pendingTurnKeys: [spawnKey],
+          wakeSeq: 0,
+          completedTurns: 0,
+          wakeupCount: 0,
         }
         reg.agents[args.name] = entry
         return { entry, alreadyRunning: false }
@@ -104,22 +120,38 @@ export function createBackgroundSubagentTools(
       }
 
       const created = outcome.entry
-      const liveDetails = {
-        name: created.name,
-        conversationId: Number(created.conversationId),
-        preset: created.preset,
-        status: 'starting',
-      }
-      await api.details(liveDetails, context)
+      await api.details(
+        {
+          name: created.name,
+          conversationId: Number(created.conversationId),
+          preset: created.preset,
+          status: 'starting',
+        },
+        context
+      )
       const child = await api.conversation(created.conversationId, context)
       if (!child) {
+        await api.commit(async (tx) => {
+          await tx.signal(created.anchorTaskId, StopSubagentSignal, 'stop', {
+            reason: 'spawn_failed',
+          })
+          const doc = await tx.doc(SubagentRegistryDoc, api.conversationId)
+          if (doc.agents[created.name]?.anchorTaskId === created.anchorTaskId) {
+            doc.agents[created.name].status = 'stopped'
+          }
+        }, context)
         return {
           output: [{ type: 'text', text: `Conversation for "${created.name}" is unavailable.` }],
           isError: true,
         }
       }
       await child.submit(
-        { type: 'input', content: args.task, requestId: `spawn:${api.taskId}` },
+        {
+          type: 'input',
+          content: args.task,
+          requestId: spawnKey,
+          notify: { taskId: created.anchorTaskId, key: spawnKey },
+        },
         context
       )
       const payload = {
@@ -145,38 +177,82 @@ export function createBackgroundSubagentTools(
     description: 'Send a steer or follow-up message to a running background subagent.',
     parameters: messageParams,
     structuredOutputSchema: messageOutput,
+    replay: 'safe',
     execute: async (args, api, context) => {
-      const reg = await api.snapshot(SubagentRegistryDoc, api.conversationId, context)
-      const target = reg && Object.hasOwn(reg.agents, args.name) ? reg.agents[args.name] : undefined
-      if (!target || target.status !== 'running') {
+      const snap = await api.snapshot(SubagentRegistryDoc, api.conversationId, context)
+      const initial =
+        snap && Object.hasOwn(snap.agents, args.name) ? snap.agents[args.name] : undefined
+      if (!initial || initial.status !== 'running') {
         return {
           output: [{ type: 'text', text: `Background subagent "${args.name}" is not running.` }],
           isError: true,
         }
       }
-      const child = await api.conversation(target.conversationId, context)
+      const child = await api.conversation(initial.conversationId, context)
       if (!child) {
         return {
           output: [{ type: 'text', text: `Conversation for "${args.name}" is unavailable.` }],
           isError: true,
         }
       }
-      await child.submit(
-        {
+      const msgKey = `msg:${api.taskId}`
+      // Commit 1: atomically admit child submission + record pendingTurnKey/wakeSeq.
+      // (`child.admit` and `tx.signal` both read-then-write tables, so they cannot share one tx.)
+      const admitted = await api.commit(async (tx) => {
+        const reg = await tx.doc(SubagentRegistryDoc, api.conversationId)
+        const target = Object.hasOwn(reg.agents, args.name) ? reg.agents[args.name] : undefined
+        if (
+          !target ||
+          target.status !== 'running' ||
+          target.anchorTaskId !== initial.anchorTaskId
+        ) {
+          return null
+        }
+        await child.admit(tx, {
           type: 'input',
           content: args.message,
           whenBusy: args.mode ?? 'followUp',
-          requestId: `msg:${api.taskId}`,
-        },
-        context
-      )
+          requestId: msgKey,
+          notify: { taskId: target.anchorTaskId, key: msgKey },
+        })
+        const keys = target.pendingTurnKeys ?? []
+        let wakeSeq: number | null = null
+        if (!keys.includes(msgKey)) {
+          keys.push(msgKey)
+          target.pendingTurnKeys = keys
+          wakeSeq = (target.wakeSeq ?? 0) + 1
+          target.wakeSeq = wakeSeq
+        }
+        return {
+          name: target.name,
+          conversationId: target.conversationId,
+          anchorTaskId: target.anchorTaskId,
+          wakeSeq,
+        }
+      }, context)
+
+      if (!admitted) {
+        return {
+          output: [{ type: 'text', text: `Background subagent "${args.name}" is not running.` }],
+          isError: true,
+        }
+      }
+      // Commit 2: wake the sleeping anchor so it registers `SubmissionSettled.key(msgKey)`.
+      const wakeSeq = admitted.wakeSeq
+      if (wakeSeq !== null) {
+        await api.commit(async (tx) => {
+          await tx.signal(admitted.anchorTaskId, WakeAnchorSignal, subagentWakeKey(wakeSeq), {
+            key: msgKey,
+          })
+        }, context)
+      }
       const payload = {
-        name: target.name,
-        conversationId: Number(target.conversationId),
+        name: admitted.name,
+        conversationId: Number(admitted.conversationId),
         status: 'queued',
       }
       return {
-        output: [{ type: 'text', text: `Queued message for "${target.name}".` }],
+        output: [{ type: 'text', text: `Queued message for "${admitted.name}".` }],
         details: payload,
         structuredOutput: payload,
       }
@@ -189,59 +265,34 @@ export function createBackgroundSubagentTools(
     parameters: stopParams,
     structuredOutputSchema: stopOutput,
     execute: async (args, api, context) => {
-      const reg = await api.snapshot(SubagentRegistryDoc, api.conversationId, context)
-      const target = reg && Object.hasOwn(reg.agents, args.name) ? reg.agents[args.name] : undefined
-      if (!target) {
+      const stopped = await api.commit(async (tx) => {
+        const doc = await tx.doc(SubagentRegistryDoc, api.conversationId)
+        const target = Object.hasOwn(doc.agents, args.name) ? doc.agents[args.name] : undefined
+        if (!target) return null
+        await tx.signal(target.anchorTaskId, StopSubagentSignal, 'stop', { reason: 'stopped' })
+        target.status = 'stopped'
+        return { name: target.name, conversationId: target.conversationId }
+      }, context)
+      if (!stopped) {
         return {
           output: [{ type: 'text', text: `Background subagent "${args.name}" was not found.` }],
           isError: true,
         }
       }
-      const child = await api.conversation(target.conversationId, context)
+      const child = await api.conversation(stopped.conversationId, context)
       await child?.abort(context, { background: true })
-      await api.commit(async (tx) => {
-        await tx.signal(target.anchorTaskId, StopSubagentSignal, 'stop', { reason: 'stopped' })
-        const doc = await tx.doc(SubagentRegistryDoc, api.conversationId)
-        const existing = Object.hasOwn(doc.agents, args.name) ? doc.agents[args.name] : undefined
-        if (existing) existing.status = 'stopped'
-      }, context)
       const payload = {
-        name: target.name,
-        conversationId: Number(target.conversationId),
+        name: stopped.name,
+        conversationId: Number(stopped.conversationId),
         status: 'stopped',
       }
       return {
-        output: [{ type: 'text', text: `Stopped background subagent "${target.name}".` }],
+        output: [{ type: 'text', text: `Stopped background subagent "${stopped.name}".` }],
         details: payload,
         structuredOutput: payload,
       }
     },
   })
 
-  const listTool = defineTool({
-    name: 'subagent_list',
-    description: 'List background subagents spawned in this conversation.',
-    parameters: obj({}),
-    structuredOutputSchema: listOutput,
-    replay: 'safe',
-    execute: async (_args, api, context) => {
-      const reg = await api.snapshot(SubagentRegistryDoc, api.conversationId, context)
-      const subagents = Object.values(reg?.agents ?? {}).map((entry) => {
-        const item: { name: string; conversationId: number; status: string; preset?: string } = {
-          name: entry.name,
-          conversationId: Number(entry.conversationId),
-          status: entry.status,
-        }
-        if (entry.preset !== null) item.preset = entry.preset
-        return item
-      })
-      return {
-        output: [{ type: 'text', text: JSON.stringify(subagents) }],
-        details: { subagents },
-        structuredOutput: { subagents },
-      }
-    },
-  })
-
-  return [spawnTool, messageTool, stopTool, listTool]
+  return [spawnTool, messageTool, stopTool, createSubagentListTool()]
 }

@@ -146,24 +146,31 @@ describe('native openpi.subagents durable extension', () => {
     let duplicateResultJson = ''
     let listRunningJson = ''
     let listStoppedJson = ''
-    faux.setResponses([
-      // 1. Spawn background worker
-      () =>
-        fauxAssistantMessage(
+    let parentStep = 0
+    let childStep = 0
+    const router = (context: unknown) => {
+      const json = JSON.stringify(context)
+      if (!json.includes('manage background worker')) {
+        childStep += 1
+        return fauxAssistantMessage([fauxText(`bg-done-${childStep}`)], {
+          stopReason: 'stop' as const,
+        })
+      }
+      parentStep += 1
+      if (parentStep === 1) {
+        return fauxAssistantMessage(
           [fauxToolCall('subagent_spawn', { name: 'bg-worker', task: 'initial' }, { id: 's1' })],
           { stopReason: 'toolUse' as const }
-        ),
-      // 2. Background worker answers initial task
-      () => fauxAssistantMessage([fauxText('bg-done-1')], { stopReason: 'stop' as const }),
-      // 3. Duplicate spawn while running must error
-      () =>
-        fauxAssistantMessage(
+        )
+      }
+      if (parentStep === 2) {
+        return fauxAssistantMessage(
           [fauxToolCall('subagent_spawn', { name: 'bg-worker', task: 'dup' }, { id: 's2' })],
           { stopReason: 'toolUse' as const }
-        ),
-      // 4. Message running worker
-      (context) => {
-        duplicateResultJson = JSON.stringify(context)
+        )
+      }
+      if (parentStep === 3) {
+        duplicateResultJson = json
         return fauxAssistantMessage(
           [
             fauxToolCall(
@@ -174,33 +181,28 @@ describe('native openpi.subagents durable extension', () => {
           ],
           { stopReason: 'toolUse' as const }
         )
-      },
-      // 5. Background worker answers follow-up
-      () => fauxAssistantMessage([fauxText('bg-done-2')], { stopReason: 'stop' as const }),
-      // 6. List while running
-      () =>
-        fauxAssistantMessage([fauxToolCall('subagent_list', {}, { id: 's4' })], {
+      }
+      if (parentStep === 4) {
+        return fauxAssistantMessage([fauxToolCall('subagent_list', {}, { id: 's4' })], {
           stopReason: 'toolUse' as const,
-        }),
-      // 7. Stop background worker
-      (context) => {
-        listRunningJson = JSON.stringify(context)
+        })
+      }
+      if (parentStep === 5) {
+        listRunningJson = json
         return fauxAssistantMessage(
           [fauxToolCall('subagent_stop', { name: 'bg-worker' }, { id: 's5' })],
           { stopReason: 'toolUse' as const }
         )
-      },
-      // 8. List after stop
-      () =>
-        fauxAssistantMessage([fauxToolCall('subagent_list', {}, { id: 's6' })], {
+      }
+      if (parentStep === 6) {
+        return fauxAssistantMessage([fauxToolCall('subagent_list', {}, { id: 's6' })], {
           stopReason: 'toolUse' as const,
-        }),
-      // 9. Parent finishes
-      (context) => {
-        listStoppedJson = JSON.stringify(context)
-        return fauxAssistantMessage([fauxText('stopped')], { stopReason: 'stop' as const })
-      },
-    ])
+        })
+      }
+      if (parentStep === 7) listStoppedJson = json
+      return fauxAssistantMessage([fauxText('stopped')], { stopReason: 'stop' as const })
+    }
+    faux.setResponses(Array.from({ length: 16 }, () => router))
 
     const harness = await openDurableHarness({
       backend: 'memory',
@@ -217,6 +219,7 @@ describe('native openpi.subagents durable extension', () => {
       expect(duplicateResultJson).toContain('already running')
       expect(listRunningJson).toContain('\\"status\\":\\"running\\"')
       expect(listStoppedJson).toContain('\\"status\\":\\"stopped\\"')
+      await harness.waitIdle()
       expect(await harness.busy()).toBeUndefined()
     } finally {
       await harness.close()
@@ -234,6 +237,7 @@ describe('native openpi.subagents durable extension', () => {
         ),
       () => fauxAssistantMessage([fauxText('pong')], { stopReason: 'stop' as const }),
       () => fauxAssistantMessage([fauxText('done')], { stopReason: 'stop' as const }),
+      () => fauxAssistantMessage([fauxText('acknowledged')], { stopReason: 'stop' as const }),
     ])
     const harness = await openDurableHarness({
       backend: 'memory',

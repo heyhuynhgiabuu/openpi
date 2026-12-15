@@ -83,13 +83,17 @@ function isBridgeable(request: ExtensionUiRequest): boolean {
  * caller still forwards the request to the renderer either way. `relay` is
  * held until exactly one side settles the gate.
  */
+function isDurableGateId(id: string): boolean {
+  return id.startsWith('gate:')
+}
+
 export function interceptExtensionUi(input: {
   request: ExtensionUiRequest
   openGate: (gate: {
     title: string
     summary: string
     payload?: unknown
-    ttlMs: number
+    ttlMs: number | null
   }) => OpenedGate | null
   /** Desktop-side settlement via the registry; false when remote won first. */
   settle: (gate: OpenedGate, approved: boolean) => boolean
@@ -100,7 +104,8 @@ export function interceptExtensionUi(input: {
   const { request, relay } = input
   if (pending.has(request.id) || !isBridgeable(request)) return false
 
-  const ttlMs = request.timeout ?? 10 * 60_000
+  const durable = isDurableGateId(request.id)
+  const ttlMs = durable ? null : (request.timeout ?? 10 * 60_000)
   let summary = ''
   if (request.method === 'confirm') {
     summary = request.message ?? ''
@@ -136,6 +141,8 @@ export function interceptExtensionUi(input: {
     if (entry.settledBy !== null) return
     entry.settledBy = 'remote'
     forget(request.id, 'remote')
+    // Never relay synthetic expiry/withdrawal as denial into a durable parked gate.
+    if (durable && 'expired' in outcome) return
     relay(remoteResponseFor(request, outcome))
   })
   return true
@@ -175,6 +182,16 @@ export function clearPending(): void {
   settledIds.clear()
 }
 
+/** Drops durable `gate:*` bridges on RemoteHost disable so re-enable can replay them fresh. */
+export function clearDurablePending(): void {
+  for (const id of [...pending.keys()]) {
+    if (isDurableGateId(id)) pending.delete(id)
+  }
+  for (const id of [...settledIds.keys()]) {
+    if (isDurableGateId(id)) settledIds.delete(id)
+  }
+}
+
 /**
  * The prompt behind a bridged gate ended (ui_prompt_end carries the request
  * id). Withdraw its gate — if nobody answered, wait() resolves cancelled and
@@ -192,7 +209,9 @@ export function withdrawFromPromptEnd(promptId: string): boolean {
     return false
   }
   forget(promptId, 'remote')
-  entry.relay(remoteResponseFor(entry.request, { expired: true }))
+  if (!isDurableGateId(promptId)) {
+    entry.relay(remoteResponseFor(entry.request, { expired: true }))
+  }
   return true
 }
 

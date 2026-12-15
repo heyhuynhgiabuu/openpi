@@ -199,8 +199,33 @@ export function createDurableMainViewManager(deps: {
 
     async getSessionTrajectory(conversationId, leafId) {
       const harness = await deps.getHarness()
-      const { sessionPath, header } = await ensureOpen(harness, conversationId)
-      return harness.getSessionTrajectory(conversationId, sessionPath, header, leafId)
+      const sessionPath = durableSessionPath(conversationId)
+      let cwd: string
+      let branchConversationIds: number[] | undefined
+      if (deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
+        const rootId = deps.sessionIndex.getDurableRootConversationId(sessionPath) ?? conversationId
+        cwd =
+          (await resolveDurableSessionCwd(deps.sessionIndex, conversationId, rootId)) ??
+          deps.getActiveCwd() ??
+          process.cwd()
+        branchConversationIds = await deps.sessionIndex.listDurableBranchIds(rootId)
+      } else {
+        const subagent = await deps.authorizeSubagent?.(conversationId)
+        if (!subagent) throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
+        cwd = subagent.cwd
+      }
+      const header = {
+        sessionId: deps.metaForConversation(conversationId).sessionId,
+        cwd,
+        startedAt: new Date().toISOString(),
+      }
+      return harness.readSessionTrajectory(
+        conversationId,
+        sessionPath,
+        header,
+        branchConversationIds,
+        leafId
+      )
     },
 
     async cleanupSender(senderId: number): Promise<void> {

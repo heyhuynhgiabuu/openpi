@@ -120,20 +120,20 @@ export const api = {
   capabilities: async (): Promise<RemoteCapabilities> =>
     remoteCapabilitiesSchema.parse(await request<unknown>('/api/capabilities')),
   sessionList: () => request<{ sessions: RemoteSessionItem[] }>('/api/session-list'),
-  sendPrompt: (text: string) =>
+  sendPrompt: (text: string, requestId?: string) =>
     request<{ ok: boolean }>('/api/session/prompt', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, requestId: requestId ?? crypto.randomUUID() }),
     }),
-  sendSteer: (text: string) =>
+  sendSteer: (text: string, requestId?: string) =>
     request<{ ok: boolean }>('/api/session/steer', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, requestId: requestId ?? crypto.randomUUID() }),
     }),
-  sendFollowUp: (text: string) =>
+  sendFollowUp: (text: string, requestId?: string) =>
     request<{ ok: boolean }>('/api/session/follow-up', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, requestId: requestId ?? crypto.randomUUID() }),
     }),
   abortSession: () =>
     request<{ ok: boolean }>('/api/session/abort', {

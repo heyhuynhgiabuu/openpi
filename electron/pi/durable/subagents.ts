@@ -15,8 +15,10 @@ import {
 import {
   createBackgroundSubagentTools,
   findSubagentPreset,
+  resolveSubagentPresets,
   SubagentAnchorTask,
   SubagentRegistryDoc,
+  type SubagentPresetSource,
 } from './subagentBackground'
 import { messageText } from './text'
 
@@ -35,7 +37,8 @@ const runOutput = obj({ status: str(), conversationId: num(), answer: str() })
  *   background subagents anchored on a `{ background: true }` task boundary.
  */
 export function createSubagentsExtension(
-  presets: readonly SubagentPreset[] = []
+  presetSource: SubagentPresetSource = [],
+  foreignExtensionsFor?: (cwd?: string) => readonly Extension[]
 ): Extension<ToolRegistration> {
   const runTool = defineTool({
     name: 'subagent_run',
@@ -44,6 +47,8 @@ export function createSubagentsExtension(
     structuredOutputSchema: runOutput,
     replay: 'safe',
     execute: async (args, api, context) => {
+      const parentAgent = await api.agent(context)
+      const presets = resolveSubagentPresets(presetSource, parentAgent.cwd)
       const preset = findSubagentPreset(presets, args.preset)
       if (args.preset && !preset) {
         return {
@@ -51,14 +56,17 @@ export function createSubagentsExtension(
           isError: true,
         }
       }
-      const parentAgent = await api.agent(context)
       const childId = await api.commit(async (tx) => {
         const existing = (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0]
         if (existing !== undefined) return existing.id
         const created = await tx.createConversation({
           ownership: { kind: 'task', taskId: api.taskId },
         })
-        await configure(tx, created.id, buildChildAgentChange(preset, parentAgent))
+        await configure(
+          tx,
+          created.id,
+          buildChildAgentChange(preset, parentAgent, foreignExtensionsFor?.(parentAgent.cwd))
+        )
         return created.id
       }, context)
 
@@ -91,6 +99,6 @@ export function createSubagentsExtension(
   return defineExtension({
     name: SUBAGENTS_EXTENSION_NAME,
     tasks: [SubagentAnchorTask],
-    tools: [runTool, ...createBackgroundSubagentTools(presets)],
+    tools: [runTool, ...createBackgroundSubagentTools(presetSource, foreignExtensionsFor)],
   })
 }

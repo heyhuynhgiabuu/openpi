@@ -11,9 +11,9 @@ import { openDurableHarness } from '../electron/pi/durable/harness'
 const mocks = vi.hoisted(() => ({ closeMcp: vi.fn(async () => undefined), bridge: vi.fn() }))
 
 vi.mock('../electron/pi/durable/mcp', () => ({
-  loadMcpExtension: async () => {
+  startMcpServers: () => {
     mocks.bridge()
-    return { extension: undefined, errors: [], close: mocks.closeMcp }
+    return { ready: Promise.resolve(), errors: [], close: mocks.closeMcp }
   },
 }))
 

@@ -9,6 +9,7 @@
  *      review gates apply identically, and emit a sanitized audit line without prompt text.
  */
 
+import { randomUUID } from 'node:crypto'
 import type { SidecarCommand } from '../pi/hostProtocol'
 import {
   remoteAbortRequestSchema,
@@ -53,7 +54,10 @@ export function handleRemotePromptAction(
   if (!deps.hasActiveSession()) {
     return { status: 409, body: { error: 'no_active_session' } }
   }
-  if (!deps.sendSidecar({ type: mode, text: decoded.data.text })) {
+  const requestId = decoded.data.requestId
+    ? `remote:${context.deviceId}:${decoded.data.requestId}`
+    : `remote:${context.deviceId}:${mode}:${randomUUID()}`
+  if (!deps.sendSidecar({ type: mode, text: decoded.data.text, requestId })) {
     return { status: 503, body: { error: 'sidecar_unavailable' } }
   }
   deps.onAudit?.(`[openpi:remote] ${mode} from device #${context.deviceId}`)

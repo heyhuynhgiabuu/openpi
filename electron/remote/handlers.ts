@@ -9,6 +9,7 @@
  * First resolver — desktop or remote — wins; the loser gets 409/410.
  */
 
+import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
 import type { SessionAuthDeps } from '../session/sessionAuth'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import type { GateRegistry, GateSnapshot } from './gates'
@@ -25,6 +26,7 @@ import type { RemoteHandlers, RemoteRequestContext } from './server'
 export interface RemoteHandlersDeps {
   auth: SessionAuthDeps
   sessionIndex: () => SessionIndexStore | null
+  getDurableTrajectory?: (conversationId: number) => Promise<SessionTrajectoryResponse>
   registry: GateRegistry
   control?: RemoteSessionControlDeps
 }
@@ -33,7 +35,11 @@ export interface RemoteHandlersDeps {
 export type RemoteHandlerResult = { status: number; body: unknown } | object
 
 export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
-  const readDeps = { auth: deps.auth, sessionIndex: deps.sessionIndex }
+  const readDeps = {
+    auth: deps.auth,
+    sessionIndex: deps.sessionIndex,
+    getDurableTrajectory: deps.getDurableTrajectory,
+  }
   return {
     capabilities: async () => readRemoteCapabilities(deps.control),
     'session-list': async () => remoteSessionList(readDeps),

@@ -36,6 +36,13 @@ export type GateDecision = z.infer<typeof gateDecisionSchema>
 export const remotePromptRequestSchema = z
   .object({
     text: z.string().trim().min(1).max(16_000),
+    requestId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .refine((v) => !v.includes('\0') && !/[\uD800-\uDFFF]/.test(v), 'invalid requestId')
+      .optional(),
   })
   .strict()
 export type RemotePromptRequest = z.infer<typeof remotePromptRequestSchema>

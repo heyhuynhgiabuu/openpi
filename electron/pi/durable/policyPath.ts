@@ -88,8 +88,24 @@ export function checkRemoteProtectedPath(
   const normalized = target.replace(/\\/g, '/')
   const hardPatterns: Array<[RegExp, string, string]> = [
     [/(^|\/)\.ssh(\/|$)/i, 'remote-ssh', 'SSH keys and config are hard-protected'],
+    [
+      /(^|\/)id_(?:rsa|ed25519|ecdsa|dsa|ed25519_sk|ecdsa_sk)$/i,
+      'remote-ssh-key',
+      'SSH private key files are hard-protected',
+    ],
     [/(^|\/)\.aws(\/|$)/i, 'remote-aws', 'AWS credentials are hard-protected'],
+    [/(^|\/)\.kube(\/|$)/i, 'remote-kube', 'Kubernetes credentials are hard-protected'],
     [/(^|\/)\.gnupg(\/|$)/i, 'remote-gnupg', 'GPG keys are hard-protected'],
+    [
+      /(^|\/)(?:\.(?:bash_history|zsh_history|fish_history|netrc|npmrc|pypirc|git-credentials)|fish_history)$/i,
+      'remote-shell-auth',
+      'Shell history and auth files are hard-protected',
+    ],
+    [
+      /(^|\/)\.docker\/config\.json$/i,
+      'remote-docker-auth',
+      'Docker auth config is hard-protected',
+    ],
     [/(^|\/)\.git\/objects(\/|$)/i, 'remote-git-objects', 'Git object store is hard-protected'],
     [/(^|\/)\.git(\/|$)/i, 'remote-git-metadata', 'Git metadata (hooks, config) is hard-protected'],
     [/(^|\/)\.pi\/agent\/auth/i, 'remote-pi-auth', 'Pi agent auth credentials are hard-protected'],
@@ -98,8 +114,20 @@ export function checkRemoteProtectedPath(
   for (const [pattern, rule, reason] of hardPatterns) {
     if (pattern.test(normalized)) return { level: 'hard', rule, reason }
   }
-  if (/(^|\/)\.env(\.|$)/i.test(normalized)) {
-    return { level: 'soft', rule: 'remote-env', reason: 'Environment secret file (.env*)' }
+  const baseName = path.posix.basename(normalized).toLowerCase()
+  if (
+    baseName === '.env' ||
+    (baseName.startsWith('.env.') &&
+      !['.env.example', '.env.sample', '.env.template', '.env.dist'].includes(baseName))
+  ) {
+    return { level: 'hard', rule: 'remote-env', reason: 'Environment secret file (.env*)' }
+  }
+  if (/(^|\/)\.pi\/(?:agent\/)?memory\.md$/i.test(normalized)) {
+    return {
+      level: 'soft',
+      rule: 'remote-pi-memory',
+      reason: 'Curated MEMORY.md requires explicit user approval',
+    }
   }
   if (/(^|\/)\.(bashrc|zshrc|profile|bash_profile|zprofile)$/i.test(normalized)) {
     return { level: 'soft', rule: 'remote-shell-rc', reason: 'Shell startup file' }
@@ -113,6 +141,19 @@ export function checkRemoteProtectedPath(
   }
   const effectiveWs = unwrapWorkspaceCwd(workspacePath)
   if (effectiveWs) {
+    if (isWindowsRemotePath(effectiveWs) || isWindowsRemotePath(normalized)) {
+      const cleanWs = path.win32.resolve(effectiveWs).toLowerCase()
+      const cleanTarget = path.win32.resolve(normalized.replace(/\//g, '\\')).toLowerCase()
+      const rel = path.win32.relative(cleanWs, cleanTarget)
+      if (rel === '..' || rel.startsWith('..\\') || path.win32.isAbsolute(rel)) {
+        return {
+          level: 'scope',
+          rule: 'remote-workspace-scope',
+          reason: `Path is outside remote workspace (${effectiveWs})`,
+        }
+      }
+      return null
+    }
     const cleanWs = path.posix.resolve('/', effectiveWs.replace(/\\/g, '/'))
     const cleanTarget = path.posix.resolve('/', normalized)
     if (cleanTarget !== cleanWs && !cleanTarget.startsWith(cleanWs === '/' ? '/' : `${cleanWs}/`)) {

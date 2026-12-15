@@ -67,7 +67,10 @@ describe('durable parity extensions end-to-end', () => {
     try {
       await harness.prompt('hello')
       expect(setup.contexts.length).toBeGreaterThan(0)
-      expect(JSON.stringify(setup.contexts)).toContain('REVIEW-SKILL-BODY')
+      const serialized = JSON.stringify(setup.contexts)
+      expect(serialized).toContain('**review**')
+      expect(serialized).toContain('Review a diff carefully')
+      expect(serialized).not.toContain('REVIEW-SKILL-BODY')
     } finally {
       await harness.close()
     }

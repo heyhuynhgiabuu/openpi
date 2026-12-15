@@ -1,5 +1,5 @@
 /**
- * inputImages.ts — validation, vision gate, and Photon fitting for images
+ * inputImages.ts — validation, vision gate, and pi-images fitting for images
  * attached to prompt/steer/follow-up input, plus their transcript display
  * label. The only place pi-ai/pi-durable image types become `UserInput` arrays.
  */

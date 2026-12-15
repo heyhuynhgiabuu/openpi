@@ -1,16 +1,27 @@
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
+import type { PendingUiGateSummary } from '../pi/durable/multiHarnessTypes'
 import { createReviewAsk, type ReviewAsk } from '../pi/durable/reviewAsk'
 import type { SidecarMessage } from '../pi/hostProtocol'
 
 /**
  * Main-process extension UI / pre-apply review prompt gate for `DurableMainHost`.
- * Routes prompts directly to Main IPC & Remote bridge with zero sidecar involvement.
+ *
+ * Policy and pre-apply review hooks park durably via `parkAtGate` (`{ sleep: { signals } }`)
+ * with persisted metadata — zero volatile 10-minute `setTimeout` auto-cancellation so pending
+ * approvals survive app restart and reload into Electron UI & Remote clients.
+ * `ask` remains available for non-hook interactive callers (e.g. browser tools, unit tests).
  */
 
 export const DURABLE_REVIEW_TIMEOUT_MS = 600_000
 
 export interface MainExtensionUiGate {
   ask: ReviewAsk
+  /** Surface a durably parked (or rehydrated) `beforeTool` gate to Electron UI & Remote clients. */
+  onDurableGateOpened(gate: PendingUiGateSummary): void
+  /** Dismiss a durably parked gate once its signal has been delivered. */
+  onDurableGateClosed(gate: PendingUiGateSummary): void
+  /** Bind the harness signal resolver so `resolve()` wakes durable parked tool tasks. */
+  bindDurableResolver(resolver: (response: ExtensionUiResponse) => Promise<boolean>): void
   resolve(response: ExtensionUiResponse): boolean
   cancelAll(): void
 }
@@ -31,8 +42,27 @@ export function createMainExtensionUiGate(deps: {
   ) => void
 }): MainExtensionUiGate {
   const pendingUi = new Map<string, PendingEntry>()
+  const durableGates = new Map<string, PendingUiGateSummary>()
+  let resolveDurable: ((response: ExtensionUiResponse) => Promise<boolean>) | null = null
 
-  const fulfill = (response: ExtensionUiResponse): boolean => {
+  const emitPromptEvent = (
+    phase: 'start' | 'end',
+    request: ExtensionUiRequest,
+    conversationId?: number
+  ): void => {
+    deps.onPrompt?.(conversationId, phase, request)
+    const event: Record<string, unknown> = {
+      type: phase === 'start' ? 'ui_prompt_start' : 'ui_prompt_end',
+      reason: 'ui_prompt',
+      id: request.id,
+      kind: request.method,
+      title: request.title,
+    }
+    if (conversationId !== undefined) event.conversationId = conversationId
+    deps.emitSidecarMessage({ type: 'session_event', event })
+  }
+
+  const fulfillVolatile = (response: ExtensionUiResponse): boolean => {
     const entry = pendingUi.get(response.id)
     if (!entry) return false
     pendingUi.delete(response.id)
@@ -46,36 +76,58 @@ export function createMainExtensionUiGate(deps: {
       deps.emitSidecarMessage({ type: 'extension_ui_request', request }),
     register: (id, timeoutMs, resolve, _reject) => {
       const timer = setTimeout(() => {
-        fulfill({ id, cancelled: true })
+        fulfillVolatile({ id, cancelled: true })
       }, timeoutMs)
       pendingUi.set(id, { resolve, timer })
     },
-    fulfill,
+    fulfill: fulfillVolatile,
     log: (level, text) => deps.log(level, text),
-    emitPrompt: (phase, request, conversationId) => {
-      deps.onPrompt?.(conversationId, phase, request)
-      const event: Record<string, unknown> = {
-        type: phase === 'start' ? 'ui_prompt_start' : 'ui_prompt_end',
-        reason: 'ui_prompt',
-        id: request.id,
-        kind: request.method,
-        title: request.title,
-      }
-      if (conversationId !== undefined) event.conversationId = conversationId
-      deps.emitSidecarMessage({ type: 'session_event', event })
-    },
+    emitPrompt: emitPromptEvent,
     defaultTimeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
   })
 
   return {
     ask,
-    resolve: fulfill,
+
+    onDurableGateOpened(gate: PendingUiGateSummary): void {
+      durableGates.set(gate.gateId, gate)
+      emitPromptEvent('start', gate.request, gate.conversationId)
+      deps.emitSidecarMessage({ type: 'extension_ui_request', request: gate.request })
+    },
+
+    onDurableGateClosed(gate: PendingUiGateSummary): void {
+      durableGates.delete(gate.gateId)
+      emitPromptEvent('end', gate.request, gate.conversationId)
+    },
+
+    bindDurableResolver(resolver: (response: ExtensionUiResponse) => Promise<boolean>): void {
+      resolveDurable = resolver
+    },
+
+    resolve(response: ExtensionUiResponse): boolean {
+      if (fulfillVolatile(response)) return true
+      const isDurable = durableGates.has(response.id) || response.id.startsWith('gate:')
+      if (isDurable && resolveDurable) {
+        void resolveDurable(response).catch((error) => {
+          deps.log(
+            'error',
+            `[durable] failed to deliver UI gate signal for ${response.id}: ${error instanceof Error ? error.message : String(error)}`
+          )
+        })
+        return true
+      }
+      return false
+    },
+
     cancelAll(): void {
+      // Only cancel volatile in-memory asks on shutdown; durable parked gates stay persisted
+      // in storage so they rehydrate cleanly when the app restarts.
       for (const [id, entry] of [...pendingUi]) {
         pendingUi.delete(id)
         clearTimeout(entry.timer)
         entry.resolve({ id, cancelled: true })
       }
+      durableGates.clear()
     },
   }
 }

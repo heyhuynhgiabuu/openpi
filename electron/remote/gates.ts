@@ -78,16 +78,18 @@ export class GateRegistry {
     title: string
     summary: string
     payload?: unknown
-    ttlMs: number
+    /** `null` creates a non-expiring durable gate (cleared only by explicit settle or withdraw). */
+    ttlMs: number | null
   }): OpenedGate {
     const now = Date.now()
+    const expiresAt = input.ttlMs === null ? Number.MAX_SAFE_INTEGER : now + input.ttlMs
     const gate: GateSnapshot = {
       id: randomBytes(12).toString('base64url'),
       kind: input.kind,
       title: input.title,
       summary: input.summary,
       createdAt: now,
-      expiresAt: now + input.ttlMs,
+      expiresAt,
     }
     if (input.payload !== undefined) gate.payload = input.payload
     const gateToken = randomBytes(24).toString('base64url')
@@ -99,14 +101,15 @@ export class GateRegistry {
         settle: resolve,
       })
     })
-    // Self-sweep: the design's "removed by its existing timeout" — wait()
-    // must resolve at expiry even when nothing else touches the registry.
-    const timer = setTimeout(() => {
-      this.timers.delete(gate.id)
-      this.listPending()
-    }, input.ttlMs + 5)
-    timer.unref?.()
-    this.timers.set(gate.id, timer)
+    if (input.ttlMs !== null) {
+      // Self-sweep: volatile gates resolve at expiry even when nothing else touches the registry.
+      const timer = setTimeout(() => {
+        this.timers.delete(gate.id)
+        this.listPending()
+      }, input.ttlMs + 5)
+      timer.unref?.()
+      this.timers.set(gate.id, timer)
+    }
     this.notify()
 
     return { gate, gateToken, wait: () => promise }

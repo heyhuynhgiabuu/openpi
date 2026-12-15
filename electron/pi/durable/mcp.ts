@@ -10,16 +10,13 @@ import {
 } from '@earendil-works/pi-mcp'
 import { unsafe } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
-import type { Extension, ToolRegistration } from '@earendil-works/pi-durable'
-import { mcpToolName, type DurableMcpServer } from './mcpConfig'
-
-/**
- * MCP parity for the durable runtime (stdio + Streamable HTTP).
- *
- * Each configured server's tools are registered as pi-durable tools with `mcp__<server>__<tool>`.
- * `direct` tools are offered immediately (`deferred: false`); `deferred` and `codemode` tools are
- * registered `deferred: true` so `tool_search` and `codemode` can discover and invoke them.
- */
+import type {
+  Extension,
+  Registry,
+  ToolNamespace,
+  ToolRegistration,
+} from '@earendil-works/pi-durable'
+import { mcpExtensionName, mcpNamespace, mcpToolName, type DurableMcpServer } from './mcpConfig'
 
 interface ServerTool {
   serverName: string
@@ -29,20 +26,30 @@ interface ServerTool {
 }
 
 interface ServerSession {
+  server: DurableMcpServer
   client: McpClient
   tools: ServerTool[]
   timeoutMs: number
   deferred: boolean
 }
 
+export interface McpServerBridgeHandle {
+  /** Resolves once every initial server connection attempt has settled. */
+  ready: Promise<void>
+  /** Disconnects all connected AND in-flight MCP clients and uninstalls their extensions. */
+  close: () => Promise<void>
+  /** Names of extensions installed by this handle (for per-conversation scoping). */
+  extensionNames: readonly string[]
+  errors: string[]
+}
+
+const CLOSE_WAIT_CAP_MS = 3_000
+
 function createTransport(server: DurableMcpServer, cwd: string | undefined): McpTransport {
   if (server.transport === 'http') {
-    return new StreamableHttpTransport({
-      url: server.url,
-      headers: server.headers,
-    })
+    return new StreamableHttpTransport({ url: server.url, headers: server.headers })
   }
-  const transportOptions: StdioTransportOptions = {
+  const opts: StdioTransportOptions = {
     command: server.command,
     args: server.args,
     env: server.env,
@@ -50,22 +57,23 @@ function createTransport(server: DurableMcpServer, cwd: string | undefined): Mcp
     stderr: 'pipe',
   }
   const resolvedCwd = server.cwd ?? cwd
-  if (resolvedCwd !== undefined) transportOptions.cwd = resolvedCwd
-  return new StdioTransport(transportOptions)
+  if (resolvedCwd !== undefined) opts.cwd = resolvedCwd
+  return new StdioTransport(opts)
 }
 
 async function connectServer(
   server: DurableMcpServer,
-  cwd: string | undefined
+  cwd: string | undefined,
+  onClientCreated?: (client: McpClient) => void
 ): Promise<ServerSession> {
-  const transport = createTransport(server, cwd)
   const clientOptions: ConstructorParameters<typeof McpClient>[0] = {
     name: 'openpi',
     version: '1.0.0',
   }
   if (server.protocol !== undefined) clientOptions.protocol = server.protocol
   const client = new McpClient(clientOptions)
-  await client.connect(transport)
+  onClientCreated?.(client)
+  await client.connect(createTransport(server, cwd))
   try {
     const listed = await client.listTools()
     const tools: ServerTool[] = listed.map((tool) => ({
@@ -75,22 +83,168 @@ async function connectServer(
       inputSchema: normalizeMcpInputSchema(tool.inputSchema),
     }))
     return {
+      server,
       client,
       tools,
       timeoutMs: server.timeoutMs,
       deferred: server.exposure !== 'direct',
     }
   } catch (error) {
-    // `connect` may have spawned a child process not yet tracked by caller; close it here.
     await client.close().catch(() => undefined)
     throw error
   }
 }
 
+function namespaceFor(server: DurableMcpServer, pending?: boolean): ToolNamespace {
+  const ns: ToolNamespace = {
+    name: mcpNamespace(server.name),
+    description: `MCP server: ${server.name}`,
+  }
+  return pending === undefined ? ns : { ...ns, pending }
+}
+
+function buildToolsForSession(
+  session: ServerSession,
+  onWarning: (message: string) => void
+): ToolRegistration[] {
+  const ns = namespaceFor(session.server)
+  const tools: ToolRegistration[] = []
+  for (const tool of session.tools) {
+    const { serverName, exposedName, description, inputSchema } = tool
+    const baseToolDef = {
+      name: exposedName,
+      description,
+      namespace: ns,
+      parameters: unsafe<Record<string, unknown>>(inputSchema),
+      execute: async (
+        args: Record<string, unknown>,
+        api: Parameters<Parameters<typeof defineTool>[0]['execute']>[1]
+      ) => {
+        const result = await session.client.callTool(serverName, args, {
+          timeoutMs: session.timeoutMs,
+        })
+        const output = toLlmContent(result)
+        if (result.isError) {
+          api.diagnostic({
+            severity: 'error',
+            message: `MCP error from ${session.server.name}/${serverName}`,
+          })
+          return { output, isError: true }
+        }
+        return { output }
+      },
+    }
+    if (!isMcpInputSchemaDeclarable(inputSchema)) {
+      onWarning(
+        `${session.server.name}/${serverName}: input schema has provider-incompatible property names; restricted to codemode`
+      )
+      tools.push(defineTool({ ...baseToolDef, callers: ['tools'] }))
+    } else {
+      tools.push(
+        session.deferred ? defineTool({ ...baseToolDef, deferred: true }) : defineTool(baseToolDef)
+      )
+    }
+  }
+  return tools
+}
+
 /**
- * Build the MCP extension for the given servers, or `undefined` when none are enabled.
- * `close()` must be called when the runtime shuts down.
+ * Non-blocking per-server MCP registration: installs each enabled server immediately with its
+ * own `ToolNamespace` marked `pending: true`, connects servers concurrently, and tracks every
+ * in-flight `McpClient` so `close()` never hangs or leaks subprocesses.
  */
+export function startMcpServers(
+  registry: Registry,
+  servers: readonly DurableMcpServer[],
+  cwd: string | undefined,
+  onWarning?: (message: string) => void,
+  scopeTag?: string
+): McpServerBridgeHandle {
+  const enabled = servers.filter((server) => server.enabled && server.exposure !== 'hidden')
+  const errors: string[] = []
+  if (enabled.length === 0) {
+    return { ready: Promise.resolve(), close: async () => {}, extensionNames: [], errors }
+  }
+
+  let closed = false
+  let closePromise: Promise<void> | null = null
+  const clients = new Set<McpClient>()
+  const installed = new Map<string, Extension<ToolRegistration>>()
+  const recordWarning = (message: string): void => {
+    errors.push(message)
+    onWarning?.(message)
+  }
+
+  const installExt = (ext: Extension<ToolRegistration>): void => {
+    if (closed) return
+    installed.set(ext.name, ext)
+    registry.install(ext)
+  }
+
+  for (const server of enabled) {
+    installExt(
+      defineExtension({
+        name: mcpExtensionName(server.name, scopeTag),
+        namespaces: [namespaceFor(server, true)],
+      })
+    )
+  }
+  const extensionNames = [...installed.keys()]
+
+  const tasks = enabled.map(async (server) => {
+    const extName = mcpExtensionName(server.name, scopeTag)
+    try {
+      const session = await connectServer(server, cwd, (client) => {
+        clients.add(client)
+        if (closed) void client.close().catch(() => undefined)
+      })
+      if (closed) {
+        await session.client.close().catch(() => undefined)
+        return
+      }
+      const tools = buildToolsForSession(session, recordWarning)
+      installExt(
+        defineExtension({
+          name: extName,
+          namespace: namespaceFor(server, false),
+          tools,
+        })
+      )
+    } catch (error) {
+      if (!closed) {
+        recordWarning(`${server.name}: ${error instanceof Error ? error.message : String(error)}`)
+        installExt(
+          defineExtension({
+            name: extName,
+            namespaces: [namespaceFor(server, false)],
+          })
+        )
+      }
+    }
+  })
+
+  const ready = Promise.allSettled(tasks).then(() => undefined)
+
+  const close = (): Promise<void> => {
+    if (closePromise) return closePromise
+    closed = true
+    closePromise = (async () => {
+      for (const ext of installed.values()) registry.uninstall(ext)
+      installed.clear()
+      await Promise.allSettled([...clients].map((client) => client.close()))
+      await Promise.race([
+        ready,
+        new Promise<void>((resolve) => setTimeout(resolve, CLOSE_WAIT_CAP_MS)),
+      ])
+      await Promise.allSettled([...clients].map((client) => client.close()))
+      clients.clear()
+    })()
+    return closePromise
+  }
+
+  return { ready, close, extensionNames, errors }
+}
+
 export async function loadMcpExtension(
   servers: readonly DurableMcpServer[],
   cwd: string | undefined
@@ -105,69 +259,32 @@ export async function loadMcpExtension(
   const sessions: ServerSession[] = []
   const errors: string[] = []
   const tools: ToolRegistration[] = []
-
-  for (const server of enabled) {
-    let session: ServerSession
-    try {
-      session = await connectServer(server, cwd)
-    } catch (error) {
-      errors.push(`${server.name}: ${error instanceof Error ? error.message : String(error)}`)
+  const namespaces: ToolNamespace[] = []
+  const results = await Promise.all(
+    enabled.map(async (server) => {
+      try {
+        return { ok: true as const, session: await connectServer(server, cwd) }
+      } catch (error) {
+        return {
+          ok: false as const,
+          error: `${server.name}: ${error instanceof Error ? error.message : String(error)}`,
+        }
+      }
+    })
+  )
+  for (const result of results) {
+    if (!result.ok) {
+      errors.push(result.error)
       continue
     }
-    sessions.push(session)
-    for (const tool of session.tools) {
-      const { serverName, exposedName, description, inputSchema } = tool
-      const baseToolDef = {
-        name: exposedName,
-        description,
-        parameters: unsafe<Record<string, unknown>>(inputSchema),
-        execute: async (
-          args: Record<string, unknown>,
-          api: Parameters<Parameters<typeof defineTool>[0]['execute']>[1]
-        ) => {
-          const result = await session.client.callTool(serverName, args, {
-            timeoutMs: session.timeoutMs,
-          })
-          const output = toLlmContent(result)
-          if (result.isError) {
-            api.diagnostic({
-              severity: 'error',
-              message: `MCP error from ${server.name}/${serverName}`,
-            })
-            return { output, isError: true }
-          }
-          return { output }
-        },
-      }
-      const declarable = isMcpInputSchemaDeclarable(inputSchema)
-      if (!declarable) {
-        errors.push(
-          `${server.name}/${serverName}: input schema has provider-incompatible property names; restricted to codemode`
-        )
-        // Restrict to tool callers (codemode) without `deferred: true` so `tool_search` cannot
-        // promote the undeclarable schema into direct LLM tool declarations.
-        tools.push(defineTool({ ...baseToolDef, callers: ['tools'] }))
-      } else {
-        tools.push(
-          session.deferred
-            ? defineTool({ ...baseToolDef, deferred: true })
-            : defineTool(baseToolDef)
-        )
-      }
-    }
+    sessions.push(result.session)
+    namespaces.push(namespaceFor(result.session.server, false))
+    tools.push(...buildToolsForSession(result.session, (msg) => errors.push(msg)))
   }
-
   const close = async (): Promise<void> => {
     await Promise.allSettled(sessions.map((session) => session.client.close()))
   }
-
-  if (tools.length === 0) {
-    return { close, errors }
-  }
-
-  return {
-    extension: defineExtension({ name: 'openpi.mcp', tools }),
-    close,
-    errors,
-  }
+  return tools.length === 0
+    ? { close, errors }
+    : { extension: defineExtension({ name: 'openpi.mcp', namespaces, tools }), close, errors }
 }

@@ -68,7 +68,7 @@ function skillRootsFor(roots: ResourceScanRoots): SkillRoot[] {
     { dir: path.join(home, '.agents', 'skills'), scope: 'user', source: 'user-global' },
     { dir: path.join(roots.userAgentDir, 'skills'), scope: 'user', source: 'user-global' },
   ]
-  if (roots.workspacePath) {
+  if (roots.workspacePath && roots.projectTrusted === true) {
     for (const dir of ancestorDirs(roots.workspacePath)) {
       list.push({
         dir: path.join(dir, '.agents', 'skills'),

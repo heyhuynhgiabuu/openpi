@@ -9,6 +9,8 @@ export type ScannedScope = 'user' | 'project'
 export interface ResourceScanRoots {
   userAgentDir: string
   workspacePath?: string | null
+  /** Gates project-local `.pi/*` and `.agents/*` discovery (default false when omitted). */
+  projectTrusted?: boolean
   /** Optional home dir override for tests; defaults to `os.homedir()`. */
   homeDir?: string
 }
@@ -46,7 +48,7 @@ export function scopedSubdirs(roots: ResourceScanRoots, subdir: string): SkillRo
   const dirs: SkillRoot[] = [
     { dir: path.join(roots.userAgentDir, subdir), scope: 'user', source: 'user-global' },
   ]
-  if (roots.workspacePath) {
+  if (roots.workspacePath && roots.projectTrusted === true) {
     dirs.push({
       dir: path.join(roots.workspacePath, '.pi', subdir),
       scope: 'project',

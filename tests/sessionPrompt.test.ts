@@ -68,7 +68,18 @@ describe('session prompt text', () => {
       'utf-8'
     )
 
-    const scanned = scanDurableResources({ userAgentDir: agentDir, workspacePath: cwd })
+    const untrusted = scanDurableResources({
+      userAgentDir: agentDir,
+      workspacePath: cwd,
+      projectTrusted: false,
+    })
+    expect(untrusted.prompts.find((p) => p.name === 'review')?.description).toBe('Global review')
+
+    const scanned = scanDurableResources({
+      userAgentDir: agentDir,
+      workspacePath: cwd,
+      projectTrusted: true,
+    })
     const review = scanned.prompts.find((prompt) => prompt.name === 'review')
     expect(review?.description).toBe('Project review')
     expect(review?.body.trim()).toBe('PROJECT REVIEW TEMPLATE')

@@ -161,15 +161,30 @@ describe('durable tool policy', () => {
     })
     expect(deniedSoft?.block).toContain('confirmation denied')
 
-    // Out-of-workspace `read` (e.g. global skills) is not prompted by soft/scope rules,
-    // while `hard` rules still block `read` on ~/.ssh.
+    // Out-of-workspace `read` is now scope-gated (blocks without approval / prompts when ask is wired),
+    // while configured read-only skill roots (e.g. ~/.pi/agent/skills) pass without prompting.
+    const blockedOutsideRead = await evaluateToolPolicy(
+      call('read', { path: '/tmp/other-project/secret.txt' }),
+      { workspacePath: '/tmp/ws' }
+    )
+    expect(blockedOutsideRead?.block).toContain('outside-workspace')
+
     expect(
-      await evaluateToolPolicy(call('read', { path: '/tmp/other-project/SKILL.md' }), {
-        workspacePath: '/tmp/ws',
-        ask: approve,
-      })
+      await evaluateToolPolicy(
+        call('read', { path: path.join(homedir(), '.pi', 'agent', 'skills', 'demo', 'SKILL.md') }),
+        {
+          workspacePath: '/tmp/ws',
+          ask: approve,
+        }
+      )
     ).toBeUndefined()
     expect(approve).toHaveBeenCalledTimes(1)
+
+    const deniedOutsideRead = await evaluateToolPolicy(
+      call('read', { path: '/tmp/other-project/secret.txt' }),
+      { workspacePath: '/tmp/ws', ask: deny }
+    )
+    expect(deniedOutsideRead?.block).toContain('confirmation denied')
 
     // Scope rule (outside workspace) cancelled -> fails closed even if confirmed: true is present.
     const cancelledScope = await evaluateToolPolicy(

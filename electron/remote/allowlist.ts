@@ -11,6 +11,8 @@
  * or a paired device's bearer token ('bearer').
  */
 
+import { parseDurableSessionPath } from '../session/durablePath'
+
 export type RemoteHandlerId =
   | 'pair'
   | 'capabilities'
@@ -111,11 +113,14 @@ function decodeSegment(segment: string): string | null {
     // character (log injection), never a separator. Callers must also treat it
     // as final — no re-decoding, and no path.join before authorization.
     if (decoded === '' || decoded === '.' || decoded === '..') return null
-    if (decoded.includes('/') || decoded.includes('\\')) return null
     for (const char of decoded) {
       const codePoint = char.codePointAt(0) ?? 0
       if (codePoint < 0x20 || codePoint === 0x7f) return null
     }
+    // Canonical durable session URIs (`durable://<positive-int>`) carry `://` when URL-decoded;
+    // permit strictly that exact syntax while rejecting every other separator or traversal.
+    if (parseDurableSessionPath(decoded) !== null) return decoded
+    if (decoded.includes('/') || decoded.includes('\\')) return null
     return decoded
   } catch {
     return null

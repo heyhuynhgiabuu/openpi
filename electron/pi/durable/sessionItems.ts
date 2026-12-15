@@ -100,6 +100,15 @@ export function toItems(header: SessionFileHeader, entries: readonly EntryRecord
       })
       continue
     }
+    if (entry.kind === 'openpi.subagent.settled' && (!entry.model || entry.model.length === 0)) {
+      items.push({
+        source: entry.id,
+        type: 'custom',
+        timestamp: header.startedAt,
+        body: { customType: entry.kind, data: entry.data ?? null },
+      })
+      continue
+    }
     for (const message of entry.model ?? []) {
       const item: Item = {
         source: entry.id,

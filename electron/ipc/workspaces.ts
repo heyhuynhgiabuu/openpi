@@ -132,6 +132,7 @@ export function registerWorkspacesIpc(deps: WorkspacesIpcDeps): void {
       const result = workspaceTrustResultSchema.parse(
         await sessionIndex.setWorkspaceTrust(cwd, trusted)
       )
+      await deps.getDurableMainHost?.()?.onWorkspaceTrustChanged(cwd)
       return result
     }
   )
