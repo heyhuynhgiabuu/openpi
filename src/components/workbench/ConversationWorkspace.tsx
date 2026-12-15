@@ -112,7 +112,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   return (
     <div class="center-col">
       <main
-        class={`main-panel${props.sidePanelOpen || props.overviewOpen ? ' main-panel--split' : ''}${props.sidePanelOpen && props.sidePanelExpanded ? ' main-panel--side-expanded' : ''}`}
+        class={`main-panel${props.sidePanelOpen ? ' main-panel--split' : ''}${props.sidePanelOpen && props.sidePanelExpanded ? ' main-panel--side-expanded' : ''}`}
       >
         <div class="main-panel-conversation">
           <Show when={props.session.isSubSession()}>
@@ -121,26 +121,50 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               onPopToParent={() => void props.session.popToParent().catch(reportError)}
             />
           </Show>
-          <ConversationPane
-            messages={props.messages}
-            workspaceName={props.workspaceName}
-            workspaceSummary={props.session.workspaceSummary}
-            activeSessionPath={props.activeSessionPath}
-            setBottomRef={props.session.setBottomRef}
-            onFork={props.session.forkFromMessage}
-            onFileClick={props.fm.openFile}
-            onCancelTask={props.onCancelTask}
-            onOpenSubSession={props.session.openSubSession}
-            resolveTaskId={(card) => props.session.resolveTaskIdForCard(card)}
-            resolveTaskStatus={(taskId) => props.session.resolveTaskStatusForTaskId(taskId)}
-            onOpenWorkspace={props.session.openWorkspace}
-            displayPreferences={props.displayPreferences}
-            isStreaming={props.isStreaming}
-            hasMoreHistoryBefore={props.session.hasMoreHistoryBefore}
-            isLoadingOlderHistory={props.session.isLoadingOlderHistory}
-            onLoadOlderHistory={props.session.loadOlderSessionMessages}
-            scrollToMessageId={props.scrollToMessageId}
-          />
+          <div class="conversation-stage">
+            <ConversationPane
+              messages={props.messages}
+              workspaceName={props.workspaceName}
+              workspaceSummary={props.session.workspaceSummary}
+              activeSessionPath={props.activeSessionPath}
+              setBottomRef={props.session.setBottomRef}
+              onFork={props.session.forkFromMessage}
+              onFileClick={props.fm.openFile}
+              onCancelTask={props.onCancelTask}
+              onOpenSubSession={props.session.openSubSession}
+              resolveTaskId={(card) => props.session.resolveTaskIdForCard(card)}
+              resolveTaskStatus={(taskId) => props.session.resolveTaskStatusForTaskId(taskId)}
+              onOpenWorkspace={props.session.openWorkspace}
+              displayPreferences={props.displayPreferences}
+              isStreaming={props.isStreaming}
+              hasMoreHistoryBefore={props.session.hasMoreHistoryBefore}
+              isLoadingOlderHistory={props.session.isLoadingOlderHistory}
+              onLoadOlderHistory={props.session.loadOlderSessionMessages}
+              scrollToMessageId={props.scrollToMessageId}
+            />
+            <Show when={props.overviewOpen}>
+              <OverviewCard
+                changeCount={props.changeCount}
+                reviewChangeCount={reviewChangeCount()}
+                subagents={props.session.subagents}
+                todoFiles={props.session.todoFiles}
+                isStreaming={props.isStreaming}
+                messages={props.messages}
+                cwd={props.cwd}
+                onOpenReview={() => props.overviewHandlers.onOpenReview()}
+                onOpenFiles={() => props.overviewHandlers.onOpenFiles()}
+                onOpenChanges={() => props.overviewHandlers.onOpenChanges()}
+                onOpenHistory={() => props.overviewHandlers.onOpenHistory()}
+                onOpenFileSearch={() => props.overviewHandlers.onOpenFileSearch()}
+                onOpenTerminal={props.overviewHandlers.onOpenTerminal}
+                onOpenBrowser={props.overviewHandlers.onOpenBrowser}
+                onOpenSideQuestion={props.overviewHandlers.onOpenSideQuestion}
+                onOpenSubagent={(id) => props.overviewHandlers.onOpenSubagent(id)}
+                onOpenFile={props.fm.openFile}
+                onOpenExternal={(url) => void window.openpi.openExternal(url).catch(reportError)}
+              />
+            </Show>
+          </div>
 
           <div class="widget-tray">
             <SubagentWidget
@@ -251,29 +275,6 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           onSyncActionChange={props.onSyncActionChange}
           onSyncMessageChange={props.onSyncMessageChange}
         />
-
-        <Show when={props.overviewOpen}>
-          <OverviewCard
-            changeCount={props.changeCount}
-            reviewChangeCount={reviewChangeCount()}
-            subagents={props.session.subagents}
-            todoFiles={props.session.todoFiles}
-            isStreaming={props.isStreaming}
-            messages={props.messages}
-            cwd={props.cwd}
-            onOpenReview={() => props.overviewHandlers.onOpenReview()}
-            onOpenFiles={() => props.overviewHandlers.onOpenFiles()}
-            onOpenChanges={() => props.overviewHandlers.onOpenChanges()}
-            onOpenHistory={() => props.overviewHandlers.onOpenHistory()}
-            onOpenFileSearch={() => props.overviewHandlers.onOpenFileSearch()}
-            onOpenTerminal={props.overviewHandlers.onOpenTerminal}
-            onOpenBrowser={props.overviewHandlers.onOpenBrowser}
-            onOpenSideQuestion={props.overviewHandlers.onOpenSideQuestion}
-            onOpenSubagent={(id) => props.overviewHandlers.onOpenSubagent(id)}
-            onOpenFile={props.fm.openFile}
-            onOpenExternal={(url) => void window.openpi.openExternal(url).catch(reportError)}
-          />
-        </Show>
       </main>
 
       <Show when={sessionMapOpen() ? (props.session.ready?.sessionFile ?? null) : null}>

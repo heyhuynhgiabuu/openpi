@@ -162,7 +162,7 @@ describe('TopBar primary surface tab forwarding and deduplication', () => {
     const onSelectHome = vi.fn()
     const sessionTabs = [makeTab('durable://1', 'Alpha')]
 
-    const { getByText } = render(() => (
+    const { getByLabelText } = render(() => (
       <TopBar
         sessionName="Alpha"
         onRenameSession={() => undefined}
@@ -175,7 +175,7 @@ describe('TopBar primary surface tab forwarding and deduplication', () => {
       />
     ))
 
-    fireEvent.click(getByText('Home'))
+    fireEvent.click(getByLabelText('Home'))
     expect(onSelectHome).toHaveBeenCalledTimes(1)
   })
 })

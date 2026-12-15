@@ -206,7 +206,7 @@
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 36px clamp(18px, 3vw, 42px) 64px;
+  padding: 28px clamp(24px, 3.5vw, 48px) 56px;
   display: flex;
   flex-direction: column;
 }
@@ -1749,8 +1749,9 @@
 }
 /* In a narrow column (split view), reduce horizontal padding */
 .main-panel-conversation .composer-wrap {
-  padding-left: clamp(18px, 3vw, 42px);
-  padding-right: clamp(18px, 3vw, 42px);
+  padding-left: clamp(24px, 3.5vw, 48px);
+  padding-right: clamp(24px, 3.5vw, 48px);
+  padding-bottom: 20px;
 }
 .composer-inner {
   width: 100%;

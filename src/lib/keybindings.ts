@@ -132,7 +132,27 @@ export function formatKeyLabel(keys: string): string {
     .replace(/Arrow/g, '')
 }
 
-export function keyEventToBinding(e: KeyboardEvent): string | null {
+const CODE_KEY_MAP = new Map<string, string>([
+  ['Backquote', '`'],
+  ['Comma', ','],
+  ['Period', '.'],
+  ['Quote', "'"],
+  ['Slash', '/'],
+  ['Backslash', '\\'],
+  ['BracketLeft', '['],
+  ['BracketRight', ']'],
+  ['Minus', '-'],
+  ['Equal', '='],
+  ['Semicolon', ';'],
+])
+
+function keyFromCode(code: string): string | null {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3)
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5)
+  return CODE_KEY_MAP.get(code) ?? null
+}
+
+export function keyEventToBinding(e: KeyboardEvent, mac: boolean = isMacPlatform()): string | null {
   if (['Control', 'Shift', 'Alt', 'Meta', 'CapsLock', 'Fn'].includes(e.key)) return null
 
   const parts: string[] = []
@@ -162,7 +182,12 @@ export function keyEventToBinding(e: KeyboardEvent): string | null {
     ']': ']',
   }
 
-  const mappedKey = keyMap[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key)
+  // On macOS, Option/Alt turns printable keys into composed chars or dead keys (e.g. Option+O -> 'ø').
+  // Restrict to macOS so Windows/Linux AltGr text entry (e.g. Polish AltGr+O -> 'ó') is never hijacked as a shortcut.
+  const needsAltCodeFallback = mac && e.altKey && (e.key === 'Dead' || !/^[\x20-\x7e]$/.test(e.key))
+  const altCodeKey = needsAltCodeFallback ? keyFromCode(e.code) : null
+  const mappedKey =
+    keyMap[e.key] ?? altCodeKey ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key)
   parts.push(mappedKey)
 
   if (parts.length === 1 && !['Escape', 'Enter'].includes(mappedKey)) return null
@@ -219,7 +244,7 @@ export function eventMatchesBinding(
   mac: boolean = isMacPlatform()
 ): boolean {
   if (!binding || binding === 'Unassigned') return false
-  const eventBinding = keyEventToBinding(e)
+  const eventBinding = keyEventToBinding(e, mac)
   return (
     eventBinding !== null && platformBinding(eventBinding, mac) === platformBinding(binding, mac)
   )

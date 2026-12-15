@@ -7,6 +7,7 @@ import {
   KEYBINDING_ACTION_IDS,
   KEYBINDING_CONFIG,
   KEYBINDINGS_PREF_KEY,
+  keyEventToBinding,
   loadCustomKeybindings,
   saveCustomKeybindings,
 } from '../src/lib/keybindings'
@@ -97,6 +98,67 @@ describe('keybindings config', () => {
       expect(eventMatchesBinding(press({ ctrlKey: true }), 'Cmd+R', false)).toBe(false)
       const altR = new KeyboardEvent('keydown', { key: 'r', altKey: true, shiftKey: true })
       expect(eventMatchesBinding(altR, rename, false)).toBe(false)
+    })
+
+    it('resolves macOS Option-composed and dead keys via event.code (e.g. Cmd+Option+O)', () => {
+      const cmdOptO = new KeyboardEvent('keydown', {
+        key: 'ø',
+        code: 'KeyO',
+        altKey: true,
+        metaKey: true,
+      })
+      expect(keyEventToBinding(cmdOptO, true)).toBe('Alt+Cmd+O')
+      expect(
+        eventMatchesBinding(cmdOptO, KEYBINDING_CONFIG.toggleOverviewPanel.defaultKeys, true)
+      ).toBe(true)
+
+      const cmdOptShiftN = new KeyboardEvent('keydown', {
+        key: 'Dead',
+        code: 'KeyN',
+        altKey: true,
+        shiftKey: true,
+        metaKey: true,
+      })
+      expect(
+        eventMatchesBinding(cmdOptShiftN, KEYBINDING_CONFIG.newWorktreeSession.defaultKeys, true)
+      ).toBe(true)
+
+      const cmdOptBracket = new KeyboardEvent('keydown', {
+        key: '“',
+        code: 'BracketLeft',
+        altKey: true,
+        metaKey: true,
+      })
+      expect(
+        eventMatchesBinding(cmdOptBracket, KEYBINDING_CONFIG.previousMessage.defaultKeys, true)
+      ).toBe(true)
+
+      const altUp = new KeyboardEvent('keydown', {
+        key: 'ArrowUp',
+        code: 'ArrowUp',
+        altKey: true,
+      })
+      expect(keyEventToBinding(altUp, true)).toBe('Alt+Up')
+
+      // Non-QWERTY Alt shortcut with valid ASCII e.key preserves the layout key instead of QWERTY e.code.
+      const azertyCtrlAltA = new KeyboardEvent('keydown', {
+        key: 'a',
+        code: 'KeyQ',
+        altKey: true,
+        ctrlKey: true,
+      })
+      expect(keyEventToBinding(azertyCtrlAltA, true)).toBe('Ctrl+Alt+A')
+
+      // Windows AltGr text entry (e.g. Polish AltGr+O -> 'ó') must not match Overview shortcut.
+      const windowsAltGrO = new KeyboardEvent('keydown', {
+        key: 'ó',
+        code: 'KeyO',
+        ctrlKey: true,
+        altKey: true,
+      })
+      expect(
+        eventMatchesBinding(windowsAltGrO, KEYBINDING_CONFIG.toggleOverviewPanel.defaultKeys, false)
+      ).toBe(false)
     })
   })
 

@@ -70,7 +70,7 @@ export function useWorkbenchChrome() {
 
   const toggleOverview = () => {
     const next = !overviewOpen()
-    if (next) closeSidePanel()
+    if (next && sidePanelExpanded()) setSidePanelExpanded(false)
     setOverviewOpen(next)
   }
 

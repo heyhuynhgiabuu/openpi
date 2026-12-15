@@ -23,13 +23,14 @@
 }
 /* ── Topbar — primary surface strip ──────────────────────────────────── */
 .topbar {
-  height: 48px;
+  height: 40px;
   flex-shrink: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
+  align-items: stretch;
   padding: 0 8px 0 0;
   background: var(--canvas);
+  border-block-end: 1px solid var(--hairline);
   gap: 0;
 }
 
@@ -43,13 +44,16 @@
 .topbar-center {
   flex: 1;
   min-inline-size: 0;
+  block-size: 100%;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
   overflow: hidden;
-  padding: 0 8px;
+  padding: 0 8px 0 0;
 }
 .topbar-name-input {
+  align-self: center;
+  block-size: 26px;
   background: var(--surface-soft);
   border: 1px solid var(--hairline-strong);
   border-radius: 3px;
@@ -165,23 +169,25 @@
 /* ── TopBar: primary surface tabs (#347) ─────────────────────────────── */
 .topbar-tabs-nav {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
   min-inline-size: 0;
+  block-size: 100%;
   flex: 1 1 auto;
   max-inline-size: 100%;
 }
 
 .topbar-tabs {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   flex-wrap: nowrap;
-  gap: 2px;
+  gap: 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
   scroll-snap-type: inline proximity;
   min-inline-size: 0;
+  block-size: 100%;
   flex: 0 1 auto;
 }
 .topbar-tabs::-webkit-scrollbar {
@@ -193,9 +199,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  block-size: 26px;
-  padding-inline: 8px 4px;
-  border-radius: var(--r-md);
+  block-size: 100%;
+  padding-inline: 10px 6px;
+  border-radius: 0;
   font-size: 12px;
   color: var(--mute);
   white-space: nowrap;
@@ -208,10 +214,16 @@
   max-inline-size: 168px;
   scroll-snap-align: start;
 }
-.topbar-tab--home {
+.topbar-tab--home,
+.topbar-tab--home[data-active],
+.topbar-tab--home.is-active {
   flex: 0 0 auto;
-  min-inline-size: max-content;
+  min-inline-size: 36px;
   max-inline-size: none;
+  padding-inline: 0;
+}
+.topbar-tab--home .topbar-tab-main {
+  justify-content: center;
   padding-inline: 8px;
 }
 .topbar-tab:hover {
@@ -222,21 +234,20 @@
 .topbar-tab.is-active {
   background: var(--surface-card);
   color: var(--ink);
+  font-weight: 500;
+  box-shadow:
+    inset 1px 0 0 var(--hairline),
+    inset -1px 0 0 var(--hairline);
+}
+.topbar-tab[data-active]:not(.topbar-tab--home),
+.topbar-tab.is-active:not(.topbar-tab--home) {
   min-inline-size: min(max-content, 200px);
 }
-.topbar-tab[data-active]::after,
-.topbar-tab.is-active::after {
-  content: '';
-  position: absolute;
-  inset-inline: 6px;
-  inset-block-end: 0;
-  border-block-end: 2px solid var(--ink);
-  pointer-events: none;
-}
 @media (forced-colors: active) {
-  .topbar-tab[data-active]::after,
-  .topbar-tab.is-active::after {
-    border-block-end-color: Highlight;
+  .topbar-tab[data-active],
+  .topbar-tab.is-active {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
   }
 }
 
@@ -297,9 +308,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: center;
   flex-shrink: 0;
-  min-inline-size: 26px;
-  min-block-size: 26px;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  margin-inline-start: 4px;
   padding: 0;
   border: 0;
   border-radius: var(--r-md);
@@ -317,13 +330,14 @@
 
 /* ── Session context sub-header (#348) ───────────────────────────────── */
 .session-subheader {
-  min-block-size: 34px;
+  block-size: 39px;
+  box-sizing: border-box;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 12px;
+  padding: 0 12px;
   border-block-end: 1px solid var(--hairline);
   background: var(--canvas);
 }
@@ -921,15 +935,15 @@ body.panel-dragging {
 }
 
 .main-panel {
-  border-radius: var(--r-lg);
-  margin: 0 0 8px 8px;
+  border-radius: 0;
+  margin: 0;
   min-width: 0;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface-inset);
-  border: 1px solid var(--hairline-soft);
+  border: none;
   overflow: hidden;
   position: relative;
 }
@@ -950,6 +964,15 @@ body.panel-dragging {
   position: relative;
 }
 
+.conversation-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 /* Preview column inside split — fixed width, capped responsively. */
 .main-panel-preview {
   flex: 0 1 auto;
@@ -959,7 +982,7 @@ body.panel-dragging {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-left: 1px solid var(--hairline-soft);
+  border-left: 1px solid var(--hairline);
 }
 .main-panel-preview[hidden] {
   display: none !important;
@@ -2352,6 +2375,7 @@ body.panel-dragging {
   min-height: 0;
   display: flex;
   background: var(--canvas);
+  border-inline-end: 1px solid var(--hairline);
 }
 .sidebar-panel {
   display: flex;
@@ -2363,10 +2387,12 @@ body.panel-dragging {
 }
 
 .sidebar-header {
+  block-size: 39px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px 6px;
+  padding: 0 12px;
 }
 .sidebar-heading {
   font-size: 13px;
@@ -2443,9 +2469,9 @@ body.panel-dragging {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding-block: 8px 10px;
+  padding-block: 4px 10px;
   background: var(--canvas);
-  border-inline-end: 1px solid var(--hairline-soft);
+  border-inline-end: 1px solid var(--hairline);
 }
 .app-rail-group {
   display: flex;
@@ -2456,10 +2482,12 @@ body.panel-dragging {
 }
 .app-rail-btn {
   position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-inline-size: 30px;
+  block-size: 30px;
   min-block-size: 30px;
   padding: 0;
   border: 1px solid transparent;

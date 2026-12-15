@@ -49,6 +49,8 @@ describe('TopBarSessionTabs', () => {
     expect(allTabs).toHaveLength(2)
     expect(allTabs[0]?.classList.contains('topbar-tab--home')).toBe(true)
     expect(allTabs[0]?.querySelector('.topbar-tab-close')).toBeNull()
+    expect(allTabs[0]?.querySelector('.topbar-tab-label')).toBeNull()
+    expect(allTabs[0]?.querySelector('button')?.getAttribute('aria-label')).toBe('Home')
     expect(allTabs[0]?.querySelector('button')?.getAttribute('aria-current')).toBe('page')
     expect(allTabs[1]?.querySelector('button')?.getAttribute('aria-current')).toBeNull()
 
@@ -85,7 +87,7 @@ describe('TopBarSessionTabs', () => {
       />
     ))
 
-    fireEvent.dblClick(view.getByText('Home'))
+    fireEvent.dblClick(view.getByLabelText('Home'))
     fireEvent.dblClick(view.getByText('Beta'))
     expect(onStartEdit).not.toHaveBeenCalled()
 
