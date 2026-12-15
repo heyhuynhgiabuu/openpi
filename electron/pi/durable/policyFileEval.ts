@@ -1,0 +1,214 @@
+import { homedir } from 'node:os'
+import path from 'node:path'
+import type { ToolHookCall } from '@earendil-works/pi-durable'
+import type { ConfirmRememberOption } from '../../../src/lib/extensionUiTypes'
+import type {
+  PermissionMode,
+  PermissionRule,
+  PermissionRuleAction,
+  PermissionRuleCategory,
+  PermissionScope,
+} from '../../../src/lib/permissionTypes'
+import { matchPermissionRule } from '../../services/permissionStore'
+import {
+  canonicalizeLocalPath,
+  checkProtectedPath,
+  type PathViolation,
+} from '../../services/protectedPaths'
+import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
+import { checkRemoteProtectedPath, resolveToolPath } from './policyPath'
+import { planReview } from './review'
+import type { PolicyEvalContext, UnifiedPolicyPlan } from './policyEvaluation'
+
+const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32'
+
+export function isUnderRoot(targetPath: string, rootDir: string): boolean {
+  const norm = (value: string) => {
+    const canonical = canonicalizeLocalPath(value)
+    return CASE_INSENSITIVE_FS ? canonical.toLowerCase() : canonical
+  }
+  const rel = path.relative(norm(rootDir), norm(targetPath))
+  if (rel === '..' || rel.startsWith(`..${path.sep}`)) return false
+  return !path.isAbsolute(rel)
+}
+
+function isAllowedSkillRead(resolved: string, options: PolicyEvalContext): boolean {
+  if (options.isRemote) return false
+  const home = homedir()
+  const roots: string[] = [
+    path.join(home, '.pi', 'agent', 'skills'),
+    path.join(home, '.pi', 'agent', 'prompts'),
+    path.join(home, '.agents', 'skills'),
+  ]
+  if (options.userAgentDir) {
+    roots.push(path.join(options.userAgentDir, 'skills'))
+    roots.push(path.join(options.userAgentDir, 'prompts'))
+  }
+  if (options.allowedReadRoots) roots.push(...options.allowedReadRoots)
+  return roots.some((root) => isUnderRoot(resolved, root))
+}
+
+export function checkPathViolation(
+  resolved: string,
+  options: PolicyEvalContext
+): PathViolation | null {
+  if (!options.isRemote) return checkProtectedPath(resolved, options.workspacePath ?? null)
+  const lexical = checkRemoteProtectedPath(resolved, options.workspacePath ?? null)
+  if (lexical?.level === 'hard') return lexical
+  if (options.canonicalRemotePath && options.canonicalRemotePath !== resolved) {
+    const canonical = checkRemoteProtectedPath(
+      options.canonicalRemotePath,
+      options.workspacePath ?? null
+    )
+    if (canonical?.level === 'hard') return canonical
+    return lexical ?? canonical
+  }
+  return lexical
+}
+
+const ACTION_RANK: Readonly<Record<PermissionRuleAction, number>> = { allow: 1, ask: 2, deny: 3 }
+
+function matchFileRule(
+  rules: readonly PermissionRule[],
+  scope: PermissionScope,
+  category: PermissionRuleCategory,
+  resolved: string,
+  canonicalRemote?: string | null
+): PermissionRuleAction | null {
+  const lexical = matchPermissionRule(rules, scope, category, resolved)
+  if (!canonicalRemote || canonicalRemote === resolved) return lexical
+  const canonical = matchPermissionRule(rules, scope, category, canonicalRemote)
+  if (lexical === null) return canonical
+  if (canonical === null) return lexical
+  return ACTION_RANK[canonical] > ACTION_RANK[lexical] ? canonical : lexical
+}
+
+export async function planFileToolPolicy(params: {
+  call: ToolHookCall
+  target: string
+  options: PolicyEvalContext
+  scope: PermissionScope
+  mode: PermissionMode
+  rules: readonly PermissionRule[]
+  doc: ConversationPolicyState
+  makeConfirm: (
+    title: string,
+    message: string,
+    denyBlock: string,
+    rememberOptions?: ConfirmRememberOption[],
+    grantMeta?: PolicyGrantMeta
+  ) => UnifiedPolicyPlan
+}): Promise<UnifiedPolicyPlan> {
+  const { call, target, options, scope, mode, rules, doc, makeConfirm } = params
+  const resolved = resolveToolPath(target, options.workspacePath, options.isRemote)
+  const category = call.name === 'read' ? 'file_read' : 'file_write'
+  const ruleAction = matchFileRule(
+    rules,
+    scope,
+    category,
+    resolved,
+    options.isRemote ? options.canonicalRemotePath : null
+  )
+  if (ruleAction === 'deny') {
+    return {
+      kind: 'block',
+      reason: `Blocked by permission rule: ${call.name} on ${resolved} is denied.`,
+    }
+  }
+  const convAllowed =
+    ruleAction !== 'ask' &&
+    (category === 'file_read'
+      ? doc.allowedReadPaths?.includes(resolved) === true
+      : doc.allowedWritePaths?.includes(resolved) === true)
+  const explicitlyAllowed = ruleAction === 'allow' || convAllowed
+
+  let violation = checkPathViolation(resolved, options)
+  if (violation && violation.level !== 'soft' && violation.level !== 'scope') violation = null
+  if (
+    violation &&
+    call.name === 'read' &&
+    violation.rule === 'pi-memory' &&
+    options.workspacePath &&
+    !options.isRemote &&
+    isUnderRoot(resolved, options.workspacePath)
+  ) {
+    violation = null
+  }
+  if (
+    violation &&
+    call.name === 'read' &&
+    violation.level === 'scope' &&
+    isAllowedSkillRead(resolved, options)
+  ) {
+    violation = null
+  }
+
+  const isMutatingFile = call.name === 'write' || call.name === 'edit'
+  const reviewPrefOn = options.review
+    ? options.review.isEnabled
+      ? options.review.isEnabled()
+      : options.review.enabled
+    : false
+  const wantsMutationGate =
+    isMutatingFile &&
+    (mode === 'strict' || (mode === 'scoped' && reviewPrefOn)) &&
+    !doc.skipPreApplyReview &&
+    !explicitlyAllowed
+
+  if (wantsMutationGate && options.review) {
+    const planned = await planReview(
+      { ...options.review, enabled: true, isEnabled: () => true },
+      call,
+      options.signal,
+      options.workspacePath ?? undefined,
+      options.conversationId,
+      options.isRemote,
+      options.ctx
+    )
+    if (planned) {
+      if (violation) {
+        const warning = `[Protected path: ${violation.reason}]`
+        if (planned.request.method === 'preapply_review') {
+          planned.request.review.summary = `${warning} · ${planned.request.review.summary}`
+        } else if (planned.request.method === 'confirm') {
+          planned.request.message = `${warning}\n\n${planned.request.message ?? ''}`
+        }
+      }
+      return {
+        kind: 'gate',
+        signalKey: `review:${call.id}`,
+        request: planned.request,
+        evaluate: planned.evaluate,
+      }
+    }
+  }
+
+  const needsConfirm =
+    wantsMutationGate ||
+    (violation !== null && !explicitlyAllowed && mode !== 'yolo') ||
+    ruleAction === 'ask'
+  if (!needsConfirm) return { kind: 'allow' }
+
+  const reason =
+    violation?.reason ??
+    (wantsMutationGate
+      ? `${mode === 'strict' ? 'Strict mode' : 'Pre-apply review'} requires confirmation before ${call.name}.`
+      : `Permission rule requires confirmation before ${call.name}.`)
+  const ruleLabel = violation?.rule ?? (wantsMutationGate ? `mode:${mode}` : 'permission-rule')
+  const rememberOptions: ConfirmRememberOption[] | undefined =
+    ruleAction === 'ask'
+      ? undefined
+      : violation?.level === 'soft'
+        ? [{ scope: 'conversation', label: 'Allow for conversation' }]
+        : [
+            { scope: 'conversation', label: 'Allow for conversation' },
+            { scope: 'always', label: 'Always allow' },
+          ]
+  return makeConfirm(
+    `Confirm ${call.name} on protected path`,
+    `${reason}\n\nPath: ${resolved}\nRule: ${ruleLabel}`,
+    `Blocked by desktop policy: ${reason} (${ruleLabel}) — confirmation denied`,
+    rememberOptions,
+    rememberOptions ? { kind: category, path: resolved, scope } : undefined
+  )
+}

@@ -29,6 +29,8 @@ export interface BrowserToolsDeps {
   ) => Promise<boolean>
   /** Watch a conversation's run settle — covers untracked conversations too. */
   watchRunSettled?: (conversationId: number, onSettled: () => void) => Promise<() => Promise<void>>
+  /** True when `openpi.policy` already ran the durable origin gate in `beforeTool`. */
+  durableOriginGate?: boolean
   isMacPlatform?: boolean
 }
 

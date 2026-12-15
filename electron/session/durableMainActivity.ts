@@ -38,7 +38,13 @@ export function createDurableMainActivity(deps: {
     onUpdate: (entry) => deps.hostDeps.onActivityUpdate?.(entry),
     captureNotification: deps.hostDeps.captureNotification,
     log: deps.hostDeps.log,
-    onRunSettled: (conversationId) => getBrowserAgentBridge()?.endRun(conversationId),
+    onRunSettled: (conversationId) => {
+      getBrowserAgentBridge()?.endRun(conversationId)
+      void deps
+        .getHarness()
+        .then((h) => h.clearTurnSkipPreApply(conversationId))
+        .catch(() => undefined)
+    },
   })
   const uiGate = createMainExtensionUiGate({
     emitSidecarMessage: deps.emitSidecarMessage,

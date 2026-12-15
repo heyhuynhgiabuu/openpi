@@ -1663,3 +1663,181 @@
   min-width: 96px;
   width: 112px;
 }
+
+/* ── Permissions Section & Rules Drawer ─────────────────────────────── */
+.osp-perm-adv-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.osp-perm-adv-toggle:hover {
+  color: var(--ink);
+}
+
+.osp-perm-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  margin-left: 2px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  color: var(--mute);
+}
+
+.osp-perm-drawer {
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.osp-perm-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.osp-perm-drawer-head .osp-row-name {
+  margin-bottom: 0;
+}
+
+.osp-perm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.osp-perm-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  align-self: flex-start;
+}
+
+.osp-perm-tab {
+  background: transparent;
+  border: none;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--mute);
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.osp-perm-tab:hover {
+  color: var(--ink);
+}
+
+.osp-perm-tab.is-active {
+  background: var(--surface-card);
+  color: var(--ink);
+  font-weight: 540;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.osp-perm-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--mute);
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+}
+
+.osp-perm-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.osp-perm-add-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.osp-perm-action-select {
+  width: 96px;
+  flex-shrink: 0;
+}
+
+.osp-perm-pattern-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.osp-perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.osp-perm-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+}
+
+.osp-perm-action-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+
+.osp-perm-action-pill.is-allow {
+  color: #4ade80;
+}
+
+.osp-perm-action-pill.is-ask {
+  color: #f59e0b;
+}
+
+.osp-perm-action-pill.is-deny {
+  color: #f87171;
+}
+
+.osp-perm-pattern {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.osp-perm-empty {
+  padding: 4px 2px;
+}

@@ -111,4 +111,10 @@ export const eventsApi = {
 
   resolveExtensionUi: (response: ExtensionUiResponse): Promise<void> =>
     ipcRenderer.invoke(IPC.RESOLVE_EXTENSION_UI, response),
+
+  onPermissionsChanged: (cb: () => void) => {
+    const handler = () => cb()
+    ipcRenderer.on(IPC.PERMISSIONS_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC.PERMISSIONS_CHANGED, handler)
+  },
 } as const

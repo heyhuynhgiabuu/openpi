@@ -1,67 +1,34 @@
 import type { Context } from '@earendil-works/chord/context'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { Harness, type Conversation } from '@earendil-works/pi-durable'
-import { CodingTools } from '@earendil-works/pi-durable/tools'
 import { slashCommandsOf } from './commands'
 import { attachDurableEvents, watchConversationSettled } from './events'
 import { conversationIdOf } from './ids'
 import { importSessionInto } from './importer'
-import {
-  bashInConversation,
-  compactConversation,
-  configureConversation,
-  forkTrackedConversation,
-  navigateTrackedConversation,
-  openTrackedConversation,
-  promptConversation,
-  queueConversation,
-  setConversationName,
-  statsForConversation,
-  type TrackedConversation,
-} from './multiHarnessOps'
-import {
-  buildAgentConfig,
-  createMcpIsolationReconciler,
-  registerTrackedEntry,
-  toManagedConversationState,
-} from './multiHarnessMcp'
-import {
-  exportTrackedConversation,
-  readConversationTrajectoryOnly,
-  trajectoryForTrackedConversation,
-  treeForTrackedConversation,
-} from './multiHarnessReadOps'
+import * as ops from './multiHarnessOps'
+import type { TrackedConversation } from './multiHarnessOps'
+import * as mcp from './multiHarnessMcp'
+import * as readOps from './multiHarnessReadOps'
 import { stopBackgroundSubagent } from './subagentControl'
 import { resolveSubagentOwnershipInStore } from './subagentOwnership'
 import { effectiveAgentCwd } from './multiHarnessEnv'
+import { inheritConversationPolicyOnCreate } from './policyDoc'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
-import type {
-  CreateConversationInput,
-  ImportJsonlConversationInput,
-  ImportJsonlConversationResult,
-  ManagedConversationState,
-  MultiDurableHarness,
-  MultiDurableHarnessOptions,
-  OpenConversationInput,
-} from './multiHarnessTypes'
-import {
-  attachLiveViewSubscription,
-  loadOlderConversationEntries,
-  snapshotConversationView,
-} from './multiHarnessView'
+import type * as types from './multiHarnessTypes'
+import * as viewOps from './multiHarnessView'
 import { expandInput } from './sections'
 
 const ctx: Context = BACKGROUND_CONTEXT
 export async function openMultiDurableHarness(
-  options: MultiDurableHarnessOptions
-): Promise<MultiDurableHarness> {
+  options: types.MultiDurableHarnessOptions
+): Promise<types.MultiDurableHarness> {
   const tracked = new Map<number, TrackedConversation>()
   const childWorkspaces = new Map<number, string>()
   const activeStops = new Set<() => Promise<void>>()
   const workspaceOf = (conversationId: number): string | null =>
     tracked.get(conversationId)?.cwd ?? childWorkspaces.get(conversationId) ?? null
   const env = createMultiHarnessEnvironment(options, workspaceOf, ctx)
-  if (options.tools !== false) env.registry.install(CodingTools)
+  env.installCodingTools()
   const codemode = env.installCodemode()
   const closeMcp = await env.installMcp()
   await env.installBrowserTools()
@@ -78,6 +45,8 @@ export async function openMultiDurableHarness(
         const parentCwd = parentId !== undefined ? workspaceOf(Number(parentId)) : null
         if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
         await env.envController.inheritOnCreate(tx, conversation)
+        const inherited = await inheritConversationPolicyOnCreate(tx, conversation)
+        if (inherited) env.permissions.syncFromPolicyDoc(Number(conversation.id), inherited)
       },
       onReport: (report) => options.onReport?.(report),
     },
@@ -96,15 +65,15 @@ export async function openMultiDurableHarness(
     cwd: string,
     branches?: Conversation[]
   ) =>
-    registerTrackedEntry(
+    mcp.registerTrackedEntry(
       tracked,
       (id, ws) => env.envController.hydrateFromWorkspaceKey(id, ws),
       conversation,
       cwd,
       branches
     )
-  const toState = (entry: TrackedConversation): Promise<ManagedConversationState> =>
-    toManagedConversationState(entry, ctx)
+  const toState = (entry: TrackedConversation): Promise<types.ManagedConversationState> =>
+    mcp.toManagedConversationState(entry, ctx)
 
   const trackStop = (fn: () => Promise<void>): (() => Promise<void>) => {
     const stop = async (): Promise<void> => {
@@ -117,7 +86,7 @@ export async function openMultiDurableHarness(
   const warnWatch = (err: unknown): void => {
     env.diagnostics.push({ type: 'warning', message: `Durable watch failed: ${String(err)}` })
   }
-  const mcpIso = createMcpIsolationReconciler({
+  const mcpIso = mcp.createMcpIsolationReconciler({
     registry: env.registry,
     foreignMcpExtensionsFor: (cwd) => env.foreignMcpExtensionsFor(cwd),
     childWorkspaces,
@@ -125,15 +94,23 @@ export async function openMultiDurableHarness(
     ctx,
   })
 
+  const spawnOwnerless = async (
+    cwd: string,
+    cfg: Pick<types.CreateConversationInput, 'model' | 'thinkingLevel'>
+  ) => {
+    await env.syncWorkspaceTrust(cwd)
+    const foreign = mcpIso.foreignExtensions(cwd)
+    const agent = mcp.buildAgentConfig(cfg, effectiveAgentCwd(cwd), foreign)
+    const conversation = await harness.createConversation(
+      { ownership: { kind: 'ownerless' }, agent },
+      ctx
+    )
+    return { conversation, foreign }
+  }
+
   return {
-    async createConversation(input: CreateConversationInput): Promise<ManagedConversationState> {
-      await env.syncWorkspaceTrust(input.cwd)
-      const foreign = mcpIso.foreignExtensions(input.cwd)
-      const agent = buildAgentConfig(input, effectiveAgentCwd(input.cwd), foreign)
-      const conversation = await harness.createConversation(
-        { ownership: { kind: 'ownerless' }, agent },
-        ctx
-      )
+    async createConversation(input: types.CreateConversationInput) {
+      const { conversation, foreign } = await spawnOwnerless(input.cwd, input)
       await env.envController.persistWorkspaceEnv(harness, Number(conversation.id), input.cwd, ctx)
       mcpIso.record(Number(conversation.id), foreign)
       const entry = registerConversation(conversation, input.cwd)
@@ -141,24 +118,18 @@ export async function openMultiDurableHarness(
       return toState(entry)
     },
 
-    openConversation: async (input: OpenConversationInput): Promise<ManagedConversationState> => {
+    openConversation: async (input: types.OpenConversationInput) => {
       await env.syncWorkspaceTrust(input.cwd)
       return toState(
-        await openTrackedConversation(harness, tracked, input, registerConversation, ctx, () =>
+        await ops.openTrackedConversation(harness, tracked, input, registerConversation, ctx, () =>
           mcpIso.reconcile(tracked.values())
         )
       )
     },
-    async importJsonlConversation(
-      input: ImportJsonlConversationInput
-    ): Promise<ImportJsonlConversationResult> {
-      await env.syncWorkspaceTrust(input.cwd)
-      const foreign = mcpIso.foreignExtensions(input.cwd)
-      const agent = buildAgentConfig({ model: input.model }, effectiveAgentCwd(input.cwd), foreign)
-      const conv = await harness.createConversation(
-        { ownership: { kind: 'ownerless' }, agent },
-        ctx
-      )
+    async importJsonlConversation(input: types.ImportJsonlConversationInput) {
+      const { conversation: conv, foreign } = await spawnOwnerless(input.cwd, {
+        model: input.model,
+      })
       const importResult = await importSessionInto(conv, input.filePath, ctx)
       mcpIso.record(Number(conv.id), foreign)
       registerConversation(conv, input.cwd)
@@ -167,51 +138,62 @@ export async function openMultiDurableHarness(
     },
     hasConversation: (id) => tracked.has(id),
     listOpenConversationIds: () => [...tracked.keys()],
-    prompt: (id, content, requestId) =>
-      promptConversation(requireTracked(id), content, ctx, requestId),
-    queue: (id, content, mode, displayText, requestId) =>
-      queueConversation(requireTracked(id), content, mode, ctx, displayText, requestId),
+    prompt: async (id, content, requestId) => {
+      await env.permissions.clearTurnSkipPreApply(id)
+      return ops.promptConversation(requireTracked(id), content, ctx, requestId)
+    },
+    queue: async (id, content, mode, displayText, requestId) => {
+      await env.permissions.clearTurnSkipPreApply(id)
+      return ops.queueConversation(requireTracked(id), content, mode, ctx, displayText, requestId)
+    },
     getImageProcessor: () => env.getImageProcessor(),
     async abort(conversationId: number): Promise<void> {
       const entry = requireTracked(conversationId)
       entry.abortGeneration += 1
       await entry.conversation.abort(ctx)
+      await env.permissions.clearTurnSkipPreApply(conversationId)
       await env.uiGate.prunePendingGates(ctx).catch(() => undefined)
     },
-    configure: (id, change) => configureConversation(requireTracked(id), change, ctx),
+    configure: (id, change) => ops.configureConversation(requireTracked(id), change, ctx),
     compact: (id, instructions) =>
-      compactConversation(harness, requireTracked(id), instructions, ctx),
+      ops.compactConversation(harness, requireTracked(id), instructions, ctx),
     async executeBash(id, command, bash) {
       const entry = requireTracked(id)
       const runner = await env.bashRunnerFor(id, entry.cwd)
-      return bashInConversation(runner, entry, command, bash?.excludeFromContext, ctx)
+      return ops.bashInConversation(runner, entry, command, bash?.excludeFromContext, ctx)
     },
-    setSessionName: (id, name) => setConversationName(requireTracked(id), name, ctx),
+    setSessionName: (id, name) => ops.setConversationName(requireTracked(id), name, ctx),
     async agentState(id: number) {
       const agent = await requireTracked(id).conversation.agent(ctx)
       return agent.model
         ? { model: agent.model, thinkingLevel: agent.thinkingLevel }
         : { thinkingLevel: agent.thinkingLevel }
     },
-    stats: (id) => statsForConversation(harness, requireTracked(id), ctx),
+    stats: (id) => ops.statsForConversation(harness, requireTracked(id), ctx),
     fork: (id, lineId, header) =>
-      forkTrackedConversation(requireTracked(id), lineId, header, registerConversation, ctx),
+      ops.forkTrackedConversation(requireTracked(id), lineId, header, registerConversation, ctx),
     navigate: (id, lineId, header) =>
-      navigateTrackedConversation(
+      ops.navigateTrackedConversation(
         harness,
         requireTracked(id),
         lineId,
         header,
         registerConversation,
         ctx,
-        (branchId, cwd) => env.envController.persistWorkspaceEnv(harness, branchId, cwd, ctx)
+        (b, cwd) => env.envController.persistWorkspaceEnv(harness, b, cwd, ctx)
       ),
     exportSession: (id, targetPath, header) =>
-      exportTrackedConversation(requireTracked(id), targetPath, header, ctx),
+      readOps.exportTrackedConversation(requireTracked(id), targetPath, header, ctx),
     getSessionTree: (id, sessionPath, header, leafId) =>
-      treeForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
+      readOps.treeForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
     getSessionTrajectory: (id, sessionPath, header, leafId) =>
-      trajectoryForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
+      readOps.trajectoryForTrackedConversation(
+        requireTracked(id),
+        sessionPath,
+        header,
+        leafId,
+        ctx
+      ),
     renderInput: async (id, text) =>
       options.userAgentDir
         ? expandInput(text, await env.resolveCustomizations(requireTracked(id).cwd))
@@ -220,21 +202,26 @@ export async function openMultiDurableHarness(
       options.userAgentDir ? slashCommandsOf(await env.resolveCustomizations(cwd)) : [],
     diagnostics: () => env.diagnostics,
     getConversationSnapshot: (id, meta, limit) => {
-      const entry = requireTracked(id)
-      return snapshotConversationView(
+      const e = requireTracked(id)
+      return viewOps.snapshotConversationView(
         harness,
-        entry.conversation,
+        e.conversation,
         meta,
-        entry.queued.textFor,
+        e.queued.textFor,
         ctx,
         limit
       )
     },
     loadOlderEntries: (id, beforeEntryId, limit) =>
-      loadOlderConversationEntries(requireTracked(id).conversation, beforeEntryId, ctx, limit),
+      viewOps.loadOlderConversationEntries(
+        requireTracked(id).conversation,
+        beforeEntryId,
+        ctx,
+        limit
+      ),
     async subscribeView(conversationId, getMeta, listener, subOptions) {
       const entry = requireTracked(conversationId)
-      const sub = await attachLiveViewSubscription({
+      const sub = await viewOps.attachLiveViewSubscription({
         harness,
         conversation: entry.conversation,
         getMeta,
@@ -268,12 +255,25 @@ export async function openMultiDurableHarness(
     rehydratePendingUiGates: () => env.uiGate.rehydratePendingGates(ctx),
     replayPendingUiGates: () => env.uiGate.replayPendingGates(ctx),
     readSessionTrajectory: (id, sessionPath, header, branchIds, leafId) =>
-      readConversationTrajectoryOnly(harness, id, sessionPath, header, branchIds, leafId, ctx),
+      readOps.readConversationTrajectoryOnly(
+        harness,
+        id,
+        sessionPath,
+        header,
+        branchIds,
+        leafId,
+        ctx
+      ),
     searchWorkspaceFiles: (cwd, query, pageSize) => env.searchWorkspaceFiles(cwd, query, pageSize),
     syncWorkspaceTrust: async (workspacePath) => {
       await env.syncWorkspaceTrust(workspacePath)
       await mcpIso.reconcile(tracked.values())
     },
+    getConversationPermission: (id) =>
+      env.permissions.getConversationPermission(id, env.envController.isRemote(id)),
+    setConversationPermissionMode: (id, mode) =>
+      env.permissions.setConversationPermissionMode(id, mode, env.envController.isRemote(id)),
+    clearTurnSkipPreApply: (id) => env.permissions.clearTurnSkipPreApply(id),
     waitIdle: () => harness.waitForIdle(ctx),
     async close(): Promise<void> {
       env.cancelAllBash()

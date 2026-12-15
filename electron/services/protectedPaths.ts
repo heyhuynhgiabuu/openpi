@@ -14,13 +14,16 @@
 import path from 'node:path'
 import {
   canonicalizeLocalPath,
+  clearHardProtectedRoots,
   homeDir,
   isExact,
   isExactHome,
   isUnder,
+  isUnderExtraHardRoot,
   isUnderHome,
+  registerHardProtectedRoots,
 } from './protectedPathsNorm'
-export { canonicalizeLocalPath }
+export { canonicalizeLocalPath, clearHardProtectedRoots, registerHardProtectedRoots }
 
 export type ProtectionLevel = 'hard' | 'soft' | 'scope'
 
@@ -40,10 +43,6 @@ type ProtectedRule = {
   /** Returns true when targetPath matches this rule */
   matches: (targetPath: string) => boolean
 }
-
-// ---------------------------------------------------------------------------
-// Rule definitions
-// ---------------------------------------------------------------------------
 
 function hasGitMetadataSegment(targetPath: string): boolean {
   return targetPath.split(/[\\/]/).some((segment) => segment.toLowerCase() === '.git')
@@ -150,6 +149,19 @@ const HARD_RULES: ProtectedRule[] = [
     level: 'hard',
     reason: 'Direct .git metadata access can alter hooks or Git configuration; use git commands.',
     matches: (p) => hasGitMetadataSegment(p),
+  },
+  {
+    rule: 'system-auth-files',
+    level: 'hard',
+    reason: 'System authentication and sudoers files are hard-protected.',
+    matches: (p) =>
+      /^\/(?:private\/)?etc\/(?:shadow|passwd|sudoers(?:$|[\\/])|sudoers\.d(?:$|[\\/]))/i.test(p),
+  },
+  {
+    rule: 'openpi-app-data',
+    level: 'hard',
+    reason: 'OpenPi application data (openpi.sqlite, known hosts, credentials) is hard-protected.',
+    matches: (p) => isUnderExtraHardRoot(p),
   },
 ]
 

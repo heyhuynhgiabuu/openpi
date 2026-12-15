@@ -1,14 +1,14 @@
-import { randomUUID } from 'node:crypto'
-import { homedir } from 'node:os'
-import path from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import type { DocumentReader, HookApi, ToolHookCall, ToolHooks } from '@earendil-works/pi-durable'
-import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
+import type { ExtensionUiRequest } from '../../../src/lib/extensionUiTypes'
+import type { PermissionMode } from '../../../src/lib/permissionTypes'
+import type { PermissionStore } from '../../services/permissionStore'
+import { readConversationPolicy, type ConversationPolicyState } from './policyDoc'
+import { evaluateHardPolicy, pathForCall, planUnifiedPolicy } from './policyEvaluation'
+import { resolveToolPath } from './policyPath'
+import type { DurableReviewOptions, ReviewDecision } from './review'
 import type { ReviewAsk } from './reviewAsk'
 import type { DurableUiGateHookBridge, GateSleep } from './uiGate'
-import { canonicalizeLocalPath, checkProtectedPath } from '../../services/protectedPaths'
-import { highRiskShellReason } from '../../services/highRisk'
-import { checkRemoteProtectedPath, resolveToolPath } from './policyPath'
 
 export interface DurablePolicyOptions {
   workspacePath?: string | null
@@ -20,6 +20,11 @@ export interface DurablePolicyOptions {
     read: DocumentReader,
     context: Context
   ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
+  canonicalizeRemotePath?: (
+    conversationId: number,
+    remotePath: string,
+    context: Context
+  ) => Promise<string | null>
   fileTools?: readonly string[]
   shellTool?: string
   durableGate?: DurableUiGateHookBridge
@@ -32,192 +37,62 @@ export interface DurablePolicyOptions {
   userAgentDir?: string
   /** Fail closed on file tools if workspacePath cannot be resolved (prevents restart bypass). */
   requireWorkspaceScope?: boolean
-}
-
-const DEFAULT_FILE_TOOLS = ['write', 'edit', 'read']
-const DEFAULT_SHELL_TOOL = 'bash'
-const DEFAULT_TIMEOUT_MS = 600_000
-const BROWSER_SCRIPT_BLOCK = 'Blocked by desktop policy: browser script execution denied'
-const SCRIPT_PREVIEW_MAX = 2048
-const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32'
-
-function isUnderRoot(targetPath: string, rootDir: string): boolean {
-  const norm = (value: string) => {
-    const canonical = canonicalizeLocalPath(value)
-    return CASE_INSENSITIVE_FS ? canonical.toLowerCase() : canonical
-  }
-  const rel = path.relative(norm(rootDir), norm(targetPath))
-  if (rel === '..' || rel.startsWith(`..${path.sep}`)) return false
-  return !path.isAbsolute(rel)
-}
-
-/** Read-only skill/prompt directories allowed for on-demand `read` outside the workspace. */
-function isAllowedSkillRead(resolved: string, options: DurablePolicyOptions): boolean {
-  if (options.isRemote) return false
-  const home = homedir()
-  const roots: string[] = [
-    path.join(home, '.pi', 'agent', 'skills'),
-    path.join(home, '.pi', 'agent', 'prompts'),
-    path.join(home, '.agents', 'skills'),
-  ]
-  if (options.userAgentDir) {
-    roots.push(path.join(options.userAgentDir, 'skills'))
-    roots.push(path.join(options.userAgentDir, 'prompts'))
-  }
-  if (options.allowedReadRoots) {
-    roots.push(...options.allowedReadRoots)
-  }
-  return roots.some((root) => isUnderRoot(resolved, root))
-}
-
-/** `mcp__<server>__evaluate_script` — the one MCP tool that executes arbitrary JS in a page. */
-const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_]+)__evaluate_script$/
-
-/** Read a string argument without trusting the caller's shape. */
-function stringArg(args: Record<string, unknown>, key: string): string | undefined {
-  const value = args[key]
-  return typeof value === 'string' ? value : undefined
-}
-
-/**
- * Map a tool call to the argument that names a filesystem path.
- * `write`/`read` use `path`, `edit` uses `filePath`; unknown tools contribute no path.
- */
-function pathForCall(_name: string, args: Record<string, unknown>): string | undefined {
-  return stringArg(args, 'path') ?? stringArg(args, 'filePath')
-}
-
-interface ConfirmationPlan {
-  request: ExtensionUiRequest
-  denyBlock: string
+  /** Optional static mode override (primarily for tests); otherwise uses ConversationPolicyDoc + permissionStore. */
+  mode?: PermissionMode
+  /** Shared main-process permission store (global defaults & rules). */
+  permissionStore?: PermissionStore
+  /** Unified pre-apply review options (eliminates double-prompting on soft/scope edits). */
+  review?: DurableReviewOptions
+  /** Gate `browser_navigate_page` durably in `beforeTool` before `acquireControl`. */
+  gateBrowserNavigation?: boolean
+  /** Syncs in-memory caches (e.g. browser originPolicy) whenever ConversationPolicyDoc is read. */
+  onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
 }
 
 /**
  * Synchronous `ToolTask.beforeTool` policy check: blocks hard-protected paths unconditionally and
- * blocks high-risk shell commands. Soft/scope confirmations are handled in `planPolicyConfirmation`.
+ * blocks high-risk shell commands. Soft/scope/mode confirmations run in `evaluateToolPolicy`.
  */
 export function beforeToolPolicy(
   call: ToolHookCall,
   options: DurablePolicyOptions = {}
 ): { block: string } | undefined {
-  const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
-  const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
-  const args: Record<string, unknown> = call.arguments ?? {}
-
-  if (fileTools.includes(call.name)) {
-    const target = pathForCall(call.name, args)
-    if (target) {
-      if (options.requireWorkspaceScope && !options.workspacePath) {
-        return { block: 'Blocked by desktop policy: workspace scope unavailable' }
-      }
-      const resolved = resolveToolPath(target, options.workspacePath, options.isRemote)
-      const violation = options.isRemote
-        ? checkRemoteProtectedPath(resolved, options.workspacePath ?? null)
-        : checkProtectedPath(resolved, options.workspacePath ?? null)
-      if (violation && violation.level === 'hard') {
-        return { block: `Blocked by desktop policy: ${violation.reason} (${violation.rule})` }
-      }
-    }
-  }
-
-  if (call.name === shellTool) {
-    const command = stringArg(args, 'command')
-    const reason = command ? highRiskShellReason(command) : null
-    if (reason) return { block: `Blocked by desktop policy: ${reason}` }
-  }
-
-  return undefined
-}
-
-function planPolicyConfirmation(
-  call: ToolHookCall,
-  options: DurablePolicyOptions,
-  durable = false
-): ConfirmationPlan | null {
-  const scriptCall = MCP_EVALUATE_SCRIPT_RE.exec(call.name)
-  if (scriptCall) {
-    const args = call.arguments ?? {}
-    const script =
-      stringArg(args, 'function') ?? stringArg(args, 'script') ?? stringArg(args, 'code') ?? ''
-    const request: ExtensionUiRequest = {
-      id: randomUUID(),
-      method: 'confirm',
-      title: 'Allow the agent to run JavaScript in the browser?',
-      message: `MCP server: ${scriptCall[1]}\n\n${script.slice(0, SCRIPT_PREVIEW_MAX)}`,
-    }
-    if (!durable) request.timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-    return { request, denyBlock: BROWSER_SCRIPT_BLOCK }
-  }
-
-  const confirmTools = options.fileTools ?? DEFAULT_FILE_TOOLS
-  if (!confirmTools.includes(call.name)) return null
-  const target = pathForCall(call.name, call.arguments ?? {})
-  if (!target) return null
-
-  const resolved = resolveToolPath(target, options.workspacePath, options.isRemote)
-  const violation = options.isRemote
-    ? checkRemoteProtectedPath(resolved, options.workspacePath ?? null)
-    : checkProtectedPath(resolved, options.workspacePath ?? null)
-  if (!violation || (violation.level !== 'soft' && violation.level !== 'scope')) return null
-  // Allow reading curated MEMORY.md inside the active workspace (writes/edits still prompt).
-  if (
-    call.name === 'read' &&
-    violation.rule === 'pi-memory' &&
-    options.workspacePath &&
-    !options.isRemote &&
-    isUnderRoot(resolved, options.workspacePath)
-  ) {
-    return null
-  }
-  if (
-    call.name === 'read' &&
-    violation.level === 'scope' &&
-    isAllowedSkillRead(resolved, options)
-  ) {
-    return null
-  }
-
-  const request: ExtensionUiRequest = {
-    id: randomUUID(),
-    method: 'confirm',
-    title: `Confirm ${call.name} on protected path`,
-    message: `${violation.reason}\n\nPath: ${resolved}\nRule: ${violation.rule}`,
-  }
-  if (!durable) request.timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  return {
-    request,
-    denyBlock: `Blocked by desktop policy: ${violation.reason} (${violation.rule}) — confirmation denied`,
-  }
-}
-
-function confirmAnswerVerdict(
-  answer: ExtensionUiResponse,
-  denyBlock: string
-): { block: string } | undefined {
-  if (answer.cancelled !== true && answer.confirmed === true) return undefined
-  return { block: denyBlock }
+  return evaluateHardPolicy(call, options)
 }
 
 /**
- * Async `ToolTask.beforeTool` policy gate: runs unconditional hard/high-risk blocks first, then
- * prompts via `options.ask` for `soft`/`scope` protected-path violations (failing closed on deny/cancel).
+ * Async `ToolTask.beforeTool` policy gate (legacy/direct test entry without `HookApi`).
  */
 export async function evaluateToolPolicy(
   call: ToolHookCall,
   options: DurablePolicyOptions = {},
   signal?: AbortSignal
 ): Promise<{ block: string } | undefined> {
-  const hardDecision = beforeToolPolicy(call, options)
-  if (hardDecision) return hardDecision
+  const plan = await planUnifiedPolicy(call, {
+    ...options,
+    durable: Boolean(options.durableGate),
+    signal,
+  })
+  if (plan.kind === 'allow') return undefined
+  if (plan.kind === 'block') return { block: plan.reason }
+  const answer = options.ask
+    ? await options.ask(plan.request, signal)
+    : { id: plan.request.id, cancelled: true }
+  const verdict = plan.evaluate(answer)
+  return verdict && 'block' in verdict ? verdict : undefined
+}
 
-  const plan = planPolicyConfirmation(call, options, Boolean(options.durableGate))
-  if (!plan) return undefined
-
-  if (!options.ask) {
-    return { block: plan.denyBlock }
-  }
-  const answer = await options.ask(plan.request, signal)
-  return confirmAnswerVerdict(answer, plan.denyBlock)
+async function resolveCanonicalRemote(
+  call: ToolHookCall,
+  options: DurablePolicyOptions,
+  convId: number,
+  context: Context
+): Promise<string | null> {
+  if (!options.isRemote || !options.canonicalizeRemotePath) return null
+  const target = pathForCall(call.arguments ?? {})
+  if (!target) return null
+  const resolved = resolveToolPath(target, options.workspacePath, true)
+  return options.canonicalizeRemotePath(convId, resolved, context).catch(() => null)
 }
 
 async function evaluateDurablePolicyHook(
@@ -225,29 +100,44 @@ async function evaluateDurablePolicyHook(
   options: DurablePolicyOptions,
   api: HookApi,
   context: Context
-): Promise<{ block: string } | { sleep: GateSleep } | undefined> {
-  const hardDecision = beforeToolPolicy(call, options)
-  if (hardDecision) return hardDecision
+): Promise<ReviewDecision | { sleep: GateSleep }> {
+  const convId = Number(api.conversationId)
+  const [policyDoc, canonicalRemotePath] = await Promise.all([
+    readConversationPolicy(api, convId, context),
+    resolveCanonicalRemote(call, options, convId, context),
+  ])
+  options.onPolicyDocRead?.(convId, policyDoc)
 
-  const plan = planPolicyConfirmation(call, options, Boolean(options.durableGate))
-  if (!plan) return undefined
+  const plan = await planUnifiedPolicy(call, {
+    ...options,
+    durable: Boolean(options.durableGate),
+    policyDoc,
+    canonicalRemotePath,
+    conversationId: convId,
+    signal: context.abortSignal,
+    ctx: context,
+  })
+  if (plan.kind === 'allow') return undefined
+  if (plan.kind === 'block') return { block: plan.reason }
 
   if (options.durableGate) {
-    const signalKey = `policy:${call.id}`
-    const answer = await options.durableGate.readDecision(api, signalKey, context)
-    if (answer !== undefined) return confirmAnswerVerdict(answer, plan.denyBlock)
+    const answer = await options.durableGate.readDecision(api, plan.signalKey, context)
+    if (answer !== undefined) return plan.evaluate(answer)
     return options.durableGate.park(
       {
         taskId: api.taskId,
         conversationId: api.conversationId,
-        signalKey,
+        signalKey: plan.signalKey,
         request: plan.request,
+        grantMeta: plan.grantMeta,
       },
       context
     )
   }
 
-  return evaluateToolPolicy(call, options, context.abortSignal)
+  if (!options.ask) return plan.evaluate({ id: plan.request.id, cancelled: true })
+  const answer = await options.ask(plan.request, context.abortSignal)
+  return plan.evaluate(answer)
 }
 
 /** The `ToolTask` hook registration the durable registry installs. */

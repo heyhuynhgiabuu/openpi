@@ -8,6 +8,7 @@ export const PRIMARY_KEYS: Array<[table: string, columns: string[]]> = [
   ['remote_targets', ['id']],
   ['prefs', ['key']],
   ['notification_events', ['id']],
+  ['permission_rules', ['id']],
 ]
 
 /** [name, table, indexed columns, unique] — a unique index here would break inserts. */
@@ -19,5 +20,6 @@ export const EXPECTED_INDEXES: Array<[string, string, string[], boolean]> = [
   ['idx_sessions_root_conv', 'sessions', ['root_conversation_id'], false],
   ['idx_sessions_owner_task', 'sessions', ['owner_task_id'], false],
   ['idx_session_entries_parent', 'session_entries', ['session_path', 'parent_id'], false],
+  ['idx_permission_rules_scope_cat', 'permission_rules', ['scope', 'category'], false],
   ...NOTIFICATION_INDEXES,
 ]

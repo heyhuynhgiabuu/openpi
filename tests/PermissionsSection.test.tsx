@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { fireEvent, render, waitFor } from '@solidjs/testing-library'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PermissionsSection } from '../src/components/customizations/PermissionsSection'
+import type { PermissionSettingsSnapshot } from '../src/lib/permissionTypes'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('PermissionsSection', () => {
+  it('loads defaults, changes mode, and opens MCP rule drawer to add a rule', async () => {
+    let current: PermissionSettingsSnapshot = {
+      localMode: 'scoped',
+      remoteMode: 'scoped',
+      rules: [],
+    }
+    const setDefaultPermissionMode = vi.fn(
+      async (scope: 'local' | 'remote', mode: 'strict' | 'scoped' | 'yolo') => {
+        current =
+          scope === 'local' ? { ...current, localMode: mode } : { ...current, remoteMode: mode }
+        return current
+      }
+    )
+    const addPermissionRule = vi.fn(async (input) => {
+      const created = {
+        id: 'rule-1',
+        ...input,
+        createdAt: '2026-12-15T00:00:00Z',
+      }
+      current = { ...current, rules: [...current.rules, created] }
+      return created
+    })
+
+    vi.stubGlobal('openpi', {
+      getPermissionSettings: vi.fn(async () => current),
+      setDefaultPermissionMode,
+      addPermissionRule,
+      deletePermissionRule: vi.fn(async () => true),
+      onPermissionsChanged: vi.fn(() => () => undefined),
+    })
+
+    const { getByLabelText, getByText, findAllByText, findByPlaceholderText } = render(() => (
+      <PermissionsSection
+        policyPrefs={{ preApplyReview: false }}
+        savedKey={null}
+        onSavePolicyPref={vi.fn()}
+        onResetPolicyPref={vi.fn()}
+        onError={vi.fn()}
+      />
+    ))
+
+    const localSelect = getByLabelText('This computer permission mode') as HTMLSelectElement
+    fireEvent.change(localSelect, { target: { value: 'yolo' } })
+    await waitFor(() => {
+      expect(setDefaultPermissionMode).toHaveBeenCalledWith('local', 'yolo')
+    })
+
+    fireEvent.click(getByText('Advanced'))
+    const openButtons = await findAllByText('Open')
+    fireEvent.click(openButtons[0]) // MCP tools
+
+    const input = (await findByPlaceholderText(/mcp__github__/i)) as HTMLInputElement
+    fireEvent.input(input, { target: { value: 'mcp__github__*' } })
+    const addBtn = getByText('Add') as HTMLButtonElement
+    await waitFor(() => expect(addBtn.disabled).toBe(false))
+    fireEvent.click(addBtn)
+
+    await waitFor(() => {
+      expect(addPermissionRule).toHaveBeenCalledWith({
+        scope: 'local',
+        category: 'mcp_tool',
+        action: 'allow',
+        pattern: 'mcp__github__*',
+      })
+    })
+  })
+})

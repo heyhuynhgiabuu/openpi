@@ -1,0 +1,259 @@
+import { Check, ChevronDown, ChevronRight, RotateCcw } from '@/lib/icons'
+import { createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
+import {
+  DEFAULT_PERMISSION_MODE,
+  PERMISSION_MODE_LIST,
+  permissionModeSchema,
+  type AddPermissionRuleInput,
+  type PermissionMode,
+  type PermissionScope,
+  type PermissionSettingsSnapshot,
+} from '../../lib/permissionTypes'
+import {
+  POLICY_PREFERENCES,
+  type PolicyPreferenceKey,
+  type PolicyPreferences,
+} from '../../lib/policyPreferences'
+import { PermissionsAdvancedList } from './PermissionsAdvancedList'
+import { PermissionsRulesDrawer, type PermissionSubView } from './PermissionsRulesDrawer'
+
+interface PermissionsSectionProps {
+  policyPrefs: PolicyPreferences
+  savedKey: string | null
+  onSavePolicyPref: (key: PolicyPreferenceKey, value: boolean) => void
+  onResetPolicyPref: (key: PolicyPreferenceKey) => void
+  onError: (message: string) => void
+}
+
+const EMPTY_SNAPSHOT: PermissionSettingsSnapshot = {
+  localMode: DEFAULT_PERMISSION_MODE,
+  remoteMode: DEFAULT_PERMISSION_MODE,
+  rules: [],
+}
+
+export function PermissionsSection(props: PermissionsSectionProps) {
+  const [snapshot, setSnapshot] = createSignal<PermissionSettingsSnapshot>(EMPTY_SNAPSHOT)
+  const [advancedOpen, setAdvancedOpen] = createSignal(false)
+  const [subView, setSubView] = createSignal<PermissionSubView | null>(null)
+  const [scopeTab, setScopeTab] = createSignal<PermissionScope>('local')
+  const [savedScope, setSavedScope] = createSignal<PermissionScope | null>(null)
+  let savedTimer: ReturnType<typeof setTimeout> | undefined
+
+  const refresh = () => {
+    const api = window.openpi as Partial<typeof window.openpi> | undefined
+    if (!api?.getPermissionSettings) return
+    void api
+      .getPermissionSettings()
+      .then((snap) => {
+        if (snap) setSnapshot(snap)
+      })
+      .catch((err) => props.onError(err instanceof Error ? err.message : String(err)))
+  }
+
+  onSettled(() => refresh())
+  const unsub = (
+    window.openpi as Partial<typeof window.openpi> | undefined
+  )?.onPermissionsChanged?.(() => refresh())
+  onCleanup(() => {
+    if (savedTimer) clearTimeout(savedTimer)
+    unsub?.()
+  })
+
+  const markSaved = (scope: PermissionScope) => {
+    setSavedScope(scope)
+    if (savedTimer) clearTimeout(savedTimer)
+    savedTimer = setTimeout(() => setSavedScope(null), 1800)
+  }
+
+  const setDefaultMode = (scope: PermissionScope, mode: PermissionMode) => {
+    setSnapshot((prev) =>
+      scope === 'local' ? { ...prev, localMode: mode } : { ...prev, remoteMode: mode }
+    )
+    const api = window.openpi as Partial<typeof window.openpi> | undefined
+    if (!api?.setDefaultPermissionMode) return
+    void api
+      .setDefaultPermissionMode(scope, mode)
+      .then((next) => {
+        setSnapshot(next)
+        markSaved(scope)
+      })
+      .catch((err) => {
+        props.onError(err instanceof Error ? err.message : String(err))
+        refresh()
+      })
+  }
+
+  const addRule = async (input: AddPermissionRuleInput): Promise<boolean> => {
+    const api = window.openpi as Partial<typeof window.openpi> | undefined
+    if (!api?.addPermissionRule) return false
+    try {
+      await api.addPermissionRule(input)
+      refresh()
+      return true
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : String(err))
+      return false
+    }
+  }
+
+  const deleteRule = async (id: string): Promise<void> => {
+    const api = window.openpi as Partial<typeof window.openpi> | undefined
+    if (!api?.deletePermissionRule) return
+    try {
+      await api.deletePermissionRule(id)
+      refresh()
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const preApplyMeta = POLICY_PREFERENCES[0]
+
+  return (
+    <section class="osp-section">
+      <div class="osp-section-head">Permissions</div>
+      <Show
+        when={subView()}
+        fallback={
+          <>
+            <div class="osp-row">
+              <div class="osp-row-left">
+                <div class="osp-row-name">
+                  This computer
+                  <Show when={savedScope() === 'local'}>
+                    <span class="osp-saved">
+                      <Check size={10} /> saved
+                    </span>
+                  </Show>
+                </div>
+                <div class="osp-row-desc">
+                  Default permission mode for local conversations (Strict, Scoped, or YOLO).
+                </div>
+              </div>
+              <div class="osp-row-right">
+                <select
+                  class="osp-select"
+                  aria-label="This computer permission mode"
+                  value={snapshot().localMode}
+                  onChange={(e) => {
+                    const parsed = permissionModeSchema.safeParse(e.currentTarget.value)
+                    if (parsed.success) setDefaultMode('local', parsed.data)
+                  }}
+                >
+                  <For each={PERMISSION_MODE_LIST}>
+                    {(item) => <option value={item.mode}>{item.label}</option>}
+                  </For>
+                </select>
+              </div>
+            </div>
+
+            <div class="osp-row">
+              <div class="osp-row-left">
+                <div class="osp-row-name">
+                  Remote
+                  <Show when={savedScope() === 'remote'}>
+                    <span class="osp-saved">
+                      <Check size={10} /> saved
+                    </span>
+                  </Show>
+                </div>
+                <div class="osp-row-desc">
+                  Default permission mode for SSH remote workspace conversations.
+                </div>
+              </div>
+              <div class="osp-row-right">
+                <select
+                  class="osp-select"
+                  aria-label="Remote permission mode"
+                  value={snapshot().remoteMode}
+                  onChange={(e) => {
+                    const parsed = permissionModeSchema.safeParse(e.currentTarget.value)
+                    if (parsed.success) setDefaultMode('remote', parsed.data)
+                  }}
+                >
+                  <For each={PERMISSION_MODE_LIST}>
+                    {(item) => <option value={item.mode}>{item.label}</option>}
+                  </For>
+                </select>
+              </div>
+            </div>
+
+            <Show when={preApplyMeta}>
+              {(meta) => {
+                const val = () => props.policyPrefs[meta().key]
+                const isCustom = () => val() !== meta().defaultValue
+                return (
+                  <div class="osp-row">
+                    <div class="osp-row-left">
+                      <div class="osp-row-name">
+                        {meta().label}
+                        <Show when={props.savedKey === meta().key}>
+                          <span class="osp-saved">
+                            <Check size={10} /> saved
+                          </span>
+                        </Show>
+                      </div>
+                      <div class="osp-row-desc">{meta().description}</div>
+                    </div>
+                    <div class="osp-row-right">
+                      <Show when={isCustom()}>
+                        <button
+                          type="button"
+                          class="osp-reset-btn"
+                          title="Reset to default"
+                          onClick={() => props.onResetPolicyPref(meta().key)}
+                        >
+                          <RotateCcw size={11} />
+                        </button>
+                      </Show>
+                      <button
+                        type="button"
+                        class={`osp-toggle${val() ? ' is-on' : ''}`}
+                        onClick={() => props.onSavePolicyPref(meta().key, !val())}
+                        role="switch"
+                        aria-checked={val() ? 'true' : 'false'}
+                        aria-label={meta().label}
+                      >
+                        <span class="osp-toggle-thumb" />
+                      </button>
+                    </div>
+                  </div>
+                )
+              }}
+            </Show>
+
+            <div class={`osp-row${advancedOpen() ? '' : ' osp-row-last'}`}>
+              <button
+                type="button"
+                class="osp-perm-adv-toggle"
+                aria-expanded={advancedOpen() ? 'true' : 'false'}
+                onClick={() => setAdvancedOpen((v) => !v)}
+              >
+                <span>Advanced</span>
+                <Show when={advancedOpen()} fallback={<ChevronRight size={12} />}>
+                  <ChevronDown size={12} />
+                </Show>
+              </button>
+            </div>
+
+            <Show when={advancedOpen()}>
+              <PermissionsAdvancedList rules={snapshot().rules} onOpen={setSubView} />
+            </Show>
+          </>
+        }
+      >
+        {(activeView) => (
+          <PermissionsRulesDrawer
+            view={activeView()}
+            scope={scopeTab()}
+            rules={snapshot().rules}
+            onScopeChange={setScopeTab}
+            onBack={() => setSubView(null)}
+            onAddRule={addRule}
+            onDeleteRule={deleteRule}
+          />
+        )}
+      </Show>
+    </section>
+  )
+}

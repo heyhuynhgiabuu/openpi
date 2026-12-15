@@ -1,7 +1,6 @@
 import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
-import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import {
   createElectronSafeStorageCipher,
   SafeStorageCredentialStore,
@@ -12,28 +11,18 @@ import { buildAttachedConversationState } from './durableMainAttach'
 import type { ActiveDurableContext } from './durableMainCommands'
 import { createDurableCommandDeps } from './durableCommandDeps'
 import { createDurableCommandQueue } from './durableMainCommandQueue'
-import {
-  exportDurableConversationFile,
-  metaForDurableConversation,
-  openMainModelsRuntime,
-  openMainMultiHarness,
-  resolveAndAttachDurableSession,
-  runDurableStartupMigrations,
-  syncDurableSessionRow,
-  type AttachConversationParams,
-} from './durableMainLifecycle'
+import * as lifecycle from './durableMainLifecycle'
 import { authorizeDurableSubagent, stopAuthorizedSubagent } from './durableSubagentAuth'
 import { createDurableMainProviders } from './durableMainProviders'
-import type {
-  DurableMainHost,
-  DurableMainHostDeps,
-  StartDurableSessionOptions,
-} from './durableMainTypes'
+import type * as mainTypes from './durableMainTypes'
 import { createDurableMainActivity } from './durableMainActivity'
 import { createDurableMainViewManager } from './durableMainViews'
+import { createPendingPermissionController } from './pendingPermissionModes'
 
 export type { DurableMainHost, DurableMainHostDeps } from './durableMainTypes'
-export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHost {
+export function createDurableMainHost(
+  deps: mainTypes.DurableMainHostDeps
+): mainTypes.DurableMainHost {
   const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
   let modelsRuntimePromise: Promise<OpenPiModelsRuntime> | null = null
   let credentialStorePromise: Promise<SafeStorageCredentialStore> | null = null
@@ -54,6 +43,11 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     emitSidecarMessage,
   })
   const { uiGate, activity, resync: syncActivitySubscriptions } = activityHost
+  const pendingPermissions = createPendingPermissionController({
+    getActive: () => active,
+    getHarness: () => getHarness(),
+    permissionStore: deps.permissionStore,
+  })
 
   const getCredentialStore = () => {
     assertOpen()
@@ -74,37 +68,46 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
             emitWarning: (msg) => log('warn', `[auth-import] ${msg}`),
           })
         ))
-  const getModelsRuntime = () => {
-    assertOpen()
-    return (modelsRuntimePromise ??= ensureAuthSynced()
-      .then(() => getCredentialStore())
-      .then((credentials) => openMainModelsRuntime({ unifiedDb, credentials, getAgentDir, log })))
-  }
-  const getHarness = () => {
-    assertOpen()
-    return (harnessPromise ??= getModelsRuntime().then((runtime) => {
-      assertOpen()
-      return openMainMultiHarness({ ...deps, runtime, uiGate })
-    }))
-  }
+  const getModelsRuntime = () => (
+    assertOpen(),
+    (modelsRuntimePromise ??= ensureAuthSynced()
+      .then(getCredentialStore)
+      .then((credentials) =>
+        lifecycle.openMainModelsRuntime({ unifiedDb, credentials, getAgentDir, log })
+      ))
+  )
+  const getHarness = () => (
+    assertOpen(),
+    (harnessPromise ??= getModelsRuntime().then(
+      (runtime) => (assertOpen(), lifecycle.openMainMultiHarness({ ...deps, runtime, uiGate }))
+    ))
+  )
   const runMigrationsOnce = () =>
     closed
       ? Promise.resolve()
-      : (migrationsPromise ??= runDurableStartupMigrations({
+      : (migrationsPromise ??= lifecycle.runDurableStartupMigrations({
           getAgentDir,
           sessionIndex,
           getModelsRuntime,
           getHarness,
           log,
         }))
-  const metaForConversation = (id: number) => metaForDurableConversation(id, active, sessionIndex)
+  const metaForConversation = (id: number) =>
+    lifecycle.metaForDurableConversation(id, active, sessionIndex)
   const syncActiveSessionRow = (target?: ActiveDurableContext) =>
-    syncDurableSessionRow(target ?? active, getHarness, sessionIndex, deps.onSessionIndexChanged)
+    lifecycle.syncDurableSessionRow(
+      target ?? active,
+      getHarness,
+      sessionIndex,
+      deps.onSessionIndexChanged
+    )
   const stopEvents = async () => {
     if (stopActiveEvents) await stopActiveEvents().catch(() => undefined)
     stopActiveEvents = null
   }
-  async function attachActiveConversation(params: AttachConversationParams): Promise<SessionReady> {
+  async function attachActiveConversation(
+    params: lifecycle.AttachConversationParams
+  ): Promise<SessionReady> {
     const gen = ++attachGeneration
     const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
     const { ready, nextActive } = await buildAttachedConversationState(
@@ -166,16 +169,16 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     syncActiveSessionRow,
     attach: attachActiveConversation,
   })
-  const onCmdError = (type: string, err: unknown) => {
-    const msg = err instanceof Error ? err.message : String(err)
-    deps.log('error', `[durable] command ${type} failed: ${msg}`)
-  }
   const commandQueue = createDurableCommandQueue({
     getActive: () => active,
     isClosed: () => closed,
     assertOpen,
     commandDeps,
-    onError: onCmdError,
+    onError: (type, err) =>
+      deps.log(
+        'error',
+        `[durable] command ${type} failed: ${err instanceof Error ? err.message : String(err)}`
+      ),
   })
   return {
     providers,
@@ -184,13 +187,14 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
     resolveDefaultSession: providers.resolveDefaultSession,
     getActiveModelInfo: () =>
       active?.model ? { provider: active.model.provider, modelId: active.model.id } : null,
-    async startSession(cwd: string, options?: StartDurableSessionOptions): Promise<SessionReady> {
+    async startSession(cwd: string, options?: mainTypes.StartDurableSessionOptions) {
       assertOpen()
       await runMigrationsOnce()
       const [harness, runtime] = await Promise.all([getHarness(), getModelsRuntime()])
-      return resolveAndAttachDurableSession({
+      return lifecycle.resolveAndAttachDurableSession({
         cwd,
         ...options,
+        pendingPermissionMode: pendingPermissions.consumePendingMode(cwd, options?.workspacePath),
         agentDir: deps.getAgentDir(),
         sessionIndex: deps.sessionIndex,
         harness,
@@ -208,9 +212,9 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       return activityHost.snapshot()
     },
     markAllActivityViewed: activityHost.markAllViewed,
-    removeActivity: (conversationId) => activityHost.remove(conversationId),
-    restoreActivity: (conversationId) => activityHost.restore(conversationId),
-    endRemoval: (conversationId) => activityHost.endRemoval(conversationId),
+    removeActivity: activityHost.remove,
+    restoreActivity: activityHost.restore,
+    endRemoval: activityHost.endRemoval,
     async detachForeground(): Promise<void> {
       attachGeneration += 1
       await stopEvents()
@@ -231,7 +235,7 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       if (wasActive) deps.onActiveConversationChanged?.()
     },
     exportConversation: async (id, targetPath) =>
-      exportDurableConversationFile(
+      lifecycle.exportDurableConversationFile(
         id,
         targetPath,
         await getHarness(),
@@ -256,12 +260,10 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),
     openRemoteTerminal: async (targetId, options) =>
       (await getHarness()).openRemoteTerminal(targetId, options),
-    evictRemoteTarget: (targetId) => {
-      void harnessPromise?.then((h) => h.evictRemoteTarget(targetId)).catch(() => undefined)
-    },
-    onWorkspaceTrustChanged: async (cwd) => {
-      await harnessPromise?.then((h) => h.syncWorkspaceTrust(cwd)).catch(() => undefined)
-    },
+    evictRemoteTarget: (id) =>
+      void harnessPromise?.then((h) => h.evictRemoteTarget(id)).catch(() => undefined),
+    onWorkspaceTrustChanged: async (cwd) =>
+      void (await harnessPromise?.then((h) => h.syncWorkspaceTrust(cwd)).catch(() => undefined)),
     replayPendingUiGates: async () => {
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       await harness?.replayPendingUiGates().catch(() => undefined)
@@ -270,9 +272,12 @@ export function createDurableMainHost(deps: DurableMainHostDeps): DurableMainHos
       const harness = await getHarness().catch(() => null)
       return harness ? harness.searchWorkspaceFiles(cwd, query, pageSize) : null
     },
+    getActiveConversationPermission: pendingPermissions.getActive,
+    setActiveConversationPermissionMode: pendingPermissions.setActiveMode,
     async close(): Promise<void> {
       closed = true
       attachGeneration += 1
+      pendingPermissions.clear()
       providers.cancelAllLogins()
       uiGate.cancelAll()
       await commandQueue.drain(1500)

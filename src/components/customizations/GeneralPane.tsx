@@ -2,11 +2,11 @@ import { Show } from 'solid-js'
 import type { AppearancePreferences } from '../../lib/appearancePreferences'
 import { DISPLAY_PREFERENCES } from '../../lib/displayPreferences'
 import { NOTIFICATION_PREFERENCES } from '../../lib/notificationPreferences'
-import { POLICY_PREFERENCES } from '../../lib/policyPreferences'
 import { AppearanceSection } from './AppearanceSection'
 import { BooleanPreferenceSection } from './BooleanPreferenceSection'
 import { DiagnosticsSection } from './DiagnosticsSection'
 import type { GeneralPaneProps } from './generalPaneTypes'
+import { PermissionsSection } from './PermissionsSection'
 import { RemoteSection } from './RemoteSection'
 import { SoundSection } from './SoundSection'
 import { UpdateSection } from './UpdateSection'
@@ -97,13 +97,12 @@ export function GeneralPane(props: GeneralPaneProps) {
             onReset={resetValue}
           />
 
-          <BooleanPreferenceSection
-            title="Agent policy"
-            items={POLICY_PREFERENCES}
-            values={policyPrefs()}
+          <PermissionsSection
+            policyPrefs={policyPrefs()}
             savedKey={savedKey()}
-            onSave={savePolicyValue}
-            onReset={resetPolicyValue}
+            onSavePolicyPref={savePolicyValue}
+            onResetPolicyPref={resetPolicyValue}
+            onError={props.onError}
           />
 
           <DiagnosticsSection

@@ -1,9 +1,27 @@
+import { z } from 'zod'
 import type { TaskId } from '@earendil-works/pi-durable'
 import {
   extensionUiRequestSchema,
   type ExtensionUiRequest,
   type ExtensionUiResponse,
 } from '../../../src/lib/extensionUiTypes'
+import { permissionScopeSchema } from '../../../src/lib/permissionTypes'
+import type { PolicyGrantMeta } from './policyDoc'
+
+const policyGrantMetaSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('origin'), origin: z.string().min(1), scope: permissionScopeSchema }),
+  z.object({
+    kind: z.literal('mcp_tool'),
+    toolName: z.string().min(1),
+    scope: permissionScopeSchema,
+  }),
+  z.object({ kind: z.literal('file_read'), path: z.string().min(1), scope: permissionScopeSchema }),
+  z.object({
+    kind: z.literal('file_write'),
+    path: z.string().min(1),
+    scope: permissionScopeSchema,
+  }),
+])
 
 export type PendingUiGateRecord = {
   gateId: string
@@ -11,7 +29,18 @@ export type PendingUiGateRecord = {
   conversationId: number
   signalKey: string
   requestJson: string
+  grantMetaJson?: string
   createdAt: number
+}
+
+export function decodeGrantMeta(raw: string | undefined): PolicyGrantMeta | null {
+  if (!raw) return null
+  try {
+    const parsed = policyGrantMetaSchema.safeParse(JSON.parse(raw))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
 }
 
 export interface PendingUiGateSummary {
@@ -60,13 +89,74 @@ export function toSignalPayload(response: ExtensionUiResponse) {
     value?: string
     approved?: number[]
     remember?: boolean
+    rememberScope?: string
   } = { id: response.id }
   if (response.cancelled !== undefined) payload.cancelled = response.cancelled
   if (response.confirmed !== undefined) payload.confirmed = response.confirmed
   if (response.value !== undefined) payload.value = response.value
   if (response.approved !== undefined) payload.approved = [...response.approved]
   if (response.remember !== undefined) payload.remember = response.remember
+  if (response.rememberScope !== undefined) payload.rememberScope = response.rememberScope
   return payload
+}
+
+export function decodeSignalResponse(v: {
+  id: string
+  cancelled?: boolean
+  confirmed?: boolean
+  value?: string
+  approved?: number[]
+  remember?: boolean
+  rememberScope?: string
+}): ExtensionUiResponse {
+  const scope =
+    v.rememberScope === 'once' || v.rememberScope === 'conversation' || v.rememberScope === 'always'
+      ? v.rememberScope
+      : undefined
+  const response: ExtensionUiResponse = { id: v.id }
+  if (v.cancelled !== undefined) response.cancelled = v.cancelled
+  if (v.confirmed !== undefined) response.confirmed = v.confirmed
+  if (v.value !== undefined) response.value = v.value
+  if (v.approved !== undefined) response.approved = v.approved
+  if (v.remember !== undefined) response.remember = v.remember
+  if (scope !== undefined) response.rememberScope = scope
+  return response
+}
+
+/** Verify `scope` was actually offered on the gate's `rememberOptions` (prevents IPC scope forgery). */
+export function isRememberScopeAllowed(
+  summary: PendingUiGateSummary | null,
+  scope: ExtensionUiResponse['rememberScope']
+): scope is 'conversation' | 'always' {
+  if (scope !== 'conversation' && scope !== 'always') return false
+  if (summary?.request.method !== 'confirm') return false
+  return summary.request.rememberOptions?.some((opt) => opt.scope === scope) === true
+}
+
+/** Return plain-copied sibling pending gate records matching a newly promoted grant key. */
+export function findMatchingSiblingGates(
+  gates: Record<string, PendingUiGateRecord>,
+  promotedKey: string,
+  targetConvId: number,
+  scope: 'conversation' | 'always',
+  keyOf: (grant: PolicyGrantMeta) => string
+): PendingUiGateRecord[] {
+  const matches: PendingUiGateRecord[] = []
+  for (const sibling of Object.values(gates)) {
+    if (scope === 'conversation' && sibling.conversationId !== targetConvId) continue
+    const grant = decodeGrantMeta(sibling.grantMetaJson)
+    if (grant && keyOf(grant) === promotedKey) {
+      matches.push({
+        gateId: sibling.gateId,
+        taskId: sibling.taskId,
+        conversationId: sibling.conversationId,
+        signalKey: sibling.signalKey,
+        requestJson: sibling.requestJson,
+        createdAt: sibling.createdAt,
+      })
+    }
+  }
+  return matches
 }
 
 export function stripTimeout(request: ExtensionUiRequest, gateId: string): ExtensionUiRequest {

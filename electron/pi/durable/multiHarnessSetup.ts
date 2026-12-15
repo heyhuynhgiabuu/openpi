@@ -1,10 +1,7 @@
 import type { Context } from '@earendil-works/chord/context'
 import {
   AgentDoc,
-  ToolTask,
   createRegistry,
-  defineExtension,
-  hook,
   type DocumentReader,
   type Harness,
   type Registry,
@@ -15,6 +12,7 @@ import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
 import { createBrowserToolsExtension } from './browserTools'
+import { createOpenPiCodingTools } from './codingTools'
 import { disabledCodemodeExtensionFor, installDurableCodemode } from './codemodeWiring'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
 import type { PiEnvFileResult } from './fileSearch'
@@ -30,8 +28,11 @@ import {
   type MultiHarnessEnvController,
 } from './multiHarnessEnv'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
-import { policyToolHooks } from './policy'
-import { reviewToolHooks } from './review'
+import {
+  createHarnessPermissionController,
+  installPolicyAndReviewExtensions,
+  type HarnessPermissionController,
+} from './multiHarnessPermissions'
 import { dynamicCustomizationsExtension } from './sections'
 import { discoverSubagentPresets } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
@@ -41,6 +42,7 @@ export interface MultiHarnessEnvironment {
   readonly registry: Registry
   readonly envController: MultiHarnessEnvController
   readonly uiGate: DurableUiGateController
+  readonly permissions: HarnessPermissionController
   readonly diagnostics: CustomizationDiagnostic[]
   bindHarness(harness: Harness): void
   resolveCustomizations(cwd?: string): Promise<DurableCustomizations>
@@ -57,6 +59,7 @@ export interface MultiHarnessEnvironment {
   ): Promise<PiEnvFileResult[] | null>
   closeFileSearches(): Promise<void>
   getImageProcessor(): Promise<ImageProcessor | undefined>
+  installCodingTools(): void
   installBrowserTools(): Promise<void>
   cancelAllBash(): void
   clearCaches(): void
@@ -79,10 +82,19 @@ export function createMultiHarnessEnvironment(
 
   const warnUntrusted = (ws: string, trusted: boolean): void =>
     warnUntrustedProjectConfig(ws, trusted, warnedUntrustedWorkspaces, diagnostics)
+  const permissions = createHarnessPermissionController({
+    getHarness: () => harnessRef,
+    permissionStore: options.permissionStore,
+    getBrowserBridge: options.browserAgent?.getBridge,
+    ctx,
+  })
   const uiGate = createDurableUiGateController({
     getHarness: () => harnessRef,
     onGateOpened: options.onUiGateOpened,
     onGateClosed: options.onUiGateClosed,
+    onGrantConversation: permissions.onGrantConversation,
+    onGrantAlways: permissions.onGrantAlways,
+    onSkipPreApplyTurn: permissions.onSkipPreApplyTurn,
   })
   const getImageProcessor = createMemoizedPiImages((message) =>
     diagnostics.push({ type: 'warning', message })
@@ -146,45 +158,17 @@ export function createMultiHarnessEnvironment(
   if (options.userAgentDir) {
     registry.install(dynamicCustomizationsExtension(resolveCustomizations))
   }
-  if (options.policy !== false) {
-    const policyWiring = typeof options.policy === 'object' ? options.policy : {}
-    registry.install(
-      defineExtension({
-        name: 'openpi.policy',
-        hooks: [
-          hook(
-            ToolTask,
-            policyToolHooks({
-              ...policyWiring,
-              durableGate: uiGate.hookBridge,
-              userAgentDir: options.userAgentDir,
-              requireWorkspaceScope: true,
-              resolvePolicyContext: resolveToolContext,
-            })
-          ),
-        ],
-      })
-    )
-  }
-  if (options.review) {
-    registry.install(
-      defineExtension({
-        name: 'openpi.review',
-        hooks: [
-          hook(
-            ToolTask,
-            reviewToolHooks({
-              ...options.review,
-              durableGate: uiGate.hookBridge,
-              resolveReviewContext: resolveToolContext,
-              readRemoteFile: (conversationId, filePath, _signal, hookCtx) =>
-                envController.readRemoteFileForReview(conversationId, filePath, hookCtx ?? ctx),
-            })
-          ),
-        ],
-      })
-    )
-  }
+  installPolicyAndReviewExtensions({
+    registry,
+    options,
+    hookBridge: uiGate.hookBridge,
+    resolveToolContext,
+    canonicalizeRemotePath: (id, p, hookCtx) =>
+      envController.canonicalizeRemotePath(id, p, hookCtx),
+    readRemoteFile: (id, filePath, _s, hookCtx) =>
+      envController.readRemoteFileForReview(id, filePath, hookCtx ?? ctx),
+    onPolicyDocRead: (id, doc) => permissions.syncFromPolicyDoc(id, doc),
+  })
   const fileSearchPool = createWorkspaceFileSearchPool(envController)
   const mcpController = createWorkspaceMcpController({
     registry,
@@ -217,6 +201,7 @@ export function createMultiHarnessEnvironment(
     registry,
     envController,
     uiGate,
+    permissions,
     diagnostics,
     bindHarness(harness: Harness): void {
       harnessRef = harness
@@ -275,13 +260,24 @@ export function createMultiHarnessEnvironment(
     },
     searchWorkspaceFiles: (cwd, query, pageSize) => fileSearchPool.search(cwd, query, pageSize),
     closeFileSearches: () => fileSearchPool.closeAll(),
+    installCodingTools() {
+      if (options.tools === false) return
+      registry.install(
+        createOpenPiCodingTools({
+          isRemoteConversation: async (id, read, hookCtx) =>
+            (await envController.ensureState(id, read, hookCtx)).kind === 'remote',
+        })
+      )
+    },
     async installBrowserTools() {
       const wiring = options.browserAgent
       if (!wiring || options.tools === false) return
+      permissions.attachBrowserBridge(wiring.getBridge())
       registry.install(
         createBrowserToolsExtension({
           getBridge: wiring.getBridge,
           ask: wiring.ask,
+          durableOriginGate: options.policy !== false,
           isRemoteConversation: async (conversationId, read, hookCtx) =>
             (await resolveToolContext(conversationId, read, hookCtx)).isRemote,
           watchRunSettled: wiring.watchRunSettled,

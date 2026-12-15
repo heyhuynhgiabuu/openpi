@@ -15,7 +15,7 @@ import { createBashRunner, runAndRecord, type BashResult } from './bash'
 import { createQueuedTexts } from './queued'
 import { answerText, toView } from './view'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
-import { CodingTools } from '@earendil-works/pi-durable/tools'
+import { createOpenPiCodingTools } from './codingTools'
 import { installDurableMcp } from './mcpWiring'
 import { createDurableExecutionEnv } from './executionEnv'
 import { subscribeConversationView, subscribeTaskGraph } from './watchHelpers'
@@ -87,7 +87,13 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     },
     ctx
   )
-  if (options.tools !== false) registry.install(CodingTools)
+  if (options.tools !== false) {
+    registry.install(
+      createOpenPiCodingTools({
+        isRemoteConversation: async () => executionEnv.isRemote,
+      })
+    )
+  }
   const codemode = installDurableCodemode(registry, {
     enabled: options.codemode ?? options.tools !== false,
     userAgentDir: options.userAgentDir,
