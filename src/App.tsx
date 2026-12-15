@@ -179,7 +179,7 @@ export default function App() {
                 onNewSession={topBar.createNewSession}
                 onNewWorktreeSession={topBar.onNewWorktreeSession()}
                 homescreenOpen={modals.homescreenOpen()}
-                onExitHomescreen={() => modals.setHomescreenOpen(false)}
+                onExitHomescreen={topBar.returnToActiveSession}
                 workspacePath={cwd()}
                 isPinnedSession={topBar.isPinnedSession()}
                 onTogglePinSession={topBar.togglePinActive}

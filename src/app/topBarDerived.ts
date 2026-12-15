@@ -26,6 +26,18 @@ export function createTopBarDerived(deps: {
     if (deps.homescreenOpen?.()) deps.onExitHomescreen?.()
   }
 
+  const restoreActiveWorkspace = () => {
+    const activeWorkspace = session.ready?.rootCwd ?? session.ready?.cwd
+    if (activeWorkspace && session.selectedWorkspacePath !== activeWorkspace) {
+      void session.selectWorkspace(activeWorkspace).catch(() => undefined)
+    }
+  }
+
+  const returnToActiveSession = () => {
+    exitHomescreen()
+    restoreActiveWorkspace()
+  }
+
   const visibleModels = () =>
     session.models.filter((m) => !fileManager.hiddenModels().has(`${m.provider}/${m.id}`))
 
@@ -40,8 +52,11 @@ export function createTopBarDerived(deps: {
       : undefined
   })
   const selectSession = (path: string) => {
+    if (path === memos.activeSessionPath()) {
+      returnToActiveSession()
+      return
+    }
     exitHomescreen()
-    if (path === memos.activeSessionPath()) return
     void session.openExistingSession({ path })
   }
   const createNewSession = () => {
@@ -113,6 +128,7 @@ export function createTopBarDerived(deps: {
   return {
     openAndRename,
     selectSession,
+    returnToActiveSession,
     createNewSession,
     visibleModels,
     gitUpstream,
