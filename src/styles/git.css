@@ -3199,13 +3199,16 @@
 }
 
 .overview-inline-slot {
-  width: clamp(210px, 24%, 260px);
-  flex: 0 1 260px;
-  min-width: 196px;
-  padding: 12px 12px 12px 0;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: clamp(200px, 50%, 260px);
+  max-width: calc(100% - 24px);
+  z-index: 35;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  pointer-events: none;
 }
 
 .overview-float-card {
@@ -3214,8 +3217,10 @@
   max-height: 100%;
   overflow-y: auto;
   background: var(--canvas);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--hairline-strong, var(--hairline));
   border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.36));
+  pointer-events: auto;
 }
 
 .overview-float-header {

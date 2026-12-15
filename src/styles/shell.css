@@ -935,15 +935,15 @@ body.panel-dragging {
 }
 
 .main-panel {
-  border-radius: var(--r-lg);
-  margin: 10px;
+  border-radius: 0;
+  margin: 0;
   min-width: 0;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface-inset);
-  border: 1px solid var(--hairline-soft);
+  border: none;
   overflow: hidden;
   position: relative;
 }
@@ -973,7 +973,7 @@ body.panel-dragging {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-left: 1px solid var(--hairline-soft);
+  border-left: 1px solid var(--hairline);
 }
 .main-panel-preview[hidden] {
   display: none !important;
