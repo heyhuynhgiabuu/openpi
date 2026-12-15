@@ -21,12 +21,12 @@
 .app-shell:not(.agent-streaming) .pulse {
   animation-play-state: paused;
 }
-/* ── Topbar — three-zone header ─────────────────────────────────────── */
+/* ── Topbar — primary surface strip ──────────────────────────────────── */
 .topbar {
   height: 48px;
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   padding: 0 8px 0 0;
   background: var(--canvas);
@@ -39,9 +39,10 @@
   flex-shrink: 0;
 }
 
-/* Center zone: session info */
+/* Center zone: primary surface tabs */
 .topbar-center {
   flex: 1;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -62,136 +63,41 @@
 .topbar-name-input:focus {
   border-color: var(--graphite);
 }
-.topbar-sep {
-  font-size: 11px;
-  color: var(--ash);
-  flex-shrink: 0;
-  user-select: none;
-}
-.topbar-workspace {
-  font-size: 13px;
-  color: var(--graphite);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 200px;
-}
-/* Clickable workspace in topbar */
-.topbar-workspace-btn {
-  font-size: 13px;
-  color: var(--graphite);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 200px;
-  background: none;
-  border: none;
-  padding: 2px 5px;
-  border-radius: var(--r-xs);
-  cursor: pointer;
-  transition:
-    background 80ms,
-    color 80ms;
-}
-.topbar-workspace-btn:hover {
-  background: var(--surface-raised);
-  color: var(--ink-soft);
-}
-.topbar-branch {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 1px 6px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: inherit;
-  border-radius: var(--r-xs);
-  transition: background 0.12s;
-}
-.topbar-branch:hover {
-  background: var(--surface-soft);
-}
-.topbar-worktree-chip {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--hairline));
-  border-radius: var(--r-xs);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  white-space: nowrap;
-}
-.topbar-upstream-chip {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  font-size: 10px;
-  padding: 1px 6px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-xs);
-  color: var(--ash);
-  background: transparent;
-  white-space: nowrap;
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.topbar-awaiting {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 4px;
-  border-radius: 4px;
-  cursor: help;
-}
-.topbar-branch-icon {
-  opacity: 0.75;
-  flex-shrink: 0;
-}
-/* Right zone */
-.topbar-right-zone {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-left: 8px;
-  flex-shrink: 0;
-}
-.topbar-divider {
-  width: 1px;
-  height: 16px;
-  background: var(--hairline-strong);
-  margin: 0 4px;
-  flex-shrink: 0;
-}
 
-/* Icon buttons in topbar */
+/* Icon buttons shared with TopBarMoreMenu */
 .topbar-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  padding: 0 4px;
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--mute);
   cursor: pointer;
-  transition:
-    background 0.12s,
-    color 0.12s;
 }
-.topbar-icon-btn:hover {
-  background: var(--surface-soft);
-  color: var(--graphite);
+@media (prefers-reduced-motion: no-preference) {
+  .topbar-icon-btn {
+    transition:
+      background 0.12s,
+      color 0.12s;
+  }
+}
+@media (hover: hover) {
+  .topbar-icon-btn:hover {
+    background: var(--surface-soft);
+    color: var(--graphite);
+  }
 }
 .topbar-icon-btn.is-active {
   background: var(--surface-card);
   color: var(--ink);
+}
+.topbar-icon-btn:focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: -1.5px;
 }
 
 /* TopBar More dropdown menu */
@@ -236,6 +142,10 @@
   background: var(--surface-soft);
   color: var(--ink);
 }
+.topbar-more-item:focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: -1.5px;
+}
 
 .topbar-more-sep {
   height: 1px;
@@ -258,8 +168,8 @@
   align-items: center;
   gap: 4px;
   min-inline-size: 0;
-  flex: 0 1 auto;
-  max-inline-size: 65%;
+  flex: 1 1 auto;
+  max-inline-size: 100%;
 }
 
 .topbar-tabs {
@@ -403,6 +313,254 @@
 .topbar-tab-add:hover {
   background: var(--surface-soft);
   color: var(--ink);
+}
+
+/* ── Session context sub-header (#348) ───────────────────────────────── */
+.session-subheader {
+  min-block-size: 34px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 12px;
+  border-block-end: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+
+.session-subheader-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.session-subheader-location-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xs);
+  color: var(--graphite);
+  background: var(--surface-soft);
+  white-space: nowrap;
+}
+
+.session-subheader-location-chip[data-location='worktree'] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline));
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.session-subheader-location-chip[data-location='ssh'] {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--hairline));
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-soft));
+}
+
+.session-subheader-workspace {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 260px;
+  min-block-size: 24px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.session-subheader-workspace-name,
+.session-subheader-branch-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-subheader-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  max-inline-size: 200px;
+  min-block-size: 24px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--graphite);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.session-subheader-branch.is-static {
+  cursor: default;
+}
+
+.session-subheader-branch-icon {
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.session-subheader-upstream {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 140px;
+  padding: 1px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xs);
+  color: var(--ash);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-subheader-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.session-subheader-status {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  opacity: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.session-subheader-status[data-state='copied'] {
+  opacity: 1;
+  padding: 2px 6px;
+  pointer-events: auto;
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: var(--success-line);
+}
+
+.session-subheader-status[data-state='failed'] {
+  opacity: 1;
+  padding: 2px 6px;
+  pointer-events: auto;
+  color: var(--error);
+  background: var(--error-soft);
+  border-color: var(--error-line);
+}
+
+.session-subheader-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.session-subheader-report-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--graphite);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.session-subheader-report-btn[aria-disabled='true'] {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.session-subheader-report-btn[data-copy-state='copied'] {
+  border-color: var(--success-line);
+  color: var(--success);
+}
+
+.session-subheader-report-btn[data-copy-state='failed'] {
+  border-color: var(--error-line);
+  color: var(--error);
+}
+
+.session-subheader-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.session-subheader-icon-btn[aria-pressed='true'] {
+  background: var(--surface-card);
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.session-subheader-workspace:focus-visible,
+.session-subheader-branch:focus-visible,
+.session-subheader-report-btn:focus-visible,
+.session-subheader-icon-btn:focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: -1.5px;
+}
+
+@media (hover: hover) {
+  .session-subheader-workspace:hover,
+  .session-subheader-branch:not(.is-static):hover,
+  .session-subheader-report-btn:hover,
+  .session-subheader-icon-btn:hover {
+    background: var(--surface-soft);
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-subheader-workspace,
+  .session-subheader-branch,
+  .session-subheader-report-btn,
+  .session-subheader-icon-btn,
+  .session-subheader-status {
+    transition:
+      background 120ms ease,
+      color 120ms ease,
+      border-color 120ms ease,
+      opacity 120ms ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .session-subheader-icon-btn[aria-pressed='true'],
+  .session-subheader-report-btn[data-copy-state='copied'],
+  .session-subheader-report-btn[data-copy-state='failed'] {
+    border-color: Highlight;
+    color: ButtonText;
+  }
 }
 
 /* ── Homescreen — Usage / Projects ──────────────── */

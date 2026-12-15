@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildNarrativeChunks } from '../src/components/conversation/TurnWorklog'
 import { TopBar } from '../src/components/TopBar'
 import { RightPanelOverview } from '../src/components/workbench/RightPanelOverview'
+import { SessionSubHeader } from '../src/components/workbench/SessionSubHeader'
 import type { OpenPiSubagentNode, SessionHistoryMessage } from '../src/lib/ipc'
 
 afterEach(() => cleanup())
@@ -25,37 +26,44 @@ function makeSubagent(
   }
 }
 
-describe('PR B surface polish (TopBar & RightPanelOverview)', () => {
-  it('hides the dangling "in" separator when there are no session tabs and wires panel toggles', () => {
+describe('PR B surface polish (TopBar, SessionSubHeader & RightPanelOverview)', () => {
+  it('keeps TopBar free of session chrome and wires panel toggles in SessionSubHeader', () => {
     const onToggleOverview = vi.fn()
     const onToggleRightPanel = vi.fn()
 
     const { container } = render(() => (
-      <TopBar
-        workspaceName="openpi"
-        gitBranch="main"
-        sessionName="Untitled session"
-        isStreaming={false}
-        onRenameSession={vi.fn()}
-        onOpenWorkspace={vi.fn()}
-        sessionTabs={[]}
-        activeSurface={{ type: 'home' }}
-        activeSessionPath={null}
-        onSelectHome={vi.fn()}
-        onSelectSession={vi.fn()}
-        onCloseTab={vi.fn()}
-        onNewSession={vi.fn()}
-        overviewOpen={true}
-        onToggleOverview={onToggleOverview}
-        rightPanelOpen={false}
-        onToggleRightPanel={onToggleRightPanel}
-      />
+      <>
+        <TopBar
+          sessionName="Untitled session"
+          onRenameSession={vi.fn()}
+          sessionTabs={[]}
+          activeSurface={{ type: 'home' }}
+          onSelectHome={vi.fn()}
+          onSelectSession={vi.fn()}
+          onCloseTab={vi.fn()}
+          onNewSession={vi.fn()}
+        />
+        <SessionSubHeader
+          workspaceName="openpi"
+          workspacePath="/ws/openpi"
+          gitBranch="main"
+          sessionName="Untitled session"
+          activeSessionPath={null}
+          onRename={vi.fn()}
+          onOpenWorkspace={vi.fn()}
+          onNewSession={vi.fn()}
+          overviewOpen={true}
+          onToggleOverview={onToggleOverview}
+          rightPanelOpen={false}
+          onToggleRightPanel={onToggleRightPanel}
+        />
+      </>
     ))
 
     expect(container.querySelector('.topbar-sep')).toBeNull()
     expect(screen.getByText('openpi')).toBeTruthy()
 
-    // The terminal opens from the Overview card, ⌘J and the command palette, not the top bar.
+    // The terminal opens from the Overview card, ⌘J and the command palette, not the header.
     expect(screen.queryByRole('button', { name: /Toggle terminal/i })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Toggle Overview Panel/i }))
     fireEvent.click(screen.getByRole('button', { name: /Toggle Side Panel/i }))

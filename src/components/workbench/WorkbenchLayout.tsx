@@ -3,6 +3,7 @@
  * side panel and overview slot, and the bottom terminal drawer.
  */
 
+import type { JSX } from '@solidjs/web'
 import { gitChangeCount } from '../../lib/gitStats'
 import { createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
 import type { AppSessionMemos } from '../../app/appSessionMemos'
@@ -74,6 +75,7 @@ export function WorkbenchLayout(props: {
   onConnectProvider: () => void
   onManageModels: () => void
   onOpenSshWorkspace?: () => void
+  sessionHeader?: JSX.Element
 }) {
   const fm = props.fm
   const memos = props.memos
@@ -158,6 +160,7 @@ export function WorkbenchLayout(props: {
             when={props.homescreenOpen}
             fallback={
               <>
+                {props.sessionHeader}
                 <div class="workbench-main">
                   <ConversationWorkspace
                     session={props.session}

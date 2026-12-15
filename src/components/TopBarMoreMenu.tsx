@@ -67,7 +67,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open() ? 'true' : 'false'}
       >
-        <MoreVertical size={15} />
+        <MoreVertical size={15} aria-hidden="true" />
       </button>
 
       <Show when={open()}>
@@ -78,7 +78,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
             class="topbar-more-item"
             onClick={() => runAndClose(props.onRename)}
           >
-            <Pencil size={13} />
+            <Pencil size={13} aria-hidden="true" />
             <span>Rename</span>
           </button>
 
@@ -89,8 +89,8 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
               class="topbar-more-item"
               onClick={() => runAndClose(() => props.onTogglePin?.())}
             >
-              <Show when={props.isPinned} fallback={<Pin size={13} />}>
-                <PinOff size={13} />
+              <Show when={props.isPinned} fallback={<Pin size={13} aria-hidden="true" />}>
+                <PinOff size={13} aria-hidden="true" />
               </Show>
               <span>{props.isPinned ? 'Unpin' : 'Pin'}</span>
             </button>
@@ -103,7 +103,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
               class="topbar-more-item"
               onClick={() => runAndClose(() => props.onArchive?.())}
             >
-              <Archive size={13} />
+              <Archive size={13} aria-hidden="true" />
               <span>Archive</span>
             </button>
           </Show>
@@ -117,7 +117,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
             class="topbar-more-item"
             onClick={() => copyText(props.sessionName)}
           >
-            <Copy size={13} />
+            <Copy size={13} aria-hidden="true" />
             <span>Copy Session Name</span>
           </button>
 
@@ -129,7 +129,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
                 class="topbar-more-item"
                 onClick={() => copyText(id())}
               >
-                <Copy size={13} />
+                <Copy size={13} aria-hidden="true" />
                 <span>Copy Session ID</span>
               </button>
             )}
@@ -142,7 +142,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
               class="topbar-more-item"
               onClick={() => copyText(props.workspacePath)}
             >
-              <Copy size={13} />
+              <Copy size={13} aria-hidden="true" />
               <span>Copy Workspace Path</span>
             </button>
           </Show>
@@ -155,7 +155,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
             class="topbar-more-item"
             onClick={() => runAndClose(props.onNewSession)}
           >
-            <Plus size={13} />
+            <Plus size={13} aria-hidden="true" />
             <span>New Session</span>
           </button>
 
@@ -167,7 +167,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
                 class="topbar-more-item"
                 onClick={() => runAndClose(onWorktree())}
               >
-                <GitFork size={13} />
+                <GitFork size={13} aria-hidden="true" />
                 <span>New in Git Worktree</span>
               </button>
             )}

@@ -156,15 +156,10 @@ describe('TopBar primary surface tab forwarding and deduplication', () => {
 
     const { getByText, queryByLabelText } = render(() => (
       <TopBar
-        workspaceName="openpi"
-        gitBranch="main"
         sessionName="Alpha"
-        isStreaming={false}
         onRenameSession={() => undefined}
-        onOpenWorkspace={() => undefined}
         sessionTabs={sessionTabs}
         activeSurface={{ type: 'home' }}
-        activeSessionPath="durable://1"
         onSelectHome={onSelectHome}
         onSelectSession={onSelectSession}
         onCloseTab={() => undefined}
@@ -188,15 +183,10 @@ describe('TopBar primary surface tab forwarding and deduplication', () => {
 
     const { getByText } = render(() => (
       <TopBar
-        workspaceName="openpi"
-        gitBranch="main"
         sessionName="Alpha"
-        isStreaming={false}
         onRenameSession={() => undefined}
-        onOpenWorkspace={() => undefined}
         sessionTabs={sessionTabs}
         activeSurface={{ type: 'session', path: 'durable://1' }}
-        activeSessionPath="durable://1"
         onSelectHome={onSelectHome}
         onSelectSession={() => undefined}
         onCloseTab={() => undefined}
