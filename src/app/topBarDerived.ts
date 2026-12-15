@@ -17,8 +17,26 @@ export function createTopBarDerived(deps: {
   gitSyncLabel: () => string
   /** Reads the TopBar's registered rename starter; invoked once active. */
   triggerRename?: () => (() => void) | undefined
+  homescreenOpen?: () => boolean
+  onExitHomescreen?: () => void
 }) {
   const { session, memos, archive, fileManager } = deps
+
+  const exitHomescreen = () => {
+    if (deps.homescreenOpen?.()) deps.onExitHomescreen?.()
+  }
+
+  const restoreActiveWorkspace = () => {
+    const activeWorkspace = session.ready?.rootCwd ?? session.ready?.cwd
+    if (activeWorkspace && session.selectedWorkspacePath !== activeWorkspace) {
+      void session.selectWorkspace(activeWorkspace).catch(() => undefined)
+    }
+  }
+
+  const returnToActiveSession = () => {
+    exitHomescreen()
+    restoreActiveWorkspace()
+  }
 
   const visibleModels = () =>
     session.models.filter((m) => !fileManager.hiddenModels().has(`${m.provider}/${m.id}`))
@@ -27,9 +45,24 @@ export function createTopBarDerived(deps: {
   const onNewWorktreeSession = createMemo(() => {
     const target = session.newSessionTarget()
     return target && !isRemoteWorkspaceKey(target)
-      ? () => void session.createNewSession('worktree').catch(() => undefined)
+      ? () => {
+          exitHomescreen()
+          void session.createNewSession('worktree').catch(() => undefined)
+        }
       : undefined
   })
+  const selectSession = (path: string) => {
+    if (path === memos.activeSessionPath()) {
+      returnToActiveSession()
+      return
+    }
+    exitHomescreen()
+    void session.openExistingSession({ path })
+  }
+  const createNewSession = () => {
+    exitHomescreen()
+    void session.createNewSession().catch(() => undefined)
+  }
   const isPinnedSession = createMemo(() => {
     const p = memos.activeSessionPath()
     return p ? archive.pinnedSessions().has(p) : false
@@ -77,6 +110,7 @@ export function createTopBarDerived(deps: {
     })
 
   const openAndRename = (path: string) => {
+    exitHomescreen()
     renameGeneration += 1
     const generation = renameGeneration
     pendingRenameCancel?.()
@@ -93,6 +127,9 @@ export function createTopBarDerived(deps: {
 
   return {
     openAndRename,
+    selectSession,
+    returnToActiveSession,
+    createNewSession,
     visibleModels,
     gitUpstream,
     onNewWorktreeSession,

@@ -16,7 +16,7 @@ function session(partial: Partial<SessionListItem> = {}): SessionListItem {
     workspaceName: 'alpha',
     title: `Session ${seq}`,
     createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: new Date().toISOString(),
+    updatedAt: new Date(Date.now() - seq * 1_000).toISOString(),
     messageCount: 1,
     firstMessage: '',
     parentSessionPath: null,

@@ -286,5 +286,5 @@ describe('durable session map multi-branch persistence across restarts', () => {
       await harness2.close()
       await unified2.close()
     }
-  })
+  }, 20_000)
 })

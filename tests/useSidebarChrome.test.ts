@@ -125,22 +125,18 @@ describe('useSidebarChrome', () => {
     expect(prefs.get(SIDEBAR_COLLAPSED_PREF)).toBe('true')
   })
 
-  it('toggle is a no-op while blocked (e.g. Homescreen open)', async () => {
-    let blocked = false
-    const chrome = createRoot(() =>
-      useSidebarChrome({ sidePanelExpanded: () => false, toggleBlocked: () => blocked })
-    )
+  it('toggles panel collapse persistently whenever not auto-collapsed', async () => {
+    const chrome = createRoot(() => useSidebarChrome({ sidePanelExpanded: () => false }))
     await flushPrefs()
-    blocked = true
-    chrome.toggleCollapsed()
-    flush()
     expect(chrome.collapsed()).toBe(false)
-    expect(setPref).not.toHaveBeenCalledWith(SIDEBAR_COLLAPSED_PREF, expect.anything())
-    blocked = false
     chrome.toggleCollapsed()
     flush()
     expect(chrome.collapsed()).toBe(true)
     expect(prefs.get(SIDEBAR_COLLAPSED_PREF)).toBe('true')
+    chrome.toggleCollapsed()
+    flush()
+    expect(chrome.collapsed()).toBe(false)
+    expect(prefs.get(SIDEBAR_COLLAPSED_PREF)).toBe('false')
   })
 
   it('expand clears a user collapse persistently', async () => {

@@ -1,4 +1,4 @@
-import { LayoutList, MonitorCog, PanelRight } from '@/lib/icons'
+import { LayoutList, PanelRight } from '@/lib/icons'
 import { Show } from 'solid-js'
 import { formatKeyLabel } from '../lib/keybindings'
 import { KEYBINDING_CONFIG } from '../lib/keybindingConfig'
@@ -18,7 +18,6 @@ export interface TopBarRightZoneProps {
   onToggleOverview?: () => void
   rightPanelOpen?: boolean
   onToggleRightPanel?: () => void
-  onOpenSettings: () => void
 }
 
 export function TopBarRightZone(props: TopBarRightZoneProps) {
@@ -63,15 +62,6 @@ export function TopBarRightZone(props: TopBarRightZoneProps) {
           </button>
         )}
       </Show>
-      <button
-        type="button"
-        class="topbar-icon-btn no-drag"
-        onClick={props.onOpenSettings}
-        title="Customize OpenPi"
-        aria-label="Customize OpenPi"
-      >
-        <MonitorCog size={15} />
-      </button>
     </div>
   )
 }

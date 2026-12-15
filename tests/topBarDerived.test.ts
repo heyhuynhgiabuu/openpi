@@ -200,4 +200,50 @@ describe('createTopBarDerived — openAndRename', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(triggerRename).toHaveBeenCalledTimes(1)
   })
+
+  it('restores the active session workspace without reloading when returning from another project on Home', () => {
+    const openExistingSession = vi.fn(async () => undefined)
+    const selectWorkspace = vi.fn(async () => undefined)
+    const onExitHomescreen = vi.fn()
+    const [homescreenOpen, setHomescreenOpen] = createSignal(true)
+
+    const deps = {
+      session: {
+        models: [],
+        gitStats: {},
+        ready: { cwd: '/ws/a/wt-1', rootCwd: '/ws/a' },
+        selectedWorkspacePath: '/ws/b',
+        selectWorkspace,
+        openExistingSession,
+        createNewSession: vi.fn(),
+      },
+      memos: {
+        activeSessionPath: () => 'durable://1',
+        cwd: () => '/ws/a/wt-1',
+      },
+      archive: { pinnedSessions: () => new Set<string>() },
+      fileManager: { hiddenModels: () => new Set<string>() },
+      gitSyncLabel: () => '',
+      homescreenOpen,
+      onExitHomescreen: () => {
+        setHomescreenOpen(false)
+        onExitHomescreen()
+      },
+    }
+    // SAFETY: partial structural stand-in for selectSession / returnToActiveSession.
+    const topBar = createRoot(() =>
+      createTopBarDerived(deps as unknown as Parameters<typeof createTopBarDerived>[0])
+    )
+
+    topBar.selectSession('durable://1')
+    expect(onExitHomescreen).toHaveBeenCalledTimes(1)
+    expect(openExistingSession).not.toHaveBeenCalled()
+    expect(selectWorkspace).toHaveBeenCalledWith('/ws/a')
+
+    // When selectedWorkspacePath already matches, no redundant workspace switch occurs.
+    selectWorkspace.mockClear()
+    deps.session.selectedWorkspacePath = '/ws/a'
+    topBar.returnToActiveSession()
+    expect(selectWorkspace).not.toHaveBeenCalled()
+  })
 })

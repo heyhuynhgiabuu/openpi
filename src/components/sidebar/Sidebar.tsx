@@ -1,8 +1,7 @@
 /**
- * Sidebar — the persistent left sessions navigation. Expanded: fixed-width
- * session list with a resize handle. Collapsed (manual or auto): 44px rail.
- * The header hosts Search / View / Inbox; the View menu's group+sort modes
- * and the sessions↔archived view are owned here.
+ * Sidebar — the collapsible sessions panel beside the permanent AppRail.
+ * Keeps its listener and view preferences mounted while collapsed so /resume
+ * can open session search reliably when expanding.
  */
 import { GitBranch, Plus, Search } from '@/lib/icons'
 import { createSignal, onCleanup, onSettled, Show } from 'solid-js'
@@ -16,9 +15,7 @@ import type { SidebarSortMode } from '../../lib/sidebarSections'
 import type { GroupMode } from '../../types/session'
 import { ResizeHandle } from '../ResizeHandle'
 import { ArchivedList } from './ArchivedList'
-import { NotificationInbox } from './NotificationInbox'
 import { SessionList, type SessionListProps } from './SessionList'
-import { SidebarRail } from './SidebarRail'
 import { ViewMenu } from './ViewMenu'
 
 const GROUP_BY_PREF = 'sidebar.group_by'
@@ -30,7 +27,6 @@ export type SidebarProps = Omit<
 > & {
   width: number
   collapsed: boolean
-  onToggleCollapsed: () => void
   onResize: (delta: number) => void
   onResizeEnd: () => void
   onNewSession: () => void
@@ -95,16 +91,8 @@ export function Sidebar(props: SidebarProps) {
   onCleanup(() => document.removeEventListener('openpi:focus-sidebar-search', openSearch))
 
   return (
-    <nav class="app-sidebar" aria-label="Sessions" data-collapsed={props.collapsed || undefined}>
-      <Show
-        when={!props.collapsed}
-        fallback={
-          <SidebarRail
-            onNewSession={props.onNewSession}
-            onNewWorktreeSession={props.onNewWorktreeSession}
-          />
-        }
-      >
+    <Show when={!props.collapsed}>
+      <nav class="app-sidebar" aria-label="Sessions">
         <div class="sidebar-panel" style={{ width: `${props.width}px` }}>
           <div class="sidebar-header">
             <span class="sidebar-heading">Sessions</span>
@@ -126,7 +114,6 @@ export function Sidebar(props: SidebarProps) {
                 onSortBy={setSortBy}
                 onShowArchived={showArchived}
               />
-              <NotificationInbox onSelectSession={props.onSelectSession} />
             </div>
           </div>
           <div class="sidebar-new-row">
@@ -190,7 +177,7 @@ export function Sidebar(props: SidebarProps) {
           onResizeEnd={props.onResizeEnd}
           class="sidebar-resize"
         />
-      </Show>
-    </nav>
+      </nav>
+    </Show>
   )
 }

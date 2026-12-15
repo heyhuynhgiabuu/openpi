@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from '@solidjs/testing-library'
+import { render } from '@solidjs/testing-library'
 import { createRoot } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { createAppSessionMemos } from '../src/app/appSessionMemos'
@@ -172,13 +172,11 @@ describe('Worktree UI wiring', () => {
         isStreaming={false}
         onRenameSession={() => undefined}
         onOpenWorkspace={() => undefined}
-        onOpenSettings={() => undefined}
         sessions={[]}
         activeSessionPath="durable://conv-1"
         onSelectSession={() => undefined}
         onNewSession={() => undefined}
         onNewWorktreeSession={() => undefined}
-        onToggleHomescreen={() => undefined}
       />
     ))
 
@@ -192,10 +190,8 @@ describe('Worktree UI wiring', () => {
     unmount()
   })
 
-  it('orders the TopBar left zone: sidebar toggle, Home, command palette', () => {
-    const onToggleSidebar = vi.fn()
-    const onOpenCommandPalette = vi.fn()
-    const { container, getByLabelText, unmount } = render(() => (
+  it('keeps the macOS left spacer in TopBar without duplicated rail controls', () => {
+    const { container, queryByLabelText, unmount } = render(() => (
       <TopBar
         workspaceName="openpi"
         gitBranch="main"
@@ -203,54 +199,18 @@ describe('Worktree UI wiring', () => {
         isStreaming={false}
         onRenameSession={() => undefined}
         onOpenWorkspace={() => undefined}
-        onOpenSettings={() => undefined}
         sessions={[]}
         activeSessionPath={null}
         onSelectSession={() => undefined}
         onNewSession={() => undefined}
-        onToggleHomescreen={() => undefined}
-        onToggleSidebar={onToggleSidebar}
-        onOpenCommandPalette={onOpenCommandPalette}
       />
     ))
-    const labels = [...container.querySelectorAll('.topbar-left-buttons > button')].map((b) =>
-      b.getAttribute('aria-label')
-    )
-    expect(labels).toEqual(['Toggle sessions sidebar', 'Show homescreen', 'Open command palette'])
-    fireEvent.click(getByLabelText('Toggle sessions sidebar'))
-    fireEvent.click(getByLabelText('Open command palette'))
-    expect(onToggleSidebar).toHaveBeenCalledTimes(1)
-    expect(onOpenCommandPalette).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.topbar-left-zone')).toBeTruthy()
+    expect(container.querySelectorAll('.topbar-left-zone button')).toHaveLength(0)
+    expect(queryByLabelText('Toggle sessions sidebar')).toBeNull()
+    expect(queryByLabelText('Show homescreen')).toBeNull()
+    expect(queryByLabelText('Open command palette')).toBeNull()
+    expect(queryByLabelText('Customize OpenPi')).toBeNull()
     unmount()
-  })
-
-  it('shows the Needs attention count on the sidebar toggle only while collapsed', () => {
-    const base = {
-      workspaceName: 'openpi',
-      gitBranch: 'main',
-      sessionName: 's',
-      isStreaming: false,
-      onRenameSession: () => undefined,
-      onOpenWorkspace: () => undefined,
-      onOpenSettings: () => undefined,
-      sessions: [],
-      activeSessionPath: null,
-      onSelectSession: () => undefined,
-      onNewSession: () => undefined,
-      onToggleHomescreen: () => undefined,
-      onToggleSidebar: () => undefined,
-    }
-    const expanded = render(() => <TopBar {...base} attentionCount={3} sidebarCollapsed={false} />)
-    expect(expanded.container.querySelector('.sidebar-rail-badge')).toBeNull()
-    expanded.unmount()
-
-    const collapsed = render(() => <TopBar {...base} attentionCount={3} sidebarCollapsed />)
-    expect(collapsed.container.querySelector('.sidebar-rail-badge')?.textContent).toBe('3')
-    expect(collapsed.getByLabelText('Toggle sessions sidebar, 3 need attention')).toBeTruthy()
-    collapsed.unmount()
-
-    const capped = render(() => <TopBar {...base} attentionCount={120} sidebarCollapsed />)
-    expect(capped.container.querySelector('.sidebar-rail-badge')?.textContent).toBe('99+')
-    capped.unmount()
   })
 })

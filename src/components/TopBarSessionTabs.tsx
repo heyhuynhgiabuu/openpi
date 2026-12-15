@@ -17,6 +17,8 @@ interface TopBarSessionTabsProps {
   onStartEdit: () => void
   onSelectSession: (path: string) => void
   onCloseTab: (path: string) => void
+  homescreenOpen?: boolean
+  onExitHomescreen?: () => void
 }
 
 export function TopBarSessionTabs(props: TopBarSessionTabsProps) {
@@ -47,12 +49,22 @@ export function TopBarSessionTabs(props: TopBarSessionTabsProps) {
                   type="button"
                   class="topbar-tab-main"
                   onClick={() => {
-                    if (!isActive()) props.onSelectSession(session.path)
+                    if (isActive()) {
+                      if (props.homescreenOpen) props.onExitHomescreen?.()
+                      return
+                    }
+                    props.onSelectSession(session.path)
                   }}
                   onDblClick={() => {
-                    if (isActive()) props.onStartEdit()
+                    if (isActive() && !props.homescreenOpen) props.onStartEdit()
                   }}
-                  title={isActive() ? 'Double-click to rename session' : 'Switch session'}
+                  title={
+                    isActive()
+                      ? props.homescreenOpen
+                        ? 'Return to session'
+                        : 'Double-click to rename session'
+                      : 'Switch session'
+                  }
                 >
                   <span class="topbar-tab-label">{session.title}</span>
                 </button>

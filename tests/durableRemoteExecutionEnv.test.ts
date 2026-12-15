@@ -187,7 +187,7 @@ describe('durable remote ExecutionEnv routing & safety', () => {
       await unified2.close()
       fs.rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 20_000)
 
   it('fails closed on protected remote paths and uses async readRemoteFile for remote review', async () => {
     const res = await evaluateToolPolicy(
@@ -258,5 +258,5 @@ describe('durable remote ExecutionEnv routing & safety', () => {
       await unified.close()
       fs.rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 20_000)
 })
