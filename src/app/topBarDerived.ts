@@ -116,6 +116,7 @@ export function createTopBarDerived(deps: {
   const primaryTabs = usePrimaryTabs({
     sessions: () => session.sessions ?? [],
     sessionsLoaded: () => session.sessionsLoaded ?? false,
+    loadedWorkspacePath: () => session.loadedWorkspacePath ?? null,
     selectedWorkspacePath: () => session.selectedWorkspacePath ?? null,
     activity: () => deps.activity?.() ?? [],
     activeSessionPath: memos.activeSessionPath,

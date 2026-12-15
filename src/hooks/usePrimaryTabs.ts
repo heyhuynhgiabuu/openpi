@@ -29,6 +29,7 @@ export interface PrimarySessionTab {
 export interface UsePrimaryTabsDeps {
   sessions: () => SessionListItem[]
   sessionsLoaded?: () => boolean
+  loadedWorkspacePath?: () => string | null
   selectedWorkspacePath?: () => string | null
   activity: () => ActivityEntry[]
   activeSessionPath: () => string | null
@@ -114,13 +115,27 @@ export function usePrimaryTabs(deps: UsePrimaryTabsDeps) {
 
   // Keep lightweight metadata for seen sessions so switching projects on Home
   // preserves titles and avoids pruning valid tabs from other workspaces.
+  // Re-persist when metadata for an already-open tab arrives or changes.
   createTrackedEffect(() => {
+    const open = new Set(openSessionPaths())
+    let openMetaChanged = false
     for (const item of deps.sessions()) {
-      sessionCache.set(item.path, {
+      const prev = sessionCache.get(item.path)
+      const next: CachedSessionMeta = {
         title: item.title,
         workspacePath: item.workspacePath,
         worktreeBranch: item.worktreeBranch ?? null,
-      })
+      }
+      sessionCache.set(item.path, next)
+      if (
+        open.has(item.path) &&
+        (!prev || prev.workspacePath !== next.workspacePath || prev.title !== next.title)
+      ) {
+        openMetaChanged = true
+      }
+    }
+    if (hydrated() && openMetaChanged) {
+      persistPaths(openSessionPaths())
     }
   })
 
@@ -135,14 +150,18 @@ export function usePrimaryTabs(deps: UsePrimaryTabsDeps) {
     updatePaths((prev) => (prev.includes(activePath) ? prev : [...prev, activePath]))
   })
 
-  // Prune stale/deleted/archived session tabs once the session list is loaded.
+  // Prune stale/deleted/archived session tabs once the session list is loaded
+  // for the currently selected workspace (never against a stale workspace list).
   createTrackedEffect(() => {
     if (!hydrated()) return
     const loaded = deps.sessionsLoaded ? deps.sessionsLoaded() : deps.sessions().length > 0
     if (!loaded) return
 
-    const knownPaths = new Set(deps.sessions().map((item) => item.path))
     const currentWorkspace = deps.selectedWorkspacePath?.() ?? null
+    const loadedWorkspace = deps.loadedWorkspacePath ? deps.loadedWorkspacePath() : currentWorkspace
+    if (currentWorkspace && loadedWorkspace !== currentWorkspace) return
+
+    const knownPaths = new Set(deps.sessions().map((item) => item.path))
     const activePath = deps.activeSessionPath()
     const current = openSessionPaths()
 

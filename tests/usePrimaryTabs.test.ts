@@ -5,6 +5,7 @@ import {
   usePrimaryTabs,
   type UsePrimaryTabsDeps,
 } from '../src/hooks/usePrimaryTabs'
+import { parsePersistedTabEntries } from '../src/lib/primaryTabsPref'
 import type { ActivityEntry, SessionListItem } from '../src/lib/ipc'
 
 const prefs = new Map<string, string>()
@@ -54,6 +55,7 @@ function setup(
   overrides: {
     sessions?: SessionListItem[]
     sessionsLoaded?: boolean
+    loadedWorkspacePath?: string | null
     selectedWorkspacePath?: string | null
     activity?: ActivityEntry[]
     activeSessionPath?: string | null
@@ -64,6 +66,9 @@ function setup(
   const [sessionsLoaded, setSessionsLoaded] = createSignal(overrides.sessionsLoaded ?? true)
   const [selectedWorkspacePath, setSelectedWorkspacePath] = createSignal<string | null>(
     overrides.selectedWorkspacePath ?? '/ws/a'
+  )
+  const [loadedWorkspacePath, setLoadedWorkspacePath] = createSignal<string | null>(
+    overrides.loadedWorkspacePath ?? overrides.selectedWorkspacePath ?? '/ws/a'
   )
   const [activity, setActivity] = createSignal<ActivityEntry[]>(overrides.activity ?? [])
   const [activeSessionPath, setActiveSessionPath] = createSignal<string | null>(
@@ -86,6 +91,7 @@ function setup(
   const deps: UsePrimaryTabsDeps = {
     sessions,
     sessionsLoaded,
+    loadedWorkspacePath,
     selectedWorkspacePath,
     activity,
     activeSessionPath,
@@ -106,6 +112,7 @@ function setup(
     tabs,
     setSessions,
     setSessionsLoaded,
+    setLoadedWorkspacePath,
     setSelectedWorkspacePath,
     setActivity,
     setActiveSessionPath,
@@ -230,11 +237,12 @@ describe('usePrimaryTabs', () => {
     ctx.setSessionsLoaded(true)
     await flushAsync()
     expect(ctx.tabs.openSessionPaths()).toEqual(['durable://2', 'durable://1'])
-    const saved = JSON.parse(prefs.get(PRIMARY_TABS_PREF) ?? '[]') as Array<{ path: string }>
-    expect(saved.map((entry) => entry.path)).toEqual(['durable://2', 'durable://1'])
+    const saved = parsePersistedTabEntries(prefs.get(PRIMARY_TABS_PREF) ?? null)
+    expect(saved?.map((entry) => entry.path)).toEqual(['durable://2', 'durable://1'])
     ctx.dispose()
 
-    // Multi-workspace persisted tabs survive restart and >30-day active session survives clicking Home.
+    // Multi-workspace persisted tabs survive restart, workspace switches before index reload,
+    // and >30-day active session survives clicking Home.
     prefs.set(
       PRIMARY_TABS_PREF,
       JSON.stringify([
@@ -252,6 +260,8 @@ describe('usePrimaryTabs', () => {
     await flushAsync()
     expect(multi.tabs.openSessionPaths()).toEqual(['durable://other-ws', 'durable://old-active'])
     multi.tabs.selectHome()
+    // Switching selectedWorkspacePath to /ws/b before /ws/b sessions load must not prune /ws/b tabs.
+    multi.setSelectedWorkspacePath('/ws/b')
     await flushAsync()
     expect(multi.tabs.openSessionPaths()).toEqual(['durable://other-ws', 'durable://old-active'])
     multi.dispose()

@@ -268,6 +268,7 @@ export function useOpenPiSession() {
       workspaces: sessionIndex.workspaces,
       sessions: sessionIndex.sessions,
       sessionsLoaded: sessionIndex.sessionsLoaded,
+      loadedWorkspacePath: sessionIndex.loadedWorkspacePath,
       selectedWorkspacePath: sessionIndex.selectedWorkspacePath,
       gitBranch,
       workspaceSummary,
