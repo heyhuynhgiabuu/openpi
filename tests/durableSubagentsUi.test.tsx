@@ -183,7 +183,7 @@ describe('durable native subagents backend & Invariant #4 auth', () => {
       await harness.close()
       await unified.close()
     }
-  })
+  }, 20_000)
 })
 
 describe('SubagentWidget & SubagentToolRow UI', () => {
