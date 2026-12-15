@@ -42,7 +42,6 @@ export function WorkbenchLayout(props: {
   sidebar: ReturnType<typeof useSidebarChrome>
   archive: ReturnType<typeof useAppArchive>
   attentionCount: number
-  onOpenHome: () => void
   onOpenSearch: () => void
   onOpenSettings: () => void
   onSelectSession: (path: string) => void
@@ -127,10 +126,8 @@ export function WorkbenchLayout(props: {
       <div class="workbench-body">
         <AppRail
           sessionsOpen={!props.sidebar.collapsed()}
-          homescreenOpen={props.homescreenOpen}
           attentionCount={props.attentionCount}
           onToggleSessions={props.sidebar.toggleCollapsed}
-          onOpenHome={props.onOpenHome}
           onOpenSearch={props.onOpenSearch}
           onSelectSession={props.onSelectSession}
           onOpenSettings={props.onOpenSettings}

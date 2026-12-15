@@ -211,7 +211,6 @@ export default function App() {
                 sidebar={sidebar}
                 archive={archive}
                 attentionCount={attentionCount()}
-                onOpenHome={primaryTabs.selectHome}
                 onOpenSearch={() => modals.setCommandPaletteOpen(true)}
                 onOpenSettings={() => modals.setCustomizationsOpen(true)}
                 onSelectSession={primaryTabs.openOrActivateSession}

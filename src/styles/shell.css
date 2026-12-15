@@ -367,8 +367,8 @@
 .session-subheader-workspace {
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
   min-inline-size: 0;
-  max-inline-size: 260px;
   min-block-size: 24px;
   padding: 2px 6px;
   border: 1px solid transparent;
@@ -392,8 +392,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 auto;
   min-inline-size: 0;
-  max-inline-size: 200px;
   min-block-size: 24px;
   padding: 2px 6px;
   border: 1px solid transparent;
@@ -414,9 +414,9 @@
 }
 
 .session-subheader-upstream {
-  flex: 0 1 auto;
+  flex: 0 2 auto;
   min-inline-size: 0;
-  max-inline-size: 140px;
+  max-inline-size: 240px;
   padding: 1px 6px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-xs);
@@ -2477,31 +2477,17 @@ body.panel-dragging {
   background: var(--surface-soft);
   color: var(--ink);
 }
-.app-rail-btn[data-active],
-.app-rail-btn[aria-current='page'] {
+.app-rail-btn[data-active] {
   background: var(--surface-card);
   border-color: var(--hairline-strong);
   color: var(--ink);
-}
-.app-rail-btn[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: -8px;
-  inset-block: 5px;
-  inline-size: 2.5px;
-  border-radius: 0 2px 2px 0;
-  background: var(--ink);
 }
 .app-rail-btn:focus-visible {
   outline: 1.5px solid var(--focus-ring);
   outline-offset: 2px;
 }
 @media (forced-colors: active) {
-  .app-rail-btn[aria-current='page']::before {
-    background: Highlight;
-  }
-  .app-rail-btn[data-active],
-  .app-rail-btn[aria-current='page'] {
+  .app-rail-btn[data-active] {
     border-color: Highlight;
   }
 }
