@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web'
 import { ChevronDown, ChevronRight } from '@/lib/icons'
 import {
   type Component,
@@ -43,6 +44,9 @@ export interface TurnWorklogProps {
   resolveTaskId?: (card: ToolCard) => string | null
   resolveTaskStatus?: (taskId: string | null) => TaskStatus | null
   displayPreferences: DisplayPreferences
+  hasStepsTrigger?: boolean
+  stepsTrigger?: JSX.Element
+  stepsPanel?: JSX.Element
 }
 
 export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
@@ -182,24 +186,30 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
       }
     >
       <div class="turn-worklog">
-        <Show when={foldable()}>
-          <button
-            type="button"
-            class={`turn-worklog-toggle${failedCount() > 0 ? ' has-error' : ''}`}
-            aria-expanded={expanded() ? 'true' : 'false'}
-            onClick={() => {
-              setUserToggled(true)
-              setExpanded((prev) => !prev)
-            }}
-          >
-            <span class="turn-worklog-label">{summaryLabel()}</span>
-            <span class="turn-worklog-chevron" aria-hidden="true">
-              <Show when={expanded()} fallback={<ChevronRight size={13} />}>
-                <ChevronDown size={13} />
-              </Show>
-            </span>
-          </button>
+        <Show when={foldable() || props.hasStepsTrigger}>
+          <div class="turn-worklog-header-row">
+            <Show when={foldable()}>
+              <button
+                type="button"
+                class={`turn-worklog-toggle${failedCount() > 0 ? ' has-error' : ''}`}
+                aria-expanded={expanded() ? 'true' : 'false'}
+                onClick={() => {
+                  setUserToggled(true)
+                  setExpanded((prev) => !prev)
+                }}
+              >
+                <span class="turn-worklog-label">{summaryLabel()}</span>
+                <span class="turn-worklog-chevron" aria-hidden="true">
+                  <Show when={expanded()} fallback={<ChevronRight size={13} />}>
+                    <ChevronDown size={13} />
+                  </Show>
+                </span>
+              </button>
+            </Show>
+            <Show when={props.hasStepsTrigger}>{props.stepsTrigger}</Show>
+          </div>
         </Show>
+        {props.stepsPanel}
 
         <Show when={!foldable() || expanded()}>
           <div
