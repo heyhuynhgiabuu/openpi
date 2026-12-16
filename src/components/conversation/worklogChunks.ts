@@ -46,7 +46,6 @@ export function buildSegments(messages: SessionHistoryMessage[]): Segment[] {
         kind: 'thinking',
         content: msg.thinking,
         streaming: msg.streaming,
-        durationMs: msg.durationMs,
         id: `${msg.id}:thinking`,
       })
     }
@@ -116,7 +115,6 @@ export function buildNarrativeChunks(messages: SessionHistoryMessage[]): Narrati
         kind: 'thinking',
         content: msg.thinking,
         streaming: msg.streaming,
-        durationMs: msg.durationMs,
         id: `${msg.id}:thinking`,
       })
     }

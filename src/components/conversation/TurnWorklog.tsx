@@ -34,12 +34,13 @@ export function ThinkingBlock(props: {
   })
 
   const heading = createMemo(() => {
+    const ms = elapsedMs()
     if (props.streaming) {
-      const ms = elapsedMs()
       return ms >= 1_000 ? `Thinking for ${formatWorkDuration(ms)}` : 'Thinking…'
     }
-    if (props.durationMs !== undefined && props.durationMs > 0) {
-      return `Thought for ${formatWorkDuration(props.durationMs)}`
+    const thinkingMs = props.durationMs ?? (ms >= 1_000 ? ms : undefined)
+    if (thinkingMs !== undefined && thinkingMs > 0) {
+      return `Thought for ${formatWorkDuration(thinkingMs)}`
     }
     return 'Thought'
   })

@@ -196,7 +196,6 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
           <ThinkingBlock
             text={props.message.thinking ?? ''}
             streaming={props.message.streaming}
-            durationMs={props.message.durationMs}
             show={props.displayPreferences.showReasoningSummaries}
             onFileClick={props.onFileClick}
           />
