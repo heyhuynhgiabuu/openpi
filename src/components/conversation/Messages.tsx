@@ -31,6 +31,7 @@ export type AssistantMessageGroupProps = {
   agentStreaming: boolean
   onFork?: (id: string) => void
   onFileClick?: (path: string) => void
+  onOpenDiff?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
   onCancelTask?: (taskId: string) => Promise<void>
   resolveTaskId?: (card: ToolCard) => string | null
@@ -42,13 +43,10 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
   const lastMsg = createMemo(() => props.messages[props.messages.length - 1])
   const usage = createMemo(() => aggregateUsage(props.messages))
   const totalDurationMs = createMemo(() =>
-    props.messages.reduce((sum, m) => sum + (m.durationMs ?? 0), 0)
+    props.messages.reduce((s, m) => s + (m.durationMs ?? 0), 0)
   )
-
   const [chunks, setChunks] = createStore<NarrativeChunk[]>([])
-  createTrackedEffect(() => {
-    setChunks(reconcile(buildNarrativeChunks(props.messages), 'id'))
-  })
+  createTrackedEffect(() => setChunks(reconcile(buildNarrativeChunks(props.messages), 'id')))
 
   const hasContent = createMemo(() => chunks.length > 0)
   const visibleWorkToolIds = createMemo(() => {
@@ -91,11 +89,10 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
 
   const getAllText = () =>
     props.messages
-      .map((msg) => msg.text)
+      .map((m) => m.text)
       .filter(Boolean)
       .join('\n\n')
-
-  const modelName = createMemo(() => props.messages.find((msg) => msg.modelName)?.modelName)
+  const modelName = createMemo(() => props.messages.find((m) => m.modelName)?.modelName)
   const lastModelName = createMemo(
     () => [...props.messages].reverse().find((m) => m.modelName)?.modelName
   )
@@ -114,8 +111,10 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
                   hasFinalText={chunk.followedByText}
                   durationMs={chunk.durationMs}
                   agentStreaming={chunkStreaming()}
+                  preparingToolCount={chunk.preparingToolCount}
                   shouldShimmerTool={shouldShimmerTool}
                   onFileClick={props.onFileClick}
+                  onOpenDiff={props.onOpenDiff}
                   onOpenSubSession={props.onOpenSubSession}
                   onCancelTask={props.onCancelTask}
                   resolveTaskId={props.resolveTaskId}
@@ -177,6 +176,7 @@ type AssistantMessageProps = {
   agentStreaming?: boolean
   onFork?: (id: string) => void
   onFileClick?: (path: string) => void
+  onOpenDiff?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
   onCancelTask?: (taskId: string) => Promise<void>
   resolveTaskId?: (card: ToolCard) => string | null
@@ -209,6 +209,7 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
                 card={card}
                 shimmerActive={shimmerActive()}
                 onFileClick={props.onFileClick}
+                onOpenDiff={props.onOpenDiff}
                 onOpenSubSession={props.onOpenSubSession}
                 onCancelTask={props.onCancelTask}
                 resolveTaskId={props.resolveTaskId}

@@ -1,15 +1,20 @@
-/* oxlint-disable jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- pre-existing tool-card file chip pattern. */
-import { type Component, createTrackedEffect, createSignal, For, Show } from 'solid-js'
+import { ChevronDown, ChevronRight } from '@/lib/icons'
+import { type Component, createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { FileIcon } from '../../lib/fileIcons'
-import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
-import { extractEditPairs, extractFilePath, extractWriteLines } from './toolCardHelpers'
+import {
+  extractDiffStats,
+  extractEditPairs,
+  extractFilePath,
+  extractWriteLines,
+} from './toolCardHelpers'
 
 type EditToolRowProps = {
   card: ToolCard
   shimmerActive?: boolean
   onFileClick?: (relativePath: string) => void
+  onOpenDiff?: (relativePath: string) => void
   displayPreferences: DisplayPreferences
 }
 
@@ -39,68 +44,72 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
   })
 
   const filePath = () => extractFilePath(props.card) ?? props.card.toolName
-  const basename = () => filePath().split('/').pop() ?? filePath()
+  const basename = () => filePath().replace(/\\/g, '/').split('/').pop() ?? filePath()
   const isWrite = () => props.card.toolName === 'write'
   const pairs = () => (isWrite() ? [] : extractEditPairs(props.card))
   const writeLines = () => (isWrite() ? extractWriteLines(props.card) : [])
-
-  const totalAdded = () => {
-    if (isWrite()) return writeLines().length
-    return pairs().reduce((sum, pair) => sum + (pair.new ? pair.new.split('\n').length : 0), 0)
-  }
-
-  const totalRemoved = () => {
-    if (isWrite()) return 0
-    return pairs().reduce((sum, pair) => sum + (pair.old ? pair.old.split('\n').length : 0), 0)
-  }
+  const stats = createMemo(() => extractDiffStats(props.card))
+  const actionLabel = () => (isWrite() && stats().created ? 'Created' : 'Edited')
 
   const hasContent = () =>
     isWrite()
       ? writeLines().length > 0
       : pairs().some((pair) => pair.old || pair.new) || !!props.card.output
 
+  const toggleOpen = () => {
+    setManualToggle(true)
+    setOpen((v) => !v)
+  }
+
   return (
     <div class={`tool-row${props.card.isError ? ' is-error' : ''}`}>
-      <button
-        type="button"
-        class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}
-        onClick={() => {
-          setManualToggle(true)
-          setOpen((v) => !v)
-        }}
-        style={{ cursor: 'pointer' }}
-      >
-        <span class="tool-ran-label">{labelForTool(props.card.toolName)}</span>
-        <span class="tool-file-chip">
+      <div class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}>
+        <span class="tool-ran-label">{actionLabel()}</span>
+        <button
+          type="button"
+          class="tool-file-pill"
+          title={filePath()}
+          onClick={() => props.onFileClick?.(filePath())}
+        >
           <FileIcon name={basename()} size={13} />
-          <span
-            class="tool-file-path"
-            onClick={(e) => {
-              e.stopPropagation()
-              props.onFileClick?.(filePath())
+          <span class="tool-file-path">{basename()}</span>
+        </button>
+        <Show when={!props.card.streaming && (stats().added > 0 || stats().removed > 0)}>
+          <button
+            type="button"
+            class="tool-diff-stats-btn"
+            title="Open Diff"
+            aria-label="Open Diff"
+            onClick={() => {
+              if (props.onOpenDiff) props.onOpenDiff(filePath())
+              else toggleOpen()
             }}
-            title={filePath()}
           >
-            {filePath()}
-          </span>
-        </span>
-        <Show when={!props.card.streaming && hasContent()}>
-          <span class="tool-diff-stats">
-            <Show when={totalAdded() > 0}>
-              <span class="diff-stat-add">+{totalAdded()}</span>
+            <Show when={stats().added > 0}>
+              <span class="diff-stat-add">+{stats().added}</span>
             </Show>
-            <Show when={totalRemoved() > 0}>
-              <span class="diff-stat-rem">-{totalRemoved()}</span>
+            <Show when={stats().removed > 0}>
+              <span class="diff-stat-rem">-{stats().removed}</span>
             </Show>
-          </span>
+          </button>
         </Show>
 
         <Show when={!props.card.streaming}>
-          <span class="tool-chevron" data-open={open()} aria-hidden="true">
-            {open() ? '⌄' : '›'}
-          </span>
+          <button
+            type="button"
+            class="tool-expand-btn"
+            aria-expanded={open() ? 'true' : 'false'}
+            aria-label={open() ? 'Collapse inline diff' : 'Expand inline diff'}
+            onClick={toggleOpen}
+          >
+            <span class="tool-chevron" data-open={open()} aria-hidden="true">
+              <Show when={open()} fallback={<ChevronRight size={13} />}>
+                <ChevronDown size={13} />
+              </Show>
+            </span>
+          </button>
         </Show>
-      </button>
+      </div>
 
       <Show when={open()}>
         <div class="tool-output-connector">

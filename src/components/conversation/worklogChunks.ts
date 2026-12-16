@@ -13,6 +13,7 @@ export type NarrativeChunk =
       segments: Segment[]
       durationMs: number
       followedByText: boolean
+      preparingToolCount?: number
     }
   | {
       kind: 'text'
@@ -85,6 +86,8 @@ export function buildNarrativeChunks(messages: SessionHistoryMessage[]): Narrati
   let rail: ToolCard[] = []
   let railAnchorId: string | undefined
   let workDurationMs = 0
+  let workPreparingCount = 0
+  let workChunkIdx = 0
 
   const flushRail = () => {
     if (rail.length === 0) return
@@ -95,16 +98,20 @@ export function buildNarrativeChunks(messages: SessionHistoryMessage[]): Narrati
 
   const flushWork = (followedByText: boolean) => {
     flushRail()
-    if (work.length === 0) return
-    chunks.push({
+    if (work.length === 0 && workPreparingCount === 0) return
+    const chunk: Extract<NarrativeChunk, { kind: 'work' }> = {
       kind: 'work',
-      id: `work:${work[0].id}`,
+      id: `work-${workChunkIdx}`,
       segments: [...work],
       durationMs: workDurationMs,
       followedByText,
-    })
+    }
+    if (workPreparingCount > 0) chunk.preparingToolCount = workPreparingCount
+    chunks.push(chunk)
+    workChunkIdx += 1
     work = []
     workDurationMs = 0
+    workPreparingCount = 0
   }
 
   for (const msg of messages) {
@@ -121,6 +128,9 @@ export function buildNarrativeChunks(messages: SessionHistoryMessage[]): Narrati
     if (inlineTools.length > 0) {
       if (railAnchorId === undefined) railAnchorId = inlineTools[0].toolCallId
       rail.push(...inlineTools)
+    }
+    if (msg.preparingToolCount && msg.preparingToolCount > 0) {
+      workPreparingCount += msg.preparingToolCount
     }
     if (msg.thinking || inlineTools.length > 0) {
       workDurationMs += msg.durationMs ?? 0

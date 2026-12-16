@@ -45,6 +45,7 @@ export interface ToolCallGroupProps {
   hideSummary?: boolean
   shouldShimmerTool: (card: ToolCard) => boolean
   onFileClick?: (path: string) => void
+  onOpenDiff?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
   onCancelTask?: (taskId: string) => Promise<void>
   resolveTaskId?: (card: ToolCard) => string | null
@@ -120,6 +121,7 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
                 card={card}
                 shimmerActive={props.shouldShimmerTool(card)}
                 onFileClick={props.onFileClick}
+                onOpenDiff={props.onOpenDiff}
                 onOpenSubSession={props.onOpenSubSession}
                 onCancelTask={props.onCancelTask}
                 resolveTaskId={props.resolveTaskId}

@@ -1164,6 +1164,46 @@
   outline-offset: 2px;
 }
 
+.tool-file-pill,
+.tool-diff-stats-btn,
+.tool-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 5px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.tool-file-pill:hover,
+.tool-diff-stats-btn:hover,
+.tool-expand-btn:hover {
+  background: var(--surface-soft);
+}
+
+.tool-file-pill:focus-visible,
+.tool-diff-stats-btn:focus-visible,
+.tool-expand-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tool-diff-stats-btn {
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-expand-btn {
+  padding: 1px 3px;
+  color: var(--mute);
+}
+
 /* Output body — appears only when a tool row is expanded. */
 .tool-output-connector {
   margin-top: 2px;
@@ -3380,6 +3420,21 @@
   gap: 6px;
   padding-left: 12px;
 }
+.turn-worklog-body.is-streaming-viewport {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.turn-worklog-body.has-top-fade {
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 28px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 28px);
+}
+.turn-worklog-preparing {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 0;
+  color: var(--mute);
+  font-size: 12.5px;
+}
 .turn-worklog-body .thinking-block {
   margin: 0;
   padding: 0;
@@ -3405,18 +3460,37 @@
   font-variant-numeric: tabular-nums;
 }
 
-.live-activity-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent, var(--graphite));
-  flex-shrink: 0;
-}
-
 .live-activity-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  background: linear-gradient(90deg, var(--mute) 0%, var(--ink-soft) 50%, var(--mute) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-activity-label {
+    animation: live-shimmer 2.2s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-activity-label {
+    background: none;
+    color: var(--mute);
+  }
+}
+
+@keyframes live-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
 }
 
 /* ── Sticky Turn Diff Pill (above composer) ───────────────────────────────── */

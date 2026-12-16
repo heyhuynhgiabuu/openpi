@@ -1,6 +1,14 @@
 import type { SelectedLineRange } from '@pierre/diffs'
 import type { AgentReviewChange, GitChangedFile, GitFileDiff } from '../../lib/ipc'
 
+export function normalizeReviewPath(rawPath: string, cwd: string): string {
+  const clean = rawPath.trim().replace(/\\/g, '/')
+  if (!clean) return ''
+  const normCwd = cwd.trim().replace(/\\/g, '/').replace(/\/+$/, '')
+  const rel = normCwd && clean.startsWith(`${normCwd}/`) ? clean.slice(normCwd.length + 1) : clean
+  return rel.replace(/^\.\//, '')
+}
+
 export type ReviewSource = 'git' | 'last-turn'
 
 export type GitDiffState =

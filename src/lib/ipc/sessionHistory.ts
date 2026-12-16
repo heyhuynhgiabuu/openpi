@@ -46,6 +46,8 @@ export const sessionHistoryMessageSchema = z.object({
   durationMs: z.number().optional(),
   cost: z.number().optional(),
   streaming: z.boolean().optional(),
+  /** Count of streamed tool calls whose arguments are still preparing before execution starts. */
+  preparingToolCount: z.number().int().nonnegative().optional(),
   /**
    * Epoch ms of the message itself, when the file recorded one. Live events carry the same value
    * for the same message, which is what lets a history load recognise a message it already

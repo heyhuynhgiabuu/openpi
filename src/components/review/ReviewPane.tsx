@@ -5,7 +5,11 @@ import type { AgentReviewChange, GitChangedFile } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { ReviewFileCard } from './ReviewFileCard'
-import { buildAgentReviewItems, buildGitReviewItems } from './reviewCardHelpers'
+import {
+  buildAgentReviewItems,
+  buildGitReviewItems,
+  normalizeReviewPath,
+} from './reviewCardHelpers'
 import { ReviewPaneToolbar, type ReviewSource } from './ReviewPaneToolbar'
 import type { DiffStyle } from './reviewDiffRenderers'
 
@@ -54,6 +58,7 @@ export function ReviewPane(props: ReviewPaneProps) {
   const [gitLoading, setGitLoading] = createSignal(false)
   const [gitError, setGitError] = createSignal<string | null>(null)
   const [activeCommentPath, setActiveCommentPath] = createSignal<string | null>(null)
+  const [pendingFocusPath, setPendingFocusPath] = createSignal<string | null>(null)
   let listRef: HTMLDivElement | undefined
 
   const agentItems = createMemo(() => buildAgentReviewItems(props.agentReview.changes))
@@ -93,31 +98,45 @@ export function ReviewPane(props: ReviewPaneProps) {
     }
   })
 
+  const scrollReviewPathIntoView = (targetPath: string) => {
+    if (!listRef) return
+    requestAnimationFrame(() => {
+      const nodes = listRef?.querySelectorAll<HTMLElement>('[data-review-path]')
+      if (!nodes) return
+      for (const el of nodes) {
+        if (el.dataset.reviewPath === targetPath) {
+          el.scrollIntoView({ block: 'nearest' })
+          break
+        }
+      }
+    })
+  }
+
   createTrackedEffect(() => {
     const selection = props.requestedGitSelection
-    const path = selection?.path ?? props.requestedGitPath
+    const rawPath = selection?.path ?? props.requestedGitPath
+    if (!rawPath) return
+    const path = normalizeReviewPath(rawPath, props.cwd)
     if (!path) return
     props.onSourceChange('git')
+    setPendingFocusPath(path)
     setExpandedPaths(new Set([path]))
-    if (selection && listRef) {
-      const targetPath = selection.path
-      requestAnimationFrame(() => {
-        const nodes = listRef?.querySelectorAll<HTMLElement>('[data-review-path]')
-        if (!nodes) return
-        for (const el of nodes) {
-          if (el.dataset.reviewPath === targetPath) {
-            el.scrollIntoView({ block: 'nearest' })
-            break
-          }
-        }
-      })
-    }
+    scrollReviewPathIntoView(path)
   })
 
   createTrackedEffect(() => {
     const currentItems = items()
+    const loading = props.source === 'git' && gitLoading()
+    const pending = untrack(pendingFocusPath)
+    if (loading && currentItems.length === 0) return
+    const available = new Set(currentItems.map((item) => item.path))
+    if (pending && available.has(pending)) {
+      setExpandedPaths(new Set([pending]))
+      scrollReviewPathIntoView(pending)
+      setPendingFocusPath(null)
+      return
+    }
     setExpandedPaths((current) => {
-      const available = new Set(currentItems.map((item) => item.path))
       const next = new Set([...current].filter((path) => available.has(path)))
       if (next.size === 0 && currentItems[0]) next.add(currentItems[0].path)
       return next

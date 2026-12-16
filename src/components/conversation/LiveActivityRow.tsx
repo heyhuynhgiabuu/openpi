@@ -63,7 +63,6 @@ export const LiveActivityRow: Component<LiveActivityRowProps> = (props) => {
 
   return (
     <div class="live-activity-row" role="status" aria-live="polite">
-      <span class="live-activity-dot pulse" aria-hidden="true" />
       <span class="live-activity-label">{labelText()}</span>
     </div>
   )

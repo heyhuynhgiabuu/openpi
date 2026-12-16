@@ -85,8 +85,14 @@ export function appendLiveMessages(
       ? parseViewContent(liveMsgParsed.data.content)
       : { text: '', toolCalls: [], images: [] }
 
+  const activeSlotIds = new Set(live.tools.map((slot) => slot.callId))
   const liveCards = new Map<string, ToolCard>()
+  let preparingToolCount = 0
   for (const call of parsedContent.toolCalls) {
+    if (!activeSlotIds.has(call.id) && !cardsByCallId.has(call.id)) {
+      preparingToolCount += 1
+      continue
+    }
     liveCards.set(call.id, {
       toolCallId: call.id,
       toolName: call.name,
@@ -133,7 +139,11 @@ export function appendLiveMessages(
     })
   }
 
-  if ((liveMsgParsed !== null && liveMsgParsed.success) || liveCards.size > 0) {
+  if (
+    (liveMsgParsed !== null && liveMsgParsed.success) ||
+    liveCards.size > 0 ||
+    preparingToolCount > 0
+  ) {
     const liveMessage: SessionHistoryMessage = {
       id: `live-${view.conversationId}`,
       role: 'assistant',
@@ -141,6 +151,7 @@ export function appendLiveMessages(
       toolCards: [...liveCards.values()],
       streaming: true,
     }
+    if (preparingToolCount > 0) liveMessage.preparingToolCount = preparingToolCount
     if (parsedContent.thinking) liveMessage.thinking = parsedContent.thinking
     if (liveMsgParsed?.success && liveMsgParsed.data.model) {
       liveMessage.modelName = liveMsgParsed.data.model

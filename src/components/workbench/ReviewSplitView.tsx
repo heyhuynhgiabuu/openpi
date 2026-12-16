@@ -14,6 +14,7 @@ export interface ReviewSplitViewProps {
   onSourceChange: (source: ReviewSource) => void
   agentReview: ReturnType<typeof useAgentReviewChanges>
   requestedGitPath?: string | null
+  requestedDiffSelection?: ReviewGitSelection | null
   comments: FileLineComment[]
   onAddComment: (comment: NewFileLineComment) => void
   onRemoveComment: (id: string) => void
@@ -47,6 +48,14 @@ export function ReviewSplitView(props: ReviewSplitViewProps) {
     setRequestedSelection({ path, nonce: Date.now() })
   }
 
+  const effectiveSelection = createMemo<ReviewGitSelection | null>(() => {
+    const external = props.requestedDiffSelection ?? null
+    const local = requestedSelection()
+    if (!external) return local
+    if (!local) return external
+    return external.nonce >= local.nonce ? external : local
+  })
+
   return (
     <div class="side-panel-split-row">
       <div class="side-panel-split-main">
@@ -56,7 +65,7 @@ export function ReviewSplitView(props: ReviewSplitViewProps) {
           onSourceChange={props.onSourceChange}
           agentReview={props.agentReview}
           requestedGitPath={props.requestedGitPath}
-          requestedGitSelection={requestedSelection()}
+          requestedGitSelection={effectiveSelection()}
           gitSyncVersion={gitSyncVersion()}
           changesRailOpen={props.changesRailOpen}
           onToggleChangesRail={props.onToggleChangesRail}
