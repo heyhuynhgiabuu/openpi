@@ -117,8 +117,10 @@ export function ConversationPreviewSplit(props: {
     () => props.sidePanelOpen && isReviewActive() && props.changesRailOpen
   )
   const effectiveWidth = createMemo(() => {
-    const railActive = fileRailVisible() || changesRailVisible()
-    return railActive ? Math.max(props.previewWidth, RAIL_MIN_PANEL_WIDTH) : props.previewWidth
+    const subRail = props.sidePanelOpen && showSubagentRailToggle() && subagentRailOpen()
+    return fileRailVisible() || changesRailVisible() || subRail
+      ? Math.max(props.previewWidth, RAIL_MIN_PANEL_WIDTH)
+      : props.previewWidth
   })
   const showResizeHandle = createMemo(() => props.sidePanelOpen && !props.sidePanelExpanded)
   const sideQuestionSessionKey = createMemo(() =>

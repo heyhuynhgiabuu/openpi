@@ -95,7 +95,9 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
     }
     const label = capitalizeSubagentName(title() ?? name() ?? preset() ?? 'Subagent')
     const p = preset()
-    if (p && p.toLowerCase() !== label.toLowerCase()) return `Message from ${label} (${p})`
+    if (p && capitalizeSubagentName(p).toLowerCase() !== label.toLowerCase()) {
+      return `Message from ${label} (${p})`
+    }
     return `Message from ${label}`
   })
 

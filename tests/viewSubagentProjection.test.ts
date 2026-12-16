@@ -159,5 +159,28 @@ describe('projectSubagents reconciliation and legacy compatibility', () => {
         taskPreview: 'Read-only repo mapping of /Users/admin/dev/projects/openpi',
       })
     ).toBe('PR #368 Greptile P2 Fix Reviewer')
+    expect(
+      subagentDisplayName({
+        ...base,
+        taskPreview: 'Audit subagent_spawn and subagent_message',
+      })
+    ).toBe('Audit subagent_spawn')
+    expect(
+      subagentDisplayName({
+        ...base,
+        taskPreview: 'Fix MAX_FOREGROUND_RUNS limit',
+      })
+    ).toBe('Fix MAX_FOREGROUND_RUNS Limit')
+    expect(
+      subagentDisplayName({
+        ...base,
+        taskPreview: '1. Audit the API',
+      })
+    ).toBe('Audit The API')
+    expect(capitalizeSubagentName('_internal')).toBe('Internal')
+    expect(capitalizeSubagentName('---')).toBe('---')
+    expect(
+      subagentDisplayName({ ...base, title: '   ', taskPreview: 'Inspect overlays CSS' })
+    ).toBe('Inspect Overlays CSS')
   })
 })

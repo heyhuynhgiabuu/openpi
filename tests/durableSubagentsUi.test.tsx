@@ -19,6 +19,7 @@ import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 import { SubagentsBar } from '../src/components/SubagentsBar'
 import { SubagentToolRow } from '../src/components/conversation/SubagentToolRow'
+import { SidePanelHeader } from '../src/components/workbench/SidePanelHeader'
 import type { OpenPiConversationView, OpenPiSubagentNode } from '../src/lib/ipc'
 import type { ToolCard } from '../src/types/session'
 
@@ -243,5 +244,26 @@ describe('SubagentsBar & SubagentToolRow UI', () => {
     expect(onOpen).toHaveBeenCalledWith('durable://99')
     fireEvent.click(getByRole('button', { name: /Stop builder/i }))
     expect(onCancel).toHaveBeenCalledWith('durable-subagent:id:99')
+  })
+
+  it('renders Toggle subagents list button inside SidePanelHeader tab actions', () => {
+    const onToggleRail = vi.fn()
+    const { getByRole } = render(() => (
+      <SidePanelHeader
+        files={['openpi-subagent://101']}
+        activeIndex={0}
+        expanded={false}
+        showSubagentRailToggle={true}
+        subagentRailOpen={false}
+        onSelect={vi.fn()}
+        onCloseTab={vi.fn()}
+        onNewTab={vi.fn()}
+        onToggleExpanded={vi.fn()}
+        onToggleSubagentRail={onToggleRail}
+        onCloseSidePanel={vi.fn()}
+      />
+    ))
+    fireEvent.click(getByRole('button', { name: 'Toggle subagents list' }))
+    expect(onToggleRail).toHaveBeenCalledTimes(1)
   })
 })

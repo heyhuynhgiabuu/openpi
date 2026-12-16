@@ -7,7 +7,6 @@ import { SubagentToolRow } from '../src/components/conversation/SubagentToolRow'
 import { TurnWorklog } from '../src/components/conversation/TurnWorklog'
 import { UserMessage } from '../src/components/conversation/UserMessage'
 import { SubagentsBar } from '../src/components/SubagentsBar'
-import { SidePanelHeader } from '../src/components/workbench/SidePanelHeader'
 import { SubagentComposer } from '../src/components/workbench/SubagentComposer'
 import { SubagentPromptCard } from '../src/components/workbench/SubagentPromptCard'
 import { DEFAULT_DISPLAY_PREFERENCES } from '../src/lib/displayPreferences'
@@ -90,21 +89,34 @@ describe('Subagents Antigravity UI alignment', () => {
     expect(container.querySelector('details.subagent-reply-disclosure')).toBeTruthy()
 
     cleanup()
-    const titledCard: ToolCard = {
-      ...card,
-      toolCallId: 'c2',
-      toolName: 'subagent',
-      args: { title: 'architecture advisor', preset: 'advisor', task: 'Review architecture' },
-      details: {
-        conversationId: 502,
-        title: 'architecture advisor',
-        preset: 'advisor',
-        status: 'completed',
-      },
-    }
-    render(() => <SubagentToolRow card={titledCard} onOpenSubSession={onOpen} />)
+    render(() => (
+      <SubagentToolRow
+        card={{
+          ...card,
+          toolCallId: 'c2',
+          toolName: 'subagent',
+          args: { title: 'architecture advisor', preset: 'advisor', task: 'Review architecture' },
+          details: { conversationId: 502, title: 'architecture advisor', preset: 'advisor' },
+        }}
+        onOpenSubSession={onOpen}
+      />
+    ))
     expect(screen.getByRole('button', { name: /Started.*Architecture Advisor/i })).toBeTruthy()
     expect(screen.getByText('Message from Architecture Advisor (advisor)')).toBeTruthy()
+
+    cleanup()
+    render(() => (
+      <SubagentToolRow
+        card={{
+          ...card,
+          toolCallId: 'c3',
+          args: { preset: 'codebase_mapper', task: 'Map repo' },
+          details: { conversationId: 503, preset: 'codebase_mapper', status: 'completed' },
+        }}
+        onOpenSubSession={onOpen}
+      />
+    ))
+    expect(screen.getByText('Message from Codebase Mapper')).toBeTruthy()
   })
 
   it('renders background subagent wakeup reports in UserMessage as collapsible disclosure', () => {
@@ -267,26 +279,5 @@ describe('Subagents Antigravity UI alignment', () => {
     flush()
     const inputB = screen.getByLabelText('Message agent-99') as HTMLTextAreaElement
     expect(inputB.value).toBe('')
-  })
-
-  it('renders Toggle subagents list button inside SidePanelHeader tab actions', () => {
-    const onToggleRail = vi.fn()
-    render(() => (
-      <SidePanelHeader
-        files={['openpi-subagent://101']}
-        activeIndex={0}
-        expanded={false}
-        showSubagentRailToggle={true}
-        subagentRailOpen={false}
-        onSelect={vi.fn()}
-        onCloseTab={vi.fn()}
-        onNewTab={vi.fn()}
-        onToggleExpanded={vi.fn()}
-        onToggleSubagentRail={onToggleRail}
-        onCloseSidePanel={vi.fn()}
-      />
-    ))
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle subagents list' }))
-    expect(onToggleRail).toHaveBeenCalledTimes(1)
   })
 })

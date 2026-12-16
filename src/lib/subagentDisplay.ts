@@ -41,8 +41,9 @@ export function summarizeSubagentTask(raw: string): string | undefined {
   if (!firstLine) return undefined
 
   let text = firstLine
-    .replace(/^[#>*-\s]+/, '')
-    .replace(/[*_`]+/g, '')
+    .replace(/^(?:[#>*-\s]+|\d+[.)]\s+)+/, '')
+    .replace(/[*`]+/g, '')
+    .replace(/(^|[\s([{"'])_+|_+($|[\s)\]}"'.,:;!?])/g, '$1$2')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(
       /(?:^|\s)(?:~\/|\/(?:Users|home|var|tmp|opt|etc|Volumes|private|mnt)\/\S+|[A-Za-z]:\\\S+)/g,
@@ -104,12 +105,20 @@ export function capitalizeSubagentName(raw: string): string {
   if (!trimmed) return trimmed
   const normalized =
     !trimmed.includes(' ') && !trimmed.includes('/') && !trimmed.includes('.')
-      ? trimmed.replace(/[_-]+/g, ' ')
+      ? trimmed.replace(/[_-]+/g, ' ').trim() || trimmed
       : trimmed
   return normalized
     .split(/(\s+)/)
     .map((part) => {
-      if (!part || /^\s+$/.test(part) || part.includes('/') || part.includes('.')) return part
+      if (
+        !part ||
+        /^\s+$/.test(part) ||
+        part.includes('/') ||
+        part.includes('.') ||
+        part.includes('_')
+      ) {
+        return part
+      }
       return part.replace(
         /(^|-)(\p{L})/gu,
         (_m, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`
@@ -135,12 +144,14 @@ export function isSubagentWorking(node: OpenPiSubagentNode): boolean {
 
 export function subagentDisplayName(node: OpenPiSubagentNode): string {
   const childId = node.childConversationIds[0]
-  const taskTitle = node.taskPreview ? summarizeSubagentTask(node.taskPreview) : undefined
+  const title = node.title?.trim() || undefined
+  const name = node.name?.trim() || undefined
+  const preset = node.preset?.trim() || undefined
   const raw =
-    node.title ??
-    node.name ??
-    taskTitle ??
-    node.preset ??
+    title ??
+    name ??
+    (node.taskPreview ? summarizeSubagentTask(node.taskPreview) : undefined) ??
+    preset ??
     (node.kind.startsWith('openpi.subagent.') &&
     node.kind !== 'openpi.subagent.foreground' &&
     node.kind !== 'openpi.subagent.anchor'
