@@ -16,6 +16,25 @@ export interface StepsCardProps {
   agentStreaming: boolean
 }
 
+function stepStatusLabel(status: ChecklistStepStatus): string {
+  switch (status) {
+    case 'done':
+      return 'Done'
+    case 'in_progress':
+      return 'In progress'
+    case 'failed':
+      return 'Failed'
+    case 'skipped':
+      return 'Skipped'
+    case 'pending':
+      return 'Pending'
+    default: {
+      const exhaustive: never = status
+      return exhaustive
+    }
+  }
+}
+
 function StepStatusIcon(props: { status: ChecklistStepStatus; agentStreaming: boolean }) {
   return (
     <Switch>
@@ -85,6 +104,7 @@ export const StepsCard: Component<StepsCardProps> = (props) => {
             {(item) => (
               <li class={`steps-card-item is-${item.status}`}>
                 <StepStatusIcon status={item.status} agentStreaming={props.agentStreaming} />
+                <span class="sr-only">{stepStatusLabel(item.status)}: </span>
                 <span class="steps-card-title">{item.title}</span>
               </li>
             )}
