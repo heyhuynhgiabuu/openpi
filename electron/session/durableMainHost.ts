@@ -38,6 +38,7 @@ export function createDurableMainHost(
   }
   const activityHost = createDurableMainActivity({
     getHarness: () => getHarness(),
+    getActiveConversationId: () => active?.conversationId ?? null,
     sessionIndex,
     hostDeps: deps,
     emitSidecarMessage,
