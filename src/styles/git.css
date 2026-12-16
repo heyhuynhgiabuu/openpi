@@ -3096,6 +3096,10 @@
   cursor: pointer;
 }
 
+.rp-overview-subagent.is-working {
+  color: var(--ink);
+}
+
 .rp-overview-subagent:hover {
   background: var(--surface-soft);
   color: var(--ink);

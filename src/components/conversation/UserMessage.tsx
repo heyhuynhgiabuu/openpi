@@ -2,6 +2,7 @@ import { ChevronRight } from '@/lib/icons'
 import type { Component } from 'solid-js'
 import { createMemo, For, Show } from 'solid-js'
 import type { SessionHistoryMessage } from '../../lib/ipc'
+import { capitalizeSubagentName } from '../../lib/subagentDisplay'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions } from './MessageActions'
 
@@ -19,7 +20,7 @@ function parseBackgroundSubagentReport(
   if (!text) return null
   const match = BG_SUBAGENT_REPORT_RE.exec(text.trim())
   if (!match) return null
-  const name = match[1]
+  const name = capitalizeSubagentName(match[1])
   const outcome = match[2]
   const body = match[3]?.trim() ?? ''
   return {

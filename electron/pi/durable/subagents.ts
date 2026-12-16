@@ -22,9 +22,11 @@ import {
   type SubagentPresetSource,
 } from './subagentBackground'
 import {
+  normalizeSubagentTitle,
   recordForegroundRunSettled,
   recordForegroundRunStart,
   summarizeTaskPreview,
+  type ForegroundSubagentEntry,
   type ForegroundSubagentStatus,
 } from './subagentForeground'
 import { writeSubagentPresetBounds } from './subagentPolicy'
@@ -33,6 +35,12 @@ import { messageText } from './text'
 export { SubagentAnchorTask, SubagentRegistryDoc }
 
 const runParams = obj({
+  title: opt(
+    str({
+      description:
+        'Short 2-5 word Title Case role/display title shown in the UI (e.g. "Codebase Explorer", "PR Diff Reviewer", "CSS Layout Auditor"). Always provide a distinct title so sibling subagents are easy to tell apart.',
+    })
+  ),
   task: str({ description: 'Task prompt for the foreground subagent', minLength: 1 }),
   preset: opt(str({ description: 'Optional agent preset name from .pi/agents/*.md' })),
 })
@@ -50,7 +58,8 @@ export function createSubagentsExtension(
 ): Extension<ToolRegistration> {
   const runTool = defineTool({
     name: 'subagent',
-    description: 'Run a foreground subagent in a child conversation and wait for its answer.',
+    description:
+      'Run a foreground subagent in a child conversation and wait for its answer. Always set a short 2-5 word Title Case title (e.g. "Codebase Explorer", "PR Diff Reviewer").',
     parameters: runParams,
     structuredOutputSchema: runOutput,
     replay: 'safe',
@@ -70,6 +79,7 @@ export function createSubagentsExtension(
         }
       }
       const presetName = preset?.name ?? args.preset ?? null
+      const title = normalizeSubagentTitle(args.title)
       const taskPreview = summarizeTaskPreview(args.task)
       // Resolve before `api.commit` because `ensureState` reads snapshots on the Session line.
       const foreign = foreignExtensionsFor
@@ -85,21 +95,27 @@ export function createSubagentsExtension(
           await configure(tx, targetId, buildChildAgentChange(preset, parentAgent, foreign))
           await writeSubagentPresetBounds(tx, targetId, preset)
         }
-        await recordForegroundRunStart(tx, api.conversationId, {
+        const runEntry: ForegroundSubagentEntry = {
           taskId: api.taskId,
           conversationId: targetId,
           preset: presetName,
           taskPreview,
           status: 'running',
           startedAt: Date.now(),
-        })
+        }
+        if (title !== undefined) runEntry.title = title
+        await recordForegroundRunStart(tx, api.conversationId, runEntry)
         return targetId
       }, context)
 
-      await api.details(
-        { conversationId: childId, preset: presetName, task: taskPreview, status: 'running' },
-        context
-      )
+      const startDetails: Record<string, string | number | null> = {
+        conversationId: childId,
+        preset: presetName,
+        task: taskPreview,
+        status: 'running',
+      }
+      if (title !== undefined) startDetails.title = title
+      await api.details(startDetails, context)
       const child = await api.conversation(childId, context)
       if (!child) {
         return {
@@ -136,15 +152,17 @@ export function createSubagentsExtension(
         return text
       }, context)
       const payload = { status: settled.status, conversationId: childId, answer }
+      const endDetails: Record<string, string | number | null> = {
+        conversationId: childId,
+        preset: presetName,
+        task: taskPreview,
+        status: runStatus,
+      }
+      if (title !== undefined) endDetails.title = title
       return {
         output: [{ type: 'text', text: answer || settled.status }],
         structuredOutput: payload,
-        details: {
-          conversationId: childId,
-          preset: presetName,
-          task: taskPreview,
-          status: runStatus,
-        },
+        details: endDetails,
       }
     },
   })

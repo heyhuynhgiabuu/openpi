@@ -1,8 +1,9 @@
 import type { OpenPiConversationEntry } from '../../../src/lib/ipc/conversationView'
-import { summarizeTaskPreview } from './subagentForeground'
+import { normalizeSubagentTitle, summarizeTaskPreview } from './subagentForeground'
 
 /** Bounded tool-call / tool-result hints extracted from the already-loaded entries window. */
 export interface EntryToolHint {
+  title?: string
   preset?: string
   taskPreview?: string
   isError: boolean
@@ -40,7 +41,7 @@ export function indexForegroundEntryHints(
   const byConv = new Map<number, EntryToolHint>()
   if (!entries || entries.length === 0) return byConv
 
-  const callArgsById = new Map<string, { preset?: string; taskPreview?: string }>()
+  const callArgsById = new Map<string, { title?: string; preset?: string; taskPreview?: string }>()
   for (const entry of entries) {
     if (entry.role !== 'assistant' || !Array.isArray(entry.content)) continue
     for (const block of entry.content) {
@@ -50,9 +51,11 @@ export function indexForegroundEntryHints(
       const callId = readStr(rec, 'id')
       if (!callId) continue
       const args = asRecord(rec.arguments)
+      const title = normalizeSubagentTitle(readStr(args, 'title'))
       const preset = readStr(args, 'preset')
       const rawTask = readStr(args, 'task')
-      const parsed: { preset?: string; taskPreview?: string } = {}
+      const parsed: { title?: string; preset?: string; taskPreview?: string } = {}
+      if (title !== undefined) parsed.title = title
       if (preset !== undefined) parsed.preset = preset
       if (rawTask !== undefined) parsed.taskPreview = summarizeTaskPreview(rawTask)
       callArgsById.set(callId, parsed)
@@ -65,6 +68,7 @@ export function indexForegroundEntryHints(
     const convId = readPositiveInt(details, 'conversationId')
     if (convId === undefined) continue
     const callArgs = entry.toolCallId ? callArgsById.get(entry.toolCallId) : undefined
+    const title = normalizeSubagentTitle(readStr(details, 'title')) ?? callArgs?.title
     const preset = readStr(details, 'preset') ?? callArgs?.preset
     const rawTask = readStr(details, 'task')
     const taskPreview =
@@ -75,6 +79,7 @@ export function indexForegroundEntryHints(
       timestamp: entry.timestamp,
       entryId: entry.id,
     }
+    if (title !== undefined) hint.title = title
     if (preset !== undefined) hint.preset = preset
     if (taskPreview !== undefined) hint.taskPreview = taskPreview
     if (status !== undefined) hint.status = status

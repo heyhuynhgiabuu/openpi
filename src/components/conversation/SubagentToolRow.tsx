@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronRight, CircleAlert, Loader2, Square } from '@/lib/icons'
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
+import { capitalizeSubagentName, summarizeSubagentTask } from '../../lib/subagentDisplay'
 import type { ToolCard } from '../../types/session'
 import { MarkdownContent } from './MarkdownContent'
 
@@ -42,13 +43,14 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   const name = createMemo(
     () => readString(props.card.details, 'name') ?? readString(props.card.args, 'name')
   )
+  const title = createMemo(
+    () => readString(props.card.details, 'title') ?? readString(props.card.args, 'title')
+  )
   const preset = createMemo(
     () => readString(props.card.details, 'preset') ?? readString(props.card.args, 'preset')
   )
   const detailStatus = createMemo(() => readString(props.card.details, 'status'))
   const isBackground = () => props.card.toolName === 'subagent_spawn'
-  const isForeground = () =>
-    props.card.toolName === 'subagent' || props.card.toolName === 'subagent_run'
 
   const status = createMemo<'pending' | 'completed' | 'failed' | 'aborted'>(() => {
     if (props.card.isError) return 'failed'
@@ -59,11 +61,15 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
     return 'completed'
   })
 
-  const shortTask = createMemo(() => {
-    const raw =
+  const rawTask = createMemo(
+    () =>
       readString(props.card.details, 'task') ??
       readString(props.card.args, 'task') ??
       readString(props.card.args, 'message')
+  )
+
+  const shortTask = createMemo(() => {
+    const raw = rawTask()
     if (!raw) return undefined
     const first = raw.split(/\r?\n/)[0]?.trim() ?? ''
     if (!first) return undefined
@@ -71,20 +77,26 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   })
 
   const primaryLabel = createMemo(() => {
-    const identity = name() ?? preset()
-    if (identity && shortTask()) return `${identity} · ${shortTask()}`
-    return identity ?? shortTask() ?? 'Subagent'
+    const t = title()
+    if (t) return capitalizeSubagentName(t)
+    const n = name()
+    if (n) return capitalizeSubagentName(n)
+    const task = rawTask()
+    const summary = task ? summarizeSubagentTask(task) : undefined
+    const fallback = props.card.toolName === 'subagent_list' ? 'Subagents' : 'Subagent'
+    return capitalizeSubagentName(summary ?? preset() ?? fallback)
   })
 
   const replyHeading = createMemo(() => {
     if (props.card.toolName === 'subagent_list') return 'Subagents list'
     if (props.card.toolName === 'subagent_message' || props.card.toolName === 'subagent_stop') {
-      return name() ? `Result · ${name()}` : 'Result'
+      const n = name()
+      return n ? `Result · ${capitalizeSubagentName(n)}` : 'Result'
     }
-    const n = name()
+    const label = capitalizeSubagentName(title() ?? name() ?? preset() ?? 'Subagent')
     const p = preset()
-    if (n && p && n !== p) return `Message from ${n} (${p})`
-    return `Message from ${n ?? p ?? 'Subagent'}`
+    if (p && p.toLowerCase() !== label.toLowerCase()) return `Message from ${label} (${p})`
+    return `Message from ${label}`
   })
 
   const canOpen = () => Boolean(convId() !== null && props.onOpenSubSession)
@@ -115,7 +127,8 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
           ? `durable-subagent:name:${targetName}`
           : null
     if (!ref) return
-    if (!window.confirm(`Stop background subagent "${targetName ?? `#${id}`}"?`)) return
+    const displayTarget = targetName ? capitalizeSubagentName(targetName) : `#${id}`
+    if (!window.confirm(`Stop background subagent "${displayTarget}"?`)) return
     setNotice('Stopping…')
     try {
       await props.onCancelTask(ref)
@@ -145,7 +158,13 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
           type="button"
           class={`subagent-launch-btn${canOpen() ? ' is-clickable' : ''}`}
           disabled={!canOpen()}
-          title={canOpen() ? `Inspect ${primaryLabel()}` : primaryLabel()}
+          title={
+            canOpen()
+              ? shortTask()
+                ? `Inspect ${primaryLabel()} — ${shortTask()}`
+                : `Inspect ${primaryLabel()}`
+              : (shortTask() ?? primaryLabel())
+          }
           onClick={openInspector}
         >
           <span class="subagent-launch-verb">{verb()}</span>
@@ -174,7 +193,7 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
           <button
             type="button"
             class="subagent-launch-stop"
-            aria-label={`Stop ${name() ?? 'subagent'}`}
+            aria-label={`Stop ${name() ? capitalizeSubagentName(name() ?? '') : 'Subagent'}`}
             onClick={(event) => void stopSubagent(event)}
           >
             <Square size={10} />

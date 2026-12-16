@@ -47,7 +47,7 @@ describe('durable foreground subagent persistence & direct messaging boundaries'
         [
           fauxToolCall(
             'subagent',
-            { task: 'Inspect overlays CSS', preset: 'explore' },
+            { title: 'Overlays CSS Explorer', task: 'Inspect overlays CSS', preset: 'explore' },
             { id: 'fg-1' }
           ),
         ],
@@ -113,6 +113,7 @@ describe('durable foreground subagent persistence & direct messaging boundaries'
       const fgNode = snap.subagents.find((s) => !s.background && s.preset === 'explore')
       expect(fgNode).toBeDefined()
       expect(fgNode?.status).toBe('completed')
+      expect(fgNode?.title).toBe('Overlays CSS Explorer')
       expect(fgNode?.taskPreview).toBe('Inspect overlays CSS')
       const fgChildId = fgNode?.childConversationIds[0]
       expect(typeof fgChildId).toBe('number')
@@ -230,6 +231,7 @@ describe('durable foreground subagent persistence & direct messaging boundaries'
         )
         expect(persistedFg).toBeDefined()
         expect(persistedFg?.status).toBe('completed')
+        expect(persistedFg?.title).toBe('Overlays CSS Explorer')
         expect(persistedFg?.taskPreview).toBe('Inspect overlays CSS')
       } finally {
         await reopenedHarness.close()

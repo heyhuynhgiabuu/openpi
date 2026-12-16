@@ -1,4 +1,5 @@
 import type { OpenPiSubagentNode } from './ipc'
+import { subagentDisplayName } from './subagentDisplay'
 
 const DIFF_PREVIEW_TAB = 'openpi-diff://review'
 const FILES_PREVIEW_TAB = 'openpi-tab://files'
@@ -98,7 +99,7 @@ export function previewTabLabel(tab: string, subagents?: readonly OpenPiSubagent
   const subagentId = parseSubagentPreviewTab(tab)
   if (subagentId !== null) {
     const match = subagents?.find((node) => node.childConversationIds.includes(subagentId))
-    return match?.name ?? match?.preset ?? match?.taskPreview ?? `Subagent #${subagentId}`
+    return match ? subagentDisplayName(match) : `Subagent #${subagentId}`
   }
   const normalized = tab.replace(/\\/g, '/')
   return normalized.split('/').pop() ?? normalized

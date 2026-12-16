@@ -58,7 +58,7 @@ describe('Subagents Antigravity UI alignment', () => {
     }
     const onOpen = vi.fn()
     render(() => <SubagentsBar subagents={[runningFg, completedFg]} onOpenSubagent={onOpen} />)
-    const trigger = screen.getByRole('button', { name: /explore · running/i })
+    const trigger = screen.getByRole('button', { name: /Explore · running/i })
     expect(trigger.hasAttribute('aria-haspopup')).toBe(false)
     fireEvent.click(trigger)
     flush()
@@ -84,10 +84,27 @@ describe('Subagents Antigravity UI alignment', () => {
     expect(container.textContent).not.toContain('conv #501')
     expect(container.querySelector('pre')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: /Started.*advisor/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Started.*Review Architecture/i }))
     expect(onOpen).toHaveBeenCalledWith('durable://501')
-    expect(screen.getByText('Message from advisor')).toBeTruthy()
+    expect(screen.getByText('Message from Advisor')).toBeTruthy()
     expect(container.querySelector('details.subagent-reply-disclosure')).toBeTruthy()
+
+    cleanup()
+    const titledCard: ToolCard = {
+      ...card,
+      toolCallId: 'c2',
+      toolName: 'subagent',
+      args: { title: 'architecture advisor', preset: 'advisor', task: 'Review architecture' },
+      details: {
+        conversationId: 502,
+        title: 'architecture advisor',
+        preset: 'advisor',
+        status: 'completed',
+      },
+    }
+    render(() => <SubagentToolRow card={titledCard} onOpenSubSession={onOpen} />)
+    expect(screen.getByRole('button', { name: /Started.*Architecture Advisor/i })).toBeTruthy()
+    expect(screen.getByText('Message from Architecture Advisor (advisor)')).toBeTruthy()
   })
 
   it('renders background subagent wakeup reports in UserMessage as collapsible disclosure', () => {
@@ -102,7 +119,7 @@ describe('Subagents Antigravity UI alignment', () => {
       />
     ))
     expect(container.querySelector('.user-bubble')).toBeNull()
-    expect(screen.getByText('Message from watcher')).toBeTruthy()
+    expect(screen.getByText('Message from Watcher')).toBeTruthy()
     expect(container.textContent).toContain('All tests passed.')
   })
 
@@ -121,7 +138,7 @@ describe('Subagents Antigravity UI alignment', () => {
     expect(screen.getByText('#L1-112')).toBeTruthy()
   })
 
-  it('renders SubagentPromptCard as native details and SubagentComposer active for background / read-only for foreground', async () => {
+  it('renders SubagentPromptCard as native details and SubagentComposer active for background / status footer for foreground', async () => {
     const onSend = vi.fn(async () => ({
       sent: true,
       conversationId: 42,
@@ -150,17 +167,18 @@ describe('Subagents Antigravity UI alignment', () => {
     expect(onSend).toHaveBeenCalledWith(42, 'check lint', 'followUp')
 
     cleanup()
-    render(() => (
+    const fg = render(() => (
       <SubagentComposer
         childConversationId={43}
         label="scout"
         preset="scout"
         canMessage={false}
         isWorking={false}
-        disabledReason="Foreground subagent · read-only"
+        disabledReason="Foreground subagent"
       />
     ))
-    expect(screen.getByText('Foreground subagent · read-only')).toBeTruthy()
+    expect(screen.getByText('Foreground subagent')).toBeTruthy()
+    expect(fg.container.textContent?.toLowerCase()).not.toContain('read-only')
   })
 
   it('omits nested ToolCallGroup fold header when TurnWorklog has a single rail segment', () => {

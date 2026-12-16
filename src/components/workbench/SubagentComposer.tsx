@@ -19,7 +19,7 @@ export interface SubagentComposerProps {
 /**
  * Antigravity-style bottom composer for `SubagentInspectorTab`: active for running/idle
  * persistent background subagents (submits without parent wakeups), and shows a quiet
- * read-only status line for foreground or stopped subagents.
+ * status line for foreground or stopped subagents.
  */
 export function SubagentComposer(props: SubagentComposerProps) {
   const [draft, setDraft] = createSignal('')
@@ -61,7 +61,7 @@ export function SubagentComposer(props: SubagentComposerProps) {
             <Bot size={13} aria-hidden="true" />
             <span>{props.preset || props.label}</span>
             <span class="subagent-composer-sep">·</span>
-            <span>{props.disabledReason ?? 'Foreground subagent · read-only'}</span>
+            <span>{props.disabledReason ?? 'Foreground subagent'}</span>
           </div>
         }
       >

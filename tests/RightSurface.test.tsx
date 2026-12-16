@@ -43,7 +43,7 @@ const sampleSubagents: OpenPiSubagentNode[] = [
 ]
 
 describe('RightPanelOverview', () => {
-  it('renders workspace actions, splits Working/Completed subagents, and fires callbacks', () => {
+  it('renders workspace actions, flat working-first subagents list, and fires callbacks', () => {
     const onOpenReview = vi.fn()
     const onOpenFiles = vi.fn()
     const onOpenChanges = vi.fn()
@@ -51,7 +51,7 @@ describe('RightPanelOverview', () => {
     const onOpenFileSearch = vi.fn()
     const onOpenSubagent = vi.fn()
 
-    render(() => (
+    const { container } = render(() => (
       <RightPanelOverview
         changeCount={3}
         reviewChangeCount={2}
@@ -65,8 +65,12 @@ describe('RightPanelOverview', () => {
       />
     ))
 
-    expect(screen.getByText('Working')).toBeTruthy()
-    expect(screen.getByText('Completed')).toBeTruthy()
+    expect(screen.queryByText('Working')).toBeNull()
+    expect(screen.queryByText('Completed')).toBeNull()
+    const subagentRows = Array.from(container.querySelectorAll('.rp-overview-subagent-name')).map(
+      (el) => el.textContent
+    )
+    expect(subagentRows).toEqual(['ADE Architecture Advisor', 'Codebase Mapper'])
 
     fireEvent.click(screen.getByRole('button', { name: /Review/i }))
     fireEvent.click(screen.getByRole('button', { name: /^Files$/i }))

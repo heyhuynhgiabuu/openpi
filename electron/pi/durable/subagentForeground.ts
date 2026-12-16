@@ -10,6 +10,7 @@ export type ForegroundSubagentStatus = 'running' | 'completed' | 'failed' | 'abo
 export type ForegroundSubagentEntry = {
   taskId: TaskId
   conversationId: ConversationId
+  title?: string
   preset: string | null
   taskPreview: string
   status: ForegroundSubagentStatus
@@ -20,15 +21,26 @@ export type ForegroundSubagentEntry = {
 
 export const MAX_FOREGROUND_RUNS = 50
 const MAX_TASK_PREVIEW_CHARS = 140
+const MAX_SUBAGENT_TITLE_CHARS = 60
 
-export function summarizeTaskPreview(task: string): string {
+function clipFirstLine(raw: string, maxChars: number): string {
   const firstLine =
-    task
+    raw
       .split(/\r?\n/)
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? ''
-  if (firstLine.length <= MAX_TASK_PREVIEW_CHARS) return firstLine
-  return `${firstLine.slice(0, MAX_TASK_PREVIEW_CHARS - 1).trimEnd()}…`
+  if (firstLine.length <= maxChars) return firstLine
+  return `${firstLine.slice(0, maxChars - 1).trimEnd()}…`
+}
+
+export function normalizeSubagentTitle(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  const clipped = clipFirstLine(raw, MAX_SUBAGENT_TITLE_CHARS)
+  return clipped || undefined
+}
+
+export function summarizeTaskPreview(task: string): string {
+  return clipFirstLine(task, MAX_TASK_PREVIEW_CHARS)
 }
 
 function pruneForegroundRuns(

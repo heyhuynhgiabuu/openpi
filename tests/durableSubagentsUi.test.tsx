@@ -209,14 +209,14 @@ describe('SubagentsBar & SubagentToolRow UI', () => {
     const { getByRole, getByText } = render(() => (
       <SubagentsBar subagents={[node]} onOpenSubagent={onOpen} onStopSubagent={onStop} />
     ))
-    fireEvent.click(getByRole('button', { name: /researcher · running/i }))
+    fireEvent.click(getByRole('button', { name: /Researcher · running/i }))
     flush()
-    fireEvent.click(getByText('researcher'))
+    fireEvent.click(getByText('Researcher'))
     expect(onOpen).toHaveBeenCalledWith(42)
 
-    fireEvent.click(getByRole('button', { name: /researcher · running/i }))
+    fireEvent.click(getByRole('button', { name: /Researcher · running/i }))
     flush()
-    fireEvent.click(getByRole('button', { name: /Stop researcher/i }))
+    fireEvent.click(getByRole('button', { name: /Stop Researcher/i }))
     expect(onStop).toHaveBeenCalledWith({ childConversationId: 42 })
   })
 

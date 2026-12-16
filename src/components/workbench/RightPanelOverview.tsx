@@ -17,6 +17,12 @@ import type { OverviewSectionKey, OverviewSectionsVisibility } from '../../lib/o
 import type { OverviewSessionSummary } from '../../lib/overviewSessionSummary'
 import { OverviewSessionSections } from './OverviewSessionSections'
 import { OverviewTodos } from './OverviewTodos'
+import {
+  isSubagentFailed,
+  isSubagentWorking,
+  subagentDisplayName,
+  subagentTooltip,
+} from '../../lib/subagentDisplay'
 
 export {
   DEFAULT_OVERVIEW_SECTIONS,
@@ -24,8 +30,9 @@ export {
   type OverviewSectionKey,
   type OverviewSectionsVisibility,
 } from '../../lib/overviewSections'
+export { isSubagentFailed, isSubagentWorking, subagentDisplayName }
 
-const COMPLETED_PAGE_SIZE = 6
+const COMPLETED_PAGE_SIZE = 12
 
 export interface RightPanelOverviewProps {
   changeCount: number | null
@@ -46,37 +53,6 @@ export interface RightPanelOverviewProps {
   onOpenSubagent: (childConversationId: number) => void
   onOpenFile?: (relPath: string) => void
   onOpenExternal?: (url: string) => void
-}
-
-export function isSubagentFailed(node: OpenPiSubagentNode): boolean {
-  return node.status === 'failed' || node.status === 'aborted'
-}
-
-export function isSubagentWorking(node: OpenPiSubagentNode): boolean {
-  if (node.abortRequested) return false
-  if (node.childStatus === 'running') return true
-  return (
-    node.status === 'running' ||
-    node.status === 'pending' ||
-    node.status === 'waiting' ||
-    node.status === 'completing'
-  )
-}
-
-export function subagentDisplayName(node: OpenPiSubagentNode): string {
-  const childId = node.childConversationIds[0]
-  return (
-    node.name ??
-    node.preset ??
-    node.taskPreview ??
-    (node.kind.startsWith('openpi.subagent.') &&
-    node.kind !== 'openpi.subagent.foreground' &&
-    node.kind !== 'openpi.subagent.anchor'
-      ? node.kind.slice('openpi.subagent.'.length)
-      : childId !== undefined
-        ? `Subagent #${childId}`
-        : `Task #${node.taskId}`)
-  )
 }
 
 export function RightPanelOverview(props: RightPanelOverviewProps) {
@@ -200,76 +176,67 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
             when={inspectableSubagents().length > 0}
             fallback={<div class="rp-overview-empty">No subagents in this session</div>}
           >
-            <Show when={workingSubagents().length > 0}>
-              <div class="rp-overview-subheading">Working</div>
-              <div class="rp-overview-subagent-list">
-                <For each={workingSubagents()}>
-                  {(node) => {
-                    const childId = node.childConversationIds[0]
-                    return (
-                      <button
-                        type="button"
-                        class="rp-overview-subagent is-working"
-                        title={node.taskPreview ?? subagentDisplayName(node)}
-                        onClick={() => {
-                          if (childId !== undefined) props.onOpenSubagent(childId)
-                        }}
+            <div class="rp-overview-subagent-list">
+              <For each={workingSubagents()}>
+                {(node) => {
+                  const childId = node.childConversationIds[0]
+                  return (
+                    <button
+                      type="button"
+                      class="rp-overview-subagent is-working"
+                      title={subagentTooltip(node)}
+                      onClick={() => {
+                        if (childId !== undefined) props.onOpenSubagent(childId)
+                      }}
+                    >
+                      <Loader2 size={13} class="rp-overview-spinner" />
+                      <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
+                      <Show when={node.background}>
+                        <span class="rp-overview-bg-pill">bg</span>
+                      </Show>
+                    </button>
+                  )
+                }}
+              </For>
+              <For each={visibleCompletedSubagents()}>
+                {(node) => {
+                  const childId = node.childConversationIds[0]
+                  const failed = isSubagentFailed(node)
+                  return (
+                    <button
+                      type="button"
+                      class={`rp-overview-subagent${failed ? ' is-failed' : ''}`}
+                      title={subagentTooltip(node)}
+                      onClick={() => {
+                        if (childId !== undefined) props.onOpenSubagent(childId)
+                      }}
+                    >
+                      <Show
+                        when={failed}
+                        fallback={<CheckCircle2 size={13} class="rp-overview-done-icon" />}
                       >
-                        <Loader2 size={13} class="rp-overview-spinner" />
-                        <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
-                        <Show when={node.background}>
-                          <span class="rp-overview-bg-pill">bg</span>
-                        </Show>
-                      </button>
-                    )
-                  }}
-                </For>
-              </div>
-            </Show>
-
-            <Show when={completedSubagents().length > 0}>
-              <div class="rp-overview-subheading">Completed</div>
-              <div class="rp-overview-subagent-list">
-                <For each={visibleCompletedSubagents()}>
-                  {(node) => {
-                    const childId = node.childConversationIds[0]
-                    const failed = isSubagentFailed(node)
-                    return (
-                      <button
-                        type="button"
-                        class={`rp-overview-subagent${failed ? ' is-failed' : ''}`}
-                        title={node.taskPreview ?? subagentDisplayName(node)}
-                        onClick={() => {
-                          if (childId !== undefined) props.onOpenSubagent(childId)
-                        }}
-                      >
-                        <Show
-                          when={failed}
-                          fallback={<CheckCircle2 size={13} class="rp-overview-done-icon" />}
-                        >
-                          <CircleAlert size={13} class="rp-overview-fail-icon" />
-                        </Show>
-                        <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
-                        <Show when={node.background}>
-                          <span class="rp-overview-bg-pill">bg</span>
-                        </Show>
-                      </button>
-                    )
-                  }}
-                </For>
-                <Show when={hiddenCompletedCount() > 0}>
-                  <button
-                    type="button"
-                    class="rp-overview-show-more"
-                    onClick={() => setShowAllCompleted((v) => !v)}
-                  >
-                    {showAllCompleted()
-                      ? 'Show fewer'
-                      : `Show ${hiddenCompletedCount()} more subagent${hiddenCompletedCount() === 1 ? '' : 's'}`}
-                  </button>
-                </Show>
-              </div>
-            </Show>
+                        <CircleAlert size={13} class="rp-overview-fail-icon" />
+                      </Show>
+                      <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
+                      <Show when={node.background}>
+                        <span class="rp-overview-bg-pill">bg</span>
+                      </Show>
+                    </button>
+                  )
+                }}
+              </For>
+              <Show when={hiddenCompletedCount() > 0}>
+                <button
+                  type="button"
+                  class="rp-overview-show-more"
+                  onClick={() => setShowAllCompleted((v) => !v)}
+                >
+                  {showAllCompleted()
+                    ? 'Show fewer'
+                    : `Show ${hiddenCompletedCount()} more subagent${hiddenCompletedCount() === 1 ? '' : 's'}`}
+                </button>
+              </Show>
+            </div>
           </Show>
         </section>
       </Show>

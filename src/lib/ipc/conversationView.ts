@@ -150,6 +150,7 @@ export const openPiSubagentNodeSchema = z.object({
   phase: z.string().optional(),
   background: z.boolean(),
   abortRequested: z.boolean(),
+  title: z.string().optional(),
   name: z.string().optional(),
   preset: z.string().nullable().optional(),
   taskPreview: z.string().optional(),

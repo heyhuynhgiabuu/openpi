@@ -18,7 +18,12 @@ import { ExtensionResponseCard } from '../conversation/ExtensionResponseCard'
 import { AssistantMessageGroup } from '../conversation/Messages'
 import { SystemMsg } from '../conversation/SystemMessage'
 import { UserMessage } from '../conversation/UserMessage'
-import { isSubagentFailed, isSubagentWorking, subagentDisplayName } from './RightPanelOverview'
+import {
+  capitalizeSubagentName,
+  isSubagentFailed,
+  isSubagentWorking,
+  subagentDisplayName,
+} from '../../lib/subagentDisplay'
 import { SubagentComposer } from './SubagentComposer'
 import { SubagentInspectorHeader } from './SubagentInspectorHeader'
 import { SubagentInspectorRail } from './SubagentInspectorRail'
@@ -66,7 +71,10 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
   const title = createMemo(() => {
     const node = activeNode()
     if (node) return subagentDisplayName(node)
-    return view.sessionName() ?? `Subagent #${props.childConversationId}`
+    const sessionName = view.sessionName()
+    return sessionName
+      ? capitalizeSubagentName(sessionName)
+      : `Subagent #${props.childConversationId}`
   })
   const isWorking = createMemo(() => {
     const node = activeNode()
@@ -82,9 +90,9 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
   })
   const disabledReason = createMemo(() => {
     const node = activeNode()
-    if (node?.status === 'stopped') return 'Subagent stopped · read-only'
-    if (node && !node.background) return 'Foreground subagent · read-only'
-    return 'Read-only transcript'
+    if (node?.status === 'stopped') return 'Subagent stopped'
+    if (node && !node.background) return 'Foreground subagent'
+    return 'Subagent transcript'
   })
 
   const [railOpen, setRailOpen] = createSignal(false)
@@ -264,7 +272,7 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
           <SubagentComposer
             childConversationId={childId}
             label={title()}
-            preset={activeNode()?.preset ?? activeNode()?.name}
+            preset={activeNode()?.preset}
             canMessage={canMessage()}
             isWorking={isWorking()}
             disabledReason={disabledReason()}

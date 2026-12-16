@@ -71,7 +71,11 @@ export const WakeAnchorSignal = defineSignal({
 })
 
 export const spawnParams = obj({
-  name: str({ description: 'Unique name for the background subagent', minLength: 1 }),
+  name: str({
+    description:
+      'Short unique 1-4 word name for the background subagent (e.g. "Test Watcher", "API Auditor")',
+    minLength: 1,
+  }),
   task: str({ description: 'Initial task prompt for the background subagent', minLength: 1 }),
   preset: opt(str({ description: 'Optional agent preset name from .pi/agents/*.md' })),
 })

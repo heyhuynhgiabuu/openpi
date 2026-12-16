@@ -143,6 +143,8 @@ export function projectSubagents(
     if (node.owner !== undefined) projected.ownerTaskId = Number(node.owner)
     if ('phase' in node.state) projected.phase = node.state.phase
     if (regEntry?.name) projected.name = regEntry.name
+    const title = fgEntry?.title ?? entryHint?.title
+    if (title) projected.title = title
     if (regEntry !== undefined) projected.preset = regEntry.preset
     else if (fgEntry !== undefined) projected.preset = fgEntry.preset
     else if (entryHint?.preset !== undefined) projected.preset = entryHint.preset
@@ -178,6 +180,8 @@ export function projectSubagents(
       childStatus: 'idle',
       startedAt: run.startedAt,
     }
+    const title = run.title ?? hint?.title
+    if (title) projected.title = title
     const taskPreview = run.taskPreview || hint?.taskPreview
     if (taskPreview) projected.taskPreview = taskPreview
     if (run.failure) projected.failure = run.failure
@@ -208,6 +212,7 @@ export function projectSubagents(
       preset: hint.preset ?? null,
       childStatus: 'idle',
     }
+    if (hint.title) projected.title = hint.title
     if (hint.taskPreview) projected.taskPreview = hint.taskPreview
     if (hint.timestamp > 0) projected.completedAt = hint.timestamp
     historical.push(projected)

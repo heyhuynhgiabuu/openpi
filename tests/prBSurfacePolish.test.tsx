@@ -71,7 +71,7 @@ describe('PR B surface polish (TopBar, SessionSubHeader & RightPanelOverview)', 
     expect(onToggleRightPanel).toHaveBeenCalledTimes(1)
   })
 
-  it('orders completed subagents newest-first, paginates to 6, renders bg pill, and opens Terminal', async () => {
+  it('orders completed subagents newest-first, paginates to 12, renders bg pill, and opens Terminal', async () => {
     const onOpenTerminal = vi.fn()
     const subagents: OpenPiSubagentNode[] = [
       makeSubagent(0, {
@@ -80,7 +80,7 @@ describe('PR B surface polish (TopBar, SessionSubHeader & RightPanelOverview)', 
         background: true,
         name: 'Live BG Worker',
       }),
-      ...Array.from({ length: 8 }, (_, i) => makeSubagent(i + 1, { name: `Done #${i + 1}` })),
+      ...Array.from({ length: 14 }, (_, i) => makeSubagent(i + 1, { name: `Done #${i + 1}` })),
     ]
 
     render(() => (
@@ -104,8 +104,8 @@ describe('PR B surface polish (TopBar, SessionSubHeader & RightPanelOverview)', 
     expect(screen.getByText('Live BG Worker')).toBeTruthy()
     expect(screen.getByText('bg')).toBeTruthy()
 
-    // Newest-first: Done #8..#3 visible initially; Done #1 and Done #2 behind "Show 2 more"
-    expect(screen.getByText('Done #8')).toBeTruthy()
+    // Newest-first: Done #14..#3 visible initially; Done #1 and Done #2 behind "Show 2 more"
+    expect(screen.getByText('Done #14')).toBeTruthy()
     expect(screen.getByText('Done #3')).toBeTruthy()
     expect(screen.queryByText('Done #1')).toBeNull()
 
