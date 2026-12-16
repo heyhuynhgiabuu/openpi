@@ -1,12 +1,38 @@
 import type { SelectedLineRange } from '@pierre/diffs'
 import type { AgentReviewChange, GitChangedFile, GitFileDiff } from '../../lib/ipc'
+import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../lib/workspaceLocation'
 
 export function normalizeReviewPath(rawPath: string, cwd: string): string {
   const clean = rawPath.trim().replace(/\\/g, '/')
   if (!clean) return ''
-  const normCwd = cwd.trim().replace(/\\/g, '/').replace(/\/+$/, '')
+  let baseCwd = cwd.trim()
+  if (isRemoteWorkspaceKey(baseCwd)) {
+    try {
+      const parsed = parseWorkspaceLocation(baseCwd)
+      if (parsed.kind === 'remote') baseCwd = parsed.remoteCwd
+    } catch {
+      // Fall back to raw cwd string if workspace key is malformed.
+    }
+  }
+  const normCwd = baseCwd.replace(/\\/g, '/').replace(/\/+$/, '')
   const rel = normCwd && clean.startsWith(`${normCwd}/`) ? clean.slice(normCwd.length + 1) : clean
   return rel.replace(/^\.\//, '')
+}
+
+export function scrollReviewPathIntoView(
+  listRef: HTMLDivElement | undefined,
+  targetPath: string
+): void {
+  if (!listRef) return
+  requestAnimationFrame(() => {
+    const nodes = listRef.querySelectorAll<HTMLElement>('[data-review-path]')
+    for (const el of nodes) {
+      if (el.dataset.reviewPath === targetPath) {
+        el.scrollIntoView({ block: 'nearest' })
+        break
+      }
+    }
+  })
 }
 
 export type ReviewSource = 'git' | 'last-turn'

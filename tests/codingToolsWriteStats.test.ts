@@ -34,11 +34,11 @@ describe('codingTools write wrapper diff stats', () => {
     const faux = fauxProvider()
     faux.setResponses([
       fauxAssistantMessage(
-        [fauxToolCall('write', { path: 'hello.txt', content: 'a\nb\nc' }, { id: 'w1' })],
+        [fauxToolCall('write', { path: 'hello.txt', content: 'a\nb\nc\n' }, { id: 'w1' })],
         { stopReason: 'toolUse' }
       ),
       fauxAssistantMessage(
-        [fauxToolCall('write', { path: 'hello.txt', content: 'a\nB\nc' }, { id: 'w2' })],
+        [fauxToolCall('write', { path: 'hello.txt', content: 'a\nB\nc\n' }, { id: 'w2' })],
         { stopReason: 'toolUse' }
       ),
       fauxAssistantMessage('done'),

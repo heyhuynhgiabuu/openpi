@@ -34,6 +34,7 @@ export interface ConversationPreviewSplitProps {
   setReviewSource: (value: 'git' | 'last-turn') => void
   onOpenReview: (preferLastTurn?: boolean) => void
   requestedDiffSelection?: ReviewGitSelection | null
+  onConsumeRequestedDiffSelection?: () => void
   onOpenDiff?: (filePath: string) => void
   onResizePreview: (delta: number) => void
   previewWidth: number

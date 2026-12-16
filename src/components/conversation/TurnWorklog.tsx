@@ -1,11 +1,22 @@
 import { ChevronDown, ChevronRight } from '@/lib/icons'
-import { type Component, createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
+import {
+  type Component,
+  createMemo,
+  createSignal,
+  createTrackedEffect,
+  For,
+  Show,
+  untrack,
+} from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { ToolCard } from '../../types/session'
 import { MarkdownContent } from './MarkdownContent'
+import { ThinkingBlock } from './ThinkingBlock'
 import { ToolCallGroup } from './ToolCallGroup'
 import { formatWorkDuration, type Segment } from './worklogChunks'
 import { deriveWorklogFocus } from './worklogFocus'
+
+export { ThinkingBlock } from './ThinkingBlock'
 
 export {
   buildNarrativeChunks,
@@ -17,53 +28,6 @@ export {
 } from './worklogChunks'
 
 export type TaskStatus = 'running' | 'done' | 'error'
-
-export function ThinkingBlock(props: {
-  text: string
-  streaming?: boolean
-  durationMs?: number
-  show: boolean
-  onFileClick?: (path: string) => void
-}) {
-  const [elapsedMs, setElapsedMs] = createSignal(0)
-  createTrackedEffect(() => {
-    if (!props.streaming || !props.show) return
-    const startedAt = Date.now()
-    setElapsedMs(0)
-    const tick = setInterval(() => setElapsedMs(Date.now() - startedAt), 1_000)
-    return () => clearInterval(tick)
-  })
-
-  const heading = createMemo(() => {
-    const ms = elapsedMs()
-    if (props.streaming) {
-      return ms >= 1_000 ? `Thinking for ${formatWorkDuration(ms)}` : 'Thinking…'
-    }
-    const thinkingMs = props.durationMs ?? (ms >= 1_000 ? ms : undefined)
-    if (thinkingMs !== undefined && thinkingMs > 0) {
-      return `Thought for ${formatWorkDuration(thinkingMs)}`
-    }
-    return 'Thought'
-  })
-
-  return (
-    <Show when={props.show}>
-      <details class={`thinking-block${props.streaming ? ' is-streaming' : ' is-complete'}`}>
-        <summary class="thinking-summary">
-          <span>{heading()}</span>
-          <ChevronRight size={13} class="thinking-chevron" aria-hidden="true" />
-        </summary>
-        <div class="thinking-body">
-          <MarkdownContent
-            text={props.text}
-            streaming={props.streaming}
-            onFileClick={props.onFileClick}
-          />
-        </div>
-      </details>
-    </Show>
-  )
-}
 
 export interface TurnWorklogProps {
   segments: Segment[]
@@ -151,15 +115,26 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
       el?.classList.remove('has-top-fade')
       return
     }
-    const syncTopFade = () => {
+    setStickyBottom(true)
+    const stick = () => {
+      if (!untrack(stickyBottom)) return
+      el.scrollTop = el.scrollHeight
       el.classList.toggle('has-top-fade', el.scrollTop > 4)
-      const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 12
-      setStickyBottom(nearBottom)
     }
-    el.addEventListener('scroll', syncTopFade, { passive: true })
-    syncTopFade()
+    const onScroll = () => {
+      el.classList.toggle('has-top-fade', el.scrollTop > 4)
+      setStickyBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 12)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    let mo: MutationObserver | undefined
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(stick)
+      mo.observe(el, { childList: true, subtree: true, characterData: true })
+    }
+    stick()
     return () => {
-      el.removeEventListener('scroll', syncTopFade)
+      el.removeEventListener('scroll', onScroll)
+      mo?.disconnect()
       el.classList.remove('has-top-fade')
     }
   })
@@ -269,6 +244,15 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                 )
               }}
             </For>
+            <Show when={preparingCount() > 0 && !foldable()}>
+              <div class="turn-worklog-preparing" role="status" aria-live="polite">
+                <span class="live-activity-label">
+                  {preparingCount() === 1
+                    ? 'Preparing tool call…'
+                    : `Preparing tool calls (${preparingCount()})`}
+                </span>
+              </div>
+            </Show>
           </div>
         </Show>
       </div>

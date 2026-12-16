@@ -104,10 +104,17 @@ export interface ToolDiffStats {
 }
 
 function countUnifiedDiffLines(raw: string): { added: number; removed: number } {
+  const hasHunks = /^@@ /m.test(raw)
+  let inHunk = !hasHunks
   let added = 0
   let removed = 0
   for (const line of raw.split('\n')) {
-    if (line.startsWith('+++') || line.startsWith('---')) continue
+    if (hasHunks && line.startsWith('@@ ')) {
+      inHunk = true
+      continue
+    }
+    if (!inHunk) continue
+    if (!hasHunks && (line.startsWith('+++ ') || line.startsWith('--- '))) continue
     if (line.startsWith('+')) added += 1
     else if (line.startsWith('-')) removed += 1
   }
@@ -146,6 +153,7 @@ export function extractDiffStats(card: ToolCard): ToolDiffStats {
     return { ...counts, created }
   }
   if (card.toolName === 'write') {
+    if (details?.created === false) return { added: 0, removed: 0, created: false }
     return { added: extractWriteLines(card).length, removed: 0, created: true }
   }
   const pairs = extractEditPairs(card)

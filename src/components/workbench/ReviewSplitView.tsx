@@ -15,6 +15,7 @@ export interface ReviewSplitViewProps {
   agentReview: ReturnType<typeof useAgentReviewChanges>
   requestedGitPath?: string | null
   requestedDiffSelection?: ReviewGitSelection | null
+  onConsumeRequestedDiffSelection?: () => void
   comments: FileLineComment[]
   onAddComment: (comment: NewFileLineComment) => void
   onRemoveComment: (id: string) => void
@@ -56,6 +57,11 @@ export function ReviewSplitView(props: ReviewSplitViewProps) {
     return external.nonce >= local.nonce ? external : local
   })
 
+  const consumeSelection = () => {
+    setRequestedSelection(null)
+    props.onConsumeRequestedDiffSelection?.()
+  }
+
   return (
     <div class="side-panel-split-row">
       <div class="side-panel-split-main">
@@ -66,6 +72,7 @@ export function ReviewSplitView(props: ReviewSplitViewProps) {
           agentReview={props.agentReview}
           requestedGitPath={props.requestedGitPath}
           requestedGitSelection={effectiveSelection()}
+          onConsumeRequestedGitSelection={consumeSelection}
           gitSyncVersion={gitSyncVersion()}
           changesRailOpen={props.changesRailOpen}
           onToggleChangesRail={props.onToggleChangesRail}

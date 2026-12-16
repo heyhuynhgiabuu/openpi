@@ -30,6 +30,11 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
   const [requestedDiffSelection, setRequestedDiffSelection] =
     createSignal<ReviewGitSelection | null>(null)
 
+  createTrackedEffect(() => {
+    void props.cwd
+    setRequestedDiffSelection(null)
+  })
+
   const openDiffForPath = (filePath: string) => {
     setRequestedDiffSelection({ path: filePath, nonce: Date.now() })
     props.onReviewSourceChange('git')
@@ -137,7 +142,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
 
           <TurnDiffPill
             changes={props.agentReview.changes}
-            onOpenReview={() => props.onOpenReview(true)}
+            onOpenReview={() => {
+              setRequestedDiffSelection(null)
+              props.onOpenReview(true)
+            }}
           />
 
           <Composer
@@ -212,6 +220,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           setReviewSource={props.onReviewSourceChange}
           onOpenReview={props.onOpenReview}
           requestedDiffSelection={requestedDiffSelection()}
+          onConsumeRequestedDiffSelection={() => setRequestedDiffSelection(null)}
           onOpenDiff={openDiffForPath}
           onResizePreview={props.onResizePreview}
           previewWidth={props.previewWidth}

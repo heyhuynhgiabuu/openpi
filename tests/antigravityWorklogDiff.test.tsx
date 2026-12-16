@@ -35,7 +35,7 @@ describe('PR A1: Antigravity worklog, diff stats/pills, and ReviewPane async foc
       extractDiffStats({
         ...base,
         details: {
-          patch: '--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,3 @@\n-old\n+new1\n+new2\n keep',
+          patch: '--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,3 @@\n---flag\n+++count\n+new2\n keep',
         },
       })
     ).toEqual({ created: false, added: 2, removed: 1 })
@@ -203,8 +203,10 @@ describe('PR A1: Antigravity worklog, diff stats/pills, and ReviewPane async foc
     expect(onOpenDiff).toHaveBeenCalledWith('src/newFile.ts')
   })
 
-  it('ReviewPane preserves requested absolute path focus across async git.getStatus resolution', async () => {
+  it('ReviewPane preserves requested absolute path focus across async git.getStatus resolution and consumes selection', async () => {
     expect(normalizeReviewPath('/tmp/repo/src/target.ts', '/tmp/repo')).toBe('src/target.ts')
+    expect(normalizeReviewPath('/srv/app/src/a.ts', 'ssh://devbox/%2Fsrv%2Fapp')).toBe('src/a.ts')
+    const onConsume = vi.fn()
     let resolveStatus!: (val: { files: GitChangedFile[] }) => void
     const statusPromise = new Promise<{ files: GitChangedFile[] }>((res) => {
       resolveStatus = res
@@ -242,6 +244,7 @@ describe('PR A1: Antigravity worklog, diff stats/pills, and ReviewPane async foc
           clear: vi.fn(),
         }}
         requestedGitSelection={{ path: '/tmp/repo/src/target.ts', nonce: 123 }}
+        onConsumeRequestedGitSelection={onConsume}
         comments={[]}
         onAddComment={vi.fn()}
         onRemoveComment={vi.fn()}
@@ -255,8 +258,9 @@ describe('PR A1: Antigravity worklog, diff stats/pills, and ReviewPane async foc
         { path: 'src/target.ts', status: 'M', staged: false, added: 3, removed: 1 },
       ],
     })
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(getDiff).toHaveBeenCalledWith('src/target.ts', '/tmp/repo')
+    await vi.waitFor(() => {
+      expect(onConsume).toHaveBeenCalledTimes(1)
+      expect(getDiff).toHaveBeenCalledWith('src/target.ts', '/tmp/repo')
+    })
   })
 })

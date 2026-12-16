@@ -152,6 +152,7 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
                   agentReview={props.agentReview}
                   requestedGitPath={requestedGitPath()}
                   requestedDiffSelection={props.requestedDiffSelection}
+                  onConsumeRequestedDiffSelection={props.onConsumeRequestedDiffSelection}
                   comments={fm.lineComments()}
                   onAddComment={fm.addLineComment}
                   onRemoveComment={fm.removeLineComment}
