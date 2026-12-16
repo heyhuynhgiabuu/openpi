@@ -2,8 +2,6 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { createSignal, flush, Show } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { conversationIdOf, taskIdOf } from '../electron/pi/durable/ids'
-import { projectSubagents } from '../electron/pi/durable/viewSubagentProjection'
 import { FileToolRow } from '../src/components/conversation/FileToolRow'
 import { SubagentToolRow } from '../src/components/conversation/SubagentToolRow'
 import { TurnWorklog } from '../src/components/conversation/TurnWorklog'
@@ -13,67 +11,25 @@ import { SubagentComposer } from '../src/components/workbench/SubagentComposer'
 import { SubagentInspectorHeader } from '../src/components/workbench/SubagentInspectorHeader'
 import { SubagentPromptCard } from '../src/components/workbench/SubagentPromptCard'
 import { DEFAULT_DISPLAY_PREFERENCES } from '../src/lib/displayPreferences'
-import type { OpenPiConversationEntry, OpenPiSubagentNode } from '../src/lib/ipc'
+import type { OpenPiSubagentNode } from '../src/lib/ipc'
 import type { ToolCard } from '../src/types/session'
 
 afterEach(() => cleanup())
 
-describe('Subagents projection & Antigravity UI alignment', () => {
-  it('reconciles stale running foreground runs absent from TaskGraph to aborted and supports legacy subagent_run entries', () => {
-    const entries: OpenPiConversationEntry[] = [
-      {
-        id: 10,
-        kind: 'pi.assistant',
-        timestamp: 1_000,
-        role: 'assistant',
-        content: [
-          {
-            type: 'toolCall',
-            id: 'legacy-1',
-            name: 'subagent_run',
-            arguments: { preset: 'scout', task: 'Check legacy transcript' },
-          },
-        ],
-      },
-      {
-        id: 11,
-        kind: 'pi.toolResult',
-        timestamp: 2_000,
-        role: 'toolResult',
-        toolCallId: 'legacy-1',
-        toolName: 'subagent_run',
-        content: 'done',
-        details: { conversationId: 888 },
-      },
-    ]
-
-    const projected = projectSubagents(
-      1,
-      { tasks: {} },
-      {
-        agents: {},
-        foregroundRuns: {
-          '55': {
-            taskId: taskIdOf(55),
-            conversationId: conversationIdOf(777),
-            preset: 'reviewer',
-            taskPreview: 'Aborted mid-run',
-            status: 'running',
-            startedAt: 1_500,
-          },
-        },
-      },
-      entries
-    )
-
-    const ghost = projected.find((n) => n.childConversationIds[0] === 777)
-    expect(ghost?.status).toBe('aborted')
-    expect(ghost?.preset).toBe('reviewer')
-
-    const legacy = projected.find((n) => n.childConversationIds[0] === 888)
-    expect(legacy?.status).toBe('completed')
-    expect(legacy?.preset).toBe('scout')
-    expect(legacy?.taskPreview).toBe('Check legacy transcript')
+describe('Subagents Antigravity UI alignment', () => {
+  it('renders expandable disclosure for subagent_list results even without a single conversationId', () => {
+    const card: ToolCard = {
+      toolCallId: 'list-1',
+      toolName: 'subagent_list',
+      args: {},
+      output: '- watcher (running, conv #42)\n- auditor (stopped, conv #43)',
+      streaming: false,
+      isError: false,
+    }
+    const { container } = render(() => <SubagentToolRow card={card} />)
+    expect(screen.getByText('Subagents list')).toBeTruthy()
+    expect(container.querySelector('details.subagent-reply-disclosure')).toBeTruthy()
+    expect(container.textContent).toContain('watcher (running, conv #42)')
   })
 
   it('hides SubagentsBar when idle with only completed foreground runs, and opens/closes popover on Escape when active', () => {

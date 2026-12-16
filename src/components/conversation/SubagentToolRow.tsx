@@ -77,6 +77,10 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   })
 
   const replyHeading = createMemo(() => {
+    if (props.card.toolName === 'subagent_list') return 'Subagents list'
+    if (props.card.toolName === 'subagent_message' || props.card.toolName === 'subagent_stop') {
+      return name() ? `Result · ${name()}` : 'Result'
+    }
     const n = name()
     const p = preset()
     if (n && p && n !== p) return `Message from ${n} (${p})`
@@ -90,7 +94,8 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
       props.onCancelTask &&
       (name() || convId() !== null) &&
       !props.card.isError &&
-      status() !== 'failed'
+      status() !== 'failed' &&
+      status() !== 'aborted'
     )
 
   const openInspector = () => {
@@ -122,7 +127,7 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
 
   const result = () => props.card.output?.trim() ?? ''
   const showReplyDisclosure = () =>
-    (isForeground() || props.card.isError) && status() !== 'pending' && result().length > 0
+    (!isBackground() || props.card.isError) && status() !== 'pending' && result().length > 0
   const isTruncated = () => result().length > RESULT_PREVIEW_CHARS
   const resultPreview = () =>
     !expandedFull() && isTruncated() ? `${result().slice(0, RESULT_PREVIEW_CHARS)}…` : result()
