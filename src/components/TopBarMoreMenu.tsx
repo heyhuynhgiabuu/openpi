@@ -1,5 +1,6 @@
 import { Archive, Copy, GitFork, MoreVertical, Pencil, Pin, PinOff, Plus } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
+import { OPEN_DIALOG_SELECTOR } from '../lib/overlayState'
 
 export interface TopBarMoreMenuProps {
   sessionName: string
@@ -33,7 +34,7 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setOpen(false)
-        if (document.querySelector('[role="dialog"], .customizations-modal')) return
+        if (document.querySelector(OPEN_DIALOG_SELECTOR)) return
         event.preventDefault()
         event.stopImmediatePropagation()
       }

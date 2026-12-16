@@ -1,5 +1,6 @@
 import { createSignal, createTrackedEffect, onSettled } from 'solid-js'
 import { useColorScheme } from '../lib/colorScheme'
+import { OPEN_DIALOG_SELECTOR } from '../lib/overlayState'
 import { isMacPlatform } from '../lib/shortcutFormat'
 import { ensureHighlighter, highlightCode } from '../lib/shiki'
 
@@ -95,8 +96,7 @@ export function useFilePreviewHotkeys(opts: {
   // Escape belongs to this pane when it starts inside it, or when nothing has focus
   // (clicking preview text leaves focus on <body>); never when another control has it.
   const escapeTargetsPane = (e: KeyboardEvent) => {
-    if (document.querySelector('[role="dialog"], [aria-modal="true"], .customizations-modal'))
-      return false
+    if (document.querySelector(OPEN_DIALOG_SELECTOR)) return false
     if (e.target === document.body || e.target === document.documentElement) return true
     const paneRef = opts.getPaneRef()
     return e.target instanceof Node && paneRef?.contains(e.target) === true

@@ -1,4 +1,4 @@
-const DIALOG_SELECTOR = '[role="dialog"], .customizations-modal'
+import { OPEN_DIALOG_SELECTOR } from '../../lib/overlayState'
 
 /**
  * Keeps composer focus synchronous across session-tab switches and Homescreen
@@ -10,7 +10,7 @@ export function createComposerFocusController(
 ) {
   let pendingFocus = false
 
-  const canAutoFocus = () => !document.querySelector(DIALOG_SELECTOR)
+  const canAutoFocus = () => !document.querySelector(OPEN_DIALOG_SELECTOR)
 
   const focusNow = (el: HTMLTextAreaElement | undefined): boolean => {
     if (!el || !el.isConnected || !canAutoFocus()) return false

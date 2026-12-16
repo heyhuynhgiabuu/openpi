@@ -8,6 +8,7 @@ import {
   type KeybindingOverrides,
   loadCustomKeybindings,
 } from '../../lib/keybindings'
+import { OPEN_DIALOG_SELECTOR } from '../../lib/overlayState'
 import { THINKING_LEVELS } from './helpers'
 
 interface KeybindingConfig {
@@ -46,7 +47,7 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
 
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (target?.closest('[role="dialog"], .customizations-modal')) return
+      if (target?.closest(OPEN_DIALOG_SELECTOR)) return
 
       const entries = buildKeybindingEntries(customKeybindings())
       const b = (actionId: KeybindingActionId) => findBinding(entries, actionId)
