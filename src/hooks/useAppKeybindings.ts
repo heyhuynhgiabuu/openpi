@@ -7,6 +7,7 @@ import {
   type KeybindingActionId,
   type KeybindingOverrides,
 } from '../lib/keybindings'
+import { OPEN_DIALOG_SELECTOR } from '../lib/overlayState'
 
 interface UseAppKeybindingsOptions {
   customKeybindings: () => KeybindingOverrides
@@ -99,7 +100,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       const activeBindings = buildKeybindingEntries(options.customKeybindings())
       const binding = (actionId: KeybindingActionId) => findBinding(activeBindings, actionId)
       const target = event.target as HTMLElement | null
-      const inDialog = Boolean(target?.closest('[role="dialog"], .customizations-modal'))
+      const inDialog = Boolean(target?.closest(OPEN_DIALOG_SELECTOR))
       const inTextInput = Boolean(
         target?.closest('input, textarea, select, [contenteditable="true"]')
       )

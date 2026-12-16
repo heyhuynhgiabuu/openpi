@@ -8,6 +8,7 @@ import {
   type OverviewSectionsVisibility,
   parseSavedOverviewSections,
 } from '../../lib/overviewSections'
+import { OPEN_DIALOG_SELECTOR } from '../../lib/overlayState'
 import { deriveOverviewSessionSummary } from '../../lib/overviewSessionSummary'
 import type { Message } from '../../types/session'
 import { RightPanelOverview } from './RightPanelOverview'
@@ -80,7 +81,7 @@ export function OverviewCard(props: OverviewCardProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false)
-        if (document.querySelector('[role="dialog"], .customizations-modal')) return
+        if (document.querySelector(OPEN_DIALOG_SELECTOR)) return
         event.preventDefault()
         event.stopImmediatePropagation()
       }
