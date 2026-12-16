@@ -1,8 +1,12 @@
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { describe, expect, it } from 'vitest'
 import { contextFill, sessionInfoMessage, statsMessage } from '../electron/pi/durableInfo'
 import { computeStats } from '../electron/pi/durable/stats'
+import { countLifetimeTurnsAndTools } from '../electron/pi/durable/statsMetrics'
+import { collectOwnedConversationIds } from '../electron/pi/durable/subagentOwnership'
 import { wrapSummary } from '../electron/pi/durable/text'
 import type { Message } from '@earendil-works/pi-ai'
+import type { Storage } from '@earendil-works/pi-durable'
 import type { EntryRecord } from '../electron/pi/durable/types'
 import { conversationId, entryId } from './helpers/wireEvents'
 
@@ -230,5 +234,64 @@ describe('computeStats', () => {
     expect(res.systemSections).toEqual({ context_files: 4, memory: 2 })
     expect(res.systemPromptChars).toBe(6)
     expect(res.declaredToolCount).toBe(2)
+  })
+
+  it('streams lifetime turns/tools past 20 pages and collects >256 owned child conversations', async () => {
+    const makeAssistant = (id: number): EntryRecord => ({
+      id: entryId(id),
+      conversationId: conversationId(1),
+      kind: 'pi.assistant',
+      // SAFETY: synthetic assistant entry with 1 toolCall for pagination test.
+      model: [
+        {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: `tc-${id}`, name: 'read', arguments: {} }],
+          timestamp: id,
+        } as unknown as Message,
+      ],
+    })
+    const metrics = await countLifetimeTurnsAndTools(
+      {
+        entries: async (_query, _limit, cursor) => {
+          const pageIdx = typeof cursor?.page === 'number' ? cursor.page : 0
+          return {
+            items: [makeAssistant(pageIdx + 1)],
+            next: pageIdx < 24 ? { page: pageIdx + 1 } : undefined,
+          }
+        },
+      },
+      BACKGROUND_CONTEXT
+    )
+    expect(metrics.turns).toBe(25)
+    expect(metrics.toolCalls).toBe(25)
+    expect(metrics.toolCallsPerTurn).toBe(1)
+
+    const storageStub = {
+      scanConversations: async (
+        query: { ownerConversationId?: ReturnType<typeof conversationId> },
+        _limit: number,
+        cursor?: { page?: number }
+      ) => {
+        if (Number(query.ownerConversationId) !== 1) return { items: [], next: undefined }
+        const pageIdx = typeof cursor?.page === 'number' ? cursor.page : 0
+        if (pageIdx === 0) {
+          return {
+            items: Array.from({ length: 200 }, (_, i) => ({ id: conversationId(i + 2) })),
+            next: { page: 1 },
+          }
+        }
+        return {
+          items: Array.from({ length: 100 }, (_, i) => ({ id: conversationId(i + 202) })),
+          next: undefined,
+        }
+      },
+    }
+    // SAFETY: collectOwnedConversationIds only calls storage.scanConversations.
+    const owned = await collectOwnedConversationIds(
+      storageStub as unknown as Storage,
+      conversationId(1),
+      BACKGROUND_CONTEXT
+    )
+    expect(owned).toHaveLength(300)
   })
 })

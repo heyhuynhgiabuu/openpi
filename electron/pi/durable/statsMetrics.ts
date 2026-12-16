@@ -16,7 +16,6 @@ import { z } from 'zod'
  */
 
 const ENTRIES_PAGE_SIZE = 200
-const DEFAULT_MAX_PAGES = 20
 
 const systemMessageSchema = z
   .object({
@@ -45,28 +44,10 @@ export function computeCacheHitRate(inputTokens: number, cacheReadTokens: number
   return cacheReadTokens / billed
 }
 
-/**
- * Page committed history of a conversation in ascending order so lifetime turn/tool counts
- * remain consistent with `UsageDoc` even after context compaction.
- */
-export async function collectConversationEntries(
-  conversation: Pick<Conversation, 'entries'>,
-  ctx: Context,
-  maxPages = DEFAULT_MAX_PAGES
-): Promise<EntryRecord[]> {
-  const out: EntryRecord[] = []
-  let cursor: Cursor | undefined
-  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
-    const page = await conversation.entries({ order: 'ascending' }, ENTRIES_PAGE_SIZE, cursor, ctx)
-    out.push(...page.items)
-    if (!page.next || page.items.length === 0) break
-    cursor = page.next
-  }
-  return out
-}
-
-/** Count assistant turns and `toolCall` blocks across a slice of committed entries. */
-export function countTurnsAndTools(entries: readonly EntryRecord[]): TurnToolMetrics {
+function accumulateTurnsAndTools(entries: readonly EntryRecord[]): {
+  turns: number
+  toolCalls: number
+} {
   let turns = 0
   let toolCalls = 0
   for (const entry of entries) {
@@ -79,6 +60,42 @@ export function countTurnsAndTools(entries: readonly EntryRecord[]): TurnToolMet
       if (block.type === 'toolCall') toolCalls += 1
     }
   }
+  return { turns, toolCalls }
+}
+
+/**
+ * Stream committed history of a conversation across all pages without retaining entries in memory
+ * so lifetime turn/tool counters stay accurate even past thousands of entries and across compactions.
+ */
+export async function countLifetimeTurnsAndTools(
+  conversation: Pick<Conversation, 'entries'>,
+  ctx: Context
+): Promise<TurnToolMetrics> {
+  let turns = 0
+  let toolCalls = 0
+  let cursor: Cursor | undefined
+  const seenCursors = new Set<string>()
+  while (true) {
+    const page = await conversation.entries({ order: 'ascending' }, ENTRIES_PAGE_SIZE, cursor, ctx)
+    const part = accumulateTurnsAndTools(page.items)
+    turns += part.turns
+    toolCalls += part.toolCalls
+    if (!page.next || page.items.length === 0) break
+    const cursorKey = JSON.stringify(page.next)
+    if (seenCursors.has(cursorKey)) break
+    seenCursors.add(cursorKey)
+    cursor = page.next
+  }
+  return {
+    turns,
+    toolCalls,
+    toolCallsPerTurn: turns > 0 ? toolCalls / turns : null,
+  }
+}
+
+/** Count assistant turns and `toolCall` blocks across a slice of committed entries. */
+export function countTurnsAndTools(entries: readonly EntryRecord[]): TurnToolMetrics {
+  const { turns, toolCalls } = accumulateTurnsAndTools(entries)
   return {
     turns,
     toolCalls,

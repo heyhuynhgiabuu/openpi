@@ -7,12 +7,11 @@ import type { Context } from '@earendil-works/chord/context'
 import type { ConversationId, Cursor, Storage } from '@earendil-works/pi-durable'
 import { conversationIdOf } from './ids'
 
-const MAX_OWNERSHIP_DEPTH = 8
-const MAX_OWNED_CONVERSATIONS = 256
+const MAX_OWNERSHIP_DEPTH = 16
 const SCAN_PAGE_SIZE = 200
 
 /**
- * Walk task-owned child conversations descending from `rootId` (both foreground `subagent_run`
+ * Walk every task-owned child conversation descending from `rootId` (both foreground `subagent_run`
  * and background `subagent_spawn`), excluding `rootId` itself.
  */
 export async function collectOwnedConversationIds(
@@ -28,7 +27,8 @@ export async function collectOwnedConversationIds(
     const next: ConversationId[] = []
     for (const ownerId of frontier) {
       let cursor: Cursor | undefined
-      while (found.length < MAX_OWNED_CONVERSATIONS) {
+      const seenCursors = new Set<string>()
+      while (true) {
         const page = await storage.scanConversations(
           { ownerConversationId: ownerId },
           SCAN_PAGE_SIZE,
@@ -41,12 +41,13 @@ export async function collectOwnedConversationIds(
           visited.add(numId)
           found.push(item.id)
           next.push(item.id)
-          if (found.length >= MAX_OWNED_CONVERSATIONS) break
         }
-        if (!page.next) break
+        if (!page.next || page.items.length === 0) break
+        const cursorKey = JSON.stringify(page.next)
+        if (seenCursors.has(cursorKey)) break
+        seenCursors.add(cursorKey)
         cursor = page.next
       }
-      if (found.length >= MAX_OWNED_CONVERSATIONS) break
     }
     frontier = next
   }

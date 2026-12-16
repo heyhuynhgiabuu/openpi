@@ -33,6 +33,27 @@ function truncatePreviewLine(line: string): string {
   return `${sliceUtf8Safe(line, MAX_PREVIEW_LINE_BYTES - 3)}…`
 }
 
+const FENCE_OPEN_RE = /^(`{3,}|~{3,})(.*)$/
+
+function matchOpeningFence(trimmed: string): { char: '`' | '~'; len: number } | null {
+  const match = FENCE_OPEN_RE.exec(trimmed)
+  const marker = match?.[1]
+  const info = match?.[2] ?? ''
+  if (!marker) return null
+  const char = marker[0] === '~' ? '~' : '`'
+  // CommonMark: backtick fence info strings cannot contain backticks.
+  if (char === '`' && info.includes('`')) return null
+  return { char, len: marker.length }
+}
+
+function isClosingFence(trimmed: string, fence: { char: '`' | '~'; len: number }): boolean {
+  if (trimmed.length < fence.len) return false
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (trimmed[i] !== fence.char) return false
+  }
+  return true
+}
+
 /**
  * Compress a Markdown `MEMORY.md` containing `#{1,3}` headings into a compact
  * heading index (up to 3 preview items per section). Returns `null` when the
@@ -43,14 +64,19 @@ export function buildMemoryHeadingIndex(raw: string): string | null {
   let current: ParsedMemorySection | null = null
   let hasHeading = false
 
-  let inFence = false
+  let fence: { char: '`' | '~'; len: number } | null = null
   for (const rawLine of raw.split(/\r?\n/)) {
     const trimmed = rawLine.trim()
-    if (/^```/.test(trimmed)) {
-      inFence = !inFence
+    if (fence !== null) {
+      if (isClosingFence(trimmed, fence)) fence = null
       continue
     }
-    if (inFence || !trimmed) continue
+    const opened = matchOpeningFence(trimmed)
+    if (opened !== null) {
+      fence = opened
+      continue
+    }
+    if (!trimmed) continue
     const headingMatch = HEADING_RE.exec(trimmed)
     if (headingMatch?.[1]) {
       hasHeading = true

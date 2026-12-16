@@ -17,7 +17,7 @@ import { effectiveAgentCwd } from './multiHarnessEnv'
 import type { QueuedTexts } from './queued'
 import type { SessionFileHeader } from './sessionFile'
 import { computeStats, SESSION_NAME_KIND } from './stats'
-import { collectConversationEntries } from './statsMetrics'
+import { countLifetimeTurnsAndTools } from './statsMetrics'
 import { collectOwnedConversationIds } from './subagentOwnership'
 import type { DurableModelRef, DurableSubmitResult } from './types'
 import { answerText } from './view'
@@ -115,10 +115,10 @@ export async function statsForConversation(
   entry: TrackedConversation,
   ctx: Context
 ) {
-  const [usage, view, lifetimeEntries, childIds] = await Promise.all([
+  const [usage, view, lifetimeMetrics, childIds] = await Promise.all([
     harness.snapshot(UsageDoc, entry.conversation.id, ctx),
     entry.conversation.context(ctx),
-    collectConversationEntries(entry.conversation, ctx),
+    countLifetimeTurnsAndTools(entry.conversation, ctx),
     collectOwnedConversationIds(storage, entry.conversation.id, ctx),
   ])
   const subagentLedgers =
@@ -126,7 +126,7 @@ export async function statsForConversation(
       ? await Promise.all(childIds.map((id) => harness.snapshot(UsageDoc, id, ctx)))
       : []
   return computeStats(usage ?? UsageDoc.definition.initial(), view.entries, view.messages.length, {
-    lifetimeEntries,
+    lifetimeMetrics,
     subagentLedgers,
   })
 }

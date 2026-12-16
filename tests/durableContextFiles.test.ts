@@ -157,8 +157,10 @@ describe('discoverContextFiles', () => {
 
     mkdirSync(path.join(workspace, '.pi'), { recursive: true })
     const fencedBlock = '```bash\n# NOT_A_HEADING_COMMENT\necho hi\n```'
+    const tildeBlock = '~~~sh\n# NOT_A_TILDE_HEADING\necho tilde\n~~~'
+    const quadFenceBlock = '````md\n```bash\necho nested\n```\n# NOT_A_NESTED_HEADING\n````'
     const bigSections = [
-      `## Section 1\n\n${fencedBlock}\n- bullet one\n- bullet two\n- bullet three\n- bullet four`,
+      `## Section 1\n\n${fencedBlock}\n${tildeBlock}\n${quadFenceBlock}\n- bullet one\n- bullet two\n- bullet three\n- bullet four`,
       ...Array.from({ length: 5 }, (_, s) => {
         const bullets = Array.from(
           { length: 6 },
@@ -183,6 +185,8 @@ describe('discoverContextFiles', () => {
     expect(indexed?.truncated).toBe(true)
     expect(indexed?.content).toContain('## Section 1')
     expect(indexed?.content).not.toContain('# NOT_A_HEADING_COMMENT')
+    expect(indexed?.content).not.toContain('# NOT_A_TILDE_HEADING')
+    expect(indexed?.content).not.toContain('# NOT_A_NESTED_HEADING')
     expect(indexed?.content).toContain('(+3 more)')
     expect(indexed?.content).toContain('indexed MEMORY.md')
     expect(indexed?.content).not.toContain('\uFFFD')

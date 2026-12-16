@@ -25,15 +25,106 @@ const FOREGROUND_SERVER_PATTERNS: readonly RegExp[] = [
 const ALLOW_SERVER_TOKEN_RE = /^PI_ALLOW_SERVER=1(?:\s|$)/
 
 /**
+ * Split a shell command into top-level segments on unquoted separators (`&&`, `||`, `;`, `|`,
+ * newline, parens/braces), skipping unquoted `#` comments and handling `'...'`, `"..."`, and `$'...'`.
+ */
+function splitShellSegments(command: string): string[] {
+  const segments: string[] = []
+  let current = ''
+  let quote: "'" | '"' | "$'" | null = null
+  let atWordStart = true
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]
+    if (ch === undefined) break
+    if (quote === "'") {
+      if (ch === "'") quote = null
+      current += ch
+      continue
+    }
+    if (quote === "$'") {
+      if (ch === '\\' && i + 1 < command.length) {
+        current += ch + (command[i + 1] ?? '')
+        i += 1
+        continue
+      }
+      if (ch === "'") quote = null
+      current += ch
+      continue
+    }
+    if (quote === '"') {
+      if (ch === '\\' && i + 1 < command.length) {
+        current += ch + (command[i + 1] ?? '')
+        i += 1
+        continue
+      }
+      if (ch === '"') quote = null
+      current += ch
+      continue
+    }
+    if (ch === '\\' && i + 1 < command.length) {
+      const escaped = command[i + 1] ?? ''
+      current += ch + escaped
+      if (escaped !== '\n') atWordStart = false
+      i += 1
+      continue
+    }
+    if (ch === '#' && atWordStart) {
+      while (i + 1 < command.length && command[i + 1] !== '\n') i += 1
+      continue
+    }
+    const next = command[i + 1]
+    if (ch === '$' && next === "'") {
+      quote = "$'"
+      atWordStart = false
+      current += "$'"
+      i += 1
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      atWordStart = false
+      current += ch
+      continue
+    }
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
+      segments.push(current)
+      current = ''
+      atWordStart = true
+      i += 1
+      continue
+    }
+    if (
+      ch === ';' ||
+      ch === '|' ||
+      ch === '\n' ||
+      ch === '(' ||
+      ch === ')' ||
+      ch === '{' ||
+      ch === '}'
+    ) {
+      segments.push(current)
+      current = ''
+      // `{` and `}` are reserved words, not shell metacharacters, so `${#var}` stays mid-word.
+      atWordStart = ch !== '{' && ch !== '}'
+      continue
+    }
+    atWordStart = ch === '&' || /\s/.test(ch)
+    current += ch
+  }
+  if (current) segments.push(current)
+  return segments
+}
+
+/**
  * Return the segment of `command` that looks like a foreground dev server or watcher
  * (which would hang until timeout), or `undefined` if none matches.
- * Excludes backgrounded commands (`&`), `timeout ...`-wrapped commands, `PI_ALLOW_SERVER=1`-prefixed
- * segments, and build scripts.
+ * Respects shell quoting and excludes backgrounded commands (`&`), `timeout ...`-wrapped commands,
+ * `PI_ALLOW_SERVER=1`-prefixed segments, and build scripts.
  */
 export function serverLike(command: string): string | undefined {
   const trimmed = command.trim()
   if (!trimmed || /(?:^|[^&])&\s*$/.test(trimmed)) return undefined
-  for (const raw of trimmed.split(/&&|\|\||[;|\n(){}]/)) {
+  for (const raw of splitShellSegments(trimmed)) {
     let part = raw.trim()
     let allowServer = false
     for (let before = ''; before !== part;) {

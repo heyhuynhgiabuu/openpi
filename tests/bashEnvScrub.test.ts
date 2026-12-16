@@ -116,6 +116,17 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     // Per-segment only: setting PI_ALLOW_SERVER=1 on an earlier/quoted segment MUST NOT waive a later server.
     expect(serverLike('PI_ALLOW_SERVER=1 true && npm run dev')).toBe('npm run dev')
     expect(serverLike('echo "a\nPI_ALLOW_SERVER=1" && npm run dev')).toBe('npm run dev')
+    // Quoted text mentioning server commands MUST NOT false-positive block harmless echo/printf.
+    expect(serverLike("printf '%s\\n' 'example; npm run dev; done'")).toBeUndefined()
+    expect(serverLike('echo "start with && vite --port 5173"')).toBeUndefined()
+    // Shell comments (including apostrophes) and ANSI-C `$'...'` quotes MUST NOT swallow real server commands or trigger false positives.
+    expect(serverLike("# don't hang\nnpm run dev")).toBe('npm run dev')
+    expect(serverLike("echo hi # don't hang\nvite --port 5173")).toContain('vite')
+    expect(serverLike('# example; npm run dev\necho ok')).toBeUndefined()
+    expect(serverLike("printf $'it\\'s ok'; npm run dev")).toBe('npm run dev')
+    expect(serverLike('echo ${#foo}; npm run dev')).toBe('npm run dev')
+    expect(serverLike('echo \\ #foo; npm run dev')).toBe('npm run dev')
+    expect(serverLike('echo a\\;#foo; npm run dev')).toBe('npm run dev')
 
     expect(quietSshEnv(process.cwd(), {}, () => false)).toEqual({
       SSH_ASKPASS: '',

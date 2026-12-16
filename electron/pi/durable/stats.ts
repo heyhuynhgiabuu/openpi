@@ -1,7 +1,12 @@
 import { AssistantEntry, UserEntry } from '@earendil-works/pi-durable'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { z } from 'zod'
-import { computeCacheHitRate, countTurnsAndTools, summarizeSystemContext } from './statsMetrics'
+import {
+  computeCacheHitRate,
+  countTurnsAndTools,
+  summarizeSystemContext,
+  type TurnToolMetrics,
+} from './statsMetrics'
 import { isSummaryWrapped, messageText } from './text'
 
 /**
@@ -58,6 +63,7 @@ export interface SubagentUsageTotals {
 
 export interface ComputeStatsExtra {
   lifetimeEntries?: readonly EntryRecord[]
+  lifetimeMetrics?: TurnToolMetrics
   subagentLedgers?: readonly unknown[]
 }
 
@@ -209,7 +215,8 @@ export function computeStats(
   const cacheReadTokens = root.cacheRead + sub.cacheReadTokens
   const cacheWriteTokens = root.cacheWrite + sub.cacheWriteTokens
   const cost = root.cost + sub.cost
-  const turnMetrics = countTurnsAndTools(extra?.lifetimeEntries ?? entries)
+  const turnMetrics =
+    extra?.lifetimeMetrics ?? countTurnsAndTools(extra?.lifetimeEntries ?? entries)
   const systemSummary = summarizeSystemContext(entries)
   return {
     inputTokens,
