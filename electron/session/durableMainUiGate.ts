@@ -26,6 +26,8 @@ export interface MainExtensionUiGate {
   onDurableGateClosed(gate: PendingUiGateSummary): void
   /** Bind the harness signal resolver so `resolve()` wakes durable parked tool tasks. */
   bindDurableResolver(resolver: (response: ExtensionUiResponse) => Promise<boolean>): void
+  /** Conversation id for a currently tracked durable gate, if known in memory. */
+  getDurableGateConversationId(gateId: string): number | undefined
   resolve(response: ExtensionUiResponse): boolean
   cancelAll(): void
 }
@@ -130,6 +132,10 @@ export function createMainExtensionUiGate(deps: {
 
     bindDurableResolver(resolver: (response: ExtensionUiResponse) => Promise<boolean>): void {
       resolveDurable = resolver
+    },
+
+    getDurableGateConversationId(gateId: string): number | undefined {
+      return durableGates.get(gateId)?.conversationId
     },
 
     resolve(response: ExtensionUiResponse): boolean {

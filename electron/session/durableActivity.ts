@@ -16,6 +16,11 @@ import type { SessionIndexStore } from './sessionIndex'
 export interface DurableActivityDeps {
   getHarness: () => Promise<MultiDurableHarness>
   sessionIndex: SessionIndexStore
+  /** Optional opener for authorized sessions with rehydrated gates after app restart. */
+  ensureConversationOpen?: (
+    harness: MultiDurableHarness,
+    conversationId: number
+  ) => Promise<boolean>
   onUpdate?: (entry: ActivityEntry) => void
   captureNotification?: (input: NotificationCapture) => Promise<void> | void
   log?: (level: 'info' | 'warn' | 'error', text: string) => void
@@ -28,6 +33,8 @@ export interface DurableActivity {
   markAllViewed: () => void
   /** Report a review/policy prompt open or close; admits the conversation to tracking first when needed. */
   onPrompt: (conversationId: number | undefined, phase: 'start' | 'end', title: string) => void
+  /** Ensure a conversation (or its owning root) is open in harness and subscribed before waking a gate. */
+  admitConversation: (conversationId: number) => Promise<boolean>
   /** Drop one conversation from visibility tracking; resolves whether it had been opened this run. */
   removeActivity: (conversationId: number) => Promise<boolean>
   /** Re-admit one conversation after a lifecycle mutation failed, then resync subscriptions. */
@@ -94,9 +101,7 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
       showSystemNotification(key, entry.title, body)
     },
   })
-  // Conversations the user actually opened or started, oldest → newest.
-  // Known limit: this starts empty each launch — a run resumed in the
-  // background after an app restart is not tracked until it is opened.
+  // Conversations the user opened this run or rehydrated via durable gates, oldest → newest.
   const openedIds: number[] = []
   let activeId: number | null = null
   const wantedIds = (harness: MultiDurableHarness): number[] => {
@@ -116,111 +121,139 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
   const syncWanted = async (harness: MultiDurableHarness): Promise<void> => {
     await tracker.sync(wantedIds(harness))
   }
-  // Conversations dropped by archive/delete: a still-running one stays open in
-  // the harness, so without this set its next prompt would re-admit a ghost row.
-  // restoreActivity clears the mark when a failed lifecycle mutation re-admits it.
   const removedIds = new Set<number>()
-  // Child conversations (subagents) carry their own id on prompts but are not in
-  // listOpenConversationIds and have no sidebar row: attribute them to the root.
   const promptTargets = new Map<number, number>()
-  // Target id → conversation ids with an open prompt. Several prompts can map to
-  // one target (parent + child), and start/end are not counted, so the target
-  // only reports needs_input on 0→1 and clears it when the last one ends.
   const pendingPrompts = new Map<number, Set<number>>()
-  // Prompt start/end must apply in order: an end arriving while the start's
-  // admission sync is still resolving would otherwise hit an empty entry map
-  // and leave the conversation stuck at needs_input. Only a start may admit a
-  // conversation — an end for a conversation that was never admitted (e.g. it
-  // was archived while the prompt hung) must not resurrect a ghost row.
   const promptChains = new Map<number, Promise<void>>()
+  const inFlightAdmissions = new Map<number, Promise<boolean>>()
+  const isBlockedTarget = (target: number): boolean =>
+    removedIds.has(target) ||
+    deps.sessionIndex.isDurableSessionArchivedOrDeleted(durableSessionPath(target))
+
+  const resolvePromptTarget = async (
+    conversationId: number,
+    harness: MultiDurableHarness
+  ): Promise<number | null> => {
+    if (harness.listOpenConversationIds().includes(conversationId)) return conversationId
+    const sessionPath = durableSessionPath(conversationId)
+    if (deps.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)) return null
+    if (
+      typeof deps.sessionIndex.isAuthorizedDurableSession === 'function' &&
+      deps.sessionIndex.isAuthorizedDurableSession(sessionPath)
+    ) {
+      return conversationId
+    }
+    const root = deps.sessionIndex.getDurableRootConversationId(sessionPath)
+    if (root !== null) return root
+    if (typeof harness.resolveSubagentOwnership === 'function') {
+      const owned = await harness.resolveSubagentOwnership(conversationId).catch(() => null)
+      return owned?.rootConversationId ?? null
+    }
+    return null
+  }
+  const ensureAdmitted = (harness: MultiDurableHarness, target: number): Promise<boolean> => {
+    const inFlight = inFlightAdmissions.get(target)
+    if (inFlight) return inFlight
+    const run = (async (): Promise<boolean> => {
+      if (isBlockedTarget(target)) return false
+      if (!harness.listOpenConversationIds().includes(target)) {
+        if (!deps.ensureConversationOpen) return false
+        const opened = await deps.ensureConversationOpen(harness, target)
+        if (!opened || isBlockedTarget(target)) return false
+      }
+      const isTracked = tracker.snapshot().some((e) => e.conversationId === target)
+      const at = openedIds.indexOf(target)
+      if (at < 0 || !isTracked) {
+        if (at >= 0) openedIds.splice(at, 1)
+        openedIds.push(target)
+        try {
+          await syncWanted(harness)
+        } catch (error) {
+          const idx = openedIds.indexOf(target)
+          if (idx >= 0) openedIds.splice(idx, 1)
+          throw error
+        }
+        if (isBlockedTarget(target)) {
+          await tracker.remove(target)
+          return false
+        }
+      }
+      return !isBlockedTarget(target)
+    })().finally(() => {
+      if (inFlightAdmissions.get(target) === run) inFlightAdmissions.delete(target)
+    })
+    inFlightAdmissions.set(target, run)
+    return run
+  }
+  const enqueueChain = <T>(conversationId: number, work: () => Promise<T>): Promise<T> => {
+    const previous = promptChains.get(conversationId) ?? Promise.resolve()
+    const run = previous.then(work)
+    const settled = run.then(
+      () => undefined,
+      () => undefined
+    )
+    promptChains.set(conversationId, settled)
+    void settled.finally(() => {
+      if (promptChains.get(conversationId) === settled) promptChains.delete(conversationId)
+    })
+    return run
+  }
   return {
     markAllViewed() {
       tracker.markAllViewed()
+    },
+    admitConversation(conversationId) {
+      return enqueueChain(conversationId, async () => {
+        const harness = await deps.getHarness()
+        const target =
+          promptTargets.get(conversationId) ?? (await resolvePromptTarget(conversationId, harness))
+        if (target === null) return false
+        return ensureAdmitted(harness, target)
+      })
     },
     onPrompt(conversationId, phase, title) {
       if (conversationId === undefined) return
       const event: ActivityEvent =
         phase === 'start' ? { type: 'ui_prompt_start', title } : { type: 'ui_prompt_end' }
-      const previous = promptChains.get(conversationId) ?? Promise.resolve()
-      const next = previous
-        .then(async () => {
-          const harness = await deps.getHarness()
-          // Resolve once and remember: an end must land on the same target the
-          // start admitted/reported, even if openness changed in between.
-          let target = promptTargets.get(conversationId)
-          if (target === undefined) {
-            if (harness.listOpenConversationIds().includes(conversationId)) {
-              target = conversationId
-            } else {
-              let root = deps.sessionIndex.getDurableRootConversationId(
-                durableSessionPath(conversationId)
-              )
-              if (root === null && typeof harness.resolveSubagentOwnership === 'function') {
-                // Task-owned subagent children are excluded from `sessions` (Invariant #4);
-                // walk `pi_conversations` ownership to attribute their prompts to the root.
-                const owned = await harness
-                  .resolveSubagentOwnership(conversationId)
-                  .catch(() => null)
-                root = owned?.rootConversationId ?? null
-              }
-              if (root === null) {
-                deps.log?.(
-                  'info',
-                  `[activity] prompt ${phase} for ${conversationId} has no open or root conversation; ignoring`
-                )
-                return
-              }
-              target = root
-              promptTargets.set(conversationId, target)
-            }
+      void enqueueChain(conversationId, async () => {
+        const harness = await deps.getHarness()
+        let target = promptTargets.get(conversationId)
+        if (target === undefined) {
+          const resolved = await resolvePromptTarget(conversationId, harness)
+          if (resolved === null) {
+            deps.log?.(
+              'info',
+              `[activity] prompt ${phase} for ${conversationId} has no open or root conversation; ignoring`
+            )
+            return
           }
-          if (phase === 'start') {
-            if (removedIds.has(target)) return
-            if (deps.sessionIndex.isDurableSessionArchivedOrDeleted(durableSessionPath(target))) {
-              return
-            }
-            let pending = pendingPrompts.get(target)
-            if (!pending) pendingPrompts.set(target, (pending = new Set()))
-            const first = pending.size === 0
-            pending.add(conversationId)
-            if (!first) return
-            if (!openedIds.includes(target)) {
-              openedIds.push(target)
-              try {
-                // wantedIds drops conversations the harness does not have open, so an
-                // archived/deleted id never reaches the tracker.
-                await syncWanted(harness)
-              } catch (error) {
-                // Roll the admission back so a later start retries the sync.
-                const at = openedIds.indexOf(target)
-                if (at >= 0) openedIds.splice(at, 1)
-                pending.delete(conversationId)
-                if (pending.size === 0) pendingPrompts.delete(target)
-                throw error
-              }
-            }
+          target = resolved
+          if (target !== conversationId) promptTargets.set(conversationId, target)
+        }
+        if (phase === 'start') {
+          const admitted = await ensureAdmitted(harness, target)
+          if (!admitted) return
+          let pending = pendingPrompts.get(target)
+          const wasEmpty = !pending || pending.size === 0
+          if (!pending) pendingPrompts.set(target, (pending = new Set()))
+          pending.add(conversationId)
+          if (wasEmpty) tracker.report(target, event)
+        } else {
+          const pending = pendingPrompts.get(target)
+          if (!pending || pending.size === 0) {
             tracker.report(target, event)
           } else {
-            const pending = pendingPrompts.get(target)
-            if (!pending || pending.size === 0) {
+            pending.delete(conversationId)
+            if (pending.size === 0) {
+              pendingPrompts.delete(target)
               tracker.report(target, event)
-            } else {
-              pending.delete(conversationId)
-              if (pending.size === 0) {
-                pendingPrompts.delete(target)
-                tracker.report(target, event)
-              }
             }
-            promptTargets.delete(conversationId)
           }
-        })
-        .catch((error) => {
-          const detail = error instanceof Error ? error.message : String(error)
-          deps.log?.('warn', `[activity] prompt ${phase} for ${conversationId} failed: ${detail}`)
-        })
-      promptChains.set(conversationId, next)
-      void next.finally(() => {
-        if (promptChains.get(conversationId) === next) promptChains.delete(conversationId)
+          promptTargets.delete(conversationId)
+        }
+      }).catch((error) => {
+        const detail = error instanceof Error ? error.message : String(error)
+        deps.log?.('warn', `[activity] prompt ${phase} for ${conversationId} failed: ${detail}`)
       })
     },
     setActive(conversationId) {
@@ -233,8 +266,8 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
       tracker.setActive(conversationId)
     },
     async removeActivity(conversationId) {
-      // Synchronous so a prompt arriving while the removal is underway is still refused.
       removedIds.add(conversationId)
+      pendingPrompts.delete(conversationId)
       const at = openedIds.indexOf(conversationId)
       const wasOpened = at >= 0
       if (wasOpened) openedIds.splice(at, 1)

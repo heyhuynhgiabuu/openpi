@@ -12,6 +12,7 @@ import { durableSessionPath } from './durablePath'
 import { createDurableActivity, type DurableActivity } from './durableActivity'
 import { createMainExtensionUiGate, type MainExtensionUiGate } from './durableMainUiGate'
 import type { DurableMainHostDeps } from './durableMainTypes'
+import { ensureAuthorizedConversationOpen, syncDurableBackgroundSessionRow } from './durableOpen'
 import type { SessionIndexStore } from './sessionIndex'
 
 export interface DurableMainActivity {
@@ -31,6 +32,7 @@ export interface DurableMainActivity {
 
 export function createDurableMainActivity(deps: {
   getHarness: () => Promise<MultiDurableHarness>
+  getActiveConversationId?: () => number | null
   sessionIndex: SessionIndexStore
   hostDeps: DurableMainHostDeps
   emitSidecarMessage: (message: SidecarMessage) => void
@@ -38,6 +40,8 @@ export function createDurableMainActivity(deps: {
   const activity = createDurableActivity({
     getHarness: deps.getHarness,
     sessionIndex: deps.sessionIndex,
+    ensureConversationOpen: (harness, id) =>
+      ensureAuthorizedConversationOpen(id, harness, deps.sessionIndex),
     onUpdate: (entry) => deps.hostDeps.onActivityUpdate?.(entry),
     captureNotification: deps.hostDeps.captureNotification,
     log: deps.hostDeps.log,
@@ -45,8 +49,24 @@ export function createDurableMainActivity(deps: {
       getBrowserAgentBridge()?.endRun(conversationId)
       void deps
         .getHarness()
-        .then((h) => h.clearTurnSkipPreApply(conversationId))
-        .catch(() => undefined)
+        .then(async (harness) => {
+          await harness.clearTurnSkipPreApply(conversationId)
+          if (deps.getActiveConversationId?.() !== conversationId) {
+            await syncDurableBackgroundSessionRow(
+              conversationId,
+              harness,
+              deps.sessionIndex,
+              deps.hostDeps.onSessionIndexChanged
+            )
+          }
+        })
+        .catch((error) => {
+          const detail = error instanceof Error ? error.message : String(error)
+          deps.hostDeps.log(
+            'warn',
+            `[durable] background settle sync failed for ${conversationId}: ${detail}`
+          )
+        })
     },
   })
   const resolveGateContext = async (
@@ -80,7 +100,20 @@ export function createDurableMainActivity(deps: {
   })
   uiGate.bindDurableResolver(async (response) => {
     const harness = await deps.getHarness().catch(() => null)
-    return harness ? harness.resolveUiGate(response) : false
+    if (!harness) return false
+    const admitIds = new Set<number>()
+    const knownId = uiGate.getDurableGateConversationId(response.id)
+    if (knownId !== undefined) admitIds.add(knownId)
+    if (knownId === undefined || response.rememberScope === 'always') {
+      const pending = await harness.listPendingUiGates().catch(() => [])
+      for (const gate of pending) {
+        if (response.rememberScope === 'always' || gate.gateId === response.id) {
+          admitIds.add(gate.conversationId)
+        }
+      }
+    }
+    await Promise.all([...admitIds].map((id) => activity.admitConversation(id).catch(() => false)))
+    return harness.resolveUiGate(response)
   })
   return {
     activity,

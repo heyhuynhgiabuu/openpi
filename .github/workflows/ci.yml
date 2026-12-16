@@ -132,6 +132,18 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: '1'
           OPENPI_E2E_DURABLE: '1'
 
+      - name: Permissions & restart gate e2e (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rm -f permissions-restart-gate.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE=permissions-restart-gate.json \
+            xvfb-run --auto-servernum npx playwright test \
+              tests/e2e/permissionsAndRestart.spec.ts --reporter=json
+          node scripts/assertPermissionsRestartGateRan.mjs permissions-restart-gate.json
+        env:
+          ELECTRON_DISABLE_SANDBOX: '1'
+          OPENPI_E2E_DURABLE: '1'
+
       - name: Upload Playwright traces on failure
         if: failure() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
@@ -140,4 +152,5 @@ jobs:
           path: |
             test-results/
             durable-gate.json
+            permissions-restart-gate.json
           retention-days: 7
