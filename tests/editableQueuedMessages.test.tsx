@@ -5,13 +5,15 @@ import path from 'node:path'
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
-import { createSignal } from 'solid-js'
+import { createRoot, createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
 import { formatQueuedTexts, stripInjectedContextPrefix } from '../electron/pi/durable/queueText'
 import { QueueList } from '../src/components/composer/QueueList'
 import { createQueueActions } from '../src/hooks/session/queueActions'
 import type { QueueMode } from '../src/hooks/session/sessionEventPipe'
+import { formatBrowserSelectionsPrompt, formatConsoleErrorsPrompt } from '../src/lib/browserContext'
+import { formatBrowserElementsPrompt } from '../src/lib/browserElements'
 import type { AbortSubmissionResult, OpenPiQueuedItem } from '../src/lib/ipc'
 
 const dirs: string[] = []
@@ -39,9 +41,29 @@ describe('Editable / withdrawable queued messages (Phase 10 P2)', () => {
       displayText: '[2 images]',
       draftText: '',
     })
-    expect(formatQueuedTexts('<file path="a.ts">hi</file>\n\nCheck this', 1)).toEqual({
-      displayText: 'Check this [1 image]',
-      draftText: 'Check this',
+    // Literal user text containing XML-like tags is preserved verbatim.
+    expect(formatQueuedTexts('<file>example</file>\n\nExplain this', 0)).toEqual({
+      displayText: '<file>example</file>\n\nExplain this',
+      draftText: '<file>example</file>\n\nExplain this',
+    })
+    const browserCtx = [
+      formatBrowserElementsPrompt([
+        {
+          url: 'http://localhost',
+          title: 'App',
+          selector: '#save',
+          tag: 'button',
+          html: '<button>Save</button>',
+        },
+      ]),
+      formatBrowserSelectionsPrompt([
+        { id: 's1', url: 'http://localhost', title: 'App', text: 'selected text' },
+      ]),
+      formatConsoleErrorsPrompt([{ level: 'error', text: 'boom', location: 'app.ts:1' }]),
+    ].join('\n\n')
+    expect(formatQueuedTexts(browserCtx, 0)).toEqual({
+      displayText: '(attached context)',
+      draftText: '',
     })
   })
 
@@ -50,13 +72,9 @@ describe('Editable / withdrawable queued messages (Phase 10 P2)', () => {
     dirs.push(ws)
 
     let releaseFirstTurn: (() => void) | undefined
-    const firstTurnStarted = new Promise<void>((res) => {
-      releaseFirstTurn = res
-    })
+    const firstTurnStarted = new Promise<void>((res) => void (releaseFirstTurn = res))
     let allowFirstTurnFinish: (() => void) | undefined
-    const firstTurnGate = new Promise<void>((res) => {
-      allowFirstTurnFinish = res
-    })
+    const firstTurnGate = new Promise<void>((res) => void (allowFirstTurnFinish = res))
 
     const faux = fauxProvider()
     faux.setResponses([
@@ -177,65 +195,97 @@ describe('Editable / withdrawable queued messages (Phase 10 P2)', () => {
     const [queueMode, setQueueMode] = createSignal<QueueMode>('prompt')
     const [isStreaming, setIsStreaming] = createSignal(true)
     const setError = vi.fn()
-    const actions = createQueueActions({
-      durableConversationId: () => 42,
-      isStreaming,
-      input,
-      setInput,
-      setQueueMode,
-      getTextareaEl: () => undefined,
-      setError,
-    })
-
     const items: OpenPiQueuedItem[] = [
       { id: 101, mode: 'steer', text: 'Fix lint first', draftText: 'Fix lint first' },
       { id: 102, mode: 'followUp', text: 'Already running', draftText: 'Already running' },
       { id: 103, mode: 'followUp', text: '[1 image]', hasImages: true },
     ]
-
-    render(() => (
-      <QueueList
-        steeringQueue={['Fix lint first']}
-        followUpQueue={['Already running', '[1 image]']}
-        queuedItems={items}
-        onWithdrawQueued={actions.withdrawQueuedMessage}
-        onDeleteQueued={actions.deleteQueuedMessage}
-      />
-    ))
-
-    // Image-only item (103) has no Edit button, so only 2 Edit buttons and 3 Remove buttons render.
+    let withdrawFn: ((item: OpenPiQueuedItem) => Promise<AbortSubmissionResult>) | undefined
+    render(() => {
+      const actions = createQueueActions({
+        durableConversationId: () => 42,
+        isStreaming,
+        input,
+        setInput,
+        setQueueMode,
+        getTextareaEl: () => undefined,
+        setError,
+      })
+      withdrawFn = actions.withdrawQueuedMessage
+      return (
+        <QueueList
+          steeringQueue={['Fix lint first']}
+          followUpQueue={['Already running', '[1 image]']}
+          queuedItems={items}
+          onWithdrawQueued={actions.withdrawQueuedMessage}
+          onDeleteQueued={actions.deleteQueuedMessage}
+        />
+      )
+    })
     const editButtons = screen.getAllByRole('button', { name: 'Edit queued message' })
     const removeButtons = screen.getAllByRole('button', { name: 'Remove queued message' })
     expect(editButtons).toHaveLength(2)
     expect(removeButtons).toHaveLength(3)
-
-    // Withdraw 101 -> aborted -> prepends to existing draft and switches queueMode to steer.
     fireEvent.click(editButtons[0])
-    await vi.waitFor(() => {
-      expect(input()).toBe('Fix lint first\n\nexisting draft')
-    })
+    await vi.waitFor(() => expect(input()).toBe('Fix lint first\n\nexisting draft'))
     expect(queueMode()).toBe('steer')
-
-    // Withdraw 102 -> already_placed -> does NOT modify composer input.
     fireEvent.click(editButtons[1])
-    await vi.waitFor(() => {
+    await vi.waitFor(() =>
       expect(abortSubmission).toHaveBeenCalledWith({ conversationId: 42, submissionId: 102 })
-    })
+    )
     expect(input()).toBe('Fix lint first\n\nexisting draft')
-
-    // Idle withdraw resets queueMode to 'prompt' so Enter sends a normal prompt.
     setIsStreaming(false)
     setInput('')
-    await actions.withdrawQueuedMessage(items[0])
+    await withdrawFn?.(items[0])
     expect(input()).toBe('Fix lint first')
     expect(queueMode()).toBe('prompt')
-
-    // Remove button does not modify composer input.
     fireEvent.click(removeButtons[2])
-    await vi.waitFor(() => {
+    await vi.waitFor(() =>
       expect(abortSubmission).toHaveBeenCalledWith({ conversationId: 42, submissionId: 103 })
-    })
+    )
     expect(input()).toBe('Fix lint first')
     expect(setError).not.toHaveBeenCalled()
+  })
+
+  it('stashes withdrawn draft if user switches conversation mid-abort and restores on return', async () => {
+    let resolveAbort: ((res: AbortSubmissionResult) => void) | undefined
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      value: {
+        abortSubmission: vi.fn(
+          () => new Promise<AbortSubmissionResult>((res) => void (resolveAbort = res))
+        ),
+      },
+    })
+    const { dispose, actions, input, setConvId } = createRoot((dispose) => {
+      const [convId, setConvId] = createSignal<number | null>(10)
+      const [input, setInput] = createSignal('')
+      const [, setQueueMode] = createSignal<QueueMode>('prompt')
+      const actions = createQueueActions({
+        durableConversationId: convId,
+        isStreaming: () => true,
+        input,
+        setInput,
+        setQueueMode,
+        getTextareaEl: () => undefined,
+        setError: vi.fn(),
+      })
+      return { dispose, actions, input, setConvId }
+    })
+    const pending = actions.withdrawQueuedMessage({
+      id: 201,
+      mode: 'steer',
+      text: 'Saved across switch',
+      draftText: 'Saved across switch',
+    })
+    setConvId(20)
+    flush()
+    resolveAbort?.({ status: 'aborted' })
+    await pending
+    expect(input()).toBe('')
+    setConvId(10)
+    flush()
+    expect(input()).toBe('Saved across switch')
+    dispose()
   })
 })

@@ -6,7 +6,7 @@ import { formatImageQueueLabel } from './inputImages'
  */
 
 const LEADING_INJECTED_BLOCK_RE =
-  /^(?:(?:Use these file-specific line comments as context for the next response:\s*\n)?<(?:workbench_context|file|skill|file_comment)\b[^>]*>[\s\S]*?<\/(?:workbench_context|file|skill|file_comment)>|(?:(?:Elements picked in the in-app browser|Text selected in the in-app browser|Console errors and warnings from the in-app browser)[^\n]*\n)?<(?:browser_element|browser_selection|browser_console)\b[^>]*>[\s\S]*?<\/(?:browser_element|browser_selection|browser_console)>)\s*/i
+  /^(?:(?:Use these file-specific line comments as context for the next response:\s*\n+)?<(?:workbench_context|file|skill|file_comment)\b[^>]*>[\s\S]*?<\/(?:workbench_context|file|skill|file_comment)>|(?:(?:Elements picked in the in-app browser|Text selected in the in-app browser|Console errors and warnings from the in-app browser)[^\n]*\n+)?<(?:browser_element|browser_selection|browser_console)\b[^>]*>[\s\S]*?<\/(?:browser_element|browser_selection|browser_console)>)\s*/i
 
 export function stripInjectedContextPrefix(raw: string): string {
   let text = raw.trim()
@@ -22,7 +22,11 @@ export interface QueuedTextPair {
 }
 
 export function formatQueuedTexts(rawUserText: string, imageCount: number): QueuedTextPair {
-  const draftText = stripInjectedContextPrefix(rawUserText)
+  const trimmed = rawUserText.trim()
+  // `buildSessionPromptPayload('', contextPrefix)` folds context-only attachments into `cmd.text`.
+  // Preserve literal user text verbatim whenever non-context text is present.
+  const isContextOnly = trimmed.length > 0 && stripInjectedContextPrefix(trimmed).length === 0
+  const draftText = isContextOnly ? '' : trimmed
   const displayText =
     imageCount > 0
       ? formatImageQueueLabel(draftText, imageCount)

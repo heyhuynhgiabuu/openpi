@@ -1,4 +1,4 @@
-import type { Accessor } from 'solid-js'
+import { type Accessor, createTrackedEffect, untrack } from 'solid-js'
 import type { AbortSubmissionResult, OpenPiQueuedItem } from '../../lib/ipc'
 import type { QueueMode } from './sessionEventPipe'
 
@@ -22,6 +22,28 @@ function focusAndResizeTextarea(el: HTMLTextAreaElement | undefined): void {
 }
 
 export function createQueueActions(deps: QueueActionDeps) {
+  const pendingByConversation = new Map<number, { draft: string; mode: 'steer' | 'followUp' }>()
+
+  const applyWithdrawnDraft = (draft: string, mode: 'steer' | 'followUp'): void => {
+    if (draft) {
+      const current = untrack(deps.input)
+      deps.setInput(current.trim().length > 0 ? `${draft}\n\n${current}` : draft)
+    }
+    deps.setQueueMode(
+      untrack(deps.isStreaming) ? (mode === 'steer' ? 'steer' : 'followup') : 'prompt'
+    )
+    focusAndResizeTextarea(deps.getTextareaEl())
+  }
+
+  createTrackedEffect(() => {
+    const id = deps.durableConversationId()
+    if (id === null) return
+    const pending = pendingByConversation.get(id)
+    if (!pending) return
+    pendingByConversation.delete(id)
+    applyWithdrawnDraft(pending.draft, pending.mode)
+  })
+
   const abortItem = async (
     conversationId: number,
     submissionId: number
@@ -44,17 +66,20 @@ export function createQueueActions(deps: QueueActionDeps) {
     const conversationId = deps.durableConversationId()
     if (conversationId === null) return { status: 'not_found' }
     const res = await abortItem(conversationId, item.id)
-    if (res.status !== 'aborted' || deps.durableConversationId() !== conversationId) return res
+    if (res.status !== 'aborted') return res
 
     const draft = item.draftText ?? ''
-    if (draft) {
-      const current = deps.input()
-      deps.setInput(current.trim().length > 0 ? `${draft}\n\n${current}` : draft)
+    if (deps.durableConversationId() === conversationId) {
+      applyWithdrawnDraft(draft, item.mode)
+      return res
     }
-    deps.setQueueMode(
-      deps.isStreaming() ? (item.mode === 'steer' ? 'steer' : 'followup') : 'prompt'
-    )
-    focusAndResizeTextarea(deps.getTextareaEl())
+    if (draft) {
+      const prior = pendingByConversation.get(conversationId)
+      pendingByConversation.set(conversationId, {
+        draft: prior ? `${draft}\n\n${prior.draft}` : draft,
+        mode: item.mode,
+      })
+    }
     return res
   }
 
