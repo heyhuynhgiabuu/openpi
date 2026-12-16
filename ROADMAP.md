@@ -26,7 +26,14 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.8.0
+## Current Status (beta) — v0.8.0 (post-v0.8.0 on `main`)
+
+**Post-v0.8.0 additions on `main` (2026-12-15 – 2026-12-16, PRs `#349`–`#362`):**
+- **Shell navigation & diagnostics (`#349`–`#352`):** permanent `AppRail`, primary `TopBarSessionTabs` with pinned `Home`, `SessionSubHeader` context bar, and copyable diagnostics report.
+- **Pi `1.10.0` runtime & durable gates (`#354`):** lockstep upgrade to `@earendil-works/*@1.10.0`, `pi-images` replacing Photon (`createNodePiImages` + `createFitImagesExtension`), per-server MCP namespaces with `pending: true` non-blocking startup, `pi-env` `openFileSearch`, skill-index-only system prompt, durable `parkAtGate` UI approvals surviving app restart, background subagent `SubmissionSettled` parent wakeup, and `durable://` remote API support.
+- **Permission Modes Phase 1 (`#356`, `docs/decisions/2026-12-15-permission-modes.md`):** honest `Strict` / `Scoped` / `YOLO` modes with locked hard secret/`.git`/`userData` invariants, SQLite `permission_rules` store, Composer `<PermissionPicker />`, and Settings → General → Permissions rules drawer.
+- **Security & harness efficiency hardening (`#358`, `#360`):** hardened browser navigation, MCP isolation, workspace trust manifest, local bash/PTY env scrubbing, subagent attribution & out-of-band compartmentalization, prompt & `MEMORY.md` heading-index diet, lifetime efficiency stats with subagent rollup, fail-fast `serverLike` bash guard with 300s default timeout, and safe `codemode` sibling `preapply_review` wakeup.
+- **Restart-gate orphan fix & real E2E CI gate (`#362`):** rehydrated pending gates automatically open/admit authorized sessions (and owning roots for subagents, preserving Invariant #4) and sync `sessions` rows on background settle; automated Linux Playwright E2E gate (`tests/e2e/permissionsAndRestart.spec.ts` + witness) verifies `<PermissionPicker />`, Settings Rules Drawer → SQLite, `parkAtGate` across real `app.close()` + relaunch, `AppRail`/`TopBarSessionTabs`, and Browser localhost routing with zero live API keys.
 
 **v0.8.0 additions on `main` (2026-12-14):** persistent sessions sidebar + local Notifications inbox (activity dots, Needs attention, View/Archive controls), sandboxed in-app Browser tab with `openpi.browser` agent control, element picker, console errors, screenshot capture and localhost link routing, end-to-end composer image attachments, and redesigned SSH Remote Workspaces + streamlined Welcome screen.
 
@@ -35,7 +42,7 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 **Durable-native architecture shipped (2026-12-09):** All 4 stages of `docs/decisions/2026-12-08-durable-native-architecture.md` and Direction 2 slices are merged on `main`:
 - **Zero legacy SDK / sidecar:** `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `@earendil-works/pi-agent-core`, and `better-sqlite3` are completely removed (`tests/durableConfinement.test.ts` permanently gates both `package.json` and `package-lock.json`).
-- **Single Main-process `MultiDurableHarness`:** hosted directly in Electron Main on `@earendil-works/pi-durable@1.9.0` + `@earendil-works/pi-ai` + `@earendil-works/pi-schema` + `@earendil-works/pi-codemode` + `@earendil-works/pi-mcp` + `@earendil-works/pi-env@1.9.0` (confined to `electron/pi/durable/`), backed by unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`).
+- **Single Main-process `MultiDurableHarness`:** hosted directly in Electron Main on `@earendil-works/pi-durable@1.10.0` + `@earendil-works/pi-ai` + `@earendil-works/pi-schema` + `@earendil-works/pi-codemode` + `@earendil-works/pi-mcp` + `@earendil-works/pi-env@1.10.0` (confined to `electron/pi/durable/`), backed by unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`).
 - **Direction 2 & Phase 9.2–9.3 slices shipped on `main`:** Durable Session Map & Trajectory (`/map` over `durable://`), Native Subagents UI (`SubagentRegistryDoc` watch + safe Invariant #4 child inspection + `STOP_SUBAGENT`), Phase 9.1–9.3 SSH Remote Workspaces (`@earendil-works/pi-env` + `remote_targets` + notarization-safe `.gz` daemons + `WorkspaceEnvDoc` + explicit TOFU `SshWorkspaceModal` + integrated SSH remote terminal + read-only remote FileTree & Git inspection), and Phase 9 P0–P2 mobile PWA remote feed / approvals / opt-in prompt control.
 
 Done so far:
@@ -65,7 +72,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 2,365 tests across 364 files plus `npm run smoke:electron` and automated Linux Playwright `durableGate.spec.ts` + `adeSurfaces.spec.ts` run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,545 passed tests (+ 1 opt-in live-SSH skipped) across 401 files plus `npm run smoke:electron` and three automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, and `permissionsAndRestart.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
@@ -107,7 +114,7 @@ Test posture is solid: 2,365 tests across 364 files plus `npm run smoke:electron
 | Terminal | xterm.js + node-pty in main |
 | Editor | Preview-first Shiki/Markdown reader + lazy CodeMirror 6 (Raw/Edit) |
 | Diff | @pierre/diffs (replaceable renderer only) |
-| Pi integration | `@earendil-works/pi-durable@1.9.0` `MultiDurableHarness` in Electron Main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env@1.9.0` |
+| Pi integration | `@earendil-works/pi-durable@1.10.0` `MultiDurableHarness` in Electron Main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env@1.10.0`, `@earendil-works/chord@1.10.0` |
 | Persistence | Unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`, zero `better-sqlite3`) |
 | Secrets | OS keychain via Electron safeStorage |
 
@@ -134,50 +141,28 @@ Roadmap implications:
 
 ---
 
-## Pi Integration Reality (v1.8.0)
+## Pi Integration Reality (`@earendil-works/pi-durable@1.10.0`)
 
-These facts must drive implementation. Do not guess or approximate.
+These facts govern OpenPi's durable-native runtime (all legacy `@earendil-works/pi-coding-agent` / `pi-tui` / sidecar code was removed in Phase 8.4). Do not guess or approximate.
 
-### SDK primary path
-```typescript
-import { createAgentSession, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
-const modelRuntime = await ModelRuntime.create();
-const { session } = await createAgentSession({ modelRuntime, sessionManager: SessionManager.create(cwd) });
-session.subscribe((event) => { /* AgentSessionEvent stream */ });
-await session.prompt("...");
-```
+### Durable runtime (Electron Main)
+- **Lockstep-versioned core:** `@earendil-works/pi-durable@1.10.0`, `pi-ai`, `pi-env`, `pi-codemode`, `pi-mcp`, `pi-schema`, and `chord` are pinned together. Imports of `pi-durable` and `pi-env` are confined to `electron/pi/durable/`.
+- **Model:** Single Main-process `MultiDurableHarness` over unified `openpi.sqlite` (`node:sqlite` via `@earendil-works/chord/sqlite/node`) → durable `Conversation`s of immutable `Entry`s, atomic `commit()`, typed `Document`s (`pi.agent`, `pi.live`, `pi.inbox`, `pi.usage`, `openpi.ui_gates.pending`, `openpi.policy.conversation`, `openpi.policy.turn`), crash-resumable `Task`s, and `parkAtGate` (`{ sleep: { signals } }`) approvals that survive app restart.
+- **Built-in extensions & surfaces:** `CodingTools` (`read`/`write`/`edit`/`bash` with env scrubbing, quiet SSH defaults, 300s default timeout, fail-fast `serverLike` guard), `pi-images` (`createNodePiImages` + `createFitImagesExtension`), QuickJS codemode (`@earendil-works/pi-durable/codemode`), per-server MCP namespaces with `pending: true` non-blocking startup, `pi-env` `openFileSearch`, forks, compaction, subagents (`openpi.subagents` with out-of-band compartmentalization), and `openpi.browser` (CDP-allowlisted browser control).
+- **Viewer & remote substrate:** `OpenPiConversationView` + `@earendil-works/chord/delta` patches stream live conversation updates to both the Electron renderer (IPC) and Phase 9 paired PWA clients (HTTP + SSE).
+- **OpenPi-owned desktop layers:** Pure-FS customization discovery (skills/prompts/themes/`AGENTS.md`/`MEMORY.md`), `.pi/mcp.json` workspace trust guards, `SafeStorageCredentialStore` + `models.json` custom providers, out-of-band permission modes (`Strict`/`Scoped`/`YOLO`) & `permission_rules` in SQLite, and one-time JSONL v3 import + `/export-session` export.
 
-### Target runtime: pi-durable (Phase 8 migration target)
-
-Facts verified 2026-10-27 against <https://github.com/earendil-works/pi/blob/main/packages/durable/README.md> and the npm registry. Do not guess beyond them.
-
-- **First-party and lockstep-versioned** (`packages/durable` in `earendil-works/pi`, 1.8.0 alongside pi-coding-agent 1.8.0) but marked **Experimental: "The API changes without notice between releases."** Pin the exact version; confine every import to adapter modules.
-- **Model:** `Harness.open(storage)` → durable `Conversation`s of immutable `Entry`s, atomic `commit()`, typed `Document`s (`pi.agent`, `pi.live`, `pi.inbox`, `pi.usage`), and crash-resumable `Task`s (restart limits, parked tasks, `retryTask`). Storage: Node SQLite (WAL), JSONL, Cloudflare DO, IndexedDB, Memory.
-- **Viewer story is first-class:** `readOnly: true` sessions for processes that only display; `watch()` streams the structural view plus folded commit ops — the README's own example forwards them "to a remote client that applies them". This is the substrate for Phase 9.
-- **Parity with what OpenPi consumes today:** `CodingTools` (read/write/edit/bash, env-scoped), codemode (`@earendil-works/pi-durable/codemode`, QuickJS, restart-safe), `tool_search` + deferred tools, MCP as namespaced tools via `api.executeTool` bridges, forks, compaction, subagents, per-conversation agent choices.
-- **Remote stack exists but lags the runtime train:** `pi-server` 1.1.0 + `pi-client` 1.1.0 (framed CBOR, "routes clients to application-hosted durable Sessions") — evaluate at Phase 9 time; an OpenPi-owned WebSocket applying `watch()` ops is the fallback.
-- **What pi-durable does NOT provide** (OpenPi must own these before cutover): file-based extension discovery (`.pi/extensions`), skills/prompts/themes loading, `.pi/mcp.json` config compat, the desktop trust/policy gates, and the JSONL v3 session tree (a one-time importer covers old sessions).
-
-### Session format (JSONL v3 tree)
-- Stored at `~/.pi/agent/sessions/<path-slug>_<name>.jsonl`
-- Each line: `SessionEntry` with `type`, `id` (8-char hex), `parentId`, `timestamp`
-- Entry types: `session` (header), `message`, `model_change`, `thinking_level_change`, `compaction`, `branch_summary`, `usage`, `custom`, `custom_message`, `label`, `session_info`, `context_edit` (0.87+). New kinds arrive across Pi versions; unknown kinds must parse as opaque entries, never invalidate a session.
-- Pi 0.86 system messages carry prompt sections and tool patches; standalone `usage` entries contribute to totals but are not conversation nodes. Unknown usage kinds are normal and must not invalidate a session.
-- Tree structure: `parentId: null` = root; branching = new children from earlier entry
-- `SessionManager.list(cwd)` — sessions for a directory
-- `SessionManager.listAll()` — all sessions across all projects
-
-### Event types
-`agent_start`, `agent_end`, `turn_start`, `turn_end`, `message_start`, `message_update` (with `assistantMessageEvent` deltas), `message_end`, `tool_execution_start`, `tool_execution_update`, `tool_execution_end`, `queue_update`, `compaction_start`, `compaction_end`, `auto_retry_start`, `auto_retry_end`, `extension_error`
+### Session format (JSONL v3 import / `/export-session`)
+- Imported from `~/.pi/agent/sessions/<path-slug>_<name>.jsonl` once (originals never rewritten) and exported checksummed via `/export-session`.
+- Each line: `SessionEntry` with `type`, `id` (8-char hex), `parentId`, `timestamp` (`session`, `message`, `model_change`, `thinking_level_change`, `compaction`, `branch_summary`, `usage`, `custom`, `custom_message`, `label`, `session_info`, `context_edit`). Unknown kinds parse as opaque entries.
 
 ### Message queue semantics
-- `session.steer(text)` — delivered after current tool calls complete, before next LLM call
-- `session.followUp(text)` — delivered only when agent fully stops
-- `session.abort()` — cancel current run
-- `queue_update` event streams pending steering/followUp arrays
+- `steer` — delivered after current tool calls complete, before next LLM call
+- `followUp` — delivered only when agent fully stops
+- `abort` — cancels current run and prunes stale gates
 
 ### What Pi does NOT have built-in
-Pi has no built-in: sub-agents, permission gates, plan mode, background bash — all buildable via extensions. MCP, codemode, and tool-search are built-in extensions as of Pi 0.99+; surface them through the SDK rather than reimplementing. OpenPi must not fake any of this in the Pi layer.
+Pi has no built-in: sub-agents, permission gates, plan mode, background bash — all buildable via extensions. MCP, codemode, and tool-search are built-in extensions; surface them through `@earendil-works/pi-durable` / `@earendil-works/pi-*` rather than reimplementing.
 
 ### Customizations (Pi's real names)
 | OpenPi UI label | Pi concept | Discovery path |
@@ -189,10 +174,10 @@ Pi has no built-in: sub-agents, permission gates, plan mode, background bash —
 | Packages | Pi Packages (npm/git) | `settings.json` packages array |
 
 ### Extension security
-Extensions are TypeScript modules that run with **full system permissions**. They can execute arbitrary code, call any Node API, and make network requests. Treat them like executable code — show provenance, require workspace trust, never silently install third-party packages.
+Extensions are TypeScript modules that run with **full system permissions**. Treat them like executable code — show provenance, require workspace trust, never silently install third-party packages.
 
-### Session stats (from `get_session_stats` RPC / `session.agent.state`)
-Token input/output/cacheRead/cacheWrite, cost, contextUsage (tokens, contextWindow, percent). These drive the token badges visible in the session list.
+### Session stats
+Lifetime turns, tool calls, token input/output/cacheRead/cacheWrite, cost, contextUsage, and subagent usage rollups are computed directly from durable storage and surfaced in the composer badge and session sidebar.
 
 ---
 
@@ -560,11 +545,11 @@ Item 7 was the final gate before flipping the default; the owner explicitly acce
 
 | Slice | Item | Status |
 |---|---|---|
-| P0 | In-app Browser (#301) — human-driven WebContentsView tab | ◐ |
-| P0b | Agent browser control — decision doc first | ○ |
-| P1 | Agent inbox / activity model | ◐ (#302/#308: main-owned activity model, sidebar status dots, Needs attention group and rail badge; Homescreen is Usage/Projects) |
-| P1 | Plan & Walkthrough review via opt-in template | ○ |
-| P2 | Since-last-seen Changes, editable queued messages, ⌘L quote, duplicate session | ○ |
+| P0 | In-app Browser (#301) — human-driven WebContentsView tab | ✅ (shipped in v0.8.0) |
+| P0b | Agent browser control (`openpi.browser`, `docs/decisions/2026-12-13-agent-browser-automation.md`) | ✅ (shipped in v0.8.0; hardened in `#358`) |
+| P1 | Agent inbox / activity model | ✅ (`#302`/`#308`: main-owned activity model, sidebar status dots, Needs attention group, rail badge, restart-gate orphan fix `#362`) |
+| P1 | Plan & Walkthrough review via opt-in template | ○ (issue `#303`, PR `#325` reverted in `#338`) |
+| P2 | Editable/withdrawable queued messages, since-last-seen Changes, `⌘L` quote, duplicate session | ○ (editable/withdrawable queued messages next after Permissions Phase 2A) |
 
 Checking an agent's UI work is the slowest part of reviewing it: today the human leaves OpenPi to look at a dev server and pastes descriptions back. An in-app Browser tab keeps that check inside the workbench, and its element picker turns "this button" into exact context the way `<file_comment>` does for code. Agent browser control later lets Pi show evidence — screenshots, console errors — instead of claims, which keeps the human as the quality gate. Electron main owns the browser, agent access is loopback-only by default, and nothing Pi already provides is reimplemented.
 
