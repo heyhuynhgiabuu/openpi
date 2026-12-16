@@ -17,6 +17,7 @@ import type {
   ConversationViewPatch,
   CustomizationDiagnostic,
   OpenPiConversationView,
+  SendSubagentMessageResult,
   SessionTrajectoryResponse,
   SessionTreeResponse,
   StopSubagentResult,
@@ -238,6 +239,12 @@ export interface MultiDurableHarness {
     parentConversationId: number,
     selector: { name?: string; childConversationId?: number }
   ): Promise<StopSubagentResult>
+  sendSubagentMessage(
+    parentConversationId: number,
+    childConversationId: number,
+    message: string,
+    mode: 'steer' | 'followUp'
+  ): Promise<SendSubagentMessageResult>
   /** Deliver a UI approval/denial signal to a durable parked `beforeTool` gate. */
   resolveUiGate(response: ExtensionUiResponse): Promise<boolean>
   /** List currently persisted live sleeping UI gates. */

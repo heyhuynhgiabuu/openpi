@@ -111,6 +111,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
     const failed = failedCount()
     return failed > 0 ? `${dur} · ${failed} failed` : dur
   })
+  const hideNestedGroupSummary = createMemo(() => visibleSegments().length === 1 && foldable())
 
   return (
     <Show when={visibleSegments().length > 0}>
@@ -144,6 +145,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                       cards={segment.cards}
                       groupStreaming={props.agentStreaming}
                       hasFinalText={props.hasFinalText}
+                      hideSummary={hideNestedGroupSummary()}
                       shouldShimmerTool={props.shouldShimmerTool}
                       onFileClick={props.onFileClick}
                       onOpenSubSession={props.onOpenSubSession}

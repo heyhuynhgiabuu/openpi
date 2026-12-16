@@ -12,7 +12,7 @@ import type { ActiveDurableContext } from './durableMainCommands'
 import { createDurableCommandDeps } from './durableCommandDeps'
 import { createDurableCommandQueue } from './durableMainCommandQueue'
 import * as lifecycle from './durableMainLifecycle'
-import { authorizeDurableSubagent, stopAuthorizedSubagent } from './durableSubagentAuth'
+import { createAuthorizedSubagentHandlers } from './durableSubagentAuth'
 import { createDurableMainProviders } from './durableMainProviders'
 import type * as mainTypes from './durableMainTypes'
 import { createDurableMainActivity } from './durableMainActivity'
@@ -151,14 +151,17 @@ export function createDurableMainHost(
     emitLoginEvent,
     onError: (msg) => log('warn', msg),
   })
-  const authorizeSubagentConversation = async (id: number) =>
-    authorizeDurableSubagent(id, await getHarness(), sessionIndex, active?.cwd ?? null)
+  const subagentHandlers = createAuthorizedSubagentHandlers({
+    getHarness,
+    sessionIndex,
+    getActiveCwd: () => active?.cwd ?? null,
+  })
   const views = createDurableMainViewManager({
     getHarness,
     sessionIndex,
     getActiveCwd: () => active?.cwd ?? null,
     metaForConversation,
-    authorizeSubagent: authorizeSubagentConversation,
+    authorizeSubagent: subagentHandlers.authorizeSubagentConversation,
   })
   const commandDeps = createDurableCommandDeps({
     getActive: () => active,
@@ -254,9 +257,7 @@ export function createDurableMainHost(
         : views.subscribeListener(active.conversationId, listener),
     loadOlderEntries: views.loadOlderEntries,
     cleanupSender: views.cleanupSender,
-    authorizeSubagentConversation,
-    stopSubagent: async (parentId, selector) =>
-      stopAuthorizedSubagent(parentId, selector, await getHarness(), sessionIndex),
+    ...subagentHandlers,
     getRemoteExecutionEnv: async (targetId, remoteCwd) =>
       (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),
     openRemoteTerminal: async (targetId, options) =>
@@ -265,14 +266,10 @@ export function createDurableMainHost(
       void harnessPromise?.then((h) => h.evictRemoteTarget(id)).catch(() => undefined),
     onWorkspaceTrustChanged: async (cwd) =>
       void (await harnessPromise?.then((h) => h.syncWorkspaceTrust(cwd)).catch(() => undefined)),
-    replayPendingUiGates: async () => {
-      const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
-      await harness?.replayPendingUiGates().catch(() => undefined)
-    },
-    searchWorkspaceFiles: async (cwd, query, pageSize) => {
-      const harness = await getHarness().catch(() => null)
-      return harness ? harness.searchWorkspaceFiles(cwd, query, pageSize) : null
-    },
+    replayPendingUiGates: async () =>
+      void (await harnessPromise?.then((h) => h.replayPendingUiGates()).catch(() => undefined)),
+    searchWorkspaceFiles: async (cwd, q, n) =>
+      (await getHarness().catch(() => null))?.searchWorkspaceFiles(cwd, q, n) ?? null,
     getActiveConversationPermission: pendingPermissions.getActive,
     setActiveConversationPermissionMode: pendingPermissions.setActiveMode,
     async close(): Promise<void> {

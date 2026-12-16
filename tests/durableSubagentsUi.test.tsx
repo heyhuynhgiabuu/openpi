@@ -17,7 +17,7 @@ import { authorizeDurableSubagent } from '../electron/session/durableSubagentAut
 import { durableSessionPath } from '../electron/session/durablePath'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
-import { SubagentWidget } from '../src/components/SubagentWidget'
+import { SubagentsBar } from '../src/components/SubagentsBar'
 import { SubagentToolRow } from '../src/components/conversation/SubagentToolRow'
 import type { OpenPiConversationView, OpenPiSubagentNode } from '../src/lib/ipc'
 import type { ToolCard } from '../src/types/session'
@@ -186,8 +186,8 @@ describe('durable native subagents backend & Invariant #4 auth', () => {
   }, 20_000)
 })
 
-describe('SubagentWidget & SubagentToolRow UI', () => {
-  it('renders durable subagent nodes and wires Open and Stop callbacks', async () => {
+describe('SubagentsBar & SubagentToolRow UI', () => {
+  it('renders compact SubagentsBar pill + popover and wires Open and Stop callbacks', async () => {
     const onOpen = vi.fn()
     const onStop = vi.fn().mockResolvedValue(undefined)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -206,22 +206,21 @@ describe('SubagentWidget & SubagentToolRow UI', () => {
       startedAt: Date.now() - 5_000,
     }
 
-    const { getByText } = render(() => (
-      <SubagentWidget
-        tasks={[]}
-        subagents={[node]}
-        onOpenSubagent={onOpen}
-        onStopSubagent={onStop}
-      />
+    const { getByRole, getByText } = render(() => (
+      <SubagentsBar subagents={[node]} onOpenSubagent={onOpen} onStopSubagent={onStop} />
     ))
-    expect(getByText('researcher')).toBeTruthy()
-    fireEvent.click(getByText('Open ›'))
+    fireEvent.click(getByRole('button', { name: /researcher · running/i }))
+    flush()
+    fireEvent.click(getByText('researcher'))
     expect(onOpen).toHaveBeenCalledWith(42)
-    fireEvent.click(getByText('Stop'))
+
+    fireEvent.click(getByRole('button', { name: /researcher · running/i }))
+    flush()
+    fireEvent.click(getByRole('button', { name: /Stop researcher/i }))
     expect(onStop).toHaveBeenCalledWith({ childConversationId: 42 })
   })
 
-  it('renders SubagentToolRow for subagent_spawn and triggers Open & Stop', () => {
+  it('renders Antigravity SubagentToolRow for subagent_spawn with 1-click Open and Stop', () => {
     const onOpen = vi.fn()
     const onCancel = vi.fn().mockResolvedValue(undefined)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -236,14 +235,13 @@ describe('SubagentWidget & SubagentToolRow UI', () => {
       isError: false,
     }
 
-    const { getByRole, getByText } = render(() => (
+    const { getByRole, queryByText } = render(() => (
       <SubagentToolRow card={card} onOpenSubSession={onOpen} onCancelTask={onCancel} />
     ))
-    fireEvent.click(getByRole('button'))
-    flush()
-    fireEvent.click(getByText('Open sub-session ›'))
+    expect(queryByText(/conv #99/)).toBeNull()
+    fireEvent.click(getByRole('button', { name: /Started/i }))
     expect(onOpen).toHaveBeenCalledWith('durable://99')
-    fireEvent.click(getByText('Stop subagent'))
+    fireEvent.click(getByRole('button', { name: /Stop builder/i }))
     expect(onCancel).toHaveBeenCalledWith('durable-subagent:id:99')
   })
 })

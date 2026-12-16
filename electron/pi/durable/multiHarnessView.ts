@@ -45,7 +45,7 @@ export async function snapshotConversationView(
     return projectConversationView({
       conversationView: watch.value,
       taskGraph: graphWatch.value,
-      subagentRegistry: registry?.agents,
+      subagentRegistry: registry,
       meta,
       queuedTextFor,
     })
@@ -128,7 +128,7 @@ export async function attachLiveViewSubscription(params: {
       projectConversationView({
         conversationView: latestView,
         taskGraph: latestGraph,
-        subagentRegistry: latestRegistry?.agents,
+        subagentRegistry: latestRegistry,
         meta: getMeta(),
         queuedTextFor,
       })
@@ -182,6 +182,7 @@ export async function attachLiveViewSubscription(params: {
       if (stopped || call.kind !== 'value') return
       try {
         latestView = call.value
+        if (!registryWatch) void ensureRegistryWatch()
         broadcaster.update(project())
       } catch (err) {
         onWarn(err)

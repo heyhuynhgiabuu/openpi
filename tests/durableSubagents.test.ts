@@ -98,7 +98,7 @@ describe('native openpi.subagents durable extension', () => {
       // Parent turn 1: invoke foreground subagent with read-only preset
       () =>
         fauxAssistantMessage(
-          [fauxToolCall('subagent_run', { task: 'audit repo', preset: 'auditor' }, { id: 'c1' })],
+          [fauxToolCall('subagent', { task: 'audit repo', preset: 'auditor' }, { id: 'c1' })],
           { stopReason: 'toolUse' as const }
         ),
       // Child turn 1: answer directly
@@ -130,7 +130,7 @@ describe('native openpi.subagents durable extension', () => {
       const result = await harness.prompt('run auditor')
       expect(result.status).toBe('done')
       expect(childContextJson).toContain('Only inspect files.')
-      expect(childContextJson).not.toContain('"name":"subagent_run"')
+      expect(childContextJson).not.toContain('"name":"subagent"')
       expect(childContextJson).not.toContain('"name":"write"')
       expect(parentFinalContextJson).toContain('audit-report-clean')
       expect(seenGraphs.length).toBeGreaterThanOrEqual(1)

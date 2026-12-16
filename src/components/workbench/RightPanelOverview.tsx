@@ -1,5 +1,6 @@
 import {
   CheckCircle2,
+  CircleAlert,
   Clock3,
   FilePen,
   FolderOpen,
@@ -47,6 +48,10 @@ export interface RightPanelOverviewProps {
   onOpenExternal?: (url: string) => void
 }
 
+export function isSubagentFailed(node: OpenPiSubagentNode): boolean {
+  return node.status === 'failed' || node.status === 'aborted'
+}
+
 export function isSubagentWorking(node: OpenPiSubagentNode): boolean {
   if (node.abortRequested) return false
   if (node.childStatus === 'running') return true
@@ -63,7 +68,10 @@ export function subagentDisplayName(node: OpenPiSubagentNode): string {
   return (
     node.name ??
     node.preset ??
-    (node.kind.startsWith('openpi.subagent.')
+    node.taskPreview ??
+    (node.kind.startsWith('openpi.subagent.') &&
+    node.kind !== 'openpi.subagent.foreground' &&
+    node.kind !== 'openpi.subagent.anchor'
       ? node.kind.slice('openpi.subagent.'.length)
       : childId !== undefined
         ? `Subagent #${childId}`
@@ -81,7 +89,12 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
   const completedSubagents = createMemo(() =>
     inspectableSubagents()
       .filter((node) => !isSubagentWorking(node))
-      .reverse()
+      .slice()
+      .sort((a, b) => {
+        const timeA = a.completedAt ?? a.startedAt ?? 0
+        const timeB = b.completedAt ?? b.startedAt ?? 0
+        return timeB - timeA || b.taskId - a.taskId
+      })
   )
   const [showAllCompleted, setShowAllCompleted] = createSignal(false)
   const visibleCompletedSubagents = createMemo(() =>
@@ -197,6 +210,7 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
                       <button
                         type="button"
                         class="rp-overview-subagent is-working"
+                        title={node.taskPreview ?? subagentDisplayName(node)}
                         onClick={() => {
                           if (childId !== undefined) props.onOpenSubagent(childId)
                         }}
@@ -219,15 +233,22 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
                 <For each={visibleCompletedSubagents()}>
                   {(node) => {
                     const childId = node.childConversationIds[0]
+                    const failed = isSubagentFailed(node)
                     return (
                       <button
                         type="button"
-                        class="rp-overview-subagent"
+                        class={`rp-overview-subagent${failed ? ' is-failed' : ''}`}
+                        title={node.taskPreview ?? subagentDisplayName(node)}
                         onClick={() => {
                           if (childId !== undefined) props.onOpenSubagent(childId)
                         }}
                       >
-                        <CheckCircle2 size={13} class="rp-overview-done-icon" />
+                        <Show
+                          when={failed}
+                          fallback={<CheckCircle2 size={13} class="rp-overview-done-icon" />}
+                        >
+                          <CircleAlert size={13} class="rp-overview-fail-icon" />
+                        </Show>
                         <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
                         <Show when={node.background}>
                           <span class="rp-overview-bg-pill">bg</span>

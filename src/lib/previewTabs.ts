@@ -98,7 +98,7 @@ export function previewTabLabel(tab: string, subagents?: readonly OpenPiSubagent
   const subagentId = parseSubagentPreviewTab(tab)
   if (subagentId !== null) {
     const match = subagents?.find((node) => node.childConversationIds.includes(subagentId))
-    return match?.name ?? match?.preset ?? `Subagent #${subagentId}`
+    return match?.name ?? match?.preset ?? match?.taskPreview ?? `Subagent #${subagentId}`
   }
   const normalized = tab.replace(/\\/g, '/')
   return normalized.split('/').pop() ?? normalized

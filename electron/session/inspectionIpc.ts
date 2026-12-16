@@ -19,6 +19,8 @@ import {
   IPC,
   readTaskSessionHistorySchema,
   resolveSubSessionPathSchema,
+  sendSubagentMessageRequestSchema,
+  sendSubagentMessageResultSchema,
   sessionMessagesRequestSchema,
   sessionTreeRequestSchema,
   stopSubagentRequestSchema,
@@ -178,6 +180,26 @@ export function registerSessionInspectionIpc(deps: SessionInspectionIpcDeps): vo
       childConversationId: parsed.childConversationId,
     })
     return stopSubagentResultSchema.parse(result)
+  })
+
+  deps.ipcMain.handle(IPC.SEND_SUBAGENT_MESSAGE, async (_event, raw: unknown) => {
+    const parsed = sendSubagentMessageRequestSchema.parse(raw)
+    const durableHost = deps.getDurableMainHost?.()
+    if (!durableHost) {
+      return sendSubagentMessageResultSchema.parse({
+        sent: false,
+        conversationId: parsed.childConversationId,
+        mode: parsed.mode,
+        error: 'Durable host is unavailable.',
+      })
+    }
+    const result = await durableHost.sendSubagentMessage(
+      parsed.parentConversationId,
+      parsed.childConversationId,
+      parsed.message,
+      parsed.mode
+    )
+    return sendSubagentMessageResultSchema.parse(result)
   })
 
   deps.ipcMain.handle(IPC.READ_TASK_SESSION_HISTORY, async (_event, raw: unknown) => {

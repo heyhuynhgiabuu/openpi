@@ -4,7 +4,7 @@ import { FileIcon } from '../../lib/fileIcons'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
 import { localFileUrl } from '../../lib/localFileUrl'
-import { extractFilePath, isImagePath } from './toolCardHelpers'
+import { extractFilePath, extractReadLineRange, isImagePath } from './toolCardHelpers'
 
 type FileToolRowProps = {
   card: ToolCard
@@ -16,6 +16,9 @@ export const FileToolRow: Component<FileToolRowProps> = (props) => {
   const [open, setOpen] = createSignal(false)
   const filePath = () => extractFilePath(props.card) ?? props.card.toolName
   const basename = () => filePath().split('/').pop() ?? filePath()
+  const lineRange = () => extractReadLineRange(props.card)
+  const actionLabel = () =>
+    props.card.toolName === 'read' ? 'Analyzed' : labelForTool(props.card.toolName)
   const isImage = () => isImagePath(filePath())
   const hasText = () => !isImage() && !!props.card.output?.trim()
   const hasExpandable = () => isImage() || hasText()
@@ -28,7 +31,7 @@ export const FileToolRow: Component<FileToolRowProps> = (props) => {
         onClick={() => hasExpandable() && setOpen((v) => !v)}
         style={{ cursor: hasExpandable() ? 'pointer' : 'default' }}
       >
-        <span class="tool-ran-label">{labelForTool(props.card.toolName)}</span>
+        <span class="tool-ran-label">{actionLabel()}</span>
         <span class="tool-file-chip">
           <FileIcon name={basename()} size={13} />
           <span
@@ -39,8 +42,11 @@ export const FileToolRow: Component<FileToolRowProps> = (props) => {
             }}
             title={filePath()}
           >
-            {filePath()}
+            {basename()}
           </span>
+          <Show when={lineRange()}>
+            {(range) => <span class="tool-file-range">{range()}</span>}
+          </Show>
         </span>
         <Show when={hasExpandable() && !props.card.streaming}>
           <span class="tool-chevron" data-open={open()} aria-hidden="true">

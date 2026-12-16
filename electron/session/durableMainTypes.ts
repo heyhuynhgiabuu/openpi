@@ -7,6 +7,7 @@ import type {
   ModelInfo,
   PermissionMode,
   ProviderLoginEvent,
+  SendSubagentMessageResult,
   SessionHistoryPage,
   SessionReady,
   SessionTrajectoryResponse,
@@ -109,6 +110,12 @@ export interface DurableMainHost {
     parentConversationId: number,
     selector: { name?: string; childConversationId?: number }
   ): Promise<StopSubagentResult>
+  sendSubagentMessage(
+    parentConversationId: number,
+    childConversationId: number,
+    message: string,
+    mode: 'steer' | 'followUp'
+  ): Promise<SendSubagentMessageResult>
   getRemoteExecutionEnv(targetId: string, remoteCwd: string): Promise<ExecutionEnv>
   openRemoteTerminal(
     targetId: string,

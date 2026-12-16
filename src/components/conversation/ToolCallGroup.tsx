@@ -42,6 +42,7 @@ export interface ToolCallGroupProps {
   cards: ToolCard[]
   groupStreaming?: boolean
   hasFinalText?: boolean
+  hideSummary?: boolean
   shouldShimmerTool: (card: ToolCard) => boolean
   onFileClick?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
@@ -63,7 +64,7 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
   )
   const failedCount = createMemo(() => props.cards.filter((c) => cardState(c) === 'error').length)
   const hasError = createMemo(() => failedCount() > 0)
-  const foldable = createMemo(() => props.cards.length >= FOLD_THRESHOLD)
+  const foldable = createMemo(() => !props.hideSummary && props.cards.length >= FOLD_THRESHOLD)
 
   const [userToggled, setUserToggled] = createSignal(false)
   const [expanded, setExpanded] = createSignal(true)

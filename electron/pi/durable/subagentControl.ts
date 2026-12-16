@@ -1,4 +1,3 @@
-import type { Context } from '@earendil-works/chord/context'
 import {
   AssistantEntry,
   SubmissionSettled,
@@ -6,13 +5,12 @@ import {
   defineSignal,
   defineTask,
   type ConversationId,
-  type Harness,
   type SettledSubmissionRecord,
   type SignalKey,
   type TaskId,
 } from '@earendil-works/pi-durable'
 import { arr, num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
-import { conversationIdOf } from './ids'
+import type { ForegroundSubagentEntry } from './subagentForeground'
 import { messageText } from './text'
 
 export const SUBAGENT_SETTLED_KIND = 'openpi.subagent.settled'
@@ -47,8 +45,10 @@ export type BackgroundSubagentEntry = {
   wakeupCount?: number
   lastOutcome?: BackgroundSubagentOutcome
 }
-export type SubagentRegistryState = { agents: Record<string, BackgroundSubagentEntry> }
-
+export type SubagentRegistryState = {
+  agents: Record<string, BackgroundSubagentEntry>
+  foregroundRuns?: Record<string, ForegroundSubagentEntry>
+}
 export const SubagentRegistryDoc = defineDoc<SubagentRegistryState>({
   kind: 'openpi.subagents.registry',
   version: 1,
@@ -64,7 +64,6 @@ export const StopSubagentSignal = defineSignal({
   version: 1,
   schema: obj({ reason: str() }),
 })
-
 export const WakeAnchorSignal = defineSignal({
   name: 'openpi.subagent.wake',
   version: 1,
@@ -104,6 +103,14 @@ export const listOutput = obj({
 
 export function subagentWakeKey(seq: number): string {
   return `wake:${seq}`
+}
+
+function anchorSignals(wakeSeq: number, pendingKeys: readonly string[]): SignalKey<unknown>[] {
+  return [
+    StopSubagentSignal.key('stop'),
+    WakeAnchorSignal.key(subagentWakeKey(wakeSeq)),
+    ...pendingKeys.map((k) => SubmissionSettled.key(k)),
+  ]
 }
 
 function formatSubagentWakeText(
@@ -240,14 +247,9 @@ export const SubagentAnchorTask = defineTask<
             current.pendingTurnKeys = (current.pendingTurnKeys ?? []).filter((k) => k !== key)
             if (!isLast) return undefined
             const wakeNext = Math.max(nextWakeSeq, (current.wakeSeq ?? 0) + 1)
-            const signals: SignalKey<unknown>[] = [
-              StopSubagentSignal.key('stop'),
-              WakeAnchorSignal.key(subagentWakeKey(wakeNext)),
-              ...current.pendingTurnKeys.map((k) => SubmissionSettled.key(k)),
-            ]
             return {
               status: 'sleeping' as const,
-              signals,
+              signals: anchorSignals(wakeNext, current.pendingTurnKeys),
               checkpoint: { phase: 'parked' as const, nextWakeSeq: wakeNext },
             }
           }, context)
@@ -256,13 +258,12 @@ export const SubagentAnchorTask = defineTask<
         return
       }
 
-      const signals: SignalKey<unknown>[] = [
-        StopSubagentSignal.key('stop'),
-        WakeAnchorSignal.key(subagentWakeKey(nextWakeSeq)),
-        ...pendingKeys.map((k) => SubmissionSettled.key(k)),
-      ]
       await runtime.commit(
-        () => ({ status: 'sleeping', signals, checkpoint: { phase: 'parked', nextWakeSeq } }),
+        () => ({
+          status: 'sleeping',
+          signals: anchorSignals(nextWakeSeq, pendingKeys),
+          checkpoint: { phase: 'parked', nextWakeSeq },
+        }),
         context
       )
     },
@@ -270,31 +271,3 @@ export const SubagentAnchorTask = defineTask<
   abort: (_task, runtime, context) =>
     runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
 })
-
-export async function stopBackgroundSubagent(
-  harness: Harness,
-  parentConversationId: number,
-  selector: { name?: string; childConversationId?: number },
-  ctx: Context
-): Promise<{ stopped: boolean; name?: string; conversationId?: number }> {
-  const parentId = conversationIdOf(parentConversationId)
-  const reg = await harness.snapshot(SubagentRegistryDoc, parentId, ctx)
-  const target = Object.values(reg?.agents ?? {}).find(
-    (e) =>
-      (selector.name !== undefined || selector.childConversationId !== undefined) &&
-      (selector.name === undefined || e.name === selector.name) &&
-      (selector.childConversationId === undefined ||
-        Number(e.conversationId) === selector.childConversationId)
-  )
-  if (!target) return { stopped: false }
-
-  await harness.commit(async (tx) => {
-    await tx.signal(target.anchorTaskId, StopSubagentSignal, 'stop', { reason: 'stopped' })
-    const doc = await tx.doc(SubagentRegistryDoc, parentId)
-    const existing = Object.hasOwn(doc.agents, target.name) ? doc.agents[target.name] : undefined
-    if (existing && existing.anchorTaskId === target.anchorTaskId) existing.status = 'stopped'
-  }, ctx)
-  const child = await harness.conversation(target.conversationId, ctx)
-  await child?.abort(ctx, { background: true })
-  return { stopped: true, name: target.name, conversationId: Number(target.conversationId) }
-}

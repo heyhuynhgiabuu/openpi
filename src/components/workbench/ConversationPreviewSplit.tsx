@@ -6,7 +6,7 @@ import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
-import type { GitSyncAction, OpenPiSubagentNode } from '../../lib/ipc'
+import type { GitSyncAction, OpenPiSubagentNode, SendSubagentMessageResult } from '../../lib/ipc'
 import {
   isDiffPreviewTab,
   isFilesPreviewTab,
@@ -15,7 +15,6 @@ import {
   isBrowserTab,
   isSideQuestionTab,
   isSpecialPreviewTab,
-  makeSubagentPreviewTab,
   parseSubagentPreviewTab,
 } from '../../lib/previewTabs'
 import { ResizeHandle } from '../ResizeHandle'
@@ -74,8 +73,12 @@ export function ConversationPreviewSplit(props: {
   pendingSideQuestion: string | null
   onConsumePendingSideQuestion: () => void
   onOpenSideQuestion: (question?: string) => void
-  onOpenFullViewSubagent: (childConversationId: number) => void
   onStopSubagent?: (selector: { name?: string; childConversationId?: number }) => Promise<void>
+  onSendSubagentMessage?: (
+    childConversationId: number,
+    message: string,
+    mode: 'steer' | 'followUp'
+  ) => Promise<SendSubagentMessageResult>
   onSyncLabelChange?: (label: string) => void
   onSyncActionChange?: (action: GitSyncAction | null) => void
   onSyncMessageChange?: (message: string | null) => void
@@ -260,13 +263,12 @@ export function ConversationPreviewSplit(props: {
                     activeParentConversationId={props.activeParentConversationId}
                     subagents={props.subagents}
                     displayPreferences={props.displayPreferences}
+                    isFullView={props.sidePanelExpanded}
                     onSelectSubagent={(nextId) => fm.openSubagentTab(nextId, true)}
                     onOpenFile={fm.openFile}
-                    onOpenFullView={(targetId) => {
-                      fm.closeTabById(makeSubagentPreviewTab(targetId))
-                      props.onOpenFullViewSubagent(targetId)
-                    }}
+                    onOpenFullView={() => props.onToggleExpanded()}
                     onStopSubagent={props.onStopSubagent}
+                    onSendMessage={props.onSendSubagentMessage}
                   />
                 </div>
               )}

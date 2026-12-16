@@ -37,3 +37,52 @@ export async function stopAuthorizedSubagent(
   }
   return harness.stopSubagent(parentConversationId, selector)
 }
+
+export async function sendAuthorizedSubagentMessage(
+  parentConversationId: number,
+  childConversationId: number,
+  message: string,
+  mode: 'steer' | 'followUp',
+  harness: MultiDurableHarness,
+  sessionIndex: SessionIndexStore
+) {
+  const parentPath = durableSessionPath(parentConversationId)
+  if (!sessionIndex.isAuthorizedDurableSession(parentPath)) {
+    throw new Error(`Unauthorized durable parent session: ${parentPath}`)
+  }
+  const auth = await authorizeDurableSubagent(childConversationId, harness, sessionIndex, null)
+  if (!auth || auth.rootConversationId !== parentConversationId) {
+    throw new Error(`Unauthorized durable subagent conversation: ${childConversationId}`)
+  }
+  await harness.openConversation({ conversationId: parentConversationId, cwd: auth.cwd })
+  return harness.sendSubagentMessage(parentConversationId, childConversationId, message, mode)
+}
+
+export function createAuthorizedSubagentHandlers(deps: {
+  getHarness: () => Promise<MultiDurableHarness>
+  sessionIndex: SessionIndexStore
+  getActiveCwd: () => string | null
+}) {
+  return {
+    authorizeSubagentConversation: async (id: number) =>
+      authorizeDurableSubagent(id, await deps.getHarness(), deps.sessionIndex, deps.getActiveCwd()),
+    stopSubagent: async (
+      parentId: number,
+      selector: { name?: string; childConversationId?: number }
+    ) => stopAuthorizedSubagent(parentId, selector, await deps.getHarness(), deps.sessionIndex),
+    sendSubagentMessage: async (
+      parentId: number,
+      childId: number,
+      message: string,
+      mode: 'steer' | 'followUp'
+    ) =>
+      sendAuthorizedSubagentMessage(
+        parentId,
+        childId,
+        message,
+        mode,
+        await deps.getHarness(),
+        deps.sessionIndex
+      ),
+  }
+}

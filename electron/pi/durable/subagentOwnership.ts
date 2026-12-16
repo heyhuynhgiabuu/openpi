@@ -11,7 +11,7 @@ const MAX_OWNERSHIP_DEPTH = 16
 const SCAN_PAGE_SIZE = 200
 
 /**
- * Walk every task-owned child conversation descending from `rootId` (both foreground `subagent_run`
+ * Walk every task-owned child conversation descending from `rootId` (both foreground `subagent`
  * and background `subagent_spawn`), excluding `rootId` itself.
  */
 export async function collectOwnedConversationIds(

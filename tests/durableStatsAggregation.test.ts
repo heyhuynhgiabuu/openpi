@@ -67,7 +67,7 @@ describe('statsForConversation — subagent usage rollup & efficiency telemetry'
           root1Step += 1
           if (root1Step === 1) {
             return fauxAssistantMessage(
-              [fauxToolCall('subagent_run', { task: 'fg task' }, { id: 'fg-1' })],
+              [fauxToolCall('subagent', { task: 'fg task' }, { id: 'fg-1' })],
               { stopReason: 'toolUse' }
             )
           }

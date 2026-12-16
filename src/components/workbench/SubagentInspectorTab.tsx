@@ -1,32 +1,44 @@
-import { CheckCircle2, ExternalLink, Loader2, PanelRight, Square } from '@/lib/icons'
 import {
   createMemo,
   createSignal,
   createStore,
   createTrackedEffect,
   For,
+  Match,
   reconcile,
   Show,
+  Switch,
 } from 'solid-js'
 import { useConversationView } from '../../hooks/useConversationView'
+import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
-import type { OpenPiSubagentNode, SessionHistoryMessage } from '../../lib/ipc'
+import type { OpenPiSubagentNode, SendSubagentMessageResult } from '../../lib/ipc'
 import { groupMessages, type RenderItem } from '../conversation/ConversationPane'
 import { ExtensionResponseCard } from '../conversation/ExtensionResponseCard'
 import { AssistantMessageGroup } from '../conversation/Messages'
 import { SystemMsg } from '../conversation/SystemMessage'
 import { UserMessage } from '../conversation/UserMessage'
-import { isSubagentWorking, subagentDisplayName } from './RightPanelOverview'
+import { isSubagentFailed, isSubagentWorking, subagentDisplayName } from './RightPanelOverview'
+import { SubagentComposer } from './SubagentComposer'
+import { SubagentInspectorHeader } from './SubagentInspectorHeader'
+import { SubagentInspectorRail } from './SubagentInspectorRail'
+import { SubagentPromptCard } from './SubagentPromptCard'
 
 export interface SubagentInspectorTabProps {
   childConversationId: number
   activeParentConversationId: number | null
   subagents: readonly OpenPiSubagentNode[]
   displayPreferences: DisplayPreferences
+  isFullView?: boolean
   onSelectSubagent: (childConversationId: number) => void
   onOpenFile: (relPath: string) => void
   onOpenFullView: (childConversationId: number) => void
   onStopSubagent?: (selector: { name?: string; childConversationId?: number }) => Promise<void>
+  onSendMessage?: (
+    childConversationId: number,
+    message: string,
+    mode: 'steer' | 'followUp'
+  ) => Promise<SendSubagentMessageResult>
 }
 
 export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
@@ -60,13 +72,33 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
     const node = activeNode()
     return (node ? isSubagentWorking(node) : false) || view.isStreaming()
   })
+  const isFailed = createMemo(() => {
+    const node = activeNode()
+    return Boolean(node && !isWorking() && isSubagentFailed(node))
+  })
+  const canMessage = createMemo(() => {
+    const node = activeNode()
+    return Boolean(node?.background && node.status !== 'stopped')
+  })
+  const disabledReason = createMemo(() => {
+    const node = activeNode()
+    if (node?.status === 'stopped') return 'Subagent stopped · read-only'
+    if (node && !node.background) return 'Foreground subagent · read-only'
+    return 'Read-only transcript'
+  })
 
-  const [railOpen, setRailOpen] = createSignal(true)
-  const [stopping, setStopping] = createSignal(false)
+  const [railOpen, setRailOpen] = createSignal(false)
+  const [stoppingId, setStoppingId] = createSignal<number | null>(null)
+  const [stopError, setStopError] = createSignal<string | null>(null)
+  const stopping = () => stoppingId() === props.childConversationId
 
   const [items, setItems] = createStore<RenderItem[]>([])
   createTrackedEffect(() => {
     setItems(reconcile(groupMessages(view.messages()), 'id'))
+  })
+  createTrackedEffect(() => {
+    void props.childConversationId
+    setStopError(null)
   })
 
   const activeAssistantGroupIdx = createMemo(() => {
@@ -80,74 +112,53 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
   })
 
   const handleStop = async () => {
-    if (!props.onStopSubagent || stopping()) return
+    const targetId = props.childConversationId
+    if (!props.onStopSubagent || stoppingId() === targetId) return
     const node = activeNode()
-    setStopping(true)
+    if (!window.confirm(`Stop background subagent "${title()}"?`)) return
+    setStoppingId(targetId)
+    setStopError(null)
     try {
-      await props.onStopSubagent({
-        childConversationId: props.childConversationId,
-        name: node?.name,
-      })
+      await props.onStopSubagent({ childConversationId: targetId, name: node?.name })
+    } catch (err) {
+      if (props.childConversationId === targetId) {
+        setStopError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
-      setStopping(false)
+      if (stoppingId() === targetId) setStoppingId(null)
     }
   }
 
+  const handleOpenNestedSubagent = (sessionRef: string | null) => {
+    const nextId = parseDurableConversationId(sessionRef)
+    if (nextId !== null) props.onSelectSubagent(nextId)
+  }
+
+  const canStop = createMemo(() =>
+    Boolean(activeNode()?.background && activeNode()?.status !== 'stopped' && props.onStopSubagent)
+  )
+  const titleTooltip = createMemo(() => activeNode()?.taskPreview ?? title())
+  const isBackground = createMemo(() => Boolean(activeNode()?.background))
+  const hasRail = createMemo(() => inspectableSubagents().length > 0)
+  const isFullView = createMemo(() => Boolean(props.isFullView))
+
   return (
     <div class="subagent-inspector">
-      <header class="subagent-inspector-header">
-        <div class="subagent-inspector-title-group">
-          <Show
-            when={isWorking()}
-            fallback={<CheckCircle2 size={14} class="rp-overview-done-icon" />}
-          >
-            <Loader2 size={14} class="rp-overview-spinner" />
-          </Show>
-          <span class="subagent-inspector-title" title={title()}>
-            {title()}
-          </span>
-          <span class={`subagent-inspector-status${isWorking() ? ' is-working' : ''}`}>
-            {isWorking() ? 'Working' : 'Idle'}
-          </span>
-        </div>
-
-        <div class="subagent-inspector-actions">
-          <Show when={activeNode()?.background && isWorking() && props.onStopSubagent}>
-            <button
-              type="button"
-              class="subagent-inspector-btn subagent-inspector-btn--danger"
-              disabled={stopping()}
-              onClick={() => void handleStop()}
-            >
-              <Square size={11} />
-              <span>{stopping() ? 'Stopping…' : 'Stop'}</span>
-            </button>
-          </Show>
-
-          <button
-            type="button"
-            class="subagent-inspector-btn"
-            onClick={() => props.onOpenFullView(props.childConversationId)}
-            title="Open subagent in full conversation view"
-          >
-            <ExternalLink size={12} />
-            <span>Full View</span>
-          </button>
-
-          <Show when={inspectableSubagents().length > 0}>
-            <button
-              type="button"
-              class={`subagent-inspector-icon-btn${railOpen() ? ' is-active' : ''}`}
-              aria-label="Toggle subagents list"
-              aria-pressed={railOpen() ? 'true' : 'false'}
-              title="Toggle subagents list"
-              onClick={() => setRailOpen((prev) => !prev)}
-            >
-              <PanelRight size={14} />
-            </button>
-          </Show>
-        </div>
-      </header>
+      <SubagentInspectorHeader
+        title={title()}
+        titleTooltip={titleTooltip()}
+        isWorking={isWorking()}
+        isFailed={isFailed()}
+        isBackground={isBackground()}
+        canStop={canStop()}
+        stopping={stopping()}
+        isFullView={isFullView()}
+        hasRail={hasRail()}
+        railOpen={railOpen()}
+        onStop={() => void handleStop()}
+        onToggleFullView={() => props.onOpenFullView(props.childConversationId)}
+        onToggleRail={() => setRailOpen((prev) => !prev)}
+      />
 
       <div class="subagent-inspector-body">
         <div class="subagent-inspector-stream">
@@ -176,81 +187,91 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
           >
             <div class="subagent-inspector-messages">
               <For each={items}>
-                {(item, index) => {
-                  if (item.kind === 'assistant-group') {
-                    const agentStreaming = createMemo(
-                      () => view.isStreaming() && index() === activeAssistantGroupIdx()
-                    )
-                    return (
-                      <AssistantMessageGroup
-                        messages={item.messages}
-                        agentStreaming={agentStreaming()}
-                        onFileClick={props.onOpenFile}
-                        displayPreferences={props.displayPreferences}
-                      />
-                    )
-                  }
-                  if (item.message.role === 'system') {
-                    return <SystemMsg message={item.message} />
-                  }
-                  if (item.message.role === 'extension') {
-                    return <ExtensionResponseCard message={item.message} />
-                  }
-                  return <UserMessage message={item.message as SessionHistoryMessage} />
-                }}
+                {(item, index) => (
+                  <Switch>
+                    <Match when={item.kind === 'assistant-group' ? item : false}>
+                      {(group) => {
+                        const agentStreaming = createMemo(
+                          () => view.isStreaming() && index() === activeAssistantGroupIdx()
+                        )
+                        return (
+                          <AssistantMessageGroup
+                            messages={group().messages}
+                            agentStreaming={agentStreaming()}
+                            onFileClick={props.onOpenFile}
+                            onOpenSubSession={handleOpenNestedSubagent}
+                            displayPreferences={props.displayPreferences}
+                          />
+                        )
+                      }}
+                    </Match>
+                    <Match
+                      when={
+                        item.kind !== 'assistant-group' && item.message.role === 'system'
+                          ? item.message
+                          : false
+                      }
+                    >
+                      {(msg) => <SystemMsg message={msg()} />}
+                    </Match>
+                    <Match
+                      when={
+                        item.kind !== 'assistant-group' && item.message.role === 'extension'
+                          ? item.message
+                          : false
+                      }
+                    >
+                      {(msg) => <ExtensionResponseCard message={msg()} />}
+                    </Match>
+                    <Match
+                      when={
+                        item.kind !== 'assistant-group' &&
+                        item.message.role !== 'system' &&
+                        item.message.role !== 'extension'
+                          ? item.message
+                          : false
+                      }
+                    >
+                      {(msg) => (
+                        <Show
+                          when={!view.hasMoreBefore() && index() === 0 && !msg().images?.length}
+                          fallback={<UserMessage message={msg()} />}
+                        >
+                          <SubagentPromptCard text={msg().text} onFileClick={props.onOpenFile} />
+                        </Show>
+                      )}
+                    </Match>
+                  </Switch>
+                )}
               </For>
             </div>
           </Show>
         </div>
 
         <Show when={railOpen() && inspectableSubagents().length > 0}>
-          <aside class="subagent-inspector-rail" aria-label="Session subagents">
-            <Show when={workingSubagents().length > 0}>
-              <div class="subagent-inspector-rail-heading">Working</div>
-              <For each={workingSubagents()}>
-                {(node) => {
-                  const childId = node.childConversationIds[0]
-                  const active = () => childId === props.childConversationId
-                  return (
-                    <button
-                      type="button"
-                      class={`subagent-inspector-rail-item${active() ? ' is-active' : ''}`}
-                      onClick={() => {
-                        if (childId !== undefined) props.onSelectSubagent(childId)
-                      }}
-                    >
-                      <Loader2 size={12} class="rp-overview-spinner" />
-                      <span class="subagent-inspector-rail-name">{subagentDisplayName(node)}</span>
-                    </button>
-                  )
-                }}
-              </For>
-            </Show>
-
-            <Show when={completedSubagents().length > 0}>
-              <div class="subagent-inspector-rail-heading">Completed</div>
-              <For each={completedSubagents()}>
-                {(node) => {
-                  const childId = node.childConversationIds[0]
-                  const active = () => childId === props.childConversationId
-                  return (
-                    <button
-                      type="button"
-                      class={`subagent-inspector-rail-item${active() ? ' is-active' : ''}`}
-                      onClick={() => {
-                        if (childId !== undefined) props.onSelectSubagent(childId)
-                      }}
-                    >
-                      <CheckCircle2 size={12} class="rp-overview-done-icon" />
-                      <span class="subagent-inspector-rail-name">{subagentDisplayName(node)}</span>
-                    </button>
-                  )
-                }}
-              </For>
-            </Show>
-          </aside>
+          <SubagentInspectorRail
+            childConversationId={props.childConversationId}
+            working={workingSubagents()}
+            completed={completedSubagents()}
+            onSelectSubagent={props.onSelectSubagent}
+          />
         </Show>
       </div>
+
+      <Show when={stopError()}>{(msg) => <div class="subagent-composer-error">{msg()}</div>}</Show>
+      <Show when={props.childConversationId} keyed>
+        {(childId) => (
+          <SubagentComposer
+            childConversationId={childId}
+            label={title()}
+            preset={activeNode()?.preset ?? activeNode()?.name}
+            canMessage={canMessage()}
+            isWorking={isWorking()}
+            disabledReason={disabledReason()}
+            onSendMessage={props.onSendMessage}
+          />
+        )}
+      </Show>
     </div>
   )
 }
