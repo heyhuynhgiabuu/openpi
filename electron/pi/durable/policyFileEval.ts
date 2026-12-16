@@ -184,6 +184,7 @@ export async function planFileToolPolicy(params: {
         kind: 'gate',
         signalKey: `review:${call.id}`,
         request: planned.request,
+        skipPreApplyEligible: violation === null && ruleAction !== 'ask',
         evaluate: planned.evaluate,
       }
     }

@@ -14,6 +14,7 @@ import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
 import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
 import type { DurableReviewOptions, ReviewDecision } from './review'
+import { evaluateSubagentBounds } from './subagentPolicy'
 
 export const DEFAULT_FILE_TOOLS = ['write', 'edit', 'read'] as const
 export const DEFAULT_SHELL_TOOL = 'bash'
@@ -52,6 +53,8 @@ export type UnifiedPolicyPlan =
       signalKey: string
       request: ExtensionUiRequest
       grantMeta?: PolicyGrantMeta
+      /** True only for ordinary review gates without soft/scope protected-path violations or explicit `ask` rules. */
+      skipPreApplyEligible?: boolean
       evaluate: (answer: ExtensionUiResponse) => ReviewDecision
     }
 
@@ -99,6 +102,9 @@ export function evaluateHardPolicy(
   call: ToolHookCall,
   options: PolicyEvalContext = {}
 ): { block: string } | undefined {
+  const subagentBlock = evaluateSubagentBounds(call, options.policyDoc?.presetBounds)
+  if (subagentBlock) return subagentBlock
+
   const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
   const args: Record<string, unknown> = call.arguments ?? {}
@@ -150,8 +156,10 @@ export async function planUnifiedPolicy(
   const scope: PermissionScope = options.isRemote ? 'remote' : 'local'
   const rules = options.permissionStore?.listRules(scope) ?? []
   const doc = options.policyDoc ?? {}
-  const mode: PermissionMode =
+  const resolvedMode: PermissionMode =
     doc.modeOverride ?? options.mode ?? options.permissionStore?.getDefaultMode(scope) ?? 'scoped'
+  const mode: PermissionMode =
+    doc.presetBounds?.readonly === true && resolvedMode === 'yolo' ? 'scoped' : resolvedMode
   const modeEngineActive = Boolean(
     options.permissionStore || options.mode || doc.modeOverride !== undefined
   )

@@ -144,6 +144,7 @@ async function evaluateDurablePolicyHook(
         signalKey: plan.signalKey,
         request: plan.request,
         grantMeta: plan.grantMeta,
+        skipPreApplyEligible: plan.skipPreApplyEligible,
       },
       context
     )

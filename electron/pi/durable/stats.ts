@@ -1,6 +1,7 @@
 import { AssistantEntry, UserEntry } from '@earendil-works/pi-durable'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { z } from 'zod'
+import { computeCacheHitRate, countTurnsAndTools, summarizeSystemContext } from './statsMetrics'
 import { isSummaryWrapped, messageText } from './text'
 
 /**
@@ -24,6 +25,40 @@ export interface DurableStats {
   sessionName: string | null
   /** Text of the first real user message in the context (not a compaction summary), or `null`. */
   firstUserText: string | null
+  /** Prompt cache hit rate (`cacheRead / (input + cacheRead)`), or `null` before billed input. */
+  cacheHitRate?: number | null
+  /** Lifetime assistant turns across compactions. */
+  turns?: number
+  /** Lifetime tool call blocks emitted by assistant turns. */
+  toolCalls?: number
+  /** Average tool calls per assistant turn (`null` when `turns === 0`). */
+  toolCallsPerTurn?: number | null
+  /** Cumulative input + output tokens spent across owned subagent conversations. */
+  subagentTokens?: number
+  /** Cumulative cost spent across owned subagent conversations. */
+  subagentCost?: number
+  /** Count of owned subagent conversations aggregated into this session. */
+  subagentCount?: number
+  /** Total characters across active system prompt sections (`null` before first `SystemEntry`). */
+  systemPromptChars?: number | null
+  /** Per-section character counts from active replayed `SystemEntry` messages. */
+  systemSections?: Record<string, number>
+  /** Number of active declared tools from replayed `SystemEntry` messages. */
+  declaredToolCount?: number | null
+}
+
+export interface SubagentUsageTotals {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  cost: number
+  count: number
+}
+
+export interface ComputeStatsExtra {
+  lifetimeEntries?: readonly EntryRecord[]
+  subagentLedgers?: readonly unknown[]
 }
 
 /** The part of pi-ai's `Usage` we sum; unknown or missing counters count as zero. */
@@ -63,7 +98,7 @@ interface Totals {
 }
 
 /** Sum the ledger's model and tool buckets; a bucket that does not parse contributes nothing. */
-function sumUsage(ledger: unknown): Totals {
+export function sumUsageLedger(ledger: unknown): Totals {
   const totals: Totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 }
   const buckets = usageBucketsSchema.safeParse(ledger)
   if (!buckets.success) return totals
@@ -77,6 +112,27 @@ function sumUsage(ledger: unknown): Totals {
     totals.cost += usage.data.cost.total ?? 0
   }
   return totals
+}
+
+function sumSubagentLedgers(ledgers: readonly unknown[] | undefined): SubagentUsageTotals {
+  const out: SubagentUsageTotals = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    cost: 0,
+    count: ledgers?.length ?? 0,
+  }
+  if (!ledgers?.length) return out
+  for (const ledger of ledgers) {
+    const part = sumUsageLedger(ledger)
+    out.inputTokens += part.input
+    out.outputTokens += part.output
+    out.cacheReadTokens += part.cacheRead
+    out.cacheWriteTokens += part.cacheWrite
+    out.cost += part.cost
+  }
+  return out
 }
 
 /** Total tokens the last assistant response consumed, which is what fills the context window. */
@@ -143,19 +199,38 @@ function latestSessionName(entries: readonly EntryRecord[]): string | null {
 export function computeStats(
   ledger: unknown,
   entries: readonly EntryRecord[],
-  messageCount: number
+  messageCount: number,
+  extra?: ComputeStatsExtra
 ): DurableStats {
-  const totals = sumUsage(ledger)
+  const root = sumUsageLedger(ledger)
+  const sub = sumSubagentLedgers(extra?.subagentLedgers)
+  const inputTokens = root.input + sub.inputTokens
+  const outputTokens = root.output + sub.outputTokens
+  const cacheReadTokens = root.cacheRead + sub.cacheReadTokens
+  const cacheWriteTokens = root.cacheWrite + sub.cacheWriteTokens
+  const cost = root.cost + sub.cost
+  const turnMetrics = countTurnsAndTools(extra?.lifetimeEntries ?? entries)
+  const systemSummary = summarizeSystemContext(entries)
   return {
-    inputTokens: totals.input,
-    outputTokens: totals.output,
-    cacheReadTokens: totals.cacheRead,
-    cacheWriteTokens: totals.cacheWrite,
-    cost: totals.cost,
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    cost,
     messageCount,
     lastAssistantText: lastAssistantText(entries),
     contextTokens: lastContextTokens(entries),
     sessionName: latestSessionName(entries),
     firstUserText: firstUserText(entries),
+    cacheHitRate: computeCacheHitRate(inputTokens, cacheReadTokens),
+    turns: turnMetrics.turns,
+    toolCalls: turnMetrics.toolCalls,
+    toolCallsPerTurn: turnMetrics.toolCallsPerTurn,
+    subagentTokens: sub.inputTokens + sub.outputTokens,
+    subagentCost: sub.cost,
+    subagentCount: sub.count,
+    systemPromptChars: systemSummary.systemPromptChars,
+    systemSections: systemSummary.systemSections,
+    declaredToolCount: systemSummary.declaredToolCount,
   }
 }

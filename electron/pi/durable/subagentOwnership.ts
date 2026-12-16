@@ -4,8 +4,54 @@
  * keep that module under the file-size budget.
  */
 import type { Context } from '@earendil-works/chord/context'
-import type { Storage } from '@earendil-works/pi-durable'
+import type { ConversationId, Cursor, Storage } from '@earendil-works/pi-durable'
 import { conversationIdOf } from './ids'
+
+const MAX_OWNERSHIP_DEPTH = 8
+const MAX_OWNED_CONVERSATIONS = 256
+const SCAN_PAGE_SIZE = 200
+
+/**
+ * Walk task-owned child conversations descending from `rootId` (both foreground `subagent_run`
+ * and background `subagent_spawn`), excluding `rootId` itself.
+ */
+export async function collectOwnedConversationIds(
+  storage: Storage,
+  rootId: ConversationId,
+  ctx: Context
+): Promise<ConversationId[]> {
+  const visited = new Set<number>([Number(rootId)])
+  const found: ConversationId[] = []
+  let frontier: ConversationId[] = [rootId]
+
+  for (let depth = 0; depth < MAX_OWNERSHIP_DEPTH && frontier.length > 0; depth += 1) {
+    const next: ConversationId[] = []
+    for (const ownerId of frontier) {
+      let cursor: Cursor | undefined
+      while (found.length < MAX_OWNED_CONVERSATIONS) {
+        const page = await storage.scanConversations(
+          { ownerConversationId: ownerId },
+          SCAN_PAGE_SIZE,
+          cursor,
+          ctx
+        )
+        for (const item of page.items) {
+          const numId = Number(item.id)
+          if (visited.has(numId)) continue
+          visited.add(numId)
+          found.push(item.id)
+          next.push(item.id)
+          if (found.length >= MAX_OWNED_CONVERSATIONS) break
+        }
+        if (!page.next) break
+        cursor = page.next
+      }
+      if (found.length >= MAX_OWNED_CONVERSATIONS) break
+    }
+    frontier = next
+  }
+  return found
+}
 
 export async function resolveSubagentOwnershipInStore(
   storage: Storage,

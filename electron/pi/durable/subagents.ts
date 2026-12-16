@@ -21,6 +21,7 @@ import {
   SubagentRegistryDoc,
   type SubagentPresetSource,
 } from './subagentBackground'
+import { writeSubagentPresetBounds } from './subagentPolicy'
 import { messageText } from './text'
 
 export { SubagentAnchorTask, SubagentRegistryDoc }
@@ -73,6 +74,7 @@ export function createSubagentsExtension(
           ownership: { kind: 'task', taskId: api.taskId },
         })
         await configure(tx, created.id, buildChildAgentChange(preset, parentAgent, foreign))
+        await writeSubagentPresetBounds(tx, created.id, preset)
         return created.id
       }, context)
 

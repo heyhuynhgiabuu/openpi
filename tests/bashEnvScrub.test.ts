@@ -1,3 +1,14 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  createModels,
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+} from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_BASH_TIMEOUT_SEC,
@@ -6,6 +17,7 @@ import {
   serverLike,
 } from '../electron/pi/durable/bashGuards'
 import { createOpenPiCodingTools, scrubLocalBashEnv } from '../electron/pi/durable/codingTools'
+import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
 import { withoutElectronOwnVars } from '../electron/services/envScrub'
 import { buildShellLaunchConfig } from '../electron/services/ptyShellIntegration'
 
@@ -90,7 +102,7 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
   })
 
   it('detects foreground servers, applies quietSshEnv, and preserves coding-tools contract', () => {
-    expect(DEFAULT_BASH_TIMEOUT_SEC).toBe(900)
+    expect(DEFAULT_BASH_TIMEOUT_SEC).toBe(300)
     expect(serverLike('npm run dev')).toBe('npm run dev')
     expect(serverLike('npx vite --port 5173')).toContain('vite')
     expect(serverLike('tail -f app.log')).toBe('tail -f app.log')
@@ -98,6 +110,12 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     expect(serverLike('vite build')).toBeUndefined()
     expect(serverLike('npm run dev &')).toBeUndefined()
     expect(serverLike('timeout 5 npm run dev')).toBeUndefined()
+    expect(serverLike('PI_ALLOW_SERVER=1 npm run dev')).toBeUndefined()
+    expect(serverLike('PORT=3000 PI_ALLOW_SERVER=1 npm run dev')).toBeUndefined()
+    expect(serverLike('env PI_ALLOW_SERVER=1 npm run dev')).toBeUndefined()
+    // Per-segment only: setting PI_ALLOW_SERVER=1 on an earlier/quoted segment MUST NOT waive a later server.
+    expect(serverLike('PI_ALLOW_SERVER=1 true && npm run dev')).toBe('npm run dev')
+    expect(serverLike('echo "a\nPI_ALLOW_SERVER=1" && npm run dev')).toBe('npm run dev')
 
     expect(quietSshEnv(process.cwd(), {}, () => false)).toEqual({
       SSH_ASKPASS: '',
@@ -111,5 +129,73 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     const ext = createOpenPiCodingTools()
     expect(ext.name).toBe('coding-tools')
     expect(ext.tools?.map((t) => t.name)).toEqual(['read', 'write', 'edit', 'bash'])
+  })
+
+  it('fails fast on unbounded serverLike bash commands and allows explicit timeout <= 60 or PI_ALLOW_SERVER=1', async () => {
+    const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-bash-guard-')))
+    const seenToolResults: string[] = []
+    const faux = fauxProvider()
+    faux.setResponses([
+      () =>
+        fauxAssistantMessage([fauxToolCall('bash', { command: 'npm run dev' }, { id: 'b1' })], {
+          stopReason: 'toolUse',
+        }),
+      (ctx) => {
+        seenToolResults.push(JSON.stringify(ctx.messages))
+        return fauxAssistantMessage(
+          [
+            fauxToolCall(
+              'bash',
+              {
+                command:
+                  'node -e "console.log(\'override-ran\')" && PORT=3000 PI_ALLOW_SERVER=1 npm run dev',
+              },
+              { id: 'b2' }
+            ),
+          ],
+          { stopReason: 'toolUse' }
+        )
+      },
+      (ctx) => {
+        seenToolResults.push(JSON.stringify(ctx.messages))
+        return fauxAssistantMessage(
+          [
+            fauxToolCall(
+              'bash',
+              { command: 'node -e "console.log(\'bounded-ran\')" && npm run dev', timeout: 15 },
+              { id: 'b3' }
+            ),
+          ],
+          { stopReason: 'toolUse' }
+        )
+      },
+      (ctx) => {
+        seenToolResults.push(JSON.stringify(ctx.messages))
+        return fauxAssistantMessage([fauxText('done')])
+      },
+    ])
+    const models = createModels()
+    models.setProvider(faux.provider)
+    const modelRef = { provider: faux.getModel().provider, modelId: faux.getModel().id }
+
+    const harness = await openMultiDurableHarness({
+      storage: new MemoryStorage(),
+      models,
+      useLocalDaemon: false,
+      codemode: false,
+      subagents: false,
+    })
+    try {
+      const conv = await harness.createConversation({ cwd: ws, model: modelRef })
+      const started = Date.now()
+      await harness.prompt(conv.conversationId, 'check server guard', 'req-guard')
+      expect(Date.now() - started).toBeLessThan(10_000)
+      expect(seenToolResults[0]).toContain('Blocked foreground server/watcher command')
+      expect(seenToolResults[1]).toContain('override-ran')
+      expect(seenToolResults[2]).toContain('bounded-ran')
+    } finally {
+      await harness.close()
+      fs.rmSync(ws, { recursive: true, force: true })
+    }
   })
 })

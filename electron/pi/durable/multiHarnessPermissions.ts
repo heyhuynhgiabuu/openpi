@@ -201,9 +201,11 @@ export function createHarnessPermissionController(deps: {
       )
       const overrideMode = doc.modeOverride ?? null
       if (doc.rootConversationId !== undefined) trackChild(doc.rootConversationId, conversationId)
+      const effectiveDefault: PermissionMode =
+        doc.presetBounds?.readonly === true && defaultMode === 'yolo' ? 'scoped' : defaultMode
       modeCache.set(conversationId, overrideMode)
       for (const origin of doc.allowedOrigins ?? []) recordOrigin(conversationId, origin)
-      return toState(conversationId, scope, overrideMode, defaultMode)
+      return toState(conversationId, scope, overrideMode, effectiveDefault)
     },
 
     async setConversationPermissionMode(

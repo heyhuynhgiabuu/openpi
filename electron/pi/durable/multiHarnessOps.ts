@@ -17,6 +17,8 @@ import { effectiveAgentCwd } from './multiHarnessEnv'
 import type { QueuedTexts } from './queued'
 import type { SessionFileHeader } from './sessionFile'
 import { computeStats, SESSION_NAME_KIND } from './stats'
+import { collectConversationEntries } from './statsMetrics'
+import { collectOwnedConversationIds } from './subagentOwnership'
 import type { DurableModelRef, DurableSubmitResult } from './types'
 import { answerText } from './view'
 
@@ -109,14 +111,24 @@ export async function queueConversation(
 
 export async function statsForConversation(
   harness: Harness,
+  storage: Storage,
   entry: TrackedConversation,
   ctx: Context
 ) {
-  const [usage, view] = await Promise.all([
+  const [usage, view, lifetimeEntries, childIds] = await Promise.all([
     harness.snapshot(UsageDoc, entry.conversation.id, ctx),
     entry.conversation.context(ctx),
+    collectConversationEntries(entry.conversation, ctx),
+    collectOwnedConversationIds(storage, entry.conversation.id, ctx),
   ])
-  return computeStats(usage ?? UsageDoc.definition.initial(), view.entries, view.messages.length)
+  const subagentLedgers =
+    childIds.length > 0
+      ? await Promise.all(childIds.map((id) => harness.snapshot(UsageDoc, id, ctx)))
+      : []
+  return computeStats(usage ?? UsageDoc.definition.initial(), view.entries, view.messages.length, {
+    lifetimeEntries,
+    subagentLedgers,
+  })
 }
 
 export async function setConversationName(

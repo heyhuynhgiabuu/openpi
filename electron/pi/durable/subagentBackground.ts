@@ -10,6 +10,7 @@ import {
 import * as ctrl from './subagentControl'
 import type { BackgroundSubagentEntry } from './subagentControl'
 import { createSubagentListTool } from './subagentList'
+import { writeSubagentPresetBounds } from './subagentPolicy'
 
 export {
   findSubagentPreset,
@@ -75,6 +76,7 @@ export function createBackgroundSubagentTools(
           ownership: { kind: 'task', taskId: anchorTaskId },
         })
         await configure(tx, conv.id, buildChildAgentChange(preset, parentAgent, foreign))
+        await writeSubagentPresetBounds(tx, conv.id, preset)
         const entry: BackgroundSubagentEntry = {
           name: args.name,
           conversationId: conv.id,
