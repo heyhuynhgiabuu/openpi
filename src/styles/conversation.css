@@ -395,8 +395,7 @@
 .thinking-body {
   position: relative;
   margin-top: 4px;
-  padding: 4px 10px 8px 12px;
-  border-left: 1px solid var(--hairline-soft);
+  padding: 4px 0 8px;
   max-height: 220px;
   overflow-y: auto;
   color: var(--graphite);
