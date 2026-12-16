@@ -195,7 +195,7 @@ describe('Subagents Antigravity UI alignment', () => {
     expect(fg.container.textContent?.toLowerCase()).not.toContain('read-only')
   })
 
-  it('omits nested ToolCallGroup fold header when TurnWorklog has a single rail segment', () => {
+  it('omits nested ToolCallGroup fold header for subagent-only rails even in multi-segment worklogs', () => {
     const cards: ToolCard[] = [
       {
         toolCallId: 's1',

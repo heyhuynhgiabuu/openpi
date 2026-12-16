@@ -26,7 +26,7 @@ export function ThinkingBlock(props: {
 }) {
   const [elapsedMs, setElapsedMs] = createSignal(0)
   createTrackedEffect(() => {
-    if (!props.streaming) return
+    if (!props.streaming || !props.show) return
     const startedAt = Date.now()
     setElapsedMs(0)
     const tick = setInterval(() => setElapsedMs(Date.now() - startedAt), 1_000)

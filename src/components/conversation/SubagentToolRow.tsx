@@ -150,6 +150,7 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
     !expandedFull() && isTruncated() ? `${result().slice(0, RESULT_PREVIEW_CHARS)}…` : result()
 
   createTrackedEffect(() => {
+    if (!showReplyDisclosure()) return
     const el = replyBodyEl()
     void resultPreview()
     if (!el) return
