@@ -207,7 +207,7 @@ describe('PR A1: Antigravity worklog, diff stats/pills, and ReviewPane async foc
     expect(normalizeReviewPath('/tmp/repo/src/target.ts', '/tmp/repo')).toBe('src/target.ts')
     expect(normalizeReviewPath('/srv/app/src/a.ts', 'ssh://devbox/%2Fsrv%2Fapp')).toBe('src/a.ts')
     const onConsume = vi.fn()
-    let resolveStatus!: (val: { files: GitChangedFile[] }) => void
+    let resolveStatus: ((val: { files: GitChangedFile[] }) => void) | undefined
     const statusPromise = new Promise<{ files: GitChangedFile[] }>((res) => {
       resolveStatus = res
     })
@@ -252,7 +252,7 @@ describe('PR A1: Antigravity worklog, diff stats/pills, and ReviewPane async foc
         ensureFileContent={async () => null}
       />
     ))
-    resolveStatus({
+    resolveStatus?.({
       files: [
         { path: 'src/alpha.ts', status: 'M', staged: false, added: 1, removed: 0 },
         { path: 'src/target.ts', status: 'M', staged: false, added: 3, removed: 1 },
