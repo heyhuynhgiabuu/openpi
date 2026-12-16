@@ -57,8 +57,14 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
     stepsUserExpanded() ?? (props.agentStreaming || Boolean(activeChecklist()?.hasFailed))
   const toggleSteps = () => setStepsUserExpanded(!stepsExpanded())
   const anchorWorkChunkId = createMemo(() => {
+    const showThinking = props.displayPreferences.showReasoningSummaries
     for (let i = chunks.length - 1; i >= 0; i -= 1) {
-      if (chunks[i].kind === 'work') return chunks[i].id
+      const chunk = chunks[i]
+      if (chunk.kind !== 'work') continue
+      const hasVisible = showThinking
+        ? chunk.segments.length > 0
+        : chunk.segments.some((seg) => seg.kind !== 'thinking')
+      if (hasVisible) return chunk.id
     }
     return null
   })
@@ -136,7 +142,9 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
           {(chunk) => {
             if (chunk.kind === 'work') {
               const chunkStreaming = createMemo(() => props.agentStreaming && !chunk.followedByText)
-              const isStepsAnchor = createMemo(() => chunk.id === anchorWorkChunkId())
+              const isStepsAnchor = createMemo(
+                () => activeChecklist() !== null && chunk.id === anchorWorkChunkId()
+              )
               return (
                 <TurnWorklog
                   segments={chunk.segments}
@@ -152,6 +160,7 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
                   resolveTaskId={props.resolveTaskId}
                   resolveTaskStatus={props.resolveTaskStatus}
                   displayPreferences={props.displayPreferences}
+                  hasStepsTrigger={isStepsAnchor()}
                   stepsTrigger={
                     <Show when={isStepsAnchor() ? activeChecklist() : null}>
                       {(snapshot) => (

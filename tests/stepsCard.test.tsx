@@ -94,7 +94,6 @@ describe('PR B: Antigravity-style inline StepsProgressTrigger & StepsListCard', 
       makeMsg('m1', { toolCards: [first] }),
       makeMsg('m2', { toolCards: [streamingSecond], streaming: true }),
     ])
-
     const { container } = render(() => (
       <AssistantMessageGroup
         messages={messages()}
@@ -103,7 +102,6 @@ describe('PR B: Antigravity-style inline StepsProgressTrigger & StepsListCard', 
       />
     ))
     flush()
-
     expect(container.querySelectorAll('.steps-trigger').length).toBe(1)
     expect(container.querySelector('.steps-trigger-count')?.textContent).toBe('1/2 steps')
     expect(container.querySelector('.steps-progress-ring')).toBeTruthy()
@@ -112,22 +110,16 @@ describe('PR B: Antigravity-style inline StepsProgressTrigger & StepsListCard', 
     expect(container.querySelector('.tool-row')).toBeNull()
 
     // Reach 2/2 done -> both inline trigger and box disappear completely.
-    setMessages([
-      makeMsg('m1', { toolCards: [first] }),
-      makeMsg('m2', {
-        toolCards: [
-          makeCard({
-            toolCallId: 's2',
-            args: {
-              steps: [
-                { title: 'Step one', status: 'done' },
-                { title: 'Step two', status: 'done' },
-              ],
-            },
-          }),
+    const doneSecond = makeCard({
+      toolCallId: 's2',
+      args: {
+        steps: [
+          { title: 'Step one', status: 'done' },
+          { title: 'Step two', status: 'done' },
         ],
-      }),
-    ])
+      },
+    })
+    setMessages([makeMsg('m1', { toolCards: [first] }), makeMsg('m2', { toolCards: [doneSecond] })])
     flush()
     expect(container.querySelector('.steps-trigger')).toBeNull()
     expect(container.querySelector('.steps-card')).toBeNull()
@@ -181,6 +173,7 @@ describe('PR B: Antigravity-style inline StepsProgressTrigger & StepsListCard', 
     flush()
     expect(container.querySelector('.steps-trigger')).toBeNull()
     expect(container.querySelector('.steps-card')).toBeNull()
+    expect(container.querySelector('.turn-worklog-header-row')).toBeNull()
     expect(container.querySelector('.tool-row')).toBeTruthy()
   })
 
@@ -217,21 +210,16 @@ describe('PR B: Antigravity-style inline StepsProgressTrigger & StepsListCard', 
     expect(container.querySelector('.steps-card')).toBeNull()
 
     // Subsequent step update preserves user's collapsed choice.
-    setMessages([
-      makeMsg('m1', {
-        toolCards: [
-          makeCard({
-            toolCallId: 't2',
-            args: {
-              steps: [
-                { title: 'Working step', status: 'done' },
-                { title: 'Next step', status: 'in_progress' },
-              ],
-            },
-          }),
+    const updatedCard = makeCard({
+      toolCallId: 't2',
+      args: {
+        steps: [
+          { title: 'Working step', status: 'done' },
+          { title: 'Next step', status: 'in_progress' },
         ],
-      }),
-    ])
+      },
+    })
+    setMessages([makeMsg('m1', { toolCards: [updatedCard] })])
     flush()
     expect(container.querySelector('.steps-card')).toBeNull()
     expect(container.querySelector('.steps-trigger-count')?.textContent).toBe('1/2 steps')
@@ -288,5 +276,24 @@ describe('PR B: Antigravity-style inline StepsProgressTrigger & StepsListCard', 
     flush()
     expect(container.querySelector('.steps-card')).toBeTruthy()
     expect(container.querySelectorAll('.steps-card-item').length).toBe(2)
+
+    // Hidden thinking-only chunk must fall back to standalone trigger, not drop it.
+    cleanup()
+    const hiddenCard = makeCard({
+      toolCallId: 'p9',
+      args: { steps: [{ title: 'Keep', status: 'in_progress' }] },
+    })
+    const { container: hiddenChunkContainer } = render(() => (
+      <AssistantMessageGroup
+        messages={[makeMsg('m1', { thinking: 'hidden reasoning', toolCards: [hiddenCard] })]}
+        agentStreaming={true}
+        displayPreferences={{ ...DEFAULT_DISPLAY_PREFERENCES, showReasoningSummaries: false }}
+      />
+    ))
+    flush()
+    expect(hiddenChunkContainer.querySelector('.steps-trigger-count')?.textContent).toBe(
+      '0/1 steps'
+    )
+    expect(hiddenChunkContainer.querySelector('.steps-card')).toBeTruthy()
   })
 })

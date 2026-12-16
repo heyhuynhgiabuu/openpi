@@ -44,6 +44,7 @@ export interface TurnWorklogProps {
   resolveTaskId?: (card: ToolCard) => string | null
   resolveTaskStatus?: (taskId: string | null) => TaskStatus | null
   displayPreferences: DisplayPreferences
+  hasStepsTrigger?: boolean
   stepsTrigger?: JSX.Element
   stepsPanel?: JSX.Element
 }
@@ -185,7 +186,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
       }
     >
       <div class="turn-worklog">
-        <Show when={foldable() || props.stepsTrigger}>
+        <Show when={foldable() || props.hasStepsTrigger}>
           <div class="turn-worklog-header-row">
             <Show when={foldable()}>
               <button
@@ -205,7 +206,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                 </span>
               </button>
             </Show>
-            {props.stepsTrigger}
+            <Show when={props.hasStepsTrigger}>{props.stepsTrigger}</Show>
           </div>
         </Show>
         {props.stepsPanel}
