@@ -47,6 +47,21 @@ export function useReviewGitState(opts: UseReviewGitStateOptions): ReviewGitStat
     }
   }
 
+  const pruneDiffs = (shouldDrop: (path: string) => boolean) => {
+    setGitDiffs((prev) => {
+      let changed = false
+      const next: Record<string, GitDiffState> = {}
+      for (const [key, value] of Object.entries(prev)) {
+        if (shouldDrop(key)) {
+          changed = true
+        } else {
+          next[key] = value
+        }
+      }
+      return changed ? next : prev
+    })
+  }
+
   const fetchDiff = async (path: string, mode: 'ensure' | 'revalidate'): Promise<void> => {
     const cwd = untrack(opts.cwd)
     if (!cwd || untrack(opts.source) !== 'git') return
@@ -87,26 +102,15 @@ export function useReviewGitState(opts: UseReviewGitStateOptions): ReviewGitStat
     } finally {
       if (gen === cwdGeneration) {
         inFlightPaths.delete(path)
-        if (dirtyPaths.delete(path) && untrack(opts.expandedPaths).has(path)) {
-          void fetchDiff(path, 'revalidate')
+        if (dirtyPaths.delete(path)) {
+          if (untrack(opts.expandedPaths).has(path)) {
+            void fetchDiff(path, 'revalidate')
+          } else {
+            pruneDiffs((key) => key === path)
+          }
         }
       }
     }
-  }
-
-  const pruneDiffs = (shouldDrop: (path: string) => boolean) => {
-    setGitDiffs((prev) => {
-      let changed = false
-      const next: Record<string, GitDiffState> = {}
-      for (const [key, value] of Object.entries(prev)) {
-        if (shouldDrop(key)) {
-          changed = true
-        } else {
-          next[key] = value
-        }
-      }
-      return changed ? next : prev
-    })
   }
 
   const applyStatusFiles = (nextFiles: GitChangedFile[], revalidateAllExpanded: boolean) => {
@@ -173,13 +177,14 @@ export function useReviewGitState(opts: UseReviewGitStateOptions): ReviewGitStat
         if (active && gen === cwdGeneration) setGitLoading(false)
       })
 
+    const isRemote = isRemoteWorkspaceKey(cwd)
     const unsubStatus = window.openpi.git.onStatusChanged?.((status) => {
       if (!active || gen !== cwdGeneration) return
       loadedCwd = cwd
-      applyStatusFiles(status?.files ?? [], false)
+      applyStatusFiles(status?.files ?? [], isRemote)
     })
 
-    const unsubTree = isRemoteWorkspaceKey(cwd)
+    const unsubTree = isRemote
       ? undefined
       : window.openpi.git.onFileTreeChanged?.(() => {
           clearFileTreeTimer()
