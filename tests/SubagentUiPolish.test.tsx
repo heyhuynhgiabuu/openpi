@@ -7,8 +7,8 @@ import { SubagentToolRow } from '../src/components/conversation/SubagentToolRow'
 import { TurnWorklog } from '../src/components/conversation/TurnWorklog'
 import { UserMessage } from '../src/components/conversation/UserMessage'
 import { SubagentsBar } from '../src/components/SubagentsBar'
+import { SidePanelHeader } from '../src/components/workbench/SidePanelHeader'
 import { SubagentComposer } from '../src/components/workbench/SubagentComposer'
-import { SubagentInspectorHeader } from '../src/components/workbench/SubagentInspectorHeader'
 import { SubagentPromptCard } from '../src/components/workbench/SubagentPromptCard'
 import { DEFAULT_DISPLAY_PREFERENCES } from '../src/lib/displayPreferences'
 import type { OpenPiSubagentNode } from '../src/lib/ipc'
@@ -160,6 +160,7 @@ describe('Subagents Antigravity UI alignment', () => {
     expect(container.querySelector('details.subagent-parent-prompt')).toBeTruthy()
     expect(screen.getByText('Message from Parent Agent')).toBeTruthy()
 
+    expect(screen.getByText('Explore')).toBeTruthy()
     const input = screen.getByLabelText('Message watcher')
     fireEvent.input(input, { target: { value: 'check lint' } })
     flush()
@@ -177,6 +178,7 @@ describe('Subagents Antigravity UI alignment', () => {
         disabledReason="Foreground subagent"
       />
     ))
+    expect(screen.getByText('Scout')).toBeTruthy()
     expect(screen.getByText('Foreground subagent')).toBeTruthy()
     expect(fg.container.textContent?.toLowerCase()).not.toContain('read-only')
   })
@@ -233,38 +235,24 @@ describe('Subagents Antigravity UI alignment', () => {
     ).toBe('aborted')
   })
 
-  it('resets keyed SubagentComposer draft on child switch and shows Stop for idle background header', () => {
+  it('resets keyed SubagentComposer draft on child switch and shows Stop in composer bar for active background subagent', () => {
     const [childId, setChildId] = createSignal(42)
     const onStop = vi.fn()
     render(() => (
-      <>
-        <SubagentInspectorHeader
-          title="watcher"
-          titleTooltip="watcher"
-          isWorking={false}
-          isFailed={false}
-          isBackground={true}
-          canStop={true}
-          stopping={false}
-          isFullView={false}
-          hasRail={false}
-          railOpen={false}
-          onStop={onStop}
-          onToggleFullView={() => undefined}
-          onToggleRail={() => undefined}
-        />
-        <Show when={childId()} keyed>
-          {(id) => (
-            <SubagentComposer
-              childConversationId={id}
-              label={`agent-${id}`}
-              canMessage={true}
-              isWorking={false}
-              onSendMessage={async () => ({ sent: true, conversationId: id, mode: 'followUp' })}
-            />
-          )}
-        </Show>
-      </>
+      <Show when={childId()} keyed>
+        {(id) => (
+          <SubagentComposer
+            childConversationId={id}
+            label={`agent-${id}`}
+            canMessage={true}
+            isWorking={false}
+            canStop={true}
+            stopping={false}
+            onStop={onStop}
+            onSendMessage={async () => ({ sent: true, conversationId: id, mode: 'followUp' })}
+          />
+        )}
+      </Show>
     ))
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
@@ -279,5 +267,26 @@ describe('Subagents Antigravity UI alignment', () => {
     flush()
     const inputB = screen.getByLabelText('Message agent-99') as HTMLTextAreaElement
     expect(inputB.value).toBe('')
+  })
+
+  it('renders Toggle subagents list button inside SidePanelHeader tab actions', () => {
+    const onToggleRail = vi.fn()
+    render(() => (
+      <SidePanelHeader
+        files={['openpi-subagent://101']}
+        activeIndex={0}
+        expanded={false}
+        showSubagentRailToggle={true}
+        subagentRailOpen={false}
+        onSelect={vi.fn()}
+        onCloseTab={vi.fn()}
+        onNewTab={vi.fn()}
+        onToggleExpanded={vi.fn()}
+        onToggleSubagentRail={onToggleRail}
+        onCloseSidePanel={vi.fn()}
+      />
+    ))
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle subagents list' }))
+    expect(onToggleRail).toHaveBeenCalledTimes(1)
   })
 })

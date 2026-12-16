@@ -7,16 +7,7 @@ import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { GitSyncAction, OpenPiSubagentNode, SendSubagentMessageResult } from '../../lib/ipc'
-import {
-  isDiffPreviewTab,
-  isFilesPreviewTab,
-  isHistoryPreviewTab,
-  isNewPreviewTab,
-  isBrowserTab,
-  isSideQuestionTab,
-  isSpecialPreviewTab,
-  parseSubagentPreviewTab,
-} from '../../lib/previewTabs'
+import * as pt from '../../lib/previewTabs'
 import { ResizeHandle } from '../ResizeHandle'
 import { ReviewSplitView } from './ReviewSplitView'
 import { SidePanelFilesView } from './SidePanelFileRail'
@@ -86,32 +77,38 @@ export function ConversationPreviewSplit(props: {
   const fm = props.fm
   const fileCache = useFileContentCache()
   const [hasOpenedOnce, setHasOpenedOnce] = createSignal(false)
+  const [subagentRailOpen, setSubagentRailOpen] = createSignal(false)
 
   createTrackedEffect(() => {
     if (props.sidePanelOpen && fm.openFiles().length > 0) setHasOpenedOnce(true)
   })
-  const fileTabs = createMemo(() => fm.openFiles().filter((tab) => !isSpecialPreviewTab(tab)))
-  const hasFilesEmptyTab = createMemo(() => fm.openFiles().some((tab) => isFilesPreviewTab(tab)))
-  const hasReviewTab = createMemo(() => fm.openFiles().some((tab) => isDiffPreviewTab(tab)))
-  const hasHistoryTab = createMemo(() => fm.openFiles().some((tab) => isHistoryPreviewTab(tab)))
-  const hasNewTab = createMemo(() => fm.openFiles().some((tab) => isNewPreviewTab(tab)))
-  const hasSideQuestionTab = createMemo(() => fm.openFiles().some((tab) => isSideQuestionTab(tab)))
-  const hasBrowserTab = createMemo(() => fm.openFiles().some((tab) => isBrowserTab(tab)))
+  const fileTabs = createMemo(() => fm.openFiles().filter((t) => !pt.isSpecialPreviewTab(t)))
+  const hasFilesEmptyTab = createMemo(() => fm.openFiles().some(pt.isFilesPreviewTab))
+  const hasReviewTab = createMemo(() => fm.openFiles().some(pt.isDiffPreviewTab))
+  const hasHistoryTab = createMemo(() => fm.openFiles().some(pt.isHistoryPreviewTab))
+  const hasNewTab = createMemo(() => fm.openFiles().some(pt.isNewPreviewTab))
+  const hasSideQuestionTab = createMemo(() => fm.openFiles().some(pt.isSideQuestionTab))
+  const hasBrowserTab = createMemo(() => fm.openFiles().some(pt.isBrowserTab))
 
-  const isFilesEmptyActive = createMemo(() => isFilesPreviewTab(props.activePreviewTab()))
+  const isFilesEmptyActive = createMemo(() => pt.isFilesPreviewTab(props.activePreviewTab()))
   const activeRealFilePath = createMemo(() => {
     const tab = props.activePreviewTab()
-    return tab && !isSpecialPreviewTab(tab) ? tab : null
+    return tab && !pt.isSpecialPreviewTab(tab) ? tab : null
   })
   const isFileOrFilesActive = createMemo(
     () => isFilesEmptyActive() || activeRealFilePath() !== null
   )
-  const isReviewActive = createMemo(() => isDiffPreviewTab(props.activePreviewTab()))
-  const isHistoryActive = createMemo(() => isHistoryPreviewTab(props.activePreviewTab()))
-  const isNewTabActive = createMemo(() => isNewPreviewTab(props.activePreviewTab()))
-  const isSideQuestionActive = createMemo(() => isSideQuestionTab(props.activePreviewTab()))
-  const isBrowserActive = createMemo(() => isBrowserTab(props.activePreviewTab()))
-  const activeSubagentId = createMemo(() => parseSubagentPreviewTab(props.activePreviewTab()))
+  const isReviewActive = createMemo(() => pt.isDiffPreviewTab(props.activePreviewTab()))
+  const isHistoryActive = createMemo(() => pt.isHistoryPreviewTab(props.activePreviewTab()))
+  const isNewTabActive = createMemo(() => pt.isNewPreviewTab(props.activePreviewTab()))
+  const isSideQuestionActive = createMemo(() => pt.isSideQuestionTab(props.activePreviewTab()))
+  const isBrowserActive = createMemo(() => pt.isBrowserTab(props.activePreviewTab()))
+  const activeSubagentId = createMemo(() => pt.parseSubagentPreviewTab(props.activePreviewTab()))
+  const showSubagentRailToggle = createMemo(
+    () =>
+      activeSubagentId() !== null &&
+      props.subagents.some((node) => node.childConversationIds.length > 0)
+  )
 
   const fileRailVisible = createMemo(
     () => props.sidePanelOpen && isFileOrFilesActive() && props.fileRailOpen
@@ -152,10 +149,13 @@ export function ConversationPreviewSplit(props: {
           activeIndex={fm.activeFileIdx()}
           subagents={props.subagents}
           expanded={props.sidePanelExpanded}
+          showSubagentRailToggle={showSubagentRailToggle()}
+          subagentRailOpen={subagentRailOpen()}
           onSelect={(index) => fm.setActiveFileIdx(index)}
           onCloseTab={fm.closeFile}
           onNewTab={fm.openNewTab}
           onToggleExpanded={props.onToggleExpanded}
+          onToggleSubagentRail={() => setSubagentRailOpen((prev) => !prev)}
           onCloseSidePanel={props.onCloseSidePanel}
         />
 
@@ -263,10 +263,9 @@ export function ConversationPreviewSplit(props: {
                     activeParentConversationId={props.activeParentConversationId}
                     subagents={props.subagents}
                     displayPreferences={props.displayPreferences}
-                    isFullView={props.sidePanelExpanded}
+                    railOpen={subagentRailOpen()}
                     onSelectSubagent={(nextId) => fm.openSubagentTab(nextId, true)}
                     onOpenFile={fm.openFile}
-                    onOpenFullView={() => props.onToggleExpanded()}
                     onStopSubagent={props.onStopSubagent}
                     onSendMessage={props.onSendSubagentMessage}
                   />

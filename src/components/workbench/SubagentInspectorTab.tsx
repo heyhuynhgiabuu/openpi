@@ -20,12 +20,10 @@ import { SystemMsg } from '../conversation/SystemMessage'
 import { UserMessage } from '../conversation/UserMessage'
 import {
   capitalizeSubagentName,
-  isSubagentFailed,
   isSubagentWorking,
   subagentDisplayName,
 } from '../../lib/subagentDisplay'
 import { SubagentComposer } from './SubagentComposer'
-import { SubagentInspectorHeader } from './SubagentInspectorHeader'
 import { SubagentInspectorRail } from './SubagentInspectorRail'
 import { SubagentPromptCard } from './SubagentPromptCard'
 
@@ -34,10 +32,9 @@ export interface SubagentInspectorTabProps {
   activeParentConversationId: number | null
   subagents: readonly OpenPiSubagentNode[]
   displayPreferences: DisplayPreferences
-  isFullView?: boolean
+  railOpen?: boolean
   onSelectSubagent: (childConversationId: number) => void
   onOpenFile: (relPath: string) => void
-  onOpenFullView: (childConversationId: number) => void
   onStopSubagent?: (selector: { name?: string; childConversationId?: number }) => Promise<void>
   onSendMessage?: (
     childConversationId: number,
@@ -80,10 +77,6 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
     const node = activeNode()
     return (node ? isSubagentWorking(node) : false) || view.isStreaming()
   })
-  const isFailed = createMemo(() => {
-    const node = activeNode()
-    return Boolean(node && !isWorking() && isSubagentFailed(node))
-  })
   const canMessage = createMemo(() => {
     const node = activeNode()
     return Boolean(node?.background && node.status !== 'stopped')
@@ -95,7 +88,6 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
     return 'Subagent transcript'
   })
 
-  const [railOpen, setRailOpen] = createSignal(false)
   const [stoppingId, setStoppingId] = createSignal<number | null>(null)
   const [stopError, setStopError] = createSignal<string | null>(null)
   const stopping = () => stoppingId() === props.childConversationId
@@ -145,29 +137,9 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
   const canStop = createMemo(() =>
     Boolean(activeNode()?.background && activeNode()?.status !== 'stopped' && props.onStopSubagent)
   )
-  const titleTooltip = createMemo(() => activeNode()?.taskPreview ?? title())
-  const isBackground = createMemo(() => Boolean(activeNode()?.background))
-  const hasRail = createMemo(() => inspectableSubagents().length > 0)
-  const isFullView = createMemo(() => Boolean(props.isFullView))
 
   return (
     <div class="subagent-inspector">
-      <SubagentInspectorHeader
-        title={title()}
-        titleTooltip={titleTooltip()}
-        isWorking={isWorking()}
-        isFailed={isFailed()}
-        isBackground={isBackground()}
-        canStop={canStop()}
-        stopping={stopping()}
-        isFullView={isFullView()}
-        hasRail={hasRail()}
-        railOpen={railOpen()}
-        onStop={() => void handleStop()}
-        onToggleFullView={() => props.onOpenFullView(props.childConversationId)}
-        onToggleRail={() => setRailOpen((prev) => !prev)}
-      />
-
       <div class="subagent-inspector-body">
         <div class="subagent-inspector-stream">
           <Show when={view.hasMoreBefore()}>
@@ -256,7 +228,7 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
           </Show>
         </div>
 
-        <Show when={railOpen() && inspectableSubagents().length > 0}>
+        <Show when={Boolean(props.railOpen) && inspectableSubagents().length > 0}>
           <SubagentInspectorRail
             childConversationId={props.childConversationId}
             working={workingSubagents()}
@@ -275,7 +247,10 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
             preset={activeNode()?.preset}
             canMessage={canMessage()}
             isWorking={isWorking()}
+            canStop={canStop()}
+            stopping={stopping()}
             disabledReason={disabledReason()}
+            onStop={() => void handleStop()}
             onSendMessage={props.onSendMessage}
           />
         )}

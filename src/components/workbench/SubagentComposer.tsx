@@ -1,6 +1,7 @@
-import { ArrowUp, Bot } from '@/lib/icons'
+import { ArrowUp, Bot, Square } from '@/lib/icons'
 import { createSignal, onCleanup, Show } from 'solid-js'
 import type { SendSubagentMessageResult } from '../../lib/ipc'
+import { capitalizeSubagentName } from '../../lib/subagentDisplay'
 
 export interface SubagentComposerProps {
   childConversationId: number
@@ -8,7 +9,10 @@ export interface SubagentComposerProps {
   preset?: string | null
   canMessage: boolean
   isWorking: boolean
+  canStop?: boolean
+  stopping?: boolean
   disabledReason?: string
+  onStop?: () => void
   onSendMessage?: (
     childConversationId: number,
     message: string,
@@ -29,6 +33,8 @@ export function SubagentComposer(props: SubagentComposerProps) {
   onCleanup(() => {
     disposed = true
   })
+
+  const chipLabel = () => capitalizeSubagentName(props.preset || props.label)
 
   const submit = async () => {
     const text = draft().trim()
@@ -59,9 +65,20 @@ export function SubagentComposer(props: SubagentComposerProps) {
         fallback={
           <div class="subagent-composer-readonly">
             <Bot size={13} aria-hidden="true" />
-            <span>{props.preset || props.label}</span>
+            <span>{chipLabel()}</span>
             <span class="subagent-composer-sep">·</span>
             <span>{props.disabledReason ?? 'Foreground subagent'}</span>
+            <Show when={props.canStop && props.onStop}>
+              <button
+                type="button"
+                class="subagent-composer-stop subagent-composer-stop--end"
+                disabled={props.stopping}
+                onClick={() => props.onStop?.()}
+              >
+                <Square size={10} aria-hidden="true" />
+                <span>{props.stopping ? 'Stopping…' : 'Stop'}</span>
+              </button>
+            </Show>
           </div>
         }
       >
@@ -85,21 +102,34 @@ export function SubagentComposer(props: SubagentComposerProps) {
           <div class="subagent-composer-bar">
             <span class="subagent-composer-chip">
               <Bot size={13} aria-hidden="true" />
-              <span>{props.preset || props.label}</span>
+              <span>{chipLabel()}</span>
               <Show when={props.isWorking}>
                 <span class="subagent-composer-mode">steer</span>
               </Show>
             </span>
-            <button
-              type="button"
-              class="subagent-composer-send"
-              disabled={sending() || draft().trim().length === 0}
-              aria-label="Send message to subagent"
-              title={props.isWorking ? 'Steer subagent (Enter)' : 'Send message (Enter)'}
-              onClick={() => void submit()}
-            >
-              <ArrowUp size={13} aria-hidden="true" />
-            </button>
+            <div class="subagent-composer-actions">
+              <Show when={props.canStop && props.onStop}>
+                <button
+                  type="button"
+                  class="subagent-composer-stop"
+                  disabled={props.stopping}
+                  onClick={() => props.onStop?.()}
+                >
+                  <Square size={10} aria-hidden="true" />
+                  <span>{props.stopping ? 'Stopping…' : 'Stop'}</span>
+                </button>
+              </Show>
+              <button
+                type="button"
+                class="subagent-composer-send"
+                disabled={sending() || draft().trim().length === 0}
+                aria-label="Send message to subagent"
+                title={props.isWorking ? 'Steer subagent (Enter)' : 'Send message (Enter)'}
+                onClick={() => void submit()}
+              >
+                <ArrowUp size={13} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </Show>
