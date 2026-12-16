@@ -12,6 +12,11 @@ import {
 import { useConversationView } from '../../hooks/useConversationView'
 import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
+import {
+  blockedSubagentIdSet,
+  inlineSubagentGatesForRoot,
+  useExtensionUiStore,
+} from '../../lib/extensionUiStore'
 import type { OpenPiSubagentNode, SendSubagentMessageResult } from '../../lib/ipc'
 import { groupMessages, type RenderItem } from '../conversation/ConversationPane'
 import { ExtensionResponseCard } from '../conversation/ExtensionResponseCard'
@@ -24,6 +29,7 @@ import {
   subagentDisplayName,
 } from '../../lib/subagentDisplay'
 import { SubagentComposer } from './SubagentComposer'
+import { SubagentInlineGateCard } from './SubagentInlineGateCard'
 import { SubagentInspectorRail } from './SubagentInspectorRail'
 import { SubagentPromptCard } from './SubagentPromptCard'
 
@@ -53,15 +59,25 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
       : null
   )
   const view = useConversationView(subscribedId)
+  const uiStore = useExtensionUiStore()
 
+  const blockedGatesForRoot = createMemo(() =>
+    inlineSubagentGatesForRoot(uiStore.queue(), props.activeParentConversationId)
+  )
+  const activeChildGates = createMemo(() =>
+    blockedGatesForRoot().filter((req) => req.context?.conversationId === props.childConversationId)
+  )
+  const blockedChildIds = createMemo(() => blockedSubagentIdSet(blockedGatesForRoot()))
+  const isBlockedNode = (node: OpenPiSubagentNode) =>
+    node.childConversationIds.some((id) => blockedChildIds().has(id))
   const inspectableSubagents = createMemo(() =>
     props.subagents.filter((node) => node.childConversationIds.length > 0)
   )
   const workingSubagents = createMemo(() =>
-    inspectableSubagents().filter((node) => isSubagentWorking(node))
+    inspectableSubagents().filter((node) => isSubagentWorking(node) && !isBlockedNode(node))
   )
   const completedSubagents = createMemo(() =>
-    inspectableSubagents().filter((node) => !isSubagentWorking(node))
+    inspectableSubagents().filter((node) => !isSubagentWorking(node) && !isBlockedNode(node))
   )
   const activeNode = createMemo(() =>
     props.subagents.find((node) => node.childConversationIds.includes(props.childConversationId))
@@ -78,15 +94,13 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
     const node = activeNode()
     return (node ? isSubagentWorking(node) : false) || view.isStreaming()
   })
-  const canMessage = createMemo(() => {
-    const node = activeNode()
-    return Boolean(node?.background && node.status !== 'stopped')
-  })
+  const canMessage = createMemo(() =>
+    Boolean(activeNode()?.background && activeNode()?.status !== 'stopped')
+  )
   const disabledReason = createMemo(() => {
     const node = activeNode()
     if (node?.status === 'stopped') return 'Subagent stopped'
-    if (node && !node.background) return 'Foreground subagent'
-    return 'Subagent transcript'
+    return node && !node.background ? 'Foreground subagent' : 'Subagent transcript'
   })
 
   const [stoppingId, setStoppingId] = createSignal<number | null>(null)
@@ -230,15 +244,39 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
           </Show>
         </div>
 
-        <Show when={Boolean(props.railOpen) && inspectableSubagents().length > 0}>
+        <Show
+          when={
+            Boolean(props.railOpen) &&
+            (inspectableSubagents().length > 0 || blockedGatesForRoot().length > 0)
+          }
+        >
           <SubagentInspectorRail
             childConversationId={props.childConversationId}
             working={workingSubagents()}
             completed={completedSubagents()}
+            subagents={props.subagents}
+            blockedGates={blockedGatesForRoot()}
             onSelectSubagent={props.onSelectSubagent}
+            onDenyGate={(gateId) => uiStore.respondById(gateId, { confirmed: false })}
           />
         </Show>
       </div>
+
+      <Show when={activeChildGates()[0]} keyed>
+        {(gate) => (
+          <SubagentInlineGateCard
+            request={gate}
+            queuedCount={activeChildGates().length}
+            onConfirm={(confirmed, rememberScope) =>
+              uiStore.respondById(
+                gate.id,
+                rememberScope ? { confirmed, rememberScope } : { confirmed }
+              )
+            }
+            onCancel={() => uiStore.dismissById(gate.id)}
+          />
+        )}
+      </Show>
 
       <Show when={stopError()}>{(msg) => <div class="subagent-composer-error">{msg()}</div>}</Show>
       <Show when={props.childConversationId} keyed>

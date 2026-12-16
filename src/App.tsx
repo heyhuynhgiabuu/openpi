@@ -29,6 +29,7 @@ import { useSessionActivity } from './hooks/useSessionActivity'
 const SshWorkspaceModal = lazy(() =>
   import('./components/remote/SshWorkspaceModal').then((m) => ({ default: m.SshWorkspaceModal }))
 )
+import { parseDurableConversationId } from './lib/conversationViewAdapter'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction } from './lib/ipc'
 import type { KeybindingOverrides } from './lib/keybindings'
@@ -120,6 +121,12 @@ export default function App() {
     setCustomizationsInitialTab: modals.setCustomizationsInitialTab,
     setConnectProviderOpen: modals.setConnectProviderOpen,
   })
+
+  const activeRootConversationId = createMemo(() =>
+    session.ready && !modals.homescreenOpen()
+      ? parseDurableConversationId(session.ready.sessionFile)
+      : null
+  )
 
   return (
     <>
@@ -266,7 +273,6 @@ export default function App() {
                 onArchiveCancel={() => archive.setArchivePending(null)}
                 onToggleHiddenModel={fileManager.toggleHiddenModel}
               />
-              <ExtensionUiOverlay />
               <ConfirmDialog
                 open={pendingDelete() !== null}
                 title="Delete session?"
@@ -279,6 +285,7 @@ export default function App() {
           )
         }}
       </Show>
+      <ExtensionUiOverlay activeRootConversationId={activeRootConversationId()} />
       <Show when={modals.sshModalOpen()}>
         <Loading>
           <SshWorkspaceModal

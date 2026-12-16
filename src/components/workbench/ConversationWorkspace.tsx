@@ -9,6 +9,7 @@ import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { OverviewCard } from './OverviewCard'
 import type { ReviewGitSelection } from '../review/ReviewPane'
+import { SubagentBlockedBanner } from './SubagentBlockedBanner'
 import { SubSessionBreadcrumb } from './SubSessionBreadcrumb'
 import type { ConversationWorkspaceProps } from './conversationWorkspaceTypes'
 import { useCoreSlashCommands } from './useCoreSlashCommands'
@@ -105,6 +106,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             />
             <Show when={props.overviewOpen}>
               <OverviewCard
+                activeRootConversationId={activeParentConversationId()}
                 changeCount={props.changeCount}
                 reviewChangeCount={reviewChangeCount()}
                 subagents={props.session.subagents}
@@ -146,6 +148,12 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               setRequestedDiffSelection(null)
               props.onOpenReview(true)
             }}
+          />
+
+          <SubagentBlockedBanner
+            activeRootConversationId={activeParentConversationId()}
+            subagents={props.session.subagents}
+            onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
           />
 
           <Composer
