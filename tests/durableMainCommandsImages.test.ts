@@ -34,7 +34,11 @@ function makeWorld(options?: { vision?: boolean }) {
       return { status: 'done' }
     },
     queue: async (_id, content, mode, displayText) => {
-      queued.push({ content, mode, displayText })
+      queued.push({
+        content,
+        mode,
+        displayText: typeof displayText === 'string' ? displayText : displayText?.displayText,
+      })
       return { settled: Promise.resolve({ status: 'done' }) }
     },
     getImageProcessor: async () => processor,

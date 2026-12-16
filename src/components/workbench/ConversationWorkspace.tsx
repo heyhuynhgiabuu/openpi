@@ -166,6 +166,9 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             promptHistory={props.promptHistory}
             steeringQueue={props.session.steeringQueue}
             followUpQueue={props.session.followUpQueue}
+            queuedItems={props.session.queuedItems}
+            onWithdrawQueued={props.session.withdrawQueuedMessage}
+            onDeleteQueued={props.session.deleteQueuedMessage}
             setTextareaRef={props.session.setTextareaRef}
             cwd={props.cwd}
             attachedFiles={props.fm.attachedFiles()}

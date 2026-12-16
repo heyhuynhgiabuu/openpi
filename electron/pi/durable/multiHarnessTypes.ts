@@ -13,6 +13,7 @@ import type { ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import type { ConversationPermissionState, PermissionMode } from '../../../src/lib/permissionTypes'
 import type { PermissionStore } from '../../services/permissionStore'
 import type {
+  AbortSubmissionResult,
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
   CustomizationDiagnostic,
@@ -35,6 +36,7 @@ import type {
   DurableQueued,
   DurableSubmitResult,
 } from './types'
+import type { QueuedTextInput } from './queued'
 import type { SessionFileHeader, SessionFileResult } from './sessionFile'
 import type { DurableStats } from './stats'
 import type { ConversationViewMeta } from './viewProjector'
@@ -146,9 +148,10 @@ export interface MultiDurableHarness {
     conversationId: number,
     content: UserInput,
     mode: 'steer' | 'followUp',
-    displayText?: string,
+    displayText?: QueuedTextInput,
     requestId?: string
   ): Promise<DurableQueued>
+  abortSubmission(conversationId: number, submissionId: number): Promise<AbortSubmissionResult>
   /** Shared pi-images processor; undefined when unavailable. */
   getImageProcessor(): Promise<ImageProcessor | undefined>
   abort(conversationId: number): Promise<void>

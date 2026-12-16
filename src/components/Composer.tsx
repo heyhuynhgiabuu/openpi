@@ -152,7 +152,13 @@ export const Composer: Component<ComposerProps> = (props) => {
         </Show>
 
         {/* ── Pending queue list ────────────────────────────────────── */}
-        <QueueList steeringQueue={props.steeringQueue} followUpQueue={props.followUpQueue} />
+        <QueueList
+          steeringQueue={props.steeringQueue}
+          followUpQueue={props.followUpQueue}
+          queuedItems={props.queuedItems}
+          onWithdrawQueued={props.onWithdrawQueued}
+          onDeleteQueued={props.onDeleteQueued}
+        />
 
         {/* ── Composer box ─────────────────────────────────────────────── */}
         <div

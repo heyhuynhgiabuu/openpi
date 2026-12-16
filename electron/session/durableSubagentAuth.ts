@@ -1,3 +1,4 @@
+import type { AbortSubmissionResult } from '../../src/lib/ipc'
 import { isWorktree } from '../git/worktree'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { durableSessionPath } from './durablePath'
@@ -62,8 +63,16 @@ export function createAuthorizedSubagentHandlers(deps: {
   getHarness: () => Promise<MultiDurableHarness>
   sessionIndex: SessionIndexStore
   getActiveCwd: () => string | null
+  getActiveConversationId?: () => number | null
 }) {
   return {
+    abortSubmission: async (
+      conversationId: number,
+      submissionId: number
+    ): Promise<AbortSubmissionResult> => {
+      if (deps.getActiveConversationId?.() !== conversationId) return { status: 'not_found' }
+      return (await deps.getHarness()).abortSubmission(conversationId, submissionId)
+    },
     authorizeSubagentConversation: async (id: number) =>
       authorizeDurableSubagent(id, await deps.getHarness(), deps.sessionIndex, deps.getActiveCwd()),
     stopSubagent: async (

@@ -155,6 +155,7 @@ export function createDurableMainHost(
     getHarness,
     sessionIndex,
     getActiveCwd: () => active?.cwd ?? null,
+    getActiveConversationId: () => active?.conversationId ?? null,
   })
   const views = createDurableMainViewManager({
     getHarness,

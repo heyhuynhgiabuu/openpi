@@ -1880,6 +1880,43 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.pq-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 0.12s ease;
+}
+.pq-row:hover .pq-actions,
+.pq-row:focus-within .pq-actions {
+  opacity: 1;
+}
+.pq-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--r-xs, 4px);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+}
+.pq-action:hover:not(:disabled),
+.pq-action:focus-visible {
+  background: var(--surface-card);
+  color: var(--ink);
+}
+.pq-action--danger:hover:not(:disabled),
+.pq-action--danger:focus-visible {
+  color: var(--danger);
+}
+.pq-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 
 /* ── Delivery mode segmented control (toolbar, streaming only) ───────────── */
 .delivery-seg {

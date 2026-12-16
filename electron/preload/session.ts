@@ -1,5 +1,7 @@
 import { ipcRenderer } from 'electron'
 import type {
+  AbortSubmissionRequest,
+  AbortSubmissionResult,
   ActivityEntry,
   AppInfo,
   BashExecutionResult,
@@ -42,6 +44,8 @@ import type {
 } from '../../src/lib/ipc'
 import {
   IPC,
+  abortSubmissionRequestSchema,
+  abortSubmissionResultSchema,
   activityEntrySchema,
   activitySnapshotSchema,
   markNotificationsReadSchema,
@@ -73,6 +77,10 @@ export const sessionApi = {
   bash: (command: string, excludeFromContext = false): Promise<BashExecutionResult> =>
     ipcRenderer.invoke(IPC.SESSION_BASH, { command, excludeFromContext }),
   abort: (): Promise<void> => ipcRenderer.invoke(IPC.SESSION_ABORT),
+  abortSubmission: (payload: AbortSubmissionRequest): Promise<AbortSubmissionResult> =>
+    ipcRenderer
+      .invoke(IPC.ABORT_SUBMISSION, abortSubmissionRequestSchema.parse(payload))
+      .then((raw) => abortSubmissionResultSchema.parse(raw)),
 
   getModels: (): Promise<ModelInfo[]> => ipcRenderer.invoke(IPC.GET_MODELS),
   setModel: (payload: SetModel): Promise<void> => ipcRenderer.invoke(IPC.SET_MODEL, payload),

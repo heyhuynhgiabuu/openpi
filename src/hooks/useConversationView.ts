@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal } from 'solid-js'
 import { createConversationViewClient } from '../lib/conversationViewClient'
 import { acquireConversationView, releaseConversationView } from '../lib/conversationViewSubs'
 import { conversationViewToMessages, extractViewDerivedState } from '../lib/conversationViewAdapter'
-import type { OpenPiConversationEntry, OpenPiConversationView } from '../lib/ipc'
+import type { OpenPiConversationEntry, OpenPiConversationView, OpenPiQueuedItem } from '../lib/ipc'
 import type { Message } from '../types/session'
 
 /**
@@ -151,6 +151,7 @@ export function useConversationView(getConversationId: () => number | null) {
     isStreaming: createMemo(() => derived().isStreaming),
     steeringQueue: createMemo(() => derived().steeringQueue),
     followUpQueue: createMemo(() => derived().followUpQueue),
+    queuedItems: createMemo<OpenPiQueuedItem[]>(() => view()?.queue.items ?? []),
     sessionName: createMemo(() => derived().sessionName),
     subagents: createMemo(() => derived().subagents),
     hasMoreBefore,
@@ -181,6 +182,7 @@ export function selectActiveConversationSignals(
     isStreaming: createMemo(() => (isDurable() ? view.isStreaming() : legacy.isStreaming())),
     steeringQueue: createMemo(() => (isDurable() ? view.steeringQueue() : legacy.steeringQueue())),
     followUpQueue: createMemo(() => (isDurable() ? view.followUpQueue() : legacy.followUpQueue())),
+    queuedItems: createMemo<OpenPiQueuedItem[]>(() => (isDurable() ? view.queuedItems() : [])),
     sessionName: createMemo(() =>
       isDurable() ? (view.sessionName() ?? legacy.sessionName()) : legacy.sessionName()
     ),

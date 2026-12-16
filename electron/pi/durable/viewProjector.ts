@@ -39,12 +39,14 @@ export interface ProjectConversationViewInput {
   subagentRegistry?: SubagentRegistryState | Readonly<Record<string, BackgroundSubagentEntry>>
   meta: ConversationViewMeta
   queuedTextFor?: (submissionId: number) => string | undefined
+  queuedDraftFor?: (submissionId: number) => string | undefined
 }
 
 export function projectConversationView(
   input: ProjectConversationViewInput
 ): OpenPiConversationView {
-  const { conversationView, taskGraph, subagentRegistry, meta, queuedTextFor } = input
+  const { conversationView, taskGraph, subagentRegistry, meta, queuedTextFor, queuedDraftFor } =
+    input
   const conversationId = Number(conversationView.conversation.id)
 
   const entries: OpenPiConversationEntry[] = []
@@ -54,7 +56,7 @@ export function projectConversationView(
   }
 
   const { live, hasActiveRun, hasActiveCompaction } = projectLiveDoc(conversationView.docs)
-  const queue = projectInboxQueue(conversationView.docs, queuedTextFor)
+  const queue = projectInboxQueue(conversationView.docs, queuedTextFor, queuedDraftFor)
   const subagents = projectSubagents(conversationId, taskGraph, subagentRegistry, entries)
 
   let status: OpenPiConversationView['status'] = 'idle'
