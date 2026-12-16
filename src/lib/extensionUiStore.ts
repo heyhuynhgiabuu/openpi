@@ -38,6 +38,7 @@ export function isInlineSubagentGate(
 const [queue, setQueue] = createSignal<ExtensionUiRequest[]>([])
 
 let refCount = 0
+let pendingClear = false
 let unsubRequest: (() => void) | null = null
 let unsubEvent: (() => void) | null = null
 
@@ -75,6 +76,10 @@ function unsubscribeIpc(): void {
 }
 
 function acquireExtensionUiStore(): void {
+  if (pendingClear) {
+    pendingClear = false
+    setQueue([])
+  }
   refCount += 1
   if (refCount === 1) subscribeIpc()
 }
@@ -91,9 +96,13 @@ function releaseExtensionUiStore(): void {
     }
   }
   unsubscribeIpc()
+  pendingClear = true
   // Defer signal clear out of Solid 2.0 `onCleanup` (`solid2/no-reactive-write-in-cleanup`).
   queueMicrotask(() => {
-    if (refCount === 0) setQueue([])
+    if (refCount === 0 && pendingClear) {
+      pendingClear = false
+      setQueue([])
+    }
   })
 }
 
@@ -146,5 +155,6 @@ export function blockedSubagentIdSet(gates: readonly ConfirmExtensionUiRequest[]
 export function resetExtensionUiStore(): void {
   unsubscribeIpc()
   refCount = 0
+  pendingClear = false
   setQueue([])
 }

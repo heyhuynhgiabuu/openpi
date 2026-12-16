@@ -194,7 +194,6 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
             <div class="rp-overview-subagent-list">
               <For each={workingSubagents()}>
                 {(node) => {
-                  const childId = node.childConversationIds[0]
                   const blocked = () => isNodeBlocked(node)
                   return (
                     <button
@@ -202,7 +201,10 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
                       class={`rp-overview-subagent is-working${blocked() ? ' is-blocked' : ''}`}
                       title={subagentTooltip(node)}
                       onClick={() => {
-                        if (childId !== undefined) props.onOpenSubagent(childId)
+                        const targetId =
+                          node.childConversationIds.find((id) => blockedChildIds().has(id)) ??
+                          node.childConversationIds[0]
+                        if (targetId !== undefined) props.onOpenSubagent(targetId)
                       }}
                     >
                       <Show
