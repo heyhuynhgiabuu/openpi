@@ -16,14 +16,7 @@ function makeMsg(
   id: string,
   overrides: Partial<SessionHistoryMessage> = {}
 ): SessionHistoryMessage {
-  return {
-    id,
-    role: 'assistant',
-    text: '',
-    toolCards: [],
-    timestamp: 1000,
-    ...overrides,
-  }
+  return { id, role: 'assistant', text: '', toolCards: [], timestamp: 1000, ...overrides }
 }
 
 function makeCard(overrides: Partial<ToolCard> = {}): ToolCard {
@@ -40,7 +33,7 @@ function makeCard(overrides: Partial<ToolCard> = {}): ToolCard {
 
 afterEach(() => cleanup())
 
-describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
+describe('PR B: Antigravity-style inline StepsProgressTrigger & StepsListCard', () => {
   it('parses update_steps, update_plan, todowrite, todo_write, array-key fallback, and status normalization', () => {
     const plan = parseChecklistArgs({
       steps: 'not-an-array',
@@ -86,10 +79,9 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
     ).toBe(true)
   })
 
-  it('coalesces updates without flicker when a newer checklist call is streaming with partial args', () => {
+  it('coalesces without flicker while streaming and disappears completely once all steps are done (2/2)', () => {
     const first = makeCard({
       toolCallId: 's1',
-      toolName: 'update_steps',
       args: {
         steps: [
           { title: 'Step one', status: 'done' },
@@ -97,12 +89,7 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
         ],
       },
     })
-    const streamingSecond = makeCard({
-      toolCallId: 's2',
-      toolName: 'update_steps',
-      args: {},
-      streaming: true,
-    })
+    const streamingSecond = makeCard({ toolCallId: 's2', args: {}, streaming: true })
     const [messages, setMessages] = createSignal<SessionHistoryMessage[]>([
       makeMsg('m1', { toolCards: [first] }),
       makeMsg('m2', { toolCards: [streamingSecond], streaming: true }),
@@ -117,18 +104,20 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
     ))
     flush()
 
-    expect(container.querySelectorAll('.steps-card').length).toBe(1)
-    expect(container.querySelector('.steps-card-count')?.textContent).toBe('1/2 steps')
+    expect(container.querySelectorAll('.steps-trigger').length).toBe(1)
+    expect(container.querySelector('.steps-trigger-count')?.textContent).toBe('1/2 steps')
+    expect(container.querySelector('.steps-progress-ring')).toBeTruthy()
+    expect(container.querySelector('.steps-card')).toBeTruthy()
     expect(container.querySelector('.steps-card-icon.spin')).toBeTruthy()
     expect(container.querySelector('.tool-row')).toBeNull()
 
+    // Reach 2/2 done -> both inline trigger and box disappear completely.
     setMessages([
       makeMsg('m1', { toolCards: [first] }),
       makeMsg('m2', {
         toolCards: [
           makeCard({
             toolCallId: 's2',
-            toolName: 'update_steps',
             args: {
               steps: [
                 { title: 'Step one', status: 'done' },
@@ -140,7 +129,8 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
       }),
     ])
     flush()
-    expect(container.querySelector('.steps-card-count')?.textContent).toBe('2/2 steps')
+    expect(container.querySelector('.steps-trigger')).toBeNull()
+    expect(container.querySelector('.steps-card')).toBeNull()
   })
 
   it('keeps errored checklist calls visible in TurnWorklog without overwriting an earlier valid snapshot', () => {
@@ -170,7 +160,7 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
     ))
     flush()
 
-    expect(container.querySelector('.steps-card-title')?.textContent).toBe('Valid step')
+    expect(container.querySelector('.steps-trigger-count')?.textContent).toBe('0/1 steps')
     expect(container.querySelector('.tool-row.is-error')).toBeTruthy()
   })
 
@@ -189,11 +179,12 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
       />
     ))
     flush()
+    expect(container.querySelector('.steps-trigger')).toBeNull()
     expect(container.querySelector('.steps-card')).toBeNull()
     expect(container.querySelector('.tool-row')).toBeTruthy()
   })
 
-  it('preserves user collapse across subsequent step updates and renders static icon when stopped', () => {
+  it('preserves user collapse across updates, renders static icon when stopped, and exposes sr-only status', () => {
     const [streaming, setStreaming] = createSignal(true)
     const [messages, setMessages] = createSignal<SessionHistoryMessage[]>([
       makeMsg('m1', {
@@ -214,20 +205,18 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
     ))
     flush()
 
-    // Stop streaming -> in_progress icon must NOT spin, incomplete card stays expanded.
-    setStreaming(false)
-    flush()
-    expect(container.querySelector('.steps-card-list')).toBeTruthy()
-    expect(container.querySelector('.steps-card-icon.spin')).toBeNull()
+    // While streaming, card is expanded and exposes .sr-only status.
+    expect(container.querySelector('.steps-card')).toBeTruthy()
+    expect(container.querySelector('.steps-card-item .sr-only')?.textContent).toBe('In progress: ')
 
-    // User collapses manually -> stays collapsed even when a new update_steps arrives.
-    const header = container.querySelector<HTMLButtonElement>('.steps-card-header')
-    if (!header) throw new Error('expected .steps-card-header')
-    fireEvent.click(header)
+    // User clicks inline trigger to collapse -> box disappears, only inline trigger remains.
+    const trigger = container.querySelector<HTMLButtonElement>('.steps-trigger')
+    if (!trigger) throw new Error('expected .steps-trigger')
+    fireEvent.click(trigger)
     flush()
-    expect(container.querySelector('.steps-card-list')).toBeNull()
+    expect(container.querySelector('.steps-card')).toBeNull()
 
-    setStreaming(true)
+    // Subsequent step update preserves user's collapsed choice.
     setMessages([
       makeMsg('m1', {
         toolCards: [
@@ -244,39 +233,37 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
       }),
     ])
     flush()
-    expect(container.querySelector('.steps-card-list')).toBeNull()
-    expect(container.querySelector('.steps-card-count')?.textContent).toBe('1/2 steps')
+    expect(container.querySelector('.steps-card')).toBeNull()
+    expect(container.querySelector('.steps-trigger-count')?.textContent).toBe('1/2 steps')
+
+    // Re-expand after streaming stops -> static icon (no .spin).
+    setStreaming(false)
+    fireEvent.click(trigger)
+    flush()
+    expect(container.querySelector('.steps-card')).toBeTruthy()
+    expect(container.querySelector('.steps-card-icon.spin')).toBeNull()
   })
 
-  it('renders exactly one StepsCard above multi-chunk interleaved turns without leaking plan calls into worklog', () => {
+  it('places inline trigger beside Worked for Xs on multi-chunk turns and hides box until clicked when stopped', () => {
     const messages: SessionHistoryMessage[] = [
       makeMsg('m1', {
+        durationMs: 60_000,
         toolCards: [
           makeCard({
             toolCallId: 'p1',
             toolName: 'update_plan',
-            args: { plan: [{ step: 'Inspect', status: 'in_progress' }] },
-          }),
-          makeCard({ toolCallId: 'r1', toolName: 'read', args: { path: 'src/a.ts' } }),
-        ],
-      }),
-      makeMsg('m2', { text: 'First explanation' }),
-      makeMsg('m3', {
-        toolCards: [
-          makeCard({ toolCallId: 'e1', toolName: 'edit', args: { path: 'src/a.ts' } }),
-          makeCard({
-            toolCallId: 'p2',
-            toolName: 'update_plan',
             args: {
               plan: [
                 { step: 'Inspect', status: 'completed' },
-                { step: 'Verify', status: 'completed' },
+                { step: 'Verify', status: 'in_progress' },
               ],
             },
           }),
+          makeCard({ toolCallId: 'r1', toolName: 'read', args: { path: 'src/a.ts' } }),
+          makeCard({ toolCallId: 'e1', toolName: 'edit', args: { path: 'src/a.ts' } }),
         ],
       }),
-      makeMsg('m4', { text: 'Final summary' }),
+      makeMsg('m2', { text: 'Summary so far' }),
     ]
 
     const { container } = render(() => (
@@ -288,11 +275,18 @@ describe('PR B: Pure-renderer StepsCard & checklistSteps parser', () => {
     ))
     flush()
 
-    expect(container.querySelectorAll('.steps-card').length).toBe(1)
-    expect(container.querySelector('.steps-card-count')?.textContent).toBe('2/2 steps')
-    // Completed turn auto-collapses when allDone && !agentStreaming.
-    expect(container.querySelector('.steps-card-list')).toBeNull()
-    // Neither worklog chunk renders update_plan as a GenericToolRow.
+    const headerRow = container.querySelector('.turn-worklog-header-row')
+    expect(headerRow?.querySelector('.turn-worklog-toggle')).toBeTruthy()
+    expect(headerRow?.querySelector('.steps-trigger-count')?.textContent).toBe('1/2 steps')
+    // Collapsed when not streaming -> zero bordered box!
+    expect(container.querySelector('.steps-card')).toBeNull()
     expect(container.textContent).not.toContain('update_plan')
+
+    const trigger = headerRow?.querySelector<HTMLButtonElement>('.steps-trigger')
+    if (!trigger) throw new Error('expected inline .steps-trigger')
+    fireEvent.click(trigger)
+    flush()
+    expect(container.querySelector('.steps-card')).toBeTruthy()
+    expect(container.querySelectorAll('.steps-card-item').length).toBe(2)
   })
 })

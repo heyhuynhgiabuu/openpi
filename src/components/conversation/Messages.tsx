@@ -1,6 +1,7 @@
 import {
   type Component,
   createMemo,
+  createSignal,
   createStore,
   createTrackedEffect,
   For,
@@ -14,7 +15,7 @@ import { extractLatestChecklist, isChecklistToolCard } from './checklistSteps'
 import { type LiveActivity, LiveActivityRow } from './LiveActivityRow'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions } from './MessageActions'
-import { StepsCard } from './StepsCard'
+import { StepsListCard, StepsProgressTrigger } from './StepsCard'
 import { isSubagentToolName } from './ToolCardView'
 import {
   buildNarrativeChunks,
@@ -46,8 +47,22 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
   const [chunks, setChunks] = createStore<NarrativeChunk[]>([])
   createTrackedEffect(() => setChunks(reconcile(buildNarrativeChunks(props.messages), 'id')))
 
-  const checklist = createMemo(() => extractLatestChecklist(props.messages))
-  const hasContent = createMemo(() => chunks.length > 0 || checklist() !== null)
+  const rawChecklist = createMemo(() => extractLatestChecklist(props.messages))
+  const activeChecklist = createMemo(() => {
+    const snap = rawChecklist()
+    return snap && !snap.allDone ? snap : null
+  })
+  const [stepsUserExpanded, setStepsUserExpanded] = createSignal<boolean | null>(null)
+  const stepsExpanded = () =>
+    stepsUserExpanded() ?? (props.agentStreaming || Boolean(activeChecklist()?.hasFailed))
+  const toggleSteps = () => setStepsUserExpanded(!stepsExpanded())
+  const anchorWorkChunkId = createMemo(() => {
+    for (let i = chunks.length - 1; i >= 0; i -= 1) {
+      if (chunks[i].kind === 'work') return chunks[i].id
+    }
+    return null
+  })
+  const hasContent = createMemo(() => chunks.length > 0 || activeChecklist() !== null)
   const visibleWorkToolIds = createMemo(() => {
     const ids: string[] = []
     for (const chunk of chunks) {
@@ -100,14 +115,28 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
   return (
     <div class="message-row assistant-message-row">
       <div class="assistant-body">
-        <Show when={checklist()}>
-          {(snapshot) => <StepsCard snapshot={snapshot()} agentStreaming={props.agentStreaming} />}
+        <Show when={anchorWorkChunkId() === null ? activeChecklist() : null}>
+          {(snapshot) => (
+            <div class="turn-worklog">
+              <div class="turn-worklog-header-row">
+                <StepsProgressTrigger
+                  snapshot={snapshot()}
+                  expanded={stepsExpanded()}
+                  onToggle={toggleSteps}
+                />
+              </div>
+              <Show when={stepsExpanded()}>
+                <StepsListCard snapshot={snapshot()} agentStreaming={props.agentStreaming} />
+              </Show>
+            </div>
+          )}
         </Show>
 
         <For each={chunks}>
           {(chunk) => {
             if (chunk.kind === 'work') {
               const chunkStreaming = createMemo(() => props.agentStreaming && !chunk.followedByText)
+              const isStepsAnchor = createMemo(() => chunk.id === anchorWorkChunkId())
               return (
                 <TurnWorklog
                   segments={chunk.segments}
@@ -123,6 +152,27 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
                   resolveTaskId={props.resolveTaskId}
                   resolveTaskStatus={props.resolveTaskStatus}
                   displayPreferences={props.displayPreferences}
+                  stepsTrigger={
+                    <Show when={isStepsAnchor() ? activeChecklist() : null}>
+                      {(snapshot) => (
+                        <StepsProgressTrigger
+                          snapshot={snapshot()}
+                          expanded={stepsExpanded()}
+                          onToggle={toggleSteps}
+                        />
+                      )}
+                    </Show>
+                  }
+                  stepsPanel={
+                    <Show when={isStepsAnchor() && stepsExpanded() ? activeChecklist() : null}>
+                      {(snapshot) => (
+                        <StepsListCard
+                          snapshot={snapshot()}
+                          agentStreaming={props.agentStreaming}
+                        />
+                      )}
+                    </Show>
+                  }
                 />
               )
             }

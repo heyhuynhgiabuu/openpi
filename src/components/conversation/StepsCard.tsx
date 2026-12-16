@@ -1,20 +1,9 @@
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Circle,
-  CircleAlert,
-  CircleDashed,
-  CircleDot,
-  Loader2,
-} from '@/lib/icons'
-import { type Component, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { CheckCircle2, Circle, CircleAlert, CircleDashed, CircleDot, Loader2 } from '@/lib/icons'
+import { type Component, For, Match, Show, Switch } from 'solid-js'
 import type { ChecklistSnapshot, ChecklistStepStatus } from './checklistSteps'
 
-export interface StepsCardProps {
-  snapshot: ChecklistSnapshot
-  agentStreaming: boolean
-}
+const RING_RADIUS = 5.5
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 function stepStatusLabel(status: ChecklistStepStatus): string {
   switch (status) {
@@ -62,55 +51,93 @@ function StepStatusIcon(props: { status: ChecklistStepStatus; agentStreaming: bo
   )
 }
 
-/**
- * Pure-renderer checklist card coalescing `update_plan`, `update_steps`, `todowrite`,
- * and `todo_write` tool calls within a turn into one live-updating card.
- */
-export const StepsCard: Component<StepsCardProps> = (props) => {
-  const shouldAutoExpand = () =>
-    props.agentStreaming ||
-    props.snapshot.hasInProgress ||
-    props.snapshot.hasFailed ||
-    !props.snapshot.allDone
+export interface StepsProgressTriggerProps {
+  snapshot: ChecklistSnapshot
+  expanded: boolean
+  onToggle: () => void
+}
 
-  const [userExpanded, setUserExpanded] = createSignal<boolean | null>(null)
-  const expanded = () => userExpanded() ?? shouldAutoExpand()
-  const toggle = () => setUserExpanded(!expanded())
+/**
+ * Inline `◔ 4/5 steps` trigger matching Antigravity's header row next to `Worked for Xs >`.
+ */
+export const StepsProgressTrigger: Component<StepsProgressTriggerProps> = (props) => {
+  const dashOffset = () => {
+    const ratio =
+      props.snapshot.totalCount > 0
+        ? Math.min(1, Math.max(0, props.snapshot.doneCount / props.snapshot.totalCount))
+        : 0
+    return RING_CIRCUMFERENCE * (1 - ratio)
+  }
 
   return (
-    <section class="steps-card" aria-label="Task steps">
-      <button
-        type="button"
-        class={`steps-card-header${props.snapshot.hasFailed ? ' has-error' : ''}`}
-        aria-expanded={expanded() ? 'true' : 'false'}
-        onClick={toggle}
+    <button
+      type="button"
+      class={`steps-trigger${props.snapshot.hasFailed ? ' has-error' : ''}`}
+      aria-expanded={props.expanded ? 'true' : 'false'}
+      onClick={() => props.onToggle()}
+    >
+      <svg
+        class="steps-progress-ring"
+        width="13"
+        height="13"
+        viewBox="0 0 16 16"
+        aria-hidden="true"
       >
-        <span class="steps-card-count">
-          {props.snapshot.doneCount}/{props.snapshot.totalCount} steps
-        </span>
-        <Show when={props.snapshot.explanation}>
-          {(note) => <span class="steps-card-explanation">{note()}</span>}
-        </Show>
-        <span class="steps-card-chevron" aria-hidden="true">
-          <Show when={expanded()} fallback={<ChevronRight size={13} />}>
-            <ChevronDown size={13} />
-          </Show>
-        </span>
-      </button>
+        <circle
+          cx="8"
+          cy="8"
+          r={RING_RADIUS}
+          fill="none"
+          stroke="currentColor"
+          stroke-opacity="0.28"
+          stroke-width="1.75"
+        />
+        <circle
+          cx="8"
+          cy="8"
+          r={RING_RADIUS}
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-dasharray={`${RING_CIRCUMFERENCE}`}
+          stroke-dashoffset={`${dashOffset()}`}
+          stroke-linecap="round"
+          transform="rotate(-90 8 8)"
+        />
+      </svg>
+      <span class="steps-trigger-count">
+        {props.snapshot.doneCount}/{props.snapshot.totalCount} steps
+      </span>
+    </button>
+  )
+}
 
-      <Show when={expanded()}>
-        <ul class="steps-card-list">
-          <For each={props.snapshot.items}>
-            {(item) => (
-              <li class={`steps-card-item is-${item.status}`}>
-                <StepStatusIcon status={item.status} agentStreaming={props.agentStreaming} />
-                <span class="sr-only">{stepStatusLabel(item.status)}: </span>
-                <span class="steps-card-title">{item.title}</span>
-              </li>
-            )}
-          </For>
-        </ul>
+export interface StepsListCardProps {
+  snapshot: ChecklistSnapshot
+  agentStreaming: boolean
+}
+
+/**
+ * Clean border-only rounded checklist box rendered directly below the `Worked for Xs > ◔ N/M steps`
+ * header row when expanded.
+ */
+export const StepsListCard: Component<StepsListCardProps> = (props) => {
+  return (
+    <section class="steps-card" aria-label="Task steps">
+      <Show when={props.snapshot.explanation}>
+        {(note) => <div class="steps-card-explanation">{note()}</div>}
       </Show>
+      <ul class="steps-card-list">
+        <For each={props.snapshot.items}>
+          {(item) => (
+            <li class={`steps-card-item is-${item.status}`}>
+              <StepStatusIcon status={item.status} agentStreaming={props.agentStreaming} />
+              <span class="sr-only">{stepStatusLabel(item.status)}: </span>
+              <span class="steps-card-title">{item.title}</span>
+            </li>
+          )}
+        </For>
+      </ul>
     </section>
   )
 }
