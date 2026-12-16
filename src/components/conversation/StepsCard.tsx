@@ -8,15 +8,7 @@ import {
   CircleDot,
   Loader2,
 } from '@/lib/icons'
-import {
-  type Component,
-  createSignal,
-  createTrackedEffect,
-  For,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js'
+import { type Component, createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { ChecklistSnapshot, ChecklistStepStatus } from './checklistSteps'
 
 export interface StepsCardProps {
@@ -62,18 +54,9 @@ export const StepsCard: Component<StepsCardProps> = (props) => {
     props.snapshot.hasFailed ||
     !props.snapshot.allDone
 
-  const [userToggled, setUserToggled] = createSignal(false)
-  const [expanded, setExpanded] = createSignal(true)
-
-  createTrackedEffect(() => {
-    if (userToggled()) return
-    setExpanded(shouldAutoExpand())
-  })
-
-  const toggle = () => {
-    setUserToggled(true)
-    setExpanded((prev) => !prev)
-  }
+  const [userExpanded, setUserExpanded] = createSignal<boolean | null>(null)
+  const expanded = () => userExpanded() ?? shouldAutoExpand()
+  const toggle = () => setUserExpanded(!expanded())
 
   return (
     <section class="steps-card" aria-label="Task steps">
