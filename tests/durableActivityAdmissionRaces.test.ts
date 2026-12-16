@@ -168,4 +168,94 @@ describe('durableActivity admission concurrency & target isolation regressions',
     expect(activity.snapshot().find((e) => e.conversationId === 1)).toBeUndefined()
     await activity.close()
   })
+
+  it('admitConversation waits for an in-flight subscribeEvents started by resync()', async () => {
+    const subscribeGate = deferred<void>()
+    let subscribed = false
+    // SAFETY: unit fake provides only the harness methods read by durableActivity.
+    const harness = {
+      listOpenConversationIds: () => [1],
+      subscribeEvents: vi.fn(async () => {
+        await subscribeGate.promise
+        subscribed = true
+        return async () => undefined
+      }),
+    } as unknown as MultiDurableHarness
+    // SAFETY: unit fake provides only the sessionIndex lookup methods read by durableActivity.
+    const sessionIndex = {
+      getSessionTitle: () => 'Root 1',
+      getDurableWorkspacePath: () => '/ws',
+      isAuthorizedDurableSession: (p: string) => p === 'durable://1',
+      getDurableRootConversationId: (p: string) => (p === 'durable://1' ? 1 : null),
+      isDurableSessionArchivedOrDeleted: () => false,
+    } as unknown as SessionIndexStore
+
+    const activity = createDurableActivity({ getHarness: async () => harness, sessionIndex })
+    activity.setActive(1)
+    activity.resync(harness)
+    await expect.poll(() => harness.subscribeEvents).toHaveBeenCalledTimes(1)
+
+    let admitResolved = false
+    const admitPromise = activity.admitConversation(1).then((ok) => {
+      admitResolved = true
+      return ok
+    })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(admitResolved).toBe(false)
+    expect(subscribed).toBe(false)
+
+    subscribeGate.resolve()
+    expect(await admitPromise).toBe(true)
+    expect(subscribed).toBe(true)
+    expect(harness.subscribeEvents).toHaveBeenCalledTimes(1)
+    await activity.close()
+  })
+
+  it('admitConversation promotes an older idle conversation past MAX_TRACKED_IDLE instead of evicting it', async () => {
+    const ids = Array.from({ length: 18 }, (_, i) => i + 1)
+    const listeners = new Map<number, (event: Record<string, unknown>) => void>()
+    const stopSpy = vi.fn(async () => undefined)
+    // SAFETY: unit fake provides only the harness methods read by durableActivity.
+    const harness = {
+      listOpenConversationIds: () => ids,
+      subscribeEvents: vi.fn(async (id: number, cb: (event: Record<string, unknown>) => void) => {
+        listeners.set(id, cb)
+        return async () => {
+          listeners.delete(id)
+          await stopSpy()
+        }
+      }),
+    } as unknown as MultiDurableHarness
+    // SAFETY: unit fake provides only the sessionIndex lookup methods read by durableActivity.
+    const sessionIndex = {
+      getSessionTitle: (p: string) => p,
+      getDurableWorkspacePath: () => '/ws',
+      isAuthorizedDurableSession: () => true,
+      getDurableRootConversationId: (p: string) => Number(p.replace('durable://', '')),
+      isDurableSessionArchivedOrDeleted: () => false,
+    } as unknown as SessionIndexStore
+
+    const activity = createDurableActivity({ getHarness: async () => harness, sessionIndex })
+    activity.setActive(1)
+    activity.setActive(null)
+    activity.resync(harness)
+    await expect.poll(() => listeners.has(1)).toBe(true)
+    // Put conv 1 into unreviewed so it survives while 16 newer idle conversations open.
+    listeners.get(1)?.({ type: 'agent_start' })
+    listeners.get(1)?.({ type: 'agent_settled' })
+    await expect
+      .poll(() => activity.snapshot().find((e) => e.conversationId === 1)?.status)
+      .toBe('unreviewed')
+    for (let id = 2; id <= 17; id += 1) activity.setActive(id)
+    activity.setActive(null)
+    activity.resync(harness)
+    await expect.poll(() => listeners.has(17)).toBe(true)
+
+    // Settle conv 1 back to idle, then admit it — must stay tracked and subscribed.
+    activity.markAllViewed()
+    expect(await activity.admitConversation(1)).toBe(true)
+    expect(activity.snapshot().some((e) => e.conversationId === 1)).toBe(true)
+    expect(listeners.has(1)).toBe(true)
+    await activity.close()
+  })
 })

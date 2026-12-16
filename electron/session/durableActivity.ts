@@ -161,24 +161,27 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
         const opened = await deps.ensureConversationOpen(harness, target)
         if (!opened || isBlockedTarget(target)) return false
       }
-      const isTracked = tracker.snapshot().some((e) => e.conversationId === target)
       const at = openedIds.indexOf(target)
-      if (at < 0 || !isTracked) {
-        if (at >= 0) openedIds.splice(at, 1)
-        openedIds.push(target)
-        try {
-          await syncWanted(harness)
-        } catch (error) {
+      const wasOpened = at >= 0
+      if (wasOpened) openedIds.splice(at, 1)
+      openedIds.push(target)
+      try {
+        // Always await syncWanted so any in-flight subscribeEvents started by resync() settles first.
+        await syncWanted(harness)
+      } catch (error) {
+        if (!wasOpened) {
           const idx = openedIds.indexOf(target)
           if (idx >= 0) openedIds.splice(idx, 1)
-          throw error
         }
-        if (isBlockedTarget(target)) {
-          await tracker.remove(target)
-          return false
-        }
+        throw error
       }
-      return !isBlockedTarget(target)
+      if (isBlockedTarget(target)) {
+        const idx = openedIds.indexOf(target)
+        if (idx >= 0) openedIds.splice(idx, 1)
+        await tracker.remove(target)
+        return false
+      }
+      return true
     })().finally(() => {
       if (inFlightAdmissions.get(target) === run) inFlightAdmissions.delete(target)
     })
