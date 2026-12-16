@@ -265,4 +265,35 @@ describe('PR A2: Subagent Blocked / Needs Attention Inline Gate UI', () => {
     flush()
     expect(container.querySelector('.ask-modal')).toBeTruthy()
   })
+
+  it('excludes active subagent in expanded-panel compact banner while surfacing sibling blocked subagents', () => {
+    const bridge = stubOpenPi()
+    const onOpen = vi.fn()
+    const siblingGate: Extract<ExtensionUiRequest, { method: 'confirm' }> = {
+      ...subagentConfirmGate,
+      id: 'gate:8:2:policy:c2',
+      context: { conversationId: 8, rootConversationId: 1, subagentName: '#8' },
+    }
+    const { container } = render(() => (
+      <SubagentBlockedBanner
+        activeRootConversationId={1}
+        subagents={[subagentNode]}
+        excludeChildConversationId={7}
+        compact
+        onOpenSubagent={onOpen}
+      />
+    ))
+    flush()
+    bridge.emitRequest(subagentConfirmGate)
+    flush()
+    expect(container.querySelector('.subagent-blocked-banner')).toBeNull()
+
+    bridge.emitRequest(siblingGate)
+    flush()
+    const btn = container.querySelector<HTMLButtonElement>('.subagent-blocked-banner')
+    expect(btn).toBeTruthy()
+    if (!btn) throw new Error('expected compact banner button')
+    fireEvent.click(btn)
+    expect(onOpen).toHaveBeenCalledWith(8)
+  })
 })

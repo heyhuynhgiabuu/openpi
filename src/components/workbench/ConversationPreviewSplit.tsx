@@ -10,6 +10,7 @@ import type { ConversationPreviewSplitProps } from './conversationWorkspaceTypes
 import { ReviewSplitView } from './ReviewSplitView'
 import { SidePanelFilesView } from './SidePanelFileRail'
 import { SidePanelHeader } from './SidePanelHeader'
+import { SubagentBlockedBanner } from './SubagentBlockedBanner'
 
 const GitHistoryTab = lazy(() =>
   import('../git/GitHistoryTab').then((m) => ({ default: m.GitHistoryTab }))
@@ -119,6 +120,16 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
           onToggleSubagentRail={() => setSubagentRailOpen((prev) => !prev)}
           onCloseSidePanel={props.onCloseSidePanel}
         />
+
+        <Show when={props.sidePanelOpen && props.sidePanelExpanded}>
+          <SubagentBlockedBanner
+            activeRootConversationId={props.activeParentConversationId}
+            subagents={props.subagents}
+            excludeChildConversationId={activeSubagentId()}
+            compact
+            onOpenSubagent={(childId) => fm.openSubagentTab(childId, true)}
+          />
+        </Show>
 
         <div class="main-panel-preview-body">
           <Loading>

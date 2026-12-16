@@ -11,6 +11,8 @@ import { subagentDisplayName } from '../../lib/subagentDisplay'
 export interface SubagentBlockedBannerProps {
   activeRootConversationId: number | null
   subagents: readonly OpenPiSubagentNode[]
+  excludeChildConversationId?: number | null
+  compact?: boolean
   onOpenSubagent: (childConversationId: number) => void
 }
 
@@ -39,7 +41,12 @@ export function SubagentBlockedBanner(props: SubagentBlockedBannerProps) {
     for (const req of uiStore.queue()) {
       if (!isInlineSubagentGate(req, props.activeRootConversationId)) continue
       const childId = req.context?.conversationId
-      if (childId === undefined || seen.has(childId)) continue
+      if (
+        childId === undefined ||
+        childId === props.excludeChildConversationId ||
+        seen.has(childId)
+      )
+        continue
       seen.add(childId)
       entries.push({ childId, gate: req })
     }
@@ -57,7 +64,7 @@ export function SubagentBlockedBanner(props: SubagentBlockedBannerProps) {
           return item ? resolveBlockedLabel(item.gate, props.subagents) : ''
         }
         return (
-          <div class="subagent-blocked-banner-wrap">
+          <div class={`subagent-blocked-banner-wrap${props.compact ? ' is-compact' : ''}`}>
             <button
               type="button"
               class="subagent-blocked-banner"

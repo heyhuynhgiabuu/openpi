@@ -2106,6 +2106,14 @@ body.panel-dragging {
   padding: 0 24px;
 }
 
+.subagent-blocked-banner-wrap.is-compact {
+  max-width: none;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-soft);
+}
+
 .subagent-blocked-banner {
   display: inline-flex;
   align-items: center;
