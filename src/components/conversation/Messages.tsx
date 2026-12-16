@@ -15,7 +15,7 @@ import { type LiveActivity, LiveActivityRow } from './LiveActivityRow'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions } from './MessageActions'
 import { SystemMsg } from './SystemMessage'
-import { ToolCardView } from './ToolCardView'
+import { isSubagentToolName, ToolCardView } from './ToolCardView'
 import {
   buildNarrativeChunks,
   type NarrativeChunk,
@@ -51,19 +51,21 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
   })
 
   const hasContent = createMemo(() => chunks.length > 0)
-  const latestVisibleToolCallId = createMemo(() => {
-    let id: string | null = null
+  const visibleWorkToolIds = createMemo(() => {
+    const ids: string[] = []
     for (const chunk of chunks) {
       if (chunk.kind !== 'work') continue
       for (const segment of chunk.segments) {
         if (segment.kind !== 'rail') continue
-        for (const card of segment.cards) id = card.toolCallId
+        for (const card of segment.cards) ids.push(card.toolCallId)
       }
     }
-    return id
+    return ids
   })
-  const shouldShimmerTool = (card: ToolCard) =>
-    card.streaming || (props.agentStreaming && card.toolCallId === latestVisibleToolCallId())
+  const shouldShimmerTool = (card: ToolCard) => {
+    const ids = visibleWorkToolIds()
+    return card.streaming || (props.agentStreaming && card.toolCallId === ids[ids.length - 1])
+  }
 
   const liveActivity = createMemo<LiveActivity | null>(() => {
     if (!props.agentStreaming) return null
@@ -72,6 +74,7 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
       for (let j = msg.toolCards.length - 1; j >= 0; j -= 1) {
         const card = msg.toolCards[j]
         if (card.toolName === 'update_plan' || !card.streaming) continue
+        if (isSubagentToolName(card.toolName)) continue
         return { kind: 'tool', key: card.toolCallId, label: card.toolName }
       }
     }

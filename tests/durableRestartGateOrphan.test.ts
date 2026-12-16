@@ -224,7 +224,7 @@ describe('durable restart-gate background orphan fix', () => {
       dbPath,
       [
         fauxAssistantMessage(
-          [fauxToolCall('subagent_run', { task: 'write outside' }, { id: 'sr-1' })],
+          [fauxToolCall('subagent', { task: 'write outside' }, { id: 'sr-1' })],
           { stopReason: 'toolUse' }
         ),
         fauxAssistantMessage(

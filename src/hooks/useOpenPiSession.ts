@@ -10,6 +10,7 @@ import type { Message } from '../types/session'
 import { createSessionNavigation, type ParentStackEntry } from './sessionNavigation'
 import { createComposerFocusController } from './session/composerFocus'
 import { createSessionActions } from './session/sessionActions'
+import { createSubagentActions } from './session/subagentActions'
 import { createSessionEventHandle, type SessionPipeRefs } from './session/sessionEventPipe'
 import { registerRefreshEffects, registerSessionIpc } from './session/sessionIpcWiring'
 import { createTaskCardResolvers } from './session/taskCardResolvers'
@@ -233,15 +234,7 @@ export function useOpenPiSession() {
       openSubSession,
       openDurableSubSession: (childConversationId: number) =>
         openSubSession(`durable://${childConversationId}`),
-      stopSubagent: async (selector: { name?: string; childConversationId?: number }) => {
-        const parentId = durableConversationId()
-        if (parentId === null) return
-        const res = await window.openpi.stopSubagent({
-          parentConversationId: parentId,
-          ...selector,
-        })
-        if (!res.stopped) setError('Subagent could not be stopped or is no longer running.')
-      },
+      ...createSubagentActions(durableConversationId, setError),
       popToParent,
       createNewSession,
       newSessionTarget,

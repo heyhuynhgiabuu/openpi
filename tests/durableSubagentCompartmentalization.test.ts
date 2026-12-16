@@ -133,7 +133,7 @@ describe('subagent compartmentalization — out-of-band policy bounds & scoped p
       instructions: 'Try tools',
       scope: 'global',
       readonly: false,
-      tools: ['subagent_run'],
+      tools: ['subagent', 'subagent_run'],
     })
     expect(emptyAfterStrip).toMatchObject({
       allowedTools: [],
@@ -201,7 +201,7 @@ describe('subagent compartmentalization — out-of-band policy bounds & scoped p
               return fauxAssistantMessage(
                 [
                   fauxToolCall(
-                    'subagent_run',
+                    'subagent',
                     { task: 'read parent file', preset: 'reviewer' },
                     { id: 'p-sub' }
                   ),
@@ -329,7 +329,7 @@ describe('subagent compartmentalization — out-of-band policy bounds & scoped p
               return fauxAssistantMessage(
                 [
                   fauxToolCall(
-                    'subagent_run',
+                    'subagent',
                     { task: 'inspect outside file', preset: 'reviewer' },
                     { id: 'r1' }
                   ),

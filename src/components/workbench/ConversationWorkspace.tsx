@@ -4,7 +4,7 @@ import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
 import { TurnDiffPill } from '../conversation/TurnDiffPill'
-import { SubagentWidget } from '../SubagentWidget'
+import { SubagentsBar } from '../SubagentsBar'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { OverviewCard } from './OverviewCard'
@@ -70,7 +70,14 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               onFork={props.session.forkFromMessage}
               onFileClick={props.fm.openFile}
               onCancelTask={props.onCancelTask}
-              onOpenSubSession={props.session.openSubSession}
+              onOpenSubSession={(sessionRef) => {
+                const childId = parseDurableConversationId(sessionRef)
+                if (childId !== null) {
+                  props.fm.openSubagentTab(childId)
+                  return
+                }
+                void props.session.openSubSession(sessionRef).catch(reportError)
+              }}
               resolveTaskId={(card) => props.session.resolveTaskIdForCard(card)}
               resolveTaskStatus={(taskId) => props.session.resolveTaskStatusForTaskId(taskId)}
               onOpenWorkspace={props.session.openWorkspace}
@@ -106,8 +113,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           </div>
 
           <div class="widget-tray">
-            <SubagentWidget
-              tasks={props.session.tasks}
+            <SubagentsBar
               subagents={props.session.subagents}
               onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
@@ -208,10 +214,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           pendingSideQuestion={props.pendingSideQuestion}
           onConsumePendingSideQuestion={props.onConsumePendingSideQuestion}
           onOpenSideQuestion={props.onOpenSideQuestion}
-          onOpenFullViewSubagent={(childId) =>
-            void props.session.openDurableSubSession(childId).catch(reportError)
-          }
           onStopSubagent={(selector) => props.session.stopSubagent(selector)}
+          onSendSubagentMessage={(childId, message, mode) =>
+            props.session.sendSubagentMessage(childId, message, mode)
+          }
           onSyncLabelChange={props.onSyncLabelChange}
           onSyncActionChange={props.onSyncActionChange}
           onSyncMessageChange={props.onSyncMessageChange}

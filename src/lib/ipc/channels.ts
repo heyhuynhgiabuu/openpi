@@ -24,6 +24,7 @@ export const IPC = {
   OPEN_SESSION: 'openpi:open-session',
   RESOLVE_SUB_SESSION_PATH: 'openpi:resolve-sub-session-path',
   STOP_SUBAGENT: 'openpi:stop-subagent',
+  SEND_SUBAGENT_MESSAGE: 'openpi:send-subagent-message',
   RESOLVE_MOST_RECENT_SUB_SESSION_PATH: 'openpi:resolve-most-recent-sub-session-path',
   READ_TASK_SESSION_HISTORY: 'openpi:read-task-session-history',
   NEW_SESSION: 'openpi:new-session',

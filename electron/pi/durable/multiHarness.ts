@@ -9,8 +9,7 @@ import * as ops from './multiHarnessOps'
 import type { TrackedConversation } from './multiHarnessOps'
 import * as mcp from './multiHarnessMcp'
 import * as readOps from './multiHarnessReadOps'
-import { stopBackgroundSubagent } from './subagentControl'
-import { resolveSubagentOwnershipInStore } from './subagentOwnership'
+import { createSubagentRuntimeActions } from './subagentMessage'
 import { effectiveAgentCwd } from './multiHarnessEnv'
 import { inheritConversationPolicyOnCreate } from './policyDoc'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
@@ -248,22 +247,20 @@ export async function openMultiDurableHarness(
     getRemoteExecutionEnv: (id, cwd) => env.envController.manager.envForRemote(id, cwd),
     openRemoteTerminal: (id, opts) => env.envController.manager.openRemoteTerminal(id, opts),
     evictRemoteTarget: (targetId) => env.evictRemoteTarget(targetId),
-    resolveSubagentOwnership: (id) => resolveSubagentOwnershipInStore(options.storage, id, ctx),
-    stopSubagent: (parentId, selector) => stopBackgroundSubagent(harness, parentId, selector, ctx),
+    ...createSubagentRuntimeActions({
+      harness,
+      storage: options.storage,
+      workspaceOf,
+      childWorkspaces,
+      clearTurnSkipPreApply: (id) => env.permissions.clearTurnSkipPreApply(id),
+      ctx,
+    }),
     resolveUiGate: (response) => env.uiGate.resolveGate(response, ctx),
     listPendingUiGates: () => env.uiGate.listPendingGates(ctx),
     rehydratePendingUiGates: () => env.uiGate.rehydratePendingGates(ctx),
     replayPendingUiGates: () => env.uiGate.replayPendingGates(ctx),
-    readSessionTrajectory: (id, sessionPath, header, branchIds, leafId) =>
-      readOps.readConversationTrajectoryOnly(
-        harness,
-        id,
-        sessionPath,
-        header,
-        branchIds,
-        leafId,
-        ctx
-      ),
+    readSessionTrajectory: (id, sp, hdr, bids, lid) =>
+      readOps.readConversationTrajectoryOnly(harness, id, sp, hdr, bids, lid, ctx),
     searchWorkspaceFiles: (cwd, query, pageSize) => env.searchWorkspaceFiles(cwd, query, pageSize),
     syncWorkspaceTrust: async (workspacePath) => {
       await env.syncWorkspaceTrust(workspacePath)

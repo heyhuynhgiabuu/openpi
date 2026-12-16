@@ -14,7 +14,7 @@ import {
   type OpenPiConversationView,
 } from '../../../src/lib/ipc/conversationView'
 import { projectEntryRecord } from './viewEntryProjection'
-import type { BackgroundSubagentEntry } from './subagentControl'
+import type { BackgroundSubagentEntry, SubagentRegistryState } from './subagentControl'
 import { projectInboxQueue, projectLiveDoc, projectSubagents } from './viewLiveProjection'
 
 /**
@@ -36,7 +36,7 @@ export interface ConversationViewMeta {
 export interface ProjectConversationViewInput {
   conversationView: ConversationView
   taskGraph?: TaskGraph
-  subagentRegistry?: Readonly<Record<string, BackgroundSubagentEntry>>
+  subagentRegistry?: SubagentRegistryState | Readonly<Record<string, BackgroundSubagentEntry>>
   meta: ConversationViewMeta
   queuedTextFor?: (submissionId: number) => string | undefined
 }
@@ -55,7 +55,7 @@ export function projectConversationView(
 
   const { live, hasActiveRun, hasActiveCompaction } = projectLiveDoc(conversationView.docs)
   const queue = projectInboxQueue(conversationView.docs, queuedTextFor)
-  const subagents = projectSubagents(conversationId, taskGraph, subagentRegistry)
+  const subagents = projectSubagents(conversationId, taskGraph, subagentRegistry, entries)
 
   let status: OpenPiConversationView['status'] = 'idle'
   if (hasActiveCompaction) status = 'compacting'

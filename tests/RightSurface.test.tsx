@@ -43,7 +43,7 @@ const sampleSubagents: OpenPiSubagentNode[] = [
 ]
 
 describe('RightPanelOverview', () => {
-  it('renders workspace actions, splits Working/Completed subagents, and fires callbacks', () => {
+  it('renders workspace actions, flat working-first subagents list, and fires callbacks', () => {
     const onOpenReview = vi.fn()
     const onOpenFiles = vi.fn()
     const onOpenChanges = vi.fn()
@@ -51,7 +51,7 @@ describe('RightPanelOverview', () => {
     const onOpenFileSearch = vi.fn()
     const onOpenSubagent = vi.fn()
 
-    render(() => (
+    const { container } = render(() => (
       <RightPanelOverview
         changeCount={3}
         reviewChangeCount={2}
@@ -65,8 +65,12 @@ describe('RightPanelOverview', () => {
       />
     ))
 
-    expect(screen.getByText('Working')).toBeTruthy()
-    expect(screen.getByText('Completed')).toBeTruthy()
+    expect(screen.queryByText('Working')).toBeNull()
+    expect(screen.queryByText('Completed')).toBeNull()
+    const subagentRows = Array.from(container.querySelectorAll('.rp-overview-subagent-name')).map(
+      (el) => el.textContent
+    )
+    expect(subagentRows).toEqual(['ADE Architecture Advisor', 'Codebase Mapper'])
 
     fireEvent.click(screen.getByRole('button', { name: /Review/i }))
     fireEvent.click(screen.getByRole('button', { name: /^Files$/i }))
@@ -147,11 +151,11 @@ describe('NewTabLauncher', () => {
 })
 
 describe('SubagentInspectorTab', () => {
-  it('subscribes to child view, renders messages, and triggers Full View', async () => {
+  it('subscribes to child view, omits redundant header, and renders rail when railOpen is true', async () => {
     const patchHandlers: Array<(patch: ConversationViewPatch) => void> = []
     const subscribeConversationView = vi.fn(async () => undefined)
     const unsubscribeConversationView = vi.fn(async () => undefined)
-    const onOpenFullView = vi.fn()
+    const onSelectSubagent = vi.fn()
 
     Object.defineProperty(window, 'openpi', {
       configurable: true,
@@ -169,20 +173,22 @@ describe('SubagentInspectorTab', () => {
       },
     })
 
-    render(() => (
+    const { container } = render(() => (
       <SubagentInspectorTab
         childConversationId={101}
         activeParentConversationId={10}
         subagents={sampleSubagents}
         displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
-        onSelectSubagent={vi.fn()}
+        railOpen={true}
+        onSelectSubagent={onSelectSubagent}
         onOpenFile={vi.fn()}
-        onOpenFullView={onOpenFullView}
       />
     ))
 
     await Promise.resolve()
     expect(subscribeConversationView).toHaveBeenCalledWith(101)
+    expect(container.querySelector('.subagent-inspector-header')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Full View/i })).toBeNull()
 
     const snapshot: OpenPiConversationView = {
       conversationId: 101,
@@ -211,8 +217,8 @@ describe('SubagentInspectorTab', () => {
     for (const handler of patchHandlers) handler(basePatch)
 
     expect(await screen.findByText('Audit PR 3')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Full View/i }))
-    expect(onOpenFullView).toHaveBeenCalledWith(101)
+    fireEvent.click(screen.getByRole('button', { name: /Codebase Mapper/i }))
+    expect(onSelectSubagent).toHaveBeenCalledWith(102)
   })
 
   it('skips subscribing when childConversationId equals activeParentConversationId', async () => {
@@ -235,7 +241,6 @@ describe('SubagentInspectorTab', () => {
         displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
         onSelectSubagent={vi.fn()}
         onOpenFile={vi.fn()}
-        onOpenFullView={vi.fn()}
       />
     ))
 

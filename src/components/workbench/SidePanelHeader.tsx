@@ -1,7 +1,8 @@
-import { Maximize2, Minimize2, X } from '@/lib/icons'
-import { formatKeyLabel } from '../../lib/keybindings'
-import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
+import { Maximize2, Minimize2, PanelRight, X } from '@/lib/icons'
+import { Show } from 'solid-js'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
+import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
+import { formatKeyLabel } from '../../lib/keybindings'
 import { FileTabBar } from '../FileTabBar'
 
 export interface SidePanelHeaderProps {
@@ -9,10 +10,13 @@ export interface SidePanelHeaderProps {
   activeIndex: number
   subagents?: readonly OpenPiSubagentNode[]
   expanded: boolean
+  showSubagentRailToggle?: boolean
+  subagentRailOpen?: boolean
   onSelect: (idx: number) => void
   onCloseTab: (idx: number) => void
   onNewTab: () => void
   onToggleExpanded: () => void
+  onToggleSubagentRail?: () => void
   onCloseSidePanel: () => void
 }
 
@@ -30,6 +34,18 @@ export function SidePanelHeader(props: SidePanelHeaderProps) {
         onNewTab={props.onNewTab}
       />
       <div class="side-panel-header-actions">
+        <Show when={props.showSubagentRailToggle && props.onToggleSubagentRail}>
+          <button
+            type="button"
+            class={`side-panel-header-btn${props.subagentRailOpen ? ' is-active' : ''}`}
+            aria-label="Toggle subagents list"
+            aria-pressed={props.subagentRailOpen ? 'true' : 'false'}
+            title="Toggle subagents list"
+            onClick={() => props.onToggleSubagentRail?.()}
+          >
+            <PanelRight size={13} />
+          </button>
+        </Show>
         <button
           type="button"
           class={`side-panel-header-btn${props.expanded ? ' is-active' : ''}`}

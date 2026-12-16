@@ -146,6 +146,41 @@ describe('TurnWorklog & TurnDiffPill', () => {
     expect(container.querySelector('.turn-worklog')).toBeNull()
   })
 
+  it('renders ThinkingBlock collapsed by default as Thought for Xs / Thinking…', () => {
+    const { container, unmount } = render(() => (
+      <TurnWorklog
+        segments={[
+          { kind: 'thinking', content: 'Detailed reasoning', durationMs: 5_000, id: 'm1:thinking' },
+        ]}
+        durationMs={5_000}
+        hasFinalText={false}
+        agentStreaming={false}
+        shouldShimmerTool={() => false}
+        displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+      />
+    ))
+    const details = container.querySelector('details.thinking-block')
+    expect(details).toBeTruthy()
+    expect(details?.hasAttribute('open')).toBe(false)
+    expect(screen.getByText('Thought for 5s')).toBeTruthy()
+    unmount()
+
+    const streaming = render(() => (
+      <TurnWorklog
+        segments={[{ kind: 'thinking', content: 'Working…', streaming: true, id: 'm2:thinking' }]}
+        durationMs={0}
+        hasFinalText={false}
+        agentStreaming={true}
+        shouldShimmerTool={() => false}
+        displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+      />
+    ))
+    expect(streaming.container.querySelector('details.thinking-block')?.hasAttribute('open')).toBe(
+      false
+    )
+    expect(screen.getByText('Thinking…')).toBeTruthy()
+  })
+
   it('renders TurnDiffPill totals and fires onOpenReview on click', () => {
     const onOpenReview = vi.fn()
     const changes: AgentReviewChange[] = [

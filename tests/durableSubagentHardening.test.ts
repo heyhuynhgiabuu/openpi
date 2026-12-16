@@ -161,7 +161,7 @@ describe('durableSubagentHardening — live mode propagation & gate attribution'
       const store = await openPermissionStore(unified.db, index)
       const faux = fauxProvider()
       faux.setResponses([
-        fauxAssistantMessage([fauxToolCall('subagent_run', { task: 'say hi' }, { id: 'sr-1' })], {
+        fauxAssistantMessage([fauxToolCall('subagent', { task: 'say hi' }, { id: 'sr-1' })], {
           stopReason: 'toolUse',
         }),
         fauxAssistantMessage([fauxText('hi from child')]),
@@ -183,7 +183,7 @@ describe('durableSubagentHardening — live mode propagation & gate attribution'
       await harness.prompt(parent.conversationId, 'run subagent', 'req-fork-1')
       await harness.waitIdle()
 
-      // Find the child subagent conversation created by subagent_run and fork it.
+      // Find the child subagent conversation created by subagent and fork it.
       const allConvs = await unified.storage.scanConversations(
         {},
         20,
@@ -257,7 +257,7 @@ describe('durableSubagentHardening — live mode propagation & gate attribution'
       const faux2 = fauxProvider()
       faux2.setResponses([
         fauxAssistantMessage(
-          [fauxToolCall('subagent_run', { task: 'hi', preset: 'localonly' }, { id: 'sr-cold' })],
+          [fauxToolCall('subagent', { task: 'hi', preset: 'localonly' }, { id: 'sr-cold' })],
           { stopReason: 'toolUse' }
         ),
         fauxAssistantMessage([fauxText('done')]),

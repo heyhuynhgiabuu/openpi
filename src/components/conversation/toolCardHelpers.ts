@@ -12,6 +12,26 @@ export function extractFilePath(card: ToolCard): string | null {
   return typeof p === 'string' ? p : null
 }
 
+function positiveInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+export function extractReadLineRange(card: ToolCard): string | null {
+  const startLine = positiveInt(card.args.startLine ?? card.args.start_line)
+  const endLine = positiveInt(card.args.endLine ?? card.args.end_line)
+  if (startLine !== null && endLine !== null && endLine >= startLine) {
+    return `#L${startLine}-${endLine}`
+  }
+  const offset = positiveInt(card.args.offset)
+  const limit = positiveInt(card.args.limit)
+  if (offset !== null && limit !== null) {
+    return `#L${offset}-${offset + limit - 1}`
+  }
+  if (offset !== null) return `#L${offset}+`
+  if (limit !== null) return `#L1-${limit}`
+  return null
+}
+
 export function extractCommand(card: ToolCard): string {
   if (typeof card.args.command === 'string') return card.args.command
   if (typeof card.args.path === 'string') return card.args.path

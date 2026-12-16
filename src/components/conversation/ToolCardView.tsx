@@ -14,12 +14,17 @@ const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'patch', 'apply_patch'
 const FILE_TOOLS = new Set(['read'])
 const TASK_TOOLS = new Set(['task'])
 const SUBAGENT_TOOLS = new Set([
+  'subagent',
   'subagent_run',
   'subagent_spawn',
   'subagent_message',
   'subagent_stop',
   'subagent_list',
 ])
+
+export function isSubagentToolName(name: string): boolean {
+  return SUBAGENT_TOOLS.has(name.toLowerCase())
+}
 
 export interface ToolCardViewProps {
   card: ToolCard

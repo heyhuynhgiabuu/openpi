@@ -3,7 +3,7 @@ import type { ToolCard } from '../../types/session'
 
 export type Segment =
   | { kind: 'rail'; cards: ToolCard[]; id: string }
-  | { kind: 'thinking'; content: string; streaming?: boolean; id: string }
+  | { kind: 'thinking'; content: string; streaming?: boolean; durationMs?: number; id: string }
   | { kind: 'text'; content: string; streaming?: boolean; id: string }
 
 export type NarrativeChunk =

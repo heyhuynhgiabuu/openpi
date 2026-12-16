@@ -10,7 +10,9 @@ function bucketForTool(toolName: string): ToolBucket {
   if (EXPLORE_TOOLS.has(toolName)) return 'explore'
   if (SHELL_TOOLS.has(toolName)) return 'shell'
   if (EDIT_TOOLS.has(toolName)) return 'edit'
-  if (toolName === 'task' || toolName.startsWith('subagent_')) return 'subagent'
+  if (toolName === 'task' || toolName === 'subagent' || toolName.startsWith('subagent_')) {
+    return 'subagent'
+  }
   return 'other'
 }
 

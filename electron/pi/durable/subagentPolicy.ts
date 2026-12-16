@@ -38,7 +38,8 @@ export function buildSubagentPolicyBounds(
 
   const bounds: SubagentPolicyBounds = { presetName: preset.name }
   const hasExplicitTools = preset.tools !== undefined
-  const declaredTools = preset.tools?.filter((tool) => !tool.startsWith('subagent_')) ?? []
+  const declaredTools =
+    preset.tools?.filter((tool) => tool !== 'subagent' && !tool.startsWith('subagent_')) ?? []
   if (hasExplicitTools) {
     bounds.allowedTools = [...declaredTools]
   }

@@ -20,6 +20,8 @@ import type {
   PromptImage,
   ReadTaskSessionHistory as ReadTaskSessionHistoryPayload,
   ResolveSubSessionPath as ResolveSubSessionPathPayload,
+  SendSubagentMessageRequest,
+  SendSubagentMessageResult,
   SessionHistoryPage,
   SessionInfo,
   SessionListItem,
@@ -133,6 +135,8 @@ export const sessionApi = {
     ipcRenderer.invoke(IPC.RESOLVE_SUB_SESSION_PATH, payload),
   stopSubagent: (payload: StopSubagentRequest): Promise<StopSubagentResult> =>
     ipcRenderer.invoke(IPC.STOP_SUBAGENT, payload),
+  sendSubagentMessage: (payload: SendSubagentMessageRequest): Promise<SendSubagentMessageResult> =>
+    ipcRenderer.invoke(IPC.SEND_SUBAGENT_MESSAGE, payload),
   resolveMostRecentSubSessionPath: (
     payload: ReadTaskSessionHistoryPayload
   ): Promise<string | null> =>

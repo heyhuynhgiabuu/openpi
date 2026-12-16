@@ -8,7 +8,7 @@ import {
   taskRunState,
 } from '../../lib/taskToolHelpers'
 import type { ToolCard } from '../../types/session'
-import { ToolCardView } from './ToolCardView'
+import { isSubagentToolName, ToolCardView } from './ToolCardView'
 import { formatToolGroupSummary } from './toolGroupSummary'
 
 type TaskStatus = 'running' | 'done' | 'error'
@@ -42,6 +42,7 @@ export interface ToolCallGroupProps {
   cards: ToolCard[]
   groupStreaming?: boolean
   hasFinalText?: boolean
+  hideSummary?: boolean
   shouldShimmerTool: (card: ToolCard) => boolean
   onFileClick?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
@@ -63,7 +64,12 @@ export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
   )
   const failedCount = createMemo(() => props.cards.filter((c) => cardState(c) === 'error').length)
   const hasError = createMemo(() => failedCount() > 0)
-  const foldable = createMemo(() => props.cards.length >= FOLD_THRESHOLD)
+  const allSubagents = createMemo(
+    () => props.cards.length > 0 && props.cards.every((c) => isSubagentToolName(c.toolName))
+  )
+  const foldable = createMemo(
+    () => !props.hideSummary && !allSubagents() && props.cards.length >= FOLD_THRESHOLD
+  )
 
   const [userToggled, setUserToggled] = createSignal(false)
   const [expanded, setExpanded] = createSignal(true)
