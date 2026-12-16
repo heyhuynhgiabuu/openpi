@@ -1,10 +1,18 @@
 import { useExtensionUiDialog } from '../hooks/useExtensionUiDialog'
+import { isInlineSubagentGate } from '../lib/extensionUiStore'
 import { useOverlayRegistration } from '../lib/overlayState'
 import { ExtensionUiDialog } from './ExtensionUiDialog'
 
+export interface ExtensionUiOverlayProps {
+  /** Active root conversation id when a session workspace is visible (null on Welcome/Homescreen). */
+  activeRootConversationId?: number | null
+}
+
 /** Global overlay for Pi extension ctx.ui.confirm / select / input (RPC bridge). */
-export function ExtensionUiOverlay() {
-  const dialog = useExtensionUiDialog()
+export function ExtensionUiOverlay(props: ExtensionUiOverlayProps) {
+  const dialog = useExtensionUiDialog({
+    suppress: (req) => isInlineSubagentGate(req, props.activeRootConversationId ?? null),
+  })
   useOverlayRegistration(() => dialog.request() !== null)
 
   return (

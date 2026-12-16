@@ -16,6 +16,7 @@ import { RightPanelOverview } from './RightPanelOverview'
 const OVERVIEW_SECTIONS_PREF_KEY = 'overview_sections'
 
 export interface OverviewCardProps {
+  activeRootConversationId?: number | null
   changeCount: number | null
   reviewChangeCount: number
   subagents: readonly OpenPiSubagentNode[]
@@ -153,6 +154,7 @@ export function OverviewCard(props: OverviewCardProps) {
         </div>
 
         <RightPanelOverview
+          activeRootConversationId={props.activeRootConversationId}
           changeCount={props.changeCount}
           reviewChangeCount={props.reviewChangeCount}
           subagents={props.subagents}

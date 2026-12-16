@@ -9,9 +9,11 @@ import {
   Loader2,
   MessageCircle,
   Search,
+  ShieldAlert,
   Terminal,
 } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
+import { isInlineSubagentGate, pendingExtensionUiRequests } from '../../lib/extensionUiStore'
 import type { OpenPiSubagentNode, TodoListFile } from '../../lib/ipc'
 import type { OverviewSectionKey, OverviewSectionsVisibility } from '../../lib/overviewSections'
 import type { OverviewSessionSummary } from '../../lib/overviewSessionSummary'
@@ -35,6 +37,7 @@ export { isSubagentFailed, isSubagentWorking, subagentDisplayName }
 const COMPLETED_PAGE_SIZE = 12
 
 export interface RightPanelOverviewProps {
+  activeRootConversationId?: number | null
   changeCount: number | null
   reviewChangeCount: number
   subagents: readonly OpenPiSubagentNode[]
@@ -56,6 +59,18 @@ export interface RightPanelOverviewProps {
 }
 
 export function RightPanelOverview(props: RightPanelOverviewProps) {
+  const blockedChildIds = createMemo(() => {
+    const rootId = props.activeRootConversationId ?? null
+    const ids = new Set<number>()
+    for (const req of pendingExtensionUiRequests()) {
+      if (isInlineSubagentGate(req, rootId) && req.context?.conversationId !== undefined) {
+        ids.add(req.context.conversationId)
+      }
+    }
+    return ids
+  })
+  const isNodeBlocked = (node: OpenPiSubagentNode) =>
+    node.childConversationIds.some((id) => blockedChildIds().has(id))
   const inspectableSubagents = createMemo(() =>
     props.subagents.filter((node) => node.childConversationIds.length > 0)
   )
@@ -179,19 +194,30 @@ export function RightPanelOverview(props: RightPanelOverviewProps) {
             <div class="rp-overview-subagent-list">
               <For each={workingSubagents()}>
                 {(node) => {
-                  const childId = node.childConversationIds[0]
+                  const blocked = () => isNodeBlocked(node)
                   return (
                     <button
                       type="button"
-                      class="rp-overview-subagent is-working"
+                      class={`rp-overview-subagent is-working${blocked() ? ' is-blocked' : ''}`}
                       title={subagentTooltip(node)}
                       onClick={() => {
-                        if (childId !== undefined) props.onOpenSubagent(childId)
+                        const targetId =
+                          node.childConversationIds.find((id) => blockedChildIds().has(id)) ??
+                          node.childConversationIds[0]
+                        if (targetId !== undefined) props.onOpenSubagent(targetId)
                       }}
                     >
-                      <Loader2 size={13} class="rp-overview-spinner" />
+                      <Show
+                        when={blocked()}
+                        fallback={<Loader2 size={13} class="rp-overview-spinner" />}
+                      >
+                        <ShieldAlert size={13} class="rp-overview-attention-icon" />
+                      </Show>
                       <span class="rp-overview-subagent-name">{subagentDisplayName(node)}</span>
-                      <Show when={node.background}>
+                      <Show when={blocked()}>
+                        <span class="rp-overview-attention-pill">blocked</span>
+                      </Show>
+                      <Show when={!blocked() && node.background}>
                         <span class="rp-overview-bg-pill">bg</span>
                       </Show>
                     </button>

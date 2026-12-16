@@ -3,12 +3,14 @@
 import { createMemo, createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
+import { isInlineSubagentGate, pendingExtensionUiRequests } from '../../lib/extensionUiStore'
 import * as pt from '../../lib/previewTabs'
 import { ResizeHandle } from '../ResizeHandle'
 import type { ConversationPreviewSplitProps } from './conversationWorkspaceTypes'
 import { ReviewSplitView } from './ReviewSplitView'
 import { SidePanelFilesView } from './SidePanelFileRail'
 import { SidePanelHeader } from './SidePanelHeader'
+import { SubagentBlockedBanner } from './SubagentBlockedBanner'
 
 const GitHistoryTab = lazy(() =>
   import('../git/GitHistoryTab').then((m) => ({ default: m.GitHistoryTab }))
@@ -62,7 +64,10 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
   const showSubagentRailToggle = createMemo(
     () =>
       activeSubagentId() !== null &&
-      props.subagents.some((node) => node.childConversationIds.length > 0)
+      (props.subagents.some((node) => node.childConversationIds.length > 0) ||
+        pendingExtensionUiRequests().some((req) =>
+          isInlineSubagentGate(req, props.activeParentConversationId)
+        ))
   )
 
   const fileRailVisible = createMemo(
@@ -115,6 +120,16 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
           onToggleSubagentRail={() => setSubagentRailOpen((prev) => !prev)}
           onCloseSidePanel={props.onCloseSidePanel}
         />
+
+        <Show when={props.sidePanelOpen && props.sidePanelExpanded}>
+          <SubagentBlockedBanner
+            activeRootConversationId={props.activeParentConversationId}
+            subagents={props.subagents}
+            excludeChildConversationId={activeSubagentId()}
+            compact
+            onOpenSubagent={(childId) => fm.openSubagentTab(childId, true)}
+          />
+        </Show>
 
         <div class="main-panel-preview-body">
           <Loading>

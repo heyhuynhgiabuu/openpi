@@ -4,6 +4,7 @@ import type {
   ExtensionUiRequest,
   PermissionRememberScope,
 } from '../lib/extensionUiTypes'
+import { ConfirmGateActions } from './ConfirmGateActions'
 import { PreapplyReview } from './PreapplyReview'
 
 function formatAttribution(ctx: ExtensionUiContext | undefined): string | null {
@@ -42,60 +43,11 @@ export function ExtensionUiDialog(props: Props) {
                 </div>
                 <Show when={r.message}>{(msg) => <p class="ask-modal-body">{msg()}</p>}</Show>
                 <div class="ask-modal-footer">
-                  <Show
-                    when={r.rememberOptions && r.rememberOptions.length > 0}
-                    fallback={
-                      <>
-                        <button
-                          type="button"
-                          class="ask-btn ask-btn-ghost"
-                          onClick={props.onCancel}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          class="ask-btn ask-btn-primary"
-                          onClick={() => props.onConfirm(false)}
-                        >
-                          No
-                        </button>
-                        <button
-                          type="button"
-                          class="ask-btn ask-btn-primary"
-                          onClick={() => props.onConfirm(true)}
-                        >
-                          Yes
-                        </button>
-                      </>
-                    }
-                  >
-                    <button
-                      type="button"
-                      class="ask-btn ask-btn-ghost"
-                      onClick={() => props.onConfirm(false)}
-                    >
-                      Deny
-                    </button>
-                    <button
-                      type="button"
-                      class="ask-btn ask-btn-primary"
-                      onClick={() => props.onConfirm(true, 'once')}
-                    >
-                      Allow once
-                    </button>
-                    <For each={r.rememberOptions ?? []}>
-                      {(opt) => (
-                        <button
-                          type="button"
-                          class="ask-btn ask-btn-secondary"
-                          onClick={() => props.onConfirm(true, opt.scope)}
-                        >
-                          {opt.label}
-                        </button>
-                      )}
-                    </For>
-                  </Show>
+                  <ConfirmGateActions
+                    rememberOptions={r.rememberOptions}
+                    onConfirm={props.onConfirm}
+                    onCancel={props.onCancel}
+                  />
                 </div>
               </div>
             </div>
