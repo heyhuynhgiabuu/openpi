@@ -65,20 +65,15 @@ describe('useReviewGitState Greptile P1 regressions', () => {
       },
     })
 
-    let dispose!: () => void
-    let state!: ReturnType<typeof useReviewGitState>
-    let setExpanded!: (next: Set<string>) => void
-
-    createRoot((d) => {
-      dispose = d
-      const [expanded, setExp] = createSignal(new Set(['src/a.ts', 'src/b.ts']))
-      setExpanded = setExp
-      state = useReviewGitState({
+    const { dispose, state, setExpanded } = createRoot((dispose) => {
+      const [expanded, setExpanded] = createSignal(new Set(['src/a.ts', 'src/b.ts']))
+      const state = useReviewGitState({
         cwd: () => 'ssh://devbox/%2Fsrv%2Fapp',
         source: () => 'git',
         gitSyncVersion: () => 0,
         expandedPaths: expanded,
       })
+      return { dispose, state, setExpanded }
     })
 
     await vi.waitFor(() => expect(state.gitFiles()).toHaveLength(2))
@@ -148,20 +143,15 @@ describe('useReviewGitState Greptile P1 regressions', () => {
       },
     })
 
-    let dispose!: () => void
-    let state!: ReturnType<typeof useReviewGitState>
-    let setExpanded!: (next: Set<string>) => void
-
-    createRoot((d) => {
-      dispose = d
-      const [expanded, setExp] = createSignal(new Set(['src/a.ts']))
-      setExpanded = setExp
-      state = useReviewGitState({
+    const { dispose, state, setExpanded } = createRoot((dispose) => {
+      const [expanded, setExpanded] = createSignal(new Set(['src/a.ts']))
+      const state = useReviewGitState({
         cwd: () => '/tmp/repo',
         source: () => 'git',
         gitSyncVersion: () => 0,
         expandedPaths: expanded,
       })
+      return { dispose, state, setExpanded }
     })
 
     await vi.waitFor(() => expect(state.gitFiles()).toHaveLength(1))
@@ -170,7 +160,7 @@ describe('useReviewGitState Greptile P1 regressions', () => {
 
     // Mark in-flight request dirty, then collapse before it settles.
     void state.refreshGitDiff('src/a.ts')
-    setExpanded(new Set())
+    setExpanded(new Set<string>())
     resolveFirst?.(makeDiff('src/a.ts', 'stale-v1'))
 
     await vi.waitFor(() => {
