@@ -8,6 +8,7 @@ import { SubagentsBar } from '../SubagentsBar'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { OverviewCard } from './OverviewCard'
+import type { ReviewGitSelection } from '../review/ReviewPane'
 import { SubSessionBreadcrumb } from './SubSessionBreadcrumb'
 import type { ConversationWorkspaceProps } from './conversationWorkspaceTypes'
 import { useCoreSlashCommands } from './useCoreSlashCommands'
@@ -26,6 +27,19 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
     cwd: () => props.cwd,
   })
   const [sessionMapOpen, setSessionMapOpen] = createSignal(false)
+  const [requestedDiffSelection, setRequestedDiffSelection] =
+    createSignal<ReviewGitSelection | null>(null)
+
+  createTrackedEffect(() => {
+    void props.cwd
+    setRequestedDiffSelection(null)
+  })
+
+  const openDiffForPath = (filePath: string) => {
+    setRequestedDiffSelection({ path: filePath, nonce: Date.now() })
+    props.onReviewSourceChange('git')
+    props.fm.openReviewTab()
+  }
 
   const taskAgents = useTaskAgents(() => props.cwd)
 
@@ -69,6 +83,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               setBottomRef={props.session.setBottomRef}
               onFork={props.session.forkFromMessage}
               onFileClick={props.fm.openFile}
+              onOpenDiff={openDiffForPath}
               onCancelTask={props.onCancelTask}
               onOpenSubSession={(sessionRef) => {
                 const childId = parseDurableConversationId(sessionRef)
@@ -127,7 +142,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
 
           <TurnDiffPill
             changes={props.agentReview.changes}
-            onOpenReview={() => props.onOpenReview(true)}
+            onOpenReview={() => {
+              setRequestedDiffSelection(null)
+              props.onOpenReview(true)
+            }}
           />
 
           <Composer
@@ -201,6 +219,9 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           reviewSource={() => props.reviewSource}
           setReviewSource={props.onReviewSourceChange}
           onOpenReview={props.onOpenReview}
+          requestedDiffSelection={requestedDiffSelection()}
+          onConsumeRequestedDiffSelection={() => setRequestedDiffSelection(null)}
+          onOpenDiff={openDiffForPath}
           onResizePreview={props.onResizePreview}
           previewWidth={props.previewWidth}
           onRequestFileSearch={props.onRequestFileSearch}

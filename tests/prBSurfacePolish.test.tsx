@@ -152,21 +152,21 @@ describe('PR B surface polish (TopBar, SessionSubHeader & RightPanelOverview)', 
     expect(chunks.map((c) => c.kind)).toEqual(['work', 'text', 'work', 'text', 'work'])
     expect(chunks[0]).toMatchObject({
       kind: 'work',
-      id: 'work:rail-c1',
+      id: 'work-0',
       durationMs: 3_000,
       followedByText: true,
     })
     expect(chunks[1]).toMatchObject({ kind: 'text', id: 'm1', content: 'Found the root cause.' })
     expect(chunks[2]).toMatchObject({
       kind: 'work',
-      id: 'work:rail-c2',
+      id: 'work-1',
       durationMs: 4_500,
       followedByText: true,
     })
     expect(chunks[3]).toMatchObject({ kind: 'text', id: 'm2', content: 'Applied the fix.' })
     expect(chunks[4]).toMatchObject({
       kind: 'work',
-      id: 'work:rail-c3',
+      id: 'work-2',
       durationMs: 1_500,
       followedByText: false,
     })

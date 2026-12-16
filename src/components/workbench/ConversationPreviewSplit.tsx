@@ -1,14 +1,11 @@
 /** Unified Side Panel: resize handle, tabbed header, context-scoped rails. */
 
 import { createMemo, createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
-import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
-import type { useAppFileManager } from '../../hooks/useAppFileManager'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
-import type { DisplayPreferences } from '../../lib/displayPreferences'
-import type { GitSyncAction, OpenPiSubagentNode, SendSubagentMessageResult } from '../../lib/ipc'
 import * as pt from '../../lib/previewTabs'
 import { ResizeHandle } from '../ResizeHandle'
+import type { ConversationPreviewSplitProps } from './conversationWorkspaceTypes'
 import { ReviewSplitView } from './ReviewSplitView'
 import { SidePanelFilesView } from './SidePanelFileRail'
 import { SidePanelHeader } from './SidePanelHeader'
@@ -31,49 +28,7 @@ const BrowserTab = lazy(() =>
 
 const RAIL_MIN_PANEL_WIDTH = 640
 
-type Fm = ReturnType<typeof useAppFileManager>
-type AgentReview = ReturnType<typeof useAgentReviewChanges>
-
-export function ConversationPreviewSplit(props: {
-  fm: Fm
-  agentReview: AgentReview
-  cwd: string
-  workspaceName: string
-  activePreviewTab: () => string
-  sidePanelOpen: boolean
-  sidePanelExpanded: boolean
-  onToggleExpanded: () => void
-  onCloseSidePanel: () => void
-  fileRailOpen: boolean
-  onToggleFileRail: () => void
-  changesRailOpen: boolean
-  onToggleChangesRail: () => void
-  reviewSource: () => 'git' | 'last-turn'
-  setReviewSource: (value: 'git' | 'last-turn') => void
-  onOpenReview: (preferLastTurn?: boolean) => void
-  onResizePreview: (delta: number) => void
-  previewWidth: number
-  onRequestFileSearch: () => void
-  onFindOpened: () => void
-  activeParentConversationId: number | null
-  subagents: readonly OpenPiSubagentNode[]
-  displayPreferences: DisplayPreferences
-  changeCount: number | null
-  onOpenFiles: () => void
-  onOpenChanges: () => void
-  pendingSideQuestion: string | null
-  onConsumePendingSideQuestion: () => void
-  onOpenSideQuestion: (question?: string) => void
-  onStopSubagent?: (selector: { name?: string; childConversationId?: number }) => Promise<void>
-  onSendSubagentMessage?: (
-    childConversationId: number,
-    message: string,
-    mode: 'steer' | 'followUp'
-  ) => Promise<SendSubagentMessageResult>
-  onSyncLabelChange?: (label: string) => void
-  onSyncActionChange?: (action: GitSyncAction | null) => void
-  onSyncMessageChange?: (message: string | null) => void
-}) {
+export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
   const fm = props.fm
   const fileCache = useFileContentCache()
   const [hasOpenedOnce, setHasOpenedOnce] = createSignal(false)
@@ -196,6 +151,8 @@ export function ConversationPreviewSplit(props: {
                   onSourceChange={props.setReviewSource}
                   agentReview={props.agentReview}
                   requestedGitPath={requestedGitPath()}
+                  requestedDiffSelection={props.requestedDiffSelection}
+                  onConsumeRequestedDiffSelection={props.onConsumeRequestedDiffSelection}
                   comments={fm.lineComments()}
                   onAddComment={fm.addLineComment}
                   onRemoveComment={fm.removeLineComment}
@@ -268,6 +225,7 @@ export function ConversationPreviewSplit(props: {
                     railOpen={subagentRailOpen()}
                     onSelectSubagent={(nextId) => fm.openSubagentTab(nextId, true)}
                     onOpenFile={fm.openFile}
+                    onOpenDiff={props.onOpenDiff}
                     onStopSubagent={props.onStopSubagent}
                     onSendMessage={props.onSendSubagentMessage}
                   />

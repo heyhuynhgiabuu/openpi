@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight } from '@/lib/icons'
 import { type Component, createSignal, Show } from 'solid-js'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
@@ -27,8 +28,10 @@ export const GenericToolRow: Component<GenericToolRowProps> = (props) => {
         <span class="tool-ran-preview">{displayPreview()}</span>
 
         <Show when={hasOutput() && !props.card.streaming}>
-          <span class="tool-chevron" data-open={open()} aria-hidden="true">
-            {open() ? '⌄' : '›'}
+          <span class="tool-chevron" data-open={open() ? 'true' : 'false'} aria-hidden="true">
+            <Show when={open()} fallback={<ChevronRight size={13} />}>
+              <ChevronDown size={13} />
+            </Show>
           </span>
         </Show>
       </button>

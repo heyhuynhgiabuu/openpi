@@ -1,29 +1,22 @@
 import { createTrackedEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { type ReviewGitDiffState, useReviewGitActions } from '../../hooks/useReviewGitActions'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
-import type { AgentReviewChange, GitChangedFile } from '../../lib/ipc'
+import type { GitChangedFile } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { ReviewFileCard } from './ReviewFileCard'
-import { buildAgentReviewItems, buildGitReviewItems } from './reviewCardHelpers'
+import {
+  type AgentReviewController,
+  buildAgentReviewItems,
+  buildGitReviewItems,
+  normalizeReviewPath,
+  type ReviewGitSelection,
+  scrollReviewPathIntoView,
+} from './reviewCardHelpers'
 import { ReviewPaneToolbar, type ReviewSource } from './ReviewPaneToolbar'
 import type { DiffStyle } from './reviewDiffRenderers'
 
-interface AgentReviewController {
-  changes: AgentReviewChange[]
-  error: string | null
-  keep: (id: string) => Promise<void>
-  revert: (id: string) => Promise<void>
-  keepHunk: (id: string, index: number) => Promise<void>
-  revertHunk: (id: string, index: number) => Promise<void>
-  revertAll: () => Promise<void>
-  clear: () => Promise<void>
-}
-
-export interface ReviewGitSelection {
-  path: string
-  nonce: number
-}
+export type { ReviewGitSelection } from './reviewCardHelpers'
 
 interface ReviewPaneProps {
   cwd: string
@@ -32,6 +25,7 @@ interface ReviewPaneProps {
   agentReview: AgentReviewController
   requestedGitPath?: string | null
   requestedGitSelection?: ReviewGitSelection | null
+  onConsumeRequestedGitSelection?: () => void
   gitSyncVersion?: number
   changesRailOpen?: boolean
   onToggleChangesRail?: () => void
@@ -54,6 +48,7 @@ export function ReviewPane(props: ReviewPaneProps) {
   const [gitLoading, setGitLoading] = createSignal(false)
   const [gitError, setGitError] = createSignal<string | null>(null)
   const [activeCommentPath, setActiveCommentPath] = createSignal<string | null>(null)
+  const [pendingFocusPath, setPendingFocusPath] = createSignal<string | null>(null)
   let listRef: HTMLDivElement | undefined
 
   const agentItems = createMemo(() => buildAgentReviewItems(props.agentReview.changes))
@@ -93,31 +88,49 @@ export function ReviewPane(props: ReviewPaneProps) {
     }
   })
 
-  createTrackedEffect(() => {
-    const selection = props.requestedGitSelection
-    const path = selection?.path ?? props.requestedGitPath
+  const focusRequestedGitPath = (rawPath: string) => {
+    const path = normalizeReviewPath(
+      rawPath,
+      untrack(() => props.cwd)
+    )
     if (!path) return
     props.onSourceChange('git')
+    const ready = untrack(
+      () => props.source === 'git' && !gitLoading() && items().some((i) => i.path === path)
+    )
+    setPendingFocusPath(ready ? null : path)
     setExpandedPaths(new Set([path]))
-    if (selection && listRef) {
-      const targetPath = selection.path
-      requestAnimationFrame(() => {
-        const nodes = listRef?.querySelectorAll<HTMLElement>('[data-review-path]')
-        if (!nodes) return
-        for (const el of nodes) {
-          if (el.dataset.reviewPath === targetPath) {
-            el.scrollIntoView({ block: 'nearest' })
-            break
-          }
-        }
-      })
-    }
+    scrollReviewPathIntoView(listRef, path)
+  }
+
+  createTrackedEffect(() => {
+    const selection = props.requestedGitSelection
+    if (!selection) return
+    focusRequestedGitPath(selection.path)
+    props.onConsumeRequestedGitSelection?.()
+  })
+
+  createTrackedEffect(() => {
+    const rawPath = props.requestedGitPath
+    if (!rawPath || untrack(() => props.requestedGitSelection)) return
+    focusRequestedGitPath(rawPath)
   })
 
   createTrackedEffect(() => {
     const currentItems = items()
+    const loading = props.source === 'git' && gitLoading()
+    const pending = untrack(pendingFocusPath)
+    if (loading && (currentItems.length === 0 || pending !== null)) return
+    const available = new Set(currentItems.map((item) => item.path))
+    if (pending !== null) {
+      setPendingFocusPath(null)
+      if (available.has(pending)) {
+        setExpandedPaths(new Set([pending]))
+        scrollReviewPathIntoView(listRef, pending)
+        return
+      }
+    }
     setExpandedPaths((current) => {
-      const available = new Set(currentItems.map((item) => item.path))
       const next = new Set([...current].filter((path) => available.has(path)))
       if (next.size === 0 && currentItems[0]) next.add(currentItems[0].path)
       return next
@@ -149,6 +162,7 @@ export function ReviewPane(props: ReviewPaneProps) {
   })
 
   const togglePath = (path: string) => {
+    setPendingFocusPath(null)
     setExpandedPaths((current) => {
       const next = new Set(current)
       if (next.has(path)) next.delete(path)
@@ -171,8 +185,14 @@ export function ReviewPane(props: ReviewPaneProps) {
     void props.ensureFileContent(path)
   }
 
-  const collapseAll = () => setExpandedPaths(new Set<string>())
-  const expandAll = () => setExpandedPaths(new Set(items().map((item) => item.path)))
+  const collapseAll = () => {
+    setPendingFocusPath(null)
+    setExpandedPaths(new Set<string>())
+  }
+  const expandAll = () => {
+    setPendingFocusPath(null)
+    setExpandedPaths(new Set(items().map((item) => item.path)))
+  }
   const allCollapsed = createMemo(() => expandedPaths().size === 0)
 
   const confirmRevertAll = () => {

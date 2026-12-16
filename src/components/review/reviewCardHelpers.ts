@@ -1,7 +1,57 @@
 import type { SelectedLineRange } from '@pierre/diffs'
 import type { AgentReviewChange, GitChangedFile, GitFileDiff } from '../../lib/ipc'
+import { isRemoteWorkspaceKey, parseWorkspaceLocation } from '../../lib/workspaceLocation'
+
+export function normalizeReviewPath(rawPath: string, cwd: string): string {
+  const clean = rawPath.trim().replace(/\\/g, '/')
+  if (!clean) return ''
+  let baseCwd = cwd.trim()
+  if (isRemoteWorkspaceKey(baseCwd)) {
+    try {
+      const parsed = parseWorkspaceLocation(baseCwd)
+      if (parsed.kind === 'remote') baseCwd = parsed.remoteCwd
+    } catch {
+      // Fall back to raw cwd string if workspace key is malformed.
+    }
+  }
+  const normCwd = baseCwd.replace(/\\/g, '/').replace(/\/+$/, '')
+  const rel = normCwd && clean.startsWith(`${normCwd}/`) ? clean.slice(normCwd.length + 1) : clean
+  return rel.replace(/^\.\//, '')
+}
+
+export function scrollReviewPathIntoView(
+  listRef: HTMLDivElement | undefined,
+  targetPath: string
+): void {
+  if (!listRef) return
+  requestAnimationFrame(() => {
+    const nodes = listRef.querySelectorAll<HTMLElement>('[data-review-path]')
+    for (const el of nodes) {
+      if (el.dataset.reviewPath === targetPath) {
+        el.scrollIntoView({ block: 'nearest' })
+        break
+      }
+    }
+  })
+}
 
 export type ReviewSource = 'git' | 'last-turn'
+
+export interface AgentReviewController {
+  changes: AgentReviewChange[]
+  error: string | null
+  keep: (id: string) => Promise<void>
+  revert: (id: string) => Promise<void>
+  keepHunk: (id: string, index: number) => Promise<void>
+  revertHunk: (id: string, index: number) => Promise<void>
+  revertAll: () => Promise<void>
+  clear: () => Promise<void>
+}
+
+export interface ReviewGitSelection {
+  path: string
+  nonce: number
+}
 
 export type GitDiffState =
   | { status: 'loading' }

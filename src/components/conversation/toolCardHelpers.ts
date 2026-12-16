@@ -97,6 +97,75 @@ export function extractWriteLines(card: ToolCard): string[] {
   return []
 }
 
+export interface ToolDiffStats {
+  added: number
+  removed: number
+  created: boolean
+}
+
+function countUnifiedDiffLines(raw: string): { added: number; removed: number } {
+  const hasHunks = /^@@ /m.test(raw)
+  let inHunk = !hasHunks
+  let added = 0
+  let removed = 0
+  for (const line of raw.split('\n')) {
+    if (hasHunks && line.startsWith('@@ ')) {
+      inHunk = true
+      continue
+    }
+    if (!inHunk) continue
+    if (!hasHunks && (line.startsWith('+++ ') || line.startsWith('--- '))) continue
+    if (line.startsWith('+')) added += 1
+    else if (line.startsWith('-')) removed += 1
+  }
+  return { added, removed }
+}
+
+/**
+ * Extracts accurate `+N -M` line counts and created/edited state for file mutation tools:
+ * 1. Explicit numeric `details.added`/`details.removed` (+ `details.created`) from wrapped `write`.
+ * 2. Unified diff in `details.patch` or `details.diff` from `pi-durable`'s `createEditTool`.
+ * 3. Fallback to `args.edits` / `args.content` for legacy transcripts without `details`.
+ */
+export function extractDiffStats(card: ToolCard): ToolDiffStats {
+  const details = card.details
+  const created = details?.created === true
+  if (
+    typeof details?.added === 'number' &&
+    Number.isFinite(details.added) &&
+    typeof details?.removed === 'number' &&
+    Number.isFinite(details.removed)
+  ) {
+    return {
+      added: Math.max(0, Math.trunc(details.added)),
+      removed: Math.max(0, Math.trunc(details.removed)),
+      created,
+    }
+  }
+  const patch = typeof details?.patch === 'string' ? details.patch : undefined
+  if (patch) {
+    const counts = countUnifiedDiffLines(patch)
+    return { ...counts, created }
+  }
+  const diff = typeof details?.diff === 'string' ? details.diff : undefined
+  if (diff) {
+    const counts = countUnifiedDiffLines(diff)
+    return { ...counts, created }
+  }
+  if (card.toolName === 'write') {
+    if (details?.created === false) return { added: 0, removed: 0, created: false }
+    return { added: extractWriteLines(card).length, removed: 0, created: true }
+  }
+  const pairs = extractEditPairs(card)
+  let added = 0
+  let removed = 0
+  for (const pair of pairs) {
+    if (pair.new) added += pair.new.split('\n').length
+    if (pair.old) removed += pair.old.split('\n').length
+  }
+  return { added, removed, created: false }
+}
+
 export function isImagePath(p: string): boolean {
   const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'svg', 'avif'])
   return IMAGE_EXTS.has(p.split('.').pop()?.toLowerCase() ?? '')

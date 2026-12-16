@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight } from '@/lib/icons'
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
 import { labelForTool } from '../../lib/sessionView'
 import {
@@ -155,8 +156,10 @@ export const TaskToolRow: Component<TaskToolRowProps> = (props) => {
         <span class="tool-row-status" data-status={status()}>
           {statusLabel()}
         </span>
-        <span class="tool-chevron" data-open={open()} aria-hidden="true">
-          {open() ? '⌄' : '›'}
+        <span class="tool-chevron" data-open={open() ? 'true' : 'false'} aria-hidden="true">
+          <Show when={open()} fallback={<ChevronRight size={13} />}>
+            <ChevronDown size={13} />
+          </Show>
         </span>
       </button>
 

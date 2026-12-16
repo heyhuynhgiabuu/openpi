@@ -1,10 +1,22 @@
 import { ChevronDown, ChevronRight } from '@/lib/icons'
-import { type Component, createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
+import {
+  type Component,
+  createMemo,
+  createSignal,
+  createTrackedEffect,
+  For,
+  Show,
+  untrack,
+} from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { ToolCard } from '../../types/session'
 import { MarkdownContent } from './MarkdownContent'
+import { ThinkingBlock } from './ThinkingBlock'
 import { ToolCallGroup } from './ToolCallGroup'
 import { formatWorkDuration, type Segment } from './worklogChunks'
+import { deriveWorklogFocus } from './worklogFocus'
+
+export { ThinkingBlock } from './ThinkingBlock'
 
 export {
   buildNarrativeChunks,
@@ -17,60 +29,15 @@ export {
 
 export type TaskStatus = 'running' | 'done' | 'error'
 
-export function ThinkingBlock(props: {
-  text: string
-  streaming?: boolean
-  durationMs?: number
-  show: boolean
-  onFileClick?: (path: string) => void
-}) {
-  const [elapsedMs, setElapsedMs] = createSignal(0)
-  createTrackedEffect(() => {
-    if (!props.streaming || !props.show) return
-    const startedAt = Date.now()
-    setElapsedMs(0)
-    const tick = setInterval(() => setElapsedMs(Date.now() - startedAt), 1_000)
-    return () => clearInterval(tick)
-  })
-
-  const heading = createMemo(() => {
-    const ms = elapsedMs()
-    if (props.streaming) {
-      return ms >= 1_000 ? `Thinking for ${formatWorkDuration(ms)}` : 'Thinking…'
-    }
-    const thinkingMs = props.durationMs ?? (ms >= 1_000 ? ms : undefined)
-    if (thinkingMs !== undefined && thinkingMs > 0) {
-      return `Thought for ${formatWorkDuration(thinkingMs)}`
-    }
-    return 'Thought'
-  })
-
-  return (
-    <Show when={props.show}>
-      <details class={`thinking-block${props.streaming ? ' is-streaming' : ' is-complete'}`}>
-        <summary class="thinking-summary">
-          <span>{heading()}</span>
-          <ChevronRight size={13} class="thinking-chevron" aria-hidden="true" />
-        </summary>
-        <div class="thinking-body">
-          <MarkdownContent
-            text={props.text}
-            streaming={props.streaming}
-            onFileClick={props.onFileClick}
-          />
-        </div>
-      </details>
-    </Show>
-  )
-}
-
 export interface TurnWorklogProps {
   segments: Segment[]
   hasFinalText: boolean
   durationMs: number
   agentStreaming: boolean
+  preparingToolCount?: number
   shouldShimmerTool: (card: ToolCard) => boolean
   onFileClick?: (path: string) => void
+  onOpenDiff?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
   onCancelTask?: (taskId: string) => Promise<void>
   resolveTaskId?: (card: ToolCard) => string | null
@@ -120,6 +87,17 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
 
   const [userToggled, setUserToggled] = createSignal(false)
   const [expanded, setExpanded] = createSignal(true)
+  const [liveElapsedMs, setLiveElapsedMs] = createSignal(0)
+  const [bodyEl, setBodyEl] = createSignal<HTMLDivElement | undefined>(undefined)
+  const [stickyBottom, setStickyBottom] = createSignal(true)
+
+  createTrackedEffect(() => {
+    if (!hasRunning()) return
+    const startedAt = Date.now()
+    setLiveElapsedMs(0)
+    const tick = setInterval(() => setLiveElapsedMs(Date.now() - startedAt), 1_000)
+    return () => clearInterval(tick)
+  })
 
   createTrackedEffect(() => {
     if (userToggled()) return
@@ -130,11 +108,56 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
     setExpanded(hasRunning() || failedCount() > 0 || !props.hasFinalText)
   })
 
+  const streamingViewportActive = createMemo(() => hasRunning() && (!foldable() || expanded()))
+
+  createTrackedEffect(() => {
+    const el = bodyEl()
+    const active = streamingViewportActive()
+    if (!el || !active) {
+      el?.classList.remove('has-top-fade')
+      if (!active) setStickyBottom(true)
+      return
+    }
+    const stick = () => {
+      if (!untrack(stickyBottom)) return
+      el.scrollTop = el.scrollHeight
+      el.classList.toggle('has-top-fade', el.scrollTop > 4)
+    }
+    const onScroll = () => {
+      el.classList.toggle('has-top-fade', el.scrollTop > 4)
+      setStickyBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 12)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    let mo: MutationObserver | undefined
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(stick)
+      mo.observe(el, { childList: true, subtree: true, characterData: true })
+    }
+    stick()
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      mo?.disconnect()
+      el.classList.remove('has-top-fade')
+    }
+  })
+
+  createTrackedEffect(() => {
+    const el = bodyEl()
+    if (!el || !hasRunning() || !stickyBottom()) return
+    void visibleSegments().length
+    void toolCount()
+    el.scrollTop = el.scrollHeight
+    el.classList.toggle('has-top-fade', el.scrollTop > 4)
+  })
+
+  const preparingCount = () => props.preparingToolCount ?? 0
+  const showPreparingOnly = () => visibleSegments().length === 0 && preparingCount() > 0
+
   const summaryLabel = createMemo(() => {
     if (hasRunning()) {
-      const onlyThinking =
-        visibleSegments().length > 0 && visibleSegments().every((seg) => seg.kind === 'thinking')
-      return onlyThinking ? 'Thinking…' : 'Working…'
+      const focus = deriveWorklogFocus(visibleSegments(), preparingCount())
+      const ms = liveElapsedMs()
+      return ms >= 1_000 ? `${focus} ${formatWorkDuration(ms)}` : focus
     }
     const dur =
       props.durationMs > 0 ? `Worked for ${formatWorkDuration(props.durationMs)}` : 'Worked'
@@ -144,7 +167,20 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
   const hideNestedGroupSummary = createMemo(() => visibleSegments().length === 1 && foldable())
 
   return (
-    <Show when={visibleSegments().length > 0}>
+    <Show
+      when={visibleSegments().length > 0}
+      fallback={
+        <Show when={showPreparingOnly()}>
+          <div class="turn-worklog-preparing" role="status" aria-live="polite">
+            <span class="live-activity-label">
+              {preparingCount() === 1
+                ? 'Preparing tool call…'
+                : `Preparing tool calls (${preparingCount()})`}
+            </span>
+          </div>
+        </Show>
+      }
+    >
       <div class="turn-worklog">
         <Show when={foldable()}>
           <button
@@ -166,7 +202,10 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
         </Show>
 
         <Show when={!foldable() || expanded()}>
-          <div class="turn-worklog-body">
+          <div
+            ref={setBodyEl}
+            class={`turn-worklog-body${hasRunning() ? ' is-streaming-viewport' : ''}`}
+          >
             <For each={visibleSegments()}>
               {(segment) => {
                 if (segment.kind === 'rail') {
@@ -178,6 +217,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                       hideSummary={hideNestedGroupSummary()}
                       shouldShimmerTool={props.shouldShimmerTool}
                       onFileClick={props.onFileClick}
+                      onOpenDiff={props.onOpenDiff}
                       onOpenSubSession={props.onOpenSubSession}
                       onCancelTask={props.onCancelTask}
                       resolveTaskId={props.resolveTaskId}
@@ -206,6 +246,15 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                 )
               }}
             </For>
+            <Show when={preparingCount() > 0 && !foldable()}>
+              <div class="turn-worklog-preparing" role="status" aria-live="polite">
+                <span class="live-activity-label">
+                  {preparingCount() === 1
+                    ? 'Preparing tool call…'
+                    : `Preparing tool calls (${preparingCount()})`}
+                </span>
+              </div>
+            </Show>
           </div>
         </Show>
       </div>

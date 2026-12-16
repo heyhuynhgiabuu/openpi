@@ -6,7 +6,7 @@
  */
 
 import { File, Folder, FolderOpen } from '@/lib/icons'
-import { type Component, createTrackedEffect, createSignal, Show } from 'solid-js'
+import { type Component, createTrackedEffect, createSignal, Show, untrack } from 'solid-js'
 
 type MaterialIconLoaderModule = typeof import('./materialIconLoader')
 
@@ -14,7 +14,7 @@ const [loaderModule, setLoaderModule] = createSignal<MaterialIconLoaderModule | 
 let loaderPromise: Promise<MaterialIconLoaderModule | null> | null = null
 
 function ensureLoaderModule(): Promise<MaterialIconLoaderModule | null> {
-  const existing = loaderModule()
+  const existing = untrack(loaderModule)
   if (existing) return Promise.resolve(existing)
   if (loaderPromise) return loaderPromise
   loaderPromise = import('./materialIconLoader')
@@ -128,3 +128,17 @@ export const FolderIcon: Component<{ name?: string; size?: number; open?: boolea
 export const GenericFileIcon: Component<{ size?: number }> = (props) => (
   <FileIcon name="" size={props.size} />
 )
+
+export function getCachedFileIconUrl(name: string): string | null {
+  const mod = untrack(loaderModule)
+  if (!mod) return null
+  const key = mod.resolveFileIconKey(name)
+  return key ? (mod.getCachedIconUrl(key) ?? null) : null
+}
+
+export async function loadFileIconUrl(name: string): Promise<string | null> {
+  const mod = await ensureLoaderModule()
+  if (!mod) return null
+  const key = mod.resolveFileIconKey(name)
+  return key ? mod.loadIconUrl(key) : null
+}

@@ -35,6 +35,7 @@ export interface SubagentInspectorTabProps {
   railOpen?: boolean
   onSelectSubagent: (childConversationId: number) => void
   onOpenFile: (relPath: string) => void
+  onOpenDiff?: (relPath: string) => void
   onStopSubagent?: (selector: { name?: string; childConversationId?: number }) => Promise<void>
   onSendMessage?: (
     childConversationId: number,
@@ -179,6 +180,7 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
                             messages={group().messages}
                             agentStreaming={agentStreaming()}
                             onFileClick={props.onOpenFile}
+                            onOpenDiff={props.onOpenDiff}
                             onOpenSubSession={handleOpenNestedSubagent}
                             displayPreferences={props.displayPreferences}
                           />

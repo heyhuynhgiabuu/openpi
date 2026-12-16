@@ -1,9 +1,9 @@
-/* oxlint-disable jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- pre-existing tool-card file chip pattern. */
+import { ChevronDown, ChevronRight } from '@/lib/icons'
 import { type Component, createSignal, Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
+import { localFileUrl } from '../../lib/localFileUrl'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
-import { localFileUrl } from '../../lib/localFileUrl'
 import { extractFilePath, extractReadLineRange, isImagePath } from './toolCardHelpers'
 
 type FileToolRowProps = {
@@ -15,7 +15,7 @@ type FileToolRowProps = {
 export const FileToolRow: Component<FileToolRowProps> = (props) => {
   const [open, setOpen] = createSignal(false)
   const filePath = () => extractFilePath(props.card) ?? props.card.toolName
-  const basename = () => filePath().split('/').pop() ?? filePath()
+  const basename = () => filePath().replace(/\\/g, '/').split('/').pop() ?? filePath()
   const lineRange = () => extractReadLineRange(props.card)
   const actionLabel = () =>
     props.card.toolName === 'read' ? 'Analyzed' : labelForTool(props.card.toolName)
@@ -25,35 +25,36 @@ export const FileToolRow: Component<FileToolRowProps> = (props) => {
 
   return (
     <div class={`tool-row${props.card.isError ? ' is-error' : ''}`}>
-      <button
-        type="button"
-        class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}
-        onClick={() => hasExpandable() && setOpen((v) => !v)}
-        style={{ cursor: hasExpandable() ? 'pointer' : 'default' }}
-      >
+      <div class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}>
         <span class="tool-ran-label">{actionLabel()}</span>
-        <span class="tool-file-chip">
+        <button
+          type="button"
+          class="tool-file-pill"
+          title={filePath()}
+          onClick={() => props.onFileClick?.(filePath())}
+        >
           <FileIcon name={basename()} size={13} />
-          <span
-            class="tool-file-path"
-            onClick={(e) => {
-              e.stopPropagation()
-              props.onFileClick?.(filePath())
-            }}
-            title={filePath()}
-          >
-            {basename()}
-          </span>
+          <span class="tool-file-path">{basename()}</span>
           <Show when={lineRange()}>
             {(range) => <span class="tool-file-range">{range()}</span>}
           </Show>
-        </span>
+        </button>
         <Show when={hasExpandable() && !props.card.streaming}>
-          <span class="tool-chevron" data-open={open()} aria-hidden="true">
-            {open() ? '⌄' : '›'}
-          </span>
+          <button
+            type="button"
+            class="tool-expand-btn"
+            aria-expanded={open() ? 'true' : 'false'}
+            aria-label={open() ? 'Collapse output' : 'Expand output'}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <span class="tool-chevron" data-open={open()} aria-hidden="true">
+              <Show when={open()} fallback={<ChevronRight size={13} />}>
+                <ChevronDown size={13} />
+              </Show>
+            </span>
+          </button>
         </Show>
-      </button>
+      </div>
 
       <Show when={open() && isImage() && !props.card.streaming}>
         <div class="tool-output-connector">

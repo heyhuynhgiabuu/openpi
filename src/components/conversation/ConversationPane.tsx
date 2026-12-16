@@ -39,6 +39,7 @@ type ConversationPaneProps = {
   setBottomRef: (el: HTMLDivElement) => void
   onFork?: (messageId: string) => void
   onFileClick?: (path: string) => void
+  onOpenDiff?: (path: string) => void
   onOpenSubSession?: (taskId: string | null) => void
   onCancelTask?: (taskId: string) => Promise<void>
   resolveTaskId?: (card: ToolCard) => string | null
@@ -153,6 +154,7 @@ export const ConversationPane: Component<ConversationPaneProps> = (props) => {
           agentStreaming={agentStreaming()}
           onFork={props.onFork}
           onFileClick={props.onFileClick}
+          onOpenDiff={props.onOpenDiff}
           onOpenSubSession={props.onOpenSubSession}
           onCancelTask={props.onCancelTask}
           resolveTaskId={props.resolveTaskId}

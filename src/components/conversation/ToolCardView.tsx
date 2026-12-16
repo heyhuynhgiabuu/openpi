@@ -29,6 +29,7 @@ export function isSubagentToolName(name: string): boolean {
 export interface ToolCardViewProps {
   card: ToolCard
   onFileClick?: (relativePath: string) => void
+  onOpenDiff?: (relativePath: string) => void
   onOpenSubSession?: (taskId: string | null) => void
   onCancelTask?: (taskId: string) => Promise<void>
   resolveTaskId?: (card: ToolCard) => string | null
@@ -57,6 +58,7 @@ export const ToolCardView: Component<ToolCardViewProps> = (props) => {
           card={props.card}
           shimmerActive={props.shimmerActive}
           onFileClick={props.onFileClick}
+          onOpenDiff={props.onOpenDiff}
           displayPreferences={props.displayPreferences}
         />
       </div>

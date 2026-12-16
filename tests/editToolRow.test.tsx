@@ -60,9 +60,9 @@ describe('EditToolRow diff layout', () => {
     ))
     expect(container.querySelector('.tool-diff-view')).toBeNull()
 
-    const header = container.querySelector('.tool-ran-header')
-    if (!header) throw new Error('missing header')
-    fireEvent.click(header)
+    const toggle = container.querySelector('.tool-expand-btn')
+    if (!toggle) throw new Error('missing expand toggle')
+    fireEvent.click(toggle)
     flush()
 
     const view = container.querySelector('.tool-diff-view')
