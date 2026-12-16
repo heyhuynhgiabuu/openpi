@@ -127,7 +127,7 @@ describe('discoverContextFiles', () => {
     expect(rendered).toContain('(project)')
   })
 
-  it('truncates multi-byte UTF-8 MEMORY.md on codepoint boundaries with zero U+FFFD and enforces 24 KiB cap', () => {
+  it('truncates multi-byte UTF-8 MEMORY.md on codepoint boundaries with zero U+FFFD and enforces 12 KiB cap', () => {
     const { agentDir, workspace } = makeTree()
     // 4-byte emoji + 3-byte Vietnamese chars that would split mid-sequence on naive Buffer.subarray.
     const multiByte = '🚀 Tiếng Việt bảo mật — '.repeat(800)
@@ -147,6 +147,49 @@ describe('discoverContextFiles', () => {
       expect(file.content).not.toContain('\uFFFD')
       totalBytes += Buffer.byteLength(file.content, 'utf8')
     }
-    expect(totalBytes).toBeLessThanOrEqual(24 * 1024 + 512)
+    expect(totalBytes).toBeLessThanOrEqual(12 * 1024 + 512)
+  })
+
+  it('compresses heading-structured MEMORY.md > 4 KiB into a compact heading index, ignores fenced # comments, and keeps <= 4 KiB inline', () => {
+    const { agentDir, workspace } = makeTree()
+    const small = '## Small\n\n- keep inline verbatim\n'
+    writeFileSync(path.join(agentDir, 'MEMORY.md'), small, 'utf8')
+
+    mkdirSync(path.join(workspace, '.pi'), { recursive: true })
+    const fencedBlock = '```bash\n# NOT_A_HEADING_COMMENT\necho hi\n```'
+    const tildeBlock = '~~~sh\n# NOT_A_TILDE_HEADING\necho tilde\n~~~'
+    const quadFenceBlock = '````md\n```bash\necho nested\n```\n# NOT_A_NESTED_HEADING\n````'
+    const bigSections = [
+      `## Section 1\n\n${fencedBlock}\n${tildeBlock}\n${quadFenceBlock}\n- bullet one\n- bullet two\n- bullet three\n- bullet four`,
+      ...Array.from({ length: 5 }, (_, s) => {
+        const bullets = Array.from(
+          { length: 6 },
+          (__, b) => `- [note ${s + 2}-${b}] 🚀 Tiếng Việt chi tiết ${'x'.repeat(120)}`
+        ).join('\n')
+        return `## Section ${s + 2}\n\n${bullets}`
+      }),
+    ].join('\n\n')
+    expect(Buffer.byteLength(bigSections, 'utf8')).toBeGreaterThan(4096)
+    writeFileSync(path.join(workspace, '.pi', 'MEMORY.md'), bigSections, 'utf8')
+
+    const files = discoverMemoryFiles({
+      userAgentDir: agentDir,
+      workspacePath: workspace,
+      projectTrusted: true,
+    })
+    expect(files).toHaveLength(2)
+    expect(files[0]?.truncated).toBe(false)
+    expect(files[0]?.content).toBe(small.trim())
+
+    const indexed = files[1]
+    expect(indexed?.truncated).toBe(true)
+    expect(indexed?.content).toContain('## Section 1')
+    expect(indexed?.content).not.toContain('# NOT_A_HEADING_COMMENT')
+    expect(indexed?.content).not.toContain('# NOT_A_TILDE_HEADING')
+    expect(indexed?.content).not.toContain('# NOT_A_NESTED_HEADING')
+    expect(indexed?.content).toContain('(+3 more)')
+    expect(indexed?.content).toContain('indexed MEMORY.md')
+    expect(indexed?.content).not.toContain('\uFFFD')
+    expect(Buffer.byteLength(indexed?.content ?? '', 'utf8')).toBeLessThanOrEqual(4096)
   })
 })

@@ -169,7 +169,7 @@ export async function openMultiDurableHarness(
         ? { model: agent.model, thinkingLevel: agent.thinkingLevel }
         : { thinkingLevel: agent.thinkingLevel }
     },
-    stats: (id) => ops.statsForConversation(harness, requireTracked(id), ctx),
+    stats: (id) => ops.statsForConversation(harness, options.storage, requireTracked(id), ctx),
     fork: (id, lineId, header) =>
       ops.forkTrackedConversation(requireTracked(id), lineId, header, registerConversation, ctx),
     navigate: (id, lineId, header) =>

@@ -8,6 +8,7 @@ import type {
 } from '@earendil-works/pi-durable'
 import { expandPromptTemplateText } from '../../../src/lib/sessionPrompt'
 import type { DurableCustomizations } from './customizations'
+import { ConversationPolicyDoc } from './policyDoc'
 
 /**
  * Phase 8.2a: customizations parity for the durable runtime.
@@ -136,14 +137,29 @@ export function dynamicCustomizationsExtension(
         return formatMemorySection(found.memoryFiles)
       }),
       section('skills', async (input, context) => {
-        const found = await resolve(input.agent.cwd, {
-          conversationId: Number(input.conversationId),
-          read: input.read,
-          context,
-        })
-        return formatSkillsIndex(found.skills, !found.isRemote)
+        const [found, policy] = await Promise.all([
+          resolve(input.agent.cwd, {
+            conversationId: Number(input.conversationId),
+            read: input.read,
+            context,
+          }),
+          input.read.snapshot(ConversationPolicyDoc, input.conversationId, context),
+        ])
+        const allowedSkills = policy?.presetBounds?.allowedSkills
+        const skills = allowedSkills?.length
+          ? found.skills.filter((skill) =>
+              allowedSkills.some((name) => name.toLowerCase() === skill.name.toLowerCase())
+            )
+          : found.skills
+        return formatSkillsIndex(skills, !found.isRemote)
       }),
       section('prompts', async (input, context) => {
+        const policy = await input.read.snapshot(
+          ConversationPolicyDoc,
+          input.conversationId,
+          context
+        )
+        if (policy?.rootConversationId !== undefined) return undefined
         const found = await resolve(input.agent.cwd, {
           conversationId: Number(input.conversationId),
           read: input.read,

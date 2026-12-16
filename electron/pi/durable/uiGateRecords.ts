@@ -30,6 +30,7 @@ export type PendingUiGateRecord = {
   signalKey: string
   requestJson: string
   grantMetaJson?: string
+  skipPreApplyEligible?: boolean
   createdAt: number
 }
 
@@ -133,6 +134,23 @@ export function isRememberScopeAllowed(
   return summary.request.rememberOptions?.some((opt) => opt.scope === scope) === true
 }
 
+/**
+ * Verify a `preapply_review` response carries `remember: true` AND valid in-range hunk indices
+ * (prevents invalid indices like `[999]` from setting `skipPreApplyReview` or waking siblings).
+ */
+export function isValidPreApplySkipTrigger(
+  summary: PendingUiGateSummary | null,
+  response: ExtensionUiResponse
+): boolean {
+  if (summary?.request.method !== 'preapply_review') return false
+  if (response.cancelled === true || response.remember !== true) return false
+  if (!Array.isArray(response.approved) || response.approved.length === 0) return false
+  const hunkCount = summary.request.review.hunks.length
+  return response.approved.every(
+    (index) => Number.isInteger(index) && index >= 0 && index < hunkCount
+  )
+}
+
 /** Return plain-copied sibling pending gate records matching a newly promoted grant key. */
 export function findMatchingSiblingGates(
   gates: Record<string, PendingUiGateRecord>,
@@ -157,6 +175,51 @@ export function findMatchingSiblingGates(
     }
   }
   return matches
+}
+
+/** Return plain-copied sibling `review:*` gates eligible for same-turn skip auto-approval. */
+export function findEligiblePreApplySiblingGates(
+  gates: Record<string, PendingUiGateRecord>,
+  targetConvId: number
+): PendingUiGateRecord[] {
+  const matches: PendingUiGateRecord[] = []
+  for (const sibling of Object.values(gates)) {
+    if (sibling.conversationId !== targetConvId) continue
+    if (sibling.skipPreApplyEligible !== true) continue
+    if (!sibling.signalKey.startsWith('review:')) continue
+    matches.push({
+      gateId: sibling.gateId,
+      taskId: sibling.taskId,
+      conversationId: sibling.conversationId,
+      signalKey: sibling.signalKey,
+      requestJson: sibling.requestJson,
+      skipPreApplyEligible: true,
+      createdAt: sibling.createdAt,
+    })
+  }
+  return matches
+}
+
+/**
+ * Build the exact signal answer needed to auto-approve an eligible sibling `review:*` gate.
+ * `preapply_review` requires `approved: [0..hunks-1]` (`editVerdict`/`writeVerdict`);
+ * fallback `confirm` review gates require `confirmed: true`. Returns `null` on unknown methods.
+ */
+export function buildPreApplyAutoApproveResponse(
+  record: PendingUiGateRecord
+): ExtensionUiResponse | null {
+  const summary = decodeGateRecord(record)
+  if (!summary) return null
+  if (summary.request.method === 'preapply_review') {
+    return {
+      id: record.gateId,
+      approved: summary.request.review.hunks.map((_, idx) => idx),
+    }
+  }
+  if (summary.request.method === 'confirm') {
+    return { id: record.gateId, confirmed: true }
+  }
+  return null
 }
 
 export function stripTimeout(request: ExtensionUiRequest, gateId: string): ExtensionUiRequest {

@@ -11,6 +11,7 @@ import type { SettledSubmissionRecord, UserInput } from '@earendil-works/pi-dura
 import { expandInput } from './sections'
 import { slashCommandsOf } from './commands'
 import { computeStats, SESSION_NAME_KIND, type DurableStats } from './stats'
+import { countLifetimeTurnsAndTools } from './statsMetrics'
 import { createBashRunner, runAndRecord, type BashResult } from './bash'
 import { createQueuedTexts } from './queued'
 import { answerText, toView } from './view'
@@ -215,8 +216,12 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     },
 
     async stats(): Promise<DurableStats> {
-      const [ledger, view] = await Promise.all([harness.usage(ctx), root.context(ctx)])
-      return computeStats(ledger, view.entries, view.messages.length)
+      const [ledger, view, lifetimeMetrics] = await Promise.all([
+        harness.usage(ctx),
+        root.context(ctx),
+        countLifetimeTurnsAndTools(root, ctx),
+      ])
+      return computeStats(ledger, view.entries, view.messages.length, { lifetimeMetrics })
     },
 
     async abort(): Promise<void> {

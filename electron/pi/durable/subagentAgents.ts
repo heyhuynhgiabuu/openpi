@@ -24,6 +24,9 @@ export interface SubagentPreset {
   scope: 'global' | 'project'
   readonly: boolean
   tools?: string[]
+  skills?: string[]
+  denyMcp?: boolean
+  denyBrowser?: boolean
   maxTurns?: number
 }
 
@@ -111,6 +114,7 @@ function parseAgentFile(filePath: string, scope: 'global' | 'project'): Subagent
 
   const readonly = fields.readonly === 'true'
   const tools = parseToolsList(fields.tools)
+  const skills = parseToolsList(fields.skills)
   const parsedTurns = fields.maxturns ? Number.parseInt(fields.maxturns, 10) : Number.NaN
   const preset: SubagentPreset = {
     name,
@@ -120,6 +124,9 @@ function parseAgentFile(filePath: string, scope: 'global' | 'project'): Subagent
     readonly,
   }
   if (tools) preset.tools = tools
+  if (skills) preset.skills = skills
+  if (fields.denymcp === 'true') preset.denyMcp = true
+  if (fields.denybrowser === 'true') preset.denyBrowser = true
   if (Number.isInteger(parsedTurns) && parsedTurns > 0) preset.maxTurns = parsedTurns
   return preset
 }
@@ -203,9 +210,18 @@ export function buildChildAgentChange(
       .filter((tool): tool is ToolRegistration => tool !== undefined)
   }
 
+  let instructions = preset?.instructions
+  if (preset?.readonly && preset.tools?.length) {
+    const stripped = preset.tools.filter((name) => !READ_ONLY_TOOLS.some((ok) => ok === name))
+    if (stripped.length > 0) {
+      const note = `[OpenPi policy: this read-only subagent is restricted to \`read\`; requested tools (${stripped.join(', ')}) are unavailable.]`
+      instructions = instructions ? `${instructions}\n\n${note}` : note
+    }
+  }
+
   const change: { -readonly [K in keyof AgentChange]: AgentChange[K] } = {}
   if (extensions) change.extensions = extensions
-  if (preset?.instructions) change.instructions = preset.instructions
+  if (instructions) change.instructions = instructions
   if (preset?.maxTurns !== undefined) change.maxTurns = preset.maxTurns
   if (tools) change.tools = tools
   return change

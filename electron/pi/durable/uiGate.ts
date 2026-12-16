@@ -12,6 +12,7 @@ import { arr, bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import * as rec from './uiGateRecords'
 import type { PendingUiGateRecord, PendingUiGateSummary } from './uiGateRecords'
+import { collectSiblingWakes, wakeSiblingGates, type SiblingWakeEntry } from './uiGateWake'
 import { grantMetaKey, type PolicyGrantMeta } from './policyDoc'
 
 export { type PendingUiGateRecord, type PendingUiGateSummary }
@@ -61,6 +62,7 @@ export interface DurableUiGateHookBridge {
       signalKey: string
       request: ExtensionUiRequest
       grantMeta?: PolicyGrantMeta
+      skipPreApplyEligible?: boolean
     },
     context: Context
   ): Promise<{ sleep: GateSleep }>
@@ -159,6 +161,7 @@ export function createDurableUiGateController(deps: {
         createdAt: Date.now(),
       }
       if (entry.grantMeta) record.grantMetaJson = JSON.stringify(entry.grantMeta)
+      if (entry.skipPreApplyEligible) record.skipPreApplyEligible = true
       const harness = deps.getHarness()
       if (harness) {
         // Skip redundant commit when `beforeTool` reruns on registry changes (e.g. MCP connect).
@@ -214,66 +217,65 @@ export function createDurableUiGateController(deps: {
       } else if (promoteScope === 'always' && previewGrant) {
         await deps.onGrantAlways?.(previewGrant)
       }
-      if (
-        previewSummary?.request.method === 'preapply_review' &&
-        response.cancelled !== true &&
-        response.remember === true &&
-        (response.approved?.length ?? 0) > 0
-      ) {
+      const skipPreApplyTurn = rec.isValidPreApplySkipTrigger(previewSummary, response)
+      if (skipPreApplyTurn) {
         await deps.onSkipPreApplyTurn?.(preview.conversationId)
       }
 
-      const closedSummaries: PendingUiGateSummary[] = []
       const promotedKey = promoteScope && previewGrant ? grantMetaKey(previewGrant) : null
-      let siblingsToWake: PendingUiGateRecord[] = []
-      const delivered = await harness.commit(async (tx) => {
+      const outcome = await harness.commit(async (tx) => {
         const doc = await tx.doc(PendingUiGatesDoc)
         const stored = Object.hasOwn(doc.gates, response.id) ? doc.gates[response.id] : undefined
-        if (!stored) return false
+        if (!stored) {
+          return {
+            delivered: false,
+            mainSummary: null as PendingUiGateSummary | null,
+            wakeQueue: [] as SiblingWakeEntry[],
+          }
+        }
         const result = await tx.signal(
           rec.taskIdOf(stored.taskId),
           UiGateResponseSignal,
           stored.signalKey,
           rec.toSignalPayload(response)
         )
+        const delivered = result === 'delivered' || result === 'duplicate'
         const mainSummary = rec.decodeGateRecord(stored)
-        if (mainSummary) closedSummaries.push(mainSummary)
         delete doc.gates[response.id]
-        if (promotedKey && promoteScope) {
-          siblingsToWake = rec.findMatchingSiblingGates(
-            doc.gates,
-            promotedKey,
-            stored.conversationId,
-            promoteScope,
-            grantMetaKey
-          )
-        }
-        return result === 'delivered' || result === 'duplicate'
+        const wakeQueue = delivered
+          ? collectSiblingWakes({
+              gates: doc.gates,
+              conversationId: stored.conversationId,
+              promotedKey,
+              promoteScope,
+              skipPreApplyTurn,
+            })
+          : []
+        return { delivered, mainSummary, wakeQueue }
       }, ctx)
 
-      // Signal each sibling in its own tx (pi-durable forbids Tx.signal reads after a write).
-      for (const sibling of siblingsToWake) {
-        await harness.commit(async (tx) => {
-          const doc = await tx.doc(PendingUiGatesDoc)
-          if (!Object.hasOwn(doc.gates, sibling.gateId)) return
-          await tx.signal(
-            rec.taskIdOf(sibling.taskId),
-            UiGateResponseSignal,
-            sibling.signalKey,
-            rec.toSignalPayload({ id: sibling.gateId, confirmed: true })
-          )
-          const summary = rec.decodeGateRecord(sibling)
-          if (summary) closedSummaries.push(summary)
-          delete doc.gates[sibling.gateId]
-        }, ctx)
+      const closedSummaries: PendingUiGateSummary[] = []
+      if (outcome.mainSummary) closedSummaries.push(outcome.mainSummary)
+      if (outcome.delivered && outcome.wakeQueue.length > 0) {
+        await wakeSiblingGates(
+          harness,
+          {
+            gatesDoc: PendingUiGatesDoc,
+            signal: UiGateResponseSignal,
+            encode: rec.toSignalPayload,
+          },
+          outcome.wakeQueue,
+          closedSummaries,
+          ctx
+        )
       }
 
       for (const summary of closedSummaries) {
         emittedInProcess.delete(summary.gateId)
         deps.onGateClosed?.(summary)
       }
-      if (delivered) harness.resume()
-      return delivered
+      if (outcome.delivered) harness.resume()
+      return outcome.delivered
     },
 
     listPendingGates: (ctx) => pruneAndList(ctx),

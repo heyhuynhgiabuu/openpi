@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
+import { buildMemoryHeadingIndex, sliceUtf8Safe } from './memoryIndex'
 
 /**
  * Pure filesystem discovery for `AGENTS.md` / `CLAUDE.md` context files.
@@ -15,22 +16,9 @@ const MEMORY_FILENAME = 'MEMORY.md'
 
 /** Bounded index caps for curated `MEMORY.md` files to prevent system prompt bloat. */
 export const MAX_MEMORY_LINES = 200
-export const MAX_MEMORY_BYTES = 16 * 1024
-export const MAX_TOTAL_MEMORY_BYTES = 24 * 1024
-
-/** Slice UTF-8 text to at most `maxBytes` without splitting a multi-byte codepoint. */
-function sliceUtf8Safe(text: string, maxBytes: number): string {
-  if (Buffer.byteLength(text, 'utf-8') <= maxBytes) return text
-  let bytes = 0
-  let out = ''
-  for (const ch of text) {
-    const chBytes = Buffer.byteLength(ch, 'utf-8')
-    if (bytes + chBytes > maxBytes) break
-    out += ch
-    bytes += chBytes
-  }
-  return out.trimEnd()
-}
+export const MAX_INLINE_MEMORY_BYTES = 4 * 1024
+export const MAX_MEMORY_BYTES = 8 * 1024
+export const MAX_TOTAL_MEMORY_BYTES = 12 * 1024
 
 export interface DurableContextFile {
   path: string
@@ -124,7 +112,8 @@ function readBoundedMemoryFile(
   scope: 'global' | 'project',
   seen: Set<string>,
   maxLines: number,
-  maxBytes: number
+  maxBytes: number,
+  inlineMaxBytes: number
 ): DurableMemoryFile | undefined {
   if (!existsSync(filePath)) return undefined
   const key = canonicalKey(filePath)
@@ -139,18 +128,34 @@ function readBoundedMemoryFile(
   if (!raw) return undefined
 
   let truncated = false
-  let lines = raw.split(/\r?\n/)
+  let indexed = false
+  let source = raw
+  if (Buffer.byteLength(raw, 'utf-8') > inlineMaxBytes) {
+    const headingIndex = buildMemoryHeadingIndex(raw)
+    if (headingIndex !== null) {
+      source = headingIndex
+      truncated = true
+      indexed = true
+    }
+  }
+
+  let sliced = false
+  let lines = source.split(/\r?\n/)
   if (lines.length > maxLines) {
     lines = lines.slice(0, maxLines)
     truncated = true
+    sliced = true
   }
   let text = lines.join('\n')
   if (Buffer.byteLength(text, 'utf-8') > maxBytes) {
     text = sliceUtf8Safe(text, maxBytes)
     truncated = true
+    sliced = true
   }
-  if (truncated) {
+  if (sliced && !indexed) {
     text = `${text}\n\n[... truncated MEMORY.md to bounded index ...]`
+  } else if (sliced && indexed) {
+    text = `${text}\n\n[... truncated MEMORY.md index ...]`
   }
   return { path: filePath, content: text, scope, truncated }
 }
@@ -167,9 +172,11 @@ export function discoverMemoryFiles(options: {
   maxLines?: number
   maxBytes?: number
   maxTotalBytes?: number
+  inlineMaxBytes?: number
 }): DurableMemoryFile[] {
   const maxLines = options.maxLines ?? MAX_MEMORY_LINES
   const maxBytes = options.maxBytes ?? MAX_MEMORY_BYTES
+  const inlineMaxBytes = options.inlineMaxBytes ?? MAX_INLINE_MEMORY_BYTES
   let remainingBytes = options.maxTotalBytes ?? MAX_TOTAL_MEMORY_BYTES
   const files: DurableMemoryFile[] = []
   const seen = new Set<string>()
@@ -181,7 +188,8 @@ export function discoverMemoryFiles(options: {
       scope,
       seen,
       maxLines,
-      Math.min(maxBytes, remainingBytes)
+      Math.min(maxBytes, remainingBytes),
+      inlineMaxBytes
     )
     if (!entry) return
     remainingBytes -= Buffer.byteLength(entry.content, 'utf-8')

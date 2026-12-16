@@ -118,6 +118,16 @@ export const sessionStatsSchema = z.object({
   sessionFile: z.string().nullable(),
   sessionId: z.string().nullable(),
   isStreaming: z.boolean(),
+  cacheHitRate: z.number().nullable().optional(),
+  turns: z.number().optional(),
+  toolCalls: z.number().optional(),
+  toolCallsPerTurn: z.number().nullable().optional(),
+  subagentTokens: z.number().optional(),
+  subagentCost: z.number().optional(),
+  subagentCount: z.number().optional(),
+  systemPromptChars: z.number().nullable().optional(),
+  systemSections: z.record(z.string(), z.number()).optional(),
+  declaredToolCount: z.number().nullable().optional(),
 })
 export type SessionStats = z.infer<typeof sessionStatsSchema>
 

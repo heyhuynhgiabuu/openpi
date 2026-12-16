@@ -11,6 +11,7 @@ import { scrubLocalBashEnv } from '../../services/envScrub'
 import {
   DEFAULT_BASH_TIMEOUT_SEC,
   formatBashTimeoutHint,
+  formatServerLikeBlockError,
   quietSshEnv,
   serverLike,
 } from './bashGuards'
@@ -26,14 +27,14 @@ export interface OpenPiCodingToolsOptions extends ReadToolOptions {
     read: DocumentReader,
     context: Context
   ) => Promise<boolean>
-  /** Default timeout in seconds when the model omits `timeout` (defaults to 900s). */
+  /** Default timeout in seconds when the model omits `timeout` (defaults to 300s). */
   defaultBashTimeoutSec?: number
 }
 
 /**
  * OpenPi's `coding-tools` extension: preserves exact extension name `'coding-tools'` and tool
  * order `[read, write, edit, bash]`, while scrubbing sensitive/Electron host env vars, applying
- * non-interactive SSH defaults, warning on foreground servers, and enforcing a default timeout.
+ * non-interactive SSH defaults, failing fast on foreground servers, and enforcing a default timeout.
  */
 export function createOpenPiCodingTools(options: OpenPiCodingToolsOptions = {}) {
   const defaultTimeout = options.defaultBashTimeoutSec ?? DEFAULT_BASH_TIMEOUT_SEC
@@ -60,10 +61,7 @@ export function createOpenPiCodingTools(options: OpenPiCodingToolsOptions = {}) 
       if (!(explicit && timeout <= 60)) {
         const suspect = serverLike(args.command)
         if (suspect) {
-          api.diagnostic({
-            severity: 'warn',
-            message: `\`${suspect}\` looks like a long-running server or watcher; prefer running servers in the terminal or bounding them with a short timeout.`,
-          })
+          throw new Error(formatServerLikeBlockError(suspect))
         }
       }
       try {

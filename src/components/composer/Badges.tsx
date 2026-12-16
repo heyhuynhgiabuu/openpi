@@ -127,6 +127,50 @@ export const ContextUsageButton: Component<{ percent: number; stats?: SessionSta
             <span class="ctx-pop-label">Cost</span>
             <span class="ctx-pop-value">{formatCost(props.stats!.cost)}</span>
           </div>
+          <Show when={props.stats?.cacheHitRate != null}>
+            <div class="ctx-pop-row">
+              <span class="ctx-pop-label">Cache hit</span>
+              <span class="ctx-pop-value">
+                {((props.stats?.cacheHitRate ?? 0) * 100).toFixed(1)}%
+              </span>
+            </div>
+          </Show>
+          <Show when={(props.stats?.turns ?? 0) > 0}>
+            <div class="ctx-pop-row">
+              <span class="ctx-pop-label">Turns</span>
+              <span class="ctx-pop-value">
+                {props.stats?.turns ?? 0} ({props.stats?.toolCalls ?? 0} tools
+                {props.stats?.toolCallsPerTurn != null
+                  ? `, ${props.stats.toolCallsPerTurn.toFixed(1)}/t`
+                  : ''}
+                )
+              </span>
+            </div>
+          </Show>
+          <Show when={(props.stats?.subagentCount ?? 0) > 0}>
+            <div class="ctx-pop-row">
+              <span class="ctx-pop-label">Subagents</span>
+              <span class="ctx-pop-value">
+                {props.stats?.subagentCount ?? 0} · {formatNumber(props.stats?.subagentTokens ?? 0)}{' '}
+                · {formatCost(props.stats?.subagentCost ?? 0)}
+              </span>
+            </div>
+          </Show>
+          <Show when={props.stats?.systemPromptChars != null}>
+            <div
+              class="ctx-pop-row"
+              title={Object.entries(props.stats?.systemSections ?? {})
+                .sort((a, b) => b[1] - a[1])
+                .map(([name, chars]) => `${name}: ${formatNumber(chars)}c`)
+                .join(', ')}
+            >
+              <span class="ctx-pop-label">Prompt</span>
+              <span class="ctx-pop-value">
+                ~{formatNumber(Math.round((props.stats?.systemPromptChars ?? 0) / 4))} tok ·{' '}
+                {props.stats?.declaredToolCount ?? 0} tools
+              </span>
+            </div>
+          </Show>
 
           <div class="ctx-pop-divider" />
 

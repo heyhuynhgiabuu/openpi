@@ -1,8 +1,12 @@
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { describe, expect, it } from 'vitest'
 import { contextFill, sessionInfoMessage, statsMessage } from '../electron/pi/durableInfo'
 import { computeStats } from '../electron/pi/durable/stats'
+import { countLifetimeTurnsAndTools } from '../electron/pi/durable/statsMetrics'
+import { collectOwnedConversationIds } from '../electron/pi/durable/subagentOwnership'
 import { wrapSummary } from '../electron/pi/durable/text'
 import type { Message } from '@earendil-works/pi-ai'
+import type { Storage } from '@earendil-works/pi-durable'
 import type { EntryRecord } from '../electron/pi/durable/types'
 import { conversationId, entryId } from './helpers/wireEvents'
 
@@ -145,5 +149,149 @@ describe('computeStats', () => {
     ]
     expect(computeStats({}, entries, 3).firstUserText).toBe('find the bug')
     expect(computeStats({}, [user(1, wrapSummary('only a summary'))], 1).firstUserText).toBeNull()
+  })
+
+  it('computes cacheHitRate, subagent rollup, lifetime turns/toolCalls, and SystemEntry replay', () => {
+    const withCache = (input: number, output: number, cacheRead: number, cost: number) => ({
+      input,
+      output,
+      cacheRead,
+      cacheWrite: 0,
+      totalTokens: input + output + cacheRead,
+      cost: { total: cost },
+    })
+    const sys = (
+      id: number,
+      sections?: Record<string, string | null>,
+      toolsAdded?: Array<{ name: string }>,
+      toolsRemoved?: string[]
+    ): EntryRecord => {
+      const msg: {
+        role: 'system'
+        content: string
+        timestamp: number
+        sections?: Record<string, string | null>
+        toolsAdded?: Array<{ name: string }>
+        toolsRemoved?: string[]
+      } = { role: 'system', content: '', timestamp: id }
+      if (sections) msg.sections = sections
+      if (toolsAdded) msg.toolsAdded = toolsAdded
+      if (toolsRemoved) msg.toolsRemoved = toolsRemoved
+      return {
+        id: entryId(id),
+        conversationId: conversationId(1),
+        kind: 'pi.system',
+        // SAFETY: synthetic pi.system entry matching pi-durable's SystemEntry shape for unit testing.
+        model: [msg as unknown as Message],
+      }
+    }
+    const asst = (id: number, toolCount: number): EntryRecord => ({
+      id: entryId(id),
+      conversationId: conversationId(1),
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          content: Array.from({ length: toolCount }, (_, i) => ({
+            type: 'toolCall',
+            id: `tc-${id}-${i}`,
+            name: 'read',
+            arguments: {},
+          })),
+          timestamp: id,
+        } as unknown as Message,
+      ],
+    })
+
+    const activeEntries = [
+      sys(1, { context_files: 'abcd', skills: '123456' }, [{ name: 'read' }, { name: 'bash' }]),
+      sys(2, { skills: null, memory: 'xy' }, [{ name: 'edit' }], ['bash']),
+      asst(3, 1),
+    ]
+    const lifetimeEntries = [asst(1, 2), asst(2, 1), asst(3, 0)]
+
+    const res = computeStats(
+      { models: { root: withCache(20, 10, 60, 0.2) }, tools: {} },
+      activeEntries,
+      1,
+      {
+        lifetimeEntries,
+        subagentLedgers: [{ models: { child: withCache(10, 5, 10, 0.05) }, tools: {} }],
+      }
+    )
+
+    expect(res.inputTokens).toBe(30)
+    expect(res.outputTokens).toBe(15)
+    expect(res.cacheReadTokens).toBe(70)
+    expect(res.cost).toBeCloseTo(0.25)
+    expect(res.cacheHitRate).toBeCloseTo(70 / 100)
+    expect(res.subagentCount).toBe(1)
+    expect(res.subagentTokens).toBe(15)
+    expect(res.subagentCost).toBeCloseTo(0.05)
+    expect(res.turns).toBe(3)
+    expect(res.toolCalls).toBe(3)
+    expect(res.toolCallsPerTurn).toBe(1)
+    expect(res.systemSections).toEqual({ context_files: 4, memory: 2 })
+    expect(res.systemPromptChars).toBe(6)
+    expect(res.declaredToolCount).toBe(2)
+  })
+
+  it('streams lifetime turns/tools past 20 pages and collects >256 owned child conversations', async () => {
+    const makeAssistant = (id: number): EntryRecord => ({
+      id: entryId(id),
+      conversationId: conversationId(1),
+      kind: 'pi.assistant',
+      // SAFETY: synthetic assistant entry with 1 toolCall for pagination test.
+      model: [
+        {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: `tc-${id}`, name: 'read', arguments: {} }],
+          timestamp: id,
+        } as unknown as Message,
+      ],
+    })
+    const metrics = await countLifetimeTurnsAndTools(
+      {
+        entries: async (_query, _limit, cursor) => {
+          const pageIdx = typeof cursor?.page === 'number' ? cursor.page : 0
+          return {
+            items: [makeAssistant(pageIdx + 1)],
+            next: pageIdx < 24 ? { page: pageIdx + 1 } : undefined,
+          }
+        },
+      },
+      BACKGROUND_CONTEXT
+    )
+    expect(metrics.turns).toBe(25)
+    expect(metrics.toolCalls).toBe(25)
+    expect(metrics.toolCallsPerTurn).toBe(1)
+
+    const storageStub = {
+      scanConversations: async (
+        query: { ownerConversationId?: ReturnType<typeof conversationId> },
+        _limit: number,
+        cursor?: { page?: number }
+      ) => {
+        if (Number(query.ownerConversationId) !== 1) return { items: [], next: undefined }
+        const pageIdx = typeof cursor?.page === 'number' ? cursor.page : 0
+        if (pageIdx === 0) {
+          return {
+            items: Array.from({ length: 200 }, (_, i) => ({ id: conversationId(i + 2) })),
+            next: { page: 1 },
+          }
+        }
+        return {
+          items: Array.from({ length: 100 }, (_, i) => ({ id: conversationId(i + 202) })),
+          next: undefined,
+        }
+      },
+    }
+    // SAFETY: collectOwnedConversationIds only calls storage.scanConversations.
+    const owned = await collectOwnedConversationIds(
+      storageStub as unknown as Storage,
+      conversationId(1),
+      BACKGROUND_CONTEXT
+    )
+    expect(owned).toHaveLength(300)
   })
 })

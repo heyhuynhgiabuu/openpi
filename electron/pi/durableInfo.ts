@@ -34,20 +34,31 @@ export function statsMessage(
   source: InfoSource,
   stats: DurableStats
 ): Extract<SidecarMessage, { type: 'stats_result' }> {
+  const payload: Record<string, unknown> = {
+    inputTokens: stats.inputTokens,
+    outputTokens: stats.outputTokens,
+    cacheReadTokens: stats.cacheReadTokens,
+    cacheWriteTokens: stats.cacheWriteTokens,
+    cost: stats.cost,
+    ...contextFill(source.model, stats.contextTokens),
+    sessionFile: source.identity.sessionFile,
+    sessionId: source.identity.sessionId,
+    isStreaming: source.streaming,
+  }
+  if (stats.cacheHitRate !== undefined) payload.cacheHitRate = stats.cacheHitRate
+  if (stats.turns !== undefined) payload.turns = stats.turns
+  if (stats.toolCalls !== undefined) payload.toolCalls = stats.toolCalls
+  if (stats.toolCallsPerTurn !== undefined) payload.toolCallsPerTurn = stats.toolCallsPerTurn
+  if (stats.subagentTokens !== undefined) payload.subagentTokens = stats.subagentTokens
+  if (stats.subagentCost !== undefined) payload.subagentCost = stats.subagentCost
+  if (stats.subagentCount !== undefined) payload.subagentCount = stats.subagentCount
+  if (stats.systemPromptChars !== undefined) payload.systemPromptChars = stats.systemPromptChars
+  if (stats.systemSections !== undefined) payload.systemSections = stats.systemSections
+  if (stats.declaredToolCount !== undefined) payload.declaredToolCount = stats.declaredToolCount
   return {
     type: 'stats_result',
     requestId,
-    stats: {
-      inputTokens: stats.inputTokens,
-      outputTokens: stats.outputTokens,
-      cacheReadTokens: stats.cacheReadTokens,
-      cacheWriteTokens: stats.cacheWriteTokens,
-      cost: stats.cost,
-      ...contextFill(source.model, stats.contextTokens),
-      sessionFile: source.identity.sessionFile,
-      sessionId: source.identity.sessionId,
-      isStreaming: source.streaming,
-    },
+    stats: payload,
   }
 }
 

@@ -8,6 +8,7 @@ import {
 } from '@earendil-works/pi-durable'
 import type { PermissionMode, PermissionScope } from '../../../src/lib/permissionTypes'
 import { conversationIdOf } from './ids'
+import type { SubagentPolicyBounds } from './subagentPolicy'
 
 const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32'
 
@@ -25,6 +26,8 @@ export type ConversationPolicyState = {
   allowedReadPaths?: string[]
   allowedWritePaths?: string[]
   skipPreApplyReview?: boolean
+  /** Immutable out-of-band capability ceiling persisted for preset-backed subagents. */
+  presetBounds?: SubagentPolicyBounds
 }
 
 export type TurnPolicyState = {
@@ -112,6 +115,7 @@ export async function inheritConversationPolicyOnCreate(
   if (draft.rootConversationId === undefined) return null
   const rootId = draft.rootConversationId
   delete draft.rootConversationId
+  delete draft.presetBounds
   if (rootId !== Number(conversation.id) && rootId !== Number(conversation.parent.conversationId)) {
     const rootDoc = await tx.doc(ConversationPolicyDoc, conversationIdOf(rootId))
     if (rootDoc.modeOverride !== undefined) draft.modeOverride = rootDoc.modeOverride
@@ -157,15 +161,34 @@ export async function readConversationPolicy(
       conversationIdOf(effectiveRootId),
       ctx
     )
+    const bounds = base.presetBounds
+    const isReadonly = bounds?.readonly === true
+    // Only clamp an explicit 'yolo' override to 'scoped'; preserve `undefined` so a global
+    // 'strict' default in permissionStore still applies to readonly subagents.
+    const modeOverride: PermissionMode | undefined =
+      isReadonly && rootSnap?.modeOverride === 'yolo' ? 'scoped' : rootSnap?.modeOverride
     merged = {
       ...base,
       rootConversationId: effectiveRootId,
-      modeOverride: rootSnap?.modeOverride,
-      allowedOrigins: unionLists(rootSnap?.allowedOrigins, base.allowedOrigins),
-      allowedMcpTools: unionLists(rootSnap?.allowedMcpTools, base.allowedMcpTools),
-      allowedReadPaths: unionLists(rootSnap?.allowedReadPaths, base.allowedReadPaths),
-      allowedWritePaths: unionLists(rootSnap?.allowedWritePaths, base.allowedWritePaths),
+      presetBounds: bounds,
+      modeOverride,
+      allowedOrigins:
+        isReadonly || bounds?.denyBrowser
+          ? undefined
+          : unionLists(rootSnap?.allowedOrigins, base.allowedOrigins),
+      allowedMcpTools:
+        isReadonly || bounds?.denyMcp
+          ? undefined
+          : unionLists(rootSnap?.allowedMcpTools, base.allowedMcpTools),
+      allowedReadPaths: isReadonly
+        ? base.allowedReadPaths
+        : unionLists(rootSnap?.allowedReadPaths, base.allowedReadPaths),
+      allowedWritePaths: isReadonly
+        ? undefined
+        : unionLists(rootSnap?.allowedWritePaths, base.allowedWritePaths),
     }
+  } else if (base.presetBounds?.readonly === true && base.modeOverride === 'yolo') {
+    merged = { ...base, modeOverride: 'scoped' }
   }
   if (turn?.skipPreApplyReview) return { ...merged, skipPreApplyReview: true }
   return merged
