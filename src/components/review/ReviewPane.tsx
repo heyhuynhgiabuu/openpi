@@ -1,7 +1,7 @@
 import { createTrackedEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
-import { type ReviewGitDiffState, useReviewGitActions } from '../../hooks/useReviewGitActions'
+import { useReviewGitActions } from '../../hooks/useReviewGitActions'
+import { useReviewGitState } from '../../hooks/useReviewGitState'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
-import type { GitChangedFile } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { ReviewFileCard } from './ReviewFileCard'
@@ -11,6 +11,7 @@ import {
   buildGitReviewItems,
   normalizeReviewPath,
   type ReviewGitSelection,
+  sameStringSet,
   scrollReviewPathIntoView,
 } from './reviewCardHelpers'
 import { ReviewPaneToolbar, type ReviewSource } from './ReviewPaneToolbar'
@@ -43,50 +44,23 @@ interface ReviewPaneProps {
 export function ReviewPane(props: ReviewPaneProps) {
   const [diffStyle, setDiffStyle] = createSignal<DiffStyle>('unified')
   const [expandedPaths, setExpandedPaths] = createSignal<Set<string>>(new Set())
-  const [gitFiles, setGitFiles] = createSignal<GitChangedFile[]>([])
-  const [gitDiffs, setGitDiffs] = createSignal<Record<string, ReviewGitDiffState>>({})
-  const [gitLoading, setGitLoading] = createSignal(false)
-  const [gitError, setGitError] = createSignal<string | null>(null)
   const [activeCommentPath, setActiveCommentPath] = createSignal<string | null>(null)
   const [pendingFocusPath, setPendingFocusPath] = createSignal<string | null>(null)
   let listRef: HTMLDivElement | undefined
 
+  const gitState = useReviewGitState({
+    cwd: () => props.cwd,
+    source: () => props.source,
+    gitSyncVersion: () => props.gitSyncVersion,
+    expandedPaths,
+  })
+
   const agentItems = createMemo(() => buildAgentReviewItems(props.agentReview.changes))
-  const gitItems = createMemo(() => buildGitReviewItems(gitFiles()))
+  const gitItems = createMemo(() => buildGitReviewItems(gitState.gitFiles()))
 
   const items = createMemo(() => (props.source === 'last-turn' ? agentItems() : gitItems()))
   const hasItems = createMemo(() => items().length > 0)
   const lastTurnCount = createMemo(() => props.agentReview.changes.length)
-
-  createTrackedEffect(() => {
-    void props.gitSyncVersion
-    if (props.source !== 'git' || !props.cwd) return
-    let active = true
-    setGitLoading(true)
-    setGitError(null)
-    window.openpi.git
-      .getStatus(props.cwd)
-      .then((status) => {
-        if (!active) return
-        setGitFiles(status?.files ?? [])
-        setGitDiffs({})
-      })
-      .catch((err) => {
-        if (active) setGitError(err instanceof Error ? err.message : String(err))
-      })
-      .finally(() => {
-        if (active) setGitLoading(false)
-      })
-    const unsub = window.openpi.git.onStatusChanged?.((status) => {
-      if (!active) return
-      setGitFiles(status?.files ?? [])
-      setGitDiffs({})
-    })
-    return () => {
-      active = false
-      unsub?.()
-    }
-  })
 
   const focusRequestedGitPath = (rawPath: string) => {
     const path = normalizeReviewPath(
@@ -96,7 +70,7 @@ export function ReviewPane(props: ReviewPaneProps) {
     if (!path) return
     props.onSourceChange('git')
     const ready = untrack(
-      () => props.source === 'git' && !gitLoading() && items().some((i) => i.path === path)
+      () => props.source === 'git' && !gitState.gitLoading() && items().some((i) => i.path === path)
     )
     setPendingFocusPath(ready ? null : path)
     setExpandedPaths(new Set([path]))
@@ -118,7 +92,7 @@ export function ReviewPane(props: ReviewPaneProps) {
 
   createTrackedEffect(() => {
     const currentItems = items()
-    const loading = props.source === 'git' && gitLoading()
+    const loading = props.source === 'git' && gitState.gitLoading()
     const pending = untrack(pendingFocusPath)
     if (loading && (currentItems.length === 0 || pending !== null)) return
     const available = new Set(currentItems.map((item) => item.path))
@@ -133,50 +107,36 @@ export function ReviewPane(props: ReviewPaneProps) {
     setExpandedPaths((current) => {
       const next = new Set([...current].filter((path) => available.has(path)))
       if (next.size === 0 && currentItems[0]) next.add(currentItems[0].path)
-      return next
+      return sameStringSet(current, next) ? current : next
     })
   })
 
-  const ensureGitDiff = (path: string) => {
-    if (props.source !== 'git') return
-    const existing = untrack(gitDiffs)[path]
-    if (existing && existing.status !== 'error') return
-    setGitDiffs((prev) => ({ ...prev, [path]: { status: 'loading' } }))
-    window.openpi.git
-      .getDiff(path, props.cwd)
-      .then((diff) => setGitDiffs((prev) => ({ ...prev, [path]: { status: 'loaded', diff } })))
-      .catch((err) =>
-        setGitDiffs((prev) => ({
-          ...prev,
-          [path]: {
-            status: 'error',
-            message: err instanceof Error ? err.message : String(err),
-          },
-        }))
-      )
-  }
-
   createTrackedEffect(() => {
     if (props.source !== 'git') return
-    for (const path of expandedPaths()) ensureGitDiff(path)
+    for (const path of expandedPaths()) gitState.ensureGitDiff(path)
   })
 
   const togglePath = (path: string) => {
     setPendingFocusPath(null)
+    let expanding = false
     setExpandedPaths((current) => {
       const next = new Set(current)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      if (next.has(path)) {
+        next.delete(path)
+      } else {
+        next.add(path)
+        expanding = true
+      }
       return next
     })
-    ensureGitDiff(path)
+    if (expanding) gitState.ensureGitDiff(path)
   }
 
   const isRemote = createMemo(() => isRemoteWorkspaceKey(props.cwd))
   const gitActions = useReviewGitActions({
     cwd: () => props.cwd,
-    setGitFiles,
-    setGitDiffs,
+    refreshGitDiff: gitState.refreshGitDiff,
+    refreshGitStatus: gitState.refreshGitStatus,
     onGitMutated: props.onGitMutated,
   })
 
@@ -225,68 +185,78 @@ export function ReviewPane(props: ReviewPaneProps) {
       <Show when={props.agentReview.error && props.source === 'last-turn'}>
         {(error) => <div class="review-error">{error()}</div>}
       </Show>
-      <Show when={gitError() && props.source === 'git'}>
+      <Show when={gitState.gitError() && props.source === 'git'}>
         {(error) => <div class="review-error">{error()}</div>}
       </Show>
 
       <div class="review-file-list" ref={listRef}>
-        <Show when={!gitLoading()} fallback={<div class="review-empty">Loading git changes…</div>}>
+        <Show
+          when={!gitState.gitLoading()}
+          fallback={<div class="review-empty">Loading git changes…</div>}
+        >
           <Show
             when={items().length > 0}
             fallback={<div class="review-empty">No changes to review</div>}
           >
-            <For each={items()}>
-              {(item) => (
-                <div data-review-path={item.path}>
-                  <ReviewFileCard
-                    item={item}
-                    source={props.source}
-                    expanded={expandedPaths().has(item.path)}
-                    diffStyle={diffStyle()}
-                    gitDiffState={gitDiffs()[item.path]}
-                    onToggle={() => togglePath(item.path)}
-                    onActivateComments={() => activateComments(item.path)}
-                    isCommentActive={activeCommentPath() === item.path}
-                    onKeep={async (id) => props.agentReview.keep(id)}
-                    onRevert={async (id) => props.agentReview.revert(id)}
-                    onKeepReviewHunk={async (id, index) => props.agentReview.keepHunk(id, index)}
-                    onRevertReviewHunk={async (id, index) =>
-                      props.agentReview.revertHunk(id, index)
-                    }
-                    comments={props.comments}
-                    onAddComment={props.onAddComment}
-                    onRemoveComment={props.onRemoveComment}
-                    fileContentFor={props.fileContentFor}
-                    ensureFileContent={props.ensureFileContent}
-                    diffScope={props.diffScope}
-                    isStaged={item.gitFile?.staged ?? false}
-                    onStageFile={
-                      isRemote() ? undefined : () => gitActions.handleStageFile(item.path)
-                    }
-                    onUnstageFile={
-                      isRemote() ? undefined : () => gitActions.handleUnstageFile(item.path)
-                    }
-                    onRevertFile={
-                      isRemote() ? undefined : () => gitActions.handleRevertFile(item.path)
-                    }
-                    onStageHunk={
-                      isRemote()
-                        ? undefined
-                        : (patch) => gitActions.handleStageHunk(item.path, patch)
-                    }
-                    onUnstageHunk={
-                      isRemote()
-                        ? undefined
-                        : (patch) => gitActions.handleUnstageHunk(item.path, patch)
-                    }
-                    onRevertHunk={
-                      isRemote()
-                        ? undefined
-                        : (patch) => gitActions.handleRevertHunk(item.path, patch)
-                    }
-                  />
-                </div>
-              )}
+            <For each={items()} keyed={(item) => item.id}>
+              {(item) => {
+                const path = () => item().path
+                const isExpanded = createMemo(() => expandedPaths().has(path()))
+                const gitDiffState = createMemo(() => gitState.gitDiffs()[path()])
+                const isCommentActive = createMemo(() => activeCommentPath() === path())
+                const isStaged = createMemo(() => item().gitFile?.staged ?? false)
+                return (
+                  <div data-review-path={path()}>
+                    <ReviewFileCard
+                      item={item()}
+                      source={props.source}
+                      expanded={isExpanded()}
+                      diffStyle={diffStyle()}
+                      gitDiffState={gitDiffState()}
+                      onToggle={() => togglePath(path())}
+                      onActivateComments={() => activateComments(path())}
+                      isCommentActive={isCommentActive()}
+                      onKeep={async (id) => props.agentReview.keep(id)}
+                      onRevert={async (id) => props.agentReview.revert(id)}
+                      onKeepReviewHunk={async (id, index) => props.agentReview.keepHunk(id, index)}
+                      onRevertReviewHunk={async (id, index) =>
+                        props.agentReview.revertHunk(id, index)
+                      }
+                      comments={props.comments}
+                      onAddComment={props.onAddComment}
+                      onRemoveComment={props.onRemoveComment}
+                      fileContentFor={props.fileContentFor}
+                      ensureFileContent={props.ensureFileContent}
+                      diffScope={props.diffScope}
+                      isStaged={isStaged()}
+                      onStageFile={
+                        isRemote() ? undefined : () => gitActions.handleStageFile(path())
+                      }
+                      onUnstageFile={
+                        isRemote() ? undefined : () => gitActions.handleUnstageFile(path())
+                      }
+                      onRevertFile={
+                        isRemote() ? undefined : () => gitActions.handleRevertFile(path())
+                      }
+                      onStageHunk={
+                        isRemote()
+                          ? undefined
+                          : (patch) => gitActions.handleStageHunk(path(), patch)
+                      }
+                      onUnstageHunk={
+                        isRemote()
+                          ? undefined
+                          : (patch) => gitActions.handleUnstageHunk(path(), patch)
+                      }
+                      onRevertHunk={
+                        isRemote()
+                          ? undefined
+                          : (patch) => gitActions.handleRevertHunk(path(), patch)
+                      }
+                    />
+                  </div>
+                )
+              }}
             </For>
           </Show>
         </Show>

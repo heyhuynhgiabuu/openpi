@@ -119,3 +119,66 @@ export function rangeContainsLine(range: SelectedLineRange, line: SelectedLineRa
   const sameSide = startSide === endSide ? lineSide === startSide : true
   return lineNumber >= start && lineNumber <= end && sameSide
 }
+
+export function sameGitChangedFile(a: GitChangedFile, b: GitChangedFile): boolean {
+  return (
+    a.path === b.path &&
+    a.status === b.status &&
+    a.staged === b.staged &&
+    a.added === b.added &&
+    a.removed === b.removed
+  )
+}
+
+export function sameGitChangedFiles(
+  prev: readonly GitChangedFile[],
+  next: readonly GitChangedFile[]
+): boolean {
+  if (prev === next) return true
+  if (prev.length !== next.length) return false
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i]
+    const b = next[i]
+    if (!a || !b || !sameGitChangedFile(a, b)) return false
+  }
+  return true
+}
+
+export function changedGitPaths(
+  prev: readonly GitChangedFile[],
+  next: readonly GitChangedFile[]
+): Set<string> {
+  const prevByPath = new Map<string, GitChangedFile>()
+  for (const file of prev) prevByPath.set(file.path, file)
+  const changed = new Set<string>()
+  for (const file of next) {
+    const prior = prevByPath.get(file.path)
+    if (!prior || !sameGitChangedFile(prior, file)) changed.add(file.path)
+  }
+  return changed
+}
+
+export function sameGitFileDiff(a: GitFileDiff | null, b: GitFileDiff | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.path === b.path &&
+    a.rawPatch === b.rawPatch &&
+    a.oldContent === b.oldContent &&
+    a.newContent === b.newContent &&
+    a.totalAdded === b.totalAdded &&
+    a.totalRemoved === b.totalRemoved &&
+    a.isNew === b.isNew &&
+    a.isDeleted === b.isDeleted &&
+    a.truncatedFromBytes === b.truncatedFromBytes
+  )
+}
+
+export function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  for (const item of a) {
+    if (!b.has(item)) return false
+  }
+  return true
+}

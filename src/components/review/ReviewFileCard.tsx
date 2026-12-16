@@ -1,6 +1,6 @@
 import type { FileDiff } from '@pierre/diffs'
 import { ChevronDown, ChevronRight } from '@/lib/icons'
-import { createTrackedEffect, createMemo, createSignal, Show } from 'solid-js'
+import { createTrackedEffect, createMemo, createSignal, Show, untrack } from 'solid-js'
 import {
   type ReviewLineAnnotationMeta,
   useReviewLineComments,
@@ -61,7 +61,7 @@ export function ReviewFileCard(props: ReviewFileCardProps) {
     return null
   })
   const controller = useReviewLineComments({
-    filePath: props.item.path,
+    filePath: untrack(() => props.item.path),
     fileContent: () => {
       if (props.isCommentActive) {
         const fromFile = props.fileContentFor(props.item.path)
