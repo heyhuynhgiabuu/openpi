@@ -43,7 +43,7 @@ export function summarizeSubagentTask(raw: string): string | undefined {
   let text = firstLine
     .replace(/^(?:[#>*-\s]+|\d+[.)]\s+)+/, '')
     .replace(/[*`]+/g, '')
-    .replace(/(^|[\s([{"'])_+|_+($|[\s)\]}"'.,:;!?])/g, '$1$2')
+    .replace(/(?:^|(?<=[\s([{"']))_+|_+(?=$|[\s)\]}"'.,:;!?])/g, '')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(
       /(?:^|\s)(?:~\/|\/(?:Users|home|var|tmp|opt|etc|Volumes|private|mnt)\/\S+|[A-Za-z]:\\\S+)/g,

@@ -351,25 +351,63 @@
   padding-left: 0;
 }
 
-/* Thinking block — visually quiet; muted text distinguishes it from final content. */
+/* Thinking block — collapsed by default as Antigravity "Thinking for Xs" / "Thought for Xs". */
 .thinking-block {
   position: relative;
-  padding: 4px 0;
-  margin: 8px 0;
+  padding: 2px 0;
+  margin: 4px 0;
   border-radius: 2px;
+}
+.thinking-summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  border-radius: var(--r-sm);
+  color: var(--mute);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+.thinking-summary::-webkit-details-marker {
+  display: none;
+}
+.thinking-summary:hover {
+  color: var(--ink-soft);
+}
+.thinking-summary:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.thinking-chevron {
+  flex-shrink: 0;
+}
+.thinking-block[open] > .thinking-summary .thinking-chevron {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .thinking-chevron {
+    transition: rotate 0.16s ease;
+  }
 }
 .thinking-body {
   position: relative;
-  margin-top: 0;
-  color: var(--ink-soft, #aaa);
-  font-size: 13px;
-  line-height: 1.6;
+  margin-top: 4px;
+  padding: 4px 10px 8px 12px;
+  border-left: 1px solid var(--hairline-soft);
+  max-height: 220px;
+  overflow-y: auto;
+  color: var(--graphite);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 /* Mute the markdown inside thinking */
 .thinking-body .md-content {
-  color: var(--mute);
-  font-size: 13px;
-  line-height: 1.58;
+  color: var(--graphite);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .thinking-body .md-content p {
   margin-bottom: 0.5em;
@@ -1107,11 +1145,11 @@
 .tool-ran-header {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 30px;
+  gap: 6px;
+  min-height: 24px;
   width: fit-content;
   max-width: 100%;
-  padding: 3px 0;
+  padding: 2px 0;
   border: none;
   background: transparent;
   border-radius: var(--r-sm);
@@ -1119,6 +1157,12 @@
   color: var(--graphite);
   font-size: 12.5px;
   cursor: default;
+  outline: none;
+}
+
+.tool-ran-header:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Output body — appears only when a tool row is expanded. */
@@ -1134,10 +1178,10 @@
 
 .tool-ran-label {
   flex-shrink: 0;
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 1.2;
-  font-weight: 600;
+  color: var(--mute);
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-weight: 400;
 }
 
 .tool-ran-cmd {
@@ -1146,10 +1190,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: 'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12px;
+  font-family: inherit;
+  font-size: 12.5px;
   font-weight: 400;
-  color: var(--graphite);
+  color: var(--ink-soft);
   background: transparent;
 }
 

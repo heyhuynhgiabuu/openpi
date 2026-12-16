@@ -2955,10 +2955,12 @@
   align-items: center;
   gap: 5px;
   padding: 2px 0;
+  border-radius: var(--r-sm);
   color: var(--mute);
   font-size: 12.5px;
   cursor: pointer;
   user-select: none;
+  outline: none;
 }
 
 .subagent-reply-summary::-webkit-details-marker {
@@ -2967,6 +2969,11 @@
 
 .subagent-reply-summary:hover {
   color: var(--ink-soft);
+}
+
+.subagent-reply-summary:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .subagent-reply-chevron {
@@ -2984,13 +2991,44 @@
 }
 
 .subagent-reply-body {
-  margin: 6px 0 4px;
-  padding: 10px 12px;
-  border-left: 2px solid var(--hairline-strong);
-  max-height: 360px;
+  margin: 4px 0;
+  padding: 4px 10px 12px 12px;
+  border-left: 1px solid var(--hairline-soft);
+  max-height: 200px;
   overflow-y: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--graphite);
+}
+
+.subagent-reply-body.has-bottom-fade {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%);
+}
+
+.subagent-reply-body .md-content {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--graphite);
+}
+
+.subagent-reply-body .md-content h1,
+.subagent-reply-body .md-content h2,
+.subagent-reply-body .md-content h3 {
   font-size: 13px;
   color: var(--ink-soft);
+  margin: 0.45em 0 0.25em;
+  border: none;
+}
+
+.subagent-reply-body .md-content p,
+.subagent-reply-body .md-content li {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.subagent-reply-body .md-content code {
+  font-size: 11.5px;
 }
 
 .subagent-report-row {

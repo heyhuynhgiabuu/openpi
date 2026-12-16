@@ -20,12 +20,37 @@ export type TaskStatus = 'running' | 'done' | 'error'
 export function ThinkingBlock(props: {
   text: string
   streaming?: boolean
+  durationMs?: number
   show: boolean
   onFileClick?: (path: string) => void
 }) {
+  const [elapsedMs, setElapsedMs] = createSignal(0)
+  createTrackedEffect(() => {
+    if (!props.streaming) return
+    const startedAt = Date.now()
+    setElapsedMs(0)
+    const tick = setInterval(() => setElapsedMs(Date.now() - startedAt), 1_000)
+    return () => clearInterval(tick)
+  })
+
+  const heading = createMemo(() => {
+    if (props.streaming) {
+      const ms = elapsedMs()
+      return ms >= 1_000 ? `Thinking for ${formatWorkDuration(ms)}` : 'Thinking…'
+    }
+    if (props.durationMs !== undefined && props.durationMs > 0) {
+      return `Thought for ${formatWorkDuration(props.durationMs)}`
+    }
+    return 'Thought'
+  })
+
   return (
     <Show when={props.show}>
-      <div class={`thinking-block${props.streaming ? ' is-streaming' : ' is-complete'}`}>
+      <details class={`thinking-block${props.streaming ? ' is-streaming' : ' is-complete'}`}>
+        <summary class="thinking-summary">
+          <span>{heading()}</span>
+          <ChevronRight size={13} class="thinking-chevron" aria-hidden="true" />
+        </summary>
         <div class="thinking-body">
           <MarkdownContent
             text={props.text}
@@ -33,7 +58,7 @@ export function ThinkingBlock(props: {
             onFileClick={props.onFileClick}
           />
         </div>
-      </div>
+      </details>
     </Show>
   )
 }
@@ -105,7 +130,11 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
   })
 
   const summaryLabel = createMemo(() => {
-    if (hasRunning()) return 'Working…'
+    if (hasRunning()) {
+      const onlyThinking =
+        visibleSegments().length > 0 && visibleSegments().every((seg) => seg.kind === 'thinking')
+      return onlyThinking ? 'Thinking…' : 'Working…'
+    }
     const dur =
       props.durationMs > 0 ? `Worked for ${formatWorkDuration(props.durationMs)}` : 'Worked'
     const failed = failedCount()
@@ -161,6 +190,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                     <ThinkingBlock
                       text={segment.content}
                       streaming={segment.streaming}
+                      durationMs={segment.durationMs}
                       show={props.displayPreferences.showReasoningSummaries}
                       onFileClick={props.onFileClick}
                     />

@@ -182,5 +182,8 @@ describe('projectSubagents reconciliation and legacy compatibility', () => {
     expect(
       subagentDisplayName({ ...base, title: '   ', taskPreview: 'Inspect overlays CSS' })
     ).toBe('Inspect Overlays CSS')
+    expect(subagentDisplayName({ ...base, taskPreview: '_first_ _second_ check' })).toBe(
+      'First Second Check'
+    )
   })
 })

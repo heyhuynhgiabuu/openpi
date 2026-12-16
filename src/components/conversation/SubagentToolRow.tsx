@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronRight, CircleAlert, Loader2, Square } from '@/lib/icons'
-import { type Component, createMemo, createSignal, Show } from 'solid-js'
+import { type Component, createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
+import { attachBottomScrollFade, updateBottomScrollFade } from '../../lib/scrollFade'
 import { capitalizeSubagentName, summarizeSubagentTask } from '../../lib/subagentDisplay'
 import type { ToolCard } from '../../types/session'
 import { MarkdownContent } from './MarkdownContent'
@@ -38,6 +39,7 @@ function verbForTool(toolName: string, pending: boolean): string {
 export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   const [expandedFull, setExpandedFull] = createSignal(false)
   const [notice, setNotice] = createSignal<string | null>(null)
+  const [replyBodyEl, setReplyBodyEl] = createSignal<HTMLDivElement | undefined>(undefined)
 
   const convId = createMemo(() => readConvId(props.card.details))
   const name = createMemo(
@@ -93,7 +95,7 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
       const n = name()
       return n ? `Result · ${capitalizeSubagentName(n)}` : 'Result'
     }
-    const label = capitalizeSubagentName(title() ?? name() ?? preset() ?? 'Subagent')
+    const label = primaryLabel()
     const p = preset()
     if (p && capitalizeSubagentName(p).toLowerCase() !== label.toLowerCase()) {
       return `Message from ${label} (${p})`
@@ -146,6 +148,13 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   const isTruncated = () => result().length > RESULT_PREVIEW_CHARS
   const resultPreview = () =>
     !expandedFull() && isTruncated() ? `${result().slice(0, RESULT_PREVIEW_CHARS)}…` : result()
+
+  createTrackedEffect(() => {
+    const el = replyBodyEl()
+    void resultPreview()
+    if (!el) return
+    return attachBottomScrollFade(el)
+  })
 
   const verb = createMemo(() => verbForTool(props.card.toolName, status() === 'pending'))
 
@@ -209,12 +218,15 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
       </Show>
 
       <Show when={showReplyDisclosure()}>
-        <details class="subagent-reply-disclosure">
+        <details
+          class="subagent-reply-disclosure"
+          onToggle={() => updateBottomScrollFade(replyBodyEl())}
+        >
           <summary class="subagent-reply-summary">
             <span>{replyHeading()}</span>
             <ChevronRight size={13} class="subagent-reply-chevron" aria-hidden="true" />
           </summary>
-          <div class="subagent-reply-body">
+          <div ref={setReplyBodyEl} class="subagent-reply-body">
             <MarkdownContent text={resultPreview()} />
             <Show when={isTruncated()}>
               <button

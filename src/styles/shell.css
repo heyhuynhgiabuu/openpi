@@ -1816,14 +1816,16 @@ body.panel-dragging {
 
 .subagent-parent-prompt-summary {
   list-style: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 2px 0;
+  border-radius: var(--r-sm);
   color: var(--mute);
   font-size: 12.5px;
   cursor: pointer;
   user-select: none;
+  outline: none;
 }
 
 .subagent-parent-prompt-summary::-webkit-details-marker {
@@ -1832,6 +1834,11 @@ body.panel-dragging {
 
 .subagent-parent-prompt-summary:hover {
   color: var(--ink-soft);
+}
+
+.subagent-parent-prompt-summary:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .subagent-parent-prompt-label {
@@ -1853,11 +1860,35 @@ body.panel-dragging {
 }
 
 .subagent-parent-prompt-body {
-  margin-top: 6px;
-  padding: 8px 0 8px 12px;
-  border-left: 2px solid var(--hairline);
-  color: var(--ink-soft);
-  font-size: 13px;
+  margin-top: 4px;
+  padding: 4px 10px 12px 12px;
+  border-left: 1px solid var(--hairline-soft);
+  max-height: 170px;
+  overflow-y: auto;
+  color: var(--graphite);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.subagent-parent-prompt-body.has-bottom-fade {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%);
+}
+
+.subagent-parent-prompt-body .md-content {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--graphite);
+}
+
+.subagent-parent-prompt-body .md-content p,
+.subagent-parent-prompt-body .md-content li {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.subagent-parent-prompt-body .md-content code {
+  font-size: 11.5px;
 }
 
 .subagent-composer-wrap {

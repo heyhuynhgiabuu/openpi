@@ -85,7 +85,7 @@ describe('Subagents Antigravity UI alignment', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Started.*Review Architecture/i }))
     expect(onOpen).toHaveBeenCalledWith('durable://501')
-    expect(screen.getByText('Message from Advisor')).toBeTruthy()
+    expect(screen.getByText('Message from Review Architecture (advisor)')).toBeTruthy()
     expect(container.querySelector('details.subagent-reply-disclosure')).toBeTruthy()
 
     cleanup()
@@ -110,7 +110,7 @@ describe('Subagents Antigravity UI alignment', () => {
         card={{
           ...card,
           toolCallId: 'c3',
-          args: { preset: 'codebase_mapper', task: 'Map repo' },
+          args: { preset: 'codebase_mapper' },
           details: { conversationId: 503, preset: 'codebase_mapper', status: 'completed' },
         }}
         onOpenSubSession={onOpen}
@@ -218,7 +218,10 @@ describe('Subagents Antigravity UI alignment', () => {
     ]
     const { container } = render(() => (
       <TurnWorklog
-        segments={[{ id: 'rail-1', kind: 'rail', cards }]}
+        segments={[
+          { id: 'mid-1', kind: 'text', content: 'Delegating in parallel.' },
+          { id: 'rail-1', kind: 'rail', cards },
+        ]}
         hasFinalText={false}
         durationMs={12_000}
         agentStreaming={false}

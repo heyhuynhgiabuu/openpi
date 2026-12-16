@@ -3,7 +3,7 @@ import type { ToolCard } from '../../types/session'
 
 export type Segment =
   | { kind: 'rail'; cards: ToolCard[]; id: string }
-  | { kind: 'thinking'; content: string; streaming?: boolean; id: string }
+  | { kind: 'thinking'; content: string; streaming?: boolean; durationMs?: number; id: string }
   | { kind: 'text'; content: string; streaming?: boolean; id: string }
 
 export type NarrativeChunk =
@@ -46,6 +46,7 @@ export function buildSegments(messages: SessionHistoryMessage[]): Segment[] {
         kind: 'thinking',
         content: msg.thinking,
         streaming: msg.streaming,
+        durationMs: msg.durationMs,
         id: `${msg.id}:thinking`,
       })
     }
@@ -115,6 +116,7 @@ export function buildNarrativeChunks(messages: SessionHistoryMessage[]): Narrati
         kind: 'thinking',
         content: msg.thinking,
         streaming: msg.streaming,
+        durationMs: msg.durationMs,
         id: `${msg.id}:thinking`,
       })
     }
