@@ -1385,28 +1385,23 @@
   animation-delay: 4.32s;
 }
 
-/* Expand chevron */
+/* Expand chevron — unified with ThinkingBlock / ToolCallGroup / TurnWorklog */
 .tool-chevron {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  color: var(--ash);
+  color: var(--mute);
   flex-shrink: 0;
-  opacity: 0;
+  opacity: 1;
   line-height: 1;
-  transition:
-    opacity 0.14s ease,
-    color 0.14s ease;
-}
-.shell-tool-row .tool-chevron {
-  opacity: 0.65;
+  transition: color 0.14s ease;
 }
 .tool-ran-header:hover .tool-chevron,
 .tool-ran-header:focus-visible .tool-chevron,
-.tool-row:focus-within .tool-chevron {
-  opacity: 1;
+.tool-row:focus-within .tool-chevron,
+.tool-chevron[data-open='true'],
+.tool-chevron[data-open=''] {
+  color: var(--ink-soft);
 }
 
 /* Shell Terminal Card (uses --surface-soft so it contrasts cleanly against --surface-inset .main-panel) */
@@ -3586,7 +3581,7 @@
   color: var(--ink);
 }
 
-.md-content .md-pill--file::before {
+.md-content .md-pill--file:not(.has-file-icon)::before {
   content: '';
   display: inline-block;
   width: 6px;
@@ -3594,6 +3589,14 @@
   border-radius: 2px;
   background: var(--accent, #60a5fa);
   flex-shrink: 0;
+}
+
+.md-content .md-pill-icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .md-content .md-pill--github::before {

@@ -107,8 +107,9 @@ export function ReviewPane(props: ReviewPaneProps) {
     const path = normalizeReviewPath(rawPath, props.cwd)
     if (!path) return
     props.onSourceChange('git')
-    const alreadyReady =
-      props.source === 'git' && !untrack(gitLoading) && untrack(items).some((i) => i.path === path)
+    const alreadyReady = untrack(
+      () => props.source === 'git' && !gitLoading() && items().some((i) => i.path === path)
+    )
     setPendingFocusPath(alreadyReady ? null : path)
     setExpandedPaths(new Set([path]))
     scrollReviewPathIntoView(listRef, path)

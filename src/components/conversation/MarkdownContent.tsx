@@ -4,19 +4,12 @@ import markedShiki from 'marked-shiki'
 import { type Component, createTrackedEffect, createSignal, onCleanup, untrack } from 'solid-js'
 import { useColorScheme } from '../../lib/colorScheme'
 import { isLoopbackHttpUrl, requestOpenInBrowserTab } from '../../lib/localBrowserUrl'
+import { hydrateMarkdownFileIcons } from '../../lib/markdownFileIcons'
+import { resolveLang, wrapCodeBlock, wrapTables } from '../../lib/markdownHtmlHelpers'
 import { enhanceMarkdownLinks } from '../../lib/markdownLinks'
-import { activeShikiTheme, cachedCodeToHtml, ensureHighlighter, LANG_MAP } from '../../lib/shiki'
+import { activeShikiTheme, cachedCodeToHtml, ensureHighlighter } from '../../lib/shiki'
 
 type Props = { text: string; streaming?: boolean; onFileClick?: (path: string) => void }
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
 
 export function sanitizeMarkdownHtml(html: string): string {
   return DOMPurify.sanitize(html, {
@@ -46,72 +39,6 @@ export function sanitizeMarkdownHtml(html: string): string {
       'side',
     ],
   })
-}
-
-function stripCodeBlockBackgrounds(shikiHtml: string): string {
-  return shikiHtml.replace(/(<pre\b[^>]*\sstyle=")([^"]*)(")/gi, (_match, open, style, close) => {
-    const next = style
-      .split(';')
-      .map((decl: string) => decl.trim())
-      .filter((decl: string) => decl && !/^background(?:-color)?\s*:/i.test(decl))
-      .join('; ')
-    return next ? `${open}${next}${close}` : open.slice(0, -8)
-  })
-}
-
-/**
- * Resolve a fenced-code language alias to the shiki-registered id.
- * Shiki v3 handles js/ts natively but not py/sh/rb etc.
- */
-function resolveLang(raw: string): string {
-  if (!raw) return 'plaintext'
-  const lower = raw.toLowerCase().trim()
-  return LANG_MAP[lower] ?? lower
-}
-
-/**
- * Wrap shiki HTML output in a code block container with header.
- * Line numbers are injected into each <span class="line"> via regex.
- */
-function wrapCodeBlock(shikiHtml: string, rawLang: string): string {
-  const display =
-    rawLang && rawLang !== 'plaintext' && rawLang !== 'text'
-      ? escapeHtml(rawLang.toLowerCase())
-      : ''
-  const foregroundOnlyHtml = stripCodeBlockBackgrounds(shikiHtml)
-  // Add line numbers to Shiki-generated <span class="line"> elements
-  let lineNum = 0
-  const htmlWithLineNums = foregroundOnlyHtml.replace(
-    /<span\s+class="([^"]*\bline\b[^"]*)"([^>]*)>/gi,
-    (_match, classes: string, attrs: string) => {
-      lineNum++
-      // Consume the full opening tag so the original trailing `>` is not left
-      // behind as visible code text after the inserted line number.
-      return `<span class="${classes}" data-ln="${lineNum}"${attrs}><span class="line-num">${lineNum}</span>`
-    }
-  )
-  return [
-    '<div class="code-block">',
-    '<div class="code-block-header">',
-    display
-      ? `<span class="code-lang-badge">${display}</span>`
-      : '<span class="code-lang-badge"></span>',
-    '<button class="code-copy-btn" type="button" aria-label="Copy code">Copy</button>',
-    '</div>',
-    htmlWithLineNums,
-    '</div>',
-  ].join('')
-}
-
-/**
- * Wrap bare <table> elements in a scrollable .md-table-wrap container
- * and stamp the .md-table class. Marked generates bare tags so a simple
- * replace is sufficient and doesn't need a full renderer override.
- */
-function wrapTables(html: string): string {
-  return html
-    .replace(/<table(\s[^>]*)?>/g, '<div class="md-table-wrap"><table class="md-table"$1>')
-    .replace(/<\/table>/g, '</table></div>')
 }
 
 // Cache the parser promise so concurrent first-load callers share one Marked instance.
@@ -164,10 +91,16 @@ function mdCachePut(text: string, theme: string, filePills: boolean, html: strin
 export const MarkdownContent: Component<Props> = (props) => {
   const [html, setHtml] = createSignal('')
   const colorScheme = useColorScheme()
+  let containerRef: HTMLDivElement | undefined
   // Timer lives on the component instance, not inside the effect closure,
   // so clearing works correctly across consecutive effect runs.
   let renderTimer: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => clearTimeout(renderTimer))
+
+  createTrackedEffect(() => {
+    if (!html() || !containerRef) return
+    return hydrateMarkdownFileIcons(containerRef)
+  })
 
   createTrackedEffect(() => {
     const text = props.text
@@ -289,6 +222,7 @@ export const MarkdownContent: Component<Props> = (props) => {
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- event delegation for copy buttons injected via innerHTML; the <button> elements inside handle their own keyboard events.
     <div
+      ref={containerRef}
       class={`md-content${props.streaming ? ' is-streaming' : ''}`}
       innerHTML={html()}
       onClick={handleClick}
