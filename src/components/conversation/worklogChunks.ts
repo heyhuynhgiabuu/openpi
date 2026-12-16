@@ -1,5 +1,6 @@
 import type { SessionHistoryMessage } from '../../lib/ipc'
 import type { ToolCard } from '../../types/session'
+import { isChecklistToolCard } from './checklistSteps'
 
 export type Segment =
   | { kind: 'rail'; cards: ToolCard[]; id: string }
@@ -50,7 +51,7 @@ export function buildSegments(messages: SessionHistoryMessage[]): Segment[] {
         id: `${msg.id}:thinking`,
       })
     }
-    const inlineToolCards = msg.toolCards.filter((card) => card.toolName !== 'update_plan')
+    const inlineToolCards = msg.toolCards.filter((card) => !isChecklistToolCard(card))
     if (inlineToolCards.length > 0) {
       if (railAnchorId === undefined) railAnchorId = inlineToolCards[0].toolCallId
       rail.push(...inlineToolCards)
@@ -115,7 +116,7 @@ export function buildNarrativeChunks(messages: SessionHistoryMessage[]): Narrati
   }
 
   for (const msg of messages) {
-    const inlineTools = msg.toolCards.filter((card) => card.toolName !== 'update_plan')
+    const inlineTools = msg.toolCards.filter((card) => !isChecklistToolCard(card))
     if (msg.thinking) {
       flushRail()
       work.push({
