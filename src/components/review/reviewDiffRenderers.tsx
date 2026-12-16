@@ -9,6 +9,7 @@ import { DiffTruncatedNote } from '../git/DiffTruncatedNote'
 import { createMemo, createTrackedEffect, onCleanup } from 'solid-js'
 import type { AgentReviewChange, GitFileDiff } from '../../lib/ipc'
 import { type ResolvedColorScheme, useColorScheme } from '../../lib/colorScheme'
+import { sameGitFileDiff } from './reviewCardHelpers'
 import { installReviewContentLineSelection } from './reviewContentLineSelection'
 import { applyReviewDiffTheme } from './reviewDiffTheme'
 import {
@@ -89,30 +90,56 @@ export function AgentDiffRenderer(props: {
 }) {
   let containerRef!: HTMLDivElement
   let diffInstance: FileDiff<undefined> | null = null
+  let lastChange: AgentReviewChange | null = null
+  let lastStyle: DiffStyle | null = null
+  let lastScheme: ResolvedColorScheme | null = null
+  let showingFallback = false
   const colorScheme = useColorScheme()
 
   createTrackedEffect(() => {
     const change = props.change
+    const style = props.diffStyle
     const scheme = colorScheme()
     if (!containerRef) return
+    if (
+      diffInstance &&
+      !showingFallback &&
+      lastChange &&
+      lastChange.id === change.id &&
+      lastChange.path === change.path &&
+      lastChange.beforeContent === change.beforeContent &&
+      lastChange.afterContent === change.afterContent &&
+      lastChange.diff === change.diff &&
+      lastStyle === style &&
+      lastScheme === scheme
+    ) {
+      return
+    }
     try {
-      containerRef.replaceChildren()
+      if (showingFallback) {
+        containerRef.replaceChildren()
+        showingFallback = false
+      }
+      // Omit static cacheKey so in-place hunk updates under the same change.id never hit stale ASTs.
       const fileDiff = parseDiffFromFile(
-        {
-          name: change.path,
-          contents: change.beforeContent ?? '',
-          cacheKey: `${change.id}:before`,
-        },
-        { name: change.path, contents: change.afterContent ?? '', cacheKey: `${change.id}:after` }
+        { name: change.path, contents: change.beforeContent ?? '' },
+        { name: change.path, contents: change.afterContent ?? '' }
       )
       if (!diffInstance) {
-        diffInstance = new FileDiff(diffOptions(props.diffStyle, props.handlers, scheme))
+        diffInstance = new FileDiff(diffOptions(style, props.handlers, scheme))
       } else {
-        diffInstance.setOptions(diffOptions(props.diffStyle, props.handlers, scheme))
+        diffInstance.setOptions(diffOptions(style, props.handlers, scheme))
       }
       diffInstance.render({ fileDiff, containerWrapper: containerRef, forceRender: true })
+      lastChange = change
+      lastStyle = style
+      lastScheme = scheme
       props.handlers.onInstance?.(diffInstance)
     } catch {
+      diffInstance?.cleanUp()
+      diffInstance = null
+      lastChange = null
+      showingFallback = true
       containerRef.textContent = change.diff || 'Unable to render diff.'
       props.handlers.onInstance?.(null)
     }
@@ -136,52 +163,78 @@ export function GitDiffRenderer(props: {
 }) {
   let containerRef!: HTMLDivElement
   let diffInstance: FileDiff<undefined> | null = null
+  let lastRenderedDiff: GitFileDiff | null = null
+  let lastStyle: DiffStyle | null = null
+  let lastScheme: ResolvedColorScheme | null = null
+  let showingFallback = false
   const colorScheme = useColorScheme()
+
+  const showFallback = (text: string) => {
+    diffInstance?.cleanUp()
+    diffInstance = null
+    lastRenderedDiff = null
+    showingFallback = true
+    containerRef.textContent = text
+    props.handlers.onInstance?.(null)
+  }
 
   createTrackedEffect(() => {
     const state = props.state
+    const style = props.diffStyle
     const scheme = colorScheme()
     if (!containerRef) return
     if (!state || state.status === 'loading') {
-      containerRef.textContent = 'Loading diff…'
-      props.handlers.onInstance?.(null)
+      showFallback('Loading diff…')
       return
     }
     if (state.status === 'error') {
-      containerRef.textContent = state.message ?? 'Unable to load diff.'
-      props.handlers.onInstance?.(null)
+      showFallback(state.message ?? 'Unable to load diff.')
       return
     }
     const diff = state.diff
     if (!diff) {
-      containerRef.textContent = 'No diff available.'
-      props.handlers.onInstance?.(null)
+      showFallback('No diff available.')
+      return
+    }
+    if (
+      diffInstance &&
+      !showingFallback &&
+      lastRenderedDiff &&
+      sameGitFileDiff(lastRenderedDiff, diff) &&
+      lastStyle === style &&
+      lastScheme === scheme
+    ) {
       return
     }
     try {
-      containerRef.replaceChildren()
+      if (showingFallback) {
+        containerRef.replaceChildren()
+        showingFallback = false
+      }
+      // Omit static cacheKey so live diff revalidations for the same path never render stale tokens.
       const fileDiff =
         diff.oldContent !== undefined && diff.newContent !== undefined
           ? parseDiffFromFile(
-              { name: diff.path, contents: diff.oldContent, cacheKey: `${diff.path}:old` },
-              { name: diff.path, contents: diff.newContent, cacheKey: `${diff.path}:new` }
+              { name: diff.path, contents: diff.oldContent },
+              { name: diff.path, contents: diff.newContent }
             )
           : parsePatchFiles(diff.rawPatch)[0]?.files[0]
       if (!fileDiff) {
-        containerRef.textContent = 'No diff available.'
-        props.handlers.onInstance?.(null)
+        showFallback('No diff available.')
         return
       }
       if (!diffInstance) {
-        diffInstance = new FileDiff(diffOptions(props.diffStyle, props.handlers, scheme))
+        diffInstance = new FileDiff(diffOptions(style, props.handlers, scheme))
       } else {
-        diffInstance.setOptions(diffOptions(props.diffStyle, props.handlers, scheme))
+        diffInstance.setOptions(diffOptions(style, props.handlers, scheme))
       }
       diffInstance.render({ fileDiff, containerWrapper: containerRef, forceRender: true })
+      lastRenderedDiff = diff
+      lastStyle = style
+      lastScheme = scheme
       props.handlers.onInstance?.(diffInstance)
     } catch {
-      containerRef.textContent = diff.rawPatch || 'Unable to render diff.'
-      props.handlers.onInstance?.(null)
+      showFallback(diff.rawPatch || 'Unable to render diff.')
     }
   })
 
