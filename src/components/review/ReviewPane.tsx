@@ -1,34 +1,22 @@
 import { createTrackedEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { type ReviewGitDiffState, useReviewGitActions } from '../../hooks/useReviewGitActions'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
-import type { AgentReviewChange, GitChangedFile } from '../../lib/ipc'
+import type { GitChangedFile } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { ReviewFileCard } from './ReviewFileCard'
 import {
+  type AgentReviewController,
   buildAgentReviewItems,
   buildGitReviewItems,
   normalizeReviewPath,
+  type ReviewGitSelection,
   scrollReviewPathIntoView,
 } from './reviewCardHelpers'
 import { ReviewPaneToolbar, type ReviewSource } from './ReviewPaneToolbar'
 import type { DiffStyle } from './reviewDiffRenderers'
 
-interface AgentReviewController {
-  changes: AgentReviewChange[]
-  error: string | null
-  keep: (id: string) => Promise<void>
-  revert: (id: string) => Promise<void>
-  keepHunk: (id: string, index: number) => Promise<void>
-  revertHunk: (id: string, index: number) => Promise<void>
-  revertAll: () => Promise<void>
-  clear: () => Promise<void>
-}
-
-export interface ReviewGitSelection {
-  path: string
-  nonce: number
-}
+export type { ReviewGitSelection } from './reviewCardHelpers'
 
 interface ReviewPaneProps {
   cwd: string
@@ -100,20 +88,32 @@ export function ReviewPane(props: ReviewPaneProps) {
     }
   })
 
-  createTrackedEffect(() => {
-    const selection = props.requestedGitSelection
-    const rawPath = selection?.path ?? props.requestedGitPath
-    if (!rawPath) return
-    const path = normalizeReviewPath(rawPath, props.cwd)
+  const focusRequestedGitPath = (rawPath: string) => {
+    const path = normalizeReviewPath(
+      rawPath,
+      untrack(() => props.cwd)
+    )
     if (!path) return
     props.onSourceChange('git')
-    const alreadyReady = untrack(
+    const ready = untrack(
       () => props.source === 'git' && !gitLoading() && items().some((i) => i.path === path)
     )
-    setPendingFocusPath(alreadyReady ? null : path)
+    setPendingFocusPath(ready ? null : path)
     setExpandedPaths(new Set([path]))
     scrollReviewPathIntoView(listRef, path)
-    if (selection) props.onConsumeRequestedGitSelection?.()
+  }
+
+  createTrackedEffect(() => {
+    const selection = props.requestedGitSelection
+    if (!selection) return
+    focusRequestedGitPath(selection.path)
+    props.onConsumeRequestedGitSelection?.()
+  })
+
+  createTrackedEffect(() => {
+    const rawPath = props.requestedGitPath
+    if (!rawPath || untrack(() => props.requestedGitSelection)) return
+    focusRequestedGitPath(rawPath)
   })
 
   createTrackedEffect(() => {

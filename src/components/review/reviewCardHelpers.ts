@@ -37,6 +37,22 @@ export function scrollReviewPathIntoView(
 
 export type ReviewSource = 'git' | 'last-turn'
 
+export interface AgentReviewController {
+  changes: AgentReviewChange[]
+  error: string | null
+  keep: (id: string) => Promise<void>
+  revert: (id: string) => Promise<void>
+  keepHunk: (id: string, index: number) => Promise<void>
+  revertHunk: (id: string, index: number) => Promise<void>
+  revertAll: () => Promise<void>
+  clear: () => Promise<void>
+}
+
+export interface ReviewGitSelection {
+  path: string
+  nonce: number
+}
+
 export type GitDiffState =
   | { status: 'loading' }
   | { status: 'loaded'; diff: GitFileDiff | null }

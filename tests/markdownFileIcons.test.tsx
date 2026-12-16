@@ -106,4 +106,63 @@ describe('markdown inline file icons & unified tool chevrons', () => {
     expect(source()).toBe('last-turn')
     expect(onSourceChange).toHaveBeenCalledTimes(1)
   })
+
+  it('ReviewPane does not fall back to stale requestedGitPath after consuming requestedGitSelection', async () => {
+    const getDiff = vi.fn(async (path: string) => ({
+      path,
+      patch: '',
+      additions: 1,
+      deletions: 0,
+      binary: false,
+    }))
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      value: {
+        git: {
+          getStatus: vi.fn(async () => ({
+            files: [
+              { path: 'src/old.ts', status: 'M', staged: false, added: 1, removed: 0 },
+              { path: 'src/new.ts', status: 'M', staged: false, added: 2, removed: 0 },
+            ],
+          })),
+          getDiff,
+          onStatusChanged: () => () => undefined,
+        },
+      },
+    })
+    const [selection, setSelection] = createSignal<{ path: string; nonce: number } | null>({
+      path: 'src/new.ts',
+      nonce: 1,
+    })
+    render(() => (
+      <ReviewPane
+        cwd="/tmp/repo"
+        source="git"
+        onSourceChange={vi.fn()}
+        agentReview={{
+          changes: [],
+          error: null,
+          keep: vi.fn(),
+          revert: vi.fn(),
+          keepHunk: vi.fn(),
+          revertHunk: vi.fn(),
+          revertAll: vi.fn(),
+          clear: vi.fn(),
+        }}
+        requestedGitPath="src/old.ts"
+        requestedGitSelection={selection()}
+        onConsumeRequestedGitSelection={() => setSelection(null)}
+        comments={[]}
+        onAddComment={vi.fn()}
+        onRemoveComment={vi.fn()}
+        fileContentFor={() => null}
+        ensureFileContent={async () => null}
+      />
+    ))
+    await vi.waitFor(() => {
+      expect(selection()).toBeNull()
+      expect(getDiff).toHaveBeenCalledWith('src/new.ts', '/tmp/repo')
+    })
+    expect(getDiff).not.toHaveBeenCalledWith('src/old.ts', '/tmp/repo')
+  })
 })

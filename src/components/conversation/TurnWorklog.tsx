@@ -108,14 +108,16 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
     setExpanded(hasRunning() || failedCount() > 0 || !props.hasFinalText)
   })
 
+  const streamingViewportActive = createMemo(() => hasRunning() && (!foldable() || expanded()))
+
   createTrackedEffect(() => {
     const el = bodyEl()
-    const streamingViewport = hasRunning() && (!foldable() || expanded())
-    if (!el || !streamingViewport) {
+    const active = streamingViewportActive()
+    if (!el || !active) {
       el?.classList.remove('has-top-fade')
+      if (!active) setStickyBottom(true)
       return
     }
-    setStickyBottom(true)
     const stick = () => {
       if (!untrack(stickyBottom)) return
       el.scrollTop = el.scrollHeight
