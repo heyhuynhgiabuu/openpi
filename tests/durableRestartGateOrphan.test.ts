@@ -168,8 +168,11 @@ describe('durable restart-gate background orphan fix', () => {
       const [gate] = await r.harness.listPendingUiGates()
       expect(r.activityHost.uiGate.resolve({ id: gate?.gateId ?? '', confirmed: true })).toBe(true)
 
-      await expect.poll(() => fs.existsSync(outsideFile), { timeout: 5_000 }).toBe(true)
-      expect(fs.readFileSync(outsideFile, 'utf8')).toBe('bg-resumed-ok')
+      await expect
+        .poll(() => (fs.existsSync(outsideFile) ? fs.readFileSync(outsideFile, 'utf8') : ''), {
+          timeout: 5_000,
+        })
+        .toBe('bg-resumed-ok')
       await expect
         .poll(() => r.statusOf(conv.conversationId), { timeout: 5_000 })
         .toBe('unreviewed')
