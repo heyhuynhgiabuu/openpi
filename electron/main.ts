@@ -16,12 +16,12 @@ import { createHighRiskConfirm } from './services/highRiskConfirm'
 import { installProcessCrashHooks } from './services/processCrashHooks'
 import { handleLocalFileProtocol, registerLocalFileScheme } from './services/localFileProtocol'
 import {
+  destroyLocalSearchHosts,
   ensureFffInitialized,
   getCustomizationsHost,
   getFffHost,
   getGitHost,
   getPtyHost,
-  hasFffHost,
   hasGitHost,
   hasPtyHost,
 } from './services/mainHosts'
@@ -252,7 +252,7 @@ app.whenReady().then(async () => {
   sessionHost.setOnStopGitMonitoring(() => {
     remoteGitPoll.stop()
     void getGitHost().then((h) => (h.stopFileTreeWatch(), h.stopGitPoll()))
-    if (hasFffHost()) void getFffHost().then((h) => h.destroyFff())
+    destroyLocalSearchHosts()
   })
   sessionHost.setOnMaybeCheckPiUpdate(() => {
     void maybeCheckPiUpdateOnStartup().catch((err) =>
@@ -291,7 +291,7 @@ registerUnifiedShutdown(
   () => {
     remoteGitPoll.stop()
     if (hasGitHost()) void getGitHost().then((g) => (g.stopGitPoll(), g.stopFileTreeWatch()))
-    if (hasFffHost()) void getFffHost().then((host) => host.destroyFff(true))
+    destroyLocalSearchHosts(true)
     sessionHost.clearSessionState()
     if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())
     void remoteHost?.disable()

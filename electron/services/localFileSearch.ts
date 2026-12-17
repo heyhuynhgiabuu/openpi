@@ -1,4 +1,4 @@
-import { searchLocalPiEnvFiles } from '../pi/durable/fileSearch'
+import { closeLocalPiEnvFileSearch, searchLocalPiEnvFiles } from '../pi/durable/fileSearch'
 import { fallbackFileSearch } from './fffFallback'
 import type { FffFileResult } from './fffHost'
 
@@ -18,4 +18,8 @@ export async function searchLocalWorkspaceFiles(
     console.warn('[localFileSearch] pi-env openFileSearch error:', error)
   }
   return fallbackFileSearch(cwd, query, pageSize)
+}
+
+export function closeLocalWorkspaceFileSearch(closeConnection = false): Promise<void> {
+  return closeLocalPiEnvFileSearch(closeConnection)
 }

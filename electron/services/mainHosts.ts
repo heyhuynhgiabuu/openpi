@@ -3,6 +3,7 @@ import path from 'node:path'
 import type * as GitHost from '../git/gitHost'
 import type * as CustomizationsHost from './customizations'
 import type * as FffHost from './fffHost'
+import { closeLocalWorkspaceFileSearch } from './localFileSearch'
 import type { PtyHost } from './ptyHost'
 
 type PtyHostInstance = InstanceType<typeof PtyHost>
@@ -61,4 +62,9 @@ export function hasPtyHost(): boolean {
 
 export function hasFffHost(): boolean {
   return Boolean(fffHostPromise)
+}
+
+export function destroyLocalSearchHosts(closeConnection = false): void {
+  void closeLocalWorkspaceFileSearch(closeConnection)
+  if (hasFffHost()) void getFffHost().then((host) => host.destroyFff(closeConnection))
 }
