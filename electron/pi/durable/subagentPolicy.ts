@@ -10,6 +10,7 @@ export type SubagentPolicyBounds = {
   presetName?: string
   readonly?: boolean
   allowedTools?: string[]
+  disallowedTools?: string[]
   allowedSkills?: string[]
   denyMcp?: boolean
   denyBrowser?: boolean
@@ -32,16 +33,23 @@ export function buildSubagentPolicyBounds(
       denyMcp: true,
       denyBrowser: true,
     }
+    if (preset.disallowedTools?.length) bounds.disallowedTools = [...preset.disallowedTools]
     if (preset.skills?.length) bounds.allowedSkills = [...preset.skills]
     return bounds
   }
 
   const bounds: SubagentPolicyBounds = { presetName: preset.name }
   const hasExplicitTools = preset.tools !== undefined
+  const disallowed = new Set(preset.disallowedTools ?? [])
   const declaredTools =
-    preset.tools?.filter((tool) => tool !== 'subagent' && !tool.startsWith('subagent_')) ?? []
+    preset.tools?.filter(
+      (tool) => tool !== 'subagent' && !tool.startsWith('subagent_') && !disallowed.has(tool)
+    ) ?? []
   if (hasExplicitTools) {
     bounds.allowedTools = [...declaredTools]
+  }
+  if (disallowed.size > 0) {
+    bounds.disallowedTools = [...disallowed]
   }
   const hasMcp = declaredTools.some((tool) => MCP_PREFIX_RE.test(tool))
   const hasBrowser = declaredTools.some((tool) => tool.startsWith('browser_'))
@@ -87,6 +95,11 @@ export function evaluateSubagentBounds(
   if (!bounds) return undefined
   const label = bounds.presetName ?? 'subagent'
 
+  if (bounds.disallowedTools?.includes(call.name)) {
+    return {
+      block: `Blocked by subagent policy: tool "${call.name}" is disallowed for preset "${label}".`,
+    }
+  }
   if (bounds.readonly) {
     const allowed = READONLY_ALLOWED_TOOLS.some((name) => name === call.name)
     if (!allowed) {

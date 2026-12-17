@@ -1,4 +1,33 @@
 import { z } from 'zod'
+import {
+  openPiSubagentNodeSchema,
+  sendSubagentMessageRequestSchema,
+  sendSubagentMessageResultSchema,
+  stopSubagentRequestSchema,
+  stopSubagentResultSchema,
+  subagentFailoverTrailEntrySchema,
+  type OpenPiSubagentNode,
+  type SendSubagentMessageRequest,
+  type SendSubagentMessageResult,
+  type StopSubagentRequest,
+  type StopSubagentResult,
+  type SubagentFailoverTrailEntry,
+} from './subagentView'
+
+export {
+  openPiSubagentNodeSchema,
+  sendSubagentMessageRequestSchema,
+  sendSubagentMessageResultSchema,
+  stopSubagentRequestSchema,
+  stopSubagentResultSchema,
+  subagentFailoverTrailEntrySchema,
+  type OpenPiSubagentNode,
+  type SendSubagentMessageRequest,
+  type SendSubagentMessageResult,
+  type StopSubagentRequest,
+  type StopSubagentResult,
+  type SubagentFailoverTrailEntry,
+}
 
 /**
  * OpenPi-owned structural conversation read model (`OpenPiConversationView`) and
@@ -129,71 +158,6 @@ export const openPiLiveStateSchema = z.object({
     .optional(),
 })
 export type OpenPiLiveState = z.infer<typeof openPiLiveStateSchema>
-
-export const openPiSubagentNodeSchema = z.object({
-  taskId: z.number().int(),
-  kind: z.string(),
-  conversationId: z.number().int(),
-  ownerTaskId: z.number().int().optional(),
-  childConversationIds: z.array(z.number().int()),
-  status: z.enum([
-    'pending',
-    'running',
-    'waiting',
-    'sleeping',
-    'completing',
-    'completed',
-    'failed',
-    'aborted',
-    'stopped',
-  ]),
-  phase: z.string().optional(),
-  background: z.boolean(),
-  abortRequested: z.boolean(),
-  title: z.string().optional(),
-  name: z.string().optional(),
-  preset: z.string().nullable().optional(),
-  taskPreview: z.string().optional(),
-  childStatus: z.enum(['idle', 'running']).optional(),
-  startedAt: z.number().optional(),
-  completedAt: z.number().optional(),
-  failure: z.string().optional(),
-})
-export type OpenPiSubagentNode = z.infer<typeof openPiSubagentNodeSchema>
-
-export const stopSubagentRequestSchema = z
-  .object({
-    parentConversationId: z.number().int().positive(),
-    name: z.string().min(1).optional(),
-    childConversationId: z.number().int().positive().optional(),
-  })
-  .refine((v) => v.name !== undefined || v.childConversationId !== undefined, {
-    message: 'name or childConversationId is required',
-  })
-export type StopSubagentRequest = z.infer<typeof stopSubagentRequestSchema>
-
-export const stopSubagentResultSchema = z.object({
-  stopped: z.boolean(),
-  name: z.string().optional(),
-  conversationId: z.number().int().optional(),
-})
-export type StopSubagentResult = z.infer<typeof stopSubagentResultSchema>
-
-export const sendSubagentMessageRequestSchema = z.object({
-  parentConversationId: z.number().int().positive(),
-  childConversationId: z.number().int().positive(),
-  message: z.string().trim().min(1).max(32_000),
-  mode: z.enum(['steer', 'followUp']).default('followUp'),
-})
-export type SendSubagentMessageRequest = z.infer<typeof sendSubagentMessageRequestSchema>
-
-export const sendSubagentMessageResultSchema = z.object({
-  sent: z.boolean(),
-  conversationId: z.number().int(),
-  mode: z.enum(['steer', 'followUp']),
-  error: z.string().optional(),
-})
-export type SendSubagentMessageResult = z.infer<typeof sendSubagentMessageResultSchema>
 
 export const openPiQueuedItemSchema = z.object({
   id: z.number().int().positive(),

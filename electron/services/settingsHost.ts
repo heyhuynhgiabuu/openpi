@@ -52,6 +52,7 @@ function readJson(filePath: string): PiSettings {
 export function deepMerge(base: PiSettings, override: PiSettings): PiSettings {
   const result: PiSettings = { ...base }
   for (const key of Object.keys(override)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
     const bVal = base[key]
     const oVal = override[key]
     if (
@@ -72,11 +73,15 @@ export function deepMerge(base: PiSettings, override: PiSettings): PiSettings {
 
 // ─── Public API ────────────────────────────────────────────────────────────
 
-export function getSettings(agentDir: string, cwd: string | null): SettingsResult {
+export function getSettings(
+  agentDir: string,
+  cwd: string | null,
+  projectTrusted = true
+): SettingsResult {
   const gPath = globalSettingsPath(agentDir)
   const pPath = cwd ? projectSettingsPath(cwd) : null
   const global = readJson(gPath)
-  const project = pPath ? readJson(pPath) : {}
+  const project = pPath && projectTrusted ? readJson(pPath) : {}
   return {
     global,
     project,
@@ -90,7 +95,8 @@ export function saveSettings(
   scope: 'global' | 'project',
   settings: PiSettings,
   agentDir: string,
-  cwd: string | null
+  cwd: string | null,
+  projectTrusted = true
 ): void {
   let filePath: string
   if (scope === 'global') {
@@ -98,6 +104,9 @@ export function saveSettings(
     fs.mkdirSync(path.dirname(filePath), { recursive: true })
   } else {
     if (!cwd) throw new Error('No active workspace — cannot save project settings')
+    if (!projectTrusted) {
+      throw new Error('Cannot save project settings for an untrusted workspace')
+    }
     filePath = projectSettingsPath(cwd)
     fs.mkdirSync(path.dirname(filePath), { recursive: true })
   }

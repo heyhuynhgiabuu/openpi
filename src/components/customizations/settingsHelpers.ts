@@ -21,8 +21,11 @@ export function hasNestedKey(obj: PiSettings, key: string): boolean {
   return true
 }
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function setNestedValue(obj: PiSettings, key: string, value: unknown): PiSettings {
   const parts = key.split('.')
+  if (parts.some((p) => UNSAFE_KEYS.has(p))) return obj
   if (parts.length === 1) return { ...obj, [key]: value }
   const [first, ...rest] = parts
   const child = (obj[first] as PiSettings) ?? {}
@@ -55,6 +58,43 @@ export function deleteNestedValue(obj: PiSettings, key: string): PiSettings {
 export function applySettingValue(obj: PiSettings, key: string, value: unknown): PiSettings {
   if (Array.isArray(value) && value.length === 0) return deleteNestedValue(obj, key)
   return setNestedValue(obj, key, value)
+}
+
+function asPlainRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
+/** Write a preset override under `subagents.presetModels[presetKey]` without dot-splitting. */
+export function setSubagentPresetModel(
+  prev: PiSettings,
+  presetKey: string,
+  value: unknown
+): PiSettings {
+  if (!presetKey || UNSAFE_KEYS.has(presetKey)) return prev
+  const sub = { ...(asPlainRecord(prev.subagents) ?? {}) }
+  const presetModels = { ...(asPlainRecord(sub.presetModels) ?? {}) }
+  presetModels[presetKey] = value
+  sub.presetModels = presetModels
+  return { ...prev, subagents: sub }
+}
+
+/** Delete `subagents.presetModels[presetKey]` without dot-splitting, pruning empty maps. */
+export function clearSubagentPresetModel(prev: PiSettings, presetKey: string): PiSettings {
+  if (!presetKey || UNSAFE_KEYS.has(presetKey)) return prev
+  const rawSub = asPlainRecord(prev.subagents)
+  const rawMap = asPlainRecord(rawSub?.presetModels)
+  if (!rawSub || !rawMap || !Object.hasOwn(rawMap, presetKey)) return prev
+  const presetModels = { ...rawMap }
+  delete presetModels[presetKey]
+  const sub = { ...rawSub }
+  if (Object.keys(presetModels).length === 0) delete sub.presetModels
+  else sub.presetModels = presetModels
+  const next = { ...prev }
+  if (Object.keys(sub).length === 0) delete next.subagents
+  else next.subagents = sub
+  return next
 }
 
 export type BaseField = {

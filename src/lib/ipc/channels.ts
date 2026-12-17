@@ -171,6 +171,7 @@ export const IPC = {
   DELETE_SESSION: 'openpi:delete-session',
   LIST_SKILLS: 'openpi:list-skills',
   GET_TASK_AGENTS: 'openpi:get-task-agents',
+  LIST_SUBAGENT_PRESETS: 'openpi:list-subagent-presets',
   EXPORT_SESSION_BUNDLE: 'openpi:export-session-bundle',
   READ_SKILL_FILE: 'openpi:read-skill-file',
   LIST_DIRECTORY: 'openpi:list-directory',

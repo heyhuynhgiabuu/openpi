@@ -6,10 +6,12 @@ import {
   type SubagentForeignExtensionsSource,
   type SubagentPresetSource,
   type SubagentResolveContext,
+  type SubagentSettingsSource,
 } from './subagentAgents'
 import * as ctrl from './subagentControl'
 import type { BackgroundSubagentEntry } from './subagentControl'
-import { createSubagentListTool } from './subagentList'
+import { createSubagentListTool, createSubagentStopTool } from './subagentList'
+import { parseThinkingLevel, resolveSubagentModelPlan } from './subagentModels'
 import { writeSubagentPresetBounds } from './subagentPolicy'
 
 export {
@@ -29,7 +31,8 @@ export {
 
 export function createBackgroundSubagentTools(
   presetSource: SubagentPresetSource,
-  foreignExtensionsFor?: SubagentForeignExtensionsSource
+  foreignExtensionsFor?: SubagentForeignExtensionsSource,
+  settingsFor?: SubagentSettingsSource
 ): ToolRegistration[] {
   const spawnTool = defineTool({
     name: 'subagent_spawn',
@@ -52,6 +55,19 @@ export function createBackgroundSubagentTools(
           isError: true,
         }
       }
+      const settings = settingsFor ? await settingsFor(parentAgent.cwd, resolveCtx) : undefined
+      const plan = await resolveSubagentModelPlan({
+        preset,
+        settings,
+        parentModel: parentAgent.model,
+        parentThinking: parentAgent.thinkingLevel,
+        requestedThinking: parseThinkingLevel(args.thinking),
+        models: api.models,
+      })
+      if (!plan.ok) {
+        return { output: [{ type: 'text', text: plan.error }], isError: true }
+      }
+      const primary = plan.candidates[0]
       // Resolve before `api.commit` because `ensureState` reads snapshots on the Session line.
       const foreign = foreignExtensionsFor
         ? await foreignExtensionsFor(parentAgent.cwd, resolveCtx)
@@ -75,7 +91,14 @@ export function createBackgroundSubagentTools(
         const conv = await tx.createConversation({
           ownership: { kind: 'task', taskId: anchorTaskId },
         })
-        await configure(tx, conv.id, buildChildAgentChange(preset, parentAgent, foreign))
+        const modelOverride = primary
+          ? { model: primary.ref, thinkingLevel: primary.thinkingLevel }
+          : undefined
+        await configure(
+          tx,
+          conv.id,
+          buildChildAgentChange(preset, parentAgent, foreign, modelOverride)
+        )
         await writeSubagentPresetBounds(tx, conv.id, preset)
         const entry: BackgroundSubagentEntry = {
           name: args.name,
@@ -89,6 +112,10 @@ export function createBackgroundSubagentTools(
           wakeSeq: 0,
           completedTurns: 0,
           wakeupCount: 0,
+        }
+        if (primary) {
+          entry.model = primary.label
+          entry.thinkingLevel = primary.thinkingLevel
         }
         reg.agents[args.name] = entry
         return { entry, alreadyRunning: false }
@@ -107,12 +134,16 @@ export function createBackgroundSubagentTools(
       }
 
       const created = outcome.entry
+      const modelDetails: Record<string, string> = {}
+      if (created.model) modelDetails.model = created.model
+      if (created.thinkingLevel) modelDetails.thinkingLevel = created.thinkingLevel
       await api.details(
         {
           name: created.name,
           conversationId: Number(created.conversationId),
           preset: created.preset,
           status: 'starting',
+          ...modelDetails,
         },
         context
       )
@@ -153,7 +184,7 @@ export function createBackgroundSubagentTools(
             text: `Spawned background subagent "${created.name}" (conversation ${created.conversationId}).`,
           },
         ],
-        details: { ...payload, preset: created.preset },
+        details: { ...payload, preset: created.preset, ...modelDetails },
         structuredOutput: payload,
       }
     },
@@ -249,40 +280,5 @@ export function createBackgroundSubagentTools(
     },
   })
 
-  const stopTool = defineTool({
-    name: 'subagent_stop',
-    description: 'Stop a running background subagent and abort its active work.',
-    parameters: ctrl.stopParams,
-    structuredOutputSchema: ctrl.stopOutput,
-    execute: async (args, api, context) => {
-      const stopped = await api.commit(async (tx) => {
-        const doc = await tx.doc(ctrl.SubagentRegistryDoc, api.conversationId)
-        const target = Object.hasOwn(doc.agents, args.name) ? doc.agents[args.name] : undefined
-        if (!target) return null
-        await tx.signal(target.anchorTaskId, ctrl.StopSubagentSignal, 'stop', { reason: 'stopped' })
-        target.status = 'stopped'
-        return { name: target.name, conversationId: target.conversationId }
-      }, context)
-      if (!stopped) {
-        return {
-          output: [{ type: 'text', text: `Background subagent "${args.name}" was not found.` }],
-          isError: true,
-        }
-      }
-      const child = await api.conversation(stopped.conversationId, context)
-      await child?.abort(context, { background: true })
-      const payload = {
-        name: stopped.name,
-        conversationId: Number(stopped.conversationId),
-        status: 'stopped',
-      }
-      return {
-        output: [{ type: 'text', text: `Stopped background subagent "${stopped.name}".` }],
-        details: payload,
-        structuredOutput: payload,
-      }
-    },
-  })
-
-  return [spawnTool, messageTool, stopTool, createSubagentListTool()]
+  return [spawnTool, messageTool, createSubagentStopTool(), createSubagentListTool()]
 }

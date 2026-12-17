@@ -15,6 +15,7 @@ import type {
   SettingsResult,
   SkillItem,
   SlashCommandItem,
+  SubagentPresetInfo,
   TaskAgentInfo,
   ThemeColors,
   ThemeTokens,
@@ -49,6 +50,8 @@ export const resourcesApi = {
 
   listSkills: (): Promise<SkillItem[]> => ipcRenderer.invoke(IPC.LIST_SKILLS),
   getTaskAgents: (): Promise<TaskAgentInfo[]> => ipcRenderer.invoke(IPC.GET_TASK_AGENTS),
+  listSubagentPresets: (): Promise<SubagentPresetInfo[]> =>
+    ipcRenderer.invoke(IPC.LIST_SUBAGENT_PRESETS),
   readSkillFile: (filePath: string): Promise<string | null> =>
     ipcRenderer.invoke(IPC.READ_SKILL_FILE, { path: filePath }),
   listDirectory: (relPath: string): Promise<ListDirectoryResult> =>

@@ -131,6 +131,22 @@ export function isSubagentFailed(node: OpenPiSubagentNode): boolean {
   return node.status === 'failed' || node.status === 'aborted'
 }
 
+export function formatSubagentModelBadge(
+  model: string | undefined,
+  thinkingLevel: string | undefined
+): string | undefined {
+  if (!model) return undefined
+  const idx = model.indexOf('/')
+  const shortModel = idx > 0 ? model.slice(idx + 1) : model
+  const leaf = shortModel.includes('/')
+    ? shortModel.slice(shortModel.lastIndexOf('/') + 1)
+    : shortModel
+  if (thinkingLevel && thinkingLevel !== 'off') {
+    return `${leaf} · ${thinkingLevel}`
+  }
+  return leaf
+}
+
 export function isSubagentWorking(node: OpenPiSubagentNode): boolean {
   if (node.abortRequested) return false
   if (node.childStatus === 'running') return true

@@ -6,12 +6,13 @@ import {
   type Extension,
   type ToolRegistration,
 } from '@earendil-works/pi-durable'
-import { num, obj, opt, str } from '@earendil-works/pi-schema'
+import { num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import {
   buildChildAgentChange,
   SUBAGENTS_EXTENSION_NAME,
   type SubagentForeignExtensionsSource,
   type SubagentResolveContext,
+  type SubagentSettingsSource,
 } from './subagentAgents'
 import {
   createBackgroundSubagentTools,
@@ -22,6 +23,11 @@ import {
   type SubagentPresetSource,
 } from './subagentBackground'
 import {
+  fallbackSuccessNotice,
+  runForegroundWithFailover,
+  type FailoverTrailEntry,
+} from './subagentFailover'
+import {
   normalizeSubagentTitle,
   recordForegroundRunSettled,
   recordForegroundRunStart,
@@ -29,6 +35,7 @@ import {
   type ForegroundSubagentEntry,
   type ForegroundSubagentStatus,
 } from './subagentForeground'
+import { parseThinkingLevel, resolveSubagentModelPlan } from './subagentModels'
 import { writeSubagentPresetBounds } from './subagentPolicy'
 import { messageText } from './text'
 
@@ -43,6 +50,11 @@ const runParams = obj({
   ),
   task: str({ description: 'Task prompt for the foreground subagent', minLength: 1 }),
   preset: opt(str({ description: 'Optional agent preset name from .pi/agents/*.md' })),
+  thinking: opt(
+    oneOf(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], {
+      description: 'Optional thinking level applied only when preset/settings omit thinking',
+    })
+  ),
 })
 const runOutput = obj({ status: str(), conversationId: num(), answer: str() })
 
@@ -54,7 +66,8 @@ const runOutput = obj({ status: str(), conversationId: num(), answer: str() })
  */
 export function createSubagentsExtension(
   presetSource: SubagentPresetSource = [],
-  foreignExtensionsFor?: SubagentForeignExtensionsSource
+  foreignExtensionsFor?: SubagentForeignExtensionsSource,
+  settingsFor?: SubagentSettingsSource
 ): Extension<ToolRegistration> {
   const runTool = defineTool({
     name: 'subagent',
@@ -78,6 +91,19 @@ export function createSubagentsExtension(
           isError: true,
         }
       }
+      const settings = settingsFor ? await settingsFor(parentAgent.cwd, resolveCtx) : undefined
+      const plan = await resolveSubagentModelPlan({
+        preset,
+        settings,
+        parentModel: parentAgent.model,
+        parentThinking: parentAgent.thinkingLevel,
+        requestedThinking: parseThinkingLevel(args.thinking),
+        models: api.models,
+      })
+      if (!plan.ok) {
+        return { output: [{ type: 'text', text: plan.error }], isError: true }
+      }
+      const primary = plan.candidates[0]
       const presetName = preset?.name ?? args.preset ?? null
       const title = normalizeSubagentTitle(args.title)
       const taskPreview = summarizeTaskPreview(args.task)
@@ -92,7 +118,14 @@ export function createSubagentsExtension(
             ? existing.id
             : (await tx.createConversation({ ownership: { kind: 'task', taskId: api.taskId } })).id
         if (existing === undefined) {
-          await configure(tx, targetId, buildChildAgentChange(preset, parentAgent, foreign))
+          const modelOverride = primary
+            ? { model: primary.ref, thinkingLevel: primary.thinkingLevel }
+            : undefined
+          await configure(
+            tx,
+            targetId,
+            buildChildAgentChange(preset, parentAgent, foreign, modelOverride)
+          )
           await writeSubagentPresetBounds(tx, targetId, preset)
         }
         const runEntry: ForegroundSubagentEntry = {
@@ -104,6 +137,10 @@ export function createSubagentsExtension(
           startedAt: Date.now(),
         }
         if (title !== undefined) runEntry.title = title
+        if (primary) {
+          runEntry.model = primary.label
+          runEntry.thinkingLevel = primary.thinkingLevel
+        }
         await recordForegroundRunStart(tx, api.conversationId, runEntry)
         return targetId
       }, context)
@@ -115,6 +152,10 @@ export function createSubagentsExtension(
         status: 'running',
       }
       if (title !== undefined) startDetails.title = title
+      if (primary) {
+        startDetails.model = primary.label
+        startDetails.thinkingLevel = primary.thinkingLevel
+      }
       await api.details(startDetails, context)
       const child = await api.conversation(childId, context)
       if (!child) {
@@ -123,11 +164,17 @@ export function createSubagentsExtension(
           isError: true,
         }
       }
-      const submission = await child.submit(
-        { type: 'input', content: args.task, requestId: `subagent:${api.taskId}` },
-        context
-      )
-      const settled = await submission.wait(context)
+
+      const { settled, usedCandidate, trail } = await runForegroundWithFailover({
+        child,
+        childId,
+        task: args.task,
+        candidates: plan.candidates,
+        startDetails,
+        api,
+        context,
+      })
+
       const runStatus: Exclude<ForegroundSubagentStatus, 'running'> =
         settled.status === 'done'
           ? 'completed'
@@ -141,17 +188,33 @@ export function createSubagentsExtension(
         if (settled.status === 'done' && settled.type === 'input') {
           const entry = await tx.entry(AssistantEntry, settled.answer)
           text = messageText(entry?.model?.[0]) ?? ''
+        } else if (settled.status === 'done' && settled.type === 'continue') {
+          const entry = await tx.entry(AssistantEntry, settled.answer)
+          text = messageText(entry?.model?.[0]) ?? ''
         }
         const settledUpdate: {
           status: Exclude<ForegroundSubagentStatus, 'running'>
           completedAt: number
           failure?: string
+          model?: string
+          thinkingLevel?: string
+          failoverTrail?: FailoverTrailEntry[]
         } = { status: runStatus, completedAt: Date.now() }
         if (failure !== undefined) settledUpdate.failure = failure
+        if (usedCandidate) {
+          settledUpdate.model = usedCandidate.label
+          settledUpdate.thinkingLevel = usedCandidate.thinkingLevel
+        }
+        if (trail.length > 0) settledUpdate.failoverTrail = trail
         await recordForegroundRunSettled(tx, api.conversationId, api.taskId, settledUpdate)
         return text
       }, context)
-      const payload = { status: settled.status, conversationId: childId, answer }
+
+      const finalAnswer =
+        settled.status === 'done' && trail.length > 0 && usedCandidate
+          ? `${answer}\n\n${fallbackSuccessNotice(usedCandidate.label, trail)}`.trim()
+          : answer
+      const payload = { status: settled.status, conversationId: childId, answer: finalAnswer }
       const endDetails: Record<string, string | number | null> = {
         conversationId: childId,
         preset: presetName,
@@ -159,8 +222,12 @@ export function createSubagentsExtension(
         status: runStatus,
       }
       if (title !== undefined) endDetails.title = title
+      if (usedCandidate) {
+        endDetails.model = usedCandidate.label
+        endDetails.thinkingLevel = usedCandidate.thinkingLevel
+      }
       return {
-        output: [{ type: 'text', text: answer || settled.status }],
+        output: [{ type: 'text', text: finalAnswer || settled.status }],
         structuredOutput: payload,
         details: endDetails,
       }
@@ -170,6 +237,9 @@ export function createSubagentsExtension(
   return defineExtension({
     name: SUBAGENTS_EXTENSION_NAME,
     tasks: [SubagentAnchorTask],
-    tools: [runTool, ...createBackgroundSubagentTools(presetSource, foreignExtensionsFor)],
+    tools: [
+      runTool,
+      ...createBackgroundSubagentTools(presetSource, foreignExtensionsFor, settingsFor),
+    ],
   })
 }

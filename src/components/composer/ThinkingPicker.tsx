@@ -1,5 +1,6 @@
 import { ChevronDown } from '@/lib/icons'
 import { For, Show } from 'solid-js'
+import { formatThinkingLabel } from '../../lib/modelThinking'
 import { THINKING_LEVELS } from './helpers'
 
 interface ThinkingPickerProps {
@@ -23,7 +24,7 @@ export function ThinkingPicker(props: ThinkingPickerProps) {
         onClick={props.onToggle}
         title="Thinking level"
       >
-        <span class="composer-tool-label">{props.thinkingLevel}</span>
+        <span class="composer-tool-label">{formatThinkingLabel(props.thinkingLevel)}</span>
         <ChevronDown size={11} strokeWidth={2} />
       </button>
 
@@ -39,7 +40,7 @@ export function ThinkingPicker(props: ThinkingPickerProps) {
                   props.onClose()
                 }}
               >
-                <span class="composer-drop-name">{level}</span>
+                <span class="composer-drop-name">{formatThinkingLabel(level)}</span>
               </button>
             )}
           </For>

@@ -6,10 +6,12 @@ import type {
   PromptTemplate,
   SkillItem,
   SlashCommandItem,
+  SubagentPresetInfo,
   TaskAgentInfo,
 } from '../../src/lib/ipc'
 import { IPC, listDirectoryRequestSchema, readSkillFileRequestSchema } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import { discoverSubagentPresets } from '../pi/durable/subagentAgents'
 import { isPathInside } from '../services/shellEnv'
 import { getDefaultPiAgentDir, listTaskAgents } from '../services/taskAgents'
 import type { DurableMainHost } from '../session/durableMainHost'
@@ -19,6 +21,8 @@ interface ResourcesIpcDeps {
   ipcMain: IpcMain
   activeWorkspacePath: () => string | null
   getCwd: () => string | null
+  getAgentDir?: () => string
+  isWorkspaceTrusted?: (cwd: string) => boolean
   getDurableMainHost: () => DurableMainHost | null
 }
 
@@ -50,6 +54,30 @@ export function registerResourcesIpc(deps: ResourcesIpcDeps): void {
     const cwd = localActiveCwd()
     if (!cwd) return []
     return listTaskAgents({ agentDir: getDefaultPiAgentDir(), cwd })
+  })
+
+  deps.ipcMain.handle(IPC.LIST_SUBAGENT_PRESETS, async (): Promise<SubagentPresetInfo[]> => {
+    const cwd = localActiveCwd()
+    const trusted = cwd ? (deps.isWorkspaceTrusted?.(cwd) ?? false) : false
+    const presets = discoverSubagentPresets({
+      userAgentDir: deps.getAgentDir?.() ?? getDefaultPiAgentDir(),
+      workspacePath: cwd ?? null,
+      projectTrusted: trusted,
+    })
+    return presets
+      .map((preset) => ({
+        name: preset.name,
+        description: preset.description,
+        scope: preset.scope,
+        readonly: preset.readonly,
+        hidden: preset.hidden === true,
+        proactive: preset.proactive === true,
+        frontmatterModels: (preset.modelSpecs ?? []).map((spec) =>
+          spec.thinking ? { model: spec.model, thinking: spec.thinking } : { model: spec.model }
+        ),
+        thinking: preset.thinking ?? null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
   })
 
   deps.ipcMain.handle(IPC.READ_SKILL_FILE, async (_event, raw: unknown): Promise<string | null> => {

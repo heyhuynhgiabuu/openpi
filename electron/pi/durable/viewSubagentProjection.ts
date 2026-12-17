@@ -153,6 +153,11 @@ export function projectSubagents(
     if (childStatus !== undefined) projected.childStatus = childStatus
     const startedAt = regEntry?.startedAt ?? fgEntry?.startedAt
     if (startedAt !== undefined) projected.startedAt = startedAt
+    const model = regEntry?.model ?? fgEntry?.model
+    if (model) projected.model = model
+    const thinkingLevel = regEntry?.thinkingLevel ?? fgEntry?.thinkingLevel
+    if (thinkingLevel) projected.thinkingLevel = thinkingLevel
+    if (fgEntry?.failoverTrail?.length) projected.failoverTrail = fgEntry.failoverTrail
 
     seenTaskIds.add(taskId)
     for (const cid of childConversationIds) seenChildConvIds.add(cid)
@@ -185,6 +190,9 @@ export function projectSubagents(
     const taskPreview = run.taskPreview || hint?.taskPreview
     if (taskPreview) projected.taskPreview = taskPreview
     if (run.failure) projected.failure = run.failure
+    if (run.model) projected.model = run.model
+    if (run.thinkingLevel) projected.thinkingLevel = run.thinkingLevel
+    if (run.failoverTrail?.length) projected.failoverTrail = run.failoverTrail
     const completedAt = run.completedAt ?? (hint && hint.timestamp > 0 ? hint.timestamp : undefined)
     if (completedAt !== undefined) projected.completedAt = completedAt
     seenTaskIds.add(taskId)

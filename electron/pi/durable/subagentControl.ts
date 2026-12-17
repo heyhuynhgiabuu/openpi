@@ -39,6 +39,8 @@ export type BackgroundSubagentEntry = {
   preset: string | null
   status: 'running' | 'stopped'
   startedAt?: number
+  model?: string
+  thinkingLevel?: string
   pendingTurnKeys?: string[]
   wakeSeq?: number
   completedTurns?: number
@@ -78,6 +80,11 @@ export const spawnParams = obj({
   }),
   task: str({ description: 'Initial task prompt for the background subagent', minLength: 1 }),
   preset: opt(str({ description: 'Optional agent preset name from .pi/agents/*.md' })),
+  thinking: opt(
+    oneOf(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], {
+      description: 'Optional thinking level applied only when preset/settings omit thinking',
+    })
+  ),
 })
 export const spawnOutput = obj({ name: str(), conversationId: num(), status: str() })
 export const messageParams = obj({

@@ -1,5 +1,6 @@
 import type { ConversationId, TaskId, Tx } from '@earendil-works/pi-durable'
 import { SubagentRegistryDoc } from './subagentControl'
+import type { FailoverTrailEntry } from './subagentFailover'
 
 /**
  * Durable foreground `subagent` run metadata stored inside `SubagentRegistryDoc.foregroundRuns`.
@@ -17,6 +18,9 @@ export type ForegroundSubagentEntry = {
   startedAt: number
   completedAt?: number
   failure?: string
+  model?: string
+  thinkingLevel?: string
+  failoverTrail?: FailoverTrailEntry[]
 }
 
 export const MAX_FOREGROUND_RUNS = 50
@@ -90,6 +94,26 @@ export async function recordForegroundRunStart(
   pruneForegroundRuns(runs, key)
 }
 
+export async function recordForegroundRunModelUpdate(
+  tx: Tx,
+  parentConversationId: ConversationId,
+  taskId: TaskId,
+  update: {
+    model?: string
+    thinkingLevel?: string
+    failoverTrail?: FailoverTrailEntry[]
+  }
+): Promise<void> {
+  const doc = await tx.doc(SubagentRegistryDoc, parentConversationId)
+  const existing = doc.foregroundRuns?.[String(taskId)]
+  if (!existing) return
+  if (update.model !== undefined) existing.model = update.model
+  if (update.thinkingLevel !== undefined) existing.thinkingLevel = update.thinkingLevel
+  if (update.failoverTrail && update.failoverTrail.length > 0) {
+    existing.failoverTrail = update.failoverTrail.map((item) => ({ ...item }))
+  }
+}
+
 export async function recordForegroundRunSettled(
   tx: Tx,
   parentConversationId: ConversationId,
@@ -98,6 +122,9 @@ export async function recordForegroundRunSettled(
     status: Exclude<ForegroundSubagentStatus, 'running'>
     completedAt: number
     failure?: string
+    model?: string
+    thinkingLevel?: string
+    failoverTrail?: FailoverTrailEntry[]
   }
 ): Promise<void> {
   const doc = await tx.doc(SubagentRegistryDoc, parentConversationId)
@@ -110,5 +137,10 @@ export async function recordForegroundRunSettled(
   existing.completedAt = update.completedAt
   if (update.failure !== undefined) existing.failure = update.failure
   else delete existing.failure
+  if (update.model !== undefined) existing.model = update.model
+  if (update.thinkingLevel !== undefined) existing.thinkingLevel = update.thinkingLevel
+  if (update.failoverTrail && update.failoverTrail.length > 0) {
+    existing.failoverTrail = update.failoverTrail.map((item) => ({ ...item }))
+  }
   pruneForegroundRuns(runs)
 }

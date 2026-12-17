@@ -1,6 +1,7 @@
 import { Bot, CheckCircle2, CircleAlert, Loader2, Square } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, For, onCleanup, Show } from 'solid-js'
 import type { OpenPiSubagentNode } from '../lib/ipc'
+import { formatSubagentModelBadge } from '../lib/subagentDisplay'
 import { formatTaskDurationMs } from '../lib/taskToolHelpers'
 import {
   isSubagentFailed,
@@ -125,6 +126,11 @@ export function SubagentsBar(props: SubagentsBarProps) {
     const childId = node.childConversationIds[0]
     const busy = () => isSubagentWorking(node)
     const err = () => !busy() && isSubagentFailed(node)
+    const modelBadge = () => formatSubagentModelBadge(node.model, node.thinkingLevel)
+    const fallbackTitle = () =>
+      node.failoverTrail?.length
+        ? `Fallback after: ${node.failoverTrail.map((f) => `${f.model} (${f.reason})`).join('; ')}`
+        : node.model
     return (
       <div class="subagents-bar-row">
         <button
@@ -150,6 +156,16 @@ export function SubagentsBar(props: SubagentsBarProps) {
             <Loader2 size={13} class="rp-overview-spinner" />
           </Show>
           <span class="subagents-bar-item-name">{subagentDisplayName(node)}</span>
+          <Show when={modelBadge()}>
+            {(badge) => (
+              <span
+                class={`subagent-model-pill${node.failoverTrail?.length ? ' is-fallback' : ''}`}
+                title={fallbackTitle()}
+              >
+                {badge()}
+              </span>
+            )}
+          </Show>
           <Show when={node.background}>
             <span class="rp-overview-bg-pill">bg</span>
           </Show>

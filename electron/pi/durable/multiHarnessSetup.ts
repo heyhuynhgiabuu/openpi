@@ -27,6 +27,7 @@ import {
   type HarnessPermissionController,
 } from './multiHarnessPermissions'
 import { dynamicCustomizationsExtension } from './sections'
+import { createOpenPiSettingsStore } from '../../services/settingsStore'
 import { discoverSubagentPresets, type SubagentResolveContext } from './subagentAgents'
 import { createOwnerRootResolver } from './subagentOwnership'
 import { createSubagentsExtension } from './subagents'
@@ -198,7 +199,17 @@ export function createMultiHarnessEnvironment(
           resolveRegistryExtensions(
             registry,
             mcpController.foreignExtensionsFor((await isRemoteSub(cwd, sub)) ? '' : (cwd ?? ''))
-          )
+          ),
+        async (cwd, sub) => {
+          if (!options.userAgentDir) return {}
+          const remote = await isRemoteSub(cwd, sub)
+          const ws = remote ? '' : localWorkspaceOf(cwd)
+          return createOpenPiSettingsStore({
+            agentDir: options.userAgentDir,
+            cwd: ws || null,
+            projectTrusted: !remote && isTrusted(ws),
+          }).getSubagentsSettings()
+        }
       )
     )
   }
