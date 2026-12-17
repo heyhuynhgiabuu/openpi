@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@solidjs/testing-library'
+import { fireEvent, render, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { McpStatusSection } from '../src/components/customizations/McpStatusSection'
 import type { McpBuiltinStatus } from '../src/lib/ipc'
@@ -53,7 +53,7 @@ describe('McpStatusSection', () => {
 
     const onChanged = vi.fn()
     const onTrustWorkspace = vi.fn()
-    const { getByText, getByLabelText } = render(() => (
+    const { getByText, getByRole } = render(() => (
       <McpStatusSection
         status={baseStatus}
         onChanged={onChanged}
@@ -63,20 +63,22 @@ describe('McpStatusSection', () => {
 
     expect(getByText(/https:\/\/docs\.example\.test/)).toBeTruthy()
 
-    await fireEvent.click(getByText('Disable'))
+    await fireEvent.click(getByRole('switch', { name: 'Disable docs' }))
     await vi.waitFor(() =>
       expect(updateMcpServer).toHaveBeenCalledWith({ name: 'docs', enabled: false })
     )
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
 
-    const select = getByLabelText('Exposure for docs') as HTMLSelectElement
-    await fireEvent.change(select, { target: { value: 'direct' } })
+    const exposureTrigger = getByRole('button', { name: /Exposure for docs/ })
+    await fireEvent.keyDown(exposureTrigger, { key: 'ArrowDown' })
+    await vi.waitFor(() => expect(screen.getByRole('option', { name: 'Direct' })).toBeTruthy())
+    await fireEvent.click(screen.getByRole('option', { name: 'Direct' }))
     await vi.waitFor(() =>
       expect(updateMcpServer).toHaveBeenCalledWith({ name: 'docs', exposure: 'direct' })
     )
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2))
 
-    await fireEvent.click(getByText('Remove'))
+    await fireEvent.click(getByRole('button', { name: 'Remove docs' }))
     await vi.waitFor(() => expect(getByText('Confirm')).toBeTruthy())
     await fireEvent.click(getByText('Confirm'))
     await vi.waitFor(() => expect(removeMcpServer).toHaveBeenCalledWith({ name: 'docs' }))
@@ -96,7 +98,7 @@ describe('McpStatusSection', () => {
       <McpStatusSection status={baseStatus} />
     ))
 
-    await fireEvent.click(getByText('+ Add server'))
+    await fireEvent.click(getByText('Add server'))
     await fireEvent.input(getByPlaceholderText('e.g. github'), { target: { value: 'my_srv' } })
     await fireEvent.input(getByPlaceholderText('e.g. npx'), { target: { value: 'npx' } })
     await fireEvent.click(getByText('Save server'))

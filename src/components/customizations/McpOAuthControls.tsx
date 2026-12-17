@@ -1,5 +1,7 @@
-import { createSignal, Show } from 'solid-js'
+import { LogIn, LogOut, X } from '@/lib/icons'
+import { createMemo, createSignal, Show } from 'solid-js'
 import type { McpServerStatus } from '../../lib/ipc'
+import { Button } from '../ui/button'
 
 interface McpOAuthControlsProps {
   server: McpServerStatus
@@ -15,6 +17,8 @@ export function McpOAuthControls(props: McpOAuthControlsProps) {
   const isSigningIn = () => signingInLocal() || props.server.oauthStatus === 'signing_in'
   const isSignedIn = () => props.server.oauthStatus === 'signed_in'
   const isAuthRequired = () => props.server.oauthStatus === 'sign_in_required'
+  const signInVariant = createMemo(() => (isAuthRequired() ? 'default' : 'secondary'))
+  const actionDisabled = createMemo(() => Boolean(props.disabled || signingOut()))
 
   const handleSignIn = async () => {
     setSigningInLocal(true)
@@ -54,40 +58,39 @@ export function McpOAuthControls(props: McpOAuthControlsProps) {
 
   return (
     <Show when={props.server.oauthStatus && !props.server.blockedByTrust && props.server.enabled}>
-      <Show when={isAuthRequired()}>
-        <span class="extension-filter-count">Sign in required</span>
-      </Show>
-      <Show when={isSignedIn() && !isSigningIn()}>
-        <span class="extension-filter-count">Signed in</span>
-      </Show>
       <Show
         when={isSigningIn()}
         fallback={
           <>
-            <button
+            <Button
               type="button"
-              class="osp-btn"
-              disabled={props.disabled || signingOut()}
+              variant={signInVariant()}
+              size="sm"
+              disabled={actionDisabled()}
               onClick={() => void handleSignIn()}
             >
-              {isSignedIn() ? 'Reconnect' : 'Sign in'}
-            </button>
+              <LogIn size={12} />
+              <span>{isSignedIn() ? 'Reconnect' : 'Sign in'}</span>
+            </Button>
             <Show when={isSignedIn() || isAuthRequired()}>
-              <button
+              <Button
                 type="button"
-                class="osp-btn"
-                disabled={props.disabled || signingOut()}
+                variant="ghost"
+                size="sm"
+                disabled={actionDisabled()}
                 onClick={() => void handleSignOut()}
               >
-                {signingOut() ? 'Signing out…' : 'Sign out'}
-              </button>
+                <LogOut size={12} />
+                <span>{signingOut() ? 'Signing out…' : 'Sign out'}</span>
+              </Button>
             </Show>
           </>
         }
       >
-        <button type="button" class="osp-btn" onClick={() => void handleCancel()}>
-          Cancel sign-in
-        </button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void handleCancel()}>
+          <X size={12} />
+          <span>Cancel sign-in</span>
+        </Button>
       </Show>
     </Show>
   )

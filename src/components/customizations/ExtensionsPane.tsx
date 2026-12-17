@@ -1,5 +1,7 @@
+import { ChevronRight } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { CustomizationItem, McpBuiltinStatus } from '../../lib/ipc'
+import { Badge } from '../common/Badge'
 import { ExtensionCard } from './ExtensionCard'
 import { McpStatusSection } from './McpStatusSection'
 
@@ -43,8 +45,11 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
       <Show when={props.items.length > 0}>
         <details class="legacy-extensions-details">
           <summary class="legacy-extensions-summary">
-            <span>Legacy CLI extensions (not loaded in Durable-native OpenPi)</span>
-            <span class="extension-filter-count">{props.items.length}</span>
+            <span class="legacy-extensions-summary-main">
+              <ChevronRight size={13} class="legacy-extensions-chevron" />
+              <span>Legacy CLI extensions (not loaded in Durable-native OpenPi)</span>
+            </span>
+            <Badge>{props.items.length}</Badge>
           </summary>
           <p class="legacy-extensions-note">
             TypeScript CLI extensions in <code>~/.pi/agent/extensions</code> or{' '}

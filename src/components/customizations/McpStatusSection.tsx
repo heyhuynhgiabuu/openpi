@@ -1,12 +1,14 @@
-import { createSignal, For, Show } from 'solid-js'
+import { Plus, RotateCcw, X } from '@/lib/icons'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import type {
   BuiltinToolStatus,
   McpBuiltinStatus,
   McpExposure,
   McpServerStatus,
 } from '../../lib/ipc'
-import { McpOAuthControls } from './McpOAuthControls'
+import { Button } from '../ui/button'
 import { McpServerForm } from './McpServerForm'
+import { McpServerRow } from './McpServerRow'
 
 interface McpStatusSectionProps {
   status?: McpBuiltinStatus
@@ -31,6 +33,7 @@ export function McpStatusSection(props: McpStatusSectionProps) {
   const [busyName, setBusyName] = createSignal<string | null>(null)
   const [confirmRemove, setConfirmRemove] = createSignal<string | null>(null)
   const [reloading, setReloading] = createSignal(false)
+  const addButtonVariant = createMemo(() => (adding() ? 'secondary' : 'default'))
 
   const handleReload = async () => {
     setReloading(true)
@@ -84,196 +87,112 @@ export function McpStatusSection(props: McpStatusSectionProps) {
   return (
     <Show when={props.status}>
       {(status) => (
-        <section class="osp-section" aria-label="Built-in tools and MCP servers">
-          <div class="osp-section-head mcp-section-head">
-            <span>Built-in tools &amp; MCP</span>
-            <div class="mcp-section-actions">
-              <button
-                type="button"
-                class="osp-btn"
-                onClick={() => void handleReload()}
-                disabled={reloading()}
-              >
-                {reloading() ? 'Reloading…' : 'Reload'}
-              </button>
-              <button
-                type="button"
-                class="osp-btn osp-btn-primary"
-                onClick={() => setAdding((open) => !open)}
-              >
-                {adding() ? 'Close' : '+ Add server'}
-              </button>
-            </div>
-          </div>
-
-          <Show when={adding()}>
-            <McpServerForm
-              onSaved={() => {
-                setAdding(false)
-                props.onChanged?.()
-              }}
-              onCancel={() => setAdding(false)}
-            />
-          </Show>
-
-          <For each={status().builtins}>
-            {(item) => (
-              <div class="osp-row">
-                <div class="osp-row-left">
-                  <div class="osp-row-name">{BUILTIN_LABELS[item.id]}</div>
-                  <div class="osp-row-desc">{item.note}</div>
-                </div>
-                <div class="osp-row-right">
-                  <span class="extension-filter-count">{builtinStateLabel(item)}</span>
-                </div>
-              </div>
-            )}
-          </For>
-
-          <Show
-            when={status().servers.length > 0}
-            fallback={
-              <div class="osp-row">
-                <div class="osp-row-left">
-                  <div class="osp-row-name">Configured MCP servers</div>
-                  <div class="osp-row-desc">
-                    None configured. Click <strong>+ Add server</strong> to add a global server in{' '}
-                    <code>~/.pi/agent/mcp.json</code>, or configure <code>.pi/mcp.json</code> in a
-                    trusted workspace.
-                  </div>
-                </div>
-              </div>
-            }
-          >
-            <For each={status().servers}>
-              {(server) => {
-                const isBusy = () => busyName() === server.name
-                const isConfirming = () => confirmRemove() === server.name
-                return (
-                  <div class="osp-row">
-                    <div class="osp-row-left">
-                      <div class="osp-row-name">
-                        {server.name}
-                        <Show when={server.command}>
-                          <span class="osp-row-desc"> · {server.command}</span>
-                        </Show>
-                        <Show when={server.origin}>
-                          <span class="osp-row-desc"> · {server.origin}</span>
-                        </Show>
-                      </div>
-                      <div class="osp-row-desc">
-                        {server.scope} · {server.transport} · exposure: {server.exposure}
-                        <Show when={!server.enabled}> · disabled</Show>
-                        <Show when={server.blockedByTrust}>
-                          {' '}
-                          · blocked until workspace is trusted
-                        </Show>
-                      </div>
-                    </div>
-                    <div class="osp-row-right mcp-server-controls">
-                      <McpOAuthControls
-                        server={server}
-                        disabled={isBusy()}
-                        onChanged={props.onChanged}
-                        onError={props.onError}
+        <div class="mcp-sections-stack">
+          <div class="mcp-builtins-grid" aria-label="Built-in runtime capabilities">
+            <For each={status().builtins}>
+              {(item) => (
+                <div class="mcp-builtin-card">
+                  <div class="mcp-builtin-head">
+                    <span class="mcp-builtin-title">
+                      <span
+                        class={`mcp-status-dot ${item.enabled ? 'is-active' : 'is-disabled'}`}
+                        aria-hidden="true"
                       />
-                      <Show
-                        when={server.scope === 'global'}
-                        fallback={
-                          <>
-                            <span class="extension-filter-count">
-                              {server.blockedByTrust
-                                ? 'Untrusted'
-                                : !server.enabled
-                                  ? 'Disabled'
-                                  : 'Project'}
-                            </span>
-                            <Show when={server.blockedByTrust && props.onTrustWorkspace}>
-                              <button
-                                type="button"
-                                class="osp-btn"
-                                onClick={() => props.onTrustWorkspace?.()}
-                              >
-                                Trust workspace
-                              </button>
-                            </Show>
-                          </>
-                        }
-                      >
-                        <select
-                          class="mcp-exposure-select"
-                          aria-label={`Exposure for ${server.name}`}
-                          value={server.exposure}
-                          disabled={isBusy()}
-                          onChange={(e) =>
-                            void handleUpdate(server, {
-                              exposure: e.currentTarget.value as McpExposure,
-                            })
-                          }
-                        >
-                          <option value="codemode">codemode</option>
-                          <option value="deferred">deferred</option>
-                          <option value="direct">direct</option>
-                          <option value="hidden">hidden</option>
-                        </select>
-                        <button
-                          type="button"
-                          class="osp-btn"
-                          disabled={isBusy()}
-                          onClick={() => void handleUpdate(server, { enabled: !server.enabled })}
-                        >
-                          {server.enabled ? 'Disable' : 'Enable'}
-                        </button>
-                        <Show
-                          when={isConfirming()}
-                          fallback={
-                            <button
-                              type="button"
-                              class="osp-btn"
-                              disabled={isBusy()}
-                              onClick={() => setConfirmRemove(server.name)}
-                            >
-                              Remove
-                            </button>
-                          }
-                        >
-                          <button
-                            type="button"
-                            class="osp-btn osp-btn-danger"
-                            disabled={isBusy()}
-                            onClick={() => void handleRemove(server.name)}
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            class="osp-btn"
-                            disabled={isBusy()}
-                            onClick={() => setConfirmRemove(null)}
-                          >
-                            Cancel
-                          </button>
-                        </Show>
-                      </Show>
-                    </div>
+                      {BUILTIN_LABELS[item.id]}
+                    </span>
+                    <span class={`mcp-pill ${item.enabled ? 'mcp-pill-success' : ''}`}>
+                      {builtinStateLabel(item)}
+                    </span>
                   </div>
-                )
-              }}
-            </For>
-          </Show>
-
-          <Show when={status().errors.length > 0}>
-            <For each={status().errors}>
-              {(message) => (
-                <div class="osp-row">
-                  <div class="osp-row-left">
-                    <div class="osp-row-desc">{message}</div>
-                  </div>
+                  <p class="mcp-builtin-note">{item.note}</p>
                 </div>
               )}
             </For>
-          </Show>
-        </section>
+          </div>
+
+          <section class="osp-section" aria-label="MCP servers">
+            <div class="osp-section-head mcp-section-head">
+              <div class="mcp-section-title">
+                <span>MCP Servers</span>
+                <span class="mcp-count-pill">{status().servers.length}</span>
+              </div>
+              <div class="mcp-section-actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleReload()}
+                  disabled={reloading()}
+                >
+                  <RotateCcw size={12} />
+                  <span>{reloading() ? 'Reloading…' : 'Reload'}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant={addButtonVariant()}
+                  size="sm"
+                  onClick={() => setAdding((open) => !open)}
+                >
+                  <Show when={adding()} fallback={<Plus size={13} />}>
+                    <X size={13} />
+                  </Show>
+                  <span>{adding() ? 'Close' : 'Add server'}</span>
+                </Button>
+              </div>
+            </div>
+
+            <Show when={adding()}>
+              <McpServerForm
+                onSaved={() => {
+                  setAdding(false)
+                  props.onChanged?.()
+                }}
+                onCancel={() => setAdding(false)}
+              />
+            </Show>
+
+            <Show
+              when={status().servers.length > 0}
+              fallback={
+                <div class="osp-row">
+                  <div class="osp-row-left">
+                    <div class="osp-row-name">No MCP servers configured</div>
+                    <div class="osp-row-desc">
+                      Click <strong>Add server</strong> to save a global server in{' '}
+                      <code>~/.pi/agent/mcp.json</code>, or configure <code>.pi/mcp.json</code> in a
+                      trusted workspace.
+                    </div>
+                  </div>
+                </div>
+              }
+            >
+              <For each={status().servers}>
+                {(server) => (
+                  <McpServerRow
+                    server={server}
+                    busy={busyName() === server.name}
+                    confirmingRemove={confirmRemove() === server.name}
+                    onUpdate={(patch) => void handleUpdate(server, patch)}
+                    onRequestRemove={() => setConfirmRemove(server.name)}
+                    onConfirmRemove={() => void handleRemove(server.name)}
+                    onCancelRemove={() => setConfirmRemove(null)}
+                    onTrustWorkspace={props.onTrustWorkspace}
+                    onChanged={props.onChanged}
+                    onError={props.onError}
+                  />
+                )}
+              </For>
+            </Show>
+
+            <Show when={status().errors.length > 0}>
+              <div class="mcp-errors-list" role="alert">
+                <For each={status().errors}>
+                  {(message) => <div class="mcp-error-item">{message}</div>}
+                </For>
+              </div>
+            </Show>
+          </section>
+        </div>
       )}
     </Show>
   )

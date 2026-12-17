@@ -47,17 +47,17 @@ export function Select<T extends string = string>(props: SelectProps<T>) {
       <KSelect.Trigger
         aria-label={props.ariaLabel}
         class={cn(
-          'inline-flex items-center justify-between gap-2 rounded-[var(--r-md)] border border-[var(--hairline)] bg-[var(--surface-inset)] px-2.5 py-1 text-xs text-[var(--ink)] transition-colors hover:border-[var(--hairline-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50',
+          'inline-flex h-7 cursor-pointer items-center justify-between gap-2 rounded-[var(--r-sm)] border border-[var(--hairline-strong)] bg-[var(--surface-raised)] px-2.5 text-xs text-[var(--ink-soft)] transition-colors hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50',
           props.class
         )}
       >
         <KSelect.Value<SelectOption<T>>>{(state) => state.selectedOption().label}</KSelect.Value>
-        <KSelect.Icon>
+        <KSelect.Icon class="text-[var(--mute)]">
           <ChevronDown size={12} />
         </KSelect.Icon>
       </KSelect.Trigger>
       <KSelect.Portal>
-        <KSelect.Content class="z-50 min-w-[8rem] rounded-[var(--r-md)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-1">
+        <KSelect.Content class="z-[1100] min-w-[8rem] rounded-[var(--r-md)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-1 shadow-[var(--shadow-menu)]">
           <KSelect.Listbox class="max-h-60 overflow-auto outline-none" />
         </KSelect.Content>
       </KSelect.Portal>

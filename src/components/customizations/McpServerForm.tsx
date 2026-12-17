@@ -1,10 +1,20 @@
 import { createSignal, Show } from 'solid-js'
 import type { McpExposure, McpSaveServerRequest } from '../../lib/ipc'
+import { Button } from '../ui/button'
+import { Select, type SelectOption } from '../ui/select'
+import { Tabs, TabsList, TabsTrigger } from '../ui/tabs'
 
 interface McpServerFormProps {
   onSaved: () => void
   onCancel: () => void
 }
+
+export const MCP_EXPOSURE_OPTIONS: readonly SelectOption<McpExposure>[] = [
+  { value: 'codemode', label: 'Codemode' },
+  { value: 'deferred', label: 'Deferred' },
+  { value: 'direct', label: 'Direct' },
+  { value: 'hidden', label: 'Hidden' },
+]
 
 function parseKeyValueLines(
   raw: string,
@@ -127,106 +137,121 @@ export function McpServerForm(props: McpServerFormProps) {
 
   return (
     <form class="mcp-form" onSubmit={(e) => void handleSubmit(e)}>
-      <div class="mcp-form-row">
+      <div class="mcp-form-header">
+        <Tabs
+          value={transport()}
+          onChange={(next) => {
+            if (next === 'stdio' || next === 'http') setTransport(next)
+          }}
+        >
+          <TabsList aria-label="MCP transport">
+            <TabsTrigger value="stdio">Local stdio</TabsTrigger>
+            <TabsTrigger value="http">Remote HTTP</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <div class="mcp-form-exposure">
+          <span class="mcp-form-label">Exposure</span>
+          <Select
+            value={exposure()}
+            options={MCP_EXPOSURE_OPTIONS}
+            ariaLabel="New server exposure"
+            onChange={setExposure}
+            class="min-w-[116px]"
+          />
+        </div>
+      </div>
+
+      <div class="mcp-form-grid">
         <label class="mcp-form-field">
-          <span>Server name</span>
+          <span class="mcp-form-label">Server name</span>
           <input
             type="text"
+            class="mcp-form-input"
             value={name()}
             onInput={(e) => setName(e.currentTarget.value)}
             placeholder="e.g. github"
             required
           />
         </label>
-        <label class="mcp-form-field">
-          <span>Transport</span>
-          <select
-            value={transport()}
-            onChange={(e) => setTransport(e.currentTarget.value as 'stdio' | 'http')}
-          >
-            <option value="stdio">Local stdio</option>
-            <option value="http">Remote HTTP</option>
-          </select>
-        </label>
-        <label class="mcp-form-field">
-          <span>Exposure</span>
-          <select
-            value={exposure()}
-            onChange={(e) => setExposure(e.currentTarget.value as McpExposure)}
-          >
-            <option value="codemode">codemode</option>
-            <option value="deferred">deferred</option>
-            <option value="direct">direct</option>
-            <option value="hidden">hidden</option>
-          </select>
-        </label>
-      </div>
 
-      <Show
-        when={transport() === 'stdio'}
-        fallback={
-          <>
+        <Show
+          when={transport() === 'stdio'}
+          fallback={
             <label class="mcp-form-field">
-              <span>Server URL</span>
+              <span class="mcp-form-label">Server URL</span>
               <input
                 type="url"
+                class="mcp-form-input mcp-form-mono"
                 value={url()}
                 onInput={(e) => setUrl(e.currentTarget.value)}
                 placeholder="https://mcp.example.com/mcp"
                 required
               />
             </label>
-            <label class="mcp-form-field">
-              <span>HTTP headers (optional, one Header: Value per line)</span>
-              <textarea
-                rows={2}
-                value={headersText()}
-                onInput={(e) => setHeadersText(e.currentTarget.value)}
-                placeholder="Authorization: Bearer ..."
-              />
-            </label>
-          </>
-        }
-      >
-        <div class="mcp-form-row">
+          }
+        >
           <label class="mcp-form-field">
-            <span>Command</span>
+            <span class="mcp-form-label">Command</span>
             <input
               type="text"
+              class="mcp-form-input mcp-form-mono"
               value={command()}
               onInput={(e) => setCommand(e.currentTarget.value)}
               placeholder="e.g. npx"
               required
             />
           </label>
+        </Show>
+      </div>
+
+      <Show
+        when={transport() === 'stdio'}
+        fallback={
           <label class="mcp-form-field">
-            <span>Working directory (optional)</span>
-            <input
-              type="text"
-              value={cwd()}
-              onInput={(e) => setCwd(e.currentTarget.value)}
-              placeholder="/path/to/dir"
+            <span class="mcp-form-label">HTTP headers (optional, one Header: Value per line)</span>
+            <textarea
+              rows={2}
+              class="mcp-form-textarea mcp-form-mono"
+              value={headersText()}
+              onInput={(e) => setHeadersText(e.currentTarget.value)}
+              placeholder="Authorization: Bearer ..."
+            />
+          </label>
+        }
+      >
+        <label class="mcp-form-field">
+          <span class="mcp-form-label">Working directory (optional)</span>
+          <input
+            type="text"
+            class="mcp-form-input mcp-form-mono"
+            value={cwd()}
+            onInput={(e) => setCwd(e.currentTarget.value)}
+            placeholder="/path/to/dir"
+          />
+        </label>
+        <div class="mcp-form-grid">
+          <label class="mcp-form-field">
+            <span class="mcp-form-label">Arguments (optional, one per line)</span>
+            <textarea
+              rows={2}
+              class="mcp-form-textarea mcp-form-mono"
+              value={argsText()}
+              onInput={(e) => setArgsText(e.currentTarget.value)}
+              placeholder={'-y\n@modelcontextprotocol/server-filesystem'}
+            />
+          </label>
+          <label class="mcp-form-field">
+            <span class="mcp-form-label">Environment variables (optional, KEY=VALUE)</span>
+            <textarea
+              rows={2}
+              class="mcp-form-textarea mcp-form-mono"
+              value={envText()}
+              onInput={(e) => setEnvText(e.currentTarget.value)}
+              placeholder="GITHUB_TOKEN=..."
             />
           </label>
         </div>
-        <label class="mcp-form-field">
-          <span>Arguments (optional, one per line)</span>
-          <textarea
-            rows={2}
-            value={argsText()}
-            onInput={(e) => setArgsText(e.currentTarget.value)}
-            placeholder="-y&#10;@modelcontextprotocol/server-filesystem"
-          />
-        </label>
-        <label class="mcp-form-field">
-          <span>Environment variables (optional, one KEY=VALUE per line)</span>
-          <textarea
-            rows={2}
-            value={envText()}
-            onInput={(e) => setEnvText(e.currentTarget.value)}
-            placeholder="GITHUB_TOKEN=..."
-          />
-        </label>
       </Show>
 
       <Show when={error()}>
@@ -238,12 +263,18 @@ export function McpServerForm(props: McpServerFormProps) {
       </Show>
 
       <div class="mcp-form-actions">
-        <button type="submit" class="osp-btn osp-btn-primary" disabled={saving()}>
-          {saving() ? 'Saving…' : 'Save server'}
-        </button>
-        <button type="button" class="osp-btn" onClick={() => props.onCancel()} disabled={saving()}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => props.onCancel()}
+          disabled={saving()}
+        >
           Cancel
-        </button>
+        </Button>
+        <Button type="submit" variant="default" size="sm" disabled={saving()}>
+          {saving() ? 'Saving…' : 'Save server'}
+        </Button>
       </div>
     </form>
   )
