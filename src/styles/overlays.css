@@ -1416,48 +1416,83 @@
   }
 }
 
-/* ─── Packages Pane (pkg-*) ────────────────────────────────────────────────── */
+/* ─── Tools & MCP Manager (mcp-*) ──────────────────────────────────────────── */
 
-/* Layout — no internal scroll; let .customizations-content scroll */
-.pkg-pane {
+.mcp-section-head {
   display: flex;
-  flex-direction: column;
-}
-
-/* Security bar */
-.pkg-security-bar {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 9px 16px;
-  margin-bottom: 10px;
-  background: rgba(234, 88, 12, 0.06);
-  border: 1px solid rgba(234, 88, 12, 0.16);
-  border-radius: var(--r-sm);
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--graphite);
-}
-.pkg-security-icon {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: #ea580c;
-}
-.pkg-security-bar strong {
-  color: var(--ink-soft);
-  font-weight: 600;
-}
-
-/* Empty state */
-.pkg-empty {
-  padding: 32px 16px;
-  text-align: center;
-  color: var(--mute);
-  font-size: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mcp-section-actions,
+.mcp-server-controls,
+.mcp-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mcp-exposure-select {
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+}
+.mcp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2, var(--surface));
+}
+.mcp-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.mcp-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.mcp-form-field input,
+.mcp-form-field select,
+.mcp-form-field textarea {
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+}
+.mcp-form-error {
+  font-size: 12px;
+  color: var(--danger, #dc2626);
+}
+.legacy-extensions-details {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 8px 12px;
+}
+.legacy-extensions-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--mute);
+}
+.legacy-extensions-note {
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--mute);
 }
 
 /* ─── Themes Pane (thm-*) ───────────────────────────────────────────────────── */

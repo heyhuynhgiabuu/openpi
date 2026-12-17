@@ -15,8 +15,10 @@ import type {
   NotificationItem,
   NotificationSnapshot,
   OpenSession,
-  PackageOperationRequest,
-  PackageOperationResult,
+  McpMutationResult,
+  McpRemoveServerRequest,
+  McpSaveServerRequest,
+  McpUpdateServerRequest,
   PathProtectionResult,
   PickWorkspaceResult,
   PromptImage,
@@ -181,12 +183,13 @@ export const sessionApi = {
 
   getCustomizations: (): Promise<CustomizationsInventory> =>
     ipcRenderer.invoke(IPC.GET_CUSTOMIZATIONS),
-  setExtensionEnabled: (id: string, enabled: boolean): Promise<void> =>
-    ipcRenderer.invoke(IPC.SET_EXTENSION_ENABLED, { id, enabled }),
-  installPackage: (payload: PackageOperationRequest): Promise<PackageOperationResult> =>
-    ipcRenderer.invoke(IPC.INSTALL_PACKAGE, payload),
-  removePackage: (payload: PackageOperationRequest): Promise<PackageOperationResult> =>
-    ipcRenderer.invoke(IPC.REMOVE_PACKAGE, payload),
+  saveMcpServer: (payload: McpSaveServerRequest): Promise<McpMutationResult> =>
+    ipcRenderer.invoke(IPC.MCP_SAVE_SERVER, payload),
+  updateMcpServer: (payload: McpUpdateServerRequest): Promise<McpMutationResult> =>
+    ipcRenderer.invoke(IPC.MCP_UPDATE_SERVER, payload),
+  removeMcpServer: (payload: McpRemoveServerRequest): Promise<McpMutationResult> =>
+    ipcRenderer.invoke(IPC.MCP_REMOVE_SERVER, payload),
+  reloadMcp: (): Promise<McpMutationResult> => ipcRenderer.invoke(IPC.MCP_RELOAD),
 
   setSessionName: (name: string): Promise<void> =>
     ipcRenderer.invoke(IPC.SET_SESSION_NAME, { name }),

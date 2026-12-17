@@ -221,6 +221,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getAgentDir,
     getCwd: () => localOnly(threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace()),
     getCustomizationsHost: deps.getCustomizationsHost,
+    getDurableMainHost: sessionHost.getDurableMainHost,
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })

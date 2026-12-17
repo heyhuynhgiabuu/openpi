@@ -1,13 +1,20 @@
 import type { IpcMain } from 'electron'
-import type { CustomizationsInventory, PackageOperationResult } from '../../src/lib/ipc'
+import type { CustomizationsInventory, McpMutationResult } from '../../src/lib/ipc'
 import {
   customizationsInventorySchema,
   IPC,
-  packageOperationRequestSchema,
-  packageOperationResultSchema,
-  setExtensionEnabledRequestSchema,
+  mcpMutationResultSchema,
+  mcpRemoveServerRequestSchema,
+  mcpSaveServerRequestSchema,
+  mcpUpdateServerRequestSchema,
 } from '../../src/lib/ipc'
 import type * as CustomizationsHost from '../services/customizations'
+import {
+  removeGlobalMcpServer,
+  saveGlobalMcpServer,
+  updateGlobalMcpServer,
+} from '../services/mcpConfigWrite'
+import type { DurableMainHost } from '../session/durableMainTypes'
 
 interface ConfirmMutationOptions {
   title: string
@@ -20,8 +27,16 @@ interface CustomizationsIpcDeps {
   getAgentDir: () => string
   getCwd: () => string | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
+  getDurableMainHost?: () => DurableMainHost | null
   isWorkspaceTrusted: (cwd: string) => boolean
   confirmHighRiskMutation: (options: ConfirmMutationOptions) => Promise<boolean>
+}
+
+function errorResult(error: unknown): McpMutationResult {
+  return mcpMutationResultSchema.parse({
+    ok: false,
+    error: error instanceof Error ? error.message : 'MCP configuration update failed.',
+  })
 }
 
 export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
@@ -37,41 +52,63 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
     return customizationsInventorySchema.parse(inventory)
   })
 
-  deps.ipcMain.handle(IPC.SET_EXTENSION_ENABLED, async (_event, raw: unknown): Promise<void> => {
-    const { id, enabled } = setExtensionEnabledRequestSchema.parse(raw)
-    const { setExtensionEnabled } = await deps.getCustomizationsHost()
-    setExtensionEnabled(deps.getAgentDir(), id, enabled)
+  deps.ipcMain.handle(
+    IPC.MCP_SAVE_SERVER,
+    async (_event, raw: unknown): Promise<McpMutationResult> => {
+      const input = mcpSaveServerRequestSchema.parse(raw)
+      if (input.transport === 'stdio' && input.enabled !== false) {
+        // Secret hygiene: only server name and command cross the confirmation bridge (never args/env).
+        const approved = await deps.confirmHighRiskMutation({
+          title: 'Add local MCP server',
+          message: `Allow OpenPi to run MCP server "${input.name}"?`,
+          detail: `Command: ${input.command}\nThis will be saved to ~/.pi/agent/mcp.json and started as a local process.`,
+        })
+        if (!approved) return mcpMutationResultSchema.parse({ ok: false, cancelled: true })
+      }
+      try {
+        await saveGlobalMcpServer(deps.getAgentDir(), input)
+        await deps.getDurableMainHost?.()?.reloadMcp()
+        return mcpMutationResultSchema.parse({ ok: true })
+      } catch (error) {
+        return errorResult(error)
+      }
+    }
+  )
+
+  deps.ipcMain.handle(
+    IPC.MCP_UPDATE_SERVER,
+    async (_event, raw: unknown): Promise<McpMutationResult> => {
+      const input = mcpUpdateServerRequestSchema.parse(raw)
+      try {
+        await updateGlobalMcpServer(deps.getAgentDir(), input)
+        await deps.getDurableMainHost?.()?.reloadMcp()
+        return mcpMutationResultSchema.parse({ ok: true })
+      } catch (error) {
+        return errorResult(error)
+      }
+    }
+  )
+
+  deps.ipcMain.handle(
+    IPC.MCP_REMOVE_SERVER,
+    async (_event, raw: unknown): Promise<McpMutationResult> => {
+      const { name } = mcpRemoveServerRequestSchema.parse(raw)
+      try {
+        await removeGlobalMcpServer(deps.getAgentDir(), name)
+        await deps.getDurableMainHost?.()?.reloadMcp()
+        return mcpMutationResultSchema.parse({ ok: true })
+      } catch (error) {
+        return errorResult(error)
+      }
+    }
+  )
+
+  deps.ipcMain.handle(IPC.MCP_RELOAD, async (): Promise<McpMutationResult> => {
+    try {
+      await deps.getDurableMainHost?.()?.reloadMcp()
+      return mcpMutationResultSchema.parse({ ok: true })
+    } catch (error) {
+      return errorResult(error)
+    }
   })
-
-  deps.ipcMain.handle(
-    IPC.INSTALL_PACKAGE,
-    async (_event, raw: unknown): Promise<PackageOperationResult> => {
-      const { source, scope } = packageOperationRequestSchema.parse(raw)
-      const { installCustomizationPackage } = await deps.getCustomizationsHost()
-      return packageOperationResultSchema.parse(
-        await installCustomizationPackage({
-          cwd: deps.getCwd(),
-          agentDir: deps.getAgentDir(),
-          source,
-          scope,
-        })
-      )
-    }
-  )
-
-  deps.ipcMain.handle(
-    IPC.REMOVE_PACKAGE,
-    async (_event, raw: unknown): Promise<PackageOperationResult> => {
-      const { source, scope } = packageOperationRequestSchema.parse(raw)
-      const { removeCustomizationPackage } = await deps.getCustomizationsHost()
-      return packageOperationResultSchema.parse(
-        await removeCustomizationPackage({
-          cwd: deps.getCwd(),
-          agentDir: deps.getAgentDir(),
-          source,
-          scope,
-        })
-      )
-    }
-  )
 }

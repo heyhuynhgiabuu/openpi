@@ -241,4 +241,40 @@ describe('inspectMcpAndBuiltins', () => {
     expect(status.servers.find((s) => s.name === 'legacy')?.transport).toBe('unknown')
     expect(status.builtins.find((b) => b.id === 'codemode')?.activeByDefault).toBe(false)
   })
+
+  it('emits sanitized HTTP origin without credentials/query and supports cwd: null', () => {
+    const { agentDir } = makeEnv()
+    writeFileSync(
+      path.join(agentDir, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          secureHttp: {
+            type: 'http',
+            url: 'https://user:pass@mcp.example.test:8443/sse?token=secret#frag',
+            headers: { Authorization: 'Bearer hdr-secret' },
+          },
+        },
+      })
+    )
+
+    const status = mcpBuiltinStatusSchema.parse(
+      inspectMcpAndBuiltins({ agentDir, cwd: null, workspaceTrusted: false, runtime: 'durable' })
+    )
+    expect(status.servers).toEqual([
+      {
+        name: 'secureHttp',
+        scope: 'global',
+        transport: 'http',
+        exposure: 'codemode',
+        enabled: true,
+        blockedByTrust: false,
+        origin: 'https://mcp.example.test:8443',
+      },
+    ])
+    const serialized = JSON.stringify(status)
+    expect(serialized).not.toContain('pass')
+    expect(serialized).not.toContain('token')
+    expect(serialized).not.toContain('secret')
+    expect(serialized).not.toContain('frag')
+  })
 })

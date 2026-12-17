@@ -266,6 +266,8 @@ export function createDurableMainHost(
       void harnessPromise?.then((h) => h.evictRemoteTarget(id)).catch(() => undefined),
     onWorkspaceTrustChanged: async (cwd) =>
       void (await harnessPromise?.then((h) => h.syncWorkspaceTrust(cwd)).catch(() => undefined)),
+    reloadMcp: async () =>
+      void (await harnessPromise?.then((h) => h.reloadMcp()).catch(() => undefined)),
     replayPendingUiGates: async () =>
       void (await harnessPromise?.then((h) => h.replayPendingUiGates()).catch(() => undefined)),
     searchWorkspaceFiles: async (cwd, q, n) =>

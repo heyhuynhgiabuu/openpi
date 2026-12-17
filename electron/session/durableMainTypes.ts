@@ -125,6 +125,7 @@ export interface DurableMainHost {
   ): Promise<RemoteTerminalSession>
   evictRemoteTarget(targetId: string): void
   onWorkspaceTrustChanged(cwd: string): Promise<void>
+  reloadMcp(): Promise<void>
   replayPendingUiGates(): Promise<void>
   searchWorkspaceFiles(
     cwd: string,

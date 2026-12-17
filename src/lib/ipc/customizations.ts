@@ -50,22 +50,18 @@ export const customizationDiagnosticSchema = z.object({
 })
 export type CustomizationDiagnostic = z.infer<typeof customizationDiagnosticSchema>
 
-export const setExtensionEnabledRequestSchema = z.object({
-  /** Unique extension ID (matching CustomizationItem.id) */
-  id: z.string().min(1),
-  /** Whether the extension should be enabled */
-  enabled: z.boolean(),
-})
-export type SetExtensionEnabledRequest = z.infer<typeof setExtensionEnabledRequestSchema>
+export const mcpExposureSchema = z.enum(['codemode', 'deferred', 'direct', 'hidden'])
+export type McpExposure = z.infer<typeof mcpExposureSchema>
 
 export const mcpServerStatusSchema = z.object({
   name: z.string(),
   scope: z.enum(['global', 'project']),
   transport: z.enum(['stdio', 'http', 'unknown']),
-  exposure: z.enum(['codemode', 'deferred', 'direct', 'hidden']),
+  exposure: mcpExposureSchema,
   enabled: z.boolean(),
   blockedByTrust: z.boolean(),
   command: z.string().optional(),
+  origin: z.string().optional(),
 })
 export type McpServerStatus = z.infer<typeof mcpServerStatusSchema>
 
@@ -101,17 +97,52 @@ export const customizationsInventorySchema = z.object({
 })
 export type CustomizationsInventory = z.infer<typeof customizationsInventorySchema>
 
-export const packageOperationRequestSchema = z.object({
-  source: z.string().trim().min(1).max(2_000),
-  scope: z.enum(['user', 'project']),
-})
-export type PackageOperationRequest = z.infer<typeof packageOperationRequestSchema>
+const mcpSaveBaseFields = {
+  name: z.string().trim().min(1).max(120),
+  exposure: mcpExposureSchema.optional(),
+  enabled: z.boolean().optional(),
+  timeout: z.number().int().min(1).max(600).optional(),
+}
 
-export const packageOperationResultSchema = z.object({
-  ok: z.boolean(),
-  output: z.string(),
+export const mcpSaveServerRequestSchema = z.discriminatedUnion('transport', [
+  z.object({
+    ...mcpSaveBaseFields,
+    transport: z.literal('stdio'),
+    command: z.string().trim().min(1).max(2_000),
+    args: z.array(z.string().max(4_000)).max(200).optional(),
+    env: z.record(z.string().min(1).max(200), z.string().max(16_000)).optional(),
+    cwd: z.string().max(2_000).optional(),
+  }),
+  z.object({
+    ...mcpSaveBaseFields,
+    transport: z.literal('http'),
+    url: z.string().trim().min(1).max(4_000),
+    headers: z.record(z.string().min(1).max(200), z.string().max(16_000)).optional(),
+  }),
+])
+export type McpSaveServerRequest = z.infer<typeof mcpSaveServerRequestSchema>
+
+export const mcpUpdateServerRequestSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  enabled: z.boolean().optional(),
+  exposure: mcpExposureSchema.optional(),
 })
-export type PackageOperationResult = z.infer<typeof packageOperationResultSchema>
+export type McpUpdateServerRequest = z.infer<typeof mcpUpdateServerRequestSchema>
+
+export const mcpRemoveServerRequestSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+})
+export type McpRemoveServerRequest = z.infer<typeof mcpRemoveServerRequestSchema>
+
+export const mcpMutationResultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true) }),
+  z.object({
+    ok: z.literal(false),
+    cancelled: z.boolean().optional(),
+    error: z.string().optional(),
+  }),
+])
+export type McpMutationResult = z.infer<typeof mcpMutationResultSchema>
 
 // ─── Theme colors & resolved tokens ─────────────────────────────────────────
 

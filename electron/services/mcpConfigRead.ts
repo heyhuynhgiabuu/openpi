@@ -115,6 +115,18 @@ export function loadMcpFile(
     }
     if (transport === 'stdio' && parsed.data.command) {
       server.command = path.basename(parsed.data.command)
+    } else if (transport === 'http' && parsed.data.url) {
+      try {
+        const parsedUrl = new URL(parsed.data.url)
+        if (
+          (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') &&
+          parsedUrl.origin !== 'null'
+        ) {
+          server.origin = parsedUrl.origin
+        }
+      } catch {
+        // Malformed URL — omit origin rather than forwarding raw string.
+      }
     }
     entries.push({ server, isOverride, explicitExposure, explicitEnabled: parsed.data.enabled })
   }
@@ -123,13 +135,15 @@ export function loadMcpFile(
 
 export function readSettingsFlags(options: {
   agentDir: string
-  cwd: string
+  cwd: string | null
   workspaceTrusted: boolean
 }): SettingsFlags {
   const disabledBuiltins = new Set<string>()
   const enabledTools = new Set<string>()
   const files = [path.join(options.agentDir, 'settings.json')]
-  if (options.workspaceTrusted) files.push(path.join(options.cwd, '.pi', 'settings.json'))
+  if (options.cwd && options.workspaceTrusted) {
+    files.push(path.join(options.cwd, '.pi', 'settings.json'))
+  }
 
   for (const filePath of files) {
     if (!existsSync(filePath)) continue
