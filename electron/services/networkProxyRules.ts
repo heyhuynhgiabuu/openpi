@@ -245,3 +245,18 @@ export function resolveNetworkProxyFromEnv(
     },
   }
 }
+
+/**
+ * Redact internal proxy hostnames, ports, and bypass rules before exporting
+ * network proxy status into a shareable diagnostics bundle.
+ */
+export function redactNetworkStatusForDiagnostics(status: NetworkProxyStatus): NetworkProxyStatus {
+  return {
+    mode: status.mode,
+    proxyRules: status.proxyRules ? '[REDACTED]' : null,
+    proxyBypassRules:
+      status.proxyBypassRules === '*' ? '*' : status.proxyBypassRules ? '[REDACTED]' : null,
+    envSources: [...status.envSources],
+    warnings: [...status.warnings],
+  }
+}

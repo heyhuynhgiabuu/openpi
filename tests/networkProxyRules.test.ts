@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { resolveNetworkProxyFromEnv } from '../electron/services/networkProxyRules'
+import {
+  redactNetworkStatusForDiagnostics,
+  resolveNetworkProxyFromEnv,
+} from '../electron/services/networkProxyRules'
 
 describe('resolveNetworkProxyFromEnv', () => {
   it('defaults to system proxy mode when no proxy env vars are set', () => {
@@ -81,5 +84,27 @@ describe('resolveNetworkProxyFromEnv', () => {
     const serialized = JSON.stringify(res)
     expect(serialized).not.toContain('X-Injected')
     expect(serialized).not.toContain('evil.example.test')
+  })
+
+  it('redacts internal proxy hostnames and bypass rules for shareable diagnostics bundles', () => {
+    const fixed = resolveNetworkProxyFromEnv({
+      HTTPS_PROXY: 'http://corp-proxy.example.test:3128',
+      NO_PROXY: '.staging.example.test,10.0.0.0/8',
+    })
+    const redactedFixed = redactNetworkStatusForDiagnostics(fixed.status)
+    expect(redactedFixed).toEqual({
+      mode: 'fixed_servers',
+      proxyRules: '[REDACTED]',
+      proxyBypassRules: '[REDACTED]',
+      envSources: ['NO_PROXY', 'HTTPS_PROXY'],
+      warnings: [],
+    })
+    const serialized = JSON.stringify(redactedFixed)
+    expect(serialized).not.toContain('corp-proxy.example.test')
+    expect(serialized).not.toContain('staging.example.test')
+    expect(serialized).not.toContain('10.0.0.0/8')
+
+    const direct = resolveNetworkProxyFromEnv({ NO_PROXY: '*' })
+    expect(redactNetworkStatusForDiagnostics(direct.status).proxyBypassRules).toBe('*')
   })
 })
