@@ -1,27 +1,128 @@
 import type { Context } from '@earendil-works/chord/context'
-import type * as pi from '@earendil-works/pi-durable'
+import {
+  defineExtension,
+  hook,
+  ToolTask,
+  type DocumentReader,
+  type Registry,
+} from '@earendil-works/pi-durable'
 import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
+import { createOpenPiSettingsStore } from '../../services/settingsStore'
 import { createBrowserToolsExtension } from './browserTools'
 import { createOpenPiCodingTools } from './codingTools'
 import type { MultiHarnessEnvController } from './multiHarnessEnv'
+import { resolveRegistryExtensions } from './multiHarnessMcp'
 import type { HarnessPermissionController } from './multiHarnessPermissions'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
+import { createOrchestratorExtension } from './orchestrator'
+import { policyToolHooks } from './policy'
+import type { ConversationPolicyState } from './policyDoc'
+import { reviewToolHooks, type RemoteReviewReadResult } from './review'
+import type { SubagentPreset, SubagentResolveContext } from './subagentAgents'
+import { createSubagentsExtension } from './subagents'
+import type { DurableUiGateHookBridge } from './uiGate'
 
-/** Tool-installation helpers extracted from `multiHarnessSetup.ts` (zero `electron` imports). */
+/** Tool- and extension-installation helpers extracted from `multiHarnessSetup.ts` (zero `electron` imports). */
+
+export function installPolicyAndReviewExtensions(params: {
+  registry: Registry
+  options: MultiDurableHarnessOptions
+  hookBridge: DurableUiGateHookBridge
+  resolveToolContext: (
+    conversationId: number,
+    read: DocumentReader,
+    hookCtx: Context
+  ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
+  canonicalizeRemotePath: (
+    conversationId: number,
+    remotePath: string,
+    hookCtx: Context
+  ) => Promise<string | null>
+  readRemoteFile: (
+    conversationId: number,
+    filePath: string,
+    signal?: AbortSignal,
+    hookCtx?: Context
+  ) => Promise<RemoteReviewReadResult | null>
+  onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
+  resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
+  resolveSubagentPresetReadonly?: (
+    conversationId: number,
+    presetName: string,
+    read: DocumentReader,
+    ctx: Context
+  ) => Promise<boolean>
+}): void {
+  const {
+    registry,
+    options,
+    hookBridge,
+    resolveToolContext,
+    canonicalizeRemotePath,
+    readRemoteFile,
+    onPolicyDocRead,
+    resolveOwnerRootId,
+    resolveSubagentPresetReadonly,
+  } = params
+  const unifiedReview = options.review
+    ? {
+        ...options.review,
+        durableGate: hookBridge,
+        resolveReviewContext: resolveToolContext,
+        readRemoteFile,
+      }
+    : undefined
+
+  if (options.policy !== false) {
+    const wiring = typeof options.policy === 'object' ? options.policy : {}
+    registry.install(
+      defineExtension({
+        name: 'openpi.policy',
+        hooks: [
+          hook(
+            ToolTask,
+            policyToolHooks({
+              ...wiring,
+              durableGate: hookBridge,
+              userAgentDir: options.userAgentDir,
+              requireWorkspaceScope: true,
+              resolvePolicyContext: resolveToolContext,
+              canonicalizeRemotePath,
+              permissionStore: options.permissionStore,
+              review: unifiedReview,
+              gateBrowserNavigation: Boolean(options.browserAgent && options.tools !== false),
+              onPolicyDocRead,
+              resolveOwnerRootId,
+              resolveSubagentPresetReadonly,
+            })
+          ),
+        ],
+      })
+    )
+  } else if (unifiedReview) {
+    registry.install(
+      defineExtension({
+        name: 'openpi.review',
+        hooks: [hook(ToolTask, reviewToolHooks(unifiedReview))],
+      })
+    )
+  }
+}
 
 export function createMultiHarnessToolInstallers(deps: {
-  registry: pi.Registry
+  registry: Registry
   options: MultiDurableHarnessOptions
   envController: MultiHarnessEnvController
   permissions: HarnessPermissionController
   getImageProcessor: () => Promise<ImageProcessor | undefined>
   resolveToolContext: (
     conversationId: number,
-    read: pi.DocumentReader,
+    read: DocumentReader,
     hookCtx: Context
   ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
 }) {
+  deps.registry.install(createOrchestratorExtension())
   return {
     installCodingTools(): void {
       if (deps.options.tools === false) return
@@ -50,4 +151,37 @@ export function createMultiHarnessToolInstallers(deps: {
       if (processor) deps.registry.install(createFitImagesExtension(processor))
     },
   }
+}
+
+export function installSubagentsExtensionIfEnabled(params: {
+  registry: Registry
+  options: MultiDurableHarnessOptions
+  isRemoteSub: (cwd?: string, sub?: SubagentResolveContext) => Promise<boolean>
+  localWorkspaceOf: (cwd?: string | null) => string
+  isTrusted: (cwd?: string) => boolean
+  discoverPresets: (cwd?: string, sub?: SubagentResolveContext) => Promise<SubagentPreset[]>
+  foreignExtensionsFor: (cwd: string) => string[]
+}): void {
+  const { registry, options, isRemoteSub, localWorkspaceOf, isTrusted, discoverPresets } = params
+  if (options.tools === false || options.subagents === false) return
+  registry.install(
+    createSubagentsExtension(
+      discoverPresets,
+      async (cwd, sub) =>
+        resolveRegistryExtensions(
+          registry,
+          params.foreignExtensionsFor((await isRemoteSub(cwd, sub)) ? '' : (cwd ?? ''))
+        ),
+      async (cwd, sub) => {
+        if (!options.userAgentDir) return {}
+        const remote = await isRemoteSub(cwd, sub)
+        const ws = remote ? '' : localWorkspaceOf(cwd)
+        return createOpenPiSettingsStore({
+          agentDir: options.userAgentDir,
+          cwd: ws || null,
+          projectTrusted: !remote && isTrusted(ws),
+        }).getSubagentsSettings()
+      }
+    )
+  )
 }

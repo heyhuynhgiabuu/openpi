@@ -10,6 +10,8 @@ import type { PermissionMode, PermissionScope } from '../../../src/lib/permissio
 import { isLoopbackHost, userNavigationAllowed } from '../../services/browser/browserPolicy'
 import { highRiskShellReason } from '../../services/highRisk'
 import { matchPermissionRule, type PermissionStore } from '../../services/permissionStore'
+import { isStrictlyReadOnlyBash } from './orchestratorBashGuard'
+import { evaluateOrchestratorPlanHardPolicy } from './orchestratorPolicy'
 import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
 import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
@@ -40,6 +42,8 @@ export interface PolicyEvalContext {
   policyDoc?: ConversationPolicyState
   review?: DurableReviewOptions
   gateBrowserNavigation?: boolean
+  orchestratorPlanMode?: boolean
+  orchestratorSubagentReadonly?: boolean
   conversationId?: number
   signal?: AbortSignal
   ctx?: Context
@@ -104,6 +108,12 @@ export function evaluateHardPolicy(
 ): { block: string } | undefined {
   const subagentBlock = evaluateSubagentBounds(call, options.policyDoc?.presetBounds)
   if (subagentBlock) return subagentBlock
+  const planBlock = evaluateOrchestratorPlanHardPolicy(
+    call,
+    options.orchestratorPlanMode,
+    options.orchestratorSubagentReadonly
+  )
+  if (planBlock) return planBlock
 
   const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
@@ -261,8 +271,15 @@ export async function planUnifiedPolicy(
   // 3. Shell tool (`bash`)
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
   if (call.name === shellTool) {
-    if (mode !== 'strict') return { kind: 'allow' }
     const command = stringArg(args, 'command') ?? ''
+    if (options.orchestratorPlanMode && !isStrictlyReadOnlyBash(command)) {
+      return makeConfirm(
+        'Allow shell command during Plan mode?',
+        command.slice(0, PREVIEW_MAX),
+        'Blocked by Orchestrator plan mode: shell command denied'
+      )
+    }
+    if (mode !== 'strict') return { kind: 'allow' }
     return makeConfirm(
       'Allow shell command?',
       command.slice(0, PREVIEW_MAX),

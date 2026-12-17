@@ -2,7 +2,14 @@ import { createEffect, createMemo, createSignal } from 'solid-js'
 import { createConversationViewClient } from '../lib/conversationViewClient'
 import { acquireConversationView, releaseConversationView } from '../lib/conversationViewSubs'
 import { conversationViewToMessages, extractViewDerivedState } from '../lib/conversationViewAdapter'
-import type { OpenPiConversationEntry, OpenPiConversationView, OpenPiQueuedItem } from '../lib/ipc'
+import type {
+  ModelInfo,
+  OpenPiConversationEntry,
+  OpenPiConversationModel,
+  OpenPiConversationView,
+  OpenPiOrchestratorView,
+  OpenPiQueuedItem,
+} from '../lib/ipc'
 import type { Message } from '../types/session'
 
 /**
@@ -21,6 +28,9 @@ export function useConversationView(getConversationId: () => number | null) {
   } | null>(null)
   const [isLoadingOlder, setIsLoadingOlder] = createSignal(false)
   const [ephemeralMessages, setEphemeralMessages] = createSignal<Message[]>([])
+  const [pendingOrchestrator, setPendingOrchestrator] = createSignal<OpenPiOrchestratorView | null>(
+    null
+  )
   let baseEpoch = 0
   let loadingOlderInFlight = false
   /** Bumped by every loadOlder call and every conversation switch; only the latest request may clear the in-flight flag. */
@@ -37,6 +47,7 @@ export function useConversationView(getConversationId: () => number | null) {
       setOlderCursor(null)
       setIsLoadingOlder(false)
       setEphemeralMessages([])
+      setPendingOrchestrator(null)
       if (conversationId === null) return
 
       const client = createConversationViewClient()
@@ -154,11 +165,38 @@ export function useConversationView(getConversationId: () => number | null) {
     queuedItems: createMemo<OpenPiQueuedItem[]>(() => view()?.queue.items ?? []),
     sessionName: createMemo(() => derived().sessionName),
     subagents: createMemo(() => derived().subagents),
+    orchestrator: createMemo<OpenPiOrchestratorView | null>(() => view()?.orchestrator ?? null),
+    pendingOrchestrator,
+    setPendingOrchestrator,
+    viewModel: createMemo<OpenPiConversationModel | null>(() => view()?.model ?? null),
+    viewThinkingLevel: createMemo<string | null>(() => view()?.thinkingLevel ?? null),
     hasMoreBefore,
     isLoadingOlder,
     loadOlder,
     appendEphemeralMessage: (message: Message) =>
       setEphemeralMessages((prev) => [...prev, message]),
+  }
+}
+
+function resolveViewModelInfo(
+  viewModel: OpenPiConversationModel | null,
+  available: readonly ModelInfo[],
+  fallback: ModelInfo | null
+): ModelInfo | null {
+  if (!viewModel) return fallback
+  const matched = available.find(
+    (m) => m.provider === viewModel.provider && m.id === viewModel.modelId
+  )
+  if (matched) return matched
+  if (fallback && fallback.provider === viewModel.provider && fallback.id === viewModel.modelId) {
+    return fallback
+  }
+  return {
+    id: viewModel.modelId,
+    name: viewModel.name ?? viewModel.modelId,
+    provider: viewModel.provider,
+    reasoning: viewModel.reasoning ?? false,
+    contextWindow: viewModel.contextWindow ?? 0,
   }
 }
 
@@ -171,6 +209,9 @@ export function selectActiveConversationSignals(
     steeringQueue: () => string[]
     followUpQueue: () => string[]
     sessionName: () => string | null
+    currentModel: () => ModelInfo | null
+    thinkingLevel: () => string
+    models: () => ModelInfo[]
     hasMoreBefore: () => boolean
     isLoadingOlder: () => boolean
     loadOlder: () => Promise<void>
@@ -187,6 +228,17 @@ export function selectActiveConversationSignals(
       isDurable() ? (view.sessionName() ?? legacy.sessionName()) : legacy.sessionName()
     ),
     subagents: createMemo(() => (isDurable() ? view.subagents() : [])),
+    orchestrator: createMemo<OpenPiOrchestratorView | null>(() =>
+      isDurable() ? view.orchestrator() : view.pendingOrchestrator()
+    ),
+    currentModel: createMemo<ModelInfo | null>(() =>
+      isDurable()
+        ? resolveViewModelInfo(view.viewModel(), legacy.models(), legacy.currentModel())
+        : legacy.currentModel()
+    ),
+    thinkingLevel: createMemo<string>(() =>
+      isDurable() ? (view.viewThinkingLevel() ?? legacy.thinkingLevel()) : legacy.thinkingLevel()
+    ),
     hasMoreHistoryBefore: createMemo(() =>
       isDurable() ? view.hasMoreBefore() : legacy.hasMoreBefore()
     ),

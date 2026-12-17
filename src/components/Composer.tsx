@@ -101,7 +101,6 @@ export const Composer: Component<ComposerProps> = (props) => {
     setPickerOpen: dropdowns.setPickerOpen,
     modelOpen: dropdowns.modelOpen,
     setModelOpen: dropdowns.setModelOpen,
-    setThinkingOpen: dropdowns.setThinkingOpen,
     modelSearchRef: dropdowns.getModelSearchRef,
     textareaEl: () => textareaEl,
     closeFileMentionPicker: pickers.closeFileMentionPicker,
@@ -246,10 +245,12 @@ export const Composer: Component<ComposerProps> = (props) => {
             pickerOpen={dropdowns.pickerOpen()}
             modelOpen={dropdowns.modelOpen()}
             modelSearch={dropdowns.modelSearch()}
-            thinkingOpen={dropdowns.thinkingOpen()}
             thinkingLevel={props.thinkingLevel}
             currentModel={props.currentModel}
             filteredModels={dropdowns.filteredModels}
+            allModels={props.models}
+            orchestrator={props.orchestrator}
+            onSetOrchestrator={props.onSetOrchestrator}
             contextPercent={props.contextPercent}
             sessionStats={props.sessionStats}
             agentTps={props.agentTps}
@@ -259,23 +260,20 @@ export const Composer: Component<ComposerProps> = (props) => {
             onAddFile={props.onAddFile}
             onToggleModel={dropdowns.toggleModel}
             onModelSearchChange={(v) => dropdowns.setModelSearch(v)}
-            onSelectModel={(m) => {
-              props.onSelectModel(m)
+            onSelectModel={(m, level) => {
+              props.onSelectModel(m, level)
               dropdowns.setModelSearch('')
             }}
             onConnectProvider={props.onConnectProvider}
             onManageModels={props.onManageModels}
             onCloseModel={dropdowns.closeModel}
-            onToggleThinking={dropdowns.toggleThinking}
             onThinkingLevel={(level) => props.onThinkingLevel(level)}
-            onCloseThinking={() => dropdowns.setThinkingOpen(false)}
             onQueueMode={props.onQueueMode}
             onSend={handleSend}
             onShellSend={props.onShellSend}
             onAbort={props.onAbort}
             pickerRef={dropdowns.setPickerRef}
             modelRef={dropdowns.setModelRef}
-            thinkingRef={dropdowns.setThinkingRef}
             permissionOpen={dropdowns.permissionOpen()}
             permissionState={props.permissionState}
             onTogglePermission={dropdowns.togglePermission}

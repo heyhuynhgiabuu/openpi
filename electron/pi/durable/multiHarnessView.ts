@@ -1,9 +1,11 @@
 import type { Context } from '@earendil-works/chord/context'
+import type { Models } from '@earendil-works/pi-ai'
 import type {
   Conversation,
   ConversationView,
   DocumentWatch,
   Harness,
+  JsonObject,
   TaskGraph,
 } from '@earendil-works/pi-durable'
 import type {
@@ -13,6 +15,7 @@ import type {
   OpenPiConversationView,
 } from '../../../src/lib/ipc'
 import { entryIdOf } from './ids'
+import { OrchestratorDoc, type OrchestratorState } from './orchestratorDoc'
 import { SubagentRegistryDoc, type SubagentRegistryState } from './subagentControl'
 import { projectEntryRecord } from './viewEntryProjection'
 import {
@@ -36,17 +39,23 @@ export async function snapshotConversationView(
   queuedTextFor: (submissionId: number) => string | undefined,
   ctx: Context,
   limit?: number,
-  queuedDraftFor?: (submissionId: number) => string | undefined
+  queuedDraftFor?: (submissionId: number) => string | undefined,
+  models?: Models
 ): Promise<OpenPiConversationView> {
   const watch = await conversation.watch(ctx, limit ? { min: limit } : undefined)
   let graphWatch: Awaited<ReturnType<Harness['watchTaskGraph']>> | undefined
   try {
     graphWatch = await harness.watchTaskGraph(ctx)
-    const registry = await harness.snapshot(SubagentRegistryDoc, conversation.id, ctx)
+    const [registry, orchestratorState] = await Promise.all([
+      harness.snapshot(SubagentRegistryDoc, conversation.id, ctx),
+      harness.snapshot(OrchestratorDoc, conversation.id, ctx),
+    ])
     return projectConversationView({
       conversationView: watch.value,
       taskGraph: graphWatch.value,
       subagentRegistry: registry,
+      orchestratorState,
+      models,
       meta,
       queuedTextFor,
       queuedDraftFor,
@@ -92,6 +101,7 @@ export async function loadOlderConversationEntries(
 
 export interface LiveViewSubscription {
   unsubscribe(): Promise<void>
+  refreshOrchestrator(): void
 }
 
 export async function attachLiveViewSubscription(params: {
@@ -104,6 +114,7 @@ export async function attachLiveViewSubscription(params: {
   onWarn: (error: unknown) => void
   ctx: Context
   flushMs?: number
+  models?: Models
 }): Promise<LiveViewSubscription> {
   const {
     harness,
@@ -115,33 +126,41 @@ export async function attachLiveViewSubscription(params: {
     onWarn,
     ctx,
     flushMs,
+    models,
   } = params
   let convWatch: Awaited<ReturnType<Conversation['watch']>> | undefined
   let graphWatch: Awaited<ReturnType<Harness['watchTaskGraph']>> | undefined
   let registryWatch: DocumentWatch<SubagentRegistryState> | undefined
+  let orchWatch: DocumentWatch<OrchestratorState> | undefined
   try {
-    const [convRes, graphRes, regRes] = await Promise.allSettled([
+    const [convRes, graphRes, regRes, orchRes] = await Promise.allSettled([
       conversation.watch(ctx),
       harness.watchTaskGraph(ctx),
       harness.watchDoc(SubagentRegistryDoc, conversation.id, ctx),
+      harness.watchDoc(OrchestratorDoc, conversation.id, ctx),
     ])
     if (convRes.status === 'fulfilled') convWatch = convRes.value
     if (graphRes.status === 'fulfilled') graphWatch = graphRes.value
     if (regRes.status === 'fulfilled') registryWatch = regRes.value
+    if (orchRes.status === 'fulfilled') orchWatch = orchRes.value
     if (convRes.status === 'rejected') throw convRes.reason
     if (graphRes.status === 'rejected') throw graphRes.reason
     if (regRes.status === 'rejected') throw regRes.reason
+    if (orchRes.status === 'rejected') throw orchRes.reason
     if (!convWatch || !graphWatch) throw new Error('Failed to acquire durable conversation watches')
 
     let latestView: ConversationView = convWatch.value
     let latestGraph: TaskGraph = graphWatch.value
     let latestRegistry: SubagentRegistryState | undefined = registryWatch?.value
+    let latestOrch: OrchestratorState | undefined = orchWatch?.value
 
     const project = (): OpenPiConversationView =>
       projectConversationView({
         conversationView: latestView,
         taskGraph: latestGraph,
         subagentRegistry: latestRegistry,
+        orchestratorState: latestOrch,
+        models,
         meta: getMeta(),
         queuedTextFor,
         queuedDraftFor,
@@ -154,13 +173,15 @@ export async function attachLiveViewSubscription(params: {
     const removeListener = broadcaster.subscribe(listener)
 
     let stopped = false
-    let acquiringRegistry = false
 
-    const startRegistryWatch = (watch: DocumentWatch<SubagentRegistryState>): void => {
+    const startDocWatch = <T extends JsonObject>(
+      watch: DocumentWatch<T>,
+      assign: (value: T) => void
+    ): void => {
       watch.start(async (call) => {
         if (stopped || call.kind !== 'value') return
         try {
-          latestRegistry = call.value
+          assign(call.value)
           broadcaster.update(project())
         } catch (err) {
           onWarn(err)
@@ -168,35 +189,66 @@ export async function attachLiveViewSubscription(params: {
       })
     }
 
-    const ensureRegistryWatch = async (): Promise<void> => {
-      if (stopped || registryWatch || acquiringRegistry) return
-      acquiringRegistry = true
-      try {
-        // `watchDoc` is non-creating: lazily attach once `subagent_spawn` first creates the doc.
-        const acquired = await harness.watchDoc(SubagentRegistryDoc, conversation.id, ctx)
-        if (!acquired) return
-        if (stopped) {
-          await acquired.stop().catch(() => undefined)
-          return
-        }
-        registryWatch = acquired
-        latestRegistry = acquired.value
-        startRegistryWatch(acquired)
-        broadcaster.update(project())
-      } catch (err) {
-        onWarn(err)
-      } finally {
-        acquiringRegistry = false
+    const createLazyDocWatch = <T extends JsonObject>(
+      acquire: () => Promise<DocumentWatch<T> | undefined>,
+      initial: DocumentWatch<T> | undefined,
+      assign: (value: T) => void
+    ) => {
+      let current = initial
+      let acquiring = false
+      let retry = false
+      if (current) startDocWatch(current, assign)
+      return {
+        isAttached: () => current !== undefined,
+        ensure: async (): Promise<void> => {
+          if (stopped || current) return
+          if (acquiring) {
+            retry = true
+            return
+          }
+          acquiring = true
+          try {
+            do {
+              retry = false
+              const acquired = await acquire()
+              if (!acquired) continue
+              if (stopped) {
+                await acquired.stop().catch(() => undefined)
+                return
+              }
+              current = acquired
+              assign(acquired.value)
+              startDocWatch(acquired, assign)
+              broadcaster.update(project())
+              return
+            } while (retry && !stopped && !current)
+          } catch (err) {
+            onWarn(err)
+          } finally {
+            acquiring = false
+          }
+        },
+        stop: () => current?.stop().catch(() => undefined),
       }
     }
 
-    if (registryWatch) startRegistryWatch(registryWatch)
+    const registryLazy = createLazyDocWatch(
+      () => harness.watchDoc(SubagentRegistryDoc, conversation.id, ctx),
+      registryWatch,
+      (v) => (latestRegistry = v)
+    )
+    const orchLazy = createLazyDocWatch(
+      () => harness.watchDoc(OrchestratorDoc, conversation.id, ctx),
+      orchWatch,
+      (v) => (latestOrch = v)
+    )
 
     convWatch.start(async (call) => {
       if (stopped || call.kind !== 'value') return
       try {
         latestView = call.value
-        if (!registryWatch) void ensureRegistryWatch()
+        if (!registryLazy.isAttached()) void registryLazy.ensure()
+        if (!orchLazy.isAttached()) void orchLazy.ensure()
         broadcaster.update(project())
       } catch (err) {
         onWarn(err)
@@ -206,8 +258,8 @@ export async function attachLiveViewSubscription(params: {
       if (stopped || call.kind !== 'value') return
       try {
         latestGraph = call.value
-        if (!registryWatch && Object.keys(latestGraph.tasks).length > 0) {
-          void ensureRegistryWatch()
+        if (!registryLazy.isAttached() && Object.keys(latestGraph.tasks).length > 0) {
+          void registryLazy.ensure()
         }
         broadcaster.update(project())
       } catch (err) {
@@ -216,6 +268,9 @@ export async function attachLiveViewSubscription(params: {
     })
 
     return {
+      refreshOrchestrator(): void {
+        if (!stopped && !orchLazy.isAttached()) void orchLazy.ensure()
+      },
       async unsubscribe(): Promise<void> {
         if (stopped) return
         stopped = true
@@ -224,7 +279,8 @@ export async function attachLiveViewSubscription(params: {
         await Promise.all([
           convWatch?.stop().catch(() => undefined),
           graphWatch?.stop().catch(() => undefined),
-          registryWatch?.stop().catch(() => undefined),
+          registryLazy.stop(),
+          orchLazy.stop(),
         ])
       },
     }
@@ -233,6 +289,7 @@ export async function attachLiveViewSubscription(params: {
       convWatch?.stop().catch(() => undefined),
       graphWatch?.stop().catch(() => undefined),
       registryWatch?.stop().catch(() => undefined),
+      orchWatch?.stop().catch(() => undefined),
     ])
     throw err
   }

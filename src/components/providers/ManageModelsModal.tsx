@@ -48,10 +48,6 @@ export function ManageModelsModal(props: Props) {
     })
   }
 
-  const visibleCount = (providerModels: ModelInfo[]) => {
-    return providerModels.filter((m) => !props.hiddenModels.has(`${m.provider}/${m.id}`)).length
-  }
-
   return (
     <div
       class="modal-backdrop"
@@ -110,7 +106,6 @@ export function ManageModelsModal(props: Props) {
               const provider = entry[0]
               const providerModels = entry[1]
               const isCollapsed = () => collapsedProviders().has(provider)
-              const vis = () => visibleCount(providerModels)
               const label = () => getProviderLabel(provider)
 
               return (
@@ -129,9 +124,6 @@ export function ManageModelsModal(props: Props) {
                       </Show>
                     </span>
                     <span class="mm-provider-name">{label()}</span>
-                    <span class="mm-provider-meta">
-                      {vis()}/{providerModels.length} shown
-                    </span>
                   </button>
 
                   <Show when={!isCollapsed()}>

@@ -12,6 +12,11 @@ import * as mcp from './multiHarnessMcp'
 import * as readOps from './multiHarnessReadOps'
 import { createSubagentRuntimeActions } from './subagentMessage'
 import { effectiveAgentCwd } from './multiHarnessEnv'
+import { onForkOrchestratorReset } from './orchestratorDoc'
+import {
+  createOrchestratorHarnessActions,
+  resetOrchestratorIfIdleBeforeSubmit,
+} from './orchestratorHarnessOps'
 import { inheritConversationPolicyOnCreate } from './policyDoc'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
 import type * as types from './multiHarnessTypes'
@@ -25,6 +30,10 @@ export async function openMultiDurableHarness(
   const tracked = new Map<number, TrackedConversation>()
   const childWorkspaces = new Map<number, string>()
   const activeStops = new Set<() => Promise<void>>()
+  const orchRefreshers = new Map<number, Set<() => void>>()
+  const notifyOrchWatch = (id: number): void => {
+    for (const fn of orchRefreshers.get(id) ?? []) fn()
+  }
   const workspaceOf = (conversationId: number): string | null =>
     tracked.get(conversationId)?.cwd ?? childWorkspaces.get(conversationId) ?? null
   const env = createMultiHarnessEnvironment(options, workspaceOf, ctx)
@@ -45,6 +54,7 @@ export async function openMultiDurableHarness(
         const parentCwd = parentId !== undefined ? workspaceOf(Number(parentId)) : null
         if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
         await env.envController.inheritOnCreate(tx, conversation)
+        await onForkOrchestratorReset(tx, conversation)
         const inherited = await inheritConversationPolicyOnCreate(tx, conversation)
         if (inherited) env.permissions.syncFromPolicyDoc(Number(conversation.id), inherited)
       },
@@ -140,10 +150,12 @@ export async function openMultiDurableHarness(
     listOpenConversationIds: () => [...tracked.keys()],
     prompt: async (id, content, requestId) => {
       await env.permissions.clearTurnSkipPreApply(id)
+      await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
       return ops.promptConversation(requireTracked(id), content, ctx, requestId)
     },
     queue: async (id, content, mode, displayText, requestId) => {
       await env.permissions.clearTurnSkipPreApply(id)
+      await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
       return ops.queueConversation(requireTracked(id), content, mode, ctx, displayText, requestId)
     },
     abortSubmission: (id, submissionId) =>
@@ -151,6 +163,7 @@ export async function openMultiDurableHarness(
     getImageProcessor: () => env.getImageProcessor(),
     abort,
     configure: (id, change) => ops.configureConversation(requireTracked(id), change, ctx),
+    ...createOrchestratorHarnessActions(harness, options.models, ctx, notifyOrchWatch),
     compact: (id, instructions) =>
       ops.compactConversation(harness, requireTracked(id), instructions, ctx),
     async executeBash(id, command, bash) {
@@ -178,18 +191,7 @@ export async function openMultiDurableHarness(
         ctx,
         (b, cwd) => env.envController.persistWorkspaceEnv(harness, b, cwd, ctx)
       ),
-    exportSession: (id, targetPath, header) =>
-      readOps.exportTrackedConversation(requireTracked(id), targetPath, header, ctx),
-    getSessionTree: (id, sessionPath, header, leafId) =>
-      readOps.treeForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
-    getSessionTrajectory: (id, sessionPath, header, leafId) =>
-      readOps.trajectoryForTrackedConversation(
-        requireTracked(id),
-        sessionPath,
-        header,
-        leafId,
-        ctx
-      ),
+    ...readOps.createReadAndExportActions(harness, requireTracked, ctx),
     renderInput: async (id, text) =>
       options.userAgentDir
         ? expandInput(text, await env.resolveCustomizations(requireTracked(id).cwd))
@@ -206,16 +208,10 @@ export async function openMultiDurableHarness(
         e.queued.textFor,
         ctx,
         limit,
-        e.queued.draftFor
+        e.queued.draftFor,
+        options.models
       )
     },
-    loadOlderEntries: (id, beforeEntryId, limit) =>
-      viewOps.loadOlderConversationEntries(
-        requireTracked(id).conversation,
-        beforeEntryId,
-        ctx,
-        limit
-      ),
     async subscribeView(conversationId, getMeta, listener, subOptions) {
       const entry = requireTracked(conversationId)
       const sub = await viewOps.attachLiveViewSubscription({
@@ -228,8 +224,16 @@ export async function openMultiDurableHarness(
         onWarn: warnWatch,
         ctx,
         flushMs: subOptions?.flushMs,
+        models: options.models,
       })
-      return trackStop(() => sub.unsubscribe())
+      const set = orchRefreshers.get(conversationId) ?? new Set<() => void>()
+      set.add(sub.refreshOrchestrator)
+      orchRefreshers.set(conversationId, set)
+      return trackStop(async () => {
+        set.delete(sub.refreshOrchestrator)
+        if (set.size === 0) orchRefreshers.delete(conversationId)
+        await sub.unsubscribe()
+      })
     },
     async subscribeEvents(conversationId, onEvent) {
       const entry = requireTracked(conversationId)
@@ -258,8 +262,6 @@ export async function openMultiDurableHarness(
     listPendingUiGates: () => env.uiGate.listPendingGates(ctx),
     rehydratePendingUiGates: () => env.uiGate.rehydratePendingGates(ctx),
     replayPendingUiGates: () => env.uiGate.replayPendingGates(ctx),
-    readSessionTrajectory: (id, sp, hdr, bids, lid) =>
-      readOps.readConversationTrajectoryOnly(harness, id, sp, hdr, bids, lid, ctx),
     searchWorkspaceFiles: (cwd, query, pageSize) => env.searchWorkspaceFiles(cwd, query, pageSize),
     syncWorkspaceTrust: async (workspacePath) => {
       await env.syncWorkspaceTrust(workspacePath)

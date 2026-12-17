@@ -47,6 +47,7 @@ export type BashExecutionResult = z.infer<typeof bashExecutionResultSchema>
 export const setModelSchema = z.object({
   provider: z.string(),
   modelId: z.string(),
+  thinkingLevel: z.string().min(1).optional(),
 })
 export type SetModel = z.infer<typeof setModelSchema>
 

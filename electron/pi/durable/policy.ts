@@ -3,6 +3,7 @@ import type { DocumentReader, HookApi, ToolHookCall, ToolHooks } from '@earendil
 import type { ExtensionUiRequest } from '../../../src/lib/extensionUiTypes'
 import type { PermissionMode } from '../../../src/lib/permissionTypes'
 import type { PermissionStore } from '../../services/permissionStore'
+import { isOrchestratorActive, OrchestratorDoc } from './orchestratorDoc'
 import { readConversationPolicy, type ConversationPolicyState } from './policyDoc'
 import { evaluateHardPolicy, pathForCall, planUnifiedPolicy } from './policyEvaluation'
 import { resolveToolPath } from './policyPath'
@@ -49,6 +50,13 @@ export interface DurablePolicyOptions {
   onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
   /** Backfills root conversation lookup for legacy task-owned subagents without `rootConversationId`. */
   resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
+  /** Resolves whether a subagent preset is `readonly: true` during Orchestrator plan mode. */
+  resolveSubagentPresetReadonly?: (
+    conversationId: number,
+    presetName: string,
+    read: DocumentReader,
+    ctx: Context
+  ) => Promise<boolean>
 }
 
 /**
@@ -105,14 +113,31 @@ async function evaluateDurablePolicyHook(
 ): Promise<ReviewDecision | { sleep: GateSleep }> {
   const convId = Number(api.conversationId)
   const reviewSignalKey = `review:${call.id}`
-  const [policyDoc, canonicalRemotePath, savedReviewAnswer] = await Promise.all([
+  const [policyDoc, orchSnap, canonicalRemotePath, savedReviewAnswer] = await Promise.all([
     readConversationPolicy(api, convId, context, options.resolveOwnerRootId),
+    typeof api.snapshot === 'function'
+      ? api.snapshot(OrchestratorDoc, api.conversationId, context)
+      : Promise.resolve(undefined),
     resolveCanonicalRemote(call, options, convId, context),
     options.durableGate
       ? options.durableGate.readDecision(api, reviewSignalKey, context)
       : Promise.resolve(undefined),
   ])
   options.onPolicyDocRead?.(convId, policyDoc)
+
+  const orchestratorPlanMode =
+    policyDoc.rootConversationId === undefined &&
+    isOrchestratorActive(orchSnap) &&
+    orchSnap.phase === 'plan'
+  let orchestratorSubagentReadonly: boolean | undefined
+  if (orchestratorPlanMode && call.name === 'subagent') {
+    const rawPreset = (call.arguments ?? {}).preset
+    const presetName = typeof rawPreset === 'string' ? rawPreset.trim() : ''
+    orchestratorSubagentReadonly =
+      presetName.length > 0 && options.resolveSubagentPresetReadonly
+        ? await options.resolveSubagentPresetReadonly(convId, presetName, api, context)
+        : false
+  }
 
   // If this exact call already has a answered pre-apply review gate, ignore skipPreApplyReview
   // so `plan.evaluate(savedReviewAnswer)` still filters rejected hunks on wakeup.
@@ -124,6 +149,8 @@ async function evaluateDurablePolicyHook(
     durable: Boolean(options.durableGate),
     policyDoc: effectivePolicyDoc,
     canonicalRemotePath,
+    orchestratorPlanMode,
+    orchestratorSubagentReadonly,
     conversationId: convId,
     signal: context.abortSignal,
     ctx: context,

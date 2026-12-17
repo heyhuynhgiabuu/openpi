@@ -3,7 +3,7 @@ import { Dialog as KDialog } from '@kobalte/core/dialog'
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ThinkingPicker } from '../src/components/composer/ThinkingPicker'
+import { ModelPicker } from '../src/components/composer/ModelPicker'
 import { ModelThinkingPicker } from '../src/components/ui/ModelThinkingPicker'
 import type { ModelInfo } from '../src/lib/ipc'
 
@@ -102,26 +102,45 @@ describe('ModelThinkingPicker', () => {
     })
   })
 
-  it('renders capitalized labels in ThinkingPicker while emitting raw thinking levels', () => {
-    const onSelect = vi.fn()
+  it('renders capitalized thinking labels in unified ModelPicker while emitting raw thinking levels', () => {
+    const onThinkingLevel = vi.fn()
     const onClose = vi.fn()
-    const { getAllByRole, getByText } = render(() => (
-      <ThinkingPicker
-        thinkingOpen={true}
+    const model: ModelInfo = {
+      id: 'claude-opus',
+      name: 'Claude Opus',
+      provider: 'anthropic',
+      reasoning: true,
+      contextWindow: 200_000,
+      thinkingLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    }
+    const { getByText, getByRole } = render(() => (
+      <ModelPicker
+        modelOpen={true}
+        modelSearch=""
+        currentModel={model}
         thinkingLevel="medium"
-        thinkingLevels={['low', 'medium', 'high', 'xhigh', 'max']}
+        filteredModels={() => [model]}
         onToggle={vi.fn()}
-        onSelect={onSelect}
+        onSearchChange={vi.fn()}
+        onSelectModel={vi.fn()}
+        onThinkingLevel={onThinkingLevel}
+        onConnectProvider={vi.fn()}
+        onManageModels={vi.fn()}
         onClose={onClose}
         wrapperRef={vi.fn()}
       />
     ))
-    expect(getAllByRole('button', { name: 'Medium' })).toHaveLength(2)
+    const row = document.querySelector('.composer-model-row')
+    expect(row).toBeTruthy()
+    if (row) {
+      fireEvent.mouseEnter(row)
+      flush()
+    }
     expect(getByText('Low')).toBeTruthy()
     expect(getByText('Extra High')).toBeTruthy()
-    fireEvent.click(getByText('Extra High'))
+    fireEvent.click(getByRole('menuitem', { name: 'Extra High' }))
     flush()
-    expect(onSelect).toHaveBeenCalledWith('xhigh')
+    expect(onThinkingLevel).toHaveBeenCalledWith('xhigh')
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 

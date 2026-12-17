@@ -39,6 +39,13 @@ export const subagentsSettingsSchema = z.object({
 })
 export type SubagentsSettings = z.infer<typeof subagentsSettingsSchema>
 
+export const orchestratorSettingsSchema = z.object({
+  planner: explicitModelRefSettingSchema.optional(),
+  executor: explicitModelRefSettingSchema.optional(),
+  reviewCadence: z.number().int().min(1).max(200).optional(),
+})
+export type OrchestratorSettings = z.infer<typeof orchestratorSettingsSchema>
+
 export const rawRecordSchema = z.record(z.string(), z.unknown())
 export const stringArraySchema = z.array(z.string())
 
@@ -50,6 +57,7 @@ export interface OpenPiSettings {
   defaultProjectTrust?: DefaultProjectTrust
   extensions?: string[]
   subagents?: SubagentsSettings
+  orchestrator?: OrchestratorSettings
 }
 
 export type RawSettingsRecord = Record<string, unknown>
@@ -87,4 +95,29 @@ export function normalizeSubagentsSettings(raw: unknown): SubagentsSettings | un
     }
   }
   return out.defaultModel !== undefined || out.presetModels !== undefined ? out : undefined
+}
+
+/**
+ * Normalize a raw `orchestrator` settings object, retaining each valid field independently
+ * so one malformed entry never discards sibling overrides.
+ */
+export function normalizeOrchestratorSettings(raw: unknown): OrchestratorSettings | undefined {
+  const rec = rawRecordSchema.safeParse(raw)
+  if (!rec.success) return undefined
+  const out: OrchestratorSettings = {}
+  if ('planner' in rec.data) {
+    const parsed = explicitModelRefSettingSchema.safeParse(rec.data.planner)
+    if (parsed.success) out.planner = parsed.data
+  }
+  if ('executor' in rec.data) {
+    const parsed = explicitModelRefSettingSchema.safeParse(rec.data.executor)
+    if (parsed.success) out.executor = parsed.data
+  }
+  if ('reviewCadence' in rec.data) {
+    const parsed = z.number().int().min(1).max(200).safeParse(rec.data.reviewCadence)
+    if (parsed.success) out.reviewCadence = parsed.data
+  }
+  return out.planner !== undefined || out.executor !== undefined || out.reviewCadence !== undefined
+    ? out
+    : undefined
 }

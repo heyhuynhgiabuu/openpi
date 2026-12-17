@@ -35,6 +35,7 @@ import type {
   SessionTreeResponse,
   SessionTrajectoryResponse,
   SetModel,
+  SetOrchestrator,
   SideQuestionAskRequest,
   SideQuestionEvent,
   StopSubagentRequest,
@@ -55,6 +56,7 @@ import {
   notificationListSchema,
   notificationSnapshotSchema,
   notificationUnreadCountSchema,
+  setOrchestratorSchema,
   sideQuestionEventSchema,
 } from '../../src/lib/ipc'
 
@@ -88,6 +90,8 @@ export const sessionApi = {
   getModels: (): Promise<ModelInfo[]> => ipcRenderer.invoke(IPC.GET_MODELS),
   setModel: (payload: SetModel): Promise<void> => ipcRenderer.invoke(IPC.SET_MODEL, payload),
   setThinking: (level: string): Promise<void> => ipcRenderer.invoke(IPC.SET_THINKING, { level }),
+  setOrchestrator: (payload: SetOrchestrator): Promise<void> =>
+    ipcRenderer.invoke(IPC.SET_ORCHESTRATOR, setOrchestratorSchema.parse(payload)),
   getSessionStats: (): Promise<SessionStats> => ipcRenderer.invoke(IPC.GET_SESSION_STATS),
   getUsageSummary: (request?: UsageSummaryRequest): Promise<UsageSummary> =>
     ipcRenderer.invoke(IPC.GET_USAGE_SUMMARY, request),

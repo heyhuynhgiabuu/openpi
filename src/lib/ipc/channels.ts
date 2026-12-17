@@ -17,6 +17,7 @@ export const IPC = {
   GET_MODELS: 'openpi:get-models',
   SET_MODEL: 'openpi:set-model',
   SET_THINKING: 'openpi:set-thinking',
+  SET_ORCHESTRATOR: 'openpi:set-orchestrator',
   GET_SESSION_STATS: 'openpi:get-session-stats',
   GET_USAGE_SUMMARY: 'openpi:get-usage-summary',
   GET_WORKSPACES: 'openpi:get-workspaces',

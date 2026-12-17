@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import type { IpcMain } from 'electron'
 import type { AuthImportPreview, AuthImportResult, ModelInfo } from '../../src/lib/ipc'
 import {
@@ -18,21 +17,19 @@ import {
   removeProviderKeySchema,
   resolveProviderPromptSchema,
   setModelSchema,
+  setOrchestratorSchema,
   setProviderKeySchema,
   setThinkingSchema,
 } from '../../src/lib/ipc'
-import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { getAgentDir } from '../services/shellEnv'
-import { parseThinkingLevel } from '../session/durableAuthSync'
-import {
-  getDurableMainHost,
-  getPendingModel,
-  getPendingThinkingLevel,
-  getSessionState,
-  setPendingModel,
-  setPendingThinkingLevel,
-} from '../session/sessionHost'
+import { createRequestId, getDurableMainHost, getSessionState } from '../session/sessionHost'
 import { customProviderEntry, type ModelsJsonProviderEntry } from './customProviderEntry'
+import {
+  handleDeferredSetModel,
+  handleDeferredSetOrchestrator,
+  handleDeferredSetThinking,
+  type DeferredProviderOptions,
+} from './deferredProviderOps'
 
 type ModelsJson = {
   providers?: Record<string, ModelsJsonProviderEntry>
@@ -59,51 +56,51 @@ function requireDurableHost() {
   return host
 }
 
-export function registerProviderHandlers(ipcMain: IpcMain): void {
+export type RegisterProviderHandlersOptions = DeferredProviderOptions
+
+export function registerProviderHandlers(
+  ipcMain: IpcMain,
+  options?: RegisterProviderHandlersOptions
+): void {
   ipcMain.handle(IPC.GET_MODELS, async (): Promise<ModelInfo[]> => {
     return requireDurableHost().providers.getModels()
   })
 
   ipcMain.handle(IPC.SET_MODEL, async (event, raw: unknown) => {
-    const { provider, modelId } = setModelSchema.parse(raw)
+    const { provider, modelId, thinkingLevel } = setModelSchema.parse(raw)
     if (!getSessionState()) {
-      setPendingModel({ provider, modelId })
-      const settings = createOpenPiSettingsStore({ agentDir: getAgentDir() })
-      settings.setDefaultModel(provider, modelId)
-      const runtime = await getDurableMainHost()
-        ?.getModelsRuntime()
-        .catch(() => null)
-      const resolved = runtime?.models.getModel(provider, modelId)
-      if (resolved) {
-        const modelKey = `${provider}/${modelId}`
-        const candidate =
-          parseThinkingLevel(settings.getModelThinkingLevels()[modelKey]) ??
-          parseThinkingLevel(getPendingThinkingLevel() ?? undefined) ??
-          parseThinkingLevel(settings.getDefaultThinkingLevel())
-        const nextLevel = candidate ? clampThinkingLevel(resolved, candidate) : 'off'
-        setPendingThinkingLevel(nextLevel)
-        if (!event.sender.isDestroyed()) {
-          event.sender.send(IPC.SESSION_EVENT, { type: 'thinking_changed', level: nextLevel })
-        }
-      }
+      await handleDeferredSetModel(event.sender, { provider, modelId, thinkingLevel })
       return
     }
-    getDurableMainHost()?.sendCommand({ type: 'set_model', provider, modelId })
+    const cmd: { type: 'set_model'; provider: string; modelId: string; thinkingLevel?: string } = {
+      type: 'set_model',
+      provider,
+      modelId,
+    }
+    if (thinkingLevel) cmd.thinkingLevel = thinkingLevel
+    getDurableMainHost()?.sendCommand(cmd)
   })
 
-  ipcMain.handle(IPC.SET_THINKING, async (_event, raw: unknown) => {
+  ipcMain.handle(IPC.SET_THINKING, async (event, raw: unknown) => {
     const { level } = setThinkingSchema.parse(raw)
     if (!getSessionState()) {
-      setPendingThinkingLevel(level)
-      const pending = getPendingModel()
-      const settings = createOpenPiSettingsStore({ agentDir: getAgentDir() })
-      const provider = pending?.provider ?? settings.getDefaultProvider()
-      const modelId = pending?.modelId ?? settings.getDefaultModel()
-      const modelKey = provider && modelId ? `${provider}/${modelId}` : undefined
-      settings.setDefaultThinkingLevel(level, modelKey)
+      await handleDeferredSetThinking(event.sender, level, options)
       return
     }
     getDurableMainHost()?.sendCommand({ type: 'set_thinking', level })
+  })
+
+  ipcMain.handle(IPC.SET_ORCHESTRATOR, async (event, raw: unknown) => {
+    const parsed = setOrchestratorSchema.parse(raw)
+    if (!getSessionState()) {
+      await handleDeferredSetOrchestrator(event.sender, parsed, options)
+      return
+    }
+    await requireDurableHost().requestCommand({
+      type: 'set_orchestrator',
+      requestId: createRequestId(),
+      ...parsed,
+    })
   })
 
   ipcMain.handle(IPC.PREVIEW_AUTH_IMPORT, async (): Promise<AuthImportPreview> => {

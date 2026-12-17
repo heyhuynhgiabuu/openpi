@@ -11,6 +11,8 @@ import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import { isWindowsRemotePath } from '../../git/remotePath'
 import { conversationIdOf } from './ids'
+import { isOrchestratorActive, OrchestratorDoc } from './orchestratorDoc'
+import { ConversationPolicyDoc } from './policyDoc'
 import type { RemoteReviewReadResult } from './review'
 import {
   createMultiExecutionEnvManager,
@@ -156,7 +158,15 @@ export function createMultiHarnessEnvController(
       }
       const local = manager.envForLocal(target.cwd)
       if (options.sandbox === 'off') return local
-      return createSandboxedExecutionEnv(local, { workspacePath: target.cwd })
+      const [policySnap, orchSnap] = await Promise.all([
+        target.read.snapshot(ConversationPolicyDoc, target.conversationId, envCtx),
+        target.read.snapshot(OrchestratorDoc, target.conversationId, envCtx),
+      ])
+      const readOnlyWorkspace =
+        policySnap?.rootConversationId === undefined &&
+        isOrchestratorActive(orchSnap) &&
+        orchSnap.phase === 'plan'
+      return createSandboxedExecutionEnv(local, { workspacePath: target.cwd, readOnlyWorkspace })
     },
 
     async readRemoteFileForReview(

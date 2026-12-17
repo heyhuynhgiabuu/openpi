@@ -4,7 +4,13 @@
  * owns subscriptions); wiring lives in useOpenPiSession.
  */
 
-import type { SessionEvent } from '../../lib/ipc'
+import {
+  modelInfoSchema,
+  openPiOrchestratorViewSchema,
+  type ModelInfo,
+  type OpenPiOrchestratorView,
+  type SessionEvent,
+} from '../../lib/ipc'
 import { isNestedToolEvent } from '../../lib/nestedToolEvents'
 import { asUiPromptEvent, applySessionEvent } from '../../lib/sessionEvents'
 import type { Message } from '../../types/session'
@@ -41,7 +47,9 @@ export interface SessionEventPipeDeps {
   setSteeringQueue: (value: string[]) => void
   setFollowUpQueue: (value: string[]) => void
   setSessionNameState: (value: string | null) => void
+  setCurrentModel?: (value: ModelInfo | null) => void
   setThinkingLevelState?: (value: string) => void
+  setPendingOrchestrator?: (value: OpenPiOrchestratorView | null) => void
   setMessages: (update: (previous: Message[]) => Message[]) => void
   setBranchLeafId: (value: string | null) => void
   setTreeVersion: (update: (version: number) => number) => void
@@ -123,9 +131,25 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
       deps.setSessionNameState(e.name ?? null)
       return
     }
+    if (event.type === 'model_changed') {
+      if (!durableActive) {
+        const parsed = modelInfoSchema.safeParse((event as { model?: unknown }).model)
+        if (parsed.success) {
+          deps.setCurrentModel?.(parsed.data)
+          refs.currentModelName = parsed.data.name
+        }
+      }
+      return
+    }
     if (event.type === 'thinking_changed') {
       const e = event as { level?: unknown }
       if (typeof e.level === 'string') deps.setThinkingLevelState?.(e.level)
+      return
+    }
+    if (event.type === 'orchestrator_changed') {
+      const raw = (event as { orchestrator?: unknown }).orchestrator
+      const parsed = openPiOrchestratorViewSchema.nullable().safeParse(raw ?? null)
+      if (parsed.success) deps.setPendingOrchestrator?.(parsed.data)
       return
     }
 

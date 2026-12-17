@@ -3,8 +3,10 @@ import { type Component, Show } from 'solid-js'
 import type {
   ConversationPermissionState,
   ModelInfo,
+  OpenPiOrchestratorView,
   PermissionMode,
   SessionStats,
+  SetOrchestrator,
 } from '../../lib/ipc'
 import type { RunUsage } from '../../lib/runUsage'
 import { isMacPlatform } from '../../lib/shortcutFormat'
@@ -14,7 +16,6 @@ import { DeliveryMode } from './DeliveryMode'
 import { ModelPicker } from './ModelPicker'
 import { PermissionPicker } from './PermissionPicker'
 import { SendButton } from './SendButton'
-import { ThinkingPicker } from './ThinkingPicker'
 import type { QueueMode } from './types'
 
 export interface ComposerToolbarProps {
@@ -34,10 +35,12 @@ export interface ComposerToolbarProps {
   pickerOpen: boolean
   modelOpen: boolean
   modelSearch: string
-  thinkingOpen: boolean
   thinkingLevel: string
   currentModel: ModelInfo | null
   filteredModels: () => ModelInfo[]
+  allModels?: readonly ModelInfo[]
+  orchestrator?: OpenPiOrchestratorView | null
+  onSetOrchestrator?: (payload: SetOrchestrator) => void
   contextPercent?: number | null
   sessionStats?: SessionStats | null
   agentTps?: number | null
@@ -47,20 +50,17 @@ export interface ComposerToolbarProps {
   onAddFile: (relPath: string) => void
   onToggleModel: () => void
   onModelSearchChange: (v: string) => void
-  onSelectModel: (model: ModelInfo) => void
+  onSelectModel: (model: ModelInfo, thinkingLevel?: string) => void
   onConnectProvider: () => void
   onManageModels: () => void
   onCloseModel: () => void
-  onToggleThinking: () => void
   onThinkingLevel: (level: string) => void
-  onCloseThinking: () => void
   onQueueMode: (mode: QueueMode | ((mode: QueueMode) => QueueMode)) => void
   onSend: () => void
   onShellSend: () => void
   onAbort: () => void
   pickerRef: (el: HTMLDivElement) => void
   modelRef: (el: HTMLDivElement) => void
-  thinkingRef: (el: HTMLDivElement) => void
   permissionOpen?: boolean
   permissionState?: ConversationPermissionState
   onTogglePermission?: () => void
@@ -99,24 +99,19 @@ export const ComposerToolbar: Component<ComposerToolbarProps> = (props) => (
         modelOpen={props.modelOpen}
         modelSearch={props.modelSearch}
         currentModel={props.currentModel}
+        thinkingLevel={props.thinkingLevel}
         filteredModels={props.filteredModels}
+        allModels={props.allModels}
+        orchestrator={props.orchestrator}
+        onSetOrchestrator={props.onSetOrchestrator}
         onToggle={props.onToggleModel}
         onSearchChange={props.onModelSearchChange}
         onSelectModel={props.onSelectModel}
+        onThinkingLevel={props.onThinkingLevel}
         onConnectProvider={props.onConnectProvider}
         onManageModels={props.onManageModels}
         onClose={props.onCloseModel}
         wrapperRef={props.modelRef}
-      />
-
-      <ThinkingPicker
-        thinkingOpen={props.thinkingOpen}
-        thinkingLevel={props.thinkingLevel}
-        thinkingLevels={props.currentModel?.thinkingLevels}
-        onToggle={props.onToggleThinking}
-        onSelect={props.onThinkingLevel}
-        onClose={props.onCloseThinking}
-        wrapperRef={props.thinkingRef}
       />
 
       <Show when={props.contextPercent !== null && props.contextPercent !== undefined}>

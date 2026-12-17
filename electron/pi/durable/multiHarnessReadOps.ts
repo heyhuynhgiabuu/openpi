@@ -3,6 +3,7 @@ import type { Harness } from '@earendil-works/pi-durable'
 import { readAll } from './branches'
 import { conversationIdOf } from './ids'
 import { hydrateBranchConversations, type TrackedConversation } from './multiHarnessOps'
+import { loadOlderConversationEntries } from './multiHarnessView'
 import { writeSessionTree, type SessionFileHeader } from './sessionFile'
 import { buildDurableSessionTrajectory, buildDurableSessionTree } from './sessionMapProjection'
 
@@ -74,4 +75,32 @@ export async function readConversationTrajectoryOnly(
     histories: await readAll(branches, ctx),
     leafId,
   })
+}
+
+export function createReadAndExportActions(
+  harness: Harness,
+  requireTracked: (id: number) => TrackedConversation,
+  ctx: Context
+) {
+  return {
+    exportSession: (id: number, targetPath: string, header: SessionFileHeader) =>
+      exportTrackedConversation(requireTracked(id), targetPath, header, ctx),
+    getSessionTree: (id: number, sessionPath: string, header: SessionFileHeader, leafId?: string) =>
+      treeForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
+    getSessionTrajectory: (
+      id: number,
+      sessionPath: string,
+      header: SessionFileHeader,
+      leafId?: string
+    ) => trajectoryForTrackedConversation(requireTracked(id), sessionPath, header, leafId, ctx),
+    readSessionTrajectory: (
+      id: number,
+      sp: string,
+      hdr: SessionFileHeader,
+      bids?: readonly number[],
+      lid?: string
+    ) => readConversationTrajectoryOnly(harness, id, sp, hdr, bids, lid, ctx),
+    loadOlderEntries: (id: number, beforeEntryId: number, limit?: number) =>
+      loadOlderConversationEntries(requireTracked(id).conversation, beforeEntryId, ctx, limit),
+  }
 }

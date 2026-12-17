@@ -3,6 +3,7 @@ import { emitChanged } from '../services/agentReviewStore'
 import { emitSessionError } from '../services/notificationHost'
 import { setActiveWorkbenchSession } from '../services/workbenchContext'
 import type { DurableMainHost } from './durableMainHost'
+import * as pending from './pendingSessionState'
 import type { SessionIndexStore } from './sessionIndex'
 import { trackSessionStart } from './sessionStart'
 import { sendSessionReady, sendToMainWindow } from './sessionWindow'
@@ -28,19 +29,17 @@ export type StartSessionOptions = {
 
 let _state: SessionState | null = null
 let _deferredWorkspace: string | null = null
-let _pendingModel: { provider: string; modelId: string } | null = null
-let _pendingThinkingLevel: string | null = null
 let _refreshInFlight: Promise<void> | null = null
 let _replacementGeneration = 0
 
-export const getPendingModel = () => _pendingModel
-export const setPendingModel = (m: { provider: string; modelId: string } | null) => {
-  _pendingModel = m
-}
-export const getPendingThinkingLevel = () => _pendingThinkingLevel
-export const setPendingThinkingLevel = (l: string | null) => {
-  _pendingThinkingLevel = l
-}
+export {
+  getPendingModel,
+  getPendingOrchestrator,
+  getPendingThinkingLevel,
+  setPendingModel,
+  setPendingOrchestrator,
+  setPendingThinkingLevel,
+} from './pendingSessionState'
 
 let _sessionIndex: SessionIndexStore | null = null
 let _durableMainHost: DurableMainHost | null = null
@@ -156,12 +155,12 @@ async function replaceSession(cwd: string, options: StartSessionOptions): Promis
   // cannot act on the previous workspace while replacement is in flight.
   suspendSessionValues()
 
-  const initialModel = !options.sessionFile ? (_pendingModel ?? undefined) : undefined
+  const initial = pending.consumePendingSessionState()
+  const initialModel = !options.sessionFile ? (initial.model ?? undefined) : undefined
   const initialThinkingLevel = !options.sessionFile
-    ? (_pendingThinkingLevel ?? undefined)
+    ? (initial.thinkingLevel ?? undefined)
     : undefined
-  _pendingModel = null
-  _pendingThinkingLevel = null
+  const initialOrchestrator = !options.sessionFile ? (initial.orchestrator ?? undefined) : undefined
 
   let readyPayload: SessionReady
   let workspacePath = options.rootCwd ?? cwd
@@ -176,11 +175,11 @@ async function replaceSession(cwd: string, options: StartSessionOptions): Promis
       workspacePath,
       initialModel,
       initialThinkingLevel,
+      initialOrchestrator,
     })
   } catch (error) {
     if (generation === _replacementGeneration) {
-      _pendingModel = null
-      _pendingThinkingLevel = null
+      pending.clearPendingSessionState()
       if (previous) restoreSessionValues(previous)
     }
     throw error
@@ -199,17 +198,21 @@ async function replaceSession(cwd: string, options: StartSessionOptions): Promis
     worktreeBranch: options.worktreePath && options.rootCwd ? (options.branchName ?? null) : null,
   })
   applySessionValues(ready)
-  const lateModel = getPendingModel()
-  const lateThinking = getPendingThinkingLevel()
-  _pendingModel = null
-  _pendingThinkingLevel = null
-  if (lateModel)
-    _durableMainHost.sendCommand({
-      type: 'set_model',
-      provider: lateModel.provider,
-      modelId: lateModel.modelId,
-    })
-  if (lateThinking) _durableMainHost.sendCommand({ type: 'set_thinking', level: lateThinking })
+  const late = pending.consumePendingSessionState()
+  if (late.orchestrator) {
+    _durableMainHost.sendCommand({ type: 'set_orchestrator', ...late.orchestrator })
+  } else {
+    if (late.model) {
+      _durableMainHost.sendCommand({
+        type: 'set_model',
+        provider: late.model.provider,
+        modelId: late.model.modelId,
+      })
+    }
+    if (late.thinkingLevel) {
+      _durableMainHost.sendCommand({ type: 'set_thinking', level: late.thinkingLevel })
+    }
+  }
 
   if (options.worktreePath && options.rootCwd && ready.sessionId) {
     threadCwdRegistry.update(ready.sessionId, {
@@ -249,8 +252,7 @@ export function activeWorkspacePath(): string | null {
 
 export async function showDeferredWorkspace(cwd: string): Promise<void> {
   const generation = _replacementGeneration
-  _pendingModel = null
-  _pendingThinkingLevel = null
+  pending.clearPendingSessionState()
   const workspacePath = (await _sessionIndex?.upsertWorkspace(cwd).then((p) => p ?? cwd)) ?? cwd
   const defaults = (await _durableMainHost
     ?.resolveDefaultSession(workspacePath)

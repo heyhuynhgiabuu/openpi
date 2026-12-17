@@ -23,6 +23,7 @@ export interface SandboxedExecutionEnvOptions {
   probe?: () => SandboxStatus
   homeDir?: string
   baseTmpDir?: string
+  readOnlyWorkspace?: boolean
 }
 
 /**
@@ -112,6 +113,7 @@ export function createSandboxedExecutionEnv(
           workspacePath: canonicalWs,
           sandboxTmpDir,
           homeDir: options.homeDir,
+          readOnlyWorkspace: options.readOnlyWorkspace,
         })
       } catch (error) {
         return {

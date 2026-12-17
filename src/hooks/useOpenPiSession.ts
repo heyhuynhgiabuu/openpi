@@ -19,21 +19,16 @@ import { applyGetters } from './session/getters'
 import { useAgentRunMetrics } from './useAgentRunMetrics'
 import { selectActiveConversationSignals, useConversationView } from './useConversationView'
 import { useExtensionTrackers } from './useExtensionTrackers'
-
-export { isSubSessionPath }
-
-import type { AwaitingPrompt, QueueMode } from './session/sessionEventPipe'
-export type { AwaitingPrompt, QueueMode } from './session/sessionEventPipe'
-
 import { useRemoteSessionSync } from './useRemoteSessionSync'
 import { useSessionHistory } from './useSessionHistory'
 import { useSessionIndex } from './useSessionIndex'
 import { useTodoFiles } from './useTodoFiles'
 
-export { buildSessionPromptText }
+import type { AwaitingPrompt, QueueMode } from './session/sessionEventPipe'
+export type { AwaitingPrompt, QueueMode }
+export { buildSessionPromptText, isSubSessionPath }
 
 export function useOpenPiSession() {
-  // ── Core session state ────────────────────────────────────────────────────
   const [ready, setReady] = createSignal<SessionReady | null>(null)
   const [messages, setMessages] = createSignal<Message[]>([])
   const [isStreaming, setIsStreaming] = createSignal(false)
@@ -75,6 +70,9 @@ export function useOpenPiSession() {
     steeringQueue,
     followUpQueue,
     sessionName,
+    currentModel,
+    thinkingLevel,
+    models,
     hasMoreBefore: sessionHistory.hasMoreHistoryBefore,
     isLoadingOlder: sessionHistory.isLoadingOlderHistory,
     loadOlder: sessionHistory.loadOlderSessionMessages,
@@ -85,7 +83,6 @@ export function useOpenPiSession() {
     setError,
   })
 
-  // ── Refs — plain variables assigned via ref= callbacks ──────────────────
   const refs: SessionPipeRefs & {
     textareaEl: HTMLTextAreaElement | undefined
     bottomEl: HTMLDivElement | undefined
@@ -97,7 +94,6 @@ export function useOpenPiSession() {
     bottomEl: undefined,
   }
 
-  // ── Helpers ───────────────────────────────────────────────────────────────
   const refreshContextUsage = async () => {
     try {
       const stats = await window.openpi.getSessionStats()
@@ -122,7 +118,9 @@ export function useOpenPiSession() {
     setSteeringQueue,
     setFollowUpQueue,
     setSessionNameState,
+    setCurrentModel,
     setThinkingLevelState,
+    setPendingOrchestrator: conversationView.setPendingOrchestrator,
     setMessages,
     setBranchLeafId,
     setTreeVersion,
@@ -142,6 +140,7 @@ export function useOpenPiSession() {
     setError,
     setMessages,
     setThinkingLevelState,
+    setPendingOrchestrator: conversationView.setPendingOrchestrator,
     setSessionNameState,
     setBranchLeafId,
     refreshContextUsage,
@@ -149,7 +148,6 @@ export function useOpenPiSession() {
     sessionHistory,
   })
 
-  // ── Effects ────────────────────────────────────────────────────────────────
   const resolvers = createTaskCardResolvers({
     trackers,
     taskHistory,
@@ -169,7 +167,6 @@ export function useOpenPiSession() {
     sessionIndex,
   })
 
-  // ── IPC subscriptions (mounted once, cleaned up on unmount) ──────────────
   registerSessionIpc({
     refs,
     handleEvent,
@@ -188,6 +185,7 @@ export function useOpenPiSession() {
     setSessionNameState,
     setCurrentModel,
     setThinkingLevelState,
+    setPendingOrchestrator: conversationView.setPendingOrchestrator,
     setIsStreaming,
     setBranchLeafId,
     setContextPercent,
@@ -195,8 +193,6 @@ export function useOpenPiSession() {
     setGitBranch,
     setGitStats,
   })
-
-  // ── Actions ───────────────────────────────────────────────────────────────
 
   const {
     openWorkspace,
@@ -267,7 +263,8 @@ export function useOpenPiSession() {
       models,
       error,
       queueMode,
-      currentModel,
+      currentModel: activeView.currentModel,
+      orchestrator: activeView.orchestrator,
       workspaces: sessionIndex.workspaces,
       sessions: sessionIndex.sessions,
       sessionsLoaded: sessionIndex.sessionsLoaded,
@@ -286,7 +283,7 @@ export function useOpenPiSession() {
       sessionName: activeView.sessionName,
       contextPercent,
       sessionStats,
-      thinkingLevel,
+      thinkingLevel: activeView.thinkingLevel,
       hasMoreHistoryBefore: activeView.hasMoreHistoryBefore,
       isLoadingOlderHistory: activeView.isLoadingOlderHistory,
       tasks: trackers.tasks,

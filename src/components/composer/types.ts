@@ -7,9 +7,11 @@ import type { FileLineComment } from '../../lib/fileLineComments'
 import type {
   ConversationPermissionState,
   ModelInfo,
+  OpenPiOrchestratorView,
   OpenPiQueuedItem,
   PermissionMode,
   SessionStats,
+  SetOrchestrator,
   SkillItem,
 } from '../../lib/ipc'
 import type { RunUsage } from '../../lib/runUsage'
@@ -68,7 +70,9 @@ export interface ComposerProps {
   // Model
   models: ModelInfo[]
   currentModel: ModelInfo | null
-  onSelectModel: (model: ModelInfo) => void
+  onSelectModel: (model: ModelInfo, thinkingLevel?: string) => void
+  orchestrator?: OpenPiOrchestratorView | null
+  onSetOrchestrator?: (payload: SetOrchestrator) => void
   // Thinking
   thinkingLevel: string
   onThinkingLevel: (level: string) => void

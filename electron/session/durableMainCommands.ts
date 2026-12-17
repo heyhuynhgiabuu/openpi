@@ -1,19 +1,15 @@
-import {
-  clampThinkingLevel,
-  getSupportedThinkingLevels,
-  type ModelThinkingLevel,
-} from '@earendil-works/pi-ai'
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { ModelInfo, SessionReady } from '../../src/lib/ipc'
-import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { sessionInfoMessage, statsMessage } from '../pi/durableInfo'
-import { errorText } from '../pi/durablePrompt'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
-import { createOpenPiSettingsStore } from '../services/settingsStore'
-import { parseThinkingLevel } from './durableAuthSync'
 import { dispatchInputCommand } from './durableMainInput'
-import { toModelInfo } from './durableMainProviders'
+import {
+  handleSetModelCommand,
+  handleSetOrchestratorCommand,
+  handleSetThinkingCommand,
+} from './durableMainModelCommands'
 import { durableSessionPath } from './durablePath'
 
 /**
@@ -63,20 +59,6 @@ export interface DurableMainCommandDeps {
   reloadActive: () => Promise<SessionReady>
 }
 
-const THINKING_LEVELS: readonly ModelThinkingLevel[] = [
-  'off',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-]
-
-function isThinkingLevel(value: string): value is ModelThinkingLevel {
-  return (THINKING_LEVELS as readonly string[]).includes(value)
-}
-
 export async function dispatchDurableCommand(
   cmd: SidecarCommand,
   deps: DurableMainCommandDeps
@@ -115,71 +97,14 @@ export async function dispatchDurableCommand(
       return
     }
 
-    case 'set_model': {
-      const runtime = await deps.getModelsRuntime()
-      const model = runtime.models.getModel(cmd.provider, cmd.modelId)
-      if (!model) {
-        deps.log('warn', `[durable] model ${cmd.provider}/${cmd.modelId} not found`)
-        return
-      }
-      const remote = isRemoteWorkspaceKey(active.cwd)
-      const settings = createOpenPiSettingsStore({
-        agentDir: deps.getAgentDir(),
-        cwd: remote ? undefined : active.cwd,
-        projectTrusted: remote ? false : (deps.isWorkspaceTrusted?.(active.cwd) ?? false),
-      })
-      const modelKey = `${cmd.provider}/${cmd.modelId}`
-      const configuredForModel = parseThinkingLevel(settings.getModelThinkingLevels()[modelKey])
-      const prevThinking = active.thinkingLevel
-      const nextThinking = clampThinkingLevel(model, configuredForModel ?? prevThinking)
-      const change: {
-        model: { provider: string; modelId: string }
-        thinkingLevel?: ModelThinkingLevel
-      } = { model: { provider: cmd.provider, modelId: cmd.modelId } }
-      if (nextThinking !== prevThinking) change.thinkingLevel = nextThinking
-      await harness.configure(convId, change)
-      active.model = toModelInfo(model)
-      active.thinkingLevels = getSupportedThinkingLevels(model)
-      active.thinkingLevel = nextThinking
-      try {
-        settings.setDefaultModel(cmd.provider, cmd.modelId)
-      } catch (err) {
-        deps.log('warn', `[durable] failed to persist default model: ${errorText(err)}`)
-      }
-      deps.emitMessage({
-        type: 'session_event',
-        event: { type: 'model_changed', model: active.model },
-      })
-      if (nextThinking !== prevThinking) {
-        deps.emitMessage({
-          type: 'session_event',
-          event: { type: 'thinking_changed', level: nextThinking },
-        })
-      }
-      await deps.syncActiveSessionRow()
-      return
-    }
+    case 'set_model':
+      return handleSetModelCommand(cmd, active, harness, deps)
 
-    case 'set_thinking': {
-      if (!isThinkingLevel(cmd.level)) return
-      if (active.thinkingLevels.length > 0 && !active.thinkingLevels.includes(cmd.level)) return
-      await harness.configure(convId, { thinkingLevel: cmd.level })
-      active.thinkingLevel = cmd.level
-      try {
-        const modelKey = active.model ? `${active.model.provider}/${active.model.id}` : undefined
-        createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultThinkingLevel(
-          cmd.level,
-          modelKey
-        )
-      } catch (err) {
-        deps.log('warn', `[durable] failed to persist default thinking level: ${errorText(err)}`)
-      }
-      deps.emitMessage({
-        type: 'session_event',
-        event: { type: 'thinking_changed', level: cmd.level },
-      })
-      return
-    }
+    case 'set_thinking':
+      return handleSetThinkingCommand(cmd, active, harness, deps)
+
+    case 'set_orchestrator':
+      return handleSetOrchestratorCommand(cmd, active, harness, deps)
 
     case 'get_stats': {
       const stats = await harness.stats(convId)
