@@ -68,6 +68,7 @@ export function McpServerRow(props: McpServerRowProps) {
           when={props.server.scope === 'global'}
           fallback={
             <>
+              <span class="mcp-pill">{props.server.exposure}</span>
               <span class={`mcp-pill ${props.server.blockedByTrust ? 'mcp-pill-warn' : ''}`}>
                 {props.server.blockedByTrust
                   ? 'Untrusted'

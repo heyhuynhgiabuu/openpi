@@ -62,6 +62,7 @@ describe('McpStatusSection', () => {
     ))
 
     expect(getByText(/https:\/\/docs\.example\.test/)).toBeTruthy()
+    expect(getByText('deferred')).toBeTruthy()
 
     await fireEvent.click(getByRole('switch', { name: 'Disable docs' }))
     await vi.waitFor(() =>
