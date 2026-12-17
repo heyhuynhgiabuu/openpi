@@ -4,10 +4,12 @@ import type {
   OpenPiCompactionStatus,
   OpenPiLiveState,
   OpenPiNestedToolSlot,
+  OpenPiQueuedItem,
   OpenPiToolSlot,
 } from '../../../src/lib/ipc/conversationView'
 import { redact } from '../../services/secretRedact'
 import { authExpiredProvider } from './authFailure'
+import { stripInjectedContextPrefix } from './queueText'
 import { extractTextContent } from './viewEntryProjection'
 export { projectSubagents } from './viewSubagentProjection'
 
@@ -218,22 +220,43 @@ export function projectLiveDoc(docs: Readonly<Record<string, JsonObject>>): {
   }
 }
 
+const imagePartSchema = z.object({ type: z.literal('image') }).passthrough()
+
 export function projectInboxQueue(
   docs: Readonly<Record<string, JsonObject>>,
-  queuedTextFor?: (submissionId: number) => string | undefined
-): { steering: string[]; followUp: string[] } {
+  queuedTextFor?: (submissionId: number) => string | undefined,
+  queuedDraftFor?: (submissionId: number) => string | undefined
+): { steering: string[]; followUp: string[]; items: OpenPiQueuedItem[] } {
   const parsed = inboxDocSchema.safeParse(docs['pi.inbox'])
-  if (!parsed.success) return { steering: [], followUp: [] }
+  if (!parsed.success) return { steering: [], followUp: [], items: [] }
   const steering: string[] = []
   const followUp: string[] = []
+  const items: OpenPiQueuedItem[] = []
   for (const item of parsed.data.items ?? []) {
-    if (item.mode === 'write') continue
-    const extracted = queuedTextFor?.(item.id) ?? extractTextContent(item.content)
+    if (item.mode === 'write' || item.id <= 0) continue
+    const hasImages =
+      Array.isArray(item.content) && item.content.some((p) => imagePartSchema.safeParse(p).success)
+    const rawExtracted = extractTextContent(item.content)
+    const fallbackDraft = stripInjectedContextPrefix(rawExtracted)
+    const draftText = queuedDraftFor?.(item.id) ?? fallbackDraft
     const hasNonTextParts = Array.isArray(item.content) && item.content.length > 0
-    const text = extracted || (hasNonTextParts ? '(queued message)' : '')
-    if (!text) continue
-    if (item.mode === 'steer') steering.push(text)
-    else followUp.push(text)
+    const displayText =
+      queuedTextFor?.(item.id) ??
+      (fallbackDraft ||
+        (hasImages
+          ? '[image input]'
+          : hasNonTextParts
+            ? '(queued message)'
+            : rawExtracted
+              ? '(attached context)'
+              : ''))
+    if (!displayText) continue
+    if (item.mode === 'steer') steering.push(displayText)
+    else followUp.push(displayText)
+    const projected: OpenPiQueuedItem = { id: item.id, mode: item.mode, text: displayText }
+    if (draftText) projected.draftText = draftText
+    if (hasImages) projected.hasImages = true
+    items.push(projected)
   }
-  return { steering, followUp }
+  return { steering, followUp, items }
 }

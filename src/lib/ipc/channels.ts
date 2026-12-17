@@ -13,6 +13,7 @@ export const IPC = {
   SESSION_FOLLOW_UP: 'openpi:session-follow-up',
   SESSION_BASH: 'openpi:session-bash',
   SESSION_ABORT: 'openpi:session-abort',
+  ABORT_SUBMISSION: 'openpi:abort-submission',
   GET_MODELS: 'openpi:get-models',
   SET_MODEL: 'openpi:set-model',
   SET_THINKING: 'openpi:set-thinking',

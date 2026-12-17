@@ -177,7 +177,14 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
       'bash',
     ])
     expect(view.entries[3]?.compactionSummary).toBe('Earlier work')
-    expect(view.queue).toEqual({ steering: ['Focus on tests'], followUp: ['(queued message)'] })
+    expect(view.queue).toEqual({
+      steering: ['Focus on tests'],
+      followUp: ['[image input]'],
+      items: [
+        { id: 70, mode: 'steer', text: 'Focus on tests', draftText: 'Focus on tests' },
+        { id: 71, mode: 'followUp', text: '[image input]', hasImages: true },
+      ],
+    })
     expect(view.subagents.map((s) => s.taskId)).toEqual([60, 61])
   })
 

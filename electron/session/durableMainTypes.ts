@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type {
+  AbortSubmissionResult,
   ConversationPermissionState,
   ConversationViewLoadOlderResult,
   ConversationViewPatch,
@@ -82,6 +83,7 @@ export interface DurableMainHost {
   endRemoval(conversationId: number): void
   detachForeground(): Promise<void>
   abortConversation(conversationId: number): Promise<void>
+  abortSubmission(conversationId: number, submissionId: number): Promise<AbortSubmissionResult>
   exportConversation(conversationId: number, targetPath: string): Promise<void>
   getSessionTree(conversationId: number, leafId?: string): Promise<SessionTreeResponse>
   getSessionTrajectory(conversationId: number, leafId?: string): Promise<SessionTrajectoryResponse>

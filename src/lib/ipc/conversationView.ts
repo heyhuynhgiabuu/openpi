@@ -195,6 +195,26 @@ export const sendSubagentMessageResultSchema = z.object({
 })
 export type SendSubagentMessageResult = z.infer<typeof sendSubagentMessageResultSchema>
 
+export const openPiQueuedItemSchema = z.object({
+  id: z.number().int().positive(),
+  mode: z.enum(['steer', 'followUp']),
+  text: z.string(),
+  draftText: z.string().optional(),
+  hasImages: z.boolean().optional(),
+})
+export type OpenPiQueuedItem = z.infer<typeof openPiQueuedItemSchema>
+
+export const abortSubmissionRequestSchema = z.object({
+  conversationId: z.number().int().positive(),
+  submissionId: z.number().int().positive(),
+})
+export type AbortSubmissionRequest = z.infer<typeof abortSubmissionRequestSchema>
+
+export const abortSubmissionResultSchema = z.object({
+  status: z.enum(['aborted', 'already_placed', 'settled', 'not_found']),
+})
+export type AbortSubmissionResult = z.infer<typeof abortSubmissionResultSchema>
+
 export const openPiConversationViewSchema = z.object({
   conversationId: z.number().int(),
   sessionId: z.string(),
@@ -210,6 +230,7 @@ export const openPiConversationViewSchema = z.object({
   queue: z.object({
     steering: z.array(z.string()),
     followUp: z.array(z.string()),
+    items: z.array(openPiQueuedItemSchema).optional(),
   }),
   subagents: z.array(openPiSubagentNodeSchema),
 })

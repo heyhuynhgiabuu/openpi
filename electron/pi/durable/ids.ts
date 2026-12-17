@@ -1,4 +1,4 @@
-import type { ConversationId, EntryId, TaskId } from '@earendil-works/pi-durable'
+import type { ConversationId, EntryId, SubmissionId, TaskId } from '@earendil-works/pi-durable'
 
 /**
  * A conversation id read back from where this app stored it (a session's identity).
@@ -24,4 +24,10 @@ export function taskIdOf(value: number): TaskId {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`invalid task id: ${value}`)
   // SAFETY: a branded id is a plain number at runtime; the brand is compile-time only.
   return value as TaskId
+}
+
+export function submissionIdOf(value: number): SubmissionId {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`invalid submission id: ${value}`)
+  // SAFETY: a branded id is a plain number at runtime; the brand is compile-time only.
+  return value as SubmissionId
 }

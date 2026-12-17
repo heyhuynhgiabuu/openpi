@@ -9,12 +9,13 @@ import {
   type Storage,
   type UserInput,
 } from '@earendil-works/pi-durable'
+import type { AbortSubmissionResult } from '../../../src/lib/ipc'
 import { runAndRecord, type BashRunner } from './bash'
 import { forkAtLine, navigate } from './branches'
-import { conversationIdOf } from './ids'
+import { conversationIdOf, submissionIdOf } from './ids'
 import { runCompaction } from './compaction'
 import { effectiveAgentCwd } from './multiHarnessEnv'
-import type { QueuedTexts } from './queued'
+import type { QueuedTextInput, QueuedTexts } from './queued'
 import type { SessionFileHeader } from './sessionFile'
 import { computeStats, SESSION_NAME_KIND } from './stats'
 import { countLifetimeTurnsAndTools } from './statsMetrics'
@@ -74,7 +75,7 @@ export async function promptConversation(
 }
 
 // The queue tracker displays strings — image input falls back to its label.
-function queueLabel(content: UserInput, displayText?: string): string {
+function queueLabel(content: UserInput, displayText?: QueuedTextInput): QueuedTextInput {
   if (displayText !== undefined) return displayText
   return typeof content === 'string' ? content : '[image input]'
 }
@@ -84,13 +85,12 @@ export async function queueConversation(
   content: UserInput,
   mode: 'steer' | 'followUp',
   ctx: Context,
-  displayText?: string,
+  displayText?: QueuedTextInput,
   requestId?: string
 ) {
-  const label = queueLabel(content, displayText)
+  const label = entry.queued.expect(queueLabel(content, displayText))
   const effectiveRequestId =
     requestId ?? `queue:${Number(entry.conversation.id)}:${mode}:${randomUUID()}`
-  entry.queued.expect(label)
   let submission: Awaited<ReturnType<Conversation['submit']>>
   try {
     submission = await entry.conversation.submit(
@@ -107,6 +107,22 @@ export async function queueConversation(
   const settled = submission.wait(ctx).then((s) => settledSubmitResult(entry.conversation, s, ctx))
   settled.then(forget, forget)
   return { settled }
+}
+
+export async function abortQueuedSubmission(
+  harness: Harness,
+  entry: TrackedConversation | undefined,
+  submissionId: number,
+  ctx: Context
+): Promise<AbortSubmissionResult> {
+  if (!entry) return { status: 'not_found' }
+  const status = await harness.abortSubmission(
+    submissionIdOf(submissionId),
+    ctx,
+    entry.conversation.id
+  )
+  if (status === 'aborted') entry.queued.forget(submissionId)
+  return { status }
 }
 
 export async function statsForConversation(

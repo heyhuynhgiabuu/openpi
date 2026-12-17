@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { prepareActivePromptInput, type InputImageModelsRuntime } from '../pi/durable/inputImages'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import { formatQueuedTexts } from '../pi/durable/queueText'
 import { promptText, errorText } from '../pi/durablePrompt'
 import type { SidecarCommand } from '../pi/hostProtocol'
 import type { ActiveDurableContext, DurableMainCommandDeps } from './durableMainCommands'
@@ -64,13 +65,8 @@ export async function dispatchInputCommand(
     return
   }
   const mode = cmd.type === 'steer' ? 'steer' : 'followUp'
-  const queued = await harness.queue(
-    convId,
-    prepared.content,
-    mode,
-    prepared.displayText,
-    requestId
-  )
+  const queuedTexts = formatQueuedTexts(cmd.text, cmd.images?.length ?? 0)
+  const queued = await harness.queue(convId, prepared.content, mode, queuedTexts, requestId)
   void queued.settled
     .then(() => deps.syncActiveSessionRow(origin))
     .catch((err) => deps.log('warn', `[durable] queued prompt failed: ${errorText(err)}`))

@@ -35,7 +35,8 @@ export async function snapshotConversationView(
   meta: ConversationViewMeta,
   queuedTextFor: (submissionId: number) => string | undefined,
   ctx: Context,
-  limit?: number
+  limit?: number,
+  queuedDraftFor?: (submissionId: number) => string | undefined
 ): Promise<OpenPiConversationView> {
   const watch = await conversation.watch(ctx, limit ? { min: limit } : undefined)
   let graphWatch: Awaited<ReturnType<Harness['watchTaskGraph']>> | undefined
@@ -48,6 +49,7 @@ export async function snapshotConversationView(
       subagentRegistry: registry,
       meta,
       queuedTextFor,
+      queuedDraftFor,
     })
   } finally {
     await Promise.all([
@@ -97,12 +99,23 @@ export async function attachLiveViewSubscription(params: {
   conversation: Conversation
   getMeta: () => ConversationViewMeta
   queuedTextFor: (submissionId: number) => string | undefined
+  queuedDraftFor?: (submissionId: number) => string | undefined
   listener: (patch: ConversationViewPatch) => void
   onWarn: (error: unknown) => void
   ctx: Context
   flushMs?: number
 }): Promise<LiveViewSubscription> {
-  const { harness, conversation, getMeta, queuedTextFor, listener, onWarn, ctx, flushMs } = params
+  const {
+    harness,
+    conversation,
+    getMeta,
+    queuedTextFor,
+    queuedDraftFor,
+    listener,
+    onWarn,
+    ctx,
+    flushMs,
+  } = params
   let convWatch: Awaited<ReturnType<Conversation['watch']>> | undefined
   let graphWatch: Awaited<ReturnType<Harness['watchTaskGraph']>> | undefined
   let registryWatch: DocumentWatch<SubagentRegistryState> | undefined
@@ -131,6 +144,7 @@ export async function attachLiveViewSubscription(params: {
         subagentRegistry: latestRegistry,
         meta: getMeta(),
         queuedTextFor,
+        queuedDraftFor,
       })
 
     const broadcaster: ConversationDeltaBroadcaster = createConversationDeltaBroadcaster(

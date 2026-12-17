@@ -19,6 +19,8 @@ import type {
 } from '../../src/lib/ipc'
 import {
   IPC,
+  abortSubmissionRequestSchema,
+  abortSubmissionResultSchema,
   sessionBashSchema,
   sessionListOptionsSchema,
   sessionPromptSchema,
@@ -208,6 +210,14 @@ export function registerSessionsIpc(deps: SessionsIpcDeps): void {
   deps.ipcMain.handle(IPC.SESSION_ABORT, async () => {
     if (!deps.getSessionState()) return
     deps.sendSidecar({ type: 'abort' })
+  })
+
+  deps.ipcMain.handle(IPC.ABORT_SUBMISSION, async (_event, raw: unknown) => {
+    const parsed = abortSubmissionRequestSchema.parse(raw)
+    const durableHost = deps.getDurableMainHost?.()
+    if (!durableHost) return abortSubmissionResultSchema.parse({ status: 'not_found' })
+    const result = await durableHost.abortSubmission(parsed.conversationId, parsed.submissionId)
+    return abortSubmissionResultSchema.parse(result)
   })
 
   deps.ipcMain.handle(IPC.GET_SESSION_STATS, async (): Promise<SessionStats> => {

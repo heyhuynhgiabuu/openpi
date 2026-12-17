@@ -145,6 +145,8 @@ export async function openMultiDurableHarness(
       await env.permissions.clearTurnSkipPreApply(id)
       return ops.queueConversation(requireTracked(id), content, mode, ctx, displayText, requestId)
     },
+    abortSubmission: (id, submissionId) =>
+      ops.abortQueuedSubmission(harness, tracked.get(id), submissionId, ctx),
     getImageProcessor: () => env.getImageProcessor(),
     async abort(conversationId: number): Promise<void> {
       const entry = requireTracked(conversationId)
@@ -208,7 +210,8 @@ export async function openMultiDurableHarness(
         meta,
         e.queued.textFor,
         ctx,
-        limit
+        limit,
+        e.queued.draftFor
       )
     },
     loadOlderEntries: (id, beforeEntryId, limit) =>
@@ -225,6 +228,7 @@ export async function openMultiDurableHarness(
         conversation: entry.conversation,
         getMeta,
         queuedTextFor: entry.queued.textFor,
+        queuedDraftFor: entry.queued.draftFor,
         listener,
         onWarn: warnWatch,
         ctx,

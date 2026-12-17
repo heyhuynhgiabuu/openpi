@@ -7,6 +7,7 @@ import type { FileLineComment } from '../../lib/fileLineComments'
 import type {
   ConversationPermissionState,
   ModelInfo,
+  OpenPiQueuedItem,
   PermissionMode,
   SessionStats,
   SkillItem,
@@ -32,6 +33,9 @@ export interface ComposerProps {
   promptHistory: string[]
   steeringQueue: string[]
   followUpQueue: string[]
+  queuedItems?: OpenPiQueuedItem[]
+  onWithdrawQueued?: (item: OpenPiQueuedItem) => Promise<unknown>
+  onDeleteQueued?: (item: OpenPiQueuedItem) => Promise<unknown>
   setTextareaRef: (el: HTMLTextAreaElement) => void
   /** Workspace root path — used to fetch the file list for the context picker */
   cwd: string | null

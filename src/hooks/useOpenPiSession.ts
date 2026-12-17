@@ -10,6 +10,7 @@ import type { Message } from '../types/session'
 import { createSessionNavigation, type ParentStackEntry } from './sessionNavigation'
 import { createComposerFocusController } from './session/composerFocus'
 import { createSessionActions } from './session/sessionActions'
+import { createQueueActions } from './session/queueActions'
 import { createSubagentActions } from './session/subagentActions'
 import { createSessionEventHandle, type SessionPipeRefs } from './session/sessionEventPipe'
 import { registerRefreshEffects, registerSessionIpc } from './session/sessionIpcWiring'
@@ -235,6 +236,15 @@ export function useOpenPiSession() {
       openDurableSubSession: (childConversationId: number) =>
         openSubSession(`durable://${childConversationId}`),
       ...createSubagentActions(durableConversationId, setError),
+      ...createQueueActions({
+        durableConversationId,
+        isStreaming: activeView.isStreaming,
+        input,
+        setInput,
+        setQueueMode,
+        getTextareaEl: () => refs.textareaEl,
+        setError,
+      }),
       popToParent,
       createNewSession,
       newSessionTarget,
@@ -268,6 +278,7 @@ export function useOpenPiSession() {
       gitStats,
       steeringQueue: activeView.steeringQueue,
       followUpQueue: activeView.followUpQueue,
+      queuedItems: activeView.queuedItems,
       remoteSessionStatus: remoteSync.remoteSessionStatus,
       remoteSessionMessages: remoteSync.remoteSessionMessages,
       remoteSessionUpdatedAt: remoteSync.remoteSessionUpdatedAt,
