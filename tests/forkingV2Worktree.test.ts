@@ -10,6 +10,7 @@ import {
   type DurableMainCommandDeps,
 } from '../electron/session/durableMainCommands'
 import { durableSessionPath } from '../electron/session/durablePath'
+import { canonicalizePath } from '../electron/session/sessionEntryUtils'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { getSessionWorktree, upsertSessionWorktree } from '../electron/session/worktreeStore'
 import type { SessionReady } from '../src/lib/ipc'
@@ -154,19 +155,20 @@ describe('Slice 4: Forking v2 guards and worktree propagation', () => {
         attach,
       })
 
+      const expectedRoot = canonicalizePath(rootDir)
       const ready = await cmdDeps.openForkedConversation(2, 2, wtDir, parentPath, rootDir)
-      expect(ready.rootCwd).toBe(fs.realpathSync(rootDir))
+      expect(ready.rootCwd).toBe(expectedRoot)
       expect(ready.worktreeBranch).toBe('wt/feat')
       const copiedWt = await getSessionWorktree(db.db, durableSessionPath(2))
       expect(copiedWt?.branchName).toBe('wt/feat')
       expect(copiedWt?.worktreePath).toBe(wtDir)
 
-      await cmdDeps.switchActiveBranch(3, 2, wtDir, fs.realpathSync(rootDir), parentPath)
+      await cmdDeps.switchActiveBranch(3, 2, wtDir, expectedRoot, parentPath)
       expect(attach).toHaveBeenLastCalledWith(
         expect.objectContaining({
           conversationId: 3,
           parentSessionPath: parentPath,
-          workspacePath: fs.realpathSync(rootDir),
+          workspacePath: expectedRoot,
         })
       )
     } finally {
