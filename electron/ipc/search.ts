@@ -2,6 +2,7 @@ import type { IpcMain } from 'electron'
 import type { FffFileResult, FffGrepMatch } from '../../src/lib/ipc'
 import { fffFileSearchRequestSchema, fffGrepRequestSchema, IPC } from '../../src/lib/ipc'
 import type * as FffHost from '../services/fffHost'
+import { searchLocalWorkspaceFiles } from '../services/localFileSearch'
 import type { DurableMainHost } from '../session/durableMainHost'
 
 interface SearchIpcDeps {
@@ -10,9 +11,12 @@ interface SearchIpcDeps {
   getWorkspaceKey?: () => string | null
   getDurableMainHost?: () => DurableMainHost | null
   ensureFffInitialized: (cwd: string) => Promise<typeof FffHost | null>
+  searchLocalFiles?: (cwd: string, query: string, pageSize?: number) => Promise<FffFileResult[]>
 }
 
 export function registerSearchIpc(deps: SearchIpcDeps): void {
+  const searchLocalFiles = deps.searchLocalFiles ?? searchLocalWorkspaceFiles
+
   deps.ipcMain.handle(
     IPC.FFF_FILE_SEARCH,
     async (_event, raw: unknown): Promise<FffFileResult[]> => {
@@ -29,9 +33,7 @@ export function registerSearchIpc(deps: SearchIpcDeps): void {
       }
       const cwd = deps.getCwd()
       if (!cwd) return []
-      const host = await deps.ensureFffInitialized(cwd)
-      if (!host) return []
-      return host.fffFileSearch(query, pageSize)
+      return searchLocalFiles(cwd, query, pageSize)
     }
   )
 

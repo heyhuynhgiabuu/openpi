@@ -4,7 +4,6 @@ import {
   buildKeybindingEntries,
   CATEGORY_LABELS,
   CATEGORY_ORDER,
-  formatKeyLabel,
   type KeybindingActionId,
   type KeybindingCategory,
   type KeybindingEntry,
@@ -13,8 +12,8 @@ import {
   loadCustomKeybindings,
   normalizeBinding,
   saveCustomKeybindings,
-  splitKeyCombo,
 } from '../../lib/keybindings'
+import { KeybindingRow } from './KeybindingRow'
 
 export function KeybindingsPane() {
   const [customBindings, setCustomBindings] = createSignal<KeybindingOverrides>({})
@@ -255,76 +254,18 @@ export function KeybindingsPane() {
                 </div>
                 <div class="kbd-section-body">
                   <For each={group.items}>
-                    {(entry) => {
-                      const isRecording = () => recordingId() === entry.id
-                      const hasConflict = () => conflicts().has(entry.id)
-                      const isDefault = () => !entry.isModified
-
-                      return (
-                        <div
-                          class={`kbd-row${isRecording() ? ' is-recording' : ''}${hasConflict() ? ' has-conflict' : ''}`}
-                        >
-                          <div class="kbd-row-left">
-                            <span class="kbd-row-label">{entry.label}</span>
-                            <span class="kbd-row-desc">{entry.description}</span>
-                          </div>
-                          <div class="kbd-row-right">
-                            <Show when={entry.keys !== 'Unassigned'}>
-                              <button
-                                type="button"
-                                class="kbd-row-reset"
-                                onClick={() => clearBinding(entry.id)}
-                                title={`Clear "${entry.label}" keybinding`}
-                              >
-                                <X size={10} />
-                              </button>
-                            </Show>
-                            <Show when={entry.isModified}>
-                              <button
-                                type="button"
-                                class="kbd-row-reset"
-                                onClick={() => resetBinding(entry.id)}
-                                title={`Reset "${entry.label}" to default: ${entry.defaultKeys}`}
-                              >
-                                <RotateCcw size={10} />
-                              </button>
-                            </Show>
-                            <Show when={isDefault()}>
-                              <span class="kbd-row-default-marker">default</span>
-                            </Show>
-                            <button
-                              type="button"
-                              class={`kbd-binding-btn${isRecording() ? ' is-recording' : ''}${entry.isModified ? ' is-modified' : ''}`}
-                              onClick={() =>
-                                isRecording() ? stopRecording() : startRecording(entry.id)
-                              }
-                              title={
-                                isRecording()
-                                  ? 'Press keys to record…'
-                                  : 'Click to change keybinding'
-                              }
-                              aria-label={`${isRecording() ? 'Recording' : 'Set'} keybinding for ${entry.label}`}
-                            >
-                              <Show
-                                when={!isRecording()}
-                                fallback={<span class="kbd-recording-text">Press keys…</span>}
-                              >
-                                <Show
-                                  when={entry.keys !== 'Unassigned'}
-                                  fallback={<span class="kbd-recording-text">Unassigned</span>}
-                                >
-                                  <For each={splitKeyCombo(entry.keys)}>
-                                    {(key) => (
-                                      <span class="kbd-key-chip">{formatKeyLabel(key)}</span>
-                                    )}
-                                  </For>
-                                </Show>
-                              </Show>
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    }}
+                    {(entry) => (
+                      <KeybindingRow
+                        entry={entry}
+                        isRecording={recordingId() === entry.id}
+                        hasConflict={conflicts().has(entry.id)}
+                        onClear={clearBinding}
+                        onReset={resetBinding}
+                        onToggleRecord={(id) =>
+                          recordingId() === id ? stopRecording() : startRecording(id)
+                        }
+                      />
+                    )}
                   </For>
                 </div>
               </section>

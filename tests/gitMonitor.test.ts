@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => {
     hasGitHost: vi.fn(() => true),
     getGitHost: vi.fn(async () => gitHost),
     hasFffHost: vi.fn(() => false),
-    getFffHost: vi.fn(async () => ({ destroyFff: vi.fn() })),
+    getFffHost: vi.fn(async () => ({ destroyFff: vi.fn(), destroyFffIfDifferent: vi.fn() })),
+    destroyLocalSearchHosts: vi.fn(),
   }
 })
 
@@ -21,6 +22,7 @@ vi.mock('../electron/services/mainHosts', () => ({
   getGitHost: mocks.getGitHost,
   hasFffHost: mocks.hasFffHost,
   getFffHost: mocks.getFffHost,
+  destroyLocalSearchHosts: mocks.destroyLocalSearchHosts,
 }))
 
 import { createRestartGitMonitoring } from '../electron/services/gitMonitor'
@@ -43,6 +45,7 @@ describe('createRestartGitMonitoring', () => {
     expect(remoteGitPoll.start).toHaveBeenCalledWith(key)
     expect(mocks.gitHost.stopGitPoll).toHaveBeenCalled()
     expect(mocks.gitHost.stopFileTreeWatch).toHaveBeenCalled()
+    expect(mocks.destroyLocalSearchHosts).toHaveBeenCalled()
     expect(mocks.gitHost.startGitPoll).not.toHaveBeenCalled()
   })
 

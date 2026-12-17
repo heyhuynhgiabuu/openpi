@@ -146,6 +146,10 @@ export function destroyFff(closeConnection = false): void {
   currentCwd = null
 }
 
+export function destroyFffIfDifferent(cwd: string): void {
+  if (currentCwd && currentCwd !== cwd) destroyFff()
+}
+
 // ─── File search ──────────────────────────────────────────────────────────────
 
 /**
