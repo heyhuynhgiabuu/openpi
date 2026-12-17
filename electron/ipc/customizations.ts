@@ -1,9 +1,10 @@
-import type { IpcMain } from 'electron'
+import { shell, type IpcMain } from 'electron'
 import type { CustomizationsInventory, McpMutationResult } from '../../src/lib/ipc'
 import {
   customizationsInventorySchema,
   IPC,
   mcpMutationResultSchema,
+  mcpOAuthServerRequestSchema,
   mcpRemoveServerRequestSchema,
   mcpSaveServerRequestSchema,
   mcpUpdateServerRequestSchema,
@@ -61,11 +62,17 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
   deps.ipcMain.handle(IPC.GET_CUSTOMIZATIONS, async (): Promise<CustomizationsInventory> => {
     const { discoverCustomizations } = await deps.getCustomizationsHost()
     const cwd = deps.getCwd()
+    const oauthManager = await deps
+      .getDurableMainHost?.()
+      ?.getMcpOAuth?.()
+      .catch(() => null)
+    const oauthStatuses = oauthManager ? await oauthManager.listStatuses() : undefined
     const inventory = await discoverCustomizations({
       cwd,
       agentDir: deps.getAgentDir(),
       workspaceTrusted: cwd ? deps.isWorkspaceTrusted(cwd) : false,
       runtime: 'durable',
+      oauthStatuses,
     })
     return customizationsInventorySchema.parse(inventory)
   })
@@ -123,6 +130,13 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
             if (!approved) return mcpMutationResultSchema.parse({ ok: false, cancelled: true })
           }
         }
+        if (input.enabled === false) {
+          const oauthManager = await deps
+            .getDurableMainHost?.()
+            ?.getMcpOAuth?.()
+            .catch(() => null)
+          oauthManager?.cancelSignIn(input.name)
+        }
         await updateGlobalMcpServer(deps.getAgentDir(), input)
         await deps.getDurableMainHost?.()?.reloadMcp()
         return mcpMutationResultSchema.parse({ ok: true })
@@ -137,6 +151,11 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
     async (_event, raw: unknown): Promise<McpMutationResult> => {
       const { name } = mcpRemoveServerRequestSchema.parse(raw)
       try {
+        const oauthManager = await deps
+          .getDurableMainHost?.()
+          ?.getMcpOAuth?.()
+          .catch(() => null)
+        oauthManager?.cancelSignIn(name)
         await removeGlobalMcpServer(deps.getAgentDir(), name)
         await deps.getDurableMainHost?.()?.reloadMcp()
         return mcpMutationResultSchema.parse({ ok: true })
@@ -148,10 +167,70 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
 
   deps.ipcMain.handle(IPC.MCP_RELOAD, async (): Promise<McpMutationResult> => {
     try {
-      await deps.getDurableMainHost?.()?.reloadMcp()
+      await deps.getDurableMainHost?.()?.reloadMcp({ forceWorkspaces: true })
       return mcpMutationResultSchema.parse({ ok: true })
     } catch (error) {
       return errorResult(error)
     }
   })
+
+  deps.ipcMain.handle(
+    IPC.MCP_OAUTH_SIGN_IN,
+    async (_event, raw: unknown): Promise<McpMutationResult> => {
+      const { name } = mcpOAuthServerRequestSchema.parse(raw)
+      const host = deps.getDurableMainHost?.()
+      if (!host) return mcpMutationResultSchema.parse({ ok: false, error: 'Host unavailable.' })
+      try {
+        const oauthManager = await host.getMcpOAuth()
+        const cwd = deps.getCwd()
+        return mcpMutationResultSchema.parse(
+          await oauthManager.signIn(name, {
+            agentDir: deps.getAgentDir(),
+            cwd,
+            workspaceTrusted: cwd ? deps.isWorkspaceTrusted(cwd) : false,
+            openExternal: (url) => shell.openExternal(url),
+            reloadMcp: (opts) => host.reloadMcp(opts),
+          })
+        )
+      } catch (error) {
+        return errorResult(error)
+      }
+    }
+  )
+
+  deps.ipcMain.handle(
+    IPC.MCP_OAUTH_CANCEL_SIGN_IN,
+    async (_event, raw: unknown): Promise<McpMutationResult> => {
+      const { name } = mcpOAuthServerRequestSchema.parse(raw)
+      const oauthManager = await deps
+        .getDurableMainHost?.()
+        ?.getMcpOAuth?.()
+        .catch(() => null)
+      oauthManager?.cancelSignIn(name)
+      return mcpMutationResultSchema.parse({ ok: true })
+    }
+  )
+
+  deps.ipcMain.handle(
+    IPC.MCP_OAUTH_SIGN_OUT,
+    async (_event, raw: unknown): Promise<McpMutationResult> => {
+      const { name } = mcpOAuthServerRequestSchema.parse(raw)
+      const host = deps.getDurableMainHost?.()
+      if (!host) return mcpMutationResultSchema.parse({ ok: false, error: 'Host unavailable.' })
+      try {
+        const oauthManager = await host.getMcpOAuth()
+        const cwd = deps.getCwd()
+        return mcpMutationResultSchema.parse(
+          await oauthManager.signOut(name, {
+            agentDir: deps.getAgentDir(),
+            cwd,
+            workspaceTrusted: cwd ? deps.isWorkspaceTrusted(cwd) : false,
+            reloadMcp: (opts) => host.reloadMcp(opts),
+          })
+        )
+      } catch (error) {
+        return errorResult(error)
+      }
+    }
+  )
 }

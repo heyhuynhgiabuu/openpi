@@ -44,7 +44,7 @@ export interface MultiHarnessEnvironment {
   evictRemoteTarget(targetId: string): void
   installCodemode(): { close(): Promise<void> }
   installMcp(): Promise<(() => Promise<void>) | undefined>
-  reloadMcp(): Promise<void>
+  reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
   syncWorkspaceTrust(workspacePath: string): Promise<void>
   foreignMcpExtensionsFor(workspacePath: string): string[]
   searchWorkspaceFiles(
@@ -171,6 +171,7 @@ export function createMultiHarnessEnvironment(
     localWorkspaceOf,
     warnedUntrusted: warnedUntrustedWorkspaces,
     diagnostics,
+    mcpOAuth: options.mcpOAuth,
   })
   if (options.tools !== false && options.subagents !== false) {
     const isRemoteSub = async (cwd?: string, sub?: SubagentResolveContext): Promise<boolean> =>
@@ -250,9 +251,9 @@ export function createMultiHarnessEnvironment(
       await mcpController.sync(options.initialWorkspacePath ?? '')
       return () => mcpController.close()
     },
-    async reloadMcp() {
+    async reloadMcp(reloadOptions) {
       customizationsCache.clear()
-      await mcpController.reloadGlobal()
+      await mcpController.reloadGlobal(reloadOptions)
     },
     async syncWorkspaceTrust(ws: string) {
       customizationsCache.clear()

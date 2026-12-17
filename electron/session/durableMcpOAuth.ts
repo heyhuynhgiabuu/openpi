@@ -1,0 +1,72 @@
+import { safeStorage } from 'electron'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import type { DurableMcpOAuthHooks } from '../pi/durable/mcpTransport'
+import {
+  createElectronSafeStorageCipher,
+  SafeStorageCredentialStore,
+} from '../services/credentials/credentialStore'
+import { McpOAuthManager } from '../services/mcpOAuthManager'
+import { McpOAuthStore } from '../services/mcpOAuthStore'
+import { runStartupAuthSync } from './durableAuthSync'
+import type { SessionIndexStore } from './sessionIndex'
+
+/** Lazy credential, startup auth sync, and desktop-only MCP OAuth host on `openpi.sqlite`. */
+export function createDurableAuthHosts(deps: {
+  db: SqliteDatabase
+  sessionIndex: SessionIndexStore
+  getAgentDir: () => string
+  isClosed: () => boolean
+  assertOpen: () => void
+  log: (level: 'info' | 'warn' | 'error', text: string) => void
+}) {
+  let credentialStorePromise: Promise<SafeStorageCredentialStore> | null = null
+  let authSyncPromise: Promise<void> | null = null
+  let managerPromise: Promise<McpOAuthManager> | null = null
+
+  const getCredentialStore = () => {
+    deps.assertOpen()
+    return (credentialStorePromise ??= SafeStorageCredentialStore.open(
+      deps.db,
+      createElectronSafeStorageCipher(safeStorage)
+    ))
+  }
+
+  const ensureAuthSynced = () =>
+    deps.isClosed()
+      ? Promise.resolve()
+      : (authSyncPromise ??= getCredentialStore().then((credentialStore) =>
+          runStartupAuthSync({
+            agentDir: deps.getAgentDir(),
+            sessionIndex: deps.sessionIndex,
+            credentialStore,
+            safeStorageAvailable: safeStorage.isEncryptionAvailable(),
+            emitWarning: (msg) => deps.log('warn', `[auth-import] ${msg}`),
+          })
+        ))
+
+  const getMcpOAuth = (): Promise<McpOAuthManager> => {
+    deps.assertOpen()
+    return (managerPromise ??= McpOAuthStore.open(
+      deps.db,
+      createElectronSafeStorageCipher(safeStorage)
+    ).then((store) => new McpOAuthManager(store)))
+  }
+
+  const toMcpOAuthHooks = async (): Promise<DurableMcpOAuthHooks> => {
+    const manager = await getMcpOAuth()
+    return {
+      createAuthProvider: (server) => manager.createAuthProvider(server),
+      onServerConnected: (url) => manager.onServerConnected(url),
+      onAuthRequired: (url) => manager.onAuthRequired(url),
+    }
+  }
+
+  const close = async (): Promise<void> => {
+    const manager = managerPromise ? await managerPromise.catch(() => null) : null
+    managerPromise = null
+    await manager?.close().catch(() => undefined)
+    await Promise.allSettled([authSyncPromise, credentialStorePromise])
+  }
+
+  return { getCredentialStore, ensureAuthSynced, getMcpOAuth, toMcpOAuthHooks, close }
+}

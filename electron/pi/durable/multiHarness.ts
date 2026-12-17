@@ -265,8 +265,8 @@ export async function openMultiDurableHarness(
       await env.syncWorkspaceTrust(workspacePath)
       await mcpIso.reconcile(tracked.values())
     },
-    reloadMcp: async () => {
-      await env.reloadMcp()
+    reloadMcp: async (reloadOptions) => {
+      await env.reloadMcp(reloadOptions)
       await mcpIso.reconcile(tracked.values())
     },
     getConversationPermission: (id) =>

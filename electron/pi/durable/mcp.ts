@@ -1,13 +1,8 @@
+import { isMcpInputSchemaDeclarable, toLlmContent, type McpClient } from '@earendil-works/pi-mcp'
 import {
-  McpClient,
-  StdioTransport,
-  StreamableHttpTransport,
-  isMcpInputSchemaDeclarable,
-  normalizeMcpInputSchema,
-  toLlmContent,
-  type McpTransport,
-  type StdioTransportOptions,
-} from '@earendil-works/pi-mcp'
+  McpOAuthAuthorizationRequiredError,
+  type McpAuthProvider,
+} from '@earendil-works/pi-mcp/oauth'
 import { unsafe } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import type {
@@ -16,23 +11,10 @@ import type {
   ToolNamespace,
   ToolRegistration,
 } from '@earendil-works/pi-durable'
-import { scrubLocalBashEnv } from '../../services/envScrub'
-import { mcpExtensionName, mcpNamespace, mcpToolName, type DurableMcpServer } from './mcpConfig'
+import { mcpExtensionName, mcpNamespace, type DurableMcpServer } from './mcpConfig'
+import { connectMcpServer, type DurableMcpOAuthHooks, type ServerSession } from './mcpTransport'
 
-interface ServerTool {
-  serverName: string
-  exposedName: string
-  description: string
-  inputSchema: Record<string, unknown>
-}
-
-interface ServerSession {
-  server: DurableMcpServer
-  client: McpClient
-  tools: ServerTool[]
-  timeoutMs: number
-  deferred: boolean
-}
+export type { DurableMcpOAuthHooks } from './mcpTransport'
 
 export interface McpServerBridgeHandle {
   /** Resolves once every initial server connection attempt has settled. */
@@ -46,56 +28,6 @@ export interface McpServerBridgeHandle {
 
 const CLOSE_WAIT_CAP_MS = 3_000
 
-function createTransport(server: DurableMcpServer, cwd: string | undefined): McpTransport {
-  if (server.transport === 'http') {
-    return new StreamableHttpTransport({ url: server.url, headers: server.headers })
-  }
-  const opts: StdioTransportOptions = {
-    command: server.command,
-    args: server.args,
-    env: { ...scrubLocalBashEnv(process.env), ...server.env },
-    inheritEnv: false,
-    stderr: 'pipe',
-  }
-  const resolvedCwd = server.cwd ?? cwd
-  if (resolvedCwd !== undefined) opts.cwd = resolvedCwd
-  return new StdioTransport(opts)
-}
-
-async function connectServer(
-  server: DurableMcpServer,
-  cwd: string | undefined,
-  onClientCreated?: (client: McpClient) => void
-): Promise<ServerSession> {
-  const clientOptions: ConstructorParameters<typeof McpClient>[0] = {
-    name: 'openpi',
-    version: '1.0.0',
-  }
-  if (server.protocol !== undefined) clientOptions.protocol = server.protocol
-  const client = new McpClient(clientOptions)
-  onClientCreated?.(client)
-  await client.connect(createTransport(server, cwd))
-  try {
-    const listed = await client.listTools()
-    const tools: ServerTool[] = listed.map((tool) => ({
-      serverName: tool.name,
-      exposedName: mcpToolName(server.name, tool.name),
-      description: tool.description ?? `${server.name} MCP tool: ${tool.name}`,
-      inputSchema: normalizeMcpInputSchema(tool.inputSchema),
-    }))
-    return {
-      server,
-      client,
-      tools,
-      timeoutMs: server.timeoutMs,
-      deferred: server.exposure !== 'direct',
-    }
-  } catch (error) {
-    await client.close().catch(() => undefined)
-    throw error
-  }
-}
-
 function namespaceFor(server: DurableMcpServer, pending?: boolean): ToolNamespace {
   const ns: ToolNamespace = {
     name: mcpNamespace(server.name),
@@ -107,7 +39,8 @@ function namespaceFor(server: DurableMcpServer, pending?: boolean): ToolNamespac
 function buildToolsForSession(
   session: ServerSession,
   onWarning: (message: string) => void,
-  guardExecution?: () => string | null
+  guardExecution?: () => string | null,
+  mcpOAuth?: DurableMcpOAuthHooks
 ): ToolRegistration[] {
   const ns = namespaceFor(session.server)
   const tools: ToolRegistration[] = []
@@ -124,18 +57,34 @@ function buildToolsForSession(
       ) => {
         const blocked = guardExecution?.()
         if (blocked) return { output: [{ type: 'text' as const, text: blocked }], isError: true }
-        const result = await session.client.callTool(serverName, args, {
-          timeoutMs: session.timeoutMs,
-        })
-        const output = toLlmContent(result)
-        if (result.isError) {
-          api.diagnostic({
-            severity: 'error',
-            message: `MCP error from ${session.server.name}/${serverName}`,
+        try {
+          const result = await session.client.callTool(serverName, args, {
+            timeoutMs: session.timeoutMs,
           })
-          return { output, isError: true }
+          const output = toLlmContent(result)
+          if (result.isError) {
+            api.diagnostic({
+              severity: 'error',
+              message: `MCP error from ${session.server.name}/${serverName}`,
+            })
+            return { output, isError: true }
+          }
+          return { output }
+        } catch (error) {
+          if (error instanceof McpOAuthAuthorizationRequiredError) {
+            if (session.server.transport === 'http') mcpOAuth?.onAuthRequired?.(session.server.url)
+            return {
+              output: [
+                {
+                  type: 'text' as const,
+                  text: `MCP server "${session.server.name}" requires sign-in. Open Settings → Tools & MCP to authenticate.`,
+                },
+              ],
+              isError: true,
+            }
+          }
+          throw error
         }
-        return { output }
       },
     }
     if (!isMcpInputSchemaDeclarable(inputSchema)) {
@@ -155,7 +104,7 @@ function buildToolsForSession(
 /**
  * Non-blocking per-server MCP registration: installs each enabled server immediately with its
  * own `ToolNamespace` marked `pending: true`, connects servers concurrently, and tracks every
- * in-flight `McpClient` so `close()` never hangs or leaks subprocesses.
+ * in-flight `McpClient` and `McpAuthProvider` so `close()` never hangs or drops rotated tokens.
  */
 export function startMcpServers(
   registry: Registry,
@@ -163,7 +112,8 @@ export function startMcpServers(
   cwd: string | undefined,
   onWarning?: (message: string) => void,
   scopeTag?: string,
-  guardExecution?: () => string | null
+  guardExecution?: () => string | null,
+  mcpOAuth?: DurableMcpOAuthHooks
 ): McpServerBridgeHandle {
   const enabled = servers.filter((server) => server.enabled && server.exposure !== 'hidden')
   const errors: string[] = []
@@ -174,6 +124,7 @@ export function startMcpServers(
   let closed = false
   let closePromise: Promise<void> | null = null
   const clients = new Set<McpClient>()
+  const authProviders = new Set<McpAuthProvider>()
   const installed = new Map<string, Extension<ToolRegistration>>()
   const recordWarning = (message: string): void => {
     errors.push(message)
@@ -199,15 +150,22 @@ export function startMcpServers(
   const tasks = enabled.map(async (server) => {
     const extName = mcpExtensionName(server.name, scopeTag)
     try {
-      const session = await connectServer(server, cwd, (client) => {
-        clients.add(client)
-        if (closed) void client.close().catch(() => undefined)
+      const session = await connectMcpServer(server, cwd, {
+        onClientCreated: (client) => {
+          clients.add(client)
+          if (closed) void client.close().catch(() => undefined)
+        },
+        onAuthProviderCreated: (provider) => {
+          authProviders.add(provider)
+        },
+        mcpOAuth,
       })
       if (closed) {
         await session.client.close().catch(() => undefined)
         return
       }
-      const tools = buildToolsForSession(session, recordWarning, guardExecution)
+      if (server.transport === 'http') mcpOAuth?.onServerConnected?.(server.url)
+      const tools = buildToolsForSession(session, recordWarning, guardExecution, mcpOAuth)
       installExt(
         defineExtension({
           name: extName,
@@ -217,7 +175,12 @@ export function startMcpServers(
       )
     } catch (error) {
       if (!closed) {
-        recordWarning(`${server.name}: ${error instanceof Error ? error.message : String(error)}`)
+        if (error instanceof McpOAuthAuthorizationRequiredError) {
+          if (server.transport === 'http') mcpOAuth?.onAuthRequired?.(server.url)
+          recordWarning(`${server.name}: Sign-in required (authenticate in Tools & MCP)`)
+        } else {
+          recordWarning(`${server.name}: ${error instanceof Error ? error.message : String(error)}`)
+        }
         installExt(
           defineExtension({
             name: extName,
@@ -242,7 +205,9 @@ export function startMcpServers(
         new Promise<void>((resolve) => setTimeout(resolve, CLOSE_WAIT_CAP_MS)),
       ])
       await Promise.allSettled([...clients].map((client) => client.close()))
+      await Promise.allSettled([...authProviders].map((provider) => provider.settled()))
       clients.clear()
+      authProviders.clear()
     })()
     return closePromise
   }
@@ -268,7 +233,7 @@ export async function loadMcpExtension(
   const results = await Promise.all(
     enabled.map(async (server) => {
       try {
-        return { ok: true as const, session: await connectServer(server, cwd) }
+        return { ok: true as const, session: await connectMcpServer(server, cwd) }
       } catch (error) {
         return {
           ok: false as const,
