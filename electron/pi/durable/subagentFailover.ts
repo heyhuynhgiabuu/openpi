@@ -20,6 +20,7 @@ import type { ResolvedSubagentModelCandidate } from './subagentModels'
 
 export const MAX_FAILOVER_REASON_CHARS = 500
 
+// Uses `type` (not `interface`) for `defineDoc<T extends JsonObject>` compatibility.
 export type FailoverTrailEntry = {
   model: string
   reason: string

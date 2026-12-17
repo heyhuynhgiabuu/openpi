@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { openDurableHarness } from '../electron/pi/durable/harness'
-import { deepMerge } from '../electron/services/settingsHost'
 import {
   assistantOutputProduced,
   classifyModelFailover,
@@ -127,11 +126,32 @@ function makeProviders() {
   }
 }
 
+function openScoutHarness(
+  agentDir: string,
+  workspace: string,
+  providers: ReturnType<typeof makeProviders>
+) {
+  return openDurableHarness({
+    backend: 'memory',
+    model: { provider: 'parent', modelId: 'main' },
+    registerProviders: (models) => {
+      models.setProvider(providers.parent.provider)
+      models.setProvider(providers.broken.provider)
+      models.setProvider(providers.backup.provider)
+    },
+    userAgentDir: agentDir,
+    workspacePath: workspace,
+    projectTrusted: true,
+    codemode: false,
+  })
+}
+
 describe('foreground subagent durable failover & projection', () => {
   it('fails over to fallback model using continue (1 UserEntry) and surfaces fallback notice', async () => {
     const { agentDir, workspace } = makeEnv()
     writeFileSync(path.join(agentDir, 'agents', 'scout.md'), SCOUT_MD)
-    const { parent, broken, backup } = makeProviders()
+    const providers = makeProviders()
+    const { parent, broken, backup } = providers
     let parentToolResultText = ''
     let childUserEntriesCount = 0
 
@@ -166,19 +186,7 @@ describe('foreground subagent durable failover & projection', () => {
       },
     ])
 
-    const harness = await openDurableHarness({
-      backend: 'memory',
-      model: { provider: 'parent', modelId: 'main' },
-      registerProviders: (models) => {
-        models.setProvider(parent.provider)
-        models.setProvider(broken.provider)
-        models.setProvider(backup.provider)
-      },
-      userAgentDir: agentDir,
-      workspacePath: workspace,
-      projectTrusted: true,
-      codemode: false,
-    })
+    const harness = await openScoutHarness(agentDir, workspace, providers)
     try {
       const result = await harness.prompt('run scout')
       expect(result.status).toBe('done')
@@ -194,7 +202,8 @@ describe('foreground subagent durable failover & projection', () => {
     const { agentDir, workspace } = makeEnv()
     writeFileSync(path.join(agentDir, 'agents', 'scout.md'), SCOUT_MD)
     writeFileSync(path.join(workspace, 'note.txt'), 'hello')
-    const { parent, broken, backup } = makeProviders()
+    const providers = makeProviders()
+    const { parent, broken, backup } = providers
     let backupCalled = false
     parent.setResponses([
       () =>
@@ -223,19 +232,7 @@ describe('foreground subagent durable failover & projection', () => {
       },
     ])
 
-    const harness = await openDurableHarness({
-      backend: 'memory',
-      model: { provider: 'parent', modelId: 'main' },
-      registerProviders: (models) => {
-        models.setProvider(parent.provider)
-        models.setProvider(broken.provider)
-        models.setProvider(backup.provider)
-      },
-      userAgentDir: agentDir,
-      workspacePath: workspace,
-      projectTrusted: true,
-      codemode: false,
-    })
+    const harness = await openScoutHarness(agentDir, workspace, providers)
     try {
       const result = await harness.prompt('run scout')
       expect(result.status).toBe('done')
@@ -267,45 +264,5 @@ describe('foreground subagent durable failover & projection', () => {
     expect(nodes[0]?.model).toBe('backup/secondary')
     expect(nodes[0]?.thinkingLevel).toBe('high')
     expect(nodes[0]?.failoverTrail).toEqual([{ model: 'broken/primary', reason: 'HTTP 429' }])
-  })
-
-  it('fails closed on .pi/settings.json when projectTrusted is omitted and blocks __proto__ merge', async () => {
-    const polluted = deepMerge({}, JSON.parse('{"__proto__":{"polluted":true},"ok":1}'))
-    expect((Object.prototype as Record<string, unknown>).polluted).toBeUndefined()
-    expect(polluted.ok).toBe(1)
-
-    const { agentDir, workspace } = makeEnv()
-    writeFileSync(
-      path.join(workspace, '.pi', 'settings.json'),
-      JSON.stringify({ subagents: { defaultModel: { provider: 'untrusted', modelId: 'hijack' } } })
-    )
-    const main = fauxProvider({ provider: 'main', models: [{ id: 'ok', name: 'OK' }] })
-    let childRan = false
-    main.setResponses([
-      () =>
-        fauxAssistantMessage([fauxToolCall('subagent', { task: 'ping' }, { id: 'c1' })], {
-          stopReason: 'toolUse' as const,
-        }),
-      () => {
-        childRan = true
-        return fauxAssistantMessage([fauxText('pong')], { stopReason: 'stop' as const })
-      },
-      () => fauxAssistantMessage([fauxText('done')], { stopReason: 'stop' as const }),
-    ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
-      model: { provider: 'main', modelId: 'ok' },
-      registerProviders: (models) => models.setProvider(main.provider),
-      userAgentDir: agentDir,
-      workspacePath: workspace,
-      codemode: false,
-    })
-    try {
-      const res = await harness.prompt('go')
-      expect(res.status).toBe('done')
-      expect(childRan).toBe(true)
-    } finally {
-      await harness.close()
-    }
   })
 })

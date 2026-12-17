@@ -1921,23 +1921,17 @@
 }
 
 .mtp-popover {
-  position: absolute;
-  top: calc(100% + 4px);
-  z-index: 60;
+  position: relative;
+  z-index: 1200;
   width: 248px;
   padding: 4px;
+  overflow: visible;
+  pointer-events: auto;
+  outline: none;
   border-radius: var(--r-lg);
   border: 1px solid var(--hairline-strong);
   background: var(--surface-card);
   box-shadow: var(--shadow-menu);
-}
-
-.mtp-popover.is-align-right {
-  right: 0;
-}
-
-.mtp-popover.is-align-left {
-  left: 0;
 }
 
 .mtp-search-wrap {
@@ -2040,6 +2034,7 @@
   top: 0;
   width: 148px;
   padding: 4px;
+  pointer-events: auto;
   border-radius: var(--r-lg);
   border: 1px solid var(--hairline-strong);
   background: var(--surface-card);

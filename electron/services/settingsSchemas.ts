@@ -71,9 +71,15 @@ export function normalizeSubagentsSettings(raw: unknown): SubagentsSettings | un
     if (presetRec.success) {
       const normalized: Record<string, SubagentModelSetting> = {}
       for (const [key, val] of Object.entries(presetRec.data)) {
-        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-        const trimmed = key.trim()
-        if (!trimmed) continue
+        const trimmed = key.trim().toLowerCase()
+        if (
+          !trimmed ||
+          trimmed === '__proto__' ||
+          trimmed === 'constructor' ||
+          trimmed === 'prototype'
+        ) {
+          continue
+        }
         const parsed = subagentModelSpecSchema.safeParse(val)
         if (parsed.success) normalized[trimmed] = parsed.data
       }

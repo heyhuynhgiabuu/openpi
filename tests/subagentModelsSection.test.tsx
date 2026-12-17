@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from '@solidjs/testing-library'
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { createSignal, flush } from 'solid-js'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SubagentModelsSection } from '../src/components/customizations/SubagentModelsSection'
 import type { ModelInfo, PiSettings, SubagentPresetInfo } from '../src/lib/ipc'
+
+afterEach(() => cleanup())
 
 const MODELS: ModelInfo[] = [
   {
@@ -76,7 +78,7 @@ describe('SubagentModelsSection', () => {
 
     fireEvent.click(trigger)
     flush()
-    fireEvent.click(getByRole('option', { name: /Inherit from parent/i }))
+    fireEvent.click(screen.getByRole('option', { name: /Inherit from parent/i }))
     flush()
     expect(onSetPresetModel).toHaveBeenCalledWith('reviewer.v2', 'inherit')
 

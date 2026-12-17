@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from '@solidjs/testing-library'
+import { Dialog as KDialog } from '@kobalte/core/dialog'
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { flush } from 'solid-js'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ThinkingPicker } from '../src/components/composer/ThinkingPicker'
 import { ModelThinkingPicker } from '../src/components/ui/ModelThinkingPicker'
 import type { ModelInfo } from '../src/lib/ipc'
+
+afterEach(() => cleanup())
 
 const MODELS: ModelInfo[] = [
   {
@@ -34,7 +38,7 @@ const MODELS: ModelInfo[] = [
 describe('ModelThinkingPicker', () => {
   it('opens thinking submenu on hover and emits model + thinking level', () => {
     const onChange = vi.fn()
-    const { getByRole, getByText } = render(() => (
+    const { getByRole } = render(() => (
       <ModelThinkingPicker
         value={{ provider: 'anthropic', modelId: 'claude-opus-5-5', thinkingLevel: 'medium' }}
         models={MODELS}
@@ -50,12 +54,12 @@ describe('ModelThinkingPicker', () => {
 
     fireEvent.click(trigger)
     flush()
-    const neonOption = getByRole('option', { name: /Gemini 4 Neon/i })
+    const neonOption = screen.getByRole('option', { name: /Gemini 4 Neon/i })
     fireEvent.mouseEnter(neonOption)
     flush()
-    expect(getByText('Extra High')).toBeTruthy()
+    expect(screen.getByText('Extra High')).toBeTruthy()
 
-    fireEvent.click(getByRole('menuitemradio', { name: 'Extra High' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Extra High' }))
     flush()
     expect(onChange).toHaveBeenCalledWith({
       provider: 'google',
@@ -66,7 +70,7 @@ describe('ModelThinkingPicker', () => {
 
   it('supports Inherit from parent and closes on Escape', () => {
     const onChange = vi.fn()
-    const { getByRole, queryByRole } = render(() => (
+    const { getByRole } = render(() => (
       <ModelThinkingPicker
         value="inherit"
         models={MODELS}
@@ -80,20 +84,96 @@ describe('ModelThinkingPicker', () => {
     expect(trigger.textContent).toContain('Inherit from parent')
     fireEvent.click(trigger)
     flush()
-    expect(queryByRole('dialog')).toBeTruthy()
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryByRole('dialog')).toBeTruthy()
 
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document, { key: 'Escape' })
     flush()
-    expect(queryByRole('dialog')).toBeNull()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(trigger)
     flush()
-    fireEvent.click(getByRole('option', { name: /Plain Fast/i }))
+    fireEvent.click(screen.getByRole('option', { name: /Plain Fast/i }))
     flush()
     expect(onChange).toHaveBeenCalledWith({
       provider: 'local',
       modelId: 'plain-fast',
       thinkingLevel: 'off',
     })
+  })
+
+  it('renders capitalized labels in ThinkingPicker while emitting raw thinking levels', () => {
+    const onSelect = vi.fn()
+    const onClose = vi.fn()
+    const { getAllByRole, getByText } = render(() => (
+      <ThinkingPicker
+        thinkingOpen={true}
+        thinkingLevel="medium"
+        thinkingLevels={['low', 'medium', 'high', 'xhigh', 'max']}
+        onToggle={vi.fn()}
+        onSelect={onSelect}
+        onClose={onClose}
+        wrapperRef={vi.fn()}
+      />
+    ))
+    expect(getAllByRole('button', { name: 'Medium' })).toHaveLength(2)
+    expect(getByText('Low')).toBeTruthy()
+    expect(getByText('Extra High')).toBeTruthy()
+    fireEvent.click(getByText('Extra High'))
+    flush()
+    expect(onSelect).toHaveBeenCalledWith('xhigh')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('works inside a modal Kobalte Dialog without aria-hidden or closing the modal', async () => {
+    window.scrollTo = vi.fn()
+    const onDialogOpenChange = vi.fn()
+    const onChange = vi.fn()
+    render(() => (
+      <KDialog open={true} onOpenChange={onDialogOpenChange}>
+        <KDialog.Portal>
+          <KDialog.Content>
+            <ModelThinkingPicker
+              value="inherit"
+              models={MODELS}
+              allowInherit
+              ariaLabel="Modal picker"
+              onChange={onChange}
+            />
+          </KDialog.Content>
+        </KDialog.Portal>
+      </KDialog>
+    ))
+    await new Promise((r) => setTimeout(r, 0))
+
+    const trigger = screen.getByRole('button', { name: 'Modal picker' })
+    fireEvent.click(trigger)
+    flush()
+    await new Promise((r) => setTimeout(r, 0))
+
+    const option = screen.getByRole('option', { name: /Plain Fast/i })
+    expect(option.closest('[aria-hidden="true"]')).toBeNull()
+
+    // Escape closes only the picker, keeping the parent modal Dialog open.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    flush()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(onDialogOpenChange).not.toHaveBeenCalled()
+
+    // Reopen and pick an option without dismissing the modal Dialog.
+    fireEvent.click(trigger)
+    flush()
+    await new Promise((r) => setTimeout(r, 0))
+    const option2 = screen.getByRole('option', { name: /Plain Fast/i })
+    expect(option2.closest('[aria-hidden="true"]')).toBeNull()
+    fireEvent.pointerDown(option2)
+    fireEvent.click(option2)
+    flush()
+    expect(onChange).toHaveBeenCalledWith({
+      provider: 'local',
+      modelId: 'plain-fast',
+      thinkingLevel: 'off',
+    })
+    expect(onDialogOpenChange).not.toHaveBeenCalled()
   })
 })

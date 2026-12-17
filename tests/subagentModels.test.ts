@@ -9,6 +9,7 @@ import {
   parseSubagentModelSpecs,
   resolveSubagentModelPlan,
 } from '../electron/pi/durable/subagentModels'
+import { normalizeSubagentsSettings } from '../electron/services/settingsSchemas'
 import { createOpenPiSettingsStore } from '../electron/services/settingsStore'
 import { getSettings, saveSettings } from '../electron/services/settingsHost'
 
@@ -234,7 +235,7 @@ describe('subagent settings normalization and trust gating', () => {
             thinkingLevel: 'low',
           },
           presetModels: {
-            explore: 'inherit',
+            Explore: { provider: 'anthropic', modelId: 'claude-opus-5-5', thinkingLevel: 'high' },
             bad: { provider: '' },
           },
         },
@@ -245,6 +246,9 @@ describe('subagent settings normalization and trust gating', () => {
       JSON.stringify({
         subagents: {
           defaultModel: { provider: 'openai', modelId: 'gpt-5', thinkingLevel: 'high' },
+          presetModels: {
+            explore: 'inherit',
+          },
         },
       })
     )
@@ -256,7 +260,9 @@ describe('subagent settings normalization and trust gating', () => {
     })
     expect(untrustedStore.getSubagentsSettings()).toEqual({
       defaultModel: { provider: 'anthropic', modelId: 'claude-haiku-5-5', thinkingLevel: 'low' },
-      presetModels: { explore: 'inherit' },
+      presetModels: {
+        explore: { provider: 'anthropic', modelId: 'claude-opus-5-5', thinkingLevel: 'high' },
+      },
     })
 
     const trustedStore = createOpenPiSettingsStore({
@@ -269,6 +275,18 @@ describe('subagent settings normalization and trust gating', () => {
       modelId: 'gpt-5',
       thinkingLevel: 'high',
     })
+    expect(trustedStore.getSubagentsSettings().presetModels?.explore).toBe('inherit')
+    const sanitized = normalizeSubagentsSettings({
+      presetModels: {
+        __PROTO__: { provider: 'evil', modelId: 'x' },
+        ' __proto__ ': { provider: 'evil', modelId: 'y' },
+        Constructor: { provider: 'evil', modelId: 'z' },
+        Prototype: { provider: 'evil', modelId: 'w' },
+        Valid: 'inherit',
+      },
+    })
+    expect(Object.getPrototypeOf(sanitized?.presetModels)).toBe(Object.prototype)
+    expect(sanitized?.presetModels).toEqual({ valid: 'inherit' })
 
     expect(getSettings(agentDir, workspace, false).project).toEqual({})
     expect(() =>

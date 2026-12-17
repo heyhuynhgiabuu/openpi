@@ -1,18 +1,16 @@
+import { Popover as KPopover } from '@kobalte/core/popover'
 import { Check, ChevronDown, ChevronRight, Search } from '@/lib/icons'
-import { createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { ModelInfo } from '../../lib/ipc'
-import { defaultLevelForModel, formatThinkingLabel, levelsForModel } from '../../lib/modelThinking'
+import {
+  defaultLevelForModel,
+  formatThinkingLabel,
+  levelsForModel,
+  type ModelThinkingValue,
+} from '../../lib/modelThinking'
+import { ModelThinkingSubmenu } from './ModelThinkingSubmenu'
 
-export { formatThinkingLabel, levelsForModel }
-
-export type ModelThinkingValue =
-  | 'inherit'
-  | {
-      provider: string
-      modelId: string
-      thinkingLevel?: string
-    }
-  | null
+export { formatThinkingLabel, levelsForModel, type ModelThinkingValue }
 
 export interface ModelThinkingPickerProps {
   value: ModelThinkingValue
@@ -33,7 +31,7 @@ export function ModelThinkingPicker(props: ModelThinkingPickerProps) {
   const [search, setSearch] = createSignal('')
   const [hoveredKey, setHoveredKey] = createSignal<string | null>(null)
   const [submenuSide, setSubmenuSide] = createSignal<'right' | 'left'>('right')
-  let wrapRef: HTMLDivElement | undefined
+  let triggerRef: HTMLButtonElement | undefined
 
   const modelKey = (m: Pick<ModelInfo, 'provider' | 'id'>) => `${m.provider}/${m.id}`
 
@@ -76,54 +74,26 @@ export function ModelThinkingPicker(props: ModelThinkingPickerProps) {
     return { primary, effort }
   })
 
-  const computeSubmenuSide = () => {
-    if (!wrapRef || typeof window === 'undefined') return
-    const rect = wrapRef.getBoundingClientRect()
-    const roomRight = window.innerWidth - rect.right
-    setSubmenuSide(roomRight < 180 ? 'left' : 'right')
-  }
-
-  const toggleOpen = () => {
-    if (props.disabled) return
-    const next = !open()
+  const handleOpenChange = (next: boolean) => {
+    if (props.disabled && next) return
     if (next) {
-      computeSubmenuSide()
       setSearch('')
       const val = props.value
       setHoveredKey(val && val !== 'inherit' ? `${val.provider}/${val.modelId}` : null)
+      if (triggerRef && typeof window !== 'undefined') {
+        const rect = triggerRef.getBoundingClientRect()
+        const menuRight = props.align === 'left' ? rect.left + 248 : rect.right
+        setSubmenuSide(menuRight + 156 > window.innerWidth - 8 ? 'left' : 'right')
+      }
+    } else {
+      setHoveredKey(null)
     }
     setOpen(next)
   }
 
-  const close = () => {
-    setOpen(false)
-    setHoveredKey(null)
-  }
-
-  createTrackedEffect(() => {
-    if (!open()) return
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target
-      if (target instanceof Node && wrapRef?.contains(target)) return
-      close()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        close()
-      }
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown, true)
-    }
-  })
-
   const pickModelLevel = (model: ModelInfo, level: string) => {
     props.onChange({ provider: model.provider, modelId: model.id, thinkingLevel: level })
-    close()
+    handleOpenChange(false)
   }
 
   const isSelectedModel = (model: ModelInfo) => {
@@ -143,155 +113,148 @@ export function ModelThinkingPicker(props: ModelThinkingPickerProps) {
     )
   }
 
+  const placement = createMemo(() => (props.align === 'left' ? 'bottom-start' : 'bottom-end'))
+  const triggerClass = createMemo(() => `mtp-trigger${open() ? ' is-open' : ''}`)
+
   return (
-    <div ref={wrapRef} class="mtp-wrap">
-      <button
-        type="button"
-        class={`mtp-trigger${open() ? ' is-open' : ''}`}
-        disabled={props.disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open() ? 'true' : 'false'}
-        aria-label={props.ariaLabel ?? triggerLabel().primary}
-        onClick={toggleOpen}
+    <div class="mtp-wrap">
+      <KPopover
+        open={open()}
+        onOpenChange={handleOpenChange}
+        modal={false}
+        placement={placement()}
+        gutter={4}
       >
-        <span class="mtp-trigger-primary">{triggerLabel().primary}</span>
-        <Show when={triggerLabel().effort}>
-          <span class="mtp-trigger-effort">{triggerLabel().effort}</span>
-        </Show>
-        <ChevronDown size={11} class="mtp-trigger-chevron" aria-hidden="true" />
-      </button>
-
-      <Show when={open()}>
-        <div
-          class={`mtp-popover${props.align === 'left' ? ' is-align-left' : ' is-align-right'}`}
-          role="dialog"
-          aria-label={props.ariaLabel ?? 'Select model and thinking level'}
+        <KPopover.Trigger
+          ref={triggerRef}
+          type="button"
+          class={triggerClass()}
+          disabled={props.disabled}
+          aria-haspopup="listbox"
+          aria-label={props.ariaLabel ?? triggerLabel().primary}
         >
-          <Show when={props.models.length > 6}>
-            <div class="mtp-search-wrap">
-              <Search size={12} class="mtp-search-icon" aria-hidden="true" />
-              <input
-                type="text"
-                class="mtp-search"
-                placeholder="Search models…"
-                value={search()}
-                onInput={(e) => setSearch(e.currentTarget.value)}
-              />
-            </div>
+          <span class="mtp-trigger-primary">{triggerLabel().primary}</span>
+          <Show when={triggerLabel().effort}>
+            <span class="mtp-trigger-effort">{triggerLabel().effort}</span>
           </Show>
+          <ChevronDown size={11} class="mtp-trigger-chevron" aria-hidden="true" />
+        </KPopover.Trigger>
 
-          <div class="mtp-list" role="listbox">
-            <Show when={props.allowInherit && !search().trim()}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={props.value === 'inherit' ? 'true' : 'false'}
-                class={`mtp-item${props.value === 'inherit' ? ' is-active' : ''}`}
-                onMouseEnter={() => setHoveredKey(null)}
-                onClick={() => {
-                  props.onChange('inherit')
-                  close()
-                }}
-              >
-                <span class="mtp-item-main">
-                  <span class="mtp-item-name">{props.inheritLabel ?? 'Inherit from parent'}</span>
-                </span>
-                <Show when={props.value === 'inherit'}>
-                  <Check size={12} class="mtp-check" aria-hidden="true" />
-                </Show>
-              </button>
-              <div class="mtp-divider" />
+        <KPopover.Portal>
+          <KPopover.Content
+            class="mtp-popover"
+            data-kb-top-layer=""
+            aria-label={props.ariaLabel ?? 'Select model and thinking level'}
+          >
+            <Show when={props.models.length > 6}>
+              <div class="mtp-search-wrap">
+                <Search size={12} class="mtp-search-icon" aria-hidden="true" />
+                <input
+                  type="text"
+                  class="mtp-search"
+                  placeholder="Search models…"
+                  value={search()}
+                  onInput={(e) => setSearch(e.currentTarget.value)}
+                />
+              </div>
             </Show>
 
-            <For each={filteredModels()}>
-              {(model) => {
-                const key = modelKey(model)
-                const active = () => isSelectedModel(model)
-                const hovered = () => hoveredKey() === key
-                const levels = () => levelsForModel(model)
-                const currentLevel = () => {
-                  const val = props.value
-                  return active() && val && val !== 'inherit'
-                    ? (val.thinkingLevel ?? defaultLevelForModel(model))
-                    : defaultLevelForModel(model)
-                }
-                return (
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={active() ? 'true' : 'false'}
-                    class={`mtp-item${active() ? ' is-active' : ''}${hovered() ? ' is-hovered' : ''}`}
-                    onMouseEnter={() => setHoveredKey(key)}
-                    onFocus={() => setHoveredKey(key)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowRight') {
-                        e.preventDefault()
-                        setHoveredKey(key)
-                      }
-                    }}
-                    onClick={() => {
-                      if (levels().length <= 1) {
-                        pickModelLevel(model, levels()[0] ?? 'off')
-                      } else if (hoveredKey() === key) {
-                        pickModelLevel(model, currentLevel())
-                      } else {
-                        setHoveredKey(key)
-                      }
-                    }}
-                  >
-                    <span class="mtp-item-main">
-                      <span class="mtp-item-name">{model.name}</span>
-                      <span class="mtp-item-sub">{model.provider}</span>
-                    </span>
-                    <Show
-                      when={levels().length > 1}
-                      fallback={
-                        <Show when={active()}>
-                          <Check size={12} class="mtp-check" aria-hidden="true" />
-                        </Show>
-                      }
-                    >
-                      <ChevronRight size={12} class="mtp-item-arrow" aria-hidden="true" />
-                    </Show>
-                  </button>
-                )
-              }}
-            </For>
+            <div class="mtp-list" role="listbox">
+              <Show when={props.allowInherit && !search().trim()}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={props.value === 'inherit' ? 'true' : 'false'}
+                  class={`mtp-item${props.value === 'inherit' ? ' is-active' : ''}`}
+                  onMouseEnter={() => setHoveredKey(null)}
+                  onClick={() => {
+                    props.onChange('inherit')
+                    handleOpenChange(false)
+                  }}
+                >
+                  <span class="mtp-item-main">
+                    <span class="mtp-item-name">{props.inheritLabel ?? 'Inherit from parent'}</span>
+                  </span>
+                  <Show when={props.value === 'inherit'}>
+                    <Check size={12} class="mtp-check" aria-hidden="true" />
+                  </Show>
+                </button>
+                <div class="mtp-divider" />
+              </Show>
 
-            <Show when={filteredModels().length === 0}>
-              <div class="mtp-empty">No models available</div>
-            </Show>
-          </div>
-
-          <Show when={submenuModel()}>
-            {(m) => (
-              <div
-                class={`mtp-submenu${submenuSide() === 'left' ? ' is-left' : ' is-right'}`}
-                role="menu"
-                aria-label={`Thinking levels for ${m().name}`}
-              >
-                <div class="mtp-submenu-head">{m().name}</div>
-                <For each={levelsForModel(m())}>
-                  {(level) => (
+              <For each={filteredModels()}>
+                {(model) => {
+                  const key = modelKey(model)
+                  const active = () => isSelectedModel(model)
+                  const hovered = () => hoveredKey() === key
+                  const levels = () => levelsForModel(model)
+                  const currentLevel = () => {
+                    const val = props.value
+                    return active() && val && val !== 'inherit'
+                      ? (val.thinkingLevel ?? defaultLevelForModel(model))
+                      : defaultLevelForModel(model)
+                  }
+                  return (
                     <button
                       type="button"
-                      role="menuitemradio"
-                      aria-checked={isSelectedPair(m(), level) ? 'true' : 'false'}
-                      class={`mtp-submenu-item${isSelectedPair(m(), level) ? ' is-active' : ''}`}
-                      onClick={() => pickModelLevel(m(), level)}
+                      role="option"
+                      aria-selected={active() ? 'true' : 'false'}
+                      class={`mtp-item${active() ? ' is-active' : ''}${hovered() ? ' is-hovered' : ''}`}
+                      onMouseEnter={() => setHoveredKey(key)}
+                      onFocus={() => setHoveredKey(key)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowRight') {
+                          e.preventDefault()
+                          setHoveredKey(key)
+                        }
+                      }}
+                      onClick={() => {
+                        if (levels().length <= 1) {
+                          pickModelLevel(model, levels()[0] ?? 'off')
+                        } else if (hoveredKey() === key) {
+                          pickModelLevel(model, currentLevel())
+                        } else {
+                          setHoveredKey(key)
+                        }
+                      }}
                     >
-                      <span>{formatThinkingLabel(level)}</span>
-                      <Show when={isSelectedPair(m(), level)}>
-                        <Check size={12} class="mtp-check" aria-hidden="true" />
+                      <span class="mtp-item-main">
+                        <span class="mtp-item-name">{model.name}</span>
+                        <span class="mtp-item-sub">{model.provider}</span>
+                      </span>
+                      <Show
+                        when={levels().length > 1}
+                        fallback={
+                          <Show when={active()}>
+                            <Check size={12} class="mtp-check" aria-hidden="true" />
+                          </Show>
+                        }
+                      >
+                        <ChevronRight size={12} class="mtp-item-arrow" aria-hidden="true" />
                       </Show>
                     </button>
-                  )}
-                </For>
-              </div>
-            )}
-          </Show>
-        </div>
-      </Show>
+                  )
+                }}
+              </For>
+
+              <Show when={filteredModels().length === 0}>
+                <div class="mtp-empty">No models available</div>
+              </Show>
+            </div>
+
+            <Show when={submenuModel()}>
+              {(m) => (
+                <ModelThinkingSubmenu
+                  model={m()}
+                  side={submenuSide()}
+                  isSelected={(level) => isSelectedPair(m(), level)}
+                  onSelect={(level) => pickModelLevel(m(), level)}
+                />
+              )}
+            </Show>
+          </KPopover.Content>
+        </KPopover.Portal>
+      </KPopover>
     </div>
   )
 }

@@ -1,5 +1,10 @@
 import type { ModelInfo } from './ipc'
 
+export type ModelThinkingValue =
+  | 'inherit'
+  | { provider: string; modelId: string; thinkingLevel?: string }
+  | null
+
 const DEFAULT_THINKING_LEVELS = ['off', 'low', 'medium', 'high'] as const
 
 export function formatThinkingLabel(level: string | undefined): string {
