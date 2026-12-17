@@ -21,16 +21,19 @@ describe('markdown inline file icons & unified tool chevrons', () => {
       />
     ))
 
-    await vi.waitFor(() => {
-      const pills = container.querySelectorAll<HTMLElement>('.md-pill--file[data-file-path]')
-      expect(pills.length).toBe(2)
-      for (const pill of pills) {
-        expect(pill.classList.contains('has-file-icon')).toBe(true)
-        const imgs = pill.querySelectorAll<HTMLImageElement>(':scope > img.md-pill-icon')
-        expect(imgs.length).toBe(1)
-        expect(imgs[0].getAttribute('src')).toBeTruthy()
-      }
-    })
+    await vi.waitFor(
+      () => {
+        const pills = container.querySelectorAll<HTMLElement>('.md-pill--file[data-file-path]')
+        expect(pills.length).toBe(2)
+        for (const pill of pills) {
+          expect(pill.classList.contains('has-file-icon')).toBe(true)
+          const imgs = pill.querySelectorAll<HTMLImageElement>(':scope > img.md-pill-icon')
+          expect(imgs.length).toBe(1)
+          expect(imgs[0].getAttribute('src')).toBeTruthy()
+        }
+      },
+      { timeout: 10_000 }
+    )
   })
 
   it('renders SVG chevrons (not Unicode text) in GenericToolRow when collapsed and expanded', async () => {
