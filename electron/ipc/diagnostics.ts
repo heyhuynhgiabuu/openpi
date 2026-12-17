@@ -6,6 +6,8 @@ import { diagnosticsBundleSchema, IPC } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import type * as CustomizationsHost from '../services/customizations'
+import { getNetworkProxyStatus } from '../services/networkProxy'
+import { redactNetworkStatusForDiagnostics } from '../services/networkProxyRules'
 import { redactPaths } from '../services/redactPaths'
 import { redactObject } from '../services/secretRedact'
 import { getAgentDir, getAppInfo, safeFileStats } from '../services/shellEnv'
@@ -97,6 +99,7 @@ async function buildDiagnosticsBundle(
       wal: safeFileStats(`${dbPath}-wal`),
       shm: safeFileStats(`${dbPath}-shm`),
     },
+    network: redactNetworkStatusForDiagnostics(getNetworkProxyStatus()),
     notes,
   })
 

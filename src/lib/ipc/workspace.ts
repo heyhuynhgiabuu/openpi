@@ -66,6 +66,15 @@ export const pathProtectionResultSchema = z.object({
 })
 export type PathProtectionResult = z.infer<typeof pathProtectionResultSchema>
 
+export const networkProxyStatusSchema = z.object({
+  mode: z.enum(['system', 'direct', 'fixed_servers']),
+  proxyRules: z.string().nullable(),
+  proxyBypassRules: z.string().nullable(),
+  envSources: z.array(z.string()),
+  warnings: z.array(z.string()),
+})
+export type NetworkProxyStatus = z.infer<typeof networkProxyStatusSchema>
+
 export const diagnosticsBundleSchema = z.object({
   generatedAt: z.string(),
   app: z.record(z.unknown()),
@@ -75,6 +84,7 @@ export const diagnosticsBundleSchema = z.object({
   resources: z.record(z.unknown()).nullable(),
   git: z.record(z.unknown()).nullable(),
   database: z.record(z.unknown()),
+  network: networkProxyStatusSchema.optional(),
   notes: z.array(z.string()),
 })
 export type DiagnosticsBundle = z.infer<typeof diagnosticsBundleSchema>
