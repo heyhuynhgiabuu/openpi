@@ -76,4 +76,39 @@ describe('PermissionPicker', () => {
     expect(strictSvg).not.toBe(scopedSvg)
     expect(yoloSvg).not.toBe(strictSvg)
   })
+
+  it('renders honest local sandbox footer and omits it for remote conversations', () => {
+    const { getByText, queryByText, unmount } = render(() => (
+      <PermissionPicker
+        open={true}
+        state={{
+          ...baseState,
+          sandbox: { active: true, backend: 'macos-seatbelt', scope: 'filesystem' },
+        }}
+        onToggle={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        wrapperRef={vi.fn()}
+      />
+    ))
+    expect(getByText('Filesystem sandbox active (macOS)')).toBeTruthy()
+    unmount()
+
+    const remote = render(() => (
+      <PermissionPicker
+        open={true}
+        state={{
+          ...baseState,
+          scope: 'remote',
+          sandbox: { active: false, backend: 'none', scope: 'none', reason: 'Remote SSH' },
+        }}
+        onToggle={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        wrapperRef={vi.fn()}
+      />
+    ))
+    expect(remote.queryByText(/Filesystem sandbox/i)).toBeNull()
+    expect(queryByText('Filesystem sandbox inactive')).toBeNull()
+  })
 })

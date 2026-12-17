@@ -1,0 +1,163 @@
+import path from 'node:path'
+import type { Context } from '@earendil-works/chord/context'
+import {
+  ExecutionError,
+  type ExecutionEnv,
+  type ShellExecOptions,
+  type ShellExecResult,
+} from '@earendil-works/pi-durable/env'
+import {
+  buildMacosSeatbeltProfile,
+  ensureSandboxTmpDir,
+  isUnsafeWorkspaceRoot,
+  MACOS_SANDBOX_EXEC_PATH,
+  probeMacosSandbox,
+  type SandboxStatus,
+} from '../../services/macosSandbox'
+import { canonicalizeLocalPath } from '../../services/protectedPathsNorm'
+
+export interface SandboxedExecutionEnvOptions {
+  workspacePath?: string
+  platform?: NodeJS.Platform
+  sandboxExecPath?: string
+  probe?: () => SandboxStatus
+  homeDir?: string
+  baseTmpDir?: string
+}
+
+/**
+ * Wrap an `ExecutionEnv` so `exec()` runs inside macOS Seatbelt (`sandbox-exec`) via `argv`
+ * (never shell string-wrapping), while delegating all `FileSystem` methods directly without
+ * `Proxy` (which would break JS private fields such as `LocalExecutionEnv.#connection`).
+ */
+export function createSandboxedExecutionEnv(
+  inner: ExecutionEnv,
+  options: SandboxedExecutionEnvOptions
+): ExecutionEnv {
+  const platform = options.platform ?? process.platform
+  const sandboxBin = options.sandboxExecPath ?? MACOS_SANDBOX_EXEC_PATH
+  const runProbe = options.probe ?? probeMacosSandbox
+
+  const env: ExecutionEnv = {
+    get id() {
+      return inner.id
+    },
+    get cwd() {
+      return inner.cwd
+    },
+    set cwd(value: string) {
+      inner.cwd = value
+    },
+    absolutePath: (p, ctx) => inner.absolutePath(p, ctx),
+    joinPath: (parts, ctx) => inner.joinPath(parts, ctx),
+    readTextFile: (p, ctx) => inner.readTextFile(p, ctx),
+    openTextLineReader: (p, ctx) => inner.openTextLineReader(p, ctx),
+    readTextLines: (p, opts, ctx) => inner.readTextLines(p, opts, ctx),
+    readBinaryFile: (p, ctx) => inner.readBinaryFile(p, ctx),
+    openBinaryReader: (p, opts, ctx) => inner.openBinaryReader(p, opts, ctx),
+    writeFile: (p, content, ctx) => inner.writeFile(p, content, ctx),
+    appendFile: (p, content, ctx) => inner.appendFile(p, content, ctx),
+    truncateFile: (p, size, ctx) => inner.truncateFile(p, size, ctx),
+    flushFile: (p, ctx) => inner.flushFile(p, ctx),
+    flushDir: (p, ctx) => inner.flushDir(p, ctx),
+    renameFile: (src, dst, ctx) => inner.renameFile(src, dst, ctx),
+    fileInfo: (p, ctx) => inner.fileInfo(p, ctx),
+    listDir: (p, ctx) => inner.listDir(p, ctx),
+    openDirReader: (p, ctx) => inner.openDirReader(p, ctx),
+    watch: (targets, onChange, ctx) => inner.watch(targets, onChange, ctx),
+    canonicalPath: (p, ctx) => inner.canonicalPath(p, ctx),
+    exists: (p, ctx) => inner.exists(p, ctx),
+    createDir: (p, opts, ctx) => inner.createDir(p, opts, ctx),
+    remove: (p, opts, ctx) => inner.remove(p, opts, ctx),
+    createTempDir: (prefix, ctx) => inner.createTempDir(prefix, ctx),
+    createTempFile: (opts, ctx) => inner.createTempFile(opts, ctx),
+    cleanup: (ctx) => inner.cleanup(ctx),
+    async exec(
+      command: string | readonly string[],
+      execOptions: ShellExecOptions | undefined,
+      context: Context
+    ): Promise<{ ok: true; value: ShellExecResult } | { ok: false; error: ExecutionError }> {
+      if (platform !== 'darwin') {
+        return inner.exec(command, execOptions, context)
+      }
+
+      const status = runProbe()
+      if (!status.active) {
+        return {
+          ok: false,
+          error: new ExecutionError(
+            'spawn_error',
+            `macOS filesystem sandbox unavailable: ${status.reason ?? 'startup probe failed'}`
+          ),
+        }
+      }
+
+      const rawWs = (options.workspacePath || inner.cwd).trim()
+      const canonicalWs = rawWs ? canonicalizeLocalPath(rawWs) : ''
+      if (isUnsafeWorkspaceRoot(canonicalWs)) {
+        return {
+          ok: false,
+          error: new ExecutionError(
+            'spawn_error',
+            'Refusing to run sandboxed command without a valid workspace directory'
+          ),
+        }
+      }
+
+      let sandboxTmpDir: string
+      let profile: string
+      try {
+        sandboxTmpDir = ensureSandboxTmpDir(canonicalWs, options.baseTmpDir)
+        profile = buildMacosSeatbeltProfile({
+          workspacePath: canonicalWs,
+          sandboxTmpDir,
+          homeDir: options.homeDir,
+        })
+      } catch (error) {
+        return {
+          ok: false,
+          error: new ExecutionError(
+            'spawn_error',
+            `Failed to prepare macOS sandbox profile: ${error instanceof Error ? error.message : String(error)}`
+          ),
+        }
+      }
+
+      const cacheRoot = path.join(sandboxTmpDir, 'cache')
+      const mergedEnv: Record<string, string> = {
+        npm_config_cache: path.join(cacheRoot, 'npm'),
+        GOCACHE: path.join(cacheRoot, 'go-build'),
+        PIP_CACHE_DIR: path.join(cacheRoot, 'pip'),
+        UV_CACHE_DIR: path.join(cacheRoot, 'uv'),
+        XDG_CACHE_HOME: path.join(cacheRoot, 'xdg'),
+        ...execOptions?.env,
+        TMPDIR: sandboxTmpDir,
+      }
+
+      const argv: readonly string[] =
+        typeof command === 'string'
+          ? [sandboxBin, '-p', profile, '--', '/bin/bash', '-c', command]
+          : [sandboxBin, '-p', profile, '--', ...command]
+
+      return inner.exec(
+        argv,
+        {
+          ...execOptions,
+          env: mergedEnv,
+        },
+        context
+      )
+    },
+  }
+
+  if (inner.listFiles) {
+    const innerListFiles = inner.listFiles.bind(inner)
+    env.listFiles = (p, opts, ctx) => innerListFiles(p, opts, ctx)
+  }
+  if (inner.openFileSearch) {
+    const innerOpenFileSearch = inner.openFileSearch.bind(inner)
+    env.openFileSearch = (p, opts, ctx) => innerOpenFileSearch(p, opts, ctx)
+  }
+
+  return env
+}

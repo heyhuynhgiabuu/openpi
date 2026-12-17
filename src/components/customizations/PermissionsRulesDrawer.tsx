@@ -7,6 +7,7 @@ import {
   type PermissionRuleAction,
   type PermissionRuleCategory,
   type PermissionScope,
+  type SandboxStatus,
 } from '../../lib/permissionTypes'
 
 export type PermissionSubView = 'file' | 'mcp' | 'browser' | 'trust'
@@ -15,6 +16,7 @@ interface PermissionsRulesDrawerProps {
   view: PermissionSubView
   scope: PermissionScope
   rules: readonly PermissionRule[]
+  sandbox?: SandboxStatus
   onScopeChange: (scope: PermissionScope) => void
   onBack: () => void
   onAddRule: (input: AddPermissionRuleInput) => Promise<boolean>
@@ -188,9 +190,29 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
 
       <Show when={props.view === 'file'}>
         <div class="osp-perm-note">
-          Applies to file tools (<code>read</code>, <code>write</code>, <code>edit</code>). Terminal
-          commands are not OS-sandboxed; hard secret, <code>.git</code>, and app data rules always
-          apply.
+          <Show
+            when={props.scope === 'local' && props.sandbox?.active}
+            fallback={
+              <Show
+                when={props.scope === 'remote'}
+                fallback={
+                  <>
+                    Applies to file tools (<code>read</code>, <code>write</code>, <code>edit</code>
+                    ). Terminal commands are not OS-sandboxed on this host; hard secret,{' '}
+                    <code>.git</code>, and app data rules always apply.
+                  </>
+                }
+              >
+                Applies to remote file tools (<code>read</code>, <code>write</code>,{' '}
+                <code>edit</code>). Remote SSH shell commands are not OS-sandboxed; hard secret,{' '}
+                <code>.git</code>, and app data rules always apply.
+              </Show>
+            }
+          >
+            Applies to file tools (<code>read</code>, <code>write</code>, <code>edit</code>). Local
+            agent shell commands are macOS filesystem-sandboxed to the workspace (network is not
+            sandboxed); hard secret, <code>.git</code>, and app data rules always apply.
+          </Show>
         </div>
         <RuleCategoryList
           title="File reads"

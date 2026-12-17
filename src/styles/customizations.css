@@ -1766,6 +1766,28 @@
   border: 1px solid var(--hairline);
 }
 
+.osp-perm-sandbox-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 540;
+  border: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.osp-perm-sandbox-badge.is-active {
+  color: var(--ok, #4ade80);
+  background: rgba(74, 222, 128, 0.1);
+  border-color: rgba(74, 222, 128, 0.25);
+}
+
+.osp-perm-sandbox-badge.is-inactive {
+  color: var(--mute);
+  background: var(--surface-raised);
+}
+
 .osp-perm-group {
   display: flex;
   flex-direction: column;

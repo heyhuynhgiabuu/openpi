@@ -178,6 +178,31 @@ export function PermissionsSection(props: PermissionsSectionProps) {
               </div>
             </div>
 
+            <Show when={snapshot().sandbox}>
+              {(sandbox) => {
+                const isActive = () => sandbox().active
+                const desc = () =>
+                  isActive()
+                    ? 'Local agent shell commands can only write in the workspace and temp dirs; secrets and .git are locked. Network, user ! commands, and SSH remotes are not sandboxed.'
+                    : (sandbox().reason ?? 'Not available on this OS; policy checks still apply.')
+                return (
+                  <div class="osp-row">
+                    <div class="osp-row-left">
+                      <div class="osp-row-name">Command sandbox</div>
+                      <div class="osp-row-desc">{desc()}</div>
+                    </div>
+                    <div class="osp-row-right">
+                      <span
+                        class={`osp-perm-sandbox-badge${isActive() ? ' is-active' : ' is-inactive'}`}
+                      >
+                        {isActive() ? 'macOS FS active' : 'Inactive'}
+                      </span>
+                    </div>
+                  </div>
+                )
+              }}
+            </Show>
+
             <Show when={preApplyMeta}>
               {(meta) => {
                 const val = () => props.policyPrefs[meta().key]
@@ -247,6 +272,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
             view={activeView()}
             scope={scopeTab()}
             rules={snapshot().rules}
+            sandbox={snapshot().sandbox}
             onScopeChange={setScopeTab}
             onBack={() => setSubView(null)}
             onAddRule={addRule}

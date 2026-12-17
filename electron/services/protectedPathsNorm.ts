@@ -90,6 +90,10 @@ export function clearHardProtectedRoots(): void {
   extraHardRoots.clear()
 }
 
+export function getHardProtectedRoots(): string[] {
+  return [...extraHardRoots].sort()
+}
+
 export function isUnderExtraHardRoot(targetPath: string): boolean {
   for (const root of extraHardRoots) {
     if (isUnder(targetPath, root)) return true

@@ -7,11 +7,25 @@ import {
   permissionModeSchema,
   permissionScopeSchema,
   type ConversationPermissionState,
+  type PermissionScope,
   type PermissionSettingsSnapshot,
+  type SandboxStatus,
 } from '../../src/lib/permissionTypes'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import { probeMacosSandbox } from '../services/macosSandbox'
 import type { PermissionStore } from '../services/permissionStore'
 import type { DurableMainHost } from '../session/durableMainTypes'
+
+const REMOTE_SANDBOX_STATUS: SandboxStatus = {
+  active: false,
+  backend: 'none',
+  scope: 'none',
+  reason: 'Remote SSH commands run on the remote host without a local macOS sandbox.',
+}
+
+function sandboxStatusForScope(scope: PermissionScope): SandboxStatus {
+  return scope === 'remote' ? REMOTE_SANDBOX_STATUS : probeMacosSandbox()
+}
 
 const setDefaultModeArgsSchema = z.object({
   scope: permissionScopeSchema,
@@ -43,16 +57,18 @@ export function registerPermissionsIpc(deps: {
 
   deps.ipcMain.handle(IPC.PERMISSIONS_GET_SETTINGS, (): PermissionSettingsSnapshot => {
     const store = deps.getPermissionStore()
-    return store
+    const snapshot = store
       ? store.getSnapshot()
       : { localMode: DEFAULT_PERMISSION_MODE, remoteMode: DEFAULT_PERMISSION_MODE, rules: [] }
+    return { ...snapshot, sandbox: probeMacosSandbox() }
   })
 
   deps.ipcMain.handle(IPC.PERMISSIONS_SET_DEFAULT_MODE, async (_event, rawArgs) => {
     const store = deps.getPermissionStore()
     if (!store) throw new Error('Permission store is not ready')
     const { scope, mode } = setDefaultModeArgsSchema.parse(rawArgs)
-    return store.setDefaultMode(scope, mode)
+    const snapshot = await store.setDefaultMode(scope, mode)
+    return { ...snapshot, sandbox: probeMacosSandbox() }
   })
 
   deps.ipcMain.handle(IPC.PERMISSIONS_ADD_RULE, async (_event, rawInput) => {
@@ -75,7 +91,7 @@ export function registerPermissionsIpc(deps: {
       const cwd = deps.getActiveCwd()
       const host = deps.getDurableMainHost()
       const state = host ? await host.getActiveConversationPermission(cwd) : null
-      if (state) return state
+      if (state) return { ...state, sandbox: sandboxStatusForScope(state.scope) }
       const scope = cwd && isRemoteWorkspaceKey(cwd) ? 'remote' : 'local'
       const defaultMode =
         deps.getPermissionStore()?.getDefaultMode(scope) ?? DEFAULT_PERMISSION_MODE
@@ -85,6 +101,7 @@ export function registerPermissionsIpc(deps: {
         effectiveMode: defaultMode,
         overrideMode: null,
         defaultMode,
+        sandbox: sandboxStatusForScope(scope),
       }
     }
   )
@@ -98,7 +115,7 @@ export function registerPermissionsIpc(deps: {
       const state = host ? await host.setActiveConversationPermissionMode(mode, cwd) : null
       if (state) {
         emitChanged()
-        return state
+        return { ...state, sandbox: sandboxStatusForScope(state.scope) }
       }
       const scope = cwd && isRemoteWorkspaceKey(cwd) ? 'remote' : 'local'
       const defaultMode =
@@ -109,6 +126,7 @@ export function registerPermissionsIpc(deps: {
         effectiveMode: mode ?? defaultMode,
         overrideMode: mode === defaultMode ? null : mode,
         defaultMode,
+        sandbox: sandboxStatusForScope(scope),
       }
     }
   )

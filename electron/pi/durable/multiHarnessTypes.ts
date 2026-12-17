@@ -87,6 +87,8 @@ export interface MultiDurableHarnessOptions {
   ) => Promise<RemoteTerminalSession>
   /** Enable local `pi-env` Rust daemon (default true). */
   useLocalDaemon?: boolean
+  /** OS filesystem sandbox mode for local agent shell commands (default `'auto'`; `'off'` is test-only). */
+  sandbox?: 'auto' | 'off'
   /** Report callback for faulted/interrupted durable tasks. */
   onReport?: (report: Report) => void
   /** Called when a durable `beforeTool` gate parks (or rehydrates on restart). */

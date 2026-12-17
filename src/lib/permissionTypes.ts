@@ -40,10 +40,19 @@ export const addPermissionRuleInputSchema = z.object({
 })
 export type AddPermissionRuleInput = z.infer<typeof addPermissionRuleInputSchema>
 
+export const sandboxStatusSchema = z.object({
+  active: z.boolean(),
+  backend: z.enum(['macos-seatbelt', 'none']),
+  scope: z.enum(['filesystem', 'none']),
+  reason: z.string().optional(),
+})
+export type SandboxStatus = z.infer<typeof sandboxStatusSchema>
+
 export const permissionSettingsSnapshotSchema = z.object({
   localMode: permissionModeSchema,
   remoteMode: permissionModeSchema,
   rules: z.array(permissionRuleSchema),
+  sandbox: sandboxStatusSchema.optional(),
 })
 export type PermissionSettingsSnapshot = z.infer<typeof permissionSettingsSnapshotSchema>
 
@@ -53,6 +62,7 @@ export const conversationPermissionStateSchema = z.object({
   effectiveMode: permissionModeSchema,
   overrideMode: permissionModeSchema.nullable(),
   defaultMode: permissionModeSchema,
+  sandbox: sandboxStatusSchema.optional(),
 })
 export type ConversationPermissionState = z.infer<typeof conversationPermissionStateSchema>
 
