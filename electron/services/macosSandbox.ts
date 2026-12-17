@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { SandboxStatus } from '../../src/lib/permissionTypes'
-import { canonicalizeLocalPath, getHardProtectedRoots } from './protectedPathsNorm'
+import { canonicalizeLocalPath, getHardProtectedRoots, isUnder } from './protectedPathsNorm'
 export {
   probeMacosSandbox,
   resetMacosSandboxProbeForTests,
@@ -131,8 +131,20 @@ export function ensureSandboxTmpDir(workspacePath: string, baseTmpDir?: string):
   const realTmpBase = canonicalizeLocalPath(baseTmpDir ?? os.tmpdir())
   const hash = createHash('sha256').update(canonicalWs).digest('hex').slice(0, 12)
   const dir = path.join(realTmpBase, `openpi-sb-${hash}`)
+  try {
+    const stat = fs.lstatSync(dir)
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error('Sandbox temp directory must be a real directory, not a symlink')
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
   fs.mkdirSync(path.join(dir, 'cache'), { recursive: true, mode: 0o700 })
-  return canonicalizeLocalPath(dir)
+  const canonicalDir = canonicalizeLocalPath(dir)
+  if (!isUnder(canonicalDir, realTmpBase)) {
+    throw new Error('Sandbox temp directory escaped temp base')
+  }
+  return canonicalDir
 }
 
 function uniqueHomes(homeDir?: string): string[] {
@@ -192,11 +204,13 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     .map((r) => canonicalizeLocalPath(r))
     .filter((r) => !isUnsafeWorkspaceRoot(r))
 
+  const writableExprs = [...writableSubpaths].map(quoteSubpath).join(' ')
   const lines: string[] = [
     '(version 1)',
     '(allow default)',
-    '(deny file-write* (subpath "/"))',
-    `(allow file-write* ${[...writableSubpaths].map(quoteSubpath).join(' ')} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper") (literal "/dev/ptmx") (subpath "/dev/fd") (literal "/dev/tty") (regex #"^/dev/ttys"))`,
+    '(deny file-write* file-link file-clone (subpath "/"))',
+    `(allow file-write* ${writableExprs} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper") (literal "/dev/ptmx") (subpath "/dev/fd") (literal "/dev/tty") (regex #"^/dev/ttys"))`,
+    `(allow file-link file-clone ${writableExprs})`,
     `(deny file-read* file-write* file-link file-clone (regex #"/${ciEnv}($|\\.|/)"))`,
     `(allow file-read* (regex #"/${ciEnv}\\.(${safeEnvSuffix})$"))`,
     `(allow file-write* (require-all (require-any ${quoteSubpath(canonicalWs)} ${quoteSubpath(canonicalTmp)}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`,
@@ -216,19 +230,25 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     )
   }
 
-  const homeSubpaths: string[] = []
-  const homeLiterals: string[] = []
+  const homeSubpathSet = new Set<string>()
+  const homeLiteralSet = new Set<string>()
   for (const home of homes) {
     for (const rel of HOME_SECRET_SUBPATHS) {
-      homeSubpaths.push(quoteSubpath(path.join(home, rel)))
+      const joined = path.join(home, rel)
+      homeSubpathSet.add(quoteSubpath(joined))
+      const canonical = canonicalizeLocalPath(joined)
+      if (!isUnsafeWorkspaceRoot(canonical)) homeSubpathSet.add(quoteSubpath(canonical))
     }
     for (const rel of HOME_SECRET_LITERALS) {
-      homeLiterals.push(quoteLiteral(path.join(home, rel)))
+      const joined = path.join(home, rel)
+      homeLiteralSet.add(quoteLiteral(joined))
+      const canonical = canonicalizeLocalPath(joined)
+      if (!isUnsafeWorkspaceRoot(canonical)) homeLiteralSet.add(quoteLiteral(canonical))
     }
   }
-  if (homeSubpaths.length > 0 || homeLiterals.length > 0) {
+  if (homeSubpathSet.size > 0 || homeLiteralSet.size > 0) {
     lines.push(
-      `(deny file-read* file-write* file-link file-clone ${[...homeSubpaths, ...homeLiterals].join(' ')})`
+      `(deny file-read* file-write* file-link file-clone ${[...homeSubpathSet, ...homeLiteralSet].join(' ')})`
     )
   }
 

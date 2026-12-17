@@ -10,6 +10,7 @@ import { createSandboxedExecutionEnv } from '../electron/pi/durable/sandboxedEnv
 import {
   asciiCaseInsensitiveRegex,
   buildMacosSeatbeltProfile,
+  ensureSandboxTmpDir,
   escapeSeatbeltString,
   probeMacosSandbox,
   resetMacosSandboxProbeForTests,
@@ -65,7 +66,7 @@ describe('macosSandbox profile & git-dir helpers', () => {
     })
 
     expect(profile).toContain('(version 1)')
-    expect(profile).toContain('(deny file-write* (subpath "/"))')
+    expect(profile).toContain('(deny file-write* file-link file-clone (subpath "/"))')
     expect(profile).toContain('(subpath "' + escapeSeatbeltString(ws) + '")')
     expect(profile).toContain('file-link file-clone')
     expect(profile).toContain('\\.[eE][nN][vV]')
@@ -99,6 +100,22 @@ describe('macosSandbox profile & git-dir helpers', () => {
     const wtDirs = resolveWorkspaceGitDirs(wt)
     expect(wtDirs).toContain(fakeGitDir)
     expect(wtDirs).toContain(path.join(repo, '.git'))
+  })
+
+  it('rejects symlinked sandbox temp directory replacement', () => {
+    const base = makeTempDir('openpi-sb-symlink-')
+    const ws = path.join(base, 'ws')
+    const tmpBase = path.join(base, 'tmp')
+    const target = path.join(base, 'outside-target')
+    fs.mkdirSync(ws, { recursive: true })
+    fs.mkdirSync(tmpBase, { recursive: true })
+    fs.mkdirSync(target, { recursive: true })
+
+    const sbDir = ensureSandboxTmpDir(ws, tmpBase)
+    fs.rmSync(sbDir, { recursive: true, force: true })
+    fs.symlinkSync(target, sbDir)
+
+    expect(() => ensureSandboxTmpDir(ws, tmpBase)).toThrow(/not a symlink/i)
   })
 
   it('returns honest inactive status on non-darwin platforms', () => {
@@ -227,10 +244,13 @@ describe.skipIf(process.platform !== 'darwin')('macOS kernel sandbox-exec enforc
     expect((await run('echo ok > ws-file.txt && cat ws-file.txt')).exitCode).toBe(0)
     expect(fs.readFileSync(path.join(wt, 'ws-file.txt'), 'utf8').trim()).toBe('ok')
 
-    // 2. Outside-workspace write (even sibling under os.tmpdir()) fails EPERM
+    // 2. Outside-workspace write (even sibling under os.tmpdir()) and hardlink escape fail EPERM
     const outWrite = await run(`echo nope > "${outside}/escaped.txt"`)
     expect(outWrite.exitCode).not.toBe(0)
     expect(fs.existsSync(path.join(outside, 'escaped.txt'))).toBe(false)
+    fs.writeFileSync(path.join(outside, 'unprotected.txt'), 'original')
+    expect((await run(`ln "${outside}/unprotected.txt" linked-out.txt`)).exitCode).not.toBe(0)
+    expect(fs.existsSync(path.join(wt, 'linked-out.txt'))).toBe(false)
 
     // 3. .env and uppercase .ENV (APFS case-insensitive) read/write/hardlink/clone fail EPERM
     expect((await run('cat .env')).exitCode).not.toBe(0)

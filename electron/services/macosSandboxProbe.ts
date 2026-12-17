@@ -59,7 +59,7 @@ export function probeMacosSandbox(options: ProbeMacosSandboxOptions = {}): Sandb
 
     const allowRun = spawnSync(
       sandboxBin,
-      ['-p', profile, '--', '/bin/bash', '-c', `printf ok > "${escapeSeatbeltString(okFile)}"`],
+      ['-p', profile, '--', '/bin/bash', '-c', 'printf ok > "$1"', '_', okFile],
       { cwd: allowedDir, encoding: 'utf8', timeout: 5000 }
     )
     if (allowRun.error || allowRun.status !== 0 || !fs.existsSync(okFile)) {
@@ -69,7 +69,7 @@ export function probeMacosSandbox(options: ProbeMacosSandboxOptions = {}): Sandb
 
     const denyRun = spawnSync(
       sandboxBin,
-      ['-p', profile, '--', '/bin/bash', '-c', `printf nope > "${escapeSeatbeltString(failFile)}"`],
+      ['-p', profile, '--', '/bin/bash', '-c', 'printf nope > "$1"', '_', failFile],
       { cwd: allowedDir, encoding: 'utf8', timeout: 5000 }
     )
     if (denyRun.status === 0 || fs.existsSync(failFile)) {
