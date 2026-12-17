@@ -252,7 +252,7 @@ app.whenReady().then(async () => {
   sessionHost.setOnStopGitMonitoring(() => {
     remoteGitPoll.stop()
     void getGitHost().then((h) => (h.stopFileTreeWatch(), h.stopGitPoll()))
-    void getFffHost().then((h) => h.destroyFff())
+    if (hasFffHost()) void getFffHost().then((h) => h.destroyFff())
   })
   sessionHost.setOnMaybeCheckPiUpdate(() => {
     void maybeCheckPiUpdateOnStartup().catch((err) =>

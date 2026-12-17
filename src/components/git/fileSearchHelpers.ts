@@ -75,3 +75,33 @@ export function computeFileHits(
   }
   return { hits, error: false }
 }
+
+export function buildGrepParams(
+  query: string,
+  matchCase: boolean,
+  wholeWord: boolean,
+  useRegex: boolean
+): { searchQuery: string; mode: 'plain' | 'regex'; smartCase: boolean } {
+  if (!useRegex && wholeWord) {
+    return {
+      searchQuery: `\\b${escapeRegex(query)}\\b`,
+      mode: 'regex',
+      smartCase: !matchCase,
+    }
+  }
+  return {
+    searchQuery: query,
+    mode: useRegex ? 'regex' : 'plain',
+    smartCase: !matchCase,
+  }
+}
+
+export function groupGrepMatches<T extends { relativePath: string }>(matches: readonly T[]): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const m of matches) {
+    const g = groups.get(m.relativePath) ?? []
+    g.push(m)
+    groups.set(m.relativePath, g)
+  }
+  return Array.from(groups.values())
+}

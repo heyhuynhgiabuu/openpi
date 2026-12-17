@@ -20,7 +20,12 @@ import { createTrackedEffect, createMemo, createSignal, onSettled, Show } from '
 import type { FffGrepMatch } from '../../lib/ipc'
 import { ModifierBtn } from './FileSearchHighlight'
 import { FileHitsList, TextResultsList } from './FileSearchResults'
-import { computeFileHits, type FlatFile } from './fileSearchHelpers'
+import {
+  buildGrepParams,
+  computeFileHits,
+  groupGrepMatches,
+  type FlatFile,
+} from './fileSearchHelpers'
 
 interface FileSearchModalProps {
   cwd: string | null
@@ -31,7 +36,6 @@ interface FileSearchModalProps {
 export function FileSearchModal(props: FileSearchModalProps) {
   const [query, setQuery] = createSignal('')
   const [files, setFiles] = createSignal<FlatFile[]>([])
-  const [_fffFileHits, setFffFileHits] = createSignal<FlatFile[]>([])
   const [activeIdx, setActiveIdx] = createSignal(0)
 
   const [matchCase, setMatchCase] = createSignal(false)
@@ -41,17 +45,15 @@ export function FileSearchModal(props: FileSearchModalProps) {
   const [textResults, setTextResults] = createSignal<FffGrepMatch[]>([])
   const [textSearching, setTextSearching] = createSignal(false)
 
-  const debounceId: ReturnType<typeof setTimeout> | null = null
   let debounceGrepId: ReturnType<typeof setTimeout> | null = null
   let mounted = true
-  let inputRef!: HTMLInputElement
-  let listRef!: HTMLDivElement
+  let inputRef: HTMLInputElement | undefined
+  let listRef: HTMLDivElement | undefined
 
   onSettled(() => {
     mounted = true
     return () => {
       mounted = false
-      if (debounceId) clearTimeout(debounceId)
       if (debounceGrepId) clearTimeout(debounceGrepId)
     }
   })
@@ -66,7 +68,6 @@ export function FileSearchModal(props: FileSearchModalProps) {
         setActiveIdx(0)
         setTextResults([])
         setTextSearching(false)
-        setFffFileHits([])
         setFiles(items.map((f) => ({ name: f.fileName, path: f.relativePath, dir: f.dir })))
       })
       .catch(() => setFiles([]))
@@ -92,26 +93,15 @@ export function FileSearchModal(props: FileSearchModalProps) {
 
     setTextSearching(true)
     debounceGrepId = setTimeout(() => {
-      let mode: 'plain' | 'regex' | 'fuzzy' = rx ? 'regex' : 'plain'
-      let searchQuery = q
-      if (!rx && ww) {
-        mode = 'regex'
-        searchQuery = `\\b${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`
-      }
       const cwd = props.cwd
       if (!cwd) {
         setTextResults([])
         setTextSearching(false)
         return
       }
+      const { searchQuery, mode, smartCase } = buildGrepParams(q, mc, ww, rx)
       void window.openpi.fff
-        .grep(searchQuery, {
-          mode,
-          smartCase: !mc,
-          maxMatchesPerFile: 5,
-          timeBudgetMs: 3000,
-          cwd,
-        })
+        .grep(searchQuery, { mode, smartCase, maxMatchesPerFile: 5, timeBudgetMs: 3000, cwd })
         .then((matches) => {
           if (!mounted) return
           setTextResults(matches)
@@ -132,15 +122,7 @@ export function FileSearchModal(props: FileSearchModalProps) {
     void Promise.resolve().then(() => runTextSearch(query(), matchCase(), wholeWord(), useRegex()))
   })
 
-  const textFilesGrouped = createMemo(() => {
-    const groups = new Map<string, FffGrepMatch[]>()
-    for (const m of textResults()) {
-      const g = groups.get(m.relativePath) ?? []
-      g.push(m)
-      groups.set(m.relativePath, g)
-    }
-    return Array.from(groups.values())
-  })
+  const textFilesGrouped = createMemo(() => groupGrepMatches(textResults()))
 
   const navIndex = createMemo(() => {
     const items: Array<{ path: string }> = fileHitsState().hits.map((h) => ({ path: h.item.path }))

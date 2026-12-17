@@ -24,6 +24,7 @@ export function createRestartGitMonitoring(deps: GitMonitorDeps): (cwd: string) 
       return
     }
     deps.remoteGitPoll.stop()
+    if (hasFffHost()) void getFffHost().then((host) => host.destroyFffIfDifferent(cwd))
     const git = await getGitHost()
     git.startGitPoll(cwd, (status: GitStatusResult) => {
       deps.getMainWindow()?.webContents.send(IPC.GIT_STATUS_CHANGED, status)
