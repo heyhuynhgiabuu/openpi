@@ -24,6 +24,7 @@ import type {
 } from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import type { McpOAuthManager } from '../services/mcpOAuthManager'
 import type { PermissionStore } from '../services/permissionStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { DurableMainProviders } from './durableMainProviders'
@@ -125,7 +126,8 @@ export interface DurableMainHost {
   ): Promise<RemoteTerminalSession>
   evictRemoteTarget(targetId: string): void
   onWorkspaceTrustChanged(cwd: string): Promise<void>
-  reloadMcp(): Promise<void>
+  reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
+  getMcpOAuth(): Promise<McpOAuthManager>
   replayPendingUiGates(): Promise<void>
   searchWorkspaceFiles(
     cwd: string,

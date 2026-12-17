@@ -16,6 +16,7 @@ import type {
   NotificationSnapshot,
   OpenSession,
   McpMutationResult,
+  McpOAuthServerRequest,
   McpRemoveServerRequest,
   McpSaveServerRequest,
   McpUpdateServerRequest,
@@ -190,6 +191,12 @@ export const sessionApi = {
   removeMcpServer: (payload: McpRemoveServerRequest): Promise<McpMutationResult> =>
     ipcRenderer.invoke(IPC.MCP_REMOVE_SERVER, payload),
   reloadMcp: (): Promise<McpMutationResult> => ipcRenderer.invoke(IPC.MCP_RELOAD),
+  signInMcpServer: (payload: McpOAuthServerRequest): Promise<McpMutationResult> =>
+    ipcRenderer.invoke(IPC.MCP_OAUTH_SIGN_IN, payload),
+  cancelMcpSignIn: (payload: McpOAuthServerRequest): Promise<McpMutationResult> =>
+    ipcRenderer.invoke(IPC.MCP_OAUTH_CANCEL_SIGN_IN, payload),
+  signOutMcpServer: (payload: McpOAuthServerRequest): Promise<McpMutationResult> =>
+    ipcRenderer.invoke(IPC.MCP_OAUTH_SIGN_OUT, payload),
 
   setSessionName: (name: string): Promise<void> =>
     ipcRenderer.invoke(IPC.SET_SESSION_NAME, { name }),

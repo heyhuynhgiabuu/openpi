@@ -5,6 +5,7 @@ import { readPolicyPreferences } from '../../src/lib/policyPreferences'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import type { DurableMcpOAuthHooks } from '../pi/durable/mcpTransport'
 import type { RemotePlatform, SshConnectOptions } from '../pi/durable/remoteEnvManager'
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
@@ -51,6 +52,7 @@ export async function openMainMultiHarness(deps: {
   getAgentDir: () => string
   runtime: OpenPiModelsRuntime
   uiGate: MainExtensionUiGate
+  mcpOAuth?: DurableMcpOAuthHooks
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
   resolveRemoteBinary?: (
     remote: Pick<RemotePlatform, 'platform' | 'arch'>,
@@ -67,6 +69,7 @@ export async function openMainMultiHarness(deps: {
     userAgentDir: deps.getAgentDir(),
     initialWorkspacePath,
     permissionStore: deps.permissionStore,
+    mcpOAuth: deps.mcpOAuth,
     listInactiveConversationIds: () =>
       listInactiveDurableConversationIds(deps.sessionIndex.database),
     isWorkspaceTrusted: (cwd) => deps.sessionIndex.isWorkspaceTrusted(cwd),

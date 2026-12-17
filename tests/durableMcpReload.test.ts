@@ -114,6 +114,10 @@ describe('createWorkspaceMcpController.reloadGlobal', () => {
     expect(initialWsBClose).not.toHaveBeenCalled()
     expect(startCalls.some((c) => c.names.includes('extra') && c.scopeTag === undefined)).toBe(true)
 
+    // forceWorkspaces: true restarts trusted project pools even when .pi/mcp.json did not change
+    await ctrl.reloadGlobal({ forceWorkspaces: true })
+    expect(initialWsBClose).toHaveBeenCalledTimes(1)
+
     await ctrl.close()
   })
 })

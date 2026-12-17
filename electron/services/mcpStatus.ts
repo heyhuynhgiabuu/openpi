@@ -13,23 +13,44 @@ import path from 'node:path'
 import type {
   BuiltinToolStatus,
   McpBuiltinStatus,
+  McpOAuthStatus,
   McpServerStatus,
 } from '../../src/lib/ipc/customizations'
 import { loadMcpFile, type ParsedServerEntry, readSettingsFlags } from './mcpConfigRead'
 
 type RuntimePreference = 'sdk' | 'durable'
 
+function withOAuthStatus(
+  entry: ParsedServerEntry,
+  oauthStatusForUrl?: (canonicalUrl: string) => McpOAuthStatus
+): McpServerStatus {
+  if (
+    !oauthStatusForUrl ||
+    entry.server.transport !== 'http' ||
+    entry.server.blockedByTrust ||
+    !entry.oauthEligible ||
+    !entry.canonicalUrl
+  ) {
+    return entry.server
+  }
+  return { ...entry.server, oauthStatus: oauthStatusForUrl(entry.canonicalUrl) }
+}
+
 function mergeServers(
   globalEntries: ParsedServerEntry[],
   projectEntries: ParsedServerEntry[],
   workspaceTrusted: boolean,
-  errors: string[]
+  errors: string[],
+  oauthStatusForUrl?: (canonicalUrl: string) => McpOAuthStatus
 ): McpServerStatus[] {
   if (!workspaceTrusted) {
-    return [...globalEntries.map((e) => e.server), ...projectEntries.map((e) => e.server)]
+    return [
+      ...globalEntries.map((e) => withOAuthStatus(e, oauthStatusForUrl)),
+      ...projectEntries.map((e) => withOAuthStatus(e, oauthStatusForUrl)),
+    ]
   }
-  const byName = new Map<string, McpServerStatus>()
-  for (const entry of globalEntries) byName.set(entry.server.name, entry.server)
+  const byName = new Map<string, ParsedServerEntry>()
+  for (const entry of globalEntries) byName.set(entry.server.name, entry)
   for (const entry of projectEntries) {
     const existing = byName.get(entry.server.name)
     if (entry.isOverride) {
@@ -41,15 +62,18 @@ function mergeServers(
       }
       byName.set(entry.server.name, {
         ...existing,
-        scope: 'project',
-        enabled: entry.explicitEnabled ?? existing.enabled,
-        exposure: entry.explicitExposure ?? existing.exposure,
+        server: {
+          ...existing.server,
+          scope: 'project',
+          enabled: entry.explicitEnabled ?? existing.server.enabled,
+          exposure: entry.explicitExposure ?? existing.server.exposure,
+        },
       })
     } else {
-      byName.set(entry.server.name, entry.server)
+      byName.set(entry.server.name, entry)
     }
   }
-  return [...byName.values()]
+  return [...byName.values()].map((e) => withOAuthStatus(e, oauthStatusForUrl))
 }
 
 function buildDurableBuiltins(
@@ -92,6 +116,7 @@ export function inspectMcpAndBuiltins(options: {
   cwd: string | null
   workspaceTrusted: boolean
   runtime: RuntimePreference
+  oauthStatusForUrl?: (canonicalUrl: string) => McpOAuthStatus
 }): McpBuiltinStatus {
   const errors: string[] = []
   const globalFile = loadMcpFile(path.join(options.agentDir, 'mcp.json'), 'global', false, errors)
@@ -108,7 +133,8 @@ export function inspectMcpAndBuiltins(options: {
     globalFile.entries,
     projectFile.entries,
     options.workspaceTrusted,
-    errors
+    errors,
+    options.oauthStatusForUrl
   )
   const activeServers = servers.filter(
     (s) => s.enabled && !s.blockedByTrust && s.exposure !== 'hidden' && s.transport !== 'unknown'

@@ -1,4 +1,4 @@
-import type { CustomizationsInventory } from '../../src/lib/ipc'
+import type { CustomizationsInventory, McpOAuthStatus } from '../../src/lib/ipc'
 import { discoverDurableCustomizationsInventory } from './durableInventory'
 import { inspectMcpAndBuiltins } from './mcpStatus'
 
@@ -7,8 +7,9 @@ export async function discoverCustomizations(options: {
   agentDir: string
   workspaceTrusted: boolean
   runtime?: 'sdk' | 'durable'
+  oauthStatuses?: ReadonlyMap<string, McpOAuthStatus>
 }): Promise<CustomizationsInventory> {
-  const { cwd, agentDir, workspaceTrusted } = options
+  const { cwd, agentDir, workspaceTrusted, oauthStatuses } = options
   if (!cwd) {
     return {
       cwd: null,
@@ -19,6 +20,9 @@ export async function discoverCustomizations(options: {
         cwd: null,
         workspaceTrusted: false,
         runtime: 'durable',
+        oauthStatusForUrl: oauthStatuses
+          ? (url) => oauthStatuses.get(url) ?? 'signed_out'
+          : undefined,
       }),
       items: [],
       diagnostics: [],
@@ -29,5 +33,6 @@ export async function discoverCustomizations(options: {
     agentDir,
     workspaceTrusted,
     applyPreference: (item) => item,
+    oauthStatuses,
   })
 }

@@ -109,4 +109,45 @@ describe('McpStatusSection', () => {
     expect(queryByRole('alert')).toBeNull()
     await vi.waitFor(() => expect(getByText('Save server')).toBeTruthy())
   })
+
+  it('renders OAuth Sign in, Sign out, and Cancel sign-in controls for OAuth-eligible HTTP servers', async () => {
+    const signInMcpServer = vi.fn(async () => ({ ok: true as const }))
+    const signOutMcpServer = vi.fn(async () => ({ ok: true as const }))
+    const cancelMcpSignIn = vi.fn(async () => ({ ok: true as const }))
+    ;(window as unknown as { openpi: Record<string, unknown> }).openpi = {
+      signInMcpServer,
+      signOutMcpServer,
+      cancelMcpSignIn,
+    }
+    const statusWithAuth: McpBuiltinStatus = {
+      ...baseStatus,
+      servers: [
+        { ...baseStatus.servers[0], oauthStatus: 'sign_in_required' },
+        {
+          name: 'authed',
+          scope: 'global',
+          transport: 'http',
+          exposure: 'codemode',
+          enabled: true,
+          blockedByTrust: false,
+          origin: 'https://authed.example.test',
+          oauthStatus: 'signed_in',
+        },
+      ],
+    }
+
+    const { getByText, getAllByText } = render(() => <McpStatusSection status={statusWithAuth} />)
+    expect(getByText('Sign in required')).toBeTruthy()
+    expect(getByText('Signed in')).toBeTruthy()
+
+    await fireEvent.click(getByText('Sign in'))
+    await vi.waitFor(() => expect(signInMcpServer).toHaveBeenCalledWith({ name: 'docs' }))
+
+    const signOutButtons = getAllByText('Sign out')
+    expect(signOutButtons).toHaveLength(2)
+    await fireEvent.click(signOutButtons[0])
+    await vi.waitFor(() => expect(signOutMcpServer).toHaveBeenCalledWith({ name: 'docs' }))
+    await fireEvent.click(signOutButtons[1])
+    await vi.waitFor(() => expect(signOutMcpServer).toHaveBeenCalledWith({ name: 'authed' }))
+  })
 })

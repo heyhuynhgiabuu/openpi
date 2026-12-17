@@ -26,6 +26,7 @@ import type {
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
 import type { ImportResult } from './importer'
+import type { DurableMcpOAuthHooks } from './mcpTransport'
 import type { DurableBrowserAgentWiring, DurablePolicyWiring, DurableReviewWiring } from './types'
 import type { PendingUiGateSummary } from './uiGate'
 export type { PendingUiGateSummary }
@@ -101,6 +102,8 @@ export interface MultiDurableHarnessOptions {
   permissionStore?: PermissionStore
   /** Optional provider of archived/deleted conversation IDs to pre-abort before rehydrating gates. */
   listInactiveConversationIds?: () => Promise<number[]> | number[]
+  /** Optional desktop-owned OAuth hooks for HTTP MCP servers. */
+  mcpOAuth?: DurableMcpOAuthHooks
 }
 
 export interface ManagedConversationState {
@@ -277,7 +280,7 @@ export interface MultiDurableHarness {
   /** Reconcile workspace trust state (MCP, codemode, customizations cache) for `workspacePath`. */
   syncWorkspaceTrust(workspacePath: string): Promise<void>
   /** Reload global MCP servers from `~/.pi/agent/mcp.json` and reconcile open conversations. */
-  reloadMcp(): Promise<void>
+  reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
   /** Read effective/override/default permission mode for a conversation. */
   getConversationPermission(conversationId: number): Promise<ConversationPermissionState>
   /** Set (or clear with `null`) per-conversation permission mode override. */

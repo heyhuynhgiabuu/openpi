@@ -5,7 +5,7 @@ import type { Registry } from '@earendil-works/pi-durable'
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { loadDurableMcpConfig, mcpExtensionName, type DurableMcpServer } from './mcpConfig'
-import { startMcpServers, type McpServerBridgeHandle } from './mcp'
+import { startMcpServers, type DurableMcpOAuthHooks, type McpServerBridgeHandle } from './mcp'
 
 /** Emit one diagnostic warning when an untrusted local workspace contains `.pi/mcp.json` or `.pi/agents`. */
 export function warnUntrustedProjectConfig(
@@ -88,9 +88,10 @@ export function createWorkspaceMcpController(deps: {
   localWorkspaceOf: (cwd?: string | null) => string
   warnedUntrusted: Set<string>
   diagnostics: CustomizationDiagnostic[]
+  mcpOAuth?: DurableMcpOAuthHooks
 }): {
   sync(workspacePath: string): Promise<void>
-  reloadGlobal(): Promise<void>
+  reloadGlobal(options?: { forceWorkspaces?: boolean }): Promise<void>
   foreignExtensionsFor(workspacePath: string): string[]
   close(): Promise<void>
 } {
@@ -124,12 +125,18 @@ export function createWorkspaceMcpController(deps: {
     globalByName.clear()
     for (const server of cfg.servers) globalByName.set(server.name, server)
     if (cfg.servers.some((s) => s.enabled && s.exposure !== 'hidden')) ensureToolSearch()
-    globalHandle = startMcpServers(deps.registry, cfg.servers, undefined, (message) =>
-      deps.diagnostics.push({ type: 'warning', message })
+    globalHandle = startMcpServers(
+      deps.registry,
+      cfg.servers,
+      undefined,
+      (message) => deps.diagnostics.push({ type: 'warning', message }),
+      undefined,
+      undefined,
+      deps.mcpOAuth
     )
   }
 
-  const syncWorkspaceLocked = async (ws: string): Promise<void> => {
+  const syncWorkspaceLocked = async (ws: string, forceReload = false): Promise<void> => {
     const trusted = deps.isTrusted(ws)
     warnUntrustedProjectConfig(ws, trusted, deps.warnedUntrusted, deps.diagnostics)
     const existing = workspacePools.get(ws)
@@ -158,7 +165,7 @@ export function createWorkspaceMcpController(deps: {
       }
     }
     const configSig = JSON.stringify({ workspaceServers, shadowedGlobalExtensions })
-    if (existing && existing.trusted && existing.configSig === configSig) return
+    if (!forceReload && existing && existing.trusted && existing.configSig === configSig) return
     if (existing) {
       workspacePools.delete(ws)
       await existing.handle.close().catch(() => undefined)
@@ -192,7 +199,8 @@ export function createWorkspaceMcpController(deps: {
       ws,
       (message) => deps.diagnostics.push({ type: 'warning', message }),
       workspaceScopeTag(ws),
-      guardExecution
+      guardExecution,
+      deps.mcpOAuth
     )
     poolHandle = handle
     workspacePools.set(ws, { trusted: true, configSig, handle, shadowedGlobalExtensions })
@@ -209,7 +217,7 @@ export function createWorkspaceMcpController(deps: {
       })
     },
 
-    reloadGlobal(): Promise<void> {
+    reloadGlobal(options?: { forceWorkspaces?: boolean }): Promise<void> {
       return enqueue(async () => {
         if (closed || !deps.userAgentDir || !deps.toolsEnabled) return
         if (globalHandle) {
@@ -219,8 +227,9 @@ export function createWorkspaceMcpController(deps: {
         }
         if (closed) return
         ensureGlobalLoaded()
+        const force = options?.forceWorkspaces === true
         for (const ws of [...workspacePools.keys()]) {
-          await syncWorkspaceLocked(ws)
+          await syncWorkspaceLocked(ws, force)
         }
       })
     },

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import type { CustomizationItem, CustomizationsInventory } from '../../src/lib/ipc'
+import type { CustomizationItem, CustomizationsInventory, McpOAuthStatus } from '../../src/lib/ipc'
 import { scanDurableResources } from '../pi/durable/resourceScanner'
 import {
   dedupeItems,
@@ -47,6 +47,7 @@ export function discoverDurableCustomizationsInventory(options: {
   agentDir: string
   workspaceTrusted: boolean
   applyPreference: (item: CustomizationItem) => CustomizationItem
+  oauthStatuses?: ReadonlyMap<string, McpOAuthStatus>
 }): CustomizationsInventory {
   const { cwd, agentDir, workspaceTrusted, applyPreference } = options
   const scanned = scanDurableResources({
@@ -128,7 +129,15 @@ export function discoverDurableCustomizationsInventory(options: {
     workspaceTrusted,
     projectTrustItems: trustManifest.summaryItems,
     runtime: 'durable',
-    mcpStatus: inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted, runtime: 'durable' }),
+    mcpStatus: inspectMcpAndBuiltins({
+      agentDir,
+      cwd,
+      workspaceTrusted,
+      runtime: 'durable',
+      oauthStatusForUrl: options.oauthStatuses
+        ? (url) => options.oauthStatuses?.get(url) ?? 'signed_out'
+        : undefined,
+    }),
     items: finalItems,
     diagnostics,
   }

@@ -258,7 +258,13 @@ describe('inspectMcpAndBuiltins', () => {
     )
 
     const status = mcpBuiltinStatusSchema.parse(
-      inspectMcpAndBuiltins({ agentDir, cwd: null, workspaceTrusted: false, runtime: 'durable' })
+      inspectMcpAndBuiltins({
+        agentDir,
+        cwd: null,
+        workspaceTrusted: false,
+        runtime: 'durable',
+        oauthStatusForUrl: () => 'signed_in',
+      })
     )
     expect(status.servers).toEqual([
       {

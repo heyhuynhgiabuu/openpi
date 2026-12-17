@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import type { McpServerStatus } from '../../src/lib/ipc/customizations'
+import { canonicalMcpServerUrl, isOAuthEligibleHttpServer } from './mcpOAuthUrl'
 
 const rawExposureSchema = z.enum(['codemode', 'codemode-deferred', 'deferred', 'direct', 'hidden'])
 
@@ -19,6 +20,8 @@ const rawServerSchema = z.object({
   type: z.string().optional(),
   command: z.string().optional(),
   url: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  oauth: z.unknown().optional(),
   exposure: rawExposureSchema.optional(),
   enabled: z.boolean().optional(),
 })
@@ -33,6 +36,10 @@ export interface ParsedServerEntry {
   isOverride: boolean
   explicitExposure?: McpServerStatus['exposure']
   explicitEnabled?: boolean
+  /** Main-process-only canonical URL for OAuth status lookup; never forwarded over IPC. */
+  canonicalUrl?: string
+  /** Main-process-only OAuth eligibility flag; never forwarded over IPC. */
+  oauthEligible?: boolean
 }
 
 export interface LoadedMcpFile {
@@ -113,22 +120,30 @@ export function loadMcpFile(
       enabled: parsed.data.enabled !== false,
       blockedByTrust,
     }
+    let canonicalUrl: string | undefined
+    let oauthEligible: boolean | undefined
     if (transport === 'stdio' && parsed.data.command) {
       server.command = path.basename(parsed.data.command)
     } else if (transport === 'http' && parsed.data.url) {
-      try {
-        const parsedUrl = new URL(parsed.data.url)
-        if (
-          (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') &&
-          parsedUrl.origin !== 'null'
-        ) {
-          server.origin = parsedUrl.origin
-        }
-      } catch {
-        // Malformed URL — omit origin rather than forwarding raw string.
+      const canonical = canonicalMcpServerUrl(parsed.data.url)
+      if (canonical) {
+        canonicalUrl = canonical
+        server.origin = new URL(canonical).origin
+        oauthEligible = isOAuthEligibleHttpServer({
+          oauth: parsed.data.oauth,
+          headers: parsed.data.headers,
+        })
       }
     }
-    entries.push({ server, isOverride, explicitExposure, explicitEnabled: parsed.data.enabled })
+    const entry: ParsedServerEntry = {
+      server,
+      isOverride,
+      explicitExposure,
+      explicitEnabled: parsed.data.enabled,
+    }
+    if (canonicalUrl) entry.canonicalUrl = canonicalUrl
+    if (oauthEligible !== undefined) entry.oauthEligible = oauthEligible
+    entries.push(entry)
   }
   return { entries, autoEnableCodemode: file.data.autoEnableCodemode }
 }

@@ -11,6 +11,7 @@ export { mcpExtensionName, mcpNamespace, mcpToolName, sanitizeMcpSegment, unique
 import {
   isMcpServerOverride,
   validateMcpServerConfig,
+  type McpOAuthConfig,
   type McpProtocolMode,
 } from '@earendil-works/pi-mcp'
 import { bool, compile, obj, oneOf, opt, unknown } from '@earendil-works/pi-schema'
@@ -56,6 +57,7 @@ export interface DurableHttpMcpServer extends DurableMcpServerBase {
   transport: 'http'
   url: string
   headers: Record<string, string>
+  oauth?: McpOAuthConfig
 }
 
 export type DurableMcpServer = DurableStdioMcpServer | DurableHttpMcpServer
@@ -134,12 +136,14 @@ function parseServerEntry(
     if (result.config.cwd !== undefined) entry.cwd = result.config.cwd
     return entry
   }
-  return {
+  const httpEntry: DurableHttpMcpServer = {
     ...base,
     transport: 'http',
     url: result.config.url,
     headers: result.config.headers ? { ...result.config.headers } : {},
   }
+  if (result.config.oauth !== undefined) httpEntry.oauth = result.config.oauth
+  return httpEntry
 }
 
 /**

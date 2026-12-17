@@ -5,6 +5,7 @@ import type {
   McpExposure,
   McpServerStatus,
 } from '../../lib/ipc'
+import { McpOAuthControls } from './McpOAuthControls'
 import { McpServerForm } from './McpServerForm'
 
 interface McpStatusSectionProps {
@@ -170,6 +171,12 @@ export function McpStatusSection(props: McpStatusSectionProps) {
                       </div>
                     </div>
                     <div class="osp-row-right mcp-server-controls">
+                      <McpOAuthControls
+                        server={server}
+                        disabled={isBusy()}
+                        onChanged={props.onChanged}
+                        onError={props.onError}
+                      />
                       <Show
                         when={server.scope === 'global'}
                         fallback={

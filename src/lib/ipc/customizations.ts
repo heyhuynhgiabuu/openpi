@@ -53,6 +53,14 @@ export type CustomizationDiagnostic = z.infer<typeof customizationDiagnosticSche
 export const mcpExposureSchema = z.enum(['codemode', 'deferred', 'direct', 'hidden'])
 export type McpExposure = z.infer<typeof mcpExposureSchema>
 
+export const mcpOAuthStatusSchema = z.enum([
+  'signed_in',
+  'sign_in_required',
+  'signing_in',
+  'signed_out',
+])
+export type McpOAuthStatus = z.infer<typeof mcpOAuthStatusSchema>
+
 export const mcpServerStatusSchema = z.object({
   name: z.string(),
   scope: z.enum(['global', 'project']),
@@ -62,6 +70,7 @@ export const mcpServerStatusSchema = z.object({
   blockedByTrust: z.boolean(),
   command: z.string().optional(),
   origin: z.string().optional(),
+  oauthStatus: mcpOAuthStatusSchema.optional(),
 })
 export type McpServerStatus = z.infer<typeof mcpServerStatusSchema>
 
@@ -133,6 +142,11 @@ export const mcpRemoveServerRequestSchema = z.object({
   name: z.string().trim().min(1).max(120),
 })
 export type McpRemoveServerRequest = z.infer<typeof mcpRemoveServerRequestSchema>
+
+export const mcpOAuthServerRequestSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+})
+export type McpOAuthServerRequest = z.infer<typeof mcpOAuthServerRequestSchema>
 
 export const mcpMutationResultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true) }),

@@ -1,12 +1,6 @@
-import { safeStorage } from 'electron'
 import type { SessionReady } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
-import {
-  createElectronSafeStorageCipher,
-  SafeStorageCredentialStore,
-} from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
-import { runStartupAuthSync } from './durableAuthSync'
 import { buildAttachedConversationState } from './durableMainAttach'
 import type { ActiveDurableContext } from './durableMainCommands'
 import { createDurableCommandDeps } from './durableCommandDeps'
@@ -16,6 +10,7 @@ import { createAuthorizedSubagentHandlers } from './durableSubagentAuth'
 import { createDurableMainProviders } from './durableMainProviders'
 import type * as mainTypes from './durableMainTypes'
 import { createDurableMainActivity } from './durableMainActivity'
+import { createDurableAuthHosts } from './durableMcpOAuth'
 import { createDurableMainViewManager } from './durableMainViews'
 import { createPendingPermissionController } from './pendingPermissionModes'
 
@@ -25,8 +20,6 @@ export function createDurableMainHost(
 ): mainTypes.DurableMainHost {
   const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
   let modelsRuntimePromise: Promise<OpenPiModelsRuntime> | null = null
-  let credentialStorePromise: Promise<SafeStorageCredentialStore> | null = null
-  let authSyncPromise: Promise<void> | null = null
   let harnessPromise: Promise<MultiDurableHarness> | null = null
   let migrationsPromise: Promise<void> | null = null
   let active: ActiveDurableContext | null = null
@@ -36,6 +29,15 @@ export function createDurableMainHost(
   const assertOpen = () => {
     if (closed) throw new Error('DurableMainHost is closed')
   }
+  const authHosts = createDurableAuthHosts({
+    db: unifiedDb.db,
+    sessionIndex,
+    getAgentDir,
+    isClosed: () => closed,
+    assertOpen,
+    log,
+  })
+  const { getCredentialStore, ensureAuthSynced, getMcpOAuth } = authHosts
   const activityHost = createDurableMainActivity({
     getHarness: () => getHarness(),
     getActiveConversationId: () => active?.conversationId ?? null,
@@ -50,25 +52,6 @@ export function createDurableMainHost(
     permissionStore: deps.permissionStore,
   })
 
-  const getCredentialStore = () => {
-    assertOpen()
-    return (credentialStorePromise ??= SafeStorageCredentialStore.open(
-      unifiedDb.db,
-      createElectronSafeStorageCipher(safeStorage)
-    ))
-  }
-  const ensureAuthSynced = () =>
-    closed
-      ? Promise.resolve()
-      : (authSyncPromise ??= getCredentialStore().then((credentialStore) =>
-          runStartupAuthSync({
-            agentDir: getAgentDir(),
-            sessionIndex,
-            credentialStore,
-            safeStorageAvailable: safeStorage.isEncryptionAvailable(),
-            emitWarning: (msg) => log('warn', `[auth-import] ${msg}`),
-          })
-        ))
   const getModelsRuntime = () => (
     assertOpen(),
     (modelsRuntimePromise ??= ensureAuthSynced()
@@ -79,8 +62,11 @@ export function createDurableMainHost(
   )
   const getHarness = () => (
     assertOpen(),
-    (harnessPromise ??= getModelsRuntime().then(
-      (runtime) => (assertOpen(), lifecycle.openMainMultiHarness({ ...deps, runtime, uiGate }))
+    (harnessPromise ??= Promise.all([getModelsRuntime(), authHosts.toMcpOAuthHooks()]).then(
+      ([runtime, mcpOAuth]) => (
+        assertOpen(),
+        lifecycle.openMainMultiHarness({ ...deps, runtime, uiGate, mcpOAuth })
+      )
     ))
   )
   const runMigrationsOnce = () =>
@@ -266,8 +252,9 @@ export function createDurableMainHost(
       void harnessPromise?.then((h) => h.evictRemoteTarget(id)).catch(() => undefined),
     onWorkspaceTrustChanged: async (cwd) =>
       void (await harnessPromise?.then((h) => h.syncWorkspaceTrust(cwd)).catch(() => undefined)),
-    reloadMcp: async () =>
-      void (await harnessPromise?.then((h) => h.reloadMcp()).catch(() => undefined)),
+    reloadMcp: async (reloadOptions) =>
+      void (await harnessPromise?.then((h) => h.reloadMcp(reloadOptions)).catch(() => undefined)),
+    getMcpOAuth,
     replayPendingUiGates: async () =>
       void (await harnessPromise?.then((h) => h.replayPendingUiGates()).catch(() => undefined)),
     searchWorkspaceFiles: async (cwd, q, n) =>
@@ -285,12 +272,7 @@ export function createDurableMainHost(
       await stopEvents()
       active = null
       await activityHost.close()
-      await Promise.allSettled([
-        authSyncPromise,
-        migrationsPromise,
-        modelsRuntimePromise,
-        credentialStorePromise,
-      ])
+      await Promise.allSettled([migrationsPromise, modelsRuntimePromise, authHosts.close()])
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       harnessPromise = null
       await harness?.close().catch(() => undefined)
