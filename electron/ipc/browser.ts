@@ -15,6 +15,7 @@ import {
   browserNavigateResultSchema,
   browserSetBoundsSchema,
   browserSetDeviceSchema,
+  browserSetMutedSchema,
   IPC,
 } from '../../src/lib/ipc'
 import type { BrowserAgentBridge } from '../services/browser/browserAgentBridge'
@@ -91,6 +92,11 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
   deps.ipcMain.handle(IPC.BROWSER_SET_DEVICE, async (_event, raw: unknown) => {
     const request = browserSetDeviceSchema.parse(raw)
     getController().setDevice(request.preset satisfies BrowserSetDevice['preset'])
+  })
+
+  deps.ipcMain.handle(IPC.BROWSER_SET_MUTED, async (_event, raw: unknown) => {
+    const request = browserSetMutedSchema.parse(raw)
+    getController().setMuted(request.muted)
   })
 
   deps.ipcMain.handle(IPC.BROWSER_DEVTOOLS, async () => {

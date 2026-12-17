@@ -2,13 +2,20 @@
  * Derived TopBar state extracted from App.tsx to keep it under the
  * 300-LOC file budget (AGENTS.md).
  */
-import { createMemo, createRoot, createTrackedEffect } from 'solid-js'
+import { createMemo, createRoot, createTrackedEffect, onSettled } from 'solid-js'
 import type { AppSessionMemos } from './appSessionMemos'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
 import { usePrimaryTabs } from '../hooks/usePrimaryTabs'
 import type { ActivityEntry } from '../lib/ipc'
+import {
+  buildKeybindingEntries,
+  eventMatchesBinding,
+  type KeybindingOverrides,
+} from '../lib/keybindings'
+import { OPEN_DIALOG_SELECTOR, overlaysOpen } from '../lib/overlayState'
+import { isMacPlatform } from '../lib/shortcutFormat'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 
 export function createTopBarDerived(deps: {
@@ -23,6 +30,7 @@ export function createTopBarDerived(deps: {
   onOpenHome?: () => void
   onExitHomescreen?: () => void
   activity?: () => ActivityEntry[]
+  customKeybindings?: () => KeybindingOverrides
 }) {
   const { session, memos, archive, fileManager } = deps
 
@@ -139,6 +147,32 @@ export function createTopBarDerived(deps: {
     onOpenSession: selectSession,
     onCreateSession: createNewSession,
     onFocusComposer: () => session.focusComposer?.(),
+  })
+
+  onSettled(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.isComposing || event.defaultPrevented) return
+      if (overlaysOpen() || Boolean(document.querySelector(OPEN_DIALOG_SELECTOR))) return
+      const modMatch = isMacPlatform()
+        ? event.metaKey && !event.ctrlKey
+        : event.ctrlKey && !event.metaKey
+      if (!modMatch || event.altKey || event.shiftKey) return
+      const match = /^Digit([1-9])$/.exec(event.code)
+      if (!match) return
+      if (deps.customKeybindings) {
+        const activeBindings = buildKeybindingEntries(deps.customKeybindings())
+        if (activeBindings.some((entry) => eventMatchesBinding(event, entry.keys))) return
+      }
+      const digit = Number(match[1])
+      const tabs = primaryTabs.sessionTabs()
+      const target = digit === 9 && tabs.length > 9 ? tabs[tabs.length - 1] : tabs[digit - 1]
+      if (!target) return
+      event.preventDefault()
+      event.stopPropagation()
+      primaryTabs.openOrActivateSession(target.path)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
   })
 
   const openAndRename = (path: string) => {

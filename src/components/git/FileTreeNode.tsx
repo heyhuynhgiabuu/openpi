@@ -3,6 +3,7 @@ import { MoreHorizontal } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import { FileIcon, FolderIcon } from '../../lib/fileIcons'
 import type { FileTreeNode } from '../../lib/ipc'
+import { revealInFileManagerLabel } from '../../lib/shortcutFormat'
 
 export interface NodeProps {
   node: FileTreeNode
@@ -16,6 +17,7 @@ export interface NodeProps {
   onDelete?: (node: FileTreeNode) => void
   onRename?: (node: FileTreeNode) => void
   onCopy?: (node: FileTreeNode) => void
+  onReveal?: (node: FileTreeNode) => void
   onContextMenu?: (e: MouseEvent, node: FileTreeNode) => void
   renamingPath: () => string | null
   renamingDraft: () => string
@@ -69,6 +71,7 @@ function NodeContextMenu(props: {
   node: FileTreeNode
   startRename: (node: FileTreeNode) => void
   onCopy?: (node: FileTreeNode) => void
+  onReveal?: (node: FileTreeNode) => void
   onDelete?: (node: FileTreeNode) => void
 }) {
   return (
@@ -88,6 +91,14 @@ function NodeContextMenu(props: {
           Copy
           <span class="ftree-context-menu__shortcut">Ctrl/Cmd+C</span>
         </KContextMenu.Item>
+        <Show when={props.onReveal}>
+          <KContextMenu.Item
+            class="ftree-context-menu__item"
+            onSelect={() => props.onReveal?.(props.node)}
+          >
+            {revealInFileManagerLabel()}
+          </KContextMenu.Item>
+        </Show>
         <KContextMenu.Separator class="ftree-context-menu__separator" />
         <KContextMenu.Item
           class="ftree-context-menu__item ftree-context-menu__item--danger"
@@ -152,6 +163,7 @@ export function TreeNode(props: NodeProps) {
               node={props.node}
               startRename={props.startRename}
               onCopy={props.onCopy}
+              onReveal={props.onReveal}
               onDelete={props.onDelete}
             />
           </Show>
@@ -206,6 +218,7 @@ export function TreeNode(props: NodeProps) {
             node={props.node}
             startRename={props.startRename}
             onCopy={props.onCopy}
+            onReveal={props.onReveal}
             onDelete={props.onDelete}
           />
         </Show>
@@ -228,6 +241,7 @@ export function TreeNode(props: NodeProps) {
                 onDelete={props.onDelete}
                 onRename={props.onRename}
                 onCopy={props.onCopy}
+                onReveal={props.onReveal}
                 onContextMenu={props.onContextMenu}
                 renamingPath={props.renamingPath}
                 renamingDraft={props.renamingDraft}

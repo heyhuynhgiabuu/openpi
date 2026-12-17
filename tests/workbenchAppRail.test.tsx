@@ -184,7 +184,7 @@ function renderWorkbench(initialHome = false) {
       toggleOverviewPanel: () => undefined,
       setFileSearchOpen: () => undefined,
       setFileFindOpen: () => undefined,
-      setCustomizationsOpen: () => undefined,
+      openCustomizations: () => undefined,
       toggleSidebar: sidebar.toggleCollapsed,
       openFiles: () => [],
       activeFileIdx: () => 0,

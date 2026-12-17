@@ -15,6 +15,8 @@ interface FakeView {
     loadURL: (url: string) => Promise<void>
     setWindowOpenHandler: (fn: unknown) => void
     setWebRTCIPHandlingPolicy: (policy: string) => void
+    setAudioMuted: (muted: boolean) => void
+    isAudioMuted: () => boolean
     close: () => void
     isDestroyed: () => boolean
   }
@@ -41,6 +43,7 @@ vi.mock('electron', () => ({
     visible: FakeView['visible'] = null
     constructor() {
       const listeners = new Map<string, (...args: unknown[]) => void>()
+      let audioMuted = false
       this.webContents = {
         on: (event: string, fn: (...args: unknown[]) => void) => {
           listeners.set(event, fn)
@@ -53,6 +56,10 @@ vi.mock('electron', () => ({
         loadURL: vi.fn().mockResolvedValue(undefined),
         setWindowOpenHandler: () => undefined,
         setWebRTCIPHandlingPolicy: () => undefined,
+        setAudioMuted: (next: boolean) => {
+          audioMuted = next
+        },
+        isAudioMuted: () => audioMuted,
         close: () => undefined,
         isDestroyed: () => false,
       }

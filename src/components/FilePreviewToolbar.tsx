@@ -1,7 +1,7 @@
-import { BookOpen, Code2, PanelRight, Save, Search } from '@/lib/icons'
+import { BookOpen, Code2, FolderOpen, PanelRight, Save, Search } from '@/lib/icons'
 import { createMemo, Show } from 'solid-js'
 import { FileIcon } from '../lib/fileIcons'
-import { isMacPlatform } from '../lib/shortcutFormat'
+import { isMacPlatform, revealInFileManagerLabel } from '../lib/shortcutFormat'
 import type { ViewMode } from './FilePreviewBody'
 
 export interface FilePreviewToolbarProps {
@@ -25,6 +25,7 @@ export interface FilePreviewToolbarProps {
   onToggleFileRail?: () => void
   onFormatOnSaveToggle: () => void
   onOpenFind: () => void
+  onReveal?: () => void
   onSave: () => void
   onSetMode: (mode: ViewMode) => void
   onToggleSplit: () => void
@@ -105,6 +106,18 @@ export function FilePreviewToolbar(props: FilePreviewToolbarProps) {
             onClick={() => props.onOpenFind()}
           >
             <Search size={14} strokeWidth={1.8} />
+          </button>
+        </Show>
+
+        <Show when={!props.readOnly && props.onReveal}>
+          <button
+            type="button"
+            class="fv-tb-btn"
+            title={revealInFileManagerLabel()}
+            aria-label={revealInFileManagerLabel()}
+            onClick={() => props.onReveal?.()}
+          >
+            <FolderOpen size={14} strokeWidth={1.8} />
           </button>
         </Show>
 

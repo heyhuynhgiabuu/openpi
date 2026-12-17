@@ -33,6 +33,11 @@ export const browserSetDeviceSchema = z.object({
 export type BrowserSetDevice = z.infer<typeof browserSetDeviceSchema>
 export type BrowserDevicePreset = BrowserSetDevice['preset']
 
+export const browserSetMutedSchema = z.object({
+  muted: z.boolean(),
+})
+export type BrowserSetMuted = z.infer<typeof browserSetMutedSchema>
+
 export const browserConsoleEntrySchema = z.object({
   level: z.enum(['error', 'warning']),
   text: z.string().max(500),
@@ -52,6 +57,7 @@ export const browserStateSchema = z.object({
   canGoBack: z.boolean(),
   canGoForward: z.boolean(),
   consoleErrorCount: z.number().int().min(0),
+  muted: z.boolean().optional(),
 })
 export type BrowserState = z.infer<typeof browserStateSchema>
 

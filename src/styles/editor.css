@@ -1429,6 +1429,11 @@
   outline: 1px solid color-mix(in srgb, var(--warning) 55%, transparent);
 }
 
+.fv-code-line--comment-range {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
 .fv-code-gutter {
   position: relative;
   display: inline-flex;

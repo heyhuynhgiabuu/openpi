@@ -102,6 +102,14 @@ export const formatFileRequestSchema = z.object({
 })
 export type FormatFileRequest = z.infer<typeof formatFileRequestSchema>
 
+export const revealFileRequestSchema = z.object({
+  /** Path relative to workspace cwd (or '.' for workspace root) */
+  path: z.string().min(1),
+  /** Optional workspace cwd override; ignored in favor of authoritative active cwd */
+  cwd: z.string().optional(),
+})
+export type RevealFileRequest = z.infer<typeof revealFileRequestSchema>
+
 // ─── fff file search & grep ─────────────────────────────────────────────────
 
 export const fffFileSearchRequestSchema = z.object({

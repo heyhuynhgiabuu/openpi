@@ -23,6 +23,8 @@ interface Props {
   onExit?: (id: string) => void
   /** Called when shell integration reports a cwd change. */
   onCwdChange?: (id: string, cwd: string) => void
+  /** Called when xterm receives an OSC 0/2 title change. */
+  onTitleChange?: (id: string, title: string) => void
 }
 
 const NERD_SYMBOL_FONT = 'NerdFontsSymbols Nerd Font'
@@ -89,6 +91,7 @@ export function TerminalPane(props: Props) {
   onSettled(() => {
     let disposed = false
     let onDataDisposable: { dispose: () => void } | null = null
+    let onTitleDisposable: { dispose: () => void } | null = null
     let unsubData: (() => void) | null = null
     let unsubExit: (() => void) | null = null
 
@@ -151,6 +154,9 @@ export function TerminalPane(props: Props) {
 
       nextTerm.open(containerRef)
       nextFitAddon.fit()
+      onTitleDisposable = nextTerm.onTitleChange((title) => {
+        if (!disposed) props.onTitleChange?.(props.id, title)
+      })
 
       term = nextTerm
       fitAddon = nextFitAddon
@@ -200,6 +206,7 @@ export function TerminalPane(props: Props) {
     return () => {
       disposed = true
       onDataDisposable?.dispose()
+      onTitleDisposable?.dispose()
       unsubData?.()
       unsubExit?.()
       if (ptyId) {

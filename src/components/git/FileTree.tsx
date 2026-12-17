@@ -7,6 +7,7 @@
 
 import { createTrackedEffect, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 import type { FileTreeNode, FileTreeResult } from '../../lib/ipc'
+import { findTreeNode, IS_MAC_TREE, isEditableTreeTarget } from './fileTreeHelpers'
 import { TreeNode } from './FileTreeNode'
 
 interface FileTreeProps {
@@ -65,31 +66,6 @@ export function FileTree(props: FileTreeProps) {
     }
   }
 
-  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '')
-  const isEditableTarget = (target: EventTarget | null): boolean => {
-    if (!target || !(target instanceof HTMLElement)) return false
-    const tag = target.tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
-    if (target.isContentEditable) return true
-    return false
-  }
-  const findNode = (path: string): FileTreeNode | null => {
-    const findInTree = (n: FileTreeNode): FileTreeNode | null => {
-      if (n.path === path) return n
-      for (const child of n.children ?? []) {
-        const r = findInTree(child)
-        if (r) return r
-      }
-      return null
-    }
-    const root = tree()
-    if (!root) return null
-    for (const child of root.children) {
-      const r = findInTree(child)
-      if (r) return r
-    }
-    return null
-  }
   let rootRef: HTMLDivElement | undefined
   // Keys act only on the tree row that has focus, never on a selection made earlier.
   const focusedRowPath = (target: EventTarget | null): string | null => {
@@ -97,12 +73,12 @@ export function FileTree(props: FileTreeProps) {
     return target.closest('[data-ftree-path]')?.getAttribute('data-ftree-path') ?? null
   }
   const handleTreeKeydown = (e: KeyboardEvent) => {
-    if (props.active === false || props.readOnly || isEditableTarget(e.target)) return
+    if (props.active === false || props.readOnly || isEditableTreeTarget(e.target)) return
     const path = focusedRowPath(e.target)
     if (!path) return
-    const node = findNode(path)
+    const node = findTreeNode(tree(), path)
     if (!node) return
-    const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey
+    const cmdOrCtrl = IS_MAC_TREE ? e.metaKey : e.ctrlKey
     if (e.key === 'F2' && !e.shiftKey && !cmdOrCtrl && !e.altKey) {
       e.preventDefault()
       startRename(node)
@@ -219,6 +195,14 @@ export function FileTree(props: FileTreeProps) {
     }
   }
 
+  const revealNode = async (node: FileTreeNode) => {
+    try {
+      await window.openpi.revealFile(node.path, props.cwd ?? undefined)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not reveal item')
+    }
+  }
+
   const handleContextMenu = (_event: MouseEvent, _node: FileTreeNode) => {
     // Kobalte <ContextMenu.Trigger> in the row handles the right-click
     // and shows the actual menu; this no-op is left as a prop so callers
@@ -268,6 +252,7 @@ export function FileTree(props: FileTreeProps) {
                 onDelete={deleteNode}
                 onRename={startRename}
                 onCopy={copyNode}
+                onReveal={revealNode}
                 onContextMenu={handleContextMenu}
                 renamingPath={renamingPath}
                 renamingDraft={renamingDraft}

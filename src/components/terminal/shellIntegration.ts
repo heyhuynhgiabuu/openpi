@@ -53,3 +53,26 @@ export function terminalCwdLabel(cwd: string): string {
   if (!normalized || normalized === '/') return normalized || cwd
   return normalized.split('/').pop() || normalized
 }
+
+const MAX_TERMINAL_TITLE_LENGTH = 80
+
+function isUnsafeTitleCode(code: number): boolean {
+  return (
+    code <= 0x1f ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x200e ||
+    code === 0x200f ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069)
+  )
+}
+
+export function sanitizeTerminalTitle(raw: string): string | null {
+  let stripped = ''
+  for (let i = 0; i < raw.length; i += 1) {
+    if (!isUnsafeTitleCode(raw.charCodeAt(i))) stripped += raw[i]
+  }
+  const cleaned = stripped.replace(/\s+/g, ' ').trim()
+  if (!cleaned) return null
+  return cleaned.slice(0, MAX_TERMINAL_TITLE_LENGTH).trim() || null
+}

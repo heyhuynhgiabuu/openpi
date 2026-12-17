@@ -15,6 +15,7 @@ export interface BrowserMenuDeps {
   /** Push a pick-result payload to the owning renderer. */
   emit: (result: BrowserPickResult) => void
   pickStart: () => void
+  copyImageAt: (x: number, y: number) => void
   openDevTools: () => void
   agentControlled: () => boolean
   /** Live page identity for the selection payload. */
@@ -23,11 +24,14 @@ export interface BrowserMenuDeps {
 
 /** Pure template builder so tests can inspect items and fire clicks. */
 export function browserMenuTemplate(
-  params: Pick<ContextMenuParams, 'selectionText' | 'pageURL'>,
+  params: Pick<
+    ContextMenuParams,
+    'selectionText' | 'pageURL' | 'mediaType' | 'hasImageContents' | 'x' | 'y'
+  >,
   deps: BrowserMenuDeps
 ): MenuItemConstructorOptions[] {
   const blocked = deps.agentControlled()
-  return [
+  const items: MenuItemConstructorOptions[] = [
     {
       id: 'openpi-add-selection',
       label: 'Add selection to chat',
@@ -48,14 +52,25 @@ export function browserMenuTemplate(
       enabled: !blocked,
       click: () => deps.pickStart(),
     },
+  ]
+  if (params.mediaType === 'image') {
+    items.push({
+      id: 'openpi-copy-image',
+      label: 'Copy Image',
+      enabled: !blocked && params.hasImageContents,
+      click: () => deps.copyImageAt(params.x, params.y),
+    })
+  }
+  items.push(
     { type: 'separator' },
     {
       id: 'openpi-inspect',
       label: 'Inspect',
       enabled: !blocked,
       click: () => deps.openDevTools(),
-    },
-  ]
+    }
+  )
+  return items
 }
 
 export function attachBrowserContextMenu(wc: WebContents, deps: BrowserMenuDeps): void {

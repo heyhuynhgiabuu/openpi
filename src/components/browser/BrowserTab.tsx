@@ -143,6 +143,9 @@ export function BrowserTab(props: BrowserTabProps) {
         onDevice={(preset: BrowserDevicePreset) =>
           void window.openpi.browser.browserSetDevice(preset).catch(() => undefined)
         }
+        onToggleMute={() =>
+          void window.openpi.browser.browserSetMuted(!state()?.muted).catch(() => undefined)
+        }
         onDevTools={() =>
           void window.openpi.browser
             .browserDevTools()

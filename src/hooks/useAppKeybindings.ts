@@ -1,5 +1,6 @@
 import { createMemo } from 'solid-js'
 import type { PaletteCommand } from '../components/CommandPalette'
+import type { ActiveTab } from '../components/customizations/CustomizationsModal'
 import {
   buildKeybindingEntries,
   eventMatchesBinding,
@@ -20,7 +21,7 @@ interface UseAppKeybindingsOptions {
   toggleOverviewPanel: () => void
   setFileSearchOpen: (open: boolean) => void
   setFileFindOpen: (open: boolean) => void
-  setCustomizationsOpen: (open: boolean) => void
+  openCustomizations: (tab?: ActiveTab) => void
   toggleSidebar: () => void
   openFiles: () => string[]
   activeFileIdx: () => number
@@ -71,7 +72,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       command('searchInFile', () => {
         requestFileFind()
       }),
-      command('openCustomizations', () => options.setCustomizationsOpen(true)),
+      command('openCustomizations', () => options.openCustomizations()),
       command('openProject', () => void options.openWorkspace()),
       {
         id: 'connectSshWorkspace',
@@ -92,6 +93,55 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
         options.setTerminalOpen(() => true)
         options.setNewTerminalRequest((prev) => prev + 1)
       }),
+      {
+        id: 'settingsToolsMcp',
+        label: 'Settings: Tools & MCP',
+        description: 'Manage global MCP servers, codemode, and built-in tools',
+        keys: '',
+        run: () => options.openCustomizations('extensions'),
+      },
+      {
+        id: 'settingsSkills',
+        label: 'Settings: Skills',
+        description: 'Browse installed agent skills',
+        keys: '',
+        run: () => options.openCustomizations('skills'),
+      },
+      {
+        id: 'settingsPrompts',
+        label: 'Settings: Prompts',
+        description: 'Browse prompt templates',
+        keys: '',
+        run: () => options.openCustomizations('prompts'),
+      },
+      {
+        id: 'settingsThemes',
+        label: 'Settings: Themes',
+        description: 'Browse available color themes',
+        keys: '',
+        run: () => options.openCustomizations('themes'),
+      },
+      {
+        id: 'settingsPi',
+        label: 'Settings: Pi Settings',
+        description: 'Configure Pi model, compaction, and workspace settings',
+        keys: '',
+        run: () => options.openCustomizations('settings'),
+      },
+      {
+        id: 'settingsGeneral',
+        label: 'Settings: General',
+        description: 'Configure appearance, notifications, and network proxy',
+        keys: '',
+        run: () => options.openCustomizations('general'),
+      },
+      {
+        id: 'settingsKeybindings',
+        label: 'Settings: Keybindings',
+        description: 'Customize keyboard shortcuts',
+        keys: '',
+        run: () => options.openCustomizations('keybindings'),
+      },
     ].filter((item): item is PaletteCommand => item != null)
   })
 
@@ -180,7 +230,7 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
       }
       if (eventMatchesBinding(event, binding('openCustomizations'))) {
         event.preventDefault()
-        options.setCustomizationsOpen(true)
+        options.openCustomizations()
         return
       }
       if (eventMatchesBinding(event, binding('openProject'))) {

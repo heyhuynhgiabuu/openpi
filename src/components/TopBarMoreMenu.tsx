@@ -1,6 +1,18 @@
-import { Archive, Copy, GitFork, MoreVertical, Pencil, Pin, PinOff, Plus } from '@/lib/icons'
+import {
+  Archive,
+  Copy,
+  FolderOpen,
+  GitFork,
+  MoreVertical,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+} from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
 import { OPEN_DIALOG_SELECTOR } from '../lib/overlayState'
+import { revealInFileManagerLabel } from '../lib/shortcutFormat'
+import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 
 export interface TopBarMoreMenuProps {
   sessionName: string
@@ -165,6 +177,23 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
             >
               <Copy size={13} aria-hidden="true" />
               <span>Copy Workspace Path</span>
+            </button>
+          </Show>
+
+          <Show when={props.workspacePath && !isRemoteWorkspaceKey(props.workspacePath)}>
+            <button
+              type="button"
+              role="menuitem"
+              class="topbar-more-item"
+              onClick={() =>
+                runAndClose(
+                  () =>
+                    void window.openpi.revealFile('.', props.workspacePath).catch(() => undefined)
+                )
+              }
+            >
+              <FolderOpen size={13} aria-hidden="true" />
+              <span>{revealInFileManagerLabel()}</span>
             </button>
           </Show>
 

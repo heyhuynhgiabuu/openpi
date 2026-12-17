@@ -99,10 +99,11 @@ export function AppOverlays(props: AppOverlaysProps) {
             models={props.models}
             currentModel={props.currentModel}
             onSelectModel={props.onSelectModel}
-            onClose={() => props.modals.setCustomizationsOpen(false)}
+            onClose={props.modals.closeCustomizations}
             onError={props.onError}
             cwd={props.cwd}
             initialTab={props.modals.customizationsInitialTab()}
+            initialTabNonce={props.modals.customizationsTabNonce()}
           />
         </Loading>
       </Show>
