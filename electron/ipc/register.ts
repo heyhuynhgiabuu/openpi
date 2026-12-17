@@ -84,6 +84,7 @@ interface RegisterMainIpcHandlersDeps {
     title: string
     message: string
     detail: string
+    localOnly?: boolean
   }) => Promise<boolean>
   emitOutputLine: (line: OutputLine) => void
 }

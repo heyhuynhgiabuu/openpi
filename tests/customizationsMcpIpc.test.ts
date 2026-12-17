@@ -23,7 +23,8 @@ describe('customizations MCP IPC', () => {
     const handlers = new Map<string, IpcHandler>()
     const reloadMcp = vi.fn(async () => undefined)
     const confirmHighRiskMutation = vi.fn(
-      async (_opts: { title: string; message: string; detail: string }) => confirmResult
+      async (_opts: { title: string; message: string; detail: string; localOnly?: boolean }) =>
+        confirmResult
     )
     registerCustomizationsIpc({
       // SAFETY: registerCustomizationsIpc only calls ipcMain.handle.
@@ -61,6 +62,7 @@ describe('customizations MCP IPC', () => {
 
     expect(res).toEqual({ ok: false, cancelled: true })
     expect(confirmHighRiskMutation).toHaveBeenCalledTimes(1)
+    expect(confirmHighRiskMutation.mock.calls[0]?.[0]?.localOnly).toBe(true)
     const detail = confirmHighRiskMutation.mock.calls[0]?.[0]?.detail ?? ''
     expect(detail).toContain('npx -y @scope/pkg')
     expect(detail).toContain('/tmp/work')
@@ -88,6 +90,7 @@ describe('customizations MCP IPC', () => {
       cancelled: true,
     })
     expect(denied.confirmHighRiskMutation).toHaveBeenCalledTimes(1)
+    expect(denied.confirmHighRiskMutation.mock.calls[0]?.[0]?.localOnly).toBe(true)
     expect(denied.confirmHighRiskMutation.mock.calls[0]?.[0]?.detail).toContain('node server.js')
     expect(denied.reloadMcp).not.toHaveBeenCalled()
 

@@ -22,6 +22,7 @@ interface ConfirmMutationOptions {
   title: string
   message: string
   detail: string
+  localOnly?: boolean
 }
 
 interface CustomizationsIpcDeps {
@@ -84,6 +85,7 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
             actionNote:
               'This will be saved to ~/.pi/agent/mcp.json and run as a local process when enabled.',
           }),
+          localOnly: true,
         })
         if (!approved) return mcpMutationResultSchema.parse({ ok: false, cancelled: true })
       }
@@ -116,6 +118,7 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
                 cwd: existing.cwd,
                 actionNote: 'This will start the local process configured in ~/.pi/agent/mcp.json.',
               }),
+              localOnly: true,
             })
             if (!approved) return mcpMutationResultSchema.parse({ ok: false, cancelled: true })
           }
