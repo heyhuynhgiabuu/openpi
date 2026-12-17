@@ -115,6 +115,18 @@ export function loadMcpFile(
     }
     if (transport === 'stdio' && parsed.data.command) {
       server.command = path.basename(parsed.data.command)
+    } else if (transport === 'http' && parsed.data.url) {
+      try {
+        const parsedUrl = new URL(parsed.data.url)
+        if (
+          (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') &&
+          parsedUrl.origin !== 'null'
+        ) {
+          server.origin = parsedUrl.origin
+        }
+      } catch {
+        // Malformed URL — omit origin rather than forwarding raw string.
+      }
     }
     entries.push({ server, isOverride, explicitExposure, explicitEnabled: parsed.data.enabled })
   }
@@ -123,13 +135,15 @@ export function loadMcpFile(
 
 export function readSettingsFlags(options: {
   agentDir: string
-  cwd: string
+  cwd: string | null
   workspaceTrusted: boolean
 }): SettingsFlags {
   const disabledBuiltins = new Set<string>()
   const enabledTools = new Set<string>()
   const files = [path.join(options.agentDir, 'settings.json')]
-  if (options.workspaceTrusted) files.push(path.join(options.cwd, '.pi', 'settings.json'))
+  if (options.cwd && options.workspaceTrusted) {
+    files.push(path.join(options.cwd, '.pi', 'settings.json'))
+  }
 
   for (const filePath of files) {
     if (!existsSync(filePath)) continue
@@ -152,4 +166,53 @@ export function readSettingsFlags(options: {
     }
   }
   return { disabledBuiltins, enabledTools }
+}
+
+export interface GlobalMcpStdioInfo {
+  command: string
+  args: string[]
+  cwd?: string
+  enabled: boolean
+  exposure: McpServerStatus['exposure']
+  active: boolean
+}
+
+const stdioDetailSchema = z.object({
+  command: z.string().optional(),
+  args: z.array(z.string()).optional(),
+  cwd: z.string().optional(),
+  enabled: z.boolean().optional(),
+  exposure: rawExposureSchema.optional(),
+})
+
+/** Read non-secret stdio execution details for a single global server (for confirmation UI). */
+export function readGlobalMcpStdioInfo(
+  agentDir: string,
+  serverName: string
+): GlobalMcpStdioInfo | null {
+  const filePath = path.join(agentDir, 'mcp.json')
+  if (!existsSync(filePath)) return null
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(readFileSync(filePath, 'utf-8'))
+  } catch {
+    return null
+  }
+  const file = rawMcpFileSchema.safeParse(parsedJson)
+  if (!file.success || !file.data.mcpServers || !Object.hasOwn(file.data.mcpServers, serverName)) {
+    return null
+  }
+  const entry = stdioDetailSchema.safeParse(file.data.mcpServers[serverName])
+  if (!entry.success || !entry.data.command?.trim()) return null
+  const enabled = entry.data.enabled !== false
+  const exposure = normalizeExposure(entry.data.exposure) ?? 'codemode'
+  const info: GlobalMcpStdioInfo = {
+    command: entry.data.command.trim(),
+    args: entry.data.args ?? [],
+    enabled,
+    exposure,
+    active: enabled && exposure !== 'hidden',
+  }
+  if (entry.data.cwd?.trim()) info.cwd = entry.data.cwd.trim()
+  return info
 }

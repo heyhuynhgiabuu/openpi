@@ -2,10 +2,11 @@
  * mcpStatus — read-only main-process inspector for Pi built-in extensions
  * (`mcp`, `codemode`, `tool-search`) and configured MCP servers.
  *
- * Security boundary: NEVER forward `env` values, HTTP `headers`, `url` strings,
- * `args`, or raw `JSON.parse`/`fs` error messages over IPC. Only server names,
- * scope, transport kind, exposure, enabled/trust status, `path.basename(command)`,
- * and static error labels cross to the renderer.
+ * Security boundary: NEVER forward `env` values, HTTP `headers`, raw `url` strings
+ * (credentials, path, query, or hash), `args`, or raw `JSON.parse`/`fs` error messages
+ * over IPC. Only server names, scope, transport kind, exposure, enabled/trust status,
+ * `path.basename(command)`, sanitized HTTP `origin` (`protocol//host`), and static error
+ * labels cross to the renderer.
  */
 
 import path from 'node:path'
@@ -88,18 +89,20 @@ function buildDurableBuiltins(
 
 export function inspectMcpAndBuiltins(options: {
   agentDir: string
-  cwd: string
+  cwd: string | null
   workspaceTrusted: boolean
   runtime: RuntimePreference
 }): McpBuiltinStatus {
   const errors: string[] = []
   const globalFile = loadMcpFile(path.join(options.agentDir, 'mcp.json'), 'global', false, errors)
-  const projectFile = loadMcpFile(
-    path.join(options.cwd, '.pi', 'mcp.json'),
-    'project',
-    !options.workspaceTrusted,
-    errors
-  )
+  const projectFile = options.cwd
+    ? loadMcpFile(
+        path.join(options.cwd, '.pi', 'mcp.json'),
+        'project',
+        !options.workspaceTrusted,
+        errors
+      )
+    : { entries: [] }
 
   const servers = mergeServers(
     globalFile.entries,

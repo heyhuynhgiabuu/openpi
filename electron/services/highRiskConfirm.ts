@@ -14,6 +14,8 @@ export interface ConfirmMutationOptions {
   title: string
   message: string
   detail: string
+  /** When true, show only the local desktop dialog and never bridge to Remote PWA devices. */
+  localOnly?: boolean
 }
 
 export interface HighRiskConfirmDeps {
@@ -31,6 +33,7 @@ export function createHighRiskConfirm(
 ): (options: ConfirmMutationOptions) => Promise<boolean> {
   return async (options) => {
     const desktopConfirm = showHighRiskDialog(deps.getMainWindow(), options)
+    if (options.localOnly) return desktopConfirm
     const gate = deps.openBridgeGate({
       title: options.title,
       summary: `${options.message}\n${options.detail}`.slice(0, 500),

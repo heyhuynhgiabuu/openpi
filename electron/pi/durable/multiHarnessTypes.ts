@@ -276,6 +276,8 @@ export interface MultiDurableHarness {
   ): Promise<Array<{ relativePath: string; fileName: string; dir: string }> | null>
   /** Reconcile workspace trust state (MCP, codemode, customizations cache) for `workspacePath`. */
   syncWorkspaceTrust(workspacePath: string): Promise<void>
+  /** Reload global MCP servers from `~/.pi/agent/mcp.json` and reconcile open conversations. */
+  reloadMcp(): Promise<void>
   /** Read effective/override/default permission mode for a conversation. */
   getConversationPermission(conversationId: number): Promise<ConversationPermissionState>
   /** Set (or clear with `null`) per-conversation permission mode override. */

@@ -3,12 +3,10 @@ import type * as pi from '@earendil-works/pi-durable'
 import { AgentDoc, createRegistry } from '@earendil-works/pi-durable'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
-import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
-import { createBrowserToolsExtension } from './browserTools'
-import { createOpenPiCodingTools } from './codingTools'
 import { disabledCodemodeExtensionFor, installDurableCodemode } from './codemodeWiring'
+import { createMultiHarnessToolInstallers } from './multiHarnessTools'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
 import type { PiEnvFileResult } from './fileSearch'
 import { createWorkspaceFileSearchPool } from './fileSearchPool'
@@ -46,6 +44,7 @@ export interface MultiHarnessEnvironment {
   evictRemoteTarget(targetId: string): void
   installCodemode(): { close(): Promise<void> }
   installMcp(): Promise<(() => Promise<void>) | undefined>
+  reloadMcp(): Promise<void>
   syncWorkspaceTrust(workspacePath: string): Promise<void>
   foreignMcpExtensionsFor(workspacePath: string): string[]
   searchWorkspaceFiles(
@@ -251,6 +250,10 @@ export function createMultiHarnessEnvironment(
       await mcpController.sync(options.initialWorkspacePath ?? '')
       return () => mcpController.close()
     },
+    async reloadMcp() {
+      customizationsCache.clear()
+      await mcpController.reloadGlobal()
+    },
     async syncWorkspaceTrust(ws: string) {
       customizationsCache.clear()
       await mcpController.sync(ws)
@@ -265,32 +268,14 @@ export function createMultiHarnessEnvironment(
     ],
     searchWorkspaceFiles: (cwd, query, pageSize) => fileSearchPool.search(cwd, query, pageSize),
     closeFileSearches: () => fileSearchPool.closeAll(),
-    installCodingTools() {
-      if (options.tools === false) return
-      registry.install(
-        createOpenPiCodingTools({
-          isRemoteConversation: async (id, read, hookCtx) =>
-            (await envController.ensureState(id, read, hookCtx)).kind === 'remote',
-        })
-      )
-    },
-    async installBrowserTools() {
-      const wiring = options.browserAgent
-      if (!wiring || options.tools === false) return
-      permissions.attachBrowserBridge(wiring.getBridge())
-      registry.install(
-        createBrowserToolsExtension({
-          getBridge: wiring.getBridge,
-          ask: wiring.ask,
-          durableOriginGate: options.policy !== false,
-          isRemoteConversation: async (id, read, hookCtx) =>
-            (await resolveToolContext(id, read, hookCtx)).isRemote,
-          watchRunSettled: wiring.watchRunSettled,
-        })
-      )
-      const processor = await getImageProcessor()
-      if (processor) registry.install(createFitImagesExtension(processor))
-    },
+    ...createMultiHarnessToolInstallers({
+      registry,
+      options,
+      envController,
+      permissions,
+      getImageProcessor,
+      resolveToolContext,
+    }),
     cancelAllBash() {
       for (const runner of bashRunners.values()) runner.cancelAll()
       bashRunners.clear()

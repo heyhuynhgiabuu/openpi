@@ -94,6 +94,7 @@ export function createMcpIsolationReconciler(deps: {
   ctx: Context
 }) {
   const removedByConv = new Map<number, string>()
+  let reconcileChain: Promise<void> = Promise.resolve()
 
   const foreignExtensions = (cwd: string, isChild = false): Extension[] => {
     const snap = deps.registry.snapshot()
@@ -129,20 +130,25 @@ export function createMcpIsolationReconciler(deps: {
     record(conversationId: number, exts: readonly Extension[]): void {
       removedByConv.set(conversationId, keyFor(exts))
     },
-    async reconcile(targets: Iterable<TrackedConversation>): Promise<void> {
-      const seen = new Set<number>()
-      for (const entry of targets) {
-        const id = Number(entry.conversation.id)
-        seen.add(id)
-        const isChild = Boolean(deps.childWorkspaces?.has(id))
-        await applyOne(entry.conversation, entry.cwd, isChild)
-      }
-      if (!deps.childWorkspaces || !deps.getConversation) return
-      for (const [childId, childCwd] of deps.childWorkspaces) {
-        if (seen.has(childId)) continue
-        const conv = await deps.getConversation(childId).catch(() => undefined)
-        if (conv) await applyOne(conv, childCwd, true).catch(() => undefined)
-      }
+    reconcile(targets: Iterable<TrackedConversation>): Promise<void> {
+      const snapshot = [...targets]
+      const run = reconcileChain.then(async () => {
+        const seen = new Set<number>()
+        for (const entry of snapshot) {
+          const id = Number(entry.conversation.id)
+          seen.add(id)
+          const isChild = Boolean(deps.childWorkspaces?.has(id))
+          await applyOne(entry.conversation, entry.cwd, isChild)
+        }
+        if (!deps.childWorkspaces || !deps.getConversation) return
+        for (const [childId, childCwd] of deps.childWorkspaces) {
+          if (seen.has(childId)) continue
+          const conv = await deps.getConversation(childId).catch(() => undefined)
+          if (conv) await applyOne(conv, childCwd, true).catch(() => undefined)
+        }
+      })
+      reconcileChain = run.catch(() => undefined)
+      return run
     },
     clear(): void {
       removedByConv.clear()

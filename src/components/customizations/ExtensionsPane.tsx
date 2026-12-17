@@ -1,214 +1,59 @@
-import { Search, ShieldAlert, Wrench } from '@/lib/icons'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { For, Show } from 'solid-js'
 import type { CustomizationItem, McpBuiltinStatus } from '../../lib/ipc'
 import { ExtensionCard } from './ExtensionCard'
 import { McpStatusSection } from './McpStatusSection'
 
-type ExtensionsPaneProps = {
+interface ExtensionsPaneProps {
   items: CustomizationItem[]
   mcpStatus?: McpBuiltinStatus
   loading: boolean
   workspaceTrusted?: boolean
   onTrustWorkspace?: () => void
-  onToggleExtension?: (id: string, enabled: boolean) => void
+  onError?: (message: string) => void
   onReload?: () => void
 }
 
-type ExtensionFilter = 'all' | 'project' | 'user' | 'package'
-
-type ExtensionGroup = {
-  id: ExtensionFilter | 'other'
-  label: string
-  description: string
-  items: CustomizationItem[]
-}
-
-const FILTER_LABELS: Record<ExtensionFilter, string> = {
-  all: 'All',
-  project: 'Project',
-  user: 'Global',
-  package: 'Package',
-}
-
-function classifyExtension(item: CustomizationItem): ExtensionGroup['id'] {
-  if (item.origin === 'package') return 'package'
-  if (item.scope === 'project') return 'project'
-  if (item.scope === 'user') return 'user'
-  return 'other'
-}
-
-function groupMeta(id: ExtensionGroup['id']): Pick<ExtensionGroup, 'label' | 'description'> {
-  switch (id) {
-    case 'project':
-      return {
-        label: 'Project extensions',
-        description:
-          'Auto-discovered from .pi/extensions/*.ts or .pi/extensions/*/index.ts in this workspace.',
-      }
-    case 'user':
-      return {
-        label: 'Global extensions',
-        description: 'Loaded from ~/.pi/agent/extensions and shared across workspaces.',
-      }
-    case 'package':
-      return {
-        label: 'Package extensions',
-        description: 'Provided by installed Pi packages or package manifests.',
-      }
-    default:
-      return {
-        label: 'Configured extensions',
-        description: 'Loaded from settings.json paths, CLI additions, or other configured sources.',
-      }
-  }
-}
-
 export function ExtensionsPane(props: ExtensionsPaneProps) {
-  const [filter, setFilter] = createSignal<ExtensionFilter>('all')
-  const [query, setQuery] = createSignal('')
-
-  const counts = createMemo(() => ({
-    all: props.items.length,
-    project: props.items.filter((item) => item.scope === 'project' && item.origin !== 'package')
-      .length,
-    user: props.items.filter((item) => item.scope === 'user' && item.origin !== 'package').length,
-    package: props.items.filter((item) => item.origin === 'package').length,
-  }))
-
-  const filteredItems = createMemo(() => {
-    let next = props.items
-    if (filter() === 'project')
-      next = next.filter((item) => item.scope === 'project' && item.origin !== 'package')
-    if (filter() === 'user')
-      next = next.filter((item) => item.scope === 'user' && item.origin !== 'package')
-    if (filter() === 'package') next = next.filter((item) => item.origin === 'package')
-
-    const search = query().trim().toLowerCase()
-    if (!search) return next
-
-    return next.filter((item) => {
-      const haystack = [
-        item.name,
-        item.description,
-        item.warning,
-        item.path,
-        item.source,
-        item.packageSource,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(search)
-    })
-  })
-
-  const groups = createMemo<ExtensionGroup[]>(() => {
-    const byId = new Map<ExtensionGroup['id'], CustomizationItem[]>()
-    for (const item of filteredItems()) {
-      const id = classifyExtension(item)
-      const groupItems = byId.get(id) ?? []
-      groupItems.push(item)
-      byId.set(id, groupItems)
-    }
-
-    return (['project', 'user', 'package', 'other'] as ExtensionGroup['id'][])
-      .filter((id) => byId.has(id))
-      .map((id) => ({
-        id,
-        ...groupMeta(id),
-        items: byId.get(id) ?? [],
-      }))
-  })
-
   return (
     <div class="extension-pane">
-      <section class="extension-hero" aria-labelledby="extension-hero-title">
+      <section class="extension-hero" aria-labelledby="tools-mcp-hero-title">
         <div class="extension-hero-main">
-          <p class="extension-kicker">Pi extensions</p>
-          <h2 id="extension-hero-title">TypeScript modules with runtime authority</h2>
+          <p class="extension-kicker">Tools &amp; MCP</p>
+          <h2 id="tools-mcp-hero-title">Built-in tools and MCP servers</h2>
           <p>
-            Extensions can register LLM tools, slash commands, lifecycle hooks, providers, and
-            custom UI. They run with full Node permissions, so review source before enabling trust
-            and runtime controls.
+            Manage global MCP servers in <code>~/.pi/agent/mcp.json</code> alongside built-in
+            Codemode and Tool Search. Project-local <code>.pi/mcp.json</code> servers are read-only
+            here and require explicit workspace trust before connecting.
           </p>
         </div>
       </section>
 
-      <section class="extension-security-note" aria-label="Extension security note">
-        <ShieldAlert size={14} />
-        <p>
-          Review source before enabling: extensions may execute shell commands, read files, mutate
-          tool calls, intercept prompts, and prompt users through <code>ctx.ui</code>. MCP servers
-          are supported natively via <code>.pi/mcp.json</code> or can be extended through Pi
-          packages.
-        </p>
-      </section>
-
-      <McpStatusSection status={props.mcpStatus} />
-
-      <div class="extension-toolbar">
-        <div class="extension-filter-tabs" role="tablist" aria-label="Extension scope filter">
-          <For each={['all', 'project', 'user', 'package'] as ExtensionFilter[]}>
-            {(entry) => (
-              <button
-                type="button"
-                class={`extension-filter-tab${filter() === entry ? ' is-active' : ''}`}
-                onClick={() => setFilter(entry)}
-                role="tab"
-                aria-selected={filter() === entry ? 'true' : 'false'}
-              >
-                <span>{FILTER_LABELS[entry]}</span>
-                <span class="extension-filter-count">{counts()[entry]}</span>
-              </button>
-            )}
-          </For>
-        </div>
-
-        <label class="extension-search-wrap">
-          <Search size={13} />
-          <input
-            class="extension-search"
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Search extension, path…"
-            aria-label="Search extensions"
-          />
-        </label>
-      </div>
-
       <Show
-        when={!props.loading}
-        fallback={<div class="extension-empty">Scanning Pi extension directories…</div>}
+        when={!props.loading || props.mcpStatus}
+        fallback={<div class="extension-empty">Loading Tools &amp; MCP status…</div>}
       >
-        <Show
-          when={filteredItems().length > 0}
-          fallback={
-            <div class="extension-empty">
-              {props.items.length === 0
-                ? 'No extensions discovered. Add TypeScript modules to ~/.pi/agent/extensions or .pi/extensions.'
-                : 'No extensions match the current filter.'}
-            </div>
-          }
-        >
-          <div class="extension-groups">
-            <For each={groups()}>
-              {(group) => (
-                <section class="extension-group">
-                  <div class="extension-group-head">
-                    <div>
-                      <h3>{group.label}</h3>
-                      <p>{group.description}</p>
-                    </div>
-                    <span class="extension-group-count">{group.items.length}</span>
-                  </div>
-                  <div class="extension-group-list">
-                    <For each={group.items}>{(item) => <ExtensionCard item={item} />}</For>
-                  </div>
-                </section>
-              )}
-            </For>
+        <McpStatusSection
+          status={props.mcpStatus}
+          onTrustWorkspace={props.onTrustWorkspace}
+          onChanged={props.onReload}
+          onError={props.onError}
+        />
+      </Show>
+
+      <Show when={props.items.length > 0}>
+        <details class="legacy-extensions-details">
+          <summary class="legacy-extensions-summary">
+            <span>Legacy CLI extensions (not loaded in Durable-native OpenPi)</span>
+            <span class="extension-filter-count">{props.items.length}</span>
+          </summary>
+          <p class="legacy-extensions-note">
+            TypeScript CLI extensions in <code>~/.pi/agent/extensions</code> or{' '}
+            <code>.pi/extensions</code> are not executed by OpenPi&apos;s durable runtime.
+          </p>
+          <div class="extension-group-list">
+            <For each={props.items}>{(item) => <ExtensionCard item={item} />}</For>
           </div>
-        </Show>
+        </details>
       </Show>
     </div>
   )

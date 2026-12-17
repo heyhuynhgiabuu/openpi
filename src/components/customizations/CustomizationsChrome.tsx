@@ -2,7 +2,6 @@ import {
   Blocks,
   FileText,
   Keyboard,
-  Package,
   Palette,
   SlidersHorizontal,
   ToggleLeft,
@@ -29,11 +28,10 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Resources',
     items: [
-      { type: 'extensions', label: 'Extensions', icon: Wrench },
+      { type: 'extensions', label: 'Tools & MCP', icon: Wrench },
       { type: 'skills', label: 'Skills', icon: Blocks },
       { type: 'prompts', label: 'Prompts', icon: WandSparkles },
       { type: 'themes', label: 'Themes', icon: Palette },
-      { type: 'packages', label: 'Packages', icon: Package },
     ],
   },
   {

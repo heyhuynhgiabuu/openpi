@@ -84,6 +84,7 @@ interface RegisterMainIpcHandlersDeps {
     title: string
     message: string
     detail: string
+    localOnly?: boolean
   }) => Promise<boolean>
   emitOutputLine: (line: OutputLine) => void
 }
@@ -221,6 +222,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getAgentDir,
     getCwd: () => localOnly(threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace()),
     getCustomizationsHost: deps.getCustomizationsHost,
+    getDurableMainHost: sessionHost.getDurableMainHost,
     isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })

@@ -90,6 +90,7 @@ export function createWorkspaceMcpController(deps: {
   diagnostics: CustomizationDiagnostic[]
 }): {
   sync(workspacePath: string): Promise<void>
+  reloadGlobal(): Promise<void>
   foreignExtensionsFor(workspacePath: string): string[]
   close(): Promise<void>
 } {
@@ -128,6 +129,75 @@ export function createWorkspaceMcpController(deps: {
     )
   }
 
+  const syncWorkspaceLocked = async (ws: string): Promise<void> => {
+    const trusted = deps.isTrusted(ws)
+    warnUntrustedProjectConfig(ws, trusted, deps.warnedUntrusted, deps.diagnostics)
+    const existing = workspacePools.get(ws)
+    if (!trusted) {
+      if (existing) {
+        workspacePools.delete(ws)
+        await existing.handle.close().catch(() => undefined)
+      }
+      return
+    }
+    // Load with real `agentDir` so project `.pi/mcp.json` overrides of global servers validate & merge.
+    const mergedCfg = loadDurableMcpConfig({
+      agentDir: deps.userAgentDir ?? '',
+      workspacePath: ws,
+      projectTrusted: true,
+    })
+    const shadowedGlobalExtensions: string[] = []
+    const workspaceServers: DurableMcpServer[] = []
+    for (const server of mergedCfg.servers) {
+      const base = globalByName.get(server.name)
+      if (!base) {
+        workspaceServers.push(server)
+      } else if (serverConfigSignature(server) !== serverConfigSignature(base)) {
+        shadowedGlobalExtensions.push(mcpExtensionName(server.name))
+        workspaceServers.push(server)
+      }
+    }
+    const configSig = JSON.stringify({ workspaceServers, shadowedGlobalExtensions })
+    if (existing && existing.trusted && existing.configSig === configSig) return
+    if (existing) {
+      workspacePools.delete(ws)
+      await existing.handle.close().catch(() => undefined)
+    }
+    if (closed) return
+    deps.diagnostics.push(
+      ...mergedCfg.errors.map((message) => ({ type: 'warning' as const, message }))
+    )
+    const activeWorkspaceServers = workspaceServers.filter(
+      (s) => s.enabled && s.exposure !== 'hidden'
+    )
+    if (activeWorkspaceServers.some((s) => s.enabled && s.exposure !== 'hidden')) {
+      ensureToolSearch()
+    }
+    let poolHandle: McpServerBridgeHandle | null = null
+    const guardExecution = (): string | null => {
+      if (deps.isTrusted(ws)) return null
+      const stale = poolHandle
+      void enqueue(async () => {
+        const current = workspacePools.get(ws)
+        if (stale && current?.handle === stale) {
+          workspacePools.delete(ws)
+          await stale.close().catch(() => undefined)
+        }
+      })
+      return `Blocked: workspace "${ws}" trust was revoked after project configuration changed. Re-trust the workspace in Customizations to use project MCP servers.`
+    }
+    const handle = startMcpServers(
+      deps.registry,
+      activeWorkspaceServers,
+      ws,
+      (message) => deps.diagnostics.push({ type: 'warning', message }),
+      workspaceScopeTag(ws),
+      guardExecution
+    )
+    poolHandle = handle
+    workspacePools.set(ws, { trusted: true, configSig, handle, shadowedGlobalExtensions })
+  }
+
   return {
     sync(workspacePath: string): Promise<void> {
       return enqueue(async () => {
@@ -135,72 +205,23 @@ export function createWorkspaceMcpController(deps: {
         ensureGlobalLoaded()
         const ws = deps.localWorkspaceOf(workspacePath)
         if (!ws) return
-        const trusted = deps.isTrusted(ws)
-        warnUntrustedProjectConfig(ws, trusted, deps.warnedUntrusted, deps.diagnostics)
-        const existing = workspacePools.get(ws)
-        if (!trusted) {
-          if (existing) {
-            workspacePools.delete(ws)
-            await existing.handle.close().catch(() => undefined)
-          }
-          return
-        }
-        // Load with real `agentDir` so project `.pi/mcp.json` overrides of global servers validate & merge.
-        const mergedCfg = loadDurableMcpConfig({
-          agentDir: deps.userAgentDir,
-          workspacePath: ws,
-          projectTrusted: true,
-        })
-        const configSig = JSON.stringify(mergedCfg.servers)
-        if (existing && existing.trusted && existing.configSig === configSig) return
-        if (existing) {
-          workspacePools.delete(ws)
-          await existing.handle.close().catch(() => undefined)
+        await syncWorkspaceLocked(ws)
+      })
+    },
+
+    reloadGlobal(): Promise<void> {
+      return enqueue(async () => {
+        if (closed || !deps.userAgentDir || !deps.toolsEnabled) return
+        if (globalHandle) {
+          const prev = globalHandle
+          globalHandle = null
+          await prev.close().catch(() => undefined)
         }
         if (closed) return
-        deps.diagnostics.push(
-          ...mergedCfg.errors.map((message) => ({ type: 'warning' as const, message }))
-        )
-        const shadowedGlobalExtensions: string[] = []
-        const workspaceServers: DurableMcpServer[] = []
-        for (const server of mergedCfg.servers) {
-          const base = globalByName.get(server.name)
-          if (!base) {
-            workspaceServers.push(server)
-          } else if (serverConfigSignature(server) !== serverConfigSignature(base)) {
-            shadowedGlobalExtensions.push(mcpExtensionName(server.name))
-            workspaceServers.push(server)
-          }
+        ensureGlobalLoaded()
+        for (const ws of [...workspacePools.keys()]) {
+          await syncWorkspaceLocked(ws)
         }
-        const activeWorkspaceServers = workspaceServers.filter(
-          (s) => s.enabled && s.exposure !== 'hidden'
-        )
-        if (activeWorkspaceServers.some((s) => s.enabled && s.exposure !== 'hidden')) {
-          ensureToolSearch()
-        }
-        let poolHandle: McpServerBridgeHandle | null = null
-        const guardExecution = (): string | null => {
-          if (deps.isTrusted(ws)) return null
-          const stale = poolHandle
-          void enqueue(async () => {
-            const current = workspacePools.get(ws)
-            if (stale && current?.handle === stale) {
-              workspacePools.delete(ws)
-              await stale.close().catch(() => undefined)
-            }
-          })
-          return `Blocked: workspace "${ws}" trust was revoked after project configuration changed. Re-trust the workspace in Customizations to use project MCP servers.`
-        }
-        const handle = startMcpServers(
-          deps.registry,
-          activeWorkspaceServers,
-          ws,
-          (message) => deps.diagnostics.push({ type: 'warning', message }),
-          workspaceScopeTag(ws),
-          guardExecution
-        )
-        poolHandle = handle
-        workspacePools.set(ws, { trusted: true, configSig, handle, shadowedGlobalExtensions })
       })
     },
 

@@ -12,7 +12,6 @@ import { CustomizationsRail, WorkspaceTrustBanner } from './CustomizationsChrome
 import { ExtensionsPane } from './ExtensionsPane'
 import { GeneralPane } from './GeneralPane'
 import { KeybindingsPane } from './KeybindingsPane'
-import { PackagesPane } from './PackagesPane'
 import { PromptsPane } from './PromptsPane'
 import { SettingsPane } from './SettingsPane'
 import { SkillsPane } from './SkillsPane'
@@ -100,7 +99,10 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
       themes: 0,
       packages: 0,
     }
-    for (const item of inventory()?.items ?? []) next[item.type] += 1
+    for (const item of inventory()?.items ?? []) {
+      if (item.type !== 'extensions') next[item.type] += 1
+    }
+    next.extensions = inventory()?.mcpStatus?.servers.length ?? 0
     return next
   })
 
@@ -200,9 +202,6 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                   <Show when={activeType() === 'keybindings'}>
                     <KeybindingsPane />
                   </Show>
-                  <Show when={activeType() === 'packages'}>
-                    <PackagesPane items={activeItems()} loading={loading()} />
-                  </Show>
                   <Show when={activeType() === 'themes'}>
                     <ThemesPane items={activeItems()} loading={loading()} />
                   </Show>
@@ -219,9 +218,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                       loading={loading()}
                       workspaceTrusted={inventory()?.workspaceTrusted}
                       onTrustWorkspace={props.cwd ? () => void trustWorkspace() : undefined}
-                      onToggleExtension={(id, enabled) => {
-                        void window.openpi.setExtensionEnabled(id, enabled)
-                      }}
+                      onError={props.onError}
                       onReload={() => {
                         void loadInventory()
                       }}

@@ -1,0 +1,112 @@
+import { fireEvent, render } from '@solidjs/testing-library'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { McpStatusSection } from '../src/components/customizations/McpStatusSection'
+import type { McpBuiltinStatus } from '../src/lib/ipc'
+
+const baseStatus: McpBuiltinStatus = {
+  builtins: [
+    { id: 'mcp', enabled: true, activeByDefault: true, note: '1 active MCP server.' },
+    { id: 'codemode', enabled: true, activeByDefault: true, note: 'Active.' },
+    { id: 'tool-search', enabled: true, activeByDefault: true, note: 'Active.' },
+  ],
+  servers: [
+    {
+      name: 'docs',
+      scope: 'global',
+      transport: 'http',
+      exposure: 'codemode',
+      enabled: true,
+      blockedByTrust: false,
+      origin: 'https://docs.example.test',
+    },
+    {
+      name: 'proj_srv',
+      scope: 'project',
+      transport: 'stdio',
+      exposure: 'deferred',
+      enabled: true,
+      blockedByTrust: true,
+      command: 'node',
+    },
+  ],
+  errors: [],
+}
+
+describe('McpStatusSection', () => {
+  const originalOpenpi = (window as unknown as { openpi?: unknown }).openpi
+
+  afterEach(() => {
+    ;(window as unknown as { openpi?: unknown }).openpi = originalOpenpi
+  })
+
+  it('toggles, updates exposure, removes global servers, and exposes Trust workspace for untrusted project servers', async () => {
+    const updateMcpServer = vi.fn(async () => ({ ok: true as const }))
+    const removeMcpServer = vi.fn(async () => ({ ok: true as const }))
+    const reloadMcp = vi.fn(async () => ({ ok: true as const }))
+    const saveMcpServer = vi.fn(async () => ({ ok: true as const }))
+    ;(window as unknown as { openpi: Record<string, unknown> }).openpi = {
+      updateMcpServer,
+      removeMcpServer,
+      reloadMcp,
+      saveMcpServer,
+    }
+
+    const onChanged = vi.fn()
+    const onTrustWorkspace = vi.fn()
+    const { getByText, getByLabelText } = render(() => (
+      <McpStatusSection
+        status={baseStatus}
+        onChanged={onChanged}
+        onTrustWorkspace={onTrustWorkspace}
+      />
+    ))
+
+    expect(getByText(/https:\/\/docs\.example\.test/)).toBeTruthy()
+
+    await fireEvent.click(getByText('Disable'))
+    await vi.waitFor(() =>
+      expect(updateMcpServer).toHaveBeenCalledWith({ name: 'docs', enabled: false })
+    )
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+
+    const select = getByLabelText('Exposure for docs') as HTMLSelectElement
+    await fireEvent.change(select, { target: { value: 'direct' } })
+    await vi.waitFor(() =>
+      expect(updateMcpServer).toHaveBeenCalledWith({ name: 'docs', exposure: 'direct' })
+    )
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2))
+
+    await fireEvent.click(getByText('Remove'))
+    await vi.waitFor(() => expect(getByText('Confirm')).toBeTruthy())
+    await fireEvent.click(getByText('Confirm'))
+    await vi.waitFor(() => expect(removeMcpServer).toHaveBeenCalledWith({ name: 'docs' }))
+
+    await fireEvent.click(getByText('Trust workspace'))
+    expect(onTrustWorkspace).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens Add server form and keeps form open when stdio save is cancelled', async () => {
+    const saveMcpServer = vi.fn(async () => ({ ok: false as const, cancelled: true }))
+    ;(window as unknown as { openpi: Record<string, unknown> }).openpi = {
+      saveMcpServer,
+      reloadMcp: vi.fn(async () => ({ ok: true as const })),
+    }
+
+    const { getByText, getByPlaceholderText, queryByRole } = render(() => (
+      <McpStatusSection status={baseStatus} />
+    ))
+
+    await fireEvent.click(getByText('+ Add server'))
+    await fireEvent.input(getByPlaceholderText('e.g. github'), { target: { value: 'my_srv' } })
+    await fireEvent.input(getByPlaceholderText('e.g. npx'), { target: { value: 'npx' } })
+    await fireEvent.click(getByText('Save server'))
+
+    await vi.waitFor(() =>
+      expect(saveMcpServer).toHaveBeenCalledWith(
+        expect.objectContaining({ transport: 'stdio', name: 'my_srv', command: 'npx' })
+      )
+    )
+    expect(queryByRole('alert')).toBeNull()
+    await vi.waitFor(() => expect(getByText('Save server')).toBeTruthy())
+  })
+})
