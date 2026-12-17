@@ -32,7 +32,8 @@ import {
   showSystemNotification,
 } from './services/notificationHost'
 import { openMainWindow } from './services/mainWindowWiring'
-import { dockIconPath, enrichPathFromLoginShell, getAgentDir } from './services/shellEnv'
+import { installNetworkProxy } from './services/networkProxy'
+import { dockIconPath, enrichEnvFromLoginShell, getAgentDir } from './services/shellEnv'
 import { startStatusWatchers } from './services/statusWatchers'
 import { checkForAppUpdate, initAutoUpdater } from './services/updater'
 import * as sessionHost from './session/sessionHost'
@@ -49,13 +50,10 @@ import { SessionIndexStore } from './session/sessionIndex'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
 
-// Enrich macOS Finder/Dock stripped PATH from user login shell so npm/git/node resolve.
-enrichPathFromLoginShell()
+// Enrich Finder/Dock stripped PATH and proxy/CA env vars from the user login shell.
+enrichEnvFromLoginShell()
 
-// pi-ai's OAuth flows load through a bundler-opaque variable specifier that
-// resolves against out/main/*.js at runtime — unreachable in the bundle.
-// Registering the lazy loaders swaps in literal imports the bundler emits as
-// chunks (login and token refresh both go through them).
+// Register literal lazy OAuth loaders so the bundler emits chunks reachable from out/main.
 registerLazyOAuthFlows()
 
 app.setName('OpenPi')
@@ -186,6 +184,9 @@ app.whenReady().then(async () => {
 
   // Deferred workspaces (no session yet) still preview images.
   handleLocalFileProtocol(() => sessionHost.resolveActiveCwd() || null)
+  await installNetworkProxy({
+    log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
+  })
 
   registerHardProtectedRoots([app.getPath('userData')])
   warmMacosSandbox((text) => emitOutputLine({ level: 'warn', text, ts: Date.now() }))
