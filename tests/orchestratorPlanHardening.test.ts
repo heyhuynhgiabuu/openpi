@@ -120,6 +120,11 @@ describe('Orchestrator plan-mode security hardening', () => {
       'find victim.txt -{delete,print}',
       'git diff --cached --{ext-diff,patch}',
       '(git status)',
+      "find . -exec</dev/null echo pwned ';'",
+      'find . -delete</dev/null',
+      'rg --pre</dev/null ./evil foo',
+      'fd --exec</dev/null id',
+      'tree --output</dev/null out.txt',
       'git status && ',
       "echo # '\ntouch /tmp/marker # '",
       'echo # "\ntouch /tmp/marker # "',
@@ -130,6 +135,7 @@ describe('Orchestrator plan-mode security hardening', () => {
     }
     expect(isStrictlyReadOnlyBash('rg "#todo" src')).toBe(true)
     expect(isStrictlyReadOnlyBash('rg "{foo,bar}" src')).toBe(true)
+    expect(isStrictlyReadOnlyBash('rg "<div" src')).toBe(true)
     expect(isStrictlyReadOnlyBash('git log --first-parent -n 1')).toBe(true)
 
     const diffPlan = await planUnifiedPolicy(call('bash', { command: 'git diff HEAD' }), {

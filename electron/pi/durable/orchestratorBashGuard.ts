@@ -33,6 +33,7 @@ function hasUnsafeShellConstructs(command: string): boolean {
     const ch = command[i]
     const next = command[i + 1]
     if (ch === undefined) break
+    if (ch === '\0') return true
     if (quote === "'") {
       if (ch === "'") quote = null
       continue
@@ -65,8 +66,7 @@ function hasUnsafeShellConstructs(command: string): boolean {
     ) {
       return true
     }
-    if (ch === '>') return true
-    if (ch === '<' && (next === '(' || next === '>' || next === '<')) return true
+    if (ch === '>' || ch === '<' || ch === '\r' || ch === '\v' || ch === '\f') return true
     if (ch === '&') {
       if (next === '&') {
         i += 1
@@ -154,7 +154,7 @@ function tokenizeSegment(segment: string): TokenSpan[] | null {
       quote = ch
       continue
     }
-    if (/\s/.test(ch)) {
+    if (ch === ' ' || ch === '\t') {
       if (tokenStart >= 0) {
         tokens.push({ value: current, start: tokenStart, end: i })
         current = ''
