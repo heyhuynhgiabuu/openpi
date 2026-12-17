@@ -41,7 +41,7 @@ describe('customizations MCP IPC', () => {
     return { handlers, reloadMcp, confirmHighRiskMutation }
   }
 
-  it('confirms stdio save with secret-free detail and cancels cleanly without writing', async () => {
+  it('confirms stdio save even when enabled: false, shows redacted args/cwd, never env, and cancels cleanly', async () => {
     const { handlers, reloadMcp, confirmHighRiskMutation } = setup(false)
     const save = handlers.get(IPC.MCP_SAVE_SERVER)
     if (!save) throw new Error('Expected MCP_SAVE_SERVER handler')
@@ -52,19 +52,63 @@ describe('customizations MCP IPC', () => {
         transport: 'stdio',
         name: 'local_tool',
         command: 'npx',
-        args: ['--secret-arg', 'super-secret'],
+        args: ['-y', '@scope/pkg', '--token=ghp_1234567890abcdefghijklmnop1234567890'],
+        cwd: '/tmp/work',
         env: { TOKEN: 'do-not-leak' },
+        enabled: false,
       }
     )
 
     expect(res).toEqual({ ok: false, cancelled: true })
     expect(confirmHighRiskMutation).toHaveBeenCalledTimes(1)
     const detail = confirmHighRiskMutation.mock.calls[0]?.[0]?.detail ?? ''
-    expect(detail).toContain('npx')
-    expect(detail).not.toContain('super-secret')
+    expect(detail).toContain('npx -y @scope/pkg')
+    expect(detail).toContain('/tmp/work')
+    expect(detail).not.toContain('ghp_1234567890abcdefghijklmnop1234567890')
     expect(detail).not.toContain('do-not-leak')
     expect(fs.existsSync(path.join(agentDir, 'mcp.json'))).toBe(false)
     expect(reloadMcp).not.toHaveBeenCalled()
+  })
+
+  it('requires confirmation when enabling an inactive stdio server but not when disabling or changing active exposure', async () => {
+    fs.writeFileSync(
+      path.join(agentDir, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          dormant: { command: 'node', args: ['server.js'], enabled: false, exposure: 'codemode' },
+        },
+      })
+    )
+    const denied = setup(false)
+    const updateDenied = denied.handlers.get(IPC.MCP_UPDATE_SERVER)
+    if (!updateDenied) throw new Error('Expected MCP_UPDATE_SERVER handler')
+
+    await expect(updateDenied({}, { name: 'dormant', enabled: true })).resolves.toEqual({
+      ok: false,
+      cancelled: true,
+    })
+    expect(denied.confirmHighRiskMutation).toHaveBeenCalledTimes(1)
+    expect(denied.confirmHighRiskMutation.mock.calls[0]?.[0]?.detail).toContain('node server.js')
+    expect(denied.reloadMcp).not.toHaveBeenCalled()
+
+    const approved = setup(true)
+    const updateApproved = approved.handlers.get(IPC.MCP_UPDATE_SERVER)
+    if (!updateApproved) throw new Error('Expected MCP_UPDATE_SERVER handler')
+
+    await expect(updateApproved({}, { name: 'dormant', enabled: true })).resolves.toEqual({
+      ok: true,
+    })
+    expect(approved.confirmHighRiskMutation).toHaveBeenCalledTimes(1)
+    expect(approved.reloadMcp).toHaveBeenCalledTimes(1)
+
+    // Changing exposure on an already-active server or disabling does not re-prompt
+    await expect(updateApproved({}, { name: 'dormant', exposure: 'direct' })).resolves.toEqual({
+      ok: true,
+    })
+    await expect(updateApproved({}, { name: 'dormant', enabled: false })).resolves.toEqual({
+      ok: true,
+    })
+    expect(approved.confirmHighRiskMutation).toHaveBeenCalledTimes(1)
   })
 
   it('saves HTTP server without native confirm, updates, reloads, and removes', async () => {

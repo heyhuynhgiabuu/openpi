@@ -9,11 +9,13 @@ import {
   mcpUpdateServerRequestSchema,
 } from '../../src/lib/ipc'
 import type * as CustomizationsHost from '../services/customizations'
+import { readGlobalMcpStdioInfo } from '../services/mcpConfigRead'
 import {
   removeGlobalMcpServer,
   saveGlobalMcpServer,
   updateGlobalMcpServer,
 } from '../services/mcpConfigWrite'
+import { redact } from '../services/secretRedact'
 import type { DurableMainHost } from '../session/durableMainTypes'
 
 interface ConfirmMutationOptions {
@@ -39,6 +41,21 @@ function errorResult(error: unknown): McpMutationResult {
   })
 }
 
+function formatStdioConfirmDetail(info: {
+  command: string
+  args?: readonly string[]
+  cwd?: string
+  actionNote: string
+}): string {
+  const rawCmd = [info.command, ...(info.args ?? [])].join(' ')
+  const scrubbed = redact(rawCmd)
+  const bounded = scrubbed.length > 300 ? `${scrubbed.slice(0, 299)}…` : scrubbed
+  const lines = [`Command: ${bounded}`]
+  if (info.cwd?.trim()) lines.push(`Working dir: ${info.cwd.trim()}`)
+  lines.push(info.actionNote)
+  return lines.join('\n')
+}
+
 export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
   deps.ipcMain.handle(IPC.GET_CUSTOMIZATIONS, async (): Promise<CustomizationsInventory> => {
     const { discoverCustomizations } = await deps.getCustomizationsHost()
@@ -56,12 +73,17 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
     IPC.MCP_SAVE_SERVER,
     async (_event, raw: unknown): Promise<McpMutationResult> => {
       const input = mcpSaveServerRequestSchema.parse(raw)
-      if (input.transport === 'stdio' && input.enabled !== false) {
-        // Secret hygiene: only server name and command cross the confirmation bridge (never args/env).
+      if (input.transport === 'stdio') {
         const approved = await deps.confirmHighRiskMutation({
           title: 'Add local MCP server',
           message: `Allow OpenPi to run MCP server "${input.name}"?`,
-          detail: `Command: ${input.command}\nThis will be saved to ~/.pi/agent/mcp.json and started as a local process.`,
+          detail: formatStdioConfirmDetail({
+            command: input.command,
+            args: input.args,
+            cwd: input.cwd,
+            actionNote:
+              'This will be saved to ~/.pi/agent/mcp.json and run as a local process when enabled.',
+          }),
         })
         if (!approved) return mcpMutationResultSchema.parse({ ok: false, cancelled: true })
       }
@@ -80,6 +102,24 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
     async (_event, raw: unknown): Promise<McpMutationResult> => {
       const input = mcpUpdateServerRequestSchema.parse(raw)
       try {
+        const existing = readGlobalMcpStdioInfo(deps.getAgentDir(), input.name)
+        if (existing && !existing.active) {
+          const nextEnabled = input.enabled ?? existing.enabled
+          const nextExposure = input.exposure ?? existing.exposure
+          if (nextEnabled && nextExposure !== 'hidden') {
+            const approved = await deps.confirmHighRiskMutation({
+              title: 'Enable local MCP server',
+              message: `Allow OpenPi to run MCP server "${input.name}"?`,
+              detail: formatStdioConfirmDetail({
+                command: existing.command,
+                args: existing.args,
+                cwd: existing.cwd,
+                actionNote: 'This will start the local process configured in ~/.pi/agent/mcp.json.',
+              }),
+            })
+            if (!approved) return mcpMutationResultSchema.parse({ ok: false, cancelled: true })
+          }
+        }
         await updateGlobalMcpServer(deps.getAgentDir(), input)
         await deps.getDurableMainHost?.()?.reloadMcp()
         return mcpMutationResultSchema.parse({ ok: true })

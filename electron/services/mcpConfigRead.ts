@@ -167,3 +167,52 @@ export function readSettingsFlags(options: {
   }
   return { disabledBuiltins, enabledTools }
 }
+
+export interface GlobalMcpStdioInfo {
+  command: string
+  args: string[]
+  cwd?: string
+  enabled: boolean
+  exposure: McpServerStatus['exposure']
+  active: boolean
+}
+
+const stdioDetailSchema = z.object({
+  command: z.string().optional(),
+  args: z.array(z.string()).optional(),
+  cwd: z.string().optional(),
+  enabled: z.boolean().optional(),
+  exposure: rawExposureSchema.optional(),
+})
+
+/** Read non-secret stdio execution details for a single global server (for confirmation UI). */
+export function readGlobalMcpStdioInfo(
+  agentDir: string,
+  serverName: string
+): GlobalMcpStdioInfo | null {
+  const filePath = path.join(agentDir, 'mcp.json')
+  if (!existsSync(filePath)) return null
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(readFileSync(filePath, 'utf-8'))
+  } catch {
+    return null
+  }
+  const file = rawMcpFileSchema.safeParse(parsedJson)
+  if (!file.success || !file.data.mcpServers || !Object.hasOwn(file.data.mcpServers, serverName)) {
+    return null
+  }
+  const entry = stdioDetailSchema.safeParse(file.data.mcpServers[serverName])
+  if (!entry.success || !entry.data.command?.trim()) return null
+  const enabled = entry.data.enabled !== false
+  const exposure = normalizeExposure(entry.data.exposure) ?? 'codemode'
+  const info: GlobalMcpStdioInfo = {
+    command: entry.data.command.trim(),
+    args: entry.data.args ?? [],
+    enabled,
+    exposure,
+    active: enabled && exposure !== 'hidden',
+  }
+  if (entry.data.cwd?.trim()) info.cwd = entry.data.cwd.trim()
+  return info
+}

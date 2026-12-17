@@ -134,6 +134,20 @@ function buildValidatedEntry(name: string, input: McpSaveServerRequest): Record<
   return entry
 }
 
+function errorCodeOf(error: unknown): string {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code?: unknown }).code)
+    : ''
+}
+
+function copySafeEntries(source: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(source)) {
+    if (Object.hasOwn(source, k) && !FORBIDDEN_KEYS.has(k)) out[k] = v
+  }
+  return out
+}
+
 function readGlobalMcpDocument(filePath: string): {
   root: Record<string, unknown>
   servers: Record<string, unknown>
@@ -142,11 +156,7 @@ function readGlobalMcpDocument(filePath: string): {
   try {
     raw = readFileSync(filePath, 'utf-8')
   } catch (error) {
-    const code =
-      typeof error === 'object' && error !== null && 'code' in error
-        ? String((error as { code?: unknown }).code)
-        : ''
-    if (code === 'ENOENT') {
+    if (errorCodeOf(error) === 'ENOENT') {
       const servers: Record<string, unknown> = {}
       return { root: { mcpServers: servers }, servers }
     }
@@ -159,26 +169,13 @@ function readGlobalMcpDocument(filePath: string): {
   } catch {
     throw new Error('Global mcp.json contains invalid JSON; fix it before editing from OpenPi.')
   }
-  if (!isPlainObject(parsed)) {
-    throw new Error('Global mcp.json must be a JSON object.')
-  }
+  if (!isPlainObject(parsed)) throw new Error('Global mcp.json must be a JSON object.')
   if (parsed.mcpServers !== undefined && !isPlainObject(parsed.mcpServers)) {
     throw new Error('Global mcp.json "mcpServers" field must be an object.')
   }
 
-  const root: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(parsed)) {
-    if (!Object.hasOwn(parsed, k) || FORBIDDEN_KEYS.has(k)) continue
-    root[k] = v
-  }
-  const servers: Record<string, unknown> = {}
-  const rawServers = parsed.mcpServers
-  if (isPlainObject(rawServers)) {
-    for (const [k, v] of Object.entries(rawServers)) {
-      if (!Object.hasOwn(rawServers, k) || FORBIDDEN_KEYS.has(k)) continue
-      servers[k] = v
-    }
-  }
+  const root = copySafeEntries(parsed)
+  const servers = isPlainObject(parsed.mcpServers) ? copySafeEntries(parsed.mcpServers) : {}
   root.mcpServers = servers
   return { root, servers }
 }
@@ -189,10 +186,7 @@ async function renameWithRetry(tempPath: string, targetPath: string): Promise<vo
       renameSync(tempPath, targetPath)
       return
     } catch (error) {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error
-          ? String((error as { code?: unknown }).code)
-          : ''
+      const code = errorCodeOf(error)
       if ((code === 'EPERM' || code === 'EBUSY') && attempt + 1 < RENAME_RETRIES) {
         await new Promise<void>((resolve) => setTimeout(resolve, RENAME_DELAY_MS * (attempt + 1)))
         continue
@@ -207,49 +201,57 @@ async function writeGlobalMcpDocumentAtomic(
   filePath: string,
   root: Record<string, unknown>
 ): Promise<void> {
-  mkdirSync(agentDir, { recursive: true, mode: 0o700 })
   const tempPath = path.join(agentDir, `.mcp.json.${process.pid}.${randomUUID()}.tmp`)
   try {
-    writeFileSync(tempPath, `${JSON.stringify(root, null, 2)}\n`, {
-      encoding: 'utf-8',
-      mode: 0o600,
-    })
+    const mode = { encoding: 'utf-8' as const, mode: 0o600 }
+    mkdirSync(agentDir, { recursive: true, mode: 0o700 })
+    writeFileSync(tempPath, `${JSON.stringify(root, null, 2)}\n`, mode)
     await renameWithRetry(tempPath, filePath)
-  } catch (error) {
+  } catch {
     try {
       unlinkSync(tempPath)
     } catch {
-      // Best-effort cleanup of temp file.
+      /* ignore */
     }
-    throw error instanceof Error ? error : new Error('Unable to save global mcp.json.')
+    throw new Error('Unable to save global mcp.json.')
   }
 }
 
-export function saveGlobalMcpServer(agentDir: string, input: McpSaveServerRequest): Promise<void> {
+function mutateGlobalMcpFile(
+  agentDir: string,
+  fn: (servers: Record<string, unknown>) => void
+): Promise<void> {
   return serializeByDir(agentDir, async () => {
-    const name = assertSafeServerName(input.name)
-    const entry = buildValidatedEntry(name, input)
     const filePath = path.join(agentDir, 'mcp.json')
     const { root, servers } = readGlobalMcpDocument(filePath)
-    if (Object.hasOwn(servers, name)) {
-      throw new Error(`MCP server "${name}" already exists in global mcp.json.`)
-    }
-    servers[name] = entry
+    fn(servers)
     await writeGlobalMcpDocumentAtomic(agentDir, filePath, root)
   })
 }
 
-export function updateGlobalMcpServer(
+export async function saveGlobalMcpServer(
+  agentDir: string,
+  input: McpSaveServerRequest
+): Promise<void> {
+  const name = assertSafeServerName(input.name)
+  const entry = buildValidatedEntry(name, input)
+  return mutateGlobalMcpFile(agentDir, (servers) => {
+    if (Object.hasOwn(servers, name)) {
+      throw new Error(`MCP server "${name}" already exists in global mcp.json.`)
+    }
+    servers[name] = entry
+  })
+}
+
+export async function updateGlobalMcpServer(
   agentDir: string,
   input: McpUpdateServerRequest
 ): Promise<void> {
-  return serializeByDir(agentDir, async () => {
-    const name = assertSafeServerName(input.name)
-    if (input.exposure !== undefined && !VALID_EXPOSURES.has(input.exposure)) {
-      throw new Error('Invalid MCP exposure mode.')
-    }
-    const filePath = path.join(agentDir, 'mcp.json')
-    const { root, servers } = readGlobalMcpDocument(filePath)
+  const name = assertSafeServerName(input.name)
+  if (input.exposure !== undefined && !VALID_EXPOSURES.has(input.exposure)) {
+    throw new Error('Invalid MCP exposure mode.')
+  }
+  return mutateGlobalMcpFile(agentDir, (servers) => {
     if (!Object.hasOwn(servers, name) || !isPlainObject(servers[name])) {
       throw new Error(`MCP server "${name}" was not found in global mcp.json.`)
     }
@@ -257,19 +259,15 @@ export function updateGlobalMcpServer(
     if (input.enabled !== undefined) next.enabled = input.enabled
     if (input.exposure !== undefined) next.exposure = input.exposure
     servers[name] = next
-    await writeGlobalMcpDocumentAtomic(agentDir, filePath, root)
   })
 }
 
-export function removeGlobalMcpServer(agentDir: string, rawName: string): Promise<void> {
-  return serializeByDir(agentDir, async () => {
-    const name = assertSafeServerName(rawName)
-    const filePath = path.join(agentDir, 'mcp.json')
-    const { root, servers } = readGlobalMcpDocument(filePath)
+export async function removeGlobalMcpServer(agentDir: string, rawName: string): Promise<void> {
+  const name = assertSafeServerName(rawName)
+  return mutateGlobalMcpFile(agentDir, (servers) => {
     if (!Object.hasOwn(servers, name)) {
       throw new Error(`MCP server "${name}" was not found in global mcp.json.`)
     }
     delete servers[name]
-    await writeGlobalMcpDocumentAtomic(agentDir, filePath, root)
   })
 }
