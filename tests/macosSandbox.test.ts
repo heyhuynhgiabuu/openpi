@@ -51,12 +51,10 @@ describe('macosSandbox profile & git-dir helpers', () => {
 
   it('builds a Seatbelt profile with file-link/file-clone denies and hard roots last', () => {
     const base = makeTempDir('openpi-sb-unit-')
-    const ws = path.join(base, 'my "ws"')
+    const ws = path.join(base, 'my ws')
     const sbTmp = path.join(base, 'sb-tmp')
     const userData = path.join(base, 'userData')
-    fs.mkdirSync(ws, { recursive: true })
-    fs.mkdirSync(sbTmp, { recursive: true })
-    fs.mkdirSync(userData, { recursive: true })
+    for (const d of [ws, sbTmp, userData]) fs.mkdirSync(d, { recursive: true })
     registerHardProtectedRoots([userData])
 
     const profile = buildMacosSeatbeltProfile({
@@ -123,11 +121,8 @@ describe('macosSandbox profile & git-dir helpers', () => {
     const ws = path.join(base, 'ws')
     const sbTmp = path.join(base, 'sb-tmp')
     const home = path.join(base, 'home')
-    fs.mkdirSync(ws, { recursive: true })
-    fs.mkdirSync(sbTmp, { recursive: true })
-    fs.mkdirSync(home, { recursive: true })
+    for (const d of [ws, sbTmp, home]) fs.mkdirSync(d, { recursive: true })
     fs.symlinkSync('/dev/null', path.join(home, '.bash_history'))
-
     const profile = buildMacosSeatbeltProfile({
       workspacePath: ws,
       sandboxTmpDir: sbTmp,

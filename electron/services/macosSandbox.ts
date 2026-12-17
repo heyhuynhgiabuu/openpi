@@ -75,7 +75,7 @@ export function asciiCaseInsensitiveRegex(literal: string): string {
 export function isUnsafeWorkspaceRoot(canonicalWs: string): boolean {
   const trimmed = canonicalWs.trim()
   if (!trimmed || !path.isAbsolute(trimmed)) return true
-  return trimmed === '/' || /^\/+$/.test(trimmed)
+  return trimmed === '/' || /^\/+$/.test(trimmed) || path.parse(trimmed).root === trimmed
 }
 
 function readBoundedText(filePath: string): string | null {
