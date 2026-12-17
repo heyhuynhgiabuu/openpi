@@ -3669,3 +3669,15 @@
   flex-shrink: 0;
   margin-left: 8px;
 }
+
+.composer-permission-footer {
+  margin-top: 4px;
+  padding: 6px 12px 4px;
+  border-top: 1px solid var(--hairline);
+  font-size: 11px;
+  color: var(--mute);
+}
+
+.composer-permission-footer.is-active {
+  color: var(--ok, #4ade80);
+}

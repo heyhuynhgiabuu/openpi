@@ -19,6 +19,7 @@ import {
   type MultiExecutionEnvOptions,
   type WorkspaceEnvState,
 } from './remoteEnvManager'
+import { createSandboxedExecutionEnv } from './sandboxedEnv'
 
 const MAX_REVIEW_REMOTE_BYTES = 512 * 1024
 
@@ -153,7 +154,9 @@ export function createMultiHarnessEnvController(
       if (state.kind === 'remote') {
         return manager.envForRemote(state.targetId, target.cwd || state.remoteCwd)
       }
-      return manager.envForLocal(target.cwd)
+      const local = manager.envForLocal(target.cwd)
+      if (options.sandbox === 'off') return local
+      return createSandboxedExecutionEnv(local, { workspacePath: target.cwd })
     },
 
     async readRemoteFileForReview(

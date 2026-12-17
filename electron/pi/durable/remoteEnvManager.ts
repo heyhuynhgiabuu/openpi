@@ -66,6 +66,8 @@ export interface OpenRemoteTerminalOptions {
 export interface MultiExecutionEnvOptions {
   defaultCwd: string
   useLocalDaemon?: boolean
+  /** OS filesystem sandbox mode for local agent shell commands (default `'auto'`; `'off'` is test-only). */
+  sandbox?: 'auto' | 'off'
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
   resolveRemoteBinary?: (
     remote: Pick<RemotePlatform, 'platform' | 'arch'>,

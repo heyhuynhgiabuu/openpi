@@ -75,4 +75,40 @@ describe('PermissionsSection', () => {
       })
     })
   })
+
+  it('displays honest macOS FS sandbox status and preserves it across mode changes', async () => {
+    let current: PermissionSettingsSnapshot = {
+      localMode: 'scoped',
+      remoteMode: 'scoped',
+      rules: [],
+      sandbox: { active: true, backend: 'macos-seatbelt', scope: 'filesystem' },
+    }
+    vi.stubGlobal('openpi', {
+      getPermissionSettings: vi.fn(async () => current),
+      setDefaultPermissionMode: vi.fn(async (scope, mode) => {
+        current =
+          scope === 'local' ? { ...current, localMode: mode } : { ...current, remoteMode: mode }
+        return current
+      }),
+      addPermissionRule: vi.fn(),
+      deletePermissionRule: vi.fn(),
+      onPermissionsChanged: vi.fn(() => () => undefined),
+    })
+
+    const { findByText, getByLabelText } = render(() => (
+      <PermissionsSection
+        policyPrefs={{ preApplyReview: false }}
+        savedKey={null}
+        onSavePolicyPref={vi.fn()}
+        onResetPolicyPref={vi.fn()}
+        onError={vi.fn()}
+      />
+    ))
+
+    expect(await findByText('macOS FS active')).toBeTruthy()
+    fireEvent.change(getByLabelText('This computer permission mode'), {
+      target: { value: 'strict' },
+    })
+    expect(await findByText('macOS FS active')).toBeTruthy()
+  })
 })

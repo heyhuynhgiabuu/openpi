@@ -40,6 +40,7 @@ import { createDurableMainHost, type DurableMainHost } from './session/durableMa
 import { createPiEnvDaemonResolver } from './services/piEnvDaemonResolver'
 import { openPermissionStore, type PermissionStore } from './services/permissionStore'
 import { registerHardProtectedRoots } from './services/protectedPaths'
+import { warmMacosSandbox } from './services/macosSandbox'
 import { registerUnifiedShutdown } from './services/mainAppShutdown'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
 import { createRemoteTargetStore, type RemoteTargetStore } from './session/remoteTargetStore'
@@ -187,6 +188,7 @@ app.whenReady().then(async () => {
   handleLocalFileProtocol(() => sessionHost.resolveActiveCwd() || null)
 
   registerHardProtectedRoots([app.getPath('userData')])
+  warmMacosSandbox((text) => emitOutputLine({ level: 'warn', text, ts: Date.now() }))
   unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
   sessionIndex = await SessionIndexStore.open(unifiedDb.db)
   permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)

@@ -102,6 +102,7 @@ export function createMultiHarnessEnvironment(
   const envController = createMultiHarnessEnvController({
     defaultCwd: process.cwd(),
     useLocalDaemon: options.useLocalDaemon ?? true,
+    sandbox: options.sandbox,
     resolveSshTarget: options.resolveSshTarget,
     resolveRemoteBinary: options.resolveRemoteBinary,
     createRemoteEnv: options.createRemoteEnv,
