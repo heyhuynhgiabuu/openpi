@@ -24,6 +24,11 @@ export function registerArchiveIpc(deps: ArchiveIpcRegistrationDeps): void {
     getActiveSessionFile: () => sessionHost.getSessionState()?.sessionFile ?? null,
     getActiveCwd: () => threadCwdRegistry.resolveSafe(),
     startSession: sessionHost.startSession,
+    fallbackToDeferredWorkspace: async (cwd: string) => {
+      sessionHost.suspendSessionValues()
+      sessionHost.clearSessionState()
+      await sessionHost.showDeferredWorkspace(cwd)
+    },
     refreshSessionIndex: sessionHost.refreshSessionIndex,
     emitOutputLine: deps.emitOutputLine,
   })

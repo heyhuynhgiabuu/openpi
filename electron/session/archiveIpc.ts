@@ -33,6 +33,7 @@ interface SessionArchiveIpcDeps {
   getActiveSessionFile: () => string | null
   getActiveCwd: () => string | null
   startSession: (cwd: string) => Promise<void>
+  fallbackToDeferredWorkspace?: (cwd: string) => Promise<void>
   refreshSessionIndex: () => Promise<void>
   emitOutputLine: (line: OutputLine) => void
 }
@@ -54,6 +55,26 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
     ...new Set([...submittedPaths, ...conversationIds.map((id) => durableSessionPath(id))]),
   ]
 
+  const replaceActiveDurableSession = async (
+    index: SessionIndexStore | null | undefined,
+    targetPathSet: ReadonlySet<string>
+  ): Promise<void> => {
+    const activeFile = deps.getActiveSessionFile()
+    const activeCwd = deps.getActiveCwd()
+    if (!activeFile || !targetPathSet.has(activeFile) || !activeCwd) return
+    const nextCwd = await resolveReplacementCwd(index?.database, activeFile, activeCwd)
+    try {
+      await deps.startSession(nextCwd)
+    } catch {
+      // Only fall back when the archived/deleted session is still active (or cleared);
+      // preserve any concurrent switch to another live session.
+      const currentFile = deps.getActiveSessionFile()
+      if (!currentFile || targetPathSet.has(currentFile)) {
+        await deps.fallbackToDeferredWorkspace?.(nextCwd).catch(() => undefined)
+      }
+    }
+  }
+
   const deleteDurableSessions = (durablePaths: readonly string[]): Promise<DurableDeleteOutcome> =>
     serializeLifecycle(async () => {
       const index = deps.getSessionIndex?.()
@@ -71,15 +92,8 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       // capture that was already in flight.
       const activityHost = deps.getDurableMainHost?.()
       const removedActivityIds = await removeActivityEntries(activityHost, targetIds)
-      for (const id of targetIds) {
-        await activityHost?.abortConversation(id)
-      }
-      const activeFile = deps.getActiveSessionFile()
-      const activeCwd = deps.getActiveCwd()
-      if (activeFile && targetPathSet.has(activeFile) && activeCwd) {
-        const nextCwd = await resolveReplacementCwd(index?.database, activeFile, activeCwd)
-        await deps.startSession(nextCwd).catch(() => undefined)
-      }
+      for (const id of targetIds) await activityHost?.abortConversation(id)
+      await replaceActiveDurableSession(index, targetPathSet)
       if (!index) return { changed: 0, indexAvailable: false }
       const changed = await withActivityRestoreOnFailure(
         activityHost,
@@ -148,19 +162,8 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
           ])
           const activityHost = deps.getDurableMainHost?.()
           const removedActivityIds = await removeActivityEntries(activityHost, targetIds)
-          for (const id of targetIds) {
-            await activityHost?.abortConversation(id)
-          }
-          const currentActiveFile = deps.getActiveSessionFile()
-          const currentActiveCwd = deps.getActiveCwd()
-          if (currentActiveFile && targetPathSet.has(currentActiveFile) && currentActiveCwd) {
-            const nextCwd = await resolveReplacementCwd(
-              index?.database,
-              currentActiveFile,
-              currentActiveCwd
-            )
-            await deps.startSession(nextCwd).catch(() => undefined)
-          }
+          for (const id of targetIds) await activityHost?.abortConversation(id)
+          await replaceActiveDurableSession(index, targetPathSet)
           if (index) {
             const changed = await withActivityRestoreOnFailure(
               activityHost,
