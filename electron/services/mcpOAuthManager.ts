@@ -140,6 +140,10 @@ export class McpOAuthManager {
     return wrapped
   }
 
+  releaseAuthProvider(provider: McpAuthProvider): void {
+    this.activeProviders.delete(provider)
+  }
+
   onServerConnected(serverUrl: string): void {
     const canonicalUrl = canonicalMcpServerUrl(serverUrl)
     if (!canonicalUrl) return

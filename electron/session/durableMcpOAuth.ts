@@ -56,6 +56,7 @@ export function createDurableAuthHosts(deps: {
     const manager = await getMcpOAuth()
     return {
       createAuthProvider: (server) => manager.createAuthProvider(server),
+      releaseAuthProvider: (provider) => manager.releaseAuthProvider(provider),
       onServerConnected: (url) => manager.onServerConnected(url),
       onAuthRequired: (url) => manager.onAuthRequired(url),
     }

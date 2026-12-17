@@ -17,6 +17,7 @@ import { mcpToolName, type DurableHttpMcpServer, type DurableMcpServer } from '.
 
 export interface DurableMcpOAuthHooks {
   createAuthProvider(server: DurableHttpMcpServer): McpAuthProvider | undefined
+  releaseAuthProvider?(provider: McpAuthProvider): void
   onServerConnected?(serverUrl: string): void
   onAuthRequired?(serverUrl: string): void
 }

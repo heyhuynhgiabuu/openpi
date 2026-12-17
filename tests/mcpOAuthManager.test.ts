@@ -221,4 +221,33 @@ describe('McpOAuthManager', () => {
     expect(reloadMcp).toHaveBeenCalledTimes(2)
     expect((await manager.listStatuses()).get(url)).toBeUndefined()
   })
+
+  it('drops released auth providers from activeProviders so close() only settles active ones', async () => {
+    const store = await McpOAuthStore.open(unifiedDb.db, makeCipher(true).cipher)
+    const settledA = vi.fn(async () => undefined)
+    const settledB = vi.fn(async () => undefined)
+    oauthMocks.createMcpAuthProvider
+      .mockReturnValueOnce({ token: async () => undefined, settled: settledA })
+      .mockReturnValueOnce({ token: async () => undefined, settled: settledB })
+
+    const manager = new McpOAuthManager(store)
+    const makeServer = (name: string) => ({
+      name,
+      transport: 'http' as const,
+      url: `https://${name}.example.test/mcp`,
+      headers: {},
+      enabled: true,
+      exposure: 'codemode' as const,
+      timeoutMs: 60_000,
+    })
+    const providerA = manager.createAuthProvider(makeServer('alpha'))
+    const providerB = manager.createAuthProvider(makeServer('beta'))
+    if (!providerA || !providerB) throw new Error('Expected auth providers')
+
+    manager.releaseAuthProvider(providerA)
+    await manager.close()
+
+    expect(settledA).not.toHaveBeenCalled()
+    expect(settledB).toHaveBeenCalledTimes(1)
+  })
 })

@@ -149,6 +149,15 @@ export function startMcpServers(
 
   const tasks = enabled.map(async (server) => {
     const extName = mcpExtensionName(server.name, scopeTag)
+    let serverAuthProvider: McpAuthProvider | undefined
+    const releaseServerAuthProvider = async (): Promise<void> => {
+      if (!serverAuthProvider) return
+      const provider = serverAuthProvider
+      serverAuthProvider = undefined
+      authProviders.delete(provider)
+      await provider.settled().catch(() => undefined)
+      mcpOAuth?.releaseAuthProvider?.(provider)
+    }
     try {
       const session = await connectMcpServer(server, cwd, {
         onClientCreated: (client) => {
@@ -156,12 +165,21 @@ export function startMcpServers(
           if (closed) void client.close().catch(() => undefined)
         },
         onAuthProviderCreated: (provider) => {
+          if (closed) {
+            void provider
+              .settled()
+              .catch(() => undefined)
+              .finally(() => mcpOAuth?.releaseAuthProvider?.(provider))
+            return
+          }
+          serverAuthProvider = provider
           authProviders.add(provider)
         },
         mcpOAuth,
       })
       if (closed) {
         await session.client.close().catch(() => undefined)
+        await releaseServerAuthProvider()
         return
       }
       if (server.transport === 'http') mcpOAuth?.onServerConnected?.(server.url)
@@ -174,6 +192,7 @@ export function startMcpServers(
         })
       )
     } catch (error) {
+      await releaseServerAuthProvider()
       if (!closed) {
         if (error instanceof McpOAuthAuthorizationRequiredError) {
           if (server.transport === 'http') mcpOAuth?.onAuthRequired?.(server.url)
@@ -205,9 +224,17 @@ export function startMcpServers(
         new Promise<void>((resolve) => setTimeout(resolve, CLOSE_WAIT_CAP_MS)),
       ])
       await Promise.allSettled([...clients].map((client) => client.close()))
-      await Promise.allSettled([...authProviders].map((provider) => provider.settled()))
-      clients.clear()
+      const providersToRelease = [...authProviders]
       authProviders.clear()
+      await Promise.allSettled(
+        providersToRelease.map((provider) =>
+          provider
+            .settled()
+            .catch(() => undefined)
+            .finally(() => mcpOAuth?.releaseAuthProvider?.(provider))
+        )
+      )
+      clients.clear()
     })()
     return closePromise
   }
