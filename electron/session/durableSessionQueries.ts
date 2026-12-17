@@ -179,6 +179,15 @@ export async function setDurableBranchHead(
   })
 }
 
+export async function listInactiveDurableConversationIds(db: SqliteDatabase): Promise<number[]> {
+  const rows = await db.all<{ durable_conversation_id: number }>(
+    `select distinct durable_conversation_id from sessions
+     where durable_conversation_id is not null
+       and (archived_at is not null or deleted_at is not null)`
+  )
+  return rows.map((row) => Number(row.durable_conversation_id))
+}
+
 export async function listDurableBranchIds(
   db: SqliteDatabase,
   rootConversationId: number

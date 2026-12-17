@@ -99,6 +99,8 @@ export interface MultiDurableHarnessOptions {
   initialWorkspacePath?: string | null
   /** Main-process permission store (global defaults + rule table). */
   permissionStore?: PermissionStore
+  /** Optional provider of archived/deleted conversation IDs to pre-abort before rehydrating gates. */
+  listInactiveConversationIds?: () => Promise<number[]> | number[]
 }
 
 export interface ManagedConversationState {
@@ -156,7 +158,7 @@ export interface MultiDurableHarness {
   abortSubmission(conversationId: number, submissionId: number): Promise<AbortSubmissionResult>
   /** Shared pi-images processor; undefined when unavailable. */
   getImageProcessor(): Promise<ImageProcessor | undefined>
-  abort(conversationId: number): Promise<void>
+  abort(conversationId: number, options?: { background?: boolean }): Promise<void>
   configure(
     conversationId: number,
     change: { model?: DurableModelRef; thinkingLevel?: ModelThinkingLevel }

@@ -33,6 +33,7 @@ interface SessionArchiveIpcDeps {
   getActiveSessionFile: () => string | null
   getActiveCwd: () => string | null
   startSession: (cwd: string) => Promise<void>
+  fallbackToDeferredWorkspace?: (cwd: string) => Promise<void>
   refreshSessionIndex: () => Promise<void>
   emitOutputLine: (line: OutputLine) => void
 }
@@ -54,6 +55,26 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
     ...new Set([...submittedPaths, ...conversationIds.map((id) => durableSessionPath(id))]),
   ]
 
+  const replaceActiveDurableSession = async (
+    index: SessionIndexStore | null | undefined,
+    targetPathSet: ReadonlySet<string>
+  ): Promise<void> => {
+    const activeFile = deps.getActiveSessionFile()
+    const activeCwd = deps.getActiveCwd()
+    if (!activeFile || !targetPathSet.has(activeFile) || !activeCwd) return
+    const nextCwd = await resolveReplacementCwd(index?.database, activeFile, activeCwd)
+    try {
+      await deps.startSession(nextCwd)
+    } catch {
+      // Only fall back when the archived/deleted session is still active (or cleared);
+      // preserve any concurrent switch to another live session.
+      const currentFile = deps.getActiveSessionFile()
+      if (!currentFile || targetPathSet.has(currentFile)) {
+        await deps.fallbackToDeferredWorkspace?.(nextCwd).catch(() => undefined)
+      }
+    }
+  }
+
   const deleteDurableSessions = (durablePaths: readonly string[]): Promise<DurableDeleteOutcome> =>
     serializeLifecycle(async () => {
       const index = deps.getSessionIndex?.()
@@ -71,15 +92,8 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       // capture that was already in flight.
       const activityHost = deps.getDurableMainHost?.()
       const removedActivityIds = await removeActivityEntries(activityHost, targetIds)
-      for (const id of targetIds) {
-        await activityHost?.abortConversation(id)
-      }
-      const activeFile = deps.getActiveSessionFile()
-      const activeCwd = deps.getActiveCwd()
-      if (activeFile && targetPathSet.has(activeFile) && activeCwd) {
-        const nextCwd = await resolveReplacementCwd(index?.database, activeFile, activeCwd)
-        await deps.startSession(nextCwd).catch(() => undefined)
-      }
+      for (const id of targetIds) await activityHost?.abortConversation(id)
+      await replaceActiveDurableSession(index, targetPathSet)
       if (!index) return { changed: 0, indexAvailable: false }
       const changed = await withActivityRestoreOnFailure(
         activityHost,
@@ -104,13 +118,13 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
 
       const activeFile = deps.getActiveSessionFile()
       const activeCwd = deps.getActiveCwd()
-      const willArchiveActive = activeFile != null && paths.includes(activeFile)
-      if (willArchiveActive && activeCwd) {
-        try {
-          await deps.startSession(activeCwd)
-        } catch {
-          /* non-fatal */
-        }
+      if (
+        activeFile &&
+        !isDurableSessionPath(activeFile) &&
+        paths.includes(activeFile) &&
+        activeCwd
+      ) {
+        await deps.startSession(activeCwd).catch(() => undefined)
       }
 
       const durablePaths: string[] = []
@@ -137,23 +151,29 @@ export function registerSessionArchiveIpc(deps: SessionArchiveIpcDeps): void {
       if (durablePaths.length > 0) {
         await serializeLifecycle(async () => {
           const index = deps.getSessionIndex?.()
+          const targetIds = index
+            ? await index.listDurableDeletionTargets(durablePaths)
+            : durablePaths
+                .map((dp) => parseDurableSessionPath(dp))
+                .filter((id): id is number => id !== null)
+          const targetPathSet = new Set([
+            ...durablePaths,
+            ...targetIds.map((id) => durableSessionPath(id)),
+          ])
+          const activityHost = deps.getDurableMainHost?.()
+          const removedActivityIds = await removeActivityEntries(activityHost, targetIds)
+          for (const id of targetIds) await activityHost?.abortConversation(id)
+          await replaceActiveDurableSession(index, targetPathSet)
           if (index) {
-            // The archival query cascades to the same non-head/child rows this
-            // target lookup returns; clear every cascaded conversation's entry.
-            const activityIds = await index.listDurableDeletionTargets(durablePaths)
-            // Unsubscribe and drain in-flight captures before lifecycle state mutates;
-            // archive itself does not abort runs, so a natural settle could otherwise race.
-            const activityHost = deps.getDurableMainHost?.()
-            const removedActivityIds = await removeActivityEntries(activityHost, activityIds)
             const changed = await withActivityRestoreOnFailure(
               activityHost,
-              activityIds,
+              targetIds,
               removedActivityIds,
               () =>
                 index.markDurableSessionsArchived(
                   durablePaths,
                   new Date().toISOString(),
-                  notificationPathsFor(durablePaths, activityIds)
+                  notificationPathsFor(durablePaths, targetIds)
                 )
             )
             emitNotificationsChanged()

@@ -272,6 +272,15 @@ export const SubagentAnchorTask = defineTask<
       )
     },
   },
-  abort: (_task, runtime, context) =>
-    runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
+  abort: (task, runtime, context) =>
+    runtime.commit(async (tx) => {
+      const reg = await tx.doc(SubagentRegistryDoc, task.conversationId)
+      const current = Object.hasOwn(reg.agents, task.input.name)
+        ? reg.agents[task.input.name]
+        : undefined
+      if (current && current.anchorTaskId === task.id && current.status !== 'stopped') {
+        current.status = 'stopped'
+      }
+      return { status: 'terminal', outcome: { status: 'aborted' } }
+    }, context),
 })

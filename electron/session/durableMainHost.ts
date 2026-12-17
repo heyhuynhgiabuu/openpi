@@ -235,8 +235,7 @@ export function createDurableMainHost(
         activity.setActive(null)
       }
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
-      if (harness?.hasConversation(conversationId))
-        await harness.abort(conversationId).catch(() => undefined)
+      await harness?.abort(conversationId, { background: true }).catch(() => undefined)
       if (wasActive) deps.onActiveConversationChanged?.()
     },
     exportConversation: async (id, targetPath) =>
