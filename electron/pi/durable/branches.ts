@@ -5,6 +5,7 @@ import { readHistory } from './history'
 import type { SessionFileHeader } from './sessionFile'
 import { BRANCH_KIND } from './sessionItems'
 import { findLine, isBranchMarker, leafOf, placeTree, type Placed } from './sessionTree'
+import { SESSION_NAME_KIND } from './stats'
 import type { DurableNavigation } from './types'
 
 /**
@@ -86,6 +87,28 @@ export async function forkAtLine(
     { ownership: { kind: 'ownerless' } },
     context
   )
+}
+
+/** Fork at the active branch's current leaf (skipping trailing navigation branch markers). */
+export async function forkAtLeaf(
+  branches: readonly Conversation[],
+  context: Context
+): Promise<Conversation> {
+  const active = activeBranch(branches)
+  const history = await readHistory(active, context)
+  const hasSubstantive = history.some(
+    (entry) => entry.kind !== BRANCH_KIND && entry.kind !== SESSION_NAME_KIND
+  )
+  if (!hasSubstantive) throw new Error('Cannot fork an empty session')
+  let target: (typeof history)[number] | undefined
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i]?.kind !== BRANCH_KIND) {
+      target = history[i]
+      break
+    }
+  }
+  if (!target) throw new Error('Cannot fork an empty session')
+  return active.fork(target.id, { ownership: { kind: 'ownerless' } }, context)
 }
 
 /** The line itself, or the nearest one before it that is a place to continue from. */

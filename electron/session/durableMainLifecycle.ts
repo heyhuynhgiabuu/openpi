@@ -25,10 +25,10 @@ import { findOrImportJsonl } from './durableJsonlRow'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
 import { authorizeDurableSubagent } from './durableSubagentAuth'
-import { truncate } from './sessionEntryUtils'
-import { durableSessionTitle } from './durableTitle'
 import type { SessionIndexStore } from './sessionIndex'
-import { getSessionWorktree } from './worktreeStore'
+import { type AttachConversationParams, syncDurableSessionRow } from './durableSessionSync'
+
+export { type AttachConversationParams, syncDurableSessionRow }
 
 export async function openMainModelsRuntime(deps: {
   unifiedDb: UnifiedDatabase
@@ -99,16 +99,6 @@ export async function openMainMultiHarness(deps: {
   return harnessPromise
 }
 
-export interface AttachConversationParams {
-  conversationId: number
-  rootConversationId: number
-  ownerTaskId?: number | null
-  cwd: string
-  workspacePath?: string
-  sessionId: string
-  startedAt: string
-}
-
 export function metaForDurableConversation(
   conversationId: number,
   active: ActiveDurableContext | null,
@@ -138,42 +128,6 @@ export function metaForDurableConversation(
     model: null,
     thinkingLevel: null,
   }
-}
-
-export async function syncDurableSessionRow(
-  active: ActiveDurableContext | null,
-  getHarness: () => Promise<MultiDurableHarness>,
-  sessionIndex: SessionIndexStore,
-  onIndexChanged?: () => void
-): Promise<void> {
-  // Invariant #4: never insert task-owned subagent children into `sessions`.
-  if (!active || active.ownerTaskId !== null) return
-  const harness = await getHarness()
-  const stats = await harness.stats(active.conversationId)
-  const sessionPath = durableSessionPath(active.conversationId)
-  const wt = active.workspacePath
-    ? null
-    : await getSessionWorktree(sessionIndex.database, sessionPath)
-  await sessionIndex.upsertDurableSession({
-    path: sessionPath,
-    sessionId: active.sessionId,
-    cwd: active.cwd,
-    workspacePath: active.workspacePath ?? wt?.rootCwd ?? active.cwd,
-    title: durableSessionTitle({
-      sessionName: stats.sessionName,
-      activeName: active.sessionName,
-      storedTitle: sessionIndex.getSessionTitle(sessionPath),
-      firstUserText: stats.firstUserText,
-    }),
-    createdAt: active.startedAt,
-    updatedAt: new Date().toISOString(),
-    durableConversationId: active.conversationId,
-    rootConversationId: active.rootConversationId,
-    lastModel: active.model?.id ?? '',
-    messageCount: stats.messageCount,
-    firstMessage: stats.firstUserText ? truncate(stats.firstUserText, 140) : '',
-  })
-  onIndexChanged?.()
 }
 
 export async function exportDurableConversationFile(

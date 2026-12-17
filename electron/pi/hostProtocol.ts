@@ -53,7 +53,7 @@ export type SidecarCommand =
   | { type: 'get_models'; requestId: string }
   | { type: 'execute_bash'; requestId: string; command: string; excludeFromContext?: boolean }
   | { type: 'set_session_name'; name: string }
-  | { type: 'fork_session'; entryId: string; workspaceTrusted: boolean; requestId?: string }
+  | { type: 'fork_session'; entryId?: string; workspaceTrusted: boolean; requestId?: string }
   | { type: 'navigate_tree'; entryId: string; requestId: string }
   | { type: 'compact'; customInstructions?: string; requestId: string }
   | { type: 'reload_session'; requestId: string }
@@ -126,6 +126,13 @@ export type SessionReadyPayload = {
   } | null
   thinkingLevel: string | null
   runtime?: 'sdk' | 'durable'
+  isSubSession?: boolean
+  rootCwd?: string | null
+  worktreeBranch?: string | null
+  parentSessionPath?: string | null
+  parentSessionTitle?: string | null
+  parentSessionAvailable?: boolean
+  parentSessionArchived?: boolean
 }
 
 export type SessionInfoPayload = {

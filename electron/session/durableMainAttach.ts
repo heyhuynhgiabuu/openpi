@@ -6,6 +6,7 @@ import type { ActiveDurableContext } from './durableMainCommands'
 import type { AttachConversationParams } from './durableMainLifecycle'
 import { toModelInfo } from './durableMainProviders'
 import { durableSessionPath } from './durablePath'
+import { resolveParentSessionInfo } from './durableSessionQueries'
 import type { SessionIndexStore } from './sessionIndex'
 
 export async function buildAttachedConversationState(
@@ -27,6 +28,10 @@ export async function buildAttachedConversationState(
   const sessionName =
     stats.sessionName ?? (indexedTitle && indexedTitle !== 'Untitled session' ? indexedTitle : null)
   const ownerTaskId = params.ownerTaskId ?? null
+  const parentInfo =
+    ownerTaskId === null
+      ? await resolveParentSessionInfo(sessionIndex.database, sessionFile, params.parentSessionPath)
+      : null
   const ready: SessionReady = {
     cwd: params.cwd,
     sessionFile,
@@ -37,6 +42,12 @@ export async function buildAttachedConversationState(
     runtime: 'durable',
     isSubSession: ownerTaskId !== null,
   }
+  if (parentInfo) {
+    ready.parentSessionPath = parentInfo.parentSessionPath
+    ready.parentSessionTitle = parentInfo.parentSessionTitle
+    ready.parentSessionAvailable = parentInfo.parentSessionAvailable
+    ready.parentSessionArchived = parentInfo.parentSessionArchived
+  }
   const nextActive: ActiveDurableContext = {
     conversationId: params.conversationId,
     rootConversationId: params.rootConversationId,
@@ -44,6 +55,7 @@ export async function buildAttachedConversationState(
     sessionId: params.sessionId,
     cwd: params.cwd,
     workspacePath: params.workspacePath,
+    parentSessionPath: params.parentSessionPath ?? parentInfo?.parentSessionPath ?? null,
     startedAt: params.startedAt,
     sessionName,
     model,

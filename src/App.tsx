@@ -144,9 +144,6 @@ export default function App() {
       >
         {(getReady) => {
           const memos = createAppSessionMemos(session, getReady)
-          const cwd = memos.cwd
-          const activeSessionPath = memos.activeSessionPath
-
           const topBar = createTopBarDerived({
             session,
             memos,
@@ -163,7 +160,7 @@ export default function App() {
           return (
             <div class={`app-shell${memos.conversationStreaming() ? ' agent-streaming' : ''}`}>
               <RefsPickerPanel
-                cwd={cwd()}
+                cwd={memos.cwd()}
                 registerToggle={(fn) => {
                   toggleRefsRef = fn
                 }}
@@ -186,18 +183,20 @@ export default function App() {
                 sessionHeader={
                   <SessionSubHeader
                     workspaceName={memos.workspaceName()}
-                    workspacePath={cwd()}
+                    workspacePath={memos.cwd()}
                     worktreeBranch={memos.worktreeBranch()}
                     gitBranch={session.gitBranch}
                     gitUpstream={topBar.gitUpstream()}
                     onOpenWorkspace={session.openWorkspace}
                     onBranchClick={() => toggleRefsRef?.()}
                     sessionName={memos.displayName()}
-                    activeSessionPath={activeSessionPath()}
+                    activeSessionPath={memos.activeSessionPath()}
                     isPinnedSession={topBar.isPinnedSession()}
                     onRename={() => triggerRename?.()}
                     onTogglePinSession={topBar.togglePinActive}
                     onArchiveSession={topBar.archiveActive}
+                    onForkSession={topBar.forkActive}
+                    canFork={topBar.canForkSession()}
                     onNewSession={primaryTabs.createSession}
                     onNewWorktreeSession={topBar.onNewWorktreeSession()}
                     overviewOpen={chrome.overviewOpen()}
@@ -252,7 +251,7 @@ export default function App() {
               />
               <ToolShimmerPane />
               <AppOverlays
-                cwd={cwd()}
+                cwd={memos.cwd()}
                 fileSearchOpen={fileManager.fileSearchOpen()}
                 modals={modals}
                 archivePending={archive.archivePending()}

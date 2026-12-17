@@ -142,9 +142,13 @@
   cursor: pointer;
 }
 
-.topbar-more-item:hover {
+.topbar-more-item:hover:not(:disabled) {
   background: var(--surface-soft);
   color: var(--ink);
+}
+.topbar-more-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .topbar-more-item:focus-visible {
   outline: 1.5px solid var(--focus-ring);
@@ -340,6 +344,65 @@
   padding: 0 12px;
   border-block-end: 1px solid var(--hairline);
   background: var(--canvas);
+}
+
+.forked-from-banner {
+  min-block-size: 32px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  border-block-end: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  font-size: 12px;
+  color: var(--graphite);
+  min-inline-size: 0;
+}
+
+.forked-from-banner-icon {
+  flex-shrink: 0;
+  color: var(--mute);
+}
+
+.forked-from-banner-prefix {
+  flex-shrink: 0;
+  color: var(--graphite);
+}
+
+.forked-from-banner-link {
+  border: none;
+  background: transparent;
+  padding: 1px 4px;
+  margin: -1px -4px;
+  border-radius: var(--r-xs);
+  color: var(--ink-soft);
+  font-size: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+
+.forked-from-banner-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.forked-from-banner-link:focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.forked-from-banner-muted {
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
 }
 
 .session-subheader-context {

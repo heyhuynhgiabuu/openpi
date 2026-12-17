@@ -11,7 +11,7 @@ import {
 } from '@earendil-works/pi-durable'
 import type { AbortSubmissionResult } from '../../../src/lib/ipc'
 import { runAndRecord, type BashRunner } from './bash'
-import { forkAtLine, navigate } from './branches'
+import { forkAtLeaf, forkAtLine, navigate } from './branches'
 import { conversationIdOf, submissionIdOf } from './ids'
 import { runCompaction } from './compaction'
 import { effectiveAgentCwd } from './multiHarnessEnv'
@@ -195,12 +195,14 @@ export async function configureConversation(
 
 export async function forkTrackedConversation(
   entry: TrackedConversation,
-  lineId: string,
+  lineId: string | undefined,
   header: SessionFileHeader,
   register: (conversation: Conversation, cwd: string) => TrackedConversation,
   ctx: Context
 ): Promise<number> {
-  const forked = await forkAtLine(entry.branches, header, lineId, ctx)
+  const forked = lineId
+    ? await forkAtLine(entry.branches, header, lineId, ctx)
+    : await forkAtLeaf(entry.branches, ctx)
   register(forked, entry.cwd)
   return Number(forked.id)
 }

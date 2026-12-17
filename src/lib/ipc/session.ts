@@ -170,6 +170,10 @@ export const sessionReadySchema = z.object({
   isSubSession: z.boolean().optional(),
   rootCwd: z.string().nullable().optional(),
   worktreeBranch: z.string().nullable().optional(),
+  parentSessionPath: z.string().nullable().optional(),
+  parentSessionTitle: z.string().nullable().optional(),
+  parentSessionAvailable: z.boolean().optional(),
+  parentSessionArchived: z.boolean().optional(),
 })
 export type SessionReady = z.infer<typeof sessionReadySchema>
 

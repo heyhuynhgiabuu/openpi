@@ -28,6 +28,7 @@ export interface DurableSessionIndexInput {
   durableConversationId: number
   rootConversationId?: number | null
   ownerTaskId?: number | null
+  parentSessionPath?: string | null
   importedFromJsonl?: string | null
   isBranchHead?: boolean
   lastModel?: string
@@ -208,9 +209,9 @@ export async function upsertDurableSessionRow(
     `insert into sessions(
        path, session_id, cwd, workspace_path, title, created_at, updated_at,
        message_count, first_message, last_model,
-       durable_conversation_id, root_conversation_id, owner_task_id, imported_from_jsonl,
-       is_branch_head
-     ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       durable_conversation_id, root_conversation_id, owner_task_id, parent_session_path,
+       imported_from_jsonl, is_branch_head
+     ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      on conflict(path) do update set
        title = excluded.title,
        updated_at = excluded.updated_at,
@@ -221,6 +222,7 @@ export async function upsertDurableSessionRow(
        durable_conversation_id = excluded.durable_conversation_id,
        root_conversation_id = coalesce(sessions.root_conversation_id, excluded.root_conversation_id),
        owner_task_id = excluded.owner_task_id,
+       parent_session_path = coalesce(excluded.parent_session_path, sessions.parent_session_path),
        imported_from_jsonl = coalesce(excluded.imported_from_jsonl, sessions.imported_from_jsonl),
        is_branch_head = coalesce(?, sessions.is_branch_head)`,
     input.path,
@@ -236,6 +238,7 @@ export async function upsertDurableSessionRow(
     input.durableConversationId,
     input.rootConversationId ?? input.durableConversationId,
     input.ownerTaskId ?? null,
+    input.parentSessionPath ?? null,
     input.importedFromJsonl ?? null,
     explicitHead ?? 1,
     explicitHead

@@ -171,6 +171,7 @@ export function WorkbenchLayout(props: {
                     displayPreferences={props.displayPreferences}
                     scrollToMessageId={props.scrollToMessageId}
                     onNavigateToMessage={props.navigateToMessage}
+                    onSelectSession={props.onSelectSession}
                     onCancelTask={props.session.cancelTask}
                     branchLeafId={props.session.branchLeafId()}
                     treeVersion={props.session.treeVersion()}

@@ -88,7 +88,9 @@ export function applySessionValues(ready: SessionReady): void {
   }
   _deferredWorkspace = null
   if (ready.sessionId) {
-    threadCwdRegistry.register(ready.sessionId, { root: ready.cwd })
+    const cwdEntry: { root: string; worktreePath?: string } = { root: ready.rootCwd ?? ready.cwd }
+    if (ready.rootCwd && ready.rootCwd !== ready.cwd) cwdEntry.worktreePath = ready.cwd
+    threadCwdRegistry.register(ready.sessionId, cwdEntry)
     threadCwdRegistry.setActive(ready.sessionId)
   }
   sendSessionReady(ready)

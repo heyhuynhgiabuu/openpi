@@ -28,6 +28,7 @@ export interface ActiveDurableContext {
   sessionId: string
   cwd: string
   workspacePath?: string
+  parentSessionPath?: string | null
   startedAt: string
   sessionName: string | null
   model: ModelInfo | null
@@ -48,7 +49,9 @@ export interface DurableMainCommandDeps {
   openForkedConversation: (
     forkedId: number,
     rootConversationId: number,
-    cwd: string
+    cwd: string,
+    parentSessionPath: string,
+    workspacePath?: string
   ) => Promise<SessionReady>
   switchActiveBranch: (
     nextConversationId: number,
@@ -225,13 +228,25 @@ export async function dispatchDurableCommand(
     }
 
     case 'fork_session': {
+      if (active.ownerTaskId !== null) {
+        throw new Error('Cannot fork a subagent session')
+      }
+      if (!cmd.entryId && active.streaming) {
+        throw new Error('Cannot fork while a response is streaming')
+      }
       const forkedId = await harness.fork(convId, cmd.entryId, {
         sessionId: active.sessionId,
         cwd: active.cwd,
         startedAt: active.startedAt,
       })
       // Independent forks start their own session root so sidebar/deletion stay isolated from parent.
-      const ready = await deps.openForkedConversation(forkedId, forkedId, active.cwd)
+      const ready = await deps.openForkedConversation(
+        forkedId,
+        forkedId,
+        active.cwd,
+        durableSessionPath(convId),
+        active.workspacePath
+      )
       return { type: 'session_ready', requestId: cmd.requestId, payload: ready }
     }
 
