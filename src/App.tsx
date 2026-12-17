@@ -154,6 +154,7 @@ export default function App() {
             onOpenHome: () => modals.setHomescreenOpen(true),
             onExitHomescreen: () => modals.setHomescreenOpen(false),
             activity,
+            customKeybindings,
           })
           const { primaryTabs } = topBar
           return (

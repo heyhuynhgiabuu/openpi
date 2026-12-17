@@ -9,6 +9,11 @@ import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
 import { usePrimaryTabs } from '../hooks/usePrimaryTabs'
 import type { ActivityEntry } from '../lib/ipc'
+import {
+  buildKeybindingEntries,
+  eventMatchesBinding,
+  type KeybindingOverrides,
+} from '../lib/keybindings'
 import { OPEN_DIALOG_SELECTOR, overlaysOpen } from '../lib/overlayState'
 import { isMacPlatform } from '../lib/shortcutFormat'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
@@ -25,6 +30,7 @@ export function createTopBarDerived(deps: {
   onOpenHome?: () => void
   onExitHomescreen?: () => void
   activity?: () => ActivityEntry[]
+  customKeybindings?: () => KeybindingOverrides
 }) {
   const { session, memos, archive, fileManager } = deps
 
@@ -153,6 +159,10 @@ export function createTopBarDerived(deps: {
       if (!modMatch || event.altKey || event.shiftKey) return
       const match = /^Digit([1-9])$/.exec(event.code)
       if (!match) return
+      if (deps.customKeybindings) {
+        const activeBindings = buildKeybindingEntries(deps.customKeybindings())
+        if (activeBindings.some((entry) => eventMatchesBinding(event, entry.keys))) return
+      }
       const digit = Number(match[1])
       const tabs = primaryTabs.sessionTabs()
       const target = digit === 9 && tabs.length > 9 ? tabs[tabs.length - 1] : tabs[digit - 1]
