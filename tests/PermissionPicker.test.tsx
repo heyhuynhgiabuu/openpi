@@ -77,8 +77,8 @@ describe('PermissionPicker', () => {
     expect(yoloSvg).not.toBe(strictSvg)
   })
 
-  it('renders honest local sandbox footer and omits it for remote conversations', () => {
-    const { getByText, queryByText, unmount } = render(() => (
+  it('renders honest local and remote sandbox footers', () => {
+    const { getByText, unmount } = render(() => (
       <PermissionPicker
         open={true}
         state={{
@@ -94,6 +94,22 @@ describe('PermissionPicker', () => {
     expect(getByText('Filesystem sandbox active (macOS)')).toBeTruthy()
     unmount()
 
+    const localInactive = render(() => (
+      <PermissionPicker
+        open={true}
+        state={{
+          ...baseState,
+          sandbox: { active: false, backend: 'none', scope: 'none', reason: 'Linux' },
+        }}
+        onToggle={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        wrapperRef={vi.fn()}
+      />
+    ))
+    expect(localInactive.getByText('Filesystem sandbox inactive')).toBeTruthy()
+    localInactive.unmount()
+
     const remote = render(() => (
       <PermissionPicker
         open={true}
@@ -108,7 +124,8 @@ describe('PermissionPicker', () => {
         wrapperRef={vi.fn()}
       />
     ))
-    expect(remote.queryByText(/Filesystem sandbox/i)).toBeNull()
-    expect(queryByText('Filesystem sandbox inactive')).toBeNull()
+    const remoteFooter = remote.getByText('Unsandboxed (SSH remote)')
+    expect(remoteFooter).toBeTruthy()
+    expect(remoteFooter.getAttribute('title')).toBe('Remote SSH')
   })
 })

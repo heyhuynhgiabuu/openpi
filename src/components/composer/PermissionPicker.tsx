@@ -89,15 +89,17 @@ export function PermissionPicker(props: PermissionPickerProps) {
               )
             }}
           </For>
-          <Show when={props.state.scope === 'local' && props.state.sandbox}>
+          <Show when={props.state.sandbox}>
             {(sandbox) => (
               <div
                 class={`composer-permission-footer${sandbox().active ? ' is-active' : ' is-inactive'}`}
                 title={sandbox().reason}
               >
-                {sandbox().active
-                  ? 'Filesystem sandbox active (macOS)'
-                  : 'Filesystem sandbox inactive'}
+                {props.state.scope === 'remote'
+                  ? 'Unsandboxed (SSH remote)'
+                  : sandbox().active
+                    ? 'Filesystem sandbox active (macOS)'
+                    : 'Filesystem sandbox inactive'}
               </div>
             )}
           </Show>

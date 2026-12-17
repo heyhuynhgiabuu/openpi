@@ -14,6 +14,7 @@ import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
+import { listInactiveDurableConversationIds } from './durableSessionQueries'
 import type { ActiveDurableContext } from './durableMainCommands'
 import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
@@ -66,6 +67,8 @@ export async function openMainMultiHarness(deps: {
     userAgentDir: deps.getAgentDir(),
     initialWorkspacePath,
     permissionStore: deps.permissionStore,
+    listInactiveConversationIds: () =>
+      listInactiveDurableConversationIds(deps.sessionIndex.database),
     isWorkspaceTrusted: (cwd) => deps.sessionIndex.isWorkspaceTrusted(cwd),
     resolveSshTarget: deps.resolveSshTarget,
     resolveRemoteBinary: deps.resolveRemoteBinary,

@@ -255,7 +255,7 @@ describe('session archive path authorization', () => {
     expect(fs.existsSync(outsidePath.slice(0, -'.archived'.length))).toBe(false)
   })
 
-  it('archiving a durable session drops activity for its cascaded conversation ids', async () => {
+  it('archiving a durable session aborts and drops activity for its cascaded conversation ids', async () => {
     const lifecycle = durableLifecycleFixture()
     const { handlers } = createFixture(agentDir, {
       sessionIndex: lifecycle.sessionIndex,
@@ -269,13 +269,50 @@ describe('session archive path authorization', () => {
       skipped: 0,
     })
     expect(lifecycle.sessionIndex.listDurableDeletionTargets).toHaveBeenCalledWith(['durable://7'])
-    expect(lifecycle.abortConversation).not.toHaveBeenCalled()
+    expect(lifecycle.abortConversation.mock.calls).toEqual([[7], [8]])
     expect(lifecycle.removeActivity.mock.calls).toEqual([[7], [8]])
     expect(lifecycle.sessionIndex.markDurableSessionsArchived).toHaveBeenCalledWith(
       ['durable://7'],
       expect.any(String),
       cascadePaths
     )
+  })
+
+  it('archiving an active durable worktree session switches via resolveReplacementCwd without cleaning up worktree', async () => {
+    const { cleanupSessionWorktree, resolveReplacementCwd } =
+      await import('../electron/session/worktreeStore')
+    vi.mocked(resolveReplacementCwd).mockResolvedValueOnce('/ws/main-repo')
+    vi.mocked(cleanupSessionWorktree).mockClear()
+    const lifecycle = durableLifecycleFixture()
+    const startSession = vi.fn(async () => undefined)
+    const handlers = new Map<string, IpcHandler>()
+    registerSessionArchiveIpc({
+      ipcMain: {
+        handle: vi.fn((channel: string, handler: IpcHandler) => handlers.set(channel, handler)),
+      } as unknown as Parameters<typeof registerSessionArchiveIpc>[0]['ipcMain'],
+      getAgentDir: () => agentDir,
+      getSessionIndex: () => lifecycle.sessionIndex,
+      getDurableMainHost: () => lifecycle.host,
+      getActiveSessionFile: () => 'durable://7',
+      getActiveCwd: () => '/ws/.worktrees/openpi-7',
+      startSession,
+      refreshSessionIndex: vi.fn(),
+      emitOutputLine: vi.fn(),
+    })
+    const archive = handlers.get(IPC.ARCHIVE_SESSIONS)
+    if (!archive) throw new Error('Expected ARCHIVE_SESSIONS handler')
+
+    await expect(archive({}, { paths: ['durable://7'] })).resolves.toEqual({
+      archived: 2,
+      skipped: 0,
+    })
+    expect(resolveReplacementCwd).toHaveBeenCalledWith(
+      null,
+      'durable://7',
+      '/ws/.worktrees/openpi-7'
+    )
+    expect(startSession).toHaveBeenCalledWith('/ws/main-repo')
+    expect(cleanupSessionWorktree).not.toHaveBeenCalled()
   })
 
   it('deleting one durable session aborts and drops activity for its cascaded conversation ids', async () => {

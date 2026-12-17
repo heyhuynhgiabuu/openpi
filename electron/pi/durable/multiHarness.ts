@@ -5,6 +5,7 @@ import { slashCommandsOf } from './commands'
 import { attachDurableEvents, watchConversationSettled } from './events'
 import { conversationIdOf } from './ids'
 import { importSessionInto } from './importer'
+import { initLifecycleAbort } from './lifecycleAbort'
 import * as ops from './multiHarnessOps'
 import type { TrackedConversation } from './multiHarnessOps'
 import * as mcp from './multiHarnessMcp'
@@ -52,7 +53,7 @@ export async function openMultiDurableHarness(
     ctx
   )
   env.bindHarness(harness)
-  await env.uiGate.rehydratePendingGates(ctx)
+  const abort = await initLifecycleAbort(harness, options, tracked, env, ctx)
 
   const requireTracked = (id: number): TrackedConversation => {
     const entry = tracked.get(id)
@@ -148,13 +149,7 @@ export async function openMultiDurableHarness(
     abortSubmission: (id, submissionId) =>
       ops.abortQueuedSubmission(harness, tracked.get(id), submissionId, ctx),
     getImageProcessor: () => env.getImageProcessor(),
-    async abort(conversationId: number): Promise<void> {
-      const entry = requireTracked(conversationId)
-      entry.abortGeneration += 1
-      await entry.conversation.abort(ctx)
-      await env.permissions.clearTurnSkipPreApply(conversationId)
-      await env.uiGate.prunePendingGates(ctx).catch(() => undefined)
-    },
+    abort,
     configure: (id, change) => ops.configureConversation(requireTracked(id), change, ctx),
     compact: (id, instructions) =>
       ops.compactConversation(harness, requireTracked(id), instructions, ctx),
