@@ -3,36 +3,6 @@ import { EXTRA_SECTIONS } from './settingsSectionsExtra'
 
 const CORE_SECTIONS: SettingSection[] = [
   {
-    id: 'model',
-    label: 'Model & Thinking',
-    fields: [
-      {
-        key: 'defaultProvider',
-        type: 'string',
-        label: 'Default Provider',
-        description: 'Provider used for new sessions, e.g. "anthropic" or "openai"',
-        placeholder: 'anthropic',
-        default: '',
-      },
-      {
-        key: 'defaultModel',
-        type: 'string',
-        label: 'Default Model',
-        description: 'Model ID used for new sessions',
-        placeholder: 'claude-sonnet-4-20250514',
-        default: '',
-      },
-      {
-        key: 'defaultThinkingLevel',
-        type: 'select',
-        label: 'Default Thinking Level',
-        description: 'Thinking depth applied when starting a session',
-        options: ['', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-        default: '',
-      },
-    ],
-  },
-  {
     id: 'compaction',
     label: 'Compaction',
     fields: [

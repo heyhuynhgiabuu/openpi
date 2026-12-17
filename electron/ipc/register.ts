@@ -188,6 +188,7 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     ipcMain: deps.ipcMain,
     getAgentDir,
     getCwd: () => localOnly(threadCwdRegistry.resolveSafe()),
+    isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
     getSettings,
     saveSettings: writeSettings,
   })
@@ -202,6 +203,8 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     ipcMain: deps.ipcMain,
     activeWorkspacePath: sessionHost.activeWorkspacePath,
     getCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
+    getAgentDir,
+    isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
     getDurableMainHost: sessionHost.getDurableMainHost,
   })
   registerConversationViewIpc({

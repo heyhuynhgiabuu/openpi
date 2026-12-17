@@ -1,13 +1,17 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type {
   Agent,
   AgentChange,
   DocumentReader,
   Extension,
+  ModelRef,
   ToolRegistration,
 } from '@earendil-works/pi-durable'
+import type { SubagentsSettings } from '../../services/settingsSchemas'
+import { parseSubagentModelSpecs, type SubagentModelSpec } from './subagentModels'
 
 /**
  * Pure filesystem discovery for subagent presets (`~/.pi/agent/agents/*.md` and
@@ -23,8 +27,15 @@ export interface SubagentPreset {
   instructions: string
   scope: 'global' | 'project'
   readonly: boolean
+  model?: string
+  models?: string[]
+  modelSpecs?: readonly SubagentModelSpec[]
+  thinking?: string
   tools?: string[]
+  disallowedTools?: string[]
   skills?: string[]
+  hidden?: boolean
+  proactive?: boolean
   denyMcp?: boolean
   denyBrowser?: boolean
   maxTurns?: number
@@ -47,6 +58,11 @@ export type SubagentForeignExtensionsSource = (
   cwd?: string,
   resolveCtx?: SubagentResolveContext
 ) => readonly Extension[] | Promise<readonly Extension[]>
+
+export type SubagentSettingsSource = (
+  cwd?: string,
+  resolveCtx?: SubagentResolveContext
+) => SubagentsSettings | Promise<SubagentsSettings>
 
 export const resolveSubagentPresets = async (
   source: SubagentPresetSource,
@@ -77,7 +93,19 @@ function parseFrontmatter(raw: string): { fields: Record<string, string>; body: 
     .replace(/^\n/, '')
     .trim()
   const fields: Record<string, string> = {}
+  let currentKey: string | undefined
   for (const line of block.split('\n')) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('- ') && currentKey) {
+      const item = trimmed
+        .slice(2)
+        .trim()
+        .replace(/^["']|["']$/g, '')
+      if (item) {
+        fields[currentKey] = fields[currentKey] ? `${fields[currentKey]}, ${item}` : item
+      }
+      continue
+    }
     const idx = line.indexOf(':')
     if (idx <= 0) continue
     const key = line.slice(0, idx).trim().toLowerCase()
@@ -85,7 +113,10 @@ function parseFrontmatter(raw: string): { fields: Record<string, string>; body: 
       .slice(idx + 1)
       .trim()
       .replace(/^["']|["']$/g, '')
-    if (key && value) fields[key] = value
+    if (key) {
+      currentKey = key
+      if (value) fields[key] = value
+    }
   }
   return { fields, body }
 }
@@ -114,8 +145,12 @@ function parseAgentFile(filePath: string, scope: 'global' | 'project'): Subagent
 
   const readonly = fields.readonly === 'true'
   const tools = parseToolsList(fields.tools)
+  const disallowedTools = parseToolsList(fields.disallowed_tools ?? fields.disallowedtools)
   const skills = parseToolsList(fields.skills)
-  const parsedTurns = fields.maxturns ? Number.parseInt(fields.maxturns, 10) : Number.NaN
+  const thinkingRaw = fields.thinking ?? fields.thinkinglevel
+  const modelSpecs = parseSubagentModelSpecs(fields.models, fields.model, thinkingRaw)
+  const rawTurns = fields.max_turns ?? fields.maxturns
+  const parsedTurns = rawTurns ? Number.parseInt(rawTurns, 10) : Number.NaN
   const preset: SubagentPreset = {
     name,
     description: fields.description ?? '',
@@ -123,8 +158,20 @@ function parseAgentFile(filePath: string, scope: 'global' | 'project'): Subagent
     scope,
     readonly,
   }
+  if (modelSpecs.length > 0) {
+    preset.modelSpecs = modelSpecs
+    preset.models = modelSpecs.map((spec) => spec.model)
+    preset.model = modelSpecs[0]?.model
+    const firstThinking = modelSpecs[0]?.thinking ?? thinkingRaw
+    if (firstThinking) preset.thinking = firstThinking
+  } else if (thinkingRaw) {
+    preset.thinking = thinkingRaw
+  }
   if (tools) preset.tools = tools
+  if (disallowedTools) preset.disallowedTools = disallowedTools
   if (skills) preset.skills = skills
+  if (fields.hidden === 'true') preset.hidden = true
+  if (fields.proactive === 'true') preset.proactive = true
   if (fields.denymcp === 'true') preset.denyMcp = true
   if (fields.denybrowser === 'true') preset.denyBrowser = true
   if (Number.isInteger(parsedTurns) && parsedTurns > 0) preset.maxTurns = parsedTurns
@@ -178,7 +225,8 @@ export function discoverSubagentPresets(options: {
 export function buildChildAgentChange(
   preset: SubagentPreset | undefined,
   parentAgent: Pick<Agent, 'extensions' | 'tools' | 'callable'>,
-  extraRemovedExtensions?: readonly Extension[]
+  extraRemovedExtensions?: readonly Extension[],
+  resolvedModel?: { model?: ModelRef; thinkingLevel?: ModelThinkingLevel }
 ): AgentChange {
   const subagentsExt: Extension | undefined = parentAgent.extensions.find(
     (ext) => ext.name === SUBAGENTS_EXTENSION_NAME
@@ -195,19 +243,29 @@ export function buildChildAgentChange(
     if (!availableTools.has(tool.name)) availableTools.set(tool.name, tool)
   }
 
+  const disallowed = new Set(preset?.disallowedTools ?? [])
+  const isSubagentTool = (name: string) => name === 'subagent' || name.startsWith('subagent_')
+
   let tools: readonly ToolRegistration[] | undefined
   if (preset?.readonly) {
     const requested = preset.tools
       ? preset.tools.filter((name) => READ_ONLY_TOOLS.some((allowed) => allowed === name))
       : [...READ_ONLY_TOOLS]
-    const names = requested.length > 0 ? requested : [...READ_ONLY_TOOLS]
+    const names = (requested.length > 0 ? requested : [...READ_ONLY_TOOLS]).filter(
+      (name) => !disallowed.has(name)
+    )
     tools = names
       .map((name) => availableTools.get(name))
       .filter((tool): tool is ToolRegistration => tool !== undefined)
   } else if (preset?.tools && preset.tools.length > 0) {
     tools = preset.tools
+      .filter((name) => !disallowed.has(name) && !isSubagentTool(name))
       .map((name) => availableTools.get(name))
       .filter((tool): tool is ToolRegistration => tool !== undefined)
+  } else if (disallowed.size > 0) {
+    tools = [...availableTools.values()].filter(
+      (tool) => !disallowed.has(tool.name) && !isSubagentTool(tool.name)
+    )
   }
 
   let instructions = preset?.instructions
@@ -224,5 +282,7 @@ export function buildChildAgentChange(
   if (instructions) change.instructions = instructions
   if (preset?.maxTurns !== undefined) change.maxTurns = preset.maxTurns
   if (tools) change.tools = tools
+  if (resolvedModel?.model) change.model = resolvedModel.model
+  if (resolvedModel?.thinkingLevel) change.thinkingLevel = resolvedModel.thinkingLevel
   return change
 }

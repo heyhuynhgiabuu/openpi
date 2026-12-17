@@ -6,6 +6,7 @@ import type { DurableCustomizations } from './customizations'
 import { createBrowserToolsExtension } from './browserTools'
 import { policyToolHooks } from './policy'
 import { reviewToolHooks } from './review'
+import { createOpenPiSettingsStore } from '../../services/settingsStore'
 import { discoverSubagentPresets } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
 import type { SshTarget } from './executionEnv'
@@ -87,7 +88,15 @@ export async function prepareRegistry(
       workspacePath: options.workspacePath,
       projectTrusted: options.projectTrusted,
     })
-    registry.install(createSubagentsExtension(presets))
+    const settingsFor = options.userAgentDir
+      ? () =>
+          createOpenPiSettingsStore({
+            agentDir: options.userAgentDir ?? '',
+            cwd: options.remote ? null : (options.workspacePath ?? null),
+            projectTrusted: options.projectTrusted === true && !options.remote,
+          }).getSubagentsSettings()
+      : undefined
+    registry.install(createSubagentsExtension(presets, undefined, settingsFor))
   }
   if (options.browserAgent) {
     const wiring = options.browserAgent

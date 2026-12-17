@@ -1863,3 +1863,283 @@
 .osp-perm-empty {
   padding: 4px 2px;
 }
+
+/* ─── Nested Model → Thinking Picker (mtp-*) ─────────────────────────────── */
+.mtp-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mtp-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 280px;
+  padding: 4px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-ui),
+    background var(--duration-fast) var(--ease-ui);
+}
+
+.mtp-trigger:hover:not(:disabled),
+.mtp-trigger.is-open {
+  border-color: var(--hairline-strong);
+  background: var(--surface-card);
+}
+
+.mtp-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mtp-trigger-primary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.mtp-trigger-effort {
+  color: var(--mute);
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mtp-trigger-chevron {
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.mtp-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 60;
+  width: 248px;
+  padding: 4px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-menu);
+}
+
+.mtp-popover.is-align-right {
+  right: 0;
+}
+
+.mtp-popover.is-align-left {
+  left: 0;
+}
+
+.mtp-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-inset);
+}
+
+.mtp-search-icon {
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.mtp-search {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+}
+
+.mtp-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mtp-divider {
+  height: 1px;
+  margin: 4px 4px;
+  background: var(--hairline);
+}
+
+.mtp-item,
+.mtp-submenu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mtp-item:hover,
+.mtp-item.is-hovered,
+.mtp-submenu-item:hover {
+  background: var(--surface-raised);
+}
+
+.mtp-item.is-active,
+.mtp-submenu-item.is-active {
+  background: var(--surface-raised);
+  font-weight: 500;
+}
+
+.mtp-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.mtp-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mtp-item-sub {
+  font-size: 10px;
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mtp-item-arrow,
+.mtp-check {
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.mtp-submenu {
+  position: absolute;
+  top: 0;
+  width: 148px;
+  padding: 4px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mtp-submenu.is-right {
+  left: calc(100% + 4px);
+}
+
+.mtp-submenu.is-left {
+  right: calc(100% + 4px);
+}
+
+.mtp-submenu-head {
+  padding: 4px 8px 5px;
+  font-size: 11px;
+  color: var(--mute);
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mtp-empty {
+  padding: 12px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+/* ─── Subagent Settings & Model Pills ────────────────────────────────────── */
+.osp-pill-muted,
+.osp-pill-source {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--hairline);
+  background: var(--surface-raised);
+  color: var(--mute);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.osp-pill-source.is-override {
+  border-color: var(--hairline-strong);
+  color: var(--ink-soft);
+}
+
+.osp-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--mute);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.osp-collapse-btn:hover {
+  color: var(--ink);
+}
+
+.osp-collapse-btn svg {
+  transition: transform var(--duration-fast) var(--ease-ui);
+}
+
+.osp-collapse-btn svg.is-rotated {
+  transform: rotate(90deg);
+}
+
+.osp-nested-presets {
+  margin-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.subagent-model-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  color: var(--mute);
+  font-family: var(--font-code);
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.subagent-model-pill.is-fallback {
+  color: var(--warning);
+  border-color: var(--hairline-strong);
+}

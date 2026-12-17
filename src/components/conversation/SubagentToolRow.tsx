@@ -1,7 +1,11 @@
 import { CheckCircle2, ChevronRight, CircleAlert, Loader2, Square } from '@/lib/icons'
 import { type Component, createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
 import { attachBottomScrollFade, updateBottomScrollFade } from '../../lib/scrollFade'
-import { capitalizeSubagentName, summarizeSubagentTask } from '../../lib/subagentDisplay'
+import {
+  capitalizeSubagentName,
+  formatSubagentModelBadge,
+  summarizeSubagentTask,
+} from '../../lib/subagentDisplay'
 import type { ToolCard } from '../../types/session'
 import { MarkdownContent } from './MarkdownContent'
 
@@ -50,6 +54,12 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
   )
   const preset = createMemo(
     () => readString(props.card.details, 'preset') ?? readString(props.card.args, 'preset')
+  )
+  const modelLabel = createMemo(() =>
+    formatSubagentModelBadge(
+      readString(props.card.details, 'model'),
+      readString(props.card.details, 'thinkingLevel')
+    )
   )
   const detailStatus = createMemo(() => readString(props.card.details, 'status'))
   const isBackground = () => props.card.toolName === 'subagent_spawn'
@@ -196,6 +206,13 @@ export const SubagentToolRow: Component<SubagentToolRowProps> = (props) => {
             <Loader2 size={13} class="subagent-launch-icon is-running" aria-hidden="true" />
           </Show>
           <span class="subagent-launch-name">{primaryLabel()}</span>
+          <Show when={modelLabel()}>
+            {(badge) => (
+              <span class="subagent-model-pill" title={readString(props.card.details, 'model')}>
+                {badge()}
+              </span>
+            )}
+          </Show>
           <Show when={isBackground()}>
             <span class="rp-overview-bg-pill">bg</span>
           </Show>

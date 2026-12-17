@@ -284,7 +284,7 @@ export function SubagentInspectorTab(props: SubagentInspectorTabProps) {
           <SubagentComposer
             childConversationId={childId}
             label={title()}
-            preset={activeNode()?.preset}
+            node={activeNode()}
             canMessage={canMessage()}
             isWorking={isWorking()}
             canStop={canStop()}

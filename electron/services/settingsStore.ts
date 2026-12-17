@@ -3,26 +3,30 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import path from 'node:path'
 import { z } from 'zod'
 
+import {
+  defaultProjectTrustSchema,
+  normalizeSubagentsSettings,
+  rawRecordSchema,
+  stringArraySchema,
+  type DefaultProjectTrust,
+  type OpenPiSettings,
+  type RawSettingsRecord,
+  type SubagentsSettings,
+} from './settingsSchemas'
+
+export {
+  defaultProjectTrustSchema,
+  type DefaultProjectTrust,
+  type OpenPiSettings,
+  type SubagentModelSetting,
+  type SubagentsSettings,
+} from './settingsSchemas'
+
 /**
  * Pure JSON + Zod settings store for `~/.pi/agent/settings.json` (global) and
  * `<cwd>/.pi/settings.json` (project, gated by `projectTrusted`).
  * Zero legacy SDK dependency.
  */
-
-export const defaultProjectTrustSchema = z.enum(['never', 'ask', 'always'])
-export type DefaultProjectTrust = z.infer<typeof defaultProjectTrustSchema>
-
-const rawRecordSchema = z.record(z.string(), z.unknown())
-const stringArraySchema = z.array(z.string())
-
-export interface OpenPiSettings {
-  defaultProvider?: string
-  defaultModel?: string
-  defaultThinkingLevel?: string
-  modelThinkingLevels?: Record<string, string>
-  defaultProjectTrust?: DefaultProjectTrust
-  extensions?: string[]
-}
 
 export interface OpenPiSettingsReader {
   getGlobalSettings(): OpenPiSettings
@@ -32,6 +36,7 @@ export interface OpenPiSettingsReader {
   getDefaultThinkingLevel(): string | undefined
   getModelThinkingLevels(): Record<string, string>
   getDefaultProjectTrust(): DefaultProjectTrust
+  getSubagentsSettings(): SubagentsSettings
 }
 
 export interface OpenPiSettingsStore extends OpenPiSettingsReader {
@@ -54,8 +59,6 @@ export interface SettingsSnapshot {
   project: OpenPiSettings
   effective: OpenPiSettings
 }
-
-type RawSettingsRecord = Record<string, unknown>
 
 function normalizeSettingsRecord(raw: RawSettingsRecord): OpenPiSettings & RawSettingsRecord {
   const out: OpenPiSettings & RawSettingsRecord = { ...raw }
@@ -88,6 +91,11 @@ function normalizeSettingsRecord(raw: RawSettingsRecord): OpenPiSettings & RawSe
     const parsed = stringArraySchema.safeParse(raw.extensions)
     if (parsed.success) out.extensions = parsed.data
     else delete out.extensions
+  }
+  if ('subagents' in raw) {
+    const normalized = normalizeSubagentsSettings(raw.subagents)
+    if (normalized) out.subagents = normalized
+    else delete out.subagents
   }
   return out
 }
@@ -195,6 +203,7 @@ export function createOpenPiSettingsStore(options: SettingsStoreOptions): OpenPi
     getDefaultThinkingLevel: () => readSnapshot().effective.defaultThinkingLevel,
     getModelThinkingLevels: () => readSnapshot().effective.modelThinkingLevels ?? {},
     getDefaultProjectTrust: () => readSnapshot().global.defaultProjectTrust ?? 'ask',
+    getSubagentsSettings: () => readSnapshot().effective.subagents ?? {},
     setDefaultProjectTrust(value: DefaultProjectTrust): void {
       const validated = defaultProjectTrustSchema.parse(value)
       const globalPath = path.join(options.agentDir, 'settings.json')

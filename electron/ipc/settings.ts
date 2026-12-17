@@ -12,6 +12,7 @@ interface SettingsIpcDeps {
   ipcMain: IpcMain
   getAgentDir: () => string
   getCwd: () => string | null
+  isWorkspaceTrusted?: (cwd: string) => boolean
   getSettings: typeof readSettings
   saveSettings: typeof persistSettings
 }
@@ -19,13 +20,18 @@ interface SettingsIpcDeps {
 const defaultProjectTrustSchema = z.enum(['ask', 'always', 'never'])
 
 export function registerSettingsIpc(deps: SettingsIpcDeps): void {
+  const isTrusted = (cwd: string | null): boolean =>
+    cwd ? (deps.isWorkspaceTrusted?.(cwd) ?? false) : false
+
   deps.ipcMain.handle(IPC.GET_SETTINGS, (): SettingsResult => {
-    return deps.getSettings(deps.getAgentDir(), deps.getCwd())
+    const cwd = deps.getCwd()
+    return deps.getSettings(deps.getAgentDir(), cwd, isTrusted(cwd))
   })
 
   deps.ipcMain.handle(IPC.SAVE_SETTINGS, (_event, raw: unknown): void => {
     const { scope, settings } = saveSettingsSchema.parse(raw)
-    deps.saveSettings(scope, settings as PiSettings, deps.getAgentDir(), deps.getCwd())
+    const cwd = deps.getCwd()
+    deps.saveSettings(scope, settings as PiSettings, deps.getAgentDir(), cwd, isTrusted(cwd))
   })
 
   deps.ipcMain.handle(

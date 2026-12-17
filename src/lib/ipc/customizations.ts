@@ -262,3 +262,23 @@ export const taskAgentInfoSchema = z.object({
   path: z.string(),
 })
 export type TaskAgentInfo = z.infer<typeof taskAgentInfoSchema>
+
+// ─── OpenPi durable subagent presets ───────────────────────────────────────
+
+export const subagentPresetModelSpecSchema = z.object({
+  model: z.string().min(1),
+  thinking: z.string().optional(),
+})
+export type SubagentPresetModelSpec = z.infer<typeof subagentPresetModelSpecSchema>
+
+export const subagentPresetInfoSchema = z.object({
+  name: z.string().min(1),
+  description: z.string(),
+  scope: z.enum(['global', 'project']),
+  readonly: z.boolean(),
+  hidden: z.boolean(),
+  proactive: z.boolean(),
+  frontmatterModels: z.array(subagentPresetModelSpecSchema),
+  thinking: z.string().nullable(),
+})
+export type SubagentPresetInfo = z.infer<typeof subagentPresetInfoSchema>

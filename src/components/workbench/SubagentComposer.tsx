@@ -1,12 +1,13 @@
 import { ArrowUp, Bot, Square } from '@/lib/icons'
 import { createSignal, onCleanup, Show } from 'solid-js'
-import type { SendSubagentMessageResult } from '../../lib/ipc'
-import { capitalizeSubagentName } from '../../lib/subagentDisplay'
+import type { OpenPiSubagentNode, SendSubagentMessageResult } from '../../lib/ipc'
+import { capitalizeSubagentName, formatSubagentModelBadge } from '../../lib/subagentDisplay'
 
 export interface SubagentComposerProps {
   childConversationId: number
   label: string
   preset?: string | null
+  node?: OpenPiSubagentNode
   canMessage: boolean
   isWorking: boolean
   canStop?: boolean
@@ -34,7 +35,12 @@ export function SubagentComposer(props: SubagentComposerProps) {
     disposed = true
   })
 
-  const chipLabel = () => capitalizeSubagentName(props.preset || props.label)
+  const chipLabel = () => capitalizeSubagentName(props.preset ?? props.node?.preset ?? props.label)
+  const modelBadge = () => formatSubagentModelBadge(props.node?.model, props.node?.thinkingLevel)
+  const fallbackTitle = () =>
+    props.node?.failoverTrail?.length
+      ? `Fallback after: ${props.node.failoverTrail.map((f) => `${f.model} (${f.reason})`).join('; ')}`
+      : props.node?.model
 
   const submit = async () => {
     const text = draft().trim()
@@ -66,6 +72,16 @@ export function SubagentComposer(props: SubagentComposerProps) {
           <div class="subagent-composer-readonly">
             <Bot size={13} aria-hidden="true" />
             <span>{chipLabel()}</span>
+            <Show when={modelBadge()}>
+              {(badge) => (
+                <span
+                  class={`subagent-model-pill${props.node?.failoverTrail?.length ? ' is-fallback' : ''}`}
+                  title={fallbackTitle()}
+                >
+                  {badge()}
+                </span>
+              )}
+            </Show>
             <span class="subagent-composer-sep">·</span>
             <span>{props.disabledReason ?? 'Foreground subagent'}</span>
             <Show when={props.canStop && props.onStop}>
@@ -103,6 +119,16 @@ export function SubagentComposer(props: SubagentComposerProps) {
             <span class="subagent-composer-chip">
               <Bot size={13} aria-hidden="true" />
               <span>{chipLabel()}</span>
+              <Show when={modelBadge()}>
+                {(badge) => (
+                  <span
+                    class={`subagent-model-pill${props.node?.failoverTrail?.length ? ' is-fallback' : ''}`}
+                    title={fallbackTitle()}
+                  >
+                    {badge()}
+                  </span>
+                )}
+              </Show>
               <Show when={props.isWorking}>
                 <span class="subagent-composer-mode">steer</span>
               </Show>
