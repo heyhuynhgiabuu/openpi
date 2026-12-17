@@ -230,6 +230,8 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     )
   }
 
+  const canDenyCanonical = (p: string): boolean =>
+    !isUnsafeWorkspaceRoot(p) && p !== '/dev' && !p.startsWith('/dev/')
   const homeSubpathSet = new Set<string>()
   const homeLiteralSet = new Set<string>()
   for (const home of homes) {
@@ -237,13 +239,13 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       const joined = path.join(home, rel)
       homeSubpathSet.add(quoteSubpath(joined))
       const canonical = canonicalizeLocalPath(joined)
-      if (!isUnsafeWorkspaceRoot(canonical)) homeSubpathSet.add(quoteSubpath(canonical))
+      if (canDenyCanonical(canonical)) homeSubpathSet.add(quoteSubpath(canonical))
     }
     for (const rel of HOME_SECRET_LITERALS) {
       const joined = path.join(home, rel)
       homeLiteralSet.add(quoteLiteral(joined))
       const canonical = canonicalizeLocalPath(joined)
-      if (!isUnsafeWorkspaceRoot(canonical)) homeLiteralSet.add(quoteLiteral(canonical))
+      if (canDenyCanonical(canonical)) homeLiteralSet.add(quoteLiteral(canonical))
     }
   }
   if (homeSubpathSet.size > 0 || homeLiteralSet.size > 0) {

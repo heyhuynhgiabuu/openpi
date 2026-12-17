@@ -118,6 +118,25 @@ describe('macosSandbox profile & git-dir helpers', () => {
     expect(() => ensureSandboxTmpDir(ws, tmpBase)).toThrow(/not a symlink/i)
   })
 
+  it('does not deny /dev/null when ~/.bash_history symlinks to /dev/null', () => {
+    const base = makeTempDir('openpi-sb-devnull-')
+    const ws = path.join(base, 'ws')
+    const sbTmp = path.join(base, 'sb-tmp')
+    const home = path.join(base, 'home')
+    fs.mkdirSync(ws, { recursive: true })
+    fs.mkdirSync(sbTmp, { recursive: true })
+    fs.mkdirSync(home, { recursive: true })
+    fs.symlinkSync('/dev/null', path.join(home, '.bash_history'))
+
+    const profile = buildMacosSeatbeltProfile({
+      workspacePath: ws,
+      sandboxTmpDir: sbTmp,
+      homeDir: home,
+    })
+    const denyLines = profile.split('\n').filter((line) => line.startsWith('(deny '))
+    expect(denyLines.some((line) => line.includes('"/dev/null"'))).toBe(false)
+  })
+
   it('returns honest inactive status on non-darwin platforms', () => {
     const status = probeMacosSandbox({ platform: 'linux' })
     expect(status.active).toBe(false)
