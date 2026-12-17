@@ -111,6 +111,12 @@ describe('Orchestrator security hardening (bash guard, Seatbelt kernel oracle & 
       'git diff "${F:---output=/tmp/pwned}"',
       'file -C',
       'file --compile',
+      'file --co',
+      'file --com -m foo',
+      'file -bC',
+      'file README.md',
+      'tail --f src/a.ts',
+      'tail --fol src/a.ts',
     ]) {
       expect(isStrictlyReadOnlyBash(bypass), `expected blocked: ${bypass}`).toBe(false)
     }
@@ -133,22 +139,13 @@ describe('Orchestrator security hardening (bash guard, Seatbelt kernel oracle & 
         readOnlyWorkspace: true,
       })
 
+      const runTouch = (target: string) =>
+        spawnSync(MACOS_SANDBOX_EXEC_PATH, ['-p', profile, '/bin/sh', '-c', `touch "${target}"`])
       const wsTarget = path.join(ws, 'pwned.txt')
-      const blocked = spawnSync(
-        MACOS_SANDBOX_EXEC_PATH,
-        ['-p', profile, '/bin/sh', '-c', `touch "${wsTarget}"`],
-        { encoding: 'utf8' }
-      )
-      expect(blocked.status).not.toBe(0)
+      expect(runTouch(wsTarget).status).not.toBe(0)
       expect(existsSync(wsTarget)).toBe(false)
-
       const tmpTarget = path.join(sbTmp, 'ok.txt')
-      const allowed = spawnSync(
-        MACOS_SANDBOX_EXEC_PATH,
-        ['-p', profile, '/bin/sh', '-c', `touch "${tmpTarget}"`],
-        { encoding: 'utf8' }
-      )
-      expect(allowed.status).toBe(0)
+      expect(runTouch(tmpTarget).status).toBe(0)
       expect(existsSync(tmpTarget)).toBe(true)
     }
   )

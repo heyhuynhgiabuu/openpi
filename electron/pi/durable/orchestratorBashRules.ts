@@ -217,14 +217,9 @@ export function isReadOnlyCommandTokens(tokens: readonly string[]): boolean {
       (a) => a.startsWith('--o') || a.startsWith('--co') || hasShortFlagChar(a, /o/)
     )
   }
-  if (cmd === 'file') {
-    return !args.some((a) => a === '--compile' || hasShortFlagChar(a, /C/))
-  }
   if (cmd === 'uniq') return isReadOnlyUniq(args)
   if (cmd === 'tail') {
-    return !args.some(
-      (a) => a === '--follow' || a.startsWith('--follow=') || hasShortFlagChar(a, /[fF]/)
-    )
+    return !args.some((a) => a.startsWith('--f') || hasShortFlagChar(a, /[fF]/))
   }
   if (cmd === 'find') return !args.some((a) => FIND_MUTATING_FLAGS.has(a))
   if (cmd === 'git') return isReadOnlyGit(args)
