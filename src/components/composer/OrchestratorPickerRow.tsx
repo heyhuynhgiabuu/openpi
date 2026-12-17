@@ -36,7 +36,6 @@ function toThinkingSettingLevel(level: string): ThinkingSettingLevel {
 
 export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
   const [search, setSearch] = createSignal('')
-  const [searchFocused, setSearchFocused] = createSignal(false)
   const [hoveredModel, setHoveredModel] = createSignal<ModelInfo | null>(null)
   const [thinkingTop, setThinkingTop] = createSignal(0)
   let submenuEl: HTMLDivElement | undefined
@@ -44,13 +43,13 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
   let searchInputEl: HTMLInputElement | undefined
   let thinkingMenuEl: HTMLDivElement | undefined
   let lastFocusedModelBtn: HTMLButtonElement | undefined
+  let suppressNextFocusHover = false
 
   createEffect(
     () => props.submenuOpen,
     (open) => {
       if (!open) {
         setSearch('')
-        setSearchFocused(false)
         setHoveredModel(null)
       }
     }
@@ -65,7 +64,15 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
   })
 
   const scheduleCloseIfUnfocused = () => {
-    if (!searchFocused()) props.onScheduleCloseSubmenu()
+    if (!submenuEl?.contains(document.activeElement)) props.onScheduleCloseSubmenu()
+  }
+
+  const closeThinkingToModel = () => {
+    setHoveredModel(null)
+    if (!lastFocusedModelBtn?.isConnected) return
+    suppressNextFocusHover = true
+    lastFocusedModelBtn.focus()
+    suppressNextFocusHover = false
   }
 
   const active = createMemo(() => props.orchestrator?.enabled === true)
@@ -162,8 +169,7 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
             e.preventDefault()
             e.stopPropagation()
             if (thinkingMenuEl?.contains(e.target as Node)) {
-              setHoveredModel(null)
-              lastFocusedModelBtn?.focus()
+              closeThinkingToModel()
             } else {
               props.onCloseSubmenu()
               rowBtnEl?.focus()
@@ -179,11 +185,7 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
               placeholder="Search models"
               aria-label="Filter orchestrator models"
               value={search()}
-              onFocus={() => {
-                setSearchFocused(true)
-                props.onCancelCloseSubmenu()
-              }}
-              onBlur={() => setSearchFocused(false)}
+              onFocus={() => props.onCancelCloseSubmenu()}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown') {
                   e.preventDefault()
@@ -224,7 +226,7 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
                     onMouseEnter={(e) => handleModelHover(model, e.currentTarget)}
                     onFocus={(e) => {
                       lastFocusedModelBtn = e.currentTarget
-                      handleModelHover(model, e.currentTarget)
+                      if (!suppressNextFocusHover) handleModelHover(model, e.currentTarget)
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowRight' && levels().length > 1) {
@@ -282,8 +284,7 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
               if (e.key === 'ArrowLeft') {
                 e.preventDefault()
                 e.stopPropagation()
-                setHoveredModel(null)
-                lastFocusedModelBtn?.focus()
+                closeThinkingToModel()
               }
             }}
             onSelect={selectPlannerOverride}

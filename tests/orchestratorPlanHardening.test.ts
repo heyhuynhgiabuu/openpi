@@ -13,6 +13,7 @@ import {
   type ToolHookCall,
 } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createMultiHarnessEnvController } from '../electron/pi/durable/multiHarnessEnv'
 import {
   hardenReadOnlyBashCommand,
   isStrictlyReadOnlyBash,
@@ -107,12 +108,22 @@ describe('Orchestrator plan-mode security hardening', () => {
       'git blame --textconv a.txt',
       'git cat-file --filters HEAD:a.txt',
       'git log --show-signature -n 1',
+      'git log --format=%G? -n 1',
+      'git show --pretty=%GG HEAD',
+      'git status -v',
+      'git status --verbose',
       'git status && ',
+      "echo # '\ntouch /tmp/marker # '",
+      'echo # "\ntouch /tmp/marker # "',
     ]
     for (const cmd of rejected) {
       expect(isStrictlyReadOnlyBash(cmd), `expected rejected: ${cmd}`).toBe(false)
       expect(hardenReadOnlyBashCommand(cmd)).toBeNull()
     }
+    expect(isStrictlyReadOnlyBash('rg "#todo" src')).toBe(true)
+
+    const expectedDiff =
+      'git --no-pager -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=false diff --no-ext-diff --no-textconv HEAD'
 
     const diffPlan = await planUnifiedPolicy(call('bash', { command: 'git diff HEAD' }), {
       workspacePath: '/tmp/ws',
@@ -120,10 +131,18 @@ describe('Orchestrator plan-mode security hardening', () => {
       orchestratorPlanMode: true,
     })
     expect(diffPlan.kind).toBe('allow')
-    if (diffPlan.kind === 'allow') {
-      expect(diffPlan.arguments?.command).toBe(
-        'git -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false diff --no-ext-diff --no-textconv HEAD'
-      )
+    if (diffPlan.kind === 'allow') expect(diffPlan.arguments?.command).toBe(expectedDiff)
+
+    // Strict mode must also harden approved Git commands instead of dropping the rewrite.
+    const strictDiff = await planUnifiedPolicy(call('bash', { command: 'git diff HEAD' }), {
+      workspacePath: '/tmp/ws',
+      mode: 'strict',
+      orchestratorPlanMode: true,
+    })
+    expect(strictDiff.kind).toBe('gate')
+    if (strictDiff.kind === 'gate') {
+      const approved = strictDiff.evaluate({ id: strictDiff.request.id, confirmed: true })
+      expect(approved).toEqual({ arguments: { command: expectedDiff } })
     }
 
     if (process.platform === 'win32') return
@@ -230,9 +249,27 @@ describe('Orchestrator plan-mode security hardening', () => {
       expect(gitVerdict).toEqual({
         arguments: {
           command:
-            'git -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false diff --no-ext-diff --no-textconv HEAD',
+            'git --no-pager -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=false diff --no-ext-diff --no-textconv HEAD',
         },
       })
+
+      if (process.platform === 'darwin') {
+        const ws = makeTempDir('openpi-orch-child-sb-')
+        const envCtrl = createMultiHarnessEnvController({
+          defaultCwd: ws,
+          useLocalDaemon: false,
+          resolveOwnerRootId: async (id) => (id === Number(child.id) ? Number(root.id) : undefined),
+        })
+        const planEnv = await envCtrl.resolveHarnessEnv(
+          { conversationId: child.id, cwd: ws, read: raw },
+          BACKGROUND_CONTEXT
+        )
+        const probe = path.join(ws, 'blocked.txt')
+        const blockedRes = await planEnv.exec(`touch '${probe}'`, { cwd: ws }, BACKGROUND_CONTEXT)
+        expect(blockedRes.ok && blockedRes.value.exitCode === 0).toBe(false)
+        expect(fs.existsSync(probe)).toBe(false)
+        await envCtrl.close()
+      }
 
       await raw.commit(async (tx) => {
         const rootOrch = await tx.doc(OrchestratorDoc, root.id)

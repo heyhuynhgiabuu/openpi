@@ -77,7 +77,9 @@ export function effectiveAgentCwd(workspaceKey: string): string {
 }
 
 export function createMultiHarnessEnvController(
-  options: MultiExecutionEnvOptions
+  options: MultiExecutionEnvOptions & {
+    resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
+  }
 ): MultiHarnessEnvController {
   const manager = createMultiExecutionEnvManager(options)
   const envStates = new Map<number, WorkspaceEnvState>()
@@ -163,10 +165,10 @@ export function createMultiHarnessEnvController(
         target.conversationId,
         envCtx
       )
-      const orchConvId =
-        policySnap?.rootConversationId !== undefined
-          ? conversationIdOf(policySnap.rootConversationId)
-          : target.conversationId
+      const rootId =
+        policySnap?.rootConversationId ??
+        (options.resolveOwnerRootId ? await options.resolveOwnerRootId(id, envCtx) : undefined)
+      const orchConvId = rootId !== undefined ? conversationIdOf(rootId) : target.conversationId
       const orchSnap = await target.read.snapshot(OrchestratorDoc, orchConvId, envCtx)
       const readOnlyWorkspace = isOrchestratorActive(orchSnap) && orchSnap.phase === 'plan'
       return createSandboxedExecutionEnv(local, { workspacePath: target.cwd, readOnlyWorkspace })

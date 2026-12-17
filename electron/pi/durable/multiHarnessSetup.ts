@@ -111,6 +111,7 @@ export function createMultiHarnessEnvironment(
     resolveRemoteBinary: options.resolveRemoteBinary,
     createRemoteEnv: options.createRemoteEnv,
     openRemoteTerminal: options.openRemoteTerminal,
+    resolveOwnerRootId,
     onWarning: pushWarn,
   })
 

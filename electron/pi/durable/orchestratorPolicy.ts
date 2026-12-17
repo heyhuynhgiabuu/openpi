@@ -1,6 +1,8 @@
 import type { JsonObject, ToolHookCall } from '@earendil-works/pi-durable'
+import type { ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import type { PermissionMode } from '../../../src/lib/permissionTypes'
 import { hardenReadOnlyBashCommand } from './orchestratorBashGuard'
+import type { ReviewDecision } from './reviewVerdict'
 
 /**
  * Out-of-band hard-block and confirmation rules for Orchestrator `plan` phase.
@@ -83,12 +85,14 @@ function toMutableJsonObject(record: Readonly<Record<string, unknown>> | undefin
   return out
 }
 
-export function planOrchestratorBashGate<T>(
+export function planOrchestratorBashGate<
+  T extends { evaluate: (answer: ExtensionUiResponse) => ReviewDecision },
+>(
   command: string,
   rawArgs: ToolHookCall['arguments'] | undefined,
   mode: PermissionMode,
   makeConfirm: (title: string, message: string, denyBlock: string) => T
-): { kind: 'allow'; arguments?: JsonObject } | T | undefined {
+): { kind: 'allow'; arguments?: JsonObject } | T {
   const hardened = hardenReadOnlyBashCommand(command)
   if (hardened === null) {
     return makeConfirm(
@@ -97,8 +101,22 @@ export function planOrchestratorBashGate<T>(
       'Blocked by Orchestrator plan mode: shell command denied'
     )
   }
-  if (mode === 'strict') return undefined
-  return hardened !== command
-    ? { kind: 'allow', arguments: { ...toMutableJsonObject(rawArgs), command: hardened } }
-    : { kind: 'allow' }
+  const approvedArgs =
+    hardened !== command ? { ...toMutableJsonObject(rawArgs), command: hardened } : undefined
+  if (mode === 'strict') {
+    const gate = makeConfirm(
+      'Allow shell command?',
+      command.slice(0, PREVIEW_MAX),
+      'Blocked by desktop policy: shell command denied'
+    )
+    if (!approvedArgs) return gate
+    return {
+      ...gate,
+      evaluate: (answer) => {
+        const verdict = gate.evaluate(answer)
+        return verdict === undefined ? { arguments: approvedArgs } : verdict
+      },
+    }
+  }
+  return approvedArgs ? { kind: 'allow', arguments: approvedArgs } : { kind: 'allow' }
 }

@@ -86,7 +86,7 @@ function makeConfirmGate(
   options: PolicyEvalContext,
   rememberOptions?: ConfirmRememberOption[],
   grantMeta?: PolicyGrantMeta
-): UnifiedPolicyPlan {
+): Extract<UnifiedPolicyPlan, { kind: 'gate' }> {
   const request: ExtensionUiRequest = {
     id: randomUUID(),
     method: 'confirm',

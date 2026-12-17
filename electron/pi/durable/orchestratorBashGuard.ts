@@ -24,7 +24,8 @@ interface ShellChunk {
   separator: string
 }
 
-const GIT_SAFE_GLOBAL_ARGS = ' -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false'
+const GIT_SAFE_GLOBAL_ARGS =
+  ' --no-pager -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=false'
 
 function hasUnsafeShellConstructs(command: string): boolean {
   let quote: "'" | '"' | null = null
@@ -53,7 +54,7 @@ function hasUnsafeShellConstructs(command: string): boolean {
       quote = ch
       continue
     }
-    if (ch === '`' || ch === '$') return true
+    if (ch === '`' || ch === '$' || ch === '#') return true
     if (ch === '>') return true
     if (ch === '<' && (next === '(' || next === '>' || next === '<')) return true
     if (ch === '&') {

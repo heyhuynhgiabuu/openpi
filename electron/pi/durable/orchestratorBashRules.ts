@@ -164,7 +164,8 @@ function isDisallowedGitArg(arg: string): boolean {
     arg === '--filter' ||
     arg.startsWith('--filter=') ||
     arg === '--show-signature' ||
-    arg === '--paginate'
+    arg === '--paginate' ||
+    arg.includes('%G')
   )
 }
 
@@ -199,6 +200,12 @@ function isReadOnlyGit(args: readonly string[]): boolean {
   if (!found) return false
   const rest = args.slice(found.subIndex + 1)
   if (GIT_READONLY_SUBCOMMANDS.has(found.sub)) {
+    if (
+      found.sub === 'status' &&
+      rest.some((arg) => arg === '--verbose' || hasShortFlagChar(arg, /v/))
+    ) {
+      return false
+    }
     return !rest.some(isDisallowedGitArg)
   }
   if (found.sub === 'branch') return isReadOnlyGitRefList(rest, GIT_BRANCH_FLAGS)
