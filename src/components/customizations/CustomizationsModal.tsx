@@ -17,7 +17,13 @@ import { SettingsPane } from './SettingsPane'
 import { SkillsPane } from './SkillsPane'
 import { ThemesPane } from './ThemesPane'
 
-export type ActiveTab = CustomizationType | 'settings' | 'general' | 'keybindings'
+import {
+  CUSTOMIZATIONS_TABS,
+  isCustomizationsTab,
+  type ActiveTab,
+} from '../../lib/customizationsTabs'
+
+export { CUSTOMIZATIONS_TABS, isCustomizationsTab, type ActiveTab }
 
 type CustomizationsModalProps = {
   open: boolean
@@ -31,6 +37,8 @@ type CustomizationsModalProps = {
   cwd: string | null
   /** When the modal opens, switch to this tab. Defaults to whatever was active last. */
   initialTab?: ActiveTab
+  /** Monotonic counter so re-targeting an already-open modal to the same tab still switches. */
+  initialTabNonce?: number
 }
 
 const VISUALLY_HIDDEN_STYLE = {
@@ -54,6 +62,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
   // When the modal is (re-)opened with a specific initial tab, switch to it.
   // Used by slash commands like /settings to deep-link to a pane.
   createTrackedEffect(() => {
+    void props.initialTabNonce
     if (props.open && props.initialTab) {
       setActiveType(props.initialTab)
     }

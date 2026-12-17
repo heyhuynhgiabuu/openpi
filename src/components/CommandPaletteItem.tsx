@@ -1,11 +1,11 @@
 import { Command, FileText, MessageCircle } from '@/lib/icons'
 import { FileIcon } from '../lib/fileIcons'
 import type { FffFileResult, SessionListItem } from '../lib/ipc'
-import { formatKeyLabel, type KeybindingActionId } from '../lib/keybindings'
+import { formatKeyLabel } from '../lib/keybindings'
 import { formatRelativeTime } from '../lib/sessionView'
 
 export type PaletteCommand = {
-  id: KeybindingActionId
+  id: string
   label: string
   description: string
   keys: string

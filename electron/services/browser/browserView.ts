@@ -5,7 +5,7 @@
  * BROWSER_STATE events.
  */
 import { app, session, WebContentsView } from 'electron'
-import type { BrowserWindow, Input, Rectangle } from 'electron'
+import type { BrowserWindow, Rectangle } from 'electron'
 import type {
   BrowserConsoleEntry,
   BrowserDevicePreset,
@@ -17,6 +17,7 @@ import type {
 } from '../../../src/lib/ipc'
 import { IPC } from '../../../src/lib/ipc'
 import { userNavigationAllowed, type NavigationVerdict } from './browserPolicy'
+import { clampRect, DEVICE_SPECS, inputShortcutKey, SHORTCUT_MAP } from './browserViewUtils'
 import { createCdpSessionManager, type CdpSessionManager } from './cdpSession'
 import { createConsoleRing } from './consoleRing'
 import { createPickWiring, type PickWiring } from './pickWiring'
@@ -26,28 +27,6 @@ import {
   guardBrowserContents,
   guardBrowserSession,
 } from './browserSession'
-
-interface DeviceSpec {
-  width: number
-  height: number
-}
-
-const DEVICE_SPECS: Record<Exclude<BrowserDevicePreset, 'responsive'>, DeviceSpec> = {
-  mobile: { width: 390, height: 844 },
-  tablet: { width: 820, height: 1180 },
-  desktop: { width: 1440, height: 900 },
-}
-
-const SHORTCUT_MAP: ReadonlyMap<string, BrowserShortcut['key']> = new Map([
-  ['meta+shift+p', 'command-palette'],
-  ['ctrl+shift+p', 'command-palette'],
-  ['meta+w', 'close-tab'],
-  ['ctrl+w', 'close-tab'],
-  ['meta+l', 'focus-url'],
-  ['ctrl+l', 'focus-url'],
-  ['meta+r', 'reload-page'],
-  ['ctrl+r', 'reload-page'],
-])
 
 // Registry of live controllers keyed by their window's renderer webContents id,
 // so renderer teardown (reload, crash, a late `closed`) closes only that
@@ -64,6 +43,7 @@ export interface BrowserViewController {
   history(action: BrowserHistoryRequest['action']): void
   setBounds(bounds: BrowserSetBounds): void
   setDevice(preset: BrowserDevicePreset): void
+  setMuted(muted: boolean): void
   toggleDevTools(): BrowserNavigateResult
   pickStart(): ReturnType<PickWiring['start']>
   pickCancel(): void
@@ -72,28 +52,6 @@ export interface BrowserViewController {
   webContents(): WebContentsView['webContents'] | null
   cdp(): CdpSessionManager
   consoleErrors(): BrowserConsoleEntry[]
-}
-
-function inputShortcutKey(input: Input): string | null {
-  if (input.type !== 'keyDown') return null
-  const parts: string[] = []
-  if (input.meta) parts.push('meta')
-  if (input.control) parts.push('ctrl')
-  if (input.shift) parts.push('shift')
-  if (input.alt) parts.push('alt')
-  parts.push(input.key.toLowerCase())
-  return parts.join('+')
-}
-
-function clampRect(rect: Rectangle, container: Rectangle): Rectangle {
-  const width = Math.min(rect.width, container.width)
-  const height = Math.min(rect.height, container.height)
-  return {
-    x: Math.max(container.x, Math.min(rect.x, container.x + container.width - width)),
-    y: Math.max(container.y, Math.min(rect.y, container.y + container.height - height)),
-    width,
-    height,
-  }
 }
 
 export function createBrowserViewController(
@@ -105,6 +63,7 @@ export function createBrowserViewController(
   let view: WebContentsView | null = null
   let lastBounds: BrowserSetBounds | null = null
   let devicePreset: BrowserDevicePreset = 'responsive'
+  let muted = false
 
   const cdp = createCdpSessionManager({ contents: () => view?.webContents ?? null })
   const emit = (channel: string, payload: unknown) => {
@@ -130,6 +89,7 @@ export function createBrowserViewController(
       canGoBack: wc.navigationHistory.canGoBack(),
       canGoForward: wc.navigationHistory.canGoForward(),
       consoleErrorCount: ring.count(),
+      muted: wc.isAudioMuted(),
     }
     mainWindow.webContents.send(IPC.BROWSER_STATE, state)
   }
@@ -191,6 +151,7 @@ export function createBrowserViewController(
       },
     })
     const wc = view.webContents
+    wc.setAudioMuted(muted)
     guardBrowserContents(wc)
     ring.attach(wc)
     pick.attachMenu(wc)
@@ -253,6 +214,13 @@ export function createBrowserViewController(
       devicePreset = preset
       applyBounds()
     },
+    setMuted(next) {
+      muted = next
+      if (view && !view.webContents.isDestroyed()) {
+        view.webContents.setAudioMuted(muted)
+        sendState()
+      }
+    },
     toggleDevTools() {
       // DevTools would silently detach the agent's debugger — refuse while it holds control.
       if (cdp.holder() === 'agent') {
@@ -277,6 +245,7 @@ export function createBrowserViewController(
       // A re-created view must start fresh — no stale rect/device flash.
       lastBounds = null
       devicePreset = 'responsive'
+      muted = false
       deps?.onViewClosed?.()
     },
     exists: () => view !== null,

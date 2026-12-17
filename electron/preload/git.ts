@@ -145,6 +145,8 @@ export const gitApi = {
     ),
   formatFile: (relPath: string, cwd?: string): Promise<string> =>
     ipcRenderer.invoke(IPC.FORMAT_FILE, cwd ? { path: relPath, cwd } : { path: relPath }),
+  revealFile: (relPath: string, cwd?: string): Promise<void> =>
+    ipcRenderer.invoke(IPC.REVEAL_FILE, cwd ? { path: relPath, cwd } : { path: relPath }),
   setHtmlPreview: (html: string, previousToken?: string): Promise<SetHtmlPreviewResult> =>
     ipcRenderer.invoke(IPC.SET_HTML_PREVIEW, previousToken ? { html, previousToken } : { html }),
   disposeHtmlPreview: (token: string): Promise<void> =>

@@ -82,7 +82,7 @@ export default function App() {
     toggleOverviewPanel: chrome.toggleOverview,
     setFileSearchOpen: fileManager.setFileSearchOpen,
     setFileFindOpen: fileManager.setFileFindOpen,
-    setCustomizationsOpen: modals.setCustomizationsOpen,
+    openCustomizations: modals.openCustomizations,
     toggleSidebar: sidebar.toggleCollapsed,
     openFiles: fileManager.openFiles,
     activeFileIdx: fileManager.activeFileIdx,
@@ -117,8 +117,7 @@ export default function App() {
     setFileFindOpen: fileManager.setFileFindOpen,
     setHomescreenOpen: modals.setHomescreenOpen,
     expandSidebar: sidebar.expand,
-    setCustomizationsOpen: modals.setCustomizationsOpen,
-    setCustomizationsInitialTab: modals.setCustomizationsInitialTab,
+    openCustomizations: modals.openCustomizations,
     setConnectProviderOpen: modals.setConnectProviderOpen,
   })
 
@@ -218,7 +217,7 @@ export default function App() {
                 archive={archive}
                 attentionCount={attentionCount()}
                 onOpenSearch={() => modals.setCommandPaletteOpen(true)}
-                onOpenSettings={() => modals.setCustomizationsOpen(true)}
+                onOpenSettings={() => modals.openCustomizations()}
                 onSelectSession={primaryTabs.openOrActivateSession}
                 onNewSession={primaryTabs.createSession}
                 onRenameSession={topBar.openAndRename}

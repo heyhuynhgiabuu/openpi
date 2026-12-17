@@ -107,6 +107,7 @@ function fakeController(navigate: BrowserViewController['navigate']): BrowserVie
     history: vi.fn(),
     setBounds: vi.fn(),
     setDevice: vi.fn(),
+    setMuted: vi.fn(),
     toggleDevTools: vi.fn(() => ({ type: 'ok' }) as const),
     pickStart: vi.fn(async () => ({ type: 'ok' }) as const),
     pickCancel: vi.fn(),

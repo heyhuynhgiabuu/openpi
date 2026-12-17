@@ -79,6 +79,10 @@
   cursor: pointer;
   padding: 0;
   font-family: inherit;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .terminal-tab-close {
   display: inline-flex;

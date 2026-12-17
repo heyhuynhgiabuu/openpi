@@ -37,6 +37,9 @@ export const browserApi = {
   browserSetDevice: (preset: BrowserDevicePreset): Promise<void> =>
     ipcRenderer.invoke(IPC.BROWSER_SET_DEVICE, { preset }),
 
+  browserSetMuted: (muted: boolean): Promise<void> =>
+    ipcRenderer.invoke(IPC.BROWSER_SET_MUTED, { muted }),
+
   browserDevTools: (): Promise<BrowserNavigateResult> => ipcRenderer.invoke(IPC.BROWSER_DEVTOOLS),
 
   browserClose: (): Promise<void> => ipcRenderer.invoke(IPC.BROWSER_CLOSE),

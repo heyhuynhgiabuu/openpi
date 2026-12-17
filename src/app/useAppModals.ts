@@ -12,10 +12,22 @@ export function useAppModals() {
   const [customizationsInitialTab, setCustomizationsInitialTab] = createSignal<
     ActiveTab | undefined
   >(undefined)
+  const [customizationsTabNonce, setCustomizationsTabNonce] = createSignal(0)
   const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false)
   const [connectProviderOpen, setConnectProviderOpen] = createSignal(false)
   const [manageModelsOpen, setManageModelsOpen] = createSignal(false)
   const [sshModalOpen, setSshModalOpen] = createSignal(false)
+
+  const openCustomizations = (tab?: ActiveTab) => {
+    setCustomizationsInitialTab(tab)
+    if (tab) setCustomizationsTabNonce((n) => n + 1)
+    setCustomizationsOpen(true)
+  }
+
+  const closeCustomizations = () => {
+    setCustomizationsOpen(false)
+    setCustomizationsInitialTab(undefined)
+  }
 
   const connectProviderFromModels = () => {
     setManageModelsOpen(false)
@@ -36,6 +48,9 @@ export function useAppModals() {
     setCustomizationsOpen,
     customizationsInitialTab,
     setCustomizationsInitialTab,
+    customizationsTabNonce,
+    openCustomizations,
+    closeCustomizations,
     commandPaletteOpen,
     setCommandPaletteOpen,
     connectProviderOpen,

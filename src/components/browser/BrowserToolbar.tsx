@@ -7,6 +7,8 @@ import {
   MousePointerClick,
   RotateCcw,
   Square,
+  Volume2,
+  VolumeX,
 } from '@/lib/icons'
 import { createSignal, createTrackedEffect, Show } from 'solid-js'
 import type { BrowserDevicePreset, BrowserState } from '../../lib/ipc'
@@ -17,6 +19,7 @@ export interface BrowserToolbarProps {
   onNavigate: (url: string) => void
   onHistory: (action: 'back' | 'forward' | 'reload' | 'stop') => void
   onDevice: (preset: BrowserDevicePreset) => void
+  onToggleMute?: () => void
   onDevTools: () => void
   picking: () => boolean
   onPickToggle: () => void
@@ -104,6 +107,12 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') submit()
+          else if (e.key === 'Escape' && !e.isComposing) {
+            e.preventDefault()
+            e.stopPropagation()
+            setAddress(props.state()?.url ?? '')
+            addressEl?.blur()
+          }
         }}
       />
       <select
@@ -146,6 +155,26 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
       >
         <Camera size={15} />
       </button>
+      <Show when={props.onToggleMute}>
+        {(onToggle) => {
+          const isMuted = () => Boolean(props.state()?.muted)
+          return (
+            <button
+              type="button"
+              class="browser-tool-btn"
+              disabled={!props.state()}
+              aria-label={isMuted() ? 'Unmute browser audio' : 'Mute browser audio'}
+              aria-pressed={isMuted() ? 'true' : 'false'}
+              title={isMuted() ? 'Unmute tab' : 'Mute tab'}
+              onClick={() => onToggle()()}
+            >
+              <Show when={isMuted()} fallback={<Volume2 size={15} />}>
+                <VolumeX size={15} />
+              </Show>
+            </button>
+          )
+        }}
+      </Show>
       <button
         type="button"
         class="browser-tool-btn"

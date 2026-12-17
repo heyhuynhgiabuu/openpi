@@ -27,3 +27,12 @@ export function formatShortcut(mac: string, other: string): string {
 export function isMacPlatform(): boolean {
   return IS_MAC
 }
+
+/** Platform-appropriate label for revealing a local path in the OS file manager. */
+export function revealInFileManagerLabel(): string {
+  if (IS_MAC) return 'Reveal in Finder'
+  if (typeof navigator !== 'undefined' && /Win/i.test(navigator.platform || '')) {
+    return 'Reveal in File Explorer'
+  }
+  return 'Show in File Manager'
+}

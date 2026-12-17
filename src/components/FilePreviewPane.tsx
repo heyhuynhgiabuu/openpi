@@ -203,6 +203,9 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           onToggleFileRail={props.onToggleFileRail}
           onFormatOnSaveToggle={() => save.setFormatOnSave((v) => !v)}
           onOpenFind={() => find.openFindBar(false)}
+          onReveal={() =>
+            void window.openpi.revealFile(normalizedPath(), props.cwd).catch(() => undefined)
+          }
           onSave={() => void save.handleSave()}
           onSetMode={setMode}
           onToggleSplit={toggleSplit}

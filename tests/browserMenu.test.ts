@@ -6,6 +6,7 @@ function deps(overrides?: Partial<Omit<BrowserMenuDeps, 'emit'>>) {
   return {
     emit: vi.fn(),
     pickStart: vi.fn(),
+    copyImageAt: vi.fn(),
     openDevTools: vi.fn(),
     agentControlled: () => false,
     page: () => ({ url: 'http://x.test/page', title: 'Page Title' }),
@@ -13,9 +14,22 @@ function deps(overrides?: Partial<Omit<BrowserMenuDeps, 'emit'>>) {
   }
 }
 
-const params = (selectionText: string): Pick<ContextMenuParams, 'selectionText' | 'pageURL'> => ({
+const params = (
+  selectionText: string,
+  overrides?: Partial<
+    Pick<ContextMenuParams, 'mediaType' | 'hasImageContents' | 'x' | 'y' | 'pageURL'>
+  >
+): Pick<
+  ContextMenuParams,
+  'selectionText' | 'pageURL' | 'mediaType' | 'hasImageContents' | 'x' | 'y'
+> => ({
   selectionText,
   pageURL: 'http://x.test/page',
+  mediaType: 'none',
+  hasImageContents: false,
+  x: 0,
+  y: 0,
+  ...overrides,
 })
 
 describe('browserMenuTemplate', () => {
@@ -74,5 +88,30 @@ describe('browserMenuTemplate', () => {
     items[3]?.click?.({} as never, {} as never, {} as never)
     expect(d.pickStart).toHaveBeenCalled()
     expect(d.openDevTools).toHaveBeenCalled()
+  })
+
+  it('offers Copy Image only on images and invokes copyImageAt(x, y)', () => {
+    const d = deps()
+    const items = browserMenuTemplate(
+      params('', { mediaType: 'image', hasImageContents: true, x: 42, y: 84 }),
+      d
+    )
+    const copyItem = items.find((i) => i.id === 'openpi-copy-image')
+    expect(copyItem?.enabled).toBe(true)
+    // SAFETY: unused MenuItem/BrowserWindow/event args.
+    copyItem?.click?.({} as never, {} as never, {} as never)
+    expect(d.copyImageAt).toHaveBeenCalledWith(42, 84)
+
+    const emptyImg = browserMenuTemplate(
+      params('', { mediaType: 'image', hasImageContents: false, x: 1, y: 2 }),
+      d
+    )
+    expect(emptyImg.find((i) => i.id === 'openpi-copy-image')?.enabled).toBe(false)
+
+    const agentBlocked = browserMenuTemplate(
+      params('', { mediaType: 'image', hasImageContents: true, x: 1, y: 2 }),
+      deps({ agentControlled: () => true })
+    )
+    expect(agentBlocked.find((i) => i.id === 'openpi-copy-image')?.enabled).toBe(false)
   })
 })

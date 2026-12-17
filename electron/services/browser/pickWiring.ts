@@ -52,6 +52,9 @@ export function createPickWiring(deps: {
       attachBrowserContextMenu(wc, {
         emit: deps.emitResult,
         pickStart: () => void start(),
+        copyImageAt: (x, y) => {
+          if (!wc.isDestroyed()) wc.copyImageAt(x, y)
+        },
         openDevTools: () => {
           // Inspect is open-only — never toggles an already-open DevTools shut.
           if (!wc.isDevToolsOpened()) deps.openDevTools()

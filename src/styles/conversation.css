@@ -961,7 +961,10 @@
 /* Responsive images in markdown */
 .md-content img {
   max-width: 100%;
+  width: auto;
+  max-height: min(480px, 60vh);
   height: auto;
+  object-fit: contain;
   border-radius: 6px;
   margin: 0.75em 0;
   display: block;

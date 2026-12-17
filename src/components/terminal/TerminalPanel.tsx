@@ -8,24 +8,20 @@ import {
   untrack,
 } from 'solid-js'
 import { isMacPlatform } from '../../lib/shortcutFormat'
-import { displayNameForWorkspaceLocation, isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { OutputPane } from './OutputPane'
-import { terminalCwdLabel } from './shellIntegration'
 import { TerminalPane } from './TerminalPane'
+import {
+  applyTerminalCwdChange,
+  applyTerminalTitleChange,
+  terminalLabel,
+  type TermTab,
+} from './terminalTabs'
 
 const DEFAULT_HEIGHT = 260
 const MIN_HEIGHT = 120
 const MAX_HEIGHT = 800
 const PREF_KEY = 'terminalHeight'
-
-interface TermTab {
-  id: string
-  label: string
-  cwd: string
-  isRemote?: boolean
-  renamed?: boolean
-  exited?: boolean
-}
 
 interface Props {
   cwd: string
@@ -80,10 +76,6 @@ export function TerminalPanel(props: Props) {
     dragState = { startY: e.clientY, startHeight: height() }
   }
 
-  const terminalLabel = (cwd: string, isRemote = isRemoteWorkspaceKey(cwd)) =>
-    isRemote
-      ? `ssh · ${isRemoteWorkspaceKey(cwd) ? displayNameForWorkspaceLocation(cwd) : terminalCwdLabel(cwd) || 'remote'}`
-      : `shell · ${terminalCwdLabel(cwd) || 'terminal'}`
   const terminalIds = () => termTabs().map((tab) => tab.id)
   const terminalById = (id: string) => termTabs().find((tab) => tab.id === id)
 
@@ -123,14 +115,11 @@ export function TerminalPanel(props: Props) {
   }
 
   const onTerminalCwdChange = (id: string, cwd: string) => {
-    setTermTabs((prev) =>
-      prev.map((t) => {
-        if (t.id !== id) return t
-        const nextLabel = terminalLabel(cwd, t.isRemote === true)
-        if (t.cwd === cwd && (t.renamed || t.label === nextLabel)) return t
-        return { ...t, cwd, label: t.renamed ? t.label : nextLabel }
-      })
-    )
+    setTermTabs((prev) => applyTerminalCwdChange(prev, id, cwd))
+  }
+
+  const onTerminalTitleChange = (id: string, title: string) => {
+    setTermTabs((prev) => applyTerminalTitleChange(prev, id, title))
   }
 
   const _startRename = (tab: TermTab) => {
@@ -281,6 +270,7 @@ export function TerminalPanel(props: Props) {
                     isVisible={isVisible()}
                     onExit={onTerminalExit}
                     onCwdChange={onTerminalCwdChange}
+                    onTitleChange={onTerminalTitleChange}
                   />
                 </div>
               )

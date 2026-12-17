@@ -1,8 +1,12 @@
 import { Plus } from '@/lib/icons'
-import { createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
+import { resolveSelectedCodeLines, type CodeLineRange } from '../lib/codeSelectionLines'
 import { useColorScheme } from '../lib/colorScheme'
-import type { NewFileLineComment } from '../lib/fileLineComments'
+import { formatCompactLineRange, type NewFileLineComment } from '../lib/fileLineComments'
+import { OPEN_DIALOG_SELECTOR, overlaysOpen } from '../lib/overlayState'
 import { ensureHighlighter, highlightCodeLines } from '../lib/shiki'
+
+const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
 
 export interface CodePreviewProps {
   relativePath: string
@@ -16,9 +20,10 @@ export interface CodePreviewProps {
 export function CodePreview(props: CodePreviewProps) {
   const colorScheme = useColorScheme()
   const [highlighterReady, setHighlighterReady] = createSignal(false)
-  const [commentLine, setCommentLine] = createSignal<number | null>(null)
+  const [commentRange, setCommentRange] = createSignal<CodeLineRange | null>(null)
   const [commentText, setCommentText] = createSignal('')
   let containerRef: HTMLDivElement | undefined
+  let commentInputRef: HTMLTextAreaElement | undefined
 
   createTrackedEffect(() => {
     let cancelled = false
@@ -34,7 +39,7 @@ export function CodePreview(props: CodePreviewProps) {
 
   createTrackedEffect(() => {
     void props.relativePath
-    setCommentLine(null)
+    setCommentRange(null)
     setCommentText('')
   })
 
@@ -58,24 +63,54 @@ export function CodePreview(props: CodePreviewProps) {
     }
   })
 
-  const openComment = (lineNum: number) => {
-    setCommentLine(lineNum)
+  const openCommentRange = (range: CodeLineRange) => {
+    setCommentRange(range)
     setCommentText('')
+    requestAnimationFrame(() => {
+      commentInputRef?.focus()
+    })
   }
 
-  const submitComment = (lineNum: number) => {
+  onSettled(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!props.onAddLineComment) return
+      if (event.repeat || event.isComposing || event.defaultPrevented) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'c' && event.key !== 'C') return
+      if (!containerRef || Boolean(containerRef.closest('[hidden]'))) return
+      if (overlaysOpen() || Boolean(document.querySelector(OPEN_DIALOG_SELECTOR))) return
+      const target = event.target
+      const activeEl = document.activeElement
+      if (
+        (target instanceof Element && target.closest(EDITABLE_SELECTOR)) ||
+        (activeEl instanceof Element && activeEl.closest(EDITABLE_SELECTOR))
+      ) {
+        return
+      }
+      const range = resolveSelectedCodeLines(containerRef, window.getSelection())
+      if (!range) return
+      event.preventDefault()
+      openCommentRange(range)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  const submitComment = (range: CodeLineRange) => {
     const trimmed = commentText().trim()
     if (!trimmed || !props.onAddLineComment) return
     props.onAddLineComment({
       path: props.relativePath,
-      startLine: lineNum,
-      endLine: lineNum,
+      startLine: range.startLine,
+      endLine: range.endLine,
       side: 'current',
       source: 'file',
       comment: trimmed,
-      snippet: rawLines()[lineNum - 1] ?? '',
+      snippet: rawLines()
+        .slice(range.startLine - 1, range.endLine)
+        .join('\n'),
     })
-    setCommentLine(null)
+    setCommentRange(null)
     setCommentText('')
   }
 
@@ -93,12 +128,19 @@ export function CodePreview(props: CodePreviewProps) {
           const lineHtml = () => highlightedLines()[lineNum - 1] || '&nbsp;'
           const isHit = () => Boolean(props.searchHitLines?.has(lineNum))
           const isActiveHit = () => props.activeSearchLine === lineNum
-          const isCommenting = () => commentLine() === lineNum
+          const isInCommentRange = () => {
+            const range = commentRange()
+            return Boolean(range && lineNum >= range.startLine && lineNum <= range.endLine)
+          }
+          const activeCommentRange = () => {
+            const range = commentRange()
+            return range && range.endLine === lineNum ? range : null
+          }
 
           return (
             <>
               <div
-                class={`fv-code-line${isHit() ? ' fv-code-line--hit' : ''}${isActiveHit() ? ' fv-code-line--hit-active' : ''}`}
+                class={`fv-code-line${isHit() ? ' fv-code-line--hit' : ''}${isActiveHit() ? ' fv-code-line--hit-active' : ''}${isInCommentRange() ? ' fv-code-line--comment-range' : ''}`}
                 data-ln={lineNum}
               >
                 <span class="fv-code-gutter">
@@ -108,7 +150,7 @@ export function CodePreview(props: CodePreviewProps) {
                       class="fv-code-line-add"
                       title={`Comment on line ${lineNum}`}
                       aria-label={`Comment on line ${lineNum}`}
-                      onClick={() => openComment(lineNum)}
+                      onClick={() => openCommentRange({ startLine: lineNum, endLine: lineNum })}
                     >
                       <Plus size={11} strokeWidth={2.4} />
                     </button>
@@ -118,43 +160,48 @@ export function CodePreview(props: CodePreviewProps) {
                 <code class="fv-code-text" innerHTML={lineHtml()} />
               </div>
 
-              <Show when={isCommenting()}>
-                <form
-                  class="fv-code-comment-box"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    submitComment(lineNum)
-                  }}
-                >
-                  <textarea
-                    class="fv-code-comment-input"
-                    rows={2}
-                    placeholder={`Comment on ${props.filename}:${lineNum}…`}
-                    value={commentText()}
-                    onInput={(e) => setCommentText(e.currentTarget.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        e.stopPropagation()
-                        setCommentLine(null)
-                      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                        e.preventDefault()
-                        submitComment(lineNum)
-                      }
+              <Show when={activeCommentRange()}>
+                {(getRange) => (
+                  <form
+                    class="fv-code-comment-box"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      submitComment(getRange())
                     }}
-                  />
-                  <div class="fv-code-comment-actions">
-                    <button type="button" class="fv-tb-btn" onClick={() => setCommentLine(null)}>
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      class="fv-code-comment-submit"
-                      disabled={!commentText().trim()}
-                    >
-                      Add comment
-                    </button>
-                  </div>
-                </form>
+                  >
+                    <textarea
+                      ref={(el) => {
+                        commentInputRef = el
+                      }}
+                      class="fv-code-comment-input"
+                      rows={2}
+                      placeholder={`Comment on ${props.filename}:${formatCompactLineRange(getRange().startLine, getRange().endLine)}…`}
+                      value={commentText()}
+                      onInput={(e) => setCommentText(e.currentTarget.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.stopPropagation()
+                          setCommentRange(null)
+                        } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                          e.preventDefault()
+                          submitComment(getRange())
+                        }
+                      }}
+                    />
+                    <div class="fv-code-comment-actions">
+                      <button type="button" class="fv-tb-btn" onClick={() => setCommentRange(null)}>
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        class="fv-code-comment-submit"
+                        disabled={!commentText().trim()}
+                      >
+                        Add comment
+                      </button>
+                    </div>
+                  </form>
+                )}
               </Show>
             </>
           )

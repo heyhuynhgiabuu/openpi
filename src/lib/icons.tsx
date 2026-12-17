@@ -1,6 +1,8 @@
 import type { JSX } from '@solidjs/web'
 import {
   AlertTriangle as AlertTriangleNode,
+  Volume2 as Volume2Node,
+  VolumeX as VolumeXNode,
   Archive as ArchiveNode,
   ArrowDown as ArrowDownNode,
   ArrowLeft as ArrowLeftNode,
@@ -247,6 +249,8 @@ export const TextQuote = createIcon(TextQuoteNode)
 export const TerminalSquare = createIcon(TerminalSquareNode)
 export const ToggleLeft = createIcon(ToggleLeftNode)
 export const Trash2 = createIcon(Trash2Node)
+export const Volume2 = createIcon(Volume2Node)
+export const VolumeX = createIcon(VolumeXNode)
 export const WandSparkles = createIcon(WandSparklesNode)
 export const Wrench = createIcon(WrenchNode)
 export const X = createIcon(XNode)

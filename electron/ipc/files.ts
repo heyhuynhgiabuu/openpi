@@ -15,6 +15,7 @@ import type * as GitHost from '../git/gitHost'
 import type { DurableMainHost } from '../session/durableMainHost'
 import { identityChanged, isGitMetadataPath } from './fileGuards'
 import { registerDeleteFileIpc } from './fileDelete'
+import { registerRevealFileIpc } from './fileReveal'
 import { readRemoteWorkspaceFile, REMOTE_FILE_MUTATION_ERROR } from './remoteFiles'
 import { checkProtectedPath } from '../services/protectedPaths'
 import { formatWithWorkspaceOxfmt } from '../services/workspaceFormatter'
@@ -54,6 +55,7 @@ export function registerFileIpc(deps: FileIpcDeps): void {
     return cwd
   }
   registerDeleteFileIpc(deps)
+  registerRevealFileIpc(deps)
   deps.ipcMain.handle(
     IPC.READ_FILE,
     (_event, raw: unknown): FileContent | null | Promise<FileContent | null> => {
