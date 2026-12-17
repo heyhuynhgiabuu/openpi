@@ -56,7 +56,9 @@ export interface DurableMainCommandDeps {
   switchActiveBranch: (
     nextConversationId: number,
     rootConversationId: number,
-    cwd: string
+    cwd: string,
+    workspacePath?: string,
+    parentSessionPath?: string | null
   ) => Promise<SessionReady>
   reloadActive: () => Promise<SessionReady>
 }
@@ -257,7 +259,13 @@ export async function dispatchDurableCommand(
         startedAt: active.startedAt,
       })
       if (activeConversationId !== convId) {
-        await deps.switchActiveBranch(activeConversationId, active.rootConversationId, active.cwd)
+        await deps.switchActiveBranch(
+          activeConversationId,
+          active.rootConversationId,
+          active.cwd,
+          active.workspacePath,
+          active.parentSessionPath ?? null
+        )
       } else {
         await deps.syncActiveSessionRow()
       }

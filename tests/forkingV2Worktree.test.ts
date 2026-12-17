@@ -161,7 +161,7 @@ describe('Slice 4: Forking v2 guards and worktree propagation', () => {
       expect(copiedWt?.branchName).toBe('wt/feat')
       expect(copiedWt?.worktreePath).toBe(wtDir)
 
-      await cmdDeps.switchActiveBranch(3, 2, wtDir)
+      await cmdDeps.switchActiveBranch(3, 2, wtDir, fs.realpathSync(rootDir), parentPath)
       expect(attach).toHaveBeenLastCalledWith(
         expect.objectContaining({
           conversationId: 3,

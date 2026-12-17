@@ -69,11 +69,10 @@ export function createDurableCommandDeps(input: DurableCommandDepsInput): Durabl
       }
       return ready
     },
-    switchActiveBranch: async (id, rootId, cwd) => {
-      const prev = input.getActive()
+    switchActiveBranch: async (id, rootId, cwd, workspacePath, parentSessionPath) => {
       const ready = await attachBranch(id, rootId, cwd, {
-        workspacePath: prev?.workspacePath,
-        parentSessionPath: prev?.parentSessionPath ?? null,
+        workspacePath,
+        parentSessionPath: parentSessionPath ?? null,
       })
       if (!input.isClosed() && input.getActive()?.conversationId === id) {
         await sessionIndex.setDurableBranchHead(rootId, id)
