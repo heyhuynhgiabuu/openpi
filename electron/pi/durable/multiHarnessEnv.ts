@@ -158,14 +158,17 @@ export function createMultiHarnessEnvController(
       }
       const local = manager.envForLocal(target.cwd)
       if (options.sandbox === 'off') return local
-      const [policySnap, orchSnap] = await Promise.all([
-        target.read.snapshot(ConversationPolicyDoc, target.conversationId, envCtx),
-        target.read.snapshot(OrchestratorDoc, target.conversationId, envCtx),
-      ])
-      const readOnlyWorkspace =
-        policySnap?.rootConversationId === undefined &&
-        isOrchestratorActive(orchSnap) &&
-        orchSnap.phase === 'plan'
+      const policySnap = await target.read.snapshot(
+        ConversationPolicyDoc,
+        target.conversationId,
+        envCtx
+      )
+      const orchConvId =
+        policySnap?.rootConversationId !== undefined
+          ? conversationIdOf(policySnap.rootConversationId)
+          : target.conversationId
+      const orchSnap = await target.read.snapshot(OrchestratorDoc, orchConvId, envCtx)
+      const readOnlyWorkspace = isOrchestratorActive(orchSnap) && orchSnap.phase === 'plan'
       return createSandboxedExecutionEnv(local, { workspacePath: target.cwd, readOnlyWorkspace })
     },
 

@@ -184,15 +184,13 @@ describe('Orchestrator plan-mode policy enforcement', () => {
       readOnlyWorkspace: false,
     })
 
-    const canonicalWs = canonicalizeLocalPath(ws)
-    const canonicalTmp = canonicalizeLocalPath(tmp)
+    const wsLit = JSON.stringify(canonicalizeLocalPath(ws))
+    const tmpLit = JSON.stringify(canonicalizeLocalPath(tmp))
     // Workspace is present in writable rules when RW, and explicitly denied writes when RO
-    expect(rwProfile).toContain(`(allow file-write* (subpath "${canonicalWs}")`)
-    expect(roProfile).not.toContain(`(allow file-write* (subpath "${canonicalWs}")`)
-    expect(roProfile).toContain(
-      `(deny file-write* file-link file-clone (subpath "${canonicalWs}"))`
-    )
-    expect(roProfile).toContain(`(subpath "${canonicalTmp}")`)
+    expect(rwProfile).toContain(`(allow file-write* (subpath ${wsLit})`)
+    expect(roProfile).not.toContain(`(allow file-write* (subpath ${wsLit})`)
+    expect(roProfile).toContain(`(deny file-write* file-link file-clone (subpath ${wsLit}))`)
+    expect(roProfile).toContain(`(subpath ${tmpLit})`)
   })
 
   it('preserves tool_search modelTools entries across plan, execute, and disable without leaking OrchestratorDoc', async () => {

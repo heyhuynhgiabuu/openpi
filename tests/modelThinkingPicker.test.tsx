@@ -195,4 +195,50 @@ describe('ModelThinkingPicker', () => {
     })
     expect(onDialogOpenChange).not.toHaveBeenCalled()
   })
+
+  it('opens Orchestrator submenu via ArrowRight and closes back to trigger via Escape', async () => {
+    const onSetOrchestrator = vi.fn()
+    render(() => (
+      <ModelPicker
+        modelOpen={true}
+        modelSearch=""
+        currentModel={MODELS[0] ?? null}
+        thinkingLevel="medium"
+        filteredModels={() => MODELS}
+        allModels={MODELS}
+        orchestrator={null}
+        onSetOrchestrator={onSetOrchestrator}
+        onToggle={vi.fn()}
+        onSearchChange={vi.fn()}
+        onSelectModel={vi.fn()}
+        onThinkingLevel={vi.fn()}
+        onConnectProvider={vi.fn()}
+        onManageModels={vi.fn()}
+        onClose={vi.fn()}
+        wrapperRef={vi.fn()}
+      />
+    ))
+
+    const orchRow = screen.getByRole('button', { name: /Orchestrator/i })
+    orchRow.focus()
+    expect(orchRow.getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.keyDown(orchRow, { key: 'ArrowRight' })
+    flush()
+    await Promise.resolve()
+
+    expect(orchRow.getAttribute('aria-expanded')).toBe('true')
+    const filterInput = screen.getByLabelText('Filter orchestrator models')
+    expect(document.activeElement).toBe(filterInput)
+
+    fireEvent.keyDown(filterInput, { key: 'ArrowDown' })
+    flush()
+    const firstModelBtn = screen.getByRole('menuitem', { name: /Claude Opus 5\.5/i })
+    expect(document.activeElement).toBe(firstModelBtn)
+
+    fireEvent.keyDown(firstModelBtn, { key: 'Escape' })
+    flush()
+    expect(screen.queryByLabelText('Filter orchestrator models')).toBeNull()
+    expect(document.activeElement).toBe(orchRow)
+  })
 })

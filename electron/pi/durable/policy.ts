@@ -3,6 +3,7 @@ import type { DocumentReader, HookApi, ToolHookCall, ToolHooks } from '@earendil
 import type { ExtensionUiRequest } from '../../../src/lib/extensionUiTypes'
 import type { PermissionMode } from '../../../src/lib/permissionTypes'
 import type { PermissionStore } from '../../services/permissionStore'
+import { conversationIdOf } from './ids'
 import { isOrchestratorActive, OrchestratorDoc } from './orchestratorDoc'
 import { readConversationPolicy, type ConversationPolicyState } from './policyDoc'
 import { evaluateHardPolicy, pathForCall, planUnifiedPolicy } from './policyEvaluation'
@@ -113,10 +114,14 @@ async function evaluateDurablePolicyHook(
 ): Promise<ReviewDecision | { sleep: GateSleep }> {
   const convId = Number(api.conversationId)
   const reviewSignalKey = `review:${call.id}`
-  const [policyDoc, orchSnap, canonicalRemotePath, savedReviewAnswer] = await Promise.all([
-    readConversationPolicy(api, convId, context, options.resolveOwnerRootId),
+  const policyDoc = await readConversationPolicy(api, convId, context, options.resolveOwnerRootId)
+  const orchestratorConvId =
+    policyDoc.rootConversationId !== undefined
+      ? conversationIdOf(policyDoc.rootConversationId)
+      : api.conversationId
+  const [orchSnap, canonicalRemotePath, savedReviewAnswer] = await Promise.all([
     typeof api.snapshot === 'function'
-      ? api.snapshot(OrchestratorDoc, api.conversationId, context)
+      ? api.snapshot(OrchestratorDoc, orchestratorConvId, context)
       : Promise.resolve(undefined),
     resolveCanonicalRemote(call, options, convId, context),
     options.durableGate
@@ -125,10 +130,7 @@ async function evaluateDurablePolicyHook(
   ])
   options.onPolicyDocRead?.(convId, policyDoc)
 
-  const orchestratorPlanMode =
-    policyDoc.rootConversationId === undefined &&
-    isOrchestratorActive(orchSnap) &&
-    orchSnap.phase === 'plan'
+  const orchestratorPlanMode = isOrchestratorActive(orchSnap) && orchSnap.phase === 'plan'
   let orchestratorSubagentReadonly: boolean | undefined
   if (orchestratorPlanMode && call.name === 'subagent') {
     const rawPreset = (call.arguments ?? {}).preset
@@ -155,7 +157,7 @@ async function evaluateDurablePolicyHook(
     signal: context.abortSignal,
     ctx: context,
   })
-  if (plan.kind === 'allow') return undefined
+  if (plan.kind === 'allow') return plan.arguments ? { arguments: plan.arguments } : undefined
   if (plan.kind === 'block') return { block: plan.reason }
 
   if (options.durableGate) {

@@ -1,5 +1,9 @@
-import { splitShellSegments } from './bashGuards'
-import { isReadOnlyCommandTokens } from './orchestratorBashRules'
+import {
+  findReadOnlyGitSubcommand,
+  gitHardeningArgsForSubcommand,
+  isReadOnlyCommandTokens,
+  resolveAllowedCmdName,
+} from './orchestratorBashRules'
 
 /**
  * Strict fail-closed read-only shell classifier for Orchestrator `plan` mode.
@@ -8,6 +12,19 @@ import { isReadOnlyCommandTokens } from './orchestratorBashRules'
  * or mutating/code-executing flags. Everything else returns `false` and parks behind user
  * confirmation (even in YOLO mode).
  */
+
+interface TokenSpan {
+  value: string
+  start: number
+  end: number
+}
+
+interface ShellChunk {
+  raw: string
+  separator: string
+}
+
+const GIT_SAFE_GLOBAL_ARGS = ' -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false'
 
 function hasUnsafeShellConstructs(command: string): boolean {
   let quote: "'" | '"' | null = null
@@ -50,10 +67,50 @@ function hasUnsafeShellConstructs(command: string): boolean {
   return quote !== null
 }
 
-function tokenizeSegment(segment: string): string[] | null {
-  const tokens: string[] = []
+function splitChunksPreservingSeparators(command: string): ShellChunk[] {
+  const chunks: ShellChunk[] = []
+  let start = 0
+  let quote: "'" | '"' | null = null
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]
+    const next = command[i + 1]
+    if (ch === undefined) break
+    if (quote === "'") {
+      if (ch === "'") quote = null
+      continue
+    }
+    if (quote === '"') {
+      if (ch === '\\' && next !== undefined) i += 1
+      else if (ch === '"') quote = null
+      continue
+    }
+    if (ch === '\\' && next !== undefined) {
+      i += 1
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      continue
+    }
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
+      chunks.push({ raw: command.slice(start, i), separator: command.slice(i, i + 2) })
+      i += 1
+      start = i + 1
+      continue
+    }
+    if (ch === '|' || ch === ';' || ch === '\n') {
+      chunks.push({ raw: command.slice(start, i), separator: ch })
+      start = i + 1
+    }
+  }
+  chunks.push({ raw: command.slice(start), separator: '' })
+  return chunks
+}
+
+function tokenizeSegment(segment: string): TokenSpan[] | null {
+  const tokens: TokenSpan[] = []
   let current = ''
-  let hasToken = false
+  let tokenStart = -1
   let quote: "'" | '"' | null = null
   for (let i = 0; i < segment.length; i += 1) {
     const ch = segment[i]
@@ -76,43 +133,93 @@ function tokenizeSegment(segment: string): string[] | null {
       continue
     }
     if (ch === '\\' && next !== undefined) {
+      if (tokenStart < 0) tokenStart = i
       current += next
-      hasToken = true
       i += 1
       continue
     }
     if (ch === "'" || ch === '"') {
+      if (tokenStart < 0) tokenStart = i
       quote = ch
-      hasToken = true
       continue
     }
     if (/\s/.test(ch)) {
-      if (hasToken) {
-        tokens.push(current)
+      if (tokenStart >= 0) {
+        tokens.push({ value: current, start: tokenStart, end: i })
         current = ''
-        hasToken = false
+        tokenStart = -1
       }
       continue
     }
+    if (tokenStart < 0) tokenStart = i
     current += ch
-    hasToken = true
   }
   if (quote !== null) return null
-  if (hasToken) tokens.push(current)
+  if (tokenStart >= 0) tokens.push({ value: current, start: tokenStart, end: segment.length })
   return tokens
 }
 
-function isReadOnlySegment(segment: string): boolean {
-  const tokens = tokenizeSegment(segment)
-  if (!tokens || tokens.length === 0) return false
-  return isReadOnlyCommandTokens(tokens)
+function hardenSegment(raw: string): string | null {
+  const tokens = tokenizeSegment(raw)
+  if (!tokens || tokens.length === 0) return null
+  const values = tokens.map((t) => t.value)
+  if (!isReadOnlyCommandTokens(values)) return null
+  const first = tokens[0]
+  if (!first || resolveAllowedCmdName(first.value) !== 'git') return raw
+
+  const found = findReadOnlyGitSubcommand(values.slice(1))
+  if (!found) return null
+  const subToken = tokens[found.subIndex + 1]
+  if (!subToken) return null
+  const extra = gitHardeningArgsForSubcommand(found.sub)
+  const extraSuffix = extra.length > 0 ? ` ${extra.join(' ')}` : ''
+  return (
+    raw.slice(0, first.end) +
+    GIT_SAFE_GLOBAL_ARGS +
+    raw.slice(first.end, subToken.end) +
+    extraSuffix +
+    raw.slice(subToken.end)
+  )
+}
+
+/**
+ * Classifies a shell command for Orchestrator Plan mode and returns a hardened command string
+ * (with configured Git helpers disabled via `-c core.fsmonitor=false -c core.pager=cat` and
+ * `--no-ext-diff --no-textconv` / `--no-textconv` for diff/show/log/blame) when strictly
+ * read-only, or `null` when confirmation is required.
+ */
+export function hardenReadOnlyBashCommand(command: string): string | null {
+  const trimmed = command.trim()
+  if (!trimmed || hasUnsafeShellConstructs(trimmed)) return null
+  const chunks = splitChunksPreservingSeparators(trimmed)
+  let nonEmptyCount = 0
+  let prevSeparator = ''
+  const out: string[] = []
+  for (const chunk of chunks) {
+    if (!chunk.raw.trim()) {
+      if (
+        chunk.separator === '|' ||
+        chunk.separator === '&&' ||
+        chunk.separator === '||' ||
+        prevSeparator === '|' ||
+        prevSeparator === '&&' ||
+        prevSeparator === '||'
+      ) {
+        return null
+      }
+      out.push(chunk.raw + chunk.separator)
+      prevSeparator = chunk.separator
+      continue
+    }
+    const hardened = hardenSegment(chunk.raw)
+    if (hardened === null) return null
+    nonEmptyCount += 1
+    out.push(hardened + chunk.separator)
+    prevSeparator = chunk.separator
+  }
+  return nonEmptyCount > 0 ? out.join('') : null
 }
 
 export function isStrictlyReadOnlyBash(command: string): boolean {
-  const trimmed = command.trim()
-  if (!trimmed || hasUnsafeShellConstructs(trimmed)) return false
-  const segments = splitShellSegments(trimmed)
-    .map((segment) => segment.trim())
-    .filter((segment) => segment.length > 0)
-  return segments.length > 0 && segments.every(isReadOnlySegment)
+  return hardenReadOnlyBashCommand(command) !== null
 }

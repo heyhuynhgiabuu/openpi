@@ -59,7 +59,6 @@ const GIT_READONLY_SUBCOMMANDS = new Set([
 ])
 
 const GIT_BRANCH_FLAGS = new Set([
-  '-l',
   '--list',
   '-a',
   '--all',
@@ -100,7 +99,7 @@ function hasShortFlagChar(arg: string, pattern: RegExp): boolean {
   )
 }
 
-function resolveAllowedCmdName(rawCmd: string): string | null {
+export function resolveAllowedCmdName(rawCmd: string): string | null {
   if (!rawCmd.includes('/')) return rawCmd
   for (const prefix of SYSTEM_BIN_PREFIXES) {
     if (rawCmd.startsWith(prefix)) {
@@ -154,26 +153,56 @@ function isReadOnlyGitRefList(rest: readonly string[], allowed: ReadonlySet<stri
   return true
 }
 
-function isReadOnlyGit(args: readonly string[]): boolean {
+function isDisallowedGitArg(arg: string): boolean {
+  return (
+    arg.startsWith('--out') ||
+    arg === '--ext-diff' ||
+    arg.startsWith('--ext-diff=') ||
+    arg === '--textconv' ||
+    arg.startsWith('--textconv=') ||
+    arg === '--filters' ||
+    arg === '--filter' ||
+    arg.startsWith('--filter=') ||
+    arg === '--show-signature' ||
+    arg === '--paginate'
+  )
+}
+
+export function findReadOnlyGitSubcommand(
+  args: readonly string[]
+): { sub: string; subIndex: number } | null {
   let idx = 0
   while (idx < args.length) {
     const tok = args[idx]
-    if (!tok) return false
+    if (!tok) return null
     if (tok === '--no-pager' || tok === '-P' || tok === '--bare') {
       idx += 1
       continue
     }
-    if (tok.startsWith('-')) return false
+    if (tok.startsWith('-')) return null
     break
   }
   const sub = args[idx]
-  if (!sub) return false
-  const rest = args.slice(idx + 1)
-  if (GIT_READONLY_SUBCOMMANDS.has(sub)) {
-    return !rest.some((arg) => arg.startsWith('--out'))
+  return sub ? { sub, subIndex: idx } : null
+}
+
+export function gitHardeningArgsForSubcommand(sub: string): readonly string[] {
+  if (sub === 'diff' || sub === 'show' || sub === 'log') {
+    return ['--no-ext-diff', '--no-textconv']
   }
-  if (sub === 'branch') return isReadOnlyGitRefList(rest, GIT_BRANCH_FLAGS)
-  if (sub === 'tag') return isReadOnlyGitRefList(rest, GIT_TAG_FLAGS)
+  if (sub === 'blame') return ['--no-textconv']
+  return []
+}
+
+function isReadOnlyGit(args: readonly string[]): boolean {
+  const found = findReadOnlyGitSubcommand(args)
+  if (!found) return false
+  const rest = args.slice(found.subIndex + 1)
+  if (GIT_READONLY_SUBCOMMANDS.has(found.sub)) {
+    return !rest.some(isDisallowedGitArg)
+  }
+  if (found.sub === 'branch') return isReadOnlyGitRefList(rest, GIT_BRANCH_FLAGS)
+  if (found.sub === 'tag') return isReadOnlyGitRefList(rest, GIT_TAG_FLAGS)
   return false
 }
 

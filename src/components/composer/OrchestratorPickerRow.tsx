@@ -3,12 +3,14 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { ModelInfo, OpenPiOrchestratorView, SetOrchestrator } from '../../lib/ipc'
 import { defaultLevelForModel, formatThinkingLabel, levelsForModel } from '../../lib/modelThinking'
 import { ProviderIcon } from '../ui/ProviderIcon'
+import { ModelThinkingFlyout } from './ModelThinkingFlyout'
 
 export interface OrchestratorPickerRowProps {
   orchestrator: OpenPiOrchestratorView | null
   models: readonly ModelInfo[]
   submenuOpen: boolean
   onOpenSubmenu: () => void
+  onCloseSubmenu: () => void
   onScheduleCloseSubmenu: () => void
   onCancelCloseSubmenu: () => void
   onSetOrchestrator: (payload: SetOrchestrator) => void
@@ -38,6 +40,10 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
   const [hoveredModel, setHoveredModel] = createSignal<ModelInfo | null>(null)
   const [thinkingTop, setThinkingTop] = createSignal(0)
   let submenuEl: HTMLDivElement | undefined
+  let rowBtnEl: HTMLButtonElement | undefined
+  let searchInputEl: HTMLInputElement | undefined
+  let thinkingMenuEl: HTMLDivElement | undefined
+  let lastFocusedModelBtn: HTMLButtonElement | undefined
 
   createEffect(
     () => props.submenuOpen,
@@ -106,8 +112,20 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
       onMouseLeave={() => scheduleCloseIfUnfocused()}
     >
       <button
+        ref={(el) => {
+          rowBtnEl = el
+        }}
         type="button"
+        aria-haspopup="menu"
+        aria-expanded={props.submenuOpen && props.models.length > 0 ? 'true' : 'false'}
         class={`composer-drop-item composer-orch-row${active() ? ' is-active' : ''}`}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' && props.models.length > 0) {
+            e.preventDefault()
+            props.onOpenSubmenu()
+            queueMicrotask(() => searchInputEl?.focus())
+          }
+        }}
         onClick={() => {
           props.onSetOrchestrator({ enabled: true })
           props.onClose()
@@ -139,9 +157,24 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
           aria-label="Orchestrator models"
           onMouseEnter={() => props.onCancelCloseSubmenu()}
           onMouseLeave={() => scheduleCloseIfUnfocused()}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            e.preventDefault()
+            e.stopPropagation()
+            if (thinkingMenuEl?.contains(e.target as Node)) {
+              setHoveredModel(null)
+              lastFocusedModelBtn?.focus()
+            } else {
+              props.onCloseSubmenu()
+              rowBtnEl?.focus()
+            }
+          }}
         >
           <div class="composer-orch-search">
             <input
+              ref={(el) => {
+                searchInputEl = el
+              }}
               class="cmd-search"
               placeholder="Search models"
               aria-label="Filter orchestrator models"
@@ -151,6 +184,14 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
                 props.onCancelCloseSubmenu()
               }}
               onBlur={() => setSearchFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  submenuEl
+                    ?.querySelector<HTMLButtonElement>('.composer-orch-submenu-list button')
+                    ?.focus()
+                }
+              }}
               onInput={(e) => {
                 setSearch(e.currentTarget.value)
                 setHoveredModel(null)
@@ -181,7 +222,24 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
                     role="menuitem"
                     class={`composer-drop-item composer-model-row${isCurrentPlanner() ? ' is-active' : ''}${isHovered() ? ' is-hovered' : ''}`}
                     onMouseEnter={(e) => handleModelHover(model, e.currentTarget)}
-                    onFocus={(e) => handleModelHover(model, e.currentTarget)}
+                    onFocus={(e) => {
+                      lastFocusedModelBtn = e.currentTarget
+                      handleModelHover(model, e.currentTarget)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowRight' && levels().length > 1) {
+                        e.preventDefault()
+                        lastFocusedModelBtn = e.currentTarget
+                        handleModelHover(model, e.currentTarget)
+                        queueMicrotask(() =>
+                          thinkingMenuEl?.querySelector<HTMLButtonElement>('button')?.focus()
+                        )
+                      } else if (e.key === 'ArrowLeft') {
+                        e.preventDefault()
+                        props.onCloseSubmenu()
+                        rowBtnEl?.focus()
+                      }
+                    }}
                     onClick={() => selectPlannerOverride(model, defaultLevelForModel(model))}
                   >
                     <span class="composer-model-row-main">
@@ -203,48 +261,33 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
             </Show>
           </div>
 
-          <Show when={hoveredModel() && hoveredLevels().length > 1}>
-            <div
-              class="composer-orch-thinking-menu"
-              style={{ top: `${thinkingTop()}px` }}
-              role="menu"
-              tabindex={-1}
-              aria-label="Orchestrator thinking level"
-              onMouseEnter={() => props.onCancelCloseSubmenu()}
-              onMouseLeave={() => scheduleCloseIfUnfocused()}
-            >
-              <For each={hoveredLevels()}>
-                {(level) => {
-                  const isCurrentLevel = () => {
-                    const model = hoveredModel()
-                    return (
-                      active() &&
-                      model !== null &&
-                      props.orchestrator?.planner.provider === model.provider &&
-                      props.orchestrator?.planner.modelId === model.id &&
-                      props.orchestrator?.planner.thinkingLevel === level
-                    )
-                  }
-                  return (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      class={`composer-drop-item composer-thinking-row${isCurrentLevel() ? ' is-active' : ''}`}
-                      onClick={() => {
-                        const model = hoveredModel()
-                        if (model) selectPlannerOverride(model, level)
-                      }}
-                    >
-                      <span class="composer-drop-name">{formatThinkingLabel(level)}</span>
-                      <Show when={isCurrentLevel()}>
-                        <Check size={11} />
-                      </Show>
-                    </button>
-                  )
-                }}
-              </For>
-            </div>
-          </Show>
+          <ModelThinkingFlyout
+            model={hoveredModel()}
+            levels={hoveredLevels()}
+            top={thinkingTop()}
+            className="composer-orch-thinking-menu"
+            ariaLabel="Orchestrator thinking level"
+            menuRef={(el) => {
+              thinkingMenuEl = el
+            }}
+            isLevelActive={(model, level) =>
+              active() &&
+              props.orchestrator?.planner.provider === model.provider &&
+              props.orchestrator?.planner.modelId === model.id &&
+              props.orchestrator?.planner.thinkingLevel === level
+            }
+            onMouseEnter={() => props.onCancelCloseSubmenu()}
+            onMouseLeave={() => scheduleCloseIfUnfocused()}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault()
+                e.stopPropagation()
+                setHoveredModel(null)
+                lastFocusedModelBtn?.focus()
+              }
+            }}
+            onSelect={selectPlannerOverride}
+          />
         </div>
       </Show>
     </div>

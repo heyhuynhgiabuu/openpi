@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@earendil-works/chord/context'
-import type { ToolHookCall } from '@earendil-works/pi-durable'
+import type { JsonObject, ToolHookCall } from '@earendil-works/pi-durable'
 import type {
   ConfirmRememberOption,
   ExtensionUiRequest,
@@ -10,8 +10,11 @@ import type { PermissionMode, PermissionScope } from '../../../src/lib/permissio
 import { isLoopbackHost, userNavigationAllowed } from '../../services/browser/browserPolicy'
 import { highRiskShellReason } from '../../services/highRisk'
 import { matchPermissionRule, type PermissionStore } from '../../services/permissionStore'
-import { isStrictlyReadOnlyBash } from './orchestratorBashGuard'
-import { evaluateOrchestratorPlanHardPolicy } from './orchestratorPolicy'
+import {
+  evaluateOrchestratorPlanHardPolicy,
+  planOrchestratorBashGate,
+  planOrchestratorMcpGate,
+} from './orchestratorPolicy'
 import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
 import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
@@ -22,8 +25,8 @@ export const DEFAULT_FILE_TOOLS = ['write', 'edit', 'read'] as const
 export const DEFAULT_SHELL_TOOL = 'bash'
 export const DEFAULT_POLICY_TIMEOUT_MS = 600_000
 const BROWSER_NAV_TOOL = 'browser_navigate_page'
-const MCP_TOOL_RE = /^mcp__([A-Za-z0-9_]+?)__(.+)$/
-const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_]+)__evaluate_script$/
+const MCP_TOOL_RE = /^mcp__([A-Za-z0-9_-]+?)__(.+)$/
+const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_-]+)__evaluate_script$/
 const PREVIEW_MAX = 2048
 
 export interface PolicyEvalContext {
@@ -50,7 +53,7 @@ export interface PolicyEvalContext {
 }
 
 export type UnifiedPolicyPlan =
-  | { kind: 'allow' }
+  | { kind: 'allow'; arguments?: JsonObject }
   | { kind: 'block'; reason: string }
   | {
       kind: 'gate'
@@ -229,6 +232,9 @@ export async function planUnifiedPolicy(
         reason: `Blocked by permission rule: MCP tool ${call.name} is denied.`,
       }
     }
+    if (options.orchestratorPlanMode) {
+      return planOrchestratorMcpGate(call.name, mcpMatch[1] ?? '', mcpMatch[2] ?? '', makeConfirm)
+    }
     if (
       ruleAction === 'allow' ||
       (ruleAction !== 'ask' && doc.allowedMcpTools?.includes(call.name))
@@ -272,12 +278,9 @@ export async function planUnifiedPolicy(
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
   if (call.name === shellTool) {
     const command = stringArg(args, 'command') ?? ''
-    if (options.orchestratorPlanMode && !isStrictlyReadOnlyBash(command)) {
-      return makeConfirm(
-        'Allow shell command during Plan mode?',
-        command.slice(0, PREVIEW_MAX),
-        'Blocked by Orchestrator plan mode: shell command denied'
-      )
+    if (options.orchestratorPlanMode) {
+      const planDecision = planOrchestratorBashGate(command, call.arguments, mode, makeConfirm)
+      if (planDecision) return planDecision
     }
     if (mode !== 'strict') return { kind: 'allow' }
     return makeConfirm(

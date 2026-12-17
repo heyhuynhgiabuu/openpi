@@ -211,6 +211,10 @@ export function ModelPicker(props: ModelPickerProps) {
                   models={submenuModels()}
                   submenuOpen={orchSubmenuOpen()}
                   onOpenSubmenu={openOrchSubmenu}
+                  onCloseSubmenu={() => {
+                    clearCloseTimer()
+                    setOrchSubmenuOpen(false)
+                  }}
                   onScheduleCloseSubmenu={scheduleCloseSubmenus}
                   onCancelCloseSubmenu={clearCloseTimer}
                   onSetOrchestrator={onSet()}
