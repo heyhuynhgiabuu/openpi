@@ -6,11 +6,11 @@ Surface state of the desktop workbench as of the latest release. Not a rule surf
 
 OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.8.0 + post-v0.8.0 on `main`)
+## Beta (v0.9.0)
 
 ### Shipped
 
-- **Post-v0.8.0 additions on `main` (PRs `#349`–`#380`):**
+- **v0.9.0 highlights (PRs `#342`–`#382`):**
   - Shell navigation & diagnostics: permanent `AppRail`, primary `TopBarSessionTabs` with pinned `Home`, `SessionSubHeader` context bar, and copyable diagnostics report (`#349`–`#352`).
   - Lockstep `@earendil-works/*@1.10.0` upgrade & durable runtime hardening: `pi-images` replacing Photon (`createNodePiImages` + `createFitImagesExtension`), per-server MCP namespaces with `pending: true` non-blocking startup, `pi-env` `openFileSearch`, skill-index-only system prompt, durable `parkAtGate` UI gates surviving restart, background subagent `SubmissionSettled` parent wakeup, and `durable://` remote API snapshots (`#354`).
   - Permission Modes Phase 1 (`Strict` / `Scoped` / `YOLO`) & Phase 2A (`SandboxedExecutionEnv` on macOS): SQLite-backed `permission_rules` store, locked hard secret/`.git`/`userData` invariants, Composer `<PermissionPicker />`, Settings → General → Permissions rules drawer, and OS-level macOS Seatbelt filesystem sandbox (`sandbox-exec`) wrapping local agent `ExecutionEnv.exec` via `argv` with fail-closed startup probe, APFS case-insensitive regex & `file-link`/`file-clone` denies, worktree `.git`/`commondir` read-only handling, and honest UI status (`#356`, `#380`, `docs/decisions/2026-12-15-permission-modes.md`).
@@ -56,8 +56,10 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 
 ### Next (advisor-reviewed priority order)
 
-1. **`v0.9.0` packaged dogfooding & release tag:** run manual `tests/e2e/durablePrompt.spec.ts` + dogfood the packaged `.app` before tagging `v0.9.0`.
-2. **Deferred until `v0.9.0` ships:** Linux `bwrap`/Landlock (`Phase 2B`), HTTP/CONNECT egress proxy (`Phase 2C`), full `@ff-labs/fff-node` removal (replaced by async `pi-env listFiles` + worker grep pre-notarization), live VPS SSH verification & remote write UX (Phase 9.4), and signed/notarized auto-update rollout (blocked on Apple Developer ID / Windows code signing, `CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
+1. **Linux `bwrap`/Landlock (`Phase 2B`) & HTTP/CONNECT egress proxy (`Phase 2C`):** extend OS-level sandboxing beyond macOS FS-only.
+2. **Full `@ff-labs/fff-node` removal:** replace native grep with async `pi-env listFiles` + worker grep pre-notarization.
+3. **Live VPS SSH verification & remote write UX (Phase 9.4).**
+4. **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
 
 ## Open review follow-ups
 
