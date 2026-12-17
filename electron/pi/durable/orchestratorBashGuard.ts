@@ -3,6 +3,7 @@ import {
   gitHardeningArgsForSubcommand,
   isReadOnlyCommandTokens,
   resolveAllowedCmdName,
+  type CommandToken,
 } from './orchestratorBashRules'
 
 /**
@@ -13,8 +14,7 @@ import {
  * confirmation (even in YOLO mode).
  */
 
-interface TokenSpan {
-  value: string
+interface TokenSpan extends CommandToken {
   start: number
   end: number
 }
@@ -47,8 +47,8 @@ function hasUnsafeShellConstructs(command: string): boolean {
       continue
     }
     if (ch === '\\') {
-      if (next === '\n' || next === '\r') return true
-      if (next !== undefined) i += 1
+      if (next === undefined || next === '\n' || next === '\r') return true
+      i += 1
       continue
     }
     if (ch === "'" || ch === '"') {
@@ -122,6 +122,8 @@ function tokenizeSegment(segment: string): TokenSpan[] | null {
   const tokens: TokenSpan[] = []
   let current = ''
   let tokenStart = -1
+  let hasUnquotedGlob = false
+  let canExpandToFlag = false
   let quote: "'" | '"' | null = null
   for (let i = 0; i < segment.length; i += 1) {
     const ch = segment[i]
@@ -134,7 +136,7 @@ function tokenizeSegment(segment: string): TokenSpan[] | null {
     }
     if (quote === '"') {
       if (ch === '\\' && next !== undefined) {
-        current += next
+        current += next === '"' || next === '\\' || next === '$' || next === '`' ? next : ch + next
         i += 1
       } else if (ch === '"') {
         quote = null
@@ -156,28 +158,48 @@ function tokenizeSegment(segment: string): TokenSpan[] | null {
     }
     if (ch === ' ' || ch === '\t') {
       if (tokenStart >= 0) {
-        tokens.push({ value: current, start: tokenStart, end: i })
+        tokens.push({
+          value: current,
+          hasUnquotedGlob,
+          canExpandToFlag,
+          start: tokenStart,
+          end: i,
+        })
         current = ''
         tokenStart = -1
+        hasUnquotedGlob = false
+        canExpandToFlag = false
       }
       continue
     }
     if (tokenStart < 0) tokenStart = i
+    if (ch === '*' || ch === '?' || ch === '[') {
+      hasUnquotedGlob = true
+      if (current.length === 0 || current.startsWith('-')) canExpandToFlag = true
+    }
     current += ch
   }
   if (quote !== null) return null
-  if (tokenStart >= 0) tokens.push({ value: current, start: tokenStart, end: segment.length })
+  if (tokenStart >= 0) {
+    tokens.push({
+      value: current,
+      hasUnquotedGlob,
+      canExpandToFlag,
+      start: tokenStart,
+      end: segment.length,
+    })
+  }
   return tokens
 }
 
 function hardenSegment(raw: string): string | null {
   const tokens = tokenizeSegment(raw)
   if (!tokens || tokens.length === 0) return null
-  const values = tokens.map((t) => t.value)
-  if (!isReadOnlyCommandTokens(values)) return null
+  if (!isReadOnlyCommandTokens(tokens)) return null
   const first = tokens[0]
   if (!first || resolveAllowedCmdName(first.value) !== 'git') return raw
 
+  const values = tokens.map((t) => t.value)
   const found = findReadOnlyGitSubcommand(values.slice(1))
   if (!found) return null
   const subToken = tokens[found.subIndex + 1]
@@ -200,14 +222,15 @@ function hardenSegment(raw: string): string | null {
  * read-only, or `null` when confirmation is required.
  */
 export function hardenReadOnlyBashCommand(command: string): string | null {
-  const trimmed = command.trim()
-  if (!trimmed || hasUnsafeShellConstructs(trimmed)) return null
+  if (hasUnsafeShellConstructs(command)) return null
+  const trimmed = command.replace(/^[ \t\n]+|[ \t\n]+$/g, '')
+  if (!trimmed) return null
   const chunks = splitChunksPreservingSeparators(trimmed)
   let nonEmptyCount = 0
   let prevSeparator = ''
   const out: string[] = []
   for (const chunk of chunks) {
-    if (!chunk.raw.trim()) {
+    if (/^[ \t]*$/.test(chunk.raw)) {
       if (
         chunk.separator === '|' ||
         chunk.separator === '&&' ||

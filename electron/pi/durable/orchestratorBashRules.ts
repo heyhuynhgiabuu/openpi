@@ -3,6 +3,12 @@
  * Split from `orchestratorBashGuard.ts` to keep both modules compact and under 300 LOC.
  */
 
+export interface CommandToken {
+  value: string
+  hasUnquotedGlob: boolean
+  canExpandToFlag: boolean
+}
+
 const SYSTEM_BIN_PREFIXES = ['/bin/', '/usr/bin/', '/usr/local/bin/', '/opt/homebrew/bin/'] as const
 
 const SIMPLE_READONLY_CMDS = new Set([
@@ -110,12 +116,14 @@ export function resolveAllowedCmdName(rawCmd: string): string | null {
   return null
 }
 
-function isReadOnlyUniq(args: readonly string[]): boolean {
+function isReadOnlyUniq(argTokens: readonly CommandToken[]): boolean {
+  if (argTokens.some((t) => t.hasUnquotedGlob)) return false
   let positionals = 0
   let afterDoubleDash = false
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]
+  for (let i = 0; i < argTokens.length; i += 1) {
+    const arg = argTokens[i]?.value
     if (arg === undefined) break
+    if (positionals > 0) return false
     if (!afterDoubleDash && arg === '--') {
       afterDoubleDash = true
       continue
@@ -129,7 +137,6 @@ function isReadOnlyUniq(args: readonly string[]): boolean {
       continue
     }
     positionals += 1
-    if (positionals > 1) return false
   }
   return true
 }
@@ -139,7 +146,7 @@ function isReadOnlyGitRefList(rest: readonly string[], allowed: ReadonlySet<stri
   let hasListFlag = false
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i]
-    if (!arg) continue
+    if (arg === undefined) break
     const eqIdx = arg.indexOf('=')
     const flagName = eqIdx >= 0 ? arg.slice(0, eqIdx) : arg
     if (allowed.has(flagName)) {
@@ -215,13 +222,15 @@ function isReadOnlyGit(args: readonly string[]): boolean {
   return false
 }
 
-export function isReadOnlyCommandTokens(tokens: readonly string[]): boolean {
-  const rawCmd = tokens[0]
-  if (!rawCmd) return false
-  const cmd = resolveAllowedCmdName(rawCmd)
+export function isReadOnlyCommandTokens(tokens: readonly CommandToken[]): boolean {
+  const first = tokens[0]
+  if (!first || first.hasUnquotedGlob) return false
+  const cmd = resolveAllowedCmdName(first.value)
   if (!cmd) return false
-  const args = tokens.slice(1)
+  const argTokens = tokens.slice(1)
   if (SIMPLE_READONLY_CMDS.has(cmd)) return true
+  if (argTokens.some((t) => t.canExpandToFlag)) return false
+  const args = argTokens.map((t) => t.value)
   if (cmd === 'rg') {
     return !args.some(
       (a) =>
@@ -255,7 +264,7 @@ export function isReadOnlyCommandTokens(tokens: readonly string[]): boolean {
       (a) => a.startsWith('--o') || a.startsWith('--co') || hasShortFlagChar(a, /o/)
     )
   }
-  if (cmd === 'uniq') return isReadOnlyUniq(args)
+  if (cmd === 'uniq') return isReadOnlyUniq(argTokens)
   if (cmd === 'tail') {
     return !args.some((a) => a.startsWith('--f') || hasShortFlagChar(a, /[fF]/))
   }

@@ -125,6 +125,15 @@ describe('Orchestrator plan-mode security hardening', () => {
       'rg --pre</dev/null ./evil foo',
       'fd --exec</dev/null id',
       'tree --output</dev/null out.txt',
+      'uniq in.txt -pwned',
+      'uniq in.txt --pwned',
+      'echo x | uniq - -delete',
+      'uniq "\\-f" out.txt',
+      'uniq a*.txt',
+      'find . -*',
+      'git diff *',
+      'ls;\u00a0;ls',
+      'ls\r',
       'git status && ',
       "echo # '\ntouch /tmp/marker # '",
       'echo # "\ntouch /tmp/marker # "',
@@ -137,6 +146,9 @@ describe('Orchestrator plan-mode security hardening', () => {
     expect(isStrictlyReadOnlyBash('rg "{foo,bar}" src')).toBe(true)
     expect(isStrictlyReadOnlyBash('rg "<div" src')).toBe(true)
     expect(isStrictlyReadOnlyBash('git log --first-parent -n 1')).toBe(true)
+    expect(isStrictlyReadOnlyBash('ls *.ts')).toBe(true)
+    expect(isStrictlyReadOnlyBash('git diff src/*.ts')).toBe(true)
+    expect(isStrictlyReadOnlyBash('sort | uniq -c')).toBe(true)
 
     const diffPlan = await planUnifiedPolicy(call('bash', { command: 'git diff HEAD' }), {
       workspacePath: '/tmp/ws',
