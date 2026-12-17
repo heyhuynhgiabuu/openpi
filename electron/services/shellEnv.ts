@@ -90,10 +90,15 @@ export function enrichEnvFromLoginShell(options?: {
       }
       env.PATH = [...merged].join(':')
     }
+    const launchKeysLower = new Set(
+      Object.entries(env)
+        .filter(([, value]) => Boolean(value))
+        .map(([key]) => key.toLowerCase())
+    )
     for (const key of LOGIN_SHELL_ENV_KEYS) {
       if (key === 'PATH') continue
       const value = harvested[key]
-      if (value && !env[key]) {
+      if (value && !launchKeysLower.has(key.toLowerCase())) {
         env[key] = value
       }
     }

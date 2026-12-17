@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { resolveNetworkProxyFromEnv } from '../electron/services/networkProxyRules'
 import { enrichEnvFromLoginShell, parseLoginShellEnvOutput } from '../electron/services/shellEnv'
 
 describe('shellEnv login-shell enrichment', () => {
@@ -61,6 +62,36 @@ describe('shellEnv login-shell enrichment', () => {
     expect(env.HTTPS_PROXY).toBe('http://shell-https.example.test:8443')
     expect(env.NO_PROXY).toBe('localhost,127.0.0.1')
     expect(env.NODE_EXTRA_CA_CERTS).toBe('/Users/tester/corp-ca.pem')
+  })
+
+  it('does not let login-shell lowercase proxy var override explicit uppercase launch proxy', () => {
+    const env: NodeJS.ProcessEnv = {
+      SHELL: '/bin/zsh',
+      HOME: '/Users/tester',
+      HTTPS_PROXY: 'http://chosen.example.test:8080',
+    }
+    const spawnMock = vi.fn(() => ({
+      status: 0,
+      stdout: [
+        '__OPENPI_ENV_START__',
+        'https_proxy=http://profile.example.test:3128',
+        '__OPENPI_ENV_END__',
+      ].join('\n'),
+    }))
+
+    enrichEnvFromLoginShell({
+      env,
+      platform: 'darwin',
+      // SAFETY: test stub only implements `status` and `stdout` read by `enrichEnvFromLoginShell`.
+      spawn: spawnMock as unknown as typeof import('node:child_process').spawnSync,
+    })
+
+    expect(env.https_proxy).toBeUndefined()
+    expect(resolveNetworkProxyFromEnv(env).config).toEqual({
+      mode: 'fixed_servers',
+      proxyRules: 'https=chosen.example.test:8080',
+      proxyBypassRules: '<local>,localhost,127.0.0.1,[::1]',
+    })
   })
 
   it('no-ops on win32', () => {
