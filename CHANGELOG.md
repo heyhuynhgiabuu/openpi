@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.9.0] - 2026-12-17
+
+- Lockstep `@earendil-works/*@1.10.0` upgrade with durable `parkAtGate` approvals surviving restart, Permission Modes Phase 1 (`Strict` / `Scoped` / `YOLO`) & Phase 2A macOS Seatbelt filesystem sandbox (`SandboxedExecutionEnv`), Antigravity-aligned Subagents UX & `StepsCard`, editable/withdrawable queued messages, permanent `AppRail` & `TopBarSessionTabs`, real Playwright E2E CI gate, and 0 production files over 300 LOC.
+
+### Added
+
+- **Permission Modes Phase 1 (`Strict` / `Scoped` / `YOLO`) & Phase 2A (`SandboxedExecutionEnv` on macOS)** — SQLite-backed `permission_rules`, locked hard secret/`.git`/`userData` invariants, Composer `<PermissionPicker />`, Settings → General → Permissions rules drawer, and OS-level macOS Seatbelt filesystem sandbox (`sandbox-exec`) wrapping local agent `ExecutionEnv.exec` via `argv` with fail-closed startup probe, APFS case-insensitive regex & `file-link`/`file-clone` denies, worktree `.git`/`commondir` read-only handling, and honest UI status ([`#356`](https://github.com/heyhuynhgiabuu/openpi/pull/356), [`#380`](https://github.com/heyhuynhgiabuu/openpi/pull/380)).
+- **Antigravity-aligned Subagents UX, streaming worklog & `StepsCard`** — subagent inspector/tabs, durable foreground persistence, direct background messaging, inline blocked banner & inspector gate card, `Needs attention` rail, streaming worklog with Created/Edited Open Diff pills, and pure-renderer `StepsCard` checklist ([`#368`](https://github.com/heyhuynhgiabuu/openpi/pull/368), [`#370`](https://github.com/heyhuynhgiabuu/openpi/pull/370), [`#372`](https://github.com/heyhuynhgiabuu/openpi/pull/372), [`#374`](https://github.com/heyhuynhgiabuu/openpi/pull/374)).
+- **Editable & withdrawable queued messages** — withdraw queued steer/follow-up messages back to the composer or delete them mid-run via `Submission.abort` IPC without aborting the turn ([`#378`](https://github.com/heyhuynhgiabuu/openpi/pull/378)).
+- **Shell navigation & diagnostics** — permanent `AppRail`, primary `TopBarSessionTabs` with pinned `Home`, `SessionSubHeader` context bar, Overview TODO panel, and copyable diagnostics report ([`#345`](https://github.com/heyhuynhgiabuu/openpi/pull/345), [`#349`](https://github.com/heyhuynhgiabuu/openpi/pull/349), [`#350`](https://github.com/heyhuynhgiabuu/openpi/pull/350), [`#351`](https://github.com/heyhuynhgiabuu/openpi/pull/351), [`#352`](https://github.com/heyhuynhgiabuu/openpi/pull/352)).
+- **Real Playwright E2E CI gate & efficiency/bash guards** — automated Linux Playwright E2E gate (`permissionsAndRestart.spec.ts` + witness), lifetime efficiency stats with subagent rollup, fail-fast `serverLike` bash guard with 300s default timeout, and `MEMORY.md` heading-index prompt diet ([`#360`](https://github.com/heyhuynhgiabuu/openpi/pull/360), [`#362`](https://github.com/heyhuynhgiabuu/openpi/pull/362)).
+
+### Changed
+
+- **Lockstep `@earendil-works/*@1.10.0` upgrade & durable runtime hardening** — upgraded `pi-durable`, `pi-ai`, `pi-env`, `pi-codemode`, `pi-mcp`, `pi-schema`, and `chord` to `1.10.0`, replaced Photon with `pi-images` (`createNodePiImages` + `createFitImagesExtension`), added per-server MCP namespaces with `pending: true` non-blocking startup, migrated workspace file search to `pi-env` `openFileSearch`, switched system prompts to skill-index-only, and replaced volatile gates with durable `parkAtGate` signals + background subagent `SubmissionSettled` parent wakeup ([`#354`](https://github.com/heyhuynhgiabuu/openpi/pull/354)).
+- **Lazy `fffHost` & 300-LOC modularization completion** — lazy-initialized `@ff-labs/fff-node` only on `FFF_GREP` (eliminating duplicate workspace FS watchers) and decomposed all remaining production files in `electron/` + `src/` to `<= 300 LOC` ([`#364`](https://github.com/heyhuynhgiabuu/openpi/pull/364), [`#382`](https://github.com/heyhuynhgiabuu/openpi/pull/382)).
+
+### Fixed
+
+- **Security hardening across browser, MCP, bash/PTY, diffs & subagents** — bounded oversize diffs, remote symlink & tool path normalization, hardened browser navigation & MCP isolation, workspace trust manifest, local bash/PTY env scrubbing, subagent attribution & out-of-band compartmentalization, and safe `codemode` sibling `preapply_review` wakeup ([`#343`](https://github.com/heyhuynhgiabuu/openpi/pull/343), [`#358`](https://github.com/heyhuynhgiabuu/openpi/pull/358), [`#360`](https://github.com/heyhuynhgiabuu/openpi/pull/360)).
+- **Restart-gate orphan recovery, Review tab reactivity & UI polish** — recovered rehydrated background gates on restart, fixed `ReviewPane` 3s git polling refresh/flicker loop, centered `ConfirmDialog` with dark-mode danger contrast, unified SSH modal surface/contrast, and fixed `durable://` remote API snapshots ([`#342`](https://github.com/heyhuynhgiabuu/openpi/pull/342), [`#354`](https://github.com/heyhuynhgiabuu/openpi/pull/354), [`#362`](https://github.com/heyhuynhgiabuu/openpi/pull/362), [`#366`](https://github.com/heyhuynhgiabuu/openpi/pull/366), [`#376`](https://github.com/heyhuynhgiabuu/openpi/pull/376)).
+
 ## [0.8.0] - 2026-12-14
 
 - Agentic Development Environment (ADE) workbench overhaul: persistent sessions sidebar with local notifications and View/Archive controls, sandboxed in-app Browser tab with agent automation (`openpi.browser`), element picker, console errors, screenshots, and localhost link routing, end-to-end composer image attachments, OAuth bundling/re-auth fixes, and redesigned SSH Remote Workspaces + streamlined Welcome screen.
