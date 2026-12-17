@@ -72,7 +72,7 @@ export function McpOAuthControls(props: McpOAuthControlsProps) {
             >
               {isSignedIn() ? 'Reconnect' : 'Sign in'}
             </button>
-            <Show when={isSignedIn()}>
+            <Show when={isSignedIn() || isAuthRequired()}>
               <button
                 type="button"
                 class="osp-btn"

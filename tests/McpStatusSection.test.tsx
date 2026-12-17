@@ -136,14 +136,18 @@ describe('McpStatusSection', () => {
       ],
     }
 
-    const { getByText } = render(() => <McpStatusSection status={statusWithAuth} />)
+    const { getByText, getAllByText } = render(() => <McpStatusSection status={statusWithAuth} />)
     expect(getByText('Sign in required')).toBeTruthy()
     expect(getByText('Signed in')).toBeTruthy()
 
     await fireEvent.click(getByText('Sign in'))
     await vi.waitFor(() => expect(signInMcpServer).toHaveBeenCalledWith({ name: 'docs' }))
 
-    await fireEvent.click(getByText('Sign out'))
+    const signOutButtons = getAllByText('Sign out')
+    expect(signOutButtons).toHaveLength(2)
+    await fireEvent.click(signOutButtons[0])
+    await vi.waitFor(() => expect(signOutMcpServer).toHaveBeenCalledWith({ name: 'docs' }))
+    await fireEvent.click(signOutButtons[1])
     await vi.waitFor(() => expect(signOutMcpServer).toHaveBeenCalledWith({ name: 'authed' }))
   })
 })
