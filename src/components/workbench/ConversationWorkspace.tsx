@@ -7,6 +7,7 @@ import { TurnDiffPill } from '../conversation/TurnDiffPill'
 import { SubagentsBar } from '../SubagentsBar'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
+import { ForkedFromBanner, type ForkedFromInfo } from './ForkedFromBanner'
 import { OverviewCard } from './OverviewCard'
 import type { ReviewGitSelection } from '../review/ReviewPane'
 import { SubagentBlockedBanner } from './SubagentBlockedBanner'
@@ -63,6 +64,19 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
     onSideQuestion: (question) => props.onOpenSideQuestion(question),
   })
 
+  const forkedFrom = createMemo<ForkedFromInfo | null>(() => {
+    if (props.session.isSubSession()) return null
+    const parentPath = props.session.ready?.parentSessionPath
+    if (!parentPath) return null
+    const liveTitle = props.session.sessions.find((s) => s.path === parentPath)?.title
+    return {
+      parentSessionPath: parentPath,
+      parentTitle: liveTitle ?? props.session.ready?.parentSessionTitle ?? null,
+      available: Boolean(props.session.ready?.parentSessionAvailable),
+      archived: Boolean(props.session.ready?.parentSessionArchived),
+    }
+  })
+
   return (
     <div class="center-col">
       <main
@@ -74,6 +88,9 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               parentStack={props.session.parentStack()}
               onPopToParent={() => void props.session.popToParent().catch(reportError)}
             />
+          </Show>
+          <Show when={forkedFrom()}>
+            {(info) => <ForkedFromBanner info={info()} onOpenParent={props.onSelectSession} />}
           </Show>
           <div class="conversation-stage">
             <ConversationPane

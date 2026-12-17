@@ -71,6 +71,7 @@ export interface ConversationWorkspaceProps {
   displayPreferences: DisplayPreferences
   scrollToMessageId: string | null
   onNavigateToMessage: (entryId: string) => void
+  onSelectSession: (path: string) => void
   onCancelTask: (taskId: string) => Promise<void>
   branchLeafId: string | null
   treeVersion: number

@@ -22,6 +22,8 @@ export interface SessionSubHeaderProps {
   onRename: () => void
   onTogglePinSession?: () => void
   onArchiveSession?: () => void
+  onForkSession?: () => void
+  canFork?: boolean
   onNewSession: () => void
   onNewWorktreeSession?: () => void
   overviewOpen?: boolean
@@ -228,6 +230,8 @@ export function SessionSubHeader(props: SessionSubHeaderProps) {
             onRename={props.onRename}
             onTogglePin={props.onTogglePinSession}
             onArchive={props.onArchiveSession}
+            onForkSession={props.onForkSession}
+            canFork={props.canFork}
             onNewSession={props.onNewSession}
             onNewWorktreeSession={props.onNewWorktreeSession}
           />

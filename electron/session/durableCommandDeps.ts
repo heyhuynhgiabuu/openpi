@@ -4,11 +4,14 @@
  * and reload flows that compose them.
  */
 import type { SessionReady } from '../../src/lib/ipc'
+import { isWorktree } from '../git/worktree'
 import type { SidecarMessage } from '../pi/hostProtocol'
 import type { ActiveDurableContext, DurableMainCommandDeps } from './durableMainCommands'
 import type { AttachConversationParams } from './durableMainLifecycle'
 import type { DurableMainHostDeps } from './durableMainTypes'
+import { durableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
+import { getSessionWorktree, upsertSessionWorktree } from './worktreeStore'
 
 export interface DurableCommandDepsInput {
   getActive: () => ActiveDurableContext | null
@@ -23,11 +26,18 @@ export interface DurableCommandDepsInput {
 
 export function createDurableCommandDeps(input: DurableCommandDepsInput): DurableMainCommandDeps {
   const { host, sessionIndex } = input
-  const attachBranch = (id: number, rootId: number, cwd: string) =>
+  const attachBranch = (
+    id: number,
+    rootId: number,
+    cwd: string,
+    extra?: { workspacePath?: string; parentSessionPath?: string | null }
+  ) =>
     input.attach({
       conversationId: id,
       rootConversationId: rootId,
       cwd,
+      workspacePath: extra?.workspacePath,
+      parentSessionPath: extra?.parentSessionPath,
       sessionId: `durable-${id}`,
       startedAt: new Date().toISOString(),
     })
@@ -40,9 +50,30 @@ export function createDurableCommandDeps(input: DurableCommandDepsInput): Durabl
     emitMessage: (message: SidecarMessage) => host.emitSidecarMessage(message),
     log: host.log,
     syncActiveSessionRow: input.syncActiveSessionRow,
-    openForkedConversation: attachBranch,
-    switchActiveBranch: async (id, rootId, cwd) => {
-      const ready = await attachBranch(id, rootId, cwd)
+    openForkedConversation: async (id, rootId, cwd, parentSessionPath, activeWorkspacePath) => {
+      const parentWt = await getSessionWorktree(sessionIndex.database, parentSessionPath)
+      const validWt = parentWt && isWorktree(parentWt.worktreePath) ? parentWt : null
+      const workspacePath = validWt?.rootCwd ?? activeWorkspacePath
+      if (validWt) {
+        await upsertSessionWorktree(sessionIndex.database, {
+          sessionPath: durableSessionPath(id),
+          rootCwd: validWt.rootCwd,
+          worktreePath: validWt.worktreePath,
+          branchName: validWt.branchName,
+          createdAt: Date.now(),
+        })
+      }
+      const ready = await attachBranch(id, rootId, cwd, { workspacePath, parentSessionPath })
+      if (validWt) {
+        return { ...ready, rootCwd: validWt.rootCwd, worktreeBranch: validWt.branchName }
+      }
+      return ready
+    },
+    switchActiveBranch: async (id, rootId, cwd, workspacePath, parentSessionPath) => {
+      const ready = await attachBranch(id, rootId, cwd, {
+        workspacePath,
+        parentSessionPath: parentSessionPath ?? null,
+      })
       if (!input.isClosed() && input.getActive()?.conversationId === id) {
         await sessionIndex.setDurableBranchHead(rootId, id)
         host.emitSidecarMessage({ type: 'session_ready', payload: ready })

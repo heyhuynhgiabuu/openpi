@@ -200,8 +200,8 @@ export const sessionApi = {
 
   setSessionName: (name: string): Promise<void> =>
     ipcRenderer.invoke(IPC.SET_SESSION_NAME, { name }),
-  forkSession: (entryId: string): Promise<void> =>
-    ipcRenderer.invoke(IPC.FORK_SESSION, { entryId }),
+  forkSession: (entryId?: string): Promise<void> =>
+    ipcRenderer.invoke(IPC.FORK_SESSION, entryId ? { entryId } : {}),
 
   compactSession: (payload: { customInstructions?: string } = {}): Promise<void> =>
     ipcRenderer.invoke(IPC.COMPACT_SESSION, payload),

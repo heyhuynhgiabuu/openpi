@@ -79,6 +79,17 @@ export function createTopBarDerived(deps: {
     const p = memos.activeSessionPath()
     if (p) void archive.handleArchiveSession(p)
   }
+  const canForkSession = createMemo(
+    () =>
+      Boolean(memos.activeSessionPath()) &&
+      !memos.conversationStreaming() &&
+      memos.conversationMessages().length > 0 &&
+      !session.isSubSession()
+  )
+  const forkActive = () => {
+    if (!canForkSession()) return
+    void session.forkFromMessage()
+  }
 
   // Rename edits the TopBar's name field for the ACTIVE session, so the
   // starter waits until the opened session is active — otherwise the input
@@ -159,5 +170,7 @@ export function createTopBarDerived(deps: {
     isPinnedSession,
     togglePinActive,
     archiveActive,
+    canForkSession,
+    forkActive,
   }
 }

@@ -178,7 +178,11 @@ export interface MultiDurableHarness {
   ): Promise<{ model?: DurableModelRef; thinkingLevel: ModelThinkingLevel }>
   stats(conversationId: number): Promise<DurableStats>
 
-  fork(conversationId: number, lineId: string, header: SessionFileHeader): Promise<number>
+  fork(
+    conversationId: number,
+    lineId: string | undefined,
+    header: SessionFileHeader
+  ): Promise<number>
   navigate(
     conversationId: number,
     lineId: string,

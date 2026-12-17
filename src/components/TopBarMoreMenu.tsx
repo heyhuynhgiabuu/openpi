@@ -10,6 +10,8 @@ export interface TopBarMoreMenuProps {
   onRename: () => void
   onTogglePin?: () => void
   onArchive?: () => void
+  onForkSession?: () => void
+  canFork?: boolean
   onNewSession: () => void
   onNewWorktreeSession?: () => void
 }
@@ -106,6 +108,24 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
             >
               <Archive size={13} aria-hidden="true" />
               <span>Archive</span>
+            </button>
+          </Show>
+
+          <Show when={props.onForkSession}>
+            <button
+              type="button"
+              role="menuitem"
+              class="topbar-more-item"
+              disabled={!props.sessionPath || !props.canFork}
+              title={
+                !props.sessionPath || !props.canFork
+                  ? 'Fork is available once the session has messages and is idle'
+                  : 'Fork current session'
+              }
+              onClick={() => runAndClose(() => props.onForkSession?.())}
+            >
+              <GitFork size={13} aria-hidden="true" />
+              <span>Fork Session</span>
             </button>
           </Show>
 

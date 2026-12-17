@@ -1,8 +1,11 @@
 import { z } from 'zod'
 
-export const forkSessionSchema = z.object({
-  entryId: z.string().min(1),
-})
+export const forkSessionSchema = z
+  .object({
+    entryId: z.string().min(1).optional(),
+  })
+  .optional()
+  .default({})
 export type ForkSession = z.infer<typeof forkSessionSchema>
 
 /**

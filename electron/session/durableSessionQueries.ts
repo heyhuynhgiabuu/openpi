@@ -203,3 +203,78 @@ export async function listDurableBranchIds(
   )
   return rows.map((row) => Number(row.durable_conversation_id))
 }
+
+export interface ResolvedParentSessionInfo {
+  parentSessionPath: string
+  parentSessionTitle: string | null
+  parentSessionAvailable: boolean
+  parentSessionArchived: boolean
+}
+
+export async function resolveParentSessionInfo(
+  db: SqliteDatabase,
+  sessionPath: string,
+  fallbackParentPath?: string | null
+): Promise<ResolvedParentSessionInfo | null> {
+  const selfRow = await db.get<{ parent_session_path: string | null }>(
+    'select parent_session_path from sessions where path = ?',
+    sessionPath
+  )
+  const rawParentPath = selfRow?.parent_session_path ?? fallbackParentPath ?? null
+  if (!rawParentPath) return null
+
+  const parentRow = await db.get<{
+    path: string
+    title: string | null
+    is_branch_head: number | null
+    root_conversation_id: number | null
+    archived_at: string | null
+    deleted_at: string | null
+  }>(
+    `select path, title, is_branch_head, root_conversation_id, archived_at, deleted_at
+     from sessions where path = ?`,
+    rawParentPath
+  )
+
+  let resolved: {
+    path: string
+    title: string | null
+    archived_at: string | null
+    deleted_at: string | null
+  } | null = parentRow ?? null
+
+  if (
+    parentRow &&
+    Number(parentRow.is_branch_head) === 0 &&
+    parentRow.root_conversation_id != null
+  ) {
+    const headRow = await db.get<{
+      path: string
+      title: string | null
+      archived_at: string | null
+      deleted_at: string | null
+    }>(
+      `select path, title, archived_at, deleted_at
+       from sessions
+       where root_conversation_id = ?
+         and is_branch_head = 1
+         and owner_task_id is null
+         and deleted_at is null
+       order by durable_conversation_id desc
+       limit 1`,
+      parentRow.root_conversation_id
+    )
+    if (headRow) resolved = headRow
+  }
+
+  return {
+    parentSessionPath: resolved?.path ?? rawParentPath,
+    parentSessionTitle: resolved?.title ?? null,
+    parentSessionArchived: Boolean(
+      resolved && resolved.deleted_at === null && resolved.archived_at !== null
+    ),
+    parentSessionAvailable: Boolean(
+      resolved && resolved.deleted_at === null && resolved.archived_at === null
+    ),
+  }
+}

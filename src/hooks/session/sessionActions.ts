@@ -170,7 +170,7 @@ export function createSessionActions(deps: SessionActionDeps) {
     }
   }
 
-  const forkFromMessage = async (messageId: string) => {
+  const forkFromMessage = async (messageId?: string) => {
     try {
       await window.openpi.forkSession(messageId)
     } catch (err) {

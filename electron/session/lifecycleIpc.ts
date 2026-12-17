@@ -156,14 +156,14 @@ export function registerSessionLifecycleIpc(deps: SessionLifecycleIpcDeps): void
     if (!current) return
     const workspaceTrusted = deps.getSessionIndex()?.isWorkspaceTrusted(current.cwd) ?? false
     await replaceActiveSession(deps, current, async () => {
-      const response = await deps.requestSidecar<
-        Extract<SidecarMessage, { type: 'session_ready' }>
-      >({
+      const command: Extract<SidecarCommand, { type: 'fork_session' }> & { requestId: string } = {
         type: 'fork_session',
         requestId: deps.createRequestId(),
-        entryId,
         workspaceTrusted,
-      })
+      }
+      if (entryId !== undefined) command.entryId = entryId
+      const response =
+        await deps.requestSidecar<Extract<SidecarMessage, { type: 'session_ready' }>>(command)
       return response.payload
     })
   })
