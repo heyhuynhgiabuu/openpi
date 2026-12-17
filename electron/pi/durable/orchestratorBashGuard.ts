@@ -54,7 +54,17 @@ function hasUnsafeShellConstructs(command: string): boolean {
       quote = ch
       continue
     }
-    if (ch === '`' || ch === '$' || ch === '#') return true
+    if (
+      ch === '`' ||
+      ch === '$' ||
+      ch === '#' ||
+      ch === '{' ||
+      ch === '}' ||
+      ch === '(' ||
+      ch === ')'
+    ) {
+      return true
+    }
     if (ch === '>') return true
     if (ch === '<' && (next === '(' || next === '>' || next === '<')) return true
     if (ch === '&') {

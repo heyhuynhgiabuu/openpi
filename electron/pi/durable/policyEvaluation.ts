@@ -279,8 +279,7 @@ export async function planUnifiedPolicy(
   if (call.name === shellTool) {
     const command = stringArg(args, 'command') ?? ''
     if (options.orchestratorPlanMode) {
-      const planDecision = planOrchestratorBashGate(command, call.arguments, mode, makeConfirm)
-      if (planDecision) return planDecision
+      return planOrchestratorBashGate(command, call.arguments, mode, makeConfirm)
     }
     if (mode !== 'strict') return { kind: 'allow' }
     return makeConfirm(

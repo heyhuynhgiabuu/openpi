@@ -156,15 +156,11 @@ function isReadOnlyGitRefList(rest: readonly string[], allowed: ReadonlySet<stri
 function isDisallowedGitArg(arg: string): boolean {
   return (
     arg.startsWith('--out') ||
-    arg === '--ext-diff' ||
-    arg.startsWith('--ext-diff=') ||
-    arg === '--textconv' ||
-    arg.startsWith('--textconv=') ||
-    arg === '--filters' ||
-    arg === '--filter' ||
-    arg.startsWith('--filter=') ||
-    arg === '--show-signature' ||
-    arg === '--paginate' ||
+    arg.startsWith('--ext') ||
+    arg.startsWith('--textc') ||
+    arg.startsWith('--fil') ||
+    arg.startsWith('--show-sig') ||
+    arg.startsWith('--pag') ||
     arg.includes('%G')
   )
 }
@@ -202,7 +198,13 @@ function isReadOnlyGit(args: readonly string[]): boolean {
   if (GIT_READONLY_SUBCOMMANDS.has(found.sub)) {
     if (
       found.sub === 'status' &&
-      rest.some((arg) => arg === '--verbose' || hasShortFlagChar(arg, /v/))
+      rest.some((arg) => arg.startsWith('--v') || hasShortFlagChar(arg, /v/))
+    ) {
+      return false
+    }
+    if (
+      found.sub === 'cat-file' &&
+      rest.some((arg) => arg.startsWith('--t') || arg.startsWith('--fi'))
     ) {
       return false
     }

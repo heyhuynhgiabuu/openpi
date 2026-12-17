@@ -33,6 +33,9 @@ function makeTempDir(prefix: string): string {
   return dir
 }
 
+const EXPECTED_DIFF =
+  'git --no-pager -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=false diff --no-ext-diff --no-textconv HEAD'
+
 function call(name: string, args: JsonObject = {}): ToolHookCall {
   return { type: 'toolCall', id: `call-${name}`, name, arguments: args }
 }
@@ -112,6 +115,11 @@ describe('Orchestrator plan-mode security hardening', () => {
       'git show --pretty=%GG HEAD',
       'git status -v',
       'git status --verbose',
+      'git status --v',
+      'git cat-file --t HEAD:a.txt',
+      'find victim.txt -{delete,print}',
+      'git diff --cached --{ext-diff,patch}',
+      '(git status)',
       'git status && ',
       "echo # '\ntouch /tmp/marker # '",
       'echo # "\ntouch /tmp/marker # "',
@@ -121,9 +129,8 @@ describe('Orchestrator plan-mode security hardening', () => {
       expect(hardenReadOnlyBashCommand(cmd)).toBeNull()
     }
     expect(isStrictlyReadOnlyBash('rg "#todo" src')).toBe(true)
-
-    const expectedDiff =
-      'git --no-pager -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=false diff --no-ext-diff --no-textconv HEAD'
+    expect(isStrictlyReadOnlyBash('rg "{foo,bar}" src')).toBe(true)
+    expect(isStrictlyReadOnlyBash('git log --first-parent -n 1')).toBe(true)
 
     const diffPlan = await planUnifiedPolicy(call('bash', { command: 'git diff HEAD' }), {
       workspacePath: '/tmp/ws',
@@ -131,7 +138,7 @@ describe('Orchestrator plan-mode security hardening', () => {
       orchestratorPlanMode: true,
     })
     expect(diffPlan.kind).toBe('allow')
-    if (diffPlan.kind === 'allow') expect(diffPlan.arguments?.command).toBe(expectedDiff)
+    if (diffPlan.kind === 'allow') expect(diffPlan.arguments?.command).toBe(EXPECTED_DIFF)
 
     // Strict mode must also harden approved Git commands instead of dropping the rewrite.
     const strictDiff = await planUnifiedPolicy(call('bash', { command: 'git diff HEAD' }), {
@@ -142,7 +149,7 @@ describe('Orchestrator plan-mode security hardening', () => {
     expect(strictDiff.kind).toBe('gate')
     if (strictDiff.kind === 'gate') {
       const approved = strictDiff.evaluate({ id: strictDiff.request.id, confirmed: true })
-      expect(approved).toEqual({ arguments: { command: expectedDiff } })
+      expect(approved).toEqual({ arguments: { command: EXPECTED_DIFF } })
     }
 
     if (process.platform === 'win32') return
@@ -189,14 +196,9 @@ describe('Orchestrator plan-mode security hardening', () => {
       BACKGROUND_CONTEXT
     )
     try {
-      const root = await raw.createConversation(
-        { ownership: { kind: 'ownerless' } },
-        BACKGROUND_CONTEXT
-      )
-      const child = await raw.createConversation(
-        { ownership: { kind: 'ownerless' } },
-        BACKGROUND_CONTEXT
-      )
+      const ownerless = { ownership: { kind: 'ownerless' as const } }
+      const root = await raw.createConversation(ownerless, BACKGROUND_CONTEXT)
+      const child = await raw.createConversation(ownerless, BACKGROUND_CONTEXT)
       await raw.commit(async (tx) => {
         const rootOrch = await tx.doc(OrchestratorDoc, root.id)
         rootOrch.enabled = true
@@ -222,48 +224,37 @@ describe('Orchestrator plan-mode security hardening', () => {
         taskId: 'task-child-1',
         snapshot: raw.snapshot.bind(raw),
       } as unknown as HookApi
+      const runHook = (name: string, args: JsonObject) =>
+        hooks.beforeTool?.(call(name, args), api, BACKGROUND_CONTEXT)
 
-      const writeVerdict = await hooks.beforeTool?.(
-        call('write', { path: '/tmp/ws/a.ts', content: 'x' }),
-        api,
-        BACKGROUND_CONTEXT
-      )
-      expect(writeVerdict).toEqual({
+      expect(await runHook('write', { path: '/tmp/ws/a.ts', content: 'x' })).toEqual({
         block: expect.stringContaining('Orchestrator plan mode'),
       })
-
-      const mcpVerdict = await hooks.beforeTool?.(
-        call('mcp__fs__write_file', { path: 'a.ts' }),
-        api,
-        BACKGROUND_CONTEXT
-      )
-      expect(mcpVerdict).toEqual({
+      expect(await runHook('mcp__fs__write_file', { path: 'a.ts' })).toEqual({
         block: expect.stringContaining('Orchestrator plan mode'),
       })
-
-      const gitVerdict = await hooks.beforeTool?.(
-        call('bash', { command: 'git diff HEAD' }),
-        api,
-        BACKGROUND_CONTEXT
-      )
-      expect(gitVerdict).toEqual({
-        arguments: {
-          command:
-            'git --no-pager -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=false diff --no-ext-diff --no-textconv HEAD',
-        },
+      expect(await runHook('bash', { command: 'git diff HEAD' })).toEqual({
+        arguments: { command: EXPECTED_DIFF },
       })
 
       if (process.platform === 'darwin') {
         const ws = makeTempDir('openpi-orch-child-sb-')
+        const legacyChild = await raw.createConversation(ownerless, BACKGROUND_CONTEXT)
+        let fallbackCalled = false
         const envCtrl = createMultiHarnessEnvController({
           defaultCwd: ws,
           useLocalDaemon: false,
-          resolveOwnerRootId: async (id) => (id === Number(child.id) ? Number(root.id) : undefined),
+          resolveOwnerRootId: async (id) => {
+            if (id !== Number(legacyChild.id)) return undefined
+            fallbackCalled = true
+            return Number(root.id)
+          },
         })
         const planEnv = await envCtrl.resolveHarnessEnv(
-          { conversationId: child.id, cwd: ws, read: raw },
+          { conversationId: legacyChild.id, cwd: ws, read: raw },
           BACKGROUND_CONTEXT
         )
+        expect(fallbackCalled).toBe(true)
         const probe = path.join(ws, 'blocked.txt')
         const blockedRes = await planEnv.exec(`touch '${probe}'`, { cwd: ws }, BACKGROUND_CONTEXT)
         expect(blockedRes.ok && blockedRes.value.exitCode === 0).toBe(false)
@@ -275,13 +266,7 @@ describe('Orchestrator plan-mode security hardening', () => {
         const rootOrch = await tx.doc(OrchestratorDoc, root.id)
         rootOrch.phase = 'execute'
       }, BACKGROUND_CONTEXT)
-
-      const execWriteVerdict = await hooks.beforeTool?.(
-        call('write', { path: '/tmp/ws/a.ts', content: 'x' }),
-        api,
-        BACKGROUND_CONTEXT
-      )
-      expect(execWriteVerdict).toBeUndefined()
+      expect(await runHook('write', { path: '/tmp/ws/a.ts', content: 'x' })).toBeUndefined()
     } finally {
       await raw.close(BACKGROUND_CONTEXT)
     }
