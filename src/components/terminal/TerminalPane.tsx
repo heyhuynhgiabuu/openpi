@@ -2,7 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
-import { createTrackedEffect, createSignal, onSettled } from 'solid-js'
+import { createTrackedEffect, createSignal, onSettled, untrack } from 'solid-js'
 import {
   APPEARANCE_PREFERENCES_CHANGED_EVENT,
   type AppearancePreferences,
@@ -12,12 +12,18 @@ import {
 import { parseTerminalIntegrationData } from './shellIntegration'
 import { terminalThemeFor } from './terminalTheme'
 import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
+import { clearActiveTerminalSelection } from '../../lib/terminalSelection'
 import { publishTerminalSnippet, snippetFromLines } from '../../lib/terminalSnippet'
+import {
+  attachTerminalSelectionBridge,
+  type TerminalSelectionBridge,
+} from './terminalSelectionBridge'
 import 'nerdfonts-web/nf.css'
 
 interface Props {
   id: string
   cwd: string
+  label?: string
   isVisible: boolean
   /** Called when the PTY process exits */
   onExit?: (id: string) => void
@@ -25,6 +31,8 @@ interface Props {
   onCwdChange?: (id: string, cwd: string) => void
   /** Called when xterm receives an OSC 0/2 title change. */
   onTitleChange?: (id: string, title: string) => void
+  /** Called when the user sends selected terminal output to the composer. */
+  onSendSelectionToChat?: (id: string, text: string) => void
 }
 
 const NERD_SYMBOL_FONT = 'NerdFontsSymbols Nerd Font'
@@ -45,6 +53,7 @@ export function TerminalPane(props: Props) {
   let containerRef!: HTMLDivElement
   let term: Terminal | null = null
   let fitAddon: FitAddon | null = null
+  let selectionBridge: TerminalSelectionBridge | null = null
   let ptyId: string | null = null
   const [terminalReady, setTerminalReady] = createSignal(false)
   const colorScheme = useColorScheme()
@@ -77,6 +86,7 @@ export function TerminalPane(props: Props) {
   createTrackedEffect(() => {
     if (!props.isVisible || !terminalReady()) return
     publishSnapshot()
+    untrack(() => selectionBridge?.sync())
     const sampler = setInterval(publishSnapshot, 2_000)
     return () => {
       clearInterval(sampler)
@@ -85,6 +95,7 @@ export function TerminalPane(props: Props) {
         lastPublished = null
         publishTerminalSnippet(props.id, null)
       }
+      clearActiveTerminalSelection(props.id)
     }
   })
 
@@ -157,6 +168,15 @@ export function TerminalPane(props: Props) {
       onTitleDisposable = nextTerm.onTitleChange((title) => {
         if (!disposed) props.onTitleChange?.(props.id, title)
       })
+      selectionBridge = attachTerminalSelectionBridge({
+        term: nextTerm,
+        tabId: props.id,
+        getCwd: () => props.cwd,
+        getLabel: () => props.label,
+        isVisible: () => props.isVisible,
+        isDisposed: () => disposed,
+        onSendSelectionToChat: props.onSendSelectionToChat,
+      })
 
       term = nextTerm
       fitAddon = nextFitAddon
@@ -207,6 +227,9 @@ export function TerminalPane(props: Props) {
       disposed = true
       onDataDisposable?.dispose()
       onTitleDisposable?.dispose()
+      selectionBridge?.dispose()
+      selectionBridge = null
+      clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()
       if (ptyId) {

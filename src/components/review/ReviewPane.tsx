@@ -1,6 +1,7 @@
 import { createTrackedEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { useReviewGitActions } from '../../hooks/useReviewGitActions'
 import { useReviewGitState } from '../../hooks/useReviewGitState'
+import { useReviewSeen } from '../../hooks/useReviewSeen'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
@@ -61,6 +62,13 @@ export function ReviewPane(props: ReviewPaneProps) {
   const items = createMemo(() => (props.source === 'last-turn' ? agentItems() : gitItems()))
   const hasItems = createMemo(() => items().length > 0)
   const lastTurnCount = createMemo(() => props.agentReview.changes.length)
+  const seen = useReviewSeen({
+    cwd: () => props.cwd,
+    source: () => props.source,
+    items,
+    gitDiffs: gitState.gitDiffs,
+    ensureGitDiff: gitState.ensureGitDiff,
+  })
 
   const focusRequestedGitPath = (rawPath: string) => {
     const path = normalizeReviewPath(
@@ -69,6 +77,7 @@ export function ReviewPane(props: ReviewPaneProps) {
     )
     if (!path) return
     props.onSourceChange('git')
+    untrack(() => seen.revealPath(path))
     const ready = untrack(
       () => props.source === 'git' && !gitState.gitLoading() && items().some((i) => i.path === path)
     )
@@ -97,12 +106,15 @@ export function ReviewPane(props: ReviewPaneProps) {
     if (loading && (currentItems.length === 0 || pending !== null)) return
     const available = new Set(currentItems.map((item) => item.path))
     if (pending !== null) {
-      setPendingFocusPath(null)
       if (available.has(pending)) {
+        setPendingFocusPath(null)
+        untrack(() => seen.revealPath(pending))
         setExpandedPaths(new Set([pending]))
         scrollReviewPathIntoView(listRef, pending)
         return
       }
+      if (currentItems.length === 0) return
+      setPendingFocusPath(null)
     }
     setExpandedPaths((current) => {
       const next = new Set([...current].filter((path) => available.has(path)))
@@ -145,15 +157,11 @@ export function ReviewPane(props: ReviewPaneProps) {
     void props.ensureFileContent(path)
   }
 
-  const collapseAll = () => {
-    setPendingFocusPath(null)
-    setExpandedPaths(new Set<string>())
-  }
-  const expandAll = () => {
-    setPendingFocusPath(null)
-    setExpandedPaths(new Set(items().map((item) => item.path)))
-  }
   const allCollapsed = createMemo(() => expandedPaths().size === 0)
+  const toggleExpandAll = () => {
+    setPendingFocusPath(null)
+    setExpandedPaths(allCollapsed() ? new Set(items().map((item) => item.path)) : new Set<string>())
+  }
 
   const confirmRevertAll = () => {
     const total = props.agentReview.changes.length
@@ -174,9 +182,13 @@ export function ReviewPane(props: ReviewPaneProps) {
         onDiffStyleChange={setDiffStyle}
         hasItems={hasItems()}
         allCollapsed={allCollapsed()}
-        onToggleExpandAll={() => (allCollapsed() ? expandAll() : collapseAll())}
+        onToggleExpandAll={toggleExpandAll}
         onKeepAll={() => void props.agentReview.clear()}
         onRevertAll={confirmRevertAll}
+        unreviewedCount={seen.unreviewedCount()}
+        unreviewedOnly={seen.unreviewedOnly()}
+        onToggleUnreviewedOnly={seen.toggleUnreviewedOnly}
+        onMarkAllSeen={seen.markAllSeen}
         changesRailOpen={props.changesRailOpen}
         onToggleChangesRail={props.onToggleChangesRail}
         changeCount={props.changeCount}
@@ -195,10 +207,28 @@ export function ReviewPane(props: ReviewPaneProps) {
           fallback={<div class="review-empty">Loading git changes…</div>}
         >
           <Show
-            when={items().length > 0}
-            fallback={<div class="review-empty">No changes to review</div>}
+            when={seen.visibleItems().length > 0}
+            fallback={
+              <div class="review-empty">
+                <Show
+                  when={seen.unreviewedOnly() && items().length > 0}
+                  fallback="No changes to review"
+                >
+                  <div class="review-empty-filtered">
+                    <span>All changes marked seen</span>
+                    <button
+                      type="button"
+                      class="review-toolbar-btn"
+                      onClick={() => seen.setUnreviewedOnly(false)}
+                    >
+                      Show all
+                    </button>
+                  </div>
+                </Show>
+              </div>
+            }
           >
-            <For each={items()} keyed={(item) => item.id}>
+            <For each={seen.visibleItems()} keyed={(item) => item.id}>
               {(item) => {
                 const path = () => item().path
                 const isExpanded = createMemo(() => expandedPaths().has(path()))
@@ -213,6 +243,8 @@ export function ReviewPane(props: ReviewPaneProps) {
                       expanded={isExpanded()}
                       diffStyle={diffStyle()}
                       gitDiffState={gitDiffState()}
+                      seenStatus={seen.seenStatusFor(path())}
+                      onToggleSeen={() => seen.toggleSeen(path())}
                       onToggle={() => togglePath(path())}
                       onActivateComments={() => activateComments(path())}
                       isCommentActive={isCommentActive()}

@@ -227,6 +227,7 @@ export function WorkbenchLayout(props: {
                       isOpen={props.terminalOpen}
                       newTerminalRequest={props.newTerminalRequest}
                       onClose={() => props.setTerminalOpen(false)}
+                      onFocusComposer={props.session.focusComposer}
                     />
                   </Loading>
                 </Show>

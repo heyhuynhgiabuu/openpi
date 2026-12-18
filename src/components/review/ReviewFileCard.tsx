@@ -1,11 +1,12 @@
 import type { FileDiff } from '@pierre/diffs'
-import { ChevronDown, ChevronRight } from '@/lib/icons'
+import { Check, ChevronDown, ChevronRight } from '@/lib/icons'
 import { createTrackedEffect, createMemo, createSignal, Show, untrack } from 'solid-js'
 import {
   type ReviewLineAnnotationMeta,
   useReviewLineComments,
 } from '../../hooks/useReviewLineComments'
 import type { FileLineComment, NewFileLineComment } from '../../lib/fileLineComments'
+import type { ReviewSeenStatus } from '../../lib/reviewSeenState'
 import type { DiffScope } from '../git/DiffScopeSwitcher'
 import { GitHunkActions } from '../git/GitHunkActions'
 import { ReviewAnnotationList } from './ReviewAnnotationList'
@@ -52,6 +53,8 @@ export interface ReviewFileCardProps {
   onStageHunk?: (hunkPatch: string) => void | Promise<void>
   onUnstageHunk?: (hunkPatch: string) => void | Promise<void>
   onRevertHunk?: (hunkPatch: string) => void | Promise<void>
+  seenStatus?: ReviewSeenStatus
+  onToggleSeen?: () => void
 }
 
 export function ReviewFileCard(props: ReviewFileCardProps) {
@@ -137,24 +140,47 @@ export function ReviewFileCard(props: ReviewFileCardProps) {
   })
 
   return (
-    <article class={`review-file-card${props.expanded ? ' is-expanded' : ''}`}>
-      <button
-        type="button"
-        class="review-file-row"
-        onClick={props.onToggle}
-        aria-expanded={props.expanded ? 'true' : 'false'}
-      >
-        <span class="review-file-chevron">
-          <Show when={props.expanded} fallback={<ChevronRight size={13} />}>
-            <ChevronDown size={13} />
+    <article
+      class={`review-file-card${props.expanded ? ' is-expanded' : ''}${props.seenStatus === 'seen' ? ' is-seen' : ''}`}
+    >
+      <div class="review-file-row">
+        <button
+          type="button"
+          class="review-file-row-toggle"
+          onClick={props.onToggle}
+          aria-expanded={props.expanded ? 'true' : 'false'}
+        >
+          <span class="review-file-chevron">
+            <Show when={props.expanded} fallback={<ChevronRight size={13} />}>
+              <ChevronDown size={13} />
+            </Show>
+          </span>
+          <span class="review-file-path">{props.item.path}</span>
+          <Show when={props.seenStatus === 'new' || props.seenStatus === 'updated'}>
+            <span class={`review-seen-badge is-${props.seenStatus}`}>
+              {props.seenStatus === 'new' ? 'New' : 'Updated'}
+            </span>
           </Show>
-        </span>
-        <span class="review-file-path">{props.item.path}</span>
-        <span class={`review-file-status is-${props.item.statusLabel.toLowerCase()}`}>
-          {props.item.statusLabel}
-        </span>
-        <ReviewFileDelta item={props.item} loadedDiff={loadedGitDiff()} />
-      </button>
+          <span class={`review-file-status is-${props.item.statusLabel.toLowerCase()}`}>
+            {props.item.statusLabel}
+          </span>
+          <ReviewFileDelta item={props.item} loadedDiff={loadedGitDiff()} />
+        </button>
+        <Show when={props.onToggleSeen}>
+          {(onToggleSeen) => (
+            <button
+              type="button"
+              class={`review-seen-btn${props.seenStatus === 'seen' ? ' is-seen' : ''}`}
+              aria-pressed={props.seenStatus === 'seen' ? 'true' : 'false'}
+              title={props.seenStatus === 'seen' ? 'Mark file as unreviewed' : 'Mark file as seen'}
+              onClick={() => onToggleSeen()()}
+            >
+              <Check size={11} />
+              <span>{props.seenStatus === 'seen' ? 'Seen' : 'Mark seen'}</span>
+            </button>
+          )}
+        </Show>
+      </div>
 
       <Show when={props.expanded}>
         <div class="review-file-expanded">

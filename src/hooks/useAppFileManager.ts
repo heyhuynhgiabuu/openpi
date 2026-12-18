@@ -6,6 +6,11 @@ import { makeDiffPreviewTab } from '../lib/previewTabs'
 import { useBrowserContext } from './useBrowserContext'
 import { useImageAttachments } from './useImageAttachments'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
+import {
+  formatTerminalSelectionsPrompt,
+  removeTerminalSelectionsByIds,
+  terminalSelections,
+} from '../lib/terminalSelection'
 import { usePreviewTabs } from './usePreviewTabs'
 
 interface UseAppFileManagerOptions {
@@ -75,6 +80,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const collectContextPrefix = async (originSession: string | null): Promise<string | null> => {
     const skills = loadedSkills()
     const files = attachedFiles()
+    const termSelections = terminalSelections()
     const skillReads =
       skills.length > 0
         ? await Promise.all(
@@ -109,6 +115,11 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     }
     const browserPrefix = browserCtx.collectPrefix()
     if (browserPrefix) prefix = prefix ? `${prefix}\n\n${browserPrefix}` : browserPrefix
+    if (termSelections.length > 0) {
+      const termPrefix = formatTerminalSelectionsPrompt(termSelections)
+      prefix = prefix ? `${prefix}\n\n${termPrefix}` : termPrefix
+      removeTerminalSelectionsByIds(new Set(termSelections.map((s) => s.id)))
+    }
     return prefix
   }
 
@@ -123,6 +134,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       attachedFiles().length > 0 ||
       lineComments().length > 0 ||
       browserCtx.hasContext() ||
+      terminalSelections().length > 0 ||
       imageCtx.hasImages()
     if (!options.input().trim() && !hasContext) return
     const prefix = await collectContextPrefix(originSession)

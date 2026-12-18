@@ -1,16 +1,18 @@
 import {
   createMemo,
-  createTrackedEffect,
   createSignal,
+  createTrackedEffect,
   For,
   onSettled,
   Show,
   untrack,
 } from 'solid-js'
 import { isMacPlatform } from '../../lib/shortcutFormat'
+import { addTerminalSelection, clearActiveTerminalSelection } from '../../lib/terminalSelection'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { OutputPane } from './OutputPane'
 import { TerminalPane } from './TerminalPane'
+import { TerminalSelectionAction } from './TerminalSelectionAction'
 import {
   applyTerminalCwdChange,
   applyTerminalTitleChange,
@@ -28,6 +30,7 @@ interface Props {
   isOpen: boolean
   newTerminalRequest: number
   onClose: () => void
+  onFocusComposer?: () => void
 }
 
 export function TerminalPanel(props: Props) {
@@ -142,8 +145,16 @@ export function TerminalPanel(props: Props) {
   }
 
   const closeTerminal = (id: string) => {
+    clearActiveTerminalSelection(id)
     setTermTabs((prev) => prev.filter((t) => t.id !== id))
     if (activeTab() === id) setActiveTab('output')
+  }
+
+  const sendSelectionToChat = (id: string, text: string) => {
+    const tab = terminalById(id)
+    addTerminalSelection({ text, cwd: tab?.cwd ?? props.cwd, label: tab?.label })
+    clearActiveTerminalSelection(id)
+    props.onFocusComposer?.()
   }
 
   return (
@@ -236,6 +247,11 @@ export function TerminalPanel(props: Props) {
 
           <div style={{ flex: '1' }} />
 
+          <TerminalSelectionAction
+            activeTabId={activeTab()}
+            onAddSelection={(text) => sendSelectionToChat(activeTab(), text)}
+          />
+
           <button
             type="button"
             class="terminal-panel-close"
@@ -257,20 +273,18 @@ export function TerminalPanel(props: Props) {
               const isVisible = createMemo(() => activeTab() === id && props.isOpen)
               return (
                 <div
-                  style={{
-                    display: activeTab() === id ? 'flex' : 'none',
-                    flex: '1',
-                    'min-height': '0',
-                    overflow: 'hidden',
-                  }}
+                  class="terminal-pane-slot"
+                  style={{ display: activeTab() === id ? 'flex' : 'none' }}
                 >
                   <TerminalPane
                     id={id}
                     cwd={tab()?.cwd ?? props.cwd}
+                    label={tab()?.label}
                     isVisible={isVisible()}
                     onExit={onTerminalExit}
                     onCwdChange={onTerminalCwdChange}
                     onTitleChange={onTerminalTitleChange}
+                    onSendSelectionToChat={sendSelectionToChat}
                   />
                 </div>
               )

@@ -3883,7 +3883,8 @@
   color: var(--ink);
 }
 
-.review-toggle-btn.is-active {
+.review-toggle-btn.is-active,
+.review-toolbar-btn.is-active {
   background: var(--surface-raised);
   color: var(--ink);
 }
@@ -3990,12 +3991,22 @@
   font-size: 12.5px;
 }
 
+.review-empty-filtered {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .review-file-card {
   flex-shrink: 0;
   border: 1px solid var(--hairline);
   border-radius: var(--r-md);
   background: var(--surface-soft);
   overflow: hidden;
+}
+
+.review-file-card.is-seen {
+  opacity: 0.78;
 }
 
 .review-file-card.is-expanded {
@@ -4006,19 +4017,77 @@
   padding: 0 9px;
   width: 100%;
   min-height: 36px;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  border: 0;
+  gap: 6px;
   background: transparent;
   color: var(--ink);
-  text-align: left;
-  cursor: pointer;
 }
 
 .review-file-row:hover {
   background: var(--surface-card);
+}
+
+.review-file-row-toggle {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-seen-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.review-seen-badge.is-new {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.review-seen-badge.is-updated {
+  color: var(--warning, #d99b32);
+  background: color-mix(in srgb, var(--warning, #d99b32) 15%, transparent);
+}
+
+.review-seen-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.review-seen-btn:hover {
+  color: var(--ink);
+  background: var(--surface-raised);
+  border-color: var(--hairline-strong);
+}
+
+.review-seen-btn.is-seen {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 35%, var(--hairline));
 }
 
 .review-file-chevron {
