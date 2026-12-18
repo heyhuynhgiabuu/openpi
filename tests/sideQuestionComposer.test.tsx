@@ -173,4 +173,69 @@ describe('SideQuestionTab composer design system sync', () => {
     expect(submitEv.defaultPrevented).toBe(true)
     expect(ask).toHaveBeenCalledTimes(1)
   })
+
+  it('ignores stale out-of-order ContextPicker fileSearch responses', async () => {
+    vi.useFakeTimers()
+    try {
+      let resolveOld:
+        | ((items: Array<{ relativePath: string; fileName: string; dir: string }>) => void)
+        | undefined
+      let resolveNew:
+        | ((items: Array<{ relativePath: string; fileName: string; dir: string }>) => void)
+        | undefined
+      const fileSearch = vi.fn((query: string) => {
+        if (query === '') {
+          return new Promise<Array<{ relativePath: string; fileName: string; dir: string }>>(
+            (r) => {
+              resolveOld = r
+            }
+          )
+        }
+        return new Promise<Array<{ relativePath: string; fileName: string; dir: string }>>((r) => {
+          resolveNew = r
+        })
+      })
+      Object.defineProperty(window, 'openpi', {
+        configurable: true,
+        value: {
+          sideQuestion: {
+            onEvent: vi.fn(() => () => {}),
+            ask: vi.fn(async () => undefined),
+            abort: vi.fn(async () => undefined),
+          },
+          fff: { fileSearch },
+        },
+      })
+
+      render(() => (
+        <SideQuestionTab
+          cwd="/tmp/repo"
+          pendingQuestion={null}
+          onConsumePendingQuestion={vi.fn()}
+          onOpenFile={vi.fn()}
+        />
+      ))
+      fireEvent.click(screen.getByLabelText('Attach workspace file'))
+      flush()
+      vi.advanceTimersByTime(10)
+
+      const filterInput = screen.getByLabelText('Filter files to attach')
+      fireEvent.input(filterInput, { target: { value: 'fresh' } })
+      flush()
+      vi.advanceTimersByTime(120)
+
+      resolveNew?.([{ relativePath: 'src/fresh.ts', fileName: 'fresh.ts', dir: 'src' }])
+      await Promise.resolve()
+      flush()
+      expect(screen.getByText('fresh.ts')).toBeTruthy()
+
+      resolveOld?.([{ relativePath: 'src/stale.ts', fileName: 'stale.ts', dir: 'src' }])
+      await Promise.resolve()
+      flush()
+      expect(screen.getByText('fresh.ts')).toBeTruthy()
+      expect(screen.queryByText('stale.ts')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -35,15 +35,21 @@ export const ContextPicker: Component<ContextPickerProps> = (props) => {
       setResults([])
       return
     }
+    let cancelled = false
     const delay = q.trim() ? 100 : 0
     debounceRef = setTimeout(() => {
       void window.openpi.fff
         ?.fileSearch(q, 60, cwd)
-        .then((items) => setResults(items))
-        .catch(() => setResults([]))
+        .then((items) => {
+          if (!cancelled) setResults(items)
+        })
+        .catch(() => {
+          if (!cancelled) setResults([])
+        })
     }, delay)
 
     return () => {
+      cancelled = true
       if (debounceRef) clearTimeout(debounceRef)
     }
   })

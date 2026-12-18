@@ -178,4 +178,67 @@ describe('openpi.orchestrator mid-run transitions & deferred tool sync', () => {
       await harness.close(BACKGROUND_CONTEXT)
     }
   })
+
+  it('applies executor thinkingLevel to AgentDoc when a mid-run thinking tweak flips direct -> split', async () => {
+    const cwd = makeTempDir()
+    const { models, faux } = setupModels()
+    const started = createGate()
+    const release = createGate()
+    const seenThinking: Array<string | undefined> = []
+    const harness = await openMultiDurableHarness({
+      storage: new MemoryStorage(),
+      models,
+      useLocalDaemon: false,
+      sandbox: 'off',
+      codemode: false,
+      subagents: false,
+      policy: false,
+    })
+    try {
+      const { conversationId: id } = await harness.createConversation({
+        cwd,
+        model: { provider: 'faux', modelId: 'planner-model' },
+        thinkingLevel: 'medium',
+      })
+      await harness.setOrchestrator(id, {
+        enabled: true,
+        planner: { provider: 'faux', modelId: 'planner-model', thinkingLevel: 'medium' },
+        executor: { provider: 'faux', modelId: 'planner-model', thinkingLevel: 'medium' },
+      })
+
+      faux.setResponses([
+        async () => {
+          started.resolve()
+          await release.promise
+          return fauxAssistantMessage([fauxToolCall('read', { path: 'README.md' })], {
+            stopReason: 'toolUse',
+          })
+        },
+        (_ctx, options) => {
+          seenThinking.push(options?.reasoning)
+          return fauxAssistantMessage([fauxText('Done in split execute.')])
+        },
+      ])
+
+      const run = harness.prompt(id, 'Read README')
+      await started.promise
+      await harness.setThinkingWithOrchestrator(id, 'high')
+      release.resolve()
+
+      expect((await run).status).toBe('done')
+      expect(seenThinking).toEqual(['medium'])
+      const view = await harness.getConversationSnapshot(id, {
+        sessionId: `durable-${id}`,
+        sessionName: null,
+        cwd,
+        model: null,
+        thinkingLevel: null,
+      })
+      expect(view.orchestrator?.direct).toBeFalsy()
+      expect(view.orchestrator?.planner.thinkingLevel).toBe('high')
+      expect(view.orchestrator?.executor.thinkingLevel).toBe('medium')
+    } finally {
+      await harness.close()
+    }
+  })
 })

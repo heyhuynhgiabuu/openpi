@@ -221,6 +221,7 @@ export async function setThinkingWithOrchestrator(
         orch.phase = 'execute'
         orch.executeStartedAtTurn = live.run.turns
         delete orch.pendingReview
+        if (orch.executor) agent.thinkingLevel = orch.executor.thinkingLevel
       } else if (!split) {
         orch.phase = 'plan'
         delete orch.executeStartedAtTurn
