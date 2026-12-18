@@ -16,6 +16,7 @@ export const permissionRuleCategorySchema = z.enum([
   'file_write',
   'mcp_tool',
   'browser_url',
+  'network_host',
 ])
 export type PermissionRuleCategory = z.infer<typeof permissionRuleCategorySchema>
 
@@ -43,7 +44,7 @@ export type AddPermissionRuleInput = z.infer<typeof addPermissionRuleInputSchema
 export const sandboxStatusSchema = z.object({
   active: z.boolean(),
   backend: z.enum(['macos-seatbelt', 'none']),
-  scope: z.enum(['filesystem', 'none']),
+  scope: z.enum(['filesystem', 'filesystem-network', 'none']),
   reason: z.string().optional(),
 })
 export type SandboxStatus = z.infer<typeof sandboxStatusSchema>

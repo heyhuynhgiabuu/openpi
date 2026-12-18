@@ -52,6 +52,25 @@ export function PermissionsAdvancedList(props: PermissionsAdvancedListProps) {
       <div class="osp-row">
         <div class="osp-row-left">
           <div class="osp-row-name">
+            Network egress
+            <Show when={count(['network_host']) > 0}>
+              <span class="osp-perm-count">{count(['network_host'])}</span>
+            </Show>
+          </div>
+          <div class="osp-row-desc">
+            Configure allowed and denied outbound hosts for local sandboxed shell commands.
+          </div>
+        </div>
+        <div class="osp-row-right">
+          <button type="button" class="osp-action-btn" onClick={() => props.onOpen('network')}>
+            Open
+          </button>
+        </div>
+      </div>
+
+      <div class="osp-row">
+        <div class="osp-row-left">
+          <div class="osp-row-name">
             File tool rules
             <Show when={count(['file_read', 'file_write']) > 0}>
               <span class="osp-perm-count">{count(['file_read', 'file_write'])}</span>

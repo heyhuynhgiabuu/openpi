@@ -18,15 +18,34 @@ describe('policy preferences', () => {
   })
 
   it('falls back to the default when nothing is stored', () => {
-    expect(readPolicyPreferences(prefs())).toEqual({ preApplyReview: false })
+    expect(readPolicyPreferences(prefs())).toEqual({
+      preApplyReview: false,
+      sandboxNetworkEgress: false,
+    })
   })
 
   it('reads the stored value', () => {
-    expect(readPolicyPreferences(prefs({ 'policy.pre_apply_review': 'true' }))).toEqual({
+    expect(
+      readPolicyPreferences(
+        prefs({
+          'policy.pre_apply_review': 'true',
+          'policy.sandbox_network_egress': 'true',
+        })
+      )
+    ).toEqual({
       preApplyReview: true,
+      sandboxNetworkEgress: true,
     })
-    expect(readPolicyPreferences(prefs({ 'policy.pre_apply_review': 'false' }))).toEqual({
+    expect(
+      readPolicyPreferences(
+        prefs({
+          'policy.pre_apply_review': 'false',
+          'policy.sandbox_network_egress': 'false',
+        })
+      )
+    ).toEqual({
       preApplyReview: false,
+      sandboxNetworkEgress: false,
     })
   })
 })

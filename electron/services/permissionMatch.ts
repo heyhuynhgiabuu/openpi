@@ -8,6 +8,7 @@ import type {
 } from '../../src/lib/permissionTypes'
 import { isWindowsRemotePath } from '../git/remotePath'
 import { userNavigationAllowed } from './browser/browserPolicy'
+import { matchesNetworkHostPattern, normalizeNetworkHostPattern } from './egressPolicy'
 import { sanitizeMcpSegment, uniqueServerSegment } from './mcpNaming'
 import { canonicalizeLocalPath, isUnder, normalizeForCompare } from './protectedPathsNorm'
 
@@ -80,6 +81,12 @@ export function normalizeRulePattern(
       } catch {
         throw new Error(`"${trimmed}" is not a valid URL or domain.`)
       }
+    }
+    case 'network_host': {
+      if (scope === 'remote') {
+        throw new Error('Network egress rules only apply to local sandboxed commands.')
+      }
+      return normalizeNetworkHostPattern(trimmed)
     }
     default: {
       const exhaustive: never = category
@@ -159,6 +166,8 @@ function ruleMatchesTarget(rule: PermissionRule, target: string): boolean {
       return matchesMcpRule(rule.action, rule.pattern, target)
     case 'browser_url':
       return rule.pattern.toLowerCase() === target.toLowerCase()
+    case 'network_host':
+      return matchesNetworkHostPattern(rule.pattern, target)
     default: {
       const exhaustive: never = rule.category
       return exhaustive

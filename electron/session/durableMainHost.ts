@@ -1,6 +1,7 @@
 import type { SessionReady } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import { createMainEgressProxy } from '../services/egressProxyLifecycle'
 import { buildAttachedConversationState } from './durableMainAttach'
 import type { ActiveDurableContext } from './durableMainCommands'
 import { createDurableCommandDeps } from './durableCommandDeps'
@@ -19,6 +20,13 @@ export function createDurableMainHost(
   deps: mainTypes.DurableMainHostDeps
 ): mainTypes.DurableMainHost {
   const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
+  const egressProxy =
+    deps.egressProxy ??
+    createMainEgressProxy({
+      getPref: (key) => sessionIndex.getPref(key),
+      getPermissionStore: () => deps.permissionStore ?? null,
+      log,
+    })
   let modelsRuntimePromise: Promise<OpenPiModelsRuntime> | null = null
   let harnessPromise: Promise<MultiDurableHarness> | null = null
   let migrationsPromise: Promise<void> | null = null
@@ -65,7 +73,7 @@ export function createDurableMainHost(
     (harnessPromise ??= Promise.all([getModelsRuntime(), authHosts.toMcpOAuthHooks()]).then(
       ([runtime, mcpOAuth]) => (
         assertOpen(),
-        lifecycle.openMainMultiHarness({ ...deps, runtime, uiGate, mcpOAuth })
+        lifecycle.openMainMultiHarness({ ...deps, egressProxy, runtime, uiGate, mcpOAuth })
       )
     ))
   )
@@ -174,6 +182,7 @@ export function createDurableMainHost(
   })
   return {
     providers,
+    egressProxy,
     warmup: runMigrationsOnce,
     getModelsRuntime,
     resolveDefaultSession: providers.resolveDefaultSession,
@@ -276,7 +285,7 @@ export function createDurableMainHost(
       await Promise.allSettled([migrationsPromise, modelsRuntimePromise, authHosts.close()])
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       harnessPromise = null
-      await harness?.close().catch(() => undefined)
+      await Promise.allSettled([harness?.close(), egressProxy.stop()])
     },
   }
 }

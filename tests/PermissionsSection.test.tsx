@@ -42,7 +42,7 @@ describe('PermissionsSection', () => {
 
     const { getByLabelText, getByText, findAllByText, findByPlaceholderText } = render(() => (
       <PermissionsSection
-        policyPrefs={{ preApplyReview: false }}
+        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: false }}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -97,7 +97,7 @@ describe('PermissionsSection', () => {
 
     const { findByText, getByLabelText } = render(() => (
       <PermissionsSection
-        policyPrefs={{ preApplyReview: false }}
+        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: false }}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -110,5 +110,68 @@ describe('PermissionsSection', () => {
       target: { value: 'strict' },
     })
     expect(await findByText('macOS FS active')).toBeTruthy()
+  })
+
+  it('displays FS + Net badge and Network egress drawer without Remote tab or Ask action', async () => {
+    const addPermissionRule = vi.fn(async (input) => ({
+      id: 'net-1',
+      ...input,
+      createdAt: '2026-12-18T00:00:00Z',
+    }))
+    const current: PermissionSettingsSnapshot = {
+      localMode: 'scoped',
+      remoteMode: 'scoped',
+      rules: [],
+      sandbox: { active: true, backend: 'macos-seatbelt', scope: 'filesystem-network' },
+    }
+    vi.stubGlobal('openpi', {
+      getPermissionSettings: vi.fn(async () => current),
+      setDefaultPermissionMode: vi.fn(async () => current),
+      addPermissionRule,
+      deletePermissionRule: vi.fn(async () => true),
+      onPermissionsChanged: vi.fn(() => () => undefined),
+    })
+
+    const {
+      findByText,
+      findAllByText,
+      getByText,
+      queryByRole,
+      getByLabelText,
+      findByPlaceholderText,
+    } = render(() => (
+      <PermissionsSection
+        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: true }}
+        savedKey={null}
+        onSavePolicyPref={vi.fn()}
+        onResetPolicyPref={vi.fn()}
+        onError={vi.fn()}
+      />
+    ))
+
+    expect(await findByText('macOS FS + Net active')).toBeTruthy()
+    fireEvent.click(getByText('Advanced'))
+    const openButtons = await findAllByText('Open')
+    fireEvent.click(openButtons[2]) // Network egress (after MCP tools and Browser URLs)
+
+    expect(await findByText('registry.npmjs.org')).toBeTruthy()
+    expect(queryByRole('tab', { name: 'Remote' })).toBeNull()
+    const actionSelect = getByLabelText('Custom host rules action') as HTMLSelectElement
+    expect([...actionSelect.options].map((o) => o.value)).toEqual(['allow', 'deny'])
+
+    const input = (await findByPlaceholderText(/api\.stripe\.com/i)) as HTMLInputElement
+    fireEvent.input(input, { target: { value: 'api.stripe.com' } })
+    const addBtn = getByText('Add') as HTMLButtonElement
+    await waitFor(() => expect(addBtn.disabled).toBe(false))
+    fireEvent.click(addBtn)
+
+    await waitFor(() => {
+      expect(addPermissionRule).toHaveBeenCalledWith({
+        scope: 'local',
+        category: 'network_host',
+        action: 'allow',
+        pattern: 'api.stripe.com',
+      })
+    })
   })
 })

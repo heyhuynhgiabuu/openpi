@@ -281,4 +281,45 @@ describe('permissionStore — SQLite persistence, normalization & precedence', (
     const underscoreRule = [{ ...wildcardRule[0], id: 'h4', pattern: 'mcp__my_server__*' }]
     expect(matchPermissionRule(underscoreRule, 'local', 'mcp_tool', exposedTool)).toBeNull()
   })
+
+  it('persists local network_host Allow/Deny rules and rejects ask action or remote scope', async () => {
+    const dir = makeTempDir('openpi-perm-net-')
+    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    try {
+      const index = await SessionIndexStore.open(unified.db)
+      const store = await openPermissionStore(unified.db, index)
+
+      const added = await store.addRule({
+        scope: 'local',
+        category: 'network_host',
+        action: 'allow',
+        pattern: 'API.Stripe.COM.',
+      })
+      expect(added.pattern).toBe('api.stripe.com')
+
+      await expect(
+        store.addRule({
+          scope: 'local',
+          category: 'network_host',
+          action: 'ask',
+          pattern: 'api.stripe.com',
+        })
+      ).rejects.toThrow(/Allow or Deny/)
+
+      await expect(
+        store.addRule({
+          scope: 'remote',
+          category: 'network_host',
+          action: 'allow',
+          pattern: 'api.stripe.com',
+        })
+      ).rejects.toThrow(/local/)
+
+      expect(
+        matchPermissionRule(store.listRules('local'), 'local', 'network_host', 'api.stripe.com')
+      ).toBe('allow')
+    } finally {
+      await unified.close()
+    }
+  })
 })

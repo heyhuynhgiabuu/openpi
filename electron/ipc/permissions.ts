@@ -23,10 +23,6 @@ const REMOTE_SANDBOX_STATUS: SandboxStatus = {
   reason: 'Remote SSH commands run on the remote host without a local macOS sandbox.',
 }
 
-function sandboxStatusForScope(scope: PermissionScope): SandboxStatus {
-  return scope === 'remote' ? REMOTE_SANDBOX_STATUS : probeMacosSandbox()
-}
-
 const setDefaultModeArgsSchema = z.object({
   scope: permissionScopeSchema,
   mode: permissionModeSchema,
@@ -46,7 +42,12 @@ export function registerPermissionsIpc(deps: {
   getPermissionStore: () => PermissionStore | null
   getDurableMainHost: () => DurableMainHost | null
   getActiveCwd: () => string | null
+  isNetworkEgressEnabled?: () => boolean
 }): void {
+  const localSandboxStatus = (): SandboxStatus =>
+    probeMacosSandbox({ networkEgress: deps.isNetworkEgressEnabled?.() ?? false })
+  const sandboxStatusForScope = (scope: PermissionScope): SandboxStatus =>
+    scope === 'remote' ? REMOTE_SANDBOX_STATUS : localSandboxStatus()
   const emitChanged = (): void => {
     const win = deps.getMainWindow()
     if (win && !win.isDestroyed()) {
@@ -60,7 +61,7 @@ export function registerPermissionsIpc(deps: {
     const snapshot = store
       ? store.getSnapshot()
       : { localMode: DEFAULT_PERMISSION_MODE, remoteMode: DEFAULT_PERMISSION_MODE, rules: [] }
-    return { ...snapshot, sandbox: probeMacosSandbox() }
+    return { ...snapshot, sandbox: localSandboxStatus() }
   })
 
   deps.ipcMain.handle(IPC.PERMISSIONS_SET_DEFAULT_MODE, async (_event, rawArgs) => {
@@ -68,7 +69,7 @@ export function registerPermissionsIpc(deps: {
     if (!store) throw new Error('Permission store is not ready')
     const { scope, mode } = setDefaultModeArgsSchema.parse(rawArgs)
     const snapshot = await store.setDefaultMode(scope, mode)
-    return { ...snapshot, sandbox: probeMacosSandbox() }
+    return { ...snapshot, sandbox: localSandboxStatus() }
   })
 
   deps.ipcMain.handle(IPC.PERMISSIONS_ADD_RULE, async (_event, rawInput) => {

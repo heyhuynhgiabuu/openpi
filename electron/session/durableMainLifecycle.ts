@@ -10,6 +10,7 @@ import type { RemotePlatform, SshConnectOptions } from '../pi/durable/remoteEnvM
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
 import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import type { EgressProxyHandle } from '../services/egressProxy'
 import type { PermissionStore } from '../services/permissionStore'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
@@ -50,6 +51,7 @@ export async function openMainMultiHarness(deps: {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
   permissionStore?: PermissionStore
+  egressProxy?: EgressProxyHandle
   getAgentDir: () => string
   runtime: OpenPiModelsRuntime
   uiGate: MainExtensionUiGate
@@ -70,6 +72,7 @@ export async function openMainMultiHarness(deps: {
     userAgentDir: deps.getAgentDir(),
     initialWorkspacePath,
     permissionStore: deps.permissionStore,
+    egressProxy: deps.egressProxy,
     mcpOAuth: deps.mcpOAuth,
     listInactiveConversationIds: () =>
       listInactiveDurableConversationIds(deps.sessionIndex.database),

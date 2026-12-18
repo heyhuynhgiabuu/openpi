@@ -94,6 +94,22 @@ describe('PermissionPicker', () => {
     expect(getByText('Filesystem sandbox active (macOS)')).toBeTruthy()
     unmount()
 
+    const fsNet = render(() => (
+      <PermissionPicker
+        open={true}
+        state={{
+          ...baseState,
+          sandbox: { active: true, backend: 'macos-seatbelt', scope: 'filesystem-network' },
+        }}
+        onToggle={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        wrapperRef={vi.fn()}
+      />
+    ))
+    expect(fsNet.getByText('FS + network sandbox active (macOS)')).toBeTruthy()
+    fsNet.unmount()
+
     const localInactive = render(() => (
       <PermissionPicker
         open={true}

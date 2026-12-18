@@ -1,8 +1,8 @@
 # Phase 2C: Local HTTP/CONNECT Egress Proxy & macOS Seatbelt Network Lock
 
 - **Date:** 2026-12-18
-- **Status:** Proposed — awaiting owner decision
-- **Related:** `AGENTS.md`, `ROADMAP.md`, `docs/decisions/2026-12-15-permission-modes.md`, `electron/services/macosSandbox.ts`, `electron/pi/durable/sandboxedEnv.ts`, `electron/services/networkProxy.ts`
+- **Status:** Accepted (Option A — 2026-12-18, Issue #415)
+- **Related:** `AGENTS.md`, `ROADMAP.md`, `docs/decisions/2026-12-15-permission-modes.md`, `electron/services/macosSandbox.ts`, `electron/services/macosSandboxNetwork.ts`, `electron/services/egressProxy.ts`, `electron/services/egressPolicy.ts`, `electron/pi/durable/sandboxedEnv.ts`, `electron/services/networkProxy.ts`
 
 ---
 
@@ -54,6 +54,13 @@ Locking `(deny network-outbound)` at the macOS kernel level has real workflow co
 
 ---
 
-## Next Step (Pending Owner Sign-Off)
+## Final Decision (Option A — Accepted)
 
-Approve Option A, B, or C (and confirm whether loopback dev ports should be configurable or denied by default) before opening the Phase 2C implementation issue and PR.
+Owner approved **Option A** with the following hardened implementation invariants (verified empirically on macOS 15 + Node 24):
+
+1. **Opt-in toggle, enforced across all permission modes (including `YOLO`):** controlled by `policy.sandbox_network_egress` (default `false`) in **Settings → General → Permissions**. When enabled, outbound host allowlisting and hard SSRF/metadata denies stay active in `Strict`, `Scoped`, and `YOLO` (matching filesystem Seatbelt).
+2. **Fail-closed `403` + Output log (no socket-held `uiGate.ask`):** unknown or denied hosts return `403 Forbidden` with `X-OpenPi-Blocked-Host: <host>`, plain-text reason body, and an Output log line (`[network-sandbox] Blocked outbound request to <host>:<port> (<reason>)`). Holding HTTP/CONNECT sockets open on interactive prompts causes client timeouts and shutdown hangs, so `network_host` rules are restricted to `Allow` / `Deny` on the `local` scope (explicit `Deny` overrides the curated default allowlist).
+3. **Loopback proxy authentication & port confinement:** binds `127.0.0.1:0` with a per-process 24-byte random hex token authenticated via Basic `Proxy-Authorization` (`407 Proxy Authentication Required` challenge for `curl`/`git`/Python clients). Strips hop-by-hop headers (`Proxy-Authorization`, `Proxy-Connection`, `Connection`-listed headers). Permits only ports `80` and `443` on both plain HTTP and `CONNECT` (required for Node 24 `NODE_USE_ENV_PROXY=1`, which uses `CONNECT host:80` for plain HTTP).
+4. **Full IANA IPv4/IPv6 SSRF guard & DNS pinning:** resolves DNS in Electron main via `dns.promises.lookup(..., { all: true })`, rejects any non-public IANA IPv4/IPv6 CIDR (including loopback, IMDS `169.254/16`, RFC1918, CGNAT `100.64/10`, multicast, link-local, unique-local, NAT64, IPv4-mapped `::ffff:*`, IPv4-compatible `::/96`, and `%zoneId`), and pins the verified address list into `net.connect` / `http.request` with `autoSelectFamily: true` (Happy Eyeballs, zero DNS rebinding). Corporate `HTTP_PROXY`/`HTTPS_PROXY` env vars chain cleanly over HTTP while enforcing target host allowlist, port `80`/`443`, and IP-literal blocks first and failing closed on unsupported `socks5://`; DNS resolution on chained requests is intentionally delegated to the corporate proxy because split-DNS corporate networks cannot resolve external hostnames locally and corporate proxies require hostnames (not raw IPs) for SNI/ACLs.
+5. **macOS Seatbelt profile (`electron/services/macosSandboxNetwork.ts`):** emits `(deny network-outbound)`, `(deny network-inbound)`, `(deny network-bind)`, `(allow network-outbound (remote tcp4 "localhost:<proxyPort>"))` (denying `[::1]`, UDP, other loopback ports, direct DNS, and `/var/run/mDNSResponder`), plus `sandboxTmpDir`-scoped `unix-socket` rules so `node` IPC/workers, `git`, and `python3` continue working. Injects `HTTP_PROXY`/`HTTPS_PROXY`/`http_proxy`/`https_proxy`/`NODE_USE_ENV_PROXY=1` and clears `NO_PROXY`/`ALL_PROXY`/`npm_config_*proxy` after caller env.
+6. **Curated dev-registry allowlist (`src/lib/egressAllowlist.ts`, 14 hosts):** `registry.npmjs.org`, `github.com`, `api.github.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com`, `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `crates.io`, `index.crates.io`, `static.crates.io`, `proxy.golang.org`, `sum.golang.org`, `storage.googleapis.com`. Displayed read-only in **Settings → General → Permissions → Network egress**, where users can add custom `Allow` hosts/subdomains (`*.example.com`) or explicitly `Deny` any built-in host.

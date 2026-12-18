@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { SandboxStatus } from '../../src/lib/permissionTypes'
+import { buildMacosNetworkSandboxRules } from './macosSandboxNetwork'
 import { canonicalizeLocalPath, getHardProtectedRoots, isUnder } from './protectedPathsNorm'
 export {
   probeMacosSandbox,
@@ -49,6 +50,8 @@ export interface MacosSeatbeltProfileOptions {
   extraWritableDirs?: readonly string[]
   /** When true (Orchestrator plan phase), deny workspace writes while keeping temp writable. */
   readOnlyWorkspace?: boolean
+  /** When set (Phase 2C), lock Seatbelt network access to `127.0.0.1:<port>` TCPv4 + temp Unix sockets. */
+  networkProxyPort?: number
 }
 
 export function escapeSeatbeltString(value: string): string {
@@ -271,6 +274,10 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
   lines.push(
     '(deny file-read* file-write* file-link file-clone (literal "/etc/shadow") (literal "/private/etc/shadow") (literal "/etc/sudoers") (literal "/private/etc/sudoers") (subpath "/etc/sudoers.d") (subpath "/private/etc/sudoers.d"))'
   )
+
+  if (options.networkProxyPort !== undefined) {
+    lines.push(...buildMacosNetworkSandboxRules(options.networkProxyPort, canonicalTmp))
+  }
 
   for (const root of new Set(hardRoots)) {
     lines.push(`(deny file-read* file-write* file-link file-clone ${quoteSubpath(root)})`)

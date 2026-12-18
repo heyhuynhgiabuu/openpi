@@ -4,17 +4,21 @@ import os from 'node:os'
 import path from 'node:path'
 import type { SandboxStatus } from '../../src/lib/permissionTypes'
 import { escapeSeatbeltString, MACOS_SANDBOX_EXEC_PATH } from './macosSandbox'
+import { buildMacosNetworkSandboxRules } from './macosSandboxNetwork'
 
 export interface ProbeMacosSandboxOptions {
   platform?: NodeJS.Platform
   sandboxExecPath?: string
+  networkEgress?: boolean
   force?: boolean
 }
 
-let cachedProbeStatus: SandboxStatus | null = null
+let cachedFsStatus: SandboxStatus | null = null
+let cachedNetStatus: SandboxStatus | null = null
 
 export function resetMacosSandboxProbeForTests(): void {
-  cachedProbeStatus = null
+  cachedFsStatus = null
+  cachedNetStatus = null
 }
 
 function failStatus(reason: string): SandboxStatus {
@@ -22,12 +26,19 @@ function failStatus(reason: string): SandboxStatus {
 }
 
 export function probeMacosSandbox(options: ProbeMacosSandboxOptions = {}): SandboxStatus {
+  const wantNetwork = options.networkEgress === true
   const isDefaultCall =
     options.platform === undefined && options.sandboxExecPath === undefined && !options.force
-  if (isDefaultCall && cachedProbeStatus) return cachedProbeStatus
+  if (isDefaultCall) {
+    const cached = wantNetwork ? cachedNetStatus : cachedFsStatus
+    if (cached) return cached
+  }
 
   const finish = (status: SandboxStatus): SandboxStatus => {
-    if (isDefaultCall) cachedProbeStatus = status
+    if (isDefaultCall) {
+      if (wantNetwork) cachedNetStatus = status
+      else cachedFsStatus = status
+    }
     return status
   }
 
@@ -74,6 +85,36 @@ export function probeMacosSandbox(options: ProbeMacosSandboxOptions = {}): Sandb
     )
     if (denyRun.status === 0 || fs.existsSync(failFile)) {
       return finish(failStatus('macOS sandbox probe failed to deny outside-workspace write.'))
+    }
+
+    if (wantNetwork) {
+      const netProfile = [
+        '(version 1)',
+        '(allow default)',
+        ...buildMacosNetworkSandboxRules(65535, probeBase),
+      ].join('\n')
+      const netRun = spawnSync(sandboxBin, ['-p', netProfile, '--', '/bin/bash', '-c', 'true'], {
+        cwd: allowedDir,
+        encoding: 'utf8',
+        timeout: 5000,
+      })
+      if (netRun.error || netRun.status !== 0) {
+        const detail = netRun.error?.message || netRun.stderr?.trim() || `exit ${netRun.status}`
+        return finish(failStatus(`macOS network sandbox probe failed (${detail}).`))
+      }
+      // Verify the kernel actually denies outbound TCP to non-proxy loopback ports (EPERM, not ECONNREFUSED).
+      const netDenyRun = spawnSync(
+        sandboxBin,
+        ['-p', netProfile, '--', '/bin/bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/1'],
+        { cwd: allowedDir, encoding: 'utf8', timeout: 5000 }
+      )
+      const denyStderr = netDenyRun.stderr ?? ''
+      if (netDenyRun.status === 0 || !/operation not permitted/i.test(denyStderr)) {
+        return finish(
+          failStatus('macOS network sandbox probe failed to deny direct outbound TCP connection.')
+        )
+      }
+      return finish({ active: true, backend: 'macos-seatbelt', scope: 'filesystem-network' })
     }
 
     return finish({ active: true, backend: 'macos-seatbelt', scope: 'filesystem' })

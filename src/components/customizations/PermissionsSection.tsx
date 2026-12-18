@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, RotateCcw } from '@/lib/icons'
+import { Check, ChevronDown, ChevronRight } from '@/lib/icons'
 import { createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 import {
   DEFAULT_PERMISSION_MODE,
@@ -9,12 +9,9 @@ import {
   type PermissionScope,
   type PermissionSettingsSnapshot,
 } from '../../lib/permissionTypes'
-import {
-  POLICY_PREFERENCES,
-  type PolicyPreferenceKey,
-  type PolicyPreferences,
-} from '../../lib/policyPreferences'
+import type { PolicyPreferenceKey, PolicyPreferences } from '../../lib/policyPreferences'
 import { PermissionsAdvancedList } from './PermissionsAdvancedList'
+import { PermissionsPolicyToggles } from './PermissionsPolicyToggles'
 import { PermissionsRulesDrawer, type PermissionSubView } from './PermissionsRulesDrawer'
 
 interface PermissionsSectionProps {
@@ -107,8 +104,6 @@ export function PermissionsSection(props: PermissionsSectionProps) {
     }
   }
 
-  const preApplyMeta = POLICY_PREFERENCES[0]
-
   return (
     <section class="osp-section">
       <div class="osp-section-head">Permissions</div>
@@ -181,10 +176,15 @@ export function PermissionsSection(props: PermissionsSectionProps) {
             <Show when={snapshot().sandbox}>
               {(sandbox) => {
                 const isActive = () => sandbox().active
+                const isFsNet = () => isActive() && sandbox().scope === 'filesystem-network'
+                const badge = () =>
+                  isFsNet() ? 'macOS FS + Net active' : isActive() ? 'macOS FS active' : 'Inactive'
                 const desc = () =>
-                  isActive()
-                    ? 'Local agent shell commands can only write in the workspace and temp dirs; secrets and .git are locked. Network, user ! commands, and SSH remotes are not sandboxed.'
-                    : (sandbox().reason ?? 'Not available on this OS; policy checks still apply.')
+                  isFsNet()
+                    ? 'Local agent shell commands can only write in the workspace and temp dirs (secrets and .git locked), and outbound traffic is locked to the local egress proxy allowlist. User ! commands and SSH remotes are not sandboxed.'
+                    : isActive()
+                      ? 'Local agent shell commands can only write in the workspace and temp dirs; secrets and .git are locked. Network, user ! commands, and SSH remotes are not sandboxed.'
+                      : (sandbox().reason ?? 'Not available on this OS; policy checks still apply.')
                 return (
                   <div class="osp-row">
                     <div class="osp-row-left">
@@ -195,7 +195,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
                       <span
                         class={`osp-perm-sandbox-badge${isActive() ? ' is-active' : ' is-inactive'}`}
                       >
-                        {isActive() ? 'macOS FS active' : 'Inactive'}
+                        {badge()}
                       </span>
                     </div>
                   </div>
@@ -203,49 +203,12 @@ export function PermissionsSection(props: PermissionsSectionProps) {
               }}
             </Show>
 
-            <Show when={preApplyMeta}>
-              {(meta) => {
-                const val = () => props.policyPrefs[meta().key]
-                const isCustom = () => val() !== meta().defaultValue
-                return (
-                  <div class="osp-row">
-                    <div class="osp-row-left">
-                      <div class="osp-row-name">
-                        {meta().label}
-                        <Show when={props.savedKey === meta().key}>
-                          <span class="osp-saved">
-                            <Check size={10} /> saved
-                          </span>
-                        </Show>
-                      </div>
-                      <div class="osp-row-desc">{meta().description}</div>
-                    </div>
-                    <div class="osp-row-right">
-                      <Show when={isCustom()}>
-                        <button
-                          type="button"
-                          class="osp-reset-btn"
-                          title="Reset to default"
-                          onClick={() => props.onResetPolicyPref(meta().key)}
-                        >
-                          <RotateCcw size={11} />
-                        </button>
-                      </Show>
-                      <button
-                        type="button"
-                        class={`osp-toggle${val() ? ' is-on' : ''}`}
-                        onClick={() => props.onSavePolicyPref(meta().key, !val())}
-                        role="switch"
-                        aria-checked={val() ? 'true' : 'false'}
-                        aria-label={meta().label}
-                      >
-                        <span class="osp-toggle-thumb" />
-                      </button>
-                    </div>
-                  </div>
-                )
-              }}
-            </Show>
+            <PermissionsPolicyToggles
+              policyPrefs={props.policyPrefs}
+              savedKey={props.savedKey}
+              onSavePolicyPref={props.onSavePolicyPref}
+              onResetPolicyPref={props.onResetPolicyPref}
+            />
 
             <div class={`osp-row${advancedOpen() ? '' : ' osp-row-last'}`}>
               <button

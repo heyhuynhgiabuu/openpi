@@ -171,7 +171,11 @@ export function createMultiHarnessEnvController(
       const orchConvId = rootId !== undefined ? conversationIdOf(rootId) : target.conversationId
       const orchSnap = await target.read.snapshot(OrchestratorDoc, orchConvId, envCtx)
       const readOnlyWorkspace = isSplitOrchestrator(orchSnap) && orchSnap.phase === 'plan'
-      return createSandboxedExecutionEnv(local, { workspacePath: target.cwd, readOnlyWorkspace })
+      return createSandboxedExecutionEnv(local, {
+        workspacePath: target.cwd,
+        readOnlyWorkspace,
+        egressProxy: options.egressProxy,
+      })
     },
 
     async readRemoteFileForReview(

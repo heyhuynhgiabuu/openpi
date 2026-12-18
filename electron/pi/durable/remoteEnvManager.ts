@@ -16,6 +16,7 @@ import {
   type RemotePlatform,
   type SshConnectOptions,
 } from '@earendil-works/pi-env'
+import type { EgressProxyHandle } from '../../services/egressProxy'
 import { createDurableExecutionEnv, type DurableExecutionEnvHandle } from './executionEnv'
 
 export {
@@ -68,6 +69,8 @@ export interface MultiExecutionEnvOptions {
   useLocalDaemon?: boolean
   /** OS filesystem sandbox mode for local agent shell commands (default `'auto'`; `'off'` is test-only). */
   sandbox?: 'auto' | 'off'
+  /** Optional Phase 2C local HTTP/CONNECT egress proxy handle. */
+  egressProxy?: EgressProxyHandle
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
   resolveRemoteBinary?: (
     remote: Pick<RemotePlatform, 'platform' | 'arch'>,
