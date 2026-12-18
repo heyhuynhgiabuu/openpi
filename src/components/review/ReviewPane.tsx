@@ -67,6 +67,7 @@ export function ReviewPane(props: ReviewPaneProps) {
     source: () => props.source,
     items,
     gitDiffs: gitState.gitDiffs,
+    ensureGitDiff: gitState.ensureGitDiff,
   })
 
   const focusRequestedGitPath = (rawPath: string) => {

@@ -32,6 +32,58 @@ function makeChange(id: string, path: string, diff: string): AgentReviewChange {
   }
 }
 
+const noop = () => {}
+const noopAsync = async () => {}
+const mountHost = () => document.body.appendChild(document.createElement('div'))
+
+function emptyAgentReview(changes: () => AgentReviewChange[] = () => []) {
+  return {
+    get changes() {
+      return changes()
+    },
+    error: null,
+    keep: noopAsync,
+    revert: noopAsync,
+    keepHunk: noopAsync,
+    revertHunk: noopAsync,
+    revertAll: noopAsync,
+    clear: noopAsync,
+  }
+}
+
+function makeGitStatus(files: GitStatusResult['files']): GitStatusResult {
+  const totalAdded = files.reduce((s, f) => s + f.added, 0)
+  const totalRemoved = files.reduce((s, f) => s + f.removed, 0)
+  return {
+    branch: 'main',
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    isDetached: false,
+    hasConflicts: false,
+    operation: 'none',
+    stashCount: 0,
+    totalAdded,
+    totalRemoved,
+    files,
+  }
+}
+
+const baseCommentProps = {
+  comments: [],
+  onAddComment: noop,
+  onRemoveComment: noop,
+  fileContentFor: () => null,
+  ensureFileContent: async () => null,
+}
+
+const clickButton = (host: HTMLElement, match: string) => {
+  ;[...host.querySelectorAll('button')].find((b) => b.textContent?.includes(match))?.click()
+  flush()
+}
+
+const settle = () => new Promise<void>((r) => setTimeout(r, 0)).then(flush)
+
 afterEach(() => {
   resetReviewSeenStore()
   flush()
@@ -40,9 +92,8 @@ afterEach(() => {
 
 describe('ReviewPane since-last-seen UI', () => {
   it('shows New/Updated badges, supports Mark seen / Unreviewed filter / Mark all seen, and avoids nested buttons', () => {
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const [changes, setChanges] = createSignal<AgentReviewChange[]>([
+    const host = mountHost()
+    const [changes, setChanges] = createSignal([
       makeChange('c1', 'src/one.ts', 'diff-1'),
       makeChange('c2', 'src/two.ts', 'diff-2'),
     ])
@@ -53,23 +104,8 @@ describe('ReviewPane since-last-seen UI', () => {
           cwd="/repo"
           source="last-turn"
           onSourceChange={() => {}}
-          agentReview={{
-            get changes() {
-              return changes()
-            },
-            error: null,
-            keep: async () => {},
-            revert: async () => {},
-            keepHunk: async () => {},
-            revertHunk: async () => {},
-            revertAll: async () => {},
-            clear: async () => {},
-          }}
-          comments={[]}
-          onAddComment={() => {}}
-          onRemoveComment={() => {}}
-          fileContentFor={() => null}
-          ensureFileContent={async () => null}
+          agentReview={emptyAgentReview(changes)}
+          {...baseCommentProps}
         />
       ),
       host
@@ -83,16 +119,10 @@ describe('ReviewPane since-last-seen UI', () => {
     expect(badges).toEqual(['New', 'New'])
 
     // Toggle Unreviewed filter ON.
-    const unreviewedBtn = [...host.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Unreviewed (2)')
-    )
-    expect(unreviewedBtn).toBeDefined()
-    unreviewedBtn?.click()
-    flush()
+    clickButton(host, 'Unreviewed (2)')
 
     // Mark first file seen -> disappears from Unreviewed list.
-    const firstMarkSeen = host.querySelector<HTMLButtonElement>('.review-seen-btn')
-    firstMarkSeen?.click()
+    host.querySelector<HTMLButtonElement>('.review-seen-btn')?.click()
     flush()
     expect(host.querySelectorAll('[data-review-path]')).toHaveLength(1)
     expect(host.querySelector('[data-review-path]')?.getAttribute('data-review-path')).toBe(
@@ -100,11 +130,7 @@ describe('ReviewPane since-last-seen UI', () => {
     )
 
     // Mark all seen -> empty filtered banner with Show all button.
-    const markAllBtn = [...host.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Mark all seen'
-    )
-    markAllBtn?.click()
-    flush()
+    clickButton(host, 'Mark all seen')
     expect(host.textContent).toContain('All changes marked seen')
 
     // Updating src/one.ts flips it back to Updated and brings it into Unreviewed!
@@ -165,8 +191,7 @@ describe('ReviewPane since-last-seen UI', () => {
       },
     })
 
-    const host = document.createElement('div')
-    document.body.appendChild(host)
+    const host = mountHost()
     const [source, setSource] = createSignal<'git' | 'last-turn'>('last-turn')
     const [requested, setRequested] = createSignal<{ path: string; nonce: number } | null>(null)
 
@@ -178,21 +203,8 @@ describe('ReviewPane since-last-seen UI', () => {
           onSourceChange={setSource}
           requestedGitSelection={requested()}
           onConsumeRequestedGitSelection={() => setRequested(null)}
-          agentReview={{
-            changes: [makeChange('c1', 'src/one.ts', 'diff-1')],
-            error: null,
-            keep: async () => {},
-            revert: async () => {},
-            keepHunk: async () => {},
-            revertHunk: async () => {},
-            revertAll: async () => {},
-            clear: async () => {},
-          }}
-          comments={[]}
-          onAddComment={() => {}}
-          onRemoveComment={() => {}}
-          fileContentFor={() => null}
-          ensureFileContent={async () => null}
+          agentReview={emptyAgentReview(() => [makeChange('c1', 'src/one.ts', 'diff-1')])}
+          {...baseCommentProps}
         />
       ),
       host
@@ -200,37 +212,84 @@ describe('ReviewPane since-last-seen UI', () => {
 
     try {
       // Enable Unreviewed filter while still on last-turn.
-      const unreviewedBtn = [...host.querySelectorAll('button')].find((b) =>
-        b.textContent?.includes('Unreviewed')
-      )
-      unreviewedBtn?.click()
-      flush()
+      clickButton(host, 'Unreviewed')
 
       // Clicking a seen git file switches to 'git' and starts async getStatus.
       setRequested({ path: 'src/seen.ts', nonce: 1 })
       flush()
       expect(source()).toBe('git')
 
-      resolveStatus?.({
-        branch: 'main',
-        upstream: null,
-        ahead: 0,
-        behind: 0,
-        isDetached: false,
-        hasConflicts: false,
-        operation: 'none',
-        stashCount: 0,
-        totalAdded: 2,
-        totalRemoved: 1,
-        files: [gitFile],
-      })
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      flush()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      flush()
+      resolveStatus?.(makeGitStatus([gitFile]))
+      await settle()
 
       // Deferred pendingFocusPath resolution must reveal the seen file card.
       expect(host.querySelector('[data-review-path="src/seen.ts"]')).not.toBeNull()
+    } finally {
+      dispose()
+      Object.defineProperty(window, 'openpi', { configurable: true, value: prevOpenpi })
+    }
+  })
+
+  it('reloads pruned diff for a collapsed seen git file so same-line-count edits flip to Updated', async () => {
+    const gitFiles = [
+      { path: 'src/first.ts', status: 'M' as const, staged: false, added: 1, removed: 1 },
+      { path: 'src/collapsed.ts', status: 'M' as const, staged: false, added: 1, removed: 1 },
+    ]
+    let collapsedPatch = '@@ -1 +1 @@\n-old\n+new-v1\n'
+    let onStatusCb: (() => void) | undefined
+    const getDiff = vi.fn(async (p: string) => ({
+      path: p,
+      status: 'M' as const,
+      staged: false,
+      rawPatch: p === 'src/collapsed.ts' ? collapsedPatch : '@@ -1 +1 @@\n-a\n+b\n',
+      oldContent: '',
+      newContent: '',
+      isBinary: false,
+    }))
+    const prevOpenpi = window.openpi
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      value: {
+        git: {
+          getStatus: vi.fn(async () => makeGitStatus(gitFiles)),
+          getDiff,
+          onStatusChanged: vi.fn((cb: () => void) => {
+            onStatusCb = cb
+            return () => {}
+          }),
+        },
+      },
+    })
+    const host = mountHost()
+    const [syncVer, setSyncVer] = createSignal(0)
+    const dispose = render(
+      () => (
+        <ReviewPane
+          cwd="/repo"
+          source="git"
+          onSourceChange={() => {}}
+          gitSyncVersion={syncVer()}
+          agentReview={emptyAgentReview()}
+          {...baseCommentProps}
+        />
+      ),
+      host
+    )
+    try {
+      await settle()
+      clickButton(host, 'Mark all seen')
+      await settle()
+      clickButton(host, 'Unreviewed')
+      expect(host.querySelectorAll('[data-review-path]')).toHaveLength(0)
+
+      collapsedPatch = '@@ -1 +1 @@\n-old\n+new-v2\n'
+      setSyncVer(1)
+      onStatusCb?.()
+      await settle()
+
+      const updatedCard = host.querySelector('[data-review-path="src/collapsed.ts"]')
+      expect(updatedCard).not.toBeNull()
+      expect(updatedCard?.querySelector('.review-seen-badge')?.textContent).toBe('Updated')
     } finally {
       dispose()
       Object.defineProperty(window, 'openpi', { configurable: true, value: prevOpenpi })

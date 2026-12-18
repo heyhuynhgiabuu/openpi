@@ -3,8 +3,10 @@ import { render } from '@solidjs/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComposerChipsRow } from '../src/components/composer/ComposerChipsRow'
 import { TerminalSelectionAction } from '../src/components/terminal/TerminalSelectionAction'
+import { attachTerminalSelectionBridge } from '../src/components/terminal/terminalSelectionBridge'
 import { useAppFileManager } from '../src/hooks/useAppFileManager'
 import {
+  activeTerminalSelection,
   addTerminalSelection,
   clearActiveTerminalSelection,
   clearTerminalSelections,
@@ -113,5 +115,90 @@ describe('Terminal selection composer UI & file manager consumption', () => {
     expect(send.mock.calls[0]?.[0]).toContain('TypeError: x is undefined')
     expect(terminalSelections()).toHaveLength(0)
     dispose()
+  })
+
+  it('preserves terminal selections added while an earlier send awaits file reads', async () => {
+    let resolveRead: ((value: { content: string } | null) => void) | undefined
+    const prevOpenpi = window.openpi
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      value: {
+        readFile: vi.fn(
+          () =>
+            new Promise<{ content: string } | null>((resolve) => {
+              resolveRead = resolve
+            })
+        ),
+      },
+    })
+    const send = vi.fn()
+    addTerminalSelection({ text: 'first selection', cwd: '/repo' })
+
+    let fm: ReturnType<typeof useAppFileManager> | undefined
+    const dispose = createRoot((d) => {
+      fm = useAppFileManager({
+        cwd: () => '/repo',
+        input: () => 'hi',
+        send,
+        sessionKey: () => 'durable:1',
+      })
+      return d
+    })
+    try {
+      fm?.addAttachedFile('README.md')
+      flush()
+      void fm?.handleSend()
+      await Promise.resolve()
+      // User adds a new terminal selection while README.md is still being read.
+      addTerminalSelection({ text: 'second selection for next turn', cwd: '/repo' })
+      flush()
+      resolveRead?.({ content: '# Readme' })
+      await new Promise((r) => setTimeout(r, 0))
+      flush()
+
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send.mock.calls[0]?.[0]).toContain('first selection')
+      expect(send.mock.calls[0]?.[0]).not.toContain('second selection for next turn')
+      expect(terminalSelections().map((s) => s.text)).toEqual(['second selection for next turn'])
+    } finally {
+      dispose()
+      Object.defineProperty(window, 'openpi', { configurable: true, value: prevOpenpi })
+    }
+  })
+
+  it('restores activeTerminalSelection via bridge sync() when a hidden terminal becomes visible again', () => {
+    let visible = true
+    const fakeTerm = {
+      hasSelection: () => true,
+      getSelection: () => 'persisted selection',
+      clearSelection: vi.fn(),
+      onSelectionChange: () => ({ dispose: () => {} }),
+      attachCustomKeyEventHandler: () => {},
+    }
+    const bridge = attachTerminalSelectionBridge({
+      // SAFETY: test double implements the Terminal subset read by attachTerminalSelectionBridge.
+      term: fakeTerm as never,
+      tabId: 'term-1',
+      getCwd: () => '/repo',
+      getLabel: () => 'zsh',
+      isVisible: () => visible,
+      isDisposed: () => false,
+    })
+    bridge.sync()
+    flush()
+    expect(activeTerminalSelection()?.text).toBe('persisted selection')
+
+    // Tab hidden -> cleared by TerminalPane effect cleanup.
+    visible = false
+    clearActiveTerminalSelection('term-1')
+    flush()
+    expect(activeTerminalSelection()).toBeNull()
+
+    // Tab becomes visible again -> sync() restores Add to chat action.
+    visible = true
+    bridge.sync()
+    flush()
+    expect(activeTerminalSelection()?.text).toBe('persisted selection')
+    bridge.dispose()
   })
 })

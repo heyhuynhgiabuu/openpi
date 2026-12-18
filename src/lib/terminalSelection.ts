@@ -66,6 +66,11 @@ export function removeTerminalSelection(id: string): void {
   setTerminalSelectionsSignal((prev) => prev.filter((item) => item.id !== id))
 }
 
+export function removeTerminalSelectionsByIds(ids: ReadonlySet<string>): void {
+  if (ids.size === 0) return
+  setTerminalSelectionsSignal((prev) => prev.filter((item) => !ids.has(item.id)))
+}
+
 export function clearTerminalSelections(): void {
   setTerminalSelectionsSignal([])
 }

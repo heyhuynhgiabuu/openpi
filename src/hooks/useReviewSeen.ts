@@ -17,6 +17,7 @@ interface UseReviewSeenOptions {
   source: Accessor<ReviewSource>
   items: Accessor<ReviewItem[]>
   gitDiffs: Accessor<Record<string, GitDiffState>>
+  ensureGitDiff?: (path: string) => void
 }
 
 export function useReviewSeen(options: UseReviewSeenOptions) {
@@ -54,8 +55,15 @@ export function useReviewSeen(options: UseReviewSeenOptions) {
     if (options.source() !== 'git') return
     const cwd = options.cwd()
     const source = options.source()
+    const seen = seenMap()
+    const diffs = options.gitDiffs()
     for (const [path, fp] of fingerprintsByPath()) {
-      if (fp.diffHash !== null) backfillReviewDiffHash(cwd, source, path, fp)
+      if (fp.diffHash !== null) {
+        backfillReviewDiffHash(cwd, source, path, fp)
+      } else if (options.ensureGitDiff && seen.has(path) && !diffs[path]) {
+        // Reload pruned/unloaded diffs for seen files so same-line-count edits flip back to Updated.
+        options.ensureGitDiff(path)
+      }
     }
   })
 

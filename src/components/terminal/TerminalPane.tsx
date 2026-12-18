@@ -14,7 +14,10 @@ import { terminalThemeFor } from './terminalTheme'
 import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
 import { clearActiveTerminalSelection } from '../../lib/terminalSelection'
 import { publishTerminalSnippet, snippetFromLines } from '../../lib/terminalSnippet'
-import { attachTerminalSelectionBridge } from './terminalSelectionBridge'
+import {
+  attachTerminalSelectionBridge,
+  type TerminalSelectionBridge,
+} from './terminalSelectionBridge'
 import 'nerdfonts-web/nf.css'
 
 interface Props {
@@ -50,6 +53,7 @@ export function TerminalPane(props: Props) {
   let containerRef!: HTMLDivElement
   let term: Terminal | null = null
   let fitAddon: FitAddon | null = null
+  let selectionBridge: TerminalSelectionBridge | null = null
   let ptyId: string | null = null
   const [terminalReady, setTerminalReady] = createSignal(false)
   const colorScheme = useColorScheme()
@@ -82,6 +86,7 @@ export function TerminalPane(props: Props) {
   createTrackedEffect(() => {
     if (!props.isVisible || !terminalReady()) return
     publishSnapshot()
+    selectionBridge?.sync()
     const sampler = setInterval(publishSnapshot, 2_000)
     return () => {
       clearInterval(sampler)
@@ -98,7 +103,6 @@ export function TerminalPane(props: Props) {
     let disposed = false
     let onDataDisposable: { dispose: () => void } | null = null
     let onTitleDisposable: { dispose: () => void } | null = null
-    let onSelectionDisposable: { dispose: () => void } | null = null
     let unsubData: (() => void) | null = null
     let unsubExit: (() => void) | null = null
 
@@ -164,7 +168,7 @@ export function TerminalPane(props: Props) {
       onTitleDisposable = nextTerm.onTitleChange((title) => {
         if (!disposed) props.onTitleChange?.(props.id, title)
       })
-      onSelectionDisposable = attachTerminalSelectionBridge({
+      selectionBridge = attachTerminalSelectionBridge({
         term: nextTerm,
         tabId: props.id,
         getCwd: () => props.cwd,
@@ -223,7 +227,8 @@ export function TerminalPane(props: Props) {
       disposed = true
       onDataDisposable?.dispose()
       onTitleDisposable?.dispose()
-      onSelectionDisposable?.dispose()
+      selectionBridge?.dispose()
+      selectionBridge = null
       clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()

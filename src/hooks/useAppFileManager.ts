@@ -7,8 +7,8 @@ import { useBrowserContext } from './useBrowserContext'
 import { useImageAttachments } from './useImageAttachments'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 import {
-  consumeTerminalSelections,
   formatTerminalSelectionsPrompt,
+  removeTerminalSelectionsByIds,
   terminalSelections,
 } from '../lib/terminalSelection'
 import { usePreviewTabs } from './usePreviewTabs'
@@ -80,6 +80,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const collectContextPrefix = async (originSession: string | null): Promise<string | null> => {
     const skills = loadedSkills()
     const files = attachedFiles()
+    const termSelections = terminalSelections()
     const skillReads =
       skills.length > 0
         ? await Promise.all(
@@ -114,10 +115,10 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     }
     const browserPrefix = browserCtx.collectPrefix()
     if (browserPrefix) prefix = prefix ? `${prefix}\n\n${browserPrefix}` : browserPrefix
-    const termSelections = consumeTerminalSelections()
     if (termSelections.length > 0) {
       const termPrefix = formatTerminalSelectionsPrompt(termSelections)
       prefix = prefix ? `${prefix}\n\n${termPrefix}` : termPrefix
+      removeTerminalSelectionsByIds(new Set(termSelections.map((s) => s.id)))
     }
     return prefix
   }

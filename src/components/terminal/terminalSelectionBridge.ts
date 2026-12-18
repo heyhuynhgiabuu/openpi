@@ -15,12 +15,17 @@ interface AttachTerminalSelectionOptions {
   onSendSelectionToChat?: (id: string, text: string) => void
 }
 
-export function attachTerminalSelectionBridge(options: AttachTerminalSelectionOptions): {
+export interface TerminalSelectionBridge {
   dispose: () => void
-} {
+  sync: () => void
+}
+
+export function attachTerminalSelectionBridge(
+  options: AttachTerminalSelectionOptions
+): TerminalSelectionBridge {
   const { term, tabId } = options
 
-  const onSelectionDisposable = term.onSelectionChange(() => {
+  const sync = (): void => {
     if (options.isDisposed() || !options.isVisible()) return
     const selected = term.hasSelection() ? term.getSelection() : ''
     if (selected.trim()) {
@@ -33,7 +38,9 @@ export function attachTerminalSelectionBridge(options: AttachTerminalSelectionOp
     } else {
       clearActiveTerminalSelection(tabId)
     }
-  })
+  }
+
+  const onSelectionDisposable = term.onSelectionChange(sync)
 
   term.attachCustomKeyEventHandler((event) => {
     if (event.type !== 'keydown' || !term.hasSelection()) return true
@@ -53,6 +60,7 @@ export function attachTerminalSelectionBridge(options: AttachTerminalSelectionOp
   })
 
   return {
+    sync,
     dispose: () => {
       onSelectionDisposable.dispose()
       clearActiveTerminalSelection(tabId)
