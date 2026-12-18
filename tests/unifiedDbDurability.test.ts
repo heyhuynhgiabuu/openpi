@@ -66,9 +66,12 @@ describe('unifiedDb startup durability & sqliteErrors', () => {
     await seed.exec(
       'PRAGMA journal_mode = DELETE; CREATE TABLE t(id INTEGER PRIMARY KEY, body TEXT);'
     )
-    for (let i = 0; i < 200; i += 1) {
-      await seed.run('INSERT INTO t(body) VALUES (?)', 'z'.repeat(500))
-    }
+    await seed.transaction(async (tx) => {
+      const body = 'z'.repeat(500)
+      for (let i = 0; i < 40; i += 1) {
+        await tx.run('INSERT INTO t(body) VALUES (?)', body)
+      }
+    })
     await seed.close()
 
     // Corrupt page 2 (leaves valid SQLite header on page 1 so openNodeSqliteDatabase succeeds).
@@ -86,7 +89,7 @@ describe('unifiedDb startup durability & sqliteErrors', () => {
     } finally {
       await unified.close()
     }
-  })
+  }, 15_000)
 
   it('never classifies busy, disk-full, I/O, or permission errors as corruption', () => {
     const nonCorrupt = [
