@@ -12,6 +12,8 @@ import {
   unmarkReviewPathSeen,
 } from '../lib/reviewSeenState'
 
+export const MAX_EAGER_SEEN_DIFF_RELOADS = 16
+
 interface UseReviewSeenOptions {
   cwd: Accessor<string>
   source: Accessor<ReviewSource>
@@ -57,12 +59,16 @@ export function useReviewSeen(options: UseReviewSeenOptions) {
     const source = options.source()
     const seen = seenMap()
     const diffs = options.gitDiffs()
+    const canEagerReload =
+      Boolean(options.ensureGitDiff) && seen.size <= MAX_EAGER_SEEN_DIFF_RELOADS
     for (const [path, fp] of fingerprintsByPath()) {
       if (fp.diffHash !== null) {
         backfillReviewDiffHash(cwd, source, path, fp)
-      } else if (options.ensureGitDiff && seen.has(path) && !diffs[path]) {
-        // Reload pruned/unloaded diffs for seen files so same-line-count edits flip back to Updated.
-        options.ensureGitDiff(path)
+      } else if (canEagerReload && !diffs[path]) {
+        const record = seen.get(path)
+        if (record && record.baseSig === fp.baseSig) {
+          options.ensureGitDiff?.(path)
+        }
       }
     }
   })

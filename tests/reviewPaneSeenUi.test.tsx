@@ -236,7 +236,6 @@ describe('ReviewPane since-last-seen UI', () => {
       { path: 'src/collapsed.ts', status: 'M' as const, staged: false, added: 1, removed: 1 },
     ]
     let collapsedPatch = '@@ -1 +1 @@\n-old\n+new-v1\n'
-    let onStatusCb: (() => void) | undefined
     const getDiff = vi.fn(async (p: string) => ({
       path: p,
       status: 'M' as const,
@@ -253,10 +252,7 @@ describe('ReviewPane since-last-seen UI', () => {
         git: {
           getStatus: vi.fn(async () => makeGitStatus(gitFiles)),
           getDiff,
-          onStatusChanged: vi.fn((cb: () => void) => {
-            onStatusCb = cb
-            return () => {}
-          }),
+          onStatusChanged: vi.fn(() => () => {}),
         },
       },
     })
@@ -284,7 +280,6 @@ describe('ReviewPane since-last-seen UI', () => {
 
       collapsedPatch = '@@ -1 +1 @@\n-old\n+new-v2\n'
       setSyncVer(1)
-      onStatusCb?.()
       await settle()
 
       const updatedCard = host.querySelector('[data-review-path="src/collapsed.ts"]')

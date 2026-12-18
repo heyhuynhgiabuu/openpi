@@ -2,7 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
-import { createTrackedEffect, createSignal, onSettled } from 'solid-js'
+import { createTrackedEffect, createSignal, onSettled, untrack } from 'solid-js'
 import {
   APPEARANCE_PREFERENCES_CHANGED_EVENT,
   type AppearancePreferences,
@@ -86,7 +86,7 @@ export function TerminalPane(props: Props) {
   createTrackedEffect(() => {
     if (!props.isVisible || !terminalReady()) return
     publishSnapshot()
-    selectionBridge?.sync()
+    untrack(() => selectionBridge?.sync())
     const sampler = setInterval(publishSnapshot, 2_000)
     return () => {
       clearInterval(sampler)
