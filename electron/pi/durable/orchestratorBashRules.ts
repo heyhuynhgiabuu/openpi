@@ -141,11 +141,15 @@ function isReadOnlyUniq(argTokens: readonly CommandToken[]): boolean {
   return true
 }
 
-function isReadOnlyGitRefList(rest: readonly string[], allowed: ReadonlySet<string>): boolean {
+function isReadOnlyGitRefList(
+  rest: readonly CommandToken[],
+  allowed: ReadonlySet<string>
+): boolean {
   if (rest.length === 0) return true
+  if (rest.some((t) => t.hasUnquotedGlob)) return false
   let hasListFlag = false
   for (let i = 0; i < rest.length; i += 1) {
-    const arg = rest[i]
+    const arg = rest[i]?.value
     if (arg === undefined) break
     const eqIdx = arg.indexOf('=')
     const flagName = eqIdx >= 0 ? arg.slice(0, eqIdx) : arg
@@ -198,9 +202,11 @@ export function gitHardeningArgsForSubcommand(sub: string): readonly string[] {
   return []
 }
 
-function isReadOnlyGit(args: readonly string[]): boolean {
+function isReadOnlyGit(argTokens: readonly CommandToken[]): boolean {
+  const args = argTokens.map((t) => t.value)
   const found = findReadOnlyGitSubcommand(args)
   if (!found) return false
+  const restTokens = argTokens.slice(found.subIndex + 1)
   const rest = args.slice(found.subIndex + 1)
   if (GIT_READONLY_SUBCOMMANDS.has(found.sub)) {
     if (
@@ -217,8 +223,8 @@ function isReadOnlyGit(args: readonly string[]): boolean {
     }
     return !rest.some(isDisallowedGitArg)
   }
-  if (found.sub === 'branch') return isReadOnlyGitRefList(rest, GIT_BRANCH_FLAGS)
-  if (found.sub === 'tag') return isReadOnlyGitRefList(rest, GIT_TAG_FLAGS)
+  if (found.sub === 'branch') return isReadOnlyGitRefList(restTokens, GIT_BRANCH_FLAGS)
+  if (found.sub === 'tag') return isReadOnlyGitRefList(restTokens, GIT_TAG_FLAGS)
   return false
 }
 
@@ -269,6 +275,6 @@ export function isReadOnlyCommandTokens(tokens: readonly CommandToken[]): boolea
     return !args.some((a) => a.startsWith('--f') || hasShortFlagChar(a, /[fF]/))
   }
   if (cmd === 'find') return !args.some((a) => FIND_MUTATING_FLAGS.has(a))
-  if (cmd === 'git') return isReadOnlyGit(args)
+  if (cmd === 'git') return isReadOnlyGit(argTokens)
   return false
 }

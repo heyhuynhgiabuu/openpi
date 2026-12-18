@@ -28,12 +28,12 @@ const GIT_SAFE_GLOBAL_ARGS =
   ' --no-pager -c core.fsmonitor=false -c core.pager=cat -c log.showSignature=false -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=false'
 
 function hasUnsafeShellConstructs(command: string): boolean {
+  if (command.includes('\0')) return true
   let quote: "'" | '"' | null = null
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i]
     const next = command[i + 1]
     if (ch === undefined) break
-    if (ch === '\0') return true
     if (quote === "'") {
       if (ch === "'") quote = null
       continue
