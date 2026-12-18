@@ -1,11 +1,14 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const root = resolve(import.meta.dirname, '..')
 const ciWorkflow = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
 const spec = readFileSync(resolve(root, 'tests/e2e/orchestratorAndSurfaces.spec.ts'), 'utf8')
-const runner = readFileSync(resolve(root, 'scripts/assertOrchestratorE2eRan.mjs'), 'utf8')
+const runnerPath = resolve(root, 'scripts/assertOrchestratorE2eRan.mjs')
+const runner = readFileSync(runnerPath, 'utf8')
 
 function orchestratorGateStep(): string {
   const start = ciWorkflow.indexOf('- name: Orchestrator & surfaces e2e (Linux)')
@@ -66,5 +69,109 @@ describe('orchestrator & surfaces gate e2e CI wiring', () => {
     expect(runner).toContain(
       "'verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork v2, and Side Question UI'"
     )
+  })
+
+  it('executes assertOrchestratorE2eRan.mjs and rejects skipped, missing-witness, wrong-file, and malformed reports', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'openpi-orch-gate-'))
+    const gateTitle =
+      'verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork v2, and Side Question UI'
+    const runChecker = (name: string, payload: string) => {
+      const reportPath = join(dir, name)
+      writeFileSync(reportPath, payload, 'utf8')
+      return spawnSync(process.execPath, [runnerPath, reportPath], { encoding: 'utf8' })
+    }
+    try {
+      const valid = runChecker(
+        'pass.json',
+        JSON.stringify({
+          stats: { expected: 1, skipped: 0, unexpected: 0, flaky: 0 },
+          suites: [
+            {
+              file: 'tests/e2e/orchestratorAndSurfaces.spec.ts',
+              specs: [
+                {
+                  title: gateTitle,
+                  tests: [
+                    {
+                      results: [
+                        {
+                          annotations: [
+                            {
+                              type: 'gate-body-completed',
+                              description: 'orchestrator-surfaces-e2e',
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      )
+      expect(valid.status).toBe(0)
+
+      const skipped = runChecker(
+        'skipped.json',
+        JSON.stringify({
+          stats: { expected: 0, skipped: 1, unexpected: 0, flaky: 0 },
+          suites: [],
+        })
+      )
+      expect(skipped.status).toBe(1)
+
+      const missingWitness = runChecker(
+        'no-witness.json',
+        JSON.stringify({
+          stats: { expected: 1, skipped: 0, unexpected: 0, flaky: 0 },
+          suites: [
+            {
+              file: 'tests/e2e/orchestratorAndSurfaces.spec.ts',
+              specs: [{ title: gateTitle, tests: [{ results: [{ annotations: [] }] }] }],
+            },
+          ],
+        })
+      )
+      expect(missingWitness.status).toBe(1)
+
+      const wrongFile = runChecker(
+        'wrong-file.json',
+        JSON.stringify({
+          stats: { expected: 1, skipped: 0, unexpected: 0, flaky: 0 },
+          suites: [
+            {
+              file: 'tests/e2e/other.spec.ts',
+              specs: [
+                {
+                  title: gateTitle,
+                  tests: [
+                    {
+                      results: [
+                        {
+                          annotations: [
+                            {
+                              type: 'gate-body-completed',
+                              description: 'orchestrator-surfaces-e2e',
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      )
+      expect(wrongFile.status).toBe(1)
+
+      const malformed = runChecker('malformed.json', '{not valid json')
+      expect(malformed.status).toBe(1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
