@@ -188,7 +188,7 @@ describe('Orchestrator plan-mode security hardening', () => {
     git('config', 'user.name', 'OpenPi Test')
     fs.writeFileSync(path.join(repo, '.gitattributes'), '*.txt diff=evil\n')
     fs.writeFileSync(path.join(repo, 'a.txt'), 'v1\n')
-    git('add', '.')
+    git('add', '--', '.gitattributes', 'a.txt')
     git('commit', '-m', 'init')
     git('config', 'diff.external', `sh -c "touch '${extMarker}'"`)
     git('config', 'diff.evil.textconv', `sh -c "touch '${tcMarker}'; cat"`)
