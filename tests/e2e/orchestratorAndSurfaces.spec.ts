@@ -65,7 +65,7 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
     'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real Electron orchestrator + surfaces)'
   )
 
-  test.setTimeout(180_000)
+  test.setTimeout(240_000)
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-orch-e2e-')))
   const workspace = initGitWorkspace()
   const home = path.join(profile, 'home')
@@ -77,6 +77,10 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
   try {
     fs.mkdirSync(agentDir, { recursive: true })
     stub = await startOrchestratorStubServer({
+      askQuestion: {
+        question: 'Which delivery format?',
+        options: ['(Recommended) Concise token', 'Verbose JSON'],
+      },
       planText: `1. Reply with the exact token ${COMPLETION_TOKEN}.`,
       completionHalves: COMPLETION_HALVES,
     })
@@ -192,34 +196,75 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
     await composer.fill('Run the orchestrator E2E handoff test.')
     await composer.press('Enter')
 
-    await expect(page.locator('.message-list')).toContainText(COMPLETION_TOKEN, {
+    // 3b. Planner calls `ask_question`: verify <AskQuestionDock> layout & Escape collapse (no abort).
+    const dock1 = page.locator('section[aria-label="Agent question"]')
+    await expect(dock1).toBeVisible({ timeout: 30_000 })
+    await expect(dock1).toContainText('Which delivery format?')
+    await expect(dock1.locator('.ask-dock-recommended')).toHaveText('Recommended')
+    const [dockBox, composerBox] = await Promise.all([dock1.boundingBox(), composer.boundingBox()])
+    expect(dockBox).not.toBeNull()
+    expect(composerBox).not.toBeNull()
+    if (dockBox && composerBox) {
+      expect(dockBox.y + dockBox.height).toBeLessThanOrEqual(composerBox.y + 4)
+      expect(dockBox.height).toBeLessThanOrEqual(420)
+      expect(dockBox.y).toBeGreaterThanOrEqual(0)
+    }
+    await dock1.focus()
+    await page.keyboard.press('Escape')
+    const expandBtn = dock1.locator('button[aria-label="Expand question"]')
+    await expect(expandBtn).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator('.error-toast')).toHaveCount(0)
+    await expandBtn.click()
+    await expect(dock1.getByText('Concise token')).toBeVisible()
+
+    // 3c. Real Electron restart: `ask_question` stays parked, suppressed on deferred screen, rehydrates on open.
+    await app.close()
+    app = undefined
+    app = await launchOpenPi(userDataDir, home)
+    const page2 = await app.firstWindow()
+    await page2.setViewportSize({ width: 1280, height: 800 })
+    await expect(page2.locator('#root')).not.toBeEmpty()
+    const sessionRow = page2.locator('.sidebar-session-open').first()
+    await expect(sessionRow).toBeVisible({ timeout: 30_000 })
+    await expect(page2.locator('section[aria-label="Agent question"]')).toHaveCount(0)
+    await sessionRow.click()
+
+    const dock2 = page2.locator('section[aria-label="Agent question"]')
+    await expect(dock2).toBeVisible({ timeout: 30_000 })
+    await dock2.getByText('Concise token').click()
+    await dock2.getByRole('button', { name: /Submit/i }).click()
+
+    await expect(page2.locator('.message-list')).toContainText(COMPLETION_TOKEN, {
       timeout: 60_000,
     })
-    expect(stub.requests.length).toBeGreaterThanOrEqual(2)
+    expect(stub.requests.length).toBeGreaterThanOrEqual(3)
     expect(stub.requests[0]?.model).toBe('stub-planner')
-    expect(stub.requests[0]?.hasToolResult).toBe(false)
-    expect(stub.requests[1]?.model).toBe('stub-executor')
-    expect(stub.requests[1]?.hasToolResult).toBe(true)
-    await expect(page.locator('.message-list')).not.toContainText('openpi.orchestrator.review')
+    expect(stub.requests[0]?.toolResultCount).toBe(0)
+    expect(stub.requests[1]?.model).toBe('stub-planner')
+    expect(stub.requests[1]?.toolResultCount).toBe(1)
+    expect(stub.requests[1]?.rawBody).toContain('A1: (Recommended) Concise token')
+    expect(stub.requests[2]?.model).toBe('stub-executor')
+    expect(stub.requests[2]?.toolResultCount).toBe(2)
+    await expect(page2.locator('.message-list')).not.toContainText('openpi.orchestrator.review')
 
     // 4. Fork v2 -> Forked from banner
-    const forkBtn = page.locator('button[title="Fork conversation from here"]').first()
+    const forkBtn = page2.locator('button[title="Fork conversation from here"]').first()
     await forkBtn.click({ force: true })
-    await expect(page.locator('nav.forked-from-banner')).toContainText('Forked from', {
+    await expect(page2.locator('nav.forked-from-banner')).toContainText('Forked from', {
       timeout: 20_000,
     })
 
     // 5. Side Question Composer UI parity
-    if (!(await page.locator('.overview-float-card').isVisible())) {
-      await page.getByRole('button', { name: 'Toggle Overview Panel' }).click()
+    if (!(await page2.locator('.overview-float-card').isVisible())) {
+      await page2.getByRole('button', { name: 'Toggle Overview Panel' }).click()
     }
-    await page.locator('.rp-overview-item', { hasText: 'Side Question' }).click()
-    await expect(page.locator('.side-question .composer-box.side-question-box')).toBeVisible({
+    await page2.locator('.rp-overview-item', { hasText: 'Side Question' }).click()
+    await expect(page2.locator('.side-question .composer-box.side-question-box')).toBeVisible({
       timeout: 10_000,
     })
-    await expect(page.locator('textarea[aria-label="Side question input"]')).toBeVisible()
-    await page.locator('button[aria-label="Attach workspace file"]').click()
-    await expect(page.locator('input[aria-label="Filter files to attach"]')).toBeVisible({
+    await expect(page2.locator('textarea[aria-label="Side question input"]')).toBeVisible()
+    await page2.locator('button[aria-label="Attach workspace file"]').click()
+    await expect(page2.locator('input[aria-label="Filter files to attach"]')).toBeVisible({
       timeout: 10_000,
     })
 

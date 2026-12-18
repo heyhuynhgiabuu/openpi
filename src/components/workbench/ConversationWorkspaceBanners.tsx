@@ -1,4 +1,4 @@
-import { Show } from 'solid-js'
+import { createSignal, Show } from 'solid-js'
 import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
 
 type OpenPiSession = ReturnType<typeof useOpenPiSession>
@@ -7,6 +7,17 @@ export function ConversationWorkspaceBanners(props: {
   session: OpenPiSession
   showRemoteSessionBar: boolean
 }) {
+  const [dismissedNoticeKey, setDismissedNoticeKey] = createSignal<string | null>(null)
+  const noticeKey = () => {
+    const notice = props.session.ready?.notice
+    return notice ? `${props.session.ready?.sessionFile ?? ''}\0${notice}` : null
+  }
+  const activeNotice = () => {
+    const key = noticeKey()
+    if (!key || dismissedNoticeKey() === key) return null
+    return props.session.ready?.notice ?? null
+  }
+
   return (
     <>
       <Show when={props.showRemoteSessionBar}>
@@ -24,6 +35,21 @@ export function ConversationWorkspaceBanners(props: {
             {(workspace) => <span> — {workspace()}</span>}
           </Show>
         </div>
+      </Show>
+
+      <Show when={activeNotice()}>
+        {(getNotice) => (
+          <output class="session-notice-banner">
+            <span>{getNotice()}</span>
+            <button
+              type="button"
+              aria-label="Dismiss notice"
+              onClick={() => setDismissedNoticeKey(noticeKey())}
+            >
+              ×
+            </button>
+          </output>
+        )}
       </Show>
 
       <Show when={props.session.error}>

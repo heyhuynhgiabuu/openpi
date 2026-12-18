@@ -78,7 +78,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 2,742 passed tests (+ 1 opt-in live-SSH skipped) across 457 files plus `npm run smoke:electron` and four automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, and `orchestratorAndSurfaces.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,752 passed tests (+ 1 opt-in live-SSH skipped) across 460 files plus `npm run smoke:electron` and four automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, and `orchestratorAndSurfaces.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 

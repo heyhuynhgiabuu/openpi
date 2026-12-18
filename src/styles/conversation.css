@@ -3062,6 +3062,30 @@
   flex-shrink: 0;
   animation: pulse 2s infinite;
 }
+.session-notice-banner {
+  margin: 0 18px 10px;
+  padding: 9px 13px;
+  border-radius: var(--r-lg);
+  background: var(--surface-soft);
+  border: 1px solid var(--hairline-strong, var(--hairline));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.session-notice-banner button {
+  border: none;
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+.session-notice-banner button:hover {
+  color: var(--ink);
+}
 .error-toast {
   margin: 0 18px 10px;
   padding: 10px 13px;

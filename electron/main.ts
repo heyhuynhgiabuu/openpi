@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { registerLazyOAuthFlows } from '@earendil-works/pi-ai/lazy-oauth'
 import { IPC, type OutputLine } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
@@ -41,6 +41,7 @@ import { openPermissionStore, type PermissionStore } from './services/permission
 import { registerHardProtectedRoots } from './services/protectedPaths'
 import { warmMacosSandbox } from './services/macosSandbox'
 import { registerUnifiedShutdown } from './services/mainAppShutdown'
+import { handleStartupFailure, notifyCorruptRecovery } from './services/sqliteErrors'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
 import { createRemoteTargetStore, type RemoteTargetStore } from './session/remoteTargetStore'
 import { createNotificationMainWiring } from './session/notificationMain'
@@ -173,108 +174,109 @@ function createWindow(): void {
   })
 }
 
-// Register localfile:// before app ready so the sandboxed renderer can load local images.
 registerLocalFileScheme()
-app.whenReady().then(async () => {
-  if (process.platform === 'darwin') app.dock?.setIcon(dockIconPath())
+app
+  .whenReady()
+  .then(async () => {
+    if (process.platform === 'darwin') app.dock?.setIcon(dockIconPath())
+    handleLocalFileProtocol(() => sessionHost.resolveActiveCwd() || null)
+    await installNetworkProxy({
+      log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
+    })
 
-  // Deferred workspaces (no session yet) still preview images.
-  handleLocalFileProtocol(() => sessionHost.resolveActiveCwd() || null)
-  await installNetworkProxy({
-    log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
-  })
-
-  registerHardProtectedRoots([app.getPath('userData')])
-  warmMacosSandbox((text) => emitOutputLine({ level: 'warn', text, ts: Date.now() }))
-  unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'))
-  sessionIndex = await SessionIndexStore.open(unifiedDb.db)
-  permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
-  notifications.open(unifiedDb.db)
-  remoteTargetStore = createRemoteTargetStore(
-    unifiedDb.db,
-    path.join(app.getPath('userData'), 'ssh_known_hosts')
-  )
-  const resolveRemoteBinary = createPiEnvDaemonResolver({
-    resourcesPath: process.resourcesPath,
-    cacheDir: path.join(app.getPath('userData'), 'pi-env-cache'),
-    appVersion: app.getVersion(),
-  })
-  setSessionIndex(sessionIndex)
-  sessionHost.setSessionHostSessionIndex(sessionIndex)
-
-  durableMainHost = createDurableMainHost({
-    unifiedDb,
-    sessionIndex,
-    permissionStore,
-    getAgentDir,
-    emitSidecarMessage: handleSidecarMessage,
-    emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
-    onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
-    onActivityUpdate: (entry) => mainWindow?.webContents.send(IPC.SESSION_ACTIVITY_UPDATE, entry),
-    captureNotification: notifications.captureNotification,
-    onSessionIndexChanged: () => mainWindow?.webContents.send(IPC.SESSION_INDEX_UPDATED),
-    resolveSshTarget: (targetId) =>
-      Promise.resolve(remoteTargetStore?.resolveSshTarget(targetId) ?? null),
-    resolveRemoteBinary,
-    log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
-  })
-  sessionHost.setSessionHostDurableHost(durableMainHost)
-
-  remoteHost = createRemoteHost({
-    sessionIndex: () => sessionIndex,
-    getAgentDir,
-    getSessionState: sessionHost.getSessionState,
-    activeWorkspacePath: sessionHost.activeWorkspacePath,
-    subscribeView: (listener) =>
-      durableMainHost
-        ? durableMainHost.subscribeActiveConversationView(listener)
-        : Promise.resolve(null),
-    getDurableTrajectory: (conversationId) => {
-      if (!durableMainHost) throw new Error('Durable host is not ready')
-      return durableMainHost.getSessionTrajectory(conversationId)
-    },
-    onRemoteEnabled: async () => {
-      await durableMainHost?.replayPendingUiGates()
-    },
-    sendSidecar: (cmd) => durableMainHost?.sendCommand(cmd) ?? false,
-    onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
-    shellDir: defaultShellDir({
-      packaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      appPath: app.getAppPath(),
-    }),
-  })
-  sessionHost.setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
-  sessionHost.setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
-  sessionHost.setOnStopGitMonitoring(() => {
-    remoteGitPoll.stop()
-    void getGitHost().then((h) => (h.stopFileTreeWatch(), h.stopGitPoll()))
-    destroyLocalSearchHosts()
-  })
-  sessionHost.setOnMaybeCheckPiUpdate(() => {
-    void maybeCheckPiUpdateOnStartup().catch((err) =>
-      emitOutputLine({
-        level: 'warn',
-        text: `[updates] ${err instanceof Error ? err.message : String(err)}`,
-        ts: Date.now(),
-      })
+    const warnLog = (text: string) => emitOutputLine({ level: 'warn', text, ts: Date.now() })
+    registerHardProtectedRoots([app.getPath('userData')])
+    warmMacosSandbox(warnLog)
+    unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'), {
+      recoverOnCorrupt: true,
+      onWarn: warnLog,
+    })
+    sessionIndex = await SessionIndexStore.open(unifiedDb.db)
+    permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
+    notifications.open(unifiedDb.db)
+    remoteTargetStore = createRemoteTargetStore(
+      unifiedDb.db,
+      path.join(app.getPath('userData'), 'ssh_known_hosts')
     )
+    const resolveRemoteBinary = createPiEnvDaemonResolver({
+      resourcesPath: process.resourcesPath,
+      cacheDir: path.join(app.getPath('userData'), 'pi-env-cache'),
+      appVersion: app.getVersion(),
+    })
+    setSessionIndex(sessionIndex)
+    sessionHost.setSessionHostSessionIndex(sessionIndex)
+
+    durableMainHost = createDurableMainHost({
+      unifiedDb,
+      sessionIndex,
+      permissionStore,
+      getAgentDir,
+      emitSidecarMessage: handleSidecarMessage,
+      emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
+      onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
+      onActivityUpdate: (entry) => mainWindow?.webContents.send(IPC.SESSION_ACTIVITY_UPDATE, entry),
+      captureNotification: notifications.captureNotification,
+      onSessionIndexChanged: () => mainWindow?.webContents.send(IPC.SESSION_INDEX_UPDATED),
+      resolveSshTarget: (targetId) =>
+        Promise.resolve(remoteTargetStore?.resolveSshTarget(targetId) ?? null),
+      resolveRemoteBinary,
+      log: (level, text) => emitOutputLine({ level, text, ts: Date.now() }),
+    })
+    sessionHost.setSessionHostDurableHost(durableMainHost)
+
+    remoteHost = createRemoteHost({
+      sessionIndex: () => sessionIndex,
+      getAgentDir,
+      getSessionState: sessionHost.getSessionState,
+      activeWorkspacePath: sessionHost.activeWorkspacePath,
+      subscribeView: (listener) =>
+        durableMainHost
+          ? durableMainHost.subscribeActiveConversationView(listener)
+          : Promise.resolve(null),
+      getDurableTrajectory: (conversationId) => {
+        if (!durableMainHost) throw new Error('Durable host is not ready')
+        return durableMainHost.getSessionTrajectory(conversationId)
+      },
+      onRemoteEnabled: async () => {
+        await durableMainHost?.replayPendingUiGates()
+      },
+      sendSidecar: (cmd) => durableMainHost?.sendCommand(cmd) ?? false,
+      onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
+      shellDir: defaultShellDir({
+        packaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(),
+      }),
+    })
+    sessionHost.setOnSessionStateChanged(() => remoteHost?.notifyCapabilities())
+    sessionHost.setOnRestartGitMonitoring((cwd) => void restartGitMonitoring(cwd))
+    sessionHost.setOnStopGitMonitoring(() => {
+      remoteGitPoll.stop()
+      void getGitHost().then((h) => (h.stopFileTreeWatch(), h.stopGitPoll()))
+      destroyLocalSearchHosts()
+    })
+    sessionHost.setOnMaybeCheckPiUpdate(() => {
+      void maybeCheckPiUpdateOnStartup().catch((err) =>
+        warnLog(`[updates] ${err instanceof Error ? err.message : String(err)}`)
+      )
+    })
+    registerHandlers()
+    initAutoUpdater(() => mainWindow)
+    createWindow()
+    notifyCorruptRecovery(unifiedDb.recoveredFromCorruptPath, (o) => dialog.showMessageBox(o))
+    appInitialized = true
+    startStatusWatchers({
+      getMainWindow: () => mainWindow,
+      getSessionIndex: () => sessionIndex,
+      checkForAppUpdate,
+    })
+    artifactWatcher = startArtifactWatcher({
+      getMainWindow: () => mainWindow,
+      getWorkspacePath: artifactWorkspacePath,
+    })
+    app.on('before-quit', () => artifactWatcher?.stop())
   })
-  registerHandlers()
-  initAutoUpdater(() => mainWindow)
-  createWindow()
-  appInitialized = true
-  startStatusWatchers({
-    getMainWindow: () => mainWindow,
-    getSessionIndex: () => sessionIndex,
-    checkForAppUpdate,
-  })
-  artifactWatcher = startArtifactWatcher({
-    getMainWindow: () => mainWindow,
-    getWorkspacePath: artifactWorkspacePath,
-  })
-  app.on('before-quit', () => artifactWatcher?.stop())
-})
+  .catch((err) => handleStartupFailure(err, dialog.showErrorBox, (code) => app.exit(code)))
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })

@@ -175,6 +175,7 @@ export const sessionReadySchema = z.object({
   parentSessionTitle: z.string().nullable().optional(),
   parentSessionAvailable: z.boolean().optional(),
   parentSessionArchived: z.boolean().optional(),
+  notice: z.string().nullable().optional(),
 })
 export type SessionReady = z.infer<typeof sessionReadySchema>
 

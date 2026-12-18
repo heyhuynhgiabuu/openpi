@@ -36,6 +36,7 @@ export function projectLiveAgentModel(
   if (!parsed.success) return fallback
 
   let model = fallback.model
+  let thinkingLevel = parsed.data.thinkingLevel ?? fallback.thinkingLevel
   const ref = parsed.data.model
   if (ref) {
     const resolved = models?.getModel(ref.provider, ref.modelId)
@@ -47,6 +48,11 @@ export function projectLiveAgentModel(
         reasoning: resolved.reasoning,
         contextWindow: resolved.contextWindow,
       }
+    } else if (models !== undefined) {
+      // Saved `pi.agent` model is missing from the loaded registry: yield to attached fallback
+      // (`fallback.model` / `fallback.thinkingLevel`) instead of synthesizing a ghost model.
+      model = fallback.model
+      thinkingLevel = fallback.thinkingLevel
     } else if (
       fallback.model &&
       fallback.model.provider === ref.provider &&
@@ -58,7 +64,6 @@ export function projectLiveAgentModel(
     }
   }
 
-  const thinkingLevel = parsed.data.thinkingLevel ?? fallback.thinkingLevel
   return { model, thinkingLevel }
 }
 

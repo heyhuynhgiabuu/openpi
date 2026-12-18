@@ -5,6 +5,7 @@
  * both files under the size cap.
  */
 import { randomUUID } from 'node:crypto'
+import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import { prepareActivePromptInput, type InputImageModelsRuntime } from '../pi/durable/inputImages'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { formatQueuedTexts } from '../pi/durable/queueText'
@@ -17,7 +18,8 @@ type InputCommand = Extract<SidecarCommand, { type: 'prompt' | 'steer' | 'follow
 export type InputHarness = Pick<
   MultiDurableHarness,
   'renderInput' | 'prompt' | 'queue' | 'getImageProcessor'
->
+> &
+  Partial<Pick<MultiDurableHarness, 'agentState' | 'configure'>>
 
 export type InputCommandDeps = Pick<
   DurableMainCommandDeps,
@@ -33,6 +35,34 @@ export async function dispatchInputCommand(
   deps: InputCommandDeps
 ): Promise<void> {
   const convId = active.conversationId
+  if (harness.agentState && harness.configure) {
+    const [state, runtime] = await Promise.all([
+      harness.agentState(convId),
+      deps.getModelsRuntime(),
+    ])
+    const savedMissing =
+      state.model !== undefined &&
+      runtime.models.getModel(state.model.provider, state.model.modelId) === undefined
+    if (savedMissing && state.model) {
+      const fallback = active.model
+        ? runtime.models.getModel(active.model.provider, active.model.id)
+        : undefined
+      if (fallback) {
+        const clamped = clampThinkingLevel(fallback, active.thinkingLevel)
+        await harness.configure(convId, {
+          model: { provider: fallback.provider, modelId: fallback.id },
+          thinkingLevel: clamped,
+        })
+        active.thinkingLevel = clamped
+      } else {
+        deps.emitMessage({
+          type: 'session_error',
+          message: `Model ${state.model.provider}/${state.model.modelId} is unavailable. Sign in or select another model before sending.`,
+        })
+        return
+      }
+    }
+  }
   const expanded = await harness.renderInput(convId, cmd.text.trim())
   const parsed = promptText(cmd, () => expanded, cmd.type === 'prompt' ? 'prompt' : 'queue')
   if (parsed.unknownCommand) {
