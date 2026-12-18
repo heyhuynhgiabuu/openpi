@@ -23,9 +23,11 @@ const BANNED_PACKAGES = [
   '@earendil-works/pi-agent-core',
   'better-sqlite3',
   '@types/better-sqlite3',
+  '@ff-labs/fff-node',
+  'ffi-rs',
 ] as const
 const BANNED_SPEC_PATTERN =
-  '(?:@earendil-works\\/pi-(?:coding-agent|tui|agent-core)|@types\\/better-sqlite3|better-sqlite3)'
+  '(?:@earendil-works\\/pi-(?:coding-agent|tui|agent-core)|@types\\/better-sqlite3|better-sqlite3|@ff-labs\\/fff-node|ffi-rs)'
 const BANNED_IMPORT_RE = new RegExp(
   `(?:from\\s+['"]|import\\s+['"]|import\\s*\\(\\s*['"]|require(?:\\.resolve)?\\s*\\(\\s*['"]|import\\.meta\\.resolve\\s*\\(\\s*['"]|vi\\.mock\\s*\\(\\s*['"]|reference\\s+types=['"])${BANNED_SPEC_PATTERN}`
 )

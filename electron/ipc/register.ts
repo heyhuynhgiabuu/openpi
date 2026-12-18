@@ -8,7 +8,6 @@ import { registerProviderHandlers } from '../pi/providerHost'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import { checkPiUpdate, installPiUpdate } from '../pi/updater'
 import type * as CustomizationsHost from '../services/customizations'
-import type * as FffHost from '../services/fffHost'
 import { emitSessionError, playSoundEffectId } from '../services/notificationHost'
 import type { PermissionStore } from '../services/permissionStore'
 import { registerHtmlPreviewIpc } from '../services/previewProtocol'
@@ -74,8 +73,6 @@ interface RegisterMainIpcHandlersDeps {
   getRemoteTargetStore?: () => RemoteTargetStore | null
   getRemoteHost: () => RemoteHost | null
   getCustomizationsHost: () => Promise<typeof CustomizationsHost>
-  getFffHost: () => Promise<typeof FffHost>
-  ensureFffInitialized: (cwd: string) => Promise<typeof FffHost | null>
   getGitHost: () => Promise<typeof GitHost>
   restartGitMonitoring: (cwd: string) => Promise<void>
   hasPtyHost: () => boolean
@@ -199,7 +196,6 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getCwd: () => localOnly(threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace()),
     getWorkspaceKey: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
     getDurableMainHost: sessionHost.getDurableMainHost,
-    ensureFffInitialized: deps.ensureFffInitialized,
   })
   registerResourcesIpc({
     ipcMain: deps.ipcMain,

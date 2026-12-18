@@ -62,16 +62,8 @@ describe('release artifact contract', () => {
     expect(releaseWorkflow).toContain(
       `node scripts/verifyMacPackage.mjs "$VERSION" "\${{ matrix.arch }}"`
     )
-    expect(expectedMacNativePackages('arm64')).toEqual([
-      '@ff-labs/fff-bin-darwin-arm64',
-      '@lydell/node-pty-darwin-arm64',
-      '@yuuang/ffi-rs-darwin-arm64',
-    ])
-    expect(expectedMacNativePackages('x64')).toEqual([
-      '@ff-labs/fff-bin-darwin-x64',
-      '@lydell/node-pty-darwin-x64',
-      '@yuuang/ffi-rs-darwin-x64',
-    ])
+    expect(expectedMacNativePackages('arm64')).toEqual(['@lydell/node-pty-darwin-arm64'])
+    expect(expectedMacNativePackages('x64')).toEqual(['@lydell/node-pty-darwin-x64'])
     expect(hasMacArchitecture('Mach-O 64-bit bundle arm64', 'arm64')).toBe(true)
     expect(hasMacArchitecture('Mach-O 64-bit bundle x86_64', 'arm64')).toBe(false)
     expect(hasMacArchitecture('Mach-O 64-bit bundle x86_64', 'x64')).toBe(true)

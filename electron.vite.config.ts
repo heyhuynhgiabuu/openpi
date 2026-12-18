@@ -22,8 +22,6 @@ export default defineConfig({
           /^@earendil-works\/pi-env(\/.*)?$/,
           /^@earendil-works\/pi-images(\/.*)?$/,
           /^quickjs-wasi(\/.*)?$/,
-          '@ff-labs/fff-node',
-          'ffi-rs',
         ],
       },
     },

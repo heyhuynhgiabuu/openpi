@@ -163,7 +163,7 @@ export class McpOAuthManager {
   }
 
   async signIn(serverName: string, ctx: McpOAuthActionContext): Promise<McpMutationResult> {
-    if (!this.store.isCipherAvailable()) {
+    if (!(await this.store.isCipherAvailable())) {
       return {
         ok: false,
         error: 'OS credential encryption (safeStorage) is unavailable; cannot store OAuth tokens.',

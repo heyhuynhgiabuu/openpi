@@ -60,8 +60,6 @@ describe('main IPC sender authorization', () => {
           ReturnType<Parameters<typeof registerMainIpcHandlers>[0]['getSessionIndex']>
         >,
       getCustomizationsHost: vi.fn(),
-      getFffHost: vi.fn(),
-      ensureFffInitialized: vi.fn(),
       getGitHost: vi.fn(),
       restartGitMonitoring: vi.fn(),
       hasPtyHost: () => false,

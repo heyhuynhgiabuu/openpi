@@ -61,7 +61,7 @@ export class McpOAuthStore {
     return new McpOAuthStore(db, cipher)
   }
 
-  isCipherAvailable(): boolean {
+  isCipherAvailable(): Promise<boolean> {
     return this.cipher.isAvailable()
   }
 
@@ -95,7 +95,7 @@ export class McpOAuthStore {
           ? parsedRow.data.payload
           : Buffer.from(parsedRow.data.payload)
         // Fail closed when keychain encryption is unavailable for an existing stored row.
-        const plaintext = this.cipher.decrypt(buf)
+        const plaintext = await this.cipher.decrypt(buf)
         try {
           const parsed: unknown = JSON.parse(plaintext)
           if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -111,7 +111,7 @@ export class McpOAuthStore {
 
       save: async (state: McpOAuthState): Promise<void> => {
         const normalized: McpOAuthState = { ...state, serverUrl: canonicalUrl }
-        const encrypted = this.cipher.encrypt(JSON.stringify(normalized))
+        const encrypted = await this.cipher.encrypt(JSON.stringify(normalized))
         const hasTokens = normalized.tokens?.access_token ? 1 : 0
         const expiresAt =
           typeof normalized.tokensExpireAt === 'number' &&

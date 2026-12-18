@@ -88,7 +88,7 @@ export async function openEnvFileSearch(
   }
 }
 
-// ── Singleton local pi-env file searcher for Electron main (`fffHost`) ───────
+// ── Singleton local pi-env file searcher for Electron main ───────────────────
 
 let sharedConnection: Connection | null = null
 let activeCwd: string | null = null
@@ -147,18 +147,46 @@ export async function searchLocalPiEnvFiles(
   return result
 }
 
+/** List workspace relative file paths via local `pi-env` daemon; returns null if unavailable. */
+export async function listLocalPiEnvFiles(
+  cwd: string,
+  options?: { exclude?: readonly string[]; timeoutMs?: number }
+): Promise<string[] | null> {
+  const conn = getLocalConnection()
+  if (!conn) return null
+  try {
+    const env = new LocalExecutionEnv({ cwd, connection: conn })
+    const res = await env.listFiles(
+      cwd,
+      {
+        hidden: false,
+        gitignore: true,
+        exclude: options?.exclude ?? DEFAULT_DEFER_DIRS,
+        timeoutMs: options?.timeoutMs ?? 3_000,
+      },
+      BACKGROUND_CONTEXT
+    )
+    if (!res.ok) return null
+    return res.value.entries
+      .filter((entry) => entry.kind === 'file')
+      .map((entry) => entry.path.replace(/\\/g, '/'))
+  } catch {
+    return null
+  }
+}
+
 /** Close the active search handle (and optionally the local daemon connection). */
 export async function closeLocalPiEnvFileSearch(closeConnection = true): Promise<void> {
   const prev = activeSearchPromise
   activeSearchPromise = null
   activeCwd = null
+  const connToClose = closeConnection ? sharedConnection : null
+  if (closeConnection) sharedConnection = null
   if (prev) {
     const handle = await prev.catch(() => null)
     await handle?.close().catch(() => undefined)
   }
-  if (closeConnection && sharedConnection) {
-    const conn = sharedConnection
-    sharedConnection = null
-    await conn.close().catch(() => undefined)
+  if (connToClose) {
+    await connToClose.close().catch(() => undefined)
   }
 }

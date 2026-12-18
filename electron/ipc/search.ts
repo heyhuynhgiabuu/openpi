@@ -1,8 +1,10 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import type { IpcMain } from 'electron'
 import type { FffFileResult, FffGrepMatch } from '../../src/lib/ipc'
 import { fffFileSearchRequestSchema, fffGrepRequestSchema, IPC } from '../../src/lib/ipc'
-import type * as FffHost from '../services/fffHost'
 import { searchLocalWorkspaceFiles } from '../services/localFileSearch'
+import { grepLocalWorkspace, type WorkspaceGrepOpts } from '../services/workspaceGrep'
 import type { DurableMainHost } from '../session/durableMainHost'
 
 interface SearchIpcDeps {
@@ -10,12 +12,22 @@ interface SearchIpcDeps {
   getCwd: () => string | null
   getWorkspaceKey?: () => string | null
   getDurableMainHost?: () => DurableMainHost | null
-  ensureFffInitialized: (cwd: string) => Promise<typeof FffHost | null>
   searchLocalFiles?: (cwd: string, query: string, pageSize?: number) => Promise<FffFileResult[]>
+  grepLocalFiles?: (cwd: string, query: string, opts?: WorkspaceGrepOpts) => Promise<FffGrepMatch[]>
+}
+
+function resolveLocalDirectory(cwd: string | null): string | null {
+  if (!cwd || !path.isAbsolute(cwd)) return null
+  try {
+    return fs.statSync(cwd).isDirectory() ? path.resolve(cwd) : null
+  } catch {
+    return null
+  }
 }
 
 export function registerSearchIpc(deps: SearchIpcDeps): void {
   const searchLocalFiles = deps.searchLocalFiles ?? searchLocalWorkspaceFiles
+  const grepLocalFiles = deps.grepLocalFiles ?? grepLocalWorkspace
 
   deps.ipcMain.handle(
     IPC.FFF_FILE_SEARCH,
@@ -42,8 +54,11 @@ export function registerSearchIpc(deps: SearchIpcDeps): void {
       fffGrepRequestSchema.parse(raw)
     const cwd = deps.getCwd()
     if (!cwd) return []
-    const host = await deps.ensureFffInitialized(cwd)
-    if (!host) return []
-    return host.fffGrep(query, { mode, smartCase, maxMatchesPerFile, timeBudgetMs })
+    if (!deps.grepLocalFiles) {
+      const resolved = resolveLocalDirectory(cwd)
+      if (!resolved) return []
+      return grepLocalFiles(resolved, query, { mode, smartCase, maxMatchesPerFile, timeBudgetMs })
+    }
+    return grepLocalFiles(cwd, query, { mode, smartCase, maxMatchesPerFile, timeBudgetMs })
   })
 }

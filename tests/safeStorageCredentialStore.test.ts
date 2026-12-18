@@ -30,12 +30,12 @@ function makeTestCipher(options?: { available?: boolean }) {
   let decryptCalls = 0
   let encryptCalls = 0
   const cipher: CredentialCipher = {
-    isAvailable: () => available,
-    encrypt: (plaintext: string) => {
+    isAvailable: async () => available,
+    encrypt: async (plaintext: string) => {
       encryptCalls += 1
       return Buffer.from(Buffer.from(plaintext, 'utf8').map((byte) => byte ^ 0x5a))
     },
-    decrypt: (ciphertext: Buffer) => {
+    decrypt: async (ciphertext: Buffer) => {
       decryptCalls += 1
       return Buffer.from(ciphertext.map((byte) => byte ^ 0x5a)).toString('utf8')
     },
