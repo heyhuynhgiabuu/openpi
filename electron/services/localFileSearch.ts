@@ -1,6 +1,6 @@
+import type { FffFileResult } from '../../src/lib/ipc'
 import { closeLocalPiEnvFileSearch, searchLocalPiEnvFiles } from '../pi/durable/fileSearch'
 import { fallbackFileSearch } from './fffFallback'
-import type { FffFileResult } from './fffHost'
 
 /**
  * Local workspace file search using `pi-env@1.10.0` `openFileSearch` with pure-Node fallback.

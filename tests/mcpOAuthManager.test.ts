@@ -34,9 +34,9 @@ import { McpOAuthAuthorizationRequiredError } from '@earendil-works/pi-mcp/oauth
 function makeCipher(available = true) {
   let ok = available
   const cipher: CredentialCipher = {
-    isAvailable: () => ok,
-    encrypt: (s) => Buffer.from(s, 'utf-8'),
-    decrypt: (b) => b.toString('utf-8'),
+    isAvailable: async () => ok,
+    encrypt: async (s) => Buffer.from(s, 'utf-8'),
+    decrypt: async (b) => b.toString('utf-8'),
   }
   return { cipher, setAvailable: (v: boolean) => (ok = v) }
 }

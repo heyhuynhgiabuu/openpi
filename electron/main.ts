@@ -17,9 +17,7 @@ import { installProcessCrashHooks } from './services/processCrashHooks'
 import { handleLocalFileProtocol, registerLocalFileScheme } from './services/localFileProtocol'
 import {
   destroyLocalSearchHosts,
-  ensureFffInitialized,
   getCustomizationsHost,
-  getFffHost,
   getGitHost,
   getPtyHost,
   hasGitHost,
@@ -151,8 +149,6 @@ function registerHandlers(): void {
     emitNotificationsChanged: notifications.emitNotificationsChanged,
     getRemoteTargetStore: () => remoteTargetStore,
     getCustomizationsHost,
-    getFffHost,
-    ensureFffInitialized,
     getGitHost,
     restartGitMonitoring,
     hasPtyHost,

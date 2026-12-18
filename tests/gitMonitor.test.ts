@@ -11,8 +11,6 @@ const mocks = vi.hoisted(() => {
     gitHost,
     hasGitHost: vi.fn(() => true),
     getGitHost: vi.fn(async () => gitHost),
-    hasFffHost: vi.fn(() => false),
-    getFffHost: vi.fn(async () => ({ destroyFff: vi.fn(), destroyFffIfDifferent: vi.fn() })),
     destroyLocalSearchHosts: vi.fn(),
   }
 })
@@ -20,8 +18,6 @@ const mocks = vi.hoisted(() => {
 vi.mock('../electron/services/mainHosts', () => ({
   hasGitHost: mocks.hasGitHost,
   getGitHost: mocks.getGitHost,
-  hasFffHost: mocks.hasFffHost,
-  getFffHost: mocks.getFffHost,
   destroyLocalSearchHosts: mocks.destroyLocalSearchHosts,
 }))
 

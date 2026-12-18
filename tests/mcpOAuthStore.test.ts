@@ -8,16 +8,16 @@ import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/
 
 function makeFakeCipher(available = true) {
   let isAvail = available
-  const decrypt = vi.fn((buf: Buffer) => {
+  const decrypt = vi.fn(async (buf: Buffer) => {
     if (!isAvail) throw new Error('safeStorage unavailable')
     return Buffer.from(buf.toString('utf-8'), 'base64').toString('utf-8')
   })
-  const encrypt = vi.fn((text: string) => {
+  const encrypt = vi.fn(async (text: string) => {
     if (!isAvail) throw new Error('safeStorage unavailable')
     return Buffer.from(Buffer.from(text, 'utf-8').toString('base64'), 'utf-8')
   })
   const cipher: CredentialCipher = {
-    isAvailable: () => isAvail,
+    isAvailable: async () => isAvail,
     encrypt,
     decrypt,
   }

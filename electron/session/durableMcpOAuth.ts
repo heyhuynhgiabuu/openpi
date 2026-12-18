@@ -34,15 +34,19 @@ export function createDurableAuthHosts(deps: {
   const ensureAuthSynced = () =>
     deps.isClosed()
       ? Promise.resolve()
-      : (authSyncPromise ??= getCredentialStore().then((credentialStore) =>
-          runStartupAuthSync({
+      : (authSyncPromise ??= getCredentialStore().then(async (credentialStore) => {
+          const safeStorageAvailable =
+            typeof safeStorage.isAsyncEncryptionAvailable === 'function'
+              ? await safeStorage.isAsyncEncryptionAvailable()
+              : safeStorage.isEncryptionAvailable()
+          return runStartupAuthSync({
             agentDir: deps.getAgentDir(),
             sessionIndex: deps.sessionIndex,
             credentialStore,
-            safeStorageAvailable: safeStorage.isEncryptionAvailable(),
+            safeStorageAvailable,
             emitWarning: (msg) => deps.log('warn', `[auth-import] ${msg}`),
           })
-        ))
+        }))
 
   const getMcpOAuth = (): Promise<McpOAuthManager> => {
     deps.assertOpen()

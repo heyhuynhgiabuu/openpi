@@ -20,31 +20,45 @@ import { z } from 'zod'
  */
 
 export interface CredentialCipher {
-  isAvailable(): boolean
-  encrypt(plaintext: string): Buffer
-  decrypt(ciphertext: Buffer): string
+  isAvailable(): Promise<boolean>
+  encrypt(plaintext: string): Promise<Buffer>
+  decrypt(ciphertext: Buffer): Promise<string>
 }
 
 export interface ElectronSafeStorageLike {
   isEncryptionAvailable(): boolean
   encryptString(plainText: string): Buffer
   decryptString(encrypted: Buffer): string
+  isAsyncEncryptionAvailable?(): Promise<boolean>
+  encryptStringAsync?(plainText: string): Promise<Buffer>
+  decryptStringAsync?(encrypted: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>
 }
 
 export function createElectronSafeStorageCipher(
   safeStorage: ElectronSafeStorageLike
 ): CredentialCipher {
+  const isAvailable = async (): Promise<boolean> =>
+    typeof safeStorage.isAsyncEncryptionAvailable === 'function'
+      ? safeStorage.isAsyncEncryptionAvailable()
+      : safeStorage.isEncryptionAvailable()
+
   return {
-    isAvailable: () => safeStorage.isEncryptionAvailable(),
-    encrypt: (plaintext: string) => {
-      if (!safeStorage.isEncryptionAvailable()) {
+    isAvailable,
+    encrypt: async (plaintext: string): Promise<Buffer> => {
+      if (!(await isAvailable())) {
         throw new Error('OS credential encryption (safeStorage) is unavailable; refusing plaintext')
       }
-      return safeStorage.encryptString(plaintext)
+      return typeof safeStorage.encryptStringAsync === 'function'
+        ? safeStorage.encryptStringAsync(plaintext)
+        : safeStorage.encryptString(plaintext)
     },
-    decrypt: (ciphertext: Buffer) => {
-      if (!safeStorage.isEncryptionAvailable()) {
+    decrypt: async (ciphertext: Buffer): Promise<string> => {
+      if (!(await isAvailable())) {
         throw new Error('OS credential encryption (safeStorage) is unavailable')
+      }
+      if (typeof safeStorage.decryptStringAsync === 'function') {
+        const decrypted = await safeStorage.decryptStringAsync(ciphertext)
+        return decrypted.result
       }
       return safeStorage.decryptString(ciphertext)
     },
@@ -163,7 +177,7 @@ export class SafeStorageCredentialStore implements CredentialStore {
       providerId
     )
     if (raw === undefined) return undefined
-    if (!this.cipher.isAvailable()) {
+    if (!(await this.cipher.isAvailable())) {
       throw new Error(
         `Cannot read credential for provider "${providerId}": OS encryption unavailable`
       )
@@ -177,7 +191,7 @@ export class SafeStorageCredentialStore implements CredentialStore {
       : Buffer.from(parsedRow.data.payload)
     let plaintext: string
     try {
-      plaintext = this.cipher.decrypt(blob)
+      plaintext = await this.cipher.decrypt(blob)
     } catch {
       throw new Error(`Failed to decrypt credential for provider "${providerId}"`)
     }
@@ -229,12 +243,12 @@ export class SafeStorageCredentialStore implements CredentialStore {
         if (!validated.success) {
           throw new Error(`Refusing to persist invalid credential for provider "${providerId}"`)
         }
-        if (!this.cipher.isAvailable()) {
+        if (!(await this.cipher.isAvailable())) {
           throw new Error(
             `Cannot store credential for provider "${providerId}": OS encryption unavailable`
           )
         }
-        const encrypted = this.cipher.encrypt(JSON.stringify(validated.data))
+        const encrypted = await this.cipher.encrypt(JSON.stringify(validated.data))
         await this.db.run(
           `INSERT INTO provider_credentials (provider_id, credential_type, payload, updated_at)
            VALUES (?, ?, ?, ?)

@@ -17,9 +17,9 @@ const dirs: string[] = []
 const dbs: SqliteDatabase[] = []
 
 const testCipher: CredentialCipher = {
-  isAvailable: () => true,
-  encrypt: (plaintext) => Buffer.from(plaintext, 'utf8'),
-  decrypt: (ciphertext) => ciphertext.toString('utf8'),
+  isAvailable: async () => true,
+  encrypt: async (plaintext) => Buffer.from(plaintext, 'utf8'),
+  decrypt: async (ciphertext) => ciphertext.toString('utf8'),
 }
 
 afterEach(async () => {

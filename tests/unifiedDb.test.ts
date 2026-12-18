@@ -20,9 +20,9 @@ function makeEnv(): { dbPath: string; wsDir: string } {
 }
 
 const testCipher = {
-  isAvailable: () => true,
-  encrypt: (plaintext: string) => Buffer.from(`enc:${plaintext}`, 'utf-8'),
-  decrypt: (ciphertext: Buffer) => ciphertext.toString('utf-8').replace(/^enc:/, ''),
+  isAvailable: async () => true,
+  encrypt: async (plaintext: string) => Buffer.from(`enc:${plaintext}`, 'utf-8'),
+  decrypt: async (ciphertext: Buffer) => ciphertext.toString('utf-8').replace(/^enc:/, ''),
 }
 
 afterEach(async () => {

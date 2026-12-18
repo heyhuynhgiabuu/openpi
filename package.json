@@ -50,7 +50,6 @@
     "@earendil-works/pi-env": "1.10.0",
     "@earendil-works/pi-mcp": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
-    "@ff-labs/fff-node": "^0.7.2",
     "@kobalte/core": "^2.1.0",
     "@lydell/node-pty": "^1.2.0-beta.12",
     "@pierre/diffs": "^1.7.2",

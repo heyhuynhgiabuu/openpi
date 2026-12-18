@@ -117,9 +117,11 @@ export function startStatusWatchers(deps: StatusWatcherDeps): void {
     remoteSessionFile = null
   })
 
-  setTimeout(() => {
-    void deps.checkForAppUpdate().catch(() => {
-      /* silently ignore network errors on startup */
-    })
-  }, 3000)
+  if (app.isPackaged) {
+    setTimeout(() => {
+      void deps.checkForAppUpdate().catch(() => {
+        /* silently ignore network errors on startup */
+      })
+    }, 3000)
+  }
 }

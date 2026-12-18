@@ -4,11 +4,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SUPPORTED_ARCHES = ['arm64', 'x64']
-const NATIVE_PACKAGE_PREFIXES = [
-  '@ff-labs/fff-bin-darwin',
-  '@lydell/node-pty-darwin',
-  '@yuuang/ffi-rs-darwin',
-]
+const NATIVE_PACKAGE_PREFIXES = ['@lydell/node-pty-darwin']
 
 export function expectedMacNativePackages(arch) {
   if (!SUPPORTED_ARCHES.includes(arch)) {
@@ -80,7 +76,6 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
   assertMachOArchitecture(framework, arch)
 
   const nativeFiles = [
-    resolve(unpackedModules, '@ff-labs', `fff-bin-darwin-${arch}`, 'libfff_c.dylib'),
     resolve(
       unpackedModules,
       '@lydell',
@@ -89,7 +84,6 @@ export function verifyMacPackage(version, arch, projectDir = process.cwd()) {
       `darwin-${arch}`,
       'pty.node'
     ),
-    resolve(unpackedModules, '@yuuang', `ffi-rs-darwin-${arch}`, `ffi-rs.darwin-${arch}.node`),
     resolve(unpackedModules, '@earendil-works', 'pi-env', 'bin', `pi-env-darwin-${arch}`, 'pi-env'),
   ]
 

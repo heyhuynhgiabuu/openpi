@@ -135,9 +135,9 @@ describe('durableMigration (Slice 3.3)', () => {
 
     const sessionIndex = await SessionIndexStore.openPath(':memory:')
     const cipher = {
-      isAvailable: () => true,
-      encrypt: (text: string) => Buffer.from(text, 'utf-8'),
-      decrypt: (buf: Buffer) => buf.toString('utf-8'),
+      isAvailable: async () => true,
+      encrypt: async (text: string) => Buffer.from(text, 'utf-8'),
+      decrypt: async (buf: Buffer) => buf.toString('utf-8'),
     }
     const store = await SafeStorageCredentialStore.open(sessionIndex.database, cipher)
 

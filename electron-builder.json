@@ -6,9 +6,6 @@
   "asar": true,
   "afterPack": "scripts/pruneNativePrebuilds.cjs",
   "asarUnpack": [
-    "node_modules/@ff-labs/**",
-    "node_modules/ffi-rs/**",
-    "node_modules/@yuuang/**",
     "node_modules/@lydell/**",
     "node_modules/@earendil-works/pi-env/bin/**",
     "node_modules/@earendil-works/pi-codemode/**",
