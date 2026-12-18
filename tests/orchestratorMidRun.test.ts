@@ -222,7 +222,8 @@ describe('openpi.orchestrator mid-run transitions & deferred tool sync', () => {
 
       const run = harness.prompt(id, 'Read README')
       await started.promise
-      await harness.setThinkingWithOrchestrator(id, 'high')
+      const applied = await harness.setThinkingWithOrchestrator(id, 'high')
+      expect(applied).toBe('medium')
       release.resolve()
 
       expect((await run).status).toBe('done')

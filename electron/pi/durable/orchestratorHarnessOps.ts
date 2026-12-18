@@ -198,13 +198,15 @@ export async function setThinkingWithOrchestrator(
   conversationId: number,
   level: ModelThinkingLevel,
   ctx: Context
-): Promise<void> {
+): Promise<ModelThinkingLevel> {
   const convId = conversationIdOf(conversationId)
   const snap = await harness.snapshot(OrchestratorDoc, convId, ctx)
   const isOrch = snap?.enabled === true
+  let appliedLevel: ModelThinkingLevel = level
   await harness.commit(async (tx) => {
     const agent = await tx.doc(AgentDoc, convId)
     agent.thinkingLevel = level
+    appliedLevel = level
     if (!isOrch) return
     const orch: OrchestratorState = await tx.doc(OrchestratorDoc, convId)
     if (!orch.enabled) return
@@ -221,7 +223,10 @@ export async function setThinkingWithOrchestrator(
         orch.phase = 'execute'
         orch.executeStartedAtTurn = live.run.turns
         delete orch.pendingReview
-        if (orch.executor) agent.thinkingLevel = orch.executor.thinkingLevel
+        if (orch.executor) {
+          agent.thinkingLevel = orch.executor.thinkingLevel
+          appliedLevel = orch.executor.thinkingLevel
+        }
       } else if (!split) {
         orch.phase = 'plan'
         delete orch.executeStartedAtTurn
@@ -238,6 +243,7 @@ export async function setThinkingWithOrchestrator(
       await updatePhaseModelTools(tx, convId, orch.phase ?? 'plan', true)
     }
   }, ctx)
+  return appliedLevel
 }
 
 export function createOrchestratorHarnessActions(
@@ -260,8 +266,9 @@ export function createOrchestratorHarnessActions(
       onChanged?.(conversationId)
     },
     async setThinkingWithOrchestrator(conversationId: number, level: ModelThinkingLevel) {
-      await setThinkingWithOrchestrator(harness, conversationId, level, ctx)
+      const applied = await setThinkingWithOrchestrator(harness, conversationId, level, ctx)
       onChanged?.(conversationId)
+      return applied
     },
   }
 }

@@ -114,20 +114,22 @@ export async function handleSetThinkingCommand(
     }
   }
   if (supported.length > 0 && !supported.includes(cmd.level)) return
-  await harness.setThinkingWithOrchestrator(active.conversationId, cmd.level)
-  active.thinkingLevel = cmd.level
-  try {
-    const modelKey = active.model ? `${active.model.provider}/${active.model.id}` : undefined
-    createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultThinkingLevel(
-      cmd.level,
-      modelKey
-    )
-  } catch (err) {
-    deps.log('warn', `[durable] failed to persist default thinking level: ${errorText(err)}`)
+  const appliedLevel = await harness.setThinkingWithOrchestrator(active.conversationId, cmd.level)
+  active.thinkingLevel = appliedLevel
+  if (appliedLevel === cmd.level) {
+    try {
+      const modelKey = active.model ? `${active.model.provider}/${active.model.id}` : undefined
+      createOpenPiSettingsStore({ agentDir: deps.getAgentDir() }).setDefaultThinkingLevel(
+        appliedLevel,
+        modelKey
+      )
+    } catch (err) {
+      deps.log('warn', `[durable] failed to persist default thinking level: ${errorText(err)}`)
+    }
   }
   deps.emitMessage({
     type: 'session_event',
-    event: { type: 'thinking_changed', level: cmd.level },
+    event: { type: 'thinking_changed', level: appliedLevel },
   })
 }
 
