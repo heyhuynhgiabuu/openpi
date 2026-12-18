@@ -15,6 +15,7 @@ import {
   CheckCircle2 as CheckCircle2Node,
   Check as CheckNode,
   ChevronDown as ChevronDownNode,
+  ChevronLeft as ChevronLeftNode,
   ChevronRight as ChevronRightNode,
   ChevronUp as ChevronUpNode,
   CircleAlert as CircleAlertNode,
@@ -26,6 +27,7 @@ import {
   Code2 as Code2Node,
   Command as CommandNode,
   Copy as CopyNode,
+  CornerDownLeft as CornerDownLeftNode,
   Download as DownloadNode,
   ExternalLink as ExternalLinkNode,
   FileCode2 as FileCode2Node,
@@ -52,6 +54,7 @@ import {
   LogOut as LogOutNode,
   Maximize2 as Maximize2Node,
   MessageCircle as MessageCircleNode,
+  MessageCircleQuestion as MessageCircleQuestionNode,
   MessageSquare as MessageSquareNode,
   Minimize2 as Minimize2Node,
   MonitorCog as MonitorCogNode,
@@ -180,6 +183,7 @@ export const Check = createIcon(CheckNode)
 export const CheckCheck = createIcon(CheckCheckNode)
 export const CheckCircle2 = createIcon(CheckCircle2Node)
 export const ChevronDown = createIcon(ChevronDownNode)
+export const ChevronLeft = createIcon(ChevronLeftNode)
 export const Camera = createIcon(CameraNode)
 export const ChevronRight = createIcon(ChevronRightNode)
 export const ChevronUp = createIcon(ChevronUpNode)
@@ -192,6 +196,7 @@ export const Clock3 = createIcon(Clock3Node)
 export const Code2 = createIcon(Code2Node)
 export const Command = createIcon(CommandNode)
 export const Copy = createIcon(CopyNode)
+export const CornerDownLeft = createIcon(CornerDownLeftNode)
 export const Download = createIcon(DownloadNode)
 export const ExternalLink = createIcon(ExternalLinkNode)
 export const File = createIcon(FileNode)
@@ -217,6 +222,7 @@ export const LogIn = createIcon(LogInNode)
 export const LogOut = createIcon(LogOutNode)
 export const Maximize2 = createIcon(Maximize2Node)
 export const MessageCircle = createIcon(MessageCircleNode)
+export const MessageCircleQuestion = createIcon(MessageCircleQuestionNode)
 export const MessageSquare = createIcon(MessageSquareNode)
 export const Minimize2 = createIcon(Minimize2Node)
 export const MonitorCog = createIcon(MonitorCogNode)

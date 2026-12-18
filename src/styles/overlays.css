@@ -3525,39 +3525,9 @@
   color: var(--ink);
   flex: 1;
 }
-.ask-progress-dots {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-.ask-progress-dot {
-  width: 8px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--hairline);
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  transition: background 0.15s;
-}
-.ask-progress-dot.is-active {
-  background: var(--ink);
-  width: 14px;
-}
 
 .ask-modal-body {
   padding: 0 16px 8px;
-}
-.ask-question-text {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0 0 4px;
-}
-.ask-question-hint {
-  font-size: 12px;
-  color: var(--mute);
-  margin: 0 0 10px;
 }
 
 .ask-options {
@@ -3589,71 +3559,6 @@
   background: rgba(91, 124, 246, 0.1);
   border-color: rgba(91, 124, 246, 0.4);
 }
-.ask-option--freetext {
-  align-items: center;
-}
-
-.ask-option-indicator {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1.5px solid var(--mute);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-top: 1px;
-  transition: border-color 0.1s;
-}
-.ask-option-indicator.is-checkbox {
-  border-radius: 4px;
-}
-.ask-option.is-selected .ask-option-indicator {
-  border-color: var(--accent, #5b7cf6);
-}
-.ask-option-indicator-fill {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent, #5b7cf6);
-}
-.ask-option-indicator.is-checkbox .ask-option-indicator-fill {
-  border-radius: 2px;
-}
-
-.ask-option-content {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-.ask-option-content--full {
-  width: 100%;
-}
-.ask-option-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-}
-.ask-option-desc {
-  font-size: 12px;
-  color: var(--mute);
-}
-
-.ask-freetext-input {
-  width: 100%;
-  background: transparent;
-  border: none;
-  outline: none;
-  font-size: 13px;
-  color: var(--ink);
-  font-family: inherit;
-  padding: 0;
-}
-.ask-freetext-input::placeholder {
-  color: var(--mute);
-}
 
 .ask-modal-footer {
   display: flex;
@@ -3661,43 +3566,6 @@
   justify-content: space-between;
   padding: 10px 16px 12px;
   border-top: 1px solid var(--hairline);
-}
-.ask-btn-dismiss {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--mute);
-  padding: 5px 0;
-}
-.ask-btn-dismiss:hover {
-  color: var(--ink);
-}
-.ask-btn-next {
-  background: var(--surface-3, rgba(255, 255, 255, 0.08));
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  padding: 6px 16px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-  cursor: pointer;
-  transition: background 0.1s;
-}
-.ask-btn-next:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
-.ask-btn-next.is-submit {
-  background: var(--accent, #5b7cf6);
-  border-color: transparent;
-  color: #fff;
-}
-.ask-btn-next.is-submit:hover:not(:disabled) {
-  filter: brightness(1.1);
-}
-.ask-btn-next:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 /* ── Secondary panel drag handle wrapper ──────────────────────────────── */

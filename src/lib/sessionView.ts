@@ -28,6 +28,7 @@ export const TOOL_LABEL: Record<string, string> = {
   ls: 'List',
   // Pi Subagents & Orchestrator
   task: 'Task',
+  ask_question: 'Ask',
   exit_plan_mode: 'Plan',
   enter_plan_mode: 'Review',
 }

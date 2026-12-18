@@ -3841,3 +3841,264 @@
   max-height: 240px;
   overflow-y: auto;
 }
+
+/* ── Docked Ask Question Card (above Composer) ──────────────────────────── */
+.ask-dock-wrap {
+  flex-shrink: 0;
+  padding: 0 18px 8px;
+}
+
+.main-panel-conversation .ask-dock-wrap {
+  padding-left: clamp(24px, 3.5vw, 48px);
+  padding-right: clamp(24px, 3.5vw, 48px);
+}
+
+.ask-dock-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--hairline-strong, var(--hairline));
+  border-radius: var(--r-lg, 12px);
+  box-shadow: var(--shadow-soft, 0 4px 16px rgba(0, 0, 0, 0.14));
+  overflow: hidden;
+}
+
+.ask-dock-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.ask-dock-wrap.is-collapsed .ask-dock-header {
+  border-bottom: none;
+}
+
+.ask-dock-icon {
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.ask-dock-question {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.ask-dock-pill {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-card, transparent);
+  color: var(--mute);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.ask-dock-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ask-dock-step-count {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  color: var(--mute);
+  padding: 0 3px;
+}
+
+.ask-dock-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--r-sm, 6px);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    color var(--duration-fast) var(--ease-ui);
+}
+
+.ask-dock-icon-btn:hover:not(:disabled) {
+  background: var(--surface-card);
+  color: var(--ink);
+}
+
+.ask-dock-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ask-dock-body {
+  padding: 6px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ask-dock-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ask-dock-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md, 8px);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    border-color var(--duration-fast) var(--ease-ui);
+}
+
+.ask-dock-option:hover {
+  background: var(--surface-card);
+}
+
+.ask-dock-option.is-selected {
+  background: color-mix(in srgb, var(--accent, #5b7cf6) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent, #5b7cf6) 42%, var(--hairline));
+}
+
+.ask-dock-index {
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--mute);
+}
+
+.ask-dock-option-label {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ask-dock-recommended {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--accent, #5b7cf6);
+  background: color-mix(in srgb, var(--accent, #5b7cf6) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, #5b7cf6) 34%, transparent);
+}
+
+.ask-dock-check {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent, #5b7cf6);
+}
+
+.ask-dock-other-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md, 8px);
+  margin-top: 2px;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    border-color var(--duration-fast) var(--ease-ui);
+}
+
+.ask-dock-other-row:focus-within,
+.ask-dock-other-row.is-selected {
+  background: color-mix(in srgb, var(--accent, #5b7cf6) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent, #5b7cf6) 36%, var(--hairline));
+}
+
+.ask-dock-other-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 2px 0;
+}
+
+.ask-dock-other-input::placeholder {
+  color: var(--mute);
+}
+
+.ask-dock-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ask-dock-skip {
+  border: none;
+  border-radius: var(--r-sm, 6px);
+  background: transparent;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 10px;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    color var(--duration-fast) var(--ease-ui);
+}
+
+.ask-dock-skip:hover {
+  background: var(--surface-card);
+  color: var(--ink);
+}
+
+.ask-dock-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent, #5b7cf6);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition:
+    opacity var(--duration-fast) var(--ease-ui),
+    filter var(--duration-fast) var(--ease-ui);
+}
+
+.ask-dock-submit:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ask-dock-submit:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

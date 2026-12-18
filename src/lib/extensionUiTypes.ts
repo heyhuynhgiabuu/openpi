@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ASK_QUESTION_MAX_QUESTIONS, askQuestionItemSchema } from './askQuestionTypes'
 
 /**
  * Prefix that turns a ctx.ui.input placeholder into a pre-apply review request.
@@ -83,6 +84,14 @@ export const extensionUiRequestSchema = z.discriminatedUnion('method', [
     method: z.literal('preapply_review'),
     title: z.string(),
     review: preapplyReviewSchema,
+    context: extensionUiContextSchema.optional(),
+    timeout: z.number().optional(),
+  }),
+  z.object({
+    id: z.string(),
+    method: z.literal('ask_question'),
+    title: z.string(),
+    questions: z.array(askQuestionItemSchema).min(1).max(ASK_QUESTION_MAX_QUESTIONS),
     context: extensionUiContextSchema.optional(),
     timeout: z.number().optional(),
   }),

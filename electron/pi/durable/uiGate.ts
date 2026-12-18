@@ -51,7 +51,7 @@ export const PendingUiGatesDoc = defineDoc<PendingUiGatesState>({
 
 export interface DurableUiGateHookBridge {
   readDecision(
-    api: HookApi,
+    api: Pick<HookApi, 'readSignal'>,
     signalKey: string,
     context: Context
   ): Promise<ExtensionUiResponse | undefined>
@@ -96,8 +96,7 @@ export function createDurableUiGateController(deps: {
     const records = Object.values(snapshot?.gates ?? {})
     if (records.length === 0) return []
 
-    const stale: Array<{ gateId: string; taskId: number; summary: PendingUiGateSummary | null }> =
-      []
+    const stale: Array<{ record: PendingUiGateRecord; summary: PendingUiGateSummary | null }> = []
     const active: PendingUiGateSummary[] = []
     for (const record of records) {
       const summary = rec.decodeGateRecord(record)
@@ -105,8 +104,8 @@ export function createDurableUiGateController(deps: {
         Number.isSafeInteger(record.taskId) && record.taskId > 0
           ? await harness.getTask(rec.taskIdOf(record.taskId), ctx)
           : undefined
-      if (!summary || rec.isGateTaskStale(task)) {
-        stale.push({ gateId: record.gateId, taskId: record.taskId, summary })
+      if (!summary || rec.isGateTaskStale(task, record.signalKey)) {
+        stale.push({ record, summary })
         continue
       }
       active.push(summary)
@@ -118,24 +117,25 @@ export function createDurableUiGateController(deps: {
         // Re-check every candidate task inside the tx BEFORE mutating doc to avoid racing `park()`.
         const toDelete: typeof stale = []
         for (const item of stale) {
+          const { taskId, signalKey } = item.record
           const fresh =
-            Number.isSafeInteger(item.taskId) && item.taskId > 0
-              ? await tx.task(rec.taskIdOf(item.taskId))
+            Number.isSafeInteger(taskId) && taskId > 0
+              ? await tx.task(rec.taskIdOf(taskId))
               : undefined
-          if (!item.summary || rec.isGateTaskStale(fresh)) toDelete.push(item)
+          if (!item.summary || rec.isGateTaskStale(fresh, signalKey)) toDelete.push(item)
         }
         if (toDelete.length === 0) return
         const doc = await tx.doc(PendingUiGatesDoc)
         for (const item of toDelete) {
-          if (Object.hasOwn(doc.gates, item.gateId)) {
-            delete doc.gates[item.gateId]
+          if (Object.hasOwn(doc.gates, item.record.gateId)) {
+            delete doc.gates[item.record.gateId]
             pruned.push(item)
           }
         }
       }, ctx)
       for (const item of pruned) {
-        const prev = emittedInProcess.get(item.gateId) ?? item.summary
-        emittedInProcess.delete(item.gateId)
+        const prev = emittedInProcess.get(item.record.gateId) ?? item.summary
+        emittedInProcess.delete(item.record.gateId)
         if (prev) deps.onGateClosed?.(prev)
       }
     }

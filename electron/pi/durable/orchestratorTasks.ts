@@ -235,7 +235,7 @@ export function renderPlanPrompt(
     `Orchestrator mode is active — **Plan phase** (Planner: ${plannerLabel}; Executor: ${executorLabel}; review cadence: ${cadence} turns).`,
     '- You are the planning model. Editing tools and mutating commands are disabled in this phase.',
     '- Match planning depth to the request: answer questions, reviews, or explanations directly without calling `exit_plan_mode`; for small follow-ups whose steps are already settled, skip deep exploration and call `exit_plan_mode` immediately with a concise 1–2 sentence plan.',
-    '- For complex changes, investigate read-only (read files, search, inspect git status/diff/log, or invoke read-only subagent presets), resolve ambiguities, and write a concrete, ordered plan (exact files, edits, verification commands, and explicit "Re-plan if:" triggers).',
+    '- For complex changes, investigate read-only (read files, search, inspect git status/diff/log, or invoke read-only subagent presets), resolve ambiguities (call `ask_question` when genuine product or design trade-offs require user choice), and write a concrete, ordered plan (exact files, edits, verification commands, and explicit "Re-plan if:" triggers).',
     `- Call \`${EXIT_PLAN_MODE_TOOL}\` **alone** (no parallel tool calls in the same turn) to hand off automatically to the Executor within the same response without pausing for approval (only pause with a written plan if the user explicitly asked to review/approve first).`,
   ]
   if (pendingReview) lines.push(formatPendingReviewLine(pendingReview))

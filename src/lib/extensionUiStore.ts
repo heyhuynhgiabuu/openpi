@@ -7,6 +7,7 @@ import {
 import { asUiPromptEvent } from './sessionEvents'
 
 export type ConfirmExtensionUiRequest = Extract<ExtensionUiRequest, { method: 'confirm' }>
+export type AskQuestionExtensionUiRequest = Extract<ExtensionUiRequest, { method: 'ask_question' }>
 
 function isDurableGateId(id: string): boolean {
   return id.startsWith('gate:')
@@ -33,6 +34,30 @@ export function isInlineSubagentGate(
     ctx.rootConversationId === activeRootConversationId &&
     ctx.conversationId !== activeRootConversationId
   )
+}
+
+/**
+ * Strictly disjoint partition for docked `<AskQuestionDock>`: only `ask_question` prompts
+ * matching the currently displayed conversation mount above its composer. `ExtensionUiOverlay`
+ * suppresses all `ask_question` prompts so background sessions never hijack the active screen
+ * or head-of-line block global modals.
+ */
+export function isDockedAskQuestion(
+  req: ExtensionUiRequest,
+  activeConversationId: number | null
+): req is AskQuestionExtensionUiRequest {
+  if (activeConversationId === null || req.method !== 'ask_question') return false
+  return req.context?.conversationId === activeConversationId
+}
+
+export function dockedAskQuestionForConversation(
+  requests: readonly ExtensionUiRequest[],
+  activeConversationId: number | null
+): AskQuestionExtensionUiRequest | null {
+  for (const req of requests) {
+    if (isDockedAskQuestion(req, activeConversationId)) return req
+  }
+  return null
 }
 
 const [queue, setQueue] = createSignal<ExtensionUiRequest[]>([])

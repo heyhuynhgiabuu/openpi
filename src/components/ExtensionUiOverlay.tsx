@@ -11,7 +11,9 @@ export interface ExtensionUiOverlayProps {
 /** Global overlay for Pi extension ctx.ui.confirm / select / input (RPC bridge). */
 export function ExtensionUiOverlay(props: ExtensionUiOverlayProps) {
   const dialog = useExtensionUiDialog({
-    suppress: (req) => isInlineSubagentGate(req, props.activeRootConversationId ?? null),
+    suppress: (req) =>
+      req.method === 'ask_question' ||
+      isInlineSubagentGate(req, props.activeRootConversationId ?? null),
   })
   useOverlayRegistration(() => dialog.request() !== null)
 

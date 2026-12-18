@@ -31,7 +31,7 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 **Post-v0.9.0 slices (on `main`):**
 - **Tools & MCP Manager, OAuth & Proxy:** global MCP server manager (`+ Add server`, enable/disable, exposure, remove), desktop HTTP MCP OAuth sign-in/out, and OS/corporate HTTP(S) proxy settings.
 - **Orchestrator Mode, Subagent Routing & Unified Picker:** Antigravity-aligned Orchestrator mode (`enter_plan_mode` / `exit_plan_mode` handoff, direct passthrough on identical slots, mid-execution user `steer` hand-back), per-preset subagent model routing, unified Composer model/thinking picker, Fork v2 (`Forked from` lineage banner), and Side Question composer parity.
-- **Electron 45, zero `@ff-labs/fff-node` & Local UX:** Electron 45 async `safeStorage` + quiet dev `autoUpdater`, full removal of `@ff-labs/fff-node`/`ffi-rs` replaced by async `pi-env listFiles` + `fs.promises` workspace grep, Terminal Selection → Composer (`⌘L` / `"Add to chat"`), Since-Last-Seen Changes in `ReviewPane`, and `tests/e2e/orchestratorAndSurfaces.spec.ts` CI gate.
+- **Electron 45, zero `@ff-labs/fff-node` & Local UX:** Electron 45 async `safeStorage` + quiet dev `autoUpdater`, full removal of `@ff-labs/fff-node`/`ffi-rs` replaced by async `pi-env listFiles` + `fs.promises` workspace grep, Terminal Selection → Composer (`⌘L` / `"Add to chat"`), Since-Last-Seen Changes in `ReviewPane`, first-party `openpi.ask` (`ask_question` durable tool + docked above-composer Question Card UI, `docs/decisions/2026-12-18-ask-question.md`), and `tests/e2e/orchestratorAndSurfaces.spec.ts` CI gate.
 
 **v0.9.0 highlights (2026-12-15 – 2026-12-17, PRs `#342`–`#382`):**
 - **Shell navigation & diagnostics (`#349`–`#352`):** permanent `AppRail`, primary `TopBarSessionTabs` with pinned `Home`, `SessionSubHeader` context bar, and copyable diagnostics report.
@@ -78,7 +78,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 2,734 passed tests (+ 1 opt-in live-SSH skipped) across 455 files plus `npm run smoke:electron` and four automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, and `orchestratorAndSurfaces.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,742 passed tests (+ 1 opt-in live-SSH skipped) across 457 files plus `npm run smoke:electron` and four automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, and `orchestratorAndSurfaces.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
