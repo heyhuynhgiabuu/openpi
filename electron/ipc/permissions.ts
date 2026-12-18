@@ -12,7 +12,7 @@ import {
   type SandboxStatus,
 } from '../../src/lib/permissionTypes'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
-import { probeMacosSandbox } from '../services/macosSandbox'
+import { probeLocalSandbox } from '../services/localSandbox'
 import type { PermissionStore } from '../services/permissionStore'
 import type { DurableMainHost } from '../session/durableMainTypes'
 
@@ -20,7 +20,7 @@ const REMOTE_SANDBOX_STATUS: SandboxStatus = {
   active: false,
   backend: 'none',
   scope: 'none',
-  reason: 'Remote SSH commands run on the remote host without a local macOS sandbox.',
+  reason: 'Remote SSH commands run on the remote host without a local OS sandbox.',
 }
 
 const setDefaultModeArgsSchema = z.object({
@@ -45,7 +45,7 @@ export function registerPermissionsIpc(deps: {
   isNetworkEgressEnabled?: () => boolean
 }): void {
   const localSandboxStatus = (): SandboxStatus =>
-    probeMacosSandbox({ networkEgress: deps.isNetworkEgressEnabled?.() ?? false })
+    probeLocalSandbox({ networkEgress: deps.isNetworkEgressEnabled?.() ?? false })
   const sandboxStatusForScope = (scope: PermissionScope): SandboxStatus =>
     scope === 'remote' ? REMOTE_SANDBOX_STATUS : localSandboxStatus()
   const emitChanged = (): void => {

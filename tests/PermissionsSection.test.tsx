@@ -174,4 +174,32 @@ describe('PermissionsSection', () => {
       })
     })
   })
+
+  it('displays honest Linux FS active badge when linux-bwrap backend is active', async () => {
+    const current: PermissionSettingsSnapshot = {
+      localMode: 'scoped',
+      remoteMode: 'scoped',
+      rules: [],
+      sandbox: { active: true, backend: 'linux-bwrap', scope: 'filesystem' },
+    }
+    vi.stubGlobal('openpi', {
+      getPermissionSettings: vi.fn(async () => current),
+      setDefaultPermissionMode: vi.fn(async () => current),
+      addPermissionRule: vi.fn(),
+      deletePermissionRule: vi.fn(),
+      onPermissionsChanged: vi.fn(() => () => undefined),
+    })
+
+    const { findByText } = render(() => (
+      <PermissionsSection
+        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: false }}
+        savedKey={null}
+        onSavePolicyPref={vi.fn()}
+        onResetPolicyPref={vi.fn()}
+        onError={vi.fn()}
+      />
+    ))
+
+    expect(await findByText('Linux FS active')).toBeTruthy()
+  })
 })

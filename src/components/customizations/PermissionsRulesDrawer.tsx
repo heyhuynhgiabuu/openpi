@@ -104,7 +104,9 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
             }
           >
             Applies to file tools (<code>read</code>, <code>write</code>, <code>edit</code>). Local
-            agent shell commands are macOS filesystem-sandboxed to the workspace
+            agent shell commands are{' '}
+            {props.sandbox?.backend === 'linux-bwrap' ? 'Linux bubblewrap' : 'macOS'}{' '}
+            filesystem-sandboxed to the workspace
             {props.sandbox?.scope === 'filesystem-network'
               ? ' with network egress locked to the local allowlist proxy'
               : ' (network is not sandboxed)'}

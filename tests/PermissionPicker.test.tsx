@@ -110,6 +110,22 @@ describe('PermissionPicker', () => {
     expect(fsNet.getByText('FS + network sandbox active (macOS)')).toBeTruthy()
     fsNet.unmount()
 
+    const linuxFs = render(() => (
+      <PermissionPicker
+        open={true}
+        state={{
+          ...baseState,
+          sandbox: { active: true, backend: 'linux-bwrap', scope: 'filesystem' },
+        }}
+        onToggle={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        wrapperRef={vi.fn()}
+      />
+    ))
+    expect(linuxFs.getByText('Filesystem sandbox active (Linux)')).toBeTruthy()
+    linuxFs.unmount()
+
     const localInactive = render(() => (
       <PermissionPicker
         open={true}

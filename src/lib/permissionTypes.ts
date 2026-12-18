@@ -43,7 +43,7 @@ export type AddPermissionRuleInput = z.infer<typeof addPermissionRuleInputSchema
 
 export const sandboxStatusSchema = z.object({
   active: z.boolean(),
-  backend: z.enum(['macos-seatbelt', 'none']),
+  backend: z.enum(['macos-seatbelt', 'linux-bwrap', 'none']),
   scope: z.enum(['filesystem', 'filesystem-network', 'none']),
   reason: z.string().optional(),
 })

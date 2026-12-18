@@ -157,10 +157,10 @@ describe('createSandboxedExecutionEnv wrapper contract', () => {
     return { env: wrappedInner, execSpy }
   }
 
-  it('passes through unchanged on non-darwin', async () => {
-    const ws = makeTempDir('openpi-sb-linux-')
+  it('passes through unchanged on unsupported platforms (win32)', async () => {
+    const ws = makeTempDir('openpi-sb-win32-')
     const { env: inner, execSpy } = makeStubEnv(ws)
-    const sb = createSandboxedExecutionEnv(inner, { workspacePath: ws, platform: 'linux' })
+    const sb = createSandboxedExecutionEnv(inner, { workspacePath: ws, platform: 'win32' })
     const res = await sb.exec('echo hi', undefined, BACKGROUND_CONTEXT)
     expect(res.ok).toBe(true)
     expect(execSpy).toHaveBeenCalledWith('echo hi', undefined, BACKGROUND_CONTEXT)
@@ -284,13 +284,8 @@ describe.skipIf(process.platform !== 'darwin')('macOS kernel sandbox-exec enforc
     expect((await run(`cat "${userData}/openpi.sqlite"`)).exitCode).not.toBe(0)
 
     // 6. Nested sandbox-exec escape fails
-    expect(
-      (
-        await run(
-          `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /bin/bash -c 'cat "${userData}/openpi.sqlite"'`
-        )
-      ).exitCode
-    ).not.toBe(0)
+    const nestedCmd = `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /bin/bash -c 'cat "${userData}/openpi.sqlite"'`
+    expect((await run(nestedCmd)).exitCode).not.toBe(0)
 
     // 7. Worktree git status succeeds on stat-dirty file; git add / .git write denied
     expect((await run('git status --short')).exitCode).toBe(0)
