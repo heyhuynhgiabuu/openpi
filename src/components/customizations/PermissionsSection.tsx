@@ -188,7 +188,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
                         : 'Inactive'
                 const desc = () =>
                   isLinux()
-                    ? 'Local agent shell commands can only write in the workspace and temp dirs (bubblewrap); existing secrets and .git are locked. Network, user ! commands, and SSH remotes are not sandboxed.'
+                    ? 'Local agent shell commands can only write in the workspace and temp dirs (bubblewrap); scanned workspace secrets, home credential paths, and .git are locked. Files outside the workspace remain read-only; network, user ! commands, and SSH remotes are not sandboxed.'
                     : isFsNet()
                       ? 'Local agent shell commands can only write in the workspace and temp dirs (secrets and .git locked), and outbound traffic is locked to the local egress proxy allowlist. User ! commands and SSH remotes are not sandboxed.'
                       : isActive()

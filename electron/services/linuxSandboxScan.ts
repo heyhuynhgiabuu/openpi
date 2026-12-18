@@ -7,6 +7,7 @@ import {
   isSafeEnvFileName,
   isSshPrivateKeyFileName,
   isUnsafeWorkspaceRoot,
+  resolveWorkspaceGitMetadata,
 } from './sandboxPaths'
 
 export const DEFAULT_SCAN_MAX_DEPTH = 4
@@ -100,8 +101,18 @@ export function scanWorkspaceLinuxSecrets(
       if (name === '.git') {
         if (current.depth > 0) {
           const target = resolveMaskableTarget(fullPath)
-          if (target?.kind === 'dir') nestedGitDirs.add(target.canonical)
-          else if (target?.kind === 'file') nestedGitFiles.add(target.canonical)
+          const strictlyInsideWs = (p: string) => p !== canonicalWs && isUnder(p, canonicalWs)
+          if (target?.kind === 'dir' && strictlyInsideWs(target.canonical)) {
+            nestedGitDirs.add(target.canonical)
+          } else if (target?.kind === 'file' && strictlyInsideWs(target.canonical)) {
+            nestedGitFiles.add(target.canonical)
+            for (const dir of resolveWorkspaceGitMetadata(current.dir).gitDirs) {
+              const dirTarget = resolveMaskableTarget(dir)
+              if (dirTarget?.kind === 'dir' && strictlyInsideWs(dirTarget.canonical)) {
+                nestedGitDirs.add(dirTarget.canonical)
+              }
+            }
+          }
         }
         continue
       }
@@ -143,6 +154,85 @@ export function collapseCoveredDirs(paths: Iterable<string>): string[] {
     kept.push(candidate)
   }
   return kept
+}
+
+export function hasDistinctVarTmp(): boolean {
+  try {
+    const lstat = fs.lstatSync('/var/tmp')
+    if (lstat.isSymbolicLink() || !lstat.isDirectory()) return false
+    return fs.realpathSync('/var/tmp') !== fs.realpathSync('/tmp')
+  } catch {
+    return false
+  }
+}
+
+export interface SafeRoGitBindContext {
+  canonicalWs: string
+  ephemeralTmpRoots: readonly string[]
+  preBindRuntimeDirs: readonly string[]
+}
+
+function hasGitMetadataMarker(dir: string): boolean {
+  return fs.existsSync(path.join(dir, 'HEAD')) || fs.existsSync(path.join(dir, 'commondir'))
+}
+
+/**
+ * Prevent hostile `.git` pointer files or symlinks from using Phase 3 `--ro-bind` to
+ * re-expose Phase 1 virtual/ephemeral mounts (`/proc`, `/tmp`, `/var/tmp`, `preBind` runtime dirs).
+ */
+export function isSafeRoGitBindTarget(
+  candidate: string,
+  kind: 'dir' | 'file',
+  ctx: SafeRoGitBindContext
+): boolean {
+  if (candidate === '/proc' || isUnder(candidate, '/proc')) return false
+  if (kind === 'file' && !isUnder(candidate, ctx.canonicalWs)) return false
+  for (const root of [...ctx.ephemeralTmpRoots, ...ctx.preBindRuntimeDirs]) {
+    if (candidate === root || isUnder(root, candidate)) return false
+  }
+  for (const pre of ctx.preBindRuntimeDirs) {
+    if (isUnder(candidate, pre) && !isUnder(candidate, ctx.canonicalWs)) return false
+  }
+  for (const tmpRoot of ctx.ephemeralTmpRoots) {
+    if (!isUnder(candidate, tmpRoot)) continue
+    if (isUnder(candidate, ctx.canonicalWs)) return true
+    if (!isUnder(ctx.canonicalWs, tmpRoot)) return false
+    if (!hasGitMetadataMarker(candidate)) return false
+  }
+  return true
+}
+
+export function partitionRuntimeSocketDirs(
+  uid: number | null,
+  xdgRuntimeDir: string | null,
+  protectedAnchors: readonly string[]
+) {
+  const candidates: string[] = []
+  if (uid !== null && Number.isInteger(uid) && uid >= 0) {
+    candidates.push(`/run/user/${uid}`)
+  }
+  if (xdgRuntimeDir?.trim()) candidates.push(xdgRuntimeDir.trim())
+
+  const preBind: string[] = []
+  const postBind: string[] = []
+  for (const raw of candidates) {
+    const target = resolveMaskableTarget(raw)
+    if (target?.kind !== 'dir') continue
+    if (target.canonical === '/tmp' || target.canonical === '/var/tmp') continue
+    const hasAnchorAtTarget = protectedAnchors.some((anchor) => anchor === target.canonical)
+    const hasAnchorUnderTarget = protectedAnchors.some((anchor) =>
+      isUnder(anchor, target.canonical)
+    )
+    const hasAnchorAboveTarget = protectedAnchors.some((anchor) =>
+      isUnder(target.canonical, anchor)
+    )
+    if (hasAnchorAtTarget || (hasAnchorUnderTarget && hasAnchorAboveTarget)) {
+      throw new Error('Refusing to build Linux bwrap sandbox on runtime socket directory')
+    }
+    if (hasAnchorUnderTarget) preBind.push(target.canonical)
+    else postBind.push(target.canonical)
+  }
+  return { preBind: collapseCoveredDirs(preBind), postBind: collapseCoveredDirs(postBind) }
 }
 
 export function isCoveredByAnyDir(target: string, dirs: readonly string[]): boolean {

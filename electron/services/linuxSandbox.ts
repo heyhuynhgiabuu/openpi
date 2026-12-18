@@ -3,7 +3,10 @@ import path from 'node:path'
 import type { SandboxStatus } from '../../src/lib/permissionTypes'
 import {
   collapseCoveredDirs,
+  hasDistinctVarTmp,
   isCoveredByAnyDir,
+  isSafeRoGitBindTarget,
+  partitionRuntimeSocketDirs,
   resolveMaskableTarget,
   scanWorkspaceLinuxSecrets,
   sortShallowest,
@@ -28,7 +31,8 @@ export type { SandboxStatus }
 /** Trusted system locations only — never resolve `bwrap` from user/workspace `PATH`. */
 export const LINUX_BWRAP_PATHS = ['/usr/bin/bwrap', '/bin/bwrap', '/usr/local/bin/bwrap'] as const
 
-const CONTAINER_SOCKET_PATHS = [
+const RUNTIME_SOCKET_PATHS = [
+  '/run/dbus/system_bus_socket',
   '/run/docker.sock',
   '/run/podman/podman.sock',
   '/run/containerd/containerd.sock',
@@ -82,44 +86,6 @@ export function resolveLinuxShell(): string {
   return '/bin/sh'
 }
 
-function hasDistinctVarTmp(): boolean {
-  try {
-    const lstat = fs.lstatSync('/var/tmp')
-    if (lstat.isSymbolicLink() || !lstat.isDirectory()) return false
-    return fs.realpathSync('/var/tmp') !== fs.realpathSync('/tmp')
-  } catch {
-    return false
-  }
-}
-
-function collectRuntimeSocketDirs(
-  uid: number | null,
-  xdgRuntimeDir: string | null,
-  protectedAnchors: readonly string[]
-): string[] {
-  const candidates: string[] = []
-  if (uid !== null && Number.isInteger(uid) && uid >= 0) {
-    candidates.push(`/run/user/${uid}`)
-  }
-  if (xdgRuntimeDir?.trim()) candidates.push(xdgRuntimeDir.trim())
-
-  const dirs: string[] = []
-  for (const raw of candidates) {
-    const target = resolveMaskableTarget(raw)
-    if (target?.kind !== 'dir') continue
-    if (target.canonical === '/tmp' || target.canonical === '/var/tmp') continue
-    if (
-      protectedAnchors.some(
-        (anchor) => anchor === target.canonical || isUnder(anchor, target.canonical)
-      )
-    ) {
-      continue
-    }
-    dirs.push(target.canonical)
-  }
-  return collapseCoveredDirs(dirs)
-}
-
 /**
  * Build deterministic `bwrap` mount/namespace arguments using strict 4-phase ordering
  * (shallowest-first within every phase) so `.git`, secret, hard-root, and runtime socket
@@ -166,6 +132,21 @@ export function buildLinuxBwrapArgs(options: LinuxBwrapArgsOptions): string[] {
     'ALL'
   )
 
+  // Resolve runtime socket dirs early so any ancestor runtime dir is tmpfs-masked BEFORE Phase 2
+  // (hiding sibling session sockets like D-Bus/gpg-agent while allowing ws/tmp binds inside it).
+  const uid =
+    options.uid !== undefined
+      ? options.uid
+      : typeof process.getuid === 'function'
+        ? process.getuid()
+        : null
+  const xdgRuntimeDir =
+    options.xdgRuntimeDir !== undefined
+      ? options.xdgRuntimeDir
+      : (process.env.XDG_RUNTIME_DIR ?? null)
+  const runtimeDirs = partitionRuntimeSocketDirs(uid, xdgRuntimeDir, [canonicalWs, canonicalTmp])
+  for (const dir of runtimeDirs.preBind) args.push('--tmpfs', dir)
+
   // Phase 2: Workspace & temp binds (after --tmpfs /tmp; shallowest-first so parents never shadow children).
   if (
     options.readOnlyWorkspace &&
@@ -179,6 +160,11 @@ export function buildLinuxBwrapArgs(options: LinuxBwrapArgsOptions): string[] {
   for (const extra of options.extraWritableDirs ?? []) {
     const target = resolveMaskableTarget(extra)
     if (target?.kind !== 'dir') continue
+    if (
+      runtimeDirs.preBind.some((dir) => dir === target.canonical || isUnder(dir, target.canonical))
+    ) {
+      continue
+    }
     if (
       options.readOnlyWorkspace &&
       (target.canonical === canonicalWs || isUnder(canonicalWs, target.canonical))
@@ -201,10 +187,21 @@ export function buildLinuxBwrapArgs(options: LinuxBwrapArgsOptions): string[] {
       ? { gitDirs: [...options.gitDirs], dotGitFile: options.dotGitFile ?? null }
       : resolveWorkspaceGitMetadata(canonicalWs)
 
+  const ephemeralTmpRoots = [
+    ...new Set([
+      '/tmp',
+      canonicalizeLocalPath('/tmp'),
+      ...(varTmpDistinct ? ['/var/tmp', canonicalizeLocalPath('/var/tmp')] : []),
+    ]),
+  ]
+  const roGitCtx = { canonicalWs, ephemeralTmpRoots, preBindRuntimeDirs: runtimeDirs.preBind }
+
   const gitDirCandidates: string[] = []
   for (const rawDir of [...gitMeta.gitDirs, ...scan.nestedGitDirs]) {
     const target = resolveMaskableTarget(rawDir)
-    if (target?.kind === 'dir') gitDirCandidates.push(target.canonical)
+    if (target?.kind === 'dir' && isSafeRoGitBindTarget(target.canonical, 'dir', roGitCtx)) {
+      gitDirCandidates.push(target.canonical)
+    }
   }
   const roGitDirs = collapseCoveredDirs(gitDirCandidates)
   for (const dir of roGitDirs) args.push('--ro-bind', dir, dir)
@@ -215,27 +212,20 @@ export function buildLinuxBwrapArgs(options: LinuxBwrapArgsOptions): string[] {
     ...scan.nestedGitFiles,
   ]) {
     const target = resolveMaskableTarget(rawFile)
-    if (target?.kind === 'file' && !isCoveredByAnyDir(target.canonical, roGitDirs)) {
+    if (
+      target?.kind === 'file' &&
+      !isCoveredByAnyDir(target.canonical, roGitDirs) &&
+      isSafeRoGitBindTarget(target.canonical, 'file', roGitCtx)
+    ) {
       gitFileCandidates.push(target.canonical)
     }
   }
   for (const file of sortShallowest(gitFileCandidates)) args.push('--ro-bind', file, file)
 
   // Phase 4: Secret, hard-root & runtime AF_UNIX socket masking (LAST so masks always win over workspace binds).
-  const uid =
-    options.uid !== undefined
-      ? options.uid
-      : typeof process.getuid === 'function'
-        ? process.getuid()
-        : null
-  const xdgRuntimeDir =
-    options.xdgRuntimeDir !== undefined
-      ? options.xdgRuntimeDir
-      : (process.env.XDG_RUNTIME_DIR ?? null)
-  const runtimeDirs = collectRuntimeSocketDirs(uid, xdgRuntimeDir, [canonicalWs, canonicalTmp])
-  const rawMaskDirs: string[] = [...runtimeDirs, ...scan.secretDirs]
+  const rawMaskDirs: string[] = [...runtimeDirs.postBind, ...scan.secretDirs]
   const rawMaskFiles: string[] = [...scan.secretFiles]
-  for (const sock of CONTAINER_SOCKET_PATHS) {
+  for (const sock of RUNTIME_SOCKET_PATHS) {
     const target = resolveMaskableTarget(sock)
     if (target?.kind === 'file') rawMaskFiles.push(target.canonical)
   }
@@ -275,10 +265,10 @@ export function buildLinuxBwrapArgs(options: LinuxBwrapArgsOptions): string[] {
 
   // Effective working directory inside the sandbox.
   const rawCwd = options.cwd?.trim() ? canonicalizeLocalPath(options.cwd) : canonicalWs
-  const tmpRoots = varTmpDistinct ? ['/tmp', '/var/tmp'] : ['/tmp']
-  const cwdInEphemeralTmp = tmpRoots.some((root) => rawCwd === root || isUnder(rawCwd, root))
+  const ephemeralRoots = [...ephemeralTmpRoots, ...runtimeDirs.preBind]
+  const cwdInEphemeral = ephemeralRoots.some((root) => rawCwd === root || isUnder(rawCwd, root))
   const effectiveCwd =
-    cwdInEphemeralTmp &&
+    cwdInEphemeral &&
     rawCwd !== canonicalWs &&
     !isUnder(rawCwd, canonicalWs) &&
     rawCwd !== canonicalTmp &&
