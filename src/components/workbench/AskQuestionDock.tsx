@@ -113,7 +113,13 @@ function AskQuestionCard(props: AskQuestionCardProps) {
     const target = event.target
     const inInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
     if (inInput) return
-    if (!collapsed() && /^[1-9]$/.test(event.key)) {
+    if (
+      !collapsed() &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      /^[1-9]$/.test(event.key)
+    ) {
       const idx = Number(event.key) - 1
       const options = currentQuestion().options
       if (idx < options.length) {

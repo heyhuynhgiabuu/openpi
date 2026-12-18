@@ -50,8 +50,8 @@ export async function openMultiDurableHarness(
       settings: { compaction: options.compaction ?? {} },
       env: (target, envCtx) => env.envController.resolveHarnessEnv(target, envCtx),
       conversationCreated: async (tx, conversation) => {
-        const parentId = conversation.owner?.conversationId ?? conversation.parent?.conversationId
-        const parentCwd = parentId !== undefined ? workspaceOf(Number(parentId)) : null
+        const ownerId = conversation.owner?.conversationId
+        const parentCwd = ownerId !== undefined ? workspaceOf(Number(ownerId)) : null
         if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
         await env.envController.inheritOnCreate(tx, conversation)
         await onForkOrchestratorReset(tx, conversation)

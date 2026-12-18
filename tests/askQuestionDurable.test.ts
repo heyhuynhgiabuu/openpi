@@ -65,6 +65,21 @@ function waitForAskGate(opened: PendingUiGateSummary[]): Promise<PendingUiGateSu
   })
 }
 
+function offeredTools(ctx: TranscriptContext): string[] {
+  const active = new Set<string>()
+  for (const msg of ctx.messages) {
+    if (msg.role !== 'system') continue
+    for (const r of msg.toolsRemoved ?? []) active.delete(r.name)
+    for (const a of msg.toolsAdded ?? []) active.add(a.name)
+  }
+  return [...active]
+}
+
+const PLANNER_MODEL = { provider: 'faux', modelId: 'planner-model' } as const
+
+const openTestHarness = (opts: Parameters<typeof openMultiDurableHarness>[0]) =>
+  openMultiDurableHarness({ useLocalDaemon: false, sandbox: 'off', codemode: false, ...opts })
+
 const askCall = (
   questions: Array<{ question: string; options: string[]; is_multi_select?: boolean }>
 ) =>
@@ -80,23 +95,16 @@ describe('openpi.ask durable extension', () => {
     let gateId = ''
 
     const db1 = await openUnifiedDatabase(dbPath)
-    const h1 = await openMultiDurableHarness({
+    const h1 = await openTestHarness({
       storage: db1.storage,
       models,
-      useLocalDaemon: false,
-      sandbox: 'off',
-      codemode: false,
       subagents: false,
       policy: true,
       onUiGateOpened: (g) => opened.push(g),
     })
     let db1Closed = false
     try {
-      const created = await h1.createConversation({
-        cwd,
-        model: { provider: 'faux', modelId: 'planner-model' },
-      })
-      convId = created.conversationId
+      convId = (await h1.createConversation({ cwd, model: PLANNER_MODEL })).conversationId
       await h1.setConversationPermissionMode(convId, 'strict')
       await h1.setOrchestrator(convId, {
         enabled: true,
@@ -131,12 +139,9 @@ describe('openpi.ask durable extension', () => {
     // Reopen fresh SQLite + harness to simulate full Electron restart.
     const reopened: PendingUiGateSummary[] = []
     const db2 = await openUnifiedDatabase(dbPath)
-    const h2 = await openMultiDurableHarness({
+    const h2 = await openTestHarness({
       storage: db2.storage,
       models,
-      useLocalDaemon: false,
-      sandbox: 'off',
-      codemode: false,
       subagents: false,
       policy: true,
       onUiGateOpened: (g) => reopened.push(g),
@@ -180,22 +185,16 @@ describe('openpi.ask durable extension', () => {
     const opened: PendingUiGateSummary[] = []
     const closed: PendingUiGateSummary[] = []
     const results: string[] = []
-    const harness = await openMultiDurableHarness({
+    const harness = await openTestHarness({
       storage: new MemoryStorage(),
       models,
-      useLocalDaemon: false,
-      sandbox: 'off',
-      codemode: false,
       subagents: false,
       policy: false,
       onUiGateOpened: (g) => opened.push(g),
       onUiGateClosed: (g) => closed.push(g),
     })
     try {
-      const { conversationId: id } = await harness.createConversation({
-        cwd,
-        model: { provider: 'faux', modelId: 'planner-model' },
-      })
+      const { conversationId: id } = await harness.createConversation({ cwd, model: PLANNER_MODEL })
       faux.setResponses([
         () => askCall([{ question: 'Q1?', options: ['A', 'B'] }]),
         (ctx) => {
@@ -232,24 +231,19 @@ describe('openpi.ask durable extension', () => {
     }
   })
 
-  it('excludes openpi.ask from child subagents even after MCP reconciliation', async () => {
+  it('excludes openpi.ask from child subagents while preserving it on forked root sessions after MCP reconciliation', async () => {
     const { cwd } = makeTempDirs()
     const { models, faux } = setupModels()
-    const childOfferedTools: string[][] = []
-    const harness = await openMultiDurableHarness({
+    const childTools: string[][] = []
+    const forkTools: string[][] = []
+    const harness = await openTestHarness({
       storage: new MemoryStorage(),
       models,
-      useLocalDaemon: false,
-      sandbox: 'off',
-      codemode: false,
       subagents: true,
       policy: false,
     })
     try {
-      const { conversationId: id } = await harness.createConversation({
-        cwd,
-        model: { provider: 'faux', modelId: 'planner-model' },
-      })
+      const { conversationId: id } = await harness.createConversation({ cwd, model: PLANNER_MODEL })
       faux.setResponses([
         () =>
           fauxAssistantMessage(
@@ -258,21 +252,31 @@ describe('openpi.ask durable extension', () => {
           ),
         async (ctx) => {
           await harness.syncWorkspaceTrust(cwd)
-          const active = new Set<string>()
-          for (const msg of ctx.messages) {
-            if (msg.role !== 'system') continue
-            for (const r of msg.toolsRemoved ?? []) active.delete(r.name)
-            for (const a of msg.toolsAdded ?? []) active.add(a.name)
-          }
-          childOfferedTools.push([...active])
+          childTools.push(offeredTools(ctx))
           return fauxAssistantMessage([fauxText('Child done')])
         },
         () => fauxAssistantMessage([fauxText('Parent done')]),
       ])
       expect((await harness.prompt(id, 'Spawn child')).status).toBe('done')
-      expect(childOfferedTools).toHaveLength(1)
-      expect(childOfferedTools[0]).not.toContain(ASK_QUESTION_TOOL)
+      expect(childTools).toHaveLength(1)
+      expect(childTools[0]).not.toContain(ASK_QUESTION_TOOL)
       expect(ASK_EXTENSION_NAME).toBe('openpi.ask')
+
+      const forkId = await harness.fork(id, undefined, {
+        sessionId: 'fork-ask-test',
+        cwd,
+        startedAt: new Date().toISOString(),
+      })
+      await harness.syncWorkspaceTrust(cwd)
+      faux.setResponses([
+        (ctx) => {
+          forkTools.push(offeredTools(ctx))
+          return fauxAssistantMessage([fauxText('Fork done')])
+        },
+      ])
+      expect((await harness.prompt(forkId, 'Check fork tools')).status).toBe('done')
+      expect(forkTools).toHaveLength(1)
+      expect(forkTools[0]).toContain(ASK_QUESTION_TOOL)
     } finally {
       await harness.close()
     }

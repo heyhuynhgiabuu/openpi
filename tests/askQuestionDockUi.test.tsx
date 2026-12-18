@@ -77,8 +77,15 @@ describe('AskQuestionDock UI & disjoint overlay routing', () => {
       const submitBtn = getByRole('button', { name: /Submit/i })
       expect(submitBtn.hasAttribute('disabled')).toBe(true)
 
-      // Escape inside the card must NOT bubble to window interruptAgent listener.
       const region = getByRole('region', { name: 'Agent question' })
+      // Modifier + digit (e.g. Cmd+1) must bubble to window and NOT select option 1.
+      fireEvent.keyDown(region, { key: '1', metaKey: true })
+      flush()
+      expect(windowEscape).toHaveBeenCalledTimes(1)
+      expect(submitBtn.hasAttribute('disabled')).toBe(true)
+      windowEscape.mockClear()
+
+      // Escape inside the card must NOT bubble to window interruptAgent listener.
       fireEvent.keyDown(region, { key: 'Escape' })
       flush()
       expect(windowEscape).not.toHaveBeenCalled()

@@ -228,16 +228,14 @@ export function stripTimeout(request: ExtensionUiRequest, gateId: string): Exten
   return copy
 }
 
-function checkpointInfo(task: { state: { status: string; checkpoint?: unknown } }): {
-  phase?: unknown
-  wake?: unknown
-} {
-  const cp = task.state.checkpoint
-  if (cp === null || typeof cp !== 'object') return {}
-  return {
-    phase: 'phase' in cp ? (cp as { phase?: unknown }).phase : undefined,
-    wake: 'wake' in cp ? (cp as { wake?: unknown }).wake : undefined,
-  }
+const toolCheckpointSchema = z.object({
+  phase: z.string().optional(),
+  wake: z.unknown().optional(),
+})
+
+function checkpointInfo(task: { state: { status: string; checkpoint?: unknown } }) {
+  const parsed = toolCheckpointSchema.safeParse(task.state.checkpoint)
+  return parsed.success ? parsed.data : {}
 }
 
 /**
