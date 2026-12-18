@@ -102,6 +102,18 @@ export function probeMacosSandbox(options: ProbeMacosSandboxOptions = {}): Sandb
         const detail = netRun.error?.message || netRun.stderr?.trim() || `exit ${netRun.status}`
         return finish(failStatus(`macOS network sandbox probe failed (${detail}).`))
       }
+      // Verify the kernel actually denies outbound TCP to non-proxy loopback ports (EPERM, not ECONNREFUSED).
+      const netDenyRun = spawnSync(
+        sandboxBin,
+        ['-p', netProfile, '--', '/bin/bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/1'],
+        { cwd: allowedDir, encoding: 'utf8', timeout: 5000 }
+      )
+      const denyStderr = netDenyRun.stderr ?? ''
+      if (netDenyRun.status === 0 || !/operation not permitted/i.test(denyStderr)) {
+        return finish(
+          failStatus('macOS network sandbox probe failed to deny direct outbound TCP connection.')
+        )
+      }
       return finish({ active: true, backend: 'macos-seatbelt', scope: 'filesystem-network' })
     }
 

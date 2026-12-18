@@ -18,37 +18,101 @@ const VALID_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
  * over-broadly allowlist unrelated third-party tenants.
  */
 const DISALLOWED_WILDCARD_SUFFIXES: ReadonlySet<string> = new Set([
-  'co.uk',
-  'org.uk',
-  'ac.uk',
-  'gov.uk',
-  'com.au',
-  'net.au',
-  'org.au',
-  'co.jp',
-  'ne.jp',
-  'or.jp',
-  'co.kr',
-  'com.br',
-  'com.cn',
-  'com.sg',
-  'com.tw',
   'github.io',
+  'gitlab.io',
+  'bitbucket.io',
   'githubusercontent.com',
   'pages.dev',
+  'workers.dev',
+  'r2.dev',
   'vercel.app',
+  'now.sh',
   'netlify.app',
+  'netlify.com',
   'herokuapp.com',
+  'herokudns.com',
   'cloudfront.net',
   's3.amazonaws.com',
   'amazonaws.com',
+  'execute-api.amazonaws.com',
   'azurewebsites.net',
+  'azureedge.net',
+  'blob.core.windows.net',
+  'cloudapp.azure.com',
   'googleapis.com',
+  'storage.googleapis.com',
   'appspot.com',
+  'run.app',
+  'cloudfunctions.net',
   'web.app',
   'firebaseapp.com',
-  'workers.dev',
+  'fly.dev',
+  'onrender.com',
+  'railway.app',
+  'replit.dev',
+  'repl.co',
+  'ngrok.io',
+  'ngrok-free.app',
+  'trycloudflare.com',
+  'surge.sh',
+  'glitch.me',
+  'deno.dev',
+  'fastly.net',
+  'akamaiedge.net',
+  'edgekey.net',
+  'digitaloceanspaces.com',
+  'ondigitalocean.app',
+  'b-cdn.net',
 ])
+
+/** Standard second-level registry labels under 2-letter ccTLDs (e.g. `co.nz`, `com.au`, `org.uk`). */
+const CCTLD_PUBLIC_SLDS: ReadonlySet<string> = new Set([
+  'co',
+  'com',
+  'org',
+  'net',
+  'gov',
+  'govt',
+  'gouv',
+  'edu',
+  'ac',
+  'mil',
+  'go',
+  'or',
+  'ne',
+  'gr',
+  'lg',
+  'id',
+  'me',
+  'nom',
+  'plc',
+  'ltd',
+  'sch',
+  'nhs',
+  'mod',
+  'nic',
+  'gen',
+  'ind',
+  'firm',
+  'info',
+  'web',
+  'biz',
+  'pro',
+  'int',
+  'asn',
+  'geek',
+  'kiwi',
+  'school',
+])
+
+function isBroadPublicSuffix(suffix: string): boolean {
+  if (DISALLOWED_WILDCARD_SUFFIXES.has(suffix)) return true
+  const labels = suffix.split('.')
+  if (labels.length === 2 && labels[1].length === 2 && CCTLD_PUBLIC_SLDS.has(labels[0])) {
+    return true
+  }
+  return false
+}
 
 const ACTION_PRECEDENCE: Readonly<Record<PermissionRuleAction, number>> = {
   allow: 1,
@@ -100,7 +164,7 @@ export function normalizeNetworkHostPattern(rawPattern: string): string {
   if (!trimmed) throw new Error('Network host pattern cannot be empty.')
   if (trimmed.startsWith('*.')) {
     const suffix = normalizeHostnameStrict(trimmed.slice(2))
-    if (DISALLOWED_WILDCARD_SUFFIXES.has(suffix)) {
+    if (isBroadPublicSuffix(suffix)) {
       throw new Error(
         `Wildcard "*.${suffix}" is too broad; specify a more specific domain or exact host.`
       )

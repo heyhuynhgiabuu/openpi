@@ -27,6 +27,7 @@ export interface HttpProxyRequestContext {
     port: number
   ) => { ok: true; proxy: UpstreamProxyEndpoint | null } | { ok: false; reason: string }
   resolvePublicHost: (host: string) => Promise<LookupAddress[]>
+  connectTcp?: (options: net.NetConnectOpts) => net.Socket
   trackSocket: (socket: net.Socket) => void
   onBlocked: (host: string, port: number, reason: string) => void
 }
@@ -130,15 +131,18 @@ export async function forwardHttpProxyRequest(ctx: HttpProxyRequestContext): Pro
       return
     }
     if (req.destroyed || res.destroyed) return
+    const dialTcp = ctx.connectTcp ?? net.connect
+    // Do NOT pass `agent: false` here: in Node `http.request`, `agent: false` creates an
+    // internal Agent whose own `createConnection` ignores request-level `createConnection`,
+    // bypassing DNS pinning. Omitting `agent` uses `createConnection` directly without pooling.
     reqOptions = {
       host: decision.host,
       port,
       method: req.method,
       path: `${parsed.pathname}${parsed.search}`,
       headers,
-      agent: false,
       createConnection: () =>
-        net.connect({
+        dialTcp({
           host: decision.host,
           port,
           lookup: createPinnedLookup(addrs),

@@ -118,6 +118,7 @@ export function createEgressProxy(options: CreateEgressProxyOptions): EgressProx
       getRules: options.getRules,
       resolveUpstream: (host, port) => resolveUpstream('http', host, port),
       resolvePublicHost,
+      connectTcp: options.connectTcp,
       trackSocket,
       onBlocked: notifyBlocked,
     })
