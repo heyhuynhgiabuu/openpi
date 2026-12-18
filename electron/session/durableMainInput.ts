@@ -19,7 +19,7 @@ export type InputHarness = Pick<
   MultiDurableHarness,
   'renderInput' | 'prompt' | 'queue' | 'getImageProcessor'
 > &
-  Partial<Pick<MultiDurableHarness, 'agentState' | 'configure'>>
+  Partial<Pick<MultiDurableHarness, 'agentState' | 'configure' | 'disableOrchestratorAndConfigure'>>
 
 export type InputCommandDeps = Pick<
   DurableMainCommandDeps,
@@ -35,7 +35,8 @@ export async function dispatchInputCommand(
   deps: InputCommandDeps
 ): Promise<void> {
   const convId = active.conversationId
-  if (harness.agentState && harness.configure) {
+  const applyModel = harness.disableOrchestratorAndConfigure ?? harness.configure
+  if (harness.agentState && applyModel) {
     const [state, runtime] = await Promise.all([
       harness.agentState(convId),
       deps.getModelsRuntime(),
@@ -49,7 +50,9 @@ export async function dispatchInputCommand(
         : undefined
       if (fallback) {
         const clamped = clampThinkingLevel(fallback, active.thinkingLevel)
-        await harness.configure(convId, {
+        // Atomically disable any Orchestrator config referencing the missing provider so
+        // `resetOrchestratorIfIdleBeforeSubmit` cannot restore the dead planner model on send.
+        await applyModel(convId, {
           model: { provider: fallback.provider, modelId: fallback.id },
           thinkingLevel: clamped,
         })

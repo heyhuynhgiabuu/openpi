@@ -69,6 +69,12 @@ describe('missing-model fallback on resume (read-only open + lazy commit)', () =
       thinkingLevel: 'high',
     })
     const convId = created.conversationId
+    // Enable Orchestrator on the retired provider to prove lazy commit disables it before prompt().
+    await h1.setOrchestrator(convId, {
+      enabled: true,
+      planner: { provider: 'faux', modelId: 'retired-model', thinkingLevel: 'high' },
+      executor: { provider: 'faux', modelId: 'retired-model', thinkingLevel: 'medium' },
+    })
     // Simulate a restart/reload where `retired-model` was removed and only `fresh-model` exists.
     const models2 = createModels()
     const faux2 = fauxProvider({
@@ -143,8 +149,8 @@ describe('missing-model fallback on resume (read-only open + lazy commit)', () =
       expect(projected.model?.modelId).toBe('fresh-model')
       expect(projected.thinkingLevel).toBe('off')
 
-      // 4. Submitting a prompt lazily commits fallback model via harness.configure before prompting.
-      const configureSpy = vi.spyOn(h1, 'configure')
+      // 4. Submitting a prompt lazily disables broken Orchestrator + commits fallback model before prompting.
+      const configureSpy = vi.spyOn(h1, 'disableOrchestratorAndConfigure')
       const promptSpy = vi.spyOn(h1, 'prompt').mockResolvedValue({ status: 'done' })
       const emitted: unknown[] = []
       await dispatchInputCommand({ type: 'prompt', text: 'Hello fallback' }, nextActive, h1, {

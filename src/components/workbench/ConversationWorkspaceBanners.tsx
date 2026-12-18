@@ -15,6 +15,14 @@ export function ConversationWorkspaceBanners(props: {
   const activeNotice = () => {
     const key = noticeKey()
     if (!key || dismissedNoticeKey() === key) return null
+    const initial = props.session.ready?.model ?? null
+    const current = props.session.currentModel
+    if (
+      (current?.provider ?? null) !== (initial?.provider ?? null) ||
+      (current?.id ?? null) !== (initial?.id ?? null)
+    ) {
+      return null
+    }
     return props.session.ready?.notice ?? null
   }
 

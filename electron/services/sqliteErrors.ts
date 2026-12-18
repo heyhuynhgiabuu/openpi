@@ -147,18 +147,33 @@ export function classifyStorageError(error: unknown): ClassifiedStorageError {
  * Atomically rename `dbPath` and all SQLite sidecars (`-wal`, `-shm`, `-journal`) together
  * with a shared `.corrupt-<timestamp>` suffix so orphaned WAL frames cannot corrupt the fresh DB.
  */
-export function quarantineSqliteFiles(dbPath: string, now = Date.now()): string | null {
+export function quarantineSqliteFiles(
+  dbPath: string,
+  now = Date.now(),
+  renameFn: (src: string, dst: string) => void = fs.renameSync
+): string | null {
   if (!dbPath || dbPath === ':memory:') return null
   const stamp = new Date(now).toISOString().replace(/[:.]/g, '-')
-  let quarantinedPrimary: string | null = null
-  for (const suffix of SIDECAR_SUFFIXES) {
-    const src = `${dbPath}${suffix}`
-    if (!fs.existsSync(src)) continue
-    const dst = `${dbPath}.corrupt-${stamp}${suffix}`
-    fs.renameSync(src, dst)
-    if (quarantinedPrimary === null) quarantinedPrimary = dst
+  const moved: Array<{ src: string; dst: string }> = []
+  try {
+    for (const suffix of SIDECAR_SUFFIXES) {
+      const src = `${dbPath}${suffix}`
+      if (!fs.existsSync(src)) continue
+      const dst = `${dbPath}.corrupt-${stamp}${suffix}`
+      renameFn(src, dst)
+      moved.push({ src, dst })
+    }
+  } catch (error) {
+    for (let i = moved.length - 1; i >= 0; i -= 1) {
+      try {
+        renameFn(moved[i].dst, moved[i].src)
+      } catch {
+        // Best-effort rollback of already-moved files before rethrowing original error.
+      }
+    }
+    throw error
   }
-  return quarantinedPrimary
+  return moved[0]?.dst ?? null
 }
 
 export function handleStartupFailure(

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   classifyStorageError,
@@ -62,11 +62,14 @@ describe('unifiedDb startup durability & sqliteErrors', () => {
 
   it('catches corrupted B-tree page via PRAGMA quick_check(1) before migrations and recovers cleanly', async () => {
     const dbPath = makeTempDbPath()
-    const seed = new DatabaseSync(dbPath)
-    seed.exec('PRAGMA journal_mode = DELETE; CREATE TABLE t(id INTEGER PRIMARY KEY, body TEXT);')
-    const insert = seed.prepare('INSERT INTO t(body) VALUES (?)')
-    for (let i = 0; i < 200; i += 1) insert.run('z'.repeat(500))
-    seed.close()
+    const seed = await openNodeSqliteDatabase(dbPath)
+    await seed.exec(
+      'PRAGMA journal_mode = DELETE; CREATE TABLE t(id INTEGER PRIMARY KEY, body TEXT);'
+    )
+    for (let i = 0; i < 200; i += 1) {
+      await seed.run('INSERT INTO t(body) VALUES (?)', 'z'.repeat(500))
+    }
+    await seed.close()
 
     // Corrupt page 2 (leaves valid SQLite header on page 1 so openNodeSqliteDatabase succeeds).
     const raw = fs.readFileSync(dbPath)
@@ -172,5 +175,23 @@ describe('unifiedDb startup durability & sqliteErrors', () => {
       expect(fs.existsSync(`${moved}${suffix}`)).toBe(true)
     }
     expect(quarantineSqliteFiles(':memory:')).toBeNull()
+
+    // Partial rename failure rolls back already-moved files instead of leaving DB split from sidecars.
+    const rollbackPath = makeTempDbPath()
+    fs.writeFileSync(rollbackPath, 'primary')
+    fs.writeFileSync(`${rollbackPath}-wal`, 'wal')
+    let calls = 0
+    expect(() =>
+      quarantineSqliteFiles(rollbackPath, 1_700_000_000_000, (src, dst) => {
+        calls += 1
+        if (calls === 2) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+        fs.renameSync(src, dst)
+      })
+    ).toThrow('EBUSY')
+    expect(fs.existsSync(rollbackPath)).toBe(true)
+    expect(fs.existsSync(`${rollbackPath}-wal`)).toBe(true)
+    expect(fs.readdirSync(path.dirname(rollbackPath)).some((f) => f.includes('.corrupt-'))).toBe(
+      false
+    )
   })
 })
