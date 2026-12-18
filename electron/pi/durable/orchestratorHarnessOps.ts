@@ -1,11 +1,13 @@
 import type { Context } from '@earendil-works/chord/context'
 import { clampThinkingLevel, type Models, type ModelThinkingLevel } from '@earendil-works/pi-ai'
 import { AgentDoc, LiveDoc, type Harness } from '@earendil-works/pi-durable'
+import { isDirectOrchestratorSlots } from '../../../src/lib/ipc/orchestrator'
 import { conversationIdOf } from './ids'
 import {
   applyOrchestratorPhaseInTx,
   DEFAULT_REVIEW_CADENCE,
   isOrchestratorActive,
+  isSplitOrchestrator,
   needsPhaseToolsSync,
   OrchestratorDoc,
   resetOrchestratorToPlanInTx,
@@ -65,16 +67,17 @@ export async function resetOrchestratorIfIdleBeforeSubmit(
     harness.snapshot(AgentDoc, convId, ctx),
   ])
   if (!isOrchestratorActive(snap)) return
-  const needsReset = snap.phase === 'execute'
-  const needsSync = snap.phase === 'plan' && needsPhaseToolsSync(agentSnap?.modelTools, 'plan')
+  const split = isSplitOrchestrator(snap)
+  const needsReset = snap.phase === 'execute' || snap.pendingReview !== undefined
+  const needsSync = needsPhaseToolsSync(agentSnap?.modelTools, 'plan', split)
   if (!needsReset && !needsSync) return
   await harness.commit(async (tx) => {
     const live = await tx.doc(LiveDoc, convId)
     if (live.run) return
     if (!(await resetOrchestratorToPlanInTx(tx, convId))) {
       const orch = await tx.doc(OrchestratorDoc, convId)
-      if (isOrchestratorActive(orch) && orch.phase === 'plan') {
-        await updatePhaseModelTools(tx, convId, 'plan', true)
+      if (isOrchestratorActive(orch)) {
+        await updatePhaseModelTools(tx, convId, 'plan', isSplitOrchestrator(orch))
       }
     }
   }, ctx)
@@ -100,6 +103,7 @@ export async function setConversationOrchestrator(
       orch.enabled = false
       delete orch.phase
       delete orch.executeStartedAtTurn
+      delete orch.pendingReview
       await updatePhaseModelTools(tx, convId, 'plan', false)
     }, ctx)
     return { enabled: false }
@@ -115,19 +119,43 @@ export async function setConversationOrchestrator(
       ? Math.max(1, Math.min(200, Math.floor(input.reviewCadence)))
       : DEFAULT_REVIEW_CADENCE
 
+  let activeSlot: OrchestratorModelSpec = planner
   await harness.commit(async (tx) => {
-    const orch = await tx.doc(OrchestratorDoc, convId)
+    const [orch, live] = await Promise.all([
+      tx.doc(OrchestratorDoc, convId),
+      tx.doc(LiveDoc, convId),
+    ])
+    const wasSplit = isSplitOrchestrator(orch)
+    const isRunning = Boolean(live.run)
+    const keepExecuteMidRun = Boolean(live.run && (!wasSplit || orch.phase === 'execute'))
     orch.enabled = true
     orch.planner = planner
     orch.executor = executor
     orch.reviewCadence = reviewCadence
-    await applyOrchestratorPhaseInTx(tx, convId, orch, 'plan')
+
+    if (keepExecuteMidRun && !isDirectOrchestratorSlots(planner, executor)) {
+      await applyOrchestratorPhaseInTx(
+        tx,
+        convId,
+        orch,
+        'execute',
+        !wasSplit
+          ? { executeStartedAtTurn: live.run?.turns ?? 0, deferModelTools: true }
+          : { deferModelTools: true }
+      )
+      activeSlot = executor
+      return
+    }
+    await applyOrchestratorPhaseInTx(tx, convId, orch, 'plan', {
+      deferModelTools: isRunning,
+    })
+    activeSlot = planner
   }, ctx)
 
   return {
     enabled: true,
-    model: { provider: planner.provider, modelId: planner.modelId },
-    thinkingLevel: planner.thinkingLevel,
+    model: { provider: activeSlot.provider, modelId: activeSlot.modelId },
+    thinkingLevel: activeSlot.thinkingLevel,
   }
 }
 
@@ -151,6 +179,7 @@ export async function disableOrchestratorAndConfigure(
         orch.enabled = false
         delete orch.phase
         delete orch.executeStartedAtTurn
+        delete orch.pendingReview
         await updatePhaseModelTools(tx, convId, 'plan', false)
       }
     }
@@ -169,22 +198,52 @@ export async function setThinkingWithOrchestrator(
   conversationId: number,
   level: ModelThinkingLevel,
   ctx: Context
-): Promise<void> {
+): Promise<ModelThinkingLevel> {
   const convId = conversationIdOf(conversationId)
   const snap = await harness.snapshot(OrchestratorDoc, convId, ctx)
   const isOrch = snap?.enabled === true
+  let appliedLevel: ModelThinkingLevel = level
   await harness.commit(async (tx) => {
     const agent = await tx.doc(AgentDoc, convId)
     agent.thinkingLevel = level
+    appliedLevel = level
     if (!isOrch) return
     const orch: OrchestratorState = await tx.doc(OrchestratorDoc, convId)
     if (!orch.enabled) return
-    if (orch.phase === 'execute' && orch.executor) {
+    const live = await tx.doc(LiveDoc, convId)
+    const wasSplit = isSplitOrchestrator(orch)
+    if (wasSplit && orch.phase === 'execute' && orch.executor) {
       orch.executor = { ...orch.executor, thinkingLevel: level }
     } else if (orch.planner) {
       orch.planner = { ...orch.planner, thinkingLevel: level }
     }
+    const split = isSplitOrchestrator(orch)
+    if (live.run) {
+      if (!wasSplit && split) {
+        orch.phase = 'execute'
+        orch.executeStartedAtTurn = live.run.turns
+        delete orch.pendingReview
+        if (orch.executor) {
+          agent.thinkingLevel = orch.executor.thinkingLevel
+          appliedLevel = orch.executor.thinkingLevel
+        }
+      } else if (!split) {
+        orch.phase = 'plan'
+        delete orch.executeStartedAtTurn
+        delete orch.pendingReview
+      }
+      return
+    }
+    if (!split) {
+      orch.phase = 'plan'
+      delete orch.executeStartedAtTurn
+      delete orch.pendingReview
+      await updatePhaseModelTools(tx, convId, 'plan', false)
+    } else {
+      await updatePhaseModelTools(tx, convId, orch.phase ?? 'plan', true)
+    }
   }, ctx)
+  return appliedLevel
 }
 
 export function createOrchestratorHarnessActions(
@@ -207,8 +266,9 @@ export function createOrchestratorHarnessActions(
       onChanged?.(conversationId)
     },
     async setThinkingWithOrchestrator(conversationId: number, level: ModelThinkingLevel) {
-      await setThinkingWithOrchestrator(harness, conversationId, level, ctx)
+      const applied = await setThinkingWithOrchestrator(harness, conversationId, level, ctx)
       onChanged?.(conversationId)
+      return applied
     },
   }
 }

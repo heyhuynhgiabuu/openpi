@@ -29,8 +29,9 @@ Because OpenPi hosts agents on `@earendil-works/pi-durable` and does not load us
 
 ### 3. Lifecycle, Turn Cadence & Failure Safety
 
-- **Cadence review (`GenerationTask.afterTools`):** rather than spawning a task on every round, `afterTools` snapshots `LiveDoc` and compares `(live?.run?.turns ?? 0) - executeStartedAtTurn >= reviewCadence` (default `25`, configurable `1..200`). Only when cadence hits does it spawn `OrchestratorCadenceTask`, which calls `conv.admit(tx, { type: 'input', whenBusy: 'steer', ... })` before any table writes and flips `execute → plan` with the Planner model.
-- **Normal completion (`GenerationTask.afterRun`):** spawns `OrchestratorResetTask` to reset `execute → plan` and restore the Planner model for the next user turn.
+- **Mid-execution user message hand-back (`GenerationTask.afterTools`):** when a user queues a `steer` message while the Executor is running, `afterTools` spawns `OrchestratorHandbackTask` (re-checking `InboxDoc` inside the commit in case the user withdrew the steer). It flips `execute → plan` and records `OrchestratorDoc.pendingReview` without admitting an extra steer, so the user’s message lands cleanly at `postTools` under both `one-at-a-time` and `all` steering modes and runs on the Planner with `[plan review]` framing.
+- **Cadence review (`GenerationTask.afterTools`):** rather than spawning a task on every round, `afterTools` snapshots `LiveDoc` and compares `(live?.run?.turns ?? 0) - executeStartedAtTurn >= reviewCadence` (default `25`, configurable `1..200`). Only when cadence hits (and no user steer already triggered hand-back) does it spawn `OrchestratorCadenceTask`, which calls `conv.admit(tx, { type: 'input', whenBusy: 'steer', ... })` before any table writes and flips `execute → plan` with the Planner model. Internal `openpi.orchestrator.review` entries remain model-visible while being projected as hidden/custom entries in the UI transcript, live stream, inbox queue, and JSONL tree export.
+- **Normal completion (`GenerationTask.afterRun`):** spawns `OrchestratorResetTask` to reset `execute → plan`, clear `pendingReview`, and restore the Planner model for the next user turn.
 - **Abort / error safety net:** because `pi-durable` does not fire `afterRun` on abort, `model_error`, `turn_limit`, or `restart_limit`, `MultiDurableHarness.prompt` and `.queue` atomically reset `execute → plan` whenever `LiveDoc.run` is absent before admitting new input.
 - **Fork safety:** `conversationCreated` resets `OrchestratorDoc` to `plan` + Planner ONLY when `conversation.parent !== undefined && orch.enabled === true`, never allocating `OrchestratorDoc` rows on normal sessions or subagents.
 
@@ -44,11 +45,11 @@ Enforced in Electron main (`openpi.policy`) **before** YOLO mode:
 
 ### 5. Cross-Provider Tradeoff & v1 Cuts
 
-- **Cross-provider cache-miss notice:** Settings displays a non-blocking informational notice when Planner and Executor belong to different providers because prompt-cache prefixes cannot be shared across providers. When Planner and Executor are the same model, phase separation (`plan` vs `execute`) is still preserved while skipping redundant model switches and omitting the notice.
-- **Deliberate v1 cuts:**
+- **Cross-provider cache-miss notice & direct passthrough:** Settings displays a non-blocking informational notice when Planner and Executor belong to different providers because prompt-cache prefixes cannot be shared across providers. When Planner and Executor match identically in provider, model, **and** thinking level, Orchestrator runs directly on that single model (`direct: true`) with zero plan-mode restrictions, zero phase tools, and zero hand-off overhead (matching Antigravity); when they share the same model at *different* thinking levels (e.g. `high` vs `low`), split Planner ↔ Executor hand-offs run as usual.
+- **Deliberate cuts:**
   - No `onYield` hook (Executor answers directly on completion; `afterRun` resets to `plan`).
   - No per-round counter task in `afterTools` (uses `LiveDoc.run.turns - executeStartedAtTurn`).
-  - No automatic phase flip on user `steer` in v1.
+  - No Plan Review Card pause by default (Orchestrator hands off automatically within a single response; interactive plan review belongs to a separate `/plan` workflow).
 
 ## Consequences
 

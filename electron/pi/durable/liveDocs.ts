@@ -1,6 +1,7 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { CompactionEntry, InboxDoc, LiveDoc } from '@earendil-works/pi-durable'
 import { z } from 'zod'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from './orchestratorDoc'
 
 const toolSlotSchema = z.object({
   callId: z.string(),
@@ -53,21 +54,25 @@ const liveStateSchema = z.object({
     .optional(),
 })
 
+const inboxEntrySchema = z.object({ kind: z.string().optional() }).passthrough().optional()
+
 const inboxItemSchema = z.discriminatedUnion('mode', [
   z.object({
     id: z.number(),
     mode: z.literal('steer'),
     content: z.unknown(),
+    entry: inboxEntrySchema,
   }),
   z.object({
     id: z.number(),
     mode: z.literal('followUp'),
     content: z.unknown(),
+    entry: inboxEntrySchema,
   }),
   z.object({
     id: z.number(),
     mode: z.literal('write'),
-    entry: z.object({ kind: z.string().optional() }).passthrough().optional(),
+    entry: inboxEntrySchema,
   }),
 ])
 
@@ -115,9 +120,18 @@ export function inboxItemText(
   return '(queued message)'
 }
 
+export function isUserQueuedItem(
+  item: ParsedInboxItem
+): item is Extract<ParsedInboxItem, { mode: 'steer' | 'followUp' }> {
+  return (
+    (item.mode === 'steer' || item.mode === 'followUp') &&
+    item.entry?.kind !== ORCHESTRATOR_REVIEW_ENTRY_KIND
+  )
+}
+
 export function inboxSignature(items: readonly ParsedInboxItem[]): string {
   return items
-    .filter((item) => item.mode === 'steer' || item.mode === 'followUp')
+    .filter(isUserQueuedItem)
     .map((item) => `${item.id}:${item.mode}`)
     .join(',')
 }

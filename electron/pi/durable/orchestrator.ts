@@ -5,6 +5,7 @@ import {
   GenerationTask,
   hook,
   hookTask,
+  InboxDoc,
   LiveDoc,
   section,
   ToolTask,
@@ -17,13 +18,17 @@ import {
   DEFAULT_REVIEW_CADENCE,
   ENTER_PLAN_MODE_TOOL,
   EXIT_PLAN_MODE_TOOL,
+  isDirectOrchestrator,
   isOrchestratorActive,
+  isSplitOrchestrator,
   needsPhaseToolsSync,
   ORCHESTRATOR_EXTENSION_NAME,
   OrchestratorDoc,
 } from './orchestratorDoc'
 import {
+  hasPendingUserSteer,
   OrchestratorCadenceTask,
+  OrchestratorHandbackTask,
   OrchestratorResetTask,
   OrchestratorSyncToolsTask,
   renderExecutePrompt,
@@ -31,7 +36,12 @@ import {
 } from './orchestratorTasks'
 import { ConversationPolicyDoc } from './policyDoc'
 
-export { OrchestratorCadenceTask, OrchestratorResetTask, OrchestratorSyncToolsTask }
+export {
+  OrchestratorCadenceTask,
+  OrchestratorHandbackTask,
+  OrchestratorResetTask,
+  OrchestratorSyncToolsTask,
+}
 
 /**
  * Opt-in first-party `openpi.orchestrator` durable extension:
@@ -78,7 +88,13 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
       const taskKey = String(api.taskId)
       const outcome = await api.commit(async (tx) => {
         const orch = await tx.doc(OrchestratorDoc, api.conversationId)
-        if (!isOrchestratorActive(orch)) {
+        if (isDirectOrchestrator(orch)) {
+          return {
+            ok: false as const,
+            error: 'Orchestrator is running directly on a single model without plan hand-off.',
+          }
+        }
+        if (!isSplitOrchestrator(orch)) {
           return { ok: false as const, error: 'Orchestrator is not currently in plan mode.' }
         }
         if (orch.phase === 'execute' && orch.lastTransitionTaskId === taskKey) {
@@ -133,7 +149,7 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
       const taskKey = String(api.taskId)
       const outcome = await api.commit(async (tx) => {
         const orch = await tx.doc(OrchestratorDoc, api.conversationId)
-        if (!isOrchestratorActive(orch)) {
+        if (!isSplitOrchestrator(orch)) {
           return { ok: false as const, error: 'Orchestrator is not currently in execute mode.' }
         }
         if (orch.phase === 'plan' && orch.lastTransitionTaskId === taskKey) {
@@ -148,6 +164,9 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
         await applyOrchestratorPhaseInTx(tx, api.conversationId, orch, 'plan', {
           transitionTaskId: taskKey,
           deferModelTools: true,
+          pendingReview: args.reason
+            ? { reason: 'enter_plan_mode', detail: args.reason }
+            : { reason: 'enter_plan_mode' },
         })
         return {
           ok: true as const,
@@ -173,14 +192,14 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
       input.read.snapshot(ConversationPolicyDoc, input.conversationId, context),
       input.read.snapshot(OrchestratorDoc, input.conversationId, context),
     ])
-    if (policySnap?.rootConversationId !== undefined || !isOrchestratorActive(orch)) {
+    if (policySnap?.rootConversationId !== undefined || !isSplitOrchestrator(orch)) {
       return undefined
     }
     const plannerLabel = `${orch.planner.provider}/${orch.planner.modelId} (${orch.planner.thinkingLevel})`
     const executorLabel = `${orch.executor.provider}/${orch.executor.modelId} (${orch.executor.thinkingLevel})`
     const cadence = orch.reviewCadence ?? DEFAULT_REVIEW_CADENCE
     return orch.phase === 'plan'
-      ? renderPlanPrompt(plannerLabel, executorLabel, cadence)
+      ? renderPlanPrompt(plannerLabel, executorLabel, cadence, orch.pendingReview)
       : renderExecutePrompt(plannerLabel, executorLabel, cadence)
   })
 
@@ -200,6 +219,9 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
       if (!isOrchestratorActive(orch)) {
         return { block: 'Orchestrator mode is not enabled on this conversation.' }
       }
+      if (!isSplitOrchestrator(orch)) {
+        return { block: 'Orchestrator is running directly on a single model without hand-off.' }
+      }
       if (call.name === EXIT_PLAN_MODE_TOOL && orch.phase !== 'plan') {
         return { block: 'Already in execution phase; exit_plan_mode is only valid in plan mode.' }
       }
@@ -217,22 +239,27 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
 
   const generationHook = hook(GenerationTask, {
     afterTools: async (_assistant, _results, api, context) => {
-      const [policySnap, orch, live, agent] = await Promise.all([
+      const [policySnap, orch, live, agent, inbox] = await Promise.all([
         api.snapshot(ConversationPolicyDoc, api.conversationId, context),
         api.snapshot(OrchestratorDoc, api.conversationId, context),
         api.snapshot(LiveDoc, api.conversationId, context),
         api.snapshot(AgentDoc, api.conversationId, context),
+        api.snapshot(InboxDoc, api.conversationId, context),
       ])
       if (policySnap?.rootConversationId !== undefined || !isOrchestratorActive(orch)) {
         return undefined
       }
-      if (orch.phase === 'execute') {
+      const split = isSplitOrchestrator(orch)
+      if (split && orch.phase === 'execute') {
+        if (hasPendingUserSteer(inbox?.items)) {
+          return { tasks: [hookTask(OrchestratorHandbackTask, {})] }
+        }
         const elapsed = (live?.run?.turns ?? 0) - (orch.executeStartedAtTurn ?? 0)
         if (elapsed >= (orch.reviewCadence ?? DEFAULT_REVIEW_CADENCE)) {
           return { tasks: [hookTask(OrchestratorCadenceTask, { turns: elapsed })] }
         }
       }
-      if (needsPhaseToolsSync(agent?.modelTools, orch.phase)) {
+      if (needsPhaseToolsSync(agent?.modelTools, orch.phase, split)) {
         return { tasks: [hookTask(OrchestratorSyncToolsTask, {})] }
       }
       return undefined
@@ -246,10 +273,10 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
       if (policySnap?.rootConversationId !== undefined || !isOrchestratorActive(orch)) {
         return undefined
       }
-      if (orch.phase === 'execute') {
+      if (orch.phase === 'execute' || orch.pendingReview !== undefined) {
         return { tasks: [hookTask(OrchestratorResetTask, {})] }
       }
-      if (needsPhaseToolsSync(agent?.modelTools, 'plan')) {
+      if (needsPhaseToolsSync(agent?.modelTools, 'plan', isSplitOrchestrator(orch))) {
         return { tasks: [hookTask(OrchestratorSyncToolsTask, {})] }
       }
       return undefined
@@ -261,6 +288,11 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
     tools: [exitPlanTool, enterPlanTool],
     sections: [promptSection],
     hooks: [toolGuardHook, generationHook],
-    tasks: [OrchestratorCadenceTask, OrchestratorResetTask, OrchestratorSyncToolsTask],
+    tasks: [
+      OrchestratorCadenceTask,
+      OrchestratorHandbackTask,
+      OrchestratorResetTask,
+      OrchestratorSyncToolsTask,
+    ],
   })
 }

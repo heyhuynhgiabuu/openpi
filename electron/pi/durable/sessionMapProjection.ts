@@ -7,6 +7,7 @@ import type {
   TrajectoryRow,
   TreeEntryNode,
 } from '../../../src/lib/ipc'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from './orchestratorDoc'
 import type { SessionFileHeader } from './sessionFile'
 import {
   entryTimestampMs,
@@ -31,7 +32,12 @@ interface VisibleNode {
 }
 
 function isHiddenPlaced(node: Placed): boolean {
-  return isBranchMarker(node) || node.item.role === 'toolResult' || node.item.role === 'system'
+  return (
+    isBranchMarker(node) ||
+    (node.item.type === 'custom' && node.item.body.customType === ORCHESTRATOR_REVIEW_ENTRY_KIND) ||
+    node.item.role === 'toolResult' ||
+    node.item.role === 'system'
+  )
 }
 
 function buildVisibleGraph(

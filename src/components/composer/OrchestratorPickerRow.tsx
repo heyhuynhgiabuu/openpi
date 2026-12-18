@@ -79,7 +79,9 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
   const plannerName = createMemo(() => {
     const planner = props.orchestrator?.planner
     if (!active() || !planner) return null
-    return planner.name ?? planner.modelId
+    const base = planner.name ?? planner.modelId
+    const level = planner.thinkingLevel
+    return level && level !== 'off' ? `${base} ${formatThinkingLabel(level)}` : base
   })
 
   const hoveredLevels = createMemo(() => {

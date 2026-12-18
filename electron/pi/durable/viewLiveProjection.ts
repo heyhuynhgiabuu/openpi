@@ -9,6 +9,7 @@ import type {
 } from '../../../src/lib/ipc/conversationView'
 import { redact } from '../../services/secretRedact'
 import { authExpiredProvider } from './authFailure'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from './orchestratorDoc'
 import { stripInjectedContextPrefix } from './queueText'
 import { extractTextContent } from './viewEntryProjection'
 export { projectSubagents } from './viewSubagentProjection'
@@ -25,6 +26,7 @@ const inboxItemSchema = z
     id: z.number(),
     mode: z.enum(['steer', 'followUp', 'write']),
     content: z.unknown().optional(),
+    entry: z.object({ kind: z.string().optional() }).passthrough().optional(),
   })
   .passthrough()
 
@@ -233,7 +235,13 @@ export function projectInboxQueue(
   const followUp: string[] = []
   const items: OpenPiQueuedItem[] = []
   for (const item of parsed.data.items ?? []) {
-    if (item.mode === 'write' || item.id <= 0) continue
+    if (
+      item.mode === 'write' ||
+      item.id <= 0 ||
+      item.entry?.kind === ORCHESTRATOR_REVIEW_ENTRY_KIND
+    ) {
+      continue
+    }
     const hasImages =
       Array.isArray(item.content) && item.content.some((p) => imagePartSchema.safeParse(p).success)
     const rawExtracted = extractTextContent(item.content)

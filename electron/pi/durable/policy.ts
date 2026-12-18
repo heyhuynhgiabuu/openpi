@@ -4,7 +4,7 @@ import type { ExtensionUiRequest } from '../../../src/lib/extensionUiTypes'
 import type { PermissionMode } from '../../../src/lib/permissionTypes'
 import type { PermissionStore } from '../../services/permissionStore'
 import { conversationIdOf } from './ids'
-import { isOrchestratorActive, OrchestratorDoc } from './orchestratorDoc'
+import { isSplitOrchestrator, OrchestratorDoc } from './orchestratorDoc'
 import { readConversationPolicy, type ConversationPolicyState } from './policyDoc'
 import { evaluateHardPolicy, pathForCall, planUnifiedPolicy } from './policyEvaluation'
 import { resolveToolPath } from './policyPath'
@@ -130,7 +130,7 @@ async function evaluateDurablePolicyHook(
   ])
   options.onPolicyDocRead?.(convId, policyDoc)
 
-  const orchestratorPlanMode = isOrchestratorActive(orchSnap) && orchSnap.phase === 'plan'
+  const orchestratorPlanMode = isSplitOrchestrator(orchSnap) && orchSnap.phase === 'plan'
   let orchestratorSubagentReadonly: boolean | undefined
   if (orchestratorPlanMode && call.name === 'subagent') {
     const rawPreset = (call.arguments ?? {}).preset

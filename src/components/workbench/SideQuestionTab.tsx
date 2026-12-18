@@ -1,7 +1,17 @@
-import { ArrowUp, MessageCircle, Paperclip, Square, Trash2, X } from '@/lib/icons'
-import { createEffect, createSignal, createTrackedEffect, For, onCleanup, Show } from 'solid-js'
+import { ArrowUp, MessageCircle, Paperclip, Square, Trash2 } from '@/lib/icons'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createTrackedEffect,
+  For,
+  onCleanup,
+  Show,
+} from 'solid-js'
 import type { SideQuestionTurn } from '../../lib/ipc'
 import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
+import { FileChip } from '../composer/Chips'
+import { ContextPicker } from '../composer/ContextPicker'
 import { MarkdownContent } from '../conversation/MarkdownContent'
 
 export interface SideQuestionTabProps {
@@ -27,12 +37,13 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
   const [messages, setMessages] = createSignal<SideMessage[]>([])
   const [input, setInput] = createSignal('')
   const [attachedFiles, setAttachedFiles] = createSignal<string[]>([])
-  const [fileQuery, setFileQuery] = createSignal('')
   const [pickerOpen, setPickerOpen] = createSignal(false)
-  const [pickerResults, setPickerResults] = createSignal<string[]>([])
   const [activeRequestId, setActiveRequestId] = createSignal<string | null>(null)
   let seq = 0
+  let pickerRef: HTMLDivElement | undefined
   const canAttachFiles = () => Boolean(props.cwd) && !isRemoteWorkspaceKey(props.cwd)
+  const atAttachLimit = () => attachedFiles().length >= MAX_ATTACHED_FILES
+  const attachedSet = createMemo(() => new Set(attachedFiles()))
 
   const mapAssistant = (requestId: string, fn: (m: SideMessage) => SideMessage) =>
     setMessages((prev) => prev.map((m) => (m.id === `${requestId}:a` ? fn(m) : m)))
@@ -48,6 +59,17 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
       mapAssistant(event.requestId, (m) => ({ ...m, streaming: false, error: event.error }))
       setActiveRequestId(null)
     }
+  })
+
+  createTrackedEffect(() => {
+    if (!pickerOpen()) return
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (pickerRef && e.target instanceof Node && !pickerRef.contains(e.target)) {
+        setPickerOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick)
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
   })
 
   onCleanup(() => {
@@ -108,25 +130,11 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
     }
   )
 
-  createTrackedEffect(() => {
-    if (!pickerOpen() || !canAttachFiles()) return
-    const q = fileQuery()
-    let cancelled = false
-    void window.openpi.fff
-      ?.fileSearch(q, 10, props.cwd)
-      .then((items) => !cancelled && setPickerResults(items.map((item) => item.relativePath)))
-      .catch(() => !cancelled && setPickerResults([]))
-    return () => {
-      cancelled = true
-    }
-  })
-
   const addFile = (relPath: string) => {
     setAttachedFiles((prev) =>
       prev.includes(relPath) || prev.length >= MAX_ATTACHED_FILES ? prev : [...prev, relPath]
     )
     setPickerOpen(false)
-    setFileQuery('')
   }
 
   const handleStop = () => {
@@ -139,6 +147,12 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
     setActiveRequestId(null)
     setMessages([])
     setAttachedFiles([])
+  }
+
+  const handleInputKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return
+    e.preventDefault()
+    sendQuestion(input())
   }
 
   return (
@@ -163,7 +177,7 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
           fallback={
             <div class="side-question-empty">
               Ask a quick question using the active conversation context without interrupting the
-              agent or mutating session history. Attach workspace files with <code>@file</code>.
+              agent or mutating session history. Attach workspace files with the paperclip button.
             </div>
           }
         >
@@ -207,93 +221,77 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
       </div>
 
       <div class="side-question-composer">
-        <Show when={pickerOpen() && canAttachFiles()}>
-          <div class="side-question-picker">
-            <input
-              type="text"
-              class="side-question-picker-input"
-              placeholder="Filter workspace files to attach…"
-              aria-label="Filter files to attach"
-              value={fileQuery()}
-              onInput={(e) => setFileQuery(e.currentTarget.value)}
-            />
-            <div class="side-question-picker-list">
-              <For each={pickerResults()}>
-                {(relPath) => (
-                  <button
-                    type="button"
-                    class="side-question-picker-item"
-                    onClick={() => addFile(relPath)}
-                  >
-                    {relPath}
-                  </button>
+        <div class="composer-box side-question-box">
+          <Show when={attachedFiles().length > 0}>
+            <div class="ctx-chips-row">
+              <For each={attachedFiles()}>
+                {(file) => (
+                  <FileChip
+                    relPath={file}
+                    onRemove={() => setAttachedFiles((prev) => prev.filter((p) => p !== file))}
+                  />
                 )}
               </For>
             </div>
-          </div>
-        </Show>
-
-        <Show when={attachedFiles().length > 0}>
-          <div class="side-question-chips">
-            <For each={attachedFiles()}>
-              {(file) => (
-                <span class="side-question-chip">
-                  <span>{file}</span>
-                  <button
-                    type="button"
-                    class="side-question-chip-remove"
-                    aria-label={`Remove ${file}`}
-                    onClick={() => setAttachedFiles((prev) => prev.filter((p) => p !== file))}
-                  >
-                    <X size={10} />
-                  </button>
-                </span>
-              )}
-            </For>
-          </div>
-        </Show>
-
-        <div class="side-question-input-row">
-          <Show when={canAttachFiles()}>
-            <button
-              type="button"
-              class={`side-question-attach-btn${pickerOpen() ? ' is-active' : ''}`}
-              disabled={attachedFiles().length >= MAX_ATTACHED_FILES}
-              title={
-                attachedFiles().length >= MAX_ATTACHED_FILES
-                  ? `Maximum ${MAX_ATTACHED_FILES} files attached`
-                  : 'Attach workspace file (@file)'
-              }
-              aria-label="Attach workspace file"
-              onClick={() => setPickerOpen((prev) => !prev)}
-            >
-              <Paperclip size={13} />
-            </button>
           </Show>
+
           <textarea
-            class="side-question-input"
+            class="side-question-textarea"
             rows={2}
-            placeholder="Ask a side question… (Enter to send)"
+            placeholder="Ask a side question…"
             aria-label="Side question input"
             value={input()}
             onInput={(e) => setInput(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                sendQuestion(input())
-              }
-            }}
+            onKeyDown={handleInputKeyDown}
           />
-          <button
-            type="button"
-            class={`side-question-send-btn${activeRequestId() ? ' is-stop' : ''}`}
-            disabled={!activeRequestId() && !input().trim()}
-            aria-label={activeRequestId() ? 'Stop side question' : 'Send side question'}
-            onClick={() => (activeRequestId() ? handleStop() : sendQuestion(input()))}
-          >
-            {activeRequestId() ? <Square size={12} /> : <ArrowUp size={14} />}
-          </button>
+
+          <div class="composer-toolbar">
+            <div class="composer-toolbar-left">
+              <Show when={canAttachFiles()}>
+                <div ref={(el) => (pickerRef = el)} class="composer-picker">
+                  <button
+                    type="button"
+                    class={`composer-tool-btn composer-add-ctx-btn${pickerOpen() ? ' is-open' : ''}`}
+                    disabled={atAttachLimit()}
+                    title={
+                      atAttachLimit()
+                        ? `Maximum ${MAX_ATTACHED_FILES} files attached`
+                        : 'Attach workspace file'
+                    }
+                    aria-label="Attach workspace file"
+                    onClick={() => setPickerOpen((prev) => !prev)}
+                  >
+                    <Paperclip size={13} strokeWidth={2} />
+                  </button>
+                  <Show when={pickerOpen()}>
+                    <ContextPicker
+                      cwd={props.cwd}
+                      attachedPaths={attachedSet()}
+                      inputAriaLabel="Filter files to attach"
+                      onSelect={(file) => addFile(file.relativePath)}
+                      onClose={() => setPickerOpen(false)}
+                    />
+                  </Show>
+                </div>
+              </Show>
+            </div>
+            <div class="composer-toolbar-right">
+              <button
+                type="button"
+                class={activeRequestId() ? 'composer-stop-btn' : 'composer-send-btn'}
+                disabled={!activeRequestId() && !input().trim()}
+                aria-label={activeRequestId() ? 'Stop side question' : 'Send side question'}
+                title={activeRequestId() ? 'Stop side question' : 'Send (Enter)'}
+                onClick={() => (activeRequestId() ? handleStop() : sendQuestion(input()))}
+              >
+                <Show when={activeRequestId()} fallback={<ArrowUp size={14} strokeWidth={2.5} />}>
+                  <Square size={13} strokeWidth={2} />
+                </Show>
+              </button>
+            </div>
+          </div>
         </div>
+        <p class="composer-hint">enter to send · shift+enter new line</p>
       </div>
     </div>
   )

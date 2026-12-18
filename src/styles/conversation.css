@@ -2238,7 +2238,11 @@
   white-space: nowrap;
   transition: background 0.12s;
 }
-.composer-tool-btn:hover {
+.composer-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.composer-tool-btn:not(:disabled):hover {
   background: var(--surface-card);
   color: var(--ink-soft);
 }
@@ -2330,7 +2334,7 @@
   border: none;
   border-radius: var(--r-sm);
   background: var(--danger, #f87171);
-  color: #fff;
+  color: var(--on-primary);
   cursor: pointer;
   transition: opacity 0.12s;
 }

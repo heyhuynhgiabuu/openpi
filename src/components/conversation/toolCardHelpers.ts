@@ -39,6 +39,11 @@ export function extractCommand(card: ToolCard): string {
     return card.args.description
   if (card.toolName === 'task' && typeof card.args.agent_type === 'string')
     return String(card.args.agent_type)
+  if (card.toolName === 'exit_plan_mode') return 'Hand off to Executor'
+  if (card.toolName === 'enter_plan_mode') {
+    const reason = typeof card.args.reason === 'string' ? card.args.reason.trim() : ''
+    return reason || 'Return to Planner'
+  }
   return card.toolName
 }
 

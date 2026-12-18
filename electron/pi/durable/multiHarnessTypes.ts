@@ -160,7 +160,10 @@ export interface MultiDurableHarness {
     conversationId: number,
     change: { model?: DurableModelRef; thinkingLevel?: ModelThinkingLevel }
   ): Promise<void>
-  setThinkingWithOrchestrator(conversationId: number, level: ModelThinkingLevel): Promise<void>
+  setThinkingWithOrchestrator(
+    conversationId: number,
+    level: ModelThinkingLevel
+  ): Promise<ModelThinkingLevel>
   compact(conversationId: number, instructions?: string): Promise<DurableCompaction>
   executeBash(
     conversationId: number,

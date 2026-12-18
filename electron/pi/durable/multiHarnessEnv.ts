@@ -11,7 +11,7 @@ import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import { isWindowsRemotePath } from '../../git/remotePath'
 import { conversationIdOf } from './ids'
-import { isOrchestratorActive, OrchestratorDoc } from './orchestratorDoc'
+import { isSplitOrchestrator, OrchestratorDoc } from './orchestratorDoc'
 import { ConversationPolicyDoc } from './policyDoc'
 import type { RemoteReviewReadResult } from './review'
 import {
@@ -170,7 +170,7 @@ export function createMultiHarnessEnvController(
         (options.resolveOwnerRootId ? await options.resolveOwnerRootId(id, envCtx) : undefined)
       const orchConvId = rootId !== undefined ? conversationIdOf(rootId) : target.conversationId
       const orchSnap = await target.read.snapshot(OrchestratorDoc, orchConvId, envCtx)
-      const readOnlyWorkspace = isOrchestratorActive(orchSnap) && orchSnap.phase === 'plan'
+      const readOnlyWorkspace = isSplitOrchestrator(orchSnap) && orchSnap.phase === 'plan'
       return createSandboxedExecutionEnv(local, { workspacePath: target.cwd, readOnlyWorkspace })
     },
 
