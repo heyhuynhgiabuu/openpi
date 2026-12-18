@@ -3,6 +3,7 @@ import { z } from 'zod'
 export const ASK_QUESTION_MAX_QUESTIONS = 5
 export const ASK_QUESTION_MIN_OPTIONS = 2
 export const ASK_QUESTION_MAX_OPTIONS = 6
+export const ASK_QUESTION_MAX_OTHER_CHARS = 4_000
 
 export const askQuestionItemSchema = z.object({
   question: z.string().min(1).max(2_000),
@@ -18,7 +19,7 @@ export type AskQuestionItem = z.infer<typeof askQuestionItemSchema>
 export const askQuestionAnswerItemSchema = z.object({
   questionIndex: z.number().int().nonnegative(),
   selected: z.array(z.string().max(500)).max(ASK_QUESTION_MAX_OPTIONS),
-  other: z.string().max(4_000).optional(),
+  other: z.string().max(ASK_QUESTION_MAX_OTHER_CHARS).optional(),
   skipped: z.boolean().optional(),
 })
 
@@ -120,7 +121,7 @@ export function toAskAnswerItem(
   if (draft.skipped && !hasAskDraftAnswer(draft)) {
     return { questionIndex, selected: [], skipped: true }
   }
-  const other = draft.other.trim()
+  const other = draft.other.trim().slice(0, ASK_QUESTION_MAX_OTHER_CHARS)
   const item: AskQuestionAnswerItem = { questionIndex, selected: [...draft.selected] }
   if (other) item.other = other
   if (item.selected.length === 0 && !other) item.skipped = true

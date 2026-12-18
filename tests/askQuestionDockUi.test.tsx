@@ -6,7 +6,7 @@ import { ExtensionUiOverlay } from '../src/components/ExtensionUiOverlay'
 import { AskQuestionDock } from '../src/components/workbench/AskQuestionDock'
 import { createSessionEventHandle } from '../src/hooks/session/sessionEventPipe'
 import { useAgentRunMetrics } from '../src/hooks/useAgentRunMetrics'
-import { parseAskQuestionResponse } from '../src/lib/askQuestionTypes'
+import { ASK_QUESTION_MAX_OTHER_CHARS, parseAskQuestionResponse } from '../src/lib/askQuestionTypes'
 import { resetExtensionUiStore } from '../src/lib/extensionUiStore'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 import type { SessionEvent } from '../src/lib/ipc'
@@ -166,6 +166,30 @@ describe('AskQuestionDock UI & disjoint overlay routing', () => {
     expect(api.resolveExtensionUi).toHaveBeenLastCalledWith({
       id: 'gate:3:ask:c3',
       cancelled: true,
+    })
+
+    // Oversized Other answer (> 4000 chars) clamps cleanly instead of throwing on submit.
+    api.emitRequest({
+      id: 'gate:4:ask:long',
+      method: 'ask_question',
+      title: 'Long answer?',
+      questions: [{ question: 'Long answer?', options: ['A', 'B'] }],
+      context: { conversationId: 5 },
+    })
+    flush()
+    const longInput = getByLabelText('Other answer')
+    expect(longInput.getAttribute('maxlength')).toBe(String(ASK_QUESTION_MAX_OTHER_CHARS))
+    fireEvent.input(longInput, {
+      target: { value: 'x'.repeat(ASK_QUESTION_MAX_OTHER_CHARS + 500) },
+    })
+    flush()
+    fireEvent.click(getByRole('button', { name: /Submit/i }))
+    flush()
+    const longSent = api.resolveExtensionUi.mock.calls[2]?.[0]
+    expect(parseAskQuestionResponse(longSent?.value)).toEqual({
+      answers: [
+        { questionIndex: 0, selected: [], other: 'x'.repeat(ASK_QUESTION_MAX_OTHER_CHARS) },
+      ],
     })
   })
 

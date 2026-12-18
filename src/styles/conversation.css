@@ -3845,6 +3845,7 @@
 /* ── Docked Ask Question Card (above Composer) ──────────────────────────── */
 .ask-dock-wrap {
   flex-shrink: 0;
+  min-height: 0;
   padding: 0 18px 8px;
 }
 
@@ -3854,6 +3855,9 @@
 }
 
 .ask-dock-card {
+  display: flex;
+  flex-direction: column;
+  max-height: min(46vh, 420px);
   background: var(--surface-soft);
   border: 1px solid var(--hairline-strong, var(--hairline));
   border-radius: var(--r-lg, 12px);
@@ -3862,6 +3866,7 @@
 }
 
 .ask-dock-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3881,6 +3886,9 @@
 .ask-dock-question {
   flex: 1;
   min-width: 0;
+  max-height: 96px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
@@ -3943,12 +3951,17 @@
   padding: 6px 8px 8px;
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 2px;
 }
 
 .ask-dock-options {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   gap: 2px;
 }
 
@@ -4016,6 +4029,7 @@
 }
 
 .ask-dock-other-row {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;

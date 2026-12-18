@@ -10,6 +10,7 @@ import {
 } from '@/lib/icons'
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import {
+  ASK_QUESTION_MAX_OTHER_CHARS,
   createEmptyAskDraft,
   encodeAskQuestionResponse,
   hasAskDraftAnswer,
@@ -77,10 +78,11 @@ function AskQuestionCard(props: AskQuestionCardProps) {
   }
 
   const setOtherText = (text: string) => {
+    const clamped = text.slice(0, ASK_QUESTION_MAX_OTHER_CHARS)
     const multi = currentQuestion().isMultiSelect === true
     updateCurrentDraft((prev) => ({
-      selected: multi ? prev.selected : text.trim().length > 0 ? [] : prev.selected,
-      other: text,
+      selected: multi ? prev.selected : clamped.trim().length > 0 ? [] : prev.selected,
+      other: clamped,
       skipped: false,
     }))
   }
@@ -233,13 +235,12 @@ function AskQuestionCard(props: AskQuestionCardProps) {
             <div class={`ask-dock-other-row${currentDraft().other.trim() ? ' is-selected' : ''}`}>
               <span class="ask-dock-index">{currentQuestion().options.length + 1}</span>
               <input
-                ref={(el) => {
-                  otherInputRef = el
-                }}
+                ref={otherInputRef}
                 type="text"
                 class="ask-dock-other-input"
                 placeholder="Other (write your answer)"
                 aria-label="Other answer"
+                maxlength={ASK_QUESTION_MAX_OTHER_CHARS}
                 value={currentDraft().other}
                 onInput={(event) => setOtherText(event.currentTarget.value)}
                 onKeyDown={(event) => {
