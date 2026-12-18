@@ -144,6 +144,18 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: '1'
           OPENPI_E2E_DURABLE: '1'
 
+      - name: Orchestrator & surfaces e2e (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rm -f orchestrator-surfaces-gate.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE=orchestrator-surfaces-gate.json \
+            xvfb-run --auto-servernum npx playwright test \
+              tests/e2e/orchestratorAndSurfaces.spec.ts --reporter=json
+          node scripts/assertOrchestratorE2eRan.mjs orchestrator-surfaces-gate.json
+        env:
+          ELECTRON_DISABLE_SANDBOX: '1'
+          OPENPI_E2E_DURABLE: '1'
+
       - name: Upload Playwright traces on failure
         if: failure() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
@@ -153,4 +165,5 @@ jobs:
             test-results/
             durable-gate.json
             permissions-restart-gate.json
+            orchestrator-surfaces-gate.json
           retention-days: 7

@@ -28,6 +28,11 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ## Current Status (beta) — v0.9.0
 
+**Post-v0.9.0 slices (on `main`):**
+- **Tools & MCP Manager, OAuth & Proxy:** global MCP server manager (`+ Add server`, enable/disable, exposure, remove), desktop HTTP MCP OAuth sign-in/out, and OS/corporate HTTP(S) proxy settings.
+- **Orchestrator Mode, Subagent Routing & Unified Picker:** Antigravity-aligned Orchestrator mode (`enter_plan_mode` / `exit_plan_mode` handoff, direct passthrough on identical slots, mid-execution user `steer` hand-back), per-preset subagent model routing, unified Composer model/thinking picker, Fork v2 (`Forked from` lineage banner), and Side Question composer parity.
+- **Electron 45, zero `@ff-labs/fff-node` & Local UX:** Electron 45 async `safeStorage` + quiet dev `autoUpdater`, full removal of `@ff-labs/fff-node`/`ffi-rs` replaced by async `pi-env listFiles` + `fs.promises` workspace grep, Terminal Selection → Composer (`⌘L` / `"Add to chat"`), Since-Last-Seen Changes in `ReviewPane`, and `tests/e2e/orchestratorAndSurfaces.spec.ts` CI gate.
+
 **v0.9.0 highlights (2026-12-15 – 2026-12-17, PRs `#342`–`#382`):**
 - **Shell navigation & diagnostics (`#349`–`#352`):** permanent `AppRail`, primary `TopBarSessionTabs` with pinned `Home`, `SessionSubHeader` context bar, and copyable diagnostics report.
 - **Pi `1.10.0` runtime & durable gates (`#354`):** lockstep upgrade to `@earendil-works/*@1.10.0`, `pi-images` replacing Photon (`createNodePiImages` + `createFitImagesExtension`), per-server MCP namespaces with `pending: true` non-blocking startup, `pi-env` `openFileSearch`, skill-index-only system prompt, durable `parkAtGate` UI approvals surviving app restart, background subagent `SubmissionSettled` parent wakeup, and `durable://` remote API support.
@@ -73,7 +78,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 2,545 passed tests (+ 1 opt-in live-SSH skipped) across 401 files plus `npm run smoke:electron` and three automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, and `permissionsAndRestart.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,733 passed tests (+ 1 opt-in live-SSH skipped) across 455 files plus `npm run smoke:electron` and four automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, and `orchestratorAndSurfaces.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
@@ -473,7 +478,7 @@ Acceptance criteria:
 | **P0** | **Live token/cost per turn** ✅ | Inspectability during streaming, not only post-`agent_end`. Shipped: composer badge + usage rows. |
 | **P1** | **Session map v2** ✅ (v0.2.10) | Pi’s tree model visible: branches, compaction, labels, navigate/fork. Shipped; subagent card polish remains. |
 | **P1** | **Subagent/task card polish** | Expand/collapse, abort — UI on existing OpenPi subagent tools; don’t add new agent runtimes. |
-| **P2** | **Workbench context bridge** ◐ partial | Visible-file leg shipped (preview-pane file reported to main over a Zod-validated channel); terminal-snippet attachment for steering remains. |
+| **P2** | **Workbench context bridge** ✅ | Visible-file reporting, passive terminal snippet, and explicit terminal selection (`⌘L` / `"Add to chat"` → `<terminal_selection>` chip) shipped. |
 | **P2** | **Auto-updater** | Release hygiene once signing (Phase 6 #10) exists. |
 
 Build notes:
@@ -550,7 +555,7 @@ Item 7 was the final gate before flipping the default; the owner explicitly acce
 | P0b | Agent browser control (`openpi.browser`, `docs/decisions/2026-12-13-agent-browser-automation.md`) | ✅ (shipped in v0.8.0; hardened in `#358`) |
 | P1 | Agent inbox / activity model | ✅ (`#302`/`#308`: main-owned activity model, sidebar status dots, Needs attention group, rail badge, restart-gate orphan fix `#362`) |
 | P1 | Plan & Walkthrough review via opt-in template | ○ (issue `#303`, PR `#325` reverted in `#338`) |
-| P2 | Editable/withdrawable queued messages, since-last-seen Changes, `⌘L` quote, duplicate session | ○ (editable/withdrawable queued messages next after Permissions Phase 2A) |
+| P2 | Editable/withdrawable queued messages, since-last-seen Changes, `⌘L` quote, Fork v2 | ✅ (editable/withdrawable queued messages, since-last-seen Review changes, terminal `⌘L` → composer chip, and Fork v2 `Forked from` lineage shipped) |
 
 Checking an agent's UI work is the slowest part of reviewing it: today the human leaves OpenPi to look at a dev server and pastes descriptions back. An in-app Browser tab keeps that check inside the workbench, and its element picker turns "this button" into exact context the way `<file_comment>` does for code. Agent browser control later lets Pi show evidence — screenshots, console errors — instead of claims, which keeps the human as the quality gate. Electron main owns the browser, agent access is loopback-only by default, and nothing Pi already provides is reimplemented.
 
