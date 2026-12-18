@@ -8,6 +8,7 @@ import type { FffFileResult } from '../../lib/ipc'
 interface ContextPickerProps {
   cwd: string | null
   attachedPaths: Set<string>
+  inputAriaLabel?: string
   onSelect: (file: FffFileResult) => void
   onClose: () => void
 }
@@ -37,7 +38,7 @@ export const ContextPicker: Component<ContextPickerProps> = (props) => {
     const delay = q.trim() ? 100 : 0
     debounceRef = setTimeout(() => {
       void window.openpi.fff
-        .fileSearch(q, 60, cwd)
+        ?.fileSearch(q, 60, cwd)
         .then((items) => setResults(items))
         .catch(() => setResults([]))
     }, delay)
@@ -96,7 +97,8 @@ export const ContextPicker: Component<ContextPickerProps> = (props) => {
             inputRef = el
           }}
           class="ctx-picker-input"
-          placeholder="Search files… (fff)"
+          placeholder="Search files…"
+          aria-label={props.inputAriaLabel ?? 'Search files'}
           value={query()}
           onInput={(e) => {
             setQuery(e.currentTarget.value)

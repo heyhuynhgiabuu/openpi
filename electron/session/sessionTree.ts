@@ -4,6 +4,7 @@
  */
 
 import type { TreeEntryNode, TreeEntryType } from '../../src/lib/ipc'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from '../pi/durable/orchestratorDoc'
 import { BRANCH_MARKER_TYPE } from './branchMarker'
 import type { SessionEntry } from './sessionEntries'
 import { contentToText, isRecord, truncate } from './sessionEntryUtils'
@@ -112,7 +113,11 @@ export function displayHiddenEntryIds(entries: SessionEntry[]): Set<string> {
       hidden.add(entry.id)
       continue
     }
-    if (entry.type === 'custom' && entry.customType === BRANCH_MARKER_TYPE) {
+    if (
+      entry.type === 'custom' &&
+      (entry.customType === BRANCH_MARKER_TYPE ||
+        entry.customType === ORCHESTRATOR_REVIEW_ENTRY_KIND)
+    ) {
       hidden.add(entry.id)
       continue
     }

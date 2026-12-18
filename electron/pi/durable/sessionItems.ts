@@ -3,6 +3,7 @@ import { CompactionEntry } from '@earendil-works/pi-durable'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { BRANCH_MARKER_TYPE } from '../../session/branchMarker'
 import { BASH_KIND, bashRecordSchema } from './bash'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from './orchestratorDoc'
 import type { SessionFileHeader } from './sessionFile'
 import { sessionNameOf } from './stats'
 import { messageText, unwrapSummary } from './text'
@@ -105,6 +106,16 @@ export function toItems(header: SessionFileHeader, entries: readonly EntryRecord
         source: entry.id,
         type: 'custom',
         timestamp: header.startedAt,
+        body: { customType: entry.kind, data: entry.data ?? null },
+      })
+      continue
+    }
+    if (entry.kind === ORCHESTRATOR_REVIEW_ENTRY_KIND) {
+      const first = entry.model?.[0]
+      items.push({
+        source: entry.id,
+        type: 'custom',
+        timestamp: first ? messageTimestamp(first, header.startedAt) : header.startedAt,
         body: { customType: entry.kind, data: entry.data ?? null },
       })
       continue

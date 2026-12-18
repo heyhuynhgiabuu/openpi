@@ -89,27 +89,26 @@ export function ModelPicker(props: ModelPickerProps) {
   }
 
   const orchActive = createMemo(() => props.orchestrator?.enabled === true)
-  const phaseLabel = createMemo(() =>
-    props.orchestrator?.phase === 'execute' ? 'Executing' : 'Orchestrator'
+  const isSplitExecute = createMemo(
+    () => props.orchestrator?.phase === 'execute' && !props.orchestrator?.direct
   )
+  const phaseLabel = createMemo(() => (isSplitExecute() ? 'Executing' : 'Orchestrator'))
+  const activeOrchSlot = () =>
+    isSplitExecute() ? props.orchestrator?.executor : props.orchestrator?.planner
   const triggerProvider = createMemo(() => {
     if (!orchActive()) return props.currentModel?.provider ?? null
-    const orch = props.orchestrator
-    const activeSlot = orch?.phase === 'execute' ? orch.executor : orch?.planner
-    return activeSlot?.provider ?? props.currentModel?.provider ?? null
+    return activeOrchSlot()?.provider ?? props.currentModel?.provider ?? null
   })
   const triggerLabel = createMemo(() => {
     if (!orchActive()) return props.currentModel?.name ?? 'No model'
-    const orch = props.orchestrator
-    const activeSlot = orch?.phase === 'execute' ? orch.executor : orch?.planner
-    return activeSlot?.name ?? props.currentModel?.name ?? activeSlot?.modelId ?? 'Orchestrator'
+    const slot = activeOrchSlot()
+    return slot?.name ?? props.currentModel?.name ?? slot?.modelId ?? 'Orchestrator'
   })
   const triggerThinking = createMemo(() => {
     if (orchActive()) {
-      const orch = props.orchestrator
-      const activeSlot = orch?.phase === 'execute' ? orch.executor : orch?.planner
-      return activeSlot?.thinkingLevel && activeSlot.thinkingLevel !== 'off'
-        ? formatThinkingLabel(activeSlot.thinkingLevel)
+      const slot = activeOrchSlot()
+      return slot?.thinkingLevel && slot.thinkingLevel !== 'off'
+        ? formatThinkingLabel(slot.thinkingLevel)
         : null
     }
     const model = props.currentModel
@@ -147,7 +146,10 @@ export function ModelPicker(props: ModelPickerProps) {
       <button type="button" class="composer-tool-btn" onClick={props.onToggle} title="Select model">
         <Show when={orchActive()}>
           <Sparkles size={11} />
-          <span class="composer-orch-phase-pill" data-phase={props.orchestrator?.phase}>
+          <span
+            class="composer-orch-phase-pill"
+            data-phase={props.orchestrator?.direct ? 'plan' : props.orchestrator?.phase}
+          >
             {phaseLabel()}
           </span>
         </Show>

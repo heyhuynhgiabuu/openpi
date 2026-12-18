@@ -148,9 +148,12 @@ describe('ModelPicker unified Orchestrator + Model + Thinking UI', () => {
       />
     ))
 
-    // Trigger displays phase pill + active executor model + thinking level; no redundant subtitle/header
+    // Trigger displays phase pill + active executor model + thinking level; Orchestrator row shows planner + thinking
     expect(screen.getByText('Executing')).toBeTruthy()
     expect(screen.getByText('Orchestrator')).toBeTruthy()
+    expect(document.querySelector('.composer-orch-row-sub')?.textContent).toBe(
+      'Claude Opus 4.6 High'
+    )
     expect(screen.queryByText('Planner + Executor')).toBeNull()
     expect(screen.queryByText('Planner model override')).toBeNull()
 

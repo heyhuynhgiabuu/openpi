@@ -1,6 +1,11 @@
 import { clampThinkingLevel } from '@earendil-works/pi-ai'
 import type { WebContents } from 'electron'
-import { IPC, type SetOrchestrator } from '../../src/lib/ipc'
+import {
+  IPC,
+  isDirectOrchestratorSlots,
+  type OpenPiOrchestratorView,
+  type SetOrchestrator,
+} from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { getAgentDir } from '../services/shellEnv'
@@ -99,20 +104,23 @@ export async function handleDeferredSetThinking(
         }
         setPendingOrchestrator(nextOrch)
         setPendingThinkingLevel(clamped)
-        emitEvent(sender, {
-          type: 'orchestrator_changed',
-          orchestrator: {
-            enabled: true,
-            phase: 'plan',
-            planner: {
-              ...current.planner,
-              thinkingLevel: clamped,
-              name: current.plannerModel.name,
-            },
-            executor: { ...current.executor, name: current.executorModel.name },
-            reviewCadence: current.reviewCadence,
-          },
-        })
+        const plannerSlot = {
+          ...current.planner,
+          thinkingLevel: clamped,
+          name: current.plannerModel.name,
+        }
+        const executorSlot = { ...current.executor, name: current.executorModel.name }
+        const orchestrator: OpenPiOrchestratorView = {
+          enabled: true,
+          phase: 'plan',
+          planner: plannerSlot,
+          executor: executorSlot,
+          reviewCadence: current.reviewCadence,
+        }
+        if (isDirectOrchestratorSlots(plannerSlot, executorSlot)) {
+          orchestrator.direct = true
+        }
+        emitEvent(sender, { type: 'orchestrator_changed', orchestrator })
         emitEvent(sender, { type: 'thinking_changed', level: clamped })
         return
       }
@@ -147,16 +155,19 @@ export async function handleDeferredSetOrchestrator(
     cmd: parsed,
   })
   setPendingOrchestrator(parsed)
-  emitEvent(sender, {
-    type: 'orchestrator_changed',
-    orchestrator: {
-      enabled: true,
-      phase: 'plan',
-      planner: { ...resolved.planner, name: resolved.plannerModel.name },
-      executor: { ...resolved.executor, name: resolved.executorModel.name },
-      reviewCadence: resolved.reviewCadence,
-    },
-  })
+  const plannerSlot = { ...resolved.planner, name: resolved.plannerModel.name }
+  const executorSlot = { ...resolved.executor, name: resolved.executorModel.name }
+  const orchestrator: OpenPiOrchestratorView = {
+    enabled: true,
+    phase: 'plan',
+    planner: plannerSlot,
+    executor: executorSlot,
+    reviewCadence: resolved.reviewCadence,
+  }
+  if (isDirectOrchestratorSlots(plannerSlot, executorSlot)) {
+    orchestrator.direct = true
+  }
+  emitEvent(sender, { type: 'orchestrator_changed', orchestrator })
   emitEvent(sender, { type: 'model_changed', model: toModelInfo(resolved.plannerModel) })
   emitEvent(sender, { type: 'thinking_changed', level: resolved.planner.thinkingLevel })
 }

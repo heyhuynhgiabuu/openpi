@@ -1,6 +1,7 @@
 import { Check, Info, RotateCcw } from '@/lib/icons'
 import { createMemo, Show } from 'solid-js'
 import type { ModelInfo, PiSettings } from '../../lib/ipc'
+import { levelsForModel } from '../../lib/modelThinking'
 import { ModelThinkingPicker, type ModelThinkingValue } from '../ui/ModelThinkingPicker'
 
 export interface OrchestratorSettingsSectionProps {
@@ -63,6 +64,18 @@ export function OrchestratorSettingsSection(props: OrchestratorSettingsSectionPr
     const e = executorValue()
     if (!p || !e || p === 'inherit' || e === 'inherit') return false
     return p.provider !== e.provider
+  })
+
+  const isDirectMatch = createMemo(() => {
+    const p = plannerValue()
+    if (!p || p === 'inherit') return false
+    const rawExec = executorValue()
+    if (rawExec === 'inherit') return false
+    const e = rawExec ?? { provider: p.provider, modelId: p.modelId, thinkingLevel: 'low' }
+    if (p.provider !== e.provider || p.modelId !== e.modelId) return false
+    const model = props.models.find((m) => m.provider === p.provider && m.id === p.modelId)
+    if (model && levelsForModel(model).length <= 1) return true
+    return (p.thinkingLevel ?? 'high') === (e.thinkingLevel ?? 'low')
   })
 
   const resetTitle = () =>
@@ -164,7 +177,7 @@ export function OrchestratorSettingsSection(props: OrchestratorSettingsSectionPr
       </div>
 
       <div
-        class={`osp-row${isCrossProvider() ? '' : ' osp-row-last'}${props.scope === 'project' && cadenceExplicit() !== null ? ' osp-row-override' : ''}`}
+        class={`osp-row${isCrossProvider() || isDirectMatch() ? '' : ' osp-row-last'}${props.scope === 'project' && cadenceExplicit() !== null ? ' osp-row-override' : ''}`}
       >
         <div class="osp-row-left">
           <div class="osp-row-name">
@@ -219,6 +232,15 @@ export function OrchestratorSettingsSection(props: OrchestratorSettingsSectionPr
           <span>
             Planner and Executor use different providers. Cross-provider handoffs cannot share
             prompt-cache prefixes, which may increase input token cost on long runs.
+          </span>
+        </div>
+      </Show>
+      <Show when={isDirectMatch()}>
+        <div class="osp-orch-notice" role="note">
+          <Info size={13} />
+          <span>
+            Planner and Executor use the same model and thinking level. Orchestrator will run
+            directly on that model without hand-off overhead.
           </span>
         </div>
       </Show>

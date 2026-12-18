@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { OpenPiConversationModel, OpenPiOrchestratorView } from '../../../src/lib/ipc'
 import {
   DEFAULT_REVIEW_CADENCE,
+  isDirectOrchestrator,
   isOrchestratorActive,
   type OrchestratorModelSpec,
   type OrchestratorState,
@@ -94,6 +95,9 @@ export function projectOrchestratorView(
   }
   if (orch.executeStartedAtTurn !== undefined) {
     view.executeStartedAtTurn = orch.executeStartedAtTurn
+  }
+  if (isDirectOrchestrator(orch)) {
+    view.direct = true
   }
   return view
 }

@@ -6,6 +6,7 @@ import {
   hasQueuedCompactionWrite,
   inboxItemText,
   inboxSignature,
+  isUserQueuedItem,
   makeDeltaEvent,
   parseInboxItems,
   parseLiveState,
@@ -15,6 +16,7 @@ import {
 } from './liveDocs'
 import { createRunSettleState, projectRunEnd, projectRunFailureDiagnostic } from './liveSettle'
 import { createToolSlotTracker, type WireEvent } from './liveTools'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from './orchestratorDoc'
 
 export type { WireEvent }
 
@@ -93,6 +95,8 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
     const message = entry.model?.[0]
     if (!message) return
 
+    if (entry.kind === ORCHESTRATOR_REVIEW_ENTRY_KIND) return
+
     if (message.role === 'user') {
       if (turnAssistant) resetTurnState(out)
       settle.runMessages.push(message)
@@ -145,7 +149,7 @@ export function createLiveProjection(options: LiveProjectionOptions = {}) {
     const out: WireEvent[] = []
     const live = parseLiveState(docs)
     const inbox = parseInboxItems(docs)
-    const queuedItems = inbox.filter((item) => item.mode === 'steer' || item.mode === 'followUp')
+    const queuedItems = inbox.filter(isUserQueuedItem)
     inboxPending = queuedItems.length
     const nextInboxSig = inboxSignature(inbox)
 

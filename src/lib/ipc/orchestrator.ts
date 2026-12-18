@@ -40,8 +40,20 @@ export const openPiOrchestratorViewSchema = z.object({
   executor: orchestratorModelSlotSchema,
   reviewCadence: z.number().int().min(1).max(200),
   executeStartedAtTurn: z.number().int().nonnegative().optional(),
+  direct: z.boolean().optional(),
 })
 export type OpenPiOrchestratorView = z.infer<typeof openPiOrchestratorViewSchema>
+
+export function isDirectOrchestratorSlots(
+  planner: Pick<OrchestratorModelSlot, 'provider' | 'modelId' | 'thinkingLevel'>,
+  executor: Pick<OrchestratorModelSlot, 'provider' | 'modelId' | 'thinkingLevel'>
+): boolean {
+  return (
+    planner.provider === executor.provider &&
+    planner.modelId === executor.modelId &&
+    planner.thinkingLevel === executor.thinkingLevel
+  )
+}
 
 export const setOrchestratorSchema = z.object({
   enabled: z.boolean(),

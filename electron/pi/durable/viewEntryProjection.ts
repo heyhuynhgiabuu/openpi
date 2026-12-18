@@ -12,6 +12,7 @@ import type {
   OpenPiEntryUsage,
 } from '../../../src/lib/ipc/conversationView'
 import { BASH_KIND } from './bash'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from './orchestratorDoc'
 import { unwrapSummary } from './text'
 
 /**
@@ -108,6 +109,18 @@ export function projectEntryRecord(record: EntryRecord): OpenPiConversationEntry
       content: summary,
       compactionSummary: summary,
     }
+  }
+
+  if (record.kind === ORCHESTRATOR_REVIEW_ENTRY_KIND) {
+    const entry: OpenPiConversationEntry = {
+      id,
+      kind: record.kind,
+      timestamp,
+      role: 'custom',
+      content: msgData?.content ?? '',
+    }
+    if (record.data !== undefined) entry.details = record.data
+    return entry
   }
 
   if (UserEntry.is(record) || msgData?.role === 'user') {

@@ -26,8 +26,10 @@ export const TOOL_LABEL: Record<string, string> = {
   grep: 'Grep',
   find: 'Find',
   ls: 'List',
-  // Pi Subagents
+  // Pi Subagents & Orchestrator
   task: 'Task',
+  exit_plan_mode: 'Plan',
+  enter_plan_mode: 'Review',
 }
 
 export function labelForTool(name: string): string {

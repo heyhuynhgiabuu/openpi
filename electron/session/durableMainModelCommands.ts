@@ -248,24 +248,29 @@ export async function handleSetOrchestratorCommand(
   })
 
   const prevThinking = active.thinkingLevel
-  await harness.setOrchestrator(active.conversationId, {
+  const applied = await harness.setOrchestrator(active.conversationId, {
     enabled: true,
     planner: resolved.planner,
     executor: resolved.executor,
     reviewCadence: resolved.reviewCadence,
   })
 
-  active.model = toModelInfo(resolved.plannerModel)
-  active.thinkingLevels = getSupportedThinkingLevels(resolved.plannerModel)
-  active.thinkingLevel = resolved.planner.thinkingLevel
+  const appliedModel =
+    (applied.model
+      ? runtime.models.getModel(applied.model.provider, applied.model.modelId)
+      : undefined) ?? resolved.plannerModel
+  const appliedThinking = applied.thinkingLevel ?? resolved.planner.thinkingLevel
+  active.model = toModelInfo(appliedModel)
+  active.thinkingLevels = getSupportedThinkingLevels(appliedModel)
+  active.thinkingLevel = appliedThinking
   deps.emitMessage({
     type: 'session_event',
     event: { type: 'model_changed', model: active.model },
   })
-  if (resolved.planner.thinkingLevel !== prevThinking) {
+  if (appliedThinking !== prevThinking) {
     deps.emitMessage({
       type: 'session_event',
-      event: { type: 'thinking_changed', level: resolved.planner.thinkingLevel },
+      event: { type: 'thinking_changed', level: appliedThinking },
     })
   }
   await deps.syncActiveSessionRow()
