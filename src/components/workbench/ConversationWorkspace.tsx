@@ -36,21 +36,17 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
     void props.cwd
     setRequestedDiffSelection(null)
   })
-
   const openDiffForPath = (filePath: string) => {
     setRequestedDiffSelection({ path: filePath, nonce: Date.now() })
     props.onReviewSourceChange('git')
     props.fm.openReviewTab()
   }
-
   const taskAgents = useTaskAgents(() => props.cwd)
-
   createTrackedEffect(() => {
     if (reviewChangeCount() === 0 && props.reviewSource === 'last-turn') {
       props.onReviewSourceChange('git')
     }
   })
-
   createTrackedEffect(() => {
     if (props.fm.activeDiff()?.path) props.onReviewSourceChange('git')
   })
@@ -76,6 +72,12 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
       archived: Boolean(props.session.ready?.parentSessionArchived),
     }
   })
+
+  const orchestratorControl = createMemo(() =>
+    props.session.isSubSession()
+      ? { value: null, set: undefined }
+      : { value: props.session.orchestrator, set: props.session.setOrchestrator }
+  )
 
   return (
     <div class="center-col">
@@ -210,6 +212,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             models={props.visibleModels}
             currentModel={props.session.currentModel}
             onSelectModel={props.session.selectModel}
+            orchestrator={orchestratorControl().value}
+            onSetOrchestrator={orchestratorControl().set}
             thinkingLevel={props.session.thinkingLevel}
             onThinkingLevel={props.session.selectThinkingLevel}
             onConnectProvider={props.onConnectProvider}

@@ -1,12 +1,5 @@
 import type { Context } from '@earendil-works/chord/context'
-import {
-  defineExtension,
-  hook,
-  ToolTask,
-  type DocumentReader,
-  type Harness,
-  type Registry,
-} from '@earendil-works/pi-durable'
+import type { Harness } from '@earendil-works/pi-durable'
 import {
   DEFAULT_PERMISSION_MODE,
   type ConversationPermissionState,
@@ -15,8 +8,6 @@ import {
 } from '../../../src/lib/permissionTypes'
 import type { BrowserAgentBridge } from '../../services/browser/browserAgentBridge'
 import { matchPermissionRule, type PermissionStore } from '../../services/permissionStore'
-import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
-import { policyToolHooks } from './policy'
 import {
   grantConversationPermission,
   readConversationPolicy,
@@ -25,85 +16,8 @@ import {
   type ConversationPolicyState,
   type PolicyGrantMeta,
 } from './policyDoc'
-import { reviewToolHooks, type RemoteReviewReadResult } from './review'
-import type { DurableUiGateHookBridge } from './uiGate'
 
-export function installPolicyAndReviewExtensions(params: {
-  registry: Registry
-  options: MultiDurableHarnessOptions
-  hookBridge: DurableUiGateHookBridge
-  resolveToolContext: (
-    conversationId: number,
-    read: DocumentReader,
-    hookCtx: Context
-  ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
-  canonicalizeRemotePath: (
-    conversationId: number,
-    remotePath: string,
-    hookCtx: Context
-  ) => Promise<string | null>
-  readRemoteFile: (
-    conversationId: number,
-    filePath: string,
-    signal?: AbortSignal,
-    hookCtx?: Context
-  ) => Promise<RemoteReviewReadResult | null>
-  onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
-  resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
-}): void {
-  const {
-    registry,
-    options,
-    hookBridge,
-    resolveToolContext,
-    canonicalizeRemotePath,
-    readRemoteFile,
-    onPolicyDocRead,
-    resolveOwnerRootId,
-  } = params
-  const unifiedReview = options.review
-    ? {
-        ...options.review,
-        durableGate: hookBridge,
-        resolveReviewContext: resolveToolContext,
-        readRemoteFile,
-      }
-    : undefined
-
-  if (options.policy !== false) {
-    const wiring = typeof options.policy === 'object' ? options.policy : {}
-    registry.install(
-      defineExtension({
-        name: 'openpi.policy',
-        hooks: [
-          hook(
-            ToolTask,
-            policyToolHooks({
-              ...wiring,
-              durableGate: hookBridge,
-              userAgentDir: options.userAgentDir,
-              requireWorkspaceScope: true,
-              resolvePolicyContext: resolveToolContext,
-              canonicalizeRemotePath,
-              permissionStore: options.permissionStore,
-              review: unifiedReview,
-              gateBrowserNavigation: Boolean(options.browserAgent && options.tools !== false),
-              onPolicyDocRead,
-              resolveOwnerRootId,
-            })
-          ),
-        ],
-      })
-    )
-  } else if (unifiedReview) {
-    registry.install(
-      defineExtension({
-        name: 'openpi.review',
-        hooks: [hook(ToolTask, reviewToolHooks(unifiedReview))],
-      })
-    )
-  }
-}
+export { installPolicyAndReviewExtensions } from './multiHarnessTools'
 
 export interface HarnessPermissionController {
   getConversationPermission(

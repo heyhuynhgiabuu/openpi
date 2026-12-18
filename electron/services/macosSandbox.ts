@@ -47,6 +47,8 @@ export interface MacosSeatbeltProfileOptions {
   hardProtectedRoots?: readonly string[]
   gitDirs?: readonly string[]
   extraWritableDirs?: readonly string[]
+  /** When true (Orchestrator plan phase), deny workspace writes while keeping temp writable. */
+  readOnlyWorkspace?: boolean
 }
 
 export function escapeSeatbeltString(value: string): string {
@@ -179,7 +181,7 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
   }
 
   const writableSubpaths = new Set<string>([
-    canonicalWs,
+    ...(options.readOnlyWorkspace === true ? [] : [canonicalWs]),
     canonicalTmp,
     '/private/tmp',
     '/private/var/tmp',
@@ -205,17 +207,29 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     .filter((r) => !isUnsafeWorkspaceRoot(r))
 
   const writableExprs = [...writableSubpaths].map(quoteSubpath).join(' ')
+  const safeEnvWriteRoots =
+    options.readOnlyWorkspace === true
+      ? quoteSubpath(canonicalTmp)
+      : `${quoteSubpath(canonicalWs)} ${quoteSubpath(canonicalTmp)}`
   const lines: string[] = [
     '(version 1)',
     '(allow default)',
     '(deny file-write* file-link file-clone (subpath "/"))',
     `(allow file-write* ${writableExprs} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper") (literal "/dev/ptmx") (subpath "/dev/fd") (literal "/dev/tty") (regex #"^/dev/ttys"))`,
     `(allow file-link file-clone ${writableExprs})`,
+  ]
+  if (options.readOnlyWorkspace === true) {
+    lines.push(`(deny file-write* file-link file-clone ${quoteSubpath(canonicalWs)})`)
+    if (isUnder(canonicalTmp, canonicalWs)) {
+      lines.push(`(allow file-write* file-link file-clone ${quoteSubpath(canonicalTmp)})`)
+    }
+  }
+  lines.push(
     `(deny file-read* file-write* file-link file-clone (regex #"/${ciEnv}($|\\.|/)"))`,
     `(allow file-read* (regex #"/${ciEnv}\\.(${safeEnvSuffix})$"))`,
-    `(allow file-write* (require-all (require-any ${quoteSubpath(canonicalWs)} ${quoteSubpath(canonicalTmp)}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`,
-    `(deny file-write* file-link file-clone (regex #"/${ciGit}(/|$)"))`,
-  ]
+    `(allow file-write* (require-all (require-any ${safeEnvWriteRoots}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`,
+    `(deny file-write* file-link file-clone (regex #"/${ciGit}(/|$)"))`
+  )
 
   for (const gitDir of gitDirs) {
     const canonicalGit = canonicalizeLocalPath(gitDir)

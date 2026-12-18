@@ -19,7 +19,6 @@ interface KeybindingConfig {
   setPickerOpen: (v: boolean | ((prev: boolean) => boolean)) => void
   modelOpen: Accessor<boolean>
   setModelOpen: (v: boolean | ((prev: boolean) => boolean)) => void
-  setThinkingOpen: (v: boolean | ((prev: boolean) => boolean)) => void
   modelSearchRef: Accessor<HTMLInputElement | undefined>
   textareaEl: Accessor<HTMLTextAreaElement | undefined>
   closeFileMentionPicker: () => void
@@ -56,7 +55,6 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
         event.preventDefault()
         config.setPickerOpen((v) => !v)
         config.setModelOpen(false)
-        config.setThinkingOpen(false)
         return
       }
       if (eventMatchesBinding(event, b('toggleShellMode'))) {
@@ -64,7 +62,6 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
         config.setShellMode(true)
         config.setPickerOpen(false)
         config.setModelOpen(false)
-        config.setThinkingOpen(false)
         config.setSlashOpen(false)
         config.setSkillOpen(false)
         config.closeFileMentionPicker()
@@ -75,7 +72,6 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
         event.preventDefault()
         const willOpen = !config.modelOpen()
         config.setModelOpen(willOpen)
-        config.setThinkingOpen(false)
         config.setPickerOpen(false)
         if (willOpen) setTimeout(() => config.modelSearchRef()?.focus(), 30)
         return

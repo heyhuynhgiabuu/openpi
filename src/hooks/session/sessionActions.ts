@@ -6,7 +6,13 @@
 
 import { flush } from 'solid-js'
 import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
-import type { BashExecutionResult, ModelInfo, PromptImage } from '../../lib/ipc'
+import type {
+  BashExecutionResult,
+  ModelInfo,
+  OpenPiOrchestratorView,
+  PromptImage,
+  SetOrchestrator,
+} from '../../lib/ipc'
 import { buildSessionPromptPayload } from '../../lib/sessionPrompt'
 import { taskCancelCommand } from '../../lib/taskToolHelpers'
 import type { Message } from '../../types/session'
@@ -29,6 +35,7 @@ export interface SessionActionDeps {
   setError: (value: string | null) => void
   setMessages: (update: (previous: Message[]) => Message[]) => void
   setThinkingLevelState: (value: string) => void
+  setPendingOrchestrator?: (value: OpenPiOrchestratorView | null) => void
   setSessionNameState: (value: string | null) => void
   setBranchLeafId: (value: string | null) => void
   refreshContextUsage: () => Promise<void>
@@ -133,9 +140,15 @@ export function createSessionActions(deps: SessionActionDeps) {
     }
   }
 
-  const selectModel = async (model: ModelInfo) => {
+  const selectModel = async (model: ModelInfo, thinkingLevel?: string) => {
+    deps.setPendingOrchestrator?.(null)
     deps.setCurrentModel(model)
     refs.currentModelName = model.name
+    if (thinkingLevel) {
+      deps.setThinkingLevelState(thinkingLevel)
+      await window.openpi.setModel({ provider: model.provider, modelId: model.id, thinkingLevel })
+      return
+    }
     await window.openpi.setModel({ provider: model.provider, modelId: model.id })
   }
 
@@ -161,22 +174,34 @@ export function createSessionActions(deps: SessionActionDeps) {
     await window.openpi.setThinking(level)
   }
 
-  const setSessionName = async (name: string) => {
+  const runSafe = async <T>(fn: () => Promise<T>, fallback: T): Promise<T> => {
     try {
-      await window.openpi.setSessionName(name)
-      deps.setSessionNameState(name)
+      return await fn()
     } catch (err) {
       deps.setError(err instanceof Error ? err.message : String(err))
+      return fallback
     }
   }
 
-  const forkFromMessage = async (messageId?: string) => {
-    try {
-      await window.openpi.forkSession(messageId)
-    } catch (err) {
-      deps.setError(err instanceof Error ? err.message : String(err))
+  const setOrchestrator = async (payload: SetOrchestrator) => {
+    if (typeof window.openpi.setOrchestrator !== 'function') {
+      deps.setError(
+        'Orchestrator requires restarting OpenPi to load the updated main/preload process.'
+      )
+      return
     }
+    await runSafe(() => window.openpi.setOrchestrator(payload), undefined)
   }
+
+  const setSessionName = async (name: string) => {
+    await runSafe(async () => {
+      await window.openpi.setSessionName(name)
+      deps.setSessionNameState(name)
+    }, undefined)
+  }
+
+  const forkFromMessage = (messageId?: string) =>
+    runSafe(() => window.openpi.forkSession(messageId), undefined)
 
   /**
    * Continue the session from an earlier entry (Pi's tree navigation). Stays in
@@ -234,40 +259,19 @@ export function createSessionActions(deps: SessionActionDeps) {
     await window.openpi.prompt(text)
   }
 
-  const compactSession = async (customInstructions?: string) => {
-    try {
-      await window.openpi.compactSession(customInstructions ? { customInstructions } : {})
-      // Pi SDK emits compaction_start/end events; renderer already shows them.
-    } catch (err) {
-      deps.setError(err instanceof Error ? err.message : String(err))
-    }
-  }
+  const compactSession = (customInstructions?: string) =>
+    runSafe(
+      () => window.openpi.compactSession(customInstructions ? { customInstructions } : {}),
+      undefined
+    )
 
-  const reloadSession = async () => {
-    try {
-      await window.openpi.reloadSession()
-    } catch (err) {
-      deps.setError(err instanceof Error ? err.message : String(err))
-    }
-  }
+  const reloadSession = () => runSafe(() => window.openpi.reloadSession(), undefined)
 
-  const copyLastAssistantText = async (): Promise<string | null> => {
-    try {
-      return await window.openpi.copyLastAssistantText()
-    } catch (err) {
-      deps.setError(err instanceof Error ? err.message : String(err))
-      return null
-    }
-  }
+  const copyLastAssistantText = (): Promise<string | null> =>
+    runSafe(() => window.openpi.copyLastAssistantText(), null)
 
-  const getSessionInfo = async (): Promise<unknown | null> => {
-    try {
-      return await window.openpi.getSessionInfo()
-    } catch (err) {
-      deps.setError(err instanceof Error ? err.message : String(err))
-      return null
-    }
-  }
+  const getSessionInfo = (): Promise<unknown | null> =>
+    runSafe(() => window.openpi.getSessionInfo(), null)
 
   return {
     send,
@@ -275,6 +279,7 @@ export function createSessionActions(deps: SessionActionDeps) {
     selectModel,
     refreshModels,
     selectThinkingLevel,
+    setOrchestrator,
     setSessionName,
     forkFromMessage,
     navigateTree,

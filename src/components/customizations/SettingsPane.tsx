@@ -1,7 +1,8 @@
-import { Check, FolderOpen, Globe, RotateCcw } from '@/lib/icons'
+import { FolderOpen, Globe } from '@/lib/icons'
 import { createTrackedEffect, createSignal, For, onCleanup, Show } from 'solid-js'
 import type { ModelInfo, PiSettings, SettingsResult, SubagentPresetInfo } from '../../lib/ipc'
-import { ModelThinkingPicker, type ModelThinkingValue } from '../ui/ModelThinkingPicker'
+import { DefaultModelSection } from './DefaultModelSection'
+import { OrchestratorSettingsSection } from './OrchestratorSettingsSection'
 import { SettingRow } from './SettingRow'
 import {
   applySettingValue,
@@ -112,23 +113,6 @@ export function SettingsPane(props: SettingsPaneProps) {
   const effective = () => result()?.effective ?? {}
   const globalSettings = () => (result()?.global ?? {}) as PiSettings
 
-  const defaultModelExplicit = () =>
-    hasNestedKey(local(), 'defaultProvider') ||
-    hasNestedKey(local(), 'defaultModel') ||
-    hasNestedKey(local(), 'defaultThinkingLevel')
-
-  const defaultModelValue = (): ModelThinkingValue => {
-    const src = scope() === 'global' || defaultModelExplicit() ? local() : globalSettings()
-    const provider = typeof src.defaultProvider === 'string' ? src.defaultProvider : ''
-    const modelId = typeof src.defaultModel === 'string' ? src.defaultModel : ''
-    const thinkingLevel =
-      typeof src.defaultThinkingLevel === 'string' && src.defaultThinkingLevel
-        ? src.defaultThinkingLevel
-        : undefined
-    if (!provider || !modelId) return null
-    return thinkingLevel ? { provider, modelId, thinkingLevel } : { provider, modelId }
-  }
-
   const resolve = (field: SettingField): { value: unknown; isExplicit: boolean } => {
     const explicit = hasNestedKey(local(), field.key)
     if (scope() === 'global') {
@@ -191,64 +175,37 @@ export function SettingsPane(props: SettingsPaneProps) {
               </div>
             }
           >
-            <section class="osp-section">
-              <div class="osp-section-head">Model &amp; Thinking</div>
-              <div
-                class={`osp-row osp-row-last${scope() === 'project' && defaultModelExplicit() ? ' osp-row-override' : ''}`}
-              >
-                <div class="osp-row-left">
-                  <div class="osp-row-name">
-                    Default Model
-                    <Show when={savedKey() === 'defaultModel'}>
-                      <span class="osp-saved">
-                        <Check size={10} />
-                        saved
-                      </span>
-                    </Show>
-                    <Show when={scope() === 'project' && defaultModelExplicit()}>
-                      <span class="osp-badge-override">override</span>
-                    </Show>
-                  </div>
-                  <div class="osp-row-desc">
-                    Model and thinking level applied when starting new sessions.
-                  </div>
-                </div>
-                <div class="osp-row-right">
-                  <Show when={defaultModelExplicit()}>
-                    <button
-                      type="button"
-                      class="osp-reset-btn"
-                      onClick={() =>
-                        updateMultiple('defaultModel', (prev) => {
-                          let next = deleteNestedValue(prev, 'defaultProvider')
-                          next = deleteNestedValue(next, 'defaultModel')
-                          return deleteNestedValue(next, 'defaultThinkingLevel')
-                        })
-                      }
-                      title={
-                        scope() === 'global' ? 'Reset to Pi default' : 'Remove project override'
-                      }
-                    >
-                      <RotateCcw size={11} />
-                    </button>
-                  </Show>
-                  <ModelThinkingPicker
-                    value={defaultModelValue()}
-                    models={models()}
-                    placeholder="Auto (first available)"
-                    ariaLabel="Default model and thinking level"
-                    onChange={(picked) => {
-                      if (!picked || picked === 'inherit') return
-                      updateMultiple('defaultModel', (prev) => {
-                        let next = applySettingValue(prev, 'defaultProvider', picked.provider)
-                        next = applySettingValue(next, 'defaultModel', picked.modelId)
-                        return applySettingValue(next, 'defaultThinkingLevel', picked.thinkingLevel)
-                      })
-                    }}
-                  />
-                </div>
-              </div>
-            </section>
+            <DefaultModelSection
+              scope={scope()}
+              local={local()}
+              globalSettings={globalSettings()}
+              models={models()}
+              savedKey={savedKey()}
+              onPick={(picked) =>
+                updateMultiple('defaultModel', (prev) => {
+                  let next = applySettingValue(prev, 'defaultProvider', picked.provider)
+                  next = applySettingValue(next, 'defaultModel', picked.modelId)
+                  return applySettingValue(next, 'defaultThinkingLevel', picked.thinkingLevel)
+                })
+              }
+              onReset={() =>
+                updateMultiple('defaultModel', (prev) => {
+                  let next = deleteNestedValue(prev, 'defaultProvider')
+                  next = deleteNestedValue(next, 'defaultModel')
+                  return deleteNestedValue(next, 'defaultThinkingLevel')
+                })
+              }
+            />
+
+            <OrchestratorSettingsSection
+              scope={scope()}
+              local={local()}
+              globalSettings={globalSettings()}
+              models={models()}
+              savedKey={savedKey()}
+              onSetValue={setValue}
+              onClearValue={clearValue}
+            />
 
             <SubagentModelsSection
               scope={scope()}

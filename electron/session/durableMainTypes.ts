@@ -13,6 +13,7 @@ import type {
   SessionReady,
   SessionTrajectoryResponse,
   SessionTreeResponse,
+  SetOrchestrator,
   StopSubagentResult,
 } from '../../src/lib/ipc'
 import type {
@@ -59,6 +60,7 @@ export interface StartDurableSessionOptions {
   workspacePath?: string
   initialModel?: { provider: string; modelId: string }
   initialThinkingLevel?: string
+  initialOrchestrator?: SetOrchestrator
 }
 
 export interface DurableMainHost {

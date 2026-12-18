@@ -11,6 +11,7 @@ import type {
   ToolRegistration,
 } from '@earendil-works/pi-durable'
 import type { SubagentsSettings } from '../../services/settingsSchemas'
+import { ORCHESTRATOR_EXTENSION_NAME } from './orchestratorDoc'
 import { parseSubagentModelSpecs, type SubagentModelSpec } from './subagentModels'
 
 /**
@@ -228,11 +229,11 @@ export function buildChildAgentChange(
   extraRemovedExtensions?: readonly Extension[],
   resolvedModel?: { model?: ModelRef; thinkingLevel?: ModelThinkingLevel }
 ): AgentChange {
-  const subagentsExt: Extension | undefined = parentAgent.extensions.find(
-    (ext) => ext.name === SUBAGENTS_EXTENSION_NAME
-  )
   const removed: Extension[] = []
-  if (subagentsExt) removed.push(subagentsExt)
+  for (const name of [SUBAGENTS_EXTENSION_NAME, ORCHESTRATOR_EXTENSION_NAME]) {
+    const ext = parentAgent.extensions.find((candidate) => candidate.name === name)
+    if (ext) removed.push(ext)
+  }
   for (const ext of extraRemovedExtensions ?? []) {
     if (!removed.some((r) => r.name === ext.name)) removed.push(ext)
   }

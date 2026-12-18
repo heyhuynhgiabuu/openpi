@@ -98,7 +98,9 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     deps.ipcMain,
     (response) => deps.getRemoteHost()?.resolveExtensionUiFromRenderer(response) ?? 'relay'
   )
-  registerProviderHandlers(deps.ipcMain)
+  registerProviderHandlers(deps.ipcMain, {
+    isWorkspaceTrusted: (cwd) => deps.getSessionIndex()?.isWorkspaceTrusted(cwd) ?? false,
+  })
   registerUpdateIpc({
     ipcMain: deps.ipcMain,
     getMainWindow: deps.getMainWindow,

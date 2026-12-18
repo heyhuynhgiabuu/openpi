@@ -5,6 +5,7 @@ import {
   type Encoder,
   type JsonValue,
 } from '@earendil-works/chord/delta'
+import type { Models } from '@earendil-works/pi-ai'
 import type { ConversationView, TaskGraph } from '@earendil-works/pi-durable'
 import {
   openPiConversationViewSchema,
@@ -13,9 +14,11 @@ import {
   type OpenPiConversationModel,
   type OpenPiConversationView,
 } from '../../../src/lib/ipc/conversationView'
+import type { OrchestratorState } from './orchestratorDoc'
 import { projectEntryRecord } from './viewEntryProjection'
 import type { BackgroundSubagentEntry, SubagentRegistryState } from './subagentControl'
 import { projectInboxQueue, projectLiveDoc, projectSubagents } from './viewLiveProjection'
+import { projectLiveAgentModel, projectOrchestratorView } from './viewOrchestratorProjection'
 
 /**
  * Main-process structural projector from pi-durable `ConversationView` + `TaskGraph` into
@@ -37,6 +40,8 @@ export interface ProjectConversationViewInput {
   conversationView: ConversationView
   taskGraph?: TaskGraph
   subagentRegistry?: SubagentRegistryState | Readonly<Record<string, BackgroundSubagentEntry>>
+  orchestratorState?: OrchestratorState
+  models?: Models
   meta: ConversationViewMeta
   queuedTextFor?: (submissionId: number) => string | undefined
   queuedDraftFor?: (submissionId: number) => string | undefined
@@ -45,8 +50,16 @@ export interface ProjectConversationViewInput {
 export function projectConversationView(
   input: ProjectConversationViewInput
 ): OpenPiConversationView {
-  const { conversationView, taskGraph, subagentRegistry, meta, queuedTextFor, queuedDraftFor } =
-    input
+  const {
+    conversationView,
+    taskGraph,
+    subagentRegistry,
+    orchestratorState,
+    models,
+    meta,
+    queuedTextFor,
+    queuedDraftFor,
+  } = input
   const conversationId = Number(conversationView.conversation.id)
 
   const entries: OpenPiConversationEntry[] = []
@@ -75,21 +88,31 @@ export function projectConversationView(
         : Number(conversationView.before) + 1
       : null
 
-  return openPiConversationViewSchema.parse({
+  const liveAgent = projectLiveAgentModel(
+    conversationView.docs,
+    { model: meta.model, thinkingLevel: meta.thinkingLevel },
+    models
+  )
+  const orchestrator = projectOrchestratorView(orchestratorState, models)
+
+  const rawView: Record<string, unknown> = {
     conversationId,
     sessionId: meta.sessionId,
     sessionName: meta.sessionName,
     cwd: meta.cwd,
     status,
-    model: meta.model,
-    thinkingLevel: meta.thinkingLevel,
+    model: liveAgent.model,
+    thinkingLevel: liveAgent.thinkingLevel,
     entries,
     hasMoreBefore: beforeEntryId !== null,
     beforeEntryId,
     live,
     queue,
     subagents,
-  })
+  }
+  if (orchestrator) rawView.orchestrator = orchestrator
+
+  return openPiConversationViewSchema.parse(rawView)
 }
 
 export interface DeltaBroadcasterOptions {

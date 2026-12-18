@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { openPiOrchestratorViewSchema, type OpenPiOrchestratorView } from './orchestrator'
 import {
   openPiSubagentNodeSchema,
   sendSubagentMessageRequestSchema,
@@ -15,7 +16,9 @@ import {
 } from './subagentView'
 
 export {
+  openPiOrchestratorViewSchema,
   openPiSubagentNodeSchema,
+  type OpenPiOrchestratorView,
   sendSubagentMessageRequestSchema,
   sendSubagentMessageResultSchema,
   stopSubagentRequestSchema,
@@ -197,6 +200,7 @@ export const openPiConversationViewSchema = z.object({
     items: z.array(openPiQueuedItemSchema).optional(),
   }),
   subagents: z.array(openPiSubagentNodeSchema),
+  orchestrator: openPiOrchestratorViewSchema.optional(),
 })
 export type OpenPiConversationView = z.infer<typeof openPiConversationViewSchema>
 

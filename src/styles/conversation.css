@@ -3684,3 +3684,156 @@
 .composer-permission-footer.is-active {
   color: var(--ok, #4ade80);
 }
+
+/* ─── Orchestrator model picker row, phase pill & nested submenu ──────────── */
+.composer-tool-thinking {
+  color: var(--mute);
+  font-size: 11px;
+  font-weight: 450;
+  white-space: nowrap;
+}
+
+.composer-provider-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+
+.composer-orch-icon {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+
+.composer-orch-phase-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-raised);
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.composer-orch-phase-pill[data-phase='execute'] {
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.composer-drop-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--hairline);
+}
+
+.composer-orch-row-wrap {
+  position: relative;
+}
+
+.composer-drop-item.composer-orch-row,
+.composer-drop-item.composer-model-row,
+.composer-drop-item.composer-thinking-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.composer-drop-item.composer-model-row.is-hovered {
+  background: var(--surface-raised);
+}
+
+.composer-orch-row-main,
+.composer-model-row-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.composer-model-row-main .composer-drop-name,
+.composer-orch-row-main .composer-drop-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-orch-row-sub,
+.composer-drop-provider,
+.composer-model-row-thinking {
+  font-size: 11px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.composer-orch-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.composer-drop-provider {
+  flex-shrink: 0;
+}
+
+.composer-orch-row-right,
+.composer-model-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.composer-row-chevron {
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.composer-orch-submenu,
+.composer-orch-thinking-menu,
+.composer-model-thinking-menu {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 4px);
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-menu);
+  z-index: 220;
+}
+
+.composer-orch-thinking-menu,
+.composer-model-thinking-menu {
+  min-width: 144px;
+}
+
+.composer-orch-submenu::before,
+.composer-orch-thinking-menu::before,
+.composer-model-thinking-menu::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  left: -10px;
+  width: 12px;
+}
+
+.composer-orch-search {
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 4px;
+}
+
+.composer-orch-submenu-list {
+  max-height: 240px;
+  overflow-y: auto;
+}

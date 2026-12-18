@@ -11,6 +11,8 @@ import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import { isWindowsRemotePath } from '../../git/remotePath'
 import { conversationIdOf } from './ids'
+import { isOrchestratorActive, OrchestratorDoc } from './orchestratorDoc'
+import { ConversationPolicyDoc } from './policyDoc'
 import type { RemoteReviewReadResult } from './review'
 import {
   createMultiExecutionEnvManager,
@@ -75,7 +77,9 @@ export function effectiveAgentCwd(workspaceKey: string): string {
 }
 
 export function createMultiHarnessEnvController(
-  options: MultiExecutionEnvOptions
+  options: MultiExecutionEnvOptions & {
+    resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
+  }
 ): MultiHarnessEnvController {
   const manager = createMultiExecutionEnvManager(options)
   const envStates = new Map<number, WorkspaceEnvState>()
@@ -156,7 +160,18 @@ export function createMultiHarnessEnvController(
       }
       const local = manager.envForLocal(target.cwd)
       if (options.sandbox === 'off') return local
-      return createSandboxedExecutionEnv(local, { workspacePath: target.cwd })
+      const policySnap = await target.read.snapshot(
+        ConversationPolicyDoc,
+        target.conversationId,
+        envCtx
+      )
+      const rootId =
+        policySnap?.rootConversationId ??
+        (options.resolveOwnerRootId ? await options.resolveOwnerRootId(id, envCtx) : undefined)
+      const orchConvId = rootId !== undefined ? conversationIdOf(rootId) : target.conversationId
+      const orchSnap = await target.read.snapshot(OrchestratorDoc, orchConvId, envCtx)
+      const readOnlyWorkspace = isOrchestratorActive(orchSnap) && orchSnap.phase === 'plan'
+      return createSandboxedExecutionEnv(local, { workspacePath: target.cwd, readOnlyWorkspace })
     },
 
     async readRemoteFileForReview(

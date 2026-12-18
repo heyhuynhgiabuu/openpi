@@ -226,3 +226,34 @@ export interface DurableHarness {
   waitIdle(): Promise<void>
   close(): Promise<void>
 }
+
+export interface ManagedConversationState {
+  conversationId: number
+  cwd: string
+  model?: DurableModelRef
+  thinkingLevel: ModelThinkingLevel
+}
+
+export interface CreateConversationInput {
+  cwd: string
+  model: DurableModelRef
+  thinkingLevel?: ModelThinkingLevel
+}
+
+export interface OpenConversationInput {
+  conversationId: number
+  cwd: string
+  /** All known sibling branch conversation IDs sharing this session root (oldest first). */
+  branchConversationIds?: number[]
+}
+
+export interface ImportJsonlConversationInput {
+  filePath: string
+  cwd: string
+  model: DurableModelRef
+}
+
+export interface ImportJsonlConversationResult {
+  conversationId: number
+  importResult: import('./importer').ImportResult
+}

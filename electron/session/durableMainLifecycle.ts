@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { SessionReady } from '../../src/lib/ipc'
+import type { SessionReady, SetOrchestrator } from '../../src/lib/ipc'
 import type { PermissionMode } from '../../src/lib/permissionTypes'
 import { readPolicyPreferences } from '../../src/lib/policyPreferences'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
@@ -21,6 +21,7 @@ import type { MainExtensionUiGate } from './durableMainUiGate'
 import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { resolveNewConversationModel } from './durableAuthSync'
+import { resolveOrchestratorSpecs } from './durableMainModelCommands'
 import { findOrImportJsonl } from './durableJsonlRow'
 import { migrateJsonlSessionsOnce } from './durableMigration'
 import { openConversationWithBranches } from './durableOpen'
@@ -186,6 +187,7 @@ export async function resolveAndAttachDurableSession(deps: {
   sessionFile?: string
   initialModel?: { provider: string; modelId: string }
   initialThinkingLevel?: string
+  initialOrchestrator?: SetOrchestrator
   pendingPermissionMode?: PermissionMode | null
   agentDir: string
   sessionIndex: SessionIndexStore
@@ -247,6 +249,20 @@ export async function resolveAndAttachDurableSession(deps: {
   const created = await harness.createConversation(
     thinkingLevel ? { cwd, model: modelRef, thinkingLevel } : { cwd, model: modelRef }
   )
+  if (deps.initialOrchestrator?.enabled) {
+    const resolved = await resolveOrchestratorSpecs({
+      runtime,
+      settings,
+      fallbackModel: modelRef,
+      cmd: deps.initialOrchestrator,
+    })
+    await harness.setOrchestrator(created.conversationId, {
+      enabled: true,
+      planner: resolved.planner,
+      executor: resolved.executor,
+      reviewCadence: resolved.reviewCadence,
+    })
+  }
   if (deps.pendingPermissionMode) {
     await harness.setConversationPermissionMode(created.conversationId, deps.pendingPermissionMode)
   }

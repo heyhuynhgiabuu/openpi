@@ -5,11 +5,13 @@ import { z } from 'zod'
 
 import {
   defaultProjectTrustSchema,
+  normalizeOrchestratorSettings,
   normalizeSubagentsSettings,
   rawRecordSchema,
   stringArraySchema,
   type DefaultProjectTrust,
   type OpenPiSettings,
+  type OrchestratorSettings,
   type RawSettingsRecord,
   type SubagentsSettings,
 } from './settingsSchemas'
@@ -18,6 +20,7 @@ export {
   defaultProjectTrustSchema,
   type DefaultProjectTrust,
   type OpenPiSettings,
+  type OrchestratorSettings,
   type SubagentModelSetting,
   type SubagentsSettings,
 } from './settingsSchemas'
@@ -37,6 +40,7 @@ export interface OpenPiSettingsReader {
   getModelThinkingLevels(): Record<string, string>
   getDefaultProjectTrust(): DefaultProjectTrust
   getSubagentsSettings(): SubagentsSettings
+  getOrchestratorSettings(): OrchestratorSettings
 }
 
 export interface OpenPiSettingsStore extends OpenPiSettingsReader {
@@ -96,6 +100,11 @@ function normalizeSettingsRecord(raw: RawSettingsRecord): OpenPiSettings & RawSe
     const normalized = normalizeSubagentsSettings(raw.subagents)
     if (normalized) out.subagents = normalized
     else delete out.subagents
+  }
+  if ('orchestrator' in raw) {
+    const normalized = normalizeOrchestratorSettings(raw.orchestrator)
+    if (normalized) out.orchestrator = normalized
+    else delete out.orchestrator
   }
   return out
 }
@@ -204,6 +213,7 @@ export function createOpenPiSettingsStore(options: SettingsStoreOptions): OpenPi
     getModelThinkingLevels: () => readSnapshot().effective.modelThinkingLevels ?? {},
     getDefaultProjectTrust: () => readSnapshot().global.defaultProjectTrust ?? 'ask',
     getSubagentsSettings: () => readSnapshot().effective.subagents ?? {},
+    getOrchestratorSettings: () => readSnapshot().effective.orchestrator ?? {},
     setDefaultProjectTrust(value: DefaultProjectTrust): void {
       const validated = defaultProjectTrustSchema.parse(value)
       const globalPath = path.join(options.agentDir, 'settings.json')

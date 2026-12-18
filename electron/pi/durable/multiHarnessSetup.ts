@@ -6,14 +6,17 @@ import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
 import { disabledCodemodeExtensionFor, installDurableCodemode } from './codemodeWiring'
-import { createMultiHarnessToolInstallers } from './multiHarnessTools'
+import {
+  createMultiHarnessToolInstallers,
+  installPolicyAndReviewExtensions,
+  installSubagentsExtensionIfEnabled,
+} from './multiHarnessTools'
 import { discoverCustomizations, type DurableCustomizations } from './customizations'
 import type { PiEnvFileResult } from './fileSearch'
 import { createWorkspaceFileSearchPool } from './fileSearchPool'
 import { conversationIdOf } from './ids'
 import { createMemoizedPiImages } from './inputImages'
 import { createWorkspaceMcpController, warnUntrustedProjectConfig } from './mcpWiring'
-import { resolveRegistryExtensions } from './multiHarnessMcp'
 import {
   createMultiHarnessEnvController,
   effectiveAgentCwd,
@@ -23,14 +26,15 @@ import {
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
 import {
   createHarnessPermissionController,
-  installPolicyAndReviewExtensions,
   type HarnessPermissionController,
 } from './multiHarnessPermissions'
 import { dynamicCustomizationsExtension } from './sections'
-import { createOpenPiSettingsStore } from '../../services/settingsStore'
-import { discoverSubagentPresets, type SubagentResolveContext } from './subagentAgents'
+import {
+  discoverSubagentPresets,
+  findSubagentPreset,
+  type SubagentResolveContext,
+} from './subagentAgents'
 import { createOwnerRootResolver } from './subagentOwnership'
-import { createSubagentsExtension } from './subagents'
 import { createDurableUiGateController, type DurableUiGateController } from './uiGate'
 
 export interface MultiHarnessEnvironment {
@@ -107,6 +111,7 @@ export function createMultiHarnessEnvironment(
     resolveRemoteBinary: options.resolveRemoteBinary,
     createRemoteEnv: options.createRemoteEnv,
     openRemoteTerminal: options.openRemoteTerminal,
+    resolveOwnerRootId,
     onWarning: pushWarn,
   })
 
@@ -149,6 +154,23 @@ export function createMultiHarnessEnvironment(
     return { workspacePath: agent?.cwd ?? null, isRemote: false }
   }
 
+  const isRemoteSub = async (cwd?: string, sub?: SubagentResolveContext): Promise<boolean> =>
+    isRemoteWorkspaceKey(cwd ?? '') ||
+    Boolean(
+      sub &&
+      (await envController.ensureState(sub.conversationId, sub.read, sub.context)).kind === 'remote'
+    )
+  const discoverPresets = async (cwd?: string, sub?: SubagentResolveContext) => {
+    const remote = await isRemoteSub(cwd, sub)
+    const ws = remote ? '' : localWorkspaceOf(cwd)
+    const trusted = !remote && isTrusted(ws)
+    if (!remote) warnUntrusted(ws, trusted)
+    return discoverSubagentPresets({
+      userAgentDir: options.userAgentDir,
+      workspacePath: ws || null,
+      projectTrusted: trusted,
+    })
+  }
   const registry = createRegistry()
   if (options.userAgentDir) registry.install(dynamicCustomizationsExtension(resolveCustomizations))
   installPolicyAndReviewExtensions({
@@ -162,6 +184,15 @@ export function createMultiHarnessEnvironment(
       envController.readRemoteFileForReview(id, filePath, hookCtx ?? ctx),
     onPolicyDocRead: (id, doc) => permissions.syncFromPolicyDoc(id, doc),
     resolveOwnerRootId,
+    resolveSubagentPresetReadonly: async (id, presetName, read, hookCtx) => {
+      const toolCtx = await resolveToolContext(id, read, hookCtx)
+      const presets = await discoverPresets(toolCtx.workspacePath ?? undefined, {
+        conversationId: id,
+        read,
+        context: hookCtx,
+      })
+      return findSubagentPreset(presets, presetName)?.readonly === true
+    },
   })
   const fileSearchPool = createWorkspaceFileSearchPool(envController)
   const mcpController = createWorkspaceMcpController({
@@ -174,45 +205,15 @@ export function createMultiHarnessEnvironment(
     diagnostics,
     mcpOAuth: options.mcpOAuth,
   })
-  if (options.tools !== false && options.subagents !== false) {
-    const isRemoteSub = async (cwd?: string, sub?: SubagentResolveContext): Promise<boolean> =>
-      isRemoteWorkspaceKey(cwd ?? '') ||
-      Boolean(
-        sub &&
-        (await envController.ensureState(sub.conversationId, sub.read, sub.context)).kind ===
-          'remote'
-      )
-    registry.install(
-      createSubagentsExtension(
-        async (cwd, sub) => {
-          const remote = await isRemoteSub(cwd, sub)
-          const ws = remote ? '' : localWorkspaceOf(cwd)
-          const trusted = !remote && isTrusted(ws)
-          if (!remote) warnUntrusted(ws, trusted)
-          return discoverSubagentPresets({
-            userAgentDir: options.userAgentDir,
-            workspacePath: ws || null,
-            projectTrusted: trusted,
-          })
-        },
-        async (cwd, sub) =>
-          resolveRegistryExtensions(
-            registry,
-            mcpController.foreignExtensionsFor((await isRemoteSub(cwd, sub)) ? '' : (cwd ?? ''))
-          ),
-        async (cwd, sub) => {
-          if (!options.userAgentDir) return {}
-          const remote = await isRemoteSub(cwd, sub)
-          const ws = remote ? '' : localWorkspaceOf(cwd)
-          return createOpenPiSettingsStore({
-            agentDir: options.userAgentDir,
-            cwd: ws || null,
-            projectTrusted: !remote && isTrusted(ws),
-          }).getSubagentsSettings()
-        }
-      )
-    )
-  }
+  installSubagentsExtensionIfEnabled({
+    registry,
+    options,
+    isRemoteSub,
+    localWorkspaceOf,
+    isTrusted,
+    discoverPresets,
+    foreignExtensionsFor: (cwd) => mcpController.foreignExtensionsFor(cwd),
+  })
 
   return {
     registry,

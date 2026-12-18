@@ -28,7 +28,7 @@ const ALLOW_SERVER_TOKEN_RE = /^PI_ALLOW_SERVER=1(?:\s|$)/
  * Split a shell command into top-level segments on unquoted separators (`&&`, `||`, `;`, `|`,
  * newline, parens/braces), skipping unquoted `#` comments and handling `'...'`, `"..."`, and `$'...'`.
  */
-function splitShellSegments(command: string): string[] {
+export function splitShellSegments(command: string): string[] {
   const segments: string[] = []
   let current = ''
   let quote: "'" | '"' | "$'" | null = null

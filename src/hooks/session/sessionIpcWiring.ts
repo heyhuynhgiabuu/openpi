@@ -7,7 +7,13 @@
 
 import { type GitStats, gitStatsFromStatus } from '../../lib/gitStats'
 import { createEffect, flush, onSettled } from 'solid-js'
-import type { ModelInfo, SessionEvent, SessionReady, WorkspaceSummaryInfo } from '../../lib/ipc'
+import type {
+  ModelInfo,
+  OpenPiOrchestratorView,
+  SessionEvent,
+  SessionReady,
+  WorkspaceSummaryInfo,
+} from '../../lib/ipc'
 import type { Message } from '../../types/session'
 import type { useRemoteSessionSync } from '../useRemoteSessionSync'
 import type { useSessionHistory } from '../useSessionHistory'
@@ -36,6 +42,7 @@ export interface SessionIpcWiringDeps {
   setSessionNameState: (value: string | null) => void
   setCurrentModel: (value: SessionReady['model']) => void
   setThinkingLevelState: (value: string) => void
+  setPendingOrchestrator?: (value: OpenPiOrchestratorView | null) => void
   setIsStreaming: (value: boolean) => void
   setBranchLeafId: (value: string | null) => void
   setContextPercent: (value: number | null) => void
@@ -112,6 +119,7 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
         deps.setFollowUpQueue([])
         deps.setAwaitingPrompt(null)
         deps.setSessionNameState(payload.sessionName ?? null)
+        deps.setPendingOrchestrator?.(null)
         // Clear extension trackers on new session
         deps.trackers.clearAll()
         if (payload.model) {

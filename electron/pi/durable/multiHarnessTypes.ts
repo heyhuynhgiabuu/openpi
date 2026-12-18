@@ -25,18 +25,35 @@ import type {
 } from '../../../src/lib/ipc'
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
-import type { ImportResult } from './importer'
 import type { DurableMcpOAuthHooks } from './mcpTransport'
-import type { DurableBrowserAgentWiring, DurablePolicyWiring, DurableReviewWiring } from './types'
-import type { PendingUiGateSummary } from './uiGate'
-export type { PendingUiGateSummary }
 import type {
+  CreateConversationInput,
+  DurableBrowserAgentWiring,
   DurableCompaction,
   DurableModelRef,
   DurableNavigation,
+  DurablePolicyWiring,
   DurableQueued,
+  DurableReviewWiring,
   DurableSubmitResult,
+  ImportJsonlConversationInput,
+  ImportJsonlConversationResult,
+  ManagedConversationState,
+  OpenConversationInput,
 } from './types'
+export type {
+  CreateConversationInput,
+  ImportJsonlConversationInput,
+  ImportJsonlConversationResult,
+  ManagedConversationState,
+  OpenConversationInput,
+}
+import type { PendingUiGateSummary } from './uiGate'
+export type { PendingUiGateSummary }
+import type {
+  AppliedOrchestratorResult,
+  SetOrchestratorHarnessInput,
+} from './orchestratorHarnessOps'
 import type { QueuedTextInput } from './queued'
 import type { SessionFileHeader, SessionFileResult } from './sessionFile'
 import type { DurableStats } from './stats'
@@ -106,37 +123,6 @@ export interface MultiDurableHarnessOptions {
   mcpOAuth?: DurableMcpOAuthHooks
 }
 
-export interface ManagedConversationState {
-  conversationId: number
-  cwd: string
-  model?: DurableModelRef
-  thinkingLevel: ModelThinkingLevel
-}
-
-export interface CreateConversationInput {
-  cwd: string
-  model: DurableModelRef
-  thinkingLevel?: ModelThinkingLevel
-}
-
-export interface OpenConversationInput {
-  conversationId: number
-  cwd: string
-  /** All known sibling branch conversation IDs sharing this session root (oldest first). */
-  branchConversationIds?: number[]
-}
-
-export interface ImportJsonlConversationInput {
-  filePath: string
-  cwd: string
-  model: DurableModelRef
-}
-
-export interface ImportJsonlConversationResult {
-  conversationId: number
-  importResult: ImportResult
-}
-
 export interface MultiDurableHarness {
   createConversation(input: CreateConversationInput): Promise<ManagedConversationState>
   openConversation(input: OpenConversationInput): Promise<ManagedConversationState>
@@ -166,6 +152,15 @@ export interface MultiDurableHarness {
     conversationId: number,
     change: { model?: DurableModelRef; thinkingLevel?: ModelThinkingLevel }
   ): Promise<void>
+  setOrchestrator(
+    conversationId: number,
+    input: SetOrchestratorHarnessInput
+  ): Promise<AppliedOrchestratorResult>
+  disableOrchestratorAndConfigure(
+    conversationId: number,
+    change: { model?: DurableModelRef; thinkingLevel?: ModelThinkingLevel }
+  ): Promise<void>
+  setThinkingWithOrchestrator(conversationId: number, level: ModelThinkingLevel): Promise<void>
   compact(conversationId: number, instructions?: string): Promise<DurableCompaction>
   executeBash(
     conversationId: number,

@@ -1305,8 +1305,14 @@
 
 /* ── Model dropdown with search + icon buttons ─────────────────────────────── */
 .composer-model-dropdown {
-  min-width: 280px;
-  padding-bottom: 4px;
+  min-width: 296px;
+  max-height: none;
+  overflow: visible;
+  padding: 4px;
+}
+.composer-model-list {
+  max-height: 240px;
+  overflow-y: auto;
 }
 .cmd-header {
   display: flex;
