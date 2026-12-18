@@ -5,7 +5,9 @@
  * unlike the Pi settings in `settingsHost`, which Pi reads.
  */
 
-export type PolicyPreferenceKey = 'preApplyReview'
+export const SANDBOX_NETWORK_EGRESS_PREF_KEY = 'policy.sandbox_network_egress'
+
+export type PolicyPreferenceKey = 'preApplyReview' | 'sandboxNetworkEgress'
 
 export type PolicyPreferences = Record<PolicyPreferenceKey, boolean>
 
@@ -26,11 +28,20 @@ export const POLICY_PREFERENCES: PolicyPreferenceMeta[] = [
       'Pi asks before it writes a file; inside OpenPi an edit opens a hunk review where you choose which parts to keep. Takes effect after OpenPi restarts.',
     defaultValue: false,
   },
+  {
+    key: 'sandboxNetworkEgress',
+    storageKey: SANDBOX_NETWORK_EGRESS_PREF_KEY,
+    label: 'Sandbox agent network egress (macOS)',
+    description:
+      'Route local agent shell traffic through a loopback HTTP/CONNECT proxy allowing only curated dev registries and your Network egress rules (applies in all modes including YOLO; blocks SSH git remotes and local dev servers).',
+    defaultValue: false,
+  },
 ]
 
 /** Kept in step with POLICY_PREFERENCES by policyPreferences.test.ts. */
 export const DEFAULT_POLICY_PREFERENCES: PolicyPreferences = {
   preApplyReview: false,
+  sandboxNetworkEgress: false,
 }
 
 export const POLICY_PREFERENCES_CHANGED_EVENT = 'openpi:policy-preferences-changed'

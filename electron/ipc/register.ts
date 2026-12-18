@@ -118,6 +118,8 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
   })
   registerPreferencesIpc({
     ipcMain: deps.ipcMain,
+    getMainWindow: deps.getMainWindow,
+    getEgressProxy: () => sessionHost.getDurableMainHost()?.egressProxy ?? null,
     getPref: (key) => deps.getSessionIndex()?.getPref(key) ?? null,
     setPref: (key, value) => deps.getSessionIndex()?.setPref(key, value),
   })
@@ -127,6 +129,8 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     getPermissionStore: deps.getPermissionStore ?? (() => null),
     getDurableMainHost: sessionHost.getDurableMainHost,
     getActiveCwd: () => threadCwdRegistry.resolveSafe() ?? sessionHost.getDeferredWorkspace(),
+    isNetworkEgressEnabled: () =>
+      sessionHost.getDurableMainHost()?.egressProxy.isEnabled() ?? false,
   })
   registerRemoteIpc({
     ipcMain: deps.ipcMain,

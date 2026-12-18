@@ -118,6 +118,9 @@ export async function openPermissionStore(
     addRule(rawInput: AddPermissionRuleInput): Promise<PermissionRule> {
       return enqueue(async () => {
         const input = addPermissionRuleInputSchema.parse(rawInput)
+        if (input.category === 'network_host' && input.action === 'ask') {
+          throw new Error('Network egress rules only support Allow or Deny.')
+        }
         const pattern = normalizeRulePattern(input.scope, input.category, input.pattern)
         const existing = rules.find(
           (r) => r.scope === input.scope && r.category === input.category && r.pattern === pattern

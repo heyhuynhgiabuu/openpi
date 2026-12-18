@@ -25,6 +25,7 @@ import type {
 } from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import type { EgressProxyHandle } from '../services/egressProxy'
 import type { McpOAuthManager } from '../services/mcpOAuthManager'
 import type { PermissionStore } from '../services/permissionStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
@@ -37,6 +38,7 @@ export interface DurableMainHostDeps {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
   permissionStore?: PermissionStore
+  egressProxy?: EgressProxyHandle
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
@@ -65,6 +67,7 @@ export interface StartDurableSessionOptions {
 
 export interface DurableMainHost {
   readonly providers: DurableMainProviders
+  readonly egressProxy: EgressProxyHandle
   warmup(): Promise<void>
   getModelsRuntime(): Promise<OpenPiModelsRuntime>
   resolveDefaultSession(

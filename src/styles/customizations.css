@@ -1864,6 +1864,22 @@
   padding: 4px 2px;
 }
 
+.osp-perm-curated-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.osp-perm-curated-chip {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
 /* ─── Nested Model → Thinking Picker (mtp-*) ─────────────────────────────── */
 .mtp-wrap {
   position: relative;

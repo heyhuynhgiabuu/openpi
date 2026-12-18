@@ -6,24 +6,28 @@ import {
   type ShellExecOptions,
   type ShellExecResult,
 } from '@earendil-works/pi-durable/env'
+import type { EgressProxyEndpoint, EgressProxyHandle } from '../../services/egressProxy'
 import {
   buildMacosSeatbeltProfile,
   ensureSandboxTmpDir,
   isUnsafeWorkspaceRoot,
   MACOS_SANDBOX_EXEC_PATH,
   probeMacosSandbox,
+  type ProbeMacosSandboxOptions,
   type SandboxStatus,
 } from '../../services/macosSandbox'
+import { buildEgressProxyChildEnv } from '../../services/macosSandboxNetwork'
 import { canonicalizeLocalPath } from '../../services/protectedPathsNorm'
 
 export interface SandboxedExecutionEnvOptions {
   workspacePath?: string
   platform?: NodeJS.Platform
   sandboxExecPath?: string
-  probe?: () => SandboxStatus
+  probe?: (options?: ProbeMacosSandboxOptions) => SandboxStatus
   homeDir?: string
   baseTmpDir?: string
   readOnlyWorkspace?: boolean
+  egressProxy?: EgressProxyHandle
 }
 
 /**
@@ -82,13 +86,14 @@ export function createSandboxedExecutionEnv(
         return inner.exec(command, execOptions, context)
       }
 
-      const status = runProbe()
+      const networkEnabled = Boolean(options.egressProxy?.isEnabled())
+      const status = runProbe({ networkEgress: networkEnabled })
       if (!status.active) {
         return {
           ok: false,
           error: new ExecutionError(
             'spawn_error',
-            `macOS filesystem sandbox unavailable: ${status.reason ?? 'startup probe failed'}`
+            `macOS sandbox unavailable: ${status.reason ?? 'startup probe failed'}`
           ),
         }
       }
@@ -105,6 +110,22 @@ export function createSandboxedExecutionEnv(
         }
       }
 
+      let proxyEndpoint: EgressProxyEndpoint | null = null
+      if (networkEnabled && options.egressProxy) {
+        try {
+          proxyEndpoint = await options.egressProxy.ensureEndpoint()
+          if (!options.egressProxy.isEnabled()) proxyEndpoint = null
+        } catch (error) {
+          return {
+            ok: false,
+            error: new ExecutionError(
+              'spawn_error',
+              `Failed to start local egress proxy: ${error instanceof Error ? error.message : String(error)}`
+            ),
+          }
+        }
+      }
+
       let sandboxTmpDir: string
       let profile: string
       try {
@@ -114,6 +135,7 @@ export function createSandboxedExecutionEnv(
           sandboxTmpDir,
           homeDir: options.homeDir,
           readOnlyWorkspace: options.readOnlyWorkspace,
+          networkProxyPort: proxyEndpoint?.port,
         })
       } catch (error) {
         return {
@@ -134,6 +156,9 @@ export function createSandboxedExecutionEnv(
         XDG_CACHE_HOME: path.join(cacheRoot, 'xdg'),
         ...execOptions?.env,
         TMPDIR: sandboxTmpDir,
+      }
+      if (proxyEndpoint) {
+        Object.assign(mergedEnv, buildEgressProxyChildEnv(proxyEndpoint.port, proxyEndpoint.token))
       }
 
       const argv: readonly string[] =

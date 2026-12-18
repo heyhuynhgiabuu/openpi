@@ -11,6 +11,7 @@ import type {
 export type { OpenRemoteTerminalOptions, RemoteTerminalSession }
 import type { ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import type { ConversationPermissionState, PermissionMode } from '../../../src/lib/permissionTypes'
+import type { EgressProxyHandle } from '../../services/egressProxy'
 import type { PermissionStore } from '../../services/permissionStore'
 import type {
   AbortSubmissionResult,
@@ -107,6 +108,8 @@ export interface MultiDurableHarnessOptions {
   useLocalDaemon?: boolean
   /** OS filesystem sandbox mode for local agent shell commands (default `'auto'`; `'off'` is test-only). */
   sandbox?: 'auto' | 'off'
+  /** Optional Phase 2C local HTTP/CONNECT egress proxy handle. */
+  egressProxy?: EgressProxyHandle
   /** Report callback for faulted/interrupted durable tasks. */
   onReport?: (report: Report) => void
   /** Called when a durable `beforeTool` gate parks (or rehydrates on restart). */

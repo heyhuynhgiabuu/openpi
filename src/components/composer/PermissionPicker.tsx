@@ -98,7 +98,9 @@ export function PermissionPicker(props: PermissionPickerProps) {
                 {props.state.scope === 'remote'
                   ? 'Unsandboxed (SSH remote)'
                   : sandbox().active
-                    ? 'Filesystem sandbox active (macOS)'
+                    ? sandbox().scope === 'filesystem-network'
+                      ? 'FS + network sandbox active (macOS)'
+                      : 'Filesystem sandbox active (macOS)'
                     : 'Filesystem sandbox inactive'}
               </div>
             )}
