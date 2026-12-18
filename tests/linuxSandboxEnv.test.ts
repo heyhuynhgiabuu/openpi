@@ -146,6 +146,7 @@ describe('Linux SandboxedExecutionEnv & localSandbox dispatcher', () => {
     ]) {
       fs.mkdirSync(d, { recursive: true })
     }
+    fs.mkdirSync(path.join(outsideRepo, 'objects'), { recursive: true })
     fs.writeFileSync(path.join(outsideRepo, 'HEAD'), 'ref: refs/heads/main\n')
     fs.writeFileSync(outsideFile, 'outside\n')
     fs.writeFileSync(path.join(pwnPtr, '.git'), `gitdir: ${outsideRepo}\n`)
@@ -167,10 +168,11 @@ describe('Linux SandboxedExecutionEnv & localSandbox dispatcher', () => {
       gitDirs: ['/proc', '/tmp', outer, runtime, runtimeSibling],
       dotGitFile: outsideFile,
     })
+    const canonicalTmp = fs.existsSync('/tmp') ? fs.realpathSync('/tmp') : '/tmp'
     for (const p of [
       '/proc',
       '/tmp',
-      fs.realpathSync('/tmp'),
+      canonicalTmp,
       outer,
       runtime,
       runtimeSibling,
@@ -193,12 +195,12 @@ describe('Linux SandboxedExecutionEnv & localSandbox dispatcher', () => {
     expect(isSafeRoGitBindTarget('/run/user', 'dir', ctxOut)).toBe(false)
     expect(isSafeRoGitBindTarget('/run/user/1000/bus', 'dir', ctxOut)).toBe(false)
     expect(isSafeRoGitBindTarget('/tmp/other', 'dir', ctxOut)).toBe(false)
-    const ctxTmp = {
-      canonicalWs: path.join(outer, 'tmp-ws'),
+    const ctxCrossTmp = {
+      canonicalWs: '/work/app',
       ephemeralTmpRoots: [outer],
       preBindRuntimeDirs: [],
     }
-    expect(isSafeRoGitBindTarget(runtimeSibling, 'dir', ctxTmp)).toBe(false)
-    expect(isSafeRoGitBindTarget(outsideRepo, 'dir', ctxTmp)).toBe(true)
+    expect(isSafeRoGitBindTarget(runtimeSibling, 'dir', ctxCrossTmp)).toBe(false)
+    expect(isSafeRoGitBindTarget(outsideRepo, 'dir', ctxCrossTmp)).toBe(true)
   })
 })

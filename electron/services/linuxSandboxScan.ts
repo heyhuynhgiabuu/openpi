@@ -173,7 +173,18 @@ export interface SafeRoGitBindContext {
 }
 
 function hasGitMetadataMarker(dir: string): boolean {
-  return fs.existsSync(path.join(dir, 'HEAD')) || fs.existsSync(path.join(dir, 'commondir'))
+  try {
+    if (!fs.statSync(path.join(dir, 'HEAD')).isFile()) return false
+    const hasObjects =
+      fs.existsSync(path.join(dir, 'objects')) &&
+      fs.statSync(path.join(dir, 'objects')).isDirectory()
+    const hasCommon =
+      fs.existsSync(path.join(dir, 'commondir')) &&
+      fs.statSync(path.join(dir, 'commondir')).isFile()
+    return hasObjects || hasCommon
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -196,7 +207,6 @@ export function isSafeRoGitBindTarget(
   for (const tmpRoot of ctx.ephemeralTmpRoots) {
     if (!isUnder(candidate, tmpRoot)) continue
     if (isUnder(candidate, ctx.canonicalWs)) return true
-    if (!isUnder(ctx.canonicalWs, tmpRoot)) return false
     if (!hasGitMetadataMarker(candidate)) return false
   }
   return true

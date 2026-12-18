@@ -61,6 +61,7 @@ describe('linuxSandbox argument builder & BFS secret scanner', () => {
     }
     const dotGitFile = path.join(ws, '.git')
     fs.writeFileSync(dotGitFile, `gitdir: ${worktreeGit}\n`)
+    fs.mkdirSync(path.join(commonGit, 'objects'), { recursive: true })
     fs.writeFileSync(path.join(commonGit, 'HEAD'), 'ref: refs/heads/main\n')
     fs.writeFileSync(path.join(worktreeGit, 'commondir'), '../..\n')
     fs.writeFileSync(path.join(ws, '.env'), 'SECRET=1\n')
