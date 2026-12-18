@@ -101,7 +101,8 @@ export function createDurableMainHost(
       params,
       harness,
       runtime,
-      deps.sessionIndex
+      deps.sessionIndex,
+      getAgentDir
     )
     if (closed || gen !== attachGeneration) return ready
     active = nextActive

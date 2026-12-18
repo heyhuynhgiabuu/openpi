@@ -75,7 +75,7 @@ export function registerRefreshEffects(deps: {
         .getModels()
         .then((availableModels) => {
           deps.setModels(availableModels)
-          if (!deps.currentModel() && availableModels.length > 0) {
+          if (!r.sessionFile && !deps.currentModel() && availableModels.length > 0) {
             deps.setCurrentModel(availableModels[0])
           }
         })
@@ -122,10 +122,8 @@ export function registerSessionIpc(deps: SessionIpcWiringDeps): void {
         deps.setPendingOrchestrator?.(null)
         // Clear extension trackers on new session
         deps.trackers.clearAll()
-        if (payload.model) {
-          deps.setCurrentModel(payload.model)
-          deps.refs.currentModelName = payload.model.name
-        }
+        deps.setCurrentModel(payload.model)
+        deps.refs.currentModelName = payload.model?.name ?? null
         if (payload.thinkingLevel) deps.setThinkingLevelState(payload.thinkingLevel)
         // A leaf from the previous session must not leak into this one.
         deps.setBranchLeafId(null)

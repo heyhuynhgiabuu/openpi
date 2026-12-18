@@ -1,17 +1,64 @@
-import { createSignal, untrack } from 'solid-js'
+import { createSignal } from 'solid-js'
 import type { ReviewItem, ReviewSource } from '../components/review/reviewCardHelpers'
 import type { GitFileDiff } from './ipc'
+import {
+  createReviewSeenPersister,
+  loadPersistedReviewSeen,
+  REVIEW_SEEN_MAX_BUCKETS,
+  REVIEW_SEEN_MAX_PATHS_PER_BUCKET,
+  type ReviewSeenBucketMap,
+  type ReviewSeenRecord,
+} from './reviewSeenStorage'
 
+export type { ReviewSeenRecord }
 export type ReviewSeenStatus = 'new' | 'updated' | 'seen'
 
-export interface ReviewSeenRecord {
-  baseSig: string
-  diffHash: string | null
+const initialHydrated = loadPersistedReviewSeen()
+let latestBuckets = new Map<string, ReadonlyMap<string, ReviewSeenRecord>>(initialHydrated.buckets)
+const [seenBuckets, setSeenBuckets] = createSignal<ReviewSeenBucketMap>(latestBuckets)
+const bucketUpdatedAt = new Map<string, number>(initialHydrated.timestamps)
+let clockSeq = 0
+
+function nextTimestamp(): number {
+  clockSeq += 1
+  return Date.now() * 1_000 + (clockSeq % 1_000)
 }
 
-type ReviewSeenStoreMap = ReadonlyMap<string, ReadonlyMap<string, ReviewSeenRecord>>
+const persister = createReviewSeenPersister(() => ({
+  buckets: latestBuckets,
+  timestamps: bucketUpdatedAt,
+}))
 
-const [seenBuckets, setSeenBuckets] = createSignal<ReviewSeenStoreMap>(new Map())
+function commitBuckets(next: Map<string, ReadonlyMap<string, ReviewSeenRecord>>): void {
+  latestBuckets = next
+  setSeenBuckets(next)
+}
+
+function pruneInMemoryBuckets(nextBuckets: Map<string, ReadonlyMap<string, ReviewSeenRecord>>) {
+  if (nextBuckets.size <= REVIEW_SEEN_MAX_BUCKETS) return
+  const keysByAge = [...nextBuckets.keys()].sort(
+    (a, b) => (bucketUpdatedAt.get(a) ?? 0) - (bucketUpdatedAt.get(b) ?? 0)
+  )
+  const excess = nextBuckets.size - REVIEW_SEEN_MAX_BUCKETS
+  for (let i = 0; i < excess; i += 1) {
+    const oldest = keysByAge[i]
+    if (!oldest) continue
+    nextBuckets.delete(oldest)
+    bucketUpdatedAt.delete(oldest)
+  }
+}
+
+function capBucketEntries(map: Map<string, ReviewSeenRecord>): Map<string, ReviewSeenRecord> {
+  if (map.size <= REVIEW_SEEN_MAX_PATHS_PER_BUCKET) return map
+  const excess = map.size - REVIEW_SEEN_MAX_PATHS_PER_BUCKET
+  let removed = 0
+  for (const key of map.keys()) {
+    if (removed >= excess) break
+    map.delete(key)
+    removed += 1
+  }
+  return map
+}
 
 function bucketKey(cwd: string, source: ReviewSource): string {
   return `${cwd}\0${source}`
@@ -81,26 +128,34 @@ export function markReviewPathSeen(
   fingerprint: ReviewSeenRecord
 ): void {
   const key = bucketKey(cwd, source)
-  setSeenBuckets((prev) => {
-    const nextBuckets = new Map(prev)
-    const nextMap = new Map(prev.get(key) ?? [])
-    nextMap.set(path, fingerprint)
-    nextBuckets.set(key, nextMap)
-    return nextBuckets
-  })
+  bucketUpdatedAt.set(key, nextTimestamp())
+  const nextBuckets = new Map(latestBuckets)
+  const nextMap = new Map(latestBuckets.get(key) ?? [])
+  // Re-insert so recently touched paths stay at the tail of insertion order.
+  nextMap.delete(path)
+  nextMap.set(path, fingerprint)
+  nextBuckets.set(key, capBucketEntries(nextMap))
+  pruneInMemoryBuckets(nextBuckets)
+  commitBuckets(nextBuckets)
+  persister.schedule()
 }
 
 export function unmarkReviewPathSeen(cwd: string, source: ReviewSource, path: string): void {
   const key = bucketKey(cwd, source)
-  setSeenBuckets((prev) => {
-    const existing = prev.get(key)
-    if (!existing || !existing.has(path)) return prev
-    const nextBuckets = new Map(prev)
-    const nextMap = new Map(existing)
-    nextMap.delete(path)
+  const existing = latestBuckets.get(key)
+  if (!existing || !existing.has(path)) return
+  const nextBuckets = new Map(latestBuckets)
+  const nextMap = new Map(existing)
+  nextMap.delete(path)
+  if (nextMap.size === 0) {
+    nextBuckets.delete(key)
+    bucketUpdatedAt.delete(key)
+  } else {
+    bucketUpdatedAt.set(key, nextTimestamp())
     nextBuckets.set(key, nextMap)
-    return nextBuckets
-  })
+  }
+  commitBuckets(nextBuckets)
+  persister.schedule()
 }
 
 export function markAllReviewItemsSeen(
@@ -110,15 +165,17 @@ export function markAllReviewItemsSeen(
 ): void {
   if (entries.length === 0) return
   const key = bucketKey(cwd, source)
-  setSeenBuckets((prev) => {
-    const nextBuckets = new Map(prev)
-    const nextMap = new Map(prev.get(key) ?? [])
-    for (const entry of entries) {
-      nextMap.set(entry.path, entry.fingerprint)
-    }
-    nextBuckets.set(key, nextMap)
-    return nextBuckets
-  })
+  bucketUpdatedAt.set(key, nextTimestamp())
+  const nextBuckets = new Map(latestBuckets)
+  const nextMap = new Map(latestBuckets.get(key) ?? [])
+  for (const entry of entries) {
+    nextMap.delete(entry.path)
+    nextMap.set(entry.path, entry.fingerprint)
+  }
+  nextBuckets.set(key, capBucketEntries(nextMap))
+  pruneInMemoryBuckets(nextBuckets)
+  commitBuckets(nextBuckets)
+  persister.schedule()
 }
 
 /**
@@ -133,11 +190,24 @@ export function backfillReviewDiffHash(
 ): void {
   if (fingerprint.diffHash === null) return
   const key = bucketKey(cwd, source)
-  const existing = untrack(seenBuckets).get(key)?.get(path)
+  const existing = latestBuckets.get(key)?.get(path)
   if (!existing || existing.diffHash !== null || existing.baseSig !== fingerprint.baseSig) return
   markReviewPathSeen(cwd, source, path, fingerprint)
 }
 
+export function flushReviewSeenPersistence(): void {
+  persister.flush()
+}
+
+export function hydrateReviewSeenFromStorage(): void {
+  const hydrated = loadPersistedReviewSeen()
+  bucketUpdatedAt.clear()
+  for (const [k, ts] of hydrated.timestamps) bucketUpdatedAt.set(k, ts)
+  commitBuckets(new Map(hydrated.buckets))
+}
+
 export function resetReviewSeenStore(): void {
-  setSeenBuckets(new Map())
+  persister.clear()
+  bucketUpdatedAt.clear()
+  commitBuckets(new Map())
 }

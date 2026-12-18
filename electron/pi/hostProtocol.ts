@@ -146,6 +146,7 @@ export type SessionReadyPayload = {
   parentSessionTitle?: string | null
   parentSessionAvailable?: boolean
   parentSessionArchived?: boolean
+  notice?: string | null
 }
 
 export type SessionInfoPayload = {
