@@ -1,4 +1,5 @@
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
+import { terminalSelections } from '../lib/terminalSelection'
 import { SkillPicker, SlashCommandPicker } from './composer/CommandPicker'
 import { ComposerChipsRow } from './composer/ComposerChipsRow'
 import { ComposerHint } from './composer/ComposerHint'
@@ -44,6 +45,8 @@ export const Composer: Component<ComposerProps> = (props) => {
   })
 
   const attachedSet = createMemo(() => new Set(props.attachedFiles))
+  const browserContextCount = () =>
+    props.browserSelections.length + (props.browserConsole ? 1 : 0) + terminalSelections().length
 
   // Wrap onSend to prepend agent mention tokens, then clear chips
   const handleSend = () => {
@@ -234,7 +237,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             attachedFilesCount={props.attachedFiles.length}
             lineCommentsCount={props.lineComments.length}
             browserElementsCount={props.browserElements.length}
-            browserContextCount={props.browserSelections.length + (props.browserConsole ? 1 : 0)}
+            browserContextCount={browserContextCount()}
             attachedImagesCount={props.attachedImages.length}
             loadedSkillsCount={props.loadedSkills.length}
             input={props.input}

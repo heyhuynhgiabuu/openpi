@@ -6,6 +6,11 @@ import { makeDiffPreviewTab } from '../lib/previewTabs'
 import { useBrowserContext } from './useBrowserContext'
 import { useImageAttachments } from './useImageAttachments'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
+import {
+  consumeTerminalSelections,
+  formatTerminalSelectionsPrompt,
+  terminalSelections,
+} from '../lib/terminalSelection'
 import { usePreviewTabs } from './usePreviewTabs'
 
 interface UseAppFileManagerOptions {
@@ -109,6 +114,11 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     }
     const browserPrefix = browserCtx.collectPrefix()
     if (browserPrefix) prefix = prefix ? `${prefix}\n\n${browserPrefix}` : browserPrefix
+    const termSelections = consumeTerminalSelections()
+    if (termSelections.length > 0) {
+      const termPrefix = formatTerminalSelectionsPrompt(termSelections)
+      prefix = prefix ? `${prefix}\n\n${termPrefix}` : termPrefix
+    }
     return prefix
   }
 
@@ -123,6 +133,7 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       attachedFiles().length > 0 ||
       lineComments().length > 0 ||
       browserCtx.hasContext() ||
+      terminalSelections().length > 0 ||
       imageCtx.hasImages()
     if (!options.input().trim() && !hasContext) return
     const prefix = await collectContextPrefix(originSession)

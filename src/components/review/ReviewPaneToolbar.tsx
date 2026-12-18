@@ -15,6 +15,10 @@ export interface ReviewPaneToolbarProps {
   onToggleExpandAll: () => void
   onKeepAll: () => void
   onRevertAll: () => void
+  unreviewedCount?: number
+  unreviewedOnly?: boolean
+  onToggleUnreviewedOnly?: () => void
+  onMarkAllSeen?: () => void
   changesRailOpen?: boolean
   onToggleChangesRail?: () => void
   changeCount?: number | null
@@ -65,6 +69,31 @@ export function ReviewPaneToolbar(props: ReviewPaneToolbarProps) {
       </div>
 
       <Show when={props.hasItems}>
+        <Show when={props.onToggleUnreviewedOnly}>
+          {(onToggleUnreviewed) => (
+            <button
+              type="button"
+              class={`review-toolbar-btn${props.unreviewedOnly ? ' is-active' : ''}`}
+              aria-pressed={props.unreviewedOnly ? 'true' : 'false'}
+              onClick={() => onToggleUnreviewed()()}
+            >
+              Unreviewed
+              {(props.unreviewedCount ?? 0) > 0 ? ` (${props.unreviewedCount})` : ''}
+            </button>
+          )}
+        </Show>
+        <Show when={props.onMarkAllSeen}>
+          {(onMarkAll) => (
+            <button
+              type="button"
+              class="review-toolbar-btn"
+              disabled={(props.unreviewedCount ?? 0) === 0}
+              onClick={() => onMarkAll()()}
+            >
+              Mark all seen
+            </button>
+          )}
+        </Show>
         <button type="button" class="review-toolbar-btn" onClick={props.onToggleExpandAll}>
           {props.allCollapsed ? 'Expand all' : 'Collapse all'}
         </button>

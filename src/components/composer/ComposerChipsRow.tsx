@@ -4,6 +4,7 @@ import type { BrowserElementItem } from '../../lib/browserElements'
 import type { AttachedImage } from '../../lib/attachedImages'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type { SkillItem } from '../../lib/ipc'
+import { removeTerminalSelection, terminalSelections } from '../../lib/terminalSelection'
 import {
   AgentChip,
   BrowserConsoleChip,
@@ -13,6 +14,7 @@ import {
   ImageChip,
   LineCommentChip,
   SkillChip,
+  TerminalSelectionChip,
 } from './Chips'
 import type { AgentMentionOption } from './useComposerPickers'
 
@@ -42,6 +44,7 @@ export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
       props.lineComments.length > 0 ||
       props.browserElements.length > 0 ||
       props.browserSelections.length > 0 ||
+      terminalSelections().length > 0 ||
       props.browserConsole !== null ||
       props.attachedImages.length > 0 ||
       props.loadedSkills.length > 0 ||
@@ -87,6 +90,14 @@ export const ComposerChipsRow: Component<ComposerChipsRowProps> = (props) => (
           <BrowserSelectionChip
             selection={selection}
             onRemove={() => props.onRemoveBrowserSelection(selection.id)}
+          />
+        )}
+      </For>
+      <For each={terminalSelections()}>
+        {(selection) => (
+          <TerminalSelectionChip
+            selection={selection}
+            onRemove={() => removeTerminalSelection(selection.id)}
           />
         )}
       </For>

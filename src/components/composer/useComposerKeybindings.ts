@@ -9,6 +9,7 @@ import {
   loadCustomKeybindings,
 } from '../../lib/keybindings'
 import { OPEN_DIALOG_SELECTOR } from '../../lib/overlayState'
+import { isMacPlatform } from '../../lib/shortcutFormat'
 import { THINKING_LEVELS } from './helpers'
 
 interface KeybindingConfig {
@@ -86,6 +87,17 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
         return
       }
       if (eventMatchesBinding(event, b('focusComposer'))) {
+        if (
+          !isMacPlatform() &&
+          target?.closest('.terminal-pane-inner') &&
+          event.ctrlKey &&
+          !event.shiftKey &&
+          !event.metaKey &&
+          !event.altKey &&
+          event.key.toLowerCase() === 'l'
+        ) {
+          return
+        }
         event.preventDefault()
         requestAnimationFrame(() => config.textareaEl()?.focus())
         return

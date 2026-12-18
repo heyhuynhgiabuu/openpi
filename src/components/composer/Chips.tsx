@@ -1,4 +1,12 @@
-import { AlertTriangle, BookOpen, Bot, Globe, MessageSquare, TextQuote } from '@/lib/icons'
+import {
+  AlertTriangle,
+  BookOpen,
+  Bot,
+  Globe,
+  MessageSquare,
+  Terminal,
+  TextQuote,
+} from '@/lib/icons'
 import type { Component } from 'solid-js'
 import { Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
@@ -8,6 +16,7 @@ import type { FileLineComment } from '../../lib/fileLineComments'
 import { formatCompactLineRange } from '../../lib/fileLineComments'
 import type { AttachedImage } from '../../lib/attachedImages'
 import type { SkillItem } from '../../lib/ipc'
+import type { TerminalSelectionItem } from '../../lib/terminalSelection'
 
 type FileChipProps = { relPath: string; onRemove: () => void }
 
@@ -214,6 +223,44 @@ export const SkillChip: Component<SkillChipProps> = (props) => {
         onClick={props.onRemove}
         tabindex={-1}
         aria-label={`Remove skill ${props.skill.name}`}
+      >
+        ×
+      </button>
+    </span>
+  )
+}
+
+interface TerminalSelectionChipProps {
+  selection: TerminalSelectionItem
+  onRemove: () => void
+}
+
+export const TerminalSelectionChip: Component<TerminalSelectionChipProps> = (props) => {
+  const lines = () => props.selection.text.split('\n').filter((line) => line.trim().length > 0)
+  const preview = () => {
+    const first = (lines()[0] ?? props.selection.text).replace(/\s+/g, ' ').trim()
+    const clipped = first.length > 38 ? `${first.slice(0, 38)}…` : first
+    return lines().length > 1 ? `${clipped} (+${lines().length - 1}L)` : clipped
+  }
+  const title = () => {
+    const header = props.selection.label
+      ? `${props.selection.label} (${props.selection.cwd})`
+      : props.selection.cwd
+    return `${header} — ${preview()}`
+  }
+
+  return (
+    <span class="ctx-chip terminal-selection-chip" title={title()}>
+      <span class="ctx-chip-icon">
+        <Terminal size={11} />
+      </span>
+      <span class="ctx-chip-name">{preview()}</span>
+      <button
+        type="button"
+        class="ctx-chip-remove"
+        onClick={props.onRemove}
+        tabindex={-1}
+        aria-label="Remove terminal selection"
       >
         ×
       </button>

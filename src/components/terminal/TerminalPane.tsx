@@ -12,12 +12,15 @@ import {
 import { parseTerminalIntegrationData } from './shellIntegration'
 import { terminalThemeFor } from './terminalTheme'
 import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
+import { clearActiveTerminalSelection } from '../../lib/terminalSelection'
 import { publishTerminalSnippet, snippetFromLines } from '../../lib/terminalSnippet'
+import { attachTerminalSelectionBridge } from './terminalSelectionBridge'
 import 'nerdfonts-web/nf.css'
 
 interface Props {
   id: string
   cwd: string
+  label?: string
   isVisible: boolean
   /** Called when the PTY process exits */
   onExit?: (id: string) => void
@@ -25,6 +28,8 @@ interface Props {
   onCwdChange?: (id: string, cwd: string) => void
   /** Called when xterm receives an OSC 0/2 title change. */
   onTitleChange?: (id: string, title: string) => void
+  /** Called when the user sends selected terminal output to the composer. */
+  onSendSelectionToChat?: (id: string, text: string) => void
 }
 
 const NERD_SYMBOL_FONT = 'NerdFontsSymbols Nerd Font'
@@ -85,6 +90,7 @@ export function TerminalPane(props: Props) {
         lastPublished = null
         publishTerminalSnippet(props.id, null)
       }
+      clearActiveTerminalSelection(props.id)
     }
   })
 
@@ -92,6 +98,7 @@ export function TerminalPane(props: Props) {
     let disposed = false
     let onDataDisposable: { dispose: () => void } | null = null
     let onTitleDisposable: { dispose: () => void } | null = null
+    let onSelectionDisposable: { dispose: () => void } | null = null
     let unsubData: (() => void) | null = null
     let unsubExit: (() => void) | null = null
 
@@ -157,6 +164,15 @@ export function TerminalPane(props: Props) {
       onTitleDisposable = nextTerm.onTitleChange((title) => {
         if (!disposed) props.onTitleChange?.(props.id, title)
       })
+      onSelectionDisposable = attachTerminalSelectionBridge({
+        term: nextTerm,
+        tabId: props.id,
+        getCwd: () => props.cwd,
+        getLabel: () => props.label,
+        isVisible: () => props.isVisible,
+        isDisposed: () => disposed,
+        onSendSelectionToChat: props.onSendSelectionToChat,
+      })
 
       term = nextTerm
       fitAddon = nextFitAddon
@@ -207,6 +223,8 @@ export function TerminalPane(props: Props) {
       disposed = true
       onDataDisposable?.dispose()
       onTitleDisposable?.dispose()
+      onSelectionDisposable?.dispose()
+      clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()
       if (ptyId) {

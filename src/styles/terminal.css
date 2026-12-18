@@ -163,6 +163,34 @@
   border-color: var(--accent);
 }
 
+.terminal-selection-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-card);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    border-color var(--duration-fast) var(--ease-ui);
+}
+.terminal-selection-add-btn:hover {
+  background: var(--surface-raised);
+  border-color: var(--accent);
+}
+.terminal-selection-kbd {
+  color: var(--mute);
+  font-size: 10px;
+  font-family: var(--font-mono);
+}
+
 .terminal-panel-close {
   display: inline-flex;
   align-items: center;
@@ -190,6 +218,12 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--surface-inset);
+}
+
+.terminal-pane-slot {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Override xterm container to fill */
