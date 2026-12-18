@@ -284,6 +284,7 @@ export function createMultiHarnessEnvironment(
     ...createMultiHarnessToolInstallers({
       registry,
       options,
+      hookBridge: uiGate.hookBridge,
       envController,
       permissions,
       getImageProcessor,

@@ -228,24 +228,35 @@ export function stripTimeout(request: ExtensionUiRequest, gateId: string): Exten
   return copy
 }
 
-function checkpointPhase(task: { state: { status: string; checkpoint?: unknown } }): unknown {
-  if (task.state.status !== 'running') return undefined
-  const cp = task.state.checkpoint
-  return cp !== null && typeof cp === 'object' && 'phase' in cp
-    ? (cp as { phase?: unknown }).phase
-    : undefined
+const toolCheckpointSchema = z.object({
+  phase: z.string().optional(),
+  wake: z.unknown().optional(),
+})
+
+function checkpointInfo(task: { state: { status: string; checkpoint?: unknown } }) {
+  const parsed = toolCheckpointSchema.safeParse(task.state.checkpoint)
+  return parsed.success ? parsed.data : {}
 }
 
 /**
- * Only treat a gate task as stale when missing, terminal, aborting, or running outside `'call'`.
- * Preserves gates briefly in `'running'`/`'call'` between `park()` and `parkAtGate()`, or during
- * `#wakeGate` re-evaluation on registry changes (e.g. MCP server connect).
+ * Only treat a gate task as stale when missing, terminal, aborting, or running past its park point.
+ * - `beforeTool` gates (`!signalKey?.startsWith('ask:')`) stay valid only while `sleeping` or
+ *   `running` in `'call'`.
+ * - Tool-body `ask:` gates stay valid while `sleeping`, or in `running`/`pending` during `'parked'`
+ *   or pre-wake `'execute'` (covering the window between `park()` and `ToolTask`'s sleep commit).
  */
 export function isGateTaskStale(
-  task: { state: { status: string; checkpoint?: unknown }; abortRequested?: boolean } | undefined
+  task: { state: { status: string; checkpoint?: unknown }; abortRequested?: boolean } | undefined,
+  signalKey?: string
 ): boolean {
   if (!task) return true
   if (task.state.status === 'terminal' || task.abortRequested) return true
   if (task.state.status === 'sleeping') return false
-  return checkpointPhase(task) !== 'call'
+  const { phase, wake } = checkpointInfo(task)
+  if (signalKey?.startsWith('ask:')) {
+    const activeStatus = task.state.status === 'running' || task.state.status === 'pending'
+    if (!activeStatus) return true
+    return !(phase === 'parked' || (phase === 'execute' && wake === undefined))
+  }
+  return task.state.status !== 'running' || phase !== 'call'
 }

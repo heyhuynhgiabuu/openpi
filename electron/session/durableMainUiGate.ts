@@ -107,21 +107,37 @@ export function createMainExtensionUiGate(deps: {
 
     onDurableGateOpened(gate: PendingUiGateSummary): void {
       durableGates.set(gate.gateId, gate)
+      const withFallbackContext = (req: ExtensionUiRequest): ExtensionUiRequest =>
+        req.context ? req : { ...req, context: { conversationId: gate.conversationId } }
       emitPromptEvent('start', gate.request, gate.conversationId)
       if (!deps.resolveGateContext || gate.request.context) {
-        deps.emitSidecarMessage({ type: 'extension_ui_request', request: gate.request })
+        deps.emitSidecarMessage({
+          type: 'extension_ui_request',
+          request: withFallbackContext(gate.request),
+        })
         return
       }
       void deps
         .resolveGateContext(gate.conversationId)
         .then((context) => {
           if (!durableGates.has(gate.gateId)) return
-          const enriched: ExtensionUiRequest = context ? { ...gate.request, context } : gate.request
+          const enriched: ExtensionUiRequest = context
+            ? {
+                ...gate.request,
+                context: {
+                  ...context,
+                  conversationId: context.conversationId ?? gate.conversationId,
+                },
+              }
+            : withFallbackContext(gate.request)
           deps.emitSidecarMessage({ type: 'extension_ui_request', request: enriched })
         })
         .catch(() => {
           if (!durableGates.has(gate.gateId)) return
-          deps.emitSidecarMessage({ type: 'extension_ui_request', request: gate.request })
+          deps.emitSidecarMessage({
+            type: 'extension_ui_request',
+            request: withFallbackContext(gate.request),
+          })
         })
     },
 

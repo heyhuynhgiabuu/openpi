@@ -9,6 +9,7 @@ import {
 import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createOpenPiSettingsStore } from '../../services/settingsStore'
+import { createAskQuestionExtension } from './askQuestion'
 import { createBrowserToolsExtension } from './browserTools'
 import { createOpenPiCodingTools } from './codingTools'
 import type { MultiHarnessEnvController } from './multiHarnessEnv'
@@ -113,6 +114,7 @@ export function installPolicyAndReviewExtensions(params: {
 export function createMultiHarnessToolInstallers(deps: {
   registry: Registry
   options: MultiDurableHarnessOptions
+  hookBridge: DurableUiGateHookBridge
   envController: MultiHarnessEnvController
   permissions: HarnessPermissionController
   getImageProcessor: () => Promise<ImageProcessor | undefined>
@@ -126,6 +128,7 @@ export function createMultiHarnessToolInstallers(deps: {
   return {
     installCodingTools(): void {
       if (deps.options.tools === false) return
+      deps.registry.install(createAskQuestionExtension(deps.hookBridge))
       deps.registry.install(
         createOpenPiCodingTools({
           isRemoteConversation: async (id, read, hookCtx) =>

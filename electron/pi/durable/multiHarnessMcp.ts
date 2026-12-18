@@ -3,6 +3,7 @@ import type { Conversation, Extension, Registry } from '@earendil-works/pi-durab
 import { mergeConversationBranches } from './branches'
 import type { TrackedConversation } from './multiHarnessOps'
 import type { CreateConversationInput, ManagedConversationState } from './multiHarnessTypes'
+import { ASK_EXTENSION_NAME } from './askQuestion'
 import { ORCHESTRATOR_EXTENSION_NAME } from './orchestratorDoc'
 import { createQueuedTexts } from './queued'
 import { SUBAGENTS_EXTENSION_NAME } from './subagentAgents'
@@ -101,10 +102,14 @@ export function createMcpIsolationReconciler(deps: {
     const snap = deps.registry.snapshot()
     const out: Extension[] = []
     if (isChild) {
-      const subExt = snap.extension(SUBAGENTS_EXTENSION_NAME)
-      if (subExt) out.push(subExt)
-      const orchExt = snap.extension(ORCHESTRATOR_EXTENSION_NAME)
-      if (orchExt) out.push(orchExt)
+      for (const name of [
+        SUBAGENTS_EXTENSION_NAME,
+        ORCHESTRATOR_EXTENSION_NAME,
+        ASK_EXTENSION_NAME,
+      ]) {
+        const ext = snap.extension(name)
+        if (ext) out.push(ext)
+      }
     }
     for (const name of deps.foreignMcpExtensionsFor(cwd)) {
       const ext = snap.extension(name)

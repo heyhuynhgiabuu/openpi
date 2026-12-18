@@ -107,6 +107,7 @@ export function useOpenPiSession() {
   const handleEvent = createSessionEventHandle({
     refs,
     isDurableViewActive: () => durableConversationId() !== null,
+    activeConversationId: () => durableConversationId(),
     onDurableExtensionError: conversationView.appendEphemeralMessage,
     refreshContextUsage,
     remoteSync,

@@ -5,6 +5,7 @@ import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
 import { TurnDiffPill } from '../conversation/TurnDiffPill'
 import { SubagentsBar } from '../SubagentsBar'
+import { AskQuestionDock } from './AskQuestionDock'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { ForkedFromBanner, type ForkedFromInfo } from './ForkedFromBanner'
@@ -174,6 +175,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             subagents={props.session.subagents}
             onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
           />
+
+          <AskQuestionDock activeConversationId={activeParentConversationId()} />
 
           <Composer
             input={props.session.input}

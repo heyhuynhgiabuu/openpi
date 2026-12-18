@@ -36,6 +36,7 @@ export interface SessionPipeRefs {
 export interface SessionEventPipeDeps {
   refs: SessionPipeRefs
   isDurableViewActive?: () => boolean
+  activeConversationId?: () => number | null
   onDurableExtensionError?: (message: Message) => void
   refreshContextUsage: () => Promise<void>
   remoteSync: Pick<ReturnType<typeof useRemoteSessionSync>, 'markLocalActivity'>
@@ -155,6 +156,15 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
 
     const prompt = asUiPromptEvent(event)
     if (prompt) {
+      const activeId = deps.activeConversationId?.()
+      if (
+        prompt.conversationId !== undefined &&
+        activeId !== null &&
+        activeId !== undefined &&
+        prompt.conversationId !== activeId
+      ) {
+        return
+      }
       deps.setAwaitingPrompt(prompt.type === 'ui_prompt_start' ? { title: prompt.title } : null)
       return
     }

@@ -44,6 +44,13 @@ export function extractCommand(card: ToolCard): string {
     const reason = typeof card.args.reason === 'string' ? card.args.reason.trim() : ''
     return reason || 'Return to Planner'
   }
+  if (card.toolName === 'ask_question') {
+    const summary =
+      card.details && typeof card.details.summary === 'string' ? card.details.summary : ''
+    if (summary) return summary
+    const count = Array.isArray(card.args.questions) ? card.args.questions.length : 1
+    return count === 1 ? 'Asking 1 question' : `Asking ${count} questions`
+  }
   return card.toolName
 }
 
