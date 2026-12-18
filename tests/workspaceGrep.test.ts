@@ -159,4 +159,25 @@ describe('grepLocalWorkspace', () => {
     expect(end).toBeLessThan(hits[0]?.lineContent.length ?? 0)
     expect(hits[0]?.lineContent.slice(start, end + 1)).toBe('  foo')
   })
+
+  it('bounds catastrophic regex backtracking within timeBudgetMs without freezing', async () => {
+    write('redos.txt', `${'a'.repeat(45)}!\n`)
+    const started = Date.now()
+    const hits = await grepLocalWorkspace(
+      dir,
+      '(a+)+$',
+      { mode: 'regex', timeBudgetMs: 150 },
+      { listFiles: async () => ['redos.txt'] }
+    )
+    const elapsedMs = Date.now() - started
+    expect(hits).toEqual([])
+    expect(elapsedMs).toBeLessThan(1_000)
+  })
+
+  it('caps file listing timeout to a fraction of timeBudgetMs so matching retains budget', async () => {
+    const listFiles = vi.fn(async (_cwd: string, _timeoutMs: number) => null)
+    const hits = await grepLocalWorkspace(dir, 'needle', { timeBudgetMs: 400 }, { listFiles })
+    expect(listFiles).toHaveBeenCalledWith(path.resolve(dir), 100)
+    expect(hits.map((h) => h.lineNumber)).toEqual([1, 2, 3])
+  })
 })

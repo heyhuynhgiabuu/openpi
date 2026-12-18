@@ -1,13 +1,10 @@
-/**
- * workspaceGrep.ts — Pure async workspace content grep for Electron main.
- *
- * Uses `pi-env` `listFiles` (confined in `electron/pi/durable/fileSearch.ts`) with an async
- * `fs.promises` directory walk fallback, eliminating `@ff-labs/fff-node` / `ffi-rs`.
- */
+/** Pure async workspace content grep for Electron main (`pi-env` listFiles + async fs fallback). */
 
-import { constants as fsConstants, type Dirent } from 'node:fs'
+import { constants as fsConstants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import vm from 'node:vm'
+import { z } from 'zod'
 import type { FffGrepMatch } from '../../src/lib/ipc'
 import { listLocalPiEnvFiles } from '../pi/durable/fileSearch'
 import { WORKSPACE_SEARCH_SKIP_DIRS } from './fffFallback'
@@ -16,6 +13,26 @@ import { isPathInside } from './shellEnv'
 const MAX_FILE_SIZE = 10_000_000
 const BINARY_PROBE_BYTES = 8_192
 const READ_BATCH_SIZE = 16
+const MAX_REGEX_FILE_MS = 250
+
+const rawRegexMatchesSchema = z.array(
+  z.object({ index: z.number().int().nonnegative(), text: z.string() })
+)
+
+const REGEX_SCAN_SCRIPT = new vm.Script(`(() => {
+  const re = new RegExp(pattern, flags), raw = [];
+  for (let m = re.exec(content); m !== null && raw.length < limit; m = re.exec(content)) {
+    if (m[0].length > 0) {
+      let lb = 0;
+      while (lb < m[0].length && (m[0].charCodeAt(lb) === 10 || m[0].charCodeAt(lb) === 13)) lb += 1;
+      if (lb < m[0].length) raw.push({ index: m.index, text: m[0] });
+    } else {
+      if (re.lastIndex >= content.length) break;
+      re.lastIndex += 1;
+    }
+  }
+  return JSON.stringify(raw);
+})()`)
 
 export interface WorkspaceGrepOpts {
   mode?: 'plain' | 'regex' | 'fuzzy'
@@ -35,18 +52,15 @@ function escapeSearchQuery(query: string): string {
 }
 
 function hasSkippedSegment(relPath: string): boolean {
-  const segments = relPath.split('/')
-  for (const seg of segments) {
-    if (!seg || seg.startsWith('.') || WORKSPACE_SEARCH_SKIP_DIRS.has(seg)) return true
-  }
-  return false
+  return relPath
+    .split('/')
+    .some((seg) => !seg || seg.startsWith('.') || WORKSPACE_SEARCH_SKIP_DIRS.has(seg))
 }
 
 function resolveContainedPath(rootDir: string, relPath: string): string | null {
   const resolved = path.resolve(rootDir, relPath)
   const rel = path.relative(rootDir, resolved)
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null
-  return resolved
+  return !rel || rel.startsWith('..') || path.isAbsolute(rel) ? null : resolved
 }
 
 async function walkWorkspaceFilesAsync(rootDir: string, deadline: number): Promise<string[]> {
@@ -56,34 +70,84 @@ async function walkWorkspaceFilesAsync(rootDir: string, deadline: number): Promi
   while (stack.length > 0 && Date.now() < deadline) {
     const relDir = stack.pop() ?? ''
     const absDir = relDir ? path.join(rootDir, relDir) : rootDir
-    let entries: Dirent[]
-    try {
-      entries = await fs.readdir(absDir, { withFileTypes: true })
-    } catch {
-      continue
-    }
-
+    const entries = await fs.readdir(absDir, { withFileTypes: true }).catch(() => null)
+    if (!entries) continue
     for (const entry of entries) {
       if (Date.now() >= deadline) break
       if (entry.name.startsWith('.') || WORKSPACE_SEARCH_SKIP_DIRS.has(entry.name)) continue
       const childRel = relDir ? `${relDir}/${entry.name}` : entry.name
-      if (entry.isDirectory()) {
-        stack.push(childRel)
-      } else if (entry.isFile()) {
-        files.push(childRel)
-      }
+      if (entry.isDirectory()) stack.push(childRel)
+      else if (entry.isFile()) files.push(childRel)
     }
   }
   return files
 }
 
+interface RawMatch {
+  index: number
+  text: string
+}
+
+function leadingLineBreaks(text: string): number {
+  let count = 0
+  while (count < text.length && (text.charCodeAt(count) === 10 || text.charCodeAt(count) === 13)) {
+    count += 1
+  }
+  return count
+}
+
+function formatRawMatches(
+  content: string,
+  relativePath: string,
+  raw: readonly RawMatch[]
+): FffGrepMatch[] {
+  const matches: FffGrepMatch[] = []
+  let lineNumber = 1
+  let lastScannedOffset = 0
+  const fileName = path.basename(relativePath)
+
+  for (const item of raw) {
+    const leadingBreaks = leadingLineBreaks(item.text)
+    if (leadingBreaks >= item.text.length) continue
+    const effectiveIndex = item.index + leadingBreaks
+    const remaining = item.text.slice(leadingBreaks)
+    const innerBreak = remaining.search(/[\r\n]/)
+    const visibleLen = innerBreak === -1 ? remaining.length : innerBreak
+
+    for (let i = lastScannedOffset; i < effectiveIndex; i += 1) {
+      if (content.charCodeAt(i) === 10) lineNumber += 1
+    }
+    lastScannedOffset = effectiveIndex
+
+    const lineStart = effectiveIndex > 0 ? content.lastIndexOf('\n', effectiveIndex - 1) + 1 : 0
+    let lineEnd = content.indexOf('\n', effectiveIndex)
+    if (lineEnd === -1) lineEnd = content.length
+    const trimmedEnd =
+      lineEnd > lineStart && content.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd
+    const lineContent = content.slice(lineStart, trimmedEnd)
+    const start = effectiveIndex - lineStart
+    const end = Math.min(lineContent.length - 1, start + visibleLen - 1)
+    if (start >= 0 && start <= end && lineContent.length > 0) {
+      matches.push({
+        relativePath,
+        fileName,
+        lineNumber,
+        lineContent,
+        matchRanges: [[start, end]],
+      })
+    }
+  }
+  return matches
+}
+
 function createMatcher(
   query: string,
   opts: WorkspaceGrepOpts
-): ((content: string, relativePath: string) => FffGrepMatch[]) | null {
+): ((content: string, relativePath: string, deadline: number) => FffGrepMatch[]) | null {
   const smartCase = opts.smartCase ?? true
   const flags = smartCase && query === query.toLowerCase() ? 'gi' : 'g'
-  const pattern = opts.mode === 'regex' ? query : escapeSearchQuery(query)
+  const isRegex = opts.mode === 'regex'
+  const pattern = isRegex ? query : escapeSearchQuery(query)
   const limit = Math.max(1, opts.maxMatchesPerFile ?? 5)
 
   let regex: RegExp
@@ -93,59 +157,41 @@ function createMatcher(
     return null
   }
 
+  if (isRegex) {
+    return (content: string, relativePath: string, deadline: number): FffGrepMatch[] => {
+      const remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) return []
+      try {
+        const ctx = vm.createContext(
+          Object.assign(Object.create(null), { pattern, flags, content, limit })
+        )
+        const rawJson: unknown = REGEX_SCAN_SCRIPT.runInContext(ctx, {
+          timeout: Math.max(1, Math.min(MAX_REGEX_FILE_MS, remainingMs)),
+        })
+        if (typeof rawJson !== 'string') return []
+        const parsed = rawRegexMatchesSchema.safeParse(JSON.parse(rawJson))
+        return parsed.success ? formatRawMatches(content, relativePath, parsed.data) : []
+      } catch {
+        return []
+      }
+    }
+  }
+
   return (content: string, relativePath: string): FffGrepMatch[] => {
-    const matches: FffGrepMatch[] = []
+    const raw: RawMatch[] = []
     regex.lastIndex = 0
-    let lineNumber = 1
-    let lastScannedOffset = 0
-    const fileName = path.basename(relativePath)
-
-    for (let match = regex.exec(content); match !== null && matches.length < limit;) {
+    for (let match = regex.exec(content); match !== null && raw.length < limit;) {
       if (match[0].length > 0) {
-        let leadingBreaks = 0
-        while (
-          leadingBreaks < match[0].length &&
-          (match[0].charCodeAt(leadingBreaks) === 10 || match[0].charCodeAt(leadingBreaks) === 13)
-        ) {
-          leadingBreaks += 1
-        }
-        if (leadingBreaks < match[0].length) {
-          const effectiveIndex = match.index + leadingBreaks
-          const remaining = match[0].slice(leadingBreaks)
-          const innerBreak = remaining.search(/[\r\n]/)
-          const visibleLen = innerBreak === -1 ? remaining.length : innerBreak
-
-          for (let i = lastScannedOffset; i < effectiveIndex; i += 1) {
-            if (content.charCodeAt(i) === 10) lineNumber += 1
-          }
-          lastScannedOffset = effectiveIndex
-
-          const lineStart =
-            effectiveIndex > 0 ? content.lastIndexOf('\n', effectiveIndex - 1) + 1 : 0
-          let lineEnd = content.indexOf('\n', effectiveIndex)
-          if (lineEnd === -1) lineEnd = content.length
-          const trimmedEnd =
-            lineEnd > lineStart && content.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd
-          const lineContent = content.slice(lineStart, trimmedEnd)
-          const start = effectiveIndex - lineStart
-          const end = Math.min(lineContent.length - 1, start + visibleLen - 1)
-          if (start >= 0 && start <= end && lineContent.length > 0) {
-            matches.push({
-              relativePath,
-              fileName,
-              lineNumber,
-              lineContent,
-              matchRanges: [[start, end]],
-            })
-          }
+        if (leadingLineBreaks(match[0]) < match[0].length) {
+          raw.push({ index: match.index, text: match[0] })
         }
       } else {
+        if (regex.lastIndex >= content.length) break
         regex.lastIndex += 1
       }
       match = regex.exec(content)
     }
-
-    return matches
+    return formatRawMatches(content, relativePath, raw)
   }
 }
 
@@ -165,24 +211,15 @@ async function readTextIfSmallNonBinary(
 
     handle = await fs.open(fullPath, SAFE_READ_FLAGS)
     const stat = await handle.stat()
-    if (
-      !stat.isFile() ||
-      stat.dev !== lstat.dev ||
-      stat.ino !== lstat.ino ||
-      stat.size === 0 ||
-      stat.size > MAX_FILE_SIZE
-    ) {
-      return null
-    }
+    const sameFile = stat.isFile() && stat.dev === lstat.dev && stat.ino === lstat.ino
+    if (!sameFile || stat.size === 0 || stat.size > MAX_FILE_SIZE) return null
 
     const probeLen = Math.min(stat.size, BINARY_PROBE_BYTES)
     const probeBuf = Buffer.allocUnsafe(probeLen)
     const { bytesRead } = await handle.read(probeBuf, 0, probeLen, 0)
     if (probeBuf.subarray(0, bytesRead).includes(0)) return null
+    if (stat.size <= probeLen) return probeBuf.subarray(0, bytesRead).toString('utf8')
 
-    if (stat.size <= probeLen) {
-      return probeBuf.subarray(0, bytesRead).toString('utf8')
-    }
     const restBuf = Buffer.allocUnsafe(stat.size - bytesRead)
     let offset = 0
     while (offset < restBuf.length) {
@@ -196,8 +233,7 @@ async function readTextIfSmallNonBinary(
       offset += readRes.bytesRead
     }
     const fullBuf = Buffer.concat([probeBuf.subarray(0, bytesRead), restBuf.subarray(0, offset)])
-    if (fullBuf.includes(0)) return null
-    return fullBuf.toString('utf8')
+    return fullBuf.includes(0) ? null : fullBuf.toString('utf8')
   } catch {
     return null
   } finally {
@@ -221,30 +257,36 @@ export async function grepLocalWorkspace(
   const rootDir = path.resolve(cwd)
   const realRoot = await fs.realpath(rootDir).catch(() => null)
   if (!realRoot) return []
-  const deadline = Date.now() + budgetMs
+  const startedAt = Date.now()
+  const deadline = startedAt + budgetMs
+  // Reserve at least half the time budget for reading & matching so listing cannot starve grep.
+  const listTimeoutMs = Math.max(1, Math.floor(budgetMs / 4))
+  const walkDeadline = startedAt + Math.max(1, Math.floor(budgetMs / 2))
   const listFn = deps.listFiles ?? ((dir, timeoutMs) => listLocalPiEnvFiles(dir, { timeoutMs }))
-  const piEnvFiles = await listFn(rootDir, Math.max(100, budgetMs)).catch(() => null)
+  const piEnvFiles = await listFn(rootDir, listTimeoutMs).catch(() => null)
   if (Date.now() >= deadline) return []
 
   const rawFiles =
-    piEnvFiles !== null ? piEnvFiles : await walkWorkspaceFilesAsync(rootDir, deadline)
+    piEnvFiles !== null ? piEnvFiles : await walkWorkspaceFilesAsync(rootDir, walkDeadline)
   const files = rawFiles.filter((relPath) => !hasSkippedSegment(relPath))
 
   const results: FffGrepMatch[] = []
   for (let i = 0; i < files.length; i += READ_BATCH_SIZE) {
     if (Date.now() >= deadline) break
     const batch = files.slice(i, i + READ_BATCH_SIZE)
-    const batchHits = await Promise.all(
+    const loaded = await Promise.all(
       batch.map(async (relPath) => {
-        if (Date.now() >= deadline) return []
+        if (Date.now() >= deadline) return null
         const fullPath = resolveContainedPath(rootDir, relPath)
-        if (!fullPath) return []
+        if (!fullPath) return null
         const content = await readTextIfSmallNonBinary(fullPath, realRoot)
-        if (content === null) return []
-        return matcher(content, relPath)
+        return content === null ? null : { relPath, content }
       })
     )
-    for (const hits of batchHits) {
+    for (const item of loaded) {
+      if (!item) continue
+      if (Date.now() >= deadline) break
+      const hits = matcher(item.content, item.relPath, deadline)
       if (hits.length > 0) results.push(...hits)
     }
   }
