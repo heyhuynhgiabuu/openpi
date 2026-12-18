@@ -174,6 +174,18 @@ describe('grepLocalWorkspace', () => {
     expect(elapsedMs).toBeLessThan(1_000)
   })
 
+  it('stops scanning once maxMatchesPerFile is reached before a catastrophic tail', async () => {
+    write('early-hit.txt', `foo\n${'a'.repeat(45)}!\n`)
+    const hits = await grepLocalWorkspace(
+      dir,
+      'foo|(a+)+$',
+      { mode: 'regex', maxMatchesPerFile: 1, timeBudgetMs: 150 },
+      { listFiles: async () => ['early-hit.txt'] }
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0]?.lineContent).toBe('foo')
+  })
+
   it('caps file listing timeout to a fraction of timeBudgetMs so matching retains budget', async () => {
     const listFiles = vi.fn(async (_cwd: string, _timeoutMs: number) => null)
     const hits = await grepLocalWorkspace(dir, 'needle', { timeBudgetMs: 400 }, { listFiles })

@@ -21,7 +21,7 @@ const rawRegexMatchesSchema = z.array(
 
 const REGEX_SCAN_SCRIPT = new vm.Script(`(() => {
   const re = new RegExp(pattern, flags), raw = [];
-  for (let m = re.exec(content); m !== null && raw.length < limit; m = re.exec(content)) {
+  for (let m; raw.length < limit && (m = re.exec(content)) !== null; ) {
     if (m[0].length > 0) {
       let lb = 0;
       while (lb < m[0].length && (m[0].charCodeAt(lb) === 10 || m[0].charCodeAt(lb) === 13)) lb += 1;
@@ -45,10 +45,6 @@ export interface WorkspaceGrepOpts {
 
 export interface WorkspaceGrepDeps {
   listFiles?: (cwd: string, timeoutMs: number) => Promise<string[] | null>
-}
-
-function escapeSearchQuery(query: string): string {
-  return query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function hasSkippedSegment(relPath: string): boolean {
@@ -147,7 +143,7 @@ function createMatcher(
   const smartCase = opts.smartCase ?? true
   const flags = smartCase && query === query.toLowerCase() ? 'gi' : 'g'
   const isRegex = opts.mode === 'regex'
-  const pattern = isRegex ? query : escapeSearchQuery(query)
+  const pattern = isRegex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const limit = Math.max(1, opts.maxMatchesPerFile ?? 5)
 
   let regex: RegExp
@@ -158,21 +154,25 @@ function createMatcher(
   }
 
   if (isRegex) {
+    const ctx = vm.createContext(
+      Object.assign(Object.create(null), { pattern, flags, content: '', limit })
+    )
     return (content: string, relativePath: string, deadline: number): FffGrepMatch[] => {
       const remainingMs = deadline - Date.now()
       if (remainingMs <= 0) return []
+      ctx.content = content
       try {
-        const ctx = vm.createContext(
-          Object.assign(Object.create(null), { pattern, flags, content, limit })
-        )
         const rawJson: unknown = REGEX_SCAN_SCRIPT.runInContext(ctx, {
           timeout: Math.max(1, Math.min(MAX_REGEX_FILE_MS, remainingMs)),
         })
-        if (typeof rawJson !== 'string') return []
-        const parsed = rawRegexMatchesSchema.safeParse(JSON.parse(rawJson))
+        const jsonStr = z.string().safeParse(rawJson)
+        if (!jsonStr.success) return []
+        const parsed = rawRegexMatchesSchema.safeParse(JSON.parse(jsonStr.data))
         return parsed.success ? formatRawMatches(content, relativePath, parsed.data) : []
       } catch {
         return []
+      } finally {
+        ctx.content = ''
       }
     }
   }
@@ -180,7 +180,9 @@ function createMatcher(
   return (content: string, relativePath: string): FffGrepMatch[] => {
     const raw: RawMatch[] = []
     regex.lastIndex = 0
-    for (let match = regex.exec(content); match !== null && raw.length < limit;) {
+    while (raw.length < limit) {
+      const match = regex.exec(content)
+      if (match === null) break
       if (match[0].length > 0) {
         if (leadingLineBreaks(match[0]) < match[0].length) {
           raw.push({ index: match.index, text: match[0] })
@@ -189,7 +191,6 @@ function createMatcher(
         if (regex.lastIndex >= content.length) break
         regex.lastIndex += 1
       }
-      match = regex.exec(content)
     }
     return formatRawMatches(content, relativePath, raw)
   }
@@ -223,12 +224,8 @@ async function readTextIfSmallNonBinary(
     const restBuf = Buffer.allocUnsafe(stat.size - bytesRead)
     let offset = 0
     while (offset < restBuf.length) {
-      const readRes = await handle.read(
-        restBuf,
-        offset,
-        restBuf.length - offset,
-        bytesRead + offset
-      )
+      const rem = restBuf.length - offset
+      const readRes = await handle.read(restBuf, offset, rem, bytesRead + offset)
       if (readRes.bytesRead === 0) break
       offset += readRes.bytesRead
     }
@@ -249,7 +246,7 @@ export async function grepLocalWorkspace(
 ): Promise<FffGrepMatch[]> {
   if (!cwd || !query.trim()) return []
   const budgetMs = opts.timeBudgetMs ?? 3_000
-  if (budgetMs <= 0) return []
+  if (!Number.isFinite(budgetMs) || budgetMs <= 0) return []
 
   const matcher = createMatcher(query, opts)
   if (!matcher) return []
@@ -285,9 +282,13 @@ export async function grepLocalWorkspace(
     )
     for (const item of loaded) {
       if (!item) continue
-      if (Date.now() >= deadline) break
+      const matchStart = Date.now()
+      if (matchStart >= deadline) break
       const hits = matcher(item.content, item.relPath, deadline)
       if (hits.length > 0) results.push(...hits)
+      if (opts.mode === 'regex' && Date.now() - matchStart >= 16) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
     }
   }
   return results
