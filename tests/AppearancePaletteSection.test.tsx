@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppearancePaletteSection } from '../src/components/customizations/AppearancePaletteSection'
 import { DEFAULT_APPEARANCE_PREFERENCES } from '../src/lib/appearancePreferences'
 
 afterEach(() => {
   cleanup()
+  document.documentElement.style.removeProperty('--canvas')
 })
 
 describe('AppearancePaletteSection', () => {
@@ -52,5 +53,34 @@ describe('AppearancePaletteSection', () => {
     fireEvent.input(bgInput, { target: { value: '#101218' } })
     fireEvent.blur(bgInput)
     expect(onSaveColor).not.toHaveBeenCalled()
+  })
+
+  it('reads active Pi theme inline colors and refreshes fallback when override resets', async () => {
+    document.documentElement.style.setProperty('--canvas', '#181825')
+    const [prefs, setPrefs] = createSignal({ ...DEFAULT_APPEARANCE_PREFERENCES })
+    render(() => (
+      <AppearancePaletteSection
+        prefs={prefs()}
+        themeItems={[]}
+        activeThemeName="catppuccin"
+        paletteVersion={1}
+        savedKey={null}
+        onSaveColor={vi.fn()}
+        onSelectPreset={vi.fn()}
+      />
+    ))
+    await flush()
+
+    const bgInput = screen.getByLabelText('Background hex') as HTMLInputElement
+    expect(bgInput.value).toBe('#181825')
+
+    setPrefs({ ...DEFAULT_APPEARANCE_PREFERENCES, darkBg: '#101014' })
+    await flush()
+    expect(bgInput.value).toBe('#101014')
+
+    document.documentElement.style.setProperty('--canvas', '#181825')
+    setPrefs({ ...DEFAULT_APPEARANCE_PREFERENCES, darkBg: '' })
+    await flush()
+    expect(bgInput.value).toBe('#181825')
   })
 })

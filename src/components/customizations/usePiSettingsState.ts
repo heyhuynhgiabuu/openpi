@@ -13,7 +13,7 @@ import {
 export type PiSettingsScope = 'global' | 'project'
 
 interface UsePiSettingsStateOptions {
-  hasCwd: () => boolean
+  cwd: () => string | null
   onError: (message: string) => void
 }
 
@@ -22,6 +22,7 @@ interface PendingSaveJob {
   key: string
   next: PiSettings
   targetScope: PiSettingsScope
+  targetCwd: string | null
 }
 
 /**
@@ -33,6 +34,7 @@ interface PendingSaveJob {
 export function usePiSettingsState(options: UsePiSettingsStateOptions) {
   const [scope, setScopeSignal] = createSignal<PiSettingsScope>('global')
   const [loadedScope, setLoadedScope] = createSignal<PiSettingsScope | null>(null)
+  const [loadedCwd, setLoadedCwd] = createSignal<string | null>(null)
   const [result, setResult] = createSignal<SettingsResult | null>(null)
   const [models, setModels] = createSignal<ModelInfo[]>([])
   const [presets, setPresets] = createSignal<SubagentPresetInfo[]>([])
@@ -51,8 +53,12 @@ export function usePiSettingsState(options: UsePiSettingsStateOptions) {
   const executeSave = (
     key: string,
     next: PiSettings,
-    targetScope: PiSettingsScope
+    targetScope: PiSettingsScope,
+    targetCwd: string | null
   ): Promise<void> => {
+    if (targetScope === 'project' && targetCwd !== options.cwd()) {
+      return Promise.resolve()
+    }
     const seq = ++saveSeq
     const reqAtStart = reqId
     const run = async (): Promise<void> => {
@@ -91,13 +97,19 @@ export function usePiSettingsState(options: UsePiSettingsStateOptions) {
       const job = pendingSave
       clearTimeout(job.timer)
       pendingSave = null
-      await executeSave(job.key, job.next, job.targetScope)
+      await executeSave(job.key, job.next, job.targetScope, job.targetCwd)
     }
   }
 
   const load = async (targetScope: PiSettingsScope = scope()): Promise<void> => {
     const currentReq = ++reqId
-    if (!disposed) setLoading(true)
+    const targetCwd = options.cwd()
+    if (!disposed) {
+      setLoading(true)
+      // Invalidate previous workspace/scope snapshots immediately while reloading.
+      setLoadedScope(null)
+      setLoadedCwd(null)
+    }
     try {
       const [r, availModels, discoveredPresets] = await Promise.all([
         window.openpi.getSettings(),
@@ -105,14 +117,15 @@ export function usePiSettingsState(options: UsePiSettingsStateOptions) {
         window.openpi.listSubagentPresets?.().catch(() => [] as SubagentPresetInfo[]) ??
           Promise.resolve([] as SubagentPresetInfo[]),
       ])
-      if (disposed || currentReq !== reqId) return
+      if (disposed || currentReq !== reqId || targetCwd !== options.cwd()) return
       setResult(r)
       setModels(availModels)
       setPresets(discoveredPresets)
       setLocal(targetScope === 'global' ? { ...r.global } : { ...r.project })
       setLoadedScope(targetScope)
+      setLoadedCwd(targetCwd)
     } catch (err) {
-      if (disposed || currentReq !== reqId) return
+      if (disposed || currentReq !== reqId || targetCwd !== options.cwd()) return
       options.onError(err instanceof Error ? err.message : String(err))
     } finally {
       if (!disposed && currentReq === reqId) setLoading(false)
@@ -120,11 +133,13 @@ export function usePiSettingsState(options: UsePiSettingsStateOptions) {
   }
 
   const setScope = (nextScope: PiSettingsScope) => {
-    if (nextScope === 'project' && !options.hasCwd()) return
+    if (nextScope === 'project' && !options.cwd()) return
     if (nextScope === scope()) return
     const token = ++scopeSwitchToken
     reqId += 1
     setScopeSignal(nextScope)
+    setLoadedScope(null)
+    setLoadedCwd(null)
     void flushPendingSave().finally(() => {
       if (disposed || token !== scopeSwitchToken) return
       void load(nextScope)
@@ -133,15 +148,18 @@ export function usePiSettingsState(options: UsePiSettingsStateOptions) {
 
   const scheduleSave = (key: string, next: PiSettings, targetScope: PiSettingsScope) => {
     if (pendingSave) clearTimeout(pendingSave.timer)
+    const targetCwd = options.cwd()
     const timer = setTimeout(() => {
       const job = pendingSave
       pendingSave = null
-      if (job) void executeSave(job.key, job.next, job.targetScope)
+      if (job) void executeSave(job.key, job.next, job.targetScope, job.targetCwd)
     }, 400)
-    pendingSave = { timer, key, next, targetScope }
+    pendingSave = { timer, key, next, targetScope, targetCwd }
   }
 
-  const canMutateActiveScope = () => loadedScope() === scope()
+  const isScopeReady = () =>
+    loadedScope() === scope() && (scope() === 'global' || loadedCwd() === options.cwd())
+  const canMutateActiveScope = isScopeReady
 
   const setValue = (key: string, value: unknown) => {
     if (!canMutateActiveScope()) return
@@ -216,13 +234,14 @@ export function usePiSettingsState(options: UsePiSettingsStateOptions) {
       const job = pendingSave
       clearTimeout(job.timer)
       pendingSave = null
-      void executeSave(job.key, job.next, job.targetScope)
+      void executeSave(job.key, job.next, job.targetScope, job.targetCwd)
     }
   })
 
   return {
     scope,
     loadedScope,
+    isScopeReady,
     setScope,
     result,
     models,

@@ -1,7 +1,9 @@
 import { AlertTriangle, Check, RotateCcw } from '@/lib/icons'
 import { createTrackedEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import type { CustomizationItem, CustomizationScope, ThemeColors } from '../../lib/ipc'
+import { applyAppearancePreferences } from '../../lib/appearancePreferences'
 import { applyThemeTokens, isThemeApplied, resetTheme } from '../../lib/themeApply'
+import { getAppearanceState } from '../../lib/useAppearanceState'
 
 function shortenPath(p: string | null): string {
   if (!p) return ''
@@ -197,16 +199,17 @@ export function ThemesPane(props: ThemesPaneProps) {
     const globalSettings = { ...((current.global as Record<string, unknown>) ?? {}) }
     globalSettings.theme = item.name
     await window.openpi.saveSettings('global', globalSettings)
-    await props.onAfterApply?.()
-    setActive(item.name)
 
     if (item.path) {
       const tokens = await window.openpi.readThemeTokens(item.path)
       if (tokens) {
         applyThemeTokens(tokens)
+        applyAppearancePreferences(getAppearanceState())
         setHasCustomTheme(true)
       }
     }
+    setActive(item.name)
+    await props.onAfterApply?.()
   }
 
   const handleReset = () => {

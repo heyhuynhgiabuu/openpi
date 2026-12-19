@@ -81,7 +81,7 @@ export function RuntimePane(props: RuntimePaneProps) {
       </SettingsPageHeader>
 
       <Show
-        when={s().loadedScope() === s().scope() && Boolean(s().result())}
+        when={s().isScopeReady() && Boolean(s().result())}
         fallback={<div class="osp-loading">Loading…</div>}
       >
         <Show

@@ -1,5 +1,6 @@
 import { APPEARANCE_PREFERENCE_ITEMS } from '../../lib/appearancePreferences'
 import type { ActiveTab } from '../../lib/customizationsTabs'
+import { getActiveColorScheme } from '../../lib/colorScheme'
 import { DISPLAY_PREFERENCES } from '../../lib/displayPreferences'
 import { NOTIFICATION_PREFERENCES } from '../../lib/notificationPreferences'
 import { POLICY_PREFERENCES } from '../../lib/policyPreferences'
@@ -139,7 +140,10 @@ function buildStaticItems(): SettingSearchItem[] {
 
 export const SETTINGS_SEARCH_INDEX: readonly SettingSearchItem[] = buildStaticItems()
 
-export function searchSettings(query: string): SettingSearchGroup[] {
+export function searchSettings(
+  query: string,
+  activeScheme: 'light' | 'dark' = getActiveColorScheme()
+): SettingSearchGroup[] {
   const tokens = query
     .trim()
     .toLowerCase()
@@ -147,8 +151,10 @@ export function searchSettings(query: string): SettingSearchGroup[] {
     .filter((token) => token.length > 0)
   if (tokens.length === 0) return []
 
+  const hiddenPrefix = activeScheme === 'light' ? 'appearance-dark' : 'appearance-light'
   const scored: Array<{ item: SettingSearchItem; score: number }> = []
   for (const item of SETTINGS_SEARCH_INDEX) {
+    if (item.id.startsWith(hiddenPrefix)) continue
     const title = item.title.toLowerCase()
     const section = item.sectionLabel.toLowerCase()
     const tab = item.tabLabel.toLowerCase()

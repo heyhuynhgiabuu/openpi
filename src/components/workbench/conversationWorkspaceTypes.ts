@@ -10,6 +10,7 @@ import type {
 } from '../../lib/ipc'
 import type { ConversationPane } from '../conversation/ConversationPane'
 import type { ReviewGitSelection } from '../review/ReviewPane'
+import type { FloatingChatInputProps } from './FloatingChatInput'
 import type { OverviewCardProps } from './OverviewCard'
 
 type OpenPiSession = ReturnType<typeof useOpenPiSession>
@@ -58,6 +59,7 @@ export interface ConversationPreviewSplitProps {
   onSyncLabelChange?: (label: string) => void
   onSyncActionChange?: (action: GitSyncAction | null) => void
   onSyncMessageChange?: (message: string | null) => void
+  floatingChat?: FloatingChatInputProps
 }
 
 export interface ConversationWorkspaceProps {

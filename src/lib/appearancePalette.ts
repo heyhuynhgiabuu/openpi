@@ -30,6 +30,27 @@ export function buildPaletteVars(
   const fg = sanitizeHexColor(palette.fg)
   const accent = sanitizeHexColor(palette.accent)
 
+  // Ensure Strong contrast wins over inline Pi theme tokens when active.
+  if (contrast === 'strong') {
+    if (scheme === 'dark') {
+      desired['--hairline'] = '#3b3b44'
+      desired['--hairline-soft'] = '#2e2e36'
+      desired['--hairline-strong'] = '#5a5a66'
+      desired['--graphite'] = '#d0c8c0'
+      desired['--mute'] = '#a8a098'
+      desired['--stone'] = '#8c857e'
+      desired['--ash'] = '#7a746d'
+    } else {
+      desired['--hairline'] = '#b5aca0'
+      desired['--hairline-soft'] = '#c9c1b5'
+      desired['--hairline-strong'] = '#877e72'
+      desired['--graphite'] = '#36302a'
+      desired['--mute'] = '#474038'
+      desired['--stone'] = '#5c544b'
+      desired['--ash'] = '#665e55'
+    }
+  }
+
   if (bg) {
     desired['--canvas'] = bg
     if (scheme === 'dark') {

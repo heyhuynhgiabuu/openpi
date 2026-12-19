@@ -2,8 +2,8 @@ import { createMemo, createSignal, createTrackedEffect, onCleanup } from 'solid-
 import { INVENTORY_TABS, type ActiveTab } from '../../lib/customizationsTabs'
 import type { CustomizationsInventory, CustomizationType } from '../../lib/ipc'
 import { getAppearanceState } from '../../lib/useAppearanceState'
-import { searchSettings, type SettingSearchItem } from './settingsSearchIndex'
 import { usePiSettingsState } from './usePiSettingsState'
+import { useSettingsSearch } from './useSettingsSearch'
 
 export interface UseCustomizationsModalStateOptions {
   open: () => boolean
@@ -19,8 +19,6 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
   const [activeType, setActiveType] = createSignal<ActiveTab>('general')
   const [loading, setLoading] = createSignal(false)
   const [changelogOpen, setChangelogOpen] = createSignal(false)
-  const [searchQuery, setSearchQuery] = createSignal('')
-  const [searchActiveIndex, setSearchActiveIndex] = createSignal(0)
   const [pendingTrustConfirm, setPendingTrustConfirm] = createSignal(false)
   const [pendingTarget, setPendingTarget] = createSignal<{ id: string; nonce: number } | null>(null)
   const [highlightedSectionId, setHighlightedSectionId] = createSignal<string | null>(null)
@@ -33,16 +31,21 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
   let skipNextScrollReset = false
 
   const piSettings = usePiSettingsState({
-    hasCwd: () => Boolean(options.cwd()),
+    cwd: options.cwd,
     onError: options.onError,
   })
 
-  const searchGroups = createMemo(() => searchSettings(searchQuery()))
-  const flatSearchResults = createMemo(() => searchGroups().flatMap((group) => group.items))
-
-  createTrackedEffect(() => {
-    void searchQuery()
-    setSearchActiveIndex(0)
+  const search = useSettingsSearch({
+    activeType,
+    onBeforeJump: () => {
+      void piSettings.flushPendingSave()
+    },
+    onSelectTab: (tab) => {
+      skipNextScrollReset = tab !== activeType()
+      setActiveType(tab)
+    },
+    getContentEl: () => contentEl,
+    onSetPendingTarget: (id) => setPendingTarget({ id, nonce: ++targetNonce }),
   })
 
   const loadInventory = async () => {
@@ -59,8 +62,10 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
   }
 
   createTrackedEffect(() => {
-    if (!options.open()) return
-    setSearchQuery('')
+    const isOpen = options.open()
+    void options.cwd()
+    if (!isOpen) return
+    search.setSearchQuery('')
     const timer = window.setTimeout(() => {
       void loadInventory()
       void piSettings.load()
@@ -72,7 +77,7 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
     void options.initialTabNonce()
     const tab = options.initialTab()
     if (options.open() && tab) {
-      setSearchQuery('')
+      search.setSearchQuery('')
       setActiveType(tab)
     }
   })
@@ -138,40 +143,15 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
   })
 
   const selectTab = (tab: ActiveTab) => {
-    setSearchQuery('')
+    search.setSearchQuery('')
     setPendingTarget(null)
     void piSettings.flushPendingSave()
     setActiveType(tab)
   }
 
-  const jumpToSearchResult = (item: SettingSearchItem) => {
-    setSearchQuery('')
-    skipNextScrollReset = item.tab !== activeType()
-    void piSettings.flushPendingSave()
-    setActiveType(item.tab)
-    setPendingTarget({ id: item.sectionId, nonce: ++targetNonce })
-  }
-
-  const handleSearchKeyDown = (event: KeyboardEvent) => {
-    if (!searchQuery().trim()) return
-    const items = flatSearchResults()
-    if (items.length === 0) return
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      setSearchActiveIndex((idx) => (idx + 1) % items.length)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      setSearchActiveIndex((idx) => (idx - 1 + items.length) % items.length)
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      const selected = items[searchActiveIndex()] ?? items[0]
-      if (selected) jumpToSearchResult(selected)
-    }
-  }
-
   const handleClose = () => {
     void piSettings.flushPendingSave()
-    setSearchQuery('')
+    search.setSearchQuery('')
     setPendingTarget(null)
     closeSoundMenuFn?.()
     options.onClose()
@@ -184,8 +164,8 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
       event.preventDefault()
       return
     }
-    if (searchQuery().trim().length > 0) {
-      setSearchQuery('')
+    if (search.searchQuery().trim().length > 0) {
+      search.setSearchQuery('')
       event.preventDefault()
     }
   }
@@ -256,12 +236,7 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
     loading,
     changelogOpen,
     setChangelogOpen,
-    searchQuery,
-    setSearchQuery,
-    searchGroups,
-    searchActiveIndex,
-    setSearchActiveIndex,
-    handleSearchKeyDown,
+    ...search,
     pendingTarget,
     highlightedSectionId,
     piSettings,
@@ -279,7 +254,6 @@ export function useCustomizationsModalState(options: UseCustomizationsModalState
     },
     loadInventory,
     selectTab,
-    jumpToSearchResult,
     handleClose,
     handleEscapeKeyDown,
     setSoundMenuOpen,

@@ -8,6 +8,7 @@ import { SubagentsBar } from '../SubagentsBar'
 import { AskQuestionDock } from './AskQuestionDock'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
+import { buildFloatingChatProps } from './floatingChatProps'
 import { ForkedFromBanner, type ForkedFromInfo } from './ForkedFromBanner'
 import { OverviewCard } from './OverviewCard'
 import type { ReviewGitSelection } from '../review/ReviewPane'
@@ -43,18 +44,15 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
     props.fm.openReviewTab()
   }
   const taskAgents = useTaskAgents(() => props.cwd)
-  createTrackedEffect(() => {
-    if (reviewChangeCount() === 0 && props.reviewSource === 'last-turn') {
-      props.onReviewSourceChange('git')
-    }
-  })
-  createTrackedEffect(() => {
-    if (props.fm.activeDiff()?.path) props.onReviewSourceChange('git')
-  })
-
   const reportError = (err: unknown) =>
     props.session.setError(err instanceof Error ? err.message : String(err))
-
+  createTrackedEffect(() => {
+    if (
+      (reviewChangeCount() === 0 && props.reviewSource === 'last-turn') ||
+      props.fm.activeDiff()?.path
+    )
+      props.onReviewSourceChange('git')
+  })
   const coreCommands = useCoreSlashCommands(props.session, {
     onConnectProvider: () => props.onConnectProvider(),
     onOpenSessionMap: () => setSessionMapOpen(true),
@@ -79,12 +77,16 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
       ? { value: null, set: undefined }
       : { value: props.session.orchestrator, set: props.session.setOrchestrator }
   )
+  const panelClass = createMemo(
+    () =>
+      `main-panel${props.sidePanelOpen ? ' main-panel--split' : ''}${props.sidePanelOpen && props.sidePanelExpanded ? ' main-panel--side-expanded' : ''}`
+  )
+  const floatingChat = () =>
+    buildFloatingChatProps(props.session, props.fm, props.onToggleSidePanelExpanded)
 
   return (
     <div class="center-col">
-      <main
-        class={`main-panel${props.sidePanelOpen ? ' main-panel--split' : ''}${props.sidePanelOpen && props.sidePanelExpanded ? ' main-panel--side-expanded' : ''}`}
-      >
+      <main class={panelClass()}>
         <div class="main-panel-conversation">
           <Show when={props.session.isSubSession()}>
             <SubSessionBreadcrumb
@@ -108,11 +110,8 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               onCancelTask={props.onCancelTask}
               onOpenSubSession={(sessionRef) => {
                 const childId = parseDurableConversationId(sessionRef)
-                if (childId !== null) {
-                  props.fm.openSubagentTab(childId)
-                  return
-                }
-                void props.session.openSubSession(sessionRef).catch(reportError)
+                if (childId !== null) props.fm.openSubagentTab(childId)
+                else void props.session.openSubSession(sessionRef).catch(reportError)
               }}
               resolveTaskId={(card) => props.session.resolveTaskIdForCard(card)}
               resolveTaskStatus={(taskId) => props.session.resolveTaskStatusForTaskId(taskId)}
@@ -277,6 +276,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           onSyncLabelChange={props.onSyncLabelChange}
           onSyncActionChange={props.onSyncActionChange}
           onSyncMessageChange={props.onSyncMessageChange}
+          floatingChat={floatingChat()}
         />
       </main>
 

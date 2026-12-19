@@ -64,6 +64,7 @@ describe('appearance preferences', () => {
     expect(DEFAULT_APPEARANCE_PREFERENCES.fontSize).toBe(15)
     expect(DEFAULT_APPEARANCE_PREFERENCES.conversationWidth).toBe('fill')
     expect(DEFAULT_APPEARANCE_PREFERENCES.showContextIndicator).toBe(true)
+    expect(DEFAULT_APPEARANCE_PREFERENCES.floatingChatInput).toBe(true)
     expect(DEFAULT_APPEARANCE_PREFERENCES.reduceMotion).toBe(false)
     expect(DEFAULT_APPEARANCE_PREFERENCES.screenReaderMode).toBe(false)
   })
@@ -114,6 +115,26 @@ describe('appearance preferences', () => {
     expect(root.style.getPropertyValue('--canvas')).toBe('#f4f0e8')
     expect(root.style.getPropertyValue('--surface-card')).toContain('black')
     expect(root.style.getPropertyValue('--accent')).toBe('')
+  })
+
+  it('layers Strong contrast inline above Pi themes and restores theme vars on default', () => {
+    applyThemeTokens(catppuccin)
+    const beforeHairline = document.documentElement.style.getPropertyValue('--hairline')
+
+    applyAppearancePreferences({
+      ...DEFAULT_APPEARANCE_PREFERENCES,
+      colorScheme: 'dark',
+      contrast: 'strong',
+    })
+    expect(document.documentElement.style.getPropertyValue('--hairline')).toBe('#3b3b44')
+    expect(document.documentElement.style.getPropertyValue('--hairline')).not.toBe(beforeHairline)
+
+    applyAppearancePreferences({
+      ...DEFAULT_APPEARANCE_PREFERENCES,
+      colorScheme: 'dark',
+      contrast: 'default',
+    })
+    expect(document.documentElement.style.getPropertyValue('--hairline')).toBe(beforeHairline)
   })
 
   it('layers manual palette overrides over Pi themes and restores theme vars when cleared', () => {

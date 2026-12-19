@@ -7,7 +7,11 @@ import {
   DEFAULT_APPEARANCE_PREFERENCES,
 } from '../../lib/appearancePreferences'
 
-const ADVANCED_SECTION_IDS: ReadonlySet<string> = new Set(['chat-layout', 'accessibility'])
+const ADVANCED_SECTION_IDS: ReadonlySet<string> = new Set([
+  'chat-layout',
+  'side-panel',
+  'accessibility',
+])
 
 interface AppearanceAdvancedSectionProps {
   prefs: AppearancePreferences
@@ -191,6 +195,25 @@ export function AppearanceAdvancedSection(props: AppearanceAdvancedSectionProps)
               isLast
               onToggle={(next) => props.onSave('showContextIndicator', next)}
               onReset={() => props.onReset('showContextIndicator')}
+            />
+          </div>
+        </section>
+
+        <section
+          class={`osp-section${props.highlightedSectionId === 'side-panel' ? ' is-search-highlight' : ''}`}
+          data-setting-section="side-panel"
+        >
+          <h2 class="osp-section-head">Side Panel</h2>
+          <div class="osp-card">
+            <ToggleRow
+              label="Floating chat input"
+              description="Show a floating input bar at the bottom when the side panel is maximized."
+              checked={props.prefs.floatingChatInput}
+              defaultValue={DEFAULT_APPEARANCE_PREFERENCES.floatingChatInput}
+              saved={props.savedKey === 'floatingChatInput'}
+              isLast
+              onToggle={(next) => props.onSave('floatingChatInput', next)}
+              onReset={() => props.onReset('floatingChatInput')}
             />
           </div>
         </section>

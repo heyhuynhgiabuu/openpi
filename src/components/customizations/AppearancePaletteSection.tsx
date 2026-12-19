@@ -13,6 +13,7 @@ interface AppearancePaletteSectionProps {
   prefs: AppearancePreferences
   themeItems: CustomizationItem[]
   activeThemeName: string | null
+  paletteVersion?: number
   savedKey: string | null
   highlighted?: boolean
   onSaveColor: (
@@ -122,7 +123,6 @@ export function AppearancePaletteSection(props: AppearancePaletteSectionProps) {
   const [previewOpen, setPreviewOpen] = createSignal(false)
 
   const heading = createMemo(() => (scheme() === 'light' ? 'Light Theme' : 'Dark Theme'))
-  const defaults = createMemo(() => DEFAULT_SCHEME_HEX[scheme()])
   const keys = createMemo(() =>
     scheme() === 'light'
       ? { bg: 'lightBg' as const, fg: 'lightFg' as const, accent: 'lightAccent' as const }
@@ -131,6 +131,32 @@ export function AppearancePaletteSection(props: AppearancePaletteSectionProps) {
   const bgVal = createMemo(() => props.prefs[keys().bg])
   const fgVal = createMemo(() => props.prefs[keys().fg])
   const accentVal = createMemo(() => props.prefs[keys().accent])
+  const defaults = createMemo(() => {
+    const base = DEFAULT_SCHEME_HEX[scheme()]
+    void props.activeThemeName
+    void props.paletteVersion
+    // Re-read underlying tokens after manual overrides are cleared.
+    void bgVal()
+    void fgVal()
+    void accentVal()
+    if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return base
+    const rootStyle = document.documentElement.style
+    const cs = getComputedStyle(document.documentElement)
+    return {
+      bg:
+        sanitizeHexColor(rootStyle.getPropertyValue('--canvas')) ||
+        sanitizeHexColor(cs.getPropertyValue('--canvas')) ||
+        base.bg,
+      fg:
+        sanitizeHexColor(rootStyle.getPropertyValue('--ink')) ||
+        sanitizeHexColor(cs.getPropertyValue('--ink')) ||
+        base.fg,
+      accent:
+        sanitizeHexColor(rootStyle.getPropertyValue('--accent')) ||
+        sanitizeHexColor(cs.getPropertyValue('--accent')) ||
+        base.accent,
+    }
+  })
   const hasCustomOverrides = createMemo(() => Boolean(bgVal() || fgVal() || accentVal()))
   const presetValue = createMemo(() => {
     if (hasCustomOverrides()) return '__custom__'

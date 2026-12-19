@@ -226,19 +226,20 @@
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 48px 36px 32px;
+  padding: 32px 56px 40px;
   background: var(--canvas);
 }
 .customizations-page-shell {
   width: 100%;
-  max-width: 760px;
+  max-width: 680px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 .customizations-page-shell.is-wide {
-  max-width: 920px;
+  max-width: 960px;
+  padding-top: 16px;
 }
 .wizard-panel,
 .diagnostics-panel,
@@ -2312,17 +2313,17 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--hairline);
-  border-radius: var(--r-sm);
-  background: var(--surface-soft);
+  border-radius: var(--r-pill);
+  background: var(--surface-inset);
 }
 .osp-seg-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-height: 26px;
-  padding: 0 9px;
+  padding: 0 11px;
   border: none;
-  border-radius: calc(var(--r-sm) - 2px);
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--graphite);
   font-size: 12px;
@@ -2338,7 +2339,7 @@
 .osp-seg-btn.is-active {
   background: var(--surface-raised);
   color: var(--ink);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 .osp-seg-btn:focus-visible {
   outline: 1.5px solid var(--focus-ring);
@@ -2457,8 +2458,64 @@
 .osp-warning-text {
   color: var(--warning);
 }
+.osp-font-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.osp-font-input-wrap .osp-input {
+  min-width: 0;
+  width: 196px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--hairline-strong);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.osp-font-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  user-select: none;
+}
 .thm-pane.is-embedded .thm-toolbar {
-  padding-top: 0;
+  padding: 11px 16px;
+  gap: 12px;
+  align-items: center;
+}
+.thm-pane.is-embedded .thm-toolbar-copy p {
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+.thm-pane.is-embedded .thm-list {
+  gap: 0;
+}
+.thm-pane.is-embedded .thm-card {
+  border: none;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.thm-pane.is-embedded .thm-card.is-active {
+  background: color-mix(in oklab, var(--ink) 3%, transparent);
+}
+.thm-pane.is-embedded .thm-footer {
+  padding: 10px 16px;
+  border-top: 1px solid var(--hairline);
+  font-size: 11.5px;
+  color: var(--graphite);
 }
 .osp-root {
   display: flex;
@@ -2474,29 +2531,52 @@
 .osp-color-control {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px 0 7px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+}
+.osp-color-control:focus-within {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 0;
+  border-color: var(--focus-ring);
 }
 .osp-color-swatch {
-  width: 26px;
-  height: 26px;
+  width: 16px;
+  height: 16px;
   padding: 0;
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
   background: transparent;
   cursor: pointer;
+  flex-shrink: 0;
   forced-color-adjust: none;
 }
 .osp-color-swatch::-webkit-color-swatch-wrapper {
-  padding: 2px;
+  padding: 0;
 }
 .osp-color-swatch::-webkit-color-swatch {
   border: none;
   border-radius: 2px;
 }
-.osp-hex-input {
-  width: 96px;
+.osp-color-control .osp-hex-input {
+  min-width: 0;
+  width: 70px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
   font-family: var(--font-code, ui-monospace, monospace);
   font-size: 12px;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.osp-color-control .osp-hex-input:focus {
+  outline: none;
+  box-shadow: none;
 }
 .osp-preview-toggle-row {
   padding-top: 10px;

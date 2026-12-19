@@ -1,7 +1,9 @@
 import { createSignal, onCleanup, onSettled } from 'solid-js'
+import { applyAppearancePreferences } from '../../lib/appearancePreferences'
 import { useColorScheme } from '../../lib/colorScheme'
 import type { CustomizationItem } from '../../lib/ipc'
 import { applyThemeTokens, resetTheme } from '../../lib/themeApply'
+import { getAppearanceState } from '../../lib/useAppearanceState'
 import { AppearanceAdvancedSection } from './AppearanceAdvancedSection'
 import { AppearanceChatSection } from './AppearanceChatSection'
 import { AppearancePaletteSection } from './AppearancePaletteSection'
@@ -24,6 +26,7 @@ export function AppearancePane(props: AppearancePaneProps) {
   const scheme = useColorScheme()
   const [savedKey, setSavedKey] = createSignal<string | null>(null)
   const [activeThemeName, setActiveThemeName] = createSignal<string | null>(null)
+  const [paletteVersion, setPaletteVersion] = createSignal(0)
   let savedTimer: ReturnType<typeof setTimeout> | undefined
 
   const markSaved = (key: string) => {
@@ -65,6 +68,7 @@ export function AppearancePane(props: AppearancePaneProps) {
       if (preset === '__default__') {
         resetTheme()
         await clearSchemePaletteOverrides(scheme())
+        setPaletteVersion((v) => v + 1)
         delete nextGlobal.theme
         await window.openpi.saveSettings('global', nextGlobal)
         await props.onAfterApplyTheme()
@@ -79,11 +83,15 @@ export function AppearancePane(props: AppearancePaneProps) {
       nextGlobal.theme = item.name
       await window.openpi.saveSettings('global', nextGlobal)
       await props.onAfterApplyTheme()
-      setActiveThemeName(item.name)
       if (item.path) {
         const tokens = await window.openpi.readThemeTokens(item.path)
-        if (tokens) applyThemeTokens(tokens)
+        if (tokens) {
+          applyThemeTokens(tokens)
+          applyAppearancePreferences(getAppearanceState())
+        }
       }
+      setActiveThemeName(item.name)
+      setPaletteVersion((v) => v + 1)
       markSaved('preset')
     } catch (err) {
       props.onError(err instanceof Error ? err.message : String(err))
@@ -117,19 +125,11 @@ export function AppearancePane(props: AppearancePaneProps) {
         prefs={appearance()}
         themeItems={props.themeItems}
         activeThemeName={activeThemeName()}
+        paletteVersion={paletteVersion()}
         savedKey={savedKey()}
         highlighted={props.highlightedSectionId === 'palette'}
         onSaveColor={(key, value) => saveAppearance(key, value)}
         onSelectPreset={(preset) => void handleSelectPreset(preset)}
-      />
-
-      <AppearanceAdvancedSection
-        prefs={appearance()}
-        targetSectionId={props.targetSectionId}
-        highlightedSectionId={props.highlightedSectionId}
-        savedKey={savedKey()}
-        onSave={saveAppearance}
-        onReset={resetAppearance}
       />
 
       <section
@@ -153,11 +153,21 @@ export function AppearancePane(props: AppearancePaneProps) {
               const result = await window.openpi.getSettings()
               const theme = (result.effective as Record<string, unknown>)?.theme
               setActiveThemeName(typeof theme === 'string' ? theme : null)
+              setPaletteVersion((v) => v + 1)
             }}
             onResetColors={() => void handleSelectPreset('__default__')}
           />
         </div>
       </section>
+
+      <AppearanceAdvancedSection
+        prefs={appearance()}
+        targetSectionId={props.targetSectionId}
+        highlightedSectionId={props.highlightedSectionId}
+        savedKey={savedKey()}
+        onSave={saveAppearance}
+        onReset={resetAppearance}
+      />
 
       <div class="osp-footer">
         Visual preferences and per-scheme color overrides are stored locally. Applying a Pi theme

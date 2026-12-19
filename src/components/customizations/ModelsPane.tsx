@@ -31,7 +31,7 @@ export function ModelsPane(props: ModelsPaneProps) {
       </SettingsPageHeader>
 
       <Show
-        when={s().loadedScope() === s().scope() && Boolean(s().result())}
+        when={s().isScopeReady() && Boolean(s().result())}
         fallback={<div class="osp-loading">Loading…</div>}
       >
         <Show

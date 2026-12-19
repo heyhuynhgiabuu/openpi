@@ -57,5 +57,20 @@ describe('settingsSearchIndex', () => {
         .flatMap((g) => g.items)
         .some((i) => i.tab === 'appearance' && i.sectionId === 'accessibility')
     ).toBe(true)
+    expect(
+      searchSettings('floating chat')
+        .flatMap((g) => g.items)
+        .some((i) => i.tab === 'appearance' && i.sectionId === 'side-panel')
+    ).toBe(true)
+    expect(
+      searchSettings('background color', 'dark')
+        .flatMap((g) => g.items)
+        .some((i) => i.id.startsWith('appearance-light'))
+    ).toBe(false)
+    expect(
+      searchSettings('background color', 'light')
+        .flatMap((g) => g.items)
+        .some((i) => i.id.startsWith('appearance-dark'))
+    ).toBe(false)
   })
 })

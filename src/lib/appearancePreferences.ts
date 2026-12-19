@@ -160,6 +160,7 @@ function normalizePrefValue<K extends keyof AppearancePreferences>(
     case 'conversationWidth':
       return normalizeConversationWidth(String(value)) as AppearancePreferences[K]
     case 'showContextIndicator':
+    case 'floatingChatInput':
       return normalizeBoolean(value as boolean | string, true) as AppearancePreferences[K]
     case 'reduceMotion':
     case 'screenReaderMode':
@@ -192,6 +193,7 @@ export async function loadAppearancePreferences(): Promise<AppearancePreferences
     fontSize: normalizeFontSize(rawMap.get('fontSize') ?? null),
     conversationWidth: normalizeConversationWidth(rawMap.get('conversationWidth') ?? null),
     showContextIndicator: normalizeBoolean(rawMap.get('showContextIndicator') ?? null, true),
+    floatingChatInput: normalizeBoolean(rawMap.get('floatingChatInput') ?? null, true),
     reduceMotion: normalizeBoolean(rawMap.get('reduceMotion') ?? null, false),
     screenReaderMode: normalizeBoolean(rawMap.get('screenReaderMode') ?? null, false),
     darkBg: sanitizeHexColor(rawMap.get('darkBg') ?? null),

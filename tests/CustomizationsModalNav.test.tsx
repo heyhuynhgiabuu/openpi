@@ -186,7 +186,7 @@ describe('CustomizationsModal navigation, search, Escape & race safety', () => {
   })
 
   it('hides stale scope fields while switching global -> project so old values cannot write', async () => {
-    let resolveProject!: (v: unknown) => void
+    let resolveProject: ((v: unknown) => void) | undefined
     let calls = 0
     const getSettings = vi.fn(() => {
       calls += 1
@@ -213,7 +213,7 @@ describe('CustomizationsModal navigation, search, Escape & race safety', () => {
     expect(screen.queryByLabelText('Orchestrator review cadence in turns')).toBeNull()
     expect(screen.getByText('Loading…')).toBeTruthy()
 
-    resolveProject({
+    resolveProject?.({
       globalPath: '~/.pi/agent/settings.json',
       projectPath: '/ws/.pi/settings.json',
       global: { orchestrator: { reviewCadence: 9 } },
@@ -225,7 +225,7 @@ describe('CustomizationsModal navigation, search, Escape & race safety', () => {
 
   it('serializes in-flight global save before ThemesPane Apply reads settings', async () => {
     const events: string[] = []
-    let releaseFirstSave!: () => void
+    let releaseFirstSave: (() => void) | undefined
     const saveSettings = vi.fn((_scope: string, next: Record<string, unknown>) => {
       if ('theme' in next) {
         events.push('save:theme')
@@ -281,7 +281,7 @@ describe('CustomizationsModal navigation, search, Escape & race safety', () => {
     expect(events).toContain('save:models')
     expect(events).not.toContain('save:theme')
 
-    releaseFirstSave()
+    releaseFirstSave?.()
     await vi.waitFor(() => expect(events).toContain('save:theme'))
     expect(events.indexOf('save:models')).toBeLessThan(events.indexOf('save:theme'))
   })

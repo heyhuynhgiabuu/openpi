@@ -5,8 +5,10 @@ import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
 import { isInlineSubagentGate, pendingExtensionUiRequests } from '../../lib/extensionUiStore'
 import * as pt from '../../lib/previewTabs'
+import { useAppearanceState } from '../../lib/useAppearanceState'
 import { ResizeHandle } from '../ResizeHandle'
 import type { ConversationPreviewSplitProps } from './conversationWorkspaceTypes'
+import { FloatingChatInput } from './FloatingChatInput'
 import { ReviewSplitView } from './ReviewSplitView'
 import { SidePanelFilesView } from './SidePanelFileRail'
 import { SidePanelHeader } from './SidePanelHeader'
@@ -32,6 +34,7 @@ const RAIL_MIN_PANEL_WIDTH = 640
 
 export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
   const fm = props.fm
+  const appearance = useAppearanceState()
   const fileCache = useFileContentCache()
   const [hasOpenedOnce, setHasOpenedOnce] = createSignal(false)
   const [subagentRailOpen, setSubagentRailOpen] = createSignal(false)
@@ -96,13 +99,24 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
     isMounted: () => true,
   })
 
+  const showFloatingChat = createMemo(
+    () =>
+      Boolean(props.floatingChat) &&
+      props.sidePanelOpen &&
+      props.sidePanelExpanded &&
+      appearance().floatingChatInput &&
+      !isBrowserActive() &&
+      !isSideQuestionActive() &&
+      activeSubagentId() === null
+  )
+
   return (
     <Show when={hasOpenedOnce() && fm.openFiles().length > 0}>
       <Show when={showResizeHandle()}>
         <ResizeHandle direction="horizontal" onResize={props.onResizePreview} />
       </Show>
       <div
-        class="main-panel-preview"
+        class={`main-panel-preview${showFloatingChat() ? ' main-panel-preview--floating-chat' : ''}`}
         hidden={!props.sidePanelOpen}
         style={props.sidePanelExpanded ? undefined : { width: `${effectiveWidth()}px` }}
       >
@@ -267,6 +281,18 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
             </Show>
           </Loading>
         </div>
+        <Show when={showFloatingChat() ? props.floatingChat : null}>
+          {(chat) => (
+            <FloatingChatInput
+              value={chat().value}
+              isStreaming={chat().isStreaming}
+              onInput={chat().onInput}
+              onSend={chat().onSend}
+              onAbort={chat().onAbort}
+              onRestoreSplit={chat().onRestoreSplit}
+            />
+          )}
+        </Show>
       </div>
     </Show>
   )
