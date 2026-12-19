@@ -50,14 +50,40 @@ describe('NetworkProxySection', () => {
     expect(getByText('Ignored ALL_PROXY: embedded credentials rejected.')).toBeTruthy()
   })
 
-  it('renders direct mode and handles IPC errors with Retry', async () => {
+  it('renders direct mode when no proxy is configured', async () => {
+    stubProxyApi(async () => ({
+      mode: 'direct',
+      proxyRules: null,
+      proxyBypassRules: null,
+      envSources: [],
+      warnings: [],
+    }))
+    const { getByText } = render(() => <NetworkProxySection onError={vi.fn()} />)
+    await flush()
+    await vi.waitFor(() => expect(getByText('Direct')).toBeTruthy())
+  })
+
+  it('handles IPC errors and recovers on Retry', async () => {
     const onError = vi.fn()
-    stubProxyApi(async () => {
-      throw new Error('proxy unavailable')
-    })
-    const { getByText } = render(() => <NetworkProxySection onError={onError} />)
+    const getNetworkProxyStatus = vi
+      .fn<() => Promise<NetworkProxyStatus>>()
+      .mockRejectedValueOnce(new Error('proxy unavailable'))
+      .mockResolvedValueOnce({
+        mode: 'direct',
+        proxyRules: null,
+        proxyBypassRules: null,
+        envSources: [],
+        warnings: [],
+      })
+    stubProxyApi(getNetworkProxyStatus)
+    const { getByRole, getByText } = render(() => <NetworkProxySection onError={onError} />)
     await flush()
     await vi.waitFor(() => expect(getByText('Unable to read proxy status')).toBeTruthy())
     expect(onError).toHaveBeenCalledWith('proxy unavailable')
+
+    getByRole('button', { name: 'Retry' }).click()
+    await flush()
+    await vi.waitFor(() => expect(getByText('Direct')).toBeTruthy())
+    expect(getNetworkProxyStatus).toHaveBeenCalledTimes(2)
   })
 })

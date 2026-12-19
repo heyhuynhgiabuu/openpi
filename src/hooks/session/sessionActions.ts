@@ -67,7 +67,12 @@ export function createSessionActions(deps: SessionActionDeps) {
       else if (deps.queueMode() === 'followup') await submit(window.openpi.followUp)
       else {
         refs.justSentPrompt = true
-        await submit(window.openpi.prompt)
+        try {
+          await submit(window.openpi.prompt)
+        } catch (err) {
+          refs.justSentPrompt = false
+          throw err
+        }
       }
     } catch (err) {
       deps.setError(err instanceof Error ? err.message : String(err))

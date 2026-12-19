@@ -9,7 +9,7 @@ import { AskQuestionDock } from './AskQuestionDock'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { buildFloatingChatProps } from './floatingChatProps'
-import { ForkedFromBanner, type ForkedFromInfo } from './ForkedFromBanner'
+import { deriveForkedFromInfo, ForkedFromBanner } from './ForkedFromBanner'
 import { OverviewCard } from './OverviewCard'
 import type { ReviewGitSelection } from '../review/ReviewPane'
 import { SubagentBlockedBanner } from './SubagentBlockedBanner'
@@ -59,18 +59,13 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
     onSideQuestion: (question) => props.onOpenSideQuestion(question),
   })
 
-  const forkedFrom = createMemo<ForkedFromInfo | null>(() => {
-    if (props.session.isSubSession()) return null
-    const parentPath = props.session.ready?.parentSessionPath
-    if (!parentPath) return null
-    const liveTitle = props.session.sessions.find((s) => s.path === parentPath)?.title
-    return {
-      parentSessionPath: parentPath,
-      parentTitle: liveTitle ?? props.session.ready?.parentSessionTitle ?? null,
-      available: Boolean(props.session.ready?.parentSessionAvailable),
-      archived: Boolean(props.session.ready?.parentSessionArchived),
-    }
-  })
+  const forkedFrom = createMemo(() =>
+    deriveForkedFromInfo({
+      isSubSession: props.session.isSubSession(),
+      ready: props.session.ready,
+      sessions: props.session.sessions,
+    })
+  )
 
   const orchestratorControl = createMemo(() =>
     props.session.isSubSession()
@@ -144,6 +139,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
                 onOpenSubagent={(id) => props.overviewHandlers.onOpenSubagent(id)}
                 onOpenFile={props.fm.openFile}
                 onOpenExternal={(url) => void window.openpi.openExternal(url).catch(reportError)}
+                onClose={props.overviewHandlers.onClose}
               />
             </Show>
           </div>

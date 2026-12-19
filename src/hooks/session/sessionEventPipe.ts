@@ -97,6 +97,7 @@ export function createSessionEventHandle(deps: SessionEventPipeDeps) {
       if (!durableActive) deps.setIsStreaming(false)
       deps.setAwaitingPrompt(null)
       deps.setQueueMode('prompt')
+      refs.justSentPrompt = false
       refs.currentTurnStartMs = null
       void deps.refreshContextUsage()
       // Clear finished subagents on session end; keep task tray across agent turns

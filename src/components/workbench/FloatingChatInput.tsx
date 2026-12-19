@@ -1,9 +1,11 @@
 import { ArrowUp, Minimize2, Square } from '@/lib/icons'
 import { Show } from 'solid-js'
+import type { QueueMode } from '../../hooks/useOpenPiSession'
 
 export interface FloatingChatInputProps {
   value: string
   isStreaming: boolean
+  queueMode?: QueueMode
   onInput: (value: string) => void
   onSend: () => void
   onAbort: () => void
@@ -12,6 +14,12 @@ export interface FloatingChatInputProps {
 
 export function FloatingChatInput(props: FloatingChatInputProps) {
   const canSend = () => props.value.trim().length > 0
+  const sendTitle = () => {
+    if (!props.isStreaming) return 'Send message'
+    if (props.queueMode === 'steer') return 'Interrupt after tool calls'
+    if (props.queueMode === 'followup') return 'Queue follow-up'
+    return 'Send while running'
+  }
 
   const handleSubmit = () => {
     if (canSend()) props.onSend()
@@ -59,7 +67,7 @@ export function FloatingChatInput(props: FloatingChatInputProps) {
             type="button"
             class="floating-chat-btn floating-chat-btn--send"
             disabled={!canSend()}
-            title={props.isStreaming ? 'Queue message' : 'Send message'}
+            title={sendTitle()}
             aria-label="Send message"
             onClick={handleSubmit}
           >

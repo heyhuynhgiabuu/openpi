@@ -119,6 +119,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Install bubblewrap (Linux sandbox kernel tests)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bubblewrap
+
       - name: Test
         run: npm test
 

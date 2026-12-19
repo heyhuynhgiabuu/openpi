@@ -158,4 +158,41 @@ describe('PR B2: TopBarMoreMenu & QueueList', () => {
     expect(terminalToggle.getAttribute('aria-checked')).toBe('false')
     expect(screen.queryByRole('button', { name: /^Terminal$/i })).toBeNull()
   })
+
+  it('closes Overview via X button and card-scoped Escape after closing open menu first', async () => {
+    const onClose = vi.fn()
+    render(() => (
+      <OverviewCard
+        changeCount={0}
+        reviewChangeCount={0}
+        subagents={[]}
+        onOpenReview={vi.fn()}
+        onOpenFiles={vi.fn()}
+        onOpenChanges={vi.fn()}
+        onOpenHistory={vi.fn()}
+        onOpenFileSearch={vi.fn()}
+        onOpenTerminal={vi.fn()}
+        onOpenSideQuestion={vi.fn()}
+        onOpenSubagent={vi.fn()}
+        onClose={onClose}
+      />
+    ))
+
+    const card = screen.getByRole('complementary', { name: 'Overview Panel' })
+    fireEvent.click(screen.getByRole('button', { name: 'Customize Overview sections' }))
+    await Promise.resolve()
+    expect(screen.getByRole('menu', { name: 'Customize Sections' })).toBeTruthy()
+
+    fireEvent.keyDown(card, { key: 'Escape' })
+    await Promise.resolve()
+    expect(screen.queryByRole('menu', { name: 'Customize Sections' })).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(card, { key: 'Escape' })
+    await Promise.resolve()
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Overview panel' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
 })

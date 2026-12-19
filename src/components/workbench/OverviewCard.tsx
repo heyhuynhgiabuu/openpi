@@ -1,4 +1,4 @@
-import { Check, MoreVertical } from '@/lib/icons'
+import { Check, MoreVertical, X } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, For, onSettled, Show } from 'solid-js'
 import type { OpenPiSubagentNode, TodoListFile } from '../../lib/ipc'
 import {
@@ -35,6 +35,7 @@ export interface OverviewCardProps {
   onOpenSubagent: (childConversationId: number) => void
   onOpenFile?: (relPath: string) => void
   onOpenExternal?: (url: string) => void
+  onClose?: () => void
 }
 
 function loadLocalSections(): OverviewSectionsVisibility {
@@ -112,43 +113,69 @@ export function OverviewCard(props: OverviewCardProps) {
 
   return (
     <div class="overview-inline-slot">
-      <aside class="overview-float-card" aria-label="Overview Panel">
+      <aside
+        class="overview-float-card"
+        aria-label="Overview Panel"
+        tabindex={-1}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !menuOpen() && props.onClose) {
+            event.preventDefault()
+            event.stopPropagation()
+            props.onClose()
+          }
+        }}
+      >
         <div class="overview-float-header">
           <span class="overview-float-title">Overview</span>
-          <div class="overview-customize-wrap" ref={menuWrapRef}>
-            <button
-              type="button"
-              class={`overview-float-close${menuOpen() ? ' is-active' : ''}`}
-              aria-label="Customize Overview sections"
-              title="Customize Sections"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen() ? 'true' : 'false'}
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              <MoreVertical size={13} />
-            </button>
-            <Show when={menuOpen()}>
-              <div class="overview-customize-menu" role="menu" aria-label="Customize Sections">
-                <div class="overview-customize-header">Customize Sections</div>
-                <For each={OVERVIEW_SECTION_ITEMS}>
-                  {(item) => (
-                    <button
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={sections()[item.key] ? 'true' : 'false'}
-                      class="overview-customize-item"
-                      onClick={() => toggleSection(item.key)}
-                    >
-                      <span>{item.label}</span>
-                      <span class="overview-customize-check" aria-hidden="true">
-                        <Show when={sections()[item.key]}>
-                          <Check size={12} />
-                        </Show>
-                      </span>
-                    </button>
-                  )}
-                </For>
-              </div>
+          <div class="overview-float-actions">
+            <div class="overview-customize-wrap" ref={menuWrapRef}>
+              <button
+                type="button"
+                class={`overview-float-close${menuOpen() ? ' is-active' : ''}`}
+                aria-label="Customize Overview sections"
+                title="Customize Sections"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen() ? 'true' : 'false'}
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                <MoreVertical size={13} />
+              </button>
+              <Show when={menuOpen()}>
+                <div class="overview-customize-menu" role="menu" aria-label="Customize Sections">
+                  <div class="overview-customize-header">Customize Sections</div>
+                  <For each={OVERVIEW_SECTION_ITEMS}>
+                    {(item) => (
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={sections()[item.key] ? 'true' : 'false'}
+                        class="overview-customize-item"
+                        onClick={() => toggleSection(item.key)}
+                      >
+                        <span>{item.label}</span>
+                        <span class="overview-customize-check" aria-hidden="true">
+                          <Show when={sections()[item.key]}>
+                            <Check size={12} />
+                          </Show>
+                        </span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </div>
+            <Show when={props.onClose}>
+              {(close) => (
+                <button
+                  type="button"
+                  class="overview-float-close"
+                  aria-label="Close Overview panel"
+                  title="Close Overview"
+                  onClick={() => close()()}
+                >
+                  <X size={13} />
+                </button>
+              )}
             </Show>
           </div>
         </div>

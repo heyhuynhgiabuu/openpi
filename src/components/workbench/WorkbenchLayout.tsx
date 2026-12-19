@@ -51,6 +51,7 @@ export function WorkbenchLayout(props: {
   onNewWorktreeSession?: () => void
   homescreenOpen: boolean
   overviewOpen: boolean
+  onCloseOverview?: () => void
   sidePanelOpen: boolean
   sidePanelExpanded: boolean
   onToggleSidePanelExpanded: () => void
@@ -216,6 +217,7 @@ export function WorkbenchLayout(props: {
                       onOpenBrowser: fm.openBrowserTab,
                       onOpenSideQuestion: () => openSideQuestion(),
                       onOpenSubagent: (childId) => fm.openSubagentTab(childId),
+                      onClose: props.onCloseOverview,
                     }}
                   />
                 </div>
