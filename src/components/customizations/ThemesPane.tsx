@@ -1,7 +1,9 @@
 import { AlertTriangle, Check, RotateCcw } from '@/lib/icons'
 import { createTrackedEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import type { CustomizationItem, CustomizationScope, ThemeColors } from '../../lib/ipc'
+import { applyAppearancePreferences } from '../../lib/appearancePreferences'
 import { applyThemeTokens, isThemeApplied, resetTheme } from '../../lib/themeApply'
+import { getAppearanceState } from '../../lib/useAppearanceState'
 
 function shortenPath(p: string | null): string {
   if (!p) return ''
@@ -153,50 +155,78 @@ function ThemeCard(props: {
   )
 }
 
-type ThemesPaneProps = {
+interface ThemesPaneProps {
   items: CustomizationItem[]
   loading: boolean
+  embedded?: boolean
+  activeTheme?: string | null
+  onActiveThemeChange?: (name: string | null) => void
+  onBeforeApply?: () => Promise<void>
+  onAfterApply?: () => Promise<void> | void
+  onResetColors?: () => void
 }
 
 export function ThemesPane(props: ThemesPaneProps) {
-  const [activeTheme, setActiveTheme] = createSignal<string | null>(null)
+  const [internalActiveTheme, setInternalActiveTheme] = createSignal<string | null>(null)
   const [hasCustomTheme, setHasCustomTheme] = createSignal(isThemeApplied())
+  const currentActiveTheme = () =>
+    props.activeTheme !== undefined ? props.activeTheme : internalActiveTheme()
+
+  const setActive = (name: string | null) => {
+    setInternalActiveTheme(name)
+    props.onActiveThemeChange?.(name)
+  }
 
   onSettled(() => {
-    void window.openpi.getSettings().then((result) => {
-      const theme = (result.effective as Record<string, unknown>)?.theme
-      if (typeof theme === 'string') setActiveTheme(theme)
-    })
+    if (props.activeTheme !== undefined) return
+    void window.openpi
+      .getSettings()
+      .then((result) => {
+        const theme = (result.effective as Record<string, unknown>)?.theme
+        if (typeof theme === 'string') setInternalActiveTheme(theme)
+      })
+      .catch(() => undefined)
+  })
+
+  createTrackedEffect(() => {
+    void currentActiveTheme()
+    setHasCustomTheme(isThemeApplied())
   })
 
   const applyTheme = async (item: CustomizationItem) => {
+    await props.onBeforeApply?.()
     const current = await window.openpi.getSettings()
     const globalSettings = { ...((current.global as Record<string, unknown>) ?? {}) }
     globalSettings.theme = item.name
     await window.openpi.saveSettings('global', globalSettings)
-    setActiveTheme(item.name)
 
     if (item.path) {
       const tokens = await window.openpi.readThemeTokens(item.path)
       if (tokens) {
         applyThemeTokens(tokens)
+        applyAppearancePreferences(getAppearanceState())
         setHasCustomTheme(true)
       }
     }
+    setActive(item.name)
+    await props.onAfterApply?.()
   }
 
   const handleReset = () => {
     resetTheme()
+    props.onResetColors?.()
     setHasCustomTheme(false)
   }
 
   const hasBuiltIn = createMemo(() => props.items.some((item) => item.scope === 'temporary'))
 
   return (
-    <div class="thm-pane">
+    <div class={`thm-pane${props.embedded ? ' is-embedded' : ''}`}>
       <div class="thm-toolbar">
         <div class="thm-toolbar-copy">
-          <span class="thm-toolbar-eyebrow">Appearance</span>
+          <Show when={!props.embedded}>
+            <span class="thm-toolbar-eyebrow">Appearance</span>
+          </Show>
           <p>
             Applying a theme updates Pi settings and recolors the OpenPi interface when theme tokens
             are available.
@@ -242,7 +272,7 @@ export function ThemesPane(props: ThemesPaneProps) {
               {(item) => (
                 <ThemeCard
                   item={item}
-                  isActive={activeTheme() === item.name}
+                  isActive={currentActiveTheme() === item.name}
                   onApply={applyTheme}
                 />
               )}
@@ -253,9 +283,9 @@ export function ThemesPane(props: ThemesPaneProps) {
 
       <Show when={props.items.length > 0}>
         <div class="thm-footer">
-          Select the active theme via <code>/settings</code> or{' '}
-          <code>~/.pi/agent/settings.json</code> → <code>"theme": "name"</code>. Use{' '}
-          <strong>Reset UI colors</strong> to restore OpenPi defaults.
+          Active theme is stored in <code>~/.pi/agent/settings.json</code> →{' '}
+          <code>"theme": "name"</code>. Use <strong>Reset UI colors</strong> to restore OpenPi
+          defaults.
         </div>
       </Show>
     </div>

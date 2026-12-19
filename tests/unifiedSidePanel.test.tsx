@@ -71,7 +71,10 @@ describe('PR 1: Unified Side Panel state & components', () => {
     })
 
     try {
-      // Opening Side Panel with 0 tabs opens Files tab + FileTree rail
+      // Opening Side Panel with 0 tabs closes an open Overview and opens Files tab + FileTree rail
+      setup.chrome.toggleOverview()
+      flush()
+      expect(setup.chrome.overviewOpen()).toBe(true)
       setup.toggles.toggleSidePanel()
       flush()
       expect(setup.chrome.sidePanelOpen()).toBe(true)

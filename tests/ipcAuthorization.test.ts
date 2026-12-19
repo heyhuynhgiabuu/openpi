@@ -78,5 +78,16 @@ describe('main IPC sender authorization', () => {
     expect(handler({ sender: webContents, senderFrame: mainFrame }, { key: 'secret' })).toBe(
       'private-value'
     )
+
+    const proxyHandler = handlers.get(IPC.GET_NETWORK_PROXY_STATUS)
+    if (!proxyHandler) throw new Error('Expected GET_NETWORK_PROXY_STATUS handler')
+    expect(() =>
+      proxyHandler({ sender: {}, senderFrame: { url: 'https://attacker.example' } })
+    ).toThrow(/unauthorized ipc sender/i)
+    expect(proxyHandler({ sender: webContents, senderFrame: mainFrame })).toMatchObject({
+      mode: expect.stringMatching(/^(system|direct|fixed_servers)$/),
+      envSources: expect.any(Array),
+      warnings: expect.any(Array),
+    })
   })
 })

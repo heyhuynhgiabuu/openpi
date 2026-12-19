@@ -3177,7 +3177,7 @@
   color: var(--mute);
 }
 
-/* ── Overview Card (in-flow inside .main-panel right space) ────────────────── */
+/* ── Overview Card (floating overlay inside .conversation-stage) ──────────── */
 /* Compact commit footer inside the 260px Changes rail so buttons never clip */
 .side-panel-changes-rail .git-commit-area {
   padding: 8px;
@@ -3203,29 +3203,16 @@
 }
 
 .overview-inline-slot {
-  position: relative;
-  flex: 0 0 256px;
-  width: 256px;
-  max-height: 100%;
-  padding: 12px 12px 12px 0;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(244px, calc(100% - 24px));
+  max-width: calc(100% - 24px);
   display: flex;
   flex-direction: column;
-  pointer-events: auto;
-}
-
-@container conversation-stage (max-width: 620px) {
-  .overview-inline-slot {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    flex: none;
-    width: min(240px, calc(100% - 24px));
-    max-width: calc(100% - 24px);
-    padding: 0;
-    z-index: 35;
-    pointer-events: none;
-  }
+  z-index: 35;
+  pointer-events: none;
 }
 
 .overview-float-card {
@@ -3233,6 +3220,7 @@
   width: 100%;
   max-height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--canvas);
   border: 1px solid var(--hairline-strong, var(--hairline));
   border-radius: var(--r-lg);

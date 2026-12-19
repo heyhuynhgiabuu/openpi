@@ -1040,6 +1040,7 @@ body.panel-dragging {
 
 /* Preview column inside split — fixed width, capped responsively. */
 .main-panel-preview {
+  position: relative;
   flex: 0 1 auto;
   min-width: min(320px, 100%);
   max-width: min(820px, 64vw, calc(100% - 360px));
@@ -1048,6 +1049,92 @@ body.panel-dragging {
   flex-direction: column;
   overflow: hidden;
   border-left: 1px solid var(--hairline);
+}
+.main-panel-preview--floating-chat .main-panel-preview-body {
+  padding-bottom: 72px;
+}
+.floating-chat-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 32px));
+  z-index: 20;
+  pointer-events: none;
+}
+.floating-chat-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface-card);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+.floating-chat-bar:focus-within {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+}
+.floating-chat-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 110px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--conversation-font-size, 14px);
+  line-height: 1.45;
+  padding: 4px 0;
+}
+.floating-chat-input::placeholder {
+  color: var(--graphite);
+}
+.floating-chat-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.floating-chat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition:
+    background 100ms,
+    color 100ms,
+    opacity 100ms;
+}
+.floating-chat-btn--ghost {
+  background: transparent;
+  color: var(--graphite);
+}
+.floating-chat-btn--ghost:hover {
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.floating-chat-btn--send {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.floating-chat-btn--send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.floating-chat-btn--stop {
+  background: var(--surface-raised);
+  color: var(--danger);
+  border: 1px solid var(--hairline-strong);
 }
 .main-panel-preview[hidden] {
   display: none !important;
@@ -2168,7 +2255,7 @@ body.panel-dragging {
 /* ── PR A2: Subagent Blocked Banner, Inline Gate Card & Needs Attention Rail ── */
 .subagent-blocked-banner-wrap {
   width: 100%;
-  max-width: var(--reading-width);
+  max-width: var(--conversation-max-width, 100%);
   margin: 0 auto 6px;
   padding: 0 24px;
 }

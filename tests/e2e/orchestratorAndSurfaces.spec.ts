@@ -141,6 +141,7 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
 
     // 1. Settings -> Tools & MCP Manager (+ Add server -> Save -> Remove)
     await page.locator('nav.app-rail button[aria-label="Settings"]').click()
+    await page.locator('button.customizations-tab[data-tab="extensions"]').click()
     await expect(page.getByRole('button', { name: 'Add server' })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Add server' }).click()
     await page.locator('input[placeholder="e.g. github"]').fill('e2e-demo')
@@ -156,8 +157,8 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
       timeout: 15_000,
     })
 
-    // 2. Settings -> Orchestrator Settings (configure Executor = Stub Executor) & Subagent Models
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    // 2. Settings -> Models -> Orchestrator Settings (configure Executor = Stub Executor) & Subagent Models
+    await page.locator('button.customizations-tab[data-tab="models"]').click()
     await expect(
       page.locator('.osp-section-head', { hasText: 'Orchestrator Settings' })
     ).toBeVisible({
@@ -247,9 +248,11 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
     expect(stub.requests[2]?.toolResultCount).toBe(2)
     await expect(page2.locator('.message-list')).not.toContainText('openpi.orchestrator.review')
 
-    // 4. Fork v2 -> Forked from banner
-    const forkBtn = page2.locator('button[title="Fork conversation from here"]').first()
-    await forkBtn.click({ force: true })
+    // 4. Fork v2 -> Overview starts hidden so Fork button is unobstructed -> Forked from banner
+    await expect(page2.locator('.overview-float-card')).toHaveCount(0)
+    const firstUserMsg = page2.locator('.user-msg-stack').first()
+    await firstUserMsg.hover()
+    await firstUserMsg.locator('button[title="Fork conversation from here"]').click()
     await expect(page2.locator('nav.forked-from-banner')).toContainText('Forked from', {
       timeout: 20_000,
     })

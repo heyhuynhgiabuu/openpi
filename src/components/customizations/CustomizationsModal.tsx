@@ -1,31 +1,34 @@
+import { X } from '@/lib/icons'
 import { Dialog } from '@kobalte/core/dialog'
-import { createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
-import type {
-  CustomizationsInventory,
-  CustomizationType,
-  ModelInfo,
-  SessionReady,
-} from '../../lib/ipc'
+import { createMemo, For, Show } from 'solid-js'
+import {
+  CUSTOMIZATIONS_TABS,
+  isCustomizationsTab,
+  resolveCustomizationsTab,
+  WIDE_TABS,
+  type ActiveTab,
+} from '../../lib/customizationsTabs'
+import type { ModelInfo, SessionReady } from '../../lib/ipc'
 import { ChangelogModal } from '../ChangelogModal'
 import { Badge } from '../common/Badge'
+import { AppearancePane } from './AppearancePane'
 import { CustomizationsRail, WorkspaceTrustBanner } from './CustomizationsChrome'
 import { ExtensionsPane } from './ExtensionsPane'
 import { GeneralPane } from './GeneralPane'
 import { KeybindingsPane } from './KeybindingsPane'
+import { ModelsPane } from './ModelsPane'
+import { NotificationsPane } from './NotificationsPane'
+import { PermissionsPane } from './PermissionsPane'
 import { PromptsPane } from './PromptsPane'
-import { SettingsPane } from './SettingsPane'
+import { RemotePane } from './RemotePane'
+import { RuntimePane } from './RuntimePane'
+import { SettingsSearchResults } from './SettingsSearchResults'
 import { SkillsPane } from './SkillsPane'
-import { ThemesPane } from './ThemesPane'
+import { useCustomizationsModalState } from './useCustomizationsModalState'
 
-import {
-  CUSTOMIZATIONS_TABS,
-  isCustomizationsTab,
-  type ActiveTab,
-} from '../../lib/customizationsTabs'
+export { CUSTOMIZATIONS_TABS, isCustomizationsTab, resolveCustomizationsTab, type ActiveTab }
 
-export { CUSTOMIZATIONS_TABS, isCustomizationsTab, type ActiveTab }
-
-type CustomizationsModalProps = {
+interface CustomizationsModalProps {
   open: boolean
   appName: string
   appVersionLabel: string | null
@@ -35,9 +38,7 @@ type CustomizationsModalProps = {
   onClose: () => void
   onError: (message: string) => void
   cwd: string | null
-  /** When the modal opens, switch to this tab. Defaults to whatever was active last. */
   initialTab?: ActiveTab
-  /** Monotonic counter so re-targeting an already-open modal to the same tab still switches. */
   initialTabNonce?: number
 }
 
@@ -54,199 +55,175 @@ const VISUALLY_HIDDEN_STYLE = {
 } as const
 
 export function CustomizationsModal(props: CustomizationsModalProps) {
-  const [inventory, setInventory] = createSignal<CustomizationsInventory | null>(null)
-  const [activeType, setActiveType] = createSignal<ActiveTab>('extensions')
-  const [loading, setLoading] = createSignal(false)
-  const [changelogOpen, setChangelogOpen] = createSignal(false)
-
-  // When the modal is (re-)opened with a specific initial tab, switch to it.
-  // Used by slash commands like /settings to deep-link to a pane.
-  createTrackedEffect(() => {
-    void props.initialTabNonce
-    if (props.open && props.initialTab) {
-      setActiveType(props.initialTab)
-    }
+  const state = useCustomizationsModalState({
+    open: () => props.open,
+    cwd: () => props.cwd,
+    initialTab: () => props.initialTab,
+    initialTabNonce: () => props.initialTabNonce,
+    onError: props.onError,
+    onClose: props.onClose,
   })
 
-  let contentEl: HTMLElement | undefined
-
-  const loadInventory = async () => {
-    setLoading(true)
-    try {
-      setInventory(await window.openpi.getCustomizations())
-    } catch (err) {
-      props.onError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  createTrackedEffect(() => {
-    if (!props.open) return
-    const timer = window.setTimeout(() => {
-      void loadInventory()
-    }, 0)
-    return () => window.clearTimeout(timer)
-  })
-
-  // Reset scroll position when switching tabs so previous tab's scroll
-  // offset does not carry over into the new tab.
-  createTrackedEffect(() => {
-    const tab = activeType()
-    if (!props.open) return
-    queueMicrotask(() => {
-      if (activeType() !== tab) return
-      contentEl?.scrollTo({ top: 0, left: 0 })
-    })
-  })
-
-  const counts = createMemo(() => {
-    const next: Record<CustomizationType, number> = {
-      extensions: 0,
-      skills: 0,
-      prompts: 0,
-      themes: 0,
-      packages: 0,
-    }
-    for (const item of inventory()?.items ?? []) {
-      if (item.type !== 'extensions') next[item.type] += 1
-    }
-    next.extensions = inventory()?.mcpStatus?.servers.length ?? 0
-    return next
-  })
-
-  const activeItems = createMemo(() => {
-    if (activeType() === 'settings' || activeType() === 'general' || activeType() === 'keybindings')
-      return []
-    return (inventory()?.items ?? []).filter((item) => item.type === activeType())
-  })
-
-  const projectExtensions = createMemo(() =>
-    (inventory()?.items ?? []).filter(
-      (item) => item.type === 'extensions' && item.scope === 'project'
-    )
-  )
-
-  const projectTrustItems = createMemo(() => inventory()?.projectTrustItems ?? [])
-
-  const hasProjectTrustConfig = createMemo(
-    () => projectExtensions().length > 0 || projectTrustItems().length > 0
-  )
-
-  const themeItems = createMemo(() =>
-    (inventory()?.items ?? []).filter((item) => item.type === 'themes')
-  )
-
-  const diagnostics = createMemo(() => inventory()?.diagnostics ?? [])
-
-  const [pendingTrustConfirm, setPendingTrustConfirm] = createSignal(false)
-
-  const trustWorkspace = async () => {
-    if (!props.cwd) return
-    // Show a confirmation dialog before enabling workspace trust so the user
-    // sees all project-local executable config that will be trusted.
-    if (hasProjectTrustConfig() && !pendingTrustConfirm()) {
-      setPendingTrustConfirm(true)
-      return
-    }
-    setPendingTrustConfirm(false)
-    try {
-      await window.openpi.setWorkspaceTrust(props.cwd, true)
-      await loadInventory()
-    } catch (err) {
-      props.onError(err instanceof Error ? err.message : String(err))
-    }
-  }
-
-  const trustBannerVisible = createMemo(
-    () => hasProjectTrustConfig() && inventory()?.workspaceTrusted === false
-  )
+  const isSearching = createMemo(() => state.searchQuery().trim().length > 0)
+  const isWide = createMemo(() => !isSearching() && WIDE_TABS.has(state.activeType()))
+  const trustBannerVisible = createMemo(() => !isSearching() && state.trustBannerVisible())
 
   return (
     <>
-      <Dialog open={props.open} onOpenChange={(isOpen) => !isOpen && props.onClose()}>
+      <Dialog open={props.open} onOpenChange={(isOpen) => !isOpen && state.handleClose()}>
         <Dialog.Portal>
           <Dialog.Overlay class="customizations-overlay" />
           <Dialog.Content
             class="customizations-modal"
             aria-describedby="customizations-description"
+            onEscapeKeyDown={state.handleEscapeKeyDown}
           >
-            <Dialog.Title style={VISUALLY_HIDDEN_STYLE}>Customize OpenPi</Dialog.Title>
+            <Dialog.Title style={VISUALLY_HIDDEN_STYLE}>OpenPi Settings</Dialog.Title>
             <Dialog.Description id="customizations-description" style={VISUALLY_HIDDEN_STYLE}>
-              Manage Pi resources and settings for this workspace.
+              Manage OpenPi preferences, agent models, permissions, resources, and system settings.
             </Dialog.Description>
 
             <CustomizationsRail
-              activeType={activeType()}
-              counts={counts()}
+              activeType={state.activeType()}
+              counts={state.counts()}
+              searchQuery={state.searchQuery()}
+              onSearchChange={state.setSearchQuery}
+              onSearchKeyDown={state.handleSearchKeyDown}
               appName={props.appName}
               appVersionLabel={props.appVersionLabel}
-              onSelectTab={setActiveType}
-              onOpenChangelog={() => setChangelogOpen(true)}
+              onSelectTab={state.selectTab}
+              onOpenChangelog={() => state.setChangelogOpen(true)}
             />
 
             <div class="customizations-main">
-              <main
-                ref={(element) => {
-                  contentEl = element
-                }}
-                class="customizations-content"
-              >
-                <div class={`customizations-page-shell customizations-page-shell-${activeType()}`}>
+              <Dialog.CloseButton class="customizations-close-btn" aria-label="Close settings">
+                <X size={15} />
+              </Dialog.CloseButton>
+
+              <main ref={state.setContentEl} class="customizations-content">
+                <div
+                  class={`customizations-page-shell${isWide() ? ' is-wide' : ''}`}
+                  data-highlight-section={state.highlightedSectionId() ?? undefined}
+                >
                   <WorkspaceTrustBanner
                     visible={trustBannerVisible()}
-                    projectExtensions={projectExtensions()}
-                    projectTrustItems={projectTrustItems()}
-                    pendingConfirm={pendingTrustConfirm()}
-                    onTrust={() => void trustWorkspace()}
-                    onCancelConfirm={() => setPendingTrustConfirm(false)}
+                    projectExtensions={state.projectExtensions()}
+                    projectTrustItems={state.projectTrustItems()}
+                    pendingConfirm={state.pendingTrustConfirm()}
+                    onTrust={() => void state.trustWorkspace()}
+                    onCancelConfirm={() => state.setPendingTrustConfirm(false)}
                   />
 
-                  <Show when={activeType() === 'settings'}>
-                    <SettingsPane hasCwd={Boolean(props.cwd)} onError={props.onError} />
-                  </Show>
-                  <Show when={activeType() === 'general'}>
-                    <GeneralPane onError={props.onError} themeItems={themeItems()} />
-                  </Show>
-                  <Show when={activeType() === 'keybindings'}>
-                    <KeybindingsPane />
-                  </Show>
-                  <Show when={activeType() === 'themes'}>
-                    <ThemesPane items={activeItems()} loading={loading()} />
-                  </Show>
-                  <Show when={activeType() === 'prompts'}>
-                    <PromptsPane items={activeItems()} loading={loading()} />
-                  </Show>
-                  <Show when={activeType() === 'skills'}>
-                    <SkillsPane items={activeItems()} loading={loading()} />
-                  </Show>
-                  <Show when={activeType() === 'extensions'}>
-                    <ExtensionsPane
-                      items={activeItems()}
-                      mcpStatus={inventory()?.mcpStatus}
-                      loading={loading()}
-                      workspaceTrusted={inventory()?.workspaceTrusted}
-                      onTrustWorkspace={props.cwd ? () => void trustWorkspace() : undefined}
-                      onError={props.onError}
-                      onReload={() => {
-                        void loadInventory()
-                      }}
-                    />
-                  </Show>
-                  <Show when={diagnostics().length > 0}>
-                    <section class="diagnostics-panel">
-                      <h3>Diagnostics</h3>
-                      <div class="diagnostics-list">
-                        <For each={diagnostics()}>
-                          {(diagnostic) => (
-                            <div class="diagnostic-row">
-                              <Badge>{diagnostic.type}</Badge>
-                              <span>{diagnostic.message}</span>
-                            </div>
-                          )}
-                        </For>
+                  <Show
+                    when={!isSearching()}
+                    fallback={
+                      <SettingsSearchResults
+                        query={state.searchQuery()}
+                        groups={state.searchGroups()}
+                        activeIndex={state.searchActiveIndex()}
+                        onHoverIndex={state.setSearchActiveIndex}
+                        onSelect={state.jumpToSearchResult}
+                        onClear={() => state.setSearchQuery('')}
+                      />
+                    }
+                  >
+                    <Show when={state.activeType() === 'general'}>
+                      <GeneralPane
+                        appVersionLabel={props.appVersionLabel}
+                        highlightedSectionId={state.highlightedSectionId()}
+                        onError={props.onError}
+                      />
+                    </Show>
+                    <Show when={state.activeType() === 'appearance'}>
+                      <AppearancePane
+                        themeItems={state.themeItems()}
+                        loading={state.loading()}
+                        targetSectionId={state.pendingTarget()?.id ?? state.highlightedSectionId()}
+                        highlightedSectionId={state.highlightedSectionId()}
+                        onBeforeApplyTheme={state.piSettings.flushPendingSave}
+                        onAfterApplyTheme={() => state.piSettings.load()}
+                        onError={props.onError}
+                      />
+                    </Show>
+                    <Show when={state.activeType() === 'notifications'}>
+                      <NotificationsPane
+                        highlightedSectionId={state.highlightedSectionId()}
+                        onSoundMenuChange={state.setSoundMenuOpen}
+                        registerSoundMenuCloser={state.registerSoundMenu}
+                        onError={props.onError}
+                      />
+                    </Show>
+                    <Show when={state.activeType() === 'keybindings'}>
+                      <div data-setting-section="keybindings">
+                        <KeybindingsPane />
                       </div>
-                    </section>
+                    </Show>
+                    <Show when={state.activeType() === 'models'}>
+                      <ModelsPane
+                        hasCwd={Boolean(props.cwd)}
+                        piSettings={state.piSettings}
+                        highlightedSectionId={state.highlightedSectionId()}
+                      />
+                    </Show>
+                    <Show when={state.activeType() === 'permissions'}>
+                      <PermissionsPane
+                        highlightedSectionId={state.highlightedSectionId()}
+                        onError={props.onError}
+                      />
+                    </Show>
+                    <Show when={state.activeType() === 'runtime'}>
+                      <RuntimePane
+                        hasCwd={Boolean(props.cwd)}
+                        piSettings={state.piSettings}
+                        highlightedSectionId={state.highlightedSectionId()}
+                      />
+                    </Show>
+                    <Show when={state.activeType() === 'extensions'}>
+                      <div data-setting-section="mcp">
+                        <ExtensionsPane
+                          items={state.activeItems()}
+                          mcpStatus={state.inventory()?.mcpStatus}
+                          loading={state.loading()}
+                          workspaceTrusted={state.inventory()?.workspaceTrusted}
+                          onTrustWorkspace={
+                            props.cwd ? () => void state.trustWorkspace() : undefined
+                          }
+                          onError={props.onError}
+                          onReload={() => void state.loadInventory()}
+                        />
+                      </div>
+                    </Show>
+                    <Show when={state.activeType() === 'skills'}>
+                      <div data-setting-section="skills">
+                        <SkillsPane items={state.activeItems()} loading={state.loading()} />
+                      </div>
+                    </Show>
+                    <Show when={state.activeType() === 'prompts'}>
+                      <div data-setting-section="prompts">
+                        <PromptsPane items={state.activeItems()} loading={state.loading()} />
+                      </div>
+                    </Show>
+                    <Show when={state.activeType() === 'remote'}>
+                      <RemotePane
+                        highlightedSectionId={state.highlightedSectionId()}
+                        onError={props.onError}
+                      />
+                    </Show>
+                    <Show when={state.diagnostics().length > 0}>
+                      <section class="diagnostics-panel">
+                        <h3>Diagnostics</h3>
+                        <div class="diagnostics-list">
+                          <For each={state.diagnostics()}>
+                            {(diagnostic) => (
+                              <div class="diagnostic-row">
+                                <Badge>{diagnostic.type}</Badge>
+                                <span>{diagnostic.message}</span>
+                              </div>
+                            )}
+                          </For>
+                        </div>
+                      </section>
+                    </Show>
                   </Show>
                 </div>
               </main>
@@ -254,7 +231,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog>
-      <ChangelogModal open={changelogOpen()} onClose={() => setChangelogOpen(false)} />
+      <ChangelogModal open={state.changelogOpen()} onClose={() => state.setChangelogOpen(false)} />
     </>
   )
 }

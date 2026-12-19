@@ -859,6 +859,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   background: transparent;
 }
@@ -940,31 +941,53 @@
 .osp-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: visible;
 }
 
-/* ── Section ─────────────────────────────────────────────────────────────── */
+/* ── Section (outside heading + rounded card) ────────────────────────────── */
 .osp-section {
-  margin: 12px 12px 0;
-  border-radius: var(--r-md);
-  background: var(--surface-card);
-  overflow: hidden;
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+  scroll-margin-top: 24px;
 }
 .osp-section + .osp-section {
-  margin-top: 8px;
+  margin-top: 22px;
 }
-.osp-scroll > .osp-section:last-child {
-  margin-bottom: 12px;
+.osp-card {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--surface-card);
+  overflow: hidden;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.osp-card.osp-card-overflow {
+  overflow: visible;
+}
+.osp-card-themes {
+  padding: 0;
+}
+.osp-section.is-search-highlight > .osp-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .osp-card {
+    transition: none;
+  }
 }
 
 .osp-section-head {
-  padding: 18px 20px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--graphite);
-  /* no border-bottom — section label floats above rows */
+  margin: 0 0 8px;
+  padding: 0 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ink);
 }
 
 /* ── Rows ────────────────────────────────────────────────────────────────── */
@@ -972,8 +995,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 14px 20px;
+  gap: 20px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--hairline);
   transition: background 0.08s;
 }
@@ -1151,12 +1174,12 @@
   border-radius: var(--r-xs);
   border: 1px solid var(--hairline);
   background: transparent;
-  color: var(--ash);
+  color: var(--graphite);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.45;
+  opacity: 0.72;
   transition:
     opacity 0.1s,
     color 0.1s,
@@ -1177,9 +1200,9 @@
 /* Toggle switch — pill, no label text (OpenCode style) */
 .osp-toggle {
   position: relative;
-  width: 40px;
-  height: 22px;
-  border-radius: var(--r-md);
+  width: 36px;
+  height: 20px;
+  border-radius: var(--r-pill);
   background: var(--surface-raised);
   border: 1px solid var(--hairline-strong);
   cursor: pointer;
@@ -1189,37 +1212,38 @@
   flex-shrink: 0;
 }
 .osp-toggle.is-on {
-  background: var(--graphite);
-  border-color: var(--graphite);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .osp-toggle-thumb {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--r-sm);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
   background: var(--graphite);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
   transition:
     left 0.2s,
     background 0.2s;
 }
 .osp-toggle.is-on .osp-toggle-thumb {
-  left: 20px;
-  background: var(--canvas);
+  left: 18px;
+  background: #ffffff;
 }
 
 /* Select */
 .osp-select {
-  background: var(--surface-raised);
+  height: 30px;
+  background: var(--surface-soft);
   border: 1px solid var(--hairline-strong);
-  color: var(--ink-soft);
-  border-radius: var(--r-sm);
-  padding: 6px 10px;
+  color: var(--ink);
+  border-radius: var(--r-md);
+  padding: 0 26px 0 10px;
   font-size: 12.5px;
   cursor: pointer;
-  min-width: 148px;
+  min-width: 112px;
   appearance: auto;
 }
 .osp-select:focus {
@@ -1391,15 +1415,16 @@
 /* Footer */
 .osp-footer {
   flex-shrink: 0;
-  padding: 10px 14px 0;
-  font-size: 11px;
-  color: var(--ash);
+  margin-top: 20px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  color: var(--graphite);
   line-height: 1.5;
   background: transparent;
 }
 .osp-footer code {
   font-family: var(--font-mono, ui-monospace, monospace);
-  color: var(--ash);
+  color: var(--graphite);
   font-size: 10.5px;
 }
 
@@ -2165,7 +2190,7 @@
 .arc-checkbox {
   width: 14px;
   height: 14px;
-  accent-color: #3b82f6;
+  accent-color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -2872,7 +2897,7 @@
 .widget-tray {
   flex-shrink: 0;
   padding: 0 18px 2px;
-  max-width: 860px;
+  max-width: var(--conversation-max-width, 100%);
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;

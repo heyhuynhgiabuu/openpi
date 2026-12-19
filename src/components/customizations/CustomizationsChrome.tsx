@@ -1,55 +1,75 @@
 import {
+  Bell,
   Blocks,
+  Cpu,
   FileText,
+  Globe,
   Keyboard,
   Palette,
-  SlidersHorizontal,
-  ToggleLeft,
+  Search,
+  Settings,
+  Shield,
+  Sparkles,
   WandSparkles,
   Wrench,
+  X,
 } from '@/lib/icons'
 import { For, Show } from 'solid-js'
+import type { ActiveTab } from '../../lib/customizationsTabs'
 import type { CustomizationItem, CustomizationType, ProjectTrustConfigItem } from '../../lib/ipc'
 import { Badge } from '../common/Badge'
-import type { ActiveTab } from './CustomizationsModal'
 
-type NavItem = {
+interface NavItem {
   type: ActiveTab
   label: string
   icon: typeof Wrench
 }
 
-type NavGroup = {
+interface NavGroup {
   label: string
   items: NavItem[]
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
+    label: 'Preferences',
+    items: [
+      { type: 'general', label: 'General', icon: Settings },
+      { type: 'appearance', label: 'Appearance', icon: Palette },
+      { type: 'notifications', label: 'Notifications', icon: Bell },
+      { type: 'keybindings', label: 'Keyboard Shortcuts', icon: Keyboard },
+    ],
+  },
+  {
+    label: 'Agent',
+    items: [
+      { type: 'models', label: 'Models', icon: Sparkles },
+      { type: 'permissions', label: 'Permissions', icon: Shield },
+      { type: 'runtime', label: 'Runtime', icon: Cpu },
+    ],
+  },
+  {
     label: 'Resources',
     items: [
       { type: 'extensions', label: 'Tools & MCP', icon: Wrench },
       { type: 'skills', label: 'Skills', icon: Blocks },
       { type: 'prompts', label: 'Prompts', icon: WandSparkles },
-      { type: 'themes', label: 'Themes', icon: Palette },
     ],
   },
   {
-    label: 'Pi',
-    items: [{ type: 'settings', label: 'Settings', icon: SlidersHorizontal }],
-  },
-  {
-    label: 'Desktop',
-    items: [
-      { type: 'general', label: 'General', icon: ToggleLeft },
-      { type: 'keybindings', label: 'Keybindings', icon: Keyboard },
-    ],
+    label: 'System',
+    items: [{ type: 'remote', label: 'Remote & Network', icon: Globe }],
   },
 ]
+
+const COUNT_TABS: ReadonlySet<ActiveTab> = new Set(['extensions', 'skills', 'prompts'])
 
 export function CustomizationsRail(props: {
   activeType: ActiveTab
   counts: Record<CustomizationType, number>
+  searchQuery: string
+  onSearchChange: (value: string) => void
+  onSearchKeyDown?: (event: KeyboardEvent) => void
   appName: string
   appVersionLabel: string | null
   onSelectTab: (tab: ActiveTab) => void
@@ -57,7 +77,30 @@ export function CustomizationsRail(props: {
 }) {
   return (
     <aside class="customizations-rail">
-      <nav class="customizations-nav" aria-label="Customization sections">
+      <div class="customizations-search-wrap">
+        <Search size={13} class="customizations-search-icon" aria-hidden="true" />
+        <input
+          type="text"
+          class="customizations-search-input"
+          value={props.searchQuery}
+          placeholder="Search settings"
+          aria-label="Search settings"
+          onInput={(event) => props.onSearchChange(event.currentTarget.value)}
+          onKeyDown={(event) => props.onSearchKeyDown?.(event)}
+        />
+        <Show when={props.searchQuery}>
+          <button
+            type="button"
+            class="customizations-search-clear"
+            aria-label="Clear search"
+            onClick={() => props.onSearchChange('')}
+          >
+            <X size={12} />
+          </button>
+        </Show>
+      </div>
+
+      <nav class="customizations-nav" aria-label="Settings sections">
         <For each={NAV_GROUPS}>
           {(group) => (
             <section class="customizations-nav-group">
@@ -67,20 +110,20 @@ export function CustomizationsRail(props: {
                   {(item) => {
                     const Icon = item.icon
                     const count = () =>
-                      item.type === 'settings' ||
-                      item.type === 'general' ||
-                      item.type === 'keybindings'
-                        ? null
-                        : props.counts[item.type as CustomizationType]
-                    const active = () => item.type === props.activeType
+                      COUNT_TABS.has(item.type)
+                        ? props.counts[item.type as CustomizationType]
+                        : null
+                    const active = () => !props.searchQuery.trim() && item.type === props.activeType
                     return (
                       <button
                         type="button"
+                        data-tab={item.type}
+                        aria-current={active() ? 'page' : undefined}
                         class={active() ? 'customizations-tab is-active' : 'customizations-tab'}
                         onClick={() => props.onSelectTab(item.type)}
                       >
                         <span class="customizations-tab-main">
-                          <Icon size={15} />
+                          <Icon size={14} />
                           <span>{item.label}</span>
                         </span>
                         <Show when={count() != null}>

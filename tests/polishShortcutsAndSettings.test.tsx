@@ -3,7 +3,10 @@ import { createRoot, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTopBarDerived } from '../src/app/topBarDerived'
 import { useAppModals } from '../src/app/useAppModals'
-import { isCustomizationsTab } from '../src/components/customizations/CustomizationsModal'
+import {
+  isCustomizationsTab,
+  resolveCustomizationsTab,
+} from '../src/components/customizations/CustomizationsModal'
 import { useAppKeybindings } from '../src/hooks/useAppKeybindings'
 import { isMacPlatform } from '../src/lib/shortcutFormat'
 
@@ -94,11 +97,24 @@ describe('Slice 5: Cmd/Ctrl+1..9 tabs & CommandPalette Settings deep-links', () 
     xtermEl.remove()
   })
 
-  it('provides CommandPalette Settings deep-links for all 7 tabs and rejects packages', () => {
-    expect(isCustomizationsTab('extensions')).toBe(true)
+  it('provides CommandPalette Settings deep-links for all 11 canonical tabs and resolves legacy aliases', () => {
     expect(isCustomizationsTab('general')).toBe(true)
+    expect(isCustomizationsTab('appearance')).toBe(true)
+    expect(isCustomizationsTab('notifications')).toBe(true)
+    expect(isCustomizationsTab('models')).toBe(true)
+    expect(isCustomizationsTab('permissions')).toBe(true)
+    expect(isCustomizationsTab('runtime')).toBe(true)
+    expect(isCustomizationsTab('extensions')).toBe(true)
+    expect(isCustomizationsTab('remote')).toBe(true)
+    expect(isCustomizationsTab('settings')).toBe(false)
+    expect(isCustomizationsTab('themes')).toBe(false)
     expect(isCustomizationsTab('packages')).toBe(false)
     expect(isCustomizationsTab(undefined)).toBe(false)
+    expect(resolveCustomizationsTab('settings')).toBe('models')
+    expect(resolveCustomizationsTab('themes')).toBe('appearance')
+    expect(resolveCustomizationsTab('general')).toBe('general')
+    expect(resolveCustomizationsTab('packages')).toBeUndefined()
+    expect(resolveCustomizationsTab(undefined)).toBeUndefined()
 
     const { modals, kb, dispose } = createRoot((rootDispose) => {
       const m = useAppModals()

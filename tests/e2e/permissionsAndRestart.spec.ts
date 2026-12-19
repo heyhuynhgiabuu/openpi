@@ -150,9 +150,9 @@ test('verifies permissions UI, durable parkAtGate across real restart, and shell
     await page1.locator('.composer-permission-option', { hasText: 'Scoped' }).click()
     await expect(permBtn).toContainText('Scoped')
 
-    // 2. Settings -> General -> Permissions -> Advanced -> File tool rules -> SQLite persistence.
+    // 2. Settings -> Permissions -> Advanced -> File tool rules -> SQLite persistence.
     await page1.locator('nav.app-rail button[aria-label="Settings"]').click()
-    await page1.getByRole('button', { name: 'General', exact: true }).click()
+    await page1.locator('button.customizations-tab[data-tab="permissions"]').click()
     await page1.locator('button.osp-perm-adv-toggle').click()
     await page1
       .locator('.osp-row', { hasText: 'File tool rules' })

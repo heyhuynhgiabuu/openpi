@@ -10,6 +10,7 @@ import type {
   DiagnosticsBundle,
   ExportSessionBundleResult,
   ModelInfo,
+  NetworkProxyStatus,
   NavigateSessionTreeRequest,
   NavigateSessionTreeResult,
   NotificationItem,
@@ -182,6 +183,8 @@ export const sessionApi = {
     ipcRenderer.invoke(IPC.CHECK_PATH_PROTECTION, { path: targetPath, workspacePath }),
   getDiagnosticsBundle: (): Promise<DiagnosticsBundle> =>
     ipcRenderer.invoke(IPC.GET_DIAGNOSTICS_BUNDLE),
+  getNetworkProxyStatus: (): Promise<NetworkProxyStatus> =>
+    ipcRenderer.invoke(IPC.GET_NETWORK_PROXY_STATUS),
 
   exportSessionBundle: (): Promise<ExportSessionBundleResult> =>
     ipcRenderer.invoke(IPC.EXPORT_SESSION_BUNDLE),

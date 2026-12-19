@@ -2,7 +2,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { app, type IpcMain } from 'electron'
 import type { z } from 'zod'
-import { diagnosticsBundleSchema, IPC } from '../../src/lib/ipc'
+import { diagnosticsBundleSchema, IPC, networkProxyStatusSchema } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type * as GitHost from '../git/gitHost'
 import type * as CustomizationsHost from '../services/customizations'
@@ -110,5 +110,8 @@ export function registerDiagnosticsIpc(deps: DiagnosticsIpcDeps): void {
   deps.ipcMain.handle(
     IPC.GET_DIAGNOSTICS_BUNDLE,
     async (): Promise<z.infer<typeof diagnosticsBundleSchema>> => buildDiagnosticsBundle(deps)
+  )
+  deps.ipcMain.handle(IPC.GET_NETWORK_PROXY_STATUS, (): z.infer<typeof networkProxyStatusSchema> =>
+    networkProxyStatusSchema.parse(getNetworkProxyStatus())
   )
 }

@@ -8,6 +8,7 @@ import {
   ArrowLeft as ArrowLeftNode,
   ArrowUpDown as ArrowUpDownNode,
   ArrowUp as ArrowUpNode,
+  Bell as BellNode,
   Blocks as BlocksNode,
   BookOpen as BookOpenNode,
   Bot as BotNode,
@@ -28,6 +29,7 @@ import {
   Command as CommandNode,
   Copy as CopyNode,
   CornerDownLeft as CornerDownLeftNode,
+  Cpu as CpuNode,
   Download as DownloadNode,
   ExternalLink as ExternalLinkNode,
   FileCode2 as FileCode2Node,
@@ -57,7 +59,9 @@ import {
   MessageCircleQuestion as MessageCircleQuestionNode,
   MessageSquare as MessageSquareNode,
   Minimize2 as Minimize2Node,
+  Monitor as MonitorNode,
   MonitorCog as MonitorCogNode,
+  Moon as MoonNode,
   MoreHorizontal as MoreHorizontalNode,
   Camera as CameraNode,
   MousePointerClick as MousePointerClickNode,
@@ -73,16 +77,19 @@ import {
   Pin as PinNode,
   PinOff as PinOffNode,
   Plus as PlusNode,
+  RefreshCw as RefreshCwNode,
   ReplaceAll as ReplaceAllNode,
   Replace as ReplaceNode,
   RotateCcw as RotateCcwNode,
   Save as SaveNode,
   Search as SearchNode,
+  Settings as SettingsNode,
   ShieldAlert as ShieldAlertNode,
   Shield as ShieldNode,
   SlidersHorizontal as SlidersHorizontalNode,
   Sparkles as SparklesNode,
   Square as SquareNode,
+  Sun as SunNode,
   Terminal as TerminalNode,
   TextQuote as TextQuoteNode,
   TerminalSquare as TerminalSquareNode,
@@ -176,6 +183,7 @@ export const ArrowDown = createIcon(ArrowDownNode)
 export const ArrowLeft = createIcon(ArrowLeftNode)
 export const ArrowUp = createIcon(ArrowUpNode)
 export const ArrowUpDown = createIcon(ArrowUpDownNode)
+export const Bell = createIcon(BellNode)
 export const Blocks = createIcon(BlocksNode)
 export const BookOpen = createIcon(BookOpenNode)
 export const Bot = createIcon(BotNode)
@@ -197,6 +205,7 @@ export const Code2 = createIcon(Code2Node)
 export const Command = createIcon(CommandNode)
 export const Copy = createIcon(CopyNode)
 export const CornerDownLeft = createIcon(CornerDownLeftNode)
+export const Cpu = createIcon(CpuNode)
 export const Download = createIcon(DownloadNode)
 export const ExternalLink = createIcon(ExternalLinkNode)
 export const File = createIcon(FileNode)
@@ -225,7 +234,9 @@ export const MessageCircle = createIcon(MessageCircleNode)
 export const MessageCircleQuestion = createIcon(MessageCircleQuestionNode)
 export const MessageSquare = createIcon(MessageSquareNode)
 export const Minimize2 = createIcon(Minimize2Node)
+export const Monitor = createIcon(MonitorNode)
 export const MonitorCog = createIcon(MonitorCogNode)
+export const Moon = createIcon(MoonNode)
 export const MoreHorizontal = createIcon(MoreHorizontalNode)
 export const MousePointerClick = createIcon(MousePointerClickNode)
 export const MoreVertical = createIcon(MoreVerticalNode)
@@ -240,16 +251,19 @@ export const Pencil = createIcon(PencilNode)
 export const Pin = createIcon(PinNode)
 export const PinOff = createIcon(PinOffNode)
 export const Plus = createIcon(PlusNode)
+export const RefreshCw = createIcon(RefreshCwNode)
 export const Replace = createIcon(ReplaceNode)
 export const ReplaceAll = createIcon(ReplaceAllNode)
 export const RotateCcw = createIcon(RotateCcwNode)
 export const Save = createIcon(SaveNode)
 export const Search = createIcon(SearchNode)
+export const Settings = createIcon(SettingsNode)
 export const Shield = createIcon(ShieldNode)
 export const ShieldAlert = createIcon(ShieldAlertNode)
 export const SlidersHorizontal = createIcon(SlidersHorizontalNode)
 export const Sparkles = createIcon(SparklesNode)
 export const Square = createIcon(SquareNode)
+export const Sun = createIcon(SunNode)
 export const Terminal = createIcon(TerminalNode)
 export const TextQuote = createIcon(TextQuoteNode)
 export const TerminalSquare = createIcon(TerminalSquareNode)

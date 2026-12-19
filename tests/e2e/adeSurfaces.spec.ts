@@ -109,7 +109,9 @@ test('exercises ADE surfaces (Preview, Overview, Launcher, /btw, Worktree UI) on
     await expect(page.locator('.composer-model-dropdown .cmd-empty')).toHaveCount(0)
     await modelBtn.click()
 
-    // 1. PR 3 / PR B2: Floating Overview card on startup + click Files -> docked Side Panel
+    // 1. PR 3 / PR B2: Floating Overview card starts closed -> toggle open -> click Files -> docked Side Panel
+    await expect(page.locator('.overview-float-card')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Toggle Overview Panel' }).click()
     await expect(page.locator('.overview-float-card')).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('.rp-overview')).toBeVisible()
     await expect(page.locator('.rp-overview-item', { hasText: 'Side Question' })).toBeVisible()

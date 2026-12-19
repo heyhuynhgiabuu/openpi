@@ -14,6 +14,7 @@ import {
   saveCustomKeybindings,
 } from '../../lib/keybindings'
 import { KeybindingRow } from './KeybindingRow'
+import { SettingsPageHeader } from './SettingsPageHeader'
 
 export function KeybindingsPane() {
   const [customBindings, setCustomBindings] = createSignal<KeybindingOverrides>({})
@@ -184,6 +185,10 @@ export function KeybindingsPane() {
 
   return (
     <div class="kbd-pane">
+      <SettingsPageHeader
+        title="Keyboard Shortcuts"
+        subtitle="View and customize keyboard shortcuts for navigation and controls."
+      />
       <div class="kbd-toolbar">
         <div class="kbd-toolbar-left">
           <div class="kbd-search-wrap">
