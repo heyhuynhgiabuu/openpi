@@ -1,17 +1,46 @@
-import type { useAppFileManager } from '../../hooks/useAppFileManager'
-import type { useOpenPiSession } from '../../hooks/useOpenPiSession'
+import { type CoreSlashCommand, findCoreCommand } from '../../lib/coreCommands'
 import type { FloatingChatInputProps } from './FloatingChatInput'
 
+export interface FloatingChatSession {
+  readonly input: string
+  readonly isStreaming: boolean
+  setInput: (value: string) => void
+}
+
+export interface FloatingChatFileManager {
+  handleSend: () => Promise<void> | void
+}
+
 export function buildFloatingChatProps(
-  session: ReturnType<typeof useOpenPiSession>,
-  fm: ReturnType<typeof useAppFileManager>,
-  onRestoreSplit: () => void
+  session: FloatingChatSession,
+  fm: FloatingChatFileManager,
+  onRestoreSplit: () => void,
+  coreCommands: () => CoreSlashCommand[]
 ): FloatingChatInputProps {
+  const send = () => {
+    const raw = session.input
+    const trimmed = raw.trim()
+    if (!trimmed) return
+    const match = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(trimmed)
+    if (match) {
+      const invocation = match[1] ?? ''
+      const arg = match[2] ?? ''
+      const core = findCoreCommand(coreCommands(), invocation)
+      if (core) {
+        session.setInput('')
+        const handled = core.onSelect(arg)
+        if (handled !== false) return
+        session.setInput(raw)
+      }
+    }
+    void fm.handleSend()
+  }
+
   return {
     value: session.input,
     isStreaming: session.isStreaming,
     onInput: session.setInput,
-    onSend: fm.handleSend,
+    onSend: send,
     onAbort: () => void window.openpi.abort(),
     onRestoreSplit,
   }

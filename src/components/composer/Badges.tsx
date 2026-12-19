@@ -98,7 +98,7 @@ export const ContextUsageButton: Component<{ percent: number; stats?: SessionSta
 
       <Show when={open() && props.stats}>
         <div ref={popoverRef} class="ctx-popover">
-          <div class="ctx-pop-header">Context Window</div>
+          <div class="ctx-pop-header">Context window</div>
 
           <div class="ctx-pop-row">
             <span class="ctx-pop-label">Tokens</span>

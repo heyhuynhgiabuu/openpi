@@ -82,7 +82,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
       `main-panel${props.sidePanelOpen ? ' main-panel--split' : ''}${props.sidePanelOpen && props.sidePanelExpanded ? ' main-panel--side-expanded' : ''}`
   )
   const floatingChat = () =>
-    buildFloatingChatProps(props.session, props.fm, props.onToggleSidePanelExpanded)
+    buildFloatingChatProps(props.session, props.fm, props.onToggleSidePanelExpanded, coreCommands)
 
   return (
     <div class="center-col">

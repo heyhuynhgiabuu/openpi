@@ -859,6 +859,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   background: transparent;
 }
@@ -1414,8 +1415,9 @@
 /* Footer */
 .osp-footer {
   flex-shrink: 0;
-  padding: 10px 14px 0;
-  font-size: 11px;
+  margin-top: 20px;
+  padding: 0 2px;
+  font-size: 11.5px;
   color: var(--graphite);
   line-height: 1.5;
   background: transparent;

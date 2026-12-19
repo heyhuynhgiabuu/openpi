@@ -78,6 +78,18 @@
   border-color: var(--graphite);
   background: var(--surface-card);
 }
+.conversation-stage:has(> .overview-inline-slot) .scroll-to-bottom-btn {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+@container conversation-stage (max-width: 760px) {
+  .conversation-stage:has(> .overview-inline-slot) .scroll-to-bottom-btn {
+    left: 16px;
+    right: auto;
+    transform: none;
+  }
+}
 .empty-conversation {
   height: 100%;
   display: flex;
@@ -2389,9 +2401,7 @@
   color: #ef4444;
 }
 
-.ctx-usage-wrap {
-  position: relative;
-}
+/* Anchor popover to .composer-inner so narrow split columns never clip it. */
 .ctx-usage-label {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -2407,44 +2417,54 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 600;
-  min-width: 220px;
+  width: max-content;
+  min-width: min(280px, 100%);
+  max-width: min(340px, 100%);
   background: var(--surface-card);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--r-md);
   box-shadow:
     0 -4px 24px rgba(0, 0, 0, 0.36),
     0 2px 8px rgba(0, 0, 0, 0.18);
-  padding: 10px 14px;
+  padding: 12px 14px;
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--ink-soft);
 }
 .ctx-pop-header {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--text-tertiary);
+  letter-spacing: -0.01em;
+  color: var(--ink);
   margin-bottom: 8px;
 }
 .ctx-pop-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 2px 0;
+  align-items: baseline;
+  gap: 18px;
+  padding: 3px 0;
 }
 .ctx-pop-label {
-  color: var(--text-tertiary);
+  color: color-mix(in oklab, var(--ink-soft) 80%, var(--surface-card));
+  font-weight: 450;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .ctx-pop-value {
-  font-family: 'Berkeley Mono', 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-code, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  color: var(--text-primary);
+  font-weight: 560;
+  color: var(--ink);
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ctx-pop-divider {
   height: 1px;
   background: var(--hairline);
-  margin: 4px 0;
+  margin: 6px 0;
 }
 .ctx-pop-usage-bar {
   width: 100%;

@@ -11,7 +11,7 @@ export interface FloatingChatInputProps {
 }
 
 export function FloatingChatInput(props: FloatingChatInputProps) {
-  const canSend = () => props.value.trim().length > 0 && !props.isStreaming
+  const canSend = () => props.value.trim().length > 0
 
   const handleSubmit = () => {
     if (canSend()) props.onSend()
@@ -44,21 +44,7 @@ export function FloatingChatInput(props: FloatingChatInputProps) {
           >
             <Minimize2 size={13} />
           </button>
-          <Show
-            when={props.isStreaming}
-            fallback={
-              <button
-                type="button"
-                class="floating-chat-btn floating-chat-btn--send"
-                disabled={!canSend()}
-                title="Send message"
-                aria-label="Send message"
-                onClick={handleSubmit}
-              >
-                <ArrowUp size={14} />
-              </button>
-            }
-          >
+          <Show when={props.isStreaming}>
             <button
               type="button"
               class="floating-chat-btn floating-chat-btn--stop"
@@ -69,6 +55,16 @@ export function FloatingChatInput(props: FloatingChatInputProps) {
               <Square size={11} />
             </button>
           </Show>
+          <button
+            type="button"
+            class="floating-chat-btn floating-chat-btn--send"
+            disabled={!canSend()}
+            title={props.isStreaming ? 'Queue message' : 'Send message'}
+            aria-label="Send message"
+            onClick={handleSubmit}
+          >
+            <ArrowUp size={14} />
+          </button>
         </div>
       </div>
     </section>
