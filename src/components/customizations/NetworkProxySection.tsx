@@ -15,6 +15,10 @@ function modeLabel(mode: NetworkProxyStatus['mode']): string {
       return 'Direct'
     case 'system':
       return 'System'
+    default: {
+      const exhaustive: never = mode
+      return exhaustive
+    }
   }
 }
 

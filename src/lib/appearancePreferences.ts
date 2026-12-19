@@ -144,7 +144,8 @@ function normalizePrefValue<K extends keyof AppearancePreferences>(
   key: K,
   value: AppearancePreferences[K]
 ): AppearancePreferences[K] {
-  switch (key) {
+  const k: keyof AppearancePreferences = key
+  switch (k) {
     case 'colorScheme':
       return normalizeColorScheme(String(value)) as AppearancePreferences[K]
     case 'uiFont':
@@ -172,6 +173,10 @@ function normalizePrefValue<K extends keyof AppearancePreferences>(
     case 'lightFg':
     case 'lightAccent':
       return sanitizeHexColor(String(value)) as AppearancePreferences[K]
+    default: {
+      const exhaustive: never = k
+      return exhaustive
+    }
   }
 }
 
