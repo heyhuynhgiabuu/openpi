@@ -1,15 +1,17 @@
 import type { ToolCard } from '../../types/session'
 
-type ToolBucket = 'explore' | 'shell' | 'edit' | 'subagent' | 'other'
+type ToolBucket = 'explore' | 'shell' | 'edit' | 'web' | 'subagent' | 'other'
 
 const EXPLORE_TOOLS = new Set(['read', 'find', 'grep', 'glob', 'ls', 'list_dir'])
 const SHELL_TOOLS = new Set(['bash', 'sh', 'computer_bash', 'run_command'])
 const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'patch', 'apply_patch'])
+const WEB_TOOLS = new Set(['web_fetch', 'web_search'])
 
 function bucketForTool(toolName: string): ToolBucket {
   if (EXPLORE_TOOLS.has(toolName)) return 'explore'
   if (SHELL_TOOLS.has(toolName)) return 'shell'
   if (EDIT_TOOLS.has(toolName)) return 'edit'
+  if (WEB_TOOLS.has(toolName)) return 'web'
   if (toolName === 'task' || toolName === 'subagent' || toolName.startsWith('subagent_')) {
     return 'subagent'
   }
@@ -24,6 +26,8 @@ function activePhrase(bucket: ToolBucket): string {
       return 'Running commands'
     case 'edit':
       return 'Editing files'
+    case 'web':
+      return 'Searching the web'
     case 'subagent':
       return 'Running subagents'
     case 'other':
@@ -43,6 +47,8 @@ function donePhrase(bucket: ToolBucket): string {
       return 'ran commands'
     case 'edit':
       return 'edited files'
+    case 'web':
+      return 'searched the web'
     case 'subagent':
       return 'ran subagents'
     case 'other':

@@ -47,6 +47,10 @@ export interface DurablePolicyOptions {
   review?: DurableReviewOptions
   /** Gate `browser_navigate_page` durably in `beforeTool` before `acquireControl`. */
   gateBrowserNavigation?: boolean
+  /** Hard-enforce `evaluateEgressHost` for `web_fetch` when network egress sandbox is enabled. */
+  isSandboxNetworkEgressEnabled?: () => boolean
+  /** Active BYOK `web_search` provider hostname for `local` `network_host` rule checks. */
+  getWebSearchHost?: () => string | null
   /** Syncs in-memory caches (e.g. browser originPolicy) whenever ConversationPolicyDoc is read. */
   onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
   /** Backfills root conversation lookup for legacy task-owned subagents without `rootConversationId`. */

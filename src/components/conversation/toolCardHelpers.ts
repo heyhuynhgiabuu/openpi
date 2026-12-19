@@ -44,6 +44,8 @@ export function extractCommand(card: ToolCard): string {
     const reason = typeof card.args.reason === 'string' ? card.args.reason.trim() : ''
     return reason || 'Return to Planner'
   }
+  if (card.toolName === 'web_fetch' && typeof card.args.url === 'string') return card.args.url
+  if (card.toolName === 'web_search' && typeof card.args.query === 'string') return card.args.query
   if (card.toolName === 'ask_question') {
     const summary =
       card.details && typeof card.details.summary === 'string' ? card.details.summary : ''

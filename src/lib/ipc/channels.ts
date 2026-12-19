@@ -212,6 +212,9 @@ export const IPC = {
   REMOVE_CUSTOM_PROVIDER: 'openpi:remove-custom-provider',
   PREVIEW_AUTH_IMPORT: 'openpi:preview-auth-import',
   IMPORT_AUTH_JSON: 'openpi:import-auth-json',
+  GET_WEB_TOOLS_STATUS: 'web:get-status',
+  SAVE_WEB_SEARCH_CONFIG: 'web:save-search-config',
+  CLEAR_WEB_SEARCH_CONFIG: 'web:clear-search-config',
 
   // main → renderer (on)
   SESSION_EVENT: 'openpi:session-event',

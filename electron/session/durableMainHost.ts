@@ -45,7 +45,7 @@ export function createDurableMainHost(
     assertOpen,
     log,
   })
-  const { getCredentialStore, ensureAuthSynced, getMcpOAuth } = authHosts
+  const { getCredentialStore, ensureAuthSynced, getMcpOAuth, getWebSearchStore } = authHosts
   const activityHost = createDurableMainActivity({
     getHarness: () => getHarness(),
     getActiveConversationId: () => active?.conversationId ?? null,
@@ -70,10 +70,21 @@ export function createDurableMainHost(
   )
   const getHarness = () => (
     assertOpen(),
-    (harnessPromise ??= Promise.all([getModelsRuntime(), authHosts.toMcpOAuthHooks()]).then(
-      ([runtime, mcpOAuth]) => (
+    (harnessPromise ??= Promise.all([
+      getModelsRuntime(),
+      authHosts.toMcpOAuthHooks(),
+      getWebSearchStore(),
+    ]).then(
+      ([runtime, mcpOAuth, webSearchStore]) => (
         assertOpen(),
-        lifecycle.openMainMultiHarness({ ...deps, egressProxy, runtime, uiGate, mcpOAuth })
+        lifecycle.openMainMultiHarness({
+          ...deps,
+          egressProxy,
+          runtime,
+          uiGate,
+          mcpOAuth,
+          webSearchStore,
+        })
       )
     ))
   )
@@ -152,7 +163,11 @@ export function createDurableMainHost(
     getActiveCwd: () => active?.cwd ?? null,
     getActiveConversationId: () => active?.conversationId ?? null,
   })
-  const views = createDurableMainViewManager({
+  const {
+    closeAll: closeViews,
+    subscribeListener,
+    ...viewHandlers
+  } = createDurableMainViewManager({
     getHarness,
     sessionIndex,
     getActiveCwd: () => active?.cwd ?? null,
@@ -174,12 +189,10 @@ export function createDurableMainHost(
     isClosed: () => closed,
     assertOpen,
     commandDeps,
-    onError: (type, err) =>
-      deps.log(
-        'error',
-        `[durable] command ${type} failed: ${err instanceof Error ? err.message : String(err)}`
-      ),
+    onError: (type, err) => deps.log('error', `[durable] command ${type} failed: ${String(err)}`),
   })
+  const withHarness = async (fn: (h: MultiDurableHarness) => Promise<unknown>): Promise<void> =>
+    void (await harnessPromise?.then(fn).catch(() => undefined))
   return {
     providers,
     egressProxy,
@@ -208,7 +221,7 @@ export function createDurableMainHost(
     resolveExtensionUi: (response) => uiGate.resolve(response),
     activitySnapshot: () => {
       void getHarness()
-        .then((harness) => syncActivitySubscriptions(harness))
+        .then(syncActivitySubscriptions)
         .catch(() => undefined)
       return activityHost.snapshot()
     },
@@ -242,17 +255,11 @@ export function createDurableMainHost(
         deps.sessionIndex,
         active?.cwd ?? null
       ),
-    getSessionTree: views.getSessionTree,
-    getSessionTrajectory: views.getSessionTrajectory,
-    getSessionHistoryPage: views.getSessionHistoryPage,
-    subscribeConversationView: views.subscribeConversationView,
-    unsubscribeConversationView: views.unsubscribeConversationView,
+    ...viewHandlers,
     subscribeActiveConversationView: (listener) =>
       closed || !active
         ? Promise.resolve(null)
-        : views.subscribeListener(active.conversationId, listener),
-    loadOlderEntries: views.loadOlderEntries,
-    cleanupSender: views.cleanupSender,
+        : subscribeListener(active.conversationId, listener),
     ...subagentHandlers,
     getRemoteExecutionEnv: async (targetId, remoteCwd) =>
       (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),
@@ -260,13 +267,12 @@ export function createDurableMainHost(
       (await getHarness()).openRemoteTerminal(targetId, options),
     evictRemoteTarget: (id) =>
       void harnessPromise?.then((h) => h.evictRemoteTarget(id)).catch(() => undefined),
-    onWorkspaceTrustChanged: async (cwd) =>
-      void (await harnessPromise?.then((h) => h.syncWorkspaceTrust(cwd)).catch(() => undefined)),
-    reloadMcp: async (reloadOptions) =>
-      void (await harnessPromise?.then((h) => h.reloadMcp(reloadOptions)).catch(() => undefined)),
+    onWorkspaceTrustChanged: (cwd) => withHarness((h) => h.syncWorkspaceTrust(cwd)),
+    reloadMcp: (reloadOptions) => withHarness((h) => h.reloadMcp(reloadOptions)),
+    reloadWebTools: () => Promise.resolve(harnessPromise).then((h) => h?.reloadWebTools()),
     getMcpOAuth,
-    replayPendingUiGates: async () =>
-      void (await harnessPromise?.then((h) => h.replayPendingUiGates()).catch(() => undefined)),
+    getWebSearchStore,
+    replayPendingUiGates: () => withHarness((h) => h.replayPendingUiGates()),
     searchWorkspaceFiles: async (cwd, q, n) =>
       (await getHarness().catch(() => null))?.searchWorkspaceFiles(cwd, q, n) ?? null,
     getActiveConversationPermission: pendingPermissions.getActive,
@@ -278,7 +284,7 @@ export function createDurableMainHost(
       providers.cancelAllLogins()
       uiGate.cancelAll()
       await commandQueue.drain(1500)
-      await views.closeAll()
+      await closeViews()
       await stopEvents()
       active = null
       await activityHost.close()

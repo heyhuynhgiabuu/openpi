@@ -10,6 +10,7 @@ import type { PolicyGrantMeta } from './policyDoc'
 
 const policyGrantMetaSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('origin'), origin: z.string().min(1), scope: permissionScopeSchema }),
+  z.object({ kind: z.literal('web_host'), host: z.string().min(1), scope: permissionScopeSchema }),
   z.object({
     kind: z.literal('mcp_tool'),
     toolName: z.string().min(1),

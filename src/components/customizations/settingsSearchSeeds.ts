@@ -116,6 +116,15 @@ export const STATIC_SEEDS: readonly SearchSeed[] = [
     'permission strict scoped yolo sandbox seatbelt bwrap egress allow deny rules',
   ],
   [
+    'extensions-web-tools',
+    'extensions',
+    'web-tools',
+    'Web Tools',
+    'Web Fetch & Web Search',
+    'Configure built-in web_fetch and optional BYOK web_search (Brave, Tavily, Exa, SearXNG).',
+    'web fetch search brave tavily exa searxng url api key',
+  ],
+  [
     'extensions-mcp',
     'extensions',
     'mcp',
