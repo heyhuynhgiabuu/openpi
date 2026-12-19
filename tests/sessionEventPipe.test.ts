@@ -28,16 +28,18 @@ interface PipeState {
 /** The real pipe, trackers and run metrics; only the Solid setters are plain variables. */
 function createPipe() {
   const state: PipeState = { messages: [], treeVersion: 0, streaming: false }
+  const queueModes: string[] = []
+  const refs = {
+    justSentPrompt: false,
+    currentModelName: null,
+    currentTurnStartMs: null,
+    textareaEl: undefined,
+  }
   const { handle, trackers } = createRoot((dispose) => {
     disposers.push(dispose)
     const trackers = useExtensionTrackers()
     const deps: SessionEventPipeDeps = {
-      refs: {
-        justSentPrompt: false,
-        currentModelName: null,
-        currentTurnStartMs: null,
-        textareaEl: undefined,
-      },
+      refs,
       refreshContextUsage: async () => {},
       remoteSync: { markLocalActivity: () => {} },
       agentRunMetrics: useAgentRunMetrics(),
@@ -46,7 +48,9 @@ function createPipe() {
         state.streaming = value
       },
       setAwaitingPrompt: () => {},
-      setQueueMode: () => {},
+      setQueueMode: (mode) => {
+        queueModes.push(mode)
+      },
       setSteeringQueue: () => {},
       setFollowUpQueue: () => {},
       setSessionNameState: () => {},
@@ -62,7 +66,7 @@ function createPipe() {
   })
   const feed = (events: SessionEvent[]) => events.forEach((event) => handle(event))
   const cards = () => state.messages.flatMap((m) => ('toolCards' in m ? m.toolCards : []))
-  return { state, trackers, feed, cards }
+  return { state, trackers, feed, cards, refs, queueModes }
 }
 
 describe('event pipe with codemode nested tool events', () => {
@@ -115,5 +119,16 @@ describe('event pipe with codemode nested tool events', () => {
     feed(parseEvents([tool.nestedStart, tool.nestedEnd]))
 
     expect(state.treeVersion).toBe(before)
+  })
+
+  it('clears stale refs.justSentPrompt on agent_end so next agent_start does not flip to steer', () => {
+    const { feed, refs, queueModes } = createPipe()
+    refs.justSentPrompt = true
+
+    feed(parseEvents([{ type: 'agent_end', messages: [], willRetry: false }]))
+    expect(refs.justSentPrompt).toBe(false)
+
+    feed(parseEvents([{ type: 'agent_start' }]))
+    expect(queueModes).toEqual(['prompt'])
   })
 })

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyAppearancePreferences,
   buildCodeFontStack,
@@ -8,6 +8,7 @@ import {
   DEFAULT_APPEARANCE_PREFERENCES,
   sanitizeFontPreference,
   sanitizeHexColor,
+  saveAppearancePreferences,
 } from '../src/lib/appearancePreferences'
 import { applyThemeTokens, resetTheme } from '../src/lib/themeApply'
 import { catppuccin, resetThemeDocument, stubBrowserComputedStyle } from './helpers/themeFixture'
@@ -22,6 +23,7 @@ describe('appearance preferences', () => {
   afterEach(() => {
     clearAppliedPaletteTracking()
     resetTheme()
+    vi.unstubAllGlobals()
   })
 
   it('sanitizes font preferences before using them as CSS font-family values', () => {
@@ -154,5 +156,35 @@ describe('appearance preferences', () => {
       darkBg: '',
     })
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#181825')
+  })
+
+  it('normalizes and persists preference patches via saveAppearancePreferences', async () => {
+    const setPref = vi.fn(async () => undefined)
+    vi.stubGlobal('openpi', { setPref })
+
+    const saved = await saveAppearancePreferences({
+      uiFont: '  Inter, bad;font  ',
+      darkAccent: '#3B82F6',
+      lightBg: 'javascript:alert(1)',
+      contrast: 'strong',
+      fontSize: 16,
+      conversationWidth: 'wide',
+      reduceMotion: true,
+    })
+
+    expect(saved.uiFont).toBe('Inter')
+    expect(saved.darkAccent).toBe('#3b82f6')
+    expect(saved.lightBg).toBe('')
+    expect(saved.contrast).toBe('strong')
+    expect(saved.fontSize).toBe(16)
+    expect(saved.conversationWidth).toBe('wide')
+    expect(saved.reduceMotion).toBe(true)
+    expect(setPref).toHaveBeenCalledWith('appearance.ui_font', 'Inter')
+    expect(setPref).toHaveBeenCalledWith('appearance.dark_accent', '#3b82f6')
+    expect(setPref).toHaveBeenCalledWith('appearance.light_bg', '')
+    expect(setPref).toHaveBeenCalledWith('appearance.contrast', 'strong')
+    expect(setPref).toHaveBeenCalledWith('appearance.font_size', '16')
+    expect(setPref).toHaveBeenCalledWith('appearance.conversation_width', 'wide')
+    expect(setPref).toHaveBeenCalledWith('appearance.reduce_motion', 'true')
   })
 })

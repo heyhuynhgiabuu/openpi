@@ -8,6 +8,28 @@ export interface ForkedFromInfo {
   archived: boolean
 }
 
+export function deriveForkedFromInfo(input: {
+  isSubSession: boolean
+  ready: {
+    parentSessionPath?: string | null
+    parentSessionTitle?: string | null
+    parentSessionAvailable?: boolean
+    parentSessionArchived?: boolean
+  } | null
+  sessions: ReadonlyArray<{ path: string; title?: string | null }>
+}): ForkedFromInfo | null {
+  if (input.isSubSession) return null
+  const parentPath = input.ready?.parentSessionPath
+  if (!parentPath) return null
+  const liveTitle = input.sessions.find((s) => s.path === parentPath)?.title
+  return {
+    parentSessionPath: parentPath,
+    parentTitle: liveTitle ?? input.ready?.parentSessionTitle ?? null,
+    available: Boolean(input.ready?.parentSessionAvailable),
+    archived: Boolean(input.ready?.parentSessionArchived),
+  }
+}
+
 export interface ForkedFromBannerProps {
   info: ForkedFromInfo
   onOpenParent: (path: string) => void

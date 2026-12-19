@@ -1,9 +1,11 @@
+import type { QueueMode } from '../../hooks/useOpenPiSession'
 import { type CoreSlashCommand, findCoreCommand } from '../../lib/coreCommands'
 import type { FloatingChatInputProps } from './FloatingChatInput'
 
 export interface FloatingChatSession {
   readonly input: string
   readonly isStreaming: boolean
+  readonly queueMode?: QueueMode
   setInput: (value: string) => void
 }
 
@@ -39,6 +41,7 @@ export function buildFloatingChatProps(
   return {
     value: session.input,
     isStreaming: session.isStreaming,
+    queueMode: session.queueMode,
     onInput: session.setInput,
     onSend: send,
     onAbort: () => void window.openpi.abort(),

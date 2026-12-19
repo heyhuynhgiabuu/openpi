@@ -172,7 +172,11 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
     await expect(
       page.locator('button[aria-label="Orchestrator executor model and thinking level"]')
     ).toContainText('Stub Executor')
-    await expect(page.locator('.osp-saved')).toBeVisible({ timeout: 5_000 })
+    await expect
+      .poll(() => fs.readFileSync(path.join(agentDir, 'settings.json'), 'utf8'), {
+        timeout: 10_000,
+      })
+      .toContain('stub-executor')
     await page.locator('.customizations-modal').focus()
     await page.keyboard.press('Escape')
     await expect(page.locator('.customizations-modal')).toBeHidden({ timeout: 10_000 })

@@ -286,6 +286,7 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
             <FloatingChatInput
               value={chat().value}
               isStreaming={chat().isStreaming}
+              queueMode={chat().queueMode}
               onInput={chat().onInput}
               onSend={chat().onSend}
               onAbort={chat().onAbort}

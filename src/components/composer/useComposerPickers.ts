@@ -5,7 +5,7 @@ import type { CoreSlashCommand } from '../../lib/coreCommands'
 import { findCoreCommand } from '../../lib/coreCommands'
 import type { FileMentionTrigger } from '../../lib/fileMentions'
 import type { FffFileResult, SkillItem, SlashCommandItem } from '../../lib/ipc'
-import { formatSlashCommandInput } from './helpers'
+import { focusComposerTextarea, formatSlashCommandInput } from './helpers'
 import type { SlashCommand } from './types'
 import { type AgentMentionOption, useComposerMentions } from './useComposerMentions'
 
@@ -156,31 +156,21 @@ export function useComposerPickers(config: UseComposerPickersConfig): ComposerPi
           : trimmed.startsWith(`${core.name} `)
             ? trimmed.slice(core.name.length + 1)
             : ''
+      config.onInput('')
       const handled = core.onSelect(arg)
       if (handled === false) {
         // Explicit fallback to session.prompt() path.
-        const newVal = formatSlashCommandInput(cmd.name)
-        config.onInput(newVal)
-      } else {
-        config.onInput('')
+        config.onInput(formatSlashCommandInput(cmd.name))
       }
+      focusComposerTextarea(config.textareaEl, false)
       return
     }
 
     // Pi SDK requires the leading `/` to recognise prompt templates and extension commands.
     // Without it, session.prompt() receives e.g. `review` instead of `/review` and
     // expandPromptTemplates check (`text.startsWith("/")`) skips expansion entirely.
-    const newVal = formatSlashCommandInput(cmd.name)
-    config.onInput(newVal)
-    requestAnimationFrame(() => {
-      const el = config.textareaEl?.()
-      if (el) {
-        el.style.height = 'auto'
-        el.style.height = `${Math.min(el.scrollHeight, 200)}px`
-        el.setSelectionRange(newVal.length, newVal.length)
-        el.focus()
-      }
-    })
+    config.onInput(formatSlashCommandInput(cmd.name))
+    focusComposerTextarea(config.textareaEl, true)
   }
 
   // ─ Skill picker state ─────────────────────────────────────────────────────

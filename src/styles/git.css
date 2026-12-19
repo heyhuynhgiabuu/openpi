@@ -3242,6 +3242,12 @@
   letter-spacing: 0.01em;
 }
 
+.overview-float-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .overview-float-close {
   display: inline-flex;
   align-items: center;

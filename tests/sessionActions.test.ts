@@ -80,3 +80,54 @@ describe('navigateTree history mode (#71)', () => {
     expect(loadInitialMessages).not.toHaveBeenCalled()
   })
 })
+
+describe('send justSentPrompt error cleanup', () => {
+  it('clears refs.justSentPrompt when prompt() rejects and preserves it on steer() rejection', async () => {
+    const prompt = vi.fn(async () => {
+      throw new Error('prompt failed')
+    })
+    const steer = vi.fn(async () => {
+      throw new Error('steer failed')
+    })
+    vi.stubGlobal('openpi', { prompt, steer })
+
+    let mode: 'prompt' | 'steer' = 'prompt'
+    const refs = {
+      justSentPrompt: false,
+      currentModelName: null,
+      currentTurnStartMs: null,
+      textareaEl: undefined,
+    }
+    const setError = vi.fn()
+    const actions = createSessionActions({
+      refs,
+      input: () => 'hello',
+      setInput: vi.fn(),
+      ready: () => ({ sessionFile: 'durable://1', runtime: 'durable' }),
+      queueMode: () => mode,
+      isShellRunning: () => false,
+      setIsShellRunning: vi.fn(),
+      currentModel: () => null,
+      setCurrentModel: vi.fn(),
+      setModels: vi.fn(),
+      setError,
+      setMessages: vi.fn(),
+      setThinkingLevelState: vi.fn(),
+      setSessionNameState: vi.fn(),
+      setBranchLeafId: vi.fn(),
+      refreshContextUsage: vi.fn(async () => {}),
+      remoteSync: { markLocalActivity: vi.fn() },
+      sessionHistory: { loadInitialMessages: vi.fn() },
+    })
+
+    await actions.send()
+    expect(refs.justSentPrompt).toBe(false)
+    expect(setError).toHaveBeenLastCalledWith('prompt failed')
+
+    mode = 'steer'
+    refs.justSentPrompt = true
+    await actions.send()
+    expect(refs.justSentPrompt).toBe(true)
+    expect(setError).toHaveBeenLastCalledWith('steer failed')
+  })
+})

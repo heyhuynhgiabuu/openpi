@@ -3,13 +3,14 @@ import { createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FloatingChatInput } from '../src/components/workbench/FloatingChatInput'
 import { buildFloatingChatProps } from '../src/components/workbench/floatingChatProps'
+import type { QueueMode } from '../src/hooks/useOpenPiSession'
 import type { CoreSlashCommand } from '../src/lib/coreCommands'
 
 afterEach(() => {
   cleanup()
 })
 
-function createSessionHarness(initial: string, streaming = false) {
+function createSessionHarness(initial: string, streaming = false, queueMode: QueueMode = 'prompt') {
   const [input, setInputSignal] = createSignal(initial)
   const setInput = vi.fn((value: string) => {
     setInputSignal(value)
@@ -25,6 +26,9 @@ function createSessionHarness(initial: string, streaming = false) {
       },
       get isStreaming() {
         return streaming
+      },
+      get queueMode() {
+        return queueMode
       },
       setInput,
     },
@@ -91,20 +95,21 @@ describe('FloatingChatInput', () => {
 
     expect(screen.getByLabelText('Stop generation')).toBeTruthy()
     const sendBtn = screen.getByLabelText('Send message')
-    expect(sendBtn).toBeInstanceOf(HTMLButtonElement)
-    expect((sendBtn as HTMLButtonElement).disabled).toBe(true)
+    if (!(sendBtn instanceof HTMLButtonElement)) throw new Error('expected HTMLButtonElement')
+    expect(sendBtn.disabled).toBe(true)
 
     fireEvent.keyDown(screen.getByLabelText('Message agent'), { key: 'Enter' })
     expect(onSend).not.toHaveBeenCalled()
   })
 
-  it('allows submitting via queueMode while streaming and still exposes Stop', () => {
+  it('allows submitting while streaming and still exposes Stop', () => {
     const onAbort = vi.fn()
     const onSend = vi.fn()
     render(() => (
       <FloatingChatInput
         value="follow up"
         isStreaming
+        queueMode="steer"
         onInput={vi.fn()}
         onSend={onSend}
         onAbort={onAbort}
@@ -116,11 +121,41 @@ describe('FloatingChatInput', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onSend).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByLabelText('Send message'))
+    const sendBtn = screen.getByLabelText('Send message')
+    expect(sendBtn.getAttribute('title')).toBe('Interrupt after tool calls')
+    fireEvent.click(sendBtn)
     expect(onSend).toHaveBeenCalledTimes(2)
 
     fireEvent.click(screen.getByLabelText('Stop generation'))
     expect(onAbort).toHaveBeenCalledTimes(1)
+  })
+
+  it('sets Send tooltip according to streaming state and queueMode', () => {
+    const cases: Array<{
+      isStreaming: boolean
+      queueMode: QueueMode | undefined
+      expectedTitle: string
+    }> = [
+      { isStreaming: false, queueMode: 'steer', expectedTitle: 'Send message' },
+      { isStreaming: true, queueMode: 'steer', expectedTitle: 'Interrupt after tool calls' },
+      { isStreaming: true, queueMode: 'followup', expectedTitle: 'Queue follow-up' },
+      { isStreaming: true, queueMode: 'prompt', expectedTitle: 'Send while running' },
+    ]
+    for (const entry of cases) {
+      const { unmount } = render(() => (
+        <FloatingChatInput
+          value="hi"
+          isStreaming={entry.isStreaming}
+          queueMode={entry.queueMode}
+          onInput={vi.fn()}
+          onSend={vi.fn()}
+          onAbort={vi.fn()}
+          onRestoreSplit={vi.fn()}
+        />
+      ))
+      expect(screen.getByLabelText('Send message').getAttribute('title')).toBe(entry.expectedTitle)
+      unmount()
+    }
   })
 })
 
@@ -201,6 +236,12 @@ describe('buildFloatingChatProps', () => {
     expect(h.setInput).toHaveBeenNthCalledWith(2, raw)
     expect(h.input()).toBe(raw)
     expect(h.handleSend).toHaveBeenCalledTimes(1)
+  })
+
+  it('forwards queueMode from session to FloatingChatInputProps', () => {
+    const h = createSessionHarness('hello', true, 'followup')
+    const props = buildFloatingChatProps(h.session, h.fm, vi.fn(), () => [])
+    expect(props.queueMode).toBe('followup')
   })
 
   it('falls through to handleSend for unknown slash commands and plain messages', () => {

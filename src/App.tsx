@@ -225,6 +225,7 @@ export default function App() {
                 onNewWorktreeSession={topBar.onNewWorktreeSession()}
                 homescreenOpen={modals.homescreenOpen()}
                 overviewOpen={chrome.overviewOpen()}
+                onCloseOverview={() => chrome.setOverviewOpen(false)}
                 sidePanelOpen={chrome.sidePanelOpen()}
                 sidePanelExpanded={chrome.sidePanelExpanded()}
                 onToggleSidePanelExpanded={chrome.toggleSidePanelExpanded}
