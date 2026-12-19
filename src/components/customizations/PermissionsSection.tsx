@@ -176,15 +176,25 @@ export function PermissionsSection(props: PermissionsSectionProps) {
             <Show when={snapshot().sandbox}>
               {(sandbox) => {
                 const isActive = () => sandbox().active
+                const isLinux = () => isActive() && sandbox().backend === 'linux-bwrap'
                 const isFsNet = () => isActive() && sandbox().scope === 'filesystem-network'
                 const badge = () =>
-                  isFsNet() ? 'macOS FS + Net active' : isActive() ? 'macOS FS active' : 'Inactive'
+                  isLinux()
+                    ? 'Linux FS active'
+                    : isFsNet()
+                      ? 'macOS FS + Net active'
+                      : isActive()
+                        ? 'macOS FS active'
+                        : 'Inactive'
                 const desc = () =>
-                  isFsNet()
-                    ? 'Local agent shell commands can only write in the workspace and temp dirs (secrets and .git locked), and outbound traffic is locked to the local egress proxy allowlist. User ! commands and SSH remotes are not sandboxed.'
-                    : isActive()
-                      ? 'Local agent shell commands can only write in the workspace and temp dirs; secrets and .git are locked. Network, user ! commands, and SSH remotes are not sandboxed.'
-                      : (sandbox().reason ?? 'Not available on this OS; policy checks still apply.')
+                  isLinux()
+                    ? 'Local agent shell commands can only write in the workspace and temp dirs (bubblewrap); scanned workspace secrets, home credential paths, and .git are locked. Files outside the workspace remain read-only; network, user ! commands, and SSH remotes are not sandboxed.'
+                    : isFsNet()
+                      ? 'Local agent shell commands can only write in the workspace and temp dirs (secrets and .git locked), and outbound traffic is locked to the local egress proxy allowlist. User ! commands and SSH remotes are not sandboxed.'
+                      : isActive()
+                        ? 'Local agent shell commands can only write in the workspace and temp dirs; secrets and .git are locked. Network, user ! commands, and SSH remotes are not sandboxed.'
+                        : (sandbox().reason ??
+                          'Not available on this OS; policy checks still apply.')
                 return (
                   <div class="osp-row">
                     <div class="osp-row-left">

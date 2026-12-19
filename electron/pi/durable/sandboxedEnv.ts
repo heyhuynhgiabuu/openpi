@@ -8,6 +8,12 @@ import {
 } from '@earendil-works/pi-durable/env'
 import type { EgressProxyEndpoint, EgressProxyHandle } from '../../services/egressProxy'
 import {
+  buildLinuxBwrapArgs,
+  probeLinuxSandbox,
+  resolveLinuxBwrapPath,
+  resolveLinuxShell,
+} from '../../services/linuxSandbox'
+import {
   buildMacosSeatbeltProfile,
   ensureSandboxTmpDir,
   isUnsafeWorkspaceRoot,
@@ -23,6 +29,7 @@ export interface SandboxedExecutionEnvOptions {
   workspacePath?: string
   platform?: NodeJS.Platform
   sandboxExecPath?: string
+  bwrapPath?: string
   probe?: (options?: ProbeMacosSandboxOptions) => SandboxStatus
   homeDir?: string
   baseTmpDir?: string
@@ -30,10 +37,27 @@ export interface SandboxedExecutionEnvOptions {
   egressProxy?: EgressProxyHandle
 }
 
+function buildBaseSandboxEnv(
+  sandboxTmpDir: string,
+  callerEnv: Record<string, string> | undefined
+): Record<string, string> {
+  const cacheRoot = path.join(sandboxTmpDir, 'cache')
+  return {
+    npm_config_cache: path.join(cacheRoot, 'npm'),
+    GOCACHE: path.join(cacheRoot, 'go-build'),
+    PIP_CACHE_DIR: path.join(cacheRoot, 'pip'),
+    UV_CACHE_DIR: path.join(cacheRoot, 'uv'),
+    XDG_CACHE_HOME: path.join(cacheRoot, 'xdg'),
+    ...callerEnv,
+    TMPDIR: sandboxTmpDir,
+  }
+}
+
 /**
- * Wrap an `ExecutionEnv` so `exec()` runs inside macOS Seatbelt (`sandbox-exec`) via `argv`
- * (never shell string-wrapping), while delegating all `FileSystem` methods directly without
- * `Proxy` (which would break JS private fields such as `LocalExecutionEnv.#connection`).
+ * Wrap an `ExecutionEnv` so `exec()` runs inside macOS Seatbelt (`sandbox-exec`) or Linux
+ * `bubblewrap` (`bwrap`) via `argv` (never shell string-wrapping), while delegating all
+ * `FileSystem` methods directly without `Proxy` (which would break JS private fields such
+ * as `LocalExecutionEnv.#connection`).
  */
 export function createSandboxedExecutionEnv(
   inner: ExecutionEnv,
@@ -41,7 +65,154 @@ export function createSandboxedExecutionEnv(
 ): ExecutionEnv {
   const platform = options.platform ?? process.platform
   const sandboxBin = options.sandboxExecPath ?? MACOS_SANDBOX_EXEC_PATH
-  const runProbe = options.probe ?? probeMacosSandbox
+
+  async function execDarwin(
+    command: string | readonly string[],
+    execOptions: ShellExecOptions | undefined,
+    context: Context
+  ): Promise<{ ok: true; value: ShellExecResult } | { ok: false; error: ExecutionError }> {
+    const runProbe = options.probe ?? probeMacosSandbox
+    const networkEnabled = Boolean(options.egressProxy?.isEnabled())
+    const status = runProbe({ networkEgress: networkEnabled })
+    if (!status.active) {
+      return {
+        ok: false,
+        error: new ExecutionError(
+          'spawn_error',
+          `macOS sandbox unavailable: ${status.reason ?? 'startup probe failed'}`
+        ),
+      }
+    }
+
+    const rawWs = (options.workspacePath || inner.cwd).trim()
+    const canonicalWs = rawWs ? canonicalizeLocalPath(rawWs) : ''
+    if (isUnsafeWorkspaceRoot(canonicalWs)) {
+      return {
+        ok: false,
+        error: new ExecutionError(
+          'spawn_error',
+          'Refusing to run sandboxed command without a valid workspace directory'
+        ),
+      }
+    }
+
+    let proxyEndpoint: EgressProxyEndpoint | null = null
+    if (networkEnabled && options.egressProxy) {
+      try {
+        proxyEndpoint = await options.egressProxy.ensureEndpoint()
+        if (!options.egressProxy.isEnabled()) proxyEndpoint = null
+      } catch (error) {
+        return {
+          ok: false,
+          error: new ExecutionError(
+            'spawn_error',
+            `Failed to start local egress proxy: ${error instanceof Error ? error.message : String(error)}`
+          ),
+        }
+      }
+    }
+
+    let sandboxTmpDir: string
+    let profile: string
+    try {
+      sandboxTmpDir = ensureSandboxTmpDir(canonicalWs, options.baseTmpDir)
+      profile = buildMacosSeatbeltProfile({
+        workspacePath: canonicalWs,
+        sandboxTmpDir,
+        homeDir: options.homeDir,
+        readOnlyWorkspace: options.readOnlyWorkspace,
+        networkProxyPort: proxyEndpoint?.port,
+      })
+    } catch (error) {
+      return {
+        ok: false,
+        error: new ExecutionError(
+          'spawn_error',
+          `Failed to prepare macOS sandbox profile: ${error instanceof Error ? error.message : String(error)}`
+        ),
+      }
+    }
+
+    const mergedEnv = buildBaseSandboxEnv(sandboxTmpDir, execOptions?.env)
+    if (proxyEndpoint) {
+      Object.assign(mergedEnv, buildEgressProxyChildEnv(proxyEndpoint.port, proxyEndpoint.token))
+    }
+
+    const argv: readonly string[] =
+      typeof command === 'string'
+        ? [sandboxBin, '-p', profile, '--', '/bin/bash', '-c', command]
+        : [sandboxBin, '-p', profile, '--', ...command]
+
+    return inner.exec(argv, { ...execOptions, env: mergedEnv }, context)
+  }
+
+  async function execLinux(
+    command: string | readonly string[],
+    execOptions: ShellExecOptions | undefined,
+    context: Context
+  ): Promise<{ ok: true; value: ShellExecResult } | { ok: false; error: ExecutionError }> {
+    const status = options.probe
+      ? options.probe()
+      : probeLinuxSandbox({ platform: options.platform, bwrapPath: options.bwrapPath })
+    if (!status.active) {
+      // Honest degradation when bwrap is not installed or userns is blocked by AppArmor/kernel.
+      return inner.exec(command, execOptions, context)
+    }
+
+    const bwrapBin = resolveLinuxBwrapPath(options.bwrapPath)
+    if (!bwrapBin) {
+      return {
+        ok: false,
+        error: new ExecutionError(
+          'spawn_error',
+          'Linux bwrap sandbox binary disappeared after startup probe'
+        ),
+      }
+    }
+
+    const rawWs = (options.workspacePath || inner.cwd).trim()
+    const canonicalWs = rawWs ? canonicalizeLocalPath(rawWs) : ''
+    if (isUnsafeWorkspaceRoot(canonicalWs)) {
+      return {
+        ok: false,
+        error: new ExecutionError(
+          'spawn_error',
+          'Refusing to run sandboxed command without a valid workspace directory'
+        ),
+      }
+    }
+
+    let sandboxTmpDir: string
+    let bwrapArgs: string[]
+    try {
+      sandboxTmpDir = ensureSandboxTmpDir(canonicalWs, options.baseTmpDir)
+      const resolvedCwd = execOptions?.cwd
+        ? path.resolve(inner.cwd || canonicalWs, execOptions.cwd)
+        : inner.cwd || canonicalWs
+      bwrapArgs = buildLinuxBwrapArgs({
+        workspacePath: canonicalWs,
+        sandboxTmpDir,
+        cwd: resolvedCwd,
+        homeDir: options.homeDir,
+        readOnlyWorkspace: options.readOnlyWorkspace,
+      })
+    } catch (error) {
+      return {
+        ok: false,
+        error: new ExecutionError(
+          'spawn_error',
+          `Failed to prepare Linux bwrap sandbox: ${error instanceof Error ? error.message : String(error)}`
+        ),
+      }
+    }
+
+    const mergedEnv = buildBaseSandboxEnv(sandboxTmpDir, execOptions?.env)
+    const childCmd: readonly string[] =
+      typeof command === 'string' ? [resolveLinuxShell(), '-c', command] : command
+    const argv: readonly string[] = [bwrapBin, ...bwrapArgs, '--', ...childCmd]
+
+    return inner.exec(argv, { ...execOptions, env: mergedEnv }, context)
+  }
 
   const env: ExecutionEnv = {
     get id() {
@@ -77,103 +248,10 @@ export function createSandboxedExecutionEnv(
     createTempDir: (prefix, ctx) => inner.createTempDir(prefix, ctx),
     createTempFile: (opts, ctx) => inner.createTempFile(opts, ctx),
     cleanup: (ctx) => inner.cleanup(ctx),
-    async exec(
-      command: string | readonly string[],
-      execOptions: ShellExecOptions | undefined,
-      context: Context
-    ): Promise<{ ok: true; value: ShellExecResult } | { ok: false; error: ExecutionError }> {
-      if (platform !== 'darwin') {
-        return inner.exec(command, execOptions, context)
-      }
-
-      const networkEnabled = Boolean(options.egressProxy?.isEnabled())
-      const status = runProbe({ networkEgress: networkEnabled })
-      if (!status.active) {
-        return {
-          ok: false,
-          error: new ExecutionError(
-            'spawn_error',
-            `macOS sandbox unavailable: ${status.reason ?? 'startup probe failed'}`
-          ),
-        }
-      }
-
-      const rawWs = (options.workspacePath || inner.cwd).trim()
-      const canonicalWs = rawWs ? canonicalizeLocalPath(rawWs) : ''
-      if (isUnsafeWorkspaceRoot(canonicalWs)) {
-        return {
-          ok: false,
-          error: new ExecutionError(
-            'spawn_error',
-            'Refusing to run sandboxed command without a valid workspace directory'
-          ),
-        }
-      }
-
-      let proxyEndpoint: EgressProxyEndpoint | null = null
-      if (networkEnabled && options.egressProxy) {
-        try {
-          proxyEndpoint = await options.egressProxy.ensureEndpoint()
-          if (!options.egressProxy.isEnabled()) proxyEndpoint = null
-        } catch (error) {
-          return {
-            ok: false,
-            error: new ExecutionError(
-              'spawn_error',
-              `Failed to start local egress proxy: ${error instanceof Error ? error.message : String(error)}`
-            ),
-          }
-        }
-      }
-
-      let sandboxTmpDir: string
-      let profile: string
-      try {
-        sandboxTmpDir = ensureSandboxTmpDir(canonicalWs, options.baseTmpDir)
-        profile = buildMacosSeatbeltProfile({
-          workspacePath: canonicalWs,
-          sandboxTmpDir,
-          homeDir: options.homeDir,
-          readOnlyWorkspace: options.readOnlyWorkspace,
-          networkProxyPort: proxyEndpoint?.port,
-        })
-      } catch (error) {
-        return {
-          ok: false,
-          error: new ExecutionError(
-            'spawn_error',
-            `Failed to prepare macOS sandbox profile: ${error instanceof Error ? error.message : String(error)}`
-          ),
-        }
-      }
-
-      const cacheRoot = path.join(sandboxTmpDir, 'cache')
-      const mergedEnv: Record<string, string> = {
-        npm_config_cache: path.join(cacheRoot, 'npm'),
-        GOCACHE: path.join(cacheRoot, 'go-build'),
-        PIP_CACHE_DIR: path.join(cacheRoot, 'pip'),
-        UV_CACHE_DIR: path.join(cacheRoot, 'uv'),
-        XDG_CACHE_HOME: path.join(cacheRoot, 'xdg'),
-        ...execOptions?.env,
-        TMPDIR: sandboxTmpDir,
-      }
-      if (proxyEndpoint) {
-        Object.assign(mergedEnv, buildEgressProxyChildEnv(proxyEndpoint.port, proxyEndpoint.token))
-      }
-
-      const argv: readonly string[] =
-        typeof command === 'string'
-          ? [sandboxBin, '-p', profile, '--', '/bin/bash', '-c', command]
-          : [sandboxBin, '-p', profile, '--', ...command]
-
-      return inner.exec(
-        argv,
-        {
-          ...execOptions,
-          env: mergedEnv,
-        },
-        context
-      )
+    exec(command, execOptions, context) {
+      if (platform === 'darwin') return execDarwin(command, execOptions, context)
+      if (platform === 'linux') return execLinux(command, execOptions, context)
+      return inner.exec(command, execOptions, context)
     },
   }
 
