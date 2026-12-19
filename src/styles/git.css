@@ -3177,7 +3177,7 @@
   color: var(--mute);
 }
 
-/* ── Overview Card (in-flow inside .main-panel right space) ────────────────── */
+/* ── Overview Card (floating overlay inside .conversation-stage) ──────────── */
 /* Compact commit footer inside the 260px Changes rail so buttons never clip */
 .side-panel-changes-rail .git-commit-area {
   padding: 8px;

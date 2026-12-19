@@ -248,9 +248,11 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
     expect(stub.requests[2]?.toolResultCount).toBe(2)
     await expect(page2.locator('.message-list')).not.toContainText('openpi.orchestrator.review')
 
-    // 4. Fork v2 -> Forked from banner
-    const forkBtn = page2.locator('button[title="Fork conversation from here"]').first()
-    await forkBtn.click({ force: true })
+    // 4. Fork v2 -> Overview starts hidden so Fork button is unobstructed -> Forked from banner
+    await expect(page2.locator('.overview-float-card')).toHaveCount(0)
+    const firstUserMsg = page2.locator('.user-msg-stack').first()
+    await firstUserMsg.hover()
+    await firstUserMsg.locator('button[title="Fork conversation from here"]').click()
     await expect(page2.locator('nav.forked-from-banner')).toContainText('Forked from', {
       timeout: 20_000,
     })

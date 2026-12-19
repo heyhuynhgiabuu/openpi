@@ -37,7 +37,7 @@ export function createSidePanelToggles(
 }
 
 export function useWorkbenchChrome() {
-  const [overviewOpen, setOverviewOpen] = createSignal(true)
+  const [overviewOpen, setOverviewOpen] = createSignal(false)
   const [sidePanelOpen, setSidePanelOpenRaw] = createSignal(false)
   const [sidePanelExpanded, setSidePanelExpanded] = createSignal(false)
   const [fileRailOpen, setFileRailOpen] = createSignal(true)

@@ -83,8 +83,12 @@ describe('PR B2: TopBarMoreMenu & QueueList', () => {
       return useWorkbenchChrome()
     })
     try {
-      expect(chrome.overviewOpen()).toBe(true)
+      expect(chrome.overviewOpen()).toBe(false)
       expect(chrome.sidePanelOpen()).toBe(false)
+
+      chrome.toggleOverview()
+      await Promise.resolve()
+      expect(chrome.overviewOpen()).toBe(true)
 
       chrome.openSidePanel()
       await Promise.resolve()
