@@ -18,6 +18,7 @@ import {
 import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
 import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
+import { evaluateWebHardPolicy, isWebTool, planWebToolPolicy } from './policyWebEval'
 import type { DurableReviewOptions, ReviewDecision } from './review'
 import { evaluateSubagentBounds } from './subagentPolicy'
 
@@ -45,6 +46,8 @@ export interface PolicyEvalContext {
   policyDoc?: ConversationPolicyState
   review?: DurableReviewOptions
   gateBrowserNavigation?: boolean
+  isSandboxNetworkEgressEnabled?: () => boolean
+  getWebSearchHost?: () => string | null
   orchestratorPlanMode?: boolean
   orchestratorSubagentReadonly?: boolean
   conversationId?: number
@@ -117,6 +120,8 @@ export function evaluateHardPolicy(
     options.orchestratorSubagentReadonly
   )
   if (planBlock) return planBlock
+  const webBlock = evaluateWebHardPolicy(call, options)
+  if (webBlock) return webBlock
 
   const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
@@ -185,7 +190,8 @@ export async function planUnifiedPolicy(
     grantMeta?: PolicyGrantMeta
   ) => makeConfirmGate(call.id, title, message, denyBlock, options, rememberOptions, grantMeta)
 
-  // 1. In-app browser navigation
+  // 1. In-app browser navigation & openpi.web
+  if (isWebTool(call.name)) return planWebToolPolicy(call, mode, options, makeConfirm)
   if (call.name === BROWSER_NAV_TOOL && options.gateBrowserNavigation) {
     const rawUrl = stringArg(args, 'url')
     if (!rawUrl) return { kind: 'allow' }
@@ -194,18 +200,15 @@ export async function planUnifiedPolicy(
     const parsed = new URL(verdict.url)
     const origin = parsed.origin
     const ruleAction = matchPermissionRule(rules, scope, 'browser_url', origin)
-    if (ruleAction === 'deny') {
+    if (ruleAction === 'deny')
       return {
         kind: 'block',
         reason: `Blocked by permission rule: navigation to ${origin} is denied.`,
       }
-    }
-    if (ruleAction === 'allow' || (ruleAction !== 'ask' && doc.allowedOrigins?.includes(origin))) {
+    if (ruleAction === 'allow' || (ruleAction !== 'ask' && doc.allowedOrigins?.includes(origin)))
       return { kind: 'allow' }
-    }
-    if (ruleAction !== 'ask' && (isLoopbackHost(parsed.hostname) || mode === 'yolo')) {
+    if (ruleAction !== 'ask' && (isLoopbackHost(parsed.hostname) || mode === 'yolo'))
       return { kind: 'allow' }
-    }
     const navRemember: ConfirmRememberOption[] | undefined =
       ruleAction === 'ask'
         ? undefined
@@ -226,21 +229,18 @@ export async function planUnifiedPolicy(
   const mcpMatch = MCP_TOOL_RE.exec(call.name)
   if (mcpMatch) {
     const ruleAction = matchPermissionRule(rules, scope, 'mcp_tool', call.name)
-    if (ruleAction === 'deny') {
+    if (ruleAction === 'deny')
       return {
         kind: 'block',
         reason: `Blocked by permission rule: MCP tool ${call.name} is denied.`,
       }
-    }
-    if (options.orchestratorPlanMode) {
+    if (options.orchestratorPlanMode)
       return planOrchestratorMcpGate(call.name, mcpMatch[1] ?? '', mcpMatch[2] ?? '', makeConfirm)
-    }
     if (
       ruleAction === 'allow' ||
       (ruleAction !== 'ask' && doc.allowedMcpTools?.includes(call.name))
-    ) {
+    )
       return { kind: 'allow' }
-    }
     if (MCP_EVALUATE_SCRIPT_RE.test(call.name)) {
       if (mode === 'yolo' && ruleAction !== 'ask') return { kind: 'allow' }
       const script =

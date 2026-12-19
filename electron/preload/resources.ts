@@ -12,6 +12,7 @@ import type {
   PromptTemplate,
   ProviderInfo,
   ProviderLoginEvent,
+  SaveWebSearchConfigRequest,
   SettingsResult,
   SkillItem,
   SlashCommandItem,
@@ -19,6 +20,8 @@ import type {
   TaskAgentInfo,
   ThemeColors,
   ThemeTokens,
+  WebToolsMutationResult,
+  WebToolsStatus,
 } from '../../src/lib/ipc'
 import { IPC } from '../../src/lib/ipc'
 
@@ -85,4 +88,9 @@ export const resourcesApi = {
   previewAuthImport: (): Promise<AuthImportPreview> => ipcRenderer.invoke(IPC.PREVIEW_AUTH_IMPORT),
   importAuthJson: (options?: { overwrite?: boolean }): Promise<AuthImportResult> =>
     ipcRenderer.invoke(IPC.IMPORT_AUTH_JSON, options ?? {}),
+  getWebToolsStatus: (): Promise<WebToolsStatus> => ipcRenderer.invoke(IPC.GET_WEB_TOOLS_STATUS),
+  saveWebSearchConfig: (input: SaveWebSearchConfigRequest): Promise<WebToolsMutationResult> =>
+    ipcRenderer.invoke(IPC.SAVE_WEB_SEARCH_CONFIG, input),
+  clearWebSearchConfig: (): Promise<WebToolsMutationResult> =>
+    ipcRenderer.invoke(IPC.CLEAR_WEB_SEARCH_CONFIG),
 } as const

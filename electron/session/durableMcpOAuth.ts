@@ -7,6 +7,7 @@ import {
 } from '../services/credentials/credentialStore'
 import { McpOAuthManager } from '../services/mcpOAuthManager'
 import { McpOAuthStore } from '../services/mcpOAuthStore'
+import { WebSearchStore } from '../services/webSearchStore'
 import { runStartupAuthSync } from './durableAuthSync'
 import type { SessionIndexStore } from './sessionIndex'
 
@@ -22,6 +23,7 @@ export function createDurableAuthHosts(deps: {
   let credentialStorePromise: Promise<SafeStorageCredentialStore> | null = null
   let authSyncPromise: Promise<void> | null = null
   let managerPromise: Promise<McpOAuthManager> | null = null
+  let webSearchStorePromise: Promise<WebSearchStore> | null = null
 
   const getCredentialStore = () => {
     deps.assertOpen()
@@ -66,12 +68,31 @@ export function createDurableAuthHosts(deps: {
     }
   }
 
+  const getWebSearchStore = (): Promise<WebSearchStore> => {
+    deps.assertOpen()
+    return (webSearchStorePromise ??= WebSearchStore.open(
+      deps.db,
+      createElectronSafeStorageCipher(safeStorage),
+      {
+        getPref: (key) => deps.sessionIndex.getPref(key) || null,
+        setPref: (key, value) => deps.sessionIndex.setPref(key, value ?? ''),
+      }
+    ))
+  }
+
   const close = async (): Promise<void> => {
     const manager = managerPromise ? await managerPromise.catch(() => null) : null
     managerPromise = null
     await manager?.close().catch(() => undefined)
-    await Promise.allSettled([authSyncPromise, credentialStorePromise])
+    await Promise.allSettled([authSyncPromise, credentialStorePromise, webSearchStorePromise])
   }
 
-  return { getCredentialStore, ensureAuthSynced, getMcpOAuth, toMcpOAuthHooks, close }
+  return {
+    getCredentialStore,
+    ensureAuthSynced,
+    getMcpOAuth,
+    getWebSearchStore,
+    toMcpOAuthHooks,
+    close,
+  }
 }

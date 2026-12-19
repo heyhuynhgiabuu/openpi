@@ -22,6 +22,7 @@ export type ConversationPolicyState = {
   rootConversationId?: number
   modeOverride?: PermissionMode
   allowedOrigins?: string[]
+  allowedWebHosts?: string[]
   allowedMcpTools?: string[]
   allowedReadPaths?: string[]
   allowedWritePaths?: string[]
@@ -36,6 +37,7 @@ export type TurnPolicyState = {
 
 export type PolicyGrantMeta =
   | { kind: 'origin'; origin: string; scope: PermissionScope }
+  | { kind: 'web_host'; host: string; scope: PermissionScope }
   | { kind: 'mcp_tool'; toolName: string; scope: PermissionScope }
   | { kind: 'file_read'; path: string; scope: PermissionScope }
   | { kind: 'file_write'; path: string; scope: PermissionScope }
@@ -95,6 +97,7 @@ export async function inheritConversationPolicyOnCreate(
     const draft = await tx.doc(ConversationPolicyDoc, conversation.id)
     draft.rootConversationId = rootId
     if (rootDoc.allowedOrigins?.length) draft.allowedOrigins = [...rootDoc.allowedOrigins]
+    if (rootDoc.allowedWebHosts?.length) draft.allowedWebHosts = [...rootDoc.allowedWebHosts]
     if (rootDoc.allowedMcpTools?.length) draft.allowedMcpTools = [...rootDoc.allowedMcpTools]
     if (rootDoc.allowedReadPaths?.length) draft.allowedReadPaths = [...rootDoc.allowedReadPaths]
     if (rootDoc.allowedWritePaths?.length) draft.allowedWritePaths = [...rootDoc.allowedWritePaths]
@@ -102,6 +105,7 @@ export async function inheritConversationPolicyOnCreate(
       rootConversationId: rootId,
       modeOverride: rootDoc.modeOverride,
       allowedOrigins: draft.allowedOrigins ? [...draft.allowedOrigins] : undefined,
+      allowedWebHosts: draft.allowedWebHosts ? [...draft.allowedWebHosts] : undefined,
       allowedMcpTools: draft.allowedMcpTools ? [...draft.allowedMcpTools] : undefined,
       allowedReadPaths: draft.allowedReadPaths ? [...draft.allowedReadPaths] : undefined,
       allowedWritePaths: draft.allowedWritePaths ? [...draft.allowedWritePaths] : undefined,
@@ -121,10 +125,12 @@ export async function inheritConversationPolicyOnCreate(
     if (rootDoc.modeOverride !== undefined) draft.modeOverride = rootDoc.modeOverride
     else delete draft.modeOverride
     const origins = unionLists(rootDoc.allowedOrigins, draft.allowedOrigins)
+    const webHosts = unionLists(rootDoc.allowedWebHosts, draft.allowedWebHosts)
     const mcpTools = unionLists(rootDoc.allowedMcpTools, draft.allowedMcpTools)
     const readPaths = unionLists(rootDoc.allowedReadPaths, draft.allowedReadPaths)
     const writePaths = unionLists(rootDoc.allowedWritePaths, draft.allowedWritePaths)
     if (origins) draft.allowedOrigins = origins
+    if (webHosts) draft.allowedWebHosts = webHosts
     if (mcpTools) draft.allowedMcpTools = mcpTools
     if (readPaths) draft.allowedReadPaths = readPaths
     if (writePaths) draft.allowedWritePaths = writePaths
@@ -132,6 +138,7 @@ export async function inheritConversationPolicyOnCreate(
   return {
     modeOverride: draft.modeOverride,
     allowedOrigins: draft.allowedOrigins ? [...draft.allowedOrigins] : undefined,
+    allowedWebHosts: draft.allowedWebHosts ? [...draft.allowedWebHosts] : undefined,
     allowedMcpTools: draft.allowedMcpTools ? [...draft.allowedMcpTools] : undefined,
     allowedReadPaths: draft.allowedReadPaths ? [...draft.allowedReadPaths] : undefined,
     allowedWritePaths: draft.allowedWritePaths ? [...draft.allowedWritePaths] : undefined,
@@ -176,6 +183,9 @@ export async function readConversationPolicy(
         isReadonly || bounds?.denyBrowser
           ? undefined
           : unionLists(rootSnap?.allowedOrigins, base.allowedOrigins),
+      allowedWebHosts: isReadonly
+        ? undefined
+        : unionLists(rootSnap?.allowedWebHosts, base.allowedWebHosts),
       allowedMcpTools:
         isReadonly || bounds?.denyMcp
           ? undefined
@@ -219,6 +229,9 @@ export async function grantConversationPermission(
       case 'origin':
         draft.allowedOrigins = appendUnique(draft.allowedOrigins, grant.origin)
         break
+      case 'web_host':
+        draft.allowedWebHosts = appendUnique(draft.allowedWebHosts, grant.host.toLowerCase())
+        break
       case 'mcp_tool':
         draft.allowedMcpTools = appendUnique(draft.allowedMcpTools, grant.toolName)
         break
@@ -253,6 +266,8 @@ export function grantMetaKey(grant: PolicyGrantMeta): string {
   switch (grant.kind) {
     case 'origin':
       return `origin:${grant.scope}:${grant.origin.toLowerCase()}`
+    case 'web_host':
+      return `web_host:local:${grant.host.toLowerCase()}`
     case 'mcp_tool':
       return `mcp_tool:${grant.scope}:${grant.toolName}`
     case 'file_read':

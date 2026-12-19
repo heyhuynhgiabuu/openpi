@@ -18,6 +18,7 @@ import {
 } from '../services/mcpConfigWrite'
 import { redact } from '../services/secretRedact'
 import type { DurableMainHost } from '../session/durableMainTypes'
+import { registerWebToolsIpc } from './webTools'
 
 interface ConfirmMutationOptions {
   title: string
@@ -233,4 +234,9 @@ export function registerCustomizationsIpc(deps: CustomizationsIpcDeps): void {
       }
     }
   )
+
+  registerWebToolsIpc({
+    ipcMain: deps.ipcMain,
+    getDurableMainHost: deps.getDurableMainHost,
+  })
 }

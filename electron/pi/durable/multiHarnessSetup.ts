@@ -52,15 +52,12 @@ export interface MultiHarnessEnvironment {
   reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
   syncWorkspaceTrust(workspacePath: string): Promise<void>
   foreignMcpExtensionsFor(workspacePath: string): string[]
-  searchWorkspaceFiles(
-    cwd: string,
-    query: string,
-    pageSize?: number
-  ): Promise<PiEnvFileResult[] | null>
+  searchWorkspaceFiles(cwd: string, q: string, n?: number): Promise<PiEnvFileResult[] | null>
   closeFileSearches(): Promise<void>
   getImageProcessor(): Promise<ImageProcessor | undefined>
   installCodingTools(): void
-  installBrowserTools(): Promise<void>
+  reloadWebTools(): Promise<void>
+  installDesktopTools(): Promise<void>
   cancelAllBash(): void
   clearCaches(): void
 }

@@ -116,6 +116,7 @@ export type DurablePolicyWiring = Pick<DurablePolicyOptions, 'ask' | 'timeoutMs'
 
 /** Everything the review hook needs except the cwd, which the harness supplies. */
 export type DurableReviewWiring = Omit<DurableReviewOptions, 'workspacePath'>
+export type { WebToolsWiring } from './webTools'
 
 /** Everything the `openpi.browser` tools need from the host. */
 export interface DurableBrowserAgentWiring {

@@ -29,6 +29,7 @@ import type { EgressProxyHandle } from '../services/egressProxy'
 import type { McpOAuthManager } from '../services/mcpOAuthManager'
 import type { PermissionStore } from '../services/permissionStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
+import type { WebSearchStore } from '../services/webSearchStore'
 import type { DurableMainProviders } from './durableMainProviders'
 import type { NotificationCapture } from './notificationCapture'
 import type { SessionIndexStore } from './sessionIndex'
@@ -132,7 +133,9 @@ export interface DurableMainHost {
   evictRemoteTarget(targetId: string): void
   onWorkspaceTrustChanged(cwd: string): Promise<void>
   reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
+  reloadWebTools(): Promise<void>
   getMcpOAuth(): Promise<McpOAuthManager>
+  getWebSearchStore(): Promise<WebSearchStore>
   replayPendingUiGates(): Promise<void>
   searchWorkspaceFiles(
     cwd: string,

@@ -41,6 +41,7 @@ import type {
   ImportJsonlConversationResult,
   ManagedConversationState,
   OpenConversationInput,
+  WebToolsWiring,
 } from './types'
 export type {
   CreateConversationInput,
@@ -66,11 +67,9 @@ import type { ConversationViewMeta } from './viewProjector'
  */
 
 export interface MultiDurableHarnessOptions {
-  /** Caller-owned shared durable `Storage` (unified `openpi.sqlite` or `MemoryStorage` in tests). */
+  /** Caller-owned storage, models, and agent dir. */
   storage: Storage
-  /** Model registry (`OpenPiModelsRuntime.models` or test `MutableModels`). */
   models: Models
-  /** User agent dir (`~/.pi/agent`) for global customizations, skills, and prompts. */
   userAgentDir?: string
   /** Dynamic workspace trust predicate (queried per conversation cwd). */
   isWorkspaceTrusted?: (cwd: string) => boolean
@@ -86,6 +85,7 @@ export interface MultiDurableHarnessOptions {
   review?: DurableReviewWiring
   /** Install the `openpi.browser` agent tools (deferred) + the fit-images hook. */
   browserAgent?: DurableBrowserAgentWiring
+  webTools?: WebToolsWiring
   /** Compaction overrides. */
   compaction?: { keepRecentTokens?: number }
   /** Optional SSH remote target for `@earendil-works/pi-env`. */
@@ -234,10 +234,7 @@ export interface MultiDurableHarness {
     onEvent: (event: Record<string, unknown>) => void
   ): Promise<() => Promise<void>>
 
-  /**
-   * Like subscribeEvents but for ANY conversation in the store — including
-   * untracked ones (subagent children). Fires once per run settle.
-   */
+  /** Watch run settle for any conversation in the store (including untracked subagents). */
   watchRunSettled(conversationId: number, onSettled: () => void): Promise<() => Promise<void>>
 
   clearCaches(): void
@@ -284,8 +281,9 @@ export interface MultiDurableHarness {
   ): Promise<Array<{ relativePath: string; fileName: string; dir: string }> | null>
   /** Reconcile workspace trust state (MCP, codemode, customizations cache) for `workspacePath`. */
   syncWorkspaceTrust(workspacePath: string): Promise<void>
-  /** Reload global MCP servers from `~/.pi/agent/mcp.json` and reconcile open conversations. */
+  /** Reload global MCP servers and reconcile open conversations. */
   reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
+  reloadWebTools(): Promise<void>
   /** Read effective/override/default permission mode for a conversation. */
   getConversationPermission(conversationId: number): Promise<ConversationPermissionState>
   /** Set (or clear with `null`) per-conversation permission mode override. */
