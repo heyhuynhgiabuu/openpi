@@ -940,31 +940,53 @@
 .osp-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: visible;
 }
 
-/* ── Section ─────────────────────────────────────────────────────────────── */
+/* ── Section (outside heading + rounded card) ────────────────────────────── */
 .osp-section {
-  margin: 12px 12px 0;
-  border-radius: var(--r-md);
-  background: var(--surface-card);
-  overflow: hidden;
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+  scroll-margin-top: 24px;
 }
 .osp-section + .osp-section {
-  margin-top: 8px;
+  margin-top: 22px;
 }
-.osp-scroll > .osp-section:last-child {
-  margin-bottom: 12px;
+.osp-card {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--surface-card);
+  overflow: hidden;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.osp-card.osp-card-overflow {
+  overflow: visible;
+}
+.osp-card-themes {
+  padding: 14px 16px;
+}
+.osp-section.is-search-highlight > .osp-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .osp-card {
+    transition: none;
+  }
 }
 
 .osp-section-head {
-  padding: 18px 20px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--graphite);
-  /* no border-bottom — section label floats above rows */
+  margin: 0 0 8px;
+  padding: 0 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ink);
 }
 
 /* ── Rows ────────────────────────────────────────────────────────────────── */
@@ -1393,13 +1415,13 @@
   flex-shrink: 0;
   padding: 10px 14px 0;
   font-size: 11px;
-  color: var(--ash);
+  color: var(--graphite);
   line-height: 1.5;
   background: transparent;
 }
 .osp-footer code {
   font-family: var(--font-mono, ui-monospace, monospace);
-  color: var(--ash);
+  color: var(--graphite);
   font-size: 10.5px;
 }
 
@@ -2165,7 +2187,7 @@
 .arc-checkbox {
   width: 14px;
   height: 14px;
-  accent-color: #3b82f6;
+  accent-color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -2872,7 +2894,7 @@
 .widget-tray {
   flex-shrink: 0;
   padding: 0 18px 2px;
-  max-width: 860px;
+  max-width: var(--conversation-max-width, 100%);
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;

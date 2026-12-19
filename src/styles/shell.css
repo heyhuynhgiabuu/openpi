@@ -2168,7 +2168,7 @@ body.panel-dragging {
 /* ── PR A2: Subagent Blocked Banner, Inline Gate Card & Needs Attention Rail ── */
 .subagent-blocked-banner-wrap {
   width: 100%;
-  max-width: var(--reading-width);
+  max-width: var(--conversation-max-width, 100%);
   margin: 0 auto 6px;
   padding: 0 24px;
 }

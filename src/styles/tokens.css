@@ -37,6 +37,7 @@
 
 :root {
   color-scheme: light dark;
+  accent-color: var(--accent);
 
   --primary: #f4f1ec;
   --primary-active: #ffffff;
@@ -133,6 +134,16 @@
   color-scheme: dark;
 }
 
+:root[data-contrast='strong'] {
+  --hairline: #3b3b44;
+  --hairline-soft: #2e2e36;
+  --hairline-strong: #5a5a66;
+  --graphite: #d0c8c0;
+  --mute: #a8a098;
+  --stone: #8c857e;
+  --ash: #7a746d;
+}
+
 :root[data-color-scheme='light'] {
   color-scheme: light;
 
@@ -192,4 +203,14 @@
   --tool-shimmer-base: rgba(82, 75, 67, 0.2);
   --tool-shimmer-highlight: rgba(23, 21, 19, 0.72);
   --tool-shimmer-accent: rgba(82, 75, 67, 0.36);
+}
+
+:root[data-color-scheme='light'][data-contrast='strong'] {
+  --hairline: #b5aca0;
+  --hairline-soft: #c9c1b5;
+  --hairline-strong: #877e72;
+  --graphite: #36302a;
+  --mute: #474038;
+  --stone: #5c544b;
+  --ash: #665e55;
 }

@@ -10,6 +10,7 @@ export interface SubagentModelsSectionProps {
   models: readonly ModelInfo[]
   presets: readonly SubagentPresetInfo[]
   savedKey: string | null
+  highlighted?: boolean
   onSetDefaultModel: (value: unknown) => void
   onClearDefaultModel: () => void
   onSetPresetModel: (presetKey: string, value: unknown) => void
@@ -173,84 +174,88 @@ export function SubagentModelsSection(props: SubagentModelsSectionProps) {
   }
 
   return (
-    <section class="osp-section">
-      <div class="osp-section-head">Subagent Models</div>
-
-      <div
-        class={`osp-row${visiblePresets().length === 0 && hiddenPresets().length === 0 ? ' osp-row-last' : ''}${props.scope === 'project' && defaultExplicit() !== undefined ? ' osp-row-override' : ''}`}
-      >
-        <div class="osp-row-left">
-          <div class="osp-row-name">
-            Default Subagent Model
-            <Show when={props.savedKey === 'subagents.defaultModel'}>
-              <span class="osp-saved">
-                <Check size={10} />
-                saved
-              </span>
-            </Show>
-            <Show when={props.scope === 'project' && defaultExplicit() !== undefined}>
-              <span class="osp-badge-override">override</span>
-            </Show>
+    <section
+      class={`osp-section${props.highlighted ? ' is-search-highlight' : ''}`}
+      data-setting-section="subagents"
+    >
+      <h2 class="osp-section-head">Subagent Models</h2>
+      <div class="osp-card">
+        <div
+          class={`osp-row${visiblePresets().length === 0 && hiddenPresets().length === 0 ? ' osp-row-last' : ''}${props.scope === 'project' && defaultExplicit() !== undefined ? ' osp-row-override' : ''}`}
+        >
+          <div class="osp-row-left">
+            <div class="osp-row-name">
+              Default Subagent Model
+              <Show when={props.savedKey === 'subagents.defaultModel'}>
+                <span class="osp-saved">
+                  <Check size={10} />
+                  saved
+                </span>
+              </Show>
+              <Show when={props.scope === 'project' && defaultExplicit() !== undefined}>
+                <span class="osp-badge-override">override</span>
+              </Show>
+            </div>
+            <div class="osp-row-desc">
+              Model and thinking level used by subagents without a preset model or override.
+            </div>
           </div>
-          <div class="osp-row-desc">
-            Model and thinking level used by subagents without a preset model or override.
+          <div class="osp-row-right">
+            <Show when={defaultExplicit() !== undefined}>
+              <button
+                type="button"
+                class="osp-reset-btn"
+                onClick={() => props.onClearDefaultModel()}
+                title="Reset to inherit from parent"
+              >
+                <RotateCcw size={11} />
+              </button>
+            </Show>
+            <ModelThinkingPicker
+              value={defaultEffective()}
+              models={props.models}
+              allowInherit
+              ariaLabel="Default subagent model"
+              onChange={(next) => {
+                if (next === null) props.onClearDefaultModel()
+                else props.onSetDefaultModel(next)
+              }}
+            />
           </div>
         </div>
-        <div class="osp-row-right">
-          <Show when={defaultExplicit() !== undefined}>
+
+        <For each={visiblePresets()}>
+          {(preset, idx) =>
+            renderPresetRow(
+              preset,
+              () => idx() === visiblePresets().length - 1 && hiddenPresets().length === 0
+            )
+          }
+        </For>
+
+        <Show when={hiddenPresets().length > 0}>
+          <div class="osp-row osp-row-last osp-row--stacked">
             <button
               type="button"
-              class="osp-reset-btn"
-              onClick={() => props.onClearDefaultModel()}
-              title="Reset to inherit from parent"
+              class="osp-collapse-btn"
+              onClick={() => setShowHidden((v) => !v)}
+              aria-expanded={showHidden() ? 'true' : 'false'}
             >
-              <RotateCcw size={11} />
+              <ChevronRight size={12} class={hiddenChevronClass()} />
+              <span>{`Hidden presets (${hiddenPresets().length})`}</span>
             </button>
-          </Show>
-          <ModelThinkingPicker
-            value={defaultEffective()}
-            models={props.models}
-            allowInherit
-            ariaLabel="Default subagent model"
-            onChange={(next) => {
-              if (next === null) props.onClearDefaultModel()
-              else props.onSetDefaultModel(next)
-            }}
-          />
-        </div>
+            <Show when={showHidden()}>
+              <div class="osp-nested-presets">
+                <For each={hiddenPresets()}>
+                  {(preset, idx) =>
+                    renderPresetRow(preset, () => idx() === hiddenPresets().length - 1)
+                  }
+                </For>
+              </div>
+            </Show>
+          </div>
+        </Show>
       </div>
-
-      <For each={visiblePresets()}>
-        {(preset, idx) =>
-          renderPresetRow(
-            preset,
-            () => idx() === visiblePresets().length - 1 && hiddenPresets().length === 0
-          )
-        }
-      </For>
-
-      <Show when={hiddenPresets().length > 0}>
-        <div class="osp-row osp-row-last osp-row--stacked">
-          <button
-            type="button"
-            class="osp-collapse-btn"
-            onClick={() => setShowHidden((v) => !v)}
-            aria-expanded={showHidden() ? 'true' : 'false'}
-          >
-            <ChevronRight size={12} class={hiddenChevronClass()} />
-            <span>{`Hidden presets (${hiddenPresets().length})`}</span>
-          </button>
-          <Show when={showHidden()}>
-            <div class="osp-nested-presets">
-              <For each={hiddenPresets()}>
-                {(preset, idx) =>
-                  renderPresetRow(preset, () => idx() === hiddenPresets().length - 1)
-                }
-              </For>
-            </div>
-          </Show>
-        </div>
-      </Show>
     </section>
   )
 }

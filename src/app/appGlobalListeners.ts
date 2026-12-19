@@ -5,7 +5,7 @@
  */
 
 import { onSettled } from 'solid-js'
-import { isCustomizationsTab, type ActiveTab } from '../lib/customizationsTabs'
+import { resolveCustomizationsTab, type ActiveTab } from '../lib/customizationsTabs'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppKeybindings } from '../hooks/useAppKeybindings'
@@ -69,7 +69,7 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
     // tab key (e.g. "settings", "extensions", "themes").
     const openCustomizationsViaEvent = (event: Event) => {
       const tab = (event as CustomEvent<{ tab?: string }>).detail?.tab
-      deps.openCustomizations(isCustomizationsTab(tab) ? tab : undefined)
+      deps.openCustomizations(resolveCustomizationsTab(tab))
     }
     document.addEventListener('openpi:open-customizations', openCustomizationsViaEvent)
 

@@ -1,136 +1,81 @@
 import { Show } from 'solid-js'
-import type { AppearancePreferences } from '../../lib/appearancePreferences'
 import { DISPLAY_PREFERENCES } from '../../lib/displayPreferences'
-import { NOTIFICATION_PREFERENCES } from '../../lib/notificationPreferences'
-import { AppearanceSection } from './AppearanceSection'
 import { BooleanPreferenceSection } from './BooleanPreferenceSection'
 import { DiagnosticsSection } from './DiagnosticsSection'
-import type { GeneralPaneProps } from './generalPaneTypes'
-import { PermissionsSection } from './PermissionsSection'
-import { RemoteSection } from './RemoteSection'
-import { SoundSection } from './SoundSection'
+import { SettingsPageHeader } from './SettingsPageHeader'
 import { UpdateSection } from './UpdateSection'
-import { useGeneralPaneState } from './useGeneralPaneState'
+import { useGeneralUpdatesState } from './useGeneralUpdatesState'
+
+interface GeneralPaneProps {
+  appVersionLabel: string | null
+  highlightedSectionId: string | null
+  onError: (message: string) => void
+}
 
 export function GeneralPane(props: GeneralPaneProps) {
-  const {
-    prefs,
-    notificationPrefs,
-    policyPrefs,
-    soundPrefs,
-    updatePrefs,
-    updateStatus,
-    checkingUpdates,
-    installingUpdate,
-    installOutput,
-    diagnosticsOutput,
-    copyingDiagnostics,
-    openSoundMenu,
-    setOpenSoundMenu,
-    savedKey,
-    loading,
-    closeSoundMenu,
-    saveValue,
-    resetValue,
-    saveNotificationValue,
-    resetNotificationValue,
-    savePolicyValue,
-    resetPolicyValue,
-    saveSoundValue,
-    resetSoundValue,
-    previewSound,
-    saveUpdateValue,
-    resetUpdateValue,
-    checkForUpdates,
-    installUpdate,
-    copyDiagnostics,
-    saveAppearance,
-    resetAppearance,
-    appearanceRows,
-  } = useGeneralPaneState(props)
+  const state = useGeneralUpdatesState(props.onError)
+
   return (
     <div class="osp-root">
-      <div class="osp-topbar">
-        <div class="osp-scope-row">
-          <div>
-            <div class="osp-title">General</div>
+      <SettingsPageHeader
+        title="General"
+        subtitle="Configure timeline display, updates, diagnostics, and app info."
+      />
+
+      <Show when={!state.loading()} fallback={<div class="osp-loading">Loading…</div>}>
+        <BooleanPreferenceSection
+          title="Timeline"
+          sectionId="timeline"
+          highlighted={props.highlightedSectionId === 'timeline'}
+          items={DISPLAY_PREFERENCES}
+          values={state.prefs()}
+          savedKey={state.savedKey()}
+          onSave={state.saveValue}
+          onReset={state.resetValue}
+        />
+
+        <UpdateSection
+          updatePrefs={state.updatePrefs()}
+          savedKey={state.savedKey()}
+          updateStatus={state.updateStatus()}
+          checkingUpdates={state.checkingUpdates()}
+          installingUpdate={state.installingUpdate()}
+          installOutput={state.installOutput()}
+          highlighted={props.highlightedSectionId === 'updates'}
+          onToggle={state.saveUpdateValue}
+          onReset={state.resetUpdateValue}
+          onCheck={state.checkForUpdates}
+          onInstall={state.installUpdate}
+        />
+
+        <DiagnosticsSection
+          diagnosticsOutput={state.diagnosticsOutput()}
+          copyingDiagnostics={state.copyingDiagnostics()}
+          savedKey={state.savedKey()}
+          highlighted={props.highlightedSectionId === 'diagnostics'}
+          onCopy={state.copyDiagnostics}
+        />
+
+        <section
+          class={`osp-section${props.highlightedSectionId === 'version' ? ' is-search-highlight' : ''}`}
+          data-setting-section="version"
+        >
+          <h2 class="osp-section-head">Version</h2>
+          <div class="osp-card">
+            <div class="osp-row osp-row-last">
+              <div class="osp-row-left">
+                <div class="osp-row-name">App version</div>
+              </div>
+              <div class="osp-row-right">
+                <span class="osp-mono-val">{props.appVersionLabel ?? 'dev'}</span>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-
-      <Show when={!loading()} fallback={<div class="osp-loading">Loading…</div>}>
-        <div class="osp-scroll">
-          <AppearanceSection
-            appearanceRows={appearanceRows()}
-            savedKey={savedKey()}
-            onSave={(key, value) =>
-              saveAppearance(key as keyof AppearancePreferences, value as never)
-            }
-            onReset={(key) => resetAppearance(key as keyof AppearancePreferences)}
-          />
-          <BooleanPreferenceSection
-            title="System notifications"
-            items={NOTIFICATION_PREFERENCES}
-            values={notificationPrefs()}
-            savedKey={savedKey()}
-            onSave={saveNotificationValue}
-            onReset={resetNotificationValue}
-          />
-
-          <SoundSection
-            soundPrefs={soundPrefs()}
-            openSoundMenu={openSoundMenu()}
-            savedKey={savedKey()}
-            onOpenSoundMenu={setOpenSoundMenu}
-            onSave={saveSoundValue}
-            onReset={resetSoundValue}
-            onPreview={previewSound}
-            onClose={closeSoundMenu}
-          />
-
-          <BooleanPreferenceSection
-            title="Timeline"
-            items={DISPLAY_PREFERENCES}
-            values={prefs()}
-            savedKey={savedKey()}
-            onSave={saveValue}
-            onReset={resetValue}
-          />
-
-          <PermissionsSection
-            policyPrefs={policyPrefs()}
-            savedKey={savedKey()}
-            onSavePolicyPref={savePolicyValue}
-            onResetPolicyPref={resetPolicyValue}
-            onError={props.onError}
-          />
-
-          <DiagnosticsSection
-            diagnosticsOutput={diagnosticsOutput()}
-            copyingDiagnostics={copyingDiagnostics()}
-            savedKey={savedKey()}
-            onCopy={copyDiagnostics}
-          />
-          <RemoteSection onError={props.onError} />
-
-          <UpdateSection
-            updatePrefs={updatePrefs()}
-            savedKey={savedKey()}
-            updateStatus={updateStatus()}
-            checkingUpdates={checkingUpdates()}
-            installingUpdate={installingUpdate()}
-            installOutput={installOutput()}
-            onToggle={saveUpdateValue}
-            onReset={resetUpdateValue}
-            onCheck={checkForUpdates}
-            onInstall={installUpdate}
-          />
-        </div>
+        </section>
       </Show>
 
       <div class="osp-footer">
-        OpenPi desktop appearance, display, notification, and sound preferences are stored locally.
-        Theme selection updates Pi global settings.
+        Desktop timeline and update preferences are stored locally in OpenPi.
       </div>
     </div>
   )

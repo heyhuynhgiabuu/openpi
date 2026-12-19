@@ -3,12 +3,8 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import { createTrackedEffect, createSignal, onSettled, untrack } from 'solid-js'
-import {
-  APPEARANCE_PREFERENCES_CHANGED_EVENT,
-  type AppearancePreferences,
-  buildTerminalFontStack,
-  loadAppearancePreferences,
-} from '../../lib/appearancePreferences'
+import { type AppearancePreferences, buildTerminalFontStack } from '../../lib/appearancePreferences'
+import { useAppearanceState } from '../../lib/useAppearanceState'
 import { parseTerminalIntegrationData } from './shellIntegration'
 import { terminalThemeFor } from './terminalTheme'
 import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
@@ -57,6 +53,7 @@ export function TerminalPane(props: Props) {
   let ptyId: string | null = null
   const [terminalReady, setTerminalReady] = createSignal(false)
   const colorScheme = useColorScheme()
+  const appearance = useAppearanceState()
 
   createTrackedEffect(() => {
     const scheme = colorScheme()
@@ -140,9 +137,11 @@ export function TerminalPane(props: Props) {
       // Fall back to the default canvas renderer when WebGL is unavailable.
     }
 
-    const applyTerminalFont = (prefs: AppearancePreferences) => {
+    const applyTerminalAppearance = (prefs: AppearancePreferences) => {
       nextTerm.options.fontFamily = buildTerminalFontStack(prefs.terminalFont)
-      if (fitAddon && term) {
+      nextTerm.options.fontSize = prefs.fontSize
+      nextTerm.options.screenReaderMode = prefs.screenReaderMode
+      if (fitAddon && term && containerRef.offsetWidth > 0 && containerRef.offsetHeight > 0) {
         try {
           fitAddon.fit()
           if (ptyId) window.openpi.pty.resize(ptyId, term.cols, term.rows)
@@ -152,17 +151,12 @@ export function TerminalPane(props: Props) {
       }
     }
 
-    const onAppearanceChanged = (event: Event) => {
-      applyTerminalFont((event as CustomEvent<AppearancePreferences>).detail)
-    }
-    window.addEventListener(APPEARANCE_PREFERENCES_CHANGED_EVENT, onAppearanceChanged)
-
     const startTerminal = async () => {
-      const appearance = await loadAppearancePreferences().catch(() => null)
-      if (appearance) applyTerminalFont(appearance)
-      await loadTerminalFonts(fontSize, appearance?.terminalFont ?? '')
+      const initialAppearance = untrack(appearance)
+      lastAppliedTerminalKey = `${initialAppearance.terminalFont}\0${initialAppearance.fontSize}\0${initialAppearance.screenReaderMode}`
+      applyTerminalAppearance(initialAppearance)
+      await loadTerminalFonts(initialAppearance.fontSize, initialAppearance.terminalFont)
       if (disposed) return
-
       nextTerm.open(containerRef)
       nextFitAddon.fit()
       onTitleDisposable = nextTerm.onTitleChange((title) => {
@@ -232,16 +226,33 @@ export function TerminalPane(props: Props) {
       clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()
-      if (ptyId) {
-        void window.openpi.pty.close(ptyId)
-        ptyId = null
-      }
-      window.removeEventListener(APPEARANCE_PREFERENCES_CHANGED_EVENT, onAppearanceChanged)
+      if (ptyId) void window.openpi.pty.close(ptyId)
+      ptyId = null
       webglAddon?.dispose()
       nextTerm.dispose()
       term = null
       fitAddon = null
       setTerminalReady(false)
+    }
+  })
+
+  let lastAppliedTerminalKey = ''
+  createTrackedEffect(() => {
+    const prefs = appearance()
+    if (!terminalReady() || !term) return
+    const nextKey = `${prefs.terminalFont}\0${prefs.fontSize}\0${prefs.screenReaderMode}`
+    if (nextKey === lastAppliedTerminalKey) return
+    lastAppliedTerminalKey = nextKey
+    term.options.fontFamily = buildTerminalFontStack(prefs.terminalFont)
+    term.options.fontSize = prefs.fontSize
+    term.options.screenReaderMode = prefs.screenReaderMode
+    if (fitAddon && containerRef.offsetWidth > 0 && containerRef.offsetHeight > 0) {
+      try {
+        fitAddon.fit()
+        if (ptyId) window.openpi.pty.resize(ptyId, term.cols, term.rows)
+      } catch {
+        // ignore transient resize failures while the terminal is hidden.
+      }
     }
   })
 
@@ -265,9 +276,7 @@ export function TerminalPane(props: Props) {
     const observer = new ResizeObserver(fit)
     observer.observe(containerRef)
 
-    if (containerRef.parentElement) {
-      observer.observe(containerRef.parentElement)
-    }
+    if (containerRef.parentElement) observer.observe(containerRef.parentElement)
 
     return () => {
       cancelAnimationFrame(animationFrame)

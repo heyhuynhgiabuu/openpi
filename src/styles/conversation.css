@@ -217,6 +217,11 @@
   display: flex;
   flex-direction: column;
 }
+.message-list-item {
+  width: 100%;
+  max-width: var(--conversation-max-width, 100%);
+  margin-inline: auto;
+}
 .message-row {
   display: flex;
 }
@@ -264,7 +269,7 @@
   background: var(--surface-card);
   color: var(--ink-soft);
   padding: 12px 16px;
-  font-size: 15px;
+  font-size: var(--conversation-font-size, 15px);
   line-height: 1.55;
   border: 1px solid var(--hairline-strong);
 }
@@ -580,7 +585,7 @@
 .md-content pre code.hljs {
   background: var(--surface-soft);
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--code-font-size, 13px);
   line-height: 1.55;
 }
 .md-content code.hljs {
@@ -589,7 +594,7 @@
 
 .md-content {
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--conversation-font-size, 15px);
   line-height: 1.68;
   letter-spacing: -0.1px;
   margin-top: 6px;
@@ -817,7 +822,7 @@
 }
 .md-content pre code {
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: var(--code-font-size, 13px);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -956,7 +961,7 @@
 /* Task list (GFM) */
 .md-content input[type='checkbox'] {
   margin-right: 6px;
-  accent-color: var(--ink);
+  accent-color: var(--accent);
 }
 /* Responsive images in markdown */
 .md-content img {
@@ -1774,8 +1779,8 @@
 }
 .composer-inner {
   width: 100%;
-  max-width: none;
-  margin: 0;
+  max-width: var(--conversation-max-width, 100%);
+  margin: 0 auto;
   position: relative;
 }
 .queue-controls {
@@ -2193,7 +2198,7 @@
   outline: none;
   background: transparent;
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--conversation-font-size, 15px);
   line-height: 1.5;
 }
 
@@ -3494,7 +3499,7 @@
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  max-width: var(--conversation-max-width, 760px);
+  max-width: min(var(--conversation-max-width, 100%), calc(100% - 48px));
   margin: 0 auto 8px;
   padding: 7px 12px;
   border: 1px solid var(--hairline);
@@ -3881,6 +3886,9 @@
 .ask-dock-card {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: var(--conversation-max-width, 100%);
+  margin-inline: auto;
   max-height: min(46vh, 420px);
   background: var(--surface-soft);
   border: 1px solid var(--hairline-strong, var(--hairline));

@@ -141,6 +141,7 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
 
     // 1. Settings -> Tools & MCP Manager (+ Add server -> Save -> Remove)
     await page.locator('nav.app-rail button[aria-label="Settings"]').click()
+    await page.locator('button.customizations-tab[data-tab="extensions"]').click()
     await expect(page.getByRole('button', { name: 'Add server' })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Add server' }).click()
     await page.locator('input[placeholder="e.g. github"]').fill('e2e-demo')
@@ -156,8 +157,8 @@ test('verifies Orchestrator exit_plan_mode handoff, Settings MCP/Subagents, Fork
       timeout: 15_000,
     })
 
-    // 2. Settings -> Orchestrator Settings (configure Executor = Stub Executor) & Subagent Models
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    // 2. Settings -> Models -> Orchestrator Settings (configure Executor = Stub Executor) & Subagent Models
+    await page.locator('button.customizations-tab[data-tab="models"]').click()
     await expect(
       page.locator('.osp-section-head', { hasText: 'Orchestrator Settings' })
     ).toBeVisible({

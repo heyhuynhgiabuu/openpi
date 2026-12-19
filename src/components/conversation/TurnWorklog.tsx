@@ -10,6 +10,7 @@ import {
   untrack,
 } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
+import { useAppearanceState } from '../../lib/useAppearanceState'
 import type { ToolCard } from '../../types/session'
 import { MarkdownContent } from './MarkdownContent'
 import { ThinkingBlock } from './ThinkingBlock'
@@ -50,6 +51,7 @@ export interface TurnWorklogProps {
 }
 
 export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
+  const appearance = useAppearanceState()
   const visibleSegments = createMemo(() =>
     props.displayPreferences.showReasoningSummaries
       ? props.segments
@@ -109,7 +111,12 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
       setExpanded(true)
       return
     }
-    setExpanded(hasRunning() || failedCount() > 0 || !props.hasFinalText)
+    setExpanded(
+      hasRunning() ||
+        failedCount() > 0 ||
+        !props.hasFinalText ||
+        appearance().conversationSteps === 'verbose'
+    )
   })
 
   const streamingViewportActive = createMemo(() => hasRunning() && (!foldable() || expanded()))

@@ -37,6 +37,7 @@ export const IPC = {
   WORKBENCH_CONTEXT_GET: 'openpi:workbench-context-get',
   CHECK_PATH_PROTECTION: 'openpi:check-path-protection',
   GET_DIAGNOSTICS_BUNDLE: 'openpi:get-diagnostics-bundle',
+  GET_NETWORK_PROXY_STATUS: 'openpi:get-network-proxy-status',
   GET_CUSTOMIZATIONS: 'openpi:get-customizations',
   MCP_SAVE_SERVER: 'openpi:mcp-save-server',
   MCP_UPDATE_SERVER: 'openpi:mcp-update-server',
