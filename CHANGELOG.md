@@ -12,7 +12,7 @@
 
 ### Fixed
 
-- **v0.11 stabilization** — added `--no-color` to Git diff/numstat/log/branch readers, unified `detectPatchFileLifecycle`, reconciled unresolved conflict counts, rejected combined conflict patches in `splitRawPatch`, fixed `isThemeApplied()` / `--shiki-*` inline mirroring, removed dead `gitCommitMessage` rules + 24 unused vars, added Windows `itWithGitTimeout`, and wired keyboard resizing on `ResizeHandle` ([`#434`](https://github.com/heyhuynhgiabuu/openpi/pull/434)).
+- **v0.11 stabilization** — added `--no-color` to `getGitCommitDiff` and the conflict numstat query (completing `--no-color` coverage across Git diff/numstat/log/branch readers), unified `detectPatchFileLifecycle`, reconciled unresolved conflict counts, rejected combined conflict patches in `splitRawPatch`, fixed `isThemeApplied()` / `--shiki-*` inline mirroring, removed dead `gitCommitMessage` rules + 24 unused vars, added Windows `itWithGitTimeout`, and wired keyboard resizing on `ResizeHandle` ([`#434`](https://github.com/heyhuynhgiabuu/openpi/pull/434)).
 - **Mobile PWA dual-SSE revocation race & fail-closed loopback bind** — forwarded `unauthorized` frames from `pwa/LiveView.tsx` to `handleRevoked()` so a 401 on the `LiveView` stream no longer clears the token silently before `App` redirects to `Pair`, and added prototype-safe `resolveRemoteBind()` normalizing `127.0.0.1`/`localhost`/`::1`/`[::1]` while throwing on unrecognized `OPENPI_REMOTE_HOST` values instead of falling back to all interfaces ([`#440`](https://github.com/heyhuynhgiabuu/openpi/pull/440)).
 
 ## [0.11.0] - 2026-12-20
