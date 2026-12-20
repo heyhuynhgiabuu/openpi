@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@ear
 import { createRegistry } from '@earendil-works/pi-durable'
 import { openDurableHarness } from '../electron/pi/durable/harness'
 import { loadMcpExtension, startMcpServers } from '../electron/pi/durable/mcp'
-import { loadDurableMcpConfig, mcpNamespace } from '../electron/pi/durable/mcpConfig'
+import { loadDurableMcpConfig } from '../electron/pi/durable/mcpConfig'
 import { MCP_ECHO_PREFIX } from './fixtures/mcp-stdio-server.js'
 
 /**

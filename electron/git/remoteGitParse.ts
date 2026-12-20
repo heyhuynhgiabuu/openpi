@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { countDiffLines } from '../../src/lib/diffCount'
+import { countDiffLines, detectPatchFileLifecycle } from '../../src/lib/diffCount'
 import type { GitChangedFile, GitFileDiff, GitStatusResult } from '../../src/lib/ipc'
 import { effectiveStatus } from './gitInternal'
 import { remoteRelative } from './remotePath'
@@ -30,10 +30,10 @@ export function buildRemoteDiffResult(
   safePath: string,
   rawPatch: string,
   oldContent: string | undefined,
-  newContent: string | undefined,
-  allowNew: boolean
+  newContent: string | undefined
 ): GitFileDiff {
   const { added, removed } = countDiffLines(rawPatch)
+  const { isNew, isDeleted } = detectPatchFileLifecycle(rawPatch)
   return {
     path: safePath,
     rawPatch,
@@ -41,8 +41,8 @@ export function buildRemoteDiffResult(
     newContent,
     totalAdded: added,
     totalRemoved: removed,
-    isNew: allowNew && added > 0 && removed === 0,
-    isDeleted: removed > 0 && added === 0,
+    isNew,
+    isDeleted,
   }
 }
 

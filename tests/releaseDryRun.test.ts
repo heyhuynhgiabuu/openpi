@@ -45,7 +45,7 @@ function validateScript(build: string): string {
   return step
     .slice(runIndex + 'run: |'.length)
     .split('\n')
-    .filter((line, index, lines) => !(index === 0 && line.trim() === ''))
+    .filter((line, index) => !(index === 0 && line.trim() === ''))
     .map((line) => line.replace(/^ {10}/, ''))
     .join('\n')
 }

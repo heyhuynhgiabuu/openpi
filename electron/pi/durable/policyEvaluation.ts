@@ -15,7 +15,7 @@ import {
   planOrchestratorBashGate,
   planOrchestratorMcpGate,
 } from './orchestratorPolicy'
-import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
+import type { PolicyGrantMeta } from './policyDoc'
 import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
 import {

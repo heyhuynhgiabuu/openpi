@@ -11,8 +11,6 @@ import type { Message } from '../src/types/session'
  */
 
 type Setter = (updater: Message[] | ((previous: Message[]) => Message[])) => void
-/** The signal setter, typed loosely so the stub does not have to mirror Solid's overloads. */
-type SignalSetter = (value: Message[] | ((previous: Message[]) => Message[])) => void
 
 let resolveRead: ((page: SessionHistoryPage) => void) | undefined
 let getSessionMessages: ReturnType<typeof vi.fn>

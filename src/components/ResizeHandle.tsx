@@ -22,6 +22,8 @@ interface ResizeHandleProps {
   onResizeEnd?: () => void
   /** Extra CSS class to apply to the handle element */
   class?: string
+  /** Optional accessible label; defaults based on resize direction */
+  ariaLabel?: string
 }
 
 export const ResizeHandle: Component<ResizeHandleProps> = (props) => {
@@ -52,11 +54,32 @@ export const ResizeHandle: Component<ResizeHandleProps> = (props) => {
     window.addEventListener('mouseup', onUp)
   }
 
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = event.shiftKey ? 48 : 16
+    let delta = 0
+    if (isH()) {
+      if (event.key === 'ArrowRight') delta = step
+      else if (event.key === 'ArrowLeft') delta = -step
+    } else {
+      if (event.key === 'ArrowDown') delta = step
+      else if (event.key === 'ArrowUp') delta = -step
+    }
+    if (delta === 0) return
+    event.preventDefault()
+    props.onResize(delta)
+    props.onResizeEnd?.()
+  }
+
   return (
     <div
       class={`resize-handle resize-handle--${isH() ? 'h' : 'v'}${props.class ? ` ${props.class}` : ''}`}
       onMouseDown={onMouseDown}
+      onKeyDown={onKeyDown}
       role="separator"
+      tabindex={0}
+      aria-label={
+        props.ariaLabel ?? (isH() ? 'Resize panel horizontally' : 'Resize panel vertically')
+      }
       aria-orientation={isH() ? 'vertical' : 'horizontal'}
     />
   )

@@ -22,6 +22,7 @@ import {
   gitRefsResultSchema,
   gitStatusResultSchema,
   gitSyncResultSchema,
+  type GitChangedFile,
 } from '../src/lib/ipc'
 
 // Pin git identity env vars for every git operation in this file.
@@ -159,7 +160,7 @@ describe('getGitStatus', () => {
     }
   )
 
-  it('marks detached HEAD explicitly', async () => {
+  itWithGitTimeout('marks detached HEAD explicitly', async () => {
     const repo = makeWorkspace()
     initRepo(repo)
     writeFileSync(join(repo, 'README.md'), 'initial\n')
@@ -200,7 +201,7 @@ describe('syncRemote', () => {
     expect(runGit(root, ['--git-dir', remote, 'log', '--oneline', '-1'])).toContain('change readme')
   })
 
-  it('returns a typed failure when pushing without an upstream', async () => {
+  itWithGitTimeout('returns a typed failure when pushing without an upstream', async () => {
     const repo = makeWorkspace()
     initRepo(repo)
     writeFileSync(join(repo, 'README.md'), 'initial\n')
@@ -248,7 +249,7 @@ describe('git refs and branch checkout', () => {
     expect(refs.stashes[0]?.message).toContain('saved work')
   })
 
-  it('blocks branch checkout when the worktree is dirty', async () => {
+  itWithGitTimeout('blocks branch checkout when the worktree is dirty', async () => {
     const repo = makeWorkspace()
     initRepo(repo)
     writeFileSync(join(repo, 'README.md'), 'initial\n')
@@ -267,40 +268,43 @@ describe('git refs and branch checkout', () => {
 })
 
 describe('getGitHistory', () => {
-  it('returns recent commits with author, refs, short hashes, graph, and file stats', async () => {
-    const repo = makeWorkspace()
-    initRepo(repo)
-    writeFileSync(join(repo, 'README.md'), 'initial\n')
-    commitPaths(repo, 'initial commit', ['README.md'])
-    writeFileSync(join(repo, 'feature.txt'), 'feature\n')
-    commitPaths(repo, 'add feature workflow', ['feature.txt'])
+  itWithGitTimeout(
+    'returns recent commits with author, refs, short hashes, graph, and file stats',
+    async () => {
+      const repo = makeWorkspace()
+      initRepo(repo)
+      writeFileSync(join(repo, 'README.md'), 'initial\n')
+      commitPaths(repo, 'initial commit', ['README.md'])
+      writeFileSync(join(repo, 'feature.txt'), 'feature\n')
+      commitPaths(repo, 'add feature workflow', ['feature.txt'])
 
-    const history = await getGitHistory(repo, '', 10)
+      const history = await getGitHistory(repo, '', 10)
 
-    expect(gitHistoryResultSchema.parse(history)).toEqual(history)
-    expect(history.commits[0]).toMatchObject({
-      message: 'add feature workflow',
-      authorName: 'OpenPi Test',
-      authorEmail: 'openpi@example.com',
-    })
-    expect(history.commits[0]?.shortHash).toHaveLength(7)
-    expect(history.commits[0]?.graph).toBeDefined()
-    expect(history.commits[0]?.parentHashes).toEqual(expect.any(Array))
-    expect(typeof history.commits[0]?.stats).toBe('string')
+      expect(gitHistoryResultSchema.parse(history)).toEqual(history)
+      expect(history.commits[0]).toMatchObject({
+        message: 'add feature workflow',
+        authorName: 'OpenPi Test',
+        authorEmail: 'openpi@example.com',
+      })
+      expect(history.commits[0]?.shortHash).toHaveLength(7)
+      expect(history.commits[0]?.graph).toBeDefined()
+      expect(history.commits[0]?.parentHashes).toEqual(expect.any(Array))
+      expect(typeof history.commits[0]?.stats).toBe('string')
 
-    // graphRows should have all commit rows plus any graph-only rows
-    expect(history.graphRows.length).toBeGreaterThanOrEqual(history.commits.length)
-    // Every commit row in graphRows should reference a valid commit hash
-    for (const row of history.graphRows) {
-      if (row.commitHash) {
-        expect(history.commits.some((c) => c.hash === row.commitHash)).toBe(true)
+      // graphRows should have all commit rows plus any graph-only rows
+      expect(history.graphRows.length).toBeGreaterThanOrEqual(history.commits.length)
+      // Every commit row in graphRows should reference a valid commit hash
+      for (const row of history.graphRows) {
+        if (row.commitHash) {
+          expect(history.commits.some((c) => c.hash === row.commitHash)).toBe(true)
+        }
       }
+      // First graph row should have a commit dot (column with char '*')
+      expect(history.graphRows[0]?.columns.some((c) => c.char === '*')).toBe(true)
     }
-    // First graph row should have a commit dot (column with char '*')
-    expect(history.graphRows[0]?.columns.some((c) => c.char === '*')).toBe(true)
-  })
+  )
 
-  it('filters commits by query in the Git host', async () => {
+  itWithGitTimeout('filters commits by query in the Git host', async () => {
     const repo = makeWorkspace()
     initRepo(repo)
     writeFileSync(join(repo, 'README.md'), 'initial\n')
@@ -318,32 +322,34 @@ describe('getGitHistory', () => {
 
 describe('generateCommitMessage', () => {
   it('produces feat: for added files', () => {
-    const files = [
+    const files: GitChangedFile[] = [
       {
         path: 'src/components/git/DiffViewer.tsx',
         status: 'A',
         staged: true,
-        additions: 120,
-        deletions: 0,
+        added: 120,
+        removed: 0,
       },
     ]
-    const msg = generateCommitMessage(files as never)
+    const msg = generateCommitMessage(files)
     expect(msg).toMatch(/^feat/)
     expect(msg).toContain('DiffViewer.tsx')
   })
 
   it('produces chore: for deleted files', () => {
-    const files = [{ path: 'src/old.ts', status: 'D', staged: true, additions: 0, deletions: 50 }]
-    const msg = generateCommitMessage(files as never)
+    const files: GitChangedFile[] = [
+      { path: 'src/old.ts', status: 'D', staged: true, added: 0, removed: 50 },
+    ]
+    const msg = generateCommitMessage(files)
     expect(msg).toMatch(/^chore/)
     expect(msg).toContain('remove')
   })
 
   it('detects git scope from electron/gitHost.ts', () => {
-    const files = [
-      { path: 'electron/gitHost.ts', status: 'M', staged: true, additions: 10, deletions: 5 },
+    const files: GitChangedFile[] = [
+      { path: 'electron/gitHost.ts', status: 'M', staged: true, added: 10, removed: 5 },
     ]
-    const msg = generateCommitMessage(files as never)
+    const msg = generateCommitMessage(files)
     expect(msg).toContain('(git)')
   })
 
@@ -353,7 +359,7 @@ describe('generateCommitMessage', () => {
 })
 
 describe('commitFiles options', () => {
-  it('supports signoff commits', async () => {
+  itWithGitTimeout('supports signoff commits', async () => {
     const repo = makeWorkspace()
     initRepo(repo)
     writeFileSync(join(repo, 'README.md'), 'initial\n')
@@ -367,7 +373,7 @@ describe('commitFiles options', () => {
     expect(body).toContain('Signed-off-by: OpenPi Test <openpi@example.com>')
   })
 
-  it('supports amending the previous commit', async () => {
+  itWithGitTimeout('supports amending the previous commit', async () => {
     const repo = makeWorkspace()
     initRepo(repo)
     writeFileSync(join(repo, 'README.md'), 'initial\n')

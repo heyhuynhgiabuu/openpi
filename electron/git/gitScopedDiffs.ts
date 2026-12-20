@@ -6,7 +6,7 @@
 import { parseNumstatZEntries } from './numstatZ'
 import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
-import { countDiffLines } from '../../src/lib/diffCount'
+import { countDiffLines, detectPatchFileLifecycle } from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
 import { readTruncatedDiffBytes } from './gitInternal'
 import { runBoundedGitDiff } from './gitPatchTruncate'
@@ -22,13 +22,14 @@ async function buildScopedPatchDiff(
   fromPath?: string
 ): Promise<GitFileDiff> {
   const { added, removed } = countDiffLines(patch.stdout)
+  const { isNew, isDeleted } = detectPatchFileLifecycle(patch.stdout)
   const diff: GitFileDiff = {
     path: filePath,
     rawPatch: patch.stdout,
     totalAdded: added,
     totalRemoved: removed,
-    isNew: added > 0 && removed === 0,
-    isDeleted: removed > 0 && added === 0,
+    isNew,
+    isDeleted,
   }
   if (patch.truncated) {
     diff.truncatedFromBytes = await readTruncatedDiffBytes(

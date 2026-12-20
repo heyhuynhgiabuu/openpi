@@ -23,10 +23,6 @@ function tmpDir(): string {
   return dir
 }
 
-interface FakeAgent {
-  [key: string]: unknown
-}
-
 /** Stub of pi-task's helpers module honoring the discoverAgents contract.
  * Accepts unknown entries so tests can feed malformed shapes. */
 function fakeHelpers(agents: unknown[]) {

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitFileDiff } from '../electron/git/gitDiffStatus'
+import { getGitCommitDiff, getGitFileDiff, getGitStatus } from '../electron/git/gitDiffStatus'
 import { createTestRepo, type TestRepo } from './helpers/gitRepo'
 
 /** One conflict setup: what each side committed, and an optional hand-resolved worktree. */
@@ -206,4 +206,83 @@ describe('getGitFileDiff for untracked and deleted files (integration)', () => {
     expect(diff.totalAdded).toBe(0)
     expect(diff.totalRemoved).toBe(0)
   })
+
+  it('reports accurate counts with git color.ui=always across commit, file, and status readers', async () => {
+    await repo.git.addConfig('color.ui', 'always')
+    repo.write(FILE, `${THREE_LINES}added line\n`)
+    await repo.stage()
+    await repo.commit('add line')
+    const hash = (await repo.git.revparse(['HEAD'])).trim()
+
+    repo.write(FILE, `${THREE_LINES}added line\nworking line\n`)
+
+    const commitDiff = await getGitCommitDiff(repo.cwd, hash, FILE)
+    const fileDiff = await getGitFileDiff(repo.cwd, FILE, { scope: 'unstaged' })
+    const status = await getGitStatus(repo.cwd)
+
+    expect(commitDiff.totalAdded).toBe(1)
+    expect(commitDiff.totalRemoved).toBe(0)
+    expect(commitDiff.isNew).toBe(false)
+    expect(commitDiff.isDeleted).toBe(false)
+    expect(fileDiff.totalAdded).toBe(1)
+    expect(fileDiff.totalRemoved).toBe(0)
+    expect(status.files.find((f) => f.path === FILE)).toMatchObject({ added: 1, removed: 0 })
+  }, 60_000)
+
+  it('derives isNew and isDeleted from patch headers for staged, edited, and multi-file commit diffs', async () => {
+    repo.write('src/staged-new.ts', 'export const created = true\n')
+    repo.write('src/dir/one.ts', 'one\n')
+    repo.write('src/dir/two.ts', 'two\n')
+    await repo.stage()
+
+    const stagedNew = await getGitFileDiff(repo.cwd, 'src/staged-new.ts', { scope: 'staged' })
+    expect(stagedNew.isNew).toBe(true)
+    expect(stagedNew.isDeleted).toBe(false)
+
+    await repo.commit('add files')
+    const addCommit = (await repo.git.revparse(['HEAD'])).trim()
+
+    // Whole-commit and directory commit diffs cover multiple files, so lifecycle stays false/false.
+    const wholeCommit = await getGitCommitDiff(repo.cwd, addCommit)
+    const dirCommit = await getGitCommitDiff(repo.cwd, addCommit, 'src/dir')
+    const singleCommit = await getGitCommitDiff(repo.cwd, addCommit, 'src/staged-new.ts')
+    expect(wholeCommit.isNew).toBe(false)
+    expect(dirCommit.isNew).toBe(false)
+    expect(singleCommit.isNew).toBe(true)
+
+    // Add-only edit on an existing file is not new; remove-only edit is not deleted.
+    repo.write(FILE, `${THREE_LINES}extra\n`)
+    const addOnly = await getGitFileDiff(repo.cwd, FILE, { scope: 'unstaged' })
+    expect(addOnly.isNew).toBe(false)
+    expect(addOnly.isDeleted).toBe(false)
+
+    repo.write(FILE, 'line 1\n')
+    const removeOnly = await getGitFileDiff(repo.cwd, FILE, { scope: 'unstaged' })
+    expect(removeOnly.isNew).toBe(false)
+    expect(removeOnly.isDeleted).toBe(false)
+  }, 60_000)
+
+  it('matches getGitFileDiff counts in getGitStatus for an unmerged conflicted path', async () => {
+    await repo.git.checkoutLocalBranch('other')
+    repo.write(FILE, 'line 1\nTHEIRS\nline 3\n')
+    await repo.stage()
+    await repo.commit('theirs')
+
+    await repo.git.checkout('main')
+    repo.write(FILE, 'line 1\nOURS\nline 3\n')
+    await repo.stage()
+    await repo.commit('ours')
+
+    await repo.git.merge(['other']).catch(() => undefined)
+
+    const diff = await getGitFileDiff(repo.cwd, FILE, { scope: 'unstaged' })
+    const status = await getGitStatus(repo.cwd)
+    const row = status.files.find((f) => f.path === FILE)
+
+    expect(row?.status).toBe('U')
+    expect({ added: row?.added, removed: row?.removed }).toEqual({
+      added: diff.totalAdded,
+      removed: diff.totalRemoved,
+    })
+  }, 60_000)
 })

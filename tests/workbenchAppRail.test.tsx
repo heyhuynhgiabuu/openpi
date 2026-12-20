@@ -167,7 +167,7 @@ afterEach(() => {
 
 function renderWorkbench(initialHome = false) {
   const [homescreenOpen, setHomescreenOpen] = createSignal(initialHome)
-  const [sidePanelExpanded, setSidePanelExpanded] = createSignal(false)
+  const [sidePanelExpanded] = createSignal(false)
   const onOpenExistingSession = vi.fn(async (_target: { path: string }) => undefined)
   let cleanupKeydown: (() => void) | undefined
 

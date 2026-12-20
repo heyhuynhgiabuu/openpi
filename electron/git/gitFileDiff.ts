@@ -5,7 +5,11 @@
 
 import simpleGit from 'simple-git'
 import type { GitFileDiff } from '../../src/lib/ipc'
-import { countContentLines, countDiffLines } from '../../src/lib/diffCount'
+import {
+  countContentLines,
+  countDiffLines,
+  detectPatchFileLifecycle,
+} from '../../src/lib/diffCount'
 import { withGitLock } from './gitLock'
 import {
   effectiveStatus,
@@ -35,16 +39,17 @@ async function buildTrackedFileDiff(
   filePath: string,
   patch: { stdout: string; truncated: boolean },
   source: 'working' | 'index' | 'branch',
-  options: { allowNew: boolean; baseRef?: string }
+  options: { baseRef?: string } = {}
 ): Promise<GitFileDiff> {
   const { added, removed } = countDiffLines(patch.stdout)
+  const { isNew, isDeleted } = detectPatchFileLifecycle(patch.stdout)
   const baseDiff: GitFileDiff = {
     path: filePath,
     rawPatch: patch.stdout,
     totalAdded: added,
     totalRemoved: removed,
-    isNew: options.allowNew && added > 0 && removed === 0,
-    isDeleted: removed > 0 && added === 0,
+    isNew,
+    isDeleted,
   }
   if (patch.truncated) {
     return {
@@ -122,7 +127,6 @@ export async function getGitFileDiff(
         ])
         if (!patch.stdout.trim()) return emptyFileDiff(filePath)
         return buildTrackedFileDiff(cwd, git, filePath, patch, 'branch', {
-          allowNew: true,
           baseRef: base,
         })
       }
@@ -139,7 +143,7 @@ export async function getGitFileDiff(
           filePath,
         ])
         if (!patch.stdout.trim()) return emptyFileDiff(filePath)
-        return buildTrackedFileDiff(cwd, git, filePath, patch, 'index', { allowNew: false })
+        return buildTrackedFileDiff(cwd, git, filePath, patch, 'index')
       }
 
       // ─── Unstaged scope: working tree vs index ───────────────────────────
@@ -153,7 +157,7 @@ export async function getGitFileDiff(
           filePath,
         ])
         if (!patch.stdout.trim()) return readUntrackedFileDiff(cwd, git, filePath)
-        return buildTrackedFileDiff(cwd, git, filePath, patch, 'working', { allowNew: true })
+        return buildTrackedFileDiff(cwd, git, filePath, patch, 'working')
       }
 
       // ─── Auto scope: fallback chain (unstaged → staged → untracked) ──────
@@ -176,9 +180,9 @@ export async function getGitFileDiff(
           filePath,
         ])
         if (!stagedPatch.stdout.trim()) return readUntrackedFileDiff(cwd, git, filePath)
-        return buildTrackedFileDiff(cwd, git, filePath, stagedPatch, 'index', { allowNew: false })
+        return buildTrackedFileDiff(cwd, git, filePath, stagedPatch, 'index')
       }
-      return buildTrackedFileDiff(cwd, git, filePath, patch, 'working', { allowNew: true })
+      return buildTrackedFileDiff(cwd, git, filePath, patch, 'working')
     } catch {
       return {
         path: filePath,
@@ -200,17 +204,20 @@ export async function getGitCommitDiff(
   assertCommitHash(hash)
   const git = simpleGit({ baseDir: cwd })
   try {
-    const args = ['diff-tree', '--no-commit-id', '-r', '-p', hash, '--unified=3']
+    const args = ['diff-tree', '--no-commit-id', '--no-color', '-r', '-p', hash, '--unified=3']
     if (filePath) args.push('--', filePath)
     const raw = await git.raw(args)
     const { added, removed } = countDiffLines(raw)
+    const { isNew, isDeleted } = filePath
+      ? detectPatchFileLifecycle(raw)
+      : { isNew: false, isDeleted: false }
     return {
       path: filePath ?? hash,
       rawPatch: raw,
       totalAdded: added,
       totalRemoved: removed,
-      isNew: false,
-      isDeleted: false,
+      isNew,
+      isDeleted,
     }
   } catch {
     return {

@@ -167,10 +167,8 @@ export async function importSessionFile(filePath: string): Promise<ImportResult>
   const chain: string[] = []
   let cursor = order.at(-1)
   const seen = new Set<string>()
-  let cycle = false
   while (cursor !== undefined) {
     if (seen.has(cursor)) {
-      cycle = true
       skipped.push(`cycle in parentId chain at entry ${cursor}`)
       break
     }

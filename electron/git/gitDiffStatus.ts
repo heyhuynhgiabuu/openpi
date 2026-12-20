@@ -71,6 +71,15 @@ export async function getWorkspaceSummary(cwd: string): Promise<WorkspaceSummary
   }
 }
 
+function isUnmergedStatus(index: string, workingDir: string): boolean {
+  return (
+    index === 'U' ||
+    workingDir === 'U' ||
+    (index === 'A' && workingDir === 'A') ||
+    (index === 'D' && workingDir === 'D')
+  )
+}
+
 export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
@@ -98,16 +107,30 @@ export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
       stagedMap.set(entry.path, { added: entry.added, removed: entry.removed })
     }
 
+    const hasUnmerged = statusFiles.some((f) => isUnmergedStatus(f.index, f.working_dir))
+    // Query HEAD only when a conflict exists so clean repos pay zero extra git spawn.
+    const conflictNumstat = hasUnmerged
+      ? await git
+          .raw(['diff', 'HEAD', '--numstat', '-z', '--no-color', '--relative'])
+          .catch(() => '')
+      : ''
+    const conflictMap = new Map<string, { added: number; removed: number }>()
+    for (const entry of parseNumstatZEntries(conflictNumstat)) {
+      conflictMap.set(entry.path, { added: entry.added, removed: entry.removed })
+    }
+
     const files: GitChangedFile[] = statusFiles.map((f) => {
       const isStaged = f.index !== ' ' && f.index !== '?' && f.index !== ''
       const stagedStats = stagedMap.get(f.path) ?? { added: 0, removed: 0 }
       const unstagedStats = unstagedMap.get(f.path) ?? { added: 0, removed: 0 }
-      const stats = isStaged
-        ? {
-            added: stagedStats.added + unstagedStats.added,
-            removed: stagedStats.removed + unstagedStats.removed,
-          }
-        : unstagedStats
+      const stats = isUnmergedStatus(f.index, f.working_dir)
+        ? (conflictMap.get(f.path) ?? { added: 0, removed: 0 })
+        : isStaged
+          ? {
+              added: stagedStats.added + unstagedStats.added,
+              removed: stagedStats.removed + unstagedStats.removed,
+            }
+          : unstagedStats
       return {
         path: f.path,
         status: effectiveStatus(f.index, f.working_dir),

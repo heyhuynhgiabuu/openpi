@@ -1,4 +1,4 @@
-import type { AssistantMessage, Message, ToolResultMessage } from '@earendil-works/pi-ai'
+import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai'
 import type { EntryRecord } from '@earendil-works/pi-durable'
 import { CompactionEntry } from '@earendil-works/pi-durable'
 import { createCompactionProjector } from './liveCompaction'
@@ -10,7 +10,6 @@ import {
   makeDeltaEvent,
   parseInboxItems,
   parseLiveState,
-  type ParsedLiveState,
   textPartsOf,
   toolCallIdsOf,
 } from './liveDocs'

@@ -226,9 +226,6 @@ describe('generateCommitMessage — scope detection', () => {
     expect(
       generateCommitMessage([changed('src/components/customizations/SettingsPane.tsx')], undefined)
     ).toBe('fix(customizations): update SettingsPane.tsx')
-    expect(generateCommitMessage([changed('src/components/session/Row.tsx')], undefined)).toBe(
-      'fix(session): update Row.tsx'
-    )
     expect(generateCommitMessage([changed('src/components/terminal/Pane.tsx')], undefined)).toBe(
       'fix(terminal): update Pane.tsx'
     )

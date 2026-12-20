@@ -30,14 +30,20 @@ export function splitRawPatch(raw: string): string[] {
   if (!raw) return []
 
   const normalized = raw.replace(/\r\n/g, '\n')
+  const lines = normalized.split('\n')
+
+  // Combined conflict patches (`@@@`) cannot be applied with `git apply`.
+  if (lines.some((line) => line.startsWith('@@@'))) {
+    return []
+  }
+
   const header = extractFileHeader(normalized)
 
   // No @@ hunks — return the whole thing as a single patch
-  if (!normalized.includes('@@ ')) {
+  if (!lines.some((line) => line.startsWith('@@ '))) {
     return normalized.trim() ? [normalized] : []
   }
 
-  const lines = normalized.split('\n')
   const hunks: string[] = []
   let currentHunk: string[] = []
 

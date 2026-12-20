@@ -3,8 +3,8 @@
  * spend, and per-session load. All inputs arrive as accessors from the card.
  */
 
-import { For, Show } from 'solid-js'
-import { formatCacheHitRate, formatCostPerSession, formatRangeSpan } from './usageFormat'
+import { Show } from 'solid-js'
+import { formatCacheHitRate, formatCostPerSession } from './usageFormat'
 import { formatCurrency } from '../../lib/sessionView'
 import { formatTokenMetric } from './usageFormat'
 

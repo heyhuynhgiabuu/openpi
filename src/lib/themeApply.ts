@@ -154,23 +154,30 @@ export function applyThemeTokens(tokens: ThemeTokens): void {
   }
 
   // ── Shiki token colours ──────────────────────────────────────────────────
-  // Re-read computed values AFTER all palette vars have been written above,
-  // then mirror them into the --shiki-* tokens used by the css-variables theme.
-  // This keeps syntax highlighting in sync with whatever palette is active.
-  const cs = getComputedStyle(document.documentElement)
-  const _inset =
-    cs.getPropertyValue('--surface-inset').trim() || cs.getPropertyValue('--surface-soft').trim()
-  const _ink = cs.getPropertyValue('--ink').trim()
-  const _stone = cs.getPropertyValue('--stone').trim()
-  const _mute = cs.getPropertyValue('--mute').trim()
-  const _graphite = cs.getPropertyValue('--graphite').trim()
-  const _accent = cs.getPropertyValue('--accent').trim()
-  if (_inset) set('--shiki-color-background', _inset)
-  if (_ink) set('--shiki-color-text', _ink)
-  if (_stone) set('--shiki-token-comment', _stone)
-  if (_mute) set('--shiki-token-punctuation', _mute)
-  if (_graphite) set('--shiki-token-parameter', _graphite)
-  if (_accent) set('--shiki-token-keyword', _accent)
+  // Only mirror computed palette values into --shiki-* when this theme mapped
+  // at least one token; otherwise leave :root defaults untouched so unmappable
+  // themes neither leak inline styles nor masquerade as applied.
+  const appliedAny = OPENPI_OWN_VARS.some(
+    (varName) =>
+      !varName.startsWith('--shiki-') &&
+      document.documentElement.style.getPropertyValue(varName).trim() !== ''
+  )
+  if (appliedAny) {
+    const cs = getComputedStyle(document.documentElement)
+    const _inset =
+      cs.getPropertyValue('--surface-inset').trim() || cs.getPropertyValue('--surface-soft').trim()
+    const _ink = cs.getPropertyValue('--ink').trim()
+    const _stone = cs.getPropertyValue('--stone').trim()
+    const _mute = cs.getPropertyValue('--mute').trim()
+    const _graphite = cs.getPropertyValue('--graphite').trim()
+    const _accent = cs.getPropertyValue('--accent').trim()
+    if (_inset) set('--shiki-color-background', _inset)
+    if (_ink) set('--shiki-color-text', _ink)
+    if (_stone) set('--shiki-token-comment', _stone)
+    if (_mute) set('--shiki-token-punctuation', _mute)
+    if (_graphite) set('--shiki-token-parameter', _graphite)
+    if (_accent) set('--shiki-token-keyword', _accent)
+  }
 
   // Persist for restore on next launch
   persistAppliedVars()
@@ -189,6 +196,10 @@ function persistAppliedVars(): void {
   for (const v of OPENPI_OWN_VARS) {
     const val = root.style.getPropertyValue(v).trim()
     if (val) snapshot[v] = val
+  }
+  if (Object.keys(snapshot).length === 0) {
+    localStorage.removeItem(STORAGE_KEY)
+    return
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
 }

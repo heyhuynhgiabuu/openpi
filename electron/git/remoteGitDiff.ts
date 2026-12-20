@@ -216,13 +216,12 @@ async function finalizeRemoteScopedDiff(
   safePath: string,
   scope: 'unstaged' | 'staged' | 'branch',
   diffRes: { stdout: string; truncated: boolean; totalBytes: number },
-  allowNew: boolean,
   loadContents: () => Promise<[string | undefined, string | undefined]>,
   baseRef?: string
 ): Promise<GitFileDiff> {
   if (diffRes.truncated) {
     return {
-      ...buildRemoteDiffResult(safePath, diffRes.stdout, undefined, undefined, allowNew),
+      ...buildRemoteDiffResult(safePath, diffRes.stdout, undefined, undefined),
       truncatedFromBytes: await readRemoteTruncatedDiffBytes(
         ctx,
         safePath,
@@ -233,7 +232,7 @@ async function finalizeRemoteScopedDiff(
     }
   }
   const [oldContent, newContent] = await loadContents()
-  return buildRemoteDiffResult(safePath, diffRes.stdout, oldContent, newContent, allowNew)
+  return buildRemoteDiffResult(safePath, diffRes.stdout, oldContent, newContent)
 }
 
 function runRemoteDiff(ctx: RemoteGitContext, extraArgs: readonly string[], safePath: string) {
@@ -267,7 +266,6 @@ export async function buildRemoteScopedDiff(
       safePath,
       'branch',
       diffRes,
-      true,
       () =>
         Promise.all([
           readRemoteGitShow(ctx, `${baseRef}:${safePath}`),
@@ -280,7 +278,7 @@ export async function buildRemoteScopedDiff(
   if (scope === 'staged') {
     const diffRes = await runRemoteDiff(ctx, ['--staged'], safePath)
     if (!diffRes.ok || !diffRes.stdout.trim()) return emptyRemoteFileDiff(safePath)
-    return finalizeRemoteScopedDiff(ctx, safePath, 'staged', diffRes, false, () =>
+    return finalizeRemoteScopedDiff(ctx, safePath, 'staged', diffRes, () =>
       Promise.all([
         readRemoteGitShow(ctx, `HEAD:${safePath}`),
         readRemoteGitShow(ctx, `:0:${safePath}`),
@@ -290,7 +288,7 @@ export async function buildRemoteScopedDiff(
 
   const diffRes = await runRemoteDiff(ctx, [], safePath)
   if (!diffRes.ok || !diffRes.stdout.trim()) return readRemoteUntrackedDiff(ctx, safePath)
-  return finalizeRemoteScopedDiff(ctx, safePath, 'unstaged', diffRes, true, () =>
+  return finalizeRemoteScopedDiff(ctx, safePath, 'unstaged', diffRes, () =>
     Promise.all([readRemoteGitShow(ctx, `:0:${safePath}`), readRemoteWorkingFile(ctx, safePath)])
   )
 }

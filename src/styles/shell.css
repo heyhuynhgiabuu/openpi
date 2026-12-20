@@ -968,10 +968,18 @@ body.panel-dragging {
   background: transparent;
   transition: background 120ms;
 }
+.resize-handle:focus-visible {
+  outline: none;
+}
 .resize-handle--h:hover::after,
 .resize-handle--h:active::after {
   background: var(--primary, #5b6af8);
   opacity: 0.55;
+}
+.resize-handle--h:focus-visible::after {
+  inset: 0 -1px;
+  background: var(--accent, var(--primary, #5b6af8));
+  opacity: 0.9;
 }
 .resize-handle--v {
   height: 5px;
@@ -995,6 +1003,11 @@ body.panel-dragging {
 .resize-handle--v:active::after {
   background: var(--primary, #5b6af8);
   opacity: 0.55;
+}
+.resize-handle--v:focus-visible::after {
+  inset: 1px 0;
+  background: var(--accent, var(--primary, #5b6af8));
+  opacity: 0.9;
 }
 
 .main-panel {
