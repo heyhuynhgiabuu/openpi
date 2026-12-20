@@ -15,7 +15,6 @@ import {
 } from './usageFormat'
 import { aggregateProviders } from './usageAggregates'
 import { rangeLabel, rangeToDays, RANGE_KEYS, type RangeKey } from './usageRange'
-import { heatmapWeeksForRange } from './usageHeatmap'
 import { sumCacheSavingsForModels } from './usagePricing'
 import { downloadUsageCsv, downloadUsageJson } from './usageExport'
 import { ModelUsagePanel } from './ModelUsagePanel'

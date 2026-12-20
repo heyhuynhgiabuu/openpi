@@ -153,12 +153,21 @@ describe('shiki token mirroring', () => {
     expect(read('--shiki-token-keyword')).toBe('#cba6f7')
   })
 
-  it('mirrors the stylesheet default when the palette does not set that var', () => {
+  it('leaves shiki vars untouched when no palette tokens map', () => {
     applyThemeTokens({ vars: {}, colors: {} })
 
-    // A real browser resolves these from index.css; the seeded inline values
-    // stand in for it here.
-    expect(read('--shiki-color-background')).toBe('#0d0d0f')
+    expect(read('--shiki-color-background')).toBe('')
+    expect(read('--shiki-color-text')).toBe('')
+    expect(read('--shiki-token-comment')).toBe('')
+    expect(read('--shiki-token-punctuation')).toBe('')
+    expect(read('--shiki-token-parameter')).toBe('')
+    expect(read('--shiki-token-keyword')).toBe('')
+  })
+
+  it('mirrors stylesheet defaults for unmapped shiki vars when a sparse palette maps at least one token', () => {
+    applyThemeTokens({ vars: { crust: '#11111b' }, colors: {} })
+
+    expect(read('--shiki-color-background')).toBe('#11111b')
     expect(read('--shiki-color-text')).toBe('#f7f3ee')
     expect(read('--shiki-token-comment')).toBe('#68625d')
     expect(read('--shiki-token-punctuation')).toBe('#817a73')

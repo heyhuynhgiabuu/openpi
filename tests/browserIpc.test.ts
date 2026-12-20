@@ -196,7 +196,7 @@ describe('browser IPC handlers', () => {
     registerBrowserIpc({
       ipcMain,
       getMainWindow: () => currentWin,
-      createController: (win) => {
+      createController: (_win) => {
         const controller = fakeController(() => ({ type: 'ok', url: 'https://x/' }))
         made.push(controller)
         return controller

@@ -125,11 +125,7 @@ vi.mock('../electron/services/windowState', () => ({
   loadWindowState: vi.fn(() => ({ width: 1280, height: 820 })),
 }))
 
-import {
-  isActivePreviewUrl,
-  resetPreviewSlotsForTests,
-  setPreviewSlot,
-} from '../electron/services/previewProtocol'
+import { resetPreviewSlotsForTests, setPreviewSlot } from '../electron/services/previewProtocol'
 import { createMainWindow, isRendererDocumentUrl } from '../electron/services/windowHost'
 
 function makeWindow() {

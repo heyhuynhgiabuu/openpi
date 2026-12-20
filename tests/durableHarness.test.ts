@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { openDurableHarness } from '../electron/pi/durable/harness'
 import type { DurableHarness } from '../electron/pi/durable/types'
 

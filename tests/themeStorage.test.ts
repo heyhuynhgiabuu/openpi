@@ -148,14 +148,26 @@ describe('isThemeApplied', () => {
     }
   })
 
-  it('reports true for a palette whose tokens it cannot map', () => {
+  it('reports false and writes no shiki defaults for a palette whose tokens it cannot map', () => {
     applyThemeTokens({ vars: { unknownKey: '#123456' }, colors: {} })
 
-    // Nothing from the theme lands, but the shiki vars are mirrored from the
-    // stylesheet palette, so a snapshot exists. Whether that should count as
-    // "custom theme applied" is a product question, tracked in STATUS.md.
-    expect(stored()).toEqual(sheetShiki)
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(read('--shiki-color-background')).toBe('')
+    expect(read('--shiki-color-text')).toBe('')
+    expect(read('--shiki-token-keyword')).toBe('')
+    expect(isThemeApplied()).toBe(false)
+  })
+
+  it('clears a previously active theme when switching to an unmappable palette', () => {
+    applyThemeTokens(sparse)
     expect(isThemeApplied()).toBe(true)
+
+    applyThemeTokens({ vars: { unknownKey: '#123456' }, colors: {} })
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(read('--canvas')).toBe('')
+    expect(read('--shiki-color-background')).toBe('')
+    expect(isThemeApplied()).toBe(false)
   })
 })
 

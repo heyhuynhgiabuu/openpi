@@ -20,7 +20,6 @@ import type { SseHub } from './sse'
 import { serveShellFile, type ShellRoute } from './shell'
 import { pairRequestSchema } from './protocol'
 import { readJsonBody, respond, type BodyParse } from './serverHttp'
-import { MAX_BODY_BYTES } from './serverHttp'
 
 export type { BodyParse }
 

@@ -7,7 +7,7 @@
  * every entry becomes a hunk; `write` is compared against the file on disk.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { resolveToolPath } from './policyPath'
 
 /** Lines of diff shown in the dialog before it is cut off. */

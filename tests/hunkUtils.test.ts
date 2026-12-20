@@ -1,4 +1,4 @@
-import { countDiffLines } from '../src/lib/diffCount'
+import { countDiffLines, detectPatchFileLifecycle } from '../src/lib/diffCount'
 import { describe, expect, it } from 'vitest'
 import { extractFileHeader, hunkHeading, splitRawPatch } from '../src/components/git/hunkUtils'
 
@@ -63,6 +63,32 @@ describe('extractFileHeader', () => {
 describe('splitRawPatch', () => {
   it('returns empty array for empty input', () => {
     expect(splitRawPatch('')).toEqual([])
+  })
+
+  it('returns empty array for combined conflict patches', () => {
+    const combined = [
+      'diff --cc src/app.ts',
+      'index 1111111,2222222..0000000',
+      '--- a/src/app.ts',
+      '+++ b/src/app.ts',
+      '@@@ -1,3 -1,3 +1,7 @@@',
+      ' line 1',
+      '++<<<<<<< HEAD',
+      '+ ours',
+      '++=======',
+      ' +theirs',
+      '++>>>>>>> other',
+      ' line 3',
+    ].join('\n')
+    expect(splitRawPatch(combined)).toEqual([])
+
+    const headerOnlyCombined = [
+      'diff --cc src/app.ts',
+      'index 1111111,2222222..0000000',
+      '--- a/src/app.ts',
+      '+++ b/src/app.ts',
+    ].join('\n')
+    expect(splitRawPatch(headerOnlyCombined)).toEqual([])
   })
 
   it('returns single patch for diff with no @@ hunks', () => {
@@ -172,5 +198,88 @@ describe('per-hunk counts agree with the whole patch', () => {
     expect(hunks).toHaveLength(2)
     expect(perHunk).toEqual(countDiffLines(raw))
     expect(countDiffLines(raw)).toEqual({ added: 2, removed: 3 })
+  })
+})
+
+describe('detectPatchFileLifecycle', () => {
+  it('detects new and deleted files from patch headers, including empty and binary files', () => {
+    expect(detectPatchFileLifecycle(NEW_FILE_DIFF)).toEqual({ isNew: true, isDeleted: false })
+
+    const emptyNew = [
+      'diff --git a/empty.txt b/empty.txt',
+      'new file mode 100644',
+      'index 0000000..e69de29',
+    ].join('\n')
+    expect(detectPatchFileLifecycle(emptyNew)).toEqual({ isNew: true, isDeleted: false })
+
+    const binaryNew = [
+      'diff --git a/img.png b/img.png',
+      'new file mode 100644',
+      'index 0000000..1234567',
+      'Binary files /dev/null and b/img.png differ',
+    ].join('\n')
+    expect(detectPatchFileLifecycle(binaryNew)).toEqual({ isNew: true, isDeleted: false })
+
+    const binaryDeleted = [
+      'diff --git a/img.png b/img.png',
+      'deleted file mode 100644',
+      'index 1234567..0000000',
+      'Binary files a/img.png and /dev/null differ',
+    ].join('\n')
+    expect(detectPatchFileLifecycle(binaryDeleted)).toEqual({ isNew: false, isDeleted: true })
+  })
+
+  it('returns false/false for add-only edits, remove-only edits, pure renames, and body markers', () => {
+    const addOnly = [
+      'diff --git a/a.ts b/a.ts',
+      'index 1111111..2222222 100644',
+      '--- a/a.ts',
+      '+++ b/a.ts',
+      '@@ -1,2 +1,3 @@',
+      ' keep',
+      '+added line',
+    ].join('\n')
+    expect(detectPatchFileLifecycle(addOnly)).toEqual({ isNew: false, isDeleted: false })
+
+    const removeOnly = [
+      'diff --git a/a.ts b/a.ts',
+      'index 1111111..2222222 100644',
+      '--- a/a.ts',
+      '+++ b/a.ts',
+      '@@ -1,3 +1,2 @@',
+      ' keep',
+      '-removed line',
+    ].join('\n')
+    expect(detectPatchFileLifecycle(removeOnly)).toEqual({ isNew: false, isDeleted: false })
+
+    const pureRename = [
+      'diff --git a/old.ts b/new.ts',
+      'similarity index 100%',
+      'rename from old.ts',
+      'rename to new.ts',
+    ].join('\n')
+    expect(detectPatchFileLifecycle(pureRename)).toEqual({ isNew: false, isDeleted: false })
+
+    const bodyMarkers = [
+      'diff --git a/doc.md b/doc.md',
+      'index 1111111..2222222 100644',
+      '--- a/doc.md',
+      '+++ b/doc.md',
+      '@@ -1,2 +1,4 @@',
+      ' intro',
+      '+--- /dev/null',
+      '++++ /dev/null',
+    ].join('\n')
+    expect(detectPatchFileLifecycle(bodyMarkers)).toEqual({ isNew: false, isDeleted: false })
+  })
+
+  it('handles CRLF line endings and returns false/false for multi-file patches', () => {
+    expect(detectPatchFileLifecycle(NEW_FILE_DIFF.replace(/\n/g, '\r\n'))).toEqual({
+      isNew: true,
+      isDeleted: false,
+    })
+
+    const multiFile = `${NEW_FILE_DIFF}\n${SINGLE_HUNK_DIFF}`
+    expect(detectPatchFileLifecycle(multiFile)).toEqual({ isNew: false, isDeleted: false })
   })
 })

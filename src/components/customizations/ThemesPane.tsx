@@ -205,7 +205,7 @@ export function ThemesPane(props: ThemesPaneProps) {
       if (tokens) {
         applyThemeTokens(tokens)
         applyAppearancePreferences(getAppearanceState())
-        setHasCustomTheme(true)
+        setHasCustomTheme(isThemeApplied())
       }
     }
     setActive(item.name)

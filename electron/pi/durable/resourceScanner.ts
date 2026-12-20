@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { z } from 'zod'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { parseFrontmatter, parseFrontmatterBoolean } from './frontmatter'
 import {

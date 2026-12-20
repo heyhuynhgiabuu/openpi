@@ -8,7 +8,7 @@
  */
 
 import type { IpcMain } from 'electron'
-import type { RemotePairStart, RemoteSetEnabledRequest, RemoteStatus } from '../../src/lib/ipc'
+import type { RemotePairStart, RemoteStatus } from '../../src/lib/ipc'
 import { remoteRevokeRequestSchema, remoteSetEnabledRequestSchema, IPC } from '../../src/lib/ipc'
 import type { RemoteHost } from './remoteHost'
 

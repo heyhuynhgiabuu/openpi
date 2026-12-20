@@ -20,7 +20,6 @@ export function SubagentInlineGateCard(props: SubagentInlineGateCardProps) {
   return (
     <section
       class="subagent-gate-card"
-      role="region"
       aria-label={props.request.title || 'Subagent approval required'}
     >
       <div class="subagent-gate-header">

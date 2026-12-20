@@ -16,6 +16,46 @@ export interface DiffLineCount {
   removed: number
 }
 
+/** File creation/deletion lifecycle derived from patch headers. */
+export interface PatchFileLifecycle {
+  isNew: boolean
+  isDeleted: boolean
+}
+
+/**
+ * Determine whether a single-file unified/binary patch creates or deletes a file
+ * by inspecting header lines before each `@@` hunk. Returns `{ isNew: false, isDeleted: false }`
+ * for multi-file patches so directory or whole-commit diffs are never mislabelled.
+ */
+export function detectPatchFileLifecycle(rawPatch: string): PatchFileLifecycle {
+  if (!rawPatch) return { isNew: false, isDeleted: false }
+
+  let diffHeaderCount = 0
+  let inHunk = false
+  let isNew = false
+  let isDeleted = false
+
+  for (const rawLine of rawPatch.split('\n')) {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (line.startsWith('diff --')) {
+      diffHeaderCount++
+      if (diffHeaderCount > 1) return { isNew: false, isDeleted: false }
+      inHunk = false
+      continue
+    }
+    if (line.startsWith('@@')) {
+      inHunk = true
+      continue
+    }
+    if (inHunk) continue
+    if (line.startsWith('new file mode ') || line === '--- /dev/null') isNew = true
+    if (line.startsWith('deleted file mode ') || line === '+++ /dev/null') isDeleted = true
+  }
+
+  if (isNew && isDeleted) return { isNew: false, isDeleted: false }
+  return { isNew, isDeleted }
+}
+
 /** Lines of content in a file, ignoring a trailing newline's empty segment. */
 export function countContentLines(contents: string): number {
   if (!contents) return 0
