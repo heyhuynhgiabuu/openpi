@@ -159,6 +159,37 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: '1'
           OPENPI_E2E_DURABLE: '1'
 
+      - name: Install GNOME Keyring (Linux web tools e2e)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus-x11 gnome-keyring libsecret-1-0 libsecret-tools
+
+      - name: Web tools e2e (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rm -f web-tools-gate.json
+          dbus-run-session -- bash -c '
+            set -euo pipefail
+            export XDG_CURRENT_DESKTOP=GNOME
+            mkdir -p "${HOME}/.local/share/keyrings"
+            if [ ! -f "${HOME}/.local/share/keyrings/default" ]; then
+              printf "login" > "${HOME}/.local/share/keyrings/default"
+              printf "[keyring]\ndisplay-name=Login\nctime=0\nmtime=0\nlock-on-idle=false\nlock-after=false\n" > "${HOME}/.local/share/keyrings/login.keyring"
+            fi
+            keyring_env="$(printf "\n" | gnome-keyring-daemon --unlock --replace --daemonize --components=secrets || gnome-keyring-daemon --start --components=secrets)"
+            eval "${keyring_env}"
+            export GNOME_KEYRING_CONTROL DBUS_SESSION_BUS_ADDRESS
+            printf "preflight-ok" | secret-tool store --label="OpenPi CI Preflight" service openpi-ci key probe
+            test "$(secret-tool lookup service openpi-ci key probe)" = "preflight-ok"
+            PLAYWRIGHT_JSON_OUTPUT_FILE=web-tools-gate.json \
+              xvfb-run --auto-servernum npx playwright test \
+                tests/e2e/webTools.spec.ts --reporter=json
+          '
+          node scripts/assertWebToolsE2eRan.mjs web-tools-gate.json
+        env:
+          ELECTRON_DISABLE_SANDBOX: '1'
+          OPENPI_E2E_DURABLE: '1'
+          OPENPI_E2E_KEYRING: 'gnome'
+
       - name: Upload Playwright traces on failure
         if: failure() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
@@ -169,4 +200,5 @@ jobs:
             durable-gate.json
             permissions-restart-gate.json
             orchestrator-surfaces-gate.json
+            web-tools-gate.json
           retention-days: 7

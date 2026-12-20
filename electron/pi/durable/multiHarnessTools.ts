@@ -23,6 +23,7 @@ import { reviewToolHooks, type RemoteReviewReadResult } from './review'
 import type { SubagentPreset, SubagentResolveContext } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
 import type { DurableUiGateHookBridge } from './uiGate'
+import { createWebToolsExtension, defaultFetchUrl } from './webTools'
 
 /** Tool- and extension-installation helpers extracted from `multiHarnessSetup.ts` (zero `electron` imports). */
 
@@ -93,6 +94,9 @@ export function installPolicyAndReviewExtensions(params: {
               permissionStore: options.permissionStore,
               review: unifiedReview,
               gateBrowserNavigation: Boolean(options.browserAgent && options.tools !== false),
+              isSandboxNetworkEgressEnabled: options.webTools?.isSandboxNetworkEgressEnabled,
+              getWebSearchTarget: options.webTools?.getSearchTarget,
+              onWebSearchApproved: options.webTools?.onSearchApproved,
               onPolicyDocRead,
               resolveOwnerRootId,
               resolveSubagentPresetReadonly,
@@ -125,6 +129,21 @@ export function createMultiHarnessToolInstallers(deps: {
   ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
 }) {
   deps.registry.install(createOrchestratorExtension())
+  let webReloadGen = 0
+  const installWebTools = async (): Promise<void> => {
+    if (deps.options.tools === false) return
+    const gen = ++webReloadGen
+    const wiring = deps.options.webTools
+    const includeSearch = wiring ? Boolean(await wiring.isSearchConfigured()) : false
+    if (gen !== webReloadGen) return
+    deps.registry.install(
+      createWebToolsExtension({
+        includeSearch,
+        fetchUrl: wiring?.fetchUrl ?? defaultFetchUrl,
+        searchWeb: wiring?.searchWeb,
+      })
+    )
+  }
   return {
     installCodingTools(): void {
       if (deps.options.tools === false) return
@@ -136,7 +155,9 @@ export function createMultiHarnessToolInstallers(deps: {
         })
       )
     },
-    async installBrowserTools(): Promise<void> {
+    reloadWebTools: installWebTools,
+    async installDesktopTools(): Promise<void> {
+      await installWebTools()
       const wiring = deps.options.browserAgent
       if (!wiring || deps.options.tools === false) return
       deps.permissions.attachBrowserBridge(wiring.getBridge())

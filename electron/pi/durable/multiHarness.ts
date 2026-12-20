@@ -40,7 +40,7 @@ export async function openMultiDurableHarness(
   env.installCodingTools()
   const codemode = env.installCodemode()
   const closeMcp = await env.installMcp()
-  await env.installBrowserTools()
+  await env.installDesktopTools()
 
   const harness = await Harness.open(
     options.storage,
@@ -70,18 +70,9 @@ export async function openMultiDurableHarness(
     if (!entry) throw new Error(`Durable conversation ${id} is not open`)
     return entry
   }
-  const registerConversation = (
-    conversation: Conversation,
-    cwd: string,
-    branches?: Conversation[]
-  ) =>
-    mcp.registerTrackedEntry(
-      tracked,
-      (id, ws) => env.envController.hydrateFromWorkspaceKey(id, ws),
-      conversation,
-      cwd,
-      branches
-    )
+  const hydrate = (id: number, ws: string) => env.envController.hydrateFromWorkspaceKey(id, ws)
+  const registerConversation = (conv: Conversation, cwd: string, branches?: Conversation[]) =>
+    mcp.registerTrackedEntry(tracked, hydrate, conv, cwd, branches)
   const toState = (entry: TrackedConversation): Promise<types.ManagedConversationState> =>
     mcp.toManagedConversationState(entry, ctx)
 
@@ -271,6 +262,7 @@ export async function openMultiDurableHarness(
       await env.reloadMcp(reloadOptions)
       await mcpIso.reconcile(tracked.values())
     },
+    reloadWebTools: () => env.reloadWebTools(),
     getConversationPermission: (id) =>
       env.permissions.getConversationPermission(id, env.envController.isRemote(id)),
     setConversationPermissionMode: (id, mode) =>

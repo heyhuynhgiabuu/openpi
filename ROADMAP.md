@@ -20,7 +20,7 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 | **Extensions** | Behavior ships as user/project extensions and packages | Customizations UI + trust; never silent install |
 | **Sustainability** | MIT core; commercial tiers may appear separately on pi.dev | Depend on **tier-1 SDK only**; track upstream `earendil-works/pi` |
 
-**OpenPi product bets (not Pi core):** built-in subagent tools and Electron-main protected paths / high-risk shell prompts are **desktop and workflow opinions**. Prefer moving new agent semantics into **extensions** over growing a senpi-style builtin pile in the host.
+**OpenPi product bets (not Pi core):** built-in subagent tools, first-party `openpi.web` (SSRF-pinned `web_fetch` + opt-in BYOK `web_search` in `docs/decisions/2026-12-20-web-tools.md` to replace noisy `bash` `curl` under desktop egress/host policy), and Electron-main protected paths / high-risk shell prompts are **desktop and workflow opinions**. Prefer moving new agent semantics into **extensions** over growing a senpi-style builtin pile in the host.
 
 **Explicit non-pursuits:** Kun-style custom runtime; requirement-first SDD wizards; influencer “extension stack” presets as product identity; senpi/OMO-style permission/todo/dynamic-prompt forks inside OpenPi; agent armies and velocity features that skip human review.
 
@@ -82,7 +82,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 2,820 passed tests (+ 2 skipped: Linux `bwrap` kernel suite on non-Linux hosts + opt-in live-SSH) across 473 files plus `npm run smoke:electron` and four automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, and `orchestratorAndSurfaces.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,820 passed tests (+ 2 skipped: Linux `bwrap` kernel suite on non-Linux hosts + opt-in live-SSH) across 473 files plus `npm run smoke:electron` and five automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, `orchestratorAndSurfaces.spec.ts` + witness, and `webTools.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
@@ -158,7 +158,7 @@ These facts govern OpenPi's durable-native runtime (all legacy `@earendil-works/
 ### Durable runtime (Electron Main)
 - **Lockstep-versioned core:** `@earendil-works/pi-durable@1.10.0`, `pi-ai`, `pi-env`, `pi-codemode`, `pi-mcp`, `pi-schema`, and `chord` are pinned together. Imports of `pi-durable` and `pi-env` are confined to `electron/pi/durable/`.
 - **Model:** Single Main-process `MultiDurableHarness` over unified `openpi.sqlite` (`node:sqlite` via `@earendil-works/chord/sqlite/node`) → durable `Conversation`s of immutable `Entry`s, atomic `commit()`, typed `Document`s (`pi.agent`, `pi.live`, `pi.inbox`, `pi.usage`, `openpi.ui_gates.pending`, `openpi.policy.conversation`, `openpi.policy.turn`), crash-resumable `Task`s, and `parkAtGate` (`{ sleep: { signals } }`) approvals that survive app restart.
-- **Built-in extensions & surfaces:** `CodingTools` (`read`/`write`/`edit`/`bash` with env scrubbing, quiet SSH defaults, 300s default timeout, fail-fast `serverLike` guard), `pi-images` (`createNodePiImages` + `createFitImagesExtension`), QuickJS codemode (`@earendil-works/pi-durable/codemode`), per-server MCP namespaces with `pending: true` non-blocking startup, `pi-env` `openFileSearch`, forks, compaction, subagents (`openpi.subagents` with out-of-band compartmentalization), and `openpi.browser` (CDP-allowlisted browser control).
+- **Built-in extensions & surfaces:** `CodingTools` (`read`/`write`/`edit`/`bash` with env scrubbing, quiet SSH defaults, 300s default timeout, fail-fast `serverLike` guard), `pi-images` (`createNodePiImages` + `createFitImagesExtension`), QuickJS codemode (`@earendil-works/pi-durable/codemode`), per-server MCP namespaces with `pending: true` non-blocking startup, `pi-env` `openFileSearch`, forks, compaction, subagents (`openpi.subagents` with out-of-band compartmentalization), `openpi.browser` (CDP-allowlisted browser control), and `openpi.web` (`docs/decisions/2026-12-20-web-tools.md`: zero-config SSRF-pinned `web_fetch` + opt-in `safeStorage`-encrypted BYOK `web_search`, replacing noisy `bash` `curl` while keeping desktop-owned DNS pinning, `local` `network_host` rules, and `sandbox_network_egress` enforcement).
 - **Viewer & remote substrate:** `OpenPiConversationView` + `@earendil-works/chord/delta` patches stream live conversation updates to both the Electron renderer (IPC) and Phase 9 paired PWA clients (HTTP + SSE).
 - **OpenPi-owned desktop layers:** Pure-FS customization discovery (skills/prompts/themes/`AGENTS.md`/`MEMORY.md`), `.pi/mcp.json` workspace trust guards, `SafeStorageCredentialStore` + `models.json` custom providers, out-of-band permission modes (`Strict`/`Scoped`/`YOLO`) & `permission_rules` in SQLite, and one-time JSONL v3 import + `/export-session` export.
 

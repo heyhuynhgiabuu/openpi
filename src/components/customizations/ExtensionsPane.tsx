@@ -4,6 +4,7 @@ import type { CustomizationItem, McpBuiltinStatus } from '../../lib/ipc'
 import { Badge } from '../common/Badge'
 import { ExtensionCard } from './ExtensionCard'
 import { McpStatusSection } from './McpStatusSection'
+import { WebToolsSection } from './WebToolsSection'
 
 interface ExtensionsPaneProps {
   items: CustomizationItem[]
@@ -34,6 +35,7 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
         when={!props.loading || props.mcpStatus}
         fallback={<div class="extension-empty">Loading Tools &amp; MCP status…</div>}
       >
+        <WebToolsSection onError={props.onError} />
         <McpStatusSection
           status={props.mcpStatus}
           onTrustWorkspace={props.onTrustWorkspace}

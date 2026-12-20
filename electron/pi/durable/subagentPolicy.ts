@@ -78,6 +78,7 @@ export async function writeSubagentPresetBounds(
     delete draft.allowedWritePaths
     delete draft.allowedMcpTools
     delete draft.allowedOrigins
+    delete draft.allowedWebHosts
   } else {
     if (bounds.denyMcp) delete draft.allowedMcpTools
     if (bounds.denyBrowser) delete draft.allowedOrigins

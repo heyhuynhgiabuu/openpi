@@ -9,7 +9,7 @@ import type {
 import type { PermissionMode, PermissionScope } from '../../../src/lib/permissionTypes'
 import { isLoopbackHost, userNavigationAllowed } from '../../services/browser/browserPolicy'
 import { highRiskShellReason } from '../../services/highRisk'
-import { matchPermissionRule, type PermissionStore } from '../../services/permissionStore'
+import { matchPermissionRule } from '../../services/permissionStore'
 import {
   evaluateOrchestratorPlanHardPolicy,
   planOrchestratorBashGate,
@@ -18,6 +18,12 @@ import {
 import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
 import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
+import {
+  evaluateWebHardPolicy,
+  isWebTool,
+  planWebToolPolicy,
+  type WebPolicyOptions,
+} from './policyWebEval'
 import type { DurableReviewOptions, ReviewDecision } from './review'
 import { evaluateSubagentBounds } from './subagentPolicy'
 
@@ -29,7 +35,7 @@ const MCP_TOOL_RE = /^mcp__([A-Za-z0-9_-]+?)__(.+)$/
 const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_-]+)__evaluate_script$/
 const PREVIEW_MAX = 2048
 
-export interface PolicyEvalContext {
+export interface PolicyEvalContext extends WebPolicyOptions {
   workspacePath?: string | null
   isRemote?: boolean
   canonicalRemotePath?: string | null
@@ -41,8 +47,6 @@ export interface PolicyEvalContext {
   requireWorkspaceScope?: boolean
   durable?: boolean
   mode?: PermissionMode
-  permissionStore?: PermissionStore
-  policyDoc?: ConversationPolicyState
   review?: DurableReviewOptions
   gateBrowserNavigation?: boolean
   orchestratorPlanMode?: boolean
@@ -109,14 +113,15 @@ export function evaluateHardPolicy(
   call: ToolHookCall,
   options: PolicyEvalContext = {}
 ): { block: string } | undefined {
-  const subagentBlock = evaluateSubagentBounds(call, options.policyDoc?.presetBounds)
-  if (subagentBlock) return subagentBlock
-  const planBlock = evaluateOrchestratorPlanHardPolicy(
-    call,
-    options.orchestratorPlanMode,
-    options.orchestratorSubagentReadonly
-  )
-  if (planBlock) return planBlock
+  const earlyBlock =
+    evaluateSubagentBounds(call, options.policyDoc?.presetBounds) ??
+    evaluateOrchestratorPlanHardPolicy(
+      call,
+      options.orchestratorPlanMode,
+      options.orchestratorSubagentReadonly
+    ) ??
+    evaluateWebHardPolicy(call, options)
+  if (earlyBlock) return earlyBlock
 
   const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
@@ -185,7 +190,8 @@ export async function planUnifiedPolicy(
     grantMeta?: PolicyGrantMeta
   ) => makeConfirmGate(call.id, title, message, denyBlock, options, rememberOptions, grantMeta)
 
-  // 1. In-app browser navigation
+  // 1. In-app browser navigation & openpi.web
+  if (isWebTool(call.name)) return planWebToolPolicy(call, mode, options, makeConfirm)
   if (call.name === BROWSER_NAV_TOOL && options.gateBrowserNavigation) {
     const rawUrl = stringArg(args, 'url')
     if (!rawUrl) return { kind: 'allow' }
@@ -194,18 +200,15 @@ export async function planUnifiedPolicy(
     const parsed = new URL(verdict.url)
     const origin = parsed.origin
     const ruleAction = matchPermissionRule(rules, scope, 'browser_url', origin)
-    if (ruleAction === 'deny') {
+    if (ruleAction === 'deny')
       return {
         kind: 'block',
         reason: `Blocked by permission rule: navigation to ${origin} is denied.`,
       }
-    }
-    if (ruleAction === 'allow' || (ruleAction !== 'ask' && doc.allowedOrigins?.includes(origin))) {
+    if (ruleAction === 'allow' || (ruleAction !== 'ask' && doc.allowedOrigins?.includes(origin)))
       return { kind: 'allow' }
-    }
-    if (ruleAction !== 'ask' && (isLoopbackHost(parsed.hostname) || mode === 'yolo')) {
+    if (ruleAction !== 'ask' && (isLoopbackHost(parsed.hostname) || mode === 'yolo'))
       return { kind: 'allow' }
-    }
     const navRemember: ConfirmRememberOption[] | undefined =
       ruleAction === 'ask'
         ? undefined
@@ -226,21 +229,18 @@ export async function planUnifiedPolicy(
   const mcpMatch = MCP_TOOL_RE.exec(call.name)
   if (mcpMatch) {
     const ruleAction = matchPermissionRule(rules, scope, 'mcp_tool', call.name)
-    if (ruleAction === 'deny') {
+    if (ruleAction === 'deny')
       return {
         kind: 'block',
         reason: `Blocked by permission rule: MCP tool ${call.name} is denied.`,
       }
-    }
-    if (options.orchestratorPlanMode) {
+    if (options.orchestratorPlanMode)
       return planOrchestratorMcpGate(call.name, mcpMatch[1] ?? '', mcpMatch[2] ?? '', makeConfirm)
-    }
     if (
       ruleAction === 'allow' ||
       (ruleAction !== 'ask' && doc.allowedMcpTools?.includes(call.name))
-    ) {
+    )
       return { kind: 'allow' }
-    }
     if (MCP_EVALUATE_SCRIPT_RE.test(call.name)) {
       if (mode === 'yolo' && ruleAction !== 'ask') return { kind: 'allow' }
       const script =

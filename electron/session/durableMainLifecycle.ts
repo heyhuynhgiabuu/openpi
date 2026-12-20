@@ -1,7 +1,10 @@
 import path from 'node:path'
 import type { SessionReady, SetOrchestrator } from '../../src/lib/ipc'
 import type { PermissionMode } from '../../src/lib/permissionTypes'
-import { readPolicyPreferences } from '../../src/lib/policyPreferences'
+import {
+  readPolicyPreferences,
+  SANDBOX_NETWORK_EGRESS_PREF_KEY,
+} from '../../src/lib/policyPreferences'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
@@ -14,6 +17,8 @@ import type { EgressProxyHandle } from '../services/egressProxy'
 import type { PermissionStore } from '../services/permissionStore'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
+import type { WebSearchStore } from '../services/webSearchStore'
+import { createDurableWebToolsWiring } from '../pi/durable/webTools'
 import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
 import { listInactiveDurableConversationIds } from './durableSessionQueries'
@@ -52,6 +57,7 @@ export async function openMainMultiHarness(deps: {
   sessionIndex: SessionIndexStore
   permissionStore?: PermissionStore
   egressProxy?: EgressProxyHandle
+  webSearchStore?: WebSearchStore
   getAgentDir: () => string
   runtime: OpenPiModelsRuntime
   uiGate: MainExtensionUiGate
@@ -92,6 +98,12 @@ export async function openMainMultiHarness(deps: {
       watchRunSettled: (conversationId, onSettled) =>
         harnessPromise.then((harness) => harness.watchRunSettled(conversationId, onSettled)),
     },
+    webTools: createDurableWebToolsWiring({
+      webSearchStore: deps.webSearchStore,
+      permissionStore: deps.permissionStore,
+      isSandboxNetworkEgressEnabled: () =>
+        deps.sessionIndex.getPref(SANDBOX_NETWORK_EGRESS_PREF_KEY) === 'true',
+    }),
     onUiGateOpened: (gate) => deps.uiGate.onDurableGateOpened(gate),
     onUiGateClosed: (gate) => deps.uiGate.onDurableGateClosed(gate),
     onReport: (r) =>

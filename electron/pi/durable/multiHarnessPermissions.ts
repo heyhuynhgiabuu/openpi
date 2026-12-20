@@ -179,6 +179,14 @@ export function createHarnessPermissionController(deps: {
             pattern: grant.origin,
           })
           return
+        case 'web_host':
+          await deps.permissionStore.addRule({
+            scope: 'local',
+            category: 'network_host',
+            action: 'allow',
+            pattern: grant.host,
+          })
+          return
         case 'mcp_tool':
           await deps.permissionStore.addRule({
             scope: grant.scope,
