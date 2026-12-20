@@ -26,7 +26,13 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.10.0
+## Current Status (beta) — v0.11.0
+
+**v0.11.0 highlights (2026-12-20, PRs `#425`–`#431`):**
+- **First-party `openpi.web` durable extension (`#425`):** zero-config SSRF-pinned `web_fetch` + opt-in `safeStorage`-encrypted BYOK `web_search` with real Linux `dbus`/`gnome-keyring` Playwright E2E CI gate (`tests/e2e/webTools.spec.ts` + witness).
+- **Settings design-system polish, OAuth browser linking & hardening (`#427`):** canonical `WebToolsSection` / `RemoteSection` UI, external RFC 8252 OAuth browser linking with `OpenPi/<version>` User-Agent fix for Anthropic 429s, `package.json#pi.extensions` discovery, and Windows CI teardown hardening.
+- **Conversation tool group worklog & tool rows redesign (`#429`):** single-level `TurnWorklog` summaries capped at 2 priority clauses + duration + failed pill, dedicated `SearchToolRow` / `WebToolRow` / `ToolCopyButton` components, credential-redacted URL formatting, and expandable partial output.
+- **Output contrast, luminous text shimmer & docked confirm gate (`#431`):** calibrated dark/strong-contrast tokens (`tokens.css` + `appearancePalette.ts`), live markdown code/link selectors, theme-derived leaf-only specular shimmer respecting reduced-motion & forced-colors, `LiveActivityRow` deduplication with polite `<output class="sr-only">` status, non-modal `<ConfirmGateDock>` above the composer with centered-modal `.ask-overlay` cascade fix, `ConfirmGateMessage` overflow review cue, and streamlined `ConfirmGateActions`.
 
 **v0.10.0 highlights (2026-12-17 – 2026-12-19, PRs `#386`–`#422`):**
 - **Durable abort & remote footer (`#386`):** abort archived/deleted session tasks, clear zombie UI gates, and show honest remote sandbox footer state.
@@ -82,7 +88,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 2,820 passed tests (+ 2 skipped: Linux `bwrap` kernel suite on non-Linux hosts + opt-in live-SSH) across 473 files plus `npm run smoke:electron` and five automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, `orchestratorAndSurfaces.spec.ts` + witness, and `webTools.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,902 passed tests (+ 2 skipped: Linux `bwrap` kernel suite on non-Linux hosts + opt-in live-SSH) across 492 files plus `npm run smoke:electron` and five automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, `orchestratorAndSurfaces.spec.ts` + witness, and `webTools.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
@@ -558,7 +564,7 @@ Item 7 was the final gate before flipping the default; the owner explicitly acce
 | P0 | In-app Browser (#301) — human-driven WebContentsView tab | ✅ (shipped in v0.8.0) |
 | P0b | Agent browser control (`openpi.browser`, `docs/decisions/2026-12-13-agent-browser-automation.md`) | ✅ (shipped in v0.8.0; hardened in `#358`) |
 | P1 | Agent inbox / activity model | ✅ (`#302`/`#308`: main-owned activity model, sidebar status dots, Needs attention group, rail badge, restart-gate orphan fix `#362`) |
-| P1 | Plan & Walkthrough review via opt-in template | ○ (issue `#303`, PR `#325` reverted in `#338`) |
+| P1 | Plan & Walkthrough review via opt-in template | Cancelled (issue `#303`, PR `#325` reverted in `#338`; Orchestrator hands off directly without a blocking plan card per `docs/decisions/2026-12-17-orchestrator-mode.md`) |
 | P2 | Editable/withdrawable queued messages, since-last-seen Changes, `⌘L` quote, Fork v2 | ✅ (editable/withdrawable queued messages, since-last-seen Review changes, terminal `⌘L` → composer chip, and Fork v2 `Forked from` lineage shipped) |
 
 Checking an agent's UI work is the slowest part of reviewing it: today the human leaves OpenPi to look at a dev server and pastes descriptions back. An in-app Browser tab keeps that check inside the workbench, and its element picker turns "this button" into exact context the way `<file_comment>` does for code. Agent browser control later lets Pi show evidence — screenshots, console errors — instead of claims, which keeps the human as the quality gate. Electron main owns the browser, agent access is loopback-only by default, and nothing Pi already provides is reimplemented.
