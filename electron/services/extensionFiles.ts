@@ -5,7 +5,17 @@
  * file Pi loads but this module skips is a customization the panel never shows.
  */
 
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 
@@ -21,11 +31,7 @@ const MAX_PACKAGE_JSON_BYTES = 1_048_576
 const MAX_MANIFEST_DEPTH = 8
 
 const packageManifestSchema = z.object({
-  pi: z
-    .object({
-      extensions: z.array(z.string()),
-    })
-    .optional(),
+  pi: z.object({ extensions: z.array(z.string()) }).optional(),
 })
 
 export interface CollectExtensionFilesOptions {
@@ -103,10 +109,38 @@ function findDirIndex(dirPath: string): string | null {
   return null
 }
 
+/** Bounded fd read (`O_NOFOLLOW | O_NONBLOCK` + `fstatSync`) to prevent TOCTOU swaps, FIFO blocks, and OOM. */
+function readBoundedPackageJson(pkgReal: string): string | 'reject' | 'unreadable' {
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  let fd: number
+  try {
+    fd = openSync(pkgReal, flags)
+  } catch {
+    return 'unreadable'
+  }
+  try {
+    const st = fstatSync(fd)
+    if (!st.isFile() || st.size > MAX_PACKAGE_JSON_BYTES) return 'reject'
+    const buf = Buffer.allocUnsafe(MAX_PACKAGE_JSON_BYTES + 1)
+    let offset = 0
+    while (offset < buf.length) {
+      const bytes = readSync(fd, buf, offset, buf.length - offset, null)
+      if (bytes === 0) break
+      offset += bytes
+    }
+    if (offset > MAX_PACKAGE_JSON_BYTES) return 'reject'
+    return buf.toString('utf-8', 0, offset)
+  } catch {
+    return 'unreadable'
+  } finally {
+    closeSync(fd)
+  }
+}
+
 /**
- * Reads `package.json#pi.extensions` if present and contained within `dir`.
- * Returns `null` when missing/invalid so callers fall back to directory scanning.
- * Returns an array (including `[]`) when the manifest explicitly declares `pi.extensions`.
+ * Reads `package.json#pi.extensions` if contained within `dir`. Returns `null` when
+ * missing/unreadable/invalid (fall back to scan), or an array (including `[]`) when
+ * `pi.extensions` is declared, depth exceeds `MAX_MANIFEST_DEPTH`, or the file is oversized/non-regular.
  */
 function readManifestExtensions(
   dir: string,
@@ -121,17 +155,13 @@ function readManifestExtensions(
   const pkgReal = safeRealpath(pkgPath)
   if (!rootReal || !pkgReal || !isWithinRoot(rootReal, pkgReal)) return null
 
-  let pkgStats: ReturnType<typeof statSync>
-  try {
-    pkgStats = statSync(pkgReal)
-  } catch {
-    return null
-  }
-  if (!pkgStats.isFile() || pkgStats.size > MAX_PACKAGE_JSON_BYTES) return []
+  const rawText = readBoundedPackageJson(pkgReal)
+  if (rawText === 'reject') return []
+  if (rawText === 'unreadable') return null
 
   let rawJson: unknown
   try {
-    rawJson = JSON.parse(readFileSync(pkgReal, 'utf-8'))
+    rawJson = JSON.parse(rawText)
   } catch {
     return null
   }
@@ -262,10 +292,8 @@ export function collectExtensionFiles(
     // A broken symlink or a path removed mid-scan must not break the inventory.
     return []
   }
-  if (stats.isFile()) {
-    if (options?.explicit === true || isExtensionEntryFile(resolvedPath)) return [resolvedPath]
-    return []
-  }
+  if (stats.isFile())
+    return options?.explicit === true || isExtensionEntryFile(resolvedPath) ? [resolvedPath] : []
   if (!stats.isDirectory()) return []
 
   return collectDirectory(resolvedPath, new Set<string>(), null, 0)

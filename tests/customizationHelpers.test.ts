@@ -249,13 +249,32 @@ describe('extension entry rules', () => {
     )
     expect(collectExtensionFiles(bigPkg)).toEqual([])
 
-    let rel = 'deep'
-    for (let depth = 0; depth <= 9; depth += 1) {
-      fixture.write(`${rel}/package.json`, JSON.stringify({ pi: { extensions: ['next'] } }))
-      rel = `${rel}/next`
+    const exactPkg = path.join(fixture.root, 'exact-pkg')
+    const exactEntry = fixture.write('exact-pkg/index.ts')
+    const exactPrefix = '{"pi":{"extensions":["index.ts"]},"pad":"'
+    const exactSuffix = '"}'
+    fixture.write(
+      'exact-pkg/package.json',
+      `${exactPrefix}${'x'.repeat(1_048_576 - exactPrefix.length - exactSuffix.length)}${exactSuffix}`
+    )
+    expect(collectExtensionFiles(exactPkg)).toEqual([exactEntry])
+
+    // Depth 8 still resolves; depth 9 is stopped.
+    let relOk = 'depth-ok'
+    for (let depth = 0; depth < 8; depth += 1) {
+      fixture.write(`${relOk}/package.json`, JSON.stringify({ pi: { extensions: ['next'] } }))
+      relOk = `${relOk}/next`
     }
-    fixture.write(`${rel}/leaf.ts`)
-    expect(collectExtensionFiles(path.join(fixture.root, 'deep'))).toEqual([])
+    const okLeaf = fixture.write(`${relOk}/leaf.ts`)
+    expect(collectExtensionFiles(path.join(fixture.root, 'depth-ok'))).toEqual([okLeaf])
+
+    let relDeep = 'depth-too-deep'
+    for (let depth = 0; depth <= 8; depth += 1) {
+      fixture.write(`${relDeep}/package.json`, JSON.stringify({ pi: { extensions: ['next'] } }))
+      relDeep = `${relDeep}/next`
+    }
+    fixture.write(`${relDeep}/leaf.ts`)
+    expect(collectExtensionFiles(path.join(fixture.root, 'depth-too-deep'))).toEqual([])
   })
 
   it('finds nothing for a path that is neither file nor directory', () => {
