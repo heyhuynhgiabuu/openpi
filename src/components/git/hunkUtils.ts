@@ -32,8 +32,13 @@ export function splitRawPatch(raw: string): string[] {
   const normalized = raw.replace(/\r\n/g, '\n')
   const lines = normalized.split('\n')
 
-  // Combined conflict patches (`@@@`) cannot be applied with `git apply`.
-  if (lines.some((line) => line.startsWith('@@@'))) {
+  // Combined conflict patches (`@@@` or header-only `diff --cc`/`diff --combined`) cannot be applied with `git apply`.
+  if (
+    lines.some(
+      (line) =>
+        line.startsWith('@@@') || line.startsWith('diff --cc') || line.startsWith('diff --combined')
+    )
+  ) {
     return []
   }
 

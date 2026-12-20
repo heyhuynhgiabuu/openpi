@@ -81,6 +81,14 @@ describe('splitRawPatch', () => {
       ' line 3',
     ].join('\n')
     expect(splitRawPatch(combined)).toEqual([])
+
+    const headerOnlyCombined = [
+      'diff --cc src/app.ts',
+      'index 1111111,2222222..0000000',
+      '--- a/src/app.ts',
+      '+++ b/src/app.ts',
+    ].join('\n')
+    expect(splitRawPatch(headerOnlyCombined)).toEqual([])
   })
 
   it('returns single patch for diff with no @@ hunks', () => {
