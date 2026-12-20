@@ -5,6 +5,7 @@ import type {
   PermissionRememberScope,
 } from '../lib/extensionUiTypes'
 import { ConfirmGateActions } from './ConfirmGateActions'
+import { ConfirmGateMessage } from './ConfirmGateMessage'
 import { PreapplyReview } from './PreapplyReview'
 
 function formatAttribution(ctx: ExtensionUiContext | undefined): string | null {
@@ -50,11 +51,7 @@ export function ExtensionUiDialog(props: Props) {
                   </span>
                 </div>
                 <Show when={r.message}>
-                  {(msg) => (
-                    <div class="ask-modal-body">
-                      <pre class="ask-modal-code">{msg()}</pre>
-                    </div>
-                  )}
+                  {(msg) => <ConfirmGateMessage message={msg()} containerClass="ask-modal-body" />}
                 </Show>
                 <div class="ask-modal-footer">
                   <ConfirmGateActions

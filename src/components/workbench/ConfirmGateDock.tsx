@@ -7,6 +7,7 @@ import {
 } from '../../lib/extensionUiStore'
 import type { PermissionRememberScope } from '../../lib/extensionUiTypes'
 import { ConfirmGateActions } from '../ConfirmGateActions'
+import { ConfirmGateMessage } from '../ConfirmGateMessage'
 
 interface ConfirmGateCardProps {
   request: ConfirmExtensionUiRequest
@@ -52,11 +53,7 @@ function ConfirmGateCard(props: ConfirmGateCardProps) {
           </Show>
         </div>
         <Show when={props.request.message}>
-          {(msg) => (
-            <div class="confirm-dock-body">
-              <pre class="ask-modal-code">{msg()}</pre>
-            </div>
-          )}
+          {(msg) => <ConfirmGateMessage message={msg()} containerClass="confirm-dock-body" />}
         </Show>
         <div class="confirm-dock-actions">
           <ConfirmGateActions

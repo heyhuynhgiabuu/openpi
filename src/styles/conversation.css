@@ -4567,7 +4567,7 @@
 }
 
 .confirm-dock-body .ask-modal-code {
-  max-height: 150px;
+  max-height: min(32vh, 260px);
 }
 
 .confirm-dock-actions {

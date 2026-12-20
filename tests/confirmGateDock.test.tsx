@@ -258,4 +258,35 @@ describe('ConfirmGateDock 3-way disjoint partition', () => {
     expect(container.querySelector('.confirm-dock-title')?.textContent).toBe('Second command?')
     expect(container.querySelector('.confirm-dock-queue-badge')).toBeNull()
   })
+
+  it('shows overflow review banner when command text extends below the fold and hides it at bottom', () => {
+    const bridge = stubOpenPi()
+    const { container, queryByRole } = render(() => <ConfirmGateDock activeConversationId={1} />)
+    flush()
+
+    bridge.emitRequest({
+      id: 'gate:1:long',
+      method: 'confirm',
+      title: 'Allow multi-line command?',
+      message: Array.from({ length: 20 }, (_, i) => `echo line-${i + 1}`).join('\n'),
+      context: { conversationId: 1 },
+    })
+    flush()
+
+    const pre = container.querySelector<HTMLPreElement>('pre.ask-modal-code')
+    if (!pre) throw new Error('expected pre.ask-modal-code')
+    Object.defineProperty(pre, 'scrollHeight', { configurable: true, value: 400 })
+    Object.defineProperty(pre, 'clientHeight', { configurable: true, value: 160 })
+    Object.defineProperty(pre, 'scrollTop', { configurable: true, writable: true, value: 0 })
+    fireEvent.scroll(pre)
+    flush()
+
+    const banner = queryByRole('button', { name: /More content below/i })
+    expect(banner).not.toBeNull()
+    if (banner) fireEvent.click(banner)
+    expect(pre.scrollTop).toBe(400)
+    fireEvent.scroll(pre)
+    flush()
+    expect(queryByRole('button', { name: /More content below/i })).toBeNull()
+  })
 })
