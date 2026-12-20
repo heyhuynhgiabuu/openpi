@@ -5,7 +5,8 @@ import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
-import { disabledCodemodeExtensionFor, installDurableCodemode } from './codemodeWiring'
+import { installDurableCodemode } from './codemodeWiring'
+import { disabledBuiltinExtensionsFor } from './toolSearch'
 import {
   createMultiHarnessToolInstallers,
   installPolicyAndReviewExtensions,
@@ -271,7 +272,7 @@ export function createMultiHarnessEnvironment(
     },
     foreignMcpExtensionsFor: (ws) => [
       ...mcpController.foreignExtensionsFor(ws),
-      ...disabledCodemodeExtensionFor(codemodeExtName, {
+      ...disabledBuiltinExtensionsFor(registry, codemodeExtName, {
         userAgentDir: options.userAgentDir,
         workspacePath: localWorkspaceOf(ws),
         projectTrusted: isTrusted(localWorkspaceOf(ws)),

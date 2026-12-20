@@ -88,7 +88,11 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     ctx
   )
   if (options.tools !== false) {
-    await installSingleHarnessCodingTools(registry, executionEnv.isRemote, diagnostics)
+    await installSingleHarnessCodingTools(registry, executionEnv.isRemote, diagnostics, {
+      userAgentDir: options.userAgentDir,
+      workspacePath: options.workspacePath,
+      projectTrusted: options.projectTrusted,
+    })
   }
   const codemode = installDurableCodemode(registry, {
     enabled: options.codemode ?? options.tools !== false,

@@ -158,7 +158,9 @@ export function createMultiHarnessToolInstallers(deps: {
         })
       )
       if (processor) deps.registry.install(createFitImagesExtension(processor))
-      if (hasDeferredTools(deps.registry)) ensureToolSearchInstalled(deps.registry)
+      if (hasDeferredTools(deps.registry)) {
+        ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
+      }
     },
     reloadWebTools: installWebTools,
     async installDesktopTools(): Promise<void> {
@@ -176,7 +178,9 @@ export function createMultiHarnessToolInstallers(deps: {
           watchRunSettled: wiring.watchRunSettled,
         })
       )
-      if (hasDeferredTools(deps.registry)) ensureToolSearchInstalled(deps.registry)
+      if (hasDeferredTools(deps.registry)) {
+        ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
+      }
     },
   }
 }

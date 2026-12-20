@@ -4,7 +4,11 @@ import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { createOpenPiCodingTools } from './codingTools'
 import { createMemoizedPiImages } from './inputImages'
-import { ensureToolSearchInstalled, hasDeferredTools } from './toolSearch'
+import {
+  ensureToolSearchInstalled,
+  hasDeferredTools,
+  type ToolSearchSettingsOptions,
+} from './toolSearch'
 import { loadCustomizationsExtension } from './sections'
 import type { DurableCustomizations } from './customizations'
 import { createBrowserToolsExtension } from './browserTools'
@@ -118,7 +122,8 @@ export async function prepareRegistry(
 export async function installSingleHarnessCodingTools(
   registry: Registry,
   isRemote: boolean,
-  diagnostics: CustomizationDiagnostic[]
+  diagnostics: CustomizationDiagnostic[],
+  toolSearchOptions: ToolSearchSettingsOptions = {}
 ): Promise<void> {
   const processor = await createMemoizedPiImages((message) =>
     diagnostics.push({ type: 'warning', message })
@@ -130,5 +135,5 @@ export async function installSingleHarnessCodingTools(
     })
   )
   if (processor) registry.install(createFitImagesExtension(processor))
-  if (hasDeferredTools(registry)) ensureToolSearchInstalled(registry)
+  if (hasDeferredTools(registry)) ensureToolSearchInstalled(registry, toolSearchOptions)
 }

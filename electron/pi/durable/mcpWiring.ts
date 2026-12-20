@@ -49,7 +49,11 @@ export function installDurableMcp(
   const hasEnabled = config.servers.some((server) => server.enabled && server.exposure !== 'hidden')
   if (hasEnabled) {
     try {
-      ensureToolSearchInstalled(registry)
+      ensureToolSearchInstalled(registry, {
+        userAgentDir: options.agentDir,
+        workspacePath: options.workspacePath,
+        projectTrusted: options.projectTrusted,
+      })
     } catch (error) {
       void bridge.close().catch(() => undefined)
       throw error
@@ -103,7 +107,11 @@ export function createWorkspaceMcpController(deps: {
 
   const ensureToolSearch = (): void => {
     if (closed) return
-    ensureToolSearchInstalled(deps.registry)
+    ensureToolSearchInstalled(deps.registry, {
+      userAgentDir: deps.userAgentDir,
+      workspacePath: null,
+      projectTrusted: false,
+    })
   }
 
   const enqueue = (fn: () => Promise<void>): Promise<void> => {
