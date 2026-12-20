@@ -16,6 +16,9 @@ import { z } from 'zod'
  */
 const EXTENSION_ENTRY_EXTENSIONS = new Set(['.ts', '.js'])
 const INDEX_ENTRY_NAMES = ['index.ts', 'index.js'] as const
+// Match workspaceTrustManifest.ts bounds so untrusted repos cannot OOM or stack-overflow discovery.
+const MAX_PACKAGE_JSON_BYTES = 1_048_576
+const MAX_MANIFEST_DEPTH = 8
 
 const packageManifestSchema = z.object({
   pi: z
@@ -105,13 +108,26 @@ function findDirIndex(dirPath: string): string | null {
  * Returns `null` when missing/invalid so callers fall back to directory scanning.
  * Returns an array (including `[]`) when the manifest explicitly declares `pi.extensions`.
  */
-function readManifestExtensions(dir: string, visitedDirs: Set<string>): string[] | null {
+function readManifestExtensions(
+  dir: string,
+  visitedDirs: Set<string>,
+  depth: number
+): string[] | null {
+  if (depth > MAX_MANIFEST_DEPTH) return []
   const pkgPath = path.join(dir, 'package.json')
   if (!existsSync(pkgPath)) return null
 
   const rootReal = safeRealpath(dir)
   const pkgReal = safeRealpath(pkgPath)
   if (!rootReal || !pkgReal || !isWithinRoot(rootReal, pkgReal)) return null
+
+  let pkgStats: ReturnType<typeof statSync>
+  try {
+    pkgStats = statSync(pkgReal)
+  } catch {
+    return null
+  }
+  if (!pkgStats.isFile() || pkgStats.size > MAX_PACKAGE_JSON_BYTES) return []
 
   let rawJson: unknown
   try {
@@ -140,7 +156,7 @@ function readManifestExtensions(dir: string, visitedDirs: Set<string>): string[]
     if (stats.isFile()) {
       collected.push(candidate)
     } else if (stats.isDirectory()) {
-      collected.push(...collectDirectory(candidate, visitedDirs, rootReal))
+      collected.push(...collectDirectory(candidate, visitedDirs, rootReal, depth + 1))
     }
   }
 
@@ -151,7 +167,8 @@ function selectEntriesWithVisited(
   entries: readonly ResolvedEntry[],
   dir: string,
   visitedDirs: Set<string>,
-  confinementRoot: string | null
+  confinementRoot: string | null,
+  depth: number
 ): string[] {
   const rootIndex = findRootIndex(entries, dir)
   if (rootIndex) {
@@ -175,7 +192,7 @@ function selectEntriesWithVisited(
     if (entry.isDirectory) {
       if (!entryReal || visitedDirs.has(entryReal)) continue
       visitedDirs.add(entryReal)
-      const manifestEntries = readManifestExtensions(entryPath, visitedDirs)
+      const manifestEntries = readManifestExtensions(entryPath, visitedDirs, depth + 1)
       if (manifestEntries !== null) {
         files.push(...manifestEntries)
         continue
@@ -197,13 +214,15 @@ function selectEntriesWithVisited(
 function collectDirectory(
   dirPath: string,
   visitedDirs: Set<string>,
-  confinementRoot: string | null
+  confinementRoot: string | null,
+  depth: number
 ): string[] {
+  if (depth > MAX_MANIFEST_DEPTH) return []
   const dirReal = safeRealpath(dirPath)
   if (!dirReal || visitedDirs.has(dirReal)) return []
   visitedDirs.add(dirReal)
 
-  const manifestEntries = readManifestExtensions(dirPath, visitedDirs)
+  const manifestEntries = readManifestExtensions(dirPath, visitedDirs, depth)
   if (manifestEntries !== null) return manifestEntries
 
   let entries: ResolvedEntry[]
@@ -215,7 +234,7 @@ function collectDirectory(
     return []
   }
 
-  return selectEntriesWithVisited(entries, dirPath, visitedDirs, confinementRoot)
+  return selectEntriesWithVisited(entries, dirPath, visitedDirs, confinementRoot, depth)
 }
 
 /**
@@ -228,7 +247,7 @@ export function selectExtensionEntries(entries: readonly ResolvedEntry[], dir: s
   const visitedDirs = new Set<string>()
   const dirReal = safeRealpath(dir)
   if (dirReal) visitedDirs.add(dirReal)
-  return selectEntriesWithVisited(entries, dir, visitedDirs, null)
+  return selectEntriesWithVisited(entries, dir, visitedDirs, null, 0)
 }
 
 export function collectExtensionFiles(
@@ -249,5 +268,5 @@ export function collectExtensionFiles(
   }
   if (!stats.isDirectory()) return []
 
-  return collectDirectory(resolvedPath, new Set<string>(), null)
+  return collectDirectory(resolvedPath, new Set<string>(), null, 0)
 }

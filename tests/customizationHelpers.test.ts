@@ -240,6 +240,24 @@ describe('extension entry rules', () => {
     expect(realpathSync(aliasResults[0] ?? '')).toBe(realpathSync(aliasEntry))
   })
 
+  it('skips oversized package.json manifests and stops manifest recursion past depth 8', () => {
+    const bigPkg = path.join(fixture.root, 'big-pkg')
+    fixture.write('big-pkg/index.ts')
+    fixture.write(
+      'big-pkg/package.json',
+      JSON.stringify({ pi: { extensions: ['index.ts'] }, pad: 'x'.repeat(1_048_577) })
+    )
+    expect(collectExtensionFiles(bigPkg)).toEqual([])
+
+    let rel = 'deep'
+    for (let depth = 0; depth <= 9; depth += 1) {
+      fixture.write(`${rel}/package.json`, JSON.stringify({ pi: { extensions: ['next'] } }))
+      rel = `${rel}/next`
+    }
+    fixture.write(`${rel}/leaf.ts`)
+    expect(collectExtensionFiles(path.join(fixture.root, 'deep'))).toEqual([])
+  })
+
   it('finds nothing for a path that is neither file nor directory', () => {
     const link = path.join(fixture.root, 'dangling')
     symlinkSync(path.join(fixture.root, 'missing'), link)
