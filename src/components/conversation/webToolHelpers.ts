@@ -35,7 +35,7 @@ const HTTP_STATUS_RE = /\bHTTP\s+([45]\d{2}|3\d{2})\b/i
 const SIZE_ONE_MB_RE = /\b(?:1\s*m(?:i?b)|1,?048,?576)\b/i
 const TOO_LARGE_RE =
   /\bresponse\s+exceed(?:s|ed)\b|\bexceed(?:s|ed)\s+[\d,]+\s*(?:wire|decoded)?\s*bytes?\b|\btoo large\b|\bmax(?:imum)?\s*(?:wire|decoded|response)?\s*(?:bytes|size)\b/i
-const URL_CREDENTIALS_RE = /^(https?:\/\/)[^/?#]+@/i
+const URL_CREDENTIALS_RE = /^(https?:\/\/)[^/?#\\]+@/i
 const TIMEOUT_RE = /\btimed?\s*out\b|\btimeout\b|\betimedout\b/i
 const CANCELLED_RE = /\bcancell?ed\b|\baborted\b/i
 const BLOCKED_RE = /\bblocked\b|\bdenied\b|\bforbidden\b|\bnot allowed\b|\bssrf\b/i
@@ -107,7 +107,7 @@ export function extractErrorHint(raw: string, maxLen = 48): string | null {
   if (TOO_LARGE_RE.test(cleaned)) {
     return SIZE_ONE_MB_RE.test(cleaned) ? '> 1 MB limit' : 'Too large'
   }
-  if (SIZE_ONE_MB_RE.test(cleaned) && /limit|bytes|size|body|decoded|wire/i.test(cleaned)) {
+  if (SIZE_ONE_MB_RE.test(cleaned) && /\b(?:limit|exceed(?:s|ed)|max(?:imum)?)\b/i.test(cleaned)) {
     return '> 1 MB limit'
   }
   const firstLine =

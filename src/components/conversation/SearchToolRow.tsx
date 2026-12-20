@@ -30,7 +30,7 @@ export const SearchToolRow: Component<SearchToolRowProps> = (props) => {
       readStr(props.card.args, 'query') ||
       readStr(props.card.args, 'name')
   )
-  const rawPath = createMemo(() => extractFilePath(props.card) ?? '')
+  const rawPath = createMemo(() => extractFilePath(props.card)?.trim() ?? '')
   const body = createMemo(() =>
     props.card.isError ? cleanErrorBody(props.card.output ?? '') : (props.card.output ?? '').trim()
   )

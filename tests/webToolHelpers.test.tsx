@@ -36,6 +36,11 @@ describe('webToolHelpers boundaries & worklog edge cases', () => {
     expect(extractErrorHint('Web search returned HTTP 429: rate limit exceeded')).toBe('HTTP 429')
     expect(extractErrorHint('Request exceeded timeout of 15000ms')).toBe('Timed out')
     expect(extractErrorHint('Quota exceeded')).toBe('Quota exceeded')
+    expect(
+      extractErrorHint(
+        'Unsupported binary or non-text content-type "application/pdf" (1048576 bytes, HTTP 200).'
+      )
+    ).not.toBe('> 1 MB limit')
   })
 
   it('preserves non-default ports and query slashes while redacting credentials (including @) and clipping invalid focus hosts', () => {
@@ -48,6 +53,10 @@ describe('webToolHelpers boundaries & worklog edge cases', () => {
     expect(cred.display).toBe('https://bun.com/private')
     expect(cred.host).toBe('https://bun.com/private')
     expect(cred.fullUrl).toBe('https://bun.com/private')
+    const backslashCred = formatWebUrl('https://user:pass@evil.com\\@good.com')
+    expect(backslashCred.safeHref).toBeNull()
+    expect(backslashCred.display).toContain('evil.com')
+    expect(backslashCred.display).not.toContain('pass')
 
     const longInvalid = `not-a-url-${'x'.repeat(60)}`
     const focus = deriveWorklogFocus([
@@ -58,6 +67,15 @@ describe('webToolHelpers boundaries & worklog edge cases', () => {
       },
     ])
     expect(focus.length).toBeLessThanOrEqual('Fetching '.length + 36)
+    expect(
+      deriveWorklogFocus([
+        {
+          id: 'r2',
+          kind: 'rail',
+          cards: [makeCard({ toolName: 'ls', args: { path: '   ' }, streaming: true })],
+        },
+      ])
+    ).toBe('Listing files')
   })
 
   it('requires header before unwrapping, unescapes closing tags, handles truncation, and rejects unsafe search URLs', () => {

@@ -52,7 +52,7 @@ function focusForCard(card: ToolCard): string {
     return pattern ? `Finding ${clipText(pattern)}` : 'Finding files'
   }
   if (card.toolName === 'ls' || card.toolName === 'list_dir') {
-    const p = extractFilePath(card)
+    const p = extractFilePath(card)?.trim()
     return p ? `Listing ${basename(p)}` : 'Listing files'
   }
   if (card.toolName === 'codemode') return 'Running codemode'
