@@ -5,7 +5,7 @@
  * token. 409/410 answers simply drop the card: someone else answered, or the
  * gate is gone.
  */
-import { For, Show, createSignal } from 'solid-js'
+import { For, Show, createMemo, createSignal } from 'solid-js'
 import {
   remoteAskQuestionPayloadSchema,
   type AskQuestionAnswerItem,
@@ -84,35 +84,49 @@ export function GateCards(props: {
       <Show when={props.state.notice}>
         <p class="muted">{props.state.notice}</p>
       </Show>
-      <For each={props.state.pending}>
+      <For each={props.state.pending} keyed={(gate) => gate.id}>
         {(gate) => {
-          const askParsed = remoteAskQuestionPayloadSchema.safeParse(gate.payload)
-          const askPayload = askParsed.success ? askParsed.data : undefined
-          const parsed = preapplyReviewSchema.safeParse(gate.payload)
-          const review = parsed.success ? parsed.data : undefined
-          const invalid = gate.payload !== undefined && !parsed.success && !askParsed.success
-          const attr = gate.attribution
-          const attrParts = attr
-            ? [
-                attr.workspaceName,
-                attr.sessionTitle,
-                attr.subagentName ? `Subagent: ${attr.subagentName}` : undefined,
-              ].filter((v): v is string => Boolean(v))
-            : []
+          const askParsed = createMemo(() =>
+            gate().kind === 'input'
+              ? remoteAskQuestionPayloadSchema.safeParse(gate().payload)
+              : null
+          )
+          const askPayload = createMemo(() => {
+            const res = askParsed()
+            return res?.success ? res.data : undefined
+          })
+          const parsed = createMemo(() => preapplyReviewSchema.safeParse(gate().payload))
+          const review = createMemo(() => {
+            const res = parsed()
+            return res.success ? res.data : undefined
+          })
+          const invalid = createMemo(
+            () => gate().payload !== undefined && !parsed().success && !askParsed()?.success
+          )
+          const attrParts = createMemo(() => {
+            const attr = gate().attribution
+            return attr
+              ? [
+                  attr.workspaceName,
+                  attr.sessionTitle,
+                  attr.subagentName ? `Subagent: ${attr.subagentName}` : undefined,
+                ].filter((v): v is string => Boolean(v))
+              : []
+          })
           return (
             <div class="card gate">
-              <Show when={attrParts.length > 0}>
-                <p class="muted gate-attribution">{attrParts.join(' · ')}</p>
+              <Show when={attrParts().length > 0}>
+                <p class="muted gate-attribution">{attrParts().join(' · ')}</p>
               </Show>
-              <strong>{gate.title}</strong>
-              <Show when={!askPayload || askPayload.questions.length > 1}>
-                <p class="muted">{gate.summary}</p>
+              <strong>{gate().title}</strong>
+              <Show when={!askPayload() || (askPayload()?.questions.length ?? 0) > 1}>
+                <p class="muted">{gate().summary}</p>
               </Show>
               <Show
-                when={askPayload}
+                when={askPayload()}
                 fallback={
                   <>
-                    <Show when={review}>
+                    <Show when={review()}>
                       {(value) => (
                         <section class="gate-review" aria-label="Changes to approve">
                           <p class="review-path">{value().path}</p>
@@ -133,19 +147,19 @@ export function GateCards(props: {
                         </section>
                       )}
                     </Show>
-                    <Show when={invalid}>
+                    <Show when={invalid()}>
                       <p class="error">Review unavailable. Deny or review on the desktop.</p>
                     </Show>
                     <button
-                      onClick={() => void decide(gate, true)}
-                      disabled={invalid || busyId() === gate.id}
+                      onClick={() => void decide(gate(), true)}
+                      disabled={invalid() || busyId() === gate().id}
                     >
-                      {review ? `Approve all ${review.hunks.length} hunks` : 'Approve'}
+                      {review() ? `Approve all ${review()?.hunks.length ?? 0} hunks` : 'Approve'}
                     </button>
                     <button
                       class="danger"
-                      onClick={() => void decide(gate, false)}
-                      disabled={busyId() === gate.id}
+                      onClick={() => void decide(gate(), false)}
+                      disabled={busyId() === gate().id}
                     >
                       Deny
                     </button>
@@ -154,12 +168,12 @@ export function GateCards(props: {
               >
                 {(ask) => (
                   <AskQuestionGateCard
-                    gate={gate}
+                    gate={gate()}
                     payload={ask()}
                     controlEnabled={Boolean(props.controlEnabled)}
-                    busy={busyId() === gate.id}
-                    onSubmit={(answers) => submitAsk(gate, answers)}
-                    onDismiss={() => decide(gate, false)}
+                    busy={busyId() === gate().id}
+                    onSubmit={(answers) => submitAsk(gate(), answers)}
+                    onDismiss={() => decide(gate(), false)}
                   />
                 )}
               </Show>

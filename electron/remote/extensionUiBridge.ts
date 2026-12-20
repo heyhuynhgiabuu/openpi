@@ -23,7 +23,7 @@ import {
   type AskQuestionResponsePayload,
 } from '../../src/lib/askQuestionTypes'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
-import { PREAPPLY_REVIEW_MARKER } from '../../src/lib/extensionUiTypes'
+import { PREAPPLY_REVIEW_MARKER, preapplyReviewSchema } from '../../src/lib/extensionUiTypes'
 import type { GateAttribution, GateKind, OpenedGate } from './gates'
 
 export type ExtensionUiRelay = (response: ExtensionUiResponse) => void
@@ -52,14 +52,12 @@ function hunkCount(request: ExtensionUiRequest): number | null {
   return review && Array.isArray(review.hunks) ? review.hunks.length : null
 }
 
-interface MarkedReview {
-  summary?: unknown
-  hunks?: unknown
-}
-
-function parseMarkedReview(placeholder: string): MarkedReview | null {
+function parseMarkedReview(placeholder: string) {
   try {
-    return JSON.parse(placeholder.slice(PREAPPLY_REVIEW_MARKER.length)) as MarkedReview
+    const parsed = preapplyReviewSchema.safeParse(
+      JSON.parse(placeholder.slice(PREAPPLY_REVIEW_MARKER.length))
+    )
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }

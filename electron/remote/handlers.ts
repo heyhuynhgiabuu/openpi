@@ -69,7 +69,8 @@ async function decideGate(
   const id = context.params.id ?? ''
   const auditBox: { info: { answersCount: number; hasOther: boolean } | null } = { info: null }
   const result = registry.resolveRemotely(id, decoded.data.gateToken, { approved }, (snapshot) => {
-    const askPayload = parseRemoteAskQuestionPayload(snapshot.payload)
+    const askPayload =
+      snapshot.kind === 'input' ? parseRemoteAskQuestionPayload(snapshot.payload) : null
     if (askPayload) {
       if (decoded.data.approvedIndexes !== undefined) {
         return { ok: false, status: 400, error: 'invalid_request' }
@@ -103,7 +104,7 @@ async function decideGate(
     if (auditBox.info) {
       const action = approved ? 'answered' : 'dismissed'
       control?.onAudit?.(
-        `[remote] ask_question ${action} (answers=${auditBox.info.answersCount}, hasOther=${auditBox.info.hasOther})`
+        `[openpi:remote] ask_question ${action} from device #${context.deviceId} (answers=${auditBox.info.answersCount}, hasOther=${auditBox.info.hasOther})`
       )
     }
     return { ok: true }

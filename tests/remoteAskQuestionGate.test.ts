@@ -263,7 +263,11 @@ describe('ask_question over HTTP', () => {
     await vi.waitFor(() =>
       expect(relays).toEqual([{ id: askRequest.id, value: encodeAskQuestionResponse({ answers }) }])
     )
-    expect(audits).toEqual(['[remote] ask_question answered (answers=2, hasOther=false)'])
+    expect(audits).toEqual([
+      expect.stringMatching(
+        /^\[openpi:remote\] ask_question answered from device #\d+ \(answers=2, hasOther=false\)$/
+      ),
+    ])
     expect(audits.join(' ')).not.toContain('Reuse routes')
     expect(audits.join(' ')).not.toContain('PRIVATE_OTHER_TEXT')
 
@@ -313,7 +317,11 @@ describe('ask_question over HTTP', () => {
         },
       ])
     )
-    expect(audits).toEqual(['[remote] ask_question answered (answers=1, hasOther=true)'])
+    expect(audits).toEqual([
+      expect.stringMatching(
+        /^\[openpi:remote\] ask_question answered from device #\d+ \(answers=1, hasOther=true\)$/
+      ),
+    ])
     expect(audits.join(' ')).not.toContain('TOP_SECRET_OTHER')
   })
 
@@ -344,5 +352,96 @@ describe('ask_question over HTTP', () => {
       answers: [{ questionIndex: 0, selected: [], skipped: true }],
     })
     expect(late.status).toBe(409)
+
+    // /deny with answers on a non-ask_question confirm gate returns 400.
+    const confirmReq: ExtensionUiRequest = {
+      id: 'c-deny',
+      method: 'confirm',
+      title: 'Confirm?',
+      message: 'msg',
+    }
+    expect(host.bridgeExtensionUi(confirmReq, () => {})).toBe(true)
+    const afterConfirm = await listGates()
+    const confirmGate = afterConfirm.gates.find((g) => g.kind === 'confirm')
+    if (!confirmGate) throw new Error('Expected confirm gate')
+    const denyConfirmWithAnswers = await postGate(confirmGate.id, 'deny', {
+      gateToken: confirmGate.gateToken,
+      answers: [{ questionIndex: 0, selected: [], skipped: true }],
+    })
+    expect(denyConfirmWithAnswers.status).toBe(400)
+  })
+
+  it('returns 410 for expired gate with invalid answers and 403 when control is undefined', async () => {
+    const nowSpy = vi.spyOn(Date, 'now')
+    const baseNow = nowSpy.getMockImplementation() ? Date.now() : 1_700_000_000_000
+    nowSpy.mockReturnValue(baseNow)
+    try {
+      const noControlHost = new RemoteHost({
+        sessionIndex: () => ({ database: db }) as SessionIndexStore,
+        sessionAuth,
+        port: 0,
+      })
+      const { port } = await noControlHost.enable()
+      const noControlBase = `http://127.0.0.1:${port}`
+      try {
+        const { code } = noControlHost.beginPairing()
+        const pairRes = await fetch(`${noControlBase}/api/pair`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: noControlBase },
+          body: JSON.stringify({ code, name: 'phone2' }),
+        })
+        const devToken = ((await pairRes.json()) as { deviceToken: string }).deviceToken
+
+        // Volatile ask_question with short timeout expires → invalid answers return 410.
+        expect(
+          noControlHost.bridgeExtensionUi({ ...askRequest, id: 'vol-ask', timeout: 50 }, () => {})
+        ).toBe(true)
+        const listRes = await fetch(`${noControlBase}/api/gates`, {
+          headers: { authorization: `Bearer ${devToken}` },
+        })
+        const volGate = (
+          (await listRes.json()) as { gates: Array<{ id: string; gateToken: string }> }
+        ).gates[0]
+        nowSpy.mockReturnValue(baseNow + 200)
+        const expiredRes = await fetch(`${noControlBase}/api/gates/${volGate.id}/approve`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: noControlBase,
+            authorization: `Bearer ${devToken}`,
+          },
+          body: JSON.stringify({ gateToken: volGate.gateToken, answers: [] }),
+        })
+        expect(expiredRes.status).toBe(410)
+
+        // With no sendSidecar/control wired, non-empty `other` fails closed with 403.
+        expect(
+          noControlHost.bridgeExtensionUi({ ...askRequest, id: 'gate:ask-nc' }, () => {})
+        ).toBe(true)
+        const ncList = await fetch(`${noControlBase}/api/gates`, {
+          headers: { authorization: `Bearer ${devToken}` },
+        })
+        const ncGate = (
+          (await ncList.json()) as { gates: Array<{ id: string; gateToken: string }> }
+        ).gates[0]
+        const ncBlocked = await fetch(`${noControlBase}/api/gates/${ncGate.id}/approve`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: noControlBase,
+            authorization: `Bearer ${devToken}`,
+          },
+          body: JSON.stringify({
+            gateToken: ncGate.gateToken,
+            answers: [{ questionIndex: 0, selected: [], other: 'blocked' }],
+          }),
+        })
+        expect(ncBlocked.status).toBe(403)
+      } finally {
+        await noControlHost.disable()
+      }
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 })

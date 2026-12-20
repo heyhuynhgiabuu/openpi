@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { GateCards } from '../pwa/GateCards'
 import { api, ApiError, type RemoteGate } from '../pwa/api'
@@ -143,4 +143,65 @@ it('surfaces 403 and 413 errors without dropping the ask_question card', async (
   expect(
     await findByText('Answer is too large (64 KB limit). Shorten your "Other" text and try again.')
   ).toBeTruthy()
+})
+
+it('preserves drafts across cloned gate_update refreshes, shows long single questions, and hides stale Other when control turns off', () => {
+  const longText = `Choose strategy: ${'details '.repeat(20).trim()}`
+  const longAskPayload = {
+    kind: 'ask_question' as const,
+    questions: [{ question: longText, options: ['Option A', 'Option B'] }],
+  }
+  const makeGate = (): RemoteGate => ({
+    id: 'gate-keyed',
+    kind: 'input',
+    title: longText.slice(0, 120),
+    summary: '1 question — awaiting answer',
+    createdAt: 0,
+    expiresAt: 9999999999999,
+    gateToken: 'one-time-token',
+    payload: longAskPayload,
+  })
+  const [gates, setGates] = createSignal<RemoteGate[]>([makeGate()])
+  const [controlEnabled, setControlEnabled] = createSignal(true)
+  const decide = vi.spyOn(api, 'decideGate').mockResolvedValue({})
+
+  const { getByLabelText, getByRole, getByText } = render(() => (
+    <GateCards
+      state={{
+        get pending() {
+          return gates()
+        },
+        notice: '',
+      }}
+      controlEnabled={controlEnabled()}
+      onUnauthenticated={() => {}}
+    />
+  ))
+
+  // Full >120-char single question text is visible even though title is truncated.
+  expect(getByText(longText)).toBeTruthy()
+
+  // Single-select radio clears Other; typing Other clears single-select radio.
+  const optA = getByLabelText('Option A') as HTMLInputElement
+  const other = getByLabelText('Other answer for question 1') as HTMLInputElement
+  fireEvent.click(optA)
+  flush()
+  fireEvent.input(other, { target: { value: 'Draft text' } })
+  flush()
+  expect(optA.checked).toBe(false)
+  expect(other.value).toBe('Draft text')
+
+  // Replace array with a fresh cloned gate object (simulating SSE gate_update).
+  setGates([makeGate()])
+  flush()
+  expect((getByLabelText('Other answer for question 1') as HTMLInputElement).value).toBe(
+    'Draft text'
+  )
+
+  // Disabling Remote control clears displayed Other text and disables submit when nothing else is picked.
+  setControlEnabled(false)
+  flush()
+  expect((getByLabelText('Other answer for question 1') as HTMLInputElement).value).toBe('')
+  expect(getByRole('button', { name: 'Submit answers' }).hasAttribute('disabled')).toBe(true)
+  expect(decide).not.toHaveBeenCalled()
 })

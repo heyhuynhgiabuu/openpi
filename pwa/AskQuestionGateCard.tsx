@@ -55,14 +55,19 @@ export function AskQuestionGateCard(props: AskQuestionGateCardProps) {
           ? current.selected.filter((entry) => entry !== rawOption)
           : [...current.selected, rawOption]
         : [rawOption]
-      return { ...current, selected, skipped: false }
+      return {
+        selected,
+        other: isMulti ? current.other : '',
+        skipped: false,
+      }
     })
   }
 
-  const setOther = (qIndex: number, value: string): void => {
+  const setOther = (qIndex: number, value: string, isMulti: boolean): void => {
+    const other = value.slice(0, ASK_QUESTION_MAX_OTHER_CHARS)
     updateDraft(qIndex, (current) => ({
-      ...current,
-      other: value.slice(0, ASK_QUESTION_MAX_OTHER_CHARS),
+      selected: !isMulti && other.trim().length > 0 ? [] : current.selected,
+      other,
       skipped: false,
     }))
   }
@@ -96,9 +101,12 @@ export function AskQuestionGateCard(props: AskQuestionGateCardProps) {
           const draft = () => draftAt(qIndex())
           return (
             <div class="ask-gate-question">
-              <Show when={props.payload.questions.length > 1}>
+              <Show
+                when={props.payload.questions.length > 1 || question.question !== props.gate.title}
+              >
                 <p class="ask-gate-qtext">
-                  Q{qIndex() + 1}. {question.question}
+                  {props.payload.questions.length > 1 ? `Q${qIndex() + 1}. ` : ''}
+                  {question.question}
                 </p>
               </Show>
               <div class="ask-gate-options">
@@ -131,9 +139,9 @@ export function AskQuestionGateCard(props: AskQuestionGateCardProps) {
                   placeholder={props.controlEnabled ? 'Other (optional)…' : 'Other (disabled)'}
                   aria-label={`Other answer for question ${qIndex() + 1}`}
                   maxlength={ASK_QUESTION_MAX_OTHER_CHARS}
-                  value={draft().other}
+                  value={props.controlEnabled ? draft().other : ''}
                   disabled={props.busy || !props.controlEnabled}
-                  onInput={(event) => setOther(qIndex(), event.currentTarget.value)}
+                  onInput={(event) => setOther(qIndex(), event.currentTarget.value, isMulti)}
                 />
               </div>
               <div class="ask-gate-meta">
