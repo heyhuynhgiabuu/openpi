@@ -4560,13 +4560,17 @@
 }
 
 .confirm-dock-body {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 0 12px 10px;
 }
 
 .confirm-dock-body .ask-modal-code {
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: min(32vh, 260px);
 }
 

@@ -38,17 +38,19 @@ export function ConfirmGateMessage(props: ConfirmGateMessageProps) {
 
   const scrollToBottom = () => {
     const el = preEl()
-    if (el) el.scrollTop = el.scrollHeight
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    el.focus({ preventScroll: true })
   }
 
   return (
     <div class={props.containerClass}>
-      <pre ref={setPreEl} class="ask-modal-code">
+      <pre ref={setPreEl} class="ask-modal-code" tabindex={-1}>
         {props.message}
       </pre>
       <Show when={moreBelow()}>
         <button type="button" class="ask-modal-code-more" onClick={scrollToBottom}>
-          More content below — scroll to review full command
+          More content below — jump to bottom
         </button>
       </Show>
     </div>

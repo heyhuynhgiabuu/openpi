@@ -3746,6 +3746,7 @@
   overscroll-behavior: contain;
 }
 .ask-modal-code-more {
+  flex-shrink: 0;
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -3761,6 +3762,7 @@
 }
 .ask-modal-code-more:hover {
   background: color-mix(in oklab, var(--warning) 16%, var(--surface-soft));
+  color: color-mix(in oklab, var(--warning) 85%, var(--ink));
 }
 .ask-modal-code-more:focus-visible {
   outline: 2px solid var(--accent);
