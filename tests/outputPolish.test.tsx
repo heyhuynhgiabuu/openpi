@@ -72,6 +72,10 @@ describe('LiveActivityRow deduplication', () => {
 
     expect(container.querySelector('.live-activity-row')).toBeNull()
     expect(container.querySelector('.turn-worklog-label.shimmer-text')).not.toBeNull()
+    expect(
+      container.querySelector('.turn-worklog-header-row > output.sr-only[aria-live="polite"]')
+        ?.textContent
+    ).toContain('Running npm test')
   })
 
   it('shows LiveActivityRow when trailing streaming work chunk has a single tool card', () => {

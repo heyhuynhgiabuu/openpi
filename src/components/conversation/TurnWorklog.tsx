@@ -222,6 +222,11 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                   </Show>
                 </span>
               </button>
+              <Show when={hasRunning()}>
+                <output class="sr-only" aria-live="polite">
+                  {deriveWorklogFocus(visibleSegments(), preparingCount())}
+                </output>
+              </Show>
             </Show>
             <Show when={props.hasStepsTrigger}>{props.stepsTrigger}</Show>
           </div>

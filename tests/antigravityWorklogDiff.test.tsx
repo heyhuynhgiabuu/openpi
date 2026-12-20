@@ -145,7 +145,9 @@ describe('PR A1: Antigravity worklog, diff stats/pills, and ReviewPane async foc
         displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
       />
     ))
-    expect(screen.getByText('Reading subagents.ts')).toBeTruthy()
+    expect(live.container.querySelector('.turn-worklog-label')?.textContent).toBe(
+      'Reading subagents.ts'
+    )
     expect(live.container.querySelector('.turn-worklog-body.is-streaming-viewport')).toBeTruthy()
     live.unmount()
 
