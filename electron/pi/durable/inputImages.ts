@@ -73,7 +73,7 @@ export async function preparePromptInput(options: {
   if (model && !model.input.includes('image')) {
     return {
       type: 'error',
-      message: `Model ${model.name || model.id} does not accept image input.`,
+      message: `Model ${model.name || model.id} does not accept image input. Switch to a vision-capable model, or pass the file path to a vision subagent preset.`,
     }
   }
   const limits = imageLimits(model)

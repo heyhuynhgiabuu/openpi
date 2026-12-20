@@ -5,7 +5,8 @@ import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createBashRunner, type BashRunner } from './bash'
-import { disabledCodemodeExtensionFor, installDurableCodemode } from './codemodeWiring'
+import { installDurableCodemode } from './codemodeWiring'
+import { disabledBuiltinExtensionsFor } from './toolSearch'
 import {
   createMultiHarnessToolInstallers,
   installPolicyAndReviewExtensions,
@@ -55,7 +56,7 @@ export interface MultiHarnessEnvironment {
   searchWorkspaceFiles(cwd: string, q: string, n?: number): Promise<PiEnvFileResult[] | null>
   closeFileSearches(): Promise<void>
   getImageProcessor(): Promise<ImageProcessor | undefined>
-  installCodingTools(): void
+  installCodingTools(): Promise<void>
   reloadWebTools(): Promise<void>
   installDesktopTools(): Promise<void>
   cancelAllBash(): void
@@ -203,6 +204,14 @@ export function createMultiHarnessEnvironment(
     diagnostics,
     mcpOAuth: options.mcpOAuth,
   })
+  const foreignMcpExtensionsFor = (ws: string): string[] => [
+    ...mcpController.foreignExtensionsFor(ws),
+    ...disabledBuiltinExtensionsFor(registry, codemodeExtName, {
+      userAgentDir: options.userAgentDir,
+      workspacePath: localWorkspaceOf(ws),
+      projectTrusted: isTrusted(localWorkspaceOf(ws)),
+    }),
+  ]
   installSubagentsExtensionIfEnabled({
     registry,
     options,
@@ -210,7 +219,7 @@ export function createMultiHarnessEnvironment(
     localWorkspaceOf,
     isTrusted,
     discoverPresets,
-    foreignExtensionsFor: (cwd) => mcpController.foreignExtensionsFor(cwd),
+    foreignExtensionsFor: foreignMcpExtensionsFor,
   })
 
   return {
@@ -269,14 +278,7 @@ export function createMultiHarnessEnvironment(
       customizationsCache.clear()
       await mcpController.sync(ws)
     },
-    foreignMcpExtensionsFor: (ws) => [
-      ...mcpController.foreignExtensionsFor(ws),
-      ...disabledCodemodeExtensionFor(codemodeExtName, {
-        userAgentDir: options.userAgentDir,
-        workspacePath: localWorkspaceOf(ws),
-        projectTrusted: isTrusted(localWorkspaceOf(ws)),
-      }),
-    ],
+    foreignMcpExtensionsFor,
     searchWorkspaceFiles: (cwd, query, pageSize) => fileSearchPool.search(cwd, query, pageSize),
     closeFileSearches: () => fileSearchPool.closeAll(),
     ...createMultiHarnessToolInstallers({

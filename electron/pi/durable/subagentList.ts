@@ -12,6 +12,7 @@ export function createSubagentStopTool(): ToolRegistration {
   return defineTool({
     name: 'subagent_stop',
     description: 'Stop a running background subagent and abort its active work.',
+    deferred: true,
     parameters: stopParams,
     structuredOutputSchema: stopOutput,
     execute: async (args, api, context) => {
@@ -49,6 +50,7 @@ export function createSubagentListTool(): ToolRegistration {
   return defineTool({
     name: 'subagent_list',
     description: 'List background subagents spawned in this conversation.',
+    deferred: true,
     parameters: obj({}),
     structuredOutputSchema: listOutput,
     replay: 'safe',

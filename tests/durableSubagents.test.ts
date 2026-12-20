@@ -159,17 +159,23 @@ describe('native openpi.subagents durable extension', () => {
       parentStep += 1
       if (parentStep === 1) {
         return fauxAssistantMessage(
-          [fauxToolCall('subagent_spawn', { name: 'bg-worker', task: 'initial' }, { id: 's1' })],
+          [fauxToolCall('tool_search', { query: 'subagent' }, { id: 's0' })],
           { stopReason: 'toolUse' as const }
         )
       }
       if (parentStep === 2) {
         return fauxAssistantMessage(
-          [fauxToolCall('subagent_spawn', { name: 'bg-worker', task: 'dup' }, { id: 's2' })],
+          [fauxToolCall('subagent_spawn', { name: 'bg-worker', task: 'initial' }, { id: 's1' })],
           { stopReason: 'toolUse' as const }
         )
       }
       if (parentStep === 3) {
+        return fauxAssistantMessage(
+          [fauxToolCall('subagent_spawn', { name: 'bg-worker', task: 'dup' }, { id: 's2' })],
+          { stopReason: 'toolUse' as const }
+        )
+      }
+      if (parentStep === 4) {
         duplicateResultJson = json
         return fauxAssistantMessage(
           [
@@ -182,24 +188,24 @@ describe('native openpi.subagents durable extension', () => {
           { stopReason: 'toolUse' as const }
         )
       }
-      if (parentStep === 4) {
+      if (parentStep === 5) {
         return fauxAssistantMessage([fauxToolCall('subagent_list', {}, { id: 's4' })], {
           stopReason: 'toolUse' as const,
         })
       }
-      if (parentStep === 5) {
+      if (parentStep === 6) {
         listRunningJson = json
         return fauxAssistantMessage(
           [fauxToolCall('subagent_stop', { name: 'bg-worker' }, { id: 's5' })],
           { stopReason: 'toolUse' as const }
         )
       }
-      if (parentStep === 6) {
+      if (parentStep === 7) {
         return fauxAssistantMessage([fauxToolCall('subagent_list', {}, { id: 's6' })], {
           stopReason: 'toolUse' as const,
         })
       }
-      if (parentStep === 7) listStoppedJson = json
+      if (parentStep === 8) listStoppedJson = json
       return fauxAssistantMessage([fauxText('stopped')], { stopReason: 'stop' as const })
     }
     faux.setResponses(Array.from({ length: 16 }, () => router))
@@ -230,6 +236,10 @@ describe('native openpi.subagents durable extension', () => {
     const { agentDir, workspace } = makeEnv()
     const faux = fauxProvider()
     faux.setResponses([
+      () =>
+        fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' }, { id: 'p0' })], {
+          stopReason: 'toolUse' as const,
+        }),
       () =>
         fauxAssistantMessage(
           [fauxToolCall('subagent_spawn', { name: 'parked-worker', task: 'ping' }, { id: 'p1' })],

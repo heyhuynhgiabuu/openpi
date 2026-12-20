@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { Registry } from '@earendil-works/pi-durable'
-import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search'
+import { ensureToolSearchInstalled, hasDeferredTools } from './toolSearch'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { loadDurableMcpConfig, mcpExtensionName, type DurableMcpServer } from './mcpConfig'
 import { startMcpServers, type DurableMcpOAuthHooks, type McpServerBridgeHandle } from './mcp'
@@ -49,7 +49,11 @@ export function installDurableMcp(
   const hasEnabled = config.servers.some((server) => server.enabled && server.exposure !== 'hidden')
   if (hasEnabled) {
     try {
-      registry.install(createToolSearchExtension())
+      ensureToolSearchInstalled(registry, {
+        userAgentDir: options.agentDir,
+        workspacePath: options.workspacePath,
+        projectTrusted: options.projectTrusted,
+      })
     } catch (error) {
       void bridge.close().catch(() => undefined)
       throw error
@@ -96,16 +100,18 @@ export function createWorkspaceMcpController(deps: {
   close(): Promise<void>
 } {
   let closed = false
-  let toolSearchInstalled = false
   let globalHandle: McpServerBridgeHandle | null = null
   const globalByName = new Map<string, DurableMcpServer>()
   const workspacePools = new Map<string, PoolEntry>()
   let chain: Promise<void> = Promise.resolve()
 
   const ensureToolSearch = (): void => {
-    if (toolSearchInstalled || closed) return
-    deps.registry.install(createToolSearchExtension())
-    toolSearchInstalled = true
+    if (closed) return
+    ensureToolSearchInstalled(deps.registry, {
+      userAgentDir: deps.userAgentDir,
+      workspacePath: null,
+      projectTrusted: false,
+    })
   }
 
   const enqueue = (fn: () => Promise<void>): Promise<void> => {
@@ -124,7 +130,12 @@ export function createWorkspaceMcpController(deps: {
     deps.diagnostics.push(...cfg.errors.map((message) => ({ type: 'warning' as const, message })))
     globalByName.clear()
     for (const server of cfg.servers) globalByName.set(server.name, server)
-    if (cfg.servers.some((s) => s.enabled && s.exposure !== 'hidden')) ensureToolSearch()
+    if (
+      cfg.servers.some((s) => s.enabled && s.exposure !== 'hidden') ||
+      hasDeferredTools(deps.registry)
+    ) {
+      ensureToolSearch()
+    }
     globalHandle = startMcpServers(
       deps.registry,
       cfg.servers,

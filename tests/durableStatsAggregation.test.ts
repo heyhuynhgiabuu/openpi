@@ -73,6 +73,12 @@ describe('statsForConversation — subagent usage rollup & efficiency telemetry'
           }
           if (root1Step === 2) {
             return fauxAssistantMessage(
+              [fauxToolCall('tool_search', { query: 'subagent' }, { id: 'ts-bg' })],
+              { stopReason: 'toolUse' }
+            )
+          }
+          if (root1Step === 3) {
+            return fauxAssistantMessage(
               [
                 fauxToolCall(
                   'subagent_spawn',
@@ -114,7 +120,7 @@ describe('statsForConversation — subagent usage rollup & efficiency telemetry'
           const s = await harness.stats(root1.conversationId)
           expect(s.subagentCount).toBe(2)
           expect(s.subagentTokens).toBeGreaterThan(0)
-          expect(s.turns).toBe(4)
+          expect(s.turns).toBe(5)
         },
         { timeout: 3_000 }
       )
@@ -158,17 +164,17 @@ describe('statsForConversation — subagent usage rollup & efficiency telemetry'
       expect(beforeCompact.outputTokens).toBe(root1Raw.output + expectedSubOutput)
       expect(beforeCompact.cacheReadTokens).toBe(root1Raw.cacheRead + expectedSubCacheRead)
       expect(beforeCompact.cost).toBeCloseTo(root1Raw.cost + expectedSubCost, 8)
-      expect(beforeCompact.turns).toBe(4)
-      expect(beforeCompact.toolCalls).toBe(2)
-      expect(beforeCompact.toolCallsPerTurn).toBeCloseTo(0.5, 5)
+      expect(beforeCompact.turns).toBe(5)
+      expect(beforeCompact.toolCalls).toBe(3)
+      expect(beforeCompact.toolCallsPerTurn).toBeCloseTo(0.6, 5)
       expect(beforeCompact.systemPromptChars).toBeGreaterThan(0)
       expect(beforeCompact.declaredToolCount).toBeGreaterThan(0)
 
       // Compact Root 1 and confirm lifetime turns/toolCalls are NOT reset by compaction.
       await harness.compact(root1.conversationId)
       const afterCompact = await harness.stats(root1.conversationId)
-      expect(afterCompact.turns).toBe(4)
-      expect(afterCompact.toolCalls).toBe(2)
+      expect(afterCompact.turns).toBe(5)
+      expect(afterCompact.toolCalls).toBe(3)
 
       // Root 2 stats stay isolated (zero subagents, only its own usage).
       const root2Raw = sumUsageLedger(

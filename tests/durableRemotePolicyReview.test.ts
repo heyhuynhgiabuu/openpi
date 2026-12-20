@@ -205,6 +205,9 @@ describe('remote policy, review, and branch/subagent WorkspaceEnvDoc inheritance
     try {
       const conv = await harness.createConversation({ cwd: remoteKey, model: modelRef })
       faux.setResponses([
+        fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' })], {
+          stopReason: 'toolUse',
+        }),
         fauxAssistantMessage(
           [fauxToolCall('subagent_spawn', { name: 'worker', task: 'read file' })],
           { stopReason: 'toolUse' }

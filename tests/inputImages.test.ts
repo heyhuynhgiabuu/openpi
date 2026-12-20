@@ -77,7 +77,8 @@ describe('preparePromptInput', () => {
     })
     expect(result).toEqual({
       type: 'error',
-      message: 'Model TextOnly does not accept image input.',
+      message:
+        'Model TextOnly does not accept image input. Switch to a vision-capable model, or pass the file path to a vision subagent preset.',
     })
   })
 

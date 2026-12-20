@@ -22,6 +22,7 @@ import type { ConversationPolicyState } from './policyDoc'
 import { reviewToolHooks, type RemoteReviewReadResult } from './review'
 import type { SubagentPreset, SubagentResolveContext } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
+import { ensureToolSearchInstalled, hasDeferredTools } from './toolSearch'
 import type { DurableUiGateHookBridge } from './uiGate'
 import { createWebToolsExtension, defaultFetchUrl } from './webTools'
 
@@ -145,15 +146,21 @@ export function createMultiHarnessToolInstallers(deps: {
     )
   }
   return {
-    installCodingTools(): void {
+    async installCodingTools(): Promise<void> {
       if (deps.options.tools === false) return
+      const processor = await deps.getImageProcessor()
       deps.registry.install(createAskQuestionExtension(deps.hookBridge))
       deps.registry.install(
         createOpenPiCodingTools({
           isRemoteConversation: async (id, read, hookCtx) =>
             (await deps.envController.ensureState(id, read, hookCtx)).kind === 'remote',
+          images: processor,
         })
       )
+      if (processor) deps.registry.install(createFitImagesExtension(processor))
+      if (hasDeferredTools(deps.registry)) {
+        ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
+      }
     },
     reloadWebTools: installWebTools,
     async installDesktopTools(): Promise<void> {
@@ -171,8 +178,9 @@ export function createMultiHarnessToolInstallers(deps: {
           watchRunSettled: wiring.watchRunSettled,
         })
       )
-      const processor = await deps.getImageProcessor()
-      if (processor) deps.registry.install(createFitImagesExtension(processor))
+      if (hasDeferredTools(deps.registry)) {
+        ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
+      }
     },
   }
 }

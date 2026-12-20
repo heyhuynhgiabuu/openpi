@@ -78,7 +78,8 @@ function mergeServers(
 
 function buildDurableBuiltins(
   activeServers: McpServerStatus[],
-  codemodeEnabled: boolean
+  codemodeEnabled: boolean,
+  toolSearchEnabled: boolean
 ): BuiltinToolStatus[] {
   const activeCount = activeServers.length
   return [
@@ -101,12 +102,13 @@ function buildDurableBuiltins(
     },
     {
       id: 'tool-search',
-      enabled: true,
-      activeByDefault: activeCount > 0,
-      note:
-        activeCount > 0
-          ? 'Active for deferred MCP tool discovery.'
-          : 'Standby until an active MCP server is configured.',
+      enabled: toolSearchEnabled,
+      activeByDefault: toolSearchEnabled,
+      note: !toolSearchEnabled
+        ? 'Disabled via -builtin:tool-search in settings.json.'
+        : activeCount > 0
+          ? 'Active for deferred tool discovery (browser, background subagents, and MCP).'
+          : 'Active for deferred tool discovery (browser and background subagents).',
     },
   ]
 }
@@ -142,8 +144,17 @@ export function inspectMcpAndBuiltins(options: {
 
   if (options.runtime === 'durable') {
     const { disabledBuiltins } = readSettingsFlags(options)
+    const { disabledBuiltins: globalDisabled } = readSettingsFlags({
+      agentDir: options.agentDir,
+      cwd: '',
+      workspaceTrusted: false,
+    })
     return {
-      builtins: buildDurableBuiltins(activeServers, !disabledBuiltins.has('codemode')),
+      builtins: buildDurableBuiltins(
+        activeServers,
+        !disabledBuiltins.has('codemode') && !globalDisabled.has('codemode'),
+        !disabledBuiltins.has('tool-search') && !globalDisabled.has('tool-search')
+      ),
       servers,
       errors,
     }

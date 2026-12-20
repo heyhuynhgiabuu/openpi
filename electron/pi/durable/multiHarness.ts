@@ -37,7 +37,7 @@ export async function openMultiDurableHarness(
   const workspaceOf = (conversationId: number): string | null =>
     tracked.get(conversationId)?.cwd ?? childWorkspaces.get(conversationId) ?? null
   const env = createMultiHarnessEnvironment(options, workspaceOf, ctx)
-  env.installCodingTools()
+  await env.installCodingTools()
   const codemode = env.installCodemode()
   const closeMcp = await env.installMcp()
   await env.installDesktopTools()
