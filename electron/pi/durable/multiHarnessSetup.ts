@@ -204,6 +204,14 @@ export function createMultiHarnessEnvironment(
     diagnostics,
     mcpOAuth: options.mcpOAuth,
   })
+  const foreignMcpExtensionsFor = (ws: string): string[] => [
+    ...mcpController.foreignExtensionsFor(ws),
+    ...disabledBuiltinExtensionsFor(registry, codemodeExtName, {
+      userAgentDir: options.userAgentDir,
+      workspacePath: localWorkspaceOf(ws),
+      projectTrusted: isTrusted(localWorkspaceOf(ws)),
+    }),
+  ]
   installSubagentsExtensionIfEnabled({
     registry,
     options,
@@ -211,7 +219,7 @@ export function createMultiHarnessEnvironment(
     localWorkspaceOf,
     isTrusted,
     discoverPresets,
-    foreignExtensionsFor: (cwd) => mcpController.foreignExtensionsFor(cwd),
+    foreignExtensionsFor: foreignMcpExtensionsFor,
   })
 
   return {
@@ -270,14 +278,7 @@ export function createMultiHarnessEnvironment(
       customizationsCache.clear()
       await mcpController.sync(ws)
     },
-    foreignMcpExtensionsFor: (ws) => [
-      ...mcpController.foreignExtensionsFor(ws),
-      ...disabledBuiltinExtensionsFor(registry, codemodeExtName, {
-        userAgentDir: options.userAgentDir,
-        workspacePath: localWorkspaceOf(ws),
-        projectTrusted: isTrusted(localWorkspaceOf(ws)),
-      }),
-    ],
+    foreignMcpExtensionsFor,
     searchWorkspaceFiles: (cwd, query, pageSize) => fileSearchPool.search(cwd, query, pageSize),
     closeFileSearches: () => fileSearchPool.closeAll(),
     ...createMultiHarnessToolInstallers({

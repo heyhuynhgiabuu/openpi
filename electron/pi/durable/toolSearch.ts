@@ -101,7 +101,6 @@ export function disabledToolSearchExtensionFor(
   registry: Registry,
   options: ToolSearchSettingsOptions
 ): string[] {
-  if (!options.workspacePath) return []
   const installed = registry
     .snapshot()
     .installed()

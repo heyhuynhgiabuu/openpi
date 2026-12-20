@@ -144,11 +144,16 @@ export function inspectMcpAndBuiltins(options: {
 
   if (options.runtime === 'durable') {
     const { disabledBuiltins } = readSettingsFlags(options)
+    const { disabledBuiltins: globalDisabled } = readSettingsFlags({
+      agentDir: options.agentDir,
+      cwd: '',
+      workspaceTrusted: false,
+    })
     return {
       builtins: buildDurableBuiltins(
         activeServers,
-        !disabledBuiltins.has('codemode'),
-        !disabledBuiltins.has('tool-search')
+        !disabledBuiltins.has('codemode') && !globalDisabled.has('codemode'),
+        !disabledBuiltins.has('tool-search') && !globalDisabled.has('tool-search')
       ),
       servers,
       errors,
