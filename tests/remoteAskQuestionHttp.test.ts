@@ -39,7 +39,7 @@ const askRequest: ExtensionUiRequest = {
 }
 
 interface PairedClient {
-  base: string
+  setPort: (port: number) => void
   postGate: (id: string, action: 'approve' | 'deny', body: unknown) => Promise<Response>
   listGates: () => Promise<{
     gates: Array<{ id: string; kind: string; gateToken: string; payload: unknown }>
@@ -47,8 +47,7 @@ interface PairedClient {
 }
 
 async function pairClient(host: RemoteHost, name: string): Promise<PairedClient> {
-  const { port } = await host.enable()
-  const base = `http://127.0.0.1:${port}`
+  let base = `http://127.0.0.1:${(await host.enable()).port}`
   const { code } = host.beginPairing()
   const pairResponse = await fetch(`${base}/api/pair`, {
     method: 'POST',
@@ -56,26 +55,28 @@ async function pairClient(host: RemoteHost, name: string): Promise<PairedClient>
     body: JSON.stringify({ code, name }),
   })
   const token = ((await pairResponse.json()) as { deviceToken: string }).deviceToken
+  const postGate = (id: string, action: 'approve' | 'deny', body: unknown) =>
+    fetch(`${base}/api/gates/${id}/${action}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: base,
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+    })
+  const listGates = async () => {
+    const res = await fetch(`${base}/api/gates`, { headers: { authorization: `Bearer ${token}` } })
+    return (await res.json()) as {
+      gates: Array<{ id: string; kind: string; gateToken: string; payload: unknown }>
+    }
+  }
   return {
-    base,
-    postGate: (id, action, body) =>
-      fetch(`${base}/api/gates/${id}/${action}`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin: base,
-          authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(body),
-      }),
-    listGates: async () => {
-      const res = await fetch(`${base}/api/gates`, {
-        headers: { authorization: `Bearer ${token}` },
-      })
-      return (await res.json()) as {
-        gates: Array<{ id: string; kind: string; gateToken: string; payload: unknown }>
-      }
+    setPort: (port) => {
+      base = `http://127.0.0.1:${port}`
     },
+    postGate,
+    listGates,
   }
 }
 
@@ -113,30 +114,23 @@ describe('ask_question over HTTP', () => {
     expect(gate?.kind).toBe('input')
     expect(remoteAskQuestionPayloadSchema.safeParse(gate?.payload).success).toBe(true)
 
-    const extraKey = await client.postGate(gate.id, 'approve', {
-      gateToken: gate.gateToken,
-      answers: [{ questionIndex: 0, selected: ['(Recommended) Reuse routes'], extra: true }],
-    })
-    expect(extraKey.status).toBe(400)
-
-    const badIndexes = await client.postGate(gate.id, 'approve', {
-      gateToken: gate.gateToken,
-      approvedIndexes: [0],
-    })
-    expect(badIndexes.status).toBe(400)
-
-    const denyWithAnswers = await client.postGate(gate.id, 'deny', {
-      gateToken: gate.gateToken,
-      answers: [{ questionIndex: 0, selected: [], skipped: true }],
-    })
-    expect(denyWithAnswers.status).toBe(400)
-
-    const badToken = await client.postGate(gate.id, 'approve', {
-      gateToken: 'wrong-token-value-1234',
-      answers: [],
-    })
-    expect(badToken.status).toBe(410)
-
+    const expectStatus = async (action: 'approve' | 'deny', body: unknown, status: number) =>
+      expect((await client.postGate(gate.id, action, body)).status).toBe(status)
+    await expectStatus(
+      'approve',
+      {
+        gateToken: gate.gateToken,
+        answers: [{ questionIndex: 0, selected: ['(Recommended) Reuse routes'], extra: true }],
+      },
+      400
+    )
+    await expectStatus('approve', { gateToken: gate.gateToken, approvedIndexes: [0] }, 400)
+    await expectStatus(
+      'deny',
+      { gateToken: gate.gateToken, answers: [{ questionIndex: 0, selected: [], skipped: true }] },
+      400
+    )
+    await expectStatus('approve', { gateToken: 'wrong-token-value-1234', answers: [] }, 410)
     const blockedOther = await client.postGate(gate.id, 'approve', {
       gateToken: gate.gateToken,
       answers: [{ questionIndex: 0, selected: [], other: 'PRIVATE_OTHER_TEXT' }],
@@ -145,12 +139,14 @@ describe('ask_question over HTTP', () => {
     expect((await blockedOther.json()) as { error: string }).toEqual({
       error: 'remote_control_disabled',
     })
-
-    const huge = await client.postGate(gate.id, 'approve', {
-      gateToken: gate.gateToken,
-      answers: [{ questionIndex: 0, selected: [], other: 'x'.repeat(70_000) }],
-    })
-    expect(huge.status).toBe(413)
+    await expectStatus(
+      'approve',
+      {
+        gateToken: gate.gateToken,
+        answers: [{ questionIndex: 0, selected: [], other: 'x'.repeat(70_000) }],
+      },
+      413
+    )
 
     const answers = [
       { questionIndex: 0, selected: ['(Recommended) Reuse routes'] },
@@ -226,7 +222,7 @@ describe('ask_question over HTTP', () => {
     expect(host.bridgeExtensionUi(askRequest, (resp) => relays.push(resp))).toBe(true)
 
     await host.disable()
-    client = await pairClient(host, 'phone-restarted')
+    client.setPort((await host.enable()).port)
     expect(host.bridgeExtensionUi(askRequest, (resp) => relays.push(resp))).toBe(true)
 
     const { gates } = await client.listGates()
@@ -290,8 +286,11 @@ describe('ask_question over HTTP', () => {
       })
       expect(ncBlocked.status).toBe(403)
     } finally {
-      await noControlHost.disable()
-      nowSpy.mockRestore()
+      try {
+        await noControlHost.disable()
+      } finally {
+        nowSpy.mockRestore()
+      }
     }
   })
 })
