@@ -4,7 +4,10 @@ import type { PermissionMode } from '../../../src/lib/permissionTypes'
 import { evaluateEgressHost } from '../../services/egressPolicy'
 import { matchPermissionRule, type PermissionStore } from '../../services/permissionStore'
 import { parseWebFetchUrl } from '../../services/webFetch'
+import type { WebSearchTarget } from '../../services/webSearchStore'
 import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
+
+export type { WebSearchTarget }
 
 export const WEB_FETCH_TOOL = 'web_fetch'
 export const WEB_SEARCH_TOOL = 'web_search'
@@ -13,7 +16,39 @@ export interface WebPolicyOptions {
   permissionStore?: PermissionStore
   policyDoc?: ConversationPolicyState
   isSandboxNetworkEgressEnabled?: () => boolean
-  getWebSearchHost?: () => string | null
+  getWebSearchTarget?: () => WebSearchTarget | null
+}
+
+export interface ApprovedSearchTargetTracker {
+  record(conversationId: number, callId: string, target: WebSearchTarget): void
+  consume(conversationId: number, callId: string): WebSearchTarget | undefined
+}
+
+export function createApprovedSearchTargetTracker(maxEntries = 128): ApprovedSearchTargetTracker {
+  const entries = new Map<string, WebSearchTarget>()
+  const keyOf = (conversationId: number, callId: string) => `${conversationId}:${callId}`
+  return {
+    record(conversationId, callId, target) {
+      const key = keyOf(conversationId, callId)
+      if (entries.has(key)) entries.delete(key)
+      entries.set(key, target)
+      while (entries.size > maxEntries) {
+        const oldest = entries.keys().next()
+        if (oldest.done) break
+        entries.delete(oldest.value)
+      }
+    },
+    consume(conversationId, callId) {
+      const key = keyOf(conversationId, callId)
+      const target = entries.get(key)
+      if (target !== undefined) entries.delete(key)
+      return target
+    },
+  }
+}
+
+export function formatDisplaySearchHost(target: WebSearchTarget): string {
+  return target.port === 80 || target.port === 443 ? target.host : `${target.host}:${target.port}`
 }
 
 function stringArg(args: Record<string, unknown>, key: string): string {
@@ -23,6 +58,50 @@ function stringArg(args: Record<string, unknown>, key: string): string {
 
 export function isWebTool(name: string): boolean {
   return name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL
+}
+
+export function checkWebSearchTargetHardPolicy(
+  target: WebSearchTarget | null,
+  options: Pick<WebPolicyOptions, 'permissionStore' | 'isSandboxNetworkEgressEnabled'>
+): { block: string } | undefined {
+  const localRules = options.permissionStore?.listRules('local') ?? []
+  if (target && matchPermissionRule(localRules, 'local', 'network_host', target.host) === 'deny') {
+    return { block: `Blocked by permission rule: search host ${target.host} is denied.` }
+  }
+  if (options.isSandboxNetworkEgressEnabled?.() === true) {
+    if (!target) {
+      return { block: 'Blocked by network egress sandbox: search provider host unavailable.' }
+    }
+    const decision = evaluateEgressHost(target.host, target.port, localRules)
+    if (!decision.allowed) {
+      return {
+        block: `Blocked by network egress sandbox: ${target.host}:${target.port} (${decision.reason}). Add an Allow rule under Settings → Permissions → Network Egress.`,
+      }
+    }
+  }
+  return undefined
+}
+
+export function assertWebSearchConfigAllowed(
+  cfg: WebSearchTarget,
+  opts: {
+    permissionStore?: PermissionStore
+    isSandboxNetworkEgressEnabled?: () => boolean
+    approvedTarget?: WebSearchTarget
+  }
+): void {
+  const blocked = checkWebSearchTargetHardPolicy(cfg, opts)
+  if (blocked) throw new Error(blocked.block)
+  if (
+    opts.approvedTarget &&
+    (opts.approvedTarget.provider !== cfg.provider ||
+      opts.approvedTarget.host !== cfg.host ||
+      opts.approvedTarget.port !== cfg.port)
+  ) {
+    throw new Error(
+      `Web search provider changed after approval (${formatDisplaySearchHost(opts.approvedTarget)} -> ${formatDisplaySearchHost(cfg)}). Retry the search.`
+    )
+  }
 }
 
 /**
@@ -59,17 +138,10 @@ export function evaluateWebHardPolicy(
     return undefined
   }
 
-  const searchHost = options.getWebSearchHost?.() ?? null
-  if (
-    searchHost &&
-    matchPermissionRule(localRules, 'local', 'network_host', searchHost) === 'deny'
-  ) {
-    return { block: `Blocked by permission rule: search host ${searchHost} is denied.` }
-  }
-  return undefined
+  return checkWebSearchTargetHardPolicy(options.getWebSearchTarget?.() ?? null, options)
 }
 
-export function planWebToolPolicy<T>(
+export function planWebToolPolicy<T extends { kind: 'gate'; signalKey: string }>(
   call: ToolHookCall,
   mode: PermissionMode,
   options: WebPolicyOptions,
@@ -118,24 +190,28 @@ export function planWebToolPolicy<T>(
     )
   }
 
-  const query = stringArg(args, 'query').trim()
-  const searchHost = options.getWebSearchHost?.() ?? null
-  const ruleAction = searchHost
-    ? matchPermissionRule(localRules, 'local', 'network_host', searchHost)
-    : null
+  const target = options.getWebSearchTarget?.() ?? null
+  if (!target) {
+    return { kind: 'block', reason: 'No web search provider is configured.' }
+  }
+  const ruleAction = matchPermissionRule(localRules, 'local', 'network_host', target.host)
   if (ruleAction === 'deny') {
     return {
       kind: 'block',
-      reason: `Blocked by permission rule: search host ${searchHost} is denied.`,
+      reason: `Blocked by permission rule: search host ${target.host} is denied.`,
     }
   }
   if (mode === 'strict' || ruleAction === 'ask') {
-    const hostLine = searchHost ? `\nProvider host: ${searchHost}` : ''
-    return makeConfirm(
+    const query = stringArg(args, 'query').trim()
+    const gate = makeConfirm(
       'Allow the agent to run a web search?',
-      `Query: ${query}${hostLine}`,
+      `Query: ${query}\nProvider host: ${formatDisplaySearchHost(target)}`,
       'Web search denied by the user.'
     )
+    return {
+      ...gate,
+      signalKey: `${gate.signalKey}:web_search:${target.provider}:${target.host}:${target.port}`,
+    }
   }
   return { kind: 'allow' }
 }

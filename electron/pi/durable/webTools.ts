@@ -1,6 +1,14 @@
 import { defineExtension, defineTool, type ToolExecutionResult } from '@earendil-works/pi-durable'
 import { int, obj, opt, str } from '@earendil-works/pi-schema'
+import type { PermissionStore } from '../../services/permissionStore'
 import { fetchWebUrl } from '../../services/webFetch'
+import { runWebSearch } from '../../services/webSearch'
+import type { WebSearchStore } from '../../services/webSearchStore'
+import {
+  assertWebSearchConfigAllowed,
+  createApprovedSearchTargetTracker,
+  type WebSearchTarget,
+} from './policyWebEval'
 
 /**
  * First-party `openpi.web` durable extension (docs/decisions/2026-12-20-web-tools.md):
@@ -12,15 +20,57 @@ import { fetchWebUrl } from '../../services/webFetch'
 
 export const WEB_TOOLS_EXTENSION = 'openpi.web'
 
+export interface WebSearchCallOptions {
+  maxResults?: number
+  signal?: AbortSignal
+  conversationId?: number
+  callId?: string
+}
+
 export interface WebToolsWiring {
   isSearchConfigured: () => Promise<boolean> | boolean
-  getSearchHost?: () => string | null
+  getSearchTarget?: () => WebSearchTarget | null
+  onSearchApproved?: (conversationId: number, callId: string, target: WebSearchTarget) => void
   isSandboxNetworkEgressEnabled?: () => boolean
   fetchUrl?: (url: string, opts: { maxChars?: number; signal?: AbortSignal }) => Promise<string>
-  searchWeb?: (
-    query: string,
-    opts: { maxResults?: number; signal?: AbortSignal }
-  ) => Promise<string>
+  searchWeb?: (query: string, opts: WebSearchCallOptions) => Promise<string>
+}
+
+export function createDurableWebToolsWiring(deps: {
+  webSearchStore?: WebSearchStore
+  permissionStore?: PermissionStore
+  isSandboxNetworkEgressEnabled: () => boolean
+  runSearch?: typeof runWebSearch
+}): WebToolsWiring {
+  const store = deps.webSearchStore
+  if (!store) {
+    return {
+      isSearchConfigured: () => false,
+      isSandboxNetworkEgressEnabled: deps.isSandboxNetworkEgressEnabled,
+    }
+  }
+  const approvedTargets = createApprovedSearchTargetTracker()
+  const run = deps.runSearch ?? runWebSearch
+  return {
+    isSearchConfigured: () => store.isConfigured(),
+    getSearchTarget: () => store.getActiveProviderTarget(),
+    isSandboxNetworkEgressEnabled: deps.isSandboxNetworkEgressEnabled,
+    onSearchApproved: (convId, callId, target) => approvedTargets.record(convId, callId, target),
+    searchWeb: async (query, opts) => {
+      const approvedTarget =
+        opts.conversationId !== undefined && opts.callId
+          ? approvedTargets.consume(opts.conversationId, opts.callId)
+          : undefined
+      const cfg = await store.resolveActiveConfig()
+      if (!cfg) throw new Error('No web search provider is configured.')
+      assertWebSearchConfigAllowed(cfg, {
+        permissionStore: deps.permissionStore,
+        isSandboxNetworkEgressEnabled: deps.isSandboxNetworkEgressEnabled,
+        approvedTarget,
+      })
+      return run(cfg, query, opts)
+    },
+  }
 }
 
 export async function defaultFetchUrl(
@@ -62,7 +112,7 @@ function buildWebFetchTool(
 }
 
 function buildWebSearchTool(
-  searchWeb: (query: string, opts: { maxResults?: number; signal?: AbortSignal }) => Promise<string>
+  searchWeb: (query: string, opts: WebSearchCallOptions) => Promise<string>
 ) {
   return defineTool({
     name: 'web_search',
@@ -74,10 +124,12 @@ function buildWebSearchTool(
       query: str({ description: 'Search query string.' }),
       maxResults: opt(int({ description: 'Number of results (1-10, default 5).' })),
     }),
-    execute: async (params, _api, context) => {
+    execute: async (params, api, context) => {
       const text = await searchWeb(params.query, {
         maxResults: params.maxResults,
         signal: context.abortSignal,
+        conversationId: Number(api.conversationId),
+        callId: api.callId,
       })
       return {
         output: [{ type: 'text', text }],
@@ -90,10 +142,7 @@ function buildWebSearchTool(
 export function createWebToolsExtension(deps: {
   includeSearch: boolean
   fetchUrl: (url: string, opts: { maxChars?: number; signal?: AbortSignal }) => Promise<string>
-  searchWeb?: (
-    query: string,
-    opts: { maxResults?: number; signal?: AbortSignal }
-  ) => Promise<string>
+  searchWeb?: (query: string, opts: WebSearchCallOptions) => Promise<string>
 }) {
   const tools = [
     buildWebFetchTool(deps.fetchUrl),

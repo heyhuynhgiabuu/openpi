@@ -93,10 +93,11 @@ describe('WebToolsSection & web tool card helpers', () => {
   })
 
   it('ignores slow initial getWebToolsStatus resolving after Save completes', async () => {
-    let resolveInitial!: (status: WebToolsStatus) => void
-    getWebToolsStatus.mockImplementationOnce(
-      () => new Promise<WebToolsStatus>((resolve) => (resolveInitial = resolve))
-    )
+    let resolveInitial: ((status: WebToolsStatus) => void) | undefined
+    const initialPromise = new Promise<WebToolsStatus>((resolve) => {
+      resolveInitial = resolve
+    })
+    getWebToolsStatus.mockImplementationOnce(() => initialPromise)
     saveWebSearchConfig.mockResolvedValue({
       ok: true,
       status: {
@@ -120,7 +121,7 @@ describe('WebToolsSection & web tool card helpers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await screen.findByText('Saved in OS keychain')
-    resolveInitial({
+    resolveInitial?.({
       fetchEnabled: true,
       search: {
         provider: 'none',

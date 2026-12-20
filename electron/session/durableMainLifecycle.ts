@@ -17,8 +17,8 @@ import type { EgressProxyHandle } from '../services/egressProxy'
 import type { PermissionStore } from '../services/permissionStore'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
-import { runWebSearch } from '../services/webSearch'
 import type { WebSearchStore } from '../services/webSearchStore'
+import { createDurableWebToolsWiring } from '../pi/durable/webTools'
 import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
 import { listInactiveDurableConversationIds } from './durableSessionQueries'
@@ -98,23 +98,12 @@ export async function openMainMultiHarness(deps: {
       watchRunSettled: (conversationId, onSettled) =>
         harnessPromise.then((harness) => harness.watchRunSettled(conversationId, onSettled)),
     },
-    webTools: deps.webSearchStore
-      ? {
-          isSearchConfigured: () => deps.webSearchStore?.isConfigured() ?? false,
-          getSearchHost: () => deps.webSearchStore?.getActiveProviderHost() ?? null,
-          isSandboxNetworkEgressEnabled: () =>
-            deps.sessionIndex.getPref(SANDBOX_NETWORK_EGRESS_PREF_KEY) === 'true',
-          searchWeb: async (query, opts) => {
-            const cfg = await deps.webSearchStore?.resolveActiveConfig()
-            if (!cfg) throw new Error('No web search provider is configured.')
-            return runWebSearch(cfg, query, opts)
-          },
-        }
-      : {
-          isSearchConfigured: () => false,
-          isSandboxNetworkEgressEnabled: () =>
-            deps.sessionIndex.getPref(SANDBOX_NETWORK_EGRESS_PREF_KEY) === 'true',
-        },
+    webTools: createDurableWebToolsWiring({
+      webSearchStore: deps.webSearchStore,
+      permissionStore: deps.permissionStore,
+      isSandboxNetworkEgressEnabled: () =>
+        deps.sessionIndex.getPref(SANDBOX_NETWORK_EGRESS_PREF_KEY) === 'true',
+    }),
     onUiGateOpened: (gate) => deps.uiGate.onDurableGateOpened(gate),
     onUiGateClosed: (gate) => deps.uiGate.onDurableGateClosed(gate),
     onReport: (r) =>

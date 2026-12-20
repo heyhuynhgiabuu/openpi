@@ -7,6 +7,7 @@ import { conversationIdOf } from './ids'
 import { isSplitOrchestrator, OrchestratorDoc } from './orchestratorDoc'
 import { readConversationPolicy, type ConversationPolicyState } from './policyDoc'
 import { evaluateHardPolicy, pathForCall, planUnifiedPolicy } from './policyEvaluation'
+import { WEB_SEARCH_TOOL, type WebSearchTarget } from './policyWebEval'
 import { resolveToolPath } from './policyPath'
 import type { DurableReviewOptions, ReviewDecision } from './review'
 import type { ReviewAsk } from './reviewAsk'
@@ -47,10 +48,12 @@ export interface DurablePolicyOptions {
   review?: DurableReviewOptions
   /** Gate `browser_navigate_page` durably in `beforeTool` before `acquireControl`. */
   gateBrowserNavigation?: boolean
-  /** Hard-enforce `evaluateEgressHost` for `web_fetch` when network egress sandbox is enabled. */
+  /** Hard-enforce `evaluateEgressHost` for `web_fetch` and `web_search` when network egress sandbox is enabled. */
   isSandboxNetworkEgressEnabled?: () => boolean
-  /** Active BYOK `web_search` provider hostname for `local` `network_host` rule checks. */
-  getWebSearchHost?: () => string | null
+  /** Active BYOK `web_search` provider target for `local` `network_host` rule and egress checks. */
+  getWebSearchTarget?: () => WebSearchTarget | null
+  /** Records the approved `web_search` target so execution detects post-approval provider swaps. */
+  onWebSearchApproved?: (conversationId: number, callId: string, target: WebSearchTarget) => void
   /** Syncs in-memory caches (e.g. browser originPolicy) whenever ConversationPolicyDoc is read. */
   onPolicyDocRead?: (conversationId: number, doc: ConversationPolicyState) => void
   /** Backfills root conversation lookup for legacy task-owned subagents without `rootConversationId`. */
@@ -150,8 +153,18 @@ async function evaluateDurablePolicyHook(
   const effectivePolicyDoc =
     savedReviewAnswer !== undefined ? { ...policyDoc, skipPreApplyReview: false } : policyDoc
 
+  const webSearchTarget =
+    call.name === WEB_SEARCH_TOOL ? (options.getWebSearchTarget?.() ?? null) : null
+  const noteApprovedWebSearch = () => {
+    if (call.name === WEB_SEARCH_TOOL && webSearchTarget) {
+      options.onWebSearchApproved?.(convId, call.id, webSearchTarget)
+    }
+  }
+
   const plan = await planUnifiedPolicy(call, {
     ...options,
+    getWebSearchTarget:
+      call.name === WEB_SEARCH_TOOL ? () => webSearchTarget : options.getWebSearchTarget,
     durable: Boolean(options.durableGate),
     policyDoc: effectivePolicyDoc,
     canonicalRemotePath,
@@ -161,7 +174,10 @@ async function evaluateDurablePolicyHook(
     signal: context.abortSignal,
     ctx: context,
   })
-  if (plan.kind === 'allow') return plan.arguments ? { arguments: plan.arguments } : undefined
+  if (plan.kind === 'allow') {
+    noteApprovedWebSearch()
+    return plan.arguments ? { arguments: plan.arguments } : undefined
+  }
   if (plan.kind === 'block') return { block: plan.reason }
 
   if (options.durableGate) {
@@ -169,7 +185,11 @@ async function evaluateDurablePolicyHook(
       plan.signalKey === reviewSignalKey && savedReviewAnswer !== undefined
         ? savedReviewAnswer
         : await options.durableGate.readDecision(api, plan.signalKey, context)
-    if (answer !== undefined) return plan.evaluate(answer)
+    if (answer !== undefined) {
+      const verdict = plan.evaluate(answer)
+      if (verdict === undefined) noteApprovedWebSearch()
+      return verdict
+    }
     return options.durableGate.park(
       {
         taskId: api.taskId,
@@ -185,7 +205,9 @@ async function evaluateDurablePolicyHook(
 
   if (!options.ask) return plan.evaluate({ id: plan.request.id, cancelled: true })
   const answer = await options.ask(plan.request, context.abortSignal)
-  return plan.evaluate(answer)
+  const verdict = plan.evaluate(answer)
+  if (verdict === undefined) noteApprovedWebSearch()
+  return verdict
 }
 
 /** The `ToolTask` hook registration the durable registry installs. */

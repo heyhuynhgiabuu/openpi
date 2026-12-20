@@ -9,7 +9,7 @@ import type {
 import type { PermissionMode, PermissionScope } from '../../../src/lib/permissionTypes'
 import { isLoopbackHost, userNavigationAllowed } from '../../services/browser/browserPolicy'
 import { highRiskShellReason } from '../../services/highRisk'
-import { matchPermissionRule, type PermissionStore } from '../../services/permissionStore'
+import { matchPermissionRule } from '../../services/permissionStore'
 import {
   evaluateOrchestratorPlanHardPolicy,
   planOrchestratorBashGate,
@@ -18,7 +18,12 @@ import {
 import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
 import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
-import { evaluateWebHardPolicy, isWebTool, planWebToolPolicy } from './policyWebEval'
+import {
+  evaluateWebHardPolicy,
+  isWebTool,
+  planWebToolPolicy,
+  type WebPolicyOptions,
+} from './policyWebEval'
 import type { DurableReviewOptions, ReviewDecision } from './review'
 import { evaluateSubagentBounds } from './subagentPolicy'
 
@@ -30,7 +35,7 @@ const MCP_TOOL_RE = /^mcp__([A-Za-z0-9_-]+?)__(.+)$/
 const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_-]+)__evaluate_script$/
 const PREVIEW_MAX = 2048
 
-export interface PolicyEvalContext {
+export interface PolicyEvalContext extends WebPolicyOptions {
   workspacePath?: string | null
   isRemote?: boolean
   canonicalRemotePath?: string | null
@@ -42,12 +47,8 @@ export interface PolicyEvalContext {
   requireWorkspaceScope?: boolean
   durable?: boolean
   mode?: PermissionMode
-  permissionStore?: PermissionStore
-  policyDoc?: ConversationPolicyState
   review?: DurableReviewOptions
   gateBrowserNavigation?: boolean
-  isSandboxNetworkEgressEnabled?: () => boolean
-  getWebSearchHost?: () => string | null
   orchestratorPlanMode?: boolean
   orchestratorSubagentReadonly?: boolean
   conversationId?: number
@@ -112,16 +113,15 @@ export function evaluateHardPolicy(
   call: ToolHookCall,
   options: PolicyEvalContext = {}
 ): { block: string } | undefined {
-  const subagentBlock = evaluateSubagentBounds(call, options.policyDoc?.presetBounds)
-  if (subagentBlock) return subagentBlock
-  const planBlock = evaluateOrchestratorPlanHardPolicy(
-    call,
-    options.orchestratorPlanMode,
-    options.orchestratorSubagentReadonly
-  )
-  if (planBlock) return planBlock
-  const webBlock = evaluateWebHardPolicy(call, options)
-  if (webBlock) return webBlock
+  const earlyBlock =
+    evaluateSubagentBounds(call, options.policyDoc?.presetBounds) ??
+    evaluateOrchestratorPlanHardPolicy(
+      call,
+      options.orchestratorPlanMode,
+      options.orchestratorSubagentReadonly
+    ) ??
+    evaluateWebHardPolicy(call, options)
+  if (earlyBlock) return earlyBlock
 
   const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL

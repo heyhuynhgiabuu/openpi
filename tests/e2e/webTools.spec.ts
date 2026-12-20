@@ -16,6 +16,7 @@ import {
 
 const GATE_WITNESS_TYPE = 'gate-body-completed'
 const GATE_WITNESS = 'web-tools-e2e'
+const PROXY_WITNESS = 'web-tools-proxy-e2e'
 const SEARX_SECRET = 'e2e-searx-secret-999'
 
 function attachRuntimeTripwire(page: Page) {
@@ -43,8 +44,12 @@ function launchOpenPi(params: {
   caPath: string
   proxyUrl: string
 }) {
+  const storeArgs: string[] = []
+  if (process.platform === 'darwin') storeArgs.push('--use-mock-keychain')
+  else if (process.platform === 'linux' && process.env.OPENPI_E2E_KEYRING === 'gnome')
+    storeArgs.push('--password-store=gnome-libsecret')
   return electron.launch({
-    args: ['.', '--use-mock-keychain', `--user-data-dir=${params.userDataDir}`],
+    args: ['.', ...storeArgs, `--user-data-dir=${params.userDataDir}`],
     env: buildCleanWebToolsEnv({
       HOME: params.homeDir,
       USERPROFILE: params.homeDir,
@@ -56,6 +61,14 @@ function launchOpenPi(params: {
       NO_PROXY: '127.0.0.1,localhost',
     }),
   })
+}
+
+async function assertLinuxKeyringBackend(app: Awaited<ReturnType<typeof electron.launch>>) {
+  if (process.platform !== 'linux') return
+  expect(
+    await app.evaluate(({ safeStorage }) => safeStorage.getSelectedStorageBackend()),
+    'Expected real Linux keyring backend'
+  ).toBe('gnome_libsecret')
 }
 
 async function openWebToolsSection(page: Page) {
@@ -100,16 +113,15 @@ test('verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_sear
     })
     const page1 = await app.firstWindow()
     const checkErrors1 = attachRuntimeTripwire(page1)
+    await assertLinuxKeyringBackend(app)
     await page1.setViewportSize({ width: 1280, height: 800 })
     await expect(page1.locator('#root')).not.toBeEmpty()
-
     await app.evaluate(({ dialog }, target) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] })
     }, workspace)
     await page1.evaluate(() => window.openpi.pickWorkspace())
     const composer1 = page1.getByPlaceholder(/^Ask Pi about /)
     await expect(composer1).toBeVisible({ timeout: 25_000 })
-
     // 1. Baseline check: web_fetch Active, web_search Off, zero stored rows
     const { dialog: d1, section: s1 } = await openWebToolsSection(page1)
     await expect(s1.getByLabel('Web search provider')).toHaveValue('none')
@@ -119,7 +131,6 @@ test('verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_sear
     expect(readWebToolsDb(dbPath, 'searxng', 'docs.e2e.test').credCount).toBe(0)
     await d1.getByRole('button', { name: 'Close settings' }).click()
     await expect(d1).toBeHidden()
-
     // 2. Real HTTPS_PROXY + TLS web_fetch + parkAtGate + Always allow host
     await composer1.fill('FETCH_DOCS')
     await composer1.press('Enter')
@@ -187,9 +198,9 @@ test('verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_sear
     })
     const page2 = await app.firstWindow()
     const checkErrors2 = attachRuntimeTripwire(page2)
+    await assertLinuxKeyringBackend(app)
     await page2.setViewportSize({ width: 1280, height: 800 })
     await expect(page2.locator('#root')).not.toBeEmpty()
-
     const { dialog: d3, section: s3 } = await openWebToolsSection(page2)
     await expect(s3.getByLabel('Web search provider')).toHaveValue('searxng')
     await expect(s3.getByLabel('SearXNG base URL')).toHaveValue(searx.url)
@@ -197,7 +208,6 @@ test('verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_sear
     await expect(s3.getByLabel('Web search API key')).toHaveValue('')
     await d3.getByRole('button', { name: 'Close settings' }).click()
     await expect(d3).toBeHidden()
-
     await page2.getByRole('button', { name: 'FETCH_DOCS', exact: true }).click()
     const composer2 = page2.getByPlaceholder(/^Ask Pi about /)
     await expect(composer2).toBeVisible({ timeout: 15_000 })
@@ -281,6 +291,7 @@ test('verifies TLS rejectUnauthorized, coalesced post-CONNECT bytes, and trickli
     ).rejects.toThrow(/timed out/i)
     expect(Date.now() - startedTrickle).toBeLessThan(1000)
     await expect.poll(() => proxy?.getClosedClientSockets() ?? 0, { timeout: 2_000 }).toBe(3)
+    test.info().annotations.push({ type: GATE_WITNESS_TYPE, description: PROXY_WITNESS })
   } finally {
     await proxy?.close()
     fs.rmSync(dir, { recursive: true, force: true })

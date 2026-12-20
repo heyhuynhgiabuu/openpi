@@ -1,5 +1,6 @@
 import dns from 'node:dns'
 import type { LookupAddress } from 'node:dns'
+import { z } from 'zod'
 import { EgressSsrfError, resolveAndValidatePublicHost, type HostLookupFn } from './egressIpGuard'
 import { redact } from './secretRedact'
 import { stripControlAndAnsi, wrapUntrustedWebContent } from './webHtml'
@@ -126,36 +127,56 @@ function buildProviderRequest(
   }
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
+const searchResultItemSchema = z.object({
+  title: z.string().nullish(),
+  url: z.string().nullish(),
+  description: z.string().nullish(),
+  content: z.string().nullish(),
+  text: z.string().nullish(),
+})
 
-function strField(obj: Record<string, unknown>, key: string): string {
-  const val = obj[key]
-  return typeof val === 'string' ? val.trim() : ''
-}
+const braveResponseSchema = z.union([
+  z.object({
+    type: z.literal('search').optional(),
+    web: z.object({ results: z.array(searchResultItemSchema) }),
+  }),
+  z.object({
+    type: z.literal('search'),
+    web: z.undefined().optional(),
+  }),
+])
+
+const standardResultsResponseSchema = z.object({
+  results: z.array(searchResultItemSchema),
+})
+
+type RawSearchResultItem = z.infer<typeof searchResultItemSchema>
 
 function parseProviderResults(
   provider: ResolvedWebSearchConfig['provider'],
   payload: unknown,
   count: number
 ): WebSearchResultItem[] {
-  const root = asRecord(payload)
-  if (!root) return []
-  let rawItems: unknown[] = []
+  let rawItems: RawSearchResultItem[]
   switch (provider) {
     case 'brave': {
-      const web = asRecord(root.web)
-      rawItems = Array.isArray(web?.results) ? web.results : []
+      const parsed = braveResponseSchema.safeParse(payload)
+      if (!parsed.success) {
+        throw new Error(`Web search (${provider}) returned unexpected response format.`)
+      }
+      rawItems = parsed.data.web?.results ?? []
       break
     }
     case 'tavily':
     case 'exa':
-    case 'searxng':
-      rawItems = Array.isArray(root.results) ? root.results : []
+    case 'searxng': {
+      const parsed = standardResultsResponseSchema.safeParse(payload)
+      if (!parsed.success) {
+        throw new Error(`Web search (${provider}) returned unexpected response format.`)
+      }
+      rawItems = parsed.data.results
       break
+    }
     default: {
       const exhaustive: never = provider
       throw new Error(`Unsupported search provider: ${String(exhaustive)}`)
@@ -164,12 +185,10 @@ function parseProviderResults(
   const items: WebSearchResultItem[] = []
   for (const raw of rawItems) {
     if (items.length >= count) break
-    const rec = asRecord(raw)
-    if (!rec) continue
-    const title = strField(rec, 'title')
-    const url = strField(rec, 'url')
+    const title = (raw.title ?? '').trim()
+    const url = (raw.url ?? '').trim()
     const snippet =
-      strField(rec, 'description') || strField(rec, 'content') || strField(rec, 'text')
+      (raw.description ?? '').trim() || (raw.content ?? '').trim() || (raw.text ?? '').trim()
     if (!url && !title) continue
     items.push({
       title: stripControlAndAnsi(title || url),

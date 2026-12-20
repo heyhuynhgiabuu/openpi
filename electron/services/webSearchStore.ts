@@ -54,11 +54,26 @@ export interface WebSearchPrefs {
   setPref: (key: string, value: string | null) => void | Promise<void>
 }
 
-export interface ResolvedWebSearchConfig {
+export interface WebSearchTarget {
   provider: Exclude<WebSearchProvider, 'none'>
   host: string
+  port: number
+}
+
+export interface ResolvedWebSearchConfig extends WebSearchTarget {
   apiKey: string | null
   searxngUrl: string | null
+}
+
+function parseTargetFromSearxngUrl(rawUrl: string): {
+  searxngUrl: string
+  target: WebSearchTarget
+} {
+  const searxngUrl = validateSearxngUrl(rawUrl)
+  const parsed = new URL(searxngUrl)
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
+  const port = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80
+  return { searxngUrl, target: { provider: 'searxng', host, port } }
 }
 
 export class WebSearchStore {
@@ -100,18 +115,21 @@ export class WebSearchStore {
     return row !== undefined
   }
 
-  getActiveProviderHost(): string | null {
+  getActiveProviderTarget(): WebSearchTarget | null {
     const provider = parseWebSearchProvider(this.prefs.getPref(WEB_SEARCH_PROVIDER_PREF_KEY))
     if (provider === 'none') return null
-    if (provider !== 'searxng') return PROVIDER_HOSTS[provider]
+    if (provider !== 'searxng') return { provider, host: PROVIDER_HOSTS[provider], port: 443 }
     const rawUrl = this.prefs.getPref(WEB_SEARCH_SEARXNG_URL_PREF_KEY)
     if (!rawUrl) return null
     try {
-      const normalized = validateSearxngUrl(rawUrl)
-      return new URL(normalized).hostname.toLowerCase()
+      return parseTargetFromSearxngUrl(rawUrl).target
     } catch {
       return null
     }
+  }
+
+  getActiveProviderHost(): string | null {
+    return this.getActiveProviderTarget()?.host ?? null
   }
 
   async getStatus(): Promise<WebSearchStatus> {
@@ -178,8 +196,8 @@ export class WebSearchStore {
         } else if (!keepExisting && existingHasKey) {
           await this.db.run('DELETE FROM web_search_credentials WHERE provider = ?', input.provider)
         }
-        await this.prefs.setPref(WEB_SEARCH_PROVIDER_PREF_KEY, input.provider)
         await this.prefs.setPref(WEB_SEARCH_SEARXNG_URL_PREF_KEY, normalizedUrl)
+        await this.prefs.setPref(WEB_SEARCH_PROVIDER_PREF_KEY, input.provider)
         return this.getStatus()
       }
 
@@ -227,35 +245,32 @@ export class WebSearchStore {
     })
   }
 
-  async resolveActiveConfig(): Promise<ResolvedWebSearchConfig | null> {
-    const provider = parseWebSearchProvider(this.prefs.getPref(WEB_SEARCH_PROVIDER_PREF_KEY))
-    if (provider === 'none') return null
-    const row = await this.db.get(
-      'SELECT payload FROM web_search_credentials WHERE provider = ?',
-      provider
-    )
-    let apiKey: string | null = null
-    if (row !== undefined) {
-      const parsedRow = keyRowSchema.safeParse(row)
-      if (!parsedRow.success) throw new Error('Stored web search credential row is corrupted.')
-      const buf = Buffer.isBuffer(parsedRow.data.payload)
-        ? parsedRow.data.payload
-        : Buffer.from(parsedRow.data.payload)
-      // Fail closed when keychain encryption is unavailable for an existing stored row.
-      apiKey = await this.cipher.decrypt(buf)
-    }
-    if (provider === 'searxng') {
-      const rawUrl = this.prefs.getPref(WEB_SEARCH_SEARXNG_URL_PREF_KEY)
-      if (!rawUrl) return null
-      const searxngUrl = validateSearxngUrl(rawUrl)
-      return {
-        provider,
-        host: new URL(searxngUrl).hostname.toLowerCase(),
-        apiKey,
-        searxngUrl,
+  resolveActiveConfig(): Promise<ResolvedWebSearchConfig | null> {
+    return this.enqueue(async () => {
+      const provider = parseWebSearchProvider(this.prefs.getPref(WEB_SEARCH_PROVIDER_PREF_KEY))
+      if (provider === 'none') return null
+      const row = await this.db.get(
+        'SELECT payload FROM web_search_credentials WHERE provider = ?',
+        provider
+      )
+      let apiKey: string | null = null
+      if (row !== undefined) {
+        const parsedRow = keyRowSchema.safeParse(row)
+        if (!parsedRow.success) throw new Error('Stored web search credential row is corrupted.')
+        const buf = Buffer.isBuffer(parsedRow.data.payload)
+          ? parsedRow.data.payload
+          : Buffer.from(parsedRow.data.payload)
+        // Fail closed when keychain encryption is unavailable for an existing stored row.
+        apiKey = await this.cipher.decrypt(buf)
       }
-    }
-    if (!apiKey) return null
-    return { provider, host: PROVIDER_HOSTS[provider], apiKey, searxngUrl: null }
+      if (provider === 'searxng') {
+        const rawUrl = this.prefs.getPref(WEB_SEARCH_SEARXNG_URL_PREF_KEY)
+        if (!rawUrl) return null
+        const { searxngUrl, target } = parseTargetFromSearxngUrl(rawUrl)
+        return { ...target, apiKey, searxngUrl }
+      }
+      if (!apiKey) return null
+      return { provider, host: PROVIDER_HOSTS[provider], port: 443, apiKey, searxngUrl: null }
+    })
   }
 }
