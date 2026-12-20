@@ -35,3 +35,13 @@ To reach parity with Antigravity's structured `ask_question` flow while respecti
 
 - Agents in root conversations (normal mode and Orchestrator Plan mode) can clarify multi-choice decisions without ending their turn, and pending questions survive renderer reload and full Electron app restarts.
 - Users can keep scrolling and reading the conversation while answering, or collapse/skip/dismiss the card cleanly.
+
+## Amendment (2026-12-20) — Mobile PWA Remote Bridge
+
+Bullet 5 above originally kept `ask_question` desktop-only. Remote monitoring users could therefore see `needs_input` while unable to unblock a parked question from their phone.
+
+- `openpi.ask` (`method: 'ask_question'`) now bridges through `electron/remote/extensionUiBridge.ts` over the **existing** bearer-gated `POST /api/gates/:id/approve` and `POST /api/gates/:id/deny` endpoints (zero allowlist expansion), carrying `remoteAskQuestionPayloadSchema` (`{ kind: 'ask_question', questions }`) with `kind: 'input'`.
+- Structured option selections (exact raw option strings matching `AskQuestionDock.tsx`, including `(Recommended) ` prefixes), explicit per-question skips, and `/deny` dismissals are available whenever Remote monitoring is enabled.
+- Any non-empty trimmed free-text `other` answer is gated behind the Phase 9.4 `controlEnabled` toggle (`403 remote_control_disabled`) so monitoring-only sessions cannot inject arbitrary text into tool output; the PWA disables the `Other` input with an explanation when `controlEnabled` is false.
+- `GateRegistry.resolveRemotely` verifies gate existence, constant-time `gateToken`, and expiry **before** running `electron/remote/askQuestionGate.ts` validation, preserving `409`/`410` race semantics and leaving the gate pending on `400`/`403`. `askQuestionAnswerItemSchema.strict()` is enforced at the HTTP boundary (`electron/remote/protocol.ts`), mismatched fields (`approvedIndexes` on `ask_question`, `answers` on `/deny` or non-`ask_question` gates) return `400`, and `onAudit` emits only action/count/boolean metadata (never answer or `other` text).
+- `serverHttp.ts` keeps the 64 KB `MAX_BODY_BYTES` cap unchanged; the PWA surfaces `403` and `413` errors without dropping the card.

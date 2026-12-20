@@ -191,7 +191,7 @@ export class RemoteHost {
       request,
       openGate: (gate) =>
         registry.open({
-          kind: 'confirm',
+          kind: gate.kind ?? 'confirm',
           title: gate.title,
           summary: gate.summary,
           attribution: gate.attribution,

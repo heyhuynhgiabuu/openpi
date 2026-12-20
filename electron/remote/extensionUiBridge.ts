@@ -18,9 +18,13 @@
  * `ui_prompt_end`, so the stale modal cleans itself up.
  */
 
+import {
+  encodeAskQuestionResponse,
+  type AskQuestionResponsePayload,
+} from '../../src/lib/askQuestionTypes'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
-import { PREAPPLY_REVIEW_MARKER } from '../../src/lib/extensionUiTypes'
-import type { GateAttribution, OpenedGate } from './gates'
+import { PREAPPLY_REVIEW_MARKER, preapplyReviewSchema } from '../../src/lib/extensionUiTypes'
+import type { GateAttribution, GateKind, OpenedGate } from './gates'
 
 export type ExtensionUiRelay = (response: ExtensionUiResponse) => void
 
@@ -48,14 +52,12 @@ function hunkCount(request: ExtensionUiRequest): number | null {
   return review && Array.isArray(review.hunks) ? review.hunks.length : null
 }
 
-interface MarkedReview {
-  summary?: unknown
-  hunks?: unknown
-}
-
-function parseMarkedReview(placeholder: string): MarkedReview | null {
+function parseMarkedReview(placeholder: string) {
   try {
-    return JSON.parse(placeholder.slice(PREAPPLY_REVIEW_MARKER.length)) as MarkedReview
+    const parsed = preapplyReviewSchema.safeParse(
+      JSON.parse(placeholder.slice(PREAPPLY_REVIEW_MARKER.length))
+    )
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }
@@ -63,6 +65,9 @@ function parseMarkedReview(placeholder: string): MarkedReview | null {
 
 function gatePayload(request: ExtensionUiRequest): unknown | undefined {
   if (request.method === 'preapply_review') return request.review
+  if (request.method === 'ask_question') {
+    return { kind: 'ask_question', questions: request.questions }
+  }
   if (request.method === 'input' && request.placeholder?.startsWith(PREAPPLY_REVIEW_MARKER)) {
     return parseMarkedReview(request.placeholder) ?? undefined
   }
@@ -74,6 +79,7 @@ function isBridgeable(request: ExtensionUiRequest): boolean {
   return (
     request.method === 'confirm' ||
     request.method === 'preapply_review' ||
+    request.method === 'ask_question' ||
     (request.method === 'input' && request.placeholder?.startsWith(PREAPPLY_REVIEW_MARKER) === true)
   )
 }
@@ -90,6 +96,7 @@ function isDurableGateId(id: string): boolean {
 export function interceptExtensionUi(input: {
   request: ExtensionUiRequest
   openGate: (gate: {
+    kind?: GateKind
     title: string
     summary: string
     attribution?: GateAttribution
@@ -112,12 +119,17 @@ export function interceptExtensionUi(input: {
     summary = request.message ?? ''
   } else if (request.method === 'preapply_review') {
     summary = request.review.summary
+  } else if (request.method === 'ask_question') {
+    summary =
+      request.questions.length === 1
+        ? '1 question — awaiting answer'
+        : `${request.questions.length} questions — awaiting answer`
   } else if (
     request.method === 'input' &&
     request.placeholder?.startsWith(PREAPPLY_REVIEW_MARKER)
   ) {
     const parsed = parseMarkedReview(request.placeholder)
-    summary = typeof parsed?.summary === 'string' ? parsed.summary : ''
+    summary = parsed?.summary ?? ''
   }
 
   const ctx = request.context
@@ -136,6 +148,7 @@ export function interceptExtensionUi(input: {
     payload: gatePayload(request),
     ttlMs,
   }
+  if (request.method === 'ask_question') gateInput.kind = 'input'
   if (attribution) gateInput.attribution = attribution
   const gate = input.openGate(gateInput)
   if (!gate) return false
@@ -242,9 +255,21 @@ function forget(id: string, winner: 'renderer' | 'remote'): void {
 /** Remote outcome → the extension response shape for this request's method. */
 function remoteResponseFor(
   request: ExtensionUiRequest,
-  outcome: { approved: boolean; approvedIndexes?: number[]; via: string } | { expired: true }
+  outcome:
+    | {
+        approved: boolean
+        approvedIndexes?: number[]
+        askAnswers?: AskQuestionResponsePayload
+        via: string
+      }
+    | { expired: true }
 ): ExtensionUiResponse {
   if ('expired' in outcome) return { id: request.id, cancelled: true }
+
+  if (request.method === 'ask_question') {
+    if (!outcome.approved || !outcome.askAnswers) return { id: request.id, cancelled: true }
+    return { id: request.id, value: encodeAskQuestionResponse(outcome.askAnswers) }
+  }
 
   const count = hunkCount(request)
   const approvedIndexes =

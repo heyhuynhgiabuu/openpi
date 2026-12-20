@@ -200,3 +200,78 @@ textarea {
 .composer-actions {
   margin-top: 4px;
 }
+.ask-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+.ask-gate-question {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ask-gate-qtext {
+  margin: 0;
+  font-weight: 600;
+}
+.ask-gate-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ask-gate-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ask-gate-option.is-selected {
+  border-color: var(--accent);
+}
+.ask-gate-option input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+}
+.ask-gate-option-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ask-gate-rec {
+  flex-shrink: 0;
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.ask-gate-other {
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.ask-gate-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.ask-gate-meta {
+  display: flex;
+  justify-content: flex-end;
+}
+.ask-gate-skip {
+  padding: 5px 10px;
+  font-size: 13px;
+  margin-right: 0;
+}
+.ask-gate-skip.is-active {
+  outline: 2px solid var(--warn);
+}
+.ask-gate-actions {
+  display: flex;
+  gap: 8px;
+}
+.ask-gate-actions button {
+  margin-right: 0;
+}
