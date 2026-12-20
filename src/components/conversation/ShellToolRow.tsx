@@ -1,4 +1,13 @@
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Copy } from '@/lib/icons'
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Copy,
+  Loader2,
+  Terminal,
+} from '@/lib/icons'
 import {
   type Component,
   createMemo,
@@ -80,8 +89,24 @@ export const ShellToolRow: Component<ShellToolRowProps> = (props) => {
         }}
         style={{ cursor: canExpand() ? 'pointer' : 'default' }}
       >
+        <Show
+          when={props.card.isError && !props.card.streaming}
+          fallback={
+            <Show
+              when={props.card.streaming}
+              fallback={<Terminal size={13} class="tool-row-icon" aria-hidden="true" />}
+            >
+              <Loader2 size={13} class="tool-row-icon is-running" aria-hidden="true" />
+            </Show>
+          }
+        >
+          <CircleAlert size={13} class="tool-row-icon is-error" aria-hidden="true" />
+        </Show>
         <span class="tool-ran-label">{actionLabel()}</span>
         <code class="tool-ran-cmd">{summary().summary}</code>
+        <Show when={props.card.isError && !props.card.streaming}>
+          <span class="tool-failed-pill">Failed</span>
+        </Show>
         <Show when={canExpand() && !props.card.streaming}>
           <span class="tool-chevron" data-open={open()} aria-hidden="true">
             <Show when={open()} fallback={<ChevronRight size={13} />}>

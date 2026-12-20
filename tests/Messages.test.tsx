@@ -232,7 +232,7 @@ describe('AssistantMessageGroup', () => {
 
     const firstToggle = container.querySelector('.turn-worklog-toggle')
     expect(firstToggle?.getAttribute('aria-expanded')).toBe('false')
-    expect(firstToggle?.textContent).toContain('Worked for 2s')
+    expect(firstToggle?.textContent).toContain('Explored 1 file · 2s')
   })
 })
 

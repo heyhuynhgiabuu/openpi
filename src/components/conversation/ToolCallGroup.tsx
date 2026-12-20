@@ -1,42 +1,12 @@
 import { ChevronDown, ChevronRight } from '@/lib/icons'
 import { type Component, createTrackedEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
-import {
-  isBackgroundHandoff,
-  isValidPiTaskId,
-  parseTaskDetails,
-  taskRunState,
-} from '../../lib/taskToolHelpers'
 import type { ToolCard } from '../../types/session'
 import { isSubagentToolName, ToolCardView } from './ToolCardView'
 import { formatToolGroupSummary } from './toolGroupSummary'
-
-type TaskStatus = 'running' | 'done' | 'error'
-type CardRunState = 'running' | 'error' | 'done'
+import { resolveToolCardState, type TaskStatus } from './worklogSummary'
 
 const FOLD_THRESHOLD = 2
-
-function resolveCardState(
-  card: ToolCard,
-  resolveTaskId?: (card: ToolCard) => string | null,
-  resolveTaskStatus?: (taskId: string | null) => TaskStatus | null
-): CardRunState {
-  if (card.toolName === 'task') {
-    const details = parseTaskDetails(card.args, card.details)
-    const candidateId = details.task_id ?? resolveTaskId?.(card) ?? null
-    const id = candidateId && isValidPiTaskId(candidateId) ? candidateId : null
-    return taskRunState({
-      isError: card.isError,
-      streaming: card.streaming,
-      artifact: id ? (resolveTaskStatus?.(id) ?? null) : null,
-      handoffWithoutPhase:
-        isBackgroundHandoff(details, card.output ?? '', card.streaming) && !details.phase,
-    })
-  }
-  if (card.streaming) return 'running'
-  if (card.isError) return 'error'
-  return 'done'
-}
 
 export interface ToolCallGroupProps {
   cards: ToolCard[]
@@ -59,7 +29,7 @@ export interface ToolCallGroupProps {
  */
 export const ToolCallGroup: Component<ToolCallGroupProps> = (props) => {
   const cardState = (card: ToolCard) =>
-    resolveCardState(card, props.resolveTaskId, props.resolveTaskStatus)
+    resolveToolCardState(card, props.resolveTaskId, props.resolveTaskStatus)
   const hasRunning = createMemo(
     () => Boolean(props.groupStreaming) || props.cards.some((card) => cardState(card) === 'running')
   )
