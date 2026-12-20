@@ -9,6 +9,10 @@ const ciWorkflow = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8
 const spec = readFileSync(resolve(root, 'tests/e2e/webTools.spec.ts'), 'utf8')
 const runnerPath = resolve(root, 'scripts/assertWebToolsE2eRan.mjs')
 const runner = readFileSync(runnerPath, 'utf8')
+const keyringPreload = readFileSync(
+  resolve(root, 'tests/e2e/helpers/enableLinuxKeyring.cjs'),
+  'utf8'
+)
 
 const ELECTRON_TITLE =
   'verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_search, live reload, restart persistence, and 302 refusal'
@@ -127,6 +131,8 @@ describe('web tools gate e2e CI wiring', () => {
     )
     expect(spec).toContain(ELECTRON_TITLE)
     expect(spec).toContain(PROXY_TITLE)
+    expect(spec).toContain('helpers/enableLinuxKeyring.cjs')
+    expect(keyringPreload).toContain("appendSwitch('password-store', 'gnome-libsecret')")
     expect(runner).toContain("const WITNESS_TYPE = 'gate-body-completed'")
     expect(runner).toContain("const WITNESS = 'web-tools-e2e'")
     expect(runner).toContain("const PROXY_WITNESS = 'web-tools-proxy-e2e'")

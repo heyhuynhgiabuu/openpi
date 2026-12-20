@@ -44,12 +44,13 @@ function launchOpenPi(params: {
   caPath: string
   proxyUrl: string
 }) {
-  const storeArgs: string[] = []
-  if (process.platform === 'darwin') storeArgs.push('--use-mock-keychain')
-  else if (process.platform === 'linux' && process.env.OPENPI_E2E_KEYRING === 'gnome')
-    storeArgs.push('--password-store=gnome-libsecret')
+  const preloadArgs =
+    process.platform === 'linux' && process.env.OPENPI_E2E_KEYRING === 'gnome'
+      ? ['-r', path.resolve(import.meta.dirname, 'helpers/enableLinuxKeyring.cjs')]
+      : []
+  const storeArgs = process.platform === 'darwin' ? ['--use-mock-keychain'] : []
   return electron.launch({
-    args: ['.', ...storeArgs, `--user-data-dir=${params.userDataDir}`],
+    args: [...preloadArgs, '.', ...storeArgs, `--user-data-dir=${params.userDataDir}`],
     env: buildCleanWebToolsEnv({
       HOME: params.homeDir,
       USERPROFILE: params.homeDir,
@@ -154,7 +155,6 @@ test('verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_sear
     expect(fetchOutput).toContain('<untrusted_web_content')
     expect(fetchOutput).not.toContain('window.evil')
     expect(readWebToolsDb(dbPath, 'searxng', 'docs.e2e.test').localAllowCount).toBe(1)
-
     // 3. Real Electron 45 async safeStorage save + live reloadWebTools + web_search
     const { dialog: d2, section: s2 } = await openWebToolsSection(page1)
     await s2.getByLabel('Web search provider').selectOption('searxng')
@@ -170,7 +170,6 @@ test('verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_sear
     expect(Buffer.from(encPayload ?? []).includes(Buffer.from(SEARX_SECRET))).toBe(false)
     await d2.getByRole('button', { name: 'Close settings' }).click()
     await expect(d2).toBeHidden()
-
     await composer1.fill('SEARCH_LIVE')
     await composer1.press('Enter')
     await expect(page1.locator('.message-list')).toContainText('SEARCH_SAFE_VERIFIED', {
@@ -186,7 +185,6 @@ test('verifies HTTPS_PROXY TLS web_fetch, Electron 45 async safeStorage web_sear
     expect(searchOutput).toContain('<untrusted_web_content')
     expect(searchOutput).toContain('SEARX_E2E_TITLE')
     await checkErrors1()
-
     // 4. Real restart persistence + 302 redirect refusal + Clear
     await app.close()
     app = undefined
