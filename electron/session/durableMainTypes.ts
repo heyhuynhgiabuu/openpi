@@ -24,6 +24,7 @@ import type {
   SshConnectOptions,
 } from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
+import type { CredentialCipher } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { EgressProxyHandle } from '../services/egressProxy'
 import type { McpOAuthManager } from '../services/mcpOAuthManager'
@@ -38,12 +39,18 @@ import type { ActivityEntry } from './sessionActivity'
 export interface DurableMainHostDeps {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
+  credentialCipher: CredentialCipher
   permissionStore?: PermissionStore
   egressProxy?: EgressProxyHandle
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
   openExternal?: (url: string) => Promise<void> | void
+  showSystemNotification?: (
+    key: 'notifyAgentStatus' | 'notifyErrors',
+    title: string,
+    body: string
+  ) => void
   onActiveConversationChanged?: () => void
   /** Push one inbox activity entry to the renderer. */
   onActivityUpdate?: (entry: ActivityEntry) => void

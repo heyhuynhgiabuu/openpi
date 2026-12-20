@@ -605,7 +605,7 @@ Each phase gets the smallest reliable verification for its slice.
 - Curated plugin marketplace (discovery UI is fine; marketplace is not)
 - Full IDE replacement (CM6 editor ≠ VS Code)
 - Custom Rust UI renderer
-- **Mobile app / remote IDE surfaces** — **re-sequenced 2026-10-27:** no longer a blanket deferral; Phase 9 stages them (read-only → approvals → prompt) behind pairing and the security requirements. Still non-goals: native mobile app, relay service, remote IDE/terminal, and anything before the Phase 8 cutover gate passes. See `docs/decisions/2026-10-27-durable-runtime-remote-surfaces.md`.
+- **Mobile app / remote IDE surfaces** — **re-sequenced 2026-10-27:** no longer a blanket deferral; Phase 9 stages them (read-only → approvals → prompt) behind pairing and the security requirements. Headless 24/7 `openpi-daemon` extraction and multi-device access follow `docs/decisions/2026-12-20-openpi-daemon.md` (Path B). Still non-goals: native mobile app, relay service, and multi-user cloud sharing. See `docs/decisions/2026-10-27-durable-runtime-remote-surfaces.md`.
 - Scheduler / cloud agents
 - Automatic third-party package installation
 - Rewriting Pi's agent loop, plan mode, todos, or MCP inside OpenPi main

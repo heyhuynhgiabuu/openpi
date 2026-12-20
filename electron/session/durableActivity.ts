@@ -5,7 +5,6 @@
  * index, pushes to the renderer, OS notifications.
  */
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
-import { showSystemNotification } from '../services/notificationHost'
 import { createActivityTracker, type ActivityTracker } from './activityTracker'
 import { durableSessionPath } from './durablePath'
 import type { NotificationCapture } from './notificationCapture'
@@ -23,6 +22,11 @@ export interface DurableActivityDeps {
   ) => Promise<boolean>
   onUpdate?: (entry: ActivityEntry) => void
   captureNotification?: (input: NotificationCapture) => Promise<void> | void
+  showSystemNotification?: (
+    key: 'notifyAgentStatus' | 'notifyErrors',
+    title: string,
+    body: string
+  ) => void
   log?: (level: 'info' | 'warn' | 'error', text: string) => void
   /** Called when a conversation's run settles — used to release the browser control lock. */
   onRunSettled?: (conversationId: number) => void
@@ -98,7 +102,7 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
           : entry.status === 'needs_input'
             ? (entry.reason ?? 'Waiting for input')
             : 'Finished — review pending'
-      showSystemNotification(key, entry.title, body)
+      deps.showSystemNotification?.(key, entry.title, body)
     },
   })
   // Conversations the user opened this run or rehydrated via durable gates, oldest → newest.

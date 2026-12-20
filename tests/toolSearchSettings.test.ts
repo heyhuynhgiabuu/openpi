@@ -12,6 +12,7 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
+import { disabledCodemodeExtensionFor } from '../electron/pi/durable/codemodeWiring'
 import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
 import { createMultiHarnessEnvironment } from '../electron/pi/durable/multiHarnessSetup'
 import { hasDeferredTools, TOOL_SEARCH_EXTENSION_NAME } from '../electron/pi/durable/toolSearch'
@@ -223,5 +224,19 @@ describe('tool-search disable flag (-builtin:tool-search)', () => {
     } finally {
       await closeMcp?.()
     }
+  })
+
+  it('honors global -builtin:codemode even when workspacePath is empty', () => {
+    const { agentDir } = makeEnv()
+    writeFileSync(
+      path.join(agentDir, 'settings.json'),
+      JSON.stringify({ extensions: ['-builtin:codemode'] })
+    )
+    expect(
+      disabledCodemodeExtensionFor('codemode', { userAgentDir: agentDir, workspacePath: '' })
+    ).toEqual(['codemode'])
+    expect(
+      disabledCodemodeExtensionFor('codemode', { userAgentDir: agentDir, workspacePath: null })
+    ).toEqual(['codemode'])
   })
 })

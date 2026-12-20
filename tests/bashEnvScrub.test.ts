@@ -18,7 +18,7 @@ import {
 } from '../electron/pi/durable/bashGuards'
 import { createOpenPiCodingTools, scrubLocalBashEnv } from '../electron/pi/durable/codingTools'
 import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { withoutElectronOwnVars } from '../electron/services/envScrub'
+import { scrubPtyEnv, withoutElectronOwnVars } from '../electron/services/envScrub'
 import { buildShellLaunchConfig } from '../electron/services/ptyShellIntegration'
 
 describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash guards', () => {
@@ -99,6 +99,28 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
       if (prevRunAsNode === undefined) delete process.env.ELECTRON_RUN_AS_NODE
       else process.env.ELECTRON_RUN_AS_NODE = prevRunAsNode
     }
+  })
+
+  it('strips daemon secret env vars in scrubPtyEnv while preserving OPENPI_TERMINAL and user tokens', () => {
+    const clean = scrubPtyEnv({
+      PATH: '/usr/bin',
+      GITHUB_TOKEN: 'ghp_user_shell',
+      OPENPI_TERMINAL: '1',
+      OPENPI_USER_ZDOTDIR: '/Users/dev',
+      OPENPI_MASTER_KEY: 'secret-key',
+      OPENPI_KEY_FILE: '/etc/openpi/key',
+      OPENPI_DAEMON_TOKEN: 'daemon-tok',
+      CREDENTIALS_DIRECTORY: '/run/credentials',
+      ELECTRON_RUN_AS_NODE: '1',
+    })
+    expect(clean.GITHUB_TOKEN).toBe('ghp_user_shell')
+    expect(clean.OPENPI_TERMINAL).toBe('1')
+    expect(clean.OPENPI_USER_ZDOTDIR).toBe('/Users/dev')
+    expect(clean.OPENPI_MASTER_KEY).toBeUndefined()
+    expect(clean.OPENPI_KEY_FILE).toBeUndefined()
+    expect(clean.OPENPI_DAEMON_TOKEN).toBeUndefined()
+    expect(clean.CREDENTIALS_DIRECTORY).toBeUndefined()
+    expect(clean.ELECTRON_RUN_AS_NODE).toBeUndefined()
   })
 
   it('detects foreground servers, applies quietSshEnv, and preserves coding-tools contract', () => {

@@ -7,18 +7,11 @@ import type { SidecarMessage } from '../electron/pi/hostProtocol'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { createTestCredentialCipher } from './helpers/testCipher'
 
 const state: { faux: ReturnType<typeof fauxProvider> | null; failNextAttach: boolean } = vi.hoisted(
   () => ({ faux: null, failNextAttach: false })
 )
-
-vi.mock('electron', () => ({
-  safeStorage: {
-    isEncryptionAvailable: () => true,
-    encryptString: (plain: string) => Buffer.from(`enc:${plain}`, 'utf8'),
-    decryptString: (buf: Buffer) => buf.toString('utf8').replace(/^enc:/, ''),
-  },
-}))
 
 vi.mock('../electron/session/durableMainAttach', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../electron/session/durableMainAttach')>()
@@ -80,6 +73,7 @@ describe('durable reload failure', () => {
     host = createDurableMainHost({
       unifiedDb: unified,
       sessionIndex: await SessionIndexStore.open(unified.db),
+      credentialCipher: createTestCredentialCipher(),
       getAgentDir: () => agentDir,
       emitSidecarMessage: (msg) => emitted.push(msg),
       emitLoginEvent: () => undefined,

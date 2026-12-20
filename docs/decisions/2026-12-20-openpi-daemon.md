@@ -1,7 +1,7 @@
 # Decision: `openpi-daemon` Headless Architecture (Path B)
 
 - **Date:** 2026-12-20
-- **Status:** Proposed — Stage 1 RFC (Path B)
+- **Status:** Accepted — Stage 1 in progress (Path B)
 - **Tracking issue:** [#445](https://github.com/heyhuynhgiabuu/openpi/issues/445)
 - **Related:** `ROADMAP.md`, `docs/decisions/2026-12-08-durable-native-architecture.md`, `docs/decisions/2026-12-20-web-tools.md`
 

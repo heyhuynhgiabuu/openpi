@@ -22,12 +22,29 @@ const SENSITIVE_ENV_KEY_RE =
   /(?:^|_)(?:API_?KEY|SECRET|TOKEN|AUTH_?TOKEN|AUTH_?KEY|PASSWORD|PASSWD|PASSPHRASE|PRIVATE_KEY|ACCESS_KEY|CREDENTIALS?|CONNECTION_STRING|JWT|BEARER)(?:$|_)/i
 
 const INTERNAL_OPENPI_ENV_RE = /^OPENPI_/i
+const DAEMON_SECRET_PTY_ENV_RE =
+  /^(?:OPENPI_MASTER_KEY|OPENPI_KEY_FILE|OPENPI_DAEMON_.*|CREDENTIALS_DIRECTORY)$/i
 
 /** Copy defined env vars without Electron/Chromium host-internal variables. */
 export function withoutElectronOwnVars(env: NodeJS.ProcessEnv): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined || ELECTRON_OWN_SET.has(key)) continue
+    out[key] = value
+  }
+  return out
+}
+
+/**
+ * Strip Electron host-internal variables and daemon secret/credential variables for
+ * interactive PTYs while preserving shell-integration vars (`OPENPI_TERMINAL`,
+ * `OPENPI_USER_ZDOTDIR`) and user tokens.
+ */
+export function scrubPtyEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined || ELECTRON_OWN_SET.has(key)) continue
+    if (DAEMON_SECRET_PTY_ENV_RE.test(key)) continue
     out[key] = value
   }
   return out

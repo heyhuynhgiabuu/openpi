@@ -2,7 +2,7 @@ import { readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
-import { isPathInside } from '../../services/shellEnv'
+import { isPathInside } from '../../../daemon/hostConfig'
 import {
   type ResourceScanRoots,
   readSortedDir,

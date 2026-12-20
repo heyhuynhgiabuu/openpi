@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { withoutElectronOwnVars } from './envScrub'
+import { scrubPtyEnv } from './envScrub'
 
 export interface ShellLaunchConfig {
   shell: string
@@ -98,9 +98,9 @@ function writeIfChanged(filePath: string, content: string): void {
 }
 
 export function buildShellLaunchConfig(shell: string, cwd: string): ShellLaunchConfig {
-  // Strip Electron/Chromium host-internal vars only; keep user shell vars and OPENPI_* integration vars.
+  // Strip Electron host-internal and daemon secret vars; keep user shell vars and OPENPI_TERMINAL integration vars.
   const env: Record<string, string> = {
-    ...withoutElectronOwnVars(process.env),
+    ...scrubPtyEnv(process.env),
     TERM: 'xterm-256color',
     COLORTERM: 'truecolor',
     [OPENPI_TERMINAL_ENV]: '1',

@@ -11,19 +11,12 @@ import { parseDurableSessionPath } from '../electron/session/durablePath'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { upsertSessionWorktree } from '../electron/session/worktreeStore'
 import { resolveDurableSessionCwd } from '../electron/session/durableOpen'
+import { createTestCredentialCipher } from './helpers/testCipher'
 
 const fauxHolder: {
   faux: ReturnType<typeof fauxProvider> | null
   reasoningModelId: string | null
 } = vi.hoisted(() => ({ faux: null, reasoningModelId: null }))
-
-vi.mock('electron', () => ({
-  safeStorage: {
-    isEncryptionAvailable: () => true,
-    encryptString: (plain: string) => Buffer.from(`enc:${plain}`, 'utf8'),
-    decryptString: (buf: Buffer) => buf.toString('utf8').replace(/^enc:/, ''),
-  },
-}))
 
 vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
@@ -87,6 +80,7 @@ describe('durable worktree cwd across re-open', () => {
     host = createDurableMainHost({
       unifiedDb: unified,
       sessionIndex: index,
+      credentialCipher: createTestCredentialCipher(),
       getAgentDir: () => agentDir,
       emitSidecarMessage: () => undefined,
       emitLoginEvent: () => undefined,

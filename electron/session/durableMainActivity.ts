@@ -44,6 +44,7 @@ export function createDurableMainActivity(deps: {
       ensureAuthorizedConversationOpen(id, harness, deps.sessionIndex),
     onUpdate: (entry) => deps.hostDeps.onActivityUpdate?.(entry),
     captureNotification: deps.hostDeps.captureNotification,
+    showSystemNotification: deps.hostDeps.showSystemNotification,
     log: deps.hostDeps.log,
     onRunSettled: (conversationId) => {
       getBrowserAgentBridge()?.endRun(conversationId)

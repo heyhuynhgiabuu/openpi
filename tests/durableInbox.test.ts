@@ -14,7 +14,9 @@ import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/
 import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import type { ActivityEntry } from '../src/lib/ipc'
-import { showSystemNotification } from '../electron/services/notificationHost'
+import { createTestCredentialCipher } from './helpers/testCipher'
+
+const notifySpy = vi.fn()
 
 const fake: {
   harness: {
@@ -23,18 +25,6 @@ const fake: {
     harness: MultiDurableHarness
   } | null
 } = vi.hoisted(() => ({ harness: null }))
-
-vi.mock('electron', () => ({
-  safeStorage: {
-    isEncryptionAvailable: () => true,
-    encryptString: (plain: string) => Buffer.from(`enc:${plain}`, 'utf8'),
-    decryptString: (buf: Buffer) => buf.toString('utf8').replace(/^enc:/, ''),
-  },
-}))
-
-vi.mock('../electron/services/notificationHost', () => ({
-  showSystemNotification: vi.fn(),
-}))
 
 vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
@@ -128,7 +118,7 @@ describe('DurableMainHost agent inbox', () => {
   beforeEach(() => {
     rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-inbox-'))
     pushed.length = 0
-    vi.mocked(showSystemNotification).mockClear()
+    notifySpy.mockClear()
   })
 
   afterEach(async () => {
@@ -145,9 +135,11 @@ describe('DurableMainHost agent inbox', () => {
     host = createDurableMainHost({
       unifiedDb: unified,
       sessionIndex: index,
+      credentialCipher: createTestCredentialCipher(),
       getAgentDir: () => path.join(rootDir, 'agent'),
       emitSidecarMessage: () => undefined,
       emitLoginEvent: () => undefined,
+      showSystemNotification: notifySpy,
       onActivityUpdate: (entry) => pushed.push(entry),
       log: () => undefined,
     })
@@ -186,7 +178,7 @@ describe('DurableMainHost agent inbox', () => {
     expect(snap.find((e) => e.conversationId === firstConv)?.status).toBe('unreviewed')
     expect(snap.find((e) => e.conversationId === secondConv)?.status).toBe('idle')
     expect(pushed.at(-1)).toMatchObject({ conversationId: firstConv, status: 'unreviewed' })
-    expect(showSystemNotification).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(showSystemNotification).mock.calls[0]?.[0]).toBe('notifyAgentStatus')
+    expect(notifySpy).toHaveBeenCalledTimes(1)
+    expect(notifySpy.mock.calls[0]?.[0]).toBe('notifyAgentStatus')
   })
 })
