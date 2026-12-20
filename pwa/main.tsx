@@ -47,6 +47,11 @@ const App: Component = () => {
     }
   }
 
+  const handleRevoked = (): void => {
+    setUnpairNotice('This device was revoked on the desktop.')
+    setPaired(false)
+  }
+
   // Stream lifecycle follows pairing: revoked (401) closes the stream and
   // drops back to the pair screen; a fresh pair opens a fresh stream.
   createTrackedEffect(() => {
@@ -63,8 +68,7 @@ const App: Component = () => {
       })
     const close = openEventStream((frame) => {
       if (frame.event === 'unauthorized') {
-        setUnpairNotice('This device was revoked on the desktop.')
-        setPaired(false)
+        handleRevoked()
         return
       }
       if (frame.event === 'gate_update')
@@ -133,14 +137,14 @@ const App: Component = () => {
         <GateCards
           state={{ pending: gates(), notice: '' }}
           controlEnabled={capabilities().controlEnabled}
-          onUnauthenticated={() => setPaired(false)}
+          onUnauthenticated={handleRevoked}
         />
 
         <Show when={tab() === 'live'}>
           <LiveView
             controlEnabled={capabilities().controlEnabled}
             hasActiveSession={capabilities().hasActiveSession}
-            onUnauthenticated={() => setPaired(false)}
+            onUnauthenticated={handleRevoked}
           />
         </Show>
         <Show when={tab() === 'sessions'}>

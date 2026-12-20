@@ -20,7 +20,7 @@ import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
 import type { RemoteCapabilities } from './protocol'
 import { createRemoteHandlers } from './handlers'
 import { SseHub, type RemoteViewSubscriber } from './sse'
-import { startRemoteServer, type RunningRemoteServer } from './server'
+import { resolveRemoteBind, startRemoteServer, type RunningRemoteServer } from './server'
 
 export const REMOTE_PORT = 8787
 
@@ -237,7 +237,7 @@ export class RemoteHost {
       const server = await startRemoteServer({
         auth,
         handlers,
-        port: this.deps.port ?? REMOTE_PORT,
+        ...resolveRemoteBind(this.deps.port),
         hub,
         shellDir: this.deps.shellDir,
       })

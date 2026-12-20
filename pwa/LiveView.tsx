@@ -118,6 +118,10 @@ export function LiveView(props: LiveViewProps) {
       if (disposed) return
       closeStream = openEventStream(
         (frame) => {
+          if (frame.event === 'unauthorized') {
+            props.onUnauthenticated()
+            return
+          }
           if (frame.event === 'view_reset') {
             viewClient.reset()
             setView(null)

@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
 import {
+  DEFAULT_REMOTE_HOST,
+  DEFAULT_REMOTE_PORT,
+  resolveRemoteBind,
   startRemoteServer,
   type RemoteHandlers,
   type RunningRemoteServer,
@@ -204,5 +207,40 @@ describe('allowlist enforcement', () => {
     })
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({ error: 'rate_limited' })
+  })
+})
+
+describe('resolveRemoteBind', () => {
+  it('defaults to 0.0.0.0:8787 and only allows loopback host overrides', () => {
+    expect(resolveRemoteBind(undefined, {})).toEqual({
+      host: DEFAULT_REMOTE_HOST,
+      port: DEFAULT_REMOTE_PORT,
+    })
+    expect(
+      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: '127.0.0.1', OPENPI_REMOTE_PORT: '0' })
+    ).toEqual({ host: '127.0.0.1', port: 0 })
+    expect(
+      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: ' ::1 ', OPENPI_REMOTE_PORT: '9000' })
+    ).toEqual({ host: '::1', port: 9000 })
+    expect(resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: '192.168.1.10' })).toEqual({
+      host: '0.0.0.0',
+      port: 8787,
+    })
+    expect(resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: 'evil.example' })).toEqual({
+      host: '0.0.0.0',
+      port: 8787,
+    })
+  })
+
+  it('validates port strings and lets explicitPort override OPENPI_REMOTE_PORT', () => {
+    for (const badPort of ['-1', '65536', '08787', 'abc', '']) {
+      expect(resolveRemoteBind(undefined, { OPENPI_REMOTE_PORT: badPort })).toEqual({
+        host: '0.0.0.0',
+        port: 8787,
+      })
+    }
+    expect(
+      resolveRemoteBind(9123, { OPENPI_REMOTE_HOST: '127.0.0.1', OPENPI_REMOTE_PORT: '0' })
+    ).toEqual({ host: '127.0.0.1', port: 9123 })
   })
 })
