@@ -63,7 +63,7 @@ export const GenericToolRow: Component<GenericToolRowProps> = (props) => {
   })
   const hasOutput = createMemo(() => rawOutput().length > 0)
   const hasArgs = createMemo(() => argsJson().length > 0)
-  const canExpand = createMemo(() => !props.card.streaming && (hasOutput() || hasArgs()))
+  const canExpand = createMemo(() => hasOutput() || (!props.card.streaming && hasArgs()))
   const errorHint = createMemo(() =>
     props.card.isError ? extractErrorHint(props.card.output ?? '') : null
   )

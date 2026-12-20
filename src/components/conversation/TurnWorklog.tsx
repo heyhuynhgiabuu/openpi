@@ -75,7 +75,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
       props.agentStreaming ||
       visibleSegments().some(
         (seg) =>
-          (seg.kind === 'rail' && seg.cards.some((c) => cardState(c) === 'running')) ||
+          (seg.kind === 'rail' && seg.cards.some((c) => c.streaming)) ||
           (seg.kind !== 'rail' && seg.streaming)
       )
   )

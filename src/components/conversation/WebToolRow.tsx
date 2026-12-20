@@ -63,7 +63,6 @@ export const WebToolRow: Component<WebToolRowProps> = (props) => {
   })
 
   const canExpand = createMemo(() => {
-    if (props.card.streaming) return false
     if (isSearch() && parsedSearch().results.length > 0) return true
     return displayBody().length > 0
   })

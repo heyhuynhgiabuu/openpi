@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSignal } from 'solid-js'
 import { wrapUntrustedWebContent } from '../electron/services/webHtml'
 import { GenericToolRow } from '../src/components/conversation/GenericToolRow'
+import { SearchToolRow } from '../src/components/conversation/SearchToolRow'
 import { ToolCopyButton } from '../src/components/conversation/ToolCopyButton'
+import { TurnWorklog } from '../src/components/conversation/TurnWorklog'
+import { WebToolRow } from '../src/components/conversation/WebToolRow'
 import {
   extractErrorHint,
   formatWebUrl,
@@ -13,6 +16,7 @@ import {
 } from '../src/components/conversation/webToolHelpers'
 import { deriveWorklogFocus } from '../src/components/conversation/worklogFocus'
 import { summarizeTurnWorklog } from '../src/components/conversation/worklogSummary'
+import { DEFAULT_DISPLAY_PREFERENCES } from '../src/lib/displayPreferences'
 import type { ToolCard } from '../src/types/session'
 
 afterEach(() => cleanup())
@@ -195,5 +199,95 @@ describe('webToolHelpers boundaries & worklog edge cases', () => {
     unmount()
     pending[3]?.resolve()
     await Promise.resolve()
+  })
+
+  it('keeps partial output expandable while streaming and avoids running historical background task receipts', async () => {
+    const { container, unmount } = render(() => (
+      <>
+        <GenericToolRow
+          card={makeCard({
+            toolCallId: 'g-live',
+            toolName: 'codemode',
+            args: { code: 'run()' },
+            output: 'step 1 complete',
+            streaming: true,
+          })}
+        />
+        <GenericToolRow
+          card={makeCard({
+            toolCallId: 'g-empty',
+            toolName: 'mcp__devin__ask',
+            args: { q: 'hi' },
+            output: '',
+            streaming: true,
+          })}
+        />
+        <SearchToolRow
+          card={makeCard({
+            toolCallId: 's-live',
+            toolName: 'grep',
+            args: { pattern: 'foo' },
+            output: 'src/a.ts:1:foo',
+            streaming: true,
+          })}
+        />
+        <WebToolRow
+          card={makeCard({
+            toolCallId: 'w-live',
+            toolName: 'web_fetch',
+            args: { url: 'https://bun.com/blog' },
+            output: 'partial page text',
+            streaming: true,
+          })}
+        />
+      </>
+    ))
+    fireEvent.click(screen.getByRole('button', { name: /Codemode/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Searching/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Fetching/i }))
+    await Promise.resolve()
+    expect(screen.getByText('step 1 complete')).toBeTruthy()
+    expect(screen.getByText('src/a.ts:1:foo')).toBeTruthy()
+    expect(screen.getByText('partial page text')).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: /MCP · devin/i }).getAttribute('aria-expanded')
+    ).toBeNull()
+    expect(container.querySelectorAll('.tool-detail-pre')).toHaveLength(3)
+    unmount()
+
+    const hist = render(() => (
+      <TurnWorklog
+        segments={[
+          {
+            id: 'r1',
+            kind: 'rail',
+            cards: [
+              makeCard({
+                toolCallId: 't-hist',
+                toolName: 'task',
+                args: {
+                  agent_type: 'scout',
+                  description: 'Background audit',
+                  run_in_background: true,
+                },
+                details: { task_id: 'm1abc-x1y2', agent_type: 'scout', background: true },
+                output: 'Started in background',
+                isError: false,
+                streaming: false,
+              }),
+            ],
+          },
+        ]}
+        hasFinalText={true}
+        durationMs={5_000}
+        agentStreaming={false}
+        resolveTaskStatus={() => null}
+        shouldShimmerTool={() => false}
+        displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
+      />
+    ))
+    const toggle = hist.container.querySelector('.turn-worklog-toggle')
+    expect(toggle?.textContent).toBe('Ran 1 subagent · 5s')
+    expect(hist.container.querySelector('.is-streaming-viewport')).toBeNull()
   })
 })

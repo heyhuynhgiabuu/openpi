@@ -37,7 +37,7 @@ export const SearchToolRow: Component<SearchToolRowProps> = (props) => {
   const errorHint = createMemo(() =>
     props.card.isError ? extractErrorHint(props.card.output ?? '') : null
   )
-  const canExpand = createMemo(() => !props.card.streaming && body().length > 0)
+  const canExpand = createMemo(() => body().length > 0)
   const copyLabel = createMemo(() => (props.card.isError ? 'Copy error' : 'Copy'))
 
   const verb = () => {
