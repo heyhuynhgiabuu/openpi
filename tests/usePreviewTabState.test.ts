@@ -4,7 +4,12 @@ import {
   RAIL_MIN_PANEL_WIDTH,
   usePreviewTabState,
 } from '../src/components/workbench/usePreviewTabState'
-import { PREVIEW_MAX, PREVIEW_MIN, useWorkbenchLayout } from '../src/hooks/useWorkbenchLayout'
+import {
+  computePreviewMaxWidth,
+  PREVIEW_MAX,
+  PREVIEW_MIN,
+  useWorkbenchLayout,
+} from '../src/hooks/useWorkbenchLayout'
 import type { OpenPiSubagentNode } from '../src/lib/ipc'
 import { makeDiffPreviewTab, makeSubagentPreviewTab } from '../src/lib/previewTabs'
 
@@ -25,8 +30,19 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('computePreviewMaxWidth', () => {
+  it('mirrors CSS min(820px, 64vw, calc(100% - 360px)) with min(320px, 100%) precedence', () => {
+    expect(computePreviewMaxWidth(0, 0)).toBe(820)
+    expect(computePreviewMaxWidth(1180, 1440)).toBe(820)
+    expect(computePreviewMaxWidth(1056, 1100)).toBe(696)
+    expect(computePreviewMaxWidth(856, 900)).toBe(496)
+    expect(computePreviewMaxWidth(456, 500)).toBe(320)
+    expect(computePreviewMaxWidth(280, 300)).toBe(280)
+  })
+})
+
 describe('usePreviewTabState', () => {
-  it('computes effectiveMinWidth and effectiveWidth for file, changes, and subagent rails', () => {
+  it('computes effectiveMinWidth, effectiveMaxWidth, and effectiveWidth for rails and container caps', () => {
     const [openFiles, setOpenFiles] = createSignal<readonly string[]>(['src/a.ts'])
     const [activePreviewTab, setActivePreviewTab] = createSignal('src/a.ts')
     const [sidePanelOpen, setSidePanelOpen] = createSignal(true)
@@ -35,6 +51,8 @@ describe('usePreviewTabState', () => {
     const [changesRailOpen, setChangesRailOpen] = createSignal(false)
     const [subagentRailOpen, setSubagentRailOpen] = createSignal(false)
     const [previewWidth, setPreviewWidth] = createSignal(480)
+    const [containerWidth, setContainerWidth] = createSignal(0)
+    const [viewportWidth, setViewportWidth] = createSignal(0)
     const [subagents, setSubagents] = createSignal<readonly OpenPiSubagentNode[]>([])
 
     let dispose = () => {}
@@ -49,6 +67,8 @@ describe('usePreviewTabState', () => {
         changesRailOpen,
         subagentRailOpen,
         previewWidth,
+        containerWidth,
+        viewportWidth,
         activeParentConversationId: () => 1,
         subagents,
       })
@@ -91,6 +111,20 @@ describe('usePreviewTabState', () => {
       expect(tabs.showSubagentRailToggle()).toBe(true)
       expect(tabs.effectiveMinWidth()).toBe(RAIL_MIN_PANEL_WIDTH)
       expect(tabs.effectiveWidth()).toBe(RAIL_MIN_PANEL_WIDTH)
+
+      setPreviewWidth(820)
+      setContainerWidth(1056)
+      setViewportWidth(1100)
+      flush()
+      expect(tabs.effectiveMaxWidth()).toBe(696)
+      expect(tabs.effectiveWidth()).toBe(696)
+
+      setContainerWidth(856)
+      setViewportWidth(900)
+      flush()
+      expect(tabs.effectiveMaxWidth()).toBe(496)
+      expect(tabs.effectiveMinWidth()).toBe(496)
+      expect(tabs.effectiveWidth()).toBe(496)
 
       setSidePanelOpen(false)
       flush()
@@ -155,12 +189,40 @@ describe('useWorkbenchLayout resizePreview', () => {
 
       layout.resizePreview(-2000)
       flush()
+      expect(PREVIEW_MAX).toBe(820)
       expect(layout.previewWidth()).toBe(PREVIEW_MAX)
       const callsAtMax = setPref.mock.calls.length
       layout.resizePreview(-16)
       flush()
       expect(layout.previewWidth()).toBe(PREVIEW_MAX)
       expect(setPref).toHaveBeenCalledTimes(callsAtMax)
+
+      // Widening while saved width exceeds the active CSS ceiling is a no-op; narrowing steps from 696.
+      layout.resizePreview(-16, PREVIEW_MIN, 696)
+      flush()
+      expect(layout.previewWidth()).toBe(820)
+      expect(setPref).toHaveBeenCalledTimes(callsAtMax)
+
+      layout.resizePreview(16, PREVIEW_MIN, 696)
+      flush()
+      expect(layout.previewWidth()).toBe(680)
+      expect(setPref).toHaveBeenLastCalledWith('panel.side_panel_width', '680')
+
+      // Pinned bounds (min === max) ignore both directions.
+      const callsBeforePin = setPref.mock.calls.length
+      layout.resizePreview(-16, 496, 496)
+      layout.resizePreview(16, 496, 496)
+      flush()
+      expect(layout.previewWidth()).toBe(680)
+      expect(setPref).toHaveBeenCalledTimes(callsBeforePin)
+
+      // Non-finite inputs are ignored or fall back safely without persisting NaN.
+      layout.resizePreview(Number.NaN, PREVIEW_MIN, 696)
+      layout.resizePreview(Number.POSITIVE_INFINITY, PREVIEW_MIN, 696)
+      layout.resizePreview(16, Number.NaN, Number.NaN)
+      flush()
+      expect(layout.previewWidth()).toBe(664)
+      expect(setPref).toHaveBeenLastCalledWith('panel.side_panel_width', '664')
     } finally {
       dispose()
     }

@@ -1,7 +1,7 @@
 /** Pure reactive tab/rail/width derivations for ConversationPreviewSplit. */
 
-import { createMemo, type Accessor } from 'solid-js'
-import { PREVIEW_MIN } from '../../hooks/useWorkbenchLayout'
+import { createMemo, createSignal, createTrackedEffect, type Accessor } from 'solid-js'
+import { computePreviewMaxWidth, PREVIEW_MIN } from '../../hooks/useWorkbenchLayout'
 import { isInlineSubagentGate, pendingExtensionUiRequests } from '../../lib/extensionUiStore'
 import type { OpenPiSubagentNode } from '../../lib/ipc'
 import * as pt from '../../lib/previewTabs'
@@ -17,8 +17,38 @@ export interface PreviewTabStateInput {
   changesRailOpen: Accessor<boolean>
   subagentRailOpen: Accessor<boolean>
   previewWidth: Accessor<number>
+  containerWidth?: Accessor<number>
+  viewportWidth?: Accessor<number>
   activeParentConversationId: Accessor<number | null>
   subagents: Accessor<readonly OpenPiSubagentNode[]>
+}
+
+export function usePreviewContainerBounds(
+  active: Accessor<boolean>,
+  previewEl: Accessor<HTMLDivElement | undefined>
+) {
+  const [containerWidth, setContainerWidth] = createSignal(0)
+  const [viewportWidth, setViewportWidth] = createSignal(0)
+
+  createTrackedEffect(() => {
+    if (!active()) return
+    const parent = previewEl()?.parentElement
+    if (!parent) return
+    const measure = () => {
+      setContainerWidth(Math.round(parent.clientWidth))
+      setViewportWidth(Math.round(window.innerWidth))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    observer?.observe(parent)
+    return () => {
+      window.removeEventListener('resize', measure)
+      observer?.disconnect()
+    }
+  })
+
+  return { containerWidth, viewportWidth }
 }
 
 export function usePreviewTabState(input: PreviewTabStateInput) {
@@ -59,11 +89,18 @@ export function usePreviewTabState(input: PreviewTabStateInput) {
   const changesRailVisible = createMemo(
     () => input.sidePanelOpen() && isReviewActive() && input.changesRailOpen()
   )
+  const effectiveMaxWidth = createMemo(() =>
+    computePreviewMaxWidth(input.containerWidth?.() ?? 0, input.viewportWidth?.() ?? 0)
+  )
   const effectiveMinWidth = createMemo(() => {
     const subRail = input.sidePanelOpen() && showSubagentRailToggle() && input.subagentRailOpen()
-    return fileRailVisible() || changesRailVisible() || subRail ? RAIL_MIN_PANEL_WIDTH : PREVIEW_MIN
+    const requestedMin =
+      fileRailVisible() || changesRailVisible() || subRail ? RAIL_MIN_PANEL_WIDTH : PREVIEW_MIN
+    return Math.min(requestedMin, effectiveMaxWidth())
   })
-  const effectiveWidth = createMemo(() => Math.max(input.previewWidth(), effectiveMinWidth()))
+  const effectiveWidth = createMemo(() =>
+    Math.min(effectiveMaxWidth(), Math.max(input.previewWidth(), effectiveMinWidth()))
+  )
   const showResizeHandle = createMemo(() => input.sidePanelOpen() && !input.sidePanelExpanded())
 
   return {
@@ -87,6 +124,7 @@ export function usePreviewTabState(input: PreviewTabStateInput) {
     fileRailVisible,
     changesRailVisible,
     effectiveMinWidth,
+    effectiveMaxWidth,
     effectiveWidth,
     showResizeHandle,
   }

@@ -3,7 +3,6 @@
 import { createMemo, createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
-import { PREVIEW_MAX } from '../../hooks/useWorkbenchLayout'
 import { useAppearanceState } from '../../lib/useAppearanceState'
 import { ResizeHandle } from '../ResizeHandle'
 import type { ConversationPreviewSplitProps } from './conversationWorkspaceTypes'
@@ -12,7 +11,7 @@ import { ReviewSplitView } from './ReviewSplitView'
 import { SidePanelFilesView } from './SidePanelFileRail'
 import { SidePanelHeader } from './SidePanelHeader'
 import { SubagentBlockedBanner } from './SubagentBlockedBanner'
-import { usePreviewTabState } from './usePreviewTabState'
+import { usePreviewContainerBounds, usePreviewTabState } from './usePreviewTabState'
 
 const GitHistoryTab = lazy(() =>
   import('../git/GitHistoryTab').then((m) => ({ default: m.GitHistoryTab }))
@@ -36,10 +35,15 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
   const fileCache = useFileContentCache()
   const [hasOpenedOnce, setHasOpenedOnce] = createSignal(false)
   const [subagentRailOpen, setSubagentRailOpen] = createSignal(false)
+  const [previewEl, setPreviewEl] = createSignal<HTMLDivElement | undefined>(undefined)
 
   createTrackedEffect(() => {
     if (props.sidePanelOpen && fm.openFiles().length > 0) setHasOpenedOnce(true)
   })
+  const bounds = usePreviewContainerBounds(
+    () => props.sidePanelOpen && !props.sidePanelExpanded && fm.openFiles().length > 0,
+    previewEl
+  )
   const tabs = usePreviewTabState({
     openFiles: () => fm.openFiles(),
     activePreviewTab: () => props.activePreviewTab(),
@@ -49,6 +53,8 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
     changesRailOpen: () => props.changesRailOpen,
     subagentRailOpen,
     previewWidth: () => props.previewWidth,
+    containerWidth: bounds.containerWidth,
+    viewportWidth: bounds.viewportWidth,
     activeParentConversationId: () => props.activeParentConversationId,
     subagents: () => props.subagents,
   })
@@ -84,11 +90,14 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
           ariaLabel="Resize side panel"
           valueNow={tabs.effectiveWidth()}
           valueMin={tabs.effectiveMinWidth()}
-          valueMax={PREVIEW_MAX}
-          onResize={(delta) => props.onResizePreview(delta, tabs.effectiveMinWidth())}
+          valueMax={tabs.effectiveMaxWidth()}
+          onResize={(delta) =>
+            props.onResizePreview(delta, tabs.effectiveMinWidth(), tabs.effectiveMaxWidth())
+          }
         />
       </Show>
       <div
+        ref={setPreviewEl}
         class={`main-panel-preview${showFloatingChat() ? ' main-panel-preview--floating-chat' : ''}`}
         hidden={!props.sidePanelOpen}
         style={props.sidePanelExpanded ? undefined : { width: `${tabs.effectiveWidth()}px` }}
