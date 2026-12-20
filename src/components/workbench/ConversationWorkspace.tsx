@@ -1,11 +1,13 @@
 import { createTrackedEffect, createMemo, createSignal, lazy, Show, Loading } from 'solid-js'
 import { useConversationPermission } from '../../hooks/useConversationPermission'
 import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
+import { resolveDockedConfirmConversationId } from '../../lib/extensionUiStore'
 import { Composer } from '../Composer'
 import { ConversationPane } from '../conversation/ConversationPane'
 import { TurnDiffPill } from '../conversation/TurnDiffPill'
 import { SubagentsBar } from '../SubagentsBar'
 import { AskQuestionDock } from './AskQuestionDock'
+import { ConfirmGateDock } from './ConfirmGateDock'
 import { ConversationPreviewSplit } from './ConversationPreviewSplit'
 import { ConversationWorkspaceBanners } from './ConversationWorkspaceBanners'
 import { buildFloatingChatProps } from './floatingChatProps'
@@ -151,12 +153,10 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               onStopSubagent={(selector) => props.session.stopSubagent(selector)}
             />
           </div>
-
           <ConversationWorkspaceBanners
             session={props.session}
             showRemoteSessionBar={props.showRemoteSessionBar}
           />
-
           <TurnDiffPill
             changes={props.agentReview.changes}
             onOpenReview={() => {
@@ -164,15 +164,19 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
               props.onOpenReview(true)
             }}
           />
-
           <SubagentBlockedBanner
             activeRootConversationId={activeParentConversationId()}
             subagents={props.session.subagents}
             onOpenSubagent={(childId) => props.fm.openSubagentTab(childId)}
           />
-
           <AskQuestionDock activeConversationId={activeParentConversationId()} />
-
+          <ConfirmGateDock
+            activeConversationId={resolveDockedConfirmConversationId(
+              activeParentConversationId(),
+              props.sidePanelOpen,
+              props.sidePanelExpanded
+            )}
+          />
           <Composer
             input={props.session.input}
             isStreaming={props.session.isStreaming}
@@ -275,7 +279,6 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
           floatingChat={floatingChat()}
         />
       </main>
-
       <Show when={sessionMapOpen() ? (props.session.ready?.sessionFile ?? null) : null}>
         {(sessionPath) => (
           <Loading>

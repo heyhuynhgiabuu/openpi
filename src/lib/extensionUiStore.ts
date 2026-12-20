@@ -60,6 +60,40 @@ export function dockedAskQuestionForConversation(
   return null
 }
 
+/**
+ * Single-source predicate shared by `ExtensionUiOverlay` and `ConversationWorkspace`.
+ * When `sidePanelOpen && sidePanelExpanded`, `.main-panel-conversation` is hidden via
+ * `display: none` (`shell.css`), so confirm gates fall back to the global modal.
+ */
+export function resolveDockedConfirmConversationId(
+  activeRootConversationId: number | null,
+  sidePanelOpen: boolean,
+  sidePanelExpanded: boolean
+): number | null {
+  return sidePanelOpen && sidePanelExpanded ? null : activeRootConversationId
+}
+
+/**
+ * Strictly disjoint from `isInlineSubagentGate` (which requires `conversationId !== activeRoot`).
+ * Only `confirm` gates for the currently visible docked conversation mount above its `<Composer>`.
+ */
+export function isDockedConfirmGate(
+  req: ExtensionUiRequest,
+  dockedConfirmConversationId: number | null
+): req is ConfirmExtensionUiRequest {
+  if (dockedConfirmConversationId === null || req.method !== 'confirm') return false
+  return req.context?.conversationId === dockedConfirmConversationId
+}
+
+export function dockedConfirmGatesForConversation(
+  requests: readonly ExtensionUiRequest[],
+  dockedConfirmConversationId: number | null
+): ConfirmExtensionUiRequest[] {
+  return requests.filter((req): req is ConfirmExtensionUiRequest =>
+    isDockedConfirmGate(req, dockedConfirmConversationId)
+  )
+}
+
 const [queue, setQueue] = createSignal<ExtensionUiRequest[]>([])
 
 let refCount = 0

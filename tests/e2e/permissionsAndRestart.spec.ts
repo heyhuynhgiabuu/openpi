@@ -170,11 +170,16 @@ test('verifies permissions UI, durable parkAtGate across real restart, and shell
       .toBe(1)
     await page1.keyboard.press('Escape')
 
-    // 3. Send prompt -> stub emits outside-workspace write -> durable parkAtGate opens `.ask-modal`.
+    // 3. Send prompt -> stub emits outside-workspace write -> durable parkAtGate opens confirm dock.
     await composer1.click()
     await composer1.fill('Write the outside file')
     await composer1.press('Enter')
-    await expect(page1.locator('.ask-modal')).toBeVisible({ timeout: 30_000 })
+    const confirmDock = page1
+      .getByRole('alertdialog')
+      .filter({ has: page1.locator('.confirm-dock-card') })
+    await expect(confirmDock).toBeVisible({ timeout: 30_000 })
+    await expect(confirmDock).not.toHaveAttribute('aria-modal', 'true')
+    await expect(page1.locator('.ask-modal')).toHaveCount(0)
     expect(fs.existsSync(outsideFile)).toBe(false)
     await expect
       .poll(() => querySqliteSnapshot(dbPath, workspace, deniedRulePattern).sleepingTasks, {

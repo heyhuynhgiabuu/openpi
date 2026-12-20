@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js'
+import { createSignal, createUniqueId, For, Show } from 'solid-js'
 import type { PreapplyReview as Review } from '../lib/extensionUiTypes'
 
 type Props = {
@@ -19,6 +19,7 @@ type Props = {
  * change, so the selection there is all-or-nothing.
  */
 export function PreapplyReview(props: Props) {
+  const titleId = createUniqueId()
   const [selected, setSelected] = createSignal<number[]>(
     props.review.hunks.map((_, index) => index)
   )
@@ -33,13 +34,15 @@ export function PreapplyReview(props: Props) {
   }
 
   return (
-    <div class="extension-ui-overlay ask-overlay" role="presentation">
-      <dialog open class="ask-modal ask-modal-review" aria-modal="true">
+    <div class="extension-ui-overlay" role="presentation">
+      <dialog open class="ask-modal ask-modal-review" aria-modal="true" aria-labelledby={titleId}>
         <div class="ask-modal-header">
           <Show when={props.attribution}>
             {(label) => <span class="ask-modal-context">{label()}</span>}
           </Show>
-          <span class="ask-modal-title">{props.title}</span>
+          <span id={titleId} class="ask-modal-title">
+            {props.title}
+          </span>
           <span class="ask-modal-counter">{props.review.summary}</span>
         </div>
         <div class="preapply-hunks">

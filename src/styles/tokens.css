@@ -57,13 +57,13 @@
   --hairline-strong: #3f3f46;
 
   --ink: #f7f3ee;
-  --ink-soft: #ded8d1;
+  --ink-soft: #e2ded8;
   --graphite: #b9b1aa;
   --slate: #969da4;
   --slate-soft: #7f858b;
-  --mute: #817a73;
-  --stone: #68625d;
-  --ash: #514d49;
+  --mute: #9a9691;
+  --stone: #85807a;
+  --ash: #736f6a;
   --on-dark: #141414;
 
   --shadow-menu: 0 6px 20px rgba(0, 0, 0, 0.25);
@@ -103,12 +103,12 @@
   --shiki-token-keyword: #3b82f6;
   --shiki-token-string: #86efac;
   --shiki-token-string-expression: #86efac;
-  --shiki-token-comment: #68625d;
+  --shiki-token-comment: #85807a;
   --shiki-token-function: #60a5fa;
   --shiki-token-constant: #fb923c;
   --shiki-token-parameter: #b9b1aa;
   --shiki-token-link: #60a5fa;
-  --shiki-token-punctuation: #817a73;
+  --shiki-token-punctuation: #9a9691;
 
   --font-ui:
     'abcNormal', 'abcNormal Fallback', Inter, 'Helvetica Neue', Arial, 'Segoe UI', sans-serif;
@@ -120,14 +120,8 @@
     'MesloLGS NF', 'MesloLGM Nerd Font Mono', 'JetBrains Mono', 'IBM Plex Mono', ui-monospace,
     monospace;
 
-  --tool-shimmer-base: rgba(148, 163, 184, 0.28);
-  --tool-shimmer-highlight: rgba(248, 250, 252, 0.9);
-  --tool-shimmer-accent: rgba(203, 213, 225, 0.56);
-  --tool-shimmer-angle: 105deg;
-  --tool-shimmer-speed: 2.4s;
-  --tool-shimmer-size: 210%;
-  --tool-shimmer-enabled: running;
-  --tool-shimmer-opacity: 0.9;
+  --shimmer-base: var(--mute);
+  --shimmer-peak: var(--ink);
 }
 
 :root[data-color-scheme='dark'] {
@@ -138,10 +132,10 @@
   --hairline: #3b3b44;
   --hairline-soft: #2e2e36;
   --hairline-strong: #5a5a66;
-  --graphite: #d0c8c0;
-  --mute: #a8a098;
-  --stone: #8c857e;
-  --ash: #7a746d;
+  --graphite: #d8d2ca;
+  --mute: #b5b0aa;
+  --stone: #9e9993;
+  --ash: #8a857f;
 }
 
 :root[data-color-scheme='light'] {
@@ -199,10 +193,6 @@
   --shiki-token-parameter: #4a433c;
   --shiki-token-link: #1d4ed8;
   --shiki-token-punctuation: #5e564d;
-
-  --tool-shimmer-base: rgba(82, 75, 67, 0.2);
-  --tool-shimmer-highlight: rgba(23, 21, 19, 0.72);
-  --tool-shimmer-accent: rgba(82, 75, 67, 0.36);
 }
 
 :root[data-color-scheme='light'][data-contrast='strong'] {

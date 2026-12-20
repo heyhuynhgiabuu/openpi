@@ -15,7 +15,7 @@ import type { ToolCard } from '../../types/session'
 import { MarkdownContent } from './MarkdownContent'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ToolCallGroup } from './ToolCallGroup'
-import { formatWorkDuration, type Segment } from './worklogChunks'
+import { formatWorkDuration, isWorkChunkFoldable, type Segment } from './worklogChunks'
 import { deriveWorklogFocus } from './worklogFocus'
 import { resolveToolCardState, summarizeTurnWorklog, type TaskStatus } from './worklogSummary'
 
@@ -25,6 +25,7 @@ export {
   buildNarrativeChunks,
   buildSegments,
   formatWorkDuration,
+  isWorkChunkFoldable,
   type NarrativeChunk,
   type Segment,
   splitTurnSegments,
@@ -91,8 +92,12 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
     return failed
   })
 
-  const foldable = createMemo(
-    () => visibleSegments().length > 0 && (props.hasFinalText || toolCount() >= 2)
+  const foldable = createMemo(() =>
+    isWorkChunkFoldable(
+      props.segments,
+      props.hasFinalText,
+      props.displayPreferences.showReasoningSummaries
+    )
   )
 
   const [userToggled, setUserToggled] = createSignal(false)
@@ -205,7 +210,9 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                   setExpanded((prev) => !prev)
                 }}
               >
-                <span class="turn-worklog-label">{summaryLabel()}</span>
+                <span class={`turn-worklog-label${hasRunning() ? ' shimmer-text' : ''}`}>
+                  {summaryLabel()}
+                </span>
                 <Show when={!hasRunning() && failedCount() > 0}>
                   <span class="worklog-error-pill">{failedCount()} failed</span>
                 </Show>
@@ -215,6 +222,11 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                   </Show>
                 </span>
               </button>
+              <Show when={hasRunning()}>
+                <output class="sr-only" aria-live="polite">
+                  {deriveWorklogFocus(visibleSegments(), preparingCount())}
+                </output>
+              </Show>
             </Show>
             <Show when={props.hasStepsTrigger}>{props.stepsTrigger}</Show>
           </div>

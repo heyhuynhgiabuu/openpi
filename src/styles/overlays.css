@@ -3524,6 +3524,7 @@
   position: fixed;
   inset: 0;
   z-index: 100000;
+  display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
@@ -3541,27 +3542,69 @@
 }
 .extension-ui-overlay .ask-modal-footer {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   padding: 12px 16px 16px;
 }
-.extension-ui-overlay .ask-btn {
-  padding: 8px 14px;
+.extension-ui-overlay .ask-btn,
+.subagent-gate-card .ask-btn,
+.confirm-dock-card .ask-btn {
+  padding: 7px 14px;
   border-radius: 8px;
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  border: 1px solid var(--hairline);
-  background: var(--surface-2, #252525);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-raised);
+  color: var(--ink);
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    border-color var(--duration-fast) var(--ease-ui),
+    color var(--duration-fast) var(--ease-ui);
+}
+.extension-ui-overlay .ask-btn:focus-visible,
+.subagent-gate-card .ask-btn:focus-visible,
+.confirm-dock-card .ask-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.extension-ui-overlay .ask-btn-secondary,
+.subagent-gate-card .ask-btn-secondary,
+.confirm-dock-card .ask-btn-secondary {
+  background: var(--surface-soft);
+  border-color: var(--hairline-strong);
   color: var(--ink);
 }
-.extension-ui-overlay .ask-btn-primary {
-  background: var(--accent, #3b82f6);
+.extension-ui-overlay .ask-btn-secondary:hover,
+.subagent-gate-card .ask-btn-secondary:hover,
+.confirm-dock-card .ask-btn-secondary:hover {
+  background: var(--surface-raised);
+}
+.extension-ui-overlay .ask-btn-ghost,
+.subagent-gate-card .ask-btn-ghost,
+.confirm-dock-card .ask-btn-ghost {
+  background: transparent;
   border-color: transparent;
-  color: #fff;
+  color: var(--mute);
 }
 .extension-ui-overlay .ask-btn-ghost:hover,
-.extension-ui-overlay .ask-btn-primary:hover {
-  filter: brightness(1.08);
+.subagent-gate-card .ask-btn-ghost:hover,
+.confirm-dock-card .ask-btn-ghost:hover {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+.extension-ui-overlay .ask-btn-primary,
+.subagent-gate-card .ask-btn-primary,
+.confirm-dock-card .ask-btn-primary {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--on-primary);
+}
+.extension-ui-overlay .ask-btn-primary:hover,
+.subagent-gate-card .ask-btn-primary:hover,
+.confirm-dock-card .ask-btn-primary:hover {
+  background: color-mix(in oklab, var(--primary) 88%, var(--on-primary));
 }
 .extension-ui-overlay .ask-option {
   display: block;
@@ -3575,7 +3618,7 @@
   cursor: pointer;
 }
 .extension-ui-overlay .ask-option:hover {
-  background: var(--surface-2, #252525);
+  background: var(--surface-raised);
 }
 .extension-ui-overlay .ask-input {
   display: block;
@@ -3584,7 +3627,7 @@
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--hairline);
-  background: var(--surface-0, #111);
+  background: var(--surface-inset);
   color: var(--ink);
 }
 .extension-ui-overlay .ask-textarea {
@@ -3624,8 +3667,8 @@
   gap: 8px;
   padding: 6px 10px;
   font-size: 12px;
-  color: var(--ink-muted, #a3a3a3);
-  background: var(--surface-2, #252525);
+  color: var(--mute);
+  background: var(--surface-raised);
 }
 .preapply-hunk-diff {
   margin: 0;
@@ -3635,7 +3678,7 @@
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
-  background: var(--surface-0, #111);
+  background: var(--surface-inset);
 }
 .preapply-hunk-line {
   display: block;
@@ -3646,29 +3689,21 @@
   gap: 8px;
   padding: 8px 16px 0;
   font-size: 12px;
-  color: var(--ink-muted, #a3a3a3);
+  color: var(--mute);
   cursor: pointer;
 }
 
 /* ── Ask User Question Modal ─────────────────────────────────────────────── */
-.ask-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 200;
-  display: flex;
-  align-items: flex-end;
-  padding: 0 12px 8px;
-  pointer-events: none;
-}
 .ask-modal {
   width: 100%;
   max-width: 540px;
   margin: 0 auto;
-  background: var(--surface-1, #1a1a1a);
+  background: var(--surface-card);
   border: 1px solid var(--hairline);
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
   overflow: hidden;
+  overscroll-behavior: contain;
   pointer-events: all;
 }
 .ask-modal-header {
@@ -3693,6 +3728,45 @@
 
 .ask-modal-body {
   padding: 0 16px 8px;
+}
+.ask-modal-code {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-inset);
+  color: var(--ink-soft);
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: min(45vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ask-modal-code-more {
+  flex-shrink: 0;
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid color-mix(in oklab, var(--warning) 40%, var(--hairline-strong));
+  background: color-mix(in oklab, var(--warning) 10%, var(--surface-soft));
+  color: var(--warning);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.ask-modal-code-more:hover {
+  background: color-mix(in oklab, var(--warning) 16%, var(--surface-soft));
+  color: color-mix(in oklab, var(--warning) 85%, var(--ink));
+}
+.ask-modal-code-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .ask-options {

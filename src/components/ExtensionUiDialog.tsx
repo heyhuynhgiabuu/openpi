@@ -1,10 +1,11 @@
-import { For, Show } from 'solid-js'
+import { createUniqueId, For, Show } from 'solid-js'
 import type {
   ExtensionUiContext,
   ExtensionUiRequest,
   PermissionRememberScope,
 } from '../lib/extensionUiTypes'
 import { ConfirmGateActions } from './ConfirmGateActions'
+import { ConfirmGateMessage } from './ConfirmGateMessage'
 import { PreapplyReview } from './PreapplyReview'
 
 function formatAttribution(ctx: ExtensionUiContext | undefined): string | null {
@@ -31,17 +32,27 @@ export function ExtensionUiDialog(props: Props) {
     <Show when={props.request} keyed>
       {(r) => {
         const attribution = formatAttribution(r.context)
+        const titleId = createUniqueId()
         if (r.method === 'confirm') {
           return (
-            <div class="extension-ui-overlay ask-overlay" role="presentation">
-              <div class="ask-modal" role="alertdialog" aria-modal="true">
+            <div class="extension-ui-overlay" role="presentation">
+              <div
+                class="ask-modal"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby={r.title ? titleId : undefined}
+              >
                 <div class="ask-modal-header">
                   <Show when={attribution}>
                     {(label) => <span class="ask-modal-context">{label()}</span>}
                   </Show>
-                  <span class="ask-modal-title">{r.title}</span>
+                  <span id={titleId} class="ask-modal-title">
+                    {r.title}
+                  </span>
                 </div>
-                <Show when={r.message}>{(msg) => <p class="ask-modal-body">{msg()}</p>}</Show>
+                <Show when={r.message}>
+                  {(msg) => <ConfirmGateMessage message={msg()} containerClass="ask-modal-body" />}
+                </Show>
                 <div class="ask-modal-footer">
                   <ConfirmGateActions
                     rememberOptions={r.rememberOptions}
@@ -56,13 +67,20 @@ export function ExtensionUiDialog(props: Props) {
 
         if (r.method === 'select') {
           return (
-            <div class="extension-ui-overlay ask-overlay" role="presentation">
-              <div class="ask-modal" role="dialog" aria-modal="true">
+            <div class="extension-ui-overlay" role="presentation">
+              <div
+                class="ask-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={r.title ? titleId : undefined}
+              >
                 <div class="ask-modal-header">
                   <Show when={attribution}>
                     {(label) => <span class="ask-modal-context">{label()}</span>}
                   </Show>
-                  <span class="ask-modal-title">{r.title}</span>
+                  <span id={titleId} class="ask-modal-title">
+                    {r.title}
+                  </span>
                 </div>
                 <div class="ask-options">
                   <For each={r.options}>
@@ -86,13 +104,20 @@ export function ExtensionUiDialog(props: Props) {
         if (r.method === 'input') {
           let fieldRef: HTMLInputElement | undefined
           return (
-            <div class="extension-ui-overlay ask-overlay" role="presentation">
-              <div class="ask-modal" role="dialog" aria-modal="true">
+            <div class="extension-ui-overlay" role="presentation">
+              <div
+                class="ask-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={r.title ? titleId : undefined}
+              >
                 <div class="ask-modal-header">
                   <Show when={attribution}>
                     {(label) => <span class="ask-modal-context">{label()}</span>}
                   </Show>
-                  <span class="ask-modal-title">{r.title}</span>
+                  <span id={titleId} class="ask-modal-title">
+                    {r.title}
+                  </span>
                 </div>
                 <input
                   class="ask-input"
@@ -136,13 +161,20 @@ export function ExtensionUiDialog(props: Props) {
         if (r.method === 'editor') {
           let fieldRef: HTMLTextAreaElement | undefined
           return (
-            <div class="extension-ui-overlay ask-overlay" role="presentation">
-              <div class="ask-modal" role="dialog" aria-modal="true">
+            <div class="extension-ui-overlay" role="presentation">
+              <div
+                class="ask-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={r.title ? titleId : undefined}
+              >
                 <div class="ask-modal-header">
                   <Show when={attribution}>
                     {(label) => <span class="ask-modal-context">{label()}</span>}
                   </Show>
-                  <span class="ask-modal-title">{r.title}</span>
+                  <span id={titleId} class="ask-modal-title">
+                    {r.title}
+                  </span>
                 </div>
                 <textarea
                   class="ask-input ask-textarea"

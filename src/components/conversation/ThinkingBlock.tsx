@@ -35,7 +35,7 @@ export function ThinkingBlock(props: {
     <Show when={props.show}>
       <details class={`thinking-block${props.streaming ? ' is-streaming' : ' is-complete'}`}>
         <summary class="thinking-summary">
-          <span>{heading()}</span>
+          <span class={props.streaming ? 'shimmer-text' : undefined}>{heading()}</span>
           <ChevronRight size={13} class="thinking-chevron" aria-hidden="true" />
         </summary>
         <div class="thinking-body">

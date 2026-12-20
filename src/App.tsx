@@ -2,7 +2,6 @@ import { createMemo, createSignal, lazy, Loading, Show } from 'solid-js'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ExtensionUiOverlay } from './components/ExtensionUiOverlay'
 import { RefsPickerPanel } from './components/git/RefsPickerPanel'
-import { ToolShimmerPane } from './components/ToolShimmerPane'
 import { TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
 import { AppOverlays } from './components/workbench/AppOverlays'
@@ -30,6 +29,7 @@ const SshWorkspaceModal = lazy(() =>
   import('./components/remote/SshWorkspaceModal').then((m) => ({ default: m.SshWorkspaceModal }))
 )
 import { parseDurableConversationId } from './lib/conversationViewAdapter'
+import { resolveDockedConfirmConversationId } from './lib/extensionUiStore'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction } from './lib/ipc'
 import type { KeybindingOverrides } from './lib/keybindings'
@@ -37,7 +37,6 @@ import type { KeybindingOverrides } from './lib/keybindings'
 export default function App() {
   const session = useOpenPiSession()
   const agentReview = useAgentReviewChanges()
-
   const modals = useAppModals()
   const chrome = useWorkbenchChrome()
   const activity = useSessionActivity()
@@ -58,7 +57,6 @@ export default function App() {
     onLastTabClosed: chrome.closeSidePanel,
   })
   const { toggleSidePanel, toggleChangesPanel } = createSidePanelToggles(chrome, fileManager)
-
   const { pendingDelete, setPendingDelete, requestDeleteSession, confirmDeleteSession } =
     useHomescreenDelete(session)
   const [gitSyncLabel, setGitSyncLabel] = createSignal<string>('')
@@ -104,7 +102,6 @@ export default function App() {
     const info = appInfo()
     return info ? `v${info.version}${info.releaseChannel ? ` · ${info.releaseChannel}` : ''}` : null
   })
-
   useWorkbenchContextBridge(fileManager, session, chrome.sidePanelOpen)
   registerAppGlobalListeners({
     session,
@@ -120,13 +117,11 @@ export default function App() {
     openCustomizations: modals.openCustomizations,
     setConnectProviderOpen: modals.setConnectProviderOpen,
   })
-
   const activeRootConversationId = createMemo(() =>
     session.ready && !modals.homescreenOpen()
       ? parseDurableConversationId(session.ready.sessionFile)
       : null
   )
-
   return (
     <>
       <Show
@@ -178,7 +173,6 @@ export default function App() {
                 onCloseTab={primaryTabs.closeSessionTab}
                 onNewSession={primaryTabs.createSession}
               />
-
               <WorkbenchLayout
                 sessionHeader={
                   <SessionSubHeader
@@ -250,7 +244,6 @@ export default function App() {
                 onManageModels={() => modals.setManageModelsOpen(true)}
                 onOpenSshWorkspace={() => modals.setSshModalOpen(true)}
               />
-              <ToolShimmerPane />
               <AppOverlays
                 cwd={memos.cwd()}
                 fileSearchOpen={fileManager.fileSearchOpen()}
@@ -285,7 +278,14 @@ export default function App() {
           )
         }}
       </Show>
-      <ExtensionUiOverlay activeRootConversationId={activeRootConversationId()} />
+      <ExtensionUiOverlay
+        activeRootConversationId={activeRootConversationId()}
+        dockedConfirmConversationId={resolveDockedConfirmConversationId(
+          activeRootConversationId(),
+          chrome.sidePanelOpen(),
+          chrome.sidePanelExpanded()
+        )}
+      />
       <Show when={modals.sshModalOpen()}>
         <Loading>
           <SshWorkspaceModal

@@ -70,6 +70,21 @@ export function buildSegments(messages: SessionHistoryMessage[]): Segment[] {
   return segs
 }
 
+export function isWorkChunkFoldable(
+  segments: readonly Segment[],
+  hasFinalText: boolean,
+  showReasoningSummaries: boolean
+): boolean {
+  let visibleCount = 0
+  let toolCount = 0
+  for (const seg of segments) {
+    if (!showReasoningSummaries && seg.kind === 'thinking') continue
+    visibleCount += 1
+    if (seg.kind === 'rail') toolCount += seg.cards.length
+  }
+  return visibleCount > 0 && (hasFinalText || toolCount >= 2)
+}
+
 export function splitTurnSegments(segments: readonly Segment[]): {
   workSegments: Segment[]
   finalText: Extract<Segment, { kind: 'text' }> | null
