@@ -81,18 +81,20 @@ function parseEnvelope(blob: Buffer): ParsedEnvelope {
   if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) {
     throw new Error('Malformed encrypted credential envelope lengths')
   }
+  if (iv.toString('base64url') !== ivB64 || tag.toString('base64url') !== tagB64) {
+    throw new Error('Malformed encrypted credential envelope non-canonical encoding')
+  }
   const ciphertext = ctB64.length === 0 ? Buffer.alloc(0) : Buffer.from(ctB64, 'base64url')
+  if (ciphertext.toString('base64url') !== ctB64) {
+    throw new Error('Malformed encrypted credential envelope non-canonical ciphertext')
+  }
   return { keyId, iv, tag, ciphertext }
 }
 
 function inspectEnvelopeHeader(blob: Buffer): EnvelopeInspection {
   if (!isAesGcmEnvelope(blob)) return { format: 'legacy' }
-  const text = blob.toString('utf8')
-  const parts = text.split(':')
-  if (parts.length !== 5 || parts[0] !== 'aes-256-gcm' || !KEY_ID_RE.test(parts[1])) {
-    throw new Error('Malformed encrypted credential envelope')
-  }
-  return { format: 'aes-256-gcm', keyId: parts[1] }
+  const envelope = parseEnvelope(blob)
+  return { format: 'aes-256-gcm', keyId: envelope.keyId }
 }
 
 /**

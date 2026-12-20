@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
@@ -19,8 +20,6 @@ const ALLOWED_DIR = 'electron/pi/durable'
 const DAEMON_DIR = 'daemon'
 const IMPORT_DURABLE_RE =
   /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/(?:pi-durable|pi-env)/
-const ELECTRON_ANY_IMPORT_RE =
-  /(?:from\s+['"]electron['"]|import\s*\(\s*['"]electron['"]\s*\)|require\s*\(\s*['"]electron['"]\s*\)|import\s+['"]electron['"])/
 const BANNED_PACKAGES = [
   '@earendil-works/pi-coding-agent',
   '@earendil-works/pi-tui',
@@ -72,53 +71,111 @@ async function walkFiles(
   return out
 }
 
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+function isElectronSpecifier(spec: string): boolean {
+  return spec === 'electron' || spec.startsWith('electron/')
 }
 
-function hasOnlyTypeSpecifiers(clause: string): boolean {
-  const braced = clause.match(/\{([\s\S]*)\}/)
-  if (!braced) return false
-  const items = braced[1]
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-  if (items.length === 0) return true
-  return items.every((item) => /^type\s+/.test(item))
+function moduleLiteralText(node: ts.Expression | undefined): string | null {
+  if (!node) return null
+  if (ts.isStringLiteralLike(node)) return node.text
+  if (ts.isTemplateExpression(node) && node.templateSpans.length === 0) return node.head.text
+  return null
 }
 
-function extractRuntimeSpecifiers(source: string): string[] {
-  const cleaned = stripComments(source)
+function extractModuleSpecifiers(
+  filePath: string,
+  source: string,
+  mode: 'runtime' | 'any'
+): string[] {
+  const kind = filePath.endsWith('.tsx')
+    ? ts.ScriptKind.TSX
+    : filePath.endsWith('.js') || filePath.endsWith('.mjs') || filePath.endsWith('.cjs')
+      ? ts.ScriptKind.JS
+      : ts.ScriptKind.TS
+  const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, kind)
   const specs: string[] = []
-  const staticRe = /\b(?:import|export)\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/g
-  let match: RegExpExecArray | null
-  while ((match = staticRe.exec(cleaned)) !== null) {
-    const clause = match[1].trim()
-    const spec = match[2]
-    if (/^type\b/.test(clause)) continue
-    if (!clause.includes(',') && clause.startsWith('{') && hasOnlyTypeSpecifiers(clause)) continue
-    specs.push(spec)
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) {
+      const spec = moduleLiteralText(node.moduleSpecifier)
+      if (spec) {
+        const clause = node.importClause
+        const isTypeOnly =
+          clause?.isTypeOnly === true ||
+          (clause !== undefined &&
+            !clause.name &&
+            clause.namedBindings !== undefined &&
+            ts.isNamedImports(clause.namedBindings) &&
+            clause.namedBindings.elements.length > 0 &&
+            clause.namedBindings.elements.every((el) => el.isTypeOnly))
+        if (mode === 'any' || !isTypeOnly) specs.push(spec)
+      }
+      return
+    }
+    if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      const spec = moduleLiteralText(node.moduleSpecifier)
+      if (spec) {
+        const isTypeOnly =
+          node.isTypeOnly ||
+          (node.exportClause !== undefined &&
+            ts.isNamedExports(node.exportClause) &&
+            node.exportClause.elements.length > 0 &&
+            node.exportClause.elements.every((el) => el.isTypeOnly))
+        if (mode === 'any' || !isTypeOnly) specs.push(spec)
+      }
+      return
+    }
+    if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      const spec = moduleLiteralText(node.moduleReference.expression)
+      if (spec && (mode === 'any' || !node.isTypeOnly)) specs.push(spec)
+      return
+    }
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression
+      const isDynamicImport = expr.kind === ts.SyntaxKind.ImportKeyword
+      const isRequire = ts.isIdentifier(expr) && expr.text === 'require'
+      const isRequireResolve =
+        ts.isPropertyAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        expr.expression.text === 'require' &&
+        expr.name.text === 'resolve'
+      const isImportMetaResolve =
+        ts.isPropertyAccessExpression(expr) &&
+        ts.isMetaProperty(expr.expression) &&
+        expr.name.text === 'resolve'
+      if (isDynamicImport || isRequire || isRequireResolve || isImportMetaResolve) {
+        const spec = moduleLiteralText(node.arguments[0])
+        if (spec) specs.push(spec)
+      }
+    }
+    ts.forEachChild(node, visit)
   }
-  const sideEffectRe = /(?:^|[;\n])\s*import\s+['"]([^'"]+)['"]/g
-  while ((match = sideEffectRe.exec(cleaned)) !== null) specs.push(match[1])
-  const dynamicRe = /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g
-  while ((match = dynamicRe.exec(cleaned)) !== null) specs.push(match[1])
+  visit(sf)
   return specs
 }
 
 function resolveRelativeModule(fromFile: string, spec: string): string | null {
   if (!spec.startsWith('.')) return null
   const base = resolve(dirname(fromFile), spec)
+  const stripped = base.replace(/\.(mjs|cjs|js)$/, '')
   const candidates = [
     base,
     `${base}.ts`,
     `${base}.tsx`,
     `${base}.mts`,
+    `${base}.cts`,
     `${base}.js`,
     `${base}.mjs`,
+    `${base}.cjs`,
+    ...(stripped !== base
+      ? [`${stripped}.ts`, `${stripped}.tsx`, `${stripped}.mts`, `${stripped}.cts`]
+      : []),
     join(base, 'index.ts'),
     join(base, 'index.tsx'),
+    join(base, 'index.mts'),
+    join(base, 'index.cts'),
     join(base, 'index.js'),
+    join(base, 'index.mjs'),
+    join(base, 'index.cjs'),
   ]
   for (const candidate of candidates) {
     if (existsSync(candidate) && /\.(ts|tsx|mts|cts|mjs|cjs|js)$/.test(candidate)) {
@@ -137,9 +194,9 @@ async function findTransitiveElectronRuntimeEdges(entryFiles: string[]): Promise
     if (!current || visited.has(current.file)) continue
     visited.add(current.file)
     const source = await readFile(current.file, 'utf8')
-    for (const spec of extractRuntimeSpecifiers(source)) {
-      if (spec === 'electron') {
-        violations.push(`${current.trail.join(' -> ')} -> electron`)
+    for (const spec of extractModuleSpecifiers(current.file, source, 'runtime')) {
+      if (isElectronSpecifier(spec)) {
+        violations.push(`${current.trail.join(' -> ')} -> ${spec}`)
         continue
       }
       const resolved = resolveRelativeModule(current.file, spec)
@@ -171,13 +228,10 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
     const daemonFiles = await walkFiles(join(ROOT, DAEMON_DIR), false)
 
     const directViolations: string[] = []
-    for (const file of durableFiles) {
+    for (const file of [...durableFiles, ...daemonFiles]) {
       const source = await readFile(file, 'utf8')
-      if (ELECTRON_ANY_IMPORT_RE.test(source)) directViolations.push(repoPath(file))
-    }
-    for (const file of daemonFiles) {
-      const source = await readFile(file, 'utf8')
-      if (ELECTRON_ANY_IMPORT_RE.test(source)) directViolations.push(repoPath(file))
+      const specs = extractModuleSpecifiers(file, source, 'any')
+      if (specs.some(isElectronSpecifier)) directViolations.push(repoPath(file))
     }
     expect(directViolations).toEqual([])
 

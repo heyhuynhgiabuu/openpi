@@ -8,11 +8,11 @@ export interface CredentialTableSpec {
   readonly pk: 'provider_id' | 'server_key' | 'provider'
 }
 
-export const CREDENTIAL_TABLES: readonly CredentialTableSpec[] = [
+export const CREDENTIAL_TABLES: readonly CredentialTableSpec[] = Object.freeze([
   { table: 'provider_credentials', pk: 'provider_id' },
   { table: 'mcp_oauth_state', pk: 'server_key' },
   { table: 'web_search_credentials', pk: 'provider' },
-]
+])
 
 export interface RotationSummary {
   readonly activeKeyId: string

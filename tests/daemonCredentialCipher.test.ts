@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   AES_GCM_PREFIX,
   createAesGcmCredentialCipher,
+  createUnavailableCredentialCipher,
   deriveKeyId,
 } from '../daemon/credentialCipher'
 import { rotateCredentialRows } from '../daemon/credentialRotation'
@@ -89,9 +90,18 @@ describe('createAesGcmCredentialCipher', () => {
     expect(await cipher.decrypt(Buffer.from('legacy:hello', 'utf8'))).toBe('hello')
     expect(decryptSpy).toHaveBeenCalledTimes(1)
 
-    // Unknown keyId, malformed envelope, and bad tag MUST throw without calling legacyFallback.
+    // Unknown keyId, malformed envelope, valid keyId with tampered tag, and non-canonical base64url MUST throw without calling legacyFallback.
     await expect(cipher.decrypt(Buffer.from('aes-256-gcm:broken', 'utf8'))).rejects.toThrow(
       /Malformed/
+    )
+    const validEnc = await cipher.encrypt('secret')
+    const parts = validEnc.toString('utf8').split(':')
+    parts[3] = `${parts[3].slice(0, -1)}${parts[3].endsWith('A') ? 'B' : 'A'}`
+    await expect(cipher.decrypt(Buffer.from(parts.join(':'), 'utf8'))).rejects.toThrow()
+    const nonCanonical = validEnc.toString('utf8').split(':')
+    nonCanonical[2] = 'A'.repeat(17)
+    await expect(cipher.decrypt(Buffer.from(nonCanonical.join(':'), 'utf8'))).rejects.toThrow(
+      /non-canonical/
     )
     const otherCipher = createAesGcmCredentialCipher({
       active: { keyId: 'k1', key: randomBytes(32) },
@@ -123,7 +133,24 @@ describe('keyFile & loadHeadlessCredentialCipher', () => {
     expect(parseMasterKeyMaterial(`${raw.toString('base64')}\n`)).toEqual(raw)
     expect(parseMasterKeyMaterial(`${raw.toString('base64url')}\r\n`)).toEqual(raw)
     expect(parseMasterKeyMaterial(raw)).toEqual(raw)
+    expect(() => parseMasterKeyMaterial('')).toThrow(/32 bytes/)
+    expect(() => parseMasterKeyMaterial(`${'A'.repeat(42)}B=`)).toThrow(/32 bytes/)
+    expect(() => parseMasterKeyMaterial(`${raw.toString('hex')}\n\n`)).toThrow(/32 bytes/)
     expect(() => parseMasterKeyMaterial('not-a-valid-key!')).toThrow(/32 bytes/)
+    const invalidUtf8 = Buffer.alloc(32, 0xff)
+    invalidUtf8[31] = 0x0a
+    expect(parseMasterKeyMaterial(invalidUtf8)).toEqual(invalidUtf8)
+  })
+
+  it('rejects 0-byte, >128-byte, and directory key files', () => {
+    const dir = makeTempDir()
+    const emptyFile = path.join(dir, 'empty.key')
+    writeFileSync(emptyFile, '', { mode: 0o600 })
+    const bigFile = path.join(dir, 'big.key')
+    writeFileSync(bigFile, 'a'.repeat(129), { mode: 0o600 })
+    expect(() => readMasterKeyFile(emptyFile, { platform: 'linux' })).toThrow(/size/)
+    expect(() => readMasterKeyFile(bigFile, { platform: 'linux' })).toThrow(/size/)
+    expect(() => readMasterKeyFile(dir, { platform: 'linux' })).toThrow(/regular file/)
   })
 
   it('enforces 0600 permissions on POSIX, rejects symlinks, and skips mode check on win32', () => {
@@ -232,6 +259,19 @@ describe('rotateCredentialRows', () => {
     const second = await rotateCredentialRows(db, c2)
     expect(second.rotated).toBe(0)
     expect(second.skipped).toBe(2)
+
+    // Corrupted row matching activeKeyId must fail closed instead of being skipped.
+    await db.run(
+      'UPDATE web_search_credentials SET payload = ? WHERE provider = ?',
+      Buffer.from('aes-256-gcm:k2:bad:bad:bad', 'utf8'),
+      'brave'
+    )
+    await expect(rotateCredentialRows(db, c2)).rejects.toThrow(/Malformed/)
+
+    // Unavailable cipher fails closed before touching rows.
+    await expect(rotateCredentialRows(db, createUnavailableCredentialCipher())).rejects.toThrow(
+      /unavailable/
+    )
 
     // Rollback atomicity: corrupt row in second table rolls back rotation in first table.
     const k3 = randomBytes(32)

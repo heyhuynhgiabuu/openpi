@@ -76,7 +76,8 @@ export function readMasterKeyFile(
   if (linkStat.isSymbolicLink() || !linkStat.isFile()) {
     throw new Error('Key file must be a regular file (symlinks are rejected)')
   }
-  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  const flags =
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
   const fd = fs.openSync(filePath, flags)
   try {
     const stat = fs.fstatSync(fd)
@@ -132,7 +133,8 @@ export function loadHeadlessCredentialCipher(
       fs.lstatSync(candidate)
       exists = true
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
       if (code !== 'ENOENT') throw error
     }
     if (exists) {

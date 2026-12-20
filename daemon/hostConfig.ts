@@ -68,15 +68,17 @@ export function safeFileStats(filePath: string): Record<string, unknown> {
 
 export function defaultDataDir(options?: DataDirOptions): string {
   const platform = options?.platform ?? process.platform
+  const pathApi = platform === 'win32' ? path.win32 : path.posix
   const env = options?.env ?? process.env
   const home = options?.homeDir || env.HOME || env.USERPROFILE || os.homedir()
-  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'OpenPi')
+  if (platform === 'darwin') return pathApi.join(home, 'Library', 'Application Support', 'OpenPi')
   if (platform === 'win32') {
-    const appData = env.APPDATA?.trim() || path.join(home, 'AppData', 'Roaming')
-    return path.join(appData, 'OpenPi')
+    const appData = env.APPDATA?.trim() || pathApi.join(home, 'AppData', 'Roaming')
+    return pathApi.join(appData, 'OpenPi')
   }
-  const xdgConfig = env.XDG_CONFIG_HOME?.trim() || path.join(home, '.config')
-  return path.join(xdgConfig, 'OpenPi')
+  const rawXdg = env.XDG_CONFIG_HOME?.trim()
+  const xdgConfig = rawXdg && pathApi.isAbsolute(rawXdg) ? rawXdg : pathApi.join(home, '.config')
+  return pathApi.join(xdgConfig, 'OpenPi')
 }
 
 export function resolveHeadlessHostConfig(options?: ResolveHeadlessHostConfigOptions): HostConfig {

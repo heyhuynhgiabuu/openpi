@@ -101,7 +101,7 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     }
   })
 
-  it('strips daemon secret env vars in scrubPtyEnv while preserving OPENPI_TERMINAL and user tokens', () => {
+  it('strips OPENPI_*, CREDENTIALS_DIRECTORY, and Electron OWN_VARS in scrubPtyEnv while preserving user tokens', () => {
     const clean = scrubPtyEnv({
       PATH: '/usr/bin',
       GITHUB_TOKEN: 'ghp_user_shell',
@@ -110,15 +110,17 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
       OPENPI_MASTER_KEY: 'secret-key',
       OPENPI_KEY_FILE: '/etc/openpi/key',
       OPENPI_DAEMON_TOKEN: 'daemon-tok',
+      OPENPI_REMOTE_TOKEN: 'remote-tok',
       CREDENTIALS_DIRECTORY: '/run/credentials',
       ELECTRON_RUN_AS_NODE: '1',
     })
     expect(clean.GITHUB_TOKEN).toBe('ghp_user_shell')
-    expect(clean.OPENPI_TERMINAL).toBe('1')
-    expect(clean.OPENPI_USER_ZDOTDIR).toBe('/Users/dev')
+    expect(clean.OPENPI_TERMINAL).toBeUndefined()
+    expect(clean.OPENPI_USER_ZDOTDIR).toBeUndefined()
     expect(clean.OPENPI_MASTER_KEY).toBeUndefined()
     expect(clean.OPENPI_KEY_FILE).toBeUndefined()
     expect(clean.OPENPI_DAEMON_TOKEN).toBeUndefined()
+    expect(clean.OPENPI_REMOTE_TOKEN).toBeUndefined()
     expect(clean.CREDENTIALS_DIRECTORY).toBeUndefined()
     expect(clean.ELECTRON_RUN_AS_NODE).toBeUndefined()
   })

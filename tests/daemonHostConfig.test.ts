@@ -11,18 +11,25 @@ import {
 describe('daemon/hostConfig', () => {
   it('computes platform defaultDataDir and honors OPENPI_DATA_DIR override', () => {
     expect(defaultDataDir({ platform: 'darwin', env: {}, homeDir: '/Users/dev' })).toBe(
-      path.join('/Users/dev', 'Library', 'Application Support', 'OpenPi')
+      path.posix.join('/Users/dev', 'Library', 'Application Support', 'OpenPi')
     )
     expect(
       defaultDataDir({ platform: 'linux', env: { XDG_CONFIG_HOME: '/xdg' }, homeDir: '/home/dev' })
-    ).toBe(path.join('/xdg', 'OpenPi'))
+    ).toBe(path.posix.join('/xdg', 'OpenPi'))
+    expect(
+      defaultDataDir({
+        platform: 'linux',
+        env: { XDG_CONFIG_HOME: 'relative/path' },
+        homeDir: '/home/dev',
+      })
+    ).toBe(path.posix.join('/home/dev', '.config', 'OpenPi'))
     expect(
       defaultDataDir({
         platform: 'win32',
         env: { APPDATA: 'C:\\AppData' },
         homeDir: 'C:\\Users\\a',
       })
-    ).toBe(path.join('C:\\AppData', 'OpenPi'))
+    ).toBe(path.win32.join('C:\\AppData', 'OpenPi'))
 
     const cfg = resolveHeadlessHostConfig({
       env: { OPENPI_DATA_DIR: '/custom/openpi', HOME: '/home/sandbox' },
