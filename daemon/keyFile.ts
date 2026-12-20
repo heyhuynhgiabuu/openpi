@@ -72,7 +72,7 @@ export function readMasterKeyFile(
   options?: { readonly platform?: NodeJS.Platform }
 ): Buffer {
   const platform = options?.platform ?? process.platform
-  const linkStat = fs.lstatSync(filePath)
+  const linkStat = fs.lstatSync(filePath, { bigint: true })
   if (linkStat.isSymbolicLink() || !linkStat.isFile()) {
     throw new Error('Key file must be a regular file (symlinks are rejected)')
   }
@@ -80,20 +80,24 @@ export function readMasterKeyFile(
     fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
   const fd = fs.openSync(filePath, flags)
   try {
-    const stat = fs.fstatSync(fd)
+    const stat = fs.fstatSync(fd, { bigint: true })
     if (!stat.isFile()) {
       throw new Error('Key file must be a regular file')
     }
-    if (stat.size === 0 || stat.size > MAX_KEY_FILE_BYTES) {
+    if (stat.dev !== linkStat.dev || stat.ino !== linkStat.ino) {
+      throw new Error('Key file changed while opening (possible symlink swap)')
+    }
+    if (stat.size === 0n || stat.size > BigInt(MAX_KEY_FILE_BYTES)) {
       throw new Error(`Key file size must be between 1 and ${MAX_KEY_FILE_BYTES} bytes`)
     }
-    if (platform !== 'win32' && (stat.mode & 0o077) !== 0) {
+    const size = Number(stat.size)
+    if (platform !== 'win32' && (stat.mode & 0o077n) !== 0n) {
       throw new Error('Key file must not be group or world accessible; run chmod 600')
     }
-    const buf = Buffer.alloc(stat.size)
+    const buf = Buffer.alloc(size)
     let offset = 0
-    while (offset < stat.size) {
-      const read = fs.readSync(fd, buf, offset, stat.size - offset, offset)
+    while (offset < size) {
+      const read = fs.readSync(fd, buf, offset, size - offset, offset)
       if (read === 0) break
       offset += read
     }

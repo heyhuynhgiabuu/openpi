@@ -159,7 +159,7 @@ describe('keyFile & loadHeadlessCredentialCipher', () => {
     const keyFile = path.join(dir, 'master.key')
     writeFileSync(keyFile, key.toString('hex'), { mode: 0o600 })
     chmodSync(keyFile, 0o600)
-    expect(readMasterKeyFile(keyFile, { platform: 'linux' })).toEqual(key)
+    expect(readMasterKeyFile(keyFile, { platform: process.platform })).toEqual(key)
 
     if (process.platform !== 'win32') {
       chmodSync(keyFile, 0o644)
@@ -186,7 +186,7 @@ describe('keyFile & loadHeadlessCredentialCipher', () => {
       OPENPI_KEY_FILE: keyFile,
       OPENPI_MASTER_KEY: randomBytes(32).toString('hex'),
     }
-    const loaded = loadHeadlessCredentialCipher({ env: shadowedEnv, platform: 'linux' })
+    const loaded = loadHeadlessCredentialCipher({ env: shadowedEnv, platform: process.platform })
     expect(loaded.source).toBe('key_file')
     expect(shadowedEnv.OPENPI_MASTER_KEY).toBeUndefined()
 
@@ -202,7 +202,7 @@ describe('keyFile & loadHeadlessCredentialCipher', () => {
     chmodSync(credPath, 0o600)
     const loaded = loadHeadlessCredentialCipher({
       env: { CREDENTIALS_DIRECTORY: dir },
-      platform: 'linux',
+      platform: process.platform,
     })
     expect(loaded.source).toBe('credentials_dir')
     expect(loaded.cipher.activeKeyId).toBe(deriveKeyId(key))
