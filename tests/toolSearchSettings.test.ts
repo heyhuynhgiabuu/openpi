@@ -183,4 +183,45 @@ describe('tool-search disable flag (-builtin:tool-search)', () => {
     await env.installCodingTools()
     expect(env.foreignMcpExtensionsFor(ws)).not.toContain(TOOL_SEARCH_EXTENSION_NAME)
   })
+
+  it('installs tool-search on reloadMcp with 0 MCP servers after global -builtin:tool-search is removed', async () => {
+    const { agentDir } = makeEnv()
+    const settingsPath = path.join(agentDir, 'settings.json')
+    writeFileSync(settingsPath, JSON.stringify({ extensions: ['-builtin:tool-search'] }))
+    const env = createMultiHarnessEnvironment(
+      {
+        storage: new MemoryStorage(),
+        models: createModels(),
+        userAgentDir: agentDir,
+        useLocalDaemon: false,
+        policy: false,
+        browserAgent: { getBridge: () => null },
+      },
+      () => null,
+      BACKGROUND_CONTEXT
+    )
+    await env.installCodingTools()
+    const closeMcp = await env.installMcp()
+    await env.installDesktopTools()
+    try {
+      expect(hasDeferredTools(env.registry)).toBe(true)
+      expect(
+        env.registry
+          .snapshot()
+          .installed()
+          .map((ext) => ext.name)
+      ).not.toContain(TOOL_SEARCH_EXTENSION_NAME)
+
+      writeFileSync(settingsPath, JSON.stringify({ extensions: [] }))
+      await env.reloadMcp()
+      expect(
+        env.registry
+          .snapshot()
+          .installed()
+          .map((ext) => ext.name)
+      ).toContain(TOOL_SEARCH_EXTENSION_NAME)
+    } finally {
+      await closeMcp?.()
+    }
+  })
 })

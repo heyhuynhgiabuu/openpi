@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { Registry } from '@earendil-works/pi-durable'
-import { ensureToolSearchInstalled } from './toolSearch'
+import { ensureToolSearchInstalled, hasDeferredTools } from './toolSearch'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { loadDurableMcpConfig, mcpExtensionName, type DurableMcpServer } from './mcpConfig'
 import { startMcpServers, type DurableMcpOAuthHooks, type McpServerBridgeHandle } from './mcp'
@@ -130,7 +130,12 @@ export function createWorkspaceMcpController(deps: {
     deps.diagnostics.push(...cfg.errors.map((message) => ({ type: 'warning' as const, message })))
     globalByName.clear()
     for (const server of cfg.servers) globalByName.set(server.name, server)
-    if (cfg.servers.some((s) => s.enabled && s.exposure !== 'hidden')) ensureToolSearch()
+    if (
+      cfg.servers.some((s) => s.enabled && s.exposure !== 'hidden') ||
+      hasDeferredTools(deps.registry)
+    ) {
+      ensureToolSearch()
+    }
     globalHandle = startMcpServers(
       deps.registry,
       cfg.servers,
