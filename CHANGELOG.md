@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.1] - 2026-12-20
+
+- Post-`v0.11.0` stabilization, Mobile PWA `ask_question` bridge, `ResizeHandle` ARIA bounds aligned with CSS layout caps, real Electron Playwright E2E CI gate for Mobile PWA + Git/Review + `ResizeHandle`, and fail-closed loopback bind & dual-SSE revocation race fixes.
+
+### Added
+
+- **Mobile PWA `ask_question` bridge** — structured remote question answers (`ask_question` gates bridged as `kind: 'input'` with fail-closed validation, keyed SolidJS 2.0.5 `<For>` preserving focus/IME across `gate_update`, `controlEnabled` gate on free-text `Other` input, and `deviceId`-tagged audit logs) ([`#436`](https://github.com/heyhuynhgiabuu/openpi/pull/436)).
+- **`ResizeHandle` ARIA bounds & CSS-cap alignment** — exposed rounded finite `aria-valuenow`/`aria-valuemin`/`aria-valuemax` and distinct labels on both splitters (`Sidebar` `200..400`, `ConversationPreviewSplit` matched to `.main-panel-preview` `min(820px, 64vw, calc(100% - 360px))` and `min(320px, 100%)` via `computePreviewMaxWidth` + `usePreviewContainerBounds`), extracted `usePreviewTabState` (keeping `ConversationPreviewSplit.tsx` under 300 LOC), and fixed rail-floor/ceiling resizing with finite guards ([`#438`](https://github.com/heyhuynhgiabuu/openpi/pull/438)).
+- **Real Electron E2E gate for Mobile PWA, Git/Review & `ResizeHandle` ARIA** — added CI-pinned `tests/e2e/remotePwaAndGitReview.spec.ts` + witness checker (`scripts/assertRemotePwaGitE2eRan.mjs`) covering pairing, live SSE `ask_question`, `controlEnabled=false` HTTP `403` guard, remote prompt, revocation across reload, Since-Last-Seen `Updated` re-appearance on same-line-count edits, explicit-path commit, and live `ResizeObserver` ARIA updates ([`#440`](https://github.com/heyhuynhgiabuu/openpi/pull/440)).
+
+### Fixed
+
+- **v0.11 stabilization** — added `--no-color` to `getGitCommitDiff` and the conflict numstat query (completing `--no-color` coverage across Git diff/numstat/log/branch readers), unified `detectPatchFileLifecycle`, reconciled unresolved conflict counts, rejected combined conflict patches in `splitRawPatch`, fixed `isThemeApplied()` / `--shiki-*` inline mirroring, removed dead `gitCommitMessage` rules + 24 unused vars, added Windows `itWithGitTimeout`, and wired keyboard resizing on `ResizeHandle` ([`#434`](https://github.com/heyhuynhgiabuu/openpi/pull/434)).
+- **Mobile PWA dual-SSE revocation race & fail-closed loopback bind** — forwarded `unauthorized` frames from `pwa/LiveView.tsx` to `handleRevoked()` so a 401 on the `LiveView` stream no longer clears the token silently before `App` redirects to `Pair`, and added prototype-safe `resolveRemoteBind()` normalizing `127.0.0.1`/`localhost`/`::1`/`[::1]` while throwing on unrecognized `OPENPI_REMOTE_HOST` values instead of falling back to all interfaces ([`#440`](https://github.com/heyhuynhgiabuu/openpi/pull/440)).
+
 ## [0.11.0] - 2026-12-20
 
 - First-party `openpi.web` durable extension (`web_fetch` + opt-in BYOK `web_search` with real Linux `dbus`/`gnome-keyring` E2E CI gate), Settings UI design-system polish & provider OAuth browser linking (including Anthropic `OpenPi/<version>` User-Agent fix), conversation tool group worklog & tool row redesign, and output contrast, theme-derived luminous text shimmer, and docked confirm permission gate above the composer.
