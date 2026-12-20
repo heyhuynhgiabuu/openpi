@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,6 +8,7 @@ import {
   launchOpenPiForE2e,
   openRemoteSettingsDialog,
   openSandboxedPwaWindow,
+  readGitCommitSnapshot,
 } from './helpers/remotePwaActions'
 import {
   attachRuntimeTripwire,
@@ -27,7 +27,7 @@ test('verifies Mobile PWA pairing, SSE ask_question, controlEnabled 403 guard, r
     'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real Electron Mobile PWA + Git/Review E2E)'
   )
 
-  test.setTimeout(90_000)
+  test.setTimeout(55_000)
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-pwa-e2e-')))
   const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-pwa-ws-')))
   const home = path.join(profile, 'home')
@@ -165,7 +165,7 @@ test('verifies Git/Review Since-Last-Seen, explicit-path commit, and live Resize
     'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real Electron Mobile PWA + Git/Review E2E)'
   )
 
-  test.setTimeout(90_000)
+  test.setTimeout(55_000)
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-git-e2e-')))
   const workspace = initGitReviewWorkspace()
   const home = path.join(profile, 'home')
@@ -204,7 +204,15 @@ test('verifies Git/Review Since-Last-Seen, explicit-path commit, and live Resize
     await page.getByRole('button', { name: 'Unreviewed (1)' }).click()
     await expect(betaCard).toBeVisible()
     await expect(alphaCard).toHaveCount(0)
-    await page.getByRole('button', { name: 'Unreviewed (1)' }).click()
+
+    // Re-edit alpha.ts with the exact same line count; it must return as Updated while filtered.
+    fs.writeFileSync(path.join(workspace, 'alpha.ts'), 'export const alpha = 3\n')
+    await expect(page.getByRole('button', { name: 'Unreviewed (2)' })).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(alphaCard).toBeVisible({ timeout: 15_000 })
+    await expect(alphaCard).toContainText('Updated')
+    await page.getByRole('button', { name: 'Unreviewed (2)' }).click()
     await expect(alphaCard).toBeVisible()
 
     // Stage only alpha.ts and commit with an explicit message.
@@ -223,27 +231,7 @@ test('verifies Git/Review Since-Last-Seen, explicit-path commit, and live Resize
     await page.getByRole('button', { name: 'Commit Staged' }).click()
 
     await expect
-      .poll(
-        () => ({
-          subject: execFileSync('git', ['log', '-1', '--format=%s'], {
-            cwd: workspace,
-            encoding: 'utf8',
-          }).trim(),
-          committed: execFileSync(
-            'git',
-            ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'],
-            {
-              cwd: workspace,
-              encoding: 'utf8',
-            }
-          ).trim(),
-          status: execFileSync('git', ['status', '--porcelain'], {
-            cwd: workspace,
-            encoding: 'utf8',
-          }).replace(/\r?\n$/, ''),
-        }),
-        { timeout: 15_000 }
-      )
+      .poll(() => readGitCommitSnapshot(workspace), { timeout: 15_000 })
       .toEqual({
         subject: 'feat: commit alpha only',
         committed: 'alpha.ts',
@@ -270,6 +258,7 @@ test('verifies Git/Review Since-Last-Seen, explicit-path commit, and live Resize
     const nowBefore = Number(await sideSep.getAttribute('aria-valuenow'))
     const maxBefore = Number(await sideSep.getAttribute('aria-valuemax'))
     expect(minBefore <= nowBefore && nowBefore <= maxBefore).toBe(true)
+    expect(nowBefore).toBeLessThan(maxBefore)
 
     await sideSep.focus()
     await page.keyboard.press('ArrowLeft')

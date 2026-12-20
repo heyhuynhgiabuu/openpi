@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { _electron as electron, expect, type Page } from '@playwright/test'
 import { z } from 'zod'
 import { buildCleanE2eEnv } from './remotePwaStub'
@@ -102,4 +103,21 @@ export async function assertCustomOtherForbiddenWhenControlOff(
       .parse(await stillPendingRes.json())
       .gates.some((g) => g.id === pendingGate?.id)
   ).toBe(true)
+}
+
+export function readGitCommitSnapshot(workspace: string) {
+  return {
+    subject: execFileSync('git', ['log', '-1', '--format=%s'], {
+      cwd: workspace,
+      encoding: 'utf8',
+    }).trim(),
+    committed: execFileSync('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], {
+      cwd: workspace,
+      encoding: 'utf8',
+    }).trim(),
+    status: execFileSync('git', ['status', '--porcelain'], {
+      cwd: workspace,
+      encoding: 'utf8',
+    }).replace(/\r?\n$/, ''),
+  }
 }

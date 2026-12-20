@@ -57,14 +57,28 @@ export interface RunningRemoteServer {
 
 export const DEFAULT_REMOTE_PORT = 8787
 export const DEFAULT_REMOTE_HOST = '0.0.0.0'
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1'])
+const LOOPBACK_HOSTS = new Map<string, string>([
+  ['127.0.0.1', '127.0.0.1'],
+  ['localhost', '127.0.0.1'],
+  ['::1', '::1'],
+  ['[::1]', '::1'],
+])
 
 export function resolveRemoteBind(
   explicitPort?: number,
   env: NodeJS.ProcessEnv = process.env
 ): { host: string; port: number } {
   const rawHost = env.OPENPI_REMOTE_HOST?.trim()
-  const host = rawHost && LOOPBACK_HOSTS.has(rawHost) ? rawHost : DEFAULT_REMOTE_HOST
+  let host = DEFAULT_REMOTE_HOST
+  if (rawHost) {
+    const allowed = LOOPBACK_HOSTS.get(rawHost.toLowerCase())
+    if (!allowed) {
+      throw new Error(
+        `Invalid OPENPI_REMOTE_HOST "${rawHost}": only loopback hosts (127.0.0.1, localhost, ::1) are allowed`
+      )
+    }
+    host = allowed
+  }
   if (explicitPort !== undefined) return { host, port: explicitPort }
   const rawPort = env.OPENPI_REMOTE_PORT?.trim()
   if (rawPort && /^(?:0|[1-9]\d{0,4})$/.test(rawPort)) {

@@ -211,7 +211,7 @@ describe('allowlist enforcement', () => {
 })
 
 describe('resolveRemoteBind', () => {
-  it('defaults to 0.0.0.0:8787 and only allows loopback host overrides', () => {
+  it('defaults to 0.0.0.0:8787 and normalizes supported loopback host overrides', () => {
     expect(resolveRemoteBind(undefined, {})).toEqual({
       host: DEFAULT_REMOTE_HOST,
       port: DEFAULT_REMOTE_PORT,
@@ -220,16 +220,22 @@ describe('resolveRemoteBind', () => {
       resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: '127.0.0.1', OPENPI_REMOTE_PORT: '0' })
     ).toEqual({ host: '127.0.0.1', port: 0 })
     expect(
+      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: 'LOCALHOST', OPENPI_REMOTE_PORT: '9000' })
+    ).toEqual({ host: '127.0.0.1', port: 9000 })
+    expect(
       resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: ' ::1 ', OPENPI_REMOTE_PORT: '9000' })
     ).toEqual({ host: '::1', port: 9000 })
-    expect(resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: '192.168.1.10' })).toEqual({
-      host: '0.0.0.0',
-      port: 8787,
-    })
-    expect(resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: 'evil.example' })).toEqual({
-      host: '0.0.0.0',
-      port: 8787,
-    })
+    expect(
+      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: '[::1]', OPENPI_REMOTE_PORT: '9000' })
+    ).toEqual({ host: '::1', port: 9000 })
+  })
+
+  it('fails closed when OPENPI_REMOTE_HOST is set to a non-loopback or prototype key', () => {
+    for (const badHost of ['192.168.1.10', 'evil.example', '0.0.0.0', 'toString']) {
+      expect(() => resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: badHost })).toThrow(
+        /Invalid OPENPI_REMOTE_HOST/
+      )
+    }
   })
 
   it('validates port strings and lets explicitPort override OPENPI_REMOTE_PORT', () => {

@@ -115,10 +115,17 @@ export async function startRemotePwaOpenAiStub(): Promise<RemotePwaStubHandle> {
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
     req.on('end', () => {
       const rawBody = Buffer.concat(chunks).toString('utf8')
+      let rawJson: unknown
+      try {
+        rawJson = JSON.parse(rawBody)
+      } catch {
+        res.writeHead(400).end('invalid json')
+        return
+      }
       let model = 'stub-remote'
       let lastUserText = ''
       let toolResultContentsAfterLastUser: string[] = []
-      const parsed = chatRequestSchema.safeParse(JSON.parse(rawBody))
+      const parsed = chatRequestSchema.safeParse(rawJson)
       if (parsed.success) {
         model = parsed.data.model ?? 'stub-remote'
         let lastUserIdx = -1
