@@ -129,7 +129,7 @@ export function interceptExtensionUi(input: {
     request.placeholder?.startsWith(PREAPPLY_REVIEW_MARKER)
   ) {
     const parsed = parseMarkedReview(request.placeholder)
-    summary = typeof parsed?.summary === 'string' ? parsed.summary : ''
+    summary = parsed?.summary ?? ''
   }
 
   const ctx = request.context

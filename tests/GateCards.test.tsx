@@ -191,12 +191,15 @@ it('preserves drafts across cloned gate_update refreshes, shows long single ques
   expect(optA.checked).toBe(false)
   expect(other.value).toBe('Draft text')
 
-  // Replace array with a fresh cloned gate object (simulating SSE gate_update).
+  // Replace array with a fresh cloned gate object (simulating SSE gate_update) while focused.
+  other.focus()
+  expect(document.activeElement).toBe(other)
   setGates([makeGate()])
   flush()
-  expect((getByLabelText('Other answer for question 1') as HTMLInputElement).value).toBe(
-    'Draft text'
-  )
+  const otherAfterUpdate = getByLabelText('Other answer for question 1') as HTMLInputElement
+  expect(otherAfterUpdate).toBe(other)
+  expect(document.activeElement).toBe(other)
+  expect(otherAfterUpdate.value).toBe('Draft text')
 
   // Disabling Remote control clears displayed Other text and disables submit when nothing else is picked.
   setControlEnabled(false)

@@ -45,10 +45,15 @@ export function GateCards(props: {
 
   const decide = async (gate: RemoteGate, approve: boolean): Promise<void> => {
     const review = preapplyReviewSchema.safeParse(gate.payload)
-    const ask = remoteAskQuestionPayloadSchema.safeParse(gate.payload)
     // A supplied payload must be reviewable before it can be approved.
     if (approve && gate.payload !== undefined && !review.success) return
-    if (approve && ask.success) return
+    if (
+      approve &&
+      gate.kind === 'input' &&
+      remoteAskQuestionPayloadSchema.safeParse(gate.payload).success
+    ) {
+      return
+    }
     setBusyId(gate.id)
     setError('')
     try {

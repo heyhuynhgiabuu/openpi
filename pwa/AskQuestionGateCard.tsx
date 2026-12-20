@@ -95,33 +95,35 @@ export function AskQuestionGateCard(props: AskQuestionGateCardProps) {
 
   return (
     <section class="ask-gate" aria-label="Questions to answer">
-      <For each={props.payload.questions}>
+      <For each={props.payload.questions} keyed={false}>
         {(question, qIndex) => {
-          const isMulti = Boolean(question.isMultiSelect)
-          const draft = () => draftAt(qIndex())
+          const isMulti = () => Boolean(question().isMultiSelect)
+          const draft = () => draftAt(qIndex)
           return (
             <div class="ask-gate-question">
               <Show
-                when={props.payload.questions.length > 1 || question.question !== props.gate.title}
+                when={
+                  props.payload.questions.length > 1 || question().question !== props.gate.title
+                }
               >
                 <p class="ask-gate-qtext">
-                  {props.payload.questions.length > 1 ? `Q${qIndex() + 1}. ` : ''}
-                  {question.question}
+                  {props.payload.questions.length > 1 ? `Q${qIndex + 1}. ` : ''}
+                  {question().question}
                 </p>
               </Show>
               <div class="ask-gate-options">
-                <For each={question.options}>
+                <For each={question().options}>
                   {(rawOption) => {
                     const label = parseAskOptionLabel(rawOption)
                     const checked = () => draft().selected.includes(rawOption)
                     return (
                       <label class={`ask-gate-option${checked() ? ' is-selected' : ''}`}>
                         <input
-                          type={isMulti ? 'checkbox' : 'radio'}
-                          name={`ask-${props.gate.id}-${qIndex()}`}
+                          type={isMulti() ? 'checkbox' : 'radio'}
+                          name={`ask-${props.gate.id}-${qIndex}`}
                           checked={checked()}
                           disabled={props.busy}
-                          onChange={() => toggleOption(qIndex(), rawOption, isMulti)}
+                          onChange={() => toggleOption(qIndex, rawOption, isMulti())}
                         />
                         <span class="ask-gate-option-text">{label.text}</span>
                         <Show when={label.recommended}>
@@ -137,11 +139,11 @@ export function AskQuestionGateCard(props: AskQuestionGateCardProps) {
                   type="text"
                   class="ask-gate-other"
                   placeholder={props.controlEnabled ? 'Other (optional)…' : 'Other (disabled)'}
-                  aria-label={`Other answer for question ${qIndex() + 1}`}
+                  aria-label={`Other answer for question ${qIndex + 1}`}
                   maxlength={ASK_QUESTION_MAX_OTHER_CHARS}
                   value={props.controlEnabled ? draft().other : ''}
                   disabled={props.busy || !props.controlEnabled}
-                  onInput={(event) => setOther(qIndex(), event.currentTarget.value, isMulti)}
+                  onInput={(event) => setOther(qIndex, event.currentTarget.value, isMulti())}
                 />
               </div>
               <div class="ask-gate-meta">
@@ -149,7 +151,7 @@ export function AskQuestionGateCard(props: AskQuestionGateCardProps) {
                   type="button"
                   class={`secondary ask-gate-skip${draft().skipped ? ' is-active' : ''}`}
                   disabled={props.busy}
-                  onClick={() => toggleSkip(qIndex())}
+                  onClick={() => toggleSkip(qIndex)}
                 >
                   {draft().skipped ? 'Skipped' : 'Skip'}
                 </button>
