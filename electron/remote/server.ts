@@ -55,6 +55,39 @@ export interface RunningRemoteServer {
   stop: () => Promise<void>
 }
 
+export const DEFAULT_REMOTE_PORT = 8787
+export const DEFAULT_REMOTE_HOST = '0.0.0.0'
+const LOOPBACK_HOSTS = new Map<string, string>([
+  ['127.0.0.1', '127.0.0.1'],
+  ['localhost', '127.0.0.1'],
+  ['::1', '::1'],
+  ['[::1]', '::1'],
+])
+
+export function resolveRemoteBind(
+  explicitPort?: number,
+  env: NodeJS.ProcessEnv = process.env
+): { host: string; port: number } {
+  const rawHost = env.OPENPI_REMOTE_HOST?.trim()
+  let host = DEFAULT_REMOTE_HOST
+  if (rawHost) {
+    const allowed = LOOPBACK_HOSTS.get(rawHost.toLowerCase())
+    if (!allowed) {
+      throw new Error(
+        `Invalid OPENPI_REMOTE_HOST "${rawHost}": only loopback hosts (127.0.0.1, localhost, ::1) are allowed`
+      )
+    }
+    host = allowed
+  }
+  if (explicitPort !== undefined) return { host, port: explicitPort }
+  const rawPort = env.OPENPI_REMOTE_PORT?.trim()
+  if (rawPort && /^(?:0|[1-9]\d{0,4})$/.test(rawPort)) {
+    const parsed = Number(rawPort)
+    if (parsed <= 65535) return { host, port: parsed }
+  }
+  return { host, port: DEFAULT_REMOTE_PORT }
+}
+
 // ── lifecycle ────────────────────────────────────────────────────────────────
 
 export function startRemoteServer(options: RemoteServerOptions): Promise<RunningRemoteServer> {

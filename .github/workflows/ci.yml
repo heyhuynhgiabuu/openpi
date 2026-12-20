@@ -190,6 +190,18 @@ jobs:
           OPENPI_E2E_DURABLE: '1'
           OPENPI_E2E_KEYRING: 'gnome'
 
+      - name: Remote PWA & Git review e2e (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rm -f remote-pwa-git-gate.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE=remote-pwa-git-gate.json \
+            xvfb-run --auto-servernum npx playwright test \
+              tests/e2e/remotePwaAndGitReview.spec.ts --reporter=json
+          node scripts/assertRemotePwaGitE2eRan.mjs remote-pwa-git-gate.json
+        env:
+          ELECTRON_DISABLE_SANDBOX: '1'
+          OPENPI_E2E_DURABLE: '1'
+
       - name: Upload Playwright traces on failure
         if: failure() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
@@ -201,4 +213,5 @@ jobs:
             permissions-restart-gate.json
             orchestrator-surfaces-gate.json
             web-tools-gate.json
+            remote-pwa-git-gate.json
           retention-days: 7
