@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  buildApiNetUserAgent,
   createElectronNetworkFetch,
   normalizeNetworkFetchError,
 } from '../electron/services/networkProxy'
+
+describe('buildApiNetUserAgent', () => {
+  it('returns an honest non-browser OpenPi User-Agent', () => {
+    expect(buildApiNetUserAgent('0.10.0')).toBe('OpenPi/0.10.0')
+    expect(buildApiNetUserAgent('  ')).toBe('OpenPi')
+    expect(buildApiNetUserAgent('0.10.0')).not.toMatch(/Electron\/|Chrome\//)
+  })
+})
 
 describe('normalizeNetworkFetchError', () => {
   it('converts Electron net::ERR_* Error into TypeError preserving cause', () => {

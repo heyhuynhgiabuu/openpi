@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { withRenameSources } from '../electron/git/gitCommitScope'
 import { commitFiles } from '../electron/git/gitMutations'
+import { rmDirWithRetry } from './helpers/gitRepo'
 
 // Pin identity: env vars beat .git/config, so a CI runner's empty identity cannot break commits.
 process.env.GIT_AUTHOR_NAME = 'OpenPi Test'
@@ -41,7 +42,7 @@ const stagedPaths = (repo: string) =>
 const commitCount = (repo: string) => git(repo, ['rev-list', '--count', 'HEAD']).trim()
 
 afterEach(() => {
-  if (tmp) rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  rmDirWithRetry(tmp ?? undefined)
   tmp = null
 })
 

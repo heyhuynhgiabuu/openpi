@@ -5,13 +5,13 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkoutBranch } from '../electron/git/gitHost'
 import { getGitRefs } from '../electron/git/gitHistory'
+import { rmDirWithRetry } from './helpers/gitRepo'
 
 const tempDirs: string[] = []
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) fs.rmSync(dir, { recursive: true, force: true })
+    rmDirWithRetry(tempDirs.pop())
   }
 })
 

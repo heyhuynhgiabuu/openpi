@@ -1,4 +1,4 @@
-import { session } from 'electron'
+import { app, session } from 'electron'
 import { BROWSER_PARTITION } from './browser/browserSession'
 import { resolveNetworkProxyFromEnv, type NetworkProxyStatus } from './networkProxyRules'
 
@@ -94,15 +94,27 @@ export function createElectronNetworkFetch(deps: {
 }
 
 /**
+ * Non-browser User-Agent for `openpi-api-net`. Chromium's default `Electron/...`
+ * UA triggers HTTP 429 bot-management blocks on endpoints such as
+ * `platform.claude.com/v1/oauth/token`; caller-supplied headers still override it.
+ */
+export function buildApiNetUserAgent(version: string): string {
+  const clean = version.trim()
+  return clean ? `OpenPi/${clean}` : 'OpenPi'
+}
+
+/**
  * Configure Electron network partitions and wrap `globalThis.fetch`.
  * Must be awaited inside `app.whenReady()` before starting durable hosts or updaters.
  */
 export async function installNetworkProxy(options?: {
   env?: NodeJS.ProcessEnv
+  userAgent?: string
   log?: (level: 'info' | 'warn', text: string) => void
 }): Promise<NetworkProxyStatus> {
   const resolved = resolveNetworkProxyFromEnv(options?.env ?? process.env)
   const apiSession = session.fromPartition(API_NET_PARTITION)
+  apiSession.setUserAgent(options?.userAgent ?? buildApiNetUserAgent(app.getVersion()))
   await apiSession.setProxy(resolved.config)
 
   if (resolved.config.mode !== 'system') {

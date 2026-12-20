@@ -193,7 +193,7 @@ export function collectExtensionPath(
     return []
   }
 
-  const files = collectExtensionFiles(resolvedPath)
+  const files = collectExtensionFiles(resolvedPath, { explicit: Boolean(options.configuredPath) })
   return files.map((filePath) => ({
     id: itemId('extensions', filePath),
     type: 'extensions' as const,

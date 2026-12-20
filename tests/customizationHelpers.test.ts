@@ -122,11 +122,12 @@ describe('extension entry rules', () => {
     ).toEqual(['linked.ts', 'index.ts'])
   })
 
-  it('returns a single file only when it is an entry file', () => {
+  it('returns a single file only when it is an entry file or explicitly configured', () => {
     const entry = fixture.write('ext/one.ts')
     const other = fixture.write('ext/notes.md')
     expect(collectExtensionFiles(entry)).toEqual([entry])
     expect(collectExtensionFiles(other)).toEqual([])
+    expect(collectExtensionFiles(other, { explicit: true })).toEqual([other])
   })
 
   it('finds nothing for a path that is neither file nor directory', () => {

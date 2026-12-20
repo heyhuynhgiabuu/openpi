@@ -65,6 +65,16 @@ export async function loginProvider(
   }
 }
 
+export function cancelLoginProvider(
+  providerId: string,
+  setLoginPhase: (phase: LoginPhase) => void,
+  setPromptInput: (value: string) => void
+): void {
+  setLoginPhase({ phase: 'idle' })
+  setPromptInput('')
+  void window.openpi.cancelProviderLogin?.(providerId).catch(() => undefined)
+}
+
 export async function logoutProvider(
   providerId: string,
   onConnected: () => void,

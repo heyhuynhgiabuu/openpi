@@ -5,6 +5,7 @@ import type { AuthImportPreview, AuthImportResult, ModelInfo } from '../../src/l
 import {
   authImportPreviewSchema,
   authImportResultSchema,
+  cancelProviderLoginSchema,
   type CustomProviderInfo,
   customProviderSchema,
   importAuthJsonSchema,
@@ -131,6 +132,11 @@ export function registerProviderHandlers(
   ipcMain.handle(IPC.LOGIN_PROVIDER, async (_event, raw: unknown): Promise<void> => {
     const { providerId } = loginProviderSchema.parse(raw)
     requireDurableHost().providers.loginProvider(providerId)
+  })
+
+  ipcMain.handle(IPC.CANCEL_PROVIDER_LOGIN, (_event, raw?: unknown): void => {
+    const { providerId } = cancelProviderLoginSchema.parse(raw)
+    requireDurableHost().providers.cancelProviderLogin(providerId)
   })
 
   ipcMain.handle(IPC.LOGOUT_PROVIDER, async (_event, raw: unknown): Promise<void> => {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import simpleGit from 'simple-git'
@@ -7,6 +7,7 @@ import { checkoutBranch } from '../electron/git/gitHost'
 import { assertSafeGitPathspec, readWorkingText } from '../electron/git/gitInternal'
 import { assertSafeBranchName } from '../electron/git/gitRef'
 import { createBranch, discardFile, stageFile } from '../electron/git/gitMutations'
+import { GIT_TEST_TIMEOUT_MS, rmDirWithRetry } from './helpers/gitRepo'
 
 const tmpDirs: string[] = []
 
@@ -32,10 +33,9 @@ async function stagedFiles(dir: string): Promise<string[]> {
 
 afterEach(() => {
   while (tmpDirs.length > 0) {
-    const dir = tmpDirs.pop()
-    if (dir) rmSync(dir, { recursive: true, force: true })
+    rmDirWithRetry(tmpDirs.pop())
   }
-})
+}, GIT_TEST_TIMEOUT_MS)
 
 describe('assertSafeGitPathspec', () => {
   it('rejects empty, absolute, dot, and traversal paths', () => {

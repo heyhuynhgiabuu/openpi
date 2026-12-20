@@ -43,6 +43,7 @@ export interface DurableMainHostDeps {
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
+  openExternal?: (url: string) => Promise<void> | void
   onActiveConversationChanged?: () => void
   /** Push one inbox activity entry to the renderer. */
   onActivityUpdate?: (entry: ActivityEntry) => void

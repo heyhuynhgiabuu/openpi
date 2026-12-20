@@ -1,11 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import {
-  getSupportedThinkingLevels,
-  type Api,
-  type AuthInteraction,
-  type Model,
-} from '@earendil-works/pi-ai'
+import { getSupportedThinkingLevels, type Api, type Model } from '@earendil-works/pi-ai'
 import type {
   AuthImportPreview,
   AuthImportResult,
@@ -25,6 +20,7 @@ import {
   resolveDefaultSessionDefaults,
   unmarkProviderDisconnected,
 } from './durableAuthSync'
+import { createProviderOAuthFlow } from './providerOAuthFlow'
 import type { SessionIndexStore } from './sessionIndex'
 
 /**
@@ -49,6 +45,7 @@ export interface DurableMainProvidersDeps {
   getCredentialStore: () => Promise<SafeStorageCredentialStore>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   emitLoginEvent: (event: ProviderLoginEvent) => void
+  openExternal?: (url: string) => Promise<void> | void
   onError?: (message: string) => void
 }
 
@@ -63,6 +60,7 @@ export interface DurableMainProviders {
   setProviderKey(provider: string, apiKey: string): Promise<void>
   removeProviderKey(provider: string): Promise<void>
   loginProvider(providerId: string): void
+  cancelProviderLogin(providerId?: string): void
   logoutProvider(providerId: string): Promise<void>
   resolveProviderPrompt(providerId: string, value: string): void
   reloadCustomProviders(): Promise<void>
@@ -74,7 +72,15 @@ export interface DurableMainProviders {
 }
 
 export function createDurableMainProviders(deps: DurableMainProvidersDeps): DurableMainProviders {
-  const pendingPrompts = new Map<string, (value: string) => void>()
+  const oauthFlow = createProviderOAuthFlow({
+    getModelsRuntime: deps.getModelsRuntime,
+    emitLoginEvent: deps.emitLoginEvent,
+    openExternal: deps.openExternal,
+    onLoginSuccess: async (providerId) => {
+      if (deps.sessionIndex) await unmarkProviderDisconnected(deps.sessionIndex, providerId)
+    },
+    onError: deps.onError,
+  })
 
   const scan = (cwd?: string) =>
     scanDurableResources({
@@ -82,13 +88,6 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
       workspacePath: cwd ?? null,
       projectTrusted: cwd && deps.sessionIndex ? deps.sessionIndex.isWorkspaceTrusted(cwd) : false,
     })
-
-  function waitForPrompt(providerId: string, event: ProviderLoginEvent): Promise<string> {
-    deps.emitLoginEvent(event)
-    return new Promise<string>((resolve) => {
-      pendingPrompts.set(providerId, resolve)
-    })
-  }
 
   return {
     async getModels(): Promise<ModelInfo[]> {
@@ -158,61 +157,11 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     },
 
     loginProvider(providerId: string): void {
-      void (async () => {
-        try {
-          const runtime = await deps.getModelsRuntime()
-          const interaction: AuthInteraction = {
-            prompt: (prompt) => {
-              if (prompt.type === 'select') {
-                return waitForPrompt(providerId, {
-                  type: 'select',
-                  message: prompt.message,
-                  options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label })),
-                })
-              }
-              const promptEvent: Extract<ProviderLoginEvent, { type: 'prompt' }> = {
-                type: 'prompt',
-                message: prompt.message,
-              }
-              if (prompt.placeholder) promptEvent.placeholder = prompt.placeholder
-              return waitForPrompt(providerId, promptEvent)
-            },
-            notify: (event) => {
-              if (event.type === 'auth_url') {
-                deps.emitLoginEvent(
-                  event.instructions
-                    ? { type: 'auth', url: event.url, instructions: event.instructions }
-                    : { type: 'auth', url: event.url }
-                )
-              } else if (event.type === 'progress' || event.type === 'info') {
-                deps.emitLoginEvent({ type: 'progress', message: event.message })
-              } else if (event.type === 'device_code') {
-                const codeEvent: Extract<ProviderLoginEvent, { type: 'device_code' }> = {
-                  type: 'device_code',
-                  verificationUri: event.verificationUri,
-                  userCode: event.userCode,
-                }
-                if (event.intervalSeconds !== undefined) {
-                  codeEvent.intervalSeconds = event.intervalSeconds
-                }
-                if (event.expiresInSeconds !== undefined) {
-                  codeEvent.expiresInSeconds = event.expiresInSeconds
-                }
-                deps.emitLoginEvent(codeEvent)
-              }
-            },
-          }
-          await runtime.loginOAuth(providerId, interaction)
-          if (deps.sessionIndex) await unmarkProviderDisconnected(deps.sessionIndex, providerId)
-          deps.emitLoginEvent({ type: 'success' })
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          deps.emitLoginEvent({ type: 'error', message })
-          deps.onError?.(`[providers] OAuth login failed for ${providerId}: ${message}`)
-        } finally {
-          pendingPrompts.delete(providerId)
-        }
-      })()
+      oauthFlow.loginProvider(providerId)
+    },
+
+    cancelProviderLogin(providerId?: string): void {
+      oauthFlow.cancelProviderLogin(providerId)
     },
 
     async logoutProvider(providerId: string): Promise<void> {
@@ -222,10 +171,7 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     },
 
     resolveProviderPrompt(providerId: string, value: string): void {
-      const resolver = pendingPrompts.get(providerId)
-      if (!resolver) return
-      pendingPrompts.delete(providerId)
-      resolver(value)
+      oauthFlow.resolveProviderPrompt(providerId, value)
     },
 
     async reloadCustomProviders(): Promise<void> {
@@ -289,7 +235,7 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     },
 
     cancelAllLogins(): void {
-      pendingPrompts.clear()
+      oauthFlow.cancelAllLogins()
     },
   }
 }

@@ -11,6 +11,7 @@ interface ExtensionsPaneProps {
   mcpStatus?: McpBuiltinStatus
   loading: boolean
   workspaceTrusted?: boolean
+  highlightedSectionId?: string | null
   onTrustWorkspace?: () => void
   onError?: (message: string) => void
   onReload?: () => void
@@ -35,7 +36,10 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
         when={!props.loading || props.mcpStatus}
         fallback={<div class="extension-empty">Loading Tools &amp; MCP status…</div>}
       >
-        <WebToolsSection onError={props.onError} />
+        <WebToolsSection
+          highlighted={props.highlightedSectionId === 'web-tools'}
+          onError={props.onError}
+        />
         <McpStatusSection
           status={props.mcpStatus}
           onTrustWorkspace={props.onTrustWorkspace}

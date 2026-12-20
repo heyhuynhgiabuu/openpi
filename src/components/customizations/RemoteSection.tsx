@@ -1,15 +1,20 @@
 /**
- * RemoteSection — Settings → Remote: the only desktop surface that controls
- * the remote P0 server. Toggle (persisted, restored on relaunch), pairing
- * code display, and the paired-device list with immediate revocation.
+ * RemoteSection — Settings → Remote: desktop controls for the remote P0 server.
+ * Toggle, pairing code display, and paired-device list with revocation.
  * Render-only: every action is an IPC call; decisions live in main.
  */
-import { For, Show, createSignal, onSettled } from 'solid-js'
+import { For, Show, createMemo, createSignal, onSettled } from 'solid-js'
 import type { RemoteStatus } from '../../lib/ipc'
 
 interface PairingCode {
   code: string
   expiresAt: number
+}
+
+function formatDeviceDetails(device: RemoteStatus['devices'][number]): string {
+  if (device.revokedAt) return `Revoked ${new Date(device.revokedAt).toLocaleString()}`
+  const lastSeen = device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'never'
+  return `Paired ${new Date(device.createdAt).toLocaleString()} · Last seen ${lastSeen}`
 }
 
 export function RemoteSection(props: {
@@ -22,84 +27,106 @@ export function RemoteSection(props: {
   const [busy, setBusy] = createSignal(false)
   const [copied, setCopied] = createSignal(false)
   const [now, setNow] = createSignal(Date.now())
+  const devices = createMemo(() => status()?.devices ?? [])
+
   let reqId = 0
+  let disposed = false
+  let copyTimer: ReturnType<typeof setTimeout> | undefined
 
   const refetch = async (): Promise<void> => {
     const id = ++reqId
     setLoading(true)
     try {
       const next = await window.openpi.remoteStatus()
-      if (id !== reqId) return
-      setStatus(next)
+      if (id === reqId) setStatus(next)
     } catch (error) {
-      if (id !== reqId) return
-      props.onError(error instanceof Error ? error.message : String(error))
+      if (id === reqId) props.onError(error instanceof Error ? error.message : String(error))
     } finally {
       if (id === reqId) setLoading(false)
     }
   }
 
   onSettled(() => {
+    disposed = false
     void refetch()
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => {
+      disposed = true
       reqId += 1
       clearInterval(timer)
+      if (copyTimer !== undefined) {
+        clearTimeout(copyTimer)
+        copyTimer = undefined
+      }
     }
   })
 
-  const run = async (action: () => Promise<void>): Promise<void> => {
+  const run = (action: () => Promise<void>): void => {
     setBusy(true)
-    try {
-      await action()
-    } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
-    }
+    void action()
+      .catch((error) => {
+        if (!disposed) props.onError(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => {
+        if (!disposed) setBusy(false)
+      })
   }
 
-  const setEnabled = (enabled: boolean): void => {
-    void run(async () => {
+  const setEnabled = (enabled: boolean) =>
+    run(async () => {
       await window.openpi.remoteSetEnabled(enabled)
+      if (disposed) return
       if (!enabled) setPairing(null)
       await refetch()
     })
-  }
 
-  const setControlEnabled = (enabled: boolean): void => {
-    void run(async () => {
+  const setControlEnabled = (enabled: boolean) =>
+    run(async () => {
       await window.openpi.remoteSetControlEnabled(enabled)
-      await refetch()
+      if (!disposed) await refetch()
     })
-  }
 
-  const beginPairing = (): void => {
-    void run(async () => {
-      setPairing(await window.openpi.remoteBeginPairing())
+  const beginPairing = () =>
+    run(async () => {
+      const next = await window.openpi.remoteBeginPairing()
+      if (disposed) return
+      setPairing(next)
       setCopied(false)
     })
-  }
 
-  const cancelPairing = (): void => {
-    void run(async () => {
+  const cancelPairing = () =>
+    run(async () => {
       await window.openpi.remoteCancelPairing()
-      setPairing(null)
+      if (!disposed) setPairing(null)
     })
-  }
 
-  const revoke = (id: number): void => {
-    void run(async () => {
+  const revoke = (id: number) =>
+    run(async () => {
       await window.openpi.remoteRevokeDevice(id)
-      await refetch()
+      if (!disposed) await refetch()
     })
-  }
 
   const copyCode = (): void => {
-    void navigator.clipboard.writeText(pairing()?.code ?? '').then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    })
+    const code = pairing()?.code
+    if (!code) return
+    if (typeof navigator.clipboard?.writeText !== 'function') {
+      props.onError('Clipboard access is unavailable.')
+      return
+    }
+    void navigator.clipboard
+      .writeText(code)
+      .then(() => {
+        if (disposed) return
+        setCopied(true)
+        if (copyTimer !== undefined) clearTimeout(copyTimer)
+        copyTimer = setTimeout(() => {
+          copyTimer = undefined
+          if (!disposed) setCopied(false)
+        }, 1500)
+      })
+      .catch((error) => {
+        if (!disposed) props.onError(error instanceof Error ? error.message : String(error))
+      })
   }
 
   const expiresIn = (): string => {
@@ -116,24 +143,31 @@ export function RemoteSection(props: {
     >
       <h2 class="osp-section-head">Remote Access (Mobile PWA)</h2>
       <div class="osp-card">
-        <div class="osp-row">
+        <div class={`osp-row${status()?.enabled ? '' : ' osp-row-last'}`}>
           <div class="osp-row-left">
-            <div class="osp-row-name">Remote monitoring</div>
+            <div class="osp-row-name">
+              <span>Remote monitoring</span>
+              <Show when={status()?.enabled} fallback={<span class="osp-proxy-badge">Off</span>}>
+                <span class="mcp-pill mcp-pill-success">Serving :{status()?.port}</span>
+              </Show>
+            </div>
             <div class="osp-row-desc">
               Let paired devices on your tailnet watch sessions and approve gates at
-              http://&lt;this-mac&gt;:8787. The server stays off unless enabled here.
+              http://&lt;this-mac&gt;:{status()?.port ?? 8787}. The server stays off unless enabled
+              here.
             </div>
-            <Show when={status()?.enabled}>
-              <div class="osp-row-desc">Serving on port {status()?.port}.</div>
-            </Show>
           </div>
           <div class="osp-row-right">
             <button
-              class="osp-reset-btn"
+              type="button"
+              role="switch"
+              aria-checked={status()?.enabled ? 'true' : 'false'}
+              aria-label="Remote monitoring"
+              class={`osp-toggle${status()?.enabled ? ' is-on' : ''}`}
               disabled={busy() || loading()}
               onClick={() => setEnabled(!(status()?.enabled ?? false))}
             >
-              {status()?.enabled ? 'Disable' : 'Enable'}
+              <span class="osp-toggle-thumb" />
             </button>
           </div>
         </div>
@@ -149,11 +183,15 @@ export function RemoteSection(props: {
             </div>
             <div class="osp-row-right">
               <button
-                class="osp-reset-btn"
+                type="button"
+                role="switch"
+                aria-checked={status()?.controlEnabled ? 'true' : 'false'}
+                aria-label="Remote control"
+                class={`osp-toggle${status()?.controlEnabled ? ' is-on' : ''}`}
                 disabled={busy()}
                 onClick={() => setControlEnabled(!(status()?.controlEnabled ?? false))}
               >
-                {status()?.controlEnabled ? 'Disable' : 'Enable'}
+                <span class="osp-toggle-thumb" />
               </button>
             </div>
           </div>
@@ -166,81 +204,78 @@ export function RemoteSection(props: {
                 phone.
               </div>
               <Show when={pairing()}>
-                <div
-                  class="osp-row-name"
-                  style={{ 'font-size': '22px', 'letter-spacing': '0.3em' }}
-                >
-                  {pairing()?.code}
-                </div>
-                <div class="osp-row-desc">
-                  Expires in {expiresIn()} ·{' '}
-                  <Show
-                    when={copied()}
-                    fallback={
-                      <button class="osp-reset-btn" onClick={copyCode}>
-                        Copy
+                {(active) => (
+                  <div class="osp-remote-pairing">
+                    <div class="osp-remote-code-line">
+                      <span class="osp-remote-code">{active().code}</span>
+                      <button type="button" class="osp-action-btn" onClick={copyCode}>
+                        {copied() ? 'Copied' : 'Copy'}
                       </button>
-                    }
-                  >
-                    copied
-                  </Show>
-                </div>
+                    </div>
+                    <div class="osp-row-desc">Expires in {expiresIn()}</div>
+                  </div>
+                )}
               </Show>
             </div>
             <div class="osp-row-right">
-              <Show
-                when={pairing()}
-                fallback={
-                  <button class="osp-reset-btn" disabled={busy()} onClick={beginPairing}>
-                    Show code
-                  </button>
-                }
+              <button
+                type="button"
+                class="osp-action-btn"
+                disabled={busy()}
+                onClick={() => (pairing() ? cancelPairing() : beginPairing())}
               >
-                <button class="osp-reset-btn" disabled={busy()} onClick={cancelPairing}>
-                  Cancel
-                </button>
-              </Show>
+                {pairing() ? 'Cancel' : 'Show code'}
+              </button>
             </div>
           </div>
 
-          <div class="osp-row">
+          <div class={`osp-row${devices().length > 0 ? ' osp-row--stacked' : ''} osp-row-last`}>
             <div class="osp-row-left">
-              <div class="osp-row-name">Devices</div>
-              <div class="osp-row-desc">
-                <For each={status()?.devices ?? []}>
-                  {(device) => (
-                    <div>
-                      {device.name}
-                      <Show when={device.revokedAt}> (revoked)</Show>
-                      <span class="osp-row-desc">
-                        {device.revokedAt
-                          ? ''
-                          : ` · last seen ${device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'never'}`}
-                      </span>
-                    </div>
-                  )}
-                </For>
-                <Show when={(status()?.devices ?? []).length === 0}>No devices paired yet.</Show>
+              <div class="osp-row-name">
+                <span>Devices</span>
+                <Show when={devices().length > 0}>
+                  <span class="mcp-count-pill">{devices().length}</span>
+                </Show>
               </div>
+              <Show when={devices().length === 0}>
+                <div class="osp-row-desc">No devices paired yet.</div>
+              </Show>
             </div>
-          </div>
-          <For each={(status()?.devices ?? []).filter((device) => !device.revokedAt)}>
-            {(device) => (
-              <div class="osp-row">
-                <div class="osp-row-left">
-                  <div class="osp-row-name">{device.name}</div>
-                  <div class="osp-row-desc">
-                    paired {new Date(device.createdAt).toLocaleString()}
-                  </div>
-                </div>
-                <div class="osp-row-right">
-                  <button class="osp-reset-btn" disabled={busy()} onClick={() => revoke(device.id)}>
-                    Revoke
-                  </button>
+            <Show when={devices().length > 0}>
+              <div class="osp-row-right">
+                <div class="osp-remote-device-list">
+                  <For each={devices()}>
+                    {(device) => (
+                      <div class="osp-remote-device">
+                        <div class="osp-remote-device-meta">
+                          <div class="osp-remote-device-title">
+                            <span>{device.name}</span>
+                            <Show
+                              when={device.revokedAt}
+                              fallback={<span class="mcp-pill mcp-pill-success">Active</span>}
+                            >
+                              <span class="osp-pill-muted">Revoked</span>
+                            </Show>
+                          </div>
+                          <div class="osp-row-desc">{formatDeviceDetails(device)}</div>
+                        </div>
+                        <Show when={!device.revokedAt}>
+                          <button
+                            type="button"
+                            class="osp-action-btn osp-action-btn-danger"
+                            disabled={busy()}
+                            onClick={() => revoke(device.id)}
+                          >
+                            Revoke
+                          </button>
+                        </Show>
+                      </div>
+                    )}
+                  </For>
                 </div>
               </div>
-            )}
-          </For>
+            </Show>
+          </div>
         </Show>
       </div>
     </section>
