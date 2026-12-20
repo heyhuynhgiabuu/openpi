@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod'
+import type { AskQuestionAnswerItem } from '../src/lib/askQuestionTypes'
 
 const TOKEN_KEY = 'openpi-remote-token'
 
@@ -167,10 +168,19 @@ export const api = {
     id: string,
     approve: boolean,
     gateToken: string,
-    approvedIndexes?: number[]
-  ): Promise<unknown> =>
-    request(`/api/gates/${encodeURIComponent(id)}/${approve ? 'approve' : 'deny'}`, {
+    approvedIndexes?: number[],
+    answers?: AskQuestionAnswerItem[]
+  ): Promise<unknown> => {
+    const body: {
+      gateToken: string
+      approvedIndexes?: number[]
+      answers?: AskQuestionAnswerItem[]
+    } = { gateToken }
+    if (approvedIndexes !== undefined) body.approvedIndexes = approvedIndexes
+    if (answers !== undefined) body.answers = answers
+    return request(`/api/gates/${encodeURIComponent(id)}/${approve ? 'approve' : 'deny'}`, {
       method: 'POST',
-      body: JSON.stringify(approvedIndexes ? { gateToken, approvedIndexes } : { gateToken }),
-    }),
+      body: JSON.stringify(body),
+    })
+  },
 }

@@ -132,6 +132,7 @@ const App: Component = () => {
 
         <GateCards
           state={{ pending: gates(), notice: '' }}
+          controlEnabled={capabilities().controlEnabled}
           onUnauthenticated={() => setPaired(false)}
         />
 

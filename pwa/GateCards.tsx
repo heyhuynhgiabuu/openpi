@@ -6,22 +6,49 @@
  * gate is gone.
  */
 import { For, Show, createSignal } from 'solid-js'
-import { api, ApiError, type RemoteGate } from './api'
+import {
+  remoteAskQuestionPayloadSchema,
+  type AskQuestionAnswerItem,
+} from '../src/lib/askQuestionTypes'
 import { preapplyReviewSchema } from '../src/lib/extensionUiTypes'
+import { api, ApiError, type RemoteGate } from './api'
+import { AskQuestionGateCard } from './AskQuestionGateCard'
 
 interface GateState {
   pending: RemoteGate[]
   notice: string
 }
 
-export function GateCards(props: { state: GateState; onUnauthenticated: () => void }) {
+export function GateCards(props: {
+  state: GateState
+  controlEnabled?: boolean
+  onUnauthenticated: () => void
+}) {
   const [busyId, setBusyId] = createSignal('')
   const [error, setError] = createSignal('')
 
+  const handleDecisionError = (err: unknown, fallback: string): void => {
+    // 409/410: answered elsewhere or expired — the next gate_update drops
+    // the card. 401: pairing is dead; reset to the pair screen.
+    if (err instanceof ApiError && (err.status === 409 || err.status === 410)) {
+      setError('')
+    } else if (err instanceof ApiError && err.status === 401) {
+      props.onUnauthenticated()
+    } else if (err instanceof ApiError && err.status === 403) {
+      setError('Custom "Other" text requires Remote control to be enabled on desktop.')
+    } else if (err instanceof ApiError && err.status === 413) {
+      setError('Answer is too large (64 KB limit). Shorten your "Other" text and try again.')
+    } else {
+      setError(fallback)
+    }
+  }
+
   const decide = async (gate: RemoteGate, approve: boolean): Promise<void> => {
     const review = preapplyReviewSchema.safeParse(gate.payload)
+    const ask = remoteAskQuestionPayloadSchema.safeParse(gate.payload)
     // A supplied payload must be reviewable before it can be approved.
     if (approve && gate.payload !== undefined && !review.success) return
+    if (approve && ask.success) return
     setBusyId(gate.id)
     setError('')
     try {
@@ -30,16 +57,19 @@ export function GateCards(props: { state: GateState; onUnauthenticated: () => vo
         approve && review.success ? review.data.hunks.map((_, index) => index) : undefined
       await api.decideGate(gate.id, approve, gate.gateToken, approvedIndexes)
     } catch (err) {
-      // 409/410: answered elsewhere or expired — the next gate_update drops
-      // the card. 401: pairing is dead; reset to the pair screen.
-      if (err instanceof ApiError && (err.status === 409 || err.status === 410)) {
-        setError('')
-      } else if (err instanceof ApiError && err.status === 401) {
-        props.onUnauthenticated()
-        return
-      } else {
-        setError('Decision failed. Check your connection and try again.')
-      }
+      handleDecisionError(err, 'Decision failed. Check your connection and try again.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const submitAsk = async (gate: RemoteGate, answers: AskQuestionAnswerItem[]): Promise<void> => {
+    setBusyId(gate.id)
+    setError('')
+    try {
+      await api.decideGate(gate.id, true, gate.gateToken, undefined, answers)
+    } catch (err) {
+      handleDecisionError(err, 'Submission failed. Check your connection and try again.')
     } finally {
       setBusyId('')
     }
@@ -56,9 +86,11 @@ export function GateCards(props: { state: GateState; onUnauthenticated: () => vo
       </Show>
       <For each={props.state.pending}>
         {(gate) => {
+          const askParsed = remoteAskQuestionPayloadSchema.safeParse(gate.payload)
+          const askPayload = askParsed.success ? askParsed.data : undefined
           const parsed = preapplyReviewSchema.safeParse(gate.payload)
           const review = parsed.success ? parsed.data : undefined
-          const invalid = gate.payload !== undefined && !parsed.success
+          const invalid = gate.payload !== undefined && !parsed.success && !askParsed.success
           const attr = gate.attribution
           const attrParts = attr
             ? [
@@ -73,43 +105,64 @@ export function GateCards(props: { state: GateState; onUnauthenticated: () => vo
                 <p class="muted gate-attribution">{attrParts.join(' · ')}</p>
               </Show>
               <strong>{gate.title}</strong>
-              <p class="muted">{gate.summary}</p>
-              <Show when={review}>
-                {(value) => (
-                  <section class="gate-review" aria-label="Changes to approve">
-                    <p class="review-path">{value().path}</p>
-                    <For each={value().hunks}>
-                      {(hunk, index) => (
-                        <div>
+              <Show when={!askPayload || askPayload.questions.length > 1}>
+                <p class="muted">{gate.summary}</p>
+              </Show>
+              <Show
+                when={askPayload}
+                fallback={
+                  <>
+                    <Show when={review}>
+                      {(value) => (
+                        <section class="gate-review" aria-label="Changes to approve">
+                          <p class="review-path">{value().path}</p>
+                          <For each={value().hunks}>
+                            {(hunk, index) => (
+                              <div>
+                                <p class="muted">
+                                  Hunk {index() + 1} · −{hunk.removed} / +{hunk.added}
+                                </p>
+                                <pre aria-label={`Hunk ${index() + 1} diff`}>{hunk.diff}</pre>
+                              </div>
+                            )}
+                          </For>
                           <p class="muted">
-                            Hunk {index() + 1} · −{hunk.removed} / +{hunk.added}
+                            Approval includes every hunk shown. For selective review, use the
+                            desktop.
                           </p>
-                          <pre aria-label={`Hunk ${index() + 1} diff`}>{hunk.diff}</pre>
-                        </div>
+                        </section>
                       )}
-                    </For>
-                    <p class="muted">
-                      Approval includes every hunk shown. For selective review, use the desktop.
-                    </p>
-                  </section>
+                    </Show>
+                    <Show when={invalid}>
+                      <p class="error">Review unavailable. Deny or review on the desktop.</p>
+                    </Show>
+                    <button
+                      onClick={() => void decide(gate, true)}
+                      disabled={invalid || busyId() === gate.id}
+                    >
+                      {review ? `Approve all ${review.hunks.length} hunks` : 'Approve'}
+                    </button>
+                    <button
+                      class="danger"
+                      onClick={() => void decide(gate, false)}
+                      disabled={busyId() === gate.id}
+                    >
+                      Deny
+                    </button>
+                  </>
+                }
+              >
+                {(ask) => (
+                  <AskQuestionGateCard
+                    gate={gate}
+                    payload={ask()}
+                    controlEnabled={Boolean(props.controlEnabled)}
+                    busy={busyId() === gate.id}
+                    onSubmit={(answers) => submitAsk(gate, answers)}
+                    onDismiss={() => decide(gate, false)}
+                  />
                 )}
               </Show>
-              <Show when={invalid}>
-                <p class="error">Review unavailable. Deny or review on the desktop.</p>
-              </Show>
-              <button
-                onClick={() => void decide(gate, true)}
-                disabled={invalid || busyId() === gate.id}
-              >
-                {review ? `Approve all ${review.hunks.length} hunks` : 'Approve'}
-              </button>
-              <button
-                class="danger"
-                onClick={() => void decide(gate, false)}
-                disabled={busyId() === gate.id}
-              >
-                Deny
-              </button>
             </div>
           )
         }}

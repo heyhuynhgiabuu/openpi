@@ -14,6 +14,7 @@
  */
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import type { AskQuestionResponsePayload } from '../../src/lib/askQuestionTypes'
 
 export type GateKind = 'confirm' | 'input'
 
@@ -40,8 +41,16 @@ export interface GateOutcome {
   approved: boolean
   /** For 'input' gates: approved hunk indexes. */
   approvedIndexes?: number[]
+  /** For 'ask_question' gates: validated structured answers. */
+  askAnswers?: AskQuestionResponsePayload
   via: 'desktop' | 'remote'
 }
+
+export type RemoteGateValidationResult =
+  | { ok: true; approvedIndexes?: number[]; askAnswers?: AskQuestionResponsePayload }
+  | { ok: false; status: number; error: string }
+
+export type RemoteGateValidator = (snapshot: GateSnapshot) => RemoteGateValidationResult
 
 export interface OpenedGate {
   gate: GateSnapshot
@@ -56,6 +65,7 @@ export type GateSettleResult =
 export type RemoteGateDecision =
   | { ok: true; outcome: GateOutcome }
   | { ok: false; reason: 'unknown_gate' | 'already_resolved' | 'bad_token' | 'expired' }
+  | { ok: false; reason: 'rejected'; status: number; error: string }
 
 interface Entry {
   snapshot: GateSnapshot
@@ -154,7 +164,12 @@ export class GateRegistry {
   resolveRemotely(
     id: string,
     gateToken: string,
-    decision: { approved: boolean; approvedIndexes?: number[] }
+    decision: {
+      approved: boolean
+      approvedIndexes?: number[]
+      askAnswers?: AskQuestionResponsePayload
+    },
+    validate?: RemoteGateValidator
   ): RemoteGateDecision {
     const entry = this.entries.get(id)
     if (!entry) {
@@ -177,11 +192,20 @@ export class GateRegistry {
       this.notify()
       return { ok: false, reason: 'expired' }
     }
+    // Validate payload and policy only after token/expiry checks so 400/403
+    // never leak gate state or consume a pending gate.
+    const checked = validate ? validate(entry.snapshot) : null
+    if (checked && !checked.ok) {
+      return { ok: false, reason: 'rejected', status: checked.status, error: checked.error }
+    }
+    const approvedIndexes = checked ? checked.approvedIndexes : decision.approvedIndexes
+    const askAnswers = checked ? checked.askAnswers : decision.askAnswers
     // Tombstone first: a second resolution attempt — desktop or remote — sees
     // already_resolved instead of double-resolving the promise.
     this.tombstone(id, entry)
     const outcome: GateOutcome = { approved: decision.approved, via: 'remote' }
-    if (decision.approvedIndexes !== undefined) outcome.approvedIndexes = decision.approvedIndexes
+    if (approvedIndexes !== undefined) outcome.approvedIndexes = approvedIndexes
+    if (askAnswers !== undefined) outcome.askAnswers = askAnswers
     entry.settle(outcome)
     this.notify()
     return { ok: true, outcome }

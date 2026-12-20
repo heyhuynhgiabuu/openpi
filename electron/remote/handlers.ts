@@ -12,6 +12,7 @@
 import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
 import type { SessionAuthDeps } from '../session/sessionAuth'
 import type { SessionIndexStore } from '../session/sessionIndex'
+import { parseRemoteAskQuestionPayload, validateRemoteAskQuestionAnswers } from './askQuestionGate'
 import type { GateRegistry, GateSnapshot } from './gates'
 import { gateDecisionSchema } from './protocol'
 import { remoteSessionList, remoteSessionView, remoteTurnChanges } from './readModels'
@@ -51,13 +52,14 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     'session-abort': async (context) => handleRemoteAbort(deps.control, context),
     'turn-changes': async () => remoteTurnChanges(),
     gates: async () => ({ gates: deps.registry.pendingWithTokens() }),
-    'gate-approve': async (context) => decideGate(deps.registry, context, true),
-    'gate-deny': async (context) => decideGate(deps.registry, context, false),
+    'gate-approve': async (context) => decideGate(deps.registry, deps.control, context, true),
+    'gate-deny': async (context) => decideGate(deps.registry, deps.control, context, false),
   }
 }
 
 async function decideGate(
   registry: GateRegistry,
+  control: RemoteSessionControlDeps | undefined,
   context: RemoteRequestContext,
   approved: boolean
 ): Promise<RemoteHandlerResult> {
@@ -65,13 +67,50 @@ async function decideGate(
   if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
 
   const id = context.params.id ?? ''
-  const snapshot = registry.listPending().find((gate) => gate.id === id)
-  const result = registry.resolveRemotely(id, decoded.data.gateToken, {
-    approved,
-    approvedIndexes: clampApprovedIndexes(snapshot, decoded.data.approvedIndexes),
+  const auditBox: { info: { answersCount: number; hasOther: boolean } | null } = { info: null }
+  const result = registry.resolveRemotely(id, decoded.data.gateToken, { approved }, (snapshot) => {
+    const askPayload = parseRemoteAskQuestionPayload(snapshot.payload)
+    if (askPayload) {
+      if (decoded.data.approvedIndexes !== undefined) {
+        return { ok: false, status: 400, error: 'invalid_request' }
+      }
+      if (!approved) {
+        if (decoded.data.answers !== undefined) {
+          return { ok: false, status: 400, error: 'invalid_request' }
+        }
+        auditBox.info = { answersCount: 0, hasOther: false }
+        return { ok: true }
+      }
+      const checked = validateRemoteAskQuestionAnswers(
+        askPayload.questions,
+        decoded.data.answers,
+        Boolean(control?.isControlEnabled())
+      )
+      if (!checked.ok) return checked
+      auditBox.info = { answersCount: checked.payload.answers.length, hasOther: checked.hasOther }
+      return { ok: true, askAnswers: checked.payload }
+    }
+    if (decoded.data.answers !== undefined) {
+      return { ok: false, status: 400, error: 'invalid_request' }
+    }
+    return {
+      ok: true,
+      approvedIndexes: clampApprovedIndexes(snapshot, decoded.data.approvedIndexes),
+    }
   })
 
-  if (result.ok) return { ok: true }
+  if (result.ok) {
+    if (auditBox.info) {
+      const action = approved ? 'answered' : 'dismissed'
+      control?.onAudit?.(
+        `[remote] ask_question ${action} (answers=${auditBox.info.answersCount}, hasOther=${auditBox.info.hasOther})`
+      )
+    }
+    return { ok: true }
+  }
+  if (result.reason === 'rejected') {
+    return { status: result.status, body: { error: result.error } }
+  }
   // The design's status contract: a settled gate is a conflict (409); an
   // unknown id, a wrong token, or an expired gate are all gone (410).
   if (result.reason === 'already_resolved') {

@@ -31,6 +31,13 @@ export const askQuestionResponsePayloadSchema = z.object({
 
 export type AskQuestionResponsePayload = z.infer<typeof askQuestionResponsePayloadSchema>
 
+export const remoteAskQuestionPayloadSchema = z.object({
+  kind: z.literal('ask_question'),
+  questions: z.array(askQuestionItemSchema).min(1).max(ASK_QUESTION_MAX_QUESTIONS),
+})
+
+export type RemoteAskQuestionPayload = z.infer<typeof remoteAskQuestionPayloadSchema>
+
 const RECOMMENDED_PREFIX_RE = /^\(recommended\)\s*/i
 
 export interface ParsedAskOption {

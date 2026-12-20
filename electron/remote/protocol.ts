@@ -7,6 +7,10 @@
  */
 
 import { z } from 'zod'
+import {
+  ASK_QUESTION_MAX_QUESTIONS,
+  askQuestionAnswerItemSchema,
+} from '../../src/lib/askQuestionTypes'
 import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
 
 /** Body of POST /api/pair. The name is what the desktop device list shows. */
@@ -28,6 +32,10 @@ export const gateDecisionSchema = z
   .object({
     gateToken: z.string().min(16).max(256),
     approvedIndexes: z.array(z.number().int().nonnegative()).max(1000).optional(),
+    answers: z
+      .array(askQuestionAnswerItemSchema.strict())
+      .max(ASK_QUESTION_MAX_QUESTIONS)
+      .optional(),
   })
   .strict()
 export type GateDecision = z.infer<typeof gateDecisionSchema>
