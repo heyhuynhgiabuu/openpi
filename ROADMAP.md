@@ -26,7 +26,13 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.11.0
+## Current Status (beta) — v0.11.1
+
+**v0.11.1 highlights (2026-12-20, PRs `#434`–`#440`):**
+- **Stabilization (`#434`):** `--no-color` Git readers, `detectPatchFileLifecycle`, unresolved conflict reconciliation, `splitRawPatch` combined-patch guard, `isThemeApplied()`/`--shiki-*` cleanup, dead `gitCommitMessage` + `no-unused-vars` cleanups, Windows `itWithGitTimeout`, and `ResizeHandle` keyboard a11y.
+- **Mobile PWA `ask_question` bridge (`#436`):** fail-closed remote `ask_question` answering with `controlEnabled`-gated custom `Other` text, keyed SolidJS `<For>` focus/IME preservation, and `deviceId` audit logs.
+- **`ResizeHandle` ARIA bounds & CSS-cap parity (`#438`):** `aria-valuenow`/`aria-valuemin`/`aria-valuemax` on both splitters matched to `shell.css` caps via `computePreviewMaxWidth` + `usePreviewContainerBounds`, `usePreviewTabState` extraction, and finite-guarded floor/ceiling resizing.
+- **Real Electron Mobile PWA + Git/Review E2E CI gate & hardening (`#440`):** CI-pinned `tests/e2e/remotePwaAndGitReview.spec.ts` + witness, dual-SSE `unauthorized` revocation race fix (`pwa/LiveView.tsx` + `pwa/main.tsx`), and fail-closed loopback-only `resolveRemoteBind()`.
 
 **v0.11.0 highlights (2026-12-20, PRs `#425`–`#431`):**
 - **First-party `openpi.web` durable extension (`#425`):** zero-config SSRF-pinned `web_fetch` + opt-in `safeStorage`-encrypted BYOK `web_search` with real Linux `dbus`/`gnome-keyring` Playwright E2E CI gate (`tests/e2e/webTools.spec.ts` + witness).
@@ -88,7 +94,7 @@ Still beta-blocking:
 - macOS notarization and Windows code signing not configured (see Phase 6 slice 10).
 - CI lint/test must stay green.
 
-Test posture is solid: 2,902 passed tests (+ 2 skipped: Linux `bwrap` kernel suite on non-Linux hosts + opt-in live-SSH) across 492 files plus `npm run smoke:electron` and five automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, `orchestratorAndSurfaces.spec.ts` + witness, and `webTools.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
+Test posture is solid: 2,937 passed tests (+ 2 skipped: Linux `bwrap` kernel suite on non-Linux hosts + opt-in live-SSH) across 496 passed (+ 2 skipped) files plus `npm run smoke:electron` and six automated Linux Playwright suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, `orchestratorAndSurfaces.spec.ts` + witness, `webTools.spec.ts` + witness, and `remotePwaAndGitReview.spec.ts` + witness) run in CI on every push; remaining polish items are tracked in `STATUS.md`.
 
 ---
 
