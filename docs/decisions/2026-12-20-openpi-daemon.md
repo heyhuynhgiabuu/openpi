@@ -37,7 +37,7 @@ OpenPi currently ships as a single-user Electron desktop app (`v0.11.1`, plus du
 | `electron/remote/settingsIpc.ts` | 1 | IPC transport wrapper |
 | `electron/main.ts` | 1 | App lifecycle & bootstrap |
 
-`src/` currently contains **`312`** `window.openpi` references — all async invoke/send/event subscriptions, which makes transport abstraction clean.
+`src/` currently contains **`312` lines (`321` occurrences)** referencing `window.openpi` — all async invoke/send/event subscriptions, which makes transport abstraction clean.
 
 ## 3. Target Architecture & Module Boundaries
 
@@ -67,21 +67,21 @@ Inheriting `electron/remote/server.ts` verbatim would carry real security and pr
 3. **Auth before body parsing:** `handleRequest()` (`electron/remote/server.ts:157-166`) calls `readJsonBody(request)` before `authenticate()`. Enforce `authenticate()` **before** buffering request bodies (JSON or file uploads) on every non-pairing route.
 4. **Hybrid streaming transport (not all-WS):**
    - **SSE (`fetch`-streaming, `Authorization: Bearer`)** for live conversation `@earendil-works/chord/delta` patches, task graph, activity, and gates — matching `electron/remote/sse.ts:12-16` and reconnecting reliably over mobile/Tailscale networks. Replace the single active-conversation mirror (`sse.ts:109,167`) with subscriptions keyed **per explicit `conversationId`**.
-   - **WebSocket** (`ws`, pinned at `package.json:107` as `8.21.1`) strictly for bidirectional PTY terminal I/O (`xterm.js`).
-5. **No long-lived tokens in URL query strings (`ROADMAP.md:555`):** Extend `electron/remote/allowlist.ts:33` (`method: 'GET' | 'POST'`) to support `PUT` uploads and WS `Upgrade`. Because browser `new WebSocket()`, `<video>`, `<audio>`, `<img>`, and PDF `<iframe>` elements cannot send `Authorization` headers, mint **single-use short-TTL tickets** via authenticated `POST` (or a narrowly scoped `HttpOnly; SameSite=Strict` cookie for `/api/files/` plus `Origin` check). Serve files with HTTP `Range` (`206 Partial Content`), `X-Content-Type-Options: nosniff`, and safe `Content-Disposition`.
+   - **WebSocket** (`ws`, currently pinned under `overrides` at `package.json:107` as `8.21.1` and to be added as a direct dependency in Slice 1D) strictly for bidirectional PTY terminal I/O (`xterm.js`).
+5. **No long-lived tokens in URL query strings (`ROADMAP.md:555`):** Extend `electron/remote/allowlist.ts:33` (`method: 'GET' | 'POST'`) with `PUT` for uploads (WS `Upgrade` arrives as `GET` on `server.on('upgrade', ...)`). Because browser `new WebSocket()`, `<video>`, `<audio>`, `<img>`, and PDF `<iframe>` elements cannot send `Authorization` headers, reserve **single-use short-TTL tickets** (minted via authenticated `POST`) strictly for WS `Upgrade` and `PUT /api/uploads/`; for `/api/files/` `Range` seeking, use either short-TTL `(deviceId, fileId)`-scoped reusable tickets or a narrowly scoped `HttpOnly; SameSite=Strict; Path=/api/files/` cookie (plus `Secure` over HTTPS and `Origin` check). Serve files with HTTP `Range` (`206 Partial Content`), `X-Content-Type-Options: nosniff`, and safe `Content-Disposition`.
 6. **Legacy cleanup:** Rename `sendSidecar` / `SidecarCommand` in `electron/remote/sessionControl.ts:27,60` when lifting remote handlers into the daemon.
 
 ## 5. Single-Writer SQLite Ownership & Multi-Client Concurrency
 
-- `electron/services/unifiedDb.ts:1-25` enforces **one** `NodeSqliteDatabase` serial queue per `openpi.sqlite`, and `multiHarness.ts` holds in-memory `tracked`, `uiGate`, and `permissions` state. Electron desktop and a standalone `openpi-daemon` must **never** open the same `openpi.sqlite` concurrently.
+- `electron/services/unifiedDb.ts:1-25` enforces **one** `NodeSqliteDatabase` serial queue per `openpi.sqlite`, `electron/pi/durable/multiHarness.ts:30` holds in-memory `tracked` state, and `electron/pi/durable/multiHarnessSetup.ts:88,95` holds in-memory `permissions` and `uiGate` state. Electron desktop and a standalone `openpi-daemon` must **never** open the same `openpi.sqlite` concurrently.
 - **Attach protocol:** Use a single-daemon lockfile + Unix domain socket (PID/liveness probe). If a local daemon already holds the DB, Electron attaches to it; it never falls back to opening SQLite directly.
 - **Concurrency semantics:** First-resolver-wins on UI gates (`409`/`410` for the loser, matching `electron/remote/handlers.ts:9`). Require client-supplied `requestId` for idempotent `prompt` / `steer` / `follow_up` submission (`electron/pi/durable/multiHarness.ts:142,147`, `electron/remote/sessionControl.ts:57-59`).
 
 ## 6. Headless `CredentialCipher` & `safeStorage` Migration
 
-- Migrate `electron/session/durableMcpOAuth.ts:1` off direct `safeStorage` import onto `CredentialCipher` (`electron/services/credentials/credentialStore.ts:22-35`), shared across `SafeStorageCredentialStore`, `McpOAuthStore`, and `WebSearchStore`.
-- **Versioned ciphertext envelope:** Prefix stored blobs so decryption distinguishes legacy Electron `safeStorage` blobs from headless envelopes (`aes-256-gcm:<keyId>:<iv>:<tag>:<ct>`), enabling atomic per-row key rotation.
-- **Fail-closed headless cipher:** On Linux VPS / headless Mac mini, require either `OPENPI_KEY_FILE` (rejecting any file where `mode & 0o077 !== 0`), systemd `LoadCredential=`, or `OPENPI_MASTER_KEY` env var. Refuse plaintext fallback.
+- Migrate `electron/session/durableMcpOAuth.ts:1` off direct `safeStorage` import onto `CredentialCipher` (`electron/services/credentials/credentialStore.ts:22-26`), shared across `SafeStorageCredentialStore`, `McpOAuthStore`, and `WebSearchStore`.
+- **Versioned ciphertext envelope:** Prefix stored blobs so decryption distinguishes legacy Electron `safeStorage` blobs from headless envelopes (`aes-256-gcm:<keyId>:<iv>:<tag>:<ct>`, binding prefix and `keyId` as AES-256-GCM AAD), enabling atomic per-row key rotation.
+- **Fail-closed headless cipher:** On Linux VPS / headless Mac mini, prefer `OPENPI_KEY_FILE` (rejecting any file where `mode & 0o077 !== 0`) or systemd `LoadCredential=`. If `OPENPI_MASTER_KEY` is accepted as an env var, delete it from `process.env` immediately after startup read and scrub `OPENPI_*` plus `CREDENTIALS_DIRECTORY` on interactive PTY spawns (`withoutElectronOwnVars()` in `electron/services/ptyShellIntegration.ts:103`). Refuse plaintext fallback.
 - **Slice 1C desktop migration:** Electron decrypts existing `safeStorage` blobs once and either (a) re-encrypts them under the daemon's keyfile, or (b) keeps the 32-byte master key in OS Keychain and passes it over a private pipe/fd to the Electron-spawned child daemon (zero keyfile on disk for desktop installs).
 
 ## 7. Tool Budget & Bash-First Governance Rule
@@ -89,7 +89,7 @@ Inheriting `electron/remote/server.ts` verbatim would carry real security and pr
 Inspired by upstream `apps/p4` and minimal-harness evidence (reinforced by `#444`):
 
 1. **Bash-first (0 new tool):** Media, video, PDF, CSV, and CLI transforms (`ffmpeg`, `ffprobe`, `pdftotext`, `jq`, `python`) receive a file path and compose host tools via `bash`, using `read` to inspect image frames. Zero bundled `ffmpeg` and zero custom `extract_video_frames` / `pdf_parse` tools.
-2. **Direct always-on (strict budget):** Only high-frequency primitives or privileged UI/network boundaries (`read`, `write`, `edit`, `bash`, `ask_question`, `web_fetch`, `subagent`, `tool_search`, `codemode`). `edit`/`write` remain mandatory to preserve pre-apply hunk review, `Last turn changes`, and Orchestrator plan-mode read-only boundaries (`PLAN_MODE_HIDDEN_TOOLS`).
+2. **Direct always-on (strict budget):** Only high-frequency primitives or privileged UI/network boundaries (`read`, `write`, `edit`, `bash`, `ask_question`, `web_fetch`, `web_search` when a BYOK search provider is configured, `subagent`, `tool_search`, `codemode`). `edit`/`write` remain mandatory to preserve pre-apply hunk review, `Last turn changes`, and Orchestrator plan-mode read-only boundaries (`PLAN_MODE_HIDDEN_TOOLS`).
 3. **`deferred: true` + filtered `tool_search`:** Occasional or multi-step surfaces (`openpi.browser`, `openpi.orchestrator`, `subagent_spawn`/`message`/`stop`/`list`, MCP servers). Always respect `AgentDoc.modelTools`, `OrchestratorDoc`, and `-builtin:tool-search`.
 4. **`callers: ['model']`:** Tools whose approval or argument invariants must never be bypassed by QuickJS `codemode` scripts (`ask_question`, `web_fetch`/`web_search`, `enter_plan_mode`/`exit_plan_mode`, `tool_search`).
 
