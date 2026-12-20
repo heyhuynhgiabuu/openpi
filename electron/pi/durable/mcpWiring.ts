@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { Registry } from '@earendil-works/pi-durable'
-import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search'
+import { ensureToolSearchInstalled } from './toolSearch'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { loadDurableMcpConfig, mcpExtensionName, type DurableMcpServer } from './mcpConfig'
 import { startMcpServers, type DurableMcpOAuthHooks, type McpServerBridgeHandle } from './mcp'
@@ -49,7 +49,7 @@ export function installDurableMcp(
   const hasEnabled = config.servers.some((server) => server.enabled && server.exposure !== 'hidden')
   if (hasEnabled) {
     try {
-      registry.install(createToolSearchExtension())
+      ensureToolSearchInstalled(registry)
     } catch (error) {
       void bridge.close().catch(() => undefined)
       throw error
@@ -96,16 +96,14 @@ export function createWorkspaceMcpController(deps: {
   close(): Promise<void>
 } {
   let closed = false
-  let toolSearchInstalled = false
   let globalHandle: McpServerBridgeHandle | null = null
   const globalByName = new Map<string, DurableMcpServer>()
   const workspacePools = new Map<string, PoolEntry>()
   let chain: Promise<void> = Promise.resolve()
 
   const ensureToolSearch = (): void => {
-    if (toolSearchInstalled || closed) return
-    deps.registry.install(createToolSearchExtension())
-    toolSearchInstalled = true
+    if (closed) return
+    ensureToolSearchInstalled(deps.registry)
   }
 
   const enqueue = (fn: () => Promise<void>): Promise<void> => {

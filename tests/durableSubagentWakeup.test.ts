@@ -47,11 +47,17 @@ describe('background subagent Option A parent wakeup & multi-turn settlement', (
       }
       if (parentStep === 1) {
         return fauxAssistantMessage(
-          [fauxToolCall('subagent_spawn', { name: 'notifier', task: 'step 1' }, { id: 'w1' })],
+          [fauxToolCall('tool_search', { query: 'subagent' }, { id: 'ts-w' })],
           { stopReason: 'toolUse' as const }
         )
       }
       if (parentStep === 2) {
+        return fauxAssistantMessage(
+          [fauxToolCall('subagent_spawn', { name: 'notifier', task: 'step 1' }, { id: 'w1' })],
+          { stopReason: 'toolUse' as const }
+        )
+      }
+      if (parentStep === 3) {
         // Send two rapid follow-up messages in one tool round to verify multi-turn settlement.
         return fauxAssistantMessage(
           [

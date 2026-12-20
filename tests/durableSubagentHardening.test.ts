@@ -47,6 +47,10 @@ describe('durableSubagentHardening — live mode propagation & gate attribution'
 
       const faux = fauxProvider()
       faux.setResponses([
+        // Discover deferred background subagent tools first.
+        fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' }, { id: 'ts-1' })], {
+          stopReason: 'toolUse',
+        }),
         // Parent spawns background subagent while parent is in YOLO mode.
         fauxAssistantMessage(
           [fauxToolCall('subagent_spawn', { name: 'worker', task: 'first turn' }, { id: 'sp-1' })],

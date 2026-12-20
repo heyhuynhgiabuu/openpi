@@ -127,6 +127,9 @@ describe('DurableMainHost child activity', () => {
       })
 
       faux.setResponses([
+        fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' })], {
+          stopReason: 'toolUse',
+        }),
         fauxAssistantMessage(
           [fauxToolCall('subagent_spawn', { name: 'researcher', task: 'check files' })],
           { stopReason: 'toolUse' }

@@ -55,7 +55,7 @@ export interface MultiHarnessEnvironment {
   searchWorkspaceFiles(cwd: string, q: string, n?: number): Promise<PiEnvFileResult[] | null>
   closeFileSearches(): Promise<void>
   getImageProcessor(): Promise<ImageProcessor | undefined>
-  installCodingTools(): void
+  installCodingTools(): Promise<void>
   reloadWebTools(): Promise<void>
   installDesktopTools(): Promise<void>
   cancelAllBash(): void

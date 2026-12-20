@@ -106,6 +106,15 @@ describe('inspectMcpAndBuiltins', () => {
     expect(trustedDurable.errors).toEqual([])
   })
 
+  it('reports durable tool-search active by default even without configured MCP servers', () => {
+    const { agentDir, cwd } = makeEnv()
+    const status = mcpBuiltinStatusSchema.parse(
+      inspectMcpAndBuiltins({ agentDir, cwd, workspaceTrusted: true, runtime: 'durable' })
+    )
+    expect(status.builtins.find((b) => b.id === 'mcp')?.activeByDefault).toBe(false)
+    expect(status.builtins.find((b) => b.id === 'tool-search')?.activeByDefault).toBe(true)
+  })
+
   it('reports an error when a trusted project override targets a missing global server', () => {
     const { agentDir, cwd } = makeEnv()
     writeFileSync(

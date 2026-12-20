@@ -72,7 +72,7 @@ export function createSubagentsExtension(
   const runTool = defineTool({
     name: 'subagent',
     description:
-      'Run a foreground subagent in a child conversation and wait for its answer. Always set a short 2-5 word Title Case title (e.g. "Codebase Explorer", "PR Diff Reviewer").',
+      'Run a foreground subagent in a child conversation and wait for its answer. Always set a short 2-5 word Title Case title (e.g. "Codebase Explorer", "PR Diff Reviewer"). For persistent background subagents across turns, discover subagent_spawn, subagent_message, subagent_stop, and subagent_list via tool_search.',
     parameters: runParams,
     structuredOutputSchema: runOutput,
     replay: 'safe',

@@ -60,6 +60,9 @@ describe('durable lifecycle abort & startup pre-abort for archived/deleted sessi
 
   it('abort({ background: true }) aborts an untracked root + background subagent, stops registry, and prunes parked gates', async () => {
     const { models, modelRef } = makeModels([
+      fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' }, { id: 'ts-1' })], {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage(
         [fauxToolCall('subagent_spawn', { name: 'Worker', task: 'write outside' }, { id: 'sp-1' })],
         { stopReason: 'toolUse' }

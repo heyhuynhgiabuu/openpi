@@ -102,11 +102,11 @@ function buildDurableBuiltins(
     {
       id: 'tool-search',
       enabled: true,
-      activeByDefault: activeCount > 0,
+      activeByDefault: true,
       note:
         activeCount > 0
-          ? 'Active for deferred MCP tool discovery.'
-          : 'Standby until an active MCP server is configured.',
+          ? 'Active for deferred tool discovery (browser, background subagents, and MCP).'
+          : 'Active for deferred tool discovery (browser and background subagents).',
     },
   ]
 }

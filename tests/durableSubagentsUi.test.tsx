@@ -45,6 +45,9 @@ describe('durable native subagents backend & Invariant #4 auth', () => {
     const dbPath = path.join(dir, 'openpi.sqlite')
     const faux = fauxProvider()
     faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' })], {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage(
         [fauxToolCall('subagent_spawn', { name: 'researcher', task: 'check files' })],
         { stopReason: 'toolUse' }

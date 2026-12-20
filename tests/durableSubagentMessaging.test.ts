@@ -54,6 +54,9 @@ describe('durable foreground subagent persistence & direct messaging boundaries'
         { stopReason: 'toolUse' }
       ),
       fauxAssistantMessage('## Findings\n- All clean'),
+      fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' }, { id: 'ts-bg' })], {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage(
         [
           fauxToolCall(

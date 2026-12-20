@@ -16,7 +16,6 @@ import { createBashRunner, runAndRecord, type BashResult } from './bash'
 import { createQueuedTexts } from './queued'
 import { answerText, toView } from './view'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
-import { createOpenPiCodingTools } from './codingTools'
 import { installDurableMcp } from './mcpWiring'
 import { createDurableExecutionEnv } from './executionEnv'
 import { subscribeConversationView, subscribeTaskGraph } from './watchHelpers'
@@ -27,7 +26,7 @@ import { activeBranch, forkAtLine, navigate, openBranches, readAll } from './bra
 import { writeSessionTree, type SessionFileHeader, type SessionFileResult } from './sessionFile'
 import { openDurableStorage } from './storage'
 import { releaseOnFailure } from './release'
-import { prepareRegistry } from './registry'
+import { installSingleHarnessCodingTools, prepareRegistry } from './registry'
 import { installDurableCodemode } from './codemodeWiring'
 import type {
   DurableHarness,
@@ -89,11 +88,7 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     ctx
   )
   if (options.tools !== false) {
-    registry.install(
-      createOpenPiCodingTools({
-        isRemoteConversation: async () => executionEnv.isRemote,
-      })
-    )
+    await installSingleHarnessCodingTools(registry, executionEnv.isRemote, diagnostics)
   }
   const codemode = installDurableCodemode(registry, {
     enabled: options.codemode ?? options.tools !== false,

@@ -37,6 +37,7 @@ export function createBackgroundSubagentTools(
   const spawnTool = defineTool({
     name: 'subagent_spawn',
     description: 'Spawn a persistent background subagent that continues across parent turns.',
+    deferred: true,
     parameters: ctrl.spawnParams,
     structuredOutputSchema: ctrl.spawnOutput,
     replay: 'safe',
@@ -193,6 +194,7 @@ export function createBackgroundSubagentTools(
   const messageTool = defineTool({
     name: 'subagent_message',
     description: 'Send a steer or follow-up message to a running background subagent.',
+    deferred: true,
     parameters: ctrl.messageParams,
     structuredOutputSchema: ctrl.messageOutput,
     replay: 'safe',
