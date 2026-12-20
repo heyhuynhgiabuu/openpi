@@ -1,8 +1,8 @@
 import { createSignal, onSettled } from 'solid-js'
 
 const PREVIEW_DEFAULT = 480
-const PREVIEW_MIN = 320
-const PREVIEW_MAX = 960
+export const PREVIEW_MIN = 320
+export const PREVIEW_MAX = 960
 const SIDE_PANEL_WIDTH_PREF = 'panel.side_panel_width'
 
 export function useWorkbenchLayout() {
@@ -25,9 +25,14 @@ export function useWorkbenchLayout() {
       .catch(() => {})
   })
 
-  const resizePreview = (delta: number) => {
+  const resizePreview = (delta: number, minWidth = PREVIEW_MIN) => {
+    if (delta === 0) return
+    const effectiveMin = Math.min(PREVIEW_MAX, Math.max(PREVIEW_MIN, minWidth))
     setPreviewWidth((prev) => {
-      const next = Math.max(PREVIEW_MIN, Math.min(PREVIEW_MAX, prev - delta))
+      if (delta > 0 && prev <= effectiveMin) return prev
+      const base = Math.max(effectiveMin, prev)
+      const next = Math.max(effectiveMin, Math.min(PREVIEW_MAX, base - delta))
+      if (next === prev) return prev
       void window.openpi.setPref(SIDE_PANEL_WIDTH_PREF, String(next))
       return next
     })

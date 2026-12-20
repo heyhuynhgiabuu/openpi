@@ -37,7 +37,7 @@ export interface ConversationPreviewSplitProps {
   requestedDiffSelection?: ReviewGitSelection | null
   onConsumeRequestedDiffSelection?: () => void
   onOpenDiff?: (filePath: string) => void
-  onResizePreview: (delta: number) => void
+  onResizePreview: (delta: number, minWidth?: number) => void
   previewWidth: number
   onRequestFileSearch: () => void
   onFindOpened: () => void
@@ -101,7 +101,7 @@ export interface ConversationWorkspaceProps {
   onOpenSideQuestion: (question?: string) => void
   onConnectProvider: () => void
   onManageModels: () => void
-  onResizePreview: (delta: number) => void
+  onResizePreview: (delta: number, minWidth?: number) => void
   onRequestFileSearch: () => void
   onFindOpened: () => void
   onSyncLabelChange?: (label: string) => void

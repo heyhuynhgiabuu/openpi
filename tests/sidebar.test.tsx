@@ -92,4 +92,53 @@ describe('Sidebar header and new-session row', () => {
     const { queryByLabelText } = renderSidebar({ onNewWorktreeSession: undefined })
     expect(queryByLabelText('New worktree session')).toBeNull()
   })
+
+  it('exposes reactive ARIA bounds on its resize separator', () => {
+    const [width, setWidth] = createSignal(260)
+    const props = {
+      sessions: [],
+      workspaces: [],
+      activeSessionPath: null,
+      pinnedSessions: new Set<string>(),
+      get width() {
+        return width()
+      },
+      collapsed: false,
+      onResize: vi.fn(),
+      onResizeEnd: vi.fn(),
+      onSelectSession: vi.fn(),
+      onNewSession: vi.fn(),
+      onNewWorktreeSession: vi.fn(),
+      onPinSession: vi.fn(),
+      onArchiveSession: vi.fn(),
+      onRenameSession: vi.fn(),
+      onDeleteSession: vi.fn(),
+      archive: {
+        archivedSessions: createSignal([])[0],
+        loadArchivedSessions: vi.fn(async () => undefined),
+        handleUnarchiveSession: vi.fn(async () => undefined),
+        handleDeleteArchivedSession: vi.fn(async () => undefined),
+      },
+    }
+    Object.assign(window, {
+      openpi: {
+        getPref: vi.fn(async () => null),
+        setPref: vi.fn(async () => undefined),
+        markAllActivityViewed: vi.fn(async () => undefined),
+      },
+    })
+    const { getByRole, unmount } = render(() => <Sidebar {...props} />)
+    try {
+      const handle = getByRole('separator', { name: 'Resize sessions sidebar' })
+      expect(handle.getAttribute('aria-valuenow')).toBe('260')
+      expect(handle.getAttribute('aria-valuemin')).toBe('200')
+      expect(handle.getAttribute('aria-valuemax')).toBe('400')
+
+      setWidth(320)
+      flush()
+      expect(handle.getAttribute('aria-valuenow')).toBe('320')
+    } finally {
+      unmount()
+    }
+  })
 })

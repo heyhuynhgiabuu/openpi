@@ -5,6 +5,7 @@
  */
 import { GitBranch, Plus, Search } from '@/lib/icons'
 import { createSignal, onCleanup, onSettled, Show } from 'solid-js'
+import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../../app/useSidebarChrome'
 import { useSessionActivity } from '../../hooks/useSessionActivity'
 import type { useAppArchive } from '../../hooks/useAppArchive'
 import { useNotifications } from '../../hooks/useNotifications'
@@ -173,6 +174,10 @@ export function Sidebar(props: SidebarProps) {
         </div>
         <ResizeHandle
           direction="horizontal"
+          ariaLabel="Resize sessions sidebar"
+          valueNow={props.width}
+          valueMin={SIDEBAR_MIN_WIDTH}
+          valueMax={SIDEBAR_MAX_WIDTH}
           onResize={props.onResize}
           onResizeEnd={props.onResizeEnd}
           class="sidebar-resize"

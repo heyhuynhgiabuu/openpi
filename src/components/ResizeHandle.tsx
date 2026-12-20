@@ -24,7 +24,16 @@ interface ResizeHandleProps {
   class?: string
   /** Optional accessible label; defaults based on resize direction */
   ariaLabel?: string
+  /** Current size in pixels (exposed as aria-valuenow for focusable separator a11y) */
+  valueNow?: number
+  /** Minimum size in pixels (exposed as aria-valuemin) */
+  valueMin?: number
+  /** Maximum size in pixels (exposed as aria-valuemax) */
+  valueMax?: number
 }
+
+const ariaPx = (value: number | undefined): number | undefined =>
+  value !== undefined && Number.isFinite(value) ? Math.round(value) : undefined
 
 export const ResizeHandle: Component<ResizeHandleProps> = (props) => {
   const isH = () => props.direction === 'horizontal'
@@ -81,6 +90,9 @@ export const ResizeHandle: Component<ResizeHandleProps> = (props) => {
         props.ariaLabel ?? (isH() ? 'Resize panel horizontally' : 'Resize panel vertically')
       }
       aria-orientation={isH() ? 'vertical' : 'horizontal'}
+      aria-valuenow={ariaPx(props.valueNow)}
+      aria-valuemin={ariaPx(props.valueMin)}
+      aria-valuemax={ariaPx(props.valueMax)}
     />
   )
 }
