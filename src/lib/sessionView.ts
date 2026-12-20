@@ -25,7 +25,14 @@ export const TOOL_LABEL: Record<string, string> = {
   // Search / navigation
   grep: 'Grep',
   find: 'Find',
+  glob: 'Find',
   ls: 'List',
+  list_dir: 'List',
+  // Web & runtime tools
+  web_fetch: 'Fetch',
+  web_search: 'Search',
+  codemode: 'Codemode',
+  tool_search: 'Tools',
   // Pi Subagents & Orchestrator
   task: 'Task',
   ask_question: 'Ask',

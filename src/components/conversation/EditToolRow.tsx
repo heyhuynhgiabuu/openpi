@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight } from '@/lib/icons'
+import { ChevronDown, ChevronRight, CircleAlert, Loader2 } from '@/lib/icons'
 import { type Component, createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { FileIcon } from '../../lib/fileIcons'
@@ -9,6 +9,7 @@ import {
   extractFilePath,
   extractWriteLines,
 } from './toolCardHelpers'
+import { extractErrorHint } from './webToolHelpers'
 
 type EditToolRowProps = {
   card: ToolCard
@@ -50,6 +51,9 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
   const writeLines = () => (isWrite() ? extractWriteLines(props.card) : [])
   const stats = createMemo(() => extractDiffStats(props.card))
   const actionLabel = () => (isWrite() && stats().created ? 'Created' : 'Edited')
+  const errorHint = createMemo(() =>
+    props.card.isError ? extractErrorHint(props.card.output ?? '') : null
+  )
 
   const hasContent = () =>
     isWrite()
@@ -64,6 +68,12 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
   return (
     <div class={`tool-row${props.card.isError ? ' is-error' : ''}`}>
       <div class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}>
+        <Show when={props.card.isError && !props.card.streaming}>
+          <CircleAlert size={13} class="tool-row-icon is-error" aria-hidden="true" />
+        </Show>
+        <Show when={props.card.streaming}>
+          <Loader2 size={13} class="tool-row-icon is-running" aria-hidden="true" />
+        </Show>
         <span class="tool-ran-label">{actionLabel()}</span>
         <button
           type="button"
@@ -74,6 +84,10 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
           <FileIcon name={basename()} size={13} />
           <span class="tool-file-path">{basename()}</span>
         </button>
+        <Show when={props.card.isError && !props.card.streaming}>
+          <span class="tool-failed-pill">Failed</span>
+          <Show when={errorHint()}>{(hint) => <span class="tool-error-hint">{hint()}</span>}</Show>
+        </Show>
         <Show when={!props.card.streaming && (stats().added > 0 || stats().removed > 0)}>
           <button
             type="button"

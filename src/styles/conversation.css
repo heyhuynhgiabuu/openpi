@@ -1165,10 +1165,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
+  min-height: 26px;
   width: fit-content;
   max-width: 100%;
-  padding: 2px 0;
+  padding: 3px 6px;
+  margin-left: -6px;
   border: none;
   background: transparent;
   border-radius: var(--r-sm);
@@ -1177,11 +1178,147 @@
   font-size: 12.5px;
   cursor: default;
   outline: none;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    color var(--duration-fast) var(--ease-ui);
 }
 
-.tool-ran-header:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
+.tool-ran-header:hover {
+  background: var(--surface-soft);
+}
+
+.tool-ran-header:focus-visible,
+.tool-row-trigger:focus-visible,
+.tool-row-action-btn:focus-visible,
+.tool-search-open-btn:focus-visible,
+.tool-detail-copy-btn:focus-visible,
+.tool-detail-toggle-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tool-row-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.tool-row-icon {
+  flex-shrink: 0;
+  color: var(--mute);
+}
+
+.tool-row-icon.is-error {
+  color: var(--danger, #f87171);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tool-row-icon.is-running {
+    animation: tool-icon-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes tool-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tool-row-subject {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.tool-row-meta-inline {
+  flex-shrink: 0;
+  color: var(--mute);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-failed-pill,
+.worklog-error-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--danger, #f87171) 35%, transparent);
+  background: color-mix(in srgb, var(--danger, #f87171) 12%, transparent);
+  color: var(--danger, #f87171);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-error-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mute);
+  font-size: 11.5px;
+}
+
+.tool-row-action-btn,
+.tool-search-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+  outline: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-ui),
+    background var(--duration-fast) var(--ease-ui),
+    color var(--duration-fast) var(--ease-ui);
+}
+
+.tool-row-action-btn {
+  opacity: 0;
+}
+
+.tool-row:hover .tool-row-action-btn,
+.tool-row:focus-within .tool-row-action-btn {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tool-row-action-btn {
+    opacity: 1;
+  }
+}
+
+.tool-row-action-btn:hover,
+.tool-search-open-btn:hover {
+  background: var(--surface-card);
+  color: var(--ink);
 }
 
 .tool-file-pill,
@@ -1203,7 +1340,7 @@
 .tool-file-pill:hover,
 .tool-diff-stats-btn:hover,
 .tool-expand-btn:hover {
-  background: var(--surface-soft);
+  background: var(--surface-card);
 }
 
 .tool-file-pill:focus-visible,
@@ -1226,13 +1363,180 @@
 
 /* Output body — appears only when a tool row is expanded. */
 .tool-output-connector {
-  margin-top: 2px;
-  margin-bottom: 4px;
+  margin-top: 4px;
+  margin-bottom: 6px;
 }
 
-/* "Ran" label */
-.tool-row.is-error .tool-ran-header {
+.tool-ran-output,
+.tool-detail-card {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+
+.tool-ran-output {
+  padding: 8px 10px;
+  max-height: 280px;
+  overflow: auto;
+  color: var(--ink-soft);
+}
+
+.tool-ran-output.is-error,
+.tool-detail-card.is-error {
+  border-color: color-mix(in srgb, var(--danger, #f87171) 42%, var(--hairline));
+}
+
+.tool-ran-output.is-error {
   color: var(--danger, #f87171);
+}
+
+.tool-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--surface-card) 55%, var(--surface-soft));
+}
+
+.tool-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tool-source-badge {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  color: var(--mute);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.tool-detail-target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mute);
+  font-family: var(--font-code, ui-monospace, monospace);
+  font-size: 11.5px;
+}
+
+.tool-detail-copy-btn,
+.tool-detail-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  font-size: 11.5px;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background var(--duration-fast) var(--ease-ui),
+    color var(--duration-fast) var(--ease-ui);
+}
+
+.tool-detail-copy-btn:hover,
+.tool-detail-toggle-btn:hover {
+  background: var(--surface-card);
+  color: var(--ink);
+}
+
+.tool-detail-copy-btn.is-error {
+  color: var(--danger, #f87171);
+}
+
+.tool-detail-pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 280px;
+  overflow: auto;
+  font-family: var(--font-code, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  color: var(--ink-soft);
+  background: transparent;
+}
+
+.tool-detail-pre.is-error {
+  color: var(--danger, #f87171);
+}
+
+.tool-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.tool-search-result-item {
+  padding: 7px 10px;
+}
+
+.tool-search-result-item + .tool-search-result-item {
+  border-top: 1px solid var(--hairline);
+}
+
+.tool-search-result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tool-search-result-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tool-search-result-title {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.tool-search-result-url {
+  color: var(--mute);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-search-result-snippet {
+  margin: 3px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Error rows keep a muted verb while the error icon, Failed pill, and hint carry status. */
+.tool-row.is-error .tool-ran-header:not(.tool-ran-streaming) .tool-ran-label {
+  color: var(--ink-soft);
 }
 
 .tool-ran-label {
@@ -3424,7 +3728,11 @@
 }
 
 .turn-worklog-toggle.has-error {
-  color: var(--danger);
+  color: var(--mute);
+}
+
+.turn-worklog-toggle.has-error:hover {
+  color: var(--ink);
 }
 
 .turn-worklog-chevron {

@@ -17,6 +17,7 @@ import { ThinkingBlock } from './ThinkingBlock'
 import { ToolCallGroup } from './ToolCallGroup'
 import { formatWorkDuration, type Segment } from './worklogChunks'
 import { deriveWorklogFocus } from './worklogFocus'
+import { resolveToolCardState, summarizeTurnWorklog, type TaskStatus } from './worklogSummary'
 
 export { ThinkingBlock } from './ThinkingBlock'
 
@@ -29,7 +30,7 @@ export {
   splitTurnSegments,
 } from './worklogChunks'
 
-export type TaskStatus = 'running' | 'done' | 'error'
+export type { TaskStatus }
 
 export interface TurnWorklogProps {
   segments: Segment[]
@@ -66,6 +67,9 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
     return total
   })
 
+  const cardState = (card: ToolCard) =>
+    resolveToolCardState(card, props.resolveTaskId, props.resolveTaskStatus)
+
   const hasRunning = createMemo(
     () =>
       props.agentStreaming ||
@@ -81,7 +85,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
     for (const seg of visibleSegments()) {
       if (seg.kind !== 'rail') continue
       for (const card of seg.cards) {
-        if (card.isError) failed += 1
+        if (cardState(card) === 'error') failed += 1
       }
     }
     return failed
@@ -168,14 +172,10 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
     if (hasRunning()) {
       const focus = deriveWorklogFocus(visibleSegments(), preparingCount())
       const ms = liveElapsedMs()
-      return ms >= 1_000 ? `${focus} ${formatWorkDuration(ms)}` : focus
+      return ms >= 1_000 ? `${focus} · ${formatWorkDuration(ms)}` : focus
     }
-    const dur =
-      props.durationMs > 0 ? `Worked for ${formatWorkDuration(props.durationMs)}` : 'Worked'
-    const failed = failedCount()
-    return failed > 0 ? `${dur} · ${failed} failed` : dur
+    return summarizeTurnWorklog(visibleSegments(), { durationMs: props.durationMs })
   })
-  const hideNestedGroupSummary = createMemo(() => visibleSegments().length === 1 && foldable())
 
   return (
     <Show
@@ -206,6 +206,9 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                 }}
               >
                 <span class="turn-worklog-label">{summaryLabel()}</span>
+                <Show when={!hasRunning() && failedCount() > 0}>
+                  <span class="worklog-error-pill">{failedCount()} failed</span>
+                </Show>
                 <span class="turn-worklog-chevron" aria-hidden="true">
                   <Show when={expanded()} fallback={<ChevronRight size={13} />}>
                     <ChevronDown size={13} />
@@ -231,7 +234,7 @@ export const TurnWorklog: Component<TurnWorklogProps> = (props) => {
                       cards={segment.cards}
                       groupStreaming={props.agentStreaming}
                       hasFinalText={props.hasFinalText}
-                      hideSummary={hideNestedGroupSummary()}
+                      hideSummary={true}
                       shouldShimmerTool={props.shouldShimmerTool}
                       onFileClick={props.onFileClick}
                       onOpenDiff={props.onOpenDiff}

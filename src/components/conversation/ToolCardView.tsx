@@ -4,14 +4,17 @@ import type { ToolCard } from '../../types/session'
 import { EditToolRow } from './EditToolRow'
 import { FileToolRow } from './FileToolRow'
 import { GenericToolRow } from './GenericToolRow'
-
+import { SearchToolRow } from './SearchToolRow'
 import { ShellToolRow } from './ShellToolRow'
 import { SubagentToolRow } from './SubagentToolRow'
 import { TaskToolRow } from './TaskToolRow'
+import { WebToolRow } from './WebToolRow'
 
 const SHELL_TOOLS = new Set(['bash', 'sh', 'computer_bash', 'run_command'])
 const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'patch', 'apply_patch'])
 const FILE_TOOLS = new Set(['read'])
+const SEARCH_TOOLS = new Set(['grep', 'find', 'glob', 'ls', 'list_dir'])
+const WEB_TOOLS = new Set(['web_fetch', 'web_search'])
 const TASK_TOOLS = new Set(['task'])
 const SUBAGENT_TOOLS = new Set([
   'subagent',
@@ -96,6 +99,20 @@ export const ToolCardView: Component<ToolCardViewProps> = (props) => {
           shimmerActive={props.shimmerActive}
           onFileClick={props.onFileClick}
         />
+      </div>
+    )
+  }
+  if (WEB_TOOLS.has(props.card.toolName)) {
+    return (
+      <div class={shimmerClass()}>
+        <WebToolRow card={props.card} shimmerActive={props.shimmerActive} />
+      </div>
+    )
+  }
+  if (SEARCH_TOOLS.has(props.card.toolName)) {
+    return (
+      <div class={shimmerClass()}>
+        <SearchToolRow card={props.card} shimmerActive={props.shimmerActive} />
       </div>
     )
   }
