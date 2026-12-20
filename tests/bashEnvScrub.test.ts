@@ -74,7 +74,7 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     expect(scrubbed.FC_FONTATIONS).toBeUndefined()
   })
 
-  it('strips ONLY Electron OWN_VARS in PTY shell launch while preserving OPENPI_TERMINAL and user tokens', () => {
+  it('strips Electron OWN_VARS and daemon secrets in PTY shell launch while preserving user tokens and setting OPENPI_TERMINAL', () => {
     const clean = withoutElectronOwnVars({
       PATH: '/usr/bin',
       GITHUB_TOKEN: 'ghp_user_shell',
@@ -90,14 +90,24 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     expect(clean.NO_AT_BRIDGE).toBeUndefined()
 
     const prevRunAsNode = process.env.ELECTRON_RUN_AS_NODE
+    const prevMasterKey = process.env.OPENPI_MASTER_KEY
+    const prevCredDir = process.env.CREDENTIALS_DIRECTORY
     process.env.ELECTRON_RUN_AS_NODE = '1'
+    process.env.OPENPI_MASTER_KEY = 'secret-master'
+    process.env.CREDENTIALS_DIRECTORY = '/run/credentials'
     try {
       const launch = buildShellLaunchConfig('/bin/sh', process.cwd())
       expect(launch.env.ELECTRON_RUN_AS_NODE).toBeUndefined()
+      expect(launch.env.OPENPI_MASTER_KEY).toBeUndefined()
+      expect(launch.env.CREDENTIALS_DIRECTORY).toBeUndefined()
       expect(launch.env.OPENPI_TERMINAL).toBe('1')
     } finally {
       if (prevRunAsNode === undefined) delete process.env.ELECTRON_RUN_AS_NODE
       else process.env.ELECTRON_RUN_AS_NODE = prevRunAsNode
+      if (prevMasterKey === undefined) delete process.env.OPENPI_MASTER_KEY
+      else process.env.OPENPI_MASTER_KEY = prevMasterKey
+      if (prevCredDir === undefined) delete process.env.CREDENTIALS_DIRECTORY
+      else process.env.CREDENTIALS_DIRECTORY = prevCredDir
     }
   })
 

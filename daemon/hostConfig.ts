@@ -73,7 +73,11 @@ export function defaultDataDir(options?: DataDirOptions): string {
   const home = options?.homeDir || env.HOME || env.USERPROFILE || os.homedir()
   if (platform === 'darwin') return pathApi.join(home, 'Library', 'Application Support', 'OpenPi')
   if (platform === 'win32') {
-    const appData = env.APPDATA?.trim() || pathApi.join(home, 'AppData', 'Roaming')
+    const rawAppData = env.APPDATA?.trim()
+    const appData =
+      rawAppData && pathApi.isAbsolute(rawAppData)
+        ? rawAppData
+        : pathApi.join(home, 'AppData', 'Roaming')
     return pathApi.join(appData, 'OpenPi')
   }
   const rawXdg = env.XDG_CONFIG_HOME?.trim()
