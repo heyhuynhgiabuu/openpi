@@ -198,6 +198,8 @@ test('verifies Git/Review Since-Last-Seen, explicit-path commit, and live Resize
     await expect(alphaCard).toBeVisible({ timeout: 15_000 })
     await expect(betaCard).toBeVisible()
     await expect(page.getByRole('button', { name: 'Unreviewed (2)' })).toBeVisible()
+    // Wait until alpha.ts's initial diff loads so Mark seen records alpha=2's hash before alpha=3 is written.
+    await expect(alphaCard.locator('.diff-git-actions')).toBeVisible({ timeout: 10_000 })
 
     await alphaCard.getByRole('button', { name: 'Mark seen' }).click()
     await expect(page.getByRole('button', { name: 'Unreviewed (1)' })).toBeVisible()
