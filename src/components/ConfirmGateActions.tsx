@@ -18,14 +18,14 @@ export function ConfirmGateActions(props: ConfirmGateActionsProps) {
       when={props.rememberOptions && props.rememberOptions.length > 0}
       fallback={
         <>
-          <Show when={props.showCancel !== false && props.onCancel}>
+          <Show when={props.showCancel === true && props.onCancel}>
             <button type="button" class="ask-btn ask-btn-ghost" onClick={() => props.onCancel?.()}>
               Cancel
             </button>
           </Show>
           <button
             type="button"
-            class="ask-btn ask-btn-primary"
+            class="ask-btn ask-btn-secondary"
             onClick={() => props.onConfirm(false)}
           >
             No
@@ -43,13 +43,6 @@ export function ConfirmGateActions(props: ConfirmGateActionsProps) {
       <button type="button" class="ask-btn ask-btn-ghost" onClick={() => props.onConfirm(false)}>
         Deny
       </button>
-      <button
-        type="button"
-        class="ask-btn ask-btn-primary"
-        onClick={() => props.onConfirm(true, 'once')}
-      >
-        Allow once
-      </button>
       <For each={props.rememberOptions ?? []}>
         {(opt) => (
           <button
@@ -61,6 +54,13 @@ export function ConfirmGateActions(props: ConfirmGateActionsProps) {
           </button>
         )}
       </For>
+      <button
+        type="button"
+        class="ask-btn ask-btn-primary"
+        onClick={() => props.onConfirm(true, 'once')}
+      >
+        Allow once
+      </button>
     </Show>
   )
 }

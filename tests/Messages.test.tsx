@@ -148,9 +148,13 @@ describe('AssistantMessageGroup', () => {
     clearLiveActivityTimestampsForTest()
     try {
       const [streaming, setStreaming] = createSignal(true)
+      const singleToolMsg: SessionHistoryMessage = {
+        ...baseMessage,
+        toolCards: [baseMessage.toolCards[1]],
+      }
       const { container } = render(() => (
         <AssistantMessageGroup
-          messages={[baseMessage]}
+          messages={[singleToolMsg]}
           agentStreaming={streaming()}
           displayPreferences={DEFAULT_DISPLAY_PREFERENCES}
         />

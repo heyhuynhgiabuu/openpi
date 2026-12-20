@@ -7,7 +7,7 @@
 import { createSignal, createTrackedEffect, onCleanup } from 'solid-js'
 
 export const OPEN_DIALOG_SELECTOR =
-  'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], .customizations-modal'
+  'dialog[open], [role="dialog"], [role="alertdialog"][aria-modal="true"], [aria-modal="true"], .customizations-modal'
 
 const [overlayCount, setOverlayCount] = createSignal(0)
 

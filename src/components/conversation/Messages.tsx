@@ -19,6 +19,7 @@ import { StepsListCard, StepsProgressTrigger } from './StepsCard'
 import { isSubagentToolName } from './ToolCardView'
 import {
   buildNarrativeChunks,
+  isWorkChunkFoldable,
   type NarrativeChunk,
   type TaskStatus,
   TurnWorklog,
@@ -87,6 +88,15 @@ export const AssistantMessageGroup: Component<AssistantMessageGroupProps> = (pro
 
   const liveActivity = createMemo<LiveActivity | null>(() => {
     if (!props.agentStreaming) return null
+    const tail = chunks[chunks.length - 1]
+    if (
+      tail &&
+      tail.kind === 'work' &&
+      !tail.followedByText &&
+      isWorkChunkFoldable(tail.segments, false, props.displayPreferences.showReasoningSummaries)
+    ) {
+      return null
+    }
     for (let i = props.messages.length - 1; i >= 0; i -= 1) {
       const msg = props.messages[i]
       for (let j = msg.toolCards.length - 1; j >= 0; j -= 1) {

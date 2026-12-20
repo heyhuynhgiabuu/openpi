@@ -436,8 +436,22 @@
   margin: 0.6em 0 0.25em;
   border: none;
 }
+:is(.thinking-body, .subagent-parent-prompt-body) .md-content :is(strong, b, em) {
+  color: inherit;
+}
 .thinking-body .md-content code {
   font-size: 12px;
+}
+:is(.thinking-body, .subagent-parent-prompt-body)
+  .md-content
+  code:not(pre > code, :where(.md-pill code)),
+:root[data-color-scheme='light']
+  :is(.thinking-body, .subagent-parent-prompt-body)
+  .md-content
+  code:not(pre > code, :where(.md-pill code)) {
+  background: var(--surface-soft);
+  border-color: var(--hairline);
+  color: inherit;
 }
 .thinking-body .md-content pre {
   background: transparent;
@@ -605,11 +619,18 @@
 }
 
 .md-content {
-  color: var(--ink);
+  color: var(--ink-soft);
   font-size: var(--conversation-font-size, 15px);
   line-height: 1.68;
   letter-spacing: -0.1px;
   margin-top: 6px;
+}
+.md-content strong,
+.md-content b {
+  color: var(--ink);
+}
+.md-content em {
+  color: color-mix(in oklab, var(--ink-soft) 88%, var(--mute));
 }
 /* Paragraphs */
 .md-content p {
@@ -709,14 +730,19 @@
   color: inherit;
 }
 /* Inline code */
-.md-code-inline {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
-  color: var(--ink);
-  font-size: 0.875em;
-  font-family: inherit;
+.md-content code:not(pre > code, :where(.md-pill code)) {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent) 24%, transparent);
+  color: color-mix(in oklab, var(--accent) 52%, var(--ink));
+  font-size: 0.85em;
+  font-family: var(--font-code);
+}
+:root[data-color-scheme='light'] .md-content code:not(pre > code, :where(.md-pill code)) {
+  background: color-mix(in oklab, var(--accent) 9%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 20%, transparent);
+  color: color-mix(in oklab, var(--accent) 72%, var(--ink));
 }
 /* ── Code block wrapper (shiki output + header) ───────────────────────── */
 .code-block {
@@ -857,14 +883,21 @@
   margin: 1em 0;
 }
 /* Links */
-.md-link {
-  color: var(--ink);
+.md-content a:not(.md-pill) {
+  color: color-mix(in oklab, var(--accent) 55%, var(--ink));
   text-decoration: underline;
   text-underline-offset: 2px;
-  text-decoration-color: var(--hairline-strong);
+  text-decoration-color: color-mix(in oklab, var(--accent) 42%, transparent);
 }
-.md-link:hover {
-  text-decoration-color: var(--ink);
+.md-content :is(a, .md-pill) :is(strong, b, em) {
+  color: inherit;
+}
+.md-content a:not(.md-pill):hover {
+  text-decoration-color: currentColor;
+}
+:root[data-color-scheme='light'] .md-content a:not(.md-pill) {
+  color: color-mix(in oklab, var(--accent) 75%, var(--ink));
+  text-decoration-color: color-mix(in oklab, var(--accent) 45%, transparent);
 }
 /* ── Tables ────────────────────────────────────────────────────── */
 /*
@@ -1605,24 +1638,6 @@
   initial-value: 0.15;
 }
 
-/* Text shimmer for streaming tool name (non-task tool rows) */
-.tool-ran-streaming .tool-ran-label {
-  color: var(--ink);
-  --progress-hi: 1;
-  --progress-lo: 0.55;
-  opacity: var(--progress-hi);
-  animation: tool-name-pulse 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-
-@keyframes tool-name-pulse {
-  0%,
-  100% {
-    opacity: var(--progress-hi, 1);
-  }
-  50% {
-    opacity: var(--progress-lo, 0.55);
-  }
-}
 @keyframes session-progress-pulse {
   0%,
   100% {
@@ -3699,7 +3714,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 12px;
 }
 
 .turn-worklog-toggle {
@@ -3707,6 +3722,8 @@
   align-items: center;
   gap: 6px;
   align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
   padding: 2px 4px;
   margin-left: -4px;
   border: none;
@@ -3720,6 +3737,13 @@
   transition:
     color var(--duration-fast) var(--ease-ui),
     background var(--duration-fast) var(--ease-ui);
+}
+
+.turn-worklog-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .turn-worklog-toggle:hover {
@@ -3788,35 +3812,53 @@
 }
 
 .live-activity-label {
+  color: var(--mute);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: linear-gradient(90deg, var(--mute) 0%, var(--ink-soft) 50%, var(--mute) 100%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .live-activity-label {
-    animation: live-shimmer 2.2s linear infinite;
+.tool-ran-streaming .tool-ran-label {
+  color: var(--ink-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root:not([data-reduced-motion='true']) .shimmer-text,
+  :root:not([data-reduced-motion='true']) .live-activity-label,
+  :root:not([data-reduced-motion='true']) .tool-ran-streaming .tool-ran-label {
+    background-image: linear-gradient(
+      105deg,
+      var(--shimmer-base) 44%,
+      var(--shimmer-peak) 50%,
+      var(--shimmer-base) 56%
+    );
+    background-size: 260% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: live-shimmer 1.8s linear infinite;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .live-activity-label {
+@media (forced-colors: active) {
+  .shimmer-text,
+  .live-activity-label,
+  .tool-ran-streaming .tool-ran-label {
     background: none;
-    color: var(--mute);
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    color: CanvasText;
+    animation: none;
   }
 }
 
 @keyframes live-shimmer {
-  0% {
+  from {
     background-position: 100% 0;
   }
-  100% {
-    background-position: -100% 0;
+  to {
+    background-position: 0% 0;
   }
 }
 
@@ -3891,7 +3933,7 @@
   gap: 4px;
   padding: 0 6px;
   margin: 0 1px;
-  border: 1px solid var(--hairline);
+  border: 1px solid color-mix(in oklab, var(--accent) 22%, var(--hairline));
   border-radius: 5px;
   background: var(--surface-soft);
   color: var(--ink-soft, var(--ink));
@@ -3909,7 +3951,7 @@
 
 .md-content .md-pill:hover {
   background: var(--surface-card);
-  border-color: var(--hairline-strong);
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--hairline-strong));
   color: var(--ink);
 }
 
@@ -4475,4 +4517,66 @@
 .ask-dock-submit:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* ── Docked Confirm Permission Gate (above Composer) ───────────────────── */
+.confirm-dock-card {
+  background: var(--surface-card);
+  border-color: var(--hairline-strong);
+}
+
+.confirm-dock-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+}
+
+.confirm-dock-icon {
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.confirm-dock-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.confirm-dock-queue-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  color: var(--mute);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.confirm-dock-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px 10px;
+}
+
+.confirm-dock-body .ask-modal-code {
+  max-height: 150px;
+}
+
+.confirm-dock-actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--hairline);
 }

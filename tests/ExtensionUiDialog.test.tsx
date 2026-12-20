@@ -143,4 +143,35 @@ describe('ExtensionUiDialog — keyed back-to-back gate transitions (P0-5)', () 
     expect(getByText('.pi/mcp.json (project MCP servers)')).toBeTruthy()
     expect(getByText('Confirm trust')).toBeTruthy()
   })
+
+  it('renders confirm message in pre.ask-modal-code and distinct No/Yes button variants', () => {
+    const req: ExtensionUiRequest = {
+      id: 'gate:7:k7',
+      method: 'confirm',
+      title: 'Allow shell command during Plan mode?',
+      message: 'git status --short',
+    }
+    const { container, getByRole, queryByRole } = render(() => (
+      <ExtensionUiDialog
+        request={req}
+        onConfirm={vi.fn()}
+        onSelect={vi.fn()}
+        onInput={vi.fn()}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    ))
+
+    const overlay = container.querySelector('.extension-ui-overlay')
+    expect(overlay).not.toBeNull()
+    expect(overlay?.classList.contains('ask-overlay')).toBe(false)
+    const modal = container.querySelector('.ask-modal')
+    const title = container.querySelector('.ask-modal-title')
+    expect(modal?.getAttribute('aria-labelledby')).toBe(title?.getAttribute('id'))
+    const code = container.querySelector('.ask-modal-body pre.ask-modal-code')
+    expect(code?.textContent).toBe('git status --short')
+    expect(queryByRole('button', { name: 'Cancel' })).toBeNull()
+    expect(getByRole('button', { name: 'No' }).className).toContain('ask-btn-secondary')
+    expect(getByRole('button', { name: 'Yes' }).className).toContain('ask-btn-primary')
+  })
 })
