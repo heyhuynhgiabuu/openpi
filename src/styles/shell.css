@@ -1055,6 +1055,7 @@ body.panel-dragging {
 .main-panel-preview {
   position: relative;
   flex: 0 1 auto;
+  /* Keep 320px / 820px / 64vw / 360px in sync with PREVIEW_MIN / PREVIEW_MAX / PREVIEW_MAX_VIEWPORT_RATIO / CONVERSATION_MIN_WIDTH in src/hooks/useWorkbenchLayout.ts. */
   min-width: min(320px, 100%);
   max-width: min(820px, 64vw, calc(100% - 360px));
   min-height: 0;

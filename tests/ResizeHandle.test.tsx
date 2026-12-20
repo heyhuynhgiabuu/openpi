@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ResizeHandle } from '../src/components/ResizeHandle'
 
@@ -18,6 +19,9 @@ describe('ResizeHandle', () => {
     expect(handle.getAttribute('tabindex')).toBe('0')
     expect(handle.getAttribute('aria-label')).toBe('Resize panel horizontally')
     expect(handle.getAttribute('aria-orientation')).toBe('vertical')
+    expect(handle.getAttribute('aria-valuenow')).toBeNull()
+    expect(handle.getAttribute('aria-valuemin')).toBeNull()
+    expect(handle.getAttribute('aria-valuemax')).toBeNull()
 
     const right = new KeyboardEvent('keydown', {
       key: 'ArrowRight',
@@ -74,5 +78,36 @@ describe('ResizeHandle', () => {
     expect(up.defaultPrevented).toBe(true)
     expect(onResize).toHaveBeenLastCalledWith(-48)
     expect(onResizeEnd).toHaveBeenCalledTimes(2)
+  })
+
+  it('exposes rounded reactive aria-valuenow/min/max and omits non-finite values', () => {
+    const [valueNow, setValueNow] = createSignal<number>(260.4)
+    const { getByRole } = render(() => (
+      <ResizeHandle
+        direction="horizontal"
+        ariaLabel="Resize sessions sidebar"
+        valueNow={valueNow()}
+        valueMin={200}
+        valueMax={400}
+        onResize={vi.fn()}
+      />
+    ))
+
+    const handle = getByRole('separator', { name: 'Resize sessions sidebar' })
+    expect(handle.getAttribute('aria-valuenow')).toBe('260')
+    expect(handle.getAttribute('aria-valuemin')).toBe('200')
+    expect(handle.getAttribute('aria-valuemax')).toBe('400')
+
+    setValueNow(312.6)
+    flush()
+    expect(handle.getAttribute('aria-valuenow')).toBe('313')
+
+    setValueNow(Number.NaN)
+    flush()
+    expect(handle.getAttribute('aria-valuenow')).toBeNull()
+
+    setValueNow(Number.POSITIVE_INFINITY)
+    flush()
+    expect(handle.getAttribute('aria-valuenow')).toBeNull()
   })
 })

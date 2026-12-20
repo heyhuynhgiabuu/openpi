@@ -3,8 +3,6 @@
 import { createMemo, createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
-import { isInlineSubagentGate, pendingExtensionUiRequests } from '../../lib/extensionUiStore'
-import * as pt from '../../lib/previewTabs'
 import { useAppearanceState } from '../../lib/useAppearanceState'
 import { ResizeHandle } from '../ResizeHandle'
 import type { ConversationPreviewSplitProps } from './conversationWorkspaceTypes'
@@ -13,6 +11,7 @@ import { ReviewSplitView } from './ReviewSplitView'
 import { SidePanelFilesView } from './SidePanelFileRail'
 import { SidePanelHeader } from './SidePanelHeader'
 import { SubagentBlockedBanner } from './SubagentBlockedBanner'
+import { usePreviewContainerBounds, usePreviewTabState } from './usePreviewTabState'
 
 const GitHistoryTab = lazy(() =>
   import('../git/GitHistoryTab').then((m) => ({ default: m.GitHistoryTab }))
@@ -30,62 +29,35 @@ const BrowserTab = lazy(() =>
   import('../browser/BrowserTab').then((m) => ({ default: m.BrowserTab }))
 )
 
-const RAIL_MIN_PANEL_WIDTH = 640
-
 export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
   const fm = props.fm
   const appearance = useAppearanceState()
   const fileCache = useFileContentCache()
   const [hasOpenedOnce, setHasOpenedOnce] = createSignal(false)
   const [subagentRailOpen, setSubagentRailOpen] = createSignal(false)
+  const [previewEl, setPreviewEl] = createSignal<HTMLDivElement | undefined>(undefined)
 
   createTrackedEffect(() => {
     if (props.sidePanelOpen && fm.openFiles().length > 0) setHasOpenedOnce(true)
   })
-  const fileTabs = createMemo(() => fm.openFiles().filter((t) => !pt.isSpecialPreviewTab(t)))
-  const hasFilesEmptyTab = createMemo(() => fm.openFiles().some(pt.isFilesPreviewTab))
-  const hasReviewTab = createMemo(() => fm.openFiles().some(pt.isDiffPreviewTab))
-  const hasHistoryTab = createMemo(() => fm.openFiles().some(pt.isHistoryPreviewTab))
-  const hasNewTab = createMemo(() => fm.openFiles().some(pt.isNewPreviewTab))
-  const hasSideQuestionTab = createMemo(() => fm.openFiles().some(pt.isSideQuestionTab))
-  const hasBrowserTab = createMemo(() => fm.openFiles().some(pt.isBrowserTab))
-
-  const isFilesEmptyActive = createMemo(() => pt.isFilesPreviewTab(props.activePreviewTab()))
-  const activeRealFilePath = createMemo(() => {
-    const tab = props.activePreviewTab()
-    return tab && !pt.isSpecialPreviewTab(tab) ? tab : null
+  const bounds = usePreviewContainerBounds(
+    () => props.sidePanelOpen && !props.sidePanelExpanded && fm.openFiles().length > 0,
+    previewEl
+  )
+  const tabs = usePreviewTabState({
+    openFiles: () => fm.openFiles(),
+    activePreviewTab: () => props.activePreviewTab(),
+    sidePanelOpen: () => props.sidePanelOpen,
+    sidePanelExpanded: () => props.sidePanelExpanded,
+    fileRailOpen: () => props.fileRailOpen,
+    changesRailOpen: () => props.changesRailOpen,
+    subagentRailOpen,
+    previewWidth: () => props.previewWidth,
+    containerWidth: bounds.containerWidth,
+    viewportWidth: bounds.viewportWidth,
+    activeParentConversationId: () => props.activeParentConversationId,
+    subagents: () => props.subagents,
   })
-  const isFileOrFilesActive = createMemo(
-    () => isFilesEmptyActive() || activeRealFilePath() !== null
-  )
-  const isReviewActive = createMemo(() => pt.isDiffPreviewTab(props.activePreviewTab()))
-  const isHistoryActive = createMemo(() => pt.isHistoryPreviewTab(props.activePreviewTab()))
-  const isNewTabActive = createMemo(() => pt.isNewPreviewTab(props.activePreviewTab()))
-  const isSideQuestionActive = createMemo(() => pt.isSideQuestionTab(props.activePreviewTab()))
-  const isBrowserActive = createMemo(() => pt.isBrowserTab(props.activePreviewTab()))
-  const activeSubagentId = createMemo(() => pt.parseSubagentPreviewTab(props.activePreviewTab()))
-  const showSubagentRailToggle = createMemo(
-    () =>
-      activeSubagentId() !== null &&
-      (props.subagents.some((node) => node.childConversationIds.length > 0) ||
-        pendingExtensionUiRequests().some((req) =>
-          isInlineSubagentGate(req, props.activeParentConversationId)
-        ))
-  )
-
-  const fileRailVisible = createMemo(
-    () => props.sidePanelOpen && isFileOrFilesActive() && props.fileRailOpen
-  )
-  const changesRailVisible = createMemo(
-    () => props.sidePanelOpen && isReviewActive() && props.changesRailOpen
-  )
-  const effectiveWidth = createMemo(() => {
-    const subRail = props.sidePanelOpen && showSubagentRailToggle() && subagentRailOpen()
-    return fileRailVisible() || changesRailVisible() || subRail
-      ? Math.max(props.previewWidth, RAIL_MIN_PANEL_WIDTH)
-      : props.previewWidth
-  })
-  const showResizeHandle = createMemo(() => props.sidePanelOpen && !props.sidePanelExpanded)
   const sideQuestionSessionKey = createMemo(() =>
     props.activeParentConversationId !== null
       ? `durable://${props.activeParentConversationId}`
@@ -94,7 +66,7 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
   const requestedGitPath = createMemo(() => fm.activeDiff()?.path ?? null)
 
   const gitHistoryState = useGitHistoryState({
-    activeTab: () => (props.sidePanelOpen && isHistoryActive() ? 'history' : 'changes'),
+    activeTab: () => (props.sidePanelOpen && tabs.isHistoryActive() ? 'history' : 'changes'),
     cwd: () => props.cwd,
     isMounted: () => true,
   })
@@ -105,27 +77,37 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
       props.sidePanelOpen &&
       props.sidePanelExpanded &&
       appearance().floatingChatInput &&
-      !isBrowserActive() &&
-      !isSideQuestionActive() &&
-      activeSubagentId() === null
+      !tabs.isBrowserActive() &&
+      !tabs.isSideQuestionActive() &&
+      tabs.activeSubagentId() === null
   )
 
   return (
     <Show when={hasOpenedOnce() && fm.openFiles().length > 0}>
-      <Show when={showResizeHandle()}>
-        <ResizeHandle direction="horizontal" onResize={props.onResizePreview} />
+      <Show when={tabs.showResizeHandle()}>
+        <ResizeHandle
+          direction="horizontal"
+          ariaLabel="Resize side panel"
+          valueNow={tabs.effectiveWidth()}
+          valueMin={tabs.effectiveMinWidth()}
+          valueMax={tabs.effectiveMaxWidth()}
+          onResize={(delta) =>
+            props.onResizePreview(delta, tabs.effectiveMinWidth(), tabs.effectiveMaxWidth())
+          }
+        />
       </Show>
       <div
+        ref={setPreviewEl}
         class={`main-panel-preview${showFloatingChat() ? ' main-panel-preview--floating-chat' : ''}`}
         hidden={!props.sidePanelOpen}
-        style={props.sidePanelExpanded ? undefined : { width: `${effectiveWidth()}px` }}
+        style={props.sidePanelExpanded ? undefined : { width: `${tabs.effectiveWidth()}px` }}
       >
         <SidePanelHeader
           files={fm.openFiles()}
           activeIndex={fm.activeFileIdx()}
           subagents={props.subagents}
           expanded={props.sidePanelExpanded}
-          showSubagentRailToggle={showSubagentRailToggle()}
+          showSubagentRailToggle={tabs.showSubagentRailToggle()}
           subagentRailOpen={subagentRailOpen()}
           onSelect={(index) => fm.setActiveFileIdx(index)}
           onCloseTab={fm.closeFile}
@@ -139,7 +121,7 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
           <SubagentBlockedBanner
             activeRootConversationId={props.activeParentConversationId}
             subagents={props.subagents}
-            excludeChildConversationId={activeSubagentId()}
+            excludeChildConversationId={tabs.activeSubagentId()}
             compact
             onOpenSubagent={(childId) => fm.openSubagentTab(childId, true)}
           />
@@ -147,20 +129,20 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
 
         <div class="main-panel-preview-body">
           <Loading>
-            <div class="preview-tab-panel" hidden={!isFileOrFilesActive()}>
+            <div class="preview-tab-panel" hidden={!tabs.isFileOrFilesActive()}>
               <SidePanelFilesView
                 cwd={props.cwd}
                 workspaceName={props.workspaceName}
-                fileTabs={fileTabs()}
+                fileTabs={tabs.fileTabs()}
                 activePreviewTab={props.activePreviewTab()}
-                activeRealFilePath={activeRealFilePath()}
-                hasFilesEmptyTab={hasFilesEmptyTab()}
-                isFilesEmptyActive={isFilesEmptyActive()}
+                activeRealFilePath={tabs.activeRealFilePath()}
+                hasFilesEmptyTab={tabs.hasFilesEmptyTab()}
+                isFilesEmptyActive={tabs.isFilesEmptyActive()}
                 sidePanelOpen={props.sidePanelOpen}
                 fileSearchOpen={fm.fileSearchOpen()}
                 fileFindOpen={fm.fileFindOpen()}
                 fileRailOpen={props.fileRailOpen}
-                fileRailVisible={fileRailVisible()}
+                fileRailVisible={tabs.fileRailVisible()}
                 onToggleFileRail={props.onToggleFileRail}
                 onRequestFileSearch={props.onRequestFileSearch}
                 onFindOpened={props.onFindOpened}
@@ -172,8 +154,8 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
               />
             </div>
 
-            <Show when={hasReviewTab()}>
-              <div class="preview-tab-panel" hidden={!isReviewActive()}>
+            <Show when={tabs.hasReviewTab()}>
+              <div class="preview-tab-panel" hidden={!tabs.isReviewActive()}>
                 <ReviewSplitView
                   cwd={props.cwd}
                   source={props.reviewSource()}
@@ -200,8 +182,8 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
               </div>
             </Show>
 
-            <Show when={hasNewTab()}>
-              <div class="preview-tab-panel" hidden={!isNewTabActive()}>
+            <Show when={tabs.hasNewTab()}>
+              <div class="preview-tab-panel" hidden={!tabs.isNewTabActive()}>
                 <NewTabLauncher
                   subagents={props.subagents}
                   changeCount={props.changeCount}
@@ -218,10 +200,10 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
               </div>
             </Show>
 
-            <Show when={hasBrowserTab()}>
-              <div class="preview-tab-panel" hidden={!isBrowserActive()}>
+            <Show when={tabs.hasBrowserTab()}>
+              <div class="preview-tab-panel" hidden={!tabs.isBrowserActive()}>
                 <BrowserTab
-                  active={isBrowserActive}
+                  active={tabs.isBrowserActive}
                   onAttachConsole={fm.addBrowserConsole}
                   onAttachImage={fm.addAttachedImage}
                   onTrackPendingImage={fm.trackPendingImage}
@@ -231,8 +213,8 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
               </div>
             </Show>
 
-            <Show when={hasSideQuestionTab()}>
-              <div class="preview-tab-panel" hidden={!isSideQuestionActive()}>
+            <Show when={tabs.hasSideQuestionTab()}>
+              <div class="preview-tab-panel" hidden={!tabs.isSideQuestionActive()}>
                 <SideQuestionTab
                   cwd={props.cwd}
                   sessionKey={sideQuestionSessionKey()}
@@ -243,7 +225,7 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
               </div>
             </Show>
 
-            <Show when={activeSubagentId()}>
+            <Show when={tabs.activeSubagentId()}>
               {(childId) => (
                 <div class="preview-tab-panel">
                   <SubagentInspectorTab
@@ -262,8 +244,8 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
               )}
             </Show>
 
-            <Show when={hasHistoryTab()}>
-              <div class="preview-tab-panel" hidden={!isHistoryActive()}>
+            <Show when={tabs.hasHistoryTab()}>
+              <div class="preview-tab-panel" hidden={!tabs.isHistoryActive()}>
                 <GitHistoryTab
                   history={gitHistoryState.history()}
                   historyQuery={gitHistoryState.historyQuery()}
