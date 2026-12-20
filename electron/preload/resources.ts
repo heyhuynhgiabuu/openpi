@@ -67,6 +67,8 @@ export const resourcesApi = {
     ipcRenderer.invoke(IPC.REMOVE_PROVIDER_KEY, { provider }),
   loginProvider: (providerId: string): Promise<void> =>
     ipcRenderer.invoke(IPC.LOGIN_PROVIDER, { providerId }),
+  cancelProviderLogin: (providerId?: string): Promise<void> =>
+    ipcRenderer.invoke(IPC.CANCEL_PROVIDER_LOGIN, providerId ? { providerId } : {}),
   logoutProvider: (providerId: string): Promise<void> =>
     ipcRenderer.invoke(IPC.LOGOUT_PROVIDER, { providerId }),
   resolveProviderPrompt: (providerId: string, value: string): Promise<void> =>

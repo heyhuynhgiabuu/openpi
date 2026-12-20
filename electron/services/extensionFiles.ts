@@ -5,8 +5,9 @@
  * file Pi loads but this module skips is a customization the panel never shows.
  */
 
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { z } from 'zod'
 
 /**
  * Entry extensions Pi's loader accepts (`isExtensionFile` in the SDK): `.ts` and
@@ -14,6 +15,20 @@ import path from 'node:path'
  * Customizations panel.
  */
 const EXTENSION_ENTRY_EXTENSIONS = new Set(['.ts', '.js'])
+const INDEX_ENTRY_NAMES = ['index.ts', 'index.js'] as const
+
+const packageManifestSchema = z.object({
+  pi: z
+    .object({
+      extensions: z.array(z.string()),
+    })
+    .optional(),
+})
+
+export interface CollectExtensionFilesOptions {
+  /** When true (configured via settings.json), accept any existing file regardless of extension. */
+  explicit?: boolean
+}
 
 export function isExtensionEntryFile(filePath: string): boolean {
   return EXTENSION_ENTRY_EXTENSIONS.has(path.extname(filePath))
@@ -32,6 +47,23 @@ interface ResolvedEntry {
   isDirectory: boolean
 }
 
+function isWithinRoot(rootReal: string, candidateReal: string): boolean {
+  const rel = path.relative(rootReal, candidateReal)
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+function safeRealpath(targetPath: string): string | null {
+  try {
+    return realpathSync(targetPath)
+  } catch {
+    return null
+  }
+}
+
+function uniqueSorted(paths: readonly string[]): string[] {
+  return [...new Set(paths)].sort((a, b) => a.localeCompare(b))
+}
+
 /** Pi follows a symlinked entry; a dangling link contributes nothing. */
 function describeEntry(dir: string, entry: DirEntryLike): ResolvedEntry {
   if (!entry.isSymbolicLink()) {
@@ -45,37 +77,164 @@ function describeEntry(dir: string, entry: DirEntryLike): ResolvedEntry {
   }
 }
 
-/**
- * The entry files a directory contributes, sorted for a stable listing: every
- * visible `*.ts`/`*.js` file, plus `index.ts` or `index.js` inside a
- * subdirectory. Takes the listing as data so the ordering is testable.
- */
-export function selectExtensionEntries(entries: readonly ResolvedEntry[], dir: string): string[] {
-  const files: string[] = []
+function findRootIndex(entries: readonly ResolvedEntry[], dir: string): string | null {
+  for (const indexName of INDEX_ENTRY_NAMES) {
+    if (entries.some((entry) => entry.isFile && entry.name === indexName)) {
+      return path.join(dir, indexName)
+    }
+  }
+  return null
+}
 
+function findDirIndex(dirPath: string): string | null {
+  for (const indexName of INDEX_ENTRY_NAMES) {
+    const indexPath = path.join(dirPath, indexName)
+    if (existsSync(indexPath)) {
+      try {
+        if (statSync(indexPath).isFile()) return indexPath
+      } catch {
+        continue
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Reads `package.json#pi.extensions` if present and contained within `dir`.
+ * Returns `null` when missing/invalid so callers fall back to directory scanning.
+ * Returns an array (including `[]`) when the manifest explicitly declares `pi.extensions`.
+ */
+function readManifestExtensions(dir: string, visitedDirs: Set<string>): string[] | null {
+  const pkgPath = path.join(dir, 'package.json')
+  if (!existsSync(pkgPath)) return null
+
+  const rootReal = safeRealpath(dir)
+  const pkgReal = safeRealpath(pkgPath)
+  if (!rootReal || !pkgReal || !isWithinRoot(rootReal, pkgReal)) return null
+
+  let rawJson: unknown
+  try {
+    rawJson = JSON.parse(readFileSync(pkgReal, 'utf-8'))
+  } catch {
+    return null
+  }
+  const parsed = packageManifestSchema.safeParse(rawJson)
+  if (!parsed.success || parsed.data.pi?.extensions === undefined) return null
+
+  const collected: string[] = []
+  for (const rawEntry of parsed.data.pi.extensions) {
+    if (!rawEntry || !rawEntry.trim() || rawEntry.includes('\0') || path.isAbsolute(rawEntry)) {
+      continue
+    }
+    const candidate = path.resolve(dir, rawEntry)
+    const candidateReal = safeRealpath(candidate)
+    if (!candidateReal || !isWithinRoot(rootReal, candidateReal)) continue
+
+    let stats: ReturnType<typeof statSync>
+    try {
+      stats = statSync(candidateReal)
+    } catch {
+      continue
+    }
+    if (stats.isFile()) {
+      collected.push(candidate)
+    } else if (stats.isDirectory()) {
+      collected.push(...collectDirectory(candidate, visitedDirs, rootReal))
+    }
+  }
+
+  return uniqueSorted(collected)
+}
+
+function selectEntriesWithVisited(
+  entries: readonly ResolvedEntry[],
+  dir: string,
+  visitedDirs: Set<string>,
+  confinementRoot: string | null
+): string[] {
+  const rootIndex = findRootIndex(entries, dir)
+  if (rootIndex) {
+    if (confinementRoot) {
+      const rootIndexReal = safeRealpath(rootIndex)
+      if (!rootIndexReal || !isWithinRoot(confinementRoot, rootIndexReal)) return []
+    }
+    return [rootIndex]
+  }
+
+  const files: string[] = []
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue
     const entryPath = path.join(dir, entry.name)
+    const entryReal = confinementRoot || entry.isDirectory ? safeRealpath(entryPath) : null
+    if (confinementRoot && (!entryReal || !isWithinRoot(confinementRoot, entryReal))) continue
     if (entry.isFile && isExtensionEntryFile(entryPath)) {
       files.push(entryPath)
       continue
     }
     if (entry.isDirectory) {
-      // Pi resolves a directory's entry points as index.ts then index.js.
-      for (const indexName of ['index.ts', 'index.js']) {
-        const indexPath = path.join(entryPath, indexName)
-        if (existsSync(indexPath) && statSync(indexPath).isFile()) {
-          files.push(indexPath)
-          break
+      if (!entryReal || visitedDirs.has(entryReal)) continue
+      visitedDirs.add(entryReal)
+      const manifestEntries = readManifestExtensions(entryPath, visitedDirs)
+      if (manifestEntries !== null) {
+        files.push(...manifestEntries)
+        continue
+      }
+      const indexPath = findDirIndex(entryPath)
+      if (indexPath) {
+        if (confinementRoot) {
+          const indexReal = safeRealpath(indexPath)
+          if (!indexReal || !isWithinRoot(confinementRoot, indexReal)) continue
         }
+        files.push(indexPath)
       }
     }
   }
 
-  return files.sort((a, b) => a.localeCompare(b))
+  return uniqueSorted(files)
 }
 
-export function collectExtensionFiles(targetPath: string): string[] {
+function collectDirectory(
+  dirPath: string,
+  visitedDirs: Set<string>,
+  confinementRoot: string | null
+): string[] {
+  const dirReal = safeRealpath(dirPath)
+  if (!dirReal || visitedDirs.has(dirReal)) return []
+  visitedDirs.add(dirReal)
+
+  const manifestEntries = readManifestExtensions(dirPath, visitedDirs)
+  if (manifestEntries !== null) return manifestEntries
+
+  let entries: ResolvedEntry[]
+  try {
+    entries = readdirSync(dirPath, { withFileTypes: true }).map((entry) =>
+      describeEntry(dirPath, entry)
+    )
+  } catch {
+    return []
+  }
+
+  return selectEntriesWithVisited(entries, dirPath, visitedDirs, confinementRoot)
+}
+
+/**
+ * The entry files a directory contributes, sorted for a stable listing: a root
+ * `index.ts`/`index.js` suppresses siblings; otherwise every visible `*.ts`/`*.js`
+ * file, plus manifest entries or `index.ts`/`index.js` inside each subdirectory.
+ * Takes the listing as data so the ordering is testable.
+ */
+export function selectExtensionEntries(entries: readonly ResolvedEntry[], dir: string): string[] {
+  const visitedDirs = new Set<string>()
+  const dirReal = safeRealpath(dir)
+  if (dirReal) visitedDirs.add(dirReal)
+  return selectEntriesWithVisited(entries, dir, visitedDirs, null)
+}
+
+export function collectExtensionFiles(
+  targetPath: string,
+  options?: CollectExtensionFilesOptions
+): string[] {
   const resolvedPath = path.resolve(targetPath)
   let stats: ReturnType<typeof statSync>
   try {
@@ -85,19 +244,10 @@ export function collectExtensionFiles(targetPath: string): string[] {
     return []
   }
   if (stats.isFile()) {
-    if (isExtensionEntryFile(resolvedPath)) return [resolvedPath]
+    if (options?.explicit === true || isExtensionEntryFile(resolvedPath)) return [resolvedPath]
     return []
   }
   if (!stats.isDirectory()) return []
 
-  let entries: ResolvedEntry[]
-  try {
-    entries = readdirSync(resolvedPath, { withFileTypes: true }).map((entry) =>
-      describeEntry(resolvedPath, entry)
-    )
-  } catch {
-    return []
-  }
-
-  return selectExtensionEntries(entries, resolvedPath)
+  return collectDirectory(resolvedPath, new Set<string>(), null)
 }

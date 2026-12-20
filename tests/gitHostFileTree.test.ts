@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { rmDirWithRetry } from './helpers/gitRepo'
 import { enrichTree } from '../electron/git/gitFileTree'
 import {
   checkoutBranch,
@@ -76,15 +77,8 @@ function flattenTreePaths(tree: ReturnType<typeof getFileTree>): string[] {
 }
 
 afterEach(() => {
-  if (tmp) {
-    rmSync(tmp, {
-      recursive: true,
-      force: true,
-      maxRetries: 5,
-      retryDelay: 100,
-    })
-    tmp = null
-  }
+  rmDirWithRetry(tmp ?? undefined)
+  tmp = null
 })
 
 describe('getFileTree', () => {

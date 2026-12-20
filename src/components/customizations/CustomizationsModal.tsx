@@ -185,6 +185,7 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                           mcpStatus={state.inventory()?.mcpStatus}
                           loading={state.loading()}
                           workspaceTrusted={state.inventory()?.workspaceTrusted}
+                          highlightedSectionId={state.highlightedSectionId()}
                           onTrustWorkspace={
                             props.cwd ? () => void state.trustWorkspace() : undefined
                           }

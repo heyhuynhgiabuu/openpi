@@ -34,6 +34,7 @@ interface ProviderListViewProps {
   onRemoveKey: (providerId: string) => void
   onRemoveCustom: (providerId: string) => void
   onSubscriptionLogin: (providerId: string) => void
+  onCancelLogin: (providerId: string) => void
   onSubscriptionLogout: (providerId: string) => void
   onResolvePrompt: (providerId: string) => void
   onSelectOption: (providerId: string, optionId: string) => void
@@ -134,6 +135,7 @@ export function ProviderListView(props: ProviderListViewProps) {
                     onPromptInput={props.onPromptInput}
                     onPromptRef={props.onPromptRef}
                     onLogin={props.onSubscriptionLogin}
+                    onCancelLogin={props.onCancelLogin}
                     onLogout={props.onSubscriptionLogout}
                     onResolvePrompt={props.onResolvePrompt}
                     onSelectOption={props.onSelectOption}

@@ -203,6 +203,7 @@ export const IPC = {
   SET_PROVIDER_KEY: 'openpi:set-provider-key',
   REMOVE_PROVIDER_KEY: 'openpi:remove-provider-key',
   LOGIN_PROVIDER: 'openpi:login-provider',
+  CANCEL_PROVIDER_LOGIN: 'openpi:cancel-provider-login',
   LOGOUT_PROVIDER: 'openpi:logout-provider',
   PROVIDER_LOGIN_EVENT: 'openpi:provider-login-event',
   RESOLVE_PROVIDER_PROMPT: 'openpi:resolve-provider-prompt',

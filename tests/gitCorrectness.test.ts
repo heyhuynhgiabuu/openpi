@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getGitFileDiff } from '../electron/git/gitFileDiff'
 import { getGitHistory } from '../electron/git/gitHistory'
 import { parseNumstatByCommit } from '../electron/git/gitHistoryStats'
+import { rmDirWithRetry } from './helpers/gitRepo'
 
 let repo: string
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
@@ -21,7 +22,7 @@ beforeEach(() => {
   git('config', 'user.name', 't')
   git('config', 'commit.gpgsign', 'false')
 })
-afterEach(() => fs.rmSync(repo, { recursive: true, force: true }))
+afterEach(() => rmDirWithRetry(repo))
 
 describe('git history stats', () => {
   it('sums numstat per commit, including the root commit and binary files', async () => {

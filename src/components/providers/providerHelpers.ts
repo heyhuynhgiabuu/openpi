@@ -91,6 +91,7 @@ export type LoginPhase =
       message: string
       authUrl?: string
       authInstructions?: string
+      deviceCode?: string
     }
   | {
       phase: 'prompting'
@@ -98,6 +99,9 @@ export type LoginPhase =
       message: string
       placeholder?: string
       allowEmpty?: boolean
+      authUrl?: string
+      authInstructions?: string
+      deviceCode?: string
     }
   | {
       phase: 'selecting'

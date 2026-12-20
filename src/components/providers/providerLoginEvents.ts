@@ -27,14 +27,37 @@ function activeProviderId(phase: LoginPhase): string | null {
   }
 }
 
+interface CarriedAuth {
+  authUrl?: string
+  authInstructions?: string
+  deviceCode?: string
+}
+
+function carriedAuth(phase: LoginPhase): CarriedAuth {
+  if (phase.phase !== 'connecting' && phase.phase !== 'prompting') return {}
+  const carried: CarriedAuth = {}
+  if (phase.authUrl) carried.authUrl = phase.authUrl
+  if (phase.authInstructions) carried.authInstructions = phase.authInstructions
+  if (phase.deviceCode) carried.deviceCode = phase.deviceCode
+  return carried
+}
+
 export function handleProviderLoginEvent(context: ProviderLoginEventContext) {
   const { event } = context
 
   switch (event.type) {
     case 'progress':
-      context.setLoginPhase((prev) =>
-        activeProviderId(prev) ? { ...prev, message: event.message } : prev
-      )
+      context.setLoginPhase((prev) => {
+        const providerId = activeProviderId(prev)
+        if (!providerId) return prev
+        if (prev.phase === 'selecting') return { ...prev, message: event.message }
+        return {
+          phase: 'connecting',
+          providerId,
+          message: event.message,
+          ...carriedAuth(prev),
+        }
+      })
       break
     case 'auth':
       context.setLoginPhase((prev) => {
@@ -59,7 +82,7 @@ export function handleProviderLoginEvent(context: ProviderLoginEventContext) {
               providerId,
               message: 'Complete sign-in in your browser',
               authUrl: event.verificationUri,
-              authInstructions: `Enter code: ${event.userCode}`,
+              deviceCode: event.userCode,
             }
           : prev
       })
@@ -75,6 +98,7 @@ export function handleProviderLoginEvent(context: ProviderLoginEventContext) {
               message: event.message,
               placeholder: event.placeholder,
               allowEmpty: event.allowEmpty,
+              ...carriedAuth(prev),
             }
           : prev
       })

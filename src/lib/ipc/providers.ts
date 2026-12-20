@@ -67,6 +67,12 @@ export const loginProviderSchema = z.object({
 })
 export type LoginProvider = z.infer<typeof loginProviderSchema>
 
+export const cancelProviderLoginSchema = z
+  .object({ providerId: z.string().min(1).optional() })
+  .optional()
+  .default({})
+export type CancelProviderLogin = z.infer<typeof cancelProviderLoginSchema>
+
 export const logoutProviderSchema = z.object({
   providerId: z.string().min(1),
 })

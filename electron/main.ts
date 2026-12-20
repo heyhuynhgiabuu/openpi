@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { registerLazyOAuthFlows } from '@earendil-works/pi-ai/lazy-oauth'
 import { IPC, type OutputLine } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
@@ -213,6 +213,7 @@ app
       getAgentDir,
       emitSidecarMessage: handleSidecarMessage,
       emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
+      openExternal: (url) => shell.openExternal(url),
       onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
       onActivityUpdate: (entry) => mainWindow?.webContents.send(IPC.SESSION_ACTIVITY_UPDATE, entry),
       captureNotification: notifications.captureNotification,

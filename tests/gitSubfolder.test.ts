@@ -17,6 +17,7 @@ import {
 import { parsePorcelainZ } from '../electron/git/gitPrefix'
 import { getGitBranchDiff, getGitStagedDiff } from '../electron/git/gitScopedDiffs'
 import { splitRawPatch } from '../src/components/git/hunkUtils'
+import { rmDirWithRetry } from './helpers/gitRepo'
 
 /** Workspace = `sub/` inside a repo (#217): paths in and out are workspace-relative. */
 let repo: string
@@ -45,7 +46,7 @@ beforeEach(() => {
   git('add', '.')
   git('commit', '-qm', 'init')
 })
-afterEach(() => fs.rmSync(repo, { recursive: true, force: true }))
+afterEach(() => rmDirWithRetry(repo))
 
 describe('subfolder workspace: read path', () => {
   it('lists only workspace files, with workspace-relative paths and stats', async () => {

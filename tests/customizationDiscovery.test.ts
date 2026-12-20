@@ -194,4 +194,19 @@ describe('discoverExtensionItems', () => {
     const trusted = discoverExtensionItems({ ...options, workspaceTrusted: true })
     expect(trusted.map((entry) => entry.enabled)).toEqual([true])
   })
+
+  it('includes explicitly configured non-.ts/.js module files from settings.json', () => {
+    const cwd = path.join(fixture.root, 'workspace')
+    const agentDir = path.join(fixture.root, 'agent')
+    const mjsFile = fixture.write('elsewhere/plugin.mjs')
+    const items = discoverExtensionItems({
+      cwd,
+      agentDir,
+      settingsManager: settingsManager([mjsFile], []),
+      diagnostics: [],
+      workspaceTrusted: true,
+    })
+    expect(items.map((entry) => entry.path)).toEqual([mjsFile])
+    expect(items[0]?.name).toBe('plugin')
+  })
 })

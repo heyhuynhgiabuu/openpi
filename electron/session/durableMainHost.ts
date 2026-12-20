@@ -155,6 +155,7 @@ export function createDurableMainHost(
     getCredentialStore,
     getModelsRuntime,
     emitLoginEvent,
+    openExternal: deps.openExternal,
     onError: (msg) => log('warn', msg),
   })
   const subagentHandlers = createAuthorizedSubagentHandlers({

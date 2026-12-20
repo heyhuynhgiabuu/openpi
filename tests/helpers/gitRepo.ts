@@ -3,6 +3,27 @@ import os from 'node:os'
 import path from 'node:path'
 import simpleGit from 'simple-git'
 
+export const GIT_TEST_TIMEOUT_MS = 20_000
+
+const WIN_RETRYABLE_RM_CODES = new Set(['EBUSY', 'EPERM', 'ENOTEMPTY'])
+
+/**
+ * Remove a temporary git directory with retries. On Windows CI, AV/indexer
+ * handles can briefly linger past test teardown; ignore only those residual
+ * platform errors so cleanup never masks passing assertions.
+ */
+export function rmDirWithRetry(dir: string | undefined): void {
+  if (!dir || !fs.existsSync(dir)) return
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 })
+  } catch (err) {
+    const code =
+      err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : undefined
+    if (process.platform === 'win32' && code && WIN_RETRYABLE_RM_CODES.has(code)) return
+    throw err
+  }
+}
+
 export interface TestRepo {
   /** Absolute path to the repository root. */
   cwd: string
@@ -54,10 +75,7 @@ export async function createTestRepo(initialFiles: Record<string, string> = {}):
     commit,
     stage,
     cleanup: () => {
-      // Windows can hold a handle briefly (indexer, AV), so retry the removal.
-      if (fs.existsSync(cwd)) {
-        fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
-      }
+      rmDirWithRetry(cwd)
     },
   }
 }

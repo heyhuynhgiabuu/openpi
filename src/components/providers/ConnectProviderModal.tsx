@@ -5,6 +5,7 @@ import { takeProviderLoginIntent } from '../../lib/providerLoginIntent'
 import { CustomProviderFormView } from './CustomProviderFormView'
 import { ProviderListView } from './ProviderListView'
 import {
+  cancelLoginProvider,
   emptyForm,
   loginProvider,
   logoutProvider,
@@ -52,6 +53,15 @@ export function ConnectProviderModal(props: Props) {
   const [touched, setTouched] = createSignal<Set<string>>(new Set<string>())
   let promptInputRef: HTMLInputElement | undefined
   let searchRef: HTMLInputElement | undefined
+  let hasActiveLogin = false
+  const startLogin = (providerId: string) => {
+    hasActiveLogin = true
+    void loginProvider(providerId, setLoginPhase)
+  }
+  const cancelLogin = (providerId: string) => {
+    hasActiveLogin = false
+    cancelLoginProvider(providerId, setLoginPhase, setPromptInput)
+  }
 
   const loadProviders = async () => {
     const [built, custom, preview] = await Promise.all([
@@ -82,7 +92,8 @@ export function ConnectProviderModal(props: Props) {
   onSettled(() => {
     void loadProviders()
     // Subscribe before any auto-start so early login events can't be missed.
-    const unsub = window.openpi.onProviderLoginEvent((event) =>
+    const unsub = window.openpi.onProviderLoginEvent((event) => {
+      if (event.type === 'success' || event.type === 'error') hasActiveLogin = false
       handleProviderLoginEvent({
         event,
         setLoginPhase,
@@ -91,10 +102,13 @@ export function ConnectProviderModal(props: Props) {
         onConnected: props.onConnected,
         loadProviders: () => void loadProviders(),
       })
-    )
+    })
     const autoLogin = takeProviderLoginIntent()
-    if (autoLogin !== null) void loginProvider(autoLogin, setLoginPhase)
-    return () => unsub()
+    if (autoLogin !== null) startLogin(autoLogin)
+    return () => {
+      unsub()
+      if (hasActiveLogin) void window.openpi.cancelProviderLogin?.().catch(() => undefined)
+    }
   })
 
   createTrackedEffect(() => {
@@ -148,33 +162,22 @@ export function ConnectProviderModal(props: Props) {
   const updateForm = (patch: Partial<FormState>) => {
     setForm((prev) => {
       const next = { ...prev, ...patch }
-      const errors = validateForm(next)
-      setFormErrors(visibleFormErrors(errors, touched(), patch, next.models.length))
+      setFormErrors(visibleFormErrors(validateForm(next), touched(), patch, next.models.length))
       return next
     })
   }
-
   const addModel = () => updateForm({ models: [...form().models, { id: '', name: '' }] })
-  const removeModel = (index: number) =>
-    updateForm({ models: form().models.filter((_, current) => current !== index) })
-  const updateModel = (index: number, patch: Partial<ModelRow>) => {
-    updateForm({
-      models: form().models.map((model, current) =>
-        current === index ? { ...model, ...patch } : model
-      ),
-    })
-    touch(`model_${index}`)
+  const removeModel = (i: number) =>
+    updateForm({ models: form().models.filter((_, idx) => idx !== i) })
+  const updateModel = (i: number, patch: Partial<ModelRow>) => {
+    updateForm({ models: form().models.map((m, idx) => (idx === i ? { ...m, ...patch } : m)) })
+    touch(`model_${i}`)
   }
   const addHeader = () => updateForm({ headers: [...form().headers, { key: '', value: '' }] })
-  const removeHeader = (index: number) =>
-    updateForm({ headers: form().headers.filter((_, current) => current !== index) })
-  const updateHeader = (index: number, patch: Partial<HeaderRow>) => {
-    updateForm({
-      headers: form().headers.map((header, current) =>
-        current === index ? { ...header, ...patch } : header
-      ),
-    })
-  }
+  const removeHeader = (i: number) =>
+    updateForm({ headers: form().headers.filter((_, idx) => idx !== i) })
+  const updateHeader = (i: number, patch: Partial<HeaderRow>) =>
+    updateForm({ headers: form().headers.map((h, idx) => (idx === i ? { ...h, ...patch } : h)) })
 
   const handleSaveKey = async (provider: ProviderInfo) => {
     if (!apiKeyInput().trim()) return
@@ -237,16 +240,12 @@ export function ConnectProviderModal(props: Props) {
         promptInput={promptInput()}
         onClose={props.onClose}
         onSearch={setSearch}
-        onSearchRef={(element) => {
-          searchRef = element
-        }}
-        onPromptRef={(element) => {
-          promptInputRef = element
-        }}
+        onSearchRef={(el) => (searchRef = el)}
+        onPromptRef={(el) => (promptInputRef = el)}
         onPromptInput={setPromptInput}
         onAddCustom={openCustomForm}
-        onToggleExpanded={(providerId) => {
-          setExpandedId(expandedId() === providerId ? null : providerId)
+        onToggleExpanded={(id) => {
+          setExpandedId(expandedId() === id ? null : id)
           setApiKeyInput('')
           setListError(null)
         }}
@@ -255,21 +254,14 @@ export function ConnectProviderModal(props: Props) {
           setExpandedId(null)
           setApiKeyInput('')
         }}
-        onSaveKey={(provider) => void handleSaveKey(provider)}
-        onRemoveKey={(providerId) =>
-          void removeProviderKey(providerId, props.onConnected, loadProviders)
-        }
-        onRemoveCustom={(providerId) => void removeCustomProvider(providerId, loadProviders)}
-        onSubscriptionLogin={(providerId) => void loginProvider(providerId, setLoginPhase)}
-        onSubscriptionLogout={(providerId) =>
-          void logoutProvider(providerId, props.onConnected, loadProviders)
-        }
-        onResolvePrompt={(providerId) =>
-          void resolvePrompt(providerId, promptInput(), setPromptInput)
-        }
-        onSelectOption={(providerId, optionId) =>
-          void window.openpi.resolveProviderPrompt(providerId, optionId)
-        }
+        onSaveKey={(p) => void handleSaveKey(p)}
+        onRemoveKey={(id) => void removeProviderKey(id, props.onConnected, loadProviders)}
+        onRemoveCustom={(id) => void removeCustomProvider(id, loadProviders)}
+        onSubscriptionLogin={startLogin}
+        onCancelLogin={cancelLogin}
+        onSubscriptionLogout={(id) => void logoutProvider(id, props.onConnected, loadProviders)}
+        onResolvePrompt={(id) => void resolvePrompt(id, promptInput(), setPromptInput)}
+        onSelectOption={(id, opt) => void window.openpi.resolveProviderPrompt(id, opt)}
         onDismissLoginError={() => setLoginPhase({ phase: 'idle' })}
         authImportPreview={authImportPreview()}
         authImporting={authImporting()}

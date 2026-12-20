@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { registerGitIpc } from '../electron/git/ipc'
 import { IPC } from '../src/lib/ipc'
+import { rmDirWithRetry } from './helpers/gitRepo'
 
 type IpcHandler = (event: unknown, raw?: unknown) => unknown
 type GitIpcDeps = Parameters<typeof registerGitIpc>[0]
@@ -118,7 +119,7 @@ describe('Git IPC cwd authorization', () => {
       await expect(handler({})).resolves.toBeNull()
       expect(getGitStatus).not.toHaveBeenCalled()
     } finally {
-      rmSync(nonGitDir, { recursive: true, force: true })
+      rmDirWithRetry(nonGitDir)
     }
   })
 

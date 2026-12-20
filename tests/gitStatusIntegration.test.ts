@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getGitStatus } from '../electron/git/gitDiffStatus'
-import { createTestRepo, type TestRepo } from './helpers/gitRepo'
+import { createTestRepo, GIT_TEST_TIMEOUT_MS, type TestRepo } from './helpers/gitRepo'
 
 const FILE = 'src/app.ts'
 const THREE_LINES = ['line 1', 'original line 2', 'line 3', ''].join('\n')
@@ -12,11 +12,11 @@ describe('getGitStatus (integration)', () => {
 
   beforeEach(async () => {
     repo = await createTestRepo({ [FILE]: THREE_LINES })
-  })
+  }, GIT_TEST_TIMEOUT_MS)
 
   afterEach(() => {
     repo?.cleanup()
-  })
+  }, GIT_TEST_TIMEOUT_MS)
 
   const statusFor = async (filePath: string) => {
     const status = await getGitStatus(repo.cwd)
@@ -138,24 +138,28 @@ describe('getGitStatus (integration)', () => {
     expect(status.branch).toBe('HEAD')
   })
 
-  it('reports a conflicted merge, its operation and the conflict flag', async () => {
-    await repo.git.checkoutLocalBranch('other')
-    repo.write(FILE, ['line 1', 'OTHER', 'line 3', ''].join('\n'))
-    await repo.stage()
-    await repo.commit('other change')
+  it(
+    'reports a conflicted merge, its operation and the conflict flag',
+    async () => {
+      await repo.git.checkoutLocalBranch('other')
+      repo.write(FILE, ['line 1', 'OTHER', 'line 3', ''].join('\n'))
+      await repo.stage()
+      await repo.commit('other change')
 
-    await repo.git.checkout('main')
-    repo.write(FILE, ['line 1', 'MAIN', 'line 3', ''].join('\n'))
-    await repo.stage()
-    await repo.commit('main change')
+      await repo.git.checkout('main')
+      repo.write(FILE, ['line 1', 'MAIN', 'line 3', ''].join('\n'))
+      await repo.stage()
+      await repo.commit('main change')
 
-    await repo.git.merge(['other']).catch(() => undefined)
+      await repo.git.merge(['other']).catch(() => undefined)
 
-    const status = await getGitStatus(repo.cwd)
-    const file = status.files.find((f) => f.path === FILE)
+      const status = await getGitStatus(repo.cwd)
+      const file = status.files.find((f) => f.path === FILE)
 
-    expect(file?.status).toBe('U')
-    expect(status.hasConflicts).toBe(true)
-    expect(status.operation).toBe('merge')
-  })
+      expect(file?.status).toBe('U')
+      expect(status.hasConflicts).toBe(true)
+      expect(status.operation).toBe('merge')
+    },
+    GIT_TEST_TIMEOUT_MS
+  )
 })
