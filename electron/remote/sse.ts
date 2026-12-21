@@ -112,11 +112,16 @@ export class SseHub {
       stopView: null,
       stopEvents: null,
     }
-    response.write('retry: 3000\n\n')
     this.clients.add(client)
     response.on('close', () => {
       this.cleanupClient(client)
     })
+    try {
+      response.write('retry: 3000\n\n')
+    } catch {
+      this.detach(client)
+      return
+    }
     this.writeFrame(
       client,
       formatSseFrame('gate_update', { gates: this.registry.pendingWithTokens(this.now()) })
@@ -129,6 +134,7 @@ export class SseHub {
         this.writeFrame(client, formatSseFrame('extension_ui_request', req))
       }
     }
+    if (!this.clients.has(client)) return
     this.attachView(client)
     if (this.clients.size === 1 && !this.keepalive) {
       this.keepalive = setInterval(() => this.keepaliveTick(), KEEPALIVE_MS)

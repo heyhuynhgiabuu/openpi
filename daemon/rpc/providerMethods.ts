@@ -38,8 +38,17 @@ function writeModelsJson(agentDir: string, data: ModelsJsonFile): void {
   fs.mkdirSync(agentDir, { recursive: true })
   const target = path.join(agentDir, 'models.json')
   const tmp = `${target}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 })
-  fs.renameSync(tmp, target)
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 })
+    fs.renameSync(tmp, target)
+  } catch (error) {
+    try {
+      fs.unlinkSync(tmp)
+    } catch {
+      // Temp file may not exist yet.
+    }
+    throw error
+  }
 }
 
 async function resolveOptionalWorkspace(

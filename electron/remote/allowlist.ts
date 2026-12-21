@@ -56,13 +56,15 @@ export interface RemoteRoute {
 
 export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'POST', pattern: '/api/pair', handler: 'pair', auth: 'pairing' },
-  // The PWA shell: three fixed files, fixed names, served without a token —
+  // The PWA / Web UI shell: fixed public files, served without a token —
   // every route that carries data stays bearer-gated. Never a request-derived
-  // filesystem path (see remote/shell.ts).
+  // filesystem path (see remote/shell.ts and daemon/webUi.ts).
   { method: 'GET', pattern: '/', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/index.html', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.js', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.css', handler: 'shell', auth: 'none' },
+  { method: 'GET', pattern: '/favicon.ico', handler: 'web-asset', auth: 'none' },
+  { method: 'GET', pattern: '/manifest.webmanifest', handler: 'web-asset', auth: 'none' },
   { method: 'GET', pattern: '/assets/:file', handler: 'web-asset', auth: 'none' },
   { method: 'POST', pattern: '/api/rpc/:method', handler: 'rpc', auth: 'bearer' },
   { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },

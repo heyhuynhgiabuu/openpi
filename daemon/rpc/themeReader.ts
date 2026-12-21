@@ -4,16 +4,27 @@ import { isPathInside } from '../hostConfig'
 
 const MAX_THEME_BYTES = 256 * 1024
 
+function resolveSafeThemeDir(base: string, dir: string): string | null {
+  try {
+    const stat = fs.lstatSync(dir)
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return null
+    const realBase = fs.realpathSync(base)
+    const realDir = fs.realpathSync(dir)
+    return isPathInside(realBase, realDir) ? realDir : null
+  } catch {
+    return null
+  }
+}
+
 function getAllowedThemeRoots(agentDir: string, cwd?: string | null): string[] {
-  const candidates = [path.join(agentDir, 'themes')]
-  if (cwd) candidates.push(path.join(cwd, '.pi', 'themes'))
+  const candidates: Array<{ base: string; dir: string }> = [
+    { base: agentDir, dir: path.join(agentDir, 'themes') },
+  ]
+  if (cwd) candidates.push({ base: cwd, dir: path.join(cwd, '.pi', 'themes') })
   const roots: string[] = []
-  for (const dir of candidates) {
-    try {
-      roots.push(fs.realpathSync(dir))
-    } catch {
-      // Missing theme directory is normal.
-    }
+  for (const candidate of candidates) {
+    const safe = resolveSafeThemeDir(candidate.base, candidate.dir)
+    if (safe) roots.push(safe)
   }
   return roots
 }
@@ -57,20 +68,22 @@ export function listThemeFiles(
   scope: 'global' | 'project'
 }> {
   const entries: Array<{ name: string; path: string; scope: 'global' | 'project' }> = []
-  const sources: Array<{ dir: string; scope: 'global' | 'project' }> = [
-    { dir: path.join(agentDir, 'themes'), scope: 'global' },
+  const sources: Array<{ base: string; dir: string; scope: 'global' | 'project' }> = [
+    { base: agentDir, dir: path.join(agentDir, 'themes'), scope: 'global' },
   ]
-  if (cwd) sources.push({ dir: path.join(cwd, '.pi', 'themes'), scope: 'project' })
+  if (cwd) sources.push({ base: cwd, dir: path.join(cwd, '.pi', 'themes'), scope: 'project' })
   for (const source of sources) {
+    const safeDir = resolveSafeThemeDir(source.base, source.dir)
+    if (!safeDir) continue
     let names: string[]
     try {
-      names = fs.readdirSync(source.dir)
+      names = fs.readdirSync(safeDir)
     } catch {
       continue
     }
     for (const name of names) {
       if (!name.toLowerCase().endsWith('.json')) continue
-      const fullPath = path.join(source.dir, name)
+      const fullPath = path.join(safeDir, name)
       try {
         const stat = fs.lstatSync(fullPath)
         if (!stat.isFile() || stat.isSymbolicLink()) continue

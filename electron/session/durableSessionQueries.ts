@@ -76,12 +76,12 @@ export async function updateDurableSessionsArchived(
   return db.runCounted(
     `update sessions set archived_at = ?
      where durable_conversation_id is not null and deleted_at is null and (
-       path in (${ph})
+       (path in (${ph}) and owner_task_id is null)
        or (
          (is_branch_head = 0 or owner_task_id is not null)
          and coalesce(root_conversation_id, durable_conversation_id) in (
            select coalesce(root_conversation_id, durable_conversation_id) from sessions
-           where path in (${ph}) and durable_conversation_id is not null
+           where path in (${ph}) and durable_conversation_id is not null and owner_task_id is null
          )
        )
      )`,
@@ -108,12 +108,12 @@ export async function listDurableDeletionTargets(
   const rows = await db.all<{ durable_conversation_id: number }>(
     `select distinct durable_conversation_id from sessions
      where durable_conversation_id is not null and deleted_at is null and (
-       path in (${ph})
+       (path in (${ph}) and owner_task_id is null)
        or (
          (is_branch_head = 0 or owner_task_id is not null)
          and coalesce(root_conversation_id, durable_conversation_id) in (
            select coalesce(root_conversation_id, durable_conversation_id) from sessions
-           where path in (${ph}) and durable_conversation_id is not null
+           where path in (${ph}) and durable_conversation_id is not null and owner_task_id is null
          )
        )
      )`,
@@ -133,12 +133,12 @@ export async function updateDurableSessionsDeleted(
   return db.runCounted(
     `update sessions set deleted_at = ?
      where durable_conversation_id is not null and deleted_at is null and (
-       path in (${ph})
+       (path in (${ph}) and owner_task_id is null)
        or (
          (is_branch_head = 0 or owner_task_id is not null)
          and coalesce(root_conversation_id, durable_conversation_id) in (
            select coalesce(root_conversation_id, durable_conversation_id) from sessions
-           where path in (${ph}) and durable_conversation_id is not null
+           where path in (${ph}) and durable_conversation_id is not null and owner_task_id is null
          )
        )
      )`,

@@ -10,7 +10,7 @@ import {
   type RpcMethodSpec,
 } from './types'
 
-const convIdSchema = z.number().int().positive()
+const convIdSchema = z.number().int().positive().safe()
 const requestIdSchema = z
   .string()
   .trim()
@@ -171,8 +171,14 @@ export function buildConversationRpcMethods(
             childConversationId: convIdSchema.optional(),
           })
           .strict(),
-        ({ parentConversationId, name, childConversationId }) =>
-          deps.host.stopSubagent(parentConversationId, { name, childConversationId })
+        async ({ parentConversationId, name, childConversationId }) => {
+          if (
+            !deps.sessionIndex.isAuthorizedDurableSession(durableSessionPath(parentConversationId))
+          ) {
+            throw new RpcError(404, 'not_found')
+          }
+          return deps.host.stopSubagent(parentConversationId, { name, childConversationId })
+        }
       ),
     ],
     [
@@ -186,8 +192,23 @@ export function buildConversationRpcMethods(
             mode: z.enum(['steer', 'followUp']),
           })
           .strict(),
-        ({ parentConversationId, childConversationId, message, mode }) =>
-          deps.host.sendSubagentMessage(parentConversationId, childConversationId, message, mode)
+        async ({ parentConversationId, childConversationId, message, mode }) => {
+          if (
+            !deps.sessionIndex.isAuthorizedDurableSession(durableSessionPath(parentConversationId))
+          ) {
+            throw new RpcError(404, 'not_found')
+          }
+          const auth = await deps.host.authorizeSubagentConversation(childConversationId)
+          if (!auth || auth.rootConversationId !== parentConversationId) {
+            throw new RpcError(404, 'not_found')
+          }
+          return deps.host.sendSubagentMessage(
+            parentConversationId,
+            childConversationId,
+            message,
+            mode
+          )
+        }
       ),
     ],
     [

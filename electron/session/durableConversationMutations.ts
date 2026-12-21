@@ -5,6 +5,7 @@ import {
 } from '@earendil-works/pi-ai'
 import type { PermissionMode, SessionReady, SetOrchestrator } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
+import { isWorktree } from '../git/worktree'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { parseThinkingLevel } from './durableAuthSync'
@@ -18,6 +19,9 @@ import { buildAttachedConversationState } from './durableMainAttach'
 import { resolveOrchestratorSpecs } from './durableMainModelCommands'
 import { syncDurableBackgroundSessionRow } from './durableOpen'
 import { durableSessionPath } from './durablePath'
+import { durableSessionTitle } from './durableTitle'
+import { truncate } from './sessionEntryUtils'
+import { getSessionWorktree, upsertSessionWorktree } from './worktreeStore'
 
 function requireRuntimeDeps(deps: ConversationOpsDeps) {
   if (!deps.getModelsRuntime || !deps.getAgentDir) {
@@ -85,12 +89,21 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
         projectTrusted: remote ? false : deps.sessionIndex.isWorkspaceTrusted(target.cwd),
       })
       const agent = await target.harness.agentState(conversationId)
-      const resolved = await resolveOrchestratorSpecs({
-        runtime,
-        settings,
-        fallbackModel: agent.model ?? null,
-        cmd: input,
-      })
+      let resolved: Awaited<ReturnType<typeof resolveOrchestratorSpecs>>
+      try {
+        resolved = await resolveOrchestratorSpecs({
+          runtime,
+          settings,
+          fallbackModel: agent.model ?? null,
+          cmd: input,
+        })
+      } catch {
+        throw new BackgroundOpError(
+          400,
+          'invalid_orchestrator',
+          'Invalid orchestrator configuration'
+        )
+      }
       await target.harness.setOrchestrator(conversationId, {
         enabled: true,
         planner: resolved.planner,
@@ -133,23 +146,45 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
         startedAt: new Date().toISOString(),
       })
       const forkedPath = durableSessionPath(forkedId)
-      const wsPath = deps.sessionIndex.getDurableWorkspacePath(target.sessionPath) ?? target.cwd
+      const parentWt = await getSessionWorktree(deps.sessionIndex.database, target.sessionPath)
+      const validWt = parentWt && isWorktree(parentWt.worktreePath) ? parentWt : null
+      const wsPath =
+        validWt?.rootCwd ??
+        deps.sessionIndex.getDurableWorkspacePath(target.sessionPath) ??
+        target.cwd
+      if (validWt) {
+        await upsertSessionWorktree(deps.sessionIndex.database, {
+          sessionPath: forkedPath,
+          rootCwd: validWt.rootCwd,
+          worktreePath: validWt.worktreePath,
+          branchName: validWt.branchName,
+          createdAt: Date.now(),
+        })
+      }
       const now = new Date().toISOString()
-      const agent = await target.harness.agentState(forkedId).catch(() => null)
+      const [agent, stats] = await Promise.all([
+        target.harness.agentState(forkedId).catch(() => null),
+        target.harness.stats(forkedId).catch(() => null),
+      ])
       await deps.sessionIndex.upsertDurableSession({
         path: forkedPath,
         sessionId: `durable-${forkedId}`,
         cwd: target.cwd,
         workspacePath: wsPath,
-        title: deps.sessionIndex.getSessionTitle(target.sessionPath) ?? 'Untitled session',
+        title: durableSessionTitle({
+          sessionName: stats?.sessionName ?? null,
+          activeName: null,
+          storedTitle: deps.sessionIndex.getSessionTitle(target.sessionPath),
+          firstUserText: stats?.firstUserText ?? null,
+        }),
         createdAt: now,
         updatedAt: now,
         durableConversationId: forkedId,
         rootConversationId: forkedId,
         parentSessionPath: target.sessionPath,
         lastModel: agent?.model?.modelId ?? '',
-        messageCount: 0,
-        firstMessage: '',
+        messageCount: stats?.messageCount ?? 0,
+        firstMessage: stats?.firstUserText ? truncate(stats.firstUserText, 140) : '',
       })
       deps.onSessionIndexChanged?.()
       await deps.admitConversation?.(forkedId).catch(() => false)
@@ -169,7 +204,9 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
         deps.sessionIndex,
         getAgentDir
       )
-      return ready
+      return validWt
+        ? { ...ready, rootCwd: validWt.rootCwd, worktreeBranch: validWt.branchName }
+        : ready
     },
 
     async navigateConversationTree(conversationId: number, entryId: string) {
@@ -185,6 +222,34 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
         }
       )
       if (activeConversationId !== conversationId) {
+        const nextPath = durableSessionPath(activeConversationId)
+        const wsPath = deps.sessionIndex.getDurableWorkspacePath(target.sessionPath) ?? target.cwd
+        const now = new Date().toISOString()
+        const [agent, stats] = await Promise.all([
+          target.harness.agentState(activeConversationId).catch(() => null),
+          target.harness.stats(activeConversationId).catch(() => null),
+        ])
+        await deps.sessionIndex.upsertDurableSession({
+          path: nextPath,
+          sessionId: `durable-${activeConversationId}`,
+          cwd: target.cwd,
+          workspacePath: wsPath,
+          title: durableSessionTitle({
+            sessionName: stats?.sessionName ?? null,
+            activeName: null,
+            storedTitle: deps.sessionIndex.getSessionTitle(target.sessionPath),
+            firstUserText: stats?.firstUserText ?? null,
+          }),
+          createdAt: now,
+          updatedAt: now,
+          durableConversationId: activeConversationId,
+          rootConversationId: target.rootConversationId,
+          parentSessionPath: target.sessionPath,
+          lastModel: agent?.model?.modelId ?? '',
+          messageCount: stats?.messageCount ?? 0,
+          firstMessage: stats?.firstUserText ? truncate(stats.firstUserText, 140) : '',
+        })
+        await deps.admitConversation?.(activeConversationId).catch(() => false)
         await deps.sessionIndex.setDurableBranchHead(
           target.rootConversationId,
           activeConversationId

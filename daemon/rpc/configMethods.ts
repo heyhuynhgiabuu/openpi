@@ -25,9 +25,11 @@ export interface ConfigRpcDeps {
   readonly onPermissionsChanged: () => void
 }
 
+const FORBIDDEN_PREF_PREFIXES = ['remote.', 'durable.', 'policy.', 'web.search.'] as const
+
 function assertAllowedPrefKey(key: string): void {
-  if (key.startsWith('remote.')) {
-    throw new RpcError(403, 'forbidden_pref_key', 'Remote host preferences are host-only')
+  if (FORBIDDEN_PREF_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+    throw new RpcError(403, 'forbidden_pref_key', 'Host preference is not accessible over RPC')
   }
 }
 
@@ -120,7 +122,13 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
         saveSettingsSchema.extend({ cwd: z.string().min(1).optional() }).strict(),
         async ({ scope, settings, cwd }) => {
           const safeCwd = await resolveOptionalWorkspace(deps, cwd)
+          if (scope === 'project' && !safeCwd) {
+            throw new RpcError(400, 'workspace_required', 'Project settings require a workspace')
+          }
           const trusted = safeCwd ? deps.sessionIndex.isWorkspaceTrusted(safeCwd) : false
+          if (scope === 'project' && !trusted) {
+            throw new RpcError(403, 'workspace_untrusted', 'Workspace must be trusted')
+          }
           saveSettings(scope, settings as PiSettings, deps.agentDir, safeCwd, trusted)
           return { ok: true }
         }
@@ -167,7 +175,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     [
       'permissions.getConversation',
       read(
-        z.object({ conversationId: z.number().int().positive() }).strict(),
+        z.object({ conversationId: z.number().int().positive().safe() }).strict(),
         async ({ conversationId }) => {
           const state = await deps.host.getConversationPermissionById(conversationId)
           return { ...state, sandbox: localSandbox() }
@@ -179,7 +187,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
       mutate(
         z
           .object({
-            conversationId: z.number().int().positive(),
+            conversationId: z.number().int().positive().safe(),
             mode: permissionModeSchema.nullable(),
           })
           .strict(),

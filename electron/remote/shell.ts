@@ -33,7 +33,11 @@ export function serveShellFile(
   // Slash variants ('//', '/app.js/') can reach the shell handler even though
   // they are not real routes; answer 501 instead of crashing to 500.
   if (!spec) {
-    response.writeHead(501, { 'content-type': 'application/json' })
+    response.writeHead(501, {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    })
     response.end(JSON.stringify({ error: 'not_in_allowlist' }))
     return
   }

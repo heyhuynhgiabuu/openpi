@@ -6,6 +6,7 @@ import type { DurableMainHost } from '../../electron/session/durableMainTypes'
 import type { SessionIndexStore } from '../../electron/session/sessionIndex'
 import type { DaemonUiEventController } from '../runtimeUiEvents'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
+import { createDurableLifecycleHandlers } from './sessionLifecycle'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 
 export interface SessionRpcDeps {
@@ -16,9 +17,10 @@ export interface SessionRpcDeps {
   readonly uiEvents: DaemonUiEventController
   readonly isControlEnabled: () => boolean
   readonly onSessionIndexChanged: () => void
+  readonly onNotificationsChanged: () => Promise<void>
 }
 
-const convIdSchema = z.number().int().positive()
+const convIdSchema = z.number().int().positive().safe()
 const sessionPathsSchema = z.object({ paths: z.array(z.string().min(1)).min(1).max(200) }).strict()
 
 async function assertRegisteredWorkspace(deps: SessionRpcDeps, rawCwd: string): Promise<string> {
@@ -35,22 +37,11 @@ async function assertRegisteredWorkspace(deps: SessionRpcDeps, rawCwd: string): 
   return canonical
 }
 
-function assertDurablePaths(paths: readonly string[]): number[] {
-  const ids: number[] = []
-  for (const sessionPath of paths) {
-    const match = /^durable:\/\/([1-9]\d*)$/.exec(sessionPath)
-    if (!match) {
-      throw new RpcError(400, 'invalid_session_path', 'Only durable session paths allowed')
-    }
-    ids.push(Number(match[1]))
-  }
-  return ids
-}
-
 export function buildSessionRpcMethods(
   deps: SessionRpcDeps
 ): ReadonlyArray<[string, RpcMethodSpec]> {
   const createLimiter = createConversationCreateLimiter()
+  const lifecycle = createDurableLifecycleHandlers(deps)
   const read = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
     defineRpcMethod({ access: 'read', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
   const mutate = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
@@ -150,11 +141,7 @@ export function buildSessionRpcMethods(
             })
           } catch (error) {
             if (error instanceof BackgroundOpError) throw error
-            throw new RpcError(
-              400,
-              'create_failed',
-              error instanceof Error ? error.message : 'Failed'
-            )
+            throw new RpcError(400, 'create_failed', 'Failed to create conversation')
           }
         }
       ),
@@ -166,40 +153,9 @@ export function buildSessionRpcMethods(
         ({ conversationId, name }) => deps.host.renameConversation(conversationId, name)
       ),
     ],
-    [
-      'sessions.archive',
-      mutate(sessionPathsSchema, async ({ paths }) => {
-        assertDurablePaths(paths)
-        const updated = await deps.sessionIndex.markDurableSessionsArchived(
-          paths,
-          new Date().toISOString()
-        )
-        deps.onSessionIndexChanged()
-        return { updated }
-      }),
-    ],
-    [
-      'sessions.unarchive',
-      mutate(sessionPathsSchema, async ({ paths }) => {
-        assertDurablePaths(paths)
-        const updated = await deps.sessionIndex.markDurableSessionsArchived(paths, null)
-        deps.onSessionIndexChanged()
-        return { updated }
-      }),
-    ],
-    [
-      'sessions.delete',
-      mutate(sessionPathsSchema, async ({ paths }) => {
-        const ids = assertDurablePaths(paths)
-        for (const id of ids) await deps.host.abortConversation(id)
-        const deleted = await deps.sessionIndex.markDurableSessionsDeleted(
-          paths,
-          new Date().toISOString()
-        )
-        deps.onSessionIndexChanged()
-        return { deleted }
-      }),
-    ],
+    ['sessions.archive', mutate(sessionPathsSchema, ({ paths }) => lifecycle.archive(paths))],
+    ['sessions.unarchive', mutate(sessionPathsSchema, ({ paths }) => lifecycle.unarchive(paths))],
+    ['sessions.delete', mutate(sessionPathsSchema, ({ paths }) => lifecycle.remove(paths))],
     [
       'sessions.history',
       read(
@@ -224,7 +180,7 @@ export function buildSessionRpcMethods(
         z
           .object({
             conversationId: convIdSchema,
-            beforeEntryId: z.number().int().positive(),
+            beforeEntryId: z.number().int().positive().safe(),
             limit: z.number().int().positive().max(200).optional(),
           })
           .strict(),

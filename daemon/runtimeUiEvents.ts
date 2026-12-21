@@ -2,7 +2,9 @@ import { parseAskQuestionResponse } from '../src/lib/askQuestionTypes'
 import {
   extensionUiResponseSchema,
   PREAPPLY_REVIEW_MARKER,
+  preapplyReviewSchema,
   type ExtensionUiRequest,
+  type ExtensionUiResponse,
 } from '../src/lib/extensionUiTypes'
 import { validateRemoteAskQuestionAnswers } from '../electron/remote/askQuestionGate'
 import {
@@ -27,22 +29,95 @@ export interface DaemonUiEventController {
   clear(): void
 }
 
-function isDisallowedWhileControlOff(
-  request: ExtensionUiRequest | undefined,
-  response: ReturnType<typeof extensionUiResponseSchema.parse>
-): boolean {
-  if (response.rememberScope === 'always') return true
-  if (!request) return false
-  if (request.method === 'editor') return true
-  if (request.method === 'input' && !request.placeholder?.startsWith(PREAPPLY_REVIEW_MARKER)) {
-    return true
+const MAX_SETTLED_IDS = 256
+
+function validateApprovedIndexes(rawIndexes: unknown, hunkCount: number): number[] | null {
+  if (!Array.isArray(rawIndexes)) return null
+  const seen = new Set<number>()
+  for (const item of rawIndexes) {
+    if (typeof item !== 'number' || !Number.isInteger(item) || item < 0 || item >= hunkCount) {
+      return null
+    }
+    seen.add(item)
   }
-  return false
+  return [...seen].sort((a, b) => a - b)
+}
+
+function normalizeWhileControlOff(
+  request: ExtensionUiRequest | undefined,
+  response: ExtensionUiResponse
+): { ok: true; response: ExtensionUiResponse } | { ok: false; status: number; error: string } {
+  if (response.rememberScope !== undefined && response.rememberScope !== 'once') {
+    return { ok: false, status: 403, error: 'remote_control_disabled' }
+  }
+  if (response.remember === true) {
+    return { ok: false, status: 403, error: 'remote_control_disabled' }
+  }
+  if (!request || response.cancelled === true) return { ok: true, response }
+
+  if (request.method === 'editor') {
+    return { ok: false, status: 403, error: 'remote_control_disabled' }
+  }
+  if (request.method === 'select') {
+    if (typeof response.value !== 'string' || !request.options.includes(response.value)) {
+      return { ok: false, status: 400, error: 'invalid_selection' }
+    }
+    return { ok: true, response }
+  }
+  if (request.method === 'preapply_review') {
+    const indexes = validateApprovedIndexes(response.approved ?? [], request.review.hunks.length)
+    if (!indexes) return { ok: false, status: 400, error: 'invalid_request' }
+    return { ok: true, response: { id: response.id, approved: indexes, remember: false } }
+  }
+  if (request.method === 'input') {
+    if (!request.placeholder?.startsWith(PREAPPLY_REVIEW_MARKER)) {
+      return { ok: false, status: 403, error: 'remote_control_disabled' }
+    }
+    let review: ReturnType<typeof preapplyReviewSchema.safeParse>
+    let payload: unknown
+    try {
+      review = preapplyReviewSchema.safeParse(
+        JSON.parse(request.placeholder.slice(PREAPPLY_REVIEW_MARKER.length))
+      )
+      payload = JSON.parse(response.value ?? '')
+    } catch {
+      return { ok: false, status: 400, error: 'invalid_request' }
+    }
+    if (!review.success || typeof payload !== 'object' || payload === null) {
+      return { ok: false, status: 400, error: 'invalid_request' }
+    }
+    if ('remember' in payload && payload.remember === true) {
+      return { ok: false, status: 403, error: 'remote_control_disabled' }
+    }
+    const rawApproved = 'approved' in payload ? payload.approved : undefined
+    const indexes = validateApprovedIndexes(rawApproved, review.data.hunks.length)
+    if (!indexes) return { ok: false, status: 400, error: 'invalid_request' }
+    return {
+      ok: true,
+      response: { id: response.id, value: JSON.stringify({ approved: indexes, remember: false }) },
+    }
+  }
+  if (request.method === 'ask_question') {
+    const decoded = parseAskQuestionResponse(response.value)
+    const checked = validateRemoteAskQuestionAnswers(request.questions, decoded?.answers, false)
+    if (!checked.ok) return checked
+  }
+  return { ok: true, response }
 }
 
 export function createDaemonUiEventController(registry: GateRegistry): DaemonUiEventController {
   const pendingUi = new Map<string, ExtensionUiRequest>()
+  const settledIds = new Set<string>()
   let hub: SseHub | null = null
+
+  const rememberSettled = (id: string): void => {
+    settledIds.add(id)
+    while (settledIds.size > MAX_SETTLED_IDS) {
+      const oldest = settledIds.values().next().value
+      if (oldest === undefined) break
+      settledIds.delete(oldest)
+    }
+  }
 
   return {
     bindHub(nextHub) {
@@ -72,6 +147,7 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
           withdraw: (gate) => registry.withdraw(gate.gate.id),
           relay: (response) => {
             pendingUi.delete(response.id)
+            rememberSettled(response.id)
             hub?.broadcastExtensionUiDismissed(response.id)
             getHost()?.resolveExtensionUi(response)
           },
@@ -95,39 +171,39 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
       if (!parsed.success) {
         return { status: 400, body: { error: 'invalid_request' } }
       }
-      const response = parsed.data
+      let response = parsed.data
       const pendingRequest = pendingUi.get(response.id)
       if (!options.controlEnabled) {
-        if (isDisallowedWhileControlOff(pendingRequest, response)) {
-          return { status: 403, body: { error: 'remote_control_disabled' } }
+        const checked = normalizeWhileControlOff(pendingRequest, response)
+        if (!checked.ok) {
+          return { status: checked.status, body: { error: checked.error } }
         }
-        if (pendingRequest?.method === 'ask_question' && response.cancelled !== true) {
-          const decoded = parseAskQuestionResponse(response.value)
-          const checked = validateRemoteAskQuestionAnswers(
-            pendingRequest.questions,
-            decoded?.answers,
-            false
-          )
-          if (!checked.ok) {
-            return { status: checked.status, body: { error: checked.error } }
-          }
-        }
-      }
-      const outcome = resolveFromRenderer(response)
-      if (outcome === 'drop') {
-        return { status: 409, body: { error: 'already_resolved' } }
+        response = checked.response
       }
       if (!pendingUi.has(response.id)) {
+        if (settledIds.has(response.id)) {
+          return { status: 409, body: { error: 'already_resolved' } }
+        }
         return { status: 410, body: { error: 'expired' } }
       }
+      const host = options.resolveHost()
+      if (!host) {
+        return { status: 503, body: { error: 'host_unavailable' } }
+      }
+      const relayed = host.resolveExtensionUi(response)
+      if (!relayed) {
+        return { status: 409, body: { error: 'relay_rejected' } }
+      }
+      resolveFromRenderer(response)
       pendingUi.delete(response.id)
-      const relayed = options.resolveHost()?.resolveExtensionUi(response) ?? false
+      rememberSettled(response.id)
       hub?.broadcastExtensionUiDismissed(response.id)
-      return { status: 200, body: { ok: true, data: { resolved: relayed } } }
+      return { status: 200, body: { ok: true, data: { resolved: true } } }
     },
 
     clear() {
       pendingUi.clear()
+      settledIds.clear()
       clearDurablePending()
     },
   }

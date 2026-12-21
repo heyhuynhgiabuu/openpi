@@ -1,0 +1,201 @@
+import http from 'node:http'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
+import { vi } from 'vitest'
+import { buildDaemonRpcDispatcher } from '../daemon/rpc'
+import { createDaemonUiEventController } from '../daemon/runtimeUiEvents'
+import { buildWebUiManifest, serveWebUiRequest } from '../daemon/webUi'
+import { RemoteAuth } from '../electron/remote/auth'
+import { GateRegistry } from '../electron/remote/gates'
+import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
+import { openPermissionStore } from '../electron/services/permissionStore'
+import type { DurableMainHost } from '../electron/session/durableMainTypes'
+import { createNotificationStore } from '../electron/session/notificationStore'
+import { SessionIndexStore } from '../electron/session/sessionIndex'
+
+export interface RpcTestContext {
+  server: RunningRemoteServer
+  origin: string
+  headers: Record<string, string>
+  wsDir: string
+  outsideDir: string
+  agentDir: string
+  hostCalls: {
+    submit: ReturnType<typeof vi.fn>
+    create: ReturnType<typeof vi.fn>
+    setKey: ReturnType<typeof vi.fn>
+  }
+  setControl: (next: boolean) => void
+  cleanup: () => Promise<void>
+}
+
+export function sendRaw(
+  port: number,
+  method: string,
+  reqPath: string,
+  headers: Record<string, string>,
+  body?: string
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: reqPath, headers }, (res) => {
+      let buf = ''
+      res.on('data', (chunk: Buffer) => {
+        buf += chunk.toString('utf8')
+      })
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text: buf }))
+    })
+    req.on('error', reject)
+    if (body !== undefined) req.write(body)
+    req.end()
+  })
+}
+
+export async function setupRpcTestServer(options: {
+  withWebUi?: boolean
+  withShellDir?: boolean
+}): Promise<RpcTestContext> {
+  const dirs: string[] = []
+  const makeDir = (prefix: string): string => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), prefix)))
+    dirs.push(dir)
+    return dir
+  }
+
+  const dataDir = makeDir('openpi-rpc-data-')
+  const agentDir = makeDir('openpi-rpc-agent-')
+  const wsDir = makeDir('openpi-rpc-ws-')
+  const outsideDir = makeDir('openpi-rpc-out-')
+  const db = await openNodeSqliteDatabase(':memory:')
+  await db.exec('PRAGMA foreign_keys = ON')
+  const sessionIndex = await SessionIndexStore.open(db)
+  await sessionIndex.upsertWorkspace(wsDir)
+  const permissionStore = await openPermissionStore(db, sessionIndex)
+  const notificationStore = createNotificationStore(db)
+
+  mkdirSync(path.join(wsDir, '.pi'), { recursive: true })
+  writeFileSync(path.join(outsideDir, 'leak.json'), JSON.stringify({ colors: { fg: '#112233' } }))
+  symlinkSync(outsideDir, path.join(wsDir, '.pi', 'themes'))
+
+  let controlEnabled = false
+  const hostCalls = {
+    submit: vi.fn(async () => ({ ok: true as const })),
+    create: vi.fn(async () => {
+      throw new Error('/secret/internal/path boom')
+    }),
+    setKey: vi.fn(async () => undefined),
+  }
+  const fakeHost = {
+    egressProxy: { isEnabled: () => false },
+    providers: { setProviderKey: hostCalls.setKey },
+    submitConversationInput: hostCalls.submit,
+    createBackgroundConversation: hostCalls.create,
+    abortConversation: vi.fn(async () => undefined),
+    removeActivity: vi.fn(async () => false),
+    restoreActivity: vi.fn(async () => undefined),
+    endRemoval: vi.fn(),
+    resolveExtensionUi: vi.fn(() => true),
+  }
+  const uiEvents = createDaemonUiEventController(new GateRegistry())
+  const rpc = buildDaemonRpcDispatcher({
+    agentDir,
+    dataDir,
+    version: '0.11.1',
+    sessionIndex,
+    permissionStore,
+    notificationStore,
+    // SAFETY: fake host implements only the methods invoked by the tested RPC routes.
+    host: fakeHost as unknown as DurableMainHost,
+    uiEvents,
+    isControlEnabled: () => controlEnabled,
+    onSessionIndexChanged: () => undefined,
+    onNotificationsChanged: async () => undefined,
+    onPermissionsChanged: () => undefined,
+  })
+
+  let serveWebUi: ((pathname: string, res: http.ServerResponse) => boolean) | undefined
+  if (options.withWebUi) {
+    const webDir = makeDir('openpi-rpc-web-')
+    mkdirSync(path.join(webDir, 'assets'))
+    writeFileSync(path.join(webDir, 'index.html'), '<!doctype html><title>OpenPi Web</title>')
+    writeFileSync(path.join(webDir, 'favicon.ico'), 'ico')
+    writeFileSync(path.join(webDir, 'manifest.webmanifest'), '{"name":"OpenPi"}')
+    writeFileSync(path.join(webDir, 'assets', 'app-123.js'), 'console.log(1)')
+    const manifest = buildWebUiManifest(webDir)
+    if (!manifest) throw new Error('expected manifest')
+    serveWebUi = (pathname, res) => serveWebUiRequest(manifest, pathname, res)
+  }
+
+  let shellDir: string | undefined
+  if (options.withShellDir) {
+    shellDir = makeDir('openpi-shell-fallback-')
+    writeFileSync(path.join(shellDir, 'index.html'), '<html></html>')
+  }
+
+  const rows: Array<{
+    id: number
+    name: string
+    tokenHash: string
+    createdAt: string
+    lastSeenAt: string
+    revokedAt: string | null
+  }> = []
+  const store = {
+    create: async (name: string, tokenHash: string, now: Date) => {
+      const id = rows.length + 1
+      rows.push({
+        id,
+        name,
+        tokenHash,
+        createdAt: now.toISOString(),
+        lastSeenAt: now.toISOString(),
+        revokedAt: null,
+      })
+      return id
+    },
+    list: async () => rows,
+    touch: async () => undefined,
+    findActiveByHash: async (hash: string) =>
+      rows.find((r) => r.tokenHash === hash && r.revokedAt === null) ?? null,
+    revoke: async () => true,
+  }
+  // SAFETY: fake device store implements every method called by `RemoteAuth`.
+  const auth = new RemoteAuth(store as unknown as ConstructorParameters<typeof RemoteAuth>[0])
+  const pairing = auth.beginPairing()
+  const paired = await auth.pair(pairing.code, 'web', '127.0.0.1')
+  if (!paired.ok) throw new Error('expected pairing to succeed')
+
+  const server = await startRemoteServer({
+    auth,
+    handlers: {},
+    port: 0,
+    host: '127.0.0.1',
+    rpc,
+    serveWebUi,
+    shellDir,
+  })
+  const origin = `http://127.0.0.1:${server.port}`
+  const headers = {
+    authorization: `Bearer ${paired.deviceToken}`,
+    origin,
+    'content-type': 'application/json',
+  }
+  return {
+    server,
+    origin,
+    headers,
+    wsDir,
+    outsideDir,
+    agentDir,
+    hostCalls,
+    setControl: (next) => {
+      controlEnabled = next
+    },
+    cleanup: async () => {
+      await server.stop()
+      await db.close()
+      for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+    },
+  }
+}
