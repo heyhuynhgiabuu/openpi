@@ -275,3 +275,43 @@ textarea {
 .ask-gate-actions button {
   margin-right: 0;
 }
+select {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  width: 100%;
+}
+.session-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: var(--text);
+  font-weight: 400;
+  cursor: pointer;
+}
+.session-card.selected {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+.new-session-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.model-switcher {
+  margin: 8px 0;
+}
+.badge.headless {
+  color: var(--warn);
+  border-color: var(--warn);
+}

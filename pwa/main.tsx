@@ -10,8 +10,10 @@ import type { Component } from 'solid-js'
 import { createTrackedEffect, createSignal, Show } from 'solid-js'
 import { render } from '@solidjs/web'
 import {
+  ApiError,
   api,
   clearToken,
+  parseDurableConversationId,
   remoteCapabilitiesSchema,
   storedToken,
   type RemoteCapabilities,
@@ -36,8 +38,10 @@ const App: Component = () => {
     controlEnabled: false,
     hasActiveSession: false,
   })
+  const [capabilitiesLoaded, setCapabilitiesLoaded] = createSignal(false)
   const [turns, setTurns] = createSignal<TurnChanges | null>(null)
   const [unpairNotice, setUnpairNotice] = createSignal('')
+  const [selectedConversationId, setSelectedConversationId] = createSignal<number | null>(null)
 
   const refreshGates = async (): Promise<void> => {
     try {
@@ -48,6 +52,9 @@ const App: Component = () => {
   }
 
   const handleRevoked = (): void => {
+    setSelectedConversationId(null)
+    setCapabilities({ controlEnabled: false, hasActiveSession: false })
+    setCapabilitiesLoaded(false)
     setUnpairNotice('This device was revoked on the desktop.')
     setPaired(false)
   }
@@ -56,17 +63,26 @@ const App: Component = () => {
   // drops back to the pair screen; a fresh pair opens a fresh stream.
   createTrackedEffect(() => {
     if (!paired()) return
+    let disposed = false
     let sawStreamCapabilities = false
     void refreshGates()
     void api
       .capabilities()
       .then((next) => {
+        if (disposed) return
         if (!sawStreamCapabilities) setCapabilities(next)
+        setCapabilitiesLoaded(true)
       })
-      .catch(() => {
-        // The stream attach frame will provide capabilities.
+      .catch((err: unknown) => {
+        if (disposed) return
+        if (err instanceof ApiError && err.status === 401) {
+          handleRevoked()
+          return
+        }
+        setCapabilitiesLoaded(true)
       })
     const close = openEventStream((frame) => {
+      if (disposed) return
       if (frame.event === 'unauthorized') {
         handleRevoked()
         return
@@ -78,10 +94,39 @@ const App: Component = () => {
         if (parsed.success) {
           sawStreamCapabilities = true
           setCapabilities(parsed.data)
+          setCapabilitiesLoaded(true)
         }
       }
     })
-    return close
+    return () => {
+      disposed = true
+      close()
+    }
+  })
+
+  createTrackedEffect(() => {
+    if (!paired() || !capabilities().multiSession || selectedConversationId() !== null) return
+    let cancelled = false
+    void api
+      .sessionList()
+      .then((result) => {
+        if (cancelled || selectedConversationId() !== null) return
+        for (const item of result.sessions) {
+          const convId = parseDurableConversationId(item.path)
+          if (convId !== null) {
+            setSelectedConversationId(convId)
+            return
+          }
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled && err instanceof ApiError && err.status === 401) {
+          handleRevoked()
+        }
+      })
+    return () => {
+      cancelled = true
+    }
   })
 
   const loadTurns = async (): Promise<void> => {
@@ -99,6 +144,9 @@ const App: Component = () => {
 
   const unpair = (): void => {
     clearToken()
+    setSelectedConversationId(null)
+    setCapabilities({ controlEnabled: false, hasActiveSession: false })
+    setCapabilitiesLoaded(false)
     setUnpairNotice('Pairing cleared on this device. The desktop device entry should be revoked.')
     setPaired(false)
   }
@@ -140,15 +188,28 @@ const App: Component = () => {
           onUnauthenticated={handleRevoked}
         />
 
-        <Show when={tab() === 'live'}>
+        <Show when={tab() === 'live' && capabilitiesLoaded()}>
           <LiveView
             controlEnabled={capabilities().controlEnabled}
             hasActiveSession={capabilities().hasActiveSession}
+            multiSession={capabilities().multiSession}
+            selectedConversationId={selectedConversationId()}
+            browserAvailable={capabilities().browserAvailable}
+            onOpenSessions={() => selectTab('sessions')}
             onUnauthenticated={handleRevoked}
           />
         </Show>
         <Show when={tab() === 'sessions'}>
-          <SessionList />
+          <SessionList
+            multiSession={capabilities().multiSession}
+            controlEnabled={capabilities().controlEnabled}
+            selectedConversationId={selectedConversationId()}
+            onSelectConversation={(conversationId) => {
+              setSelectedConversationId(conversationId)
+              selectTab('live')
+            }}
+            onUnauthenticated={handleRevoked}
+          />
         </Show>
         <Show when={tab() === 'turns'}>
           <div>

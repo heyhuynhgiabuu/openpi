@@ -60,7 +60,8 @@ function parseBlock(block: string): SseFrame | null {
  */
 export function openEventStream(
   onFrame: (frame: SseFrame) => void,
-  onStatus: SseStatusListener = () => {}
+  onStatus: SseStatusListener = () => {},
+  url = '/api/events'
 ): () => void {
   let closed = false
   let controller: AbortController | null = null
@@ -80,18 +81,25 @@ export function openEventStream(
       try {
         const token = storedToken()
         if (!token) {
-          report('closed')
+          if (!closed) report('closed')
           return
         }
-        const response = await fetch('/api/events', {
+        const response = await fetch(url, {
           headers: { authorization: `Bearer ${token}` },
           signal: controller.signal,
         })
+        if (closed) return
         if (response.status === 401) {
           // Revoked or stale pairing: stop retrying and reset to pairing.
           clearToken()
           report('closed')
           onFrame({ event: 'unauthorized', data: {} })
+          return
+        }
+        if (response.status === 404) {
+          void response.body?.cancel().catch(() => undefined)
+          report('closed')
+          onFrame({ event: 'not_found', data: {} })
           return
         }
         if (!response.ok || !response.body) throw new Error(`stream ${response.status}`)
@@ -102,9 +110,12 @@ export function openEventStream(
         const parser = new SseParser()
         for (;;) {
           const { done, value } = await reader.read()
-          if (done) break
+          if (closed || done) break
           // `stream: true` holds back a multi-byte character split across chunks.
-          for (const frame of parser.push(decoder.decode(value, { stream: true }))) onFrame(frame)
+          for (const frame of parser.push(decoder.decode(value, { stream: true }))) {
+            if (closed) return
+            onFrame(frame)
+          }
         }
       } catch {
         // Aborted or dropped; fall through to the backoff.
