@@ -20,6 +20,7 @@ export type HeadlessCipherSource = 'key_file' | 'credentials_dir' | 'env' | 'una
 export interface LoadHeadlessCipherOptions {
   readonly env?: NodeJS.ProcessEnv
   readonly platform?: NodeJS.Platform
+  readonly keyFile?: string
   readonly keyId?: string
   readonly previousKeys?: readonly KeyringEntry[]
   readonly legacyFallback?: CredentialCipher
@@ -151,6 +152,19 @@ export function loadHeadlessCredentialCipher(
           legacyFallback: options?.legacyFallback,
         }),
       }
+    }
+  }
+
+  const configuredKeyFile = options?.keyFile?.trim()
+  if (configuredKeyFile) {
+    const key = readMasterKeyFile(configuredKeyFile, { platform })
+    return {
+      source: 'key_file',
+      cipher: createAesGcmCredentialCipher({
+        active: { keyId: options?.keyId ?? deriveKeyId(key), key },
+        previous: options?.previousKeys,
+        legacyFallback: options?.legacyFallback,
+      }),
     }
   }
 

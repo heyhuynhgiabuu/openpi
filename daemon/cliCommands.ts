@@ -10,6 +10,8 @@ import { openMainModelsRuntime } from '../electron/session/durableMainLifecycle'
 import { unmarkProviderDisconnected } from '../electron/session/durableAuthSync'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { hasControlChars, readDataDirFlag, takeFlagValue } from './cliFlags'
+import { readDaemonConfig } from './daemonConfig'
 import { resolveHeadlessHostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher } from './keyFile'
 import { acquireDaemonLock } from './lock'
@@ -24,37 +26,6 @@ export interface CliCommandOptions {
   readonly readStdin?: () => Promise<string>
   readonly stdout?: (line: string) => void
   readonly stderr?: (line: string) => void
-}
-
-function takeFlagValue(argv: readonly string[], index: number, flag: string): string {
-  const value = argv[index + 1]
-  if (value === undefined || value.startsWith('--')) {
-    throw new Error(`Missing value for ${flag}`)
-  }
-  return value
-}
-
-function readDataDirFlag(argv: readonly string[]): { dataDir?: string; rest: string[] } {
-  let dataDir: string | undefined
-  const rest: string[] = []
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]
-    if (arg === '--data-dir') {
-      dataDir = takeFlagValue(argv, i, arg)
-      i += 1
-    } else {
-      rest.push(arg)
-    }
-  }
-  return { dataDir, rest }
-}
-
-function hasControlChars(value: string): boolean {
-  for (const ch of value) {
-    const code = ch.codePointAt(0) ?? 0
-    if (code < 0x20 || code === 0x7f) return true
-  }
-  return false
 }
 
 async function readProcessStdin(): Promise<string> {
@@ -180,9 +151,10 @@ export async function runWorkspaceAddCommand(
   options: CliCommandOptions = {}
 ): Promise<string> {
   const writeOut = options.stdout ?? ((line: string) => console.log(line))
-  const { dataDir, rest } = readDataDirFlag(argv)
+  const { dataDir, rest: rawRest } = readDataDirFlag(argv)
+  const rest = rawRest.filter((arg) => arg !== '--json')
   if (rest.length !== 1 || rest[0].startsWith('--')) {
-    throw new Error('Usage: openpi-daemon workspace add <path> [--data-dir <path>]')
+    throw new Error('Usage: openpi workspace add <path> [--data-dir <path>] [--json]')
   }
   const canonical = await withLockedDb(options, dataDir, async (ctx) => {
     const validated = validateLocalWorkspacePath(rest[0], ctx.dataDir)
@@ -193,11 +165,15 @@ export async function runWorkspaceAddCommand(
   return canonical
 }
 
-function requireConfiguredCipher(env: NodeJS.ProcessEnv, platform: NodeJS.Platform) {
-  const loaded = loadHeadlessCredentialCipher({ env, platform })
+function requireConfiguredCipher(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  keyFile?: string
+) {
+  const loaded = loadHeadlessCredentialCipher({ env, platform, keyFile })
   if (loaded.source === 'unavailable') {
     throw new Error(
-      'No master key configured; run `openpi-daemon key init` and set OPENPI_KEY_FILE=<path>'
+      'No master key configured; run `openpi key init` and set OPENPI_KEY_FILE=<path> or `openpi config set keyFile <path>`'
     )
   }
   return loaded
@@ -210,12 +186,18 @@ export async function runAuthCommand(
 ): Promise<void> {
   const writeOut = options.stdout ?? ((line: string) => console.log(line))
   const writeErr = options.stderr ?? ((line: string) => console.error(line))
-  const { dataDir, rest } = readDataDirFlag(argv)
+  const { dataDir, rest: rawRest } = readDataDirFlag(argv)
+  const rest = subcommand === 'list' ? rawRest.filter((arg) => arg !== '--json') : rawRest
 
   if (subcommand === 'list') {
     if (rest.length > 0) throw new Error('Usage: openpi-daemon auth list [--data-dir <path>]')
     await withLockedDb(options, dataDir, async (ctx) => {
-      const loaded = loadHeadlessCredentialCipher({ env: ctx.env, platform: ctx.platform })
+      const config = readDaemonConfig(ctx.dataDir, { platform: ctx.platform })
+      const loaded = loadHeadlessCredentialCipher({
+        env: ctx.env,
+        platform: ctx.platform,
+        keyFile: config?.keyFile,
+      })
       const credentials = await SafeStorageCredentialStore.open(ctx.unifiedDb.db, loaded.cipher)
       const runtime = await openMainModelsRuntime({
         unifiedDb: ctx.unifiedDb,
@@ -260,7 +242,8 @@ export async function runAuthCommand(
       throw new Error(`API key exceeds ${MAX_API_KEY_BYTES} bytes`)
     }
     await withLockedDb(options, dataDir, async (ctx) => {
-      const loaded = requireConfiguredCipher(ctx.env, ctx.platform)
+      const config = readDaemonConfig(ctx.dataDir, { platform: ctx.platform })
+      const loaded = requireConfiguredCipher(ctx.env, ctx.platform, config?.keyFile)
       const sessionIndex = await SessionIndexStore.open(ctx.unifiedDb.db)
       const credentials = await SafeStorageCredentialStore.open(ctx.unifiedDb.db, loaded.cipher)
       await credentials.modify(provider, async () => ({ type: 'api_key', key: rawKey.trim() }))
@@ -277,7 +260,8 @@ export async function runAuthCommand(
       else throw new Error(`Unknown option for auth import: ${arg}`)
     }
     await withLockedDb(options, dataDir, async (ctx) => {
-      const loaded = requireConfiguredCipher(ctx.env, ctx.platform)
+      const config = readDaemonConfig(ctx.dataDir, { platform: ctx.platform })
+      const loaded = requireConfiguredCipher(ctx.env, ctx.platform, config?.keyFile)
       const sessionIndex = await SessionIndexStore.open(ctx.unifiedDb.db)
       const credentials = await SafeStorageCredentialStore.open(ctx.unifiedDb.db, loaded.cipher)
       const result = await executeAuthJsonImport({

@@ -54,7 +54,15 @@ function requireValue(argv: readonly string[], index: number, flag: string): str
   return value
 }
 
-export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
+export interface ParsedCliArgsWithExplicit {
+  readonly args: ParsedCliArgs
+  readonly explicitFlags: ReadonlySet<string>
+}
+
+export function parseDaemonCliArgsWithExplicit(
+  argv: readonly string[],
+  options?: { readonly deferSocketCheck?: boolean }
+): ParsedCliArgsWithExplicit {
   const parsed: ParsedCliArgs = {
     help: false,
     localAttachToken: false,
@@ -67,6 +75,7 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
     printPairCode: false,
     controlEnabled: false,
   }
+  const explicitFlags = new Set<string>()
   let uiExplicit = false
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -77,10 +86,12 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
         break
       case '--data-dir':
         parsed.dataDir = requireValue(argv, i, arg)
+        explicitFlags.add('dataDir')
         i += 1
         break
       case '--host':
         parsed.host = requireValue(argv, i, arg)
+        explicitFlags.add('host')
         i += 1
         break
       case '--port': {
@@ -90,14 +101,17 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
           throw new Error(`Invalid --port value: "${raw}"`)
         }
         parsed.port = Number(raw)
+        explicitFlags.add('port')
         break
       }
       case '--socket':
         parsed.socketPath = requireValue(argv, i, arg)
+        explicitFlags.add('socketPath')
         i += 1
         break
       case '--local-attach-token':
         parsed.localAttachToken = true
+        explicitFlags.add('localAttachToken')
         break
       case '--ui': {
         const raw = requireValue(argv, i, arg)
@@ -106,19 +120,23 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
           throw new Error(`Invalid --ui value: "${raw}" (expected pwa or renderer)`)
         }
         parsed.ui = raw
+        explicitFlags.add('ui')
         uiExplicit = true
         break
       }
       case '--shell-dir':
         parsed.shellDir = requireValue(argv, i, arg)
+        explicitFlags.add('shellDir')
         i += 1
         break
       case '--web-dir':
         parsed.webDir = requireValue(argv, i, arg)
+        explicitFlags.add('webDir')
         i += 1
         break
       case '--no-shell':
         parsed.noShell = true
+        explicitFlags.add('noShell')
         break
       case '--workspace':
         parsed.workspaces.push(requireValue(argv, i, arg))
@@ -126,12 +144,15 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
         break
       case '--allow-lan':
         parsed.allowNonLoopback = true
+        explicitFlags.add('allowNonLoopback')
         break
       case '--trust-proxy':
         parsed.trustProxy = true
+        explicitFlags.add('trustProxy')
         break
       case '--allowed-origin':
         parsed.allowedOrigins.push(requireValue(argv, i, arg))
+        explicitFlags.add('allowedOrigins')
         i += 1
         break
       case '--print-pair-code':
@@ -139,16 +160,21 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
         break
       case '--control-enabled':
         parsed.controlEnabled = true
+        explicitFlags.add('controlEnabled')
         break
       default:
         throw new Error(`Unknown option: ${arg}`)
     }
   }
-  if (parsed.localAttachToken && !parsed.socketPath) {
+  if (!options?.deferSocketCheck && parsed.localAttachToken && !parsed.socketPath) {
     throw new Error('--local-attach-token requires --socket')
   }
   if (!uiExplicit && parsed.shellDir !== undefined && parsed.webDir === undefined) {
     parsed.ui = 'pwa'
   }
-  return parsed
+  return { args: parsed, explicitFlags }
+}
+
+export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
+  return parseDaemonCliArgsWithExplicit(argv).args
 }

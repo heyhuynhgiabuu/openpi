@@ -7,8 +7,10 @@ import {
   errorCodeOf,
   getProcessStartTime,
   isProcessAlive,
+  publishFileExclusive,
   sleepSync,
   withFileMutexSync,
+  writeFileAtomicPrivate,
 } from './lockGuard'
 
 export { isProcessAlive }
@@ -25,6 +27,8 @@ export const daemonLockInfoSchema = z.object({
   host: z.string().optional(),
   port: z.number().int().nonnegative().optional(),
   socketPath: z.string().optional(),
+  state: z.enum(['starting', 'running', 'stopping']).optional(),
+  controlSocketPath: z.string().optional(),
 })
 
 export type DaemonLockInfo = z.infer<typeof daemonLockInfoSchema>
@@ -34,12 +38,16 @@ export interface DaemonLockMeta {
   readonly host?: string
   readonly port?: number
   readonly socketPath?: string
+  readonly state?: 'starting' | 'running' | 'stopping'
+  readonly controlSocketPath?: string
 }
 
 export interface DaemonLockPatch {
   readonly host?: string
   readonly port?: number
   readonly socketPath?: string
+  readonly state?: 'starting' | 'running' | 'stopping'
+  readonly controlSocketPath?: string
 }
 
 export interface DaemonLockHandle {
@@ -110,96 +118,8 @@ export function inspectDaemonLock(
     : { status: 'stale', info, lockPath }
 }
 
-function publishLockExclusive(lockPath: string, info: DaemonLockInfo): void {
-  const tmpPath = `${lockPath}.${process.pid}.${randomUUID()}.tmp`
-  const data = Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
-  const fd = fs.openSync(tmpPath, 'wx', 0o600)
-  let closed = false
-  try {
-    fs.writeFileSync(fd, data)
-    fs.fsyncSync(fd)
-    fs.closeSync(fd)
-    closed = true
-  } catch (error) {
-    if (!closed) {
-      try {
-        fs.closeSync(fd)
-      } catch {
-        // Ignore close error while cleaning up temp lock file.
-      }
-    }
-    try {
-      fs.unlinkSync(tmpPath)
-    } catch {
-      // Ignore unlink error if temp file was never materialized.
-    }
-    throw error
-  }
-  try {
-    fs.linkSync(tmpPath, lockPath)
-  } catch (error) {
-    const code = errorCodeOf(error)
-    if (code === 'EXDEV' || code === 'EPERM' || code === 'ENOSYS' || code === 'EINVAL') {
-      const fallbackFd = fs.openSync(lockPath, 'wx', 0o600)
-      let fallbackClosed = false
-      try {
-        fs.writeFileSync(fallbackFd, data)
-        fs.fsyncSync(fallbackFd)
-        fs.closeSync(fallbackFd)
-        fallbackClosed = true
-      } catch (writeErr) {
-        if (!fallbackClosed) {
-          try {
-            fs.closeSync(fallbackFd)
-          } catch {
-            // Best-effort close on fallback write failure.
-          }
-        }
-        try {
-          fs.unlinkSync(lockPath)
-        } catch {
-          // Avoid leaving a partial lockfile behind.
-        }
-        throw writeErr
-      }
-    } else {
-      throw error
-    }
-  } finally {
-    try {
-      fs.unlinkSync(tmpPath)
-    } catch {
-      // Ignore temp cleanup failure.
-    }
-  }
-}
-
-function writeFileAtomic(lockPath: string, info: DaemonLockInfo): void {
-  const tmpPath = `${lockPath}.${process.pid}.${randomUUID()}.tmp`
-  const fd = fs.openSync(tmpPath, 'w', 0o600)
-  let closed = false
-  try {
-    const data = Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
-    fs.writeFileSync(fd, data)
-    fs.fsyncSync(fd)
-    fs.closeSync(fd)
-    closed = true
-    fs.renameSync(tmpPath, lockPath)
-  } catch (error) {
-    if (!closed) {
-      try {
-        fs.closeSync(fd)
-      } catch {
-        // Ignore close error on failed atomic write.
-      }
-    }
-    try {
-      fs.unlinkSync(tmpPath)
-    } catch {
-      // Best-effort temp cleanup.
-    }
-    throw error
-  }
+function encodeLockInfo(info: DaemonLockInfo): Buffer {
+  return Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
 }
 
 /**
@@ -228,11 +148,13 @@ export function acquireDaemonLock(
   if (meta.host !== undefined) current.host = meta.host
   if (meta.port !== undefined) current.port = meta.port
   if (meta.socketPath !== undefined) current.socketPath = meta.socketPath
+  if (meta.state !== undefined) current.state = meta.state
+  if (meta.controlSocketPath !== undefined) current.controlSocketPath = meta.controlSocketPath
 
   let acquired = false
   for (let attempt = 0; attempt <= MAX_ACQUIRE_ATTEMPTS; attempt += 1) {
     try {
-      publishLockExclusive(lockPath, current)
+      publishFileExclusive(lockPath, encodeLockInfo(current))
       acquired = true
       break
     } catch (error) {
@@ -252,7 +174,7 @@ export function acquireDaemonLock(
           if (errorCodeOf(unlinkErr) !== 'ENOENT') throw unlinkErr
         }
         try {
-          publishLockExclusive(lockPath, current)
+          publishFileExclusive(lockPath, encodeLockInfo(current))
           return true
         } catch (pubErr) {
           if (errorCodeOf(pubErr) === 'EEXIST') return false
@@ -278,7 +200,9 @@ export function acquireDaemonLock(
       if (patch.host !== undefined) next.host = patch.host
       if (patch.port !== undefined) next.port = patch.port
       if (patch.socketPath !== undefined) next.socketPath = patch.socketPath
-      writeFileAtomic(lockPath, next)
+      if (patch.state !== undefined) next.state = patch.state
+      if (patch.controlSocketPath !== undefined) next.controlSocketPath = patch.controlSocketPath
+      writeFileAtomicPrivate(lockPath, encodeLockInfo(next))
       current = next
       return { ...current }
     },

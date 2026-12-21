@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { build } from 'esbuild'
 
 const forbidElectronPlugin = {
@@ -6,10 +7,26 @@ const forbidElectronPlugin = {
     buildCtx.onResolve({ filter: /^electron(?:\/|$)/ }, (args) => ({
       errors: [
         {
-          text: `Forbidden Electron import "${args.path}" reached from standalone daemon bundle (imported by ${args.importer})`,
+          text: `Forbidden Electron import "${args.path}" reached from standalone bundle (imported by ${args.importer})`,
         },
       ],
     }))
+  },
+}
+
+const forbidHeavyCliImportsPlugin = {
+  name: 'forbid-heavy-cli-imports',
+  setup(buildCtx) {
+    buildCtx.onResolve(
+      { filter: /^(?:@earendil-works\/|simple-git(?:\/|$)|ws(?:\/|$)|@lydell\/node-pty(?:\/|$))/ },
+      (args) => ({
+        errors: [
+          {
+            text: `Forbidden heavy import "${args.path}" reached from thin CLI bundle (imported by ${args.importer})`,
+          },
+        ],
+      })
+    )
   },
 }
 
@@ -40,4 +57,23 @@ await build({
   ],
 })
 
-console.log('Built standalone daemon bundle: out/daemon/index.js')
+await build({
+  entryPoints: ['daemon/cli/index.ts'],
+  outfile: 'out/cli/index.js',
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'esm',
+  sourcemap: true,
+  banner: {
+    js: '#!/usr/bin/env node\n',
+  },
+  plugins: [forbidElectronPlugin, forbidHeavyCliImportsPlugin],
+  external: ['node:sqlite'],
+})
+
+if (process.platform !== 'win32') {
+  fs.chmodSync('out/cli/index.js', 0o755)
+}
+
+console.log('Built standalone daemon bundle: out/daemon/index.js and thin CLI: out/cli/index.js')

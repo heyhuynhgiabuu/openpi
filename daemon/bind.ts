@@ -36,6 +36,12 @@ export function isLoopbackHost(rawHost: string): boolean {
   return LOOPBACK_HOSTS.has(rawHost.trim().toLowerCase())
 }
 
+export function formatUrlHost(host: string): string {
+  const trimmed = host.trim()
+  if (trimmed.includes(':') && !trimmed.startsWith('[')) return `[${trimmed}]`
+  return trimmed
+}
+
 export function normalizeTcpHost(rawHost: string): string {
   const trimmed = rawHost.trim()
   const loopback = LOOPBACK_HOSTS.get(trimmed.toLowerCase())

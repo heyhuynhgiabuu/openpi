@@ -5,6 +5,9 @@
   "description": "OpenPi desktop workbench for the Pi coding agent.",
   "license": "MIT",
   "author": "OpenPi contributors",
+  "bin": {
+    "openpi": "out/cli/index.js"
+  },
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
@@ -21,6 +24,7 @@
     "test": "vitest run",
     "smoke:electron": "npm run build && node scripts/smoke-electron.mjs",
     "smoke:daemon": "npm run build && node scripts/smoke-daemon.mjs",
+    "cli:install": "node scripts/install-cli-shim.mjs",
     "test:e2e": "npm run build && playwright test",
     "release:version": "node scripts/release.mjs",
     "release:patch": "node scripts/release.mjs patch",

@@ -1,29 +1,23 @@
-import path from 'node:path'
 import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
 import { GateRegistry } from '../electron/remote/gates'
-import type { RemoteCapabilities } from '../electron/remote/protocol'
 import type { RunningRemoteServer } from '../electron/remote/server'
-import { SseHub } from '../electron/remote/sse'
-import { onAgentReviewChanged } from '../electron/services/agentReviewStore'
+import type { SseHub } from '../electron/remote/sse'
 import { closeLocalWorkspaceFileSearch } from '../electron/services/localFileSearch'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import { registerHardProtectedRoots } from '../electron/services/protectedPaths'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
-import { createNotificationStore } from '../electron/session/notificationStore'
-import { createRemoteTargetStore } from '../electron/session/remoteTargetStore'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { UnifiedDatabase } from '../electron/services/unifiedDb'
+import type { DurableMainHost } from '../electron/session/durableMainHost'
+import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import { normalizeAllowedOrigins, resolveDaemonBind, type DaemonBindSpec } from './bind'
+import type { RunningControlSocket } from './controlSocket'
 import { FileSessionStore } from './fileSession'
 import { resolveHeadlessHostConfig, type HostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher, type HeadlessCipherSource } from './keyFile'
-import { ensureLocalAttachToken, removeLocalAttachTokenFile } from './localAttach'
+import { removeLocalAttachTokenFile } from './localAttach'
 import { acquireDaemonLock, type DaemonLockHandle } from './lock'
+import { startDaemonControlIfSupported } from './runtimeControl'
 import type { InteractiveDaemonHandles } from './runtimeInteractive'
 import { startDaemonHttpServer } from './runtimeServer'
+import { createDaemonHostAndHub, openDaemonCoreStores } from './runtimeStores'
 import { createDaemonUiEventController } from './runtimeUiEvents'
-import { validateLocalWorkspacePath } from './workspaceGuard'
 
 export interface OpenPiDaemonOptions {
   readonly dataDir?: string
@@ -35,12 +29,16 @@ export interface OpenPiDaemonOptions {
   readonly allowedOrigins?: readonly string[]
   readonly trustProxy?: boolean
   readonly controlEnabled?: boolean
+  readonly keyFile?: string
+  readonly controlSocket?: boolean
+  readonly uiMode?: 'renderer' | 'pwa' | 'none'
   readonly workspaces?: readonly string[]
   readonly version?: string
   readonly shellDir?: string
   readonly webUiDir?: string
   readonly env?: NodeJS.ProcessEnv
   readonly platform?: NodeJS.Platform
+  readonly onExternalStop?: () => void
   readonly log?: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
@@ -49,6 +47,7 @@ export interface RunningOpenPiDaemon {
   readonly bind: DaemonBindSpec
   readonly port: number
   readonly socketPath?: string
+  readonly controlSocketPath?: string
   readonly cipherSource: HeadlessCipherSource
   readonly auth: RemoteAuth
   readonly lock: DaemonLockHandle
@@ -95,6 +94,7 @@ export async function startOpenPiDaemon(
   // Acquire single-writer lock BEFORE opening SQLite or touching any credential state.
   const lock = acquireDaemonLock(hostConfig.dataDir, {
     version: hostConfig.version,
+    state: 'starting',
     ...(bind.kind === 'tcp'
       ? { host: bind.host, port: bind.port }
       : { socketPath: bind.socketPath }),
@@ -104,22 +104,32 @@ export async function startOpenPiDaemon(
   let durableMainHost: DurableMainHost | null = null
   let hub: SseHub | null = null
   let server: RunningRemoteServer | null = null
+  let controlSocket: RunningControlSocket | null = null
   let unsubReview: (() => void) | null = null
   let unsubRevoke: (() => void) | null = null
   let interactive: InteractiveDaemonHandles | null = null
   let controlEnabled = options.controlEnabled === true
+  let daemonState: 'starting' | 'running' | 'stopping' = 'starting'
   const fileSessions = new FileSessionStore()
   const registry = new GateRegistry()
   const uiEvents = createDaemonUiEventController(registry)
 
   const cleanup = async (): Promise<void> => {
+    daemonState = 'stopping'
+    try {
+      lock.update({ state: 'stopping' })
+    } catch {
+      // Lock may already be released.
+    }
+    const activeControl = controlSocket
+    controlSocket = null
+    if (activeControl) await activeControl.stop().catch(() => undefined)
     unsubReview?.()
     unsubReview = null
     unsubRevoke?.()
     unsubRevoke = null
     fileSessions.clear()
     uiEvents.clear()
-    // Terminate detached WS PTY sockets & clear upload temp files BEFORE closing HTTP/SQLite.
     interactive?.closeAll()
     interactive = null
     const activeServer = server
@@ -139,7 +149,11 @@ export async function startOpenPiDaemon(
   }
 
   try {
-    const loadedCipher = loadHeadlessCredentialCipher({ env, platform })
+    const loadedCipher = loadHeadlessCredentialCipher({
+      env,
+      platform,
+      keyFile: options.keyFile,
+    })
     if (loadedCipher.source === 'unavailable') {
       log(
         'warn',
@@ -147,83 +161,33 @@ export async function startOpenPiDaemon(
       )
     }
 
-    registerHardProtectedRoots([hostConfig.dataDir])
-    unifiedDb = await openUnifiedDatabase(path.join(hostConfig.dataDir, 'openpi.sqlite'), {
-      recoverOnCorrupt: false,
-      onWarn: (message) => log('warn', message),
-    })
-    const sessionIndex = await SessionIndexStore.open(unifiedDb.db)
-    for (const rawWorkspace of options.workspaces ?? []) {
-      const canonical = validateLocalWorkspacePath(rawWorkspace, hostConfig.dataDir)
-      await sessionIndex.upsertWorkspace(canonical)
-    }
-    const permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
-    const notificationStore = createNotificationStore(unifiedDb.db)
-    const remoteTargetStore = createRemoteTargetStore(
-      unifiedDb.db,
-      path.join(hostConfig.dataDir, 'ssh_known_hosts')
-    )
-    const deviceStore = await RemoteDeviceStore.open(unifiedDb.db)
-    const auth = new RemoteAuth(deviceStore)
-    const localAttach =
-      options.localAttachToken && bind.kind === 'unix'
-        ? await ensureLocalAttachToken({
-            dataDir: hostConfig.dataDir,
-            deviceStore,
-            platform,
-          })
-        : null
-
-    const capabilities = (): RemoteCapabilities => ({
-      controlEnabled,
-      hasActiveSession: false,
-      browserAvailable: false,
-      multiSession: true,
-    })
-    const onSessionIndexChanged = (): void => hub?.broadcastSessionIndexUpdated()
-    const onNotificationsChanged = async (): Promise<void> => {
-      const snapshot = await notificationStore.snapshot().catch(() => null)
-      if (snapshot) hub?.broadcastNotificationsChanged(snapshot)
-    }
-    const onPermissionsChanged = (): void => hub?.broadcastPermissionsChanged()
-
-    durableMainHost = createDurableMainHost({
-      unifiedDb,
-      sessionIndex,
-      credentialCipher: loadedCipher.cipher,
-      permissionStore,
-      getAgentDir: () => hostConfig.agentDir,
-      emitSidecarMessage: (msg) => uiEvents.handleRuntimeMessage(msg, () => durableMainHost),
-      emitLoginEvent: () => undefined,
-      onActivityUpdate: (entry) => hub?.broadcastActivityUpdate(entry),
-      captureNotification: async (input) => {
-        await notificationStore.insert(input)
-        await onNotificationsChanged()
+    const stores = await openDaemonCoreStores({
+      dataDir: hostConfig.dataDir,
+      bind,
+      localAttachToken: options.localAttachToken === true,
+      workspaces: options.workspaces ?? [],
+      platform,
+      log,
+      onOpenedDb: (db) => {
+        unifiedDb = db
       },
-      onSessionIndexChanged,
-      resolveSshTarget: (targetId) =>
-        Promise.resolve(remoteTargetStore.resolveSshTarget(targetId) ?? null),
+    })
+    const { sessionIndex, permissionStore, notificationStore, deviceStore, auth, localAttach } =
+      stores
+    const wired = createDaemonHostAndHub({
+      stores,
+      cipher: loadedCipher.cipher,
+      agentDir: hostConfig.agentDir,
+      registry,
+      uiEvents,
+      isControlEnabled: () => controlEnabled,
       log,
     })
-
+    durableMainHost = wired.durableMainHost
+    hub = wired.hub
+    unsubReview = wired.unsubReview
+    const { onSessionIndexChanged, onNotificationsChanged, onPermissionsChanged } = wired
     const hostRef = durableMainHost
-    hub = new SseHub(
-      registry,
-      Date.now,
-      capabilities,
-      undefined,
-      (conversationId, listener) =>
-        hostRef.subscribeConversationViewListener(conversationId, listener),
-      {
-        subscribeConversationEvents: (conversationId, listener) =>
-          hostRef.subscribeConversationEventsListener(conversationId, listener),
-        getPendingExtensionUiRequests: () => uiEvents.getPendingRequests(),
-      }
-    )
-    uiEvents.bindHub(hub)
-    unsubReview = onAgentReviewChanged((cwd, sessionKey, summary) =>
-      hub?.broadcastAgentReviewChanged(cwd, sessionKey, summary)
-    )
     const startedHttp = await startDaemonHttpServer({
       hostConfig,
       bind,
@@ -244,7 +208,7 @@ export async function startOpenPiDaemon(
       onNotificationsChanged,
       onPermissionsChanged,
       getDb: () => unifiedDb?.db,
-      db: unifiedDb.db,
+      db: stores.unifiedDb.db,
       onDeviceRevoked: localAttach
         ? (deviceId) => {
             if (deviceId === localAttach.deviceId) removeLocalAttachTokenFile(localAttach.tokenPath)
@@ -261,31 +225,69 @@ export async function startOpenPiDaemon(
     // Warm up durable harness before replaying saved gates so parked approvals are immediately visible.
     await hostRef.warmup()
     await hostRef.replayPendingUiGates()
-
-    if (bind.kind === 'tcp') {
-      lock.update({ host: bind.host, port: server.port })
-    } else {
-      lock.update({ socketPath: bind.socketPath })
-    }
-
+    const uiMode =
+      options.uiMode ?? (options.webUiDir ? 'renderer' : options.shellDir ? 'pwa' : 'none')
+    daemonState = 'running'
     let stopPromise: Promise<void> | null = null
     const stop = (): Promise<void> => {
       if (stopPromise) return stopPromise
+      daemonState = 'stopping'
       controlEnabled = false
       stopPromise = cleanup()
       return stopPromise
     }
+    controlSocket = await startDaemonControlIfSupported({
+      enabled: options.controlSocket !== false,
+      env,
+      platform,
+      bind,
+      port: server.port,
+      uiMode,
+      deps: {
+        getState: () => daemonState,
+        version: hostConfig.version,
+        startedAt: lock.info.startedAt,
+        dataDir: hostConfig.dataDir,
+        isControlEnabled: () => controlEnabled,
+        allowedOrigins,
+        cipherSource: loadedCipher.source,
+        auth,
+        deviceStore,
+        sessionIndex,
+        onSessionIndexChanged,
+      },
+      onExternalStop: () => {
+        if (options.onExternalStop) options.onExternalStop()
+        else void stop()
+      },
+      log,
+    })
+    lock.update(
+      bind.kind === 'tcp'
+        ? {
+            state: 'running',
+            host: bind.host,
+            port: server.port,
+            controlSocketPath: controlSocket?.socketPath,
+          }
+        : {
+            state: 'running',
+            socketPath: bind.socketPath,
+            controlSocketPath: controlSocket?.socketPath,
+          }
+    )
 
     return {
       hostConfig,
       bind,
       port: server.port,
       socketPath: server.socketPath,
+      controlSocketPath: controlSocket?.socketPath,
       cipherSource: loadedCipher.source,
       auth,
       lock,
       sessionIndex,
-      unifiedDb,
+      unifiedDb: stores.unifiedDb,
       durableMainHost: hostRef,
       registry,
       stop,

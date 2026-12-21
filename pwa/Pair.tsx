@@ -47,8 +47,8 @@ export function Pair(props: { onPaired: () => void }) {
     <div>
       <h1>Pair with OpenPi</h1>
       <p class="muted">
-        Open OpenPi on your desktop, open Settings → Remote → “Pair a device”, and type the 6-digit
-        code here.
+        Mint a 6-digit code on the host with <code>openpi pair</code> (or OpenPi Desktop Settings →
+        Remote → “Pair a device”), then enter it here.
       </p>
       <form onSubmit={submit}>
         <div class="card">

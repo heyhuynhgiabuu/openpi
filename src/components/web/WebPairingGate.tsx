@@ -108,8 +108,8 @@ export function WebPairingGate(props: WebPairingGateProps) {
         </button>
 
         <div class="web-pair-hint">
-          Mint a code on the host with <code>--print-pair-code</code> or{' '}
-          <code>kill -USR2 &lt;pid&gt;</code>.
+          Mint a code on the host with <code>openpi pair</code> or start with{' '}
+          <code>--print-pair-code</code>.
         </div>
       </form>
     </div>
