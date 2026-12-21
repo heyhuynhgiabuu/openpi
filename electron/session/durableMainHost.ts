@@ -221,7 +221,8 @@ export function createDurableMainHost(
     },
     sendCommand: commandQueue.sendCommand,
     requestCommand: commandQueue.requestCommand,
-    resolveExtensionUi: (response) => uiGate.resolve(response),
+    resolveExtensionUi: uiGate.resolve,
+    resolveExtensionUiAsync: uiGate.resolveAsync,
     activitySnapshot: () => {
       void getHarness()
         .then(syncActivitySubscriptions)
@@ -264,10 +265,8 @@ export function createDurableMainHost(
         ? Promise.resolve(null)
         : viewHandlers.subscribeConversationViewListener(active.conversationId, listener),
     ...subagentHandlers,
-    getRemoteExecutionEnv: async (targetId, remoteCwd) =>
-      (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),
-    openRemoteTerminal: async (targetId, options) =>
-      (await getHarness()).openRemoteTerminal(targetId, options),
+    getRemoteExecutionEnv: (id, cwd) => getHarness().then((h) => h.getRemoteExecutionEnv(id, cwd)),
+    openRemoteTerminal: (id, opts) => getHarness().then((h) => h.openRemoteTerminal(id, opts)),
     evictRemoteTarget: (id) =>
       void harnessPromise?.then((h) => h.evictRemoteTarget(id)).catch(() => undefined),
     onWorkspaceTrustChanged: (cwd) => withHarness((h) => h.syncWorkspaceTrust(cwd)),

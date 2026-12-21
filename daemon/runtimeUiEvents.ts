@@ -25,7 +25,7 @@ export interface DaemonUiEventController {
   resolveWebExtensionUi(
     rawResponse: unknown,
     options: { controlEnabled: boolean; resolveHost: () => DurableMainHost | null }
-  ): { status: number; body: unknown }
+  ): Promise<{ status: number; body: unknown }>
   clear(): void
 }
 
@@ -112,6 +112,7 @@ function normalizeWhileControlOff(
 export function createDaemonUiEventController(registry: GateRegistry): DaemonUiEventController {
   const pendingUi = new Map<string, ExtensionUiRequest>()
   const settledIds = new Set<string>()
+  const inFlight = new Set<string>()
   let hub: SseHub | null = null
 
   const rememberSettled = (id: string): void => {
@@ -160,17 +161,25 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
         return
       }
       if (message.type === 'session_event') {
-        const evt = message.event as { type?: string; id?: string }
+        const evt = message.event as { type?: string; id?: string; conversationId?: unknown }
         if (evt.type === 'ui_prompt_end' && typeof evt.id === 'string') {
           pendingUi.delete(evt.id)
           withdrawFromPromptEnd(evt.id)
           hub?.broadcastExtensionUiDismissed(evt.id)
         }
+        if (
+          (evt.type === 'ui_prompt_start' || evt.type === 'ui_prompt_end') &&
+          typeof evt.conversationId === 'number' &&
+          Number.isSafeInteger(evt.conversationId) &&
+          evt.conversationId > 0
+        ) {
+          hub?.broadcastConversationEvent(evt.conversationId, evt)
+        }
         hub?.onSessionEvent(evt)
       }
     },
 
-    resolveWebExtensionUi(rawResponse, options) {
+    async resolveWebExtensionUi(rawResponse, options) {
       const parsed = extensionUiResponseSchema.safeParse(rawResponse)
       if (!parsed.success) {
         return { status: 400, body: { error: 'invalid_request' } }
@@ -190,11 +199,24 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
         }
         return { status: 410, body: { error: 'expired' } }
       }
+      if (inFlight.has(response.id)) {
+        return { status: 409, body: { error: 'already_resolved' } }
+      }
       const host = options.resolveHost()
       if (!host) {
         return { status: 503, body: { error: 'host_unavailable' } }
       }
-      const relayed = host.resolveExtensionUi(response)
+      inFlight.add(response.id)
+      let relayed = false
+      try {
+        relayed = host.resolveExtensionUiAsync
+          ? await host.resolveExtensionUiAsync(response)
+          : host.resolveExtensionUi(response)
+      } catch {
+        relayed = false
+      } finally {
+        inFlight.delete(response.id)
+      }
       if (!relayed) {
         return { status: 409, body: { error: 'relay_rejected' } }
       }
@@ -208,6 +230,7 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
     clear() {
       pendingUi.clear()
       settledIds.clear()
+      inFlight.clear()
       clearDurablePending()
     },
   }

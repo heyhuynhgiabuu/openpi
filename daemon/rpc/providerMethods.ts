@@ -17,18 +17,32 @@ import { listThemeFiles, readThemeTokensFromRoots } from './themeReader'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
 
+const modelsJsonProviderEntrySchema = z
+  .object({
+    name: z.string().optional(),
+    baseUrl: z.string().optional(),
+    apiKey: z.string().optional(),
+    models: z.array(z.unknown()).optional(),
+  })
+  .passthrough()
+
+const modelsJsonFileSchema = z
+  .object({
+    providers: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough()
+
 interface ModelsJsonFile {
-  providers?: Record<string, ModelsJsonProviderEntry>
+  providers?: Record<string, ModelsJsonProviderEntry | unknown>
+  [key: string]: unknown
 }
 
 function readModelsJson(agentDir: string): ModelsJsonFile {
   try {
     const file = path.join(agentDir, 'models.json')
     if (!fs.existsSync(file)) return {}
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as ModelsJsonFile)
-      : {}
+    const parsed = modelsJsonFileSchema.safeParse(JSON.parse(fs.readFileSync(file, 'utf-8')))
+    return parsed.success ? parsed.data : {}
   } catch {
     return {}
   }
@@ -84,13 +98,26 @@ export function buildProviderAndResourceRpcMethods(
       'providers.customList',
       read(z.object({}).strict(), () => {
         const { providers = {} } = readModelsJson(deps.agentDir)
-        return Object.entries(providers).map(([id, cfg]) => ({
-          id,
-          name: cfg.name ?? id,
-          baseUrl: cfg.baseUrl ?? '',
-          modelCount: Array.isArray(cfg.models) ? cfg.models.length : 0,
-          hasApiKey: Boolean(cfg.apiKey),
-        }))
+        const list: Array<{
+          id: string
+          name: string
+          baseUrl: string
+          modelCount: number
+          hasApiKey: boolean
+        }> = []
+        for (const [id, rawCfg] of Object.entries(providers)) {
+          const parsed = modelsJsonProviderEntrySchema.safeParse(rawCfg)
+          if (!parsed.success) continue
+          const cfg = parsed.data
+          list.push({
+            id,
+            name: cfg.name ?? id,
+            baseUrl: cfg.baseUrl ?? '',
+            modelCount: cfg.models?.length ?? 0,
+            hasApiKey: Boolean(cfg.apiKey),
+          })
+        }
+        return list
       }),
     ],
     [

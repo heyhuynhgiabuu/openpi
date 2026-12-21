@@ -17,11 +17,13 @@ afterEach(() => clearPending())
 
 function makeFakeSseResponse(failFirstWrite = false) {
   const emitter = new EventEmitter()
+  const chunks: string[] = []
   const destroyed = { value: false }
   const res = Object.assign(emitter, {
     writableLength: 0,
-    write() {
+    write(chunk: string) {
       if (failFirstWrite) throw new Error('socket closed')
+      chunks.push(chunk)
       return true
     },
     destroy() {
@@ -30,7 +32,7 @@ function makeFakeSseResponse(failFirstWrite = false) {
     },
   })
   // SAFETY: fake SSE stream implements only the members `SseHub` uses.
-  return { res: res as unknown as ServerResponse, destroyed }
+  return { res: res as unknown as ServerResponse, chunks, destroyed }
 }
 
 function asHost(partial: Record<string, unknown>): DurableMainHost {
@@ -63,7 +65,7 @@ function seedRow(
 }
 
 describe('DaemonUiEventController controlEnabled guards, 409/410, and relay failure', () => {
-  it('blocks conversation scope, non-option select, remember:true marked input, and keeps gate on relay failure', () => {
+  it('blocks conversation scope, non-option select, remember:true marked input, and keeps gate on async relay failure', async () => {
     const registry = new GateRegistry()
     const uiEvents = createDaemonUiEventController(registry)
     const hub = new SseHub(registry)
@@ -72,32 +74,41 @@ describe('DaemonUiEventController controlEnabled guards, 409/410, and relay fail
     hub.start()
 
     let accept = false
-    const resolveHost = vi.fn(() => accept)
-    const host = asHost({ resolveExtensionUi: resolveHost })
+    const resolveHost = vi.fn(async () => accept)
+    const host = asHost({
+      resolveExtensionUi: () => accept,
+      resolveExtensionUiAsync: resolveHost,
+    })
     const emit = (request: ExtensionUiRequest) =>
       uiEvents.handleRuntimeMessage({ type: 'extension_ui_request', request }, () => host)
     const resolve = (raw: unknown, controlEnabled = false) =>
       uiEvents.resolveWebExtensionUi(raw, { controlEnabled, resolveHost: () => host })
 
     emit({ id: 'gate:c1', method: 'confirm', title: 'Run?', message: 'Proceed?' })
-    expect(resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'conversation' }).status).toBe(
-      403
-    )
-    expect(resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'always' }).status).toBe(403)
+    expect(
+      (await resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'conversation' })).status
+    ).toBe(403)
+    expect(
+      (await resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'always' })).status
+    ).toBe(403)
 
-    // Relay returning false keeps prompt pending without broadcasting dismissal.
-    expect(resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'once' }).status).toBe(409)
+    // Async relay returning false keeps prompt pending without broadcasting dismissal.
+    expect((await resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'once' })).status).toBe(
+      409
+    )
     expect(uiEvents.getPendingRequests().some((r) => r.id === 'gate:c1')).toBe(true)
     expect(broadcastSpy).not.toHaveBeenCalled()
 
     accept = true
-    expect(resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'once' }).status).toBe(200)
+    expect((await resolve({ id: 'gate:c1', confirmed: true, rememberScope: 'once' })).status).toBe(
+      200
+    )
     expect(broadcastSpy).toHaveBeenCalledWith('gate:c1')
 
     emit({ id: 'sel-1', method: 'select', title: 'Pick', options: ['A', 'B'] })
-    expect(resolve({ id: 'sel-1', value: 'Z' }).status).toBe(400)
-    expect(resolve({ id: 'sel-1', value: 'A' }).status).toBe(200)
-    expect(resolve({ id: 'sel-1', value: 'B' }, true).status).toBe(409)
+    expect((await resolve({ id: 'sel-1', value: 'Z' })).status).toBe(400)
+    expect((await resolve({ id: 'sel-1', value: 'A' })).status).toBe(200)
+    expect((await resolve({ id: 'sel-1', value: 'B' }, true)).status).toBe(409)
 
     const review = {
       path: 'a.ts',
@@ -111,10 +122,15 @@ describe('DaemonUiEventController controlEnabled guards, 409/410, and relay fail
       placeholder: `${PREAPPLY_REVIEW_MARKER}${JSON.stringify(review)}`,
     })
     expect(
-      resolve({ id: 'inp-1', value: JSON.stringify({ approved: [0], remember: true }) }).status
+      (await resolve({ id: 'inp-1', value: JSON.stringify({ approved: [0], remember: true }) }))
+        .status
     ).toBe(403)
-    expect(resolve({ id: 'inp-1', value: JSON.stringify({ approved: [9] }) }).status).toBe(400)
-    expect(resolve({ id: 'inp-1', value: JSON.stringify({ approved: [0, 0] }) }).status).toBe(200)
+    expect((await resolve({ id: 'inp-1', value: JSON.stringify({ approved: [9] }) })).status).toBe(
+      400
+    )
+    expect(
+      (await resolve({ id: 'inp-1', value: JSON.stringify({ approved: [0, 0] }) })).status
+    ).toBe(200)
     const lastSent = resolveHost.mock.calls.at(-1) as unknown as [{ value?: string }]
     expect(lastSent[0].value).toBe(JSON.stringify({ approved: [0], remember: false }))
 
@@ -125,37 +141,52 @@ describe('DaemonUiEventController controlEnabled guards, 409/410, and relay fail
       questions: [{ question: 'Mode?', options: ['Fast', 'Safe'] }],
     })
     expect(
-      resolve({
-        id: 'ask-1',
-        value: JSON.stringify({
-          answers: [{ questionIndex: 0, selected: [], other: 'custom text' }],
-        }),
-      }).status
+      (
+        await resolve({
+          id: 'ask-1',
+          value: JSON.stringify({
+            answers: [{ questionIndex: 0, selected: [], other: 'custom text' }],
+          }),
+        })
+      ).status
     ).toBe(403)
     expect(
-      resolve({
-        id: 'ask-1',
-        value: JSON.stringify({
-          answers: [{ questionIndex: 0, selected: ['Fast'], other: '   ', extra: 'drop' }],
-        }),
-      }).status
+      (
+        await resolve({
+          id: 'ask-1',
+          value: JSON.stringify({
+            answers: [{ questionIndex: 0, selected: ['Fast'], other: '   ', extra: 'drop' }],
+          }),
+        })
+      ).status
     ).toBe(200)
     const askSent = resolveHost.mock.calls.at(-1) as unknown as [{ value?: string }]
     expect(JSON.parse(askSent[0].value ?? '{}')).toEqual({
       answers: [{ questionIndex: 0, selected: ['Fast'] }],
     })
 
+    const pinned1 = makeFakeSseResponse()
+    const pinned2 = makeFakeSseResponse()
+    hub.attachConversation(pinned1.res, 1, 7)
+    hub.attachConversation(pinned2.res, 1, 8)
     emit({ id: 'exp-1', method: 'select', title: 'Bye', options: ['x'] })
     uiEvents.handleRuntimeMessage(
-      { type: 'session_event', event: { type: 'ui_prompt_end', id: 'exp-1' } },
+      { type: 'session_event', event: { type: 'ui_prompt_start', id: 'exp-1', conversationId: 7 } },
       () => host
     )
-    expect(resolve({ id: 'exp-1', value: 'x' }, true).status).toBe(410)
+    uiEvents.handleRuntimeMessage(
+      { type: 'session_event', event: { type: 'ui_prompt_end', id: 'exp-1', conversationId: 7 } },
+      () => host
+    )
+    expect(pinned1.chunks.join('')).toContain('ui_prompt_start')
+    expect(pinned1.chunks.join('')).toContain('ui_prompt_end')
+    expect(pinned2.chunks.join('')).not.toContain('ui_prompt_start')
+    expect((await resolve({ id: 'exp-1', value: 'x' }, true)).status).toBe(410)
 
     const dead = makeFakeSseResponse(true)
     hub.attach(dead.res, 1)
     expect(dead.destroyed.value).toBe(true)
-    expect(hub.clientCount()).toBe(0)
+    expect(hub.clientCount()).toBe(2)
     hub.stop()
     uiEvents.clear()
   })

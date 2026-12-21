@@ -95,6 +95,7 @@ export interface DurableMainHost {
   sendCommand(cmd: SidecarCommand): boolean
   requestCommand<T extends SidecarMessage>(cmd: SidecarCommand & { requestId: string }): Promise<T>
   resolveExtensionUi(response: ExtensionUiResponse): boolean
+  resolveExtensionUiAsync?(response: ExtensionUiResponse): Promise<boolean>
   /** Agent inbox: current per-conversation activity entries. */
   activitySnapshot(): ActivityEntry[]
   markAllActivityViewed(): void

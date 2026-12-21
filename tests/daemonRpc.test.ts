@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WEB_UI_CSP } from '../daemon/webUi'
@@ -191,5 +192,32 @@ describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
       JSON.stringify({ scope: 'global', settings: { theme: 'dark' } })
     )
     expect(globalSave.status).toBe(200)
+
+    writeFileSync(
+      path.join(ctx.agentDir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          broken: null,
+          local: { name: 'Local', baseUrl: 'http://127.0.0.1:11434', models: [{ id: 'm1' }] },
+        },
+      })
+    )
+    const customList = await sendRaw(
+      ctx.server.port,
+      'POST',
+      '/api/rpc/providers.customList',
+      ctx.headers,
+      '{}'
+    )
+    expect(customList.status).toBe(200)
+    expect(JSON.parse(customList.text).data).toEqual([
+      {
+        id: 'local',
+        name: 'Local',
+        baseUrl: 'http://127.0.0.1:11434',
+        modelCount: 1,
+        hasApiKey: false,
+      },
+    ])
   })
 })

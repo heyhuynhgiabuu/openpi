@@ -1,8 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { z } from 'zod'
 import { isPathInside } from '../hostConfig'
 
 const MAX_THEME_BYTES = 256 * 1024
+
+const themeJsonSchema = z
+  .object({
+    vars: z.record(z.string(), z.unknown()).optional(),
+    colors: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough()
+
+type ThemeJson = z.infer<typeof themeJsonSchema>
 
 function resolveSafeThemeDir(base: string, dir: string): string | null {
   try {
@@ -29,11 +39,7 @@ function getAllowedThemeRoots(agentDir: string, cwd?: string | null): string[] {
   return roots
 }
 
-function readThemeJson(
-  filePath: string,
-  agentDir: string,
-  cwd?: string | null
-): Record<string, unknown> | null {
+function readThemeJson(filePath: string, agentDir: string, cwd?: string | null): ThemeJson | null {
   if (!filePath.toLowerCase().endsWith('.json')) return null
   const roots = getAllowedThemeRoots(agentDir, cwd)
   if (roots.length === 0) return null
@@ -43,10 +49,8 @@ function readThemeJson(
     if (!roots.some((root) => isPathInside(root, realTarget))) return null
     const stat = fs.statSync(realTarget)
     if (!stat.isFile() || stat.size > MAX_THEME_BYTES) return null
-    const parsed: unknown = JSON.parse(fs.readFileSync(realTarget, 'utf-8'))
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null
+    const parsed = themeJsonSchema.safeParse(JSON.parse(fs.readFileSync(realTarget, 'utf-8')))
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }
@@ -103,14 +107,8 @@ export function readThemeTokensFromRoots(
 ): { vars: Record<string, string>; colors: Record<string, string> } | null {
   const json = readThemeJson(filePath, agentDir, cwd)
   if (!json) return null
-  const rawVars =
-    typeof json.vars === 'object' && json.vars !== null && !Array.isArray(json.vars)
-      ? (json.vars as Record<string, unknown>)
-      : {}
-  const rawColors =
-    typeof json.colors === 'object' && json.colors !== null && !Array.isArray(json.colors)
-      ? (json.colors as Record<string, unknown>)
-      : {}
+  const rawVars = json.vars ?? {}
+  const rawColors = json.colors ?? {}
 
   const vars: Record<string, string> = {}
   for (const [key, value] of Object.entries(rawVars)) {

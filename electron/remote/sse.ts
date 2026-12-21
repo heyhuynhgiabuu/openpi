@@ -194,6 +194,13 @@ export class SseHub {
     this.broadcastGlobal('extension_ui_dismissed', { id })
   }
 
+  broadcastConversationEvent(conversationId: number, event: Record<string, unknown>): void {
+    const frame = formatSseFrame('session_event', { conversationId, event })
+    for (const client of [...this.clients]) {
+      if (client.conversationId === conversationId) this.writeFrame(client, frame)
+    }
+  }
+
   clientCount(): number {
     return this.clients.size
   }

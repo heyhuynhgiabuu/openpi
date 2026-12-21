@@ -75,6 +75,9 @@ describe('daemon/webUi startup-manifest static server', () => {
     expect(indexResp.headers()['cache-control']).toBe('no-store')
     expect(indexResp.headers()['x-content-type-options']).toBe('nosniff')
     expect(indexResp.headers()['content-security-policy']).toBe(WEB_UI_CSP)
+    expect(WEB_UI_CSP).toContain("connect-src 'self'")
+    expect(WEB_UI_CSP).not.toContain('ws:')
+    expect(WEB_UI_CSP).not.toContain('wss:')
     expect(indexResp.body()).toContain('OpenPi')
 
     const jsResp = makeFakeResponse()
