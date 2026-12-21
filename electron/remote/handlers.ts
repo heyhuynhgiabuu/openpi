@@ -13,11 +13,7 @@ import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
 import type { SessionAuthDeps } from '../session/sessionAuth'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { parseRemoteAskQuestionPayload, validateRemoteAskQuestionAnswers } from './askQuestionGate'
-import {
-  handleDaemonCreateConversation,
-  handleDaemonSetModel,
-  type DaemonApiDeps,
-} from './daemonHandlers'
+import { createDaemonApiHandlers, type DaemonApiDeps } from './daemonHandlers'
 import type { GateRegistry, GateSnapshot } from './gates'
 import { daemonPromptRequestSchema, gateDecisionSchema, remoteAbortRequestSchema } from './protocol'
 import { remoteSessionList, remoteSessionView, remoteTurnChanges } from './readModels'
@@ -152,11 +148,12 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
   }
   if (deps.daemonApi) {
     const api = deps.daemonApi
+    const daemonHandlers = createDaemonApiHandlers(api)
     handlers.workspaces = async () => ({ workspaces: await api.listWorkspaces() })
     handlers.models = async () => ({ models: await api.listModels() })
     handlers.providers = async () => ({ providers: await api.listProviders() })
-    handlers['conversation-create'] = (ctx) => handleDaemonCreateConversation(api, ctx)
-    handlers['conversation-model'] = (ctx) => handleDaemonSetModel(api, ctx)
+    handlers['conversation-create'] = daemonHandlers.createConversation
+    handlers['conversation-model'] = daemonHandlers.setModel
   }
   return handlers
 }

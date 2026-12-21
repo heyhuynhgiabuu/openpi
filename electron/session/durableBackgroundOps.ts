@@ -6,7 +6,11 @@ import {
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
-import { parseThinkingLevel, resolveNewConversationModel } from './durableAuthSync'
+import {
+  parseThinkingLevel,
+  resolveModelThinkingLevel,
+  resolveNewConversationModel,
+} from './durableAuthSync'
 import { ensureAuthorizedConversationOpen, syncDurableBackgroundSessionRow } from './durableOpen'
 import { durableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
@@ -104,10 +108,7 @@ export async function createBackgroundConversation(
     if (input.thinkingLevel !== undefined) {
       thinkingLevel = parseStrictThinkingLevel(supported, input.thinkingLevel)
     } else {
-      const configured = parseThinkingLevel(
-        settings.getModelThinkingLevels()[`${found.provider}/${found.id}`]
-      )
-      thinkingLevel = clampThinkingLevel(found, configured ?? 'off')
+      thinkingLevel = resolveModelThinkingLevel(found, settings)
     }
   } else {
     let resolved: Awaited<ReturnType<typeof resolveNewConversationModel>>
