@@ -26,6 +26,7 @@ import {
   moveWorkspaceEntryNoReplace,
   readWorkspaceBytes,
   readWorkspaceFile,
+  readWorkspaceFileBounded,
   resolveWorkspacePath,
   workspaceRelPath,
   writeWorkspaceBytes,
@@ -101,16 +102,15 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
         }
         assertRemoteReadAllowed(full, cwd)
         try {
-          const raw = readWorkspaceFile(full, cwd)
-          const size = Buffer.byteLength(raw, 'utf-8')
-          if (size > FILE_READ_LIMIT) {
+          const result = readWorkspaceFileBounded(full, cwd, FILE_READ_LIMIT)
+          if (result.truncated) {
             return {
-              content: `${raw.slice(0, FILE_READ_LIMIT)}\n… [file truncated]`,
-              size,
+              content: `${result.content}\n… [file truncated]`,
+              size: result.size,
               truncated: true,
             }
           }
-          return { content: raw, size, truncated: false }
+          return result
         } catch {
           return null
         }

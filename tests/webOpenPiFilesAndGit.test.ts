@@ -239,6 +239,30 @@ describe('WebOpenPiAdapter files, git, review, SSE filtering, and localFileUrl',
     expect(openFileSession).toHaveBeenCalledTimes(2)
   })
 
+  it('refreshes git.status periodically while mounted and stops on dispose', async () => {
+    vi.useFakeTimers()
+    const { client, rpc } = makeClient()
+    const adapter = createWebOpenPiAdapter({
+      client,
+      requestWorkspacePick: async () => ({ cancelled: true }),
+    })
+    await adapter.bootstrap()
+    flush()
+    const onGit = vi.fn()
+    const unsub = adapter.api.git.onStatusChanged(onGit)
+    const statusCallsBefore = rpc.mock.calls.filter((c) => c[0] === 'git.status').length
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(rpc.mock.calls.filter((c) => c[0] === 'git.status').length).toBe(statusCallsBefore + 1)
+    expect(onGit).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(onGit).toHaveBeenCalledTimes(1) // unchanged status deduplicated
+    unsub()
+    const statusCallsAfterUnsub = rpc.mock.calls.filter((c) => c[0] === 'git.status').length
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(rpc.mock.calls.filter((c) => c[0] === 'git.status').length).toBe(statusCallsAfterUnsub)
+    adapter.dispose()
+  })
+
   it('keeps localfile: scheme in desktop mode and returns empty string in web mode with no cwd', () => {
     expect(localFileUrl('assets/logo.png')).toBe('localfile:///?path=assets%2Flogo.png')
     setRuntimeCapabilities({ isWebMode: true })

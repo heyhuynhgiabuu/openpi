@@ -66,14 +66,22 @@ function parseSingleRange(
   return { ok: true, start, end }
 }
 
+function encodeRfc5987(value: string): string {
+  return encodeURIComponent(value).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+  )
+}
+
 function safeDownloadHeader(filePath: string): string {
   const raw = path.basename(filePath)
-  let base = ''
+  let ascii = ''
   for (const ch of raw) {
     const code = ch.charCodeAt(0)
-    base += code < 0x20 || code === 0x7f || ch === '"' || ch === '\\' ? '_' : ch
+    ascii += code >= 0x20 && code <= 0x7e && ch !== '"' && ch !== '\\' && ch !== ';' ? ch : '_'
   }
-  return `attachment; filename="${base || 'file'}"`
+  const fallback = ascii || 'file'
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeRfc5987(raw || 'file')}`
 }
 
 function parseQueryParams(rawUrl: string): { cwd: string; filePath: string } | null {
@@ -218,7 +226,13 @@ export async function serveAuthorizedFileRequest(
 
   const contentLength = size === 0 ? 0 : end - start + 1
   baseHeaders['content-length'] = contentLength
-  response.writeHead(status, baseHeaders)
+  try {
+    response.writeHead(status, baseHeaders)
+  } catch {
+    closeQuietly(fd)
+    if (!response.headersSent) sendJsonError(response, 500, 'read_failed')
+    return
+  }
 
   if (request.method === 'HEAD' || contentLength === 0) {
     closeQuietly(fd)

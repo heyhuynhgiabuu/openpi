@@ -72,7 +72,7 @@ export function writeStoredActiveSession(sessionPath: string | null): void {
     if (sessionPath) sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionPath)
     else sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY)
   } catch {
-    // Storage unavailable (private mode / quota).
+    /* storage unavailable */
   }
 }
 
@@ -104,6 +104,7 @@ export interface WebTabState {
   readonly agentChangedFiles: Set<(payload: { count: number; files: GitChangedFile[] }) => void>
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
   readonly conversationStreams: Map<number, () => void>
+  readonly onDispose: Set<() => void>
   setActiveSession(ready: SessionReady): void
   openConversationStream(conversationId: number): void
   closeConversationStream(conversationId: number): void
@@ -133,6 +134,7 @@ export function createWebTabState(
   const agentChangedFiles = new Set<(payload: { count: number; files: GitChangedFile[] }) => void>()
   const agentReviewChanged = new Set<(summary: AgentReviewSummary) => void>()
   const conversationStreams = new Map<number, () => void>()
+  const onDispose = new Set<() => void>()
   let disposed = false
 
   const emitSessionEvent = (raw: unknown): void => {
@@ -164,6 +166,7 @@ export function createWebTabState(
     agentChangedFiles,
     agentReviewChanged,
     conversationStreams,
+    onDispose,
 
     setActiveSession(ready: SessionReady): void {
       if (disposed) return
@@ -229,14 +232,10 @@ export function createWebTabState(
           }
         })
       }
-      return () => {
-        extensionUiRequests.delete(listener)
-      }
+      return () => void extensionUiRequests.delete(listener)
     },
 
-    clearPendingExtensionUi(id: string): void {
-      pendingExtensionUi.delete(id)
-    },
+    clearPendingExtensionUi: (id: string): void => void pendingExtensionUi.delete(id),
 
     handleGlobalFrame(frame: SseFrame): void {
       dispatchGlobalFrame(
@@ -270,6 +269,8 @@ export function createWebTabState(
 
     dispose(): void {
       disposed = true
+      for (const cleanup of [...onDispose]) cleanup()
+      onDispose.clear()
       state.cwdGeneration += 1
       state.reviewGeneration += 1
       state.lastReviewSummary = { changes: [] }

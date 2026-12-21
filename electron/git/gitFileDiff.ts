@@ -205,7 +205,16 @@ export async function getGitCommitDiff(
   assertCommitHash(hash)
   const git = simpleGit({ baseDir: cwd })
   try {
-    const args = ['diff-tree', '--no-commit-id', '--no-color', '-r', '-p', hash, '--unified=3']
+    const args = [
+      'diff-tree',
+      '--no-commit-id',
+      '--no-color',
+      '--relative',
+      '-r',
+      '-p',
+      hash,
+      '--unified=3',
+    ]
     if (filePath) args.push('--', literalPathspec(filePath))
     const raw = await git.raw(args)
     const { added, removed } = countDiffLines(raw)

@@ -197,7 +197,13 @@ describe('daemon /api/files/ security matrix', () => {
     expect(headRes.headers.get('content-length')).toBe('17')
     expect(await headRes.text()).toBe('')
 
-    // Active content forced to attachment + octet-stream.
+    // Active content forced to attachment + octet-stream; non-ASCII filenames use RFC 5987 filename*.
+    fs.writeFileSync(path.join(wsDir, '报告.txt'), 'ok-unicode')
+    const uniRes = await fetch(fileUrl('报告.txt'), { headers: { cookie } })
+    expect(uniRes.status).toBe(200)
+    expect(uniRes.headers.get('content-disposition')).toContain("filename*=UTF-8''")
+    expect(uniRes.headers.get('content-disposition')).toContain(encodeURIComponent('报告.txt'))
+    expect(await uniRes.text()).toBe('ok-unicode')
     for (const file of ['page.html', 'icon.svg', 'app.js']) {
       const res = await fetch(fileUrl(file), { headers: { cookie } })
       expect(res.status).toBe(200)

@@ -28,6 +28,7 @@ import {
   type GitSyncResult,
 } from '../ipc'
 import type { WebTabState } from './webOpenPiState'
+import { createWebGitRefresher } from './webGitRefresh'
 
 const EMPTY_REVIEW: AgentReviewSummary = { changes: [] }
 const diffMapSchema = z.record(z.string(), gitFileDiffSchema)
@@ -46,6 +47,7 @@ function subscribeSet<T>(set: Set<T>, item: T): () => void {
 
 export function createWebGitMethods(state: WebTabState) {
   const { client } = state
+  const gitRefresher = createWebGitRefresher(state)
 
   const requireCwd = (cwd?: string): string => {
     const effective = cwd ?? state.activeCwd
@@ -130,7 +132,7 @@ export function createWebGitMethods(state: WebTabState) {
     getGitRemoteUrl: (): Promise<string | null> =>
       readScoped(undefined, 'git.remoteUrl', {}, z.string().nullable()),
 
-    notifyGitPanelMounted: (): void => {},
+    notifyGitPanelMounted: (): void => gitRefresher.notifyMounted(),
 
     git: {
       getStatus: (cwd?: string): Promise<GitStatusResult | null> =>
@@ -214,8 +216,7 @@ export function createWebGitMethods(state: WebTabState) {
       stashDrop: (index: number): Promise<GitStashActionResult | null> =>
         readScoped(undefined, 'git.stashDrop', { index }, gitStashActionResultSchema.nullable()),
 
-      onStatusChanged: (cb: (status: GitStatusResult) => void) =>
-        subscribeSet(state.gitStatusChanged, cb),
+      onStatusChanged: (cb: (status: GitStatusResult) => void) => gitRefresher.subscribeStatus(cb),
 
       onFileTreeChanged: (cb: () => void) => subscribeSet(state.fileTreeChanged, cb),
 
