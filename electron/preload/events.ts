@@ -55,7 +55,9 @@ export const eventsApi = {
       if (parsed.success) cb(parsed.data)
     }
     ipcRenderer.on(IPC.SESSION_EVENT, handler)
-    return () => ipcRenderer.removeListener(IPC.SESSION_EVENT, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.SESSION_EVENT, handler)
+    }
   },
 
   onConversationViewPatch: (cb: (patch: ConversationViewPatch) => void) => {
@@ -64,7 +66,9 @@ export const eventsApi = {
       if (parsed.success) cb(parsed.data)
     }
     ipcRenderer.on(IPC.CONVERSATION_VIEW_PATCH, handler)
-    return () => ipcRenderer.removeListener(IPC.CONVERSATION_VIEW_PATCH, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.CONVERSATION_VIEW_PATCH, handler)
+    }
   },
 
   onSessionError: (cb: (error: SessionError) => void) => {
@@ -73,26 +77,34 @@ export const eventsApi = {
       if (parsed.success) cb(parsed.data)
     }
     ipcRenderer.on(IPC.SESSION_ERROR, handler)
-    return () => ipcRenderer.removeListener(IPC.SESSION_ERROR, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.SESSION_ERROR, handler)
+    }
   },
 
   onSessionIndexUpdated: (cb: () => void) => {
     const handler = () => cb()
     ipcRenderer.on(IPC.SESSION_INDEX_UPDATED, handler)
-    return () => ipcRenderer.removeListener(IPC.SESSION_INDEX_UPDATED, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.SESSION_INDEX_UPDATED, handler)
+    }
   },
 
   onRemoteSessionStatus: (cb: (payload: RemoteSessionStatusPayload) => void) => {
     const handler = (_: Electron.IpcRendererEvent, payload: RemoteSessionStatusPayload) =>
       cb(payload)
     ipcRenderer.on(IPC.REMOTE_SESSION_STATUS, handler)
-    return () => ipcRenderer.removeListener(IPC.REMOTE_SESSION_STATUS, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.REMOTE_SESSION_STATUS, handler)
+    }
   },
 
   onRemoteSessionUpdate: (cb: (payload: RemoteSessionUpdate) => void) => {
     const handler = (_: Electron.IpcRendererEvent, payload: RemoteSessionUpdate) => cb(payload)
     ipcRenderer.on(IPC.REMOTE_SESSION_UPDATE, handler)
-    return () => ipcRenderer.removeListener(IPC.REMOTE_SESSION_UPDATE, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.REMOTE_SESSION_UPDATE, handler)
+    }
   },
 
   onArtifactUpdate: (cb: (payload: ArtifactUpdate) => void) => artifactUpdateChannel.subscribe(cb),
@@ -100,13 +112,17 @@ export const eventsApi = {
   onFileFindShortcut: (fn: () => void) => {
     const handler = () => fn()
     ipcRenderer.on(IPC.FILE_FIND_SHORTCUT, handler)
-    return () => ipcRenderer.removeListener(IPC.FILE_FIND_SHORTCUT, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.FILE_FIND_SHORTCUT, handler)
+    }
   },
 
   onExtensionUiRequest: (cb: (request: ExtensionUiRequest) => void) => {
     const handler = (_: Electron.IpcRendererEvent, request: ExtensionUiRequest) => cb(request)
     ipcRenderer.on(IPC.EXTENSION_UI_REQUEST, handler)
-    return () => ipcRenderer.removeListener(IPC.EXTENSION_UI_REQUEST, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.EXTENSION_UI_REQUEST, handler)
+    }
   },
 
   resolveExtensionUi: (response: ExtensionUiResponse): Promise<void> =>
@@ -115,6 +131,8 @@ export const eventsApi = {
   onPermissionsChanged: (cb: () => void) => {
     const handler = () => cb()
     ipcRenderer.on(IPC.PERMISSIONS_CHANGED, handler)
-    return () => ipcRenderer.removeListener(IPC.PERMISSIONS_CHANGED, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.PERMISSIONS_CHANGED, handler)
+    }
   },
 } as const

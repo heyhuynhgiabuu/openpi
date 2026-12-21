@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronRight } from '@/lib/icons'
 import { createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import {
   DEFAULT_PERMISSION_MODE,
   PERMISSION_MODE_LIST,
@@ -218,12 +219,14 @@ export function PermissionsSection(props: PermissionsSectionProps) {
                 }}
               </Show>
 
-              <PermissionsPolicyToggles
-                policyPrefs={props.policyPrefs}
-                savedKey={props.savedKey}
-                onSavePolicyPref={props.onSavePolicyPref}
-                onResetPolicyPref={props.onResetPolicyPref}
-              />
+              <Show when={!runtimeCapabilities().isWebMode}>
+                <PermissionsPolicyToggles
+                  policyPrefs={props.policyPrefs}
+                  savedKey={props.savedKey}
+                  onSavePolicyPref={props.onSavePolicyPref}
+                  onResetPolicyPref={props.onResetPolicyPref}
+                />
+              </Show>
 
               <div class={`osp-row${advancedOpen() ? '' : ' osp-row-last'}`}>
                 <button

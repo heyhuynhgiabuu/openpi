@@ -29,6 +29,7 @@ const SshWorkspaceModal = lazy(() =>
   import('./components/remote/SshWorkspaceModal').then((m) => ({ default: m.SshWorkspaceModal }))
 )
 import { parseDurableConversationId } from './lib/conversationViewAdapter'
+import { runtimeCapabilities } from './lib/daemon/runtimeCapabilities'
 import { resolveDockedConfirmConversationId } from './lib/extensionUiStore'
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from './lib/displayPreferences'
 import type { AppInfo, GitSyncAction } from './lib/ipc'
@@ -41,9 +42,7 @@ export default function App() {
   const chrome = useWorkbenchChrome()
   const activity = useSessionActivity()
   const attentionCount = useAttentionCount()
-  const sidebar = useSidebarChrome({
-    sidePanelExpanded: chrome.sidePanelExpanded,
-  })
+  const sidebar = useSidebarChrome({ sidePanelExpanded: chrome.sidePanelExpanded })
   const [scrollToMessageId, setScrollToMessageId] = createSignal<string | null>(null)
   // ConversationPane strips the `:` suffix; the nonce makes a repeat jump re-fire.
   const navigateToMessage = (entryId: string) => setScrollToMessageId(`${entryId}:${Date.now()}`)
@@ -61,8 +60,8 @@ export default function App() {
     useHomescreenDelete(session)
   const [gitSyncLabel, setGitSyncLabel] = createSignal<string>('')
   let toggleRefsRef: (() => void) | undefined
-  const [_gitSyncAction, setGitSyncAction] = createSignal<GitSyncAction | null>(null)
-  const [_gitSyncMessage, setGitSyncMessage] = createSignal<string | null>(null)
+  const [, setGitSyncAction] = createSignal<GitSyncAction | null>(null)
+  const [, setGitSyncMessage] = createSignal<string | null>(null)
   const archive = useAppArchive()
   const [displayPreferences, setDisplayPreferences] = createSignal<DisplayPreferences>({
     ...DEFAULT_DISPLAY_PREFERENCES,
@@ -122,6 +121,7 @@ export default function App() {
       ? parseDurableConversationId(session.ready.sessionFile)
       : null
   )
+  const openSsh = () => modals.setSshModalOpen(true)
   return (
     <>
       <Show
@@ -131,7 +131,7 @@ export default function App() {
             appName={appName()}
             appVersionLabel={appVersionLabel()}
             onOpen={session.openWorkspace}
-            onOpenSshWorkspace={() => modals.setSshModalOpen(true)}
+            onOpenSshWorkspace={runtimeCapabilities().canPickNativeWorkspace ? openSsh : undefined}
             error={session.error}
           />
         }

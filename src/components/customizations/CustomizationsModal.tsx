@@ -8,6 +8,7 @@ import {
   WIDE_TABS,
   type ActiveTab,
 } from '../../lib/customizationsTabs'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { ModelInfo, SessionReady } from '../../lib/ipc'
 import { ChangelogModal } from '../ChangelogModal'
 import { Badge } from '../common/Badge'
@@ -204,7 +205,11 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                         <PromptsPane items={state.activeItems()} loading={state.loading()} />
                       </div>
                     </Show>
-                    <Show when={state.activeType() === 'remote'}>
+                    <Show
+                      when={
+                        state.activeType() === 'remote' && runtimeCapabilities().canManageRemoteHost
+                      }
+                    >
                       <RemotePane
                         highlightedSectionId={state.highlightedSectionId()}
                         onError={props.onError}

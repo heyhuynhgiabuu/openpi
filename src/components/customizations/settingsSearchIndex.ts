@@ -1,6 +1,7 @@
 import { APPEARANCE_PREFERENCE_ITEMS } from '../../lib/appearancePreferences'
 import type { ActiveTab } from '../../lib/customizationsTabs'
 import { getActiveColorScheme } from '../../lib/colorScheme'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import { DISPLAY_PREFERENCES } from '../../lib/displayPreferences'
 import { NOTIFICATION_PREFERENCES } from '../../lib/notificationPreferences'
 import { POLICY_PREFERENCES } from '../../lib/policyPreferences'
@@ -152,9 +153,13 @@ export function searchSettings(
   if (tokens.length === 0) return []
 
   const hiddenPrefix = activeScheme === 'light' ? 'appearance-dark' : 'appearance-light'
+  const caps = runtimeCapabilities()
   const scored: Array<{ item: SettingSearchItem; score: number }> = []
   for (const item of SETTINGS_SEARCH_INDEX) {
     if (item.id.startsWith(hiddenPrefix)) continue
+    if (!caps.canManageRemoteHost && item.tab === 'remote') continue
+    if (!caps.canUpdateApp && item.sectionId === 'updates') continue
+    if (caps.isWebMode && item.id.startsWith('policy-')) continue
     const title = item.title.toLowerCase()
     const section = item.sectionLabel.toLowerCase()
     const tab = item.tabLabel.toLowerCase()

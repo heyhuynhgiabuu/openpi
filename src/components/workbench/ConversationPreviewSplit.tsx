@@ -1,6 +1,7 @@
 /** Unified Side Panel: resize handle, tabbed header, context-scoped rails. */
 
 import { createMemo, createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
 import { useAppearanceState } from '../../lib/useAppearanceState'
@@ -194,7 +195,9 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
                   onOpenChanges={props.onOpenChanges}
                   onOpenHistory={fm.openHistoryTab}
                   onOpenSideQuestion={() => props.onOpenSideQuestion()}
-                  onOpenBrowser={fm.openBrowserTab}
+                  onOpenBrowser={
+                    runtimeCapabilities().browserAvailable ? fm.openBrowserTab : undefined
+                  }
                   onOpenSubagent={(childId) => fm.openSubagentTab(childId)}
                 />
               </div>

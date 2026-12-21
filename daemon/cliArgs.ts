@@ -28,7 +28,7 @@ Options:
   --host <addr>             Bind host (default: 127.0.0.1)
   --port <port>             Bind port (default: 8787; 0 for ephemeral)
   --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)
-  --ui <pwa|renderer>       Static UI mode: pwa (default) or renderer (full workbench)
+  --ui <pwa|renderer>       Static UI mode: renderer (default) or pwa (lightweight mobile shell)
   --shell-dir <path>        Override static PWA shell directory (default: ../pwa)
   --web-dir <path>          Override full renderer UI directory (default: ../renderer)
   --no-shell                Disable serving any static web shell
@@ -55,7 +55,7 @@ function requireValue(argv: readonly string[], index: number, flag: string): str
 export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
   const parsed: ParsedCliArgs = {
     help: false,
-    ui: 'pwa',
+    ui: 'renderer',
     noShell: false,
     workspaces: [],
     allowNonLoopback: false,
@@ -64,6 +64,7 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
     printPairCode: false,
     controlEnabled: false,
   }
+  let uiExplicit = false
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     switch (arg) {
@@ -99,6 +100,7 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
           throw new Error(`Invalid --ui value: "${raw}" (expected pwa or renderer)`)
         }
         parsed.ui = raw
+        uiExplicit = true
         break
       }
       case '--shell-dir':
@@ -135,6 +137,9 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
       default:
         throw new Error(`Unknown option: ${arg}`)
     }
+  }
+  if (!uiExplicit && parsed.shellDir !== undefined && parsed.webDir === undefined) {
+    parsed.ui = 'pwa'
   }
   return parsed
 }

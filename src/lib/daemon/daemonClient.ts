@@ -1,0 +1,199 @@
+import { z } from 'zod'
+import { openDaemonSseStream, type SseFrame, type SseStatus } from './sseStream'
+
+export class DaemonRpcError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message?: string) {
+    super(message ?? code)
+    this.name = 'DaemonRpcError'
+    this.status = status
+    this.code = code
+  }
+}
+
+export const daemonPairResponseSchema = z.object({
+  deviceToken: z.string().min(1),
+  deviceName: z.string().min(1),
+})
+export type DaemonPairResponse = z.infer<typeof daemonPairResponseSchema>
+
+export const daemonHealthSchema = z
+  .object({
+    ok: z.boolean(),
+    pid: z.number().int().positive().optional(),
+    version: z.string().optional(),
+    cipherSource: z.string().optional(),
+  })
+  .passthrough()
+export type DaemonHealth = z.infer<typeof daemonHealthSchema>
+
+export const daemonCapabilitiesSchema = z.object({
+  controlEnabled: z.boolean(),
+  hasActiveSession: z.boolean(),
+  browserAvailable: z.boolean().optional(),
+  multiSession: z.boolean().optional(),
+})
+export type DaemonCapabilities = z.infer<typeof daemonCapabilitiesSchema>
+
+const rpcOkEnvelopeSchema = z.object({
+  ok: z.literal(true),
+  data: z.unknown(),
+})
+
+const rpcErrorEnvelopeSchema = z.object({
+  error: z.string().optional(),
+  message: z.string().optional(),
+})
+
+export interface DaemonClientOptions {
+  readonly baseUrl: string
+  readonly getToken: () => string | null
+  readonly onUnauthorized?: () => void
+  readonly fetchImpl?: typeof fetch
+}
+
+export interface DaemonStreamHandlers {
+  readonly onFrame: (frame: SseFrame) => void
+  readonly onStatus?: (status: SseStatus) => void
+}
+
+export interface DaemonClient {
+  readonly baseUrl: string
+  pair(code: string, name: string): Promise<DaemonPairResponse>
+  health(): Promise<DaemonHealth>
+  capabilities(): Promise<DaemonCapabilities>
+  rpc<T = unknown>(
+    method: string,
+    params?: Record<string, unknown>,
+    schema?: z.ZodType<T, z.ZodTypeDef, unknown>
+  ): Promise<T>
+  openGlobalEvents(handlers: DaemonStreamHandlers): () => void
+  openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
+}
+
+function normalizeBaseUrl(raw: string): string {
+  return raw.replace(/\/+$/, '')
+}
+
+async function parseErrorPayload(response: Response): Promise<{ code: string; message: string }> {
+  const fallback = `HTTP ${response.status}`
+  try {
+    const raw: unknown = await response.json()
+    const parsed = rpcErrorEnvelopeSchema.safeParse(raw)
+    if (parsed.success) {
+      const code = parsed.data.error ?? `http_${response.status}`
+      return { code, message: parsed.data.message ?? code }
+    }
+  } catch {
+    // Non-JSON error body.
+  }
+  return { code: `http_${response.status}`, message: fallback }
+}
+
+/**
+ * Pure zero-DOM HTTP/RPC/SSE client for `openpi-daemon` (reusable in Electron main for PR 5).
+ */
+export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
+  const baseUrl = normalizeBaseUrl(options.baseUrl)
+  const fetchFn = options.fetchImpl ?? globalThis.fetch
+
+  const authHeaders = (includeJson: boolean): Record<string, string> => {
+    const headers: Record<string, string> = {}
+    const token = options.getToken()
+    if (token) headers.authorization = `Bearer ${token}`
+    if (includeJson) headers['content-type'] = 'application/json'
+    return headers
+  }
+
+  const getJson = async <T>(path: string, schema: z.ZodType<T>): Promise<T> => {
+    const response = await fetchFn(`${baseUrl}${path}`, {
+      method: 'GET',
+      headers: authHeaders(false),
+    })
+    if (response.status === 401) {
+      options.onUnauthorized?.()
+      throw new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
+    }
+    if (!response.ok) {
+      const err = await parseErrorPayload(response)
+      throw new DaemonRpcError(response.status, err.code, err.message)
+    }
+    const raw: unknown = await response.json()
+    return schema.parse(raw)
+  }
+
+  return {
+    baseUrl,
+
+    async pair(code: string, name: string): Promise<DaemonPairResponse> {
+      const response = await fetchFn(`${baseUrl}/api/pair`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name }),
+      })
+      if (!response.ok) {
+        const err = await parseErrorPayload(response)
+        throw new DaemonRpcError(response.status, err.code, err.message)
+      }
+      const raw: unknown = await response.json()
+      return daemonPairResponseSchema.parse(raw)
+    },
+
+    health(): Promise<DaemonHealth> {
+      return getJson('/api/health', daemonHealthSchema)
+    },
+
+    capabilities(): Promise<DaemonCapabilities> {
+      return getJson('/api/capabilities', daemonCapabilitiesSchema)
+    },
+
+    async rpc<T = unknown>(
+      method: string,
+      params: Record<string, unknown> = {},
+      schema?: z.ZodType<T, z.ZodTypeDef, unknown>
+    ): Promise<T> {
+      const response = await fetchFn(`${baseUrl}/api/rpc/${encodeURIComponent(method)}`, {
+        method: 'POST',
+        headers: authHeaders(true),
+        body: JSON.stringify(params),
+      })
+      if (response.status === 401) {
+        options.onUnauthorized?.()
+        throw new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
+      }
+      if (!response.ok) {
+        const err = await parseErrorPayload(response)
+        throw new DaemonRpcError(response.status, err.code, err.message)
+      }
+      const raw: unknown = await response.json()
+      const envelope = rpcOkEnvelopeSchema.parse(raw)
+      if (schema) return schema.parse(envelope.data)
+      // SAFETY: callers omitting `schema` expect the raw validated envelope `data` payload typed as `T`.
+      return envelope.data as T
+    },
+
+    openGlobalEvents(handlers: DaemonStreamHandlers): () => void {
+      return openDaemonSseStream({
+        url: `${baseUrl}/api/events`,
+        getToken: options.getToken,
+        onFrame: handlers.onFrame,
+        onStatus: handlers.onStatus,
+        onUnauthorized: options.onUnauthorized,
+        fetchImpl: fetchFn,
+      })
+    },
+
+    openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void {
+      return openDaemonSseStream({
+        url: `${baseUrl}/api/conversations/${conversationId}/events`,
+        getToken: options.getToken,
+        onFrame: handlers.onFrame,
+        onStatus: handlers.onStatus,
+        onUnauthorized: options.onUnauthorized,
+        fetchImpl: fetchFn,
+      })
+    },
+  }
+}

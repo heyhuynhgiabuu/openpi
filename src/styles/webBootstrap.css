@@ -1,0 +1,231 @@
+.web-pair-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.web-pair-card {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border-radius: var(--r-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+}
+
+.web-pair-loading {
+  text-align: center;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.web-pair-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.web-pair-logo {
+  width: 36px;
+  height: 36px;
+}
+
+.web-pair-brand h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.web-pair-brand p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.web-pair-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.web-pair-field input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-inset);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.web-pair-code-input {
+  font-family: var(--font-code);
+  font-size: 20px;
+  letter-spacing: 0.25em;
+  text-align: center;
+}
+
+.web-pair-error {
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--error-soft);
+  border: 1px solid var(--error-line);
+  color: var(--error);
+  font-size: 12px;
+}
+
+.web-pair-submit {
+  width: 100%;
+  justify-content: center;
+}
+
+.web-pair-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.web-pair-actions button {
+  width: 100%;
+  justify-content: center;
+}
+
+.web-pair-hint {
+  font-size: 12px;
+  color: var(--mute);
+  text-align: center;
+}
+
+.web-pair-hint code {
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.web-status-banner {
+  position: fixed;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-raised);
+  color: var(--warning);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.web-ws-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.web-ws-dialog {
+  width: min(480px, 100%);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--r-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+}
+
+.web-ws-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.web-ws-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.web-ws-empty {
+  font-size: 13px;
+  color: var(--mute);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.web-ws-empty code {
+  font-family: var(--font-code);
+  font-size: 12px;
+  color: var(--ink-soft);
+  padding: 6px 8px;
+  background: var(--surface-inset);
+  border-radius: var(--r-sm);
+}
+
+.web-ws-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.web-ws-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.web-ws-item:hover {
+  background: var(--surface-raised);
+  border-color: var(--hairline);
+}
+
+.web-ws-item-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.web-ws-item-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.web-ws-item-path {
+  font-size: 11px;
+  font-family: var(--font-code);
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
