@@ -1,0 +1,218 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import { readDataDirAndJsonFlags } from '../cliFlags'
+import {
+  defaultServiceRunner,
+  isServiceRunning,
+  loadInstalledService,
+  queryServiceState,
+  restartServiceBackend,
+  startServiceBackend,
+  stopServiceBackend,
+  unloadServiceBackend,
+  type BackendCtx,
+  type ServiceRunner,
+} from './serviceBackends'
+import {
+  sanitizeServicePathEnv,
+  serviceFilePath,
+  serviceLogPath,
+  serviceMatchesRepo,
+  SYSTEMD_UNIT,
+} from './serviceFiles'
+import { installServiceFiles, removeServiceFile } from './serviceInstall'
+import { runLogsCommand } from './serviceLogs'
+import {
+  reportPreflightFailure,
+  resolveEffectiveServiceDataDir,
+  resolveServiceDataDir,
+  runServicePreflight,
+} from './servicePreflight'
+
+export interface ServiceOptions {
+  readonly repoRoot: string
+  readonly env?: NodeJS.ProcessEnv
+  readonly platform?: NodeJS.Platform
+  readonly homeDir?: string
+  readonly uid?: number
+  readonly runner?: ServiceRunner
+  readonly stdout?: (line: string) => void
+  readonly stderr?: (line: string) => void
+  readonly tailFn?: (logPath: string, lines: number) => number
+}
+
+const SERVICE_USAGE =
+  'Usage: openpi service <install [--dry-run] | start | stop | restart [--if-running] | status [--json] | logs [-f] [-n <lines>] | uninstall>'
+
+function handleInstall(
+  rest: readonly string[],
+  ctx: BackendCtx,
+  dataDir: string,
+  env: NodeJS.ProcessEnv,
+  repoRoot: string
+): number {
+  const dryRun = rest.includes('--dry-run')
+  const unknown = rest.filter((arg) => arg !== '--dry-run')
+  if (unknown.length > 0) {
+    ctx.writeErr(`Unknown option for 'openpi service install': ${unknown[0]}`)
+    return 2
+  }
+  if (!dryRun) {
+    const pre = runServicePreflight({ repoRoot, dataDir, env, platform: ctx.platform })
+    if (!pre.ok) return reportPreflightFailure(pre.errors, ctx.writeErr)
+  }
+  const result = installServiceFiles({
+    platform: ctx.platform,
+    homeDir: env.HOME || env.USERPROFILE || os.homedir(),
+    dryRun,
+    spec: {
+      repoRoot,
+      dataDir,
+      nodePath: process.execPath,
+      pathEnv: sanitizeServicePathEnv(env.PATH, process.execPath),
+    },
+  })
+  if (dryRun) {
+    ctx.writeOut(`# Service file: ${result.filePath}`)
+    ctx.writeOut(`# Log file (0600): ${result.logPath}`)
+    ctx.writeOut(result.content.trimEnd())
+    return 0
+  }
+  ctx.writeOut(`Wrote service file: ${result.filePath}`)
+  ctx.writeOut(`Daemon log (0600): ${result.logPath}`)
+  return loadInstalledService(ctx)
+}
+
+function handleRestart(
+  rest: readonly string[],
+  ctx: BackendCtx,
+  dataDir: string,
+  env: NodeJS.ProcessEnv,
+  repoRoot: string
+): number {
+  const ifRunning = rest.includes('--if-running')
+  const unknown = rest.filter((arg) => arg !== '--if-running')
+  if (unknown.length > 0) {
+    ctx.writeErr(`Unknown option for 'openpi restart': ${unknown[0]}`)
+    return 2
+  }
+  if (!fs.existsSync(ctx.filePath)) {
+    if (ifRunning) return 2
+    ctx.writeErr(
+      `OpenPi background service is not installed (${ctx.filePath}). Run 'openpi service install' first.`
+    )
+    return 1
+  }
+  if (ifRunning) {
+    const content = fs.readFileSync(ctx.filePath, 'utf8')
+    if (!serviceMatchesRepo(ctx.platform, content, repoRoot) || !isServiceRunning(ctx)) return 2
+  }
+  // Always run preflight BEFORE stopping/restarting a live daemon.
+  const pre = runServicePreflight({ repoRoot, dataDir, env, platform: ctx.platform })
+  if (!pre.ok) return reportPreflightFailure(pre.errors, ctx.writeErr)
+  return restartServiceBackend(ctx, ifRunning)
+}
+
+export function runServiceCommand(argv: readonly string[], options: ServiceOptions): number {
+  const env = options.env ?? process.env
+  const platform = options.platform ?? process.platform
+  const writeOut = options.stdout ?? ((line: string) => console.log(line))
+  const writeErr = options.stderr ?? ((line: string) => console.error(line))
+  if (platform !== 'darwin' && platform !== 'linux') {
+    writeErr(`Background service management is supported on macOS and Linux (not ${platform}).`)
+    return 1
+  }
+  const [sub, ...rawRest] = argv
+  if (sub === 'logs') return runLogsCommand(rawRest, options)
+  const homeDir = options.homeDir ?? (env.HOME || env.USERPROFILE || os.homedir())
+  const filePath = serviceFilePath(platform, homeDir)
+  if (!filePath) return 1
+  const ctx: BackendCtx = {
+    platform,
+    filePath,
+    uid: options.uid ?? process.getuid?.(),
+    runner: options.runner ?? defaultServiceRunner,
+    writeOut,
+    writeErr,
+  }
+  const { dataDir: override, json, rest } = readDataDirAndJsonFlags(rawRest)
+  const effectiveDataDir = resolveEffectiveServiceDataDir({ env, platform, homeDir, override })
+  const effectiveEnv = options.homeDir ? { ...env, HOME: homeDir } : env
+
+  if (sub === 'install') {
+    if (json) {
+      writeErr(`Unknown option for 'openpi service install': --json`)
+      return 2
+    }
+    const installDataDir = resolveServiceDataDir(env, platform, override)
+    return handleInstall(rest, ctx, installDataDir, effectiveEnv, options.repoRoot)
+  }
+  if (sub === 'start') {
+    if (rest.length > 0 || json) {
+      writeErr(`Unknown option for 'openpi start': ${json ? '--json' : rest[0]}`)
+      return 2
+    }
+    if (!fs.existsSync(filePath)) {
+      writeErr(
+        `OpenPi background service is not installed (${filePath}). Run 'openpi service install' first.`
+      )
+      return 1
+    }
+    const pre = runServicePreflight({
+      repoRoot: options.repoRoot,
+      dataDir: effectiveDataDir,
+      env,
+      platform,
+    })
+    if (!pre.ok) return reportPreflightFailure(pre.errors, writeErr)
+    return startServiceBackend(ctx)
+  }
+  if (sub === 'stop') {
+    if (rest.length > 0 || json) {
+      writeErr(`Unknown option for 'openpi service stop': ${json ? '--json' : rest[0]}`)
+      return 2
+    }
+    if (!fs.existsSync(filePath)) {
+      writeOut(`OpenPi background service is not installed (${filePath}).`)
+      return 0
+    }
+    return stopServiceBackend(ctx)
+  }
+  if (sub === 'restart') {
+    if (json) {
+      writeErr(`Unknown option for 'openpi restart': --json`)
+      return 2
+    }
+    return handleRestart(rest, ctx, effectiveDataDir, env, options.repoRoot)
+  }
+  if (sub === 'uninstall') {
+    if (rest.length > 0 || json) {
+      writeErr(`Unknown option for 'openpi service uninstall': ${json ? '--json' : rest[0]}`)
+      return 2
+    }
+    unloadServiceBackend(ctx)
+    const { removed } = removeServiceFile(platform, homeDir)
+    if (platform === 'linux') ctx.runner('systemctl', ['--user', 'daemon-reload'])
+    writeOut(removed ? `Removed service file: ${filePath}` : `No service file found at ${filePath}`)
+    return 0
+  }
+  if (sub === 'status') {
+    if (rest.length > 0) {
+      writeErr(`Unknown option for 'openpi service status': ${rest[0]}`)
+      return 2
+    }
+    const installed = fs.existsSync(filePath)
+    const logPath = serviceLogPath(effectiveDataDir)
+    const state = installed ? queryServiceState(ctx) : 'not_installed'
+    if (json) {
+      writeOut(JSON.stringify({ platform, installed, state, serviceFile: filePath, logPath }))
+    } else {
+      writeOut(`Service file: ${installed ? filePath : `not installed (${filePath})`}`)
+      writeOut(`Daemon log:   ${logPath}`)
+      writeOut(`Status:       ${state} (${platform === 'linux' ? SYSTEMD_UNIT : 'launchd'})`)
+    }
+    return 0
+  }
+  writeErr(SERVICE_USAGE)
+  return 2
+}

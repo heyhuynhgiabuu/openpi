@@ -7,6 +7,7 @@ import { daemonConfigPath, readDaemonConfig, type DaemonConfig } from '../daemon
 import { resolveHeadlessHostConfig } from '../hostConfig'
 import { daemonLockPath } from '../lock'
 import { errorCodeOf } from '../lockGuard'
+import { serviceFilePath } from './serviceFiles'
 
 export type ConfiguredKeySource =
   | {
@@ -67,16 +68,6 @@ export interface OpenPiPaths {
   readonly serviceFile: string | null
 }
 
-function defaultServiceFilePath(platform: NodeJS.Platform, homeDir: string): string | null {
-  if (platform === 'darwin') {
-    return path.join(homeDir, 'Library', 'LaunchAgents', 'com.openpi.daemon.plist')
-  }
-  if (platform === 'linux') {
-    return path.join(homeDir, '.config', 'systemd', 'user', 'openpi-daemon.service')
-  }
-  return null
-}
-
 export function buildOpenPiPaths(
   repoRoot: string,
   opts: PathsCommandOptions,
@@ -122,7 +113,7 @@ export function buildOpenPiPaths(
     keyFile: keySource.kind === 'file' ? keySource.filePath : null,
     agentDir: hostConfig.agentDir,
     sshKnownHosts: path.join(hostConfig.dataDir, 'ssh_known_hosts'),
-    serviceFile: defaultServiceFilePath(platform, homeDir),
+    serviceFile: serviceFilePath(platform, homeDir),
   }
 }
 

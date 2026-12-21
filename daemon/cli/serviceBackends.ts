@@ -1,0 +1,194 @@
+import { spawnSync } from 'node:child_process'
+import { LAUNCHD_LABEL, SYSTEMD_UNIT, type ServicePlatform } from './serviceFiles'
+
+export interface ServiceCommandResult {
+  readonly ok: boolean
+  readonly stdout: string
+  readonly stderr: string
+}
+
+export type ServiceRunner = (cmd: string, args: readonly string[]) => ServiceCommandResult
+
+export interface BackendCtx {
+  readonly platform: ServicePlatform
+  readonly filePath: string
+  readonly uid: number | undefined
+  readonly runner: ServiceRunner
+  readonly writeOut: (line: string) => void
+  readonly writeErr: (line: string) => void
+}
+
+export function defaultServiceRunner(cmd: string, args: readonly string[]): ServiceCommandResult {
+  const res = spawnSync(cmd, [...args], { encoding: 'utf8' })
+  return {
+    ok: !res.error && res.status === 0,
+    stdout: (res.stdout ?? '').trim(),
+    stderr: (res.stderr ?? '').trim(),
+  }
+}
+
+export function isServiceRunning(ctx: BackendCtx): boolean {
+  return ctx.platform === 'darwin'
+    ? ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok
+    : ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT]).ok
+}
+
+export function queryServiceState(ctx: BackendCtx): string {
+  if (ctx.platform === 'darwin') {
+    return ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok ? 'loaded' : 'not_loaded'
+  }
+  const check = ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT])
+  return check.stdout || (check.ok ? 'active' : 'inactive')
+}
+
+export function loadInstalledService(ctx: BackendCtx): number {
+  if (ctx.platform === 'darwin') {
+    const target = ctx.uid !== undefined ? `gui/${ctx.uid}` : null
+    if (target) {
+      ctx.runner('launchctl', ['bootout', `${target}/${LAUNCHD_LABEL}`])
+      if (ctx.runner('launchctl', ['bootstrap', target, ctx.filePath]).ok) {
+        ctx.writeOut('Started OpenPi background service (launchd).')
+        return 0
+      }
+    }
+    const loaded = ctx.runner('launchctl', ['load', '-w', ctx.filePath])
+    if (loaded.ok) {
+      ctx.writeOut('Started OpenPi background service (launchd).')
+      return 0
+    }
+    if (loaded.stderr) ctx.writeErr(loaded.stderr)
+    ctx.writeErr(
+      `Could not load LaunchAgent. Run: launchctl load -w ${JSON.stringify(ctx.filePath)}`
+    )
+    return 1
+  }
+  const reloaded = ctx.runner('systemctl', ['--user', 'daemon-reload'])
+  const enabled = reloaded.ok
+    ? ctx.runner('systemctl', ['--user', 'enable', SYSTEMD_UNIT])
+    : reloaded
+  const restarted = enabled.ok
+    ? ctx.runner('systemctl', ['--user', 'restart', SYSTEMD_UNIT])
+    : enabled
+  if (restarted.ok) {
+    ctx.writeOut('Started OpenPi background service (systemd --user).')
+    return 0
+  }
+  if (restarted.stderr) ctx.writeErr(restarted.stderr)
+  ctx.writeErr(
+    `Could not enable/restart systemd service. Run: systemctl --user daemon-reload && systemctl --user enable --now ${SYSTEMD_UNIT}`
+  )
+  return 1
+}
+
+export function startServiceBackend(ctx: BackendCtx): number {
+  if (ctx.platform === 'darwin') {
+    const target = ctx.uid !== undefined ? `gui/${ctx.uid}` : null
+    if (target) {
+      const action = ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok
+        ? ['kickstart', `${target}/${LAUNCHD_LABEL}`]
+        : ['bootstrap', target, ctx.filePath]
+      const res = ctx.runner('launchctl', action)
+      if (res.ok) {
+        ctx.writeOut('OpenPi background service is running (launchd).')
+        return 0
+      }
+      if (res.stderr) ctx.writeErr(res.stderr)
+    }
+    const loaded = ctx.runner('launchctl', ['load', '-w', ctx.filePath])
+    if (loaded.ok) {
+      ctx.writeOut('Started OpenPi background service (launchd).')
+      return 0
+    }
+    if (loaded.stderr) ctx.writeErr(loaded.stderr)
+    return 1
+  }
+  const reloaded = ctx.runner('systemctl', ['--user', 'daemon-reload'])
+  const started = reloaded.ok
+    ? ctx.runner('systemctl', ['--user', 'start', SYSTEMD_UNIT])
+    : reloaded
+  if (started.ok) {
+    ctx.writeOut('Started OpenPi background service (systemd --user).')
+    return 0
+  }
+  if (started.stderr) ctx.writeErr(started.stderr)
+  return 1
+}
+
+export function stopServiceBackend(ctx: BackendCtx): number {
+  if (ctx.platform === 'darwin') {
+    if (!ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok) {
+      ctx.writeOut('OpenPi background service is already stopped.')
+      return 0
+    }
+    if (
+      ctx.uid !== undefined &&
+      ctx.runner('launchctl', ['bootout', `gui/${ctx.uid}/${LAUNCHD_LABEL}`]).ok
+    ) {
+      ctx.writeOut(
+        `Stopped OpenPi background service (launchd). Service file kept at ${ctx.filePath}.`
+      )
+      return 0
+    }
+    const unloaded = ctx.runner('launchctl', ['unload', ctx.filePath])
+    if (unloaded.ok) {
+      ctx.writeOut(
+        `Stopped OpenPi background service (launchd). Service file kept at ${ctx.filePath}.`
+      )
+      return 0
+    }
+    if (unloaded.stderr) ctx.writeErr(unloaded.stderr)
+    return 1
+  }
+  const stopped = ctx.runner('systemctl', ['--user', 'stop', SYSTEMD_UNIT])
+  if (stopped.ok) {
+    ctx.writeOut(
+      `Stopped OpenPi background service (systemd --user). Service file kept at ${ctx.filePath}.`
+    )
+    return 0
+  }
+  if (stopped.stderr) ctx.writeErr(stopped.stderr)
+  return 1
+}
+
+export function restartServiceBackend(ctx: BackendCtx, ifRunning: boolean): number {
+  if (ctx.platform === 'darwin') {
+    const target = ctx.uid !== undefined ? `gui/${ctx.uid}` : null
+    if (target) {
+      const kicked = ctx.runner('launchctl', ['kickstart', '-k', `${target}/${LAUNCHD_LABEL}`])
+      if (kicked.ok) {
+        ctx.writeOut('Restarted OpenPi background service (launchd).')
+        return 0
+      }
+      if (!ifRunning && ctx.runner('launchctl', ['bootstrap', target, ctx.filePath]).ok) {
+        ctx.writeOut('Started OpenPi background service (launchd).')
+        return 0
+      }
+      if (kicked.stderr) ctx.writeErr(kicked.stderr)
+    }
+    if (!ifRunning && ctx.runner('launchctl', ['load', '-w', ctx.filePath]).ok) {
+      ctx.writeOut('Started OpenPi background service (launchd).')
+      return 0
+    }
+    return 1
+  }
+  const reloaded = ctx.runner('systemctl', ['--user', 'daemon-reload'])
+  const restarted = reloaded.ok
+    ? ctx.runner('systemctl', ['--user', 'restart', SYSTEMD_UNIT])
+    : reloaded
+  if (restarted.ok) {
+    ctx.writeOut('Restarted OpenPi background service (systemd --user).')
+    return 0
+  }
+  if (restarted.stderr) ctx.writeErr(restarted.stderr)
+  return 1
+}
+
+export function unloadServiceBackend(ctx: BackendCtx): void {
+  if (ctx.platform === 'darwin') {
+    if (ctx.uid !== undefined)
+      ctx.runner('launchctl', ['bootout', `gui/${ctx.uid}/${LAUNCHD_LABEL}`])
+    ctx.runner('launchctl', ['unload', '-w', ctx.filePath])
+  } else {
+    ctx.runner('systemctl', ['--user', 'disable', '--now', SYSTEMD_UNIT])
+  }
+}
