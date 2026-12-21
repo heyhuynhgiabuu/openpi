@@ -234,25 +234,28 @@ describe('daemon/runtime (in-process)', () => {
 
     const { base, authHeaders } = await pairDaemon(daemon)
     const get = (p: string) => fetch(`${base}${p}`, { headers: authHeaders })
-    const post = (p: string, body: { cwd: string } | { provider: string; modelId: string }) =>
-      fetch(`${base}${p}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) })
+    const post = (
+      p: string,
+      body: { cwd: string; thinkingLevel?: string } | { provider: string; modelId: string }
+    ) => fetch(`${base}${p}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) })
     const [wsRes, modelsRes, providersRes] = await Promise.all([
       get('/api/workspaces'),
       get('/api/models'),
       get('/api/providers'),
     ])
-    expect(wsRes.status).toBe(200)
+    expect([wsRes.status, modelsRes.status, providersRes.status]).toEqual([200, 200, 200])
     expect(((await wsRes.json()) as { workspaces: Array<{ path: string }> }).workspaces).toEqual(
       expect.arrayContaining([expect.objectContaining({ path: wsDir })])
     )
-    expect(modelsRes.status).toBe(200)
     expect(((await modelsRes.json()) as { models: unknown[] }).models).toHaveLength(2)
-    expect(providersRes.status).toBe(200)
     expect(
       ((await providersRes.json()) as { providers: Array<{ configured: boolean }> }).providers[0]
         ?.configured
     ).toBe(true)
     expect((await post('/api/conversations', { cwd: outsideDir })).status).toBe(403)
+    expect(
+      (await post('/api/conversations', { cwd: wsDir, thinkingLevel: 'invalid-level' })).status
+    ).toBe(400)
     const createdRes = await post('/api/conversations', { cwd: wsDir })
     expect(createdRes.status).toBe(200)
     const created = (await createdRes.json()) as {
@@ -268,26 +271,17 @@ describe('daemon/runtime (in-process)', () => {
         }
       ).sessions
     expect((await sessionsOf()).some((s) => s.path === created.sessionPath)).toBe(true)
+    const prov = created.model.provider
     const modelPath = `/api/conversations/${created.conversationId}/model`
+    expect((await post(modelPath, { provider: prov, modelId: 'nope' })).status).toBe(400)
     expect(
-      (await post(modelPath, { provider: created.model.provider, modelId: 'nope' })).status
-    ).toBe(400)
-    expect(
-      (
-        await post('/api/conversations/99999/model', {
-          provider: created.model.provider,
-          modelId: 'faux-pro',
-        })
-      ).status
+      (await post('/api/conversations/99999/model', { provider: prov, modelId: 'faux-pro' })).status
     ).toBe(404)
-    const setModelRes = await post(modelPath, {
-      provider: created.model.provider,
-      modelId: 'faux-pro',
-    })
+    const setModelRes = await post(modelPath, { provider: prov, modelId: 'faux-pro' })
     expect(setModelRes.status).toBe(200)
     expect(await setModelRes.json()).toMatchObject({
       ok: true,
-      model: { provider: created.model.provider, modelId: 'faux-pro' },
+      model: { provider: prov, modelId: 'faux-pro' },
     })
     expect((await sessionsOf()).find((s) => s.path === created.sessionPath)?.lastModel).toBe(
       'faux-pro'

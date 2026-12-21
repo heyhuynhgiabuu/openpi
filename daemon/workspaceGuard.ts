@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
+import { isPathInside } from './hostConfig'
 
 function hasControlChar(value: string): boolean {
   for (const ch of value) {
@@ -17,11 +18,6 @@ function resolveCanonicalDirOrFallback(dirPath: string): string {
   } catch {
     return absolute
   }
-}
-
-function isSameOrInside(parentDir: string, candidate: string): boolean {
-  const rel = path.relative(parentDir, candidate)
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
 /**
@@ -59,7 +55,7 @@ export function validateLocalWorkspacePath(rawPath: string, dataDir: string): st
     throw new Error('Refusing to register filesystem root as a workspace')
   }
   const canonicalDataDir = resolveCanonicalDirOrFallback(dataDir)
-  if (isSameOrInside(canonicalDataDir, canonical)) {
+  if (isPathInside(canonicalDataDir, canonical)) {
     throw new Error('Refusing to register a workspace inside OPENPI_DATA_DIR')
   }
   return canonical

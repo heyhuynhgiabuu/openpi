@@ -34,7 +34,9 @@ describe('daemon/workspaceGuard', () => {
     const dataDir = makeDir('openpi-wg-data-')
     const wsDir = makeDir('openpi-wg-ws-')
     const nested = path.join(dataDir, 'sub-ws')
+    const dotDotNamed = path.join(dataDir, '..secret')
     fs.mkdirSync(nested)
+    fs.mkdirSync(dotDotNamed)
     const filePath = path.join(wsDir, 'file.txt')
     fs.writeFileSync(filePath, 'x')
 
@@ -43,8 +45,15 @@ describe('daemon/workspaceGuard', () => {
     expect(() => validateLocalWorkspacePath(path.parse(wsDir).root, dataDir)).toThrow(/root/)
     expect(() => validateLocalWorkspacePath(dataDir, dataDir)).toThrow(/OPENPI_DATA_DIR/)
     expect(() => validateLocalWorkspacePath(nested, dataDir)).toThrow(/OPENPI_DATA_DIR/)
+    expect(() => validateLocalWorkspacePath(dotDotNamed, dataDir)).toThrow(/OPENPI_DATA_DIR/)
+    expect(() => validateLocalWorkspacePath('bad\u0000path', dataDir)).toThrow(/control/)
     expect(() => validateLocalWorkspacePath('ssh://host/repo', dataDir)).toThrow(/ssh:/)
     expect(() => validateLocalWorkspacePath(filePath, dataDir)).toThrow(/directory/)
+    if (process.platform !== 'win32') {
+      const escapeLink = path.join(wsDir, 'escape-to-data')
+      fs.symlinkSync(nested, escapeLink)
+      expect(() => validateLocalWorkspacePath(escapeLink, dataDir)).toThrow(/OPENPI_DATA_DIR/)
+    }
   })
 })
 
@@ -94,6 +103,18 @@ describe('daemon/cliCommands', () => {
     await expect(
       runAuthCommand('set-key', ['openai'], { env, readStdin: async () => '   \n' })
     ).rejects.toThrow(/non-empty/)
+    await expect(
+      runAuthCommand('set-key', ['openai'], { env, readStdin: async () => 'sk-bad\u0007' })
+    ).rejects.toThrow(/control/)
+    await expect(
+      runAuthCommand('set-key', ['openai'], { env, readStdin: async () => 'x'.repeat(4097) })
+    ).rejects.toThrow(/4096/)
+    await expect(
+      runAuthCommand('set-key', ['openai'], {
+        env: { HOME: dataDir, OPENPI_DATA_DIR: dataDir },
+        readStdin: async () => 'sk-valid',
+      })
+    ).rejects.toThrow(/OPENPI_KEY_FILE=/)
 
     // Seed disconnected pref so we verify set-key clears it.
     const preDb = await openUnifiedDatabase(path.join(dataDir, 'openpi.sqlite'))
@@ -180,6 +201,13 @@ describe('daemon/cliCommands', () => {
     const secondOut: string[] = []
     await runAuthCommand('import', [], { env, stdout: (line) => secondOut.push(line) })
     expect(JSON.parse(secondOut[0]).skipped).toEqual(['anthropic'])
+
+    const overwriteOut: string[] = []
+    await runAuthCommand('import', ['--overwrite'], {
+      env,
+      stdout: (line) => overwriteOut.push(line),
+    })
+    expect(JSON.parse(overwriteOut[0]).imported).toEqual(['anthropic'])
   })
 
   it('workspace add enforces daemon.lock and registers canonical local directory', async () => {

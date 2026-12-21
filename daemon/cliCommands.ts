@@ -135,8 +135,9 @@ export function runKeyInitCommand(
     platform,
     version: options.version ?? '0.11.1',
   })
+  const envKeyFile = env.OPENPI_KEY_FILE?.trim()
   const targetPath = path.resolve(
-    keyFile ?? env.OPENPI_KEY_FILE ?? path.join(hostConfig.dataDir, 'master.key')
+    keyFile ?? (envKeyFile || path.join(hostConfig.dataDir, 'master.key'))
   )
   fs.mkdirSync(path.dirname(targetPath), { recursive: true, mode: 0o700 })
   try {
@@ -195,7 +196,9 @@ export async function runWorkspaceAddCommand(
 function requireConfiguredCipher(env: NodeJS.ProcessEnv, platform: NodeJS.Platform) {
   const loaded = loadHeadlessCredentialCipher({ env, platform })
   if (loaded.source === 'unavailable') {
-    throw new Error('No master key configured; run `openpi-daemon key init` or set OPENPI_KEY_FILE')
+    throw new Error(
+      'No master key configured; run `openpi-daemon key init` and set OPENPI_KEY_FILE=<path>'
+    )
   }
   return loaded
 }

@@ -112,12 +112,7 @@ export async function createBackgroundConversation(
   } else {
     let resolved: Awaited<ReturnType<typeof resolveNewConversationModel>>
     try {
-      resolved = await resolveNewConversationModel(
-        runtime,
-        settings,
-        undefined,
-        input.thinkingLevel
-      )
+      resolved = await resolveNewConversationModel(runtime, settings, undefined, undefined)
     } catch (error) {
       throw new BackgroundOpError(
         400,
@@ -126,7 +121,22 @@ export async function createBackgroundConversation(
       )
     }
     modelRef = resolved.modelRef
-    thinkingLevel = resolved.thinkingLevel
+    if (input.thinkingLevel !== undefined) {
+      const found = runtime.models.getModel(modelRef.provider, modelRef.modelId)
+      if (!found) {
+        throw new BackgroundOpError(
+          400,
+          'invalid_thinking_level',
+          `Unsupported thinking level: ${input.thinkingLevel}`
+        )
+      }
+      thinkingLevel = parseStrictThinkingLevel(
+        getSupportedThinkingLevels(found),
+        input.thinkingLevel
+      )
+    } else {
+      thinkingLevel = resolved.thinkingLevel
+    }
   }
 
   const created = await harness.createConversation(

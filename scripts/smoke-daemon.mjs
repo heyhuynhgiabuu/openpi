@@ -115,6 +115,37 @@ try {
     throw new Error(`Expected 403 for unregistered cwd, got ${denyCreate.status}`)
   }
 
+  // On POSIX, SIGUSR2 mints a fresh pairing code without touching Node inspector (SIGUSR1).
+  if (process.platform !== 'win32') {
+    const nextPair = new Promise((resolve, reject) => {
+      let buf = ''
+      const timer = setTimeout(() => reject(new Error(`SIGUSR2 pairing timed out: ${buf}`)), 5000)
+      const onChunk = (chunk) => {
+        buf += chunk.toString('utf8')
+        for (const line of buf.split('\n')) {
+          if (!line.trim().startsWith('{')) continue
+          try {
+            const parsed = JSON.parse(line)
+            if (parsed.event === 'pairing_code') {
+              clearTimeout(timer)
+              first.stdout.off('data', onChunk)
+              resolve(parsed.code)
+              return
+            }
+          } catch {
+            // Wait for full JSON line.
+          }
+        }
+      }
+      first.stdout.on('data', onChunk)
+    })
+    first.kill('SIGUSR2')
+    const freshCode = await nextPair
+    if (!/^\d{6}$/.test(freshCode)) {
+      throw new Error(`Expected 6-digit SIGUSR2 pairing code, got ${freshCode}`)
+    }
+  }
+
   // Auth-before-body: unauthenticated oversized POST must return 401, not 413/500.
   const res = await fetch(`${started.endpoint}/api/conversations/1/prompt`, {
     method: 'POST',
