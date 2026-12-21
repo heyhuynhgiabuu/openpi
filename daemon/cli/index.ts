@@ -7,6 +7,8 @@ import { runDoctorCommand } from './doctorCommand'
 import { loadBundledDaemonEntry } from './loadDaemonEntry'
 import { runPathsCommand } from './pathsCommand'
 import { runDevicesCommand, runWorkspaceCommand } from './resourceCommands'
+import { runLogsCommand } from './serviceLogs'
+import { runServiceCommand } from './serviceOps'
 import { runPairCommand, runStatusCommand, runStopCommand } from './statusAndPair'
 
 export const OPENPI_USAGE = `Usage: openpi <command> [options]
@@ -15,6 +17,10 @@ Everyday CLI for OpenPi headless daemon and desktop thin-shell (source checkout)
 
 Lifecycle & Pairing:
   daemon [flags]                         Run the daemon in the foreground
+  start [--data-dir <path>]              Preflight and start the installed OS service
+  restart [--if-running] [--data-dir <path>]  Preflight before restarting the OS service
+  logs [-f] [-n <lines>] [--data-dir <path>]  Read or follow daemon.log
+  service <install [--dry-run]|start|stop|restart [--if-running]|status [--json]|logs|uninstall>
   status [--data-dir <path>] [--json]    Inspect live daemon status
   stop [--wait <s>] [--data-dir <path>]  Stop the running daemon and wait for exit
   pair [--qr] [--open] [--url <origin>]  Mint a 6-digit pairing code (QR encodes bare origin only)
@@ -74,6 +80,14 @@ async function main(): Promise<number> {
     }
     case 'status':
       return runStatusCommand(argv.slice(1), { version: pkg.version })
+    case 'start':
+      return runServiceCommand(['start', ...argv.slice(1)], { repoRoot })
+    case 'restart':
+      return runServiceCommand(['restart', ...argv.slice(1)], { repoRoot })
+    case 'logs':
+      return runLogsCommand(argv.slice(1))
+    case 'service':
+      return runServiceCommand(argv.slice(1), { repoRoot })
     case 'stop':
       await runStopCommand(argv.slice(1), { version: pkg.version })
       return 0
