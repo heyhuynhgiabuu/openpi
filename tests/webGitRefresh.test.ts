@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 import type { DaemonClient } from '../src/lib/daemon/daemonClient'
 import { resetRuntimeCapabilities } from '../src/lib/daemon/runtimeCapabilities'
 import { createWebGitRefresher } from '../src/lib/daemon/webGitRefresh'
@@ -56,6 +57,7 @@ describe('createWebGitRefresher', () => {
       openConversationEvents: vi.fn(() => vi.fn()),
       openFileSession: vi.fn(async () => 1800),
       closeFileSession: vi.fn(async () => undefined),
+      ...STUB_DAEMON_TICKET_METHODS,
     }
     const state = createWebTabState(client)
     state.setActiveSession(READY)

@@ -16,6 +16,7 @@ import {
   resetRuntimeCapabilities,
   runtimeCapabilities,
 } from '../src/lib/daemon/runtimeCapabilities'
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 import { createWebOpenPiAdapter } from '../src/lib/daemon/webOpenPiAdapter'
 
 afterEach(() => {
@@ -158,6 +159,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
       openConversationEvents: vi.fn(() => vi.fn()),
       openFileSession: vi.fn(async () => 1800),
       closeFileSession: vi.fn(async () => undefined),
+      ...STUB_DAEMON_TICKET_METHODS,
     }
     const adapter = createWebOpenPiAdapter({
       client,

@@ -1,4 +1,11 @@
 import { z } from 'zod'
+import {
+  createDaemonTicketMethods,
+  type PtyTicketResponse,
+  type RequestUploadTicketInput,
+  type UploadPutResponse,
+  type UploadTicketResponse,
+} from './daemonTickets'
 import { openDaemonSseStream, type SseFrame, type SseStatus } from './sseStream'
 
 export class DaemonRpcError extends Error {
@@ -74,6 +81,10 @@ export interface DaemonClient {
     params?: Record<string, unknown>,
     schema?: z.ZodType<T, z.ZodTypeDef, unknown>
   ): Promise<T>
+  requestPtyTicket(cwd: string, cols: number, rows: number): Promise<PtyTicketResponse>
+  buildPtyWsUrl(ticket: string): string
+  requestUploadTicket(input: RequestUploadTicketInput): Promise<UploadTicketResponse>
+  uploadTicketBytes(ticket: string, mimeType: string, bytes: Uint8Array): Promise<UploadPutResponse>
   openGlobalEvents(handlers: DaemonStreamHandlers): () => void
   openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
   openFileSession(): Promise<number>
@@ -131,6 +142,18 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     return schema.parse(raw)
   }
 
+  const ticketMethods = createDaemonTicketMethods({
+    baseUrl,
+    fetchFn,
+    authHeaders,
+    onUnauthorized: options.onUnauthorized,
+    toError: async (response) => {
+      if (response.status === 401) return new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
+      const err = await parseErrorPayload(response)
+      return new DaemonRpcError(response.status, err.code, err.message)
+    },
+  })
+
   return {
     baseUrl,
 
@@ -180,6 +203,8 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
       // SAFETY: callers omitting `schema` expect the raw validated envelope `data` payload typed as `T`.
       return envelope.data as T
     },
+
+    ...ticketMethods,
 
     openGlobalEvents(handlers: DaemonStreamHandlers): () => void {
       return openDaemonSseStream({

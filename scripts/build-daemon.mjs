@@ -28,6 +28,7 @@ await build({
   external: [
     'node:sqlite',
     '@lydell/node-pty',
+    'ws',
     '@earendil-works/pi-codemode',
     '@earendil-works/pi-codemode/*',
     '@earendil-works/pi-env',

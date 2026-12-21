@@ -1,7 +1,7 @@
 import type { RemoteRpcDispatcher } from '../../electron/remote/serverRpc'
 import { buildAgentReviewRpcMethods, type AgentReviewRpcDeps } from './agentReviewMethods'
 import { buildConfigRpcMethods, type ConfigRpcDeps } from './configMethods'
-import { buildConversationRpcMethods } from './conversationMethods'
+import { buildConversationRpcMethods, type ConversationRpcDeps } from './conversationMethods'
 import { createRpcDispatcher } from './dispatcher'
 import { buildFileRpcMethods, type FileRpcDeps } from './fileMethods'
 import { buildGitRpcMethods, type GitRpcDeps } from './gitMethods'
@@ -10,7 +10,13 @@ import { buildSessionRpcMethods, type SessionRpcDeps } from './sessionMethods'
 import type { RpcMethodSpec } from './types'
 
 export interface DaemonRpcDeps
-  extends SessionRpcDeps, ConfigRpcDeps, FileRpcDeps, GitRpcDeps, AgentReviewRpcDeps {
+  extends
+    SessionRpcDeps,
+    ConversationRpcDeps,
+    ConfigRpcDeps,
+    FileRpcDeps,
+    GitRpcDeps,
+    AgentReviewRpcDeps {
   readonly onAudit?: (line: string) => void
 }
 

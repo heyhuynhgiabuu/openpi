@@ -14,6 +14,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
+import type { Duplex } from 'node:stream'
 import { matchRemoteRoute, type RemoteHandlerId } from './allowlist'
 import type { RemoteAuth } from './auth'
 import {
@@ -29,10 +30,11 @@ import {
 } from './serverBind'
 import type { SseHub } from './sse'
 import { serveShellFile, type ShellRoute } from './shell'
-import { pairRequestSchema } from './protocol'
 import { readJsonBody, respond, type BodyParse } from './serverHttp'
 import { dispatchFileRoute, type RemoteFileRouteOptions } from './serverFiles'
+import { handlePairRequest } from './serverPair'
 import { handleRpcHttpRequest, type RemoteRpcDispatcher } from './serverRpc'
+import { dispatchUploadPutRoute, type RemoteTicketRouteOptions } from './serverTickets'
 
 export { DEFAULT_REMOTE_HOST, DEFAULT_REMOTE_PORT, resolveRemoteBind }
 export type { BodyParse, RemoteRpcDispatcher }
@@ -67,6 +69,13 @@ export interface RemoteServerOptions {
   serveWebUi?: (pathname: string, response: ServerResponse) => boolean
   rpc?: RemoteRpcDispatcher
   fileRoutes?: Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>
+  ticketRoutes?: RemoteTicketRouteOptions
+  upgrade?: (
+    request: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    state: BoundServerState
+  ) => void
 }
 
 export interface RunningRemoteServer {
@@ -80,6 +89,17 @@ export function startRemoteServer(options: RemoteServerOptions): Promise<Running
   const server = createServer((request, response) => {
     void handleRequest(options, state, request, response)
   })
+  server.on('upgrade', (request, socket, head) => {
+    if (!options.upgrade) {
+      socket.on('error', () => undefined)
+      if (!socket.destroyed) {
+        socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        socket.destroy()
+      }
+      return
+    }
+    options.upgrade(request, socket, head, state)
+  })
   return listenRemoteServer(server, options, state)
 }
 
@@ -91,6 +111,7 @@ async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse
 ): Promise<void> {
+  let routeLabel = '<unmatched>'
   try {
     const pathname = (request.url ?? '/').split('?')[0]
     const match = matchRemoteRoute(request.method ?? 'GET', pathname)
@@ -98,6 +119,7 @@ async function handleRequest(
       respond(response, 501, { error: 'not_in_allowlist' })
       return
     }
+    routeLabel = match.route.pattern
 
     // Public fixed-name static shell: no Origin, auth, or body.
     if (match.route.handler === 'shell') {
@@ -123,18 +145,22 @@ async function handleRequest(
     }
 
     if (match.route.handler === 'pair') {
-      await handlePair(options, state, request, response)
+      await handlePairRequest(options, state, request, response)
       return
     }
     if (match.route.handler === 'file-logout' || match.route.handler === 'files') {
       await dispatchFileRoute(match.route.handler, options, state, request, response)
       return
     }
+    if (match.route.handler === 'upload-put') {
+      await dispatchUploadPutRoute(options, state, match.params.ticket ?? '', request, response)
+      return
+    }
 
     const device = await authenticate(options, request)
     if (!device) {
       console.warn(
-        `[openpi:remote] 401 ${request.method} ${pathname} from ${request.socket.remoteAddress ?? 'unknown'}`
+        `[openpi:remote] 401 ${request.method} ${routeLabel} from ${request.socket.remoteAddress ?? 'unknown'}`
       )
       respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
       return
@@ -207,6 +233,19 @@ async function handleRequest(
       return
     }
 
+    if (match.route.handler === 'pty-ticket' || match.route.handler === 'upload-ticket') {
+      if (!options.ticketRoutes) {
+        respond(response, 501, { error: 'not_in_allowlist' })
+        return
+      }
+      const res =
+        match.route.handler === 'pty-ticket'
+          ? await options.ticketRoutes.mintPtyTicket(device.id, body)
+          : await options.ticketRoutes.mintUploadTicket(device.id, body)
+      respond(response, res.status, res.body)
+      return
+    }
+
     const handler = options.handlers[match.route.handler]
     if (!handler) {
       // Allowlisted but not wired yet (read models arrive in a later slice).
@@ -221,56 +260,12 @@ async function handleRequest(
     }
     respond(response, 200, result ?? { ok: true })
   } catch {
-    // Any unhandled failure answers a bare 500; no internals leak.
+    // Any unhandled failure answers a bare 500; no internals or ticket paths leak.
     console.warn(
-      `[openpi:remote] 500 ${request.method} ${(request.url ?? '/').split('?')[0]} from ${request.socket.remoteAddress ?? 'unknown'}`
+      `[openpi:remote] 500 ${request.method} ${routeLabel} from ${request.socket.remoteAddress ?? 'unknown'}`
     )
     respond(response, 500, { error: 'internal' })
   }
-}
-
-// ── pair endpoint (built-in; the only bearer-free route) ─────────────────────
-
-async function handlePair(
-  options: RemoteServerOptions,
-  state: BoundServerState,
-  request: IncomingMessage,
-  response: ServerResponse
-): Promise<void> {
-  if (request.method !== 'POST') {
-    respond(response, 501, { error: 'not_in_allowlist' })
-    return
-  }
-  const originError = checkServerOrigin(options, request, state)
-  if (originError) {
-    respond(response, 403, { error: originError }, { closeConnection: true })
-    return
-  }
-  const parsed = await readJsonBody(request)
-  if (!parsed.ok) {
-    respond(response, parsed.status, { error: parsed.error })
-    return
-  }
-  const decoded = pairRequestSchema.safeParse(parsed.body)
-  if (!decoded.success) {
-    respond(response, 400, { error: 'invalid_request' })
-    return
-  }
-  const ip = request.socket.remoteAddress ?? 'unknown'
-  const result = await options.auth.pair(decoded.data.code, decoded.data.name, ip)
-  if (!result.ok) {
-    // bad_code answers byte-identically whatever the truth was; rate limits
-    // get their own status so clients can back off.
-    if (result.reason === 'rate_limited') {
-      respond(response, 429, { error: 'rate_limited' })
-    } else {
-      respond(response, 403, { error: 'bad_code' })
-    }
-    return
-  }
-  // The device token is the one secret the response ever carries; never echo
-  // the stored hash.
-  respond(response, 200, { deviceToken: result.deviceToken, deviceName: result.device.name })
 }
 
 // ── auth and origin ──────────────────────────────────────────────────────────

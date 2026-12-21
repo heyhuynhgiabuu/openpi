@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { MAX_PROMPT_IMAGES, promptImageSchema, setOrchestratorSchema } from '../../src/lib/ipc'
 import { durableSessionPath } from '../../electron/session/durablePath'
+import { UPLOAD_ID_RE, type DaemonUploadStore } from '../uploadStore'
 import type { SessionRpcDeps } from './sessionMethods'
 import {
   DEFAULT_RPC_MAX_BODY_BYTES,
@@ -9,6 +10,10 @@ import {
   RpcError,
   type RpcMethodSpec,
 } from './types'
+
+export interface ConversationRpcDeps extends SessionRpcDeps {
+  readonly uploads?: DaemonUploadStore
+}
 
 const convIdSchema = z.number().int().positive().safe()
 const requestIdSchema = z
@@ -23,13 +28,72 @@ const submitSchema = z
     conversationId: convIdSchema,
     text: z.string().max(100_000),
     images: z.array(promptImageSchema).max(MAX_PROMPT_IMAGES).optional(),
+    uploadIds: z
+      .array(z.string().regex(UPLOAD_ID_RE))
+      .max(MAX_PROMPT_IMAGES)
+      .refine((ids) => new Set(ids).size === ids.length, 'duplicate uploadIds')
+      .optional(),
     requestId: requestIdSchema,
   })
   .strict()
-  .refine((v) => v.text.trim().length > 0 || (v.images?.length ?? 0) > 0, 'empty input')
+  .refine((v) => (v.images?.length ?? 0) + (v.uploadIds?.length ?? 0) <= MAX_PROMPT_IMAGES, {
+    message: `too many images (max ${MAX_PROMPT_IMAGES})`,
+  })
+  .refine(
+    (v) => v.text.trim().length > 0 || (v.images?.length ?? 0) + (v.uploadIds?.length ?? 0) > 0,
+    'empty input'
+  )
+
+async function submitWithUploads(
+  deps: ConversationRpcDeps,
+  mode: 'prompt' | 'steer' | 'follow_up',
+  input: z.infer<typeof submitSchema>,
+  deviceId: number
+): Promise<{ ok: true }> {
+  const requestId = `rpc:${deviceId}:${input.requestId}`
+  if (!input.uploadIds || input.uploadIds.length === 0) {
+    return deps.host.submitConversationInput(
+      input.conversationId,
+      mode,
+      input.text,
+      requestId,
+      input.images
+    )
+  }
+  if (!deps.uploads) {
+    throw new RpcError(501, 'uploads_unavailable', 'Image uploads are unavailable')
+  }
+  const sessionPath = durableSessionPath(input.conversationId)
+  if (
+    !deps.sessionIndex.isAuthorizedDurableSession(sessionPath) ||
+    deps.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+  ) {
+    throw new RpcError(404, 'not_found')
+  }
+  const workspacePath = deps.sessionIndex.getDurableWorkspacePath(sessionPath)
+  const acquired = deps.uploads.acquireForPrompt(input.uploadIds, deviceId, workspacePath)
+  if (!acquired.ok) {
+    throw new RpcError(acquired.status, acquired.error)
+  }
+  try {
+    const merged = [...(input.images ?? []), ...acquired.images]
+    const result = await deps.host.submitConversationInput(
+      input.conversationId,
+      mode,
+      input.text,
+      requestId,
+      merged
+    )
+    acquired.commit()
+    return result
+  } catch (err) {
+    acquired.release()
+    throw err
+  }
+}
 
 export function buildConversationRpcMethods(
-  deps: SessionRpcDeps
+  deps: ConversationRpcDeps
 ): ReadonlyArray<[string, RpcMethodSpec]> {
   const mutate = <T extends z.ZodTypeAny>(
     schema: T,
@@ -42,14 +106,7 @@ export function buildConversationRpcMethods(
       'sessions.prompt',
       mutate(
         submitSchema,
-        (input, ctx) =>
-          deps.host.submitConversationInput(
-            input.conversationId,
-            'prompt',
-            input.text,
-            `rpc:${ctx.deviceId}:${input.requestId}`,
-            input.images
-          ),
+        (input, ctx) => submitWithUploads(deps, 'prompt', input, ctx.deviceId),
         PROMPT_RPC_MAX_BODY_BYTES
       ),
     ],
@@ -57,14 +114,7 @@ export function buildConversationRpcMethods(
       'sessions.steer',
       mutate(
         submitSchema,
-        (input, ctx) =>
-          deps.host.submitConversationInput(
-            input.conversationId,
-            'steer',
-            input.text,
-            `rpc:${ctx.deviceId}:${input.requestId}`,
-            input.images
-          ),
+        (input, ctx) => submitWithUploads(deps, 'steer', input, ctx.deviceId),
         PROMPT_RPC_MAX_BODY_BYTES
       ),
     ],
@@ -72,14 +122,7 @@ export function buildConversationRpcMethods(
       'sessions.followUp',
       mutate(
         submitSchema,
-        (input, ctx) =>
-          deps.host.submitConversationInput(
-            input.conversationId,
-            'follow_up',
-            input.text,
-            `rpc:${ctx.deviceId}:${input.requestId}`,
-            input.images
-          ),
+        (input, ctx) => submitWithUploads(deps, 'follow_up', input, ctx.deviceId),
         PROMPT_RPC_MAX_BODY_BYTES
       ),
     ],

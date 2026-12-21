@@ -6,6 +6,7 @@ import { searchSettings } from '../src/components/customizations/settingsSearchI
 import { WebBootstrap } from '../src/components/web/WebBootstrap'
 import { WebPairingGate } from '../src/components/web/WebPairingGate'
 import { WebWorkspacePickerModal } from '../src/components/web/WebWorkspacePickerModal'
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 import { DaemonRpcError, type DaemonClient } from '../src/lib/daemon/daemonClient'
 import {
   registerWebUnpairHandler,
@@ -40,6 +41,7 @@ function makeStubClient(overrides: Partial<DaemonClient> = {}): DaemonClient {
     openConversationEvents: vi.fn(() => vi.fn()),
     openFileSession: vi.fn(async () => 1800),
     closeFileSession: vi.fn(async () => undefined),
+    ...STUB_DAEMON_TICKET_METHODS,
     ...overrides,
   }
 }
