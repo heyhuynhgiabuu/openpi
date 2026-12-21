@@ -12,6 +12,7 @@ import { useNotifications } from '../../hooks/useNotifications'
 import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
 import { formatKeyLabel } from '../../lib/keybindings'
 import { isMacPlatform } from '../../lib/shortcutFormat'
+import { OPEN_DIALOG_SELECTOR } from '../../lib/overlayState'
 import type { SidebarSortMode } from '../../lib/sidebarSections'
 import type { GroupMode } from '../../types/session'
 import { ResizeHandle } from '../ResizeHandle'
@@ -21,6 +22,7 @@ import { ViewMenu } from './ViewMenu'
 
 const GROUP_BY_PREF = 'sidebar.group_by'
 const SORT_BY_PREF = 'sidebar.sort_by'
+const ESCAPE_BLOCKING_OVERLAY_SELECTOR = `${OPEN_DIALOG_SELECTOR}, .view-menu-popover, .notification-popover, .sidebar-row-menu, [role="listbox"]`
 
 export type SidebarProps = Omit<
   SessionListProps,
@@ -32,6 +34,7 @@ export type SidebarProps = Omit<
   onResizeEnd: () => void
   onNewSession: () => void
   onNewWorktreeSession?: () => void
+  onClose?: () => void
   /** Archived-mode rows + restore/delete come through the archive hook. */
   archive: Pick<
     ReturnType<typeof useAppArchive>,
@@ -88,12 +91,38 @@ export function Sidebar(props: SidebarProps) {
     setView('sessions')
     setSearchOpen(true)
   }
+  const closeIfMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) props.onClose?.()
+  }
+  const handleEscape = (e: KeyboardEvent) => {
+    if (
+      e.key !== 'Escape' ||
+      e.defaultPrevented ||
+      props.collapsed ||
+      typeof window === 'undefined' ||
+      window.innerWidth > 768 ||
+      document.querySelector(ESCAPE_BLOCKING_OVERLAY_SELECTOR)
+    ) {
+      return
+    }
+    props.onClose?.()
+  }
   document.addEventListener('openpi:focus-sidebar-search', openSearch)
-  onCleanup(() => document.removeEventListener('openpi:focus-sidebar-search', openSearch))
+  document.addEventListener('keydown', handleEscape)
+  onCleanup(() => {
+    document.removeEventListener('openpi:focus-sidebar-search', openSearch)
+    document.removeEventListener('keydown', handleEscape)
+  })
 
   return (
     <Show when={!props.collapsed}>
       <nav class="app-sidebar" aria-label="Sessions">
+        <button
+          type="button"
+          class="sidebar-backdrop"
+          aria-label="Close sessions drawer"
+          onClick={() => props.onClose?.()}
+        />
         <div class="sidebar-panel" style={{ width: `${props.width}px` }}>
           <div class="sidebar-header">
             <span class="sidebar-heading">Sessions</span>
@@ -123,7 +152,10 @@ export function Sidebar(props: SidebarProps) {
               class="sidebar-new-session"
               title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
               aria-label="New session"
-              onClick={props.onNewSession}
+              onClick={() => {
+                props.onNewSession()
+                closeIfMobile()
+              }}
             >
               <Plus size={14} />
               <span>New session</span>
@@ -135,7 +167,10 @@ export function Sidebar(props: SidebarProps) {
                   class="sidebar-row-action sidebar-new-worktree"
                   title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
                   aria-label="New worktree session"
-                  onClick={() => onNewWorktree()()}
+                  onClick={() => {
+                    onNewWorktree()()
+                    closeIfMobile()
+                  }}
                 >
                   <GitBranch size={13} />
                 </button>
@@ -161,7 +196,10 @@ export function Sidebar(props: SidebarProps) {
               pinnedSessions={props.pinnedSessions}
               groupBy={groupBy()}
               sortBy={sortBy()}
-              onSelectSession={props.onSelectSession}
+              onSelectSession={(path) => {
+                props.onSelectSession(path)
+                closeIfMobile()
+              }}
               onPinSession={props.onPinSession}
               onArchiveSession={props.onArchiveSession}
               onRenameSession={props.onRenameSession}

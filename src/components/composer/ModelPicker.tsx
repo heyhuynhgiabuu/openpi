@@ -1,9 +1,14 @@
 import { Check, ChevronDown, ChevronRight, Plus, SlidersHorizontal, Sparkles } from '@/lib/icons'
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { ModelInfo, OpenPiOrchestratorView, SetOrchestrator } from '../../lib/ipc'
 import { formatThinkingLabel, levelsForModel } from '../../lib/modelThinking'
 import { ProviderIcon } from '../ui/ProviderIcon'
-import { ModelThinkingFlyout } from './ModelThinkingFlyout'
+import {
+  MOBILE_THINKING_MEDIA_QUERY,
+  MobileThinkingChips,
+  ModelThinkingFlyout,
+} from './ModelThinkingFlyout'
 import { OrchestratorPickerRow } from './OrchestratorPickerRow'
 
 const HOVER_CLOSE_DELAY_MS = 180
@@ -28,27 +33,34 @@ interface ModelPickerProps {
 }
 
 export function ModelPicker(props: ModelPickerProps) {
+  const isCompact = useMediaQuery(MOBILE_THINKING_MEDIA_QUERY)
   const [orchSubmenuOpen, setOrchSubmenuOpen] = createSignal(false)
   const [hoveredPlainModel, setHoveredPlainModel] = createSignal<ModelInfo | null>(null)
   const [plainFlyoutTop, setPlainFlyoutTop] = createSignal(40)
   let dropdownEl: HTMLDivElement | undefined
   let closeTimer: ReturnType<typeof setTimeout> | null = null
 
+  const sameModel = (a: ModelInfo | null | undefined, b: ModelInfo) =>
+    a?.id === b.id && a?.provider === b.provider
   const clearCloseTimer = () => {
-    if (closeTimer !== null) {
-      clearTimeout(closeTimer)
-      closeTimer = null
-    }
+    if (closeTimer === null) return
+    clearTimeout(closeTimer)
+    closeTimer = null
   }
-
   const resetSubmenus = () => {
     clearCloseTimer()
     setOrchSubmenuOpen(false)
     setHoveredPlainModel(null)
   }
-
+  const closePicker = () => {
+    resetSubmenus()
+    props.onClose()
+  }
+  const closeThen = (action: () => void) => () => {
+    closePicker()
+    action()
+  }
   onCleanup(clearCloseTimer)
-
   createEffect(
     () => props.modelOpen,
     (open) => {
@@ -64,14 +76,13 @@ export function ModelPicker(props: ModelPickerProps) {
       closeTimer = null
     }, HOVER_CLOSE_DELAY_MS)
   }
-
   const openOrchSubmenu = () => {
     clearCloseTimer()
     setHoveredPlainModel(null)
     setOrchSubmenuOpen(true)
   }
-
   const handlePlainModelHover = (model: ModelInfo, rowEl: HTMLElement) => {
+    if (isCompact()) return
     clearCloseTimer()
     setOrchSubmenuOpen(false)
     if (levelsForModel(model).length <= 1) {
@@ -79,13 +90,10 @@ export function ModelPicker(props: ModelPickerProps) {
       return
     }
     setHoveredPlainModel(model)
-    if (dropdownEl) {
-      const top = Math.max(
-        4,
-        rowEl.getBoundingClientRect().top - dropdownEl.getBoundingClientRect().top
+    if (dropdownEl)
+      setPlainFlyoutTop(
+        Math.max(4, rowEl.getBoundingClientRect().top - dropdownEl.getBoundingClientRect().top)
       )
-      setPlainFlyoutTop(top)
-    }
   }
 
   const orchActive = createMemo(() => props.orchestrator?.enabled === true)
@@ -128,17 +136,12 @@ export function ModelPicker(props: ModelPickerProps) {
   })
 
   const selectPlainThinking = (model: ModelInfo, level: string) => {
-    const sameActivePlain =
-      !orchActive() &&
-      props.currentModel?.provider === model.provider &&
-      props.currentModel?.id === model.id
-    if (sameActivePlain) {
+    if (!orchActive() && sameModel(props.currentModel, model)) {
       props.onThinkingLevel(level)
     } else {
       props.onSelectModel(model, level)
     }
-    resetSubmenus()
-    props.onClose()
+    closePicker()
   }
 
   return (
@@ -183,11 +186,7 @@ export function ModelPicker(props: ModelPickerProps) {
               type="button"
               class="cmd-icon-btn"
               title="Connect provider"
-              onClick={() => {
-                resetSubmenus()
-                props.onClose()
-                props.onConnectProvider()
-              }}
+              onClick={closeThen(props.onConnectProvider)}
             >
               <Plus size={13} strokeWidth={2} />
             </button>
@@ -195,11 +194,7 @@ export function ModelPicker(props: ModelPickerProps) {
               type="button"
               class="cmd-icon-btn"
               title="Manage models"
-              onClick={() => {
-                resetSubmenus()
-                props.onClose()
-                props.onManageModels()
-              }}
+              onClick={closeThen(props.onManageModels)}
             >
               <SlidersHorizontal size={13} strokeWidth={2} />
             </button>
@@ -220,25 +215,30 @@ export function ModelPicker(props: ModelPickerProps) {
                   onScheduleCloseSubmenu={scheduleCloseSubmenus}
                   onCancelCloseSubmenu={clearCloseTimer}
                   onSetOrchestrator={onSet()}
-                  onClose={() => {
-                    resetSubmenus()
-                    props.onClose()
-                  }}
+                  onClose={closePicker}
                 />
                 <div class="composer-drop-divider" aria-hidden="true" />
               </>
             )}
           </Show>
 
-          <div class="composer-model-list" onMouseLeave={() => scheduleCloseSubmenus()}>
+          <MobileThinkingChips
+            model={props.currentModel}
+            orchActive={orchActive()}
+            thinkingLevel={props.thinkingLevel}
+            onSelect={selectPlainThinking}
+          />
+
+          <div
+            class="composer-model-list"
+            onMouseLeave={() => {
+              if (!isCompact()) scheduleCloseSubmenus()
+            }}
+          >
             <For each={props.filteredModels()}>
               {(m) => {
-                const active = () =>
-                  !orchActive() &&
-                  props.currentModel?.id === m.id &&
-                  props.currentModel?.provider === m.provider
-                const hovered = () =>
-                  hoveredPlainModel()?.id === m.id && hoveredPlainModel()?.provider === m.provider
+                const active = () => !orchActive() && sameModel(props.currentModel, m)
+                const hovered = () => sameModel(hoveredPlainModel(), m)
                 const hasThinking = () => levelsForModel(m).length > 1
                 return (
                   <button
@@ -248,8 +248,7 @@ export function ModelPicker(props: ModelPickerProps) {
                     onFocus={(e) => handlePlainModelHover(m, e.currentTarget)}
                     onClick={() => {
                       props.onSelectModel(m)
-                      resetSubmenus()
-                      props.onClose()
+                      closePicker()
                     }}
                   >
                     <span class="composer-model-row-main">

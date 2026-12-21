@@ -4,6 +4,7 @@
  */
 import { createSignal, createTrackedEffect } from 'solid-js'
 import type { PrimarySessionTab, PrimarySurface } from '../hooks/usePrimaryTabs'
+import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
 import { TopBarSessionTabs } from './TopBarSessionTabs'
 
 interface Props {
@@ -43,8 +44,11 @@ export function TopBar(props: Props) {
     setEditing(false)
   }
 
+  const isWebBrowser = () =>
+    runtimeCapabilities().isWebMode && typeof window !== 'undefined' && !window.openpiAttach
+
   return (
-    <header class="topbar drag">
+    <header class="topbar drag" data-web-browser={isWebBrowser() ? 'true' : undefined}>
       <div class="topbar-left-zone" aria-hidden="true" />
 
       <div class="topbar-center">

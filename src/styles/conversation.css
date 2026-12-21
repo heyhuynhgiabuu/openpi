@@ -2113,6 +2113,7 @@
   max-width: var(--conversation-max-width, 100%);
   margin: 0 auto;
   position: relative;
+  container: composer / inline-size;
 }
 .queue-controls {
   display: flex;
@@ -2536,9 +2537,9 @@
 /* Bottom toolbar: model + thinking on left, send/stop on right */
 .composer-toolbar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   min-height: 28px;
   min-width: 0;
   /* overflow must remain visible so the ctx-picker (position:absolute) can
@@ -2549,6 +2550,8 @@
 .composer-toolbar-left {
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
   overflow: visible;
@@ -2556,6 +2559,8 @@
 .composer-toolbar-right {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+  align-self: flex-end;
 }
 
 /* Inline picker trigger button */
@@ -2564,6 +2569,8 @@
   align-items: center;
   gap: 4px;
   height: 26px;
+  min-width: 0;
+  max-width: 100%;
   padding: 0 8px;
   border: none;
   border-radius: var(--r-sm);
@@ -2592,6 +2599,8 @@
 /* Picker wrapper (relative for dropdown) */
 .composer-picker {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Dropdown panel — opens above */
@@ -3996,8 +4005,8 @@
 
 .composer-permission-menu {
   width: max-content;
-  min-width: 390px;
-  max-width: min(520px, calc(100vw - 32px));
+  min-width: min(320px, calc(100dvw - 24px));
+  max-width: min(520px, calc(100dvw - 24px));
   max-height: none;
   overflow: visible;
   padding: 8px;
@@ -4137,6 +4146,40 @@
   position: relative;
 }
 
+.composer-orch-row-header,
+.composer-orch-model-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.composer-orch-row-header .composer-orch-row,
+.composer-orch-model-item .composer-model-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer-orch-expand-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.composer-orch-expand-btn:hover,
+.composer-orch-expand-btn[aria-expanded='true'] {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+
 .composer-drop-item.composer-orch-row,
 .composer-drop-item.composer-model-row,
 .composer-drop-item.composer-thinking-row {
@@ -4228,6 +4271,42 @@
   bottom: -8px;
   left: -10px;
   width: 12px;
+}
+
+.composer-mobile-thinking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.composer-mobile-thinking-label {
+  width: 100%;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mute);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0 2px 2px;
+}
+
+.composer-mobile-thinking-chip {
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.composer-mobile-thinking-chip.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 .composer-orch-search {
