@@ -11,6 +11,7 @@ export function createWebGitRefresher(state: WebTabState) {
   let timer: ReturnType<typeof setInterval> | null = null
   let disposed = false
   let inFlight = false
+  let statusVersion = 0
   let lastCwd: string | null = null
   let lastStatusJson: string | null = null
 
@@ -32,6 +33,7 @@ export function createWebGitRefresher(state: WebTabState) {
     const expectedCwd = state.activeCwd
     if (!expectedCwd) return
     const expectedGen = state.cwdGeneration
+    const expectedVersion = statusVersion
     inFlight = true
     try {
       const status = await state.client.rpc(
@@ -42,8 +44,10 @@ export function createWebGitRefresher(state: WebTabState) {
       if (
         disposed ||
         !status ||
+        state.gitStatusChanged.size === 0 ||
         state.activeCwd !== expectedCwd ||
-        state.cwdGeneration !== expectedGen
+        state.cwdGeneration !== expectedGen ||
+        statusVersion !== expectedVersion
       ) {
         return
       }
@@ -80,6 +84,7 @@ export function createWebGitRefresher(state: WebTabState) {
   }
 
   state.onActiveGitStatusEvent = (status) => {
+    statusVersion += 1
     lastCwd = state.activeCwd
     lastStatusJson = JSON.stringify(status)
   }
@@ -93,6 +98,7 @@ export function createWebGitRefresher(state: WebTabState) {
 
   state.onDispose.add(() => {
     disposed = true
+    state.onActiveGitStatusEvent = undefined
     stopTimer()
   })
 
