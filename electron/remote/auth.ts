@@ -46,6 +46,7 @@ export class RemoteAuth {
   private readonly now: () => number
   private pending: PendingPairing | null = null
   private attempts: Attempt[] = []
+  private readonly revokeListeners = new Set<(deviceId: number) => void>()
 
   constructor(store: RemoteDeviceStore, now: () => number = Date.now) {
     this.store = store
@@ -110,9 +111,27 @@ export class RemoteAuth {
     return this.store.isActive(deviceId)
   }
 
+  /** Subscribes to device revocations so live WS/SSE/cookie/ticket stores drop immediately. */
+  onRevoke(listener: (deviceId: number) => void): () => void {
+    this.revokeListeners.add(listener)
+    return () => {
+      this.revokeListeners.delete(listener)
+    }
+  }
+
   /** Revokes a paired device immediately; its token stops verifying. */
   async revokeDevice(deviceId: number): Promise<boolean> {
-    return this.store.revoke(deviceId, new Date(this.now()))
+    const revoked = await this.store.revoke(deviceId, new Date(this.now()))
+    if (revoked) {
+      for (const listener of [...this.revokeListeners]) {
+        try {
+          listener(deviceId)
+        } catch {
+          // One failing listener must not prevent other stores from revoking.
+        }
+      }
+    }
+    return revoked
   }
 
   private isRateLimited(ip: string): boolean {

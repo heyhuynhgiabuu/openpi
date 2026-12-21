@@ -37,6 +37,7 @@ import {
   parseConversationPath,
 } from './webOpenPiHelpers'
 import type { WebTabState } from './webOpenPiState'
+import { uploadPromptImages } from './webOpenPiUploads'
 
 function requireActiveConversationId(state: WebTabState): number {
   if (state.activeConversationId === null) {
@@ -72,7 +73,13 @@ export function createWebSessionMethods(
       text: joinPromptText(text, contextPrefix),
       requestId: makeRequestId(),
     }
-    if (images && images.length > 0) params.images = images
+    if (images && images.length > 0) {
+      if (state.activeCwd) {
+        params.uploadIds = await uploadPromptImages(client, state.activeCwd, images)
+      } else {
+        params.images = images
+      }
+    }
     await client.rpc(method, params)
   }
 

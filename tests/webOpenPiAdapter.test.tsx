@@ -6,6 +6,7 @@ import { CustomizationsRail } from '../src/components/customizations/Customizati
 import { GeneralPane } from '../src/components/customizations/GeneralPane'
 import { WebPairingGate } from '../src/components/web/WebPairingGate'
 import { WebWorkspacePickerModal } from '../src/components/web/WebWorkspacePickerModal'
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 import { DaemonRpcError, type DaemonClient } from '../src/lib/daemon/daemonClient'
 import {
   registerWebUnpairHandler,
@@ -111,6 +112,7 @@ function makeFakeClient() {
     }),
     openFileSession: vi.fn(async () => 1800),
     closeFileSession: vi.fn(async () => undefined),
+    ...STUB_DAEMON_TICKET_METHODS,
   }
   return {
     client,

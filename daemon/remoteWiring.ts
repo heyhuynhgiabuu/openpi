@@ -17,6 +17,7 @@ import type { HeadlessCipherSource } from './keyFile'
 import { buildDaemonRpcDispatcher } from './rpc'
 import { resolveAuthorizedCwdOrNull } from './rpc/authorizedCwd'
 import type { DaemonUiEventController } from './runtimeUiEvents'
+import type { DaemonUploadStore } from './uploadStore'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
 export interface DaemonRemoteWiringDeps {
@@ -36,6 +37,7 @@ export interface DaemonRemoteWiringDeps {
   onPermissionsChanged: () => void
   onFileTreeChanged?: (cwd: string) => void
   onGitStatusChanged?: (cwd: string, status: unknown) => void
+  uploads?: DaemonUploadStore
   db?: SqliteDatabase
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
@@ -123,6 +125,7 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
     onPermissionsChanged: deps.onPermissionsChanged,
     onFileTreeChanged: deps.onFileTreeChanged,
     onGitStatusChanged: deps.onGitStatusChanged,
+    uploads: deps.uploads,
     db: deps.db,
     isConversationAuthorized: (conversationId) =>
       deps.host.isConversationAuthorized(conversationId),

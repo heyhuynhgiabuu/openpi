@@ -1,5 +1,6 @@
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 import type { DaemonClient } from '../src/lib/daemon/daemonClient'
 import {
   resetRuntimeCapabilities,
@@ -113,6 +114,7 @@ function makeClient() {
     openConversationEvents: vi.fn(() => vi.fn()),
     openFileSession,
     closeFileSession,
+    ...STUB_DAEMON_TICKET_METHODS,
   }
   return {
     client,

@@ -44,17 +44,21 @@ export type RemoteHandlerId =
   | 'file-session'
   | 'file-logout'
   | 'files'
+  | 'pty-ticket'
+  | 'upload-ticket'
+  | 'upload-put'
 
 export interface RemoteRoute {
-  method: 'GET' | 'POST' | 'HEAD'
+  method: 'GET' | 'POST' | 'PUT' | 'HEAD'
   pattern: string
   handler: RemoteHandlerId
   /**
    * 'pairing' = one-time pairing code, 'bearer' = paired device token,
    * 'file-cookie' = opaque short-TTL `/api/files/` cookie bound to deviceId,
+   * 'upload-ticket' = single-use short-TTL upload ticket in path,
    * 'none' = public static shell / cookie clear.
    */
-  auth: 'pairing' | 'bearer' | 'file-cookie' | 'none'
+  auth: 'pairing' | 'bearer' | 'file-cookie' | 'upload-ticket' | 'none'
 }
 
 export const REMOTE_ROUTES: readonly RemoteRoute[] = [
@@ -74,6 +78,9 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'POST', pattern: '/api/files/logout', handler: 'file-logout', auth: 'none' },
   { method: 'GET', pattern: '/api/files', handler: 'files', auth: 'file-cookie' },
   { method: 'HEAD', pattern: '/api/files', handler: 'files', auth: 'file-cookie' },
+  { method: 'POST', pattern: '/api/pty/ticket', handler: 'pty-ticket', auth: 'bearer' },
+  { method: 'POST', pattern: '/api/uploads/ticket', handler: 'upload-ticket', auth: 'bearer' },
+  { method: 'PUT', pattern: '/api/uploads/:ticket', handler: 'upload-put', auth: 'upload-ticket' },
   { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },
   { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
   { method: 'GET', pattern: '/api/workspaces', handler: 'workspaces', auth: 'bearer' },

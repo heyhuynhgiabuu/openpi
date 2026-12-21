@@ -13,6 +13,7 @@ import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
+import { createWebPtyClient } from './webOpenPiPty'
 import { createWebResourceMethods } from './webOpenPiResources'
 import { createWebSessionMethods } from './webOpenPiSession'
 import {
@@ -54,6 +55,8 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const resourceMethods = createWebResourceMethods(state)
   const fileMethods = createWebFileMethods(state)
   const gitMethods = createWebGitMethods(state)
+  const ptyClient = createWebPtyClient(options.client)
+  state.onDispose.add(() => ptyClient.dispose())
   const stubs = createWebDesktopStubs()
 
   let stopGlobalEvents: (() => void) | null = null
@@ -76,6 +79,14 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...resourceMethods,
     ...fileMethods,
     ...gitMethods,
+    pty: {
+      create: ptyClient.create,
+      write: ptyClient.write,
+      resize: ptyClient.resize,
+      close: ptyClient.close,
+      onData: ptyClient.onData,
+      onExit: ptyClient.onExit,
+    },
     onSessionReady: (cb: (payload: SessionReady) => void) => state.sessionReady.subscribe(cb),
     onSessionEvent: (cb: (event: SessionEvent) => void) => subscribeSet(state.sessionEvents, cb),
     onConversationViewPatch: (cb: (patch: ConversationViewPatch) => void) =>

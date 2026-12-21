@@ -2,6 +2,7 @@ import { render } from '@solidjs/testing-library'
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAgentReviewChanges } from '../src/hooks/useAgentReviewChanges'
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 import type { DaemonClient } from '../src/lib/daemon/daemonClient'
 import { resetRuntimeCapabilities } from '../src/lib/daemon/runtimeCapabilities'
 import type { SseFrame } from '../src/lib/daemon/sseStream'
@@ -78,6 +79,7 @@ function makeRaceHarness() {
     openConversationEvents: vi.fn(() => vi.fn()),
     openFileSession: vi.fn(async () => 1800),
     closeFileSession: vi.fn(async () => undefined),
+    ...STUB_DAEMON_TICKET_METHODS,
   }
   const adapter = createWebOpenPiAdapter({
     client,

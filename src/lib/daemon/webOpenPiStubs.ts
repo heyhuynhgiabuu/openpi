@@ -108,14 +108,6 @@ export function createWebDesktopStubs() {
       get: async () => EMPTY_CONTEXT,
       onChange: noopUnsub,
     },
-    pty: {
-      create: unavailable('Interactive terminal'),
-      write: noop,
-      resize: noop,
-      close: noop,
-      onData: noopUnsub,
-      onExit: noopUnsub,
-    },
     browser: {
       browserNavigate: unavailable('In-app browser'),
       browserHistory: async () => undefined,

@@ -3,7 +3,7 @@ import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
 import { GateRegistry } from '../electron/remote/gates'
 import type { RemoteCapabilities } from '../electron/remote/protocol'
-import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
+import type { RunningRemoteServer } from '../electron/remote/server'
 import { SseHub } from '../electron/remote/sse'
 import { onAgentReviewChanged } from '../electron/services/agentReviewStore'
 import { closeLocalWorkspaceFileSearch } from '../electron/services/localFileSearch'
@@ -19,9 +19,9 @@ import { FileSessionStore } from './fileSession'
 import { resolveHeadlessHostConfig, type HostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher, type HeadlessCipherSource } from './keyFile'
 import { acquireDaemonLock, type DaemonLockHandle } from './lock'
-import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import type { InteractiveDaemonHandles } from './runtimeInteractive'
+import { startDaemonHttpServer } from './runtimeServer'
 import { createDaemonUiEventController } from './runtimeUiEvents'
-import { buildWebUiManifest, serveWebUiRequest } from './webUi'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
 export interface OpenPiDaemonOptions {
@@ -100,6 +100,8 @@ export async function startOpenPiDaemon(
   let hub: SseHub | null = null
   let server: RunningRemoteServer | null = null
   let unsubReview: (() => void) | null = null
+  let unsubRevoke: (() => void) | null = null
+  let interactive: InteractiveDaemonHandles | null = null
   let controlEnabled = options.controlEnabled === true
   const fileSessions = new FileSessionStore()
   const registry = new GateRegistry()
@@ -108,8 +110,13 @@ export async function startOpenPiDaemon(
   const cleanup = async (): Promise<void> => {
     unsubReview?.()
     unsubReview = null
+    unsubRevoke?.()
+    unsubRevoke = null
     fileSessions.clear()
     uiEvents.clear()
+    // Terminate detached WS PTY sockets & clear upload temp files BEFORE closing HTTP/SQLite.
+    interactive?.closeAll()
+    interactive = null
     const activeServer = server
     server = null
     if (activeServer) await activeServer.stop().catch(() => undefined)
@@ -208,57 +215,34 @@ export async function startOpenPiDaemon(
     unsubReview = onAgentReviewChanged((cwd, sessionKey, summary) =>
       hub?.broadcastAgentReviewChanged(cwd, sessionKey, summary)
     )
-    const wiringDeps = {
-      agentDir: hostConfig.agentDir,
-      dataDir: hostConfig.dataDir,
-      version: hostConfig.version,
+    const startedHttp = await startDaemonHttpServer({
+      hostConfig,
+      bind,
+      allowedOrigins,
+      trustProxy: options.trustProxy === true,
       cipherSource: loadedCipher.source,
       sessionIndex,
       permissionStore,
       notificationStore,
       host: hostRef,
+      auth,
       registry,
       uiEvents,
+      hub,
+      fileSessions,
       isControlEnabled: () => controlEnabled,
       onSessionIndexChanged,
       onNotificationsChanged,
       onPermissionsChanged,
-      onFileTreeChanged: (cwd: string) => hub?.broadcastFileTreeChanged(cwd),
-      onGitStatusChanged: (cwd: string, status: unknown) =>
-        hub?.broadcastGitStatusChanged(cwd, status),
+      getDb: () => unifiedDb?.db,
       db: unifiedDb.db,
-      log,
-    }
-    const handlers = buildDaemonRemoteHandlers(wiringDeps)
-    const rpc = buildDaemonRpc(wiringDeps)
-    const webUiManifest = options.webUiDir ? buildWebUiManifest(options.webUiDir) : null
-
-    const serverOptions = {
-      auth,
-      handlers,
-      port: bind.kind === 'tcp' ? bind.port : 0,
-      host: bind.kind === 'tcp' ? bind.host : undefined,
-      socketPath: bind.kind === 'unix' ? bind.socketPath : undefined,
-      allowedOrigins,
-      trustProxy: options.trustProxy === true,
-      authorizeConversationEvents: (conversationId: number) =>
-        hostRef.isConversationAuthorized(conversationId),
-      hub,
       shellDir: options.shellDir,
-      serveWebUi: webUiManifest
-        ? (pathname: string, response: import('node:http').ServerResponse) =>
-            serveWebUiRequest(webUiManifest, pathname, response)
-        : undefined,
-      rpc,
-      fileRoutes: buildDaemonFileRoutes({
-        fileSessions,
-        auth,
-        dataDir: hostConfig.dataDir,
-        sessionIndex,
-        getDb: () => unifiedDb?.db,
-      }),
-    }
-    server = await startRemoteServer(serverOptions)
+      webUiDir: options.webUiDir,
+      log,
+    })
+    interactive = startedHttp.interactive
+    unsubRevoke = startedHttp.unsubRevoke
+    server = startedHttp.server
     hub.start()
     // Warm up durable harness before replaying saved gates so parked approvals are immediately visible.
     await hostRef.warmup()
