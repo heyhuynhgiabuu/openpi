@@ -82,7 +82,8 @@ describe('daemon/logRotation', () => {
         0o600
       )
       try {
-        const payload = 'line-before-rotate\n'.repeat(200)
+        // Exceed 64 KiB COPY_CHUNK_BYTES so the multi-chunk streaming loop is exercised.
+        const payload = 'line-before-rotate\n'.repeat(4000)
         fs.writeSync(appendFd, payload)
         expect(await copyTruncateLogIfOversized(logPath, { maxBytes: 1024, maxBackups: 2 })).toBe(
           true

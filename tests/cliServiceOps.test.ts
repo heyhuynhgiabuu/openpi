@@ -258,6 +258,27 @@ describe('serviceOps', () => {
       ).toBe(0)
       expect(fs.statSync(svcLog).size).toBe(0)
       expect(fs.statSync(`${svcLog}.1`).size).toBe(10 * 1024 * 1024 + 1)
+
+      // On Linux, transitional states (e.g. `activating`) must not rename-rotate.
+      const linuxHome = makeDir('openpi-linux-home-')
+      const linuxData = makeDir('openpi-linux-data-')
+      const linuxLog = serviceLogPath(linuxData)
+      writePrivate(path.join(linuxData, 'daemon.json'), JSON.stringify({ keyFile: keyPath }))
+      const linuxOpts = {
+        ...darwinOpts,
+        homeDir: linuxHome,
+        env: { HOME: linuxHome },
+        platform: 'linux' as const,
+        runner: (_cmd: string, args: readonly string[]) =>
+          args.includes('is-active')
+            ? { ok: false, stdout: 'activating', stderr: '' }
+            : { ok: true, stdout: '', stderr: '' },
+      }
+      expect(runServiceCommand(['install', '--data-dir', linuxData], linuxOpts)).toBe(0)
+      fs.truncateSync(linuxLog, 10 * 1024 * 1024 + 1)
+      expect(runServiceCommand(['start', '--data-dir', linuxData], linuxOpts)).toBe(0)
+      expect(fs.statSync(linuxLog).size).toBe(10 * 1024 * 1024 + 1)
+      expect(fs.existsSync(`${linuxLog}.1`)).toBe(false)
     }
   )
 })

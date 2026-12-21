@@ -86,7 +86,6 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     ? { ...process.env, OPENPI_DATA_DIR: args.dataDir }
     : process.env
   const hostConfig = resolveHeadlessHostConfig({ env: effectiveEnv, version: pkg.version })
-  const logObserver = attachLogRotationObserver(path.join(hostConfig.dataDir, 'daemon.log'))
   const cfg = readDaemonConfig(hostConfig.dataDir)
 
   const socketPath = explicitFlags.has('socketPath')
@@ -132,6 +131,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
   const webUiDir = useRendererUi ? (webDirFlag ?? defaultWebDirFromBundle()) : undefined
 
   let shuttingDown = false
+  let logObserver: ReturnType<typeof attachLogRotationObserver> | null = null
   let daemonRef: Awaited<ReturnType<typeof startOpenPiDaemon>> | null = null
   const onPairSignal = (): void => {
     if (!daemonRef) return
@@ -147,7 +147,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     console.log(JSON.stringify({ event: 'shutting_down', signal }))
     const active = daemonRef
     if (!active) {
-      logObserver.dispose()
+      logObserver?.dispose()
       process.exitCode = 0
       return
     }
@@ -161,10 +161,11 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
         process.exitCode = 1
       })
       .finally(() => {
-        logObserver.dispose()
+        logObserver?.dispose()
       })
   }
 
+  logObserver = attachLogRotationObserver(path.join(hostConfig.dataDir, 'daemon.log'))
   let daemon: Awaited<ReturnType<typeof startOpenPiDaemon>>
   try {
     daemon = await startOpenPiDaemon({

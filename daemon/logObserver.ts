@@ -89,7 +89,9 @@ export function attachLogRotationObserver(
           ? bound(chunk, encodingOrCb)
           : cb !== undefined
             ? bound(chunk, encodingOrCb, cb)
-            : bound(chunk, encodingOrCb)
+            : encodingOrCb !== undefined
+              ? bound(chunk, encodingOrCb)
+              : bound(chunk)
       maybeTrigger(byteLengthOfChunk(chunk, encodingOrCb))
       return ok
     }

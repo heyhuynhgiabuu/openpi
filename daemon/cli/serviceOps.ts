@@ -187,7 +187,14 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
       platform,
     })
     if (!pre.ok) return reportPreflightFailure(pre.errors, writeErr)
-    if (inspectDaemonLock(unitDataDir).status !== 'live' && !isServiceRunning(ctx)) {
+    const isStopped =
+      platform === 'linux'
+        ? (() => {
+            const st = queryServiceState(ctx)
+            return st === 'inactive' || st === 'failed' || st === 'unknown'
+          })()
+        : !isServiceRunning(ctx)
+    if (inspectDaemonLock(unitDataDir).status !== 'live' && isStopped) {
       rotateLogIfStopped(serviceLogPath(unitDataDir), { platform })
     }
     return startServiceBackend(ctx)

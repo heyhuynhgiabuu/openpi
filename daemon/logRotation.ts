@@ -15,7 +15,7 @@ export interface LogRotationOptions {
   readonly uid?: number
 }
 
-function assertOwnerAndMode(
+function assertRegularOwner(
   stat: fs.BigIntStats,
   label: string,
   platform: NodeJS.Platform,
@@ -78,7 +78,7 @@ function lstatRegularLog(
   if (stat.isSymbolicLink() || !stat.isFile()) {
     throw new Error(`Refusing to rotate non-regular or symlink log file: ${logPath}`)
   }
-  assertOwnerAndMode(stat, `Log file (${logPath})`, platform, uid)
+  assertRegularOwner(stat, `Log file (${logPath})`, platform, uid)
   return stat
 }
 
@@ -121,7 +121,7 @@ export async function copyTruncateLogIfOversized(
   const maxBackups = options.maxBackups ?? DEFAULT_LOG_MAX_BACKUPS
   const platform = options.platform ?? process.platform
   const linkStat = lstatRegularLog(logPath, platform, options.uid)
-  if (!linkStat) return false
+  if (!linkStat || linkStat.size < BigInt(Math.max(1, maxBytes))) return false
 
   const openFlags =
     fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
@@ -133,7 +133,7 @@ export async function copyTruncateLogIfOversized(
   let tmpCreated = false
   try {
     const fdStat = await srcHandle.stat({ bigint: true })
-    assertOwnerAndMode(fdStat, `Log file (${logPath})`, platform, options.uid)
+    assertRegularOwner(fdStat, `Log file (${logPath})`, platform, options.uid)
     if (fdStat.dev !== linkStat.dev || fdStat.ino !== linkStat.ino) {
       throw new Error(`Log file changed while opening: ${logPath}`)
     }
@@ -161,7 +161,9 @@ export async function copyTruncateLogIfOversized(
           if (bytesRead <= 0) break
           for (let written = 0; written < bytesRead;) {
             const res = await tmpHandle.write(buf, written, bytesRead - written, pos + written)
-            if (res.bytesWritten <= 0) break
+            if (res.bytesWritten <= 0) {
+              throw new Error(`Short write while rotating log file: ${logPath}`)
+            }
             written += res.bytesWritten
           }
           pos += bytesRead
@@ -170,10 +172,8 @@ export async function copyTruncateLogIfOversized(
         await tmpHandle.close().catch(() => undefined)
       }
       shiftBackupFiles(logPath, maxBackups, platform)
-      const firstBackup = `${logPath}.1`
-      fs.renameSync(tmpPath, firstBackup)
+      fs.renameSync(tmpPath, `${logPath}.1`)
       tmpCreated = false
-      if (platform !== 'win32') fs.chmodSync(firstBackup, 0o600)
     }
     await srcHandle.truncate(0)
     return true
