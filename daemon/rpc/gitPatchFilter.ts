@@ -218,5 +218,5 @@ export function filterGitDiffMap(
     if (filtered.modified) continue
     out[key] = value
   }
-  return out
+  return Object.keys(out).length > 0 ? out : null
 }

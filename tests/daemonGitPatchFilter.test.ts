@@ -39,6 +39,18 @@ describe('daemon git patch filter and protected read boundaries', () => {
 
   it('strips diff --cc trailing-space protected paths, preserves 4-@ safe octopus diffs, and resets metadata', () => {
     const ws = path.resolve(os.tmpdir(), 'openpi-cc-ws')
+    const trailingTabDiff = [
+      'diff --git a/.env.example  b/.env.example ',
+      '--- a/.env.example \t',
+      '+++ b/.env.example \t',
+      '@@ -1 +1 @@',
+      '+TAB_SECRET=1',
+    ].join('\n')
+    expect(stripProtectedPatchSections(trailingTabDiff, ws)).toEqual({
+      rawPatch: '',
+      modified: true,
+    })
+
     const trailingSpacePatch = [
       'diff --cc .env.example ',
       'index 1111111,2222222..0000000',
@@ -255,6 +267,7 @@ describe('daemon git patch filter and protected read boundaries', () => {
     fs.mkdirSync(subDir, { recursive: true })
     fs.writeFileSync(path.join(subDir, 'keep.txt'), 'keep\n')
     git(wsDir, 'add', 'sub/keep.txt')
+    git(wsDir, 'config', 'diff.relative', 'true')
     git(wsDir, 'mv', '.env', 'sub/moved-in.txt')
     await sessionIndex.upsertWorkspace(subDir)
     const subRes = await call('git.stagedDiff', { cwd: subDir })
@@ -264,6 +277,7 @@ describe('daemon git patch filter and protected read boundaries', () => {
     expect(Object.keys(subData ?? {})).toContain('keep.txt')
     expect(Object.keys(subData ?? {})).not.toContain('moved-in.txt')
     expect(JSON.stringify(subData)).not.toContain('SECRET_ENV')
+    git(wsDir, 'config', '--unset', 'diff.relative')
     git(wsDir, 'mv', 'sub/moved-in.txt', '.env')
     fs.writeFileSync(path.join(wsDir, '.env'), 'UNCOMMITTED_SECRET=1\n')
 

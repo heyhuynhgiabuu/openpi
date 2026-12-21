@@ -77,9 +77,9 @@ async function collectScopedDiffs(
     const git = simpleGit({ baseDir: cwd })
     try {
       const { prefix, repoRoot } = await resolveScopedContext(git, opts)
-      // `-M` overrides `diff.renames=false`; omitting `--relative` keeps cross-boundary `from`.
+      // `-M` overrides `diff.renames=false`; `--no-relative` overrides `diff.relative=true` so cross-boundary `from` paths stay repo-root-relative.
       const summary = parseNumstatZEntries(
-        await git.raw(['diff', '-M', '--numstat', '-z', '--no-color', ...diffArgs])
+        await git.raw(['diff', '-M', '--no-relative', '--numstat', '-z', '--no-color', ...diffArgs])
       )
       if (!summary.length) return null
 
