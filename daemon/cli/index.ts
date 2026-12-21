@@ -2,6 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pkg from '../../package.json' with { type: 'json' }
 import { runAttachCommand, runMigrateKeyCommand } from './attachAndMigrate'
+import { runBackupCommand, runRestoreCommand } from './backupCommand'
 import { runConfigCommand } from './configCommand'
 import { runDoctorCommand } from './doctorCommand'
 import { loadBundledDaemonEntry } from './loadDaemonEntry'
@@ -40,6 +41,8 @@ Configuration & Resources:
 
 Desktop & Diagnostics:
   attach [<url|unix://path>] [--data-dir <path>] [--token-file <path>]
+  backup <dest-dir> [--data-dir <path>] [--include-key] [--json]
+  restore <backup-dir> [--data-dir <path>] [--force] [--skip-key] [--json]
   migrate-key <key-file> [--data-dir <path>]
   paths [--data-dir <path>] [--json]
   doctor [--data-dir <path>] [--json]
@@ -123,6 +126,10 @@ async function main(): Promise<number> {
     case 'attach':
       await runAttachCommand(argv.slice(1), { repoRoot })
       return 0
+    case 'backup':
+      return runBackupCommand(argv.slice(1), { version: pkg.version })
+    case 'restore':
+      return runRestoreCommand(argv.slice(1), { version: pkg.version })
     case 'migrate-key':
       return runMigrateKeyCommand(argv.slice(1), { repoRoot })
     case 'paths':
