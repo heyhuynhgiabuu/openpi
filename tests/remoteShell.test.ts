@@ -1,6 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import { mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -39,6 +41,30 @@ afterEach(async () => {
 afterAll(() => {
   rmSync(shellDir, { recursive: true, force: true })
 })
+
+function rawGet(
+  url: string,
+  acceptEncoding?: string
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const req = http.get(
+      url,
+      { headers: acceptEncoding ? { 'accept-encoding': acceptEncoding } : {} },
+      (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (chunk: Buffer) => chunks.push(chunk))
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          })
+        )
+      }
+    )
+    req.on('error', reject)
+  })
+}
 
 describe('pwa shell serving', () => {
   it('serves the fixed files with content types and a strict CSP', async () => {
@@ -84,6 +110,45 @@ describe('pwa shell serving', () => {
     ]) {
       const response = await fetch(`${base}${attempt}`)
       expect(response.status).toBe(501)
+    }
+  })
+
+  it('compresses large app.js with br/gzip, invalidates cache on rebuild, and rejects symlinks', async () => {
+    const appJsPath = path.join(shellDir, 'app.js')
+    const v1 = 'console.log("openpi pwa v1 payload");\n'.repeat(120)
+    const v2 = 'console.log("openpi pwa v2 updated longer payload");\n'.repeat(120)
+    writeFileSync(appJsPath, v1)
+
+    const br = await rawGet(`${base}/app.js`, 'br')
+    expect(br.status).toBe(200)
+    expect(br.headers['content-encoding']).toBe('br')
+    expect(br.headers.vary).toBe('Accept-Encoding')
+    expect(br.headers['content-length']).toBe(String(br.body.byteLength))
+    expect(zlib.brotliDecompressSync(br.body).toString('utf8')).toBe(v1)
+
+    const gz = await rawGet(`${base}/app.js`, 'br;q=0, gzip')
+    expect(gz.status).toBe(200)
+    expect(gz.headers['content-encoding']).toBe('gzip')
+    expect(zlib.gunzipSync(gz.body).toString('utf8')).toBe(v1)
+
+    writeFileSync(appJsPath, v2)
+    const updated = await rawGet(`${base}/app.js`, 'br')
+    expect(updated.status).toBe(200)
+    expect(zlib.brotliDecompressSync(updated.body).toString('utf8')).toBe(v2)
+
+    const outside = mkdtempSync(path.join(tmpdir(), 'openpi-shell-out-'))
+    try {
+      const secret = path.join(outside, 'secret.js')
+      writeFileSync(secret, 'SECRET')
+      unlinkSync(appJsPath)
+      symlinkSync(secret, appJsPath)
+      const blocked = await rawGet(`${base}/app.js`, 'br')
+      expect(blocked.status).toBe(404)
+      expect(JSON.parse(blocked.body.toString('utf8'))).toEqual({ error: 'shell_not_built' })
+    } finally {
+      unlinkSync(appJsPath)
+      rmSync(outside, { recursive: true, force: true })
+      writeFileSync(appJsPath, 'console.log(1)')
     }
   })
 })

@@ -1,15 +1,7 @@
 /**
- * remote/server — the P0 HTTP server.
- *
- * Request order is the security contract:
- *   1. allowlist match — anything unmatched answers 501 without side effects
- *   2. bearer auth (except public static shell and /api/pair) — 401 with connection: close before body read
- *   3. Origin check on POST (CSRF; GETs are auth-guarded instead) — 403 with connection: close before body read
- *   4. body size cap and JSON parse
- *   5. handler dispatch; a route whose handler is not wired yet answers 501
- *
- * Responses are always JSON, carry no CORS headers, and are marked no-store.
- * The server exists only while the user has Remote enabled in Settings.
+ * remote/server — P0 HTTP server.
+ * Security order: 1. allowlist (501) -> 2. bearer auth (401) -> 3. Origin on POST (403)
+ * -> 4. JSON body cap -> 5. dispatch. No CORS, no-store JSON responses.
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -30,6 +22,7 @@ import {
 } from './serverBind'
 import type { SseHub } from './sse'
 import { serveShellFile, type ShellRoute } from './shell'
+import { isResponseClosed } from './staticAsset'
 import { readJsonBody, respond, type BodyParse } from './serverHttp'
 import { dispatchFileRoute, type RemoteFileRouteOptions } from './serverFiles'
 import { handlePairRequest } from './serverPair'
@@ -66,7 +59,11 @@ export interface RemoteServerOptions {
   authorizeConversationEvents?: (conversationId: number) => boolean | Promise<boolean>
   hub?: SseHub
   shellDir?: string
-  serveWebUi?: (pathname: string, response: ServerResponse) => boolean
+  serveWebUi?: (
+    request: IncomingMessage,
+    pathname: string,
+    response: ServerResponse
+  ) => boolean | Promise<boolean>
   rpc?: RemoteRpcDispatcher
   fileRoutes?: Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>
   ticketRoutes?: RemoteTicketRouteOptions
@@ -124,7 +121,10 @@ async function handleRequest(
     // Public fixed-name static shell: no Origin, auth, or body.
     if (match.route.handler === 'shell') {
       if (options.serveWebUi) {
-        if (!options.serveWebUi(pathname, response)) {
+        if (
+          !(await options.serveWebUi(request, pathname, response)) &&
+          !isResponseClosed(response)
+        ) {
           respond(response, 404, { error: 'shell_not_built' })
         }
         return
@@ -133,14 +133,15 @@ async function handleRequest(
         respond(response, 404, { error: 'shell_not_built' })
         return
       }
-      serveShellFile(options.shellDir, pathname as ShellRoute, response)
+      await serveShellFile(options.shellDir, pathname as ShellRoute, response, request)
       return
     }
 
     if (match.route.handler === 'web-asset') {
-      if (!options.serveWebUi || !options.serveWebUi(pathname, response)) {
-        respond(response, 404, { error: 'not_found' })
-      }
+      const served = options.serveWebUi
+        ? await options.serveWebUi(request, pathname, response)
+        : false
+      if (!served && !isResponseClosed(response)) respond(response, 404, { error: 'not_found' })
       return
     }
 

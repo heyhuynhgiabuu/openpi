@@ -1,11 +1,20 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { ServerResponse } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import {
+  compressAssetBuffer,
+  isResponseClosed,
+  negotiateEncoding,
+  readRegularFileNoFollow,
+  writeStaticAssetResponse,
+  type EncodedStaticAsset,
+} from '../electron/remote/staticAsset'
 
 export interface WebUiAsset {
   readonly filePath: string
   readonly contentType: string
   readonly immutable: boolean
+  readonly compressible: boolean
 }
 
 export interface WebUiManifest {
@@ -13,28 +22,47 @@ export interface WebUiManifest {
   readonly rootDir: string
 }
 
+export interface WebUiManifestOptions {
+  readonly maxCacheBytes?: number
+  readonly maxCacheEntryBytes?: number
+}
+
+interface ManifestCacheState {
+  readonly maxCacheBytes: number
+  readonly maxCacheEntryBytes: number
+  readonly cache: Map<string, EncodedStaticAsset>
+  readonly inFlight: Map<string, Promise<EncodedStaticAsset | null>>
+  cacheBytes: number
+}
+
+const DEFAULT_MAX_CACHE_BYTES = 16 * 1024 * 1024
+const DEFAULT_MAX_CACHE_ENTRY_BYTES = 4 * 1024 * 1024
+const manifestCaches = new WeakMap<WebUiManifest, ManifestCacheState>()
+
 const ASSET_NAME_RE = /^[A-Za-z0-9._-]+$/
 
-const ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2',
-  '.wasm': 'application/wasm',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
+const ASSET_SPECS: Readonly<Record<string, { contentType: string; compressible: boolean }>> = {
+  '.js': { contentType: 'text/javascript; charset=utf-8', compressible: true },
+  '.css': { contentType: 'text/css; charset=utf-8', compressible: true },
+  '.svg': { contentType: 'image/svg+xml', compressible: true },
+  '.woff2': { contentType: 'font/woff2', compressible: false },
+  '.wasm': { contentType: 'application/wasm', compressible: true },
+  '.png': { contentType: 'image/png', compressible: false },
+  '.ico': { contentType: 'image/x-icon', compressible: false },
 }
 
 const TOP_LEVEL_FILES: ReadonlyArray<{
   route: string
   file: string
   contentType: string
+  compressible: boolean
 }> = [
-  { route: '/favicon.ico', file: 'favicon.ico', contentType: 'image/x-icon' },
+  { route: '/favicon.ico', file: 'favicon.ico', contentType: 'image/x-icon', compressible: false },
   {
     route: '/manifest.webmanifest',
     file: 'manifest.webmanifest',
     contentType: 'application/manifest+json; charset=utf-8',
+    compressible: true,
   },
 ]
 
@@ -62,12 +90,56 @@ function isDirNonSymlink(dirPath: string): boolean {
   }
 }
 
+function getCacheState(manifest: WebUiManifest): ManifestCacheState {
+  const existing = manifestCaches.get(manifest)
+  if (existing) return existing
+  const created: ManifestCacheState = {
+    maxCacheBytes: DEFAULT_MAX_CACHE_BYTES,
+    maxCacheEntryBytes: DEFAULT_MAX_CACHE_ENTRY_BYTES,
+    cache: new Map(),
+    inFlight: new Map(),
+    cacheBytes: 0,
+  }
+  manifestCaches.set(manifest, created)
+  return created
+}
+
+function readCacheEntry(state: ManifestCacheState, key: string): EncodedStaticAsset | undefined {
+  const hit = state.cache.get(key)
+  if (!hit) return undefined
+  state.cache.delete(key)
+  state.cache.set(key, hit)
+  return hit
+}
+
+function storeCacheEntry(state: ManifestCacheState, key: string, entry: EncodedStaticAsset): void {
+  const size = entry.body.byteLength
+  if (size > state.maxCacheEntryBytes || size > state.maxCacheBytes) return
+  const previous = state.cache.get(key)
+  if (previous) {
+    state.cacheBytes -= previous.body.byteLength
+    state.cache.delete(key)
+  }
+  while (state.cacheBytes + size > state.maxCacheBytes && state.cache.size > 0) {
+    const oldestKey = state.cache.keys().next().value
+    if (oldestKey === undefined) break
+    const oldest = state.cache.get(oldestKey)
+    state.cache.delete(oldestKey)
+    if (oldest) state.cacheBytes -= oldest.body.byteLength
+  }
+  state.cache.set(key, entry)
+  state.cacheBytes += size
+}
+
 /**
  * Walks `webUiDir` once at daemon startup into a frozen route -> file manifest.
  * Request handlers perform only `manifest.assets.get(pathname)` — never `path.join`
  * or `decodeURIComponent` on caller input.
  */
-export function buildWebUiManifest(webUiDir: string): WebUiManifest | null {
+export function buildWebUiManifest(
+  webUiDir: string,
+  options: WebUiManifestOptions = {}
+): WebUiManifest | null {
   const rootDir = path.resolve(webUiDir)
   if (!isDirNonSymlink(rootDir)) return null
   const indexPath = path.join(rootDir, 'index.html')
@@ -78,6 +150,7 @@ export function buildWebUiManifest(webUiDir: string): WebUiManifest | null {
     filePath: indexPath,
     contentType: 'text/html; charset=utf-8',
     immutable: false,
+    compressible: true,
   }
   assets.set('/', indexAsset)
   assets.set('/index.html', indexAsset)
@@ -89,6 +162,7 @@ export function buildWebUiManifest(webUiDir: string): WebUiManifest | null {
         filePath,
         contentType: entry.contentType,
         immutable: false,
+        compressible: entry.compressible,
       })
     }
   }
@@ -98,41 +172,85 @@ export function buildWebUiManifest(webUiDir: string): WebUiManifest | null {
     for (const name of fs.readdirSync(assetsDir)) {
       if (!ASSET_NAME_RE.test(name) || name === '.' || name === '..') continue
       const ext = path.extname(name).toLowerCase()
-      const contentType = ASSET_MIME_TYPES[ext]
-      if (!contentType) continue
+      const spec = ASSET_SPECS[ext]
+      if (!spec) continue
       const filePath = path.join(assetsDir, name)
       if (!isRegularNonSymlink(filePath)) continue
       assets.set(`/assets/${name}`, {
         filePath,
-        contentType,
+        contentType: spec.contentType,
         immutable: true,
+        compressible: spec.compressible,
       })
     }
   }
 
-  return { assets, rootDir }
+  const manifest: WebUiManifest = { assets, rootDir }
+  manifestCaches.set(manifest, {
+    maxCacheBytes: options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES,
+    maxCacheEntryBytes: options.maxCacheEntryBytes ?? DEFAULT_MAX_CACHE_ENTRY_BYTES,
+    cache: new Map(),
+    inFlight: new Map(),
+    cacheBytes: 0,
+  })
+  return manifest
 }
 
-/** Serves one pre-indexed asset from `manifest`; returns `false` when route is absent. */
-export function serveWebUiRequest(
+async function loadEncodedAsset(
   manifest: WebUiManifest,
   pathname: string,
-  response: ServerResponse
-): boolean {
+  asset: WebUiAsset,
+  requestedEncoding: 'br' | 'gzip' | 'identity'
+): Promise<EncodedStaticAsset | null> {
+  if (!asset.immutable) {
+    const raw = await readRegularFileNoFollow(asset.filePath)
+    if (!raw) return null
+    return compressAssetBuffer(raw, requestedEncoding)
+  }
+  const state = getCacheState(manifest)
+  const key = `${pathname}\0${requestedEncoding}`
+  const cached = readCacheEntry(state, key)
+  if (cached) return cached
+
+  // Share compression work across concurrent cold requests without aborting on one client closing.
+  const pending = state.inFlight.get(key)
+  if (pending) return pending
+
+  const work = (async (): Promise<EncodedStaticAsset | null> => {
+    const raw = await readRegularFileNoFollow(asset.filePath)
+    if (!raw) return null
+    const encoded = await compressAssetBuffer(raw, requestedEncoding)
+    if (encoded.encoding === requestedEncoding) storeCacheEntry(state, key, encoded)
+    return encoded
+  })().finally(() => {
+    state.inFlight.delete(key)
+  })
+  state.inFlight.set(key, work)
+  return work
+}
+
+/** Serves one pre-indexed asset asynchronously with safe compression; returns `false` if absent. */
+export async function serveWebUiRequest(
+  manifest: WebUiManifest,
+  pathname: string,
+  response: ServerResponse,
+  request?: IncomingMessage
+): Promise<boolean> {
   const asset = manifest.assets.get(pathname)
   if (!asset) return false
-  let body: Buffer
-  try {
-    body = fs.readFileSync(asset.filePath)
-  } catch {
-    return false
-  }
-  response.writeHead(200, {
-    'content-type': asset.contentType,
-    'content-security-policy': WEB_UI_CSP,
-    'cache-control': asset.immutable ? 'public, max-age=31536000, immutable' : 'no-store',
-    'x-content-type-options': 'nosniff',
+  const requestedEncoding = asset.compressible
+    ? negotiateEncoding(request?.headers['accept-encoding'])
+    : 'identity'
+  const encoded = await loadEncodedAsset(manifest, pathname, asset, requestedEncoding)
+  if (!encoded) return false
+  if (isResponseClosed(response)) return true
+  writeStaticAssetResponse(response, {
+    body: encoded.body,
+    contentType: asset.contentType,
+    csp: WEB_UI_CSP,
+    cacheControl: asset.immutable ? 'public, max-age=31536000, immutable' : 'no-store',
+    encoding: encoded.encoding,
+    compressible: asset.compressible,
   })
-  response.end(body)
   return true
 }

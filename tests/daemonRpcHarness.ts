@@ -118,7 +118,9 @@ export async function setupRpcTestServer(options: {
     isConversationAuthorized: async () => false,
   })
 
-  let serveWebUi: ((pathname: string, res: http.ServerResponse) => boolean) | undefined
+  let serveWebUi:
+    | ((req: http.IncomingMessage, pathname: string, res: http.ServerResponse) => Promise<boolean>)
+    | undefined
   if (options.withWebUi) {
     const webDir = makeDir('openpi-rpc-web-')
     mkdirSync(path.join(webDir, 'assets'))
@@ -128,7 +130,7 @@ export async function setupRpcTestServer(options: {
     writeFileSync(path.join(webDir, 'assets', 'app-123.js'), 'console.log(1)')
     const manifest = buildWebUiManifest(webDir)
     if (!manifest) throw new Error('expected manifest')
-    serveWebUi = (pathname, res) => serveWebUiRequest(manifest, pathname, res)
+    serveWebUi = (req, pathname, res) => serveWebUiRequest(manifest, pathname, res, req)
   }
 
   let shellDir: string | undefined
