@@ -23,6 +23,17 @@ function firstHeader(raw: string | string[] | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
+function parseOriginFormUrl(rawUrl: string, expectedOrigin: string): URL {
+  if (!rawUrl.startsWith('/') || rawUrl.startsWith('//') || rawUrl.includes('\\')) {
+    throw new Error('origin-form URL required')
+  }
+  const parsed = new URL(rawUrl, expectedOrigin)
+  if (parsed.origin !== expectedOrigin) {
+    throw new Error('origin-form URL required')
+  }
+  return parsed
+}
+
 function checkProxySecurity(
   request: IncomingMessage,
   expectedHost: string,
@@ -46,7 +57,7 @@ function checkProxySecurity(
 
   const fetchSite = firstHeader(request.headers['sec-fetch-site'])?.toLowerCase() ?? null
   const method = (request.method ?? 'GET').toUpperCase()
-  const isMutatingOrUpgrade = isUpgrade || method === 'POST' || method === 'PUT'
+  const isMutatingOrUpgrade = isUpgrade || (method !== 'GET' && method !== 'HEAD')
   if (isMutatingOrUpgrade) {
     if (fetchSite !== null && fetchSite !== 'same-origin') return false
     if (!originMatched && fetchSite !== 'same-origin') return false
@@ -129,10 +140,7 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
     const rawUrl = request.url ?? '/'
     let parsedUrl: URL
     try {
-      if (!rawUrl.startsWith('/') || rawUrl.startsWith('//')) {
-        throw new Error('origin-form URL required')
-      }
-      parsedUrl = new URL(rawUrl, expectedOrigin)
+      parsedUrl = parseOriginFormUrl(rawUrl, expectedOrigin)
     } catch {
       response.writeHead(400, {
         'content-type': 'application/json',
@@ -156,6 +164,11 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
       },
       (upstreamRes) => {
         response.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers)
+        upstreamRes.on('error', () => response.destroy())
+        upstreamRes.on('aborted', () => response.destroy())
+        upstreamRes.on('close', () => {
+          if (!upstreamRes.complete && !response.writableEnded) response.destroy()
+        })
         upstreamRes.pipe(response)
       }
     )
@@ -183,10 +196,7 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
     const rawUrl = request.url ?? '/'
     let parsedUrl: URL
     try {
-      if (!rawUrl.startsWith('/') || rawUrl.startsWith('//')) {
-        throw new Error('origin-form URL required')
-      }
-      parsedUrl = new URL(rawUrl, expectedOrigin)
+      parsedUrl = parseOriginFormUrl(rawUrl, expectedOrigin)
     } catch {
       rejectUpgrade(clientSocket, 400, 'Bad Request')
       return

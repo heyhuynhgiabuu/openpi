@@ -241,13 +241,14 @@ When serving `--ui renderer` (default), `openpi-daemon` keeps CSP strict at `con
 
 ### One-time credential migration (`safeStorage` → `OPENPI_KEY_FILE`)
 
-Stop any running OpenPi Desktop or `openpi-daemon` instance sharing the data directory, initialize a `0600` keyfile first, then migrate all three encrypted SQLite tables (`provider_credentials`, `mcp_oauth_state`, `web_search_credentials`) atomically in Electron:
+Stop any running OpenPi Desktop or `openpi-daemon` instance sharing Electron's `userData` directory (`~/Library/Application Support/OpenPi` on macOS, `~/.config/OpenPi` on Linux), initialize a `0600` keyfile first, then migrate all three encrypted SQLite tables (`provider_credentials`, `mcp_oauth_state`, `web_search_credentials`) in Electron's `userData/openpi.sqlite` **in place** (pass `--user-data-dir <dir>` if migrating a different data directory such as `~/.openpi-daemon`):
 
 ```bash
-node out/daemon/index.js key init --data-dir ~/.openpi-daemon
-npx electron . --migrate-credentials-to-key-file ~/.openpi-daemon/master.key
+# Example sharing Electron's userData directory (or pass --user-data-dir ~/.openpi-daemon below)
+node out/daemon/index.js key init --data-dir "$HOME/Library/Application Support/OpenPi"
+npx electron . --migrate-credentials-to-key-file "$HOME/Library/Application Support/OpenPi/master.key"
 # Alternative env var:
-OPENPI_MIGRATE_KEY_FILE=~/.openpi-daemon/master.key npx electron .
+OPENPI_MIGRATE_KEY_FILE="$HOME/Library/Application Support/OpenPi/master.key" npx electron .
 ```
 
 The migration runner fails closed if `safeStorage` is unavailable, `openpi.sqlite` is missing or fails `PRAGMA quick_check(1)`, the keyfile is not `0600`, or `daemon.lock` is held.

@@ -112,6 +112,16 @@ describe('daemon attach config validation', () => {
         {}
       )
     ).toThrow(/Cannot combine/i)
+    expect(
+      parseElectronStartupMode(['--attach', 'http://127.0.0.1:8787', '--', '--attach', 'bad'], {})
+        .mode
+    ).toBe('attach')
+    expect(() =>
+      parseElectronStartupMode(
+        ['--attach', 'http://127.0.0.1:8787', '--attach', 'https://mini.tailnet.ts.net'],
+        {}
+      )
+    ).toThrow(/Duplicate flag/i)
     expect(parseElectronStartupMode([], { OPENPI_MIGRATE_KEY_FILE: '/tmp/master.key' }).mode).toBe(
       'migrate'
     )

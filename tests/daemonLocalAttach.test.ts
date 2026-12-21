@@ -125,4 +125,28 @@ describe('daemon local attach token', () => {
     expect(revoked).toBe(true)
     expect(fs.existsSync(tokenPath)).toBe(false)
   })
+
+  it('revokes newly inserted row if atomic token file write fails', async () => {
+    const dataDir = makeTempDir('openpi-local-orphan-')
+    const db = await openNodeSqliteDatabase(':memory:')
+    const deviceStore = await RemoteDeviceStore.open(db)
+    const tokenPath = localAttachTokenPath(dataDir)
+    const origRename = fs.renameSync
+    try {
+      Object.assign(fs, {
+        renameSync: () => {
+          throw new Error('simulated ENOSPC')
+        },
+      })
+      await expect(ensureLocalAttachToken({ dataDir, deviceStore })).rejects.toThrow(
+        /simulated ENOSPC/
+      )
+      const rows = await deviceStore.list()
+      expect(rows.every((r) => r.revokedAt !== null)).toBe(true)
+      expect(fs.existsSync(tokenPath)).toBe(false)
+    } finally {
+      Object.assign(fs, { renameSync: origRename })
+      await db.close()
+    }
+  })
 })

@@ -37,14 +37,36 @@ function writeFileAtomic(filePath: string, content: string): void {
   }
 }
 
-function readTokenMap(filePath: string): Record<string, string> {
+function readTokenMap(filePath: string, platform: NodeJS.Platform): Record<string, string> {
+  let linkStat: fs.BigIntStats
   try {
-    const stat = fs.lstatSync(filePath)
-    if (stat.isSymbolicLink() || !stat.isFile()) return {}
-    const parsed = tokenMapSchema.safeParse(JSON.parse(fs.readFileSync(filePath, 'utf8')))
-    return parsed.success ? { ...parsed.data } : {}
-  } catch {
-    return {}
+    linkStat = fs.lstatSync(filePath, { bigint: true })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw err
+  }
+  if (linkStat.isSymbolicLink() || !linkStat.isFile()) {
+    throw new Error(`Attach token store must be a regular file: ${filePath}`)
+  }
+  const flags =
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
+  const fd = fs.openSync(filePath, flags)
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true })
+    if (!stat.isFile() || stat.dev !== linkStat.dev || stat.ino !== linkStat.ino) {
+      throw new Error(`Attach token store changed or is not a regular file: ${filePath}`)
+    }
+    if (platform !== 'win32' && (stat.mode & 0o077n) !== 0n) {
+      throw new Error('Attach token store must not be group or world accessible (chmod 600)')
+    }
+    const raw = fs.readFileSync(fd, 'utf8')
+    const parsed = tokenMapSchema.safeParse(JSON.parse(raw))
+    if (!parsed.success) {
+      throw new Error(`Attach token store is malformed: ${filePath}`)
+    }
+    return { ...parsed.data }
+  } finally {
+    fs.closeSync(fd)
   }
 }
 
@@ -94,10 +116,23 @@ export function createAttachTokenController(options: {
     }
   }
 
+  const platform = options.platform ?? process.platform
+  let writeQueue: Promise<void> = Promise.resolve()
+  const runSerialized = (work: () => Promise<void>): Promise<void> => {
+    const next = writeQueue.then(work, work)
+    writeQueue = next.catch(() => undefined)
+    return next
+  }
+
   return {
     async loadToken(): Promise<string | null> {
       if (memoryToken !== null) return memoryToken
-      const encoded = readTokenMap(filePath)[options.targetKey]
+      let encoded: string | undefined
+      try {
+        encoded = readTokenMap(filePath, platform)[options.targetKey]
+      } catch {
+        return null
+      }
       if (!encoded) return null
       if (!(await options.cipher.isAvailable())) return null
       try {
@@ -106,20 +141,24 @@ export function createAttachTokenController(options: {
         return null
       }
     },
-    async saveToken(token: string): Promise<void> {
-      memoryToken = token
-      if (!(await options.cipher.isAvailable())) return
-      const encrypted = await options.cipher.encrypt(token)
-      const map = readTokenMap(filePath)
-      map[options.targetKey] = encrypted.toString('base64')
-      writeFileAtomic(filePath, `${JSON.stringify(map, null, 2)}\n`)
+    saveToken(token: string): Promise<void> {
+      return runSerialized(async () => {
+        memoryToken = token
+        if (!(await options.cipher.isAvailable())) return
+        const encrypted = await options.cipher.encrypt(token)
+        const map = readTokenMap(filePath, platform)
+        map[options.targetKey] = encrypted.toString('base64')
+        writeFileAtomic(filePath, `${JSON.stringify(map, null, 2)}\n`)
+      })
     },
-    async clearToken(): Promise<void> {
-      memoryToken = null
-      const map = readTokenMap(filePath)
-      if (!(options.targetKey in map)) return
-      delete map[options.targetKey]
-      writeFileAtomic(filePath, `${JSON.stringify(map, null, 2)}\n`)
+    clearToken(): Promise<void> {
+      return runSerialized(async () => {
+        memoryToken = null
+        const map = readTokenMap(filePath, platform)
+        if (!(options.targetKey in map)) return
+        delete map[options.targetKey]
+        writeFileAtomic(filePath, `${JSON.stringify(map, null, 2)}\n`)
+      })
     },
   }
 }

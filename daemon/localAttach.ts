@@ -24,9 +24,9 @@ export function readLocalAttachTokenFile(
   tokenPath: string,
   platform: NodeJS.Platform = process.platform
 ): string | null {
-  let linkStat: fs.Stats
+  let linkStat: fs.BigIntStats
   try {
-    linkStat = fs.lstatSync(tokenPath)
+    linkStat = fs.lstatSync(tokenPath, { bigint: true })
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw err
@@ -38,23 +38,24 @@ export function readLocalAttachTokenFile(
     fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
   const fd = fs.openSync(tokenPath, flags)
   try {
-    const stat = fs.fstatSync(fd)
+    const stat = fs.fstatSync(fd, { bigint: true })
     if (!stat.isFile()) {
       throw new Error(`Local attach token path must be a regular file: ${tokenPath}`)
     }
     if (stat.dev !== linkStat.dev || stat.ino !== linkStat.ino) {
       throw new Error('Local attach token file changed while opening')
     }
-    if (platform !== 'win32' && (stat.mode & 0o077) !== 0) {
+    if (platform !== 'win32' && (stat.mode & 0o077n) !== 0n) {
       throw new Error('Local attach token file must not be group or world accessible (chmod 600)')
     }
-    if (stat.size <= 0 || stat.size > MAX_TOKEN_FILE_BYTES) {
+    const size = Number(stat.size)
+    if (size <= 0 || size > MAX_TOKEN_FILE_BYTES) {
       return null
     }
-    const buf = Buffer.alloc(stat.size)
+    const buf = Buffer.alloc(size)
     let offset = 0
-    while (offset < stat.size) {
-      const read = fs.readSync(fd, buf, offset, stat.size - offset, offset)
+    while (offset < size) {
+      const read = fs.readSync(fd, buf, offset, size - offset, offset)
       if (read === 0) break
       offset += read
     }
@@ -119,7 +120,12 @@ export async function ensureLocalAttachToken(options: {
     hashDeviceToken(freshToken),
     new Date()
   )
-  writeTokenAtomic(tokenPath, freshToken)
+  try {
+    writeTokenAtomic(tokenPath, freshToken)
+  } catch (err) {
+    await options.deviceStore.revoke(deviceId, new Date()).catch(() => undefined)
+    throw err
+  }
   return { deviceId, tokenPath }
 }
 

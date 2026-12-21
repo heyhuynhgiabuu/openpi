@@ -10,6 +10,7 @@ import {
   isAesGcmEnvelope,
 } from '../daemon/credentialCipher'
 import { readMasterKeyFile } from '../daemon/keyFile'
+import { acquireDaemonLock } from '../daemon/lock'
 import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
 import { runLegacyCredentialMigration } from '../electron/services/credentials/runLegacyMigration'
 
@@ -102,27 +103,28 @@ describe('runLegacyCredentialMigration', () => {
 
     const db = await openNodeSqliteDatabase(dbPath)
     await db.exec(`
-      CREATE TABLE provider_credentials (provider_id TEXT PRIMARY KEY, payload BLOB NOT NULL, updated_at TEXT NOT NULL);
-      CREATE TABLE mcp_oauth_state (server_key TEXT PRIMARY KEY, payload BLOB NOT NULL, updated_at TEXT NOT NULL);
-      CREATE TABLE web_search_credentials (provider TEXT PRIMARY KEY, payload BLOB NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE provider_credentials (provider_id TEXT PRIMARY KEY, payload BLOB NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TABLE mcp_oauth_state (server_key TEXT PRIMARY KEY, payload BLOB NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TABLE web_search_credentials (provider TEXT PRIMARY KEY, payload BLOB NOT NULL, updated_at INTEGER NOT NULL);
     `)
+    const nowMs = Date.now()
     await db.run(
       'INSERT INTO provider_credentials (provider_id, payload, updated_at) VALUES (?, ?, ?)',
       'anthropic',
       await legacy.encrypt(secrets.provider),
-      '2026-12-21T00:00:00.000Z'
+      nowMs
     )
     await db.run(
       'INSERT INTO mcp_oauth_state (server_key, payload, updated_at) VALUES (?, ?, ?)',
       'linear',
       await legacy.encrypt(secrets.mcp),
-      '2026-12-21T00:00:00.000Z'
+      nowMs
     )
     await db.run(
       'INSERT INTO web_search_credentials (provider, payload, updated_at) VALUES (?, ?, ?)',
       'tavily',
       await legacy.encrypt(secrets.search),
-      '2026-12-21T00:00:00.000Z'
+      nowMs
     )
     await db.close()
 
@@ -182,6 +184,37 @@ describe('runLegacyCredentialMigration', () => {
       expect(await targetCipher.decrypt(Buffer.from(wRow?.payload ?? []))).toBe(secrets.search)
     } finally {
       await verifyDb.close()
+    }
+  })
+
+  it('refuses migration when daemon.lock is held or openpi.sqlite fails quick_check', async () => {
+    const userDataDir = makeTempDir('openpi-mig-lock-')
+    const { keyPath } = writeKeyFile(userDataDir, 0o600)
+    const dbPath = path.join(userDataDir, 'openpi.sqlite')
+    const legacy = makeFakeLegacyCipher(true)
+
+    fs.writeFileSync(dbPath, 'not a valid sqlite database file')
+    await expect(
+      runLegacyCredentialMigration({
+        userDataDir,
+        keyFilePath: keyPath,
+        appVersion: '0.11.1',
+        legacyCipher: legacy,
+      })
+    ).rejects.toThrow(/integrity|file is not a database/i)
+
+    const lock = acquireDaemonLock(userDataDir, { version: '0.11.1' })
+    try {
+      await expect(
+        runLegacyCredentialMigration({
+          userDataDir,
+          keyFilePath: keyPath,
+          appVersion: '0.11.1',
+          legacyCipher: legacy,
+        })
+      ).rejects.toThrow(/lock|running|already/i)
+    } finally {
+      lock.release()
     }
   })
 })

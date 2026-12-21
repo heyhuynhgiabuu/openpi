@@ -19,22 +19,28 @@ export type ElectronStartupMode =
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 
 function readFlagValue(argv: readonly string[], flag: string): string | null {
+  let found: string | null = null
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
+    if (arg === '--') break
+    let value: string | null = null
     if (arg === flag) {
       const next = argv[i + 1]
       if (!next || next.startsWith('--')) {
         throw new Error(`Missing value for ${flag}`)
       }
-      return next.trim()
-    }
-    if (arg?.startsWith(`${flag}=`)) {
-      const value = arg.slice(flag.length + 1).trim()
+      value = next.trim()
+      i += 1
+    } else if (arg?.startsWith(`${flag}=`)) {
+      value = arg.slice(flag.length + 1).trim()
       if (!value) throw new Error(`Missing value for ${flag}`)
-      return value
+    }
+    if (value !== null) {
+      if (found !== null) throw new Error(`Duplicate flag: ${flag}`)
+      found = value
     }
   }
-  return null
+  return found
 }
 
 /** Validates a Unix domain socket path without following symlinks (0600 enforced on POSIX). */
@@ -110,13 +116,12 @@ export function parseElectronStartupMode(
 ): ElectronStartupMode {
   const migrateKeyFile =
     readFlagValue(argv, '--migrate-credentials-to-key-file') ??
-    env.OPENPI_MIGRATE_KEY_FILE?.trim() ??
-    null
+    (env.OPENPI_MIGRATE_KEY_FILE?.trim() || null)
   const attachFlag = readFlagValue(argv, '--attach')
   const envUrl = env.OPENPI_DAEMON_URL?.trim() || null
   const envSocket = env.OPENPI_DAEMON_SOCKET?.trim() || null
   const tokenFile =
-    readFlagValue(argv, '--attach-token-file') ?? env.OPENPI_DAEMON_TOKEN_FILE?.trim() ?? null
+    readFlagValue(argv, '--attach-token-file') ?? (env.OPENPI_DAEMON_TOKEN_FILE?.trim() || null)
 
   const hasAttach = Boolean(attachFlag || envUrl || envSocket)
   if (migrateKeyFile && hasAttach) {

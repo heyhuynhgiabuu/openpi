@@ -151,19 +151,23 @@ export async function startElectronAttachMode(options: {
     void win.loadURL(allowedOrigin)
   }
 
-  createWindow()
-  return {
-    createWindow,
-    async stop(): Promise<void> {
-      if (ipcRegistered) {
-        ipcMain.removeHandler('openpi:attach:load-token')
-        ipcMain.removeHandler('openpi:attach:save-token')
-        ipcMain.removeHandler('openpi:attach:clear-token')
-        ipcRegistered = false
-      }
-      const activeProxy = proxy
-      proxy = null
-      await activeProxy?.stop()
-    },
+  const stop = async (): Promise<void> => {
+    if (ipcRegistered) {
+      ipcMain.removeHandler('openpi:attach:load-token')
+      ipcMain.removeHandler('openpi:attach:save-token')
+      ipcMain.removeHandler('openpi:attach:clear-token')
+      ipcRegistered = false
+    }
+    const activeProxy = proxy
+    proxy = null
+    await activeProxy?.stop()
   }
+
+  try {
+    createWindow()
+  } catch (err) {
+    await stop()
+    throw err
+  }
+  return { createWindow, stop }
 }

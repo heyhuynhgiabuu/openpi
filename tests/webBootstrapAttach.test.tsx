@@ -201,4 +201,23 @@ describe('createAttachTokenController', () => {
     expect(fs.existsSync(tokenPath)).toBe(true)
     expect(fs.readFileSync(tokenPath, 'utf8').trim()).toBe(original)
   })
+
+  it('refuses symlinked attach-tokens.json on saveToken and keeps existing target intact', async () => {
+    if (process.platform === 'win32') return
+    const userDataDir = makeTempDir('openpi-att-sym-')
+    const decoy = path.join(userDataDir, 'decoy.json')
+    fs.writeFileSync(decoy, '{"other":"keep"}\n', { mode: 0o600 })
+    fs.symlinkSync(decoy, path.join(userDataDir, 'attach-tokens.json'))
+    const ctrl = createAttachTokenController({
+      targetKey: 'https://mini.tailnet.ts.net',
+      userDataDir,
+      cipher: {
+        isAvailable: async () => true,
+        encrypt: async (p) => Buffer.from(p, 'utf8'),
+        decrypt: async (c) => c.toString('utf8'),
+      },
+    })
+    await expect(ctrl.saveToken('new-secret')).rejects.toThrow(/regular file/i)
+    expect(fs.readFileSync(decoy, 'utf8')).toBe('{"other":"keep"}\n')
+  })
 })
