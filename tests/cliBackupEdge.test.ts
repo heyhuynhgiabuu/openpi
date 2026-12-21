@@ -126,6 +126,7 @@ describe('openpi backup & restore security edges', () => {
     fs.writeFileSync(dbPath, Buffer.from('corrupt-db-bytes'))
     fs.writeFileSync(`${dbPath}-wal`, Buffer.from('fake-wal'))
     const manifestPath = path.join(bakDir, 'manifest.json')
+    // SAFETY: manifest was written by createBackup immediately above in this test.
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
       files: Array<{ path: string; sha256: string; bytes: number }>
     }
@@ -140,5 +141,33 @@ describe('openpi backup & restore security edges', () => {
         version: '0.11.1',
       })
     ).rejects.toThrow()
+    expect(fs.existsSync(path.join(bakDir, 'openpi.sqlite-shm'))).toBe(false)
+  })
+
+  it('reports preRestoreDir when target is concurrently recreated during swap failure', async () => {
+    const dataDir = seedInDataKeyDir(randomBytes(32).toString('hex'))
+    const bakDir = path.join(makeDir(), 'bak-race')
+    await createBackup({ dataDir, destDir: bakDir, version: '0.11.1' })
+
+    const targetDir = makeDir('openpi-race-tgt-')
+    fs.writeFileSync(path.join(targetDir, 'keep.txt'), 'old')
+    let calls = 0
+    await expect(
+      restoreBackup({
+        backupDir: bakDir,
+        targetDir,
+        force: true,
+        version: '0.11.1',
+        rename: (from, to) => {
+          calls += 1
+          if (calls === 1) {
+            fs.renameSync(from, to)
+            fs.mkdirSync(targetDir)
+            return
+          }
+          throw new Error('concurrent recreate')
+        },
+      })
+    ).rejects.toThrow(/Previous data preserved at:/)
   })
 })

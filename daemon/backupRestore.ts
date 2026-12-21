@@ -110,7 +110,6 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
   }
 
   const targetParent = path.dirname(targetDir)
-  fs.mkdirSync(targetParent, { recursive: true, mode: 0o700 })
   const stageDir = path.join(
     targetParent,
     `.${path.basename(targetDir)}.restoring-${randomBytes(6).toString('hex')}`
@@ -119,6 +118,7 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
   let stageCreated = false
   let swapped = false
   try {
+    fs.mkdirSync(targetParent, { recursive: true, mode: 0o700 })
     lock = acquireDaemonLock(targetDir, { version: options.version })
     const ignoreNames = new Set([DAEMON_LOCK_FILENAME, `${DAEMON_LOCK_FILENAME}.recover`])
     const existingEntries = fs.readdirSync(targetDir).filter((name) => !ignoreNames.has(name))
@@ -193,10 +193,6 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
         `${path.basename(targetDir)}.pre-restore-${stamp}-${randomBytes(3).toString('hex')}`
       )
       rename(targetDir, preRestoreDir)
-      const movedLock = readDaemonLock(preRestoreDir)
-      if (movedLock?.instanceId === lockId) {
-        fs.rmSync(path.join(preRestoreDir, DAEMON_LOCK_FILENAME), { force: true })
-      }
     } else {
       const recheck = fs.readdirSync(targetDir).filter((name) => !ignoreNames.has(name))
       if (recheck.length > 0) {
@@ -215,18 +211,37 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
         lock = null
       }
     } catch (swapErr) {
-      if (preRestoreDir && fs.existsSync(preRestoreDir) && !fs.existsSync(targetDir)) {
-        try {
-          rename(preRestoreDir, targetDir)
-        } catch (rollErr) {
+      if (preRestoreDir && fs.existsSync(preRestoreDir)) {
+        if (!fs.existsSync(targetDir)) {
+          try {
+            rename(preRestoreDir, targetDir)
+          } catch (rollErr) {
+            const sMsg = swapErr instanceof Error ? swapErr.message : String(swapErr)
+            const rMsg = rollErr instanceof Error ? rollErr.message : String(rollErr)
+            throw new Error(
+              `Restore swap failed (${sMsg}) and rollback failed (${rMsg}). Previous data preserved at: ${preRestoreDir}`
+            )
+          }
+        } else {
           const sMsg = swapErr instanceof Error ? swapErr.message : String(swapErr)
-          const rMsg = rollErr instanceof Error ? rollErr.message : String(rollErr)
           throw new Error(
-            `Restore swap failed (${sMsg}) and rollback failed (${rMsg}). Previous data preserved at: ${preRestoreDir}`
+            `Restore swap failed (${sMsg}); target was recreated concurrently. Previous data preserved at: ${preRestoreDir}`
           )
         }
       }
       throw swapErr
+    }
+    // Remove our moved lockfile only AFTER swap succeeds so an unlink error can never strand targetDir missing.
+    if (preRestoreDir) {
+      try {
+        const movedLock = readDaemonLock(preRestoreDir)
+        if (movedLock?.instanceId === lockId) {
+          fs.rmSync(path.join(preRestoreDir, DAEMON_LOCK_FILENAME), { force: true })
+        }
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err)
+        notices.push(`Could not remove moved daemon.lock in ${preRestoreDir}: ${detail}`)
+      }
     }
 
     if (preRestoreDir) notices.push(`Previous data directory moved to: ${preRestoreDir}`)
