@@ -18,11 +18,10 @@ const SIMPLE_ESCAPES: Readonly<Record<string, number>> = {
 
 /** Decode a git C-quoted path token (including octal UTF-8 byte escapes `\ooo`). */
 export function unquoteGitPath(raw: string): string {
-  const trimmed = raw.trim()
-  if (!trimmed.startsWith('"') || !trimmed.endsWith('"') || trimmed.length < 2) {
-    return trimmed
+  if (!raw.startsWith('"') || !raw.endsWith('"') || raw.length < 2) {
+    return raw
   }
-  const inner = trimmed.slice(1, -1)
+  const inner = raw.slice(1, -1)
   const bytes: number[] = []
   for (let i = 0; i < inner.length; i += 1) {
     const ch = inner[i]
@@ -128,8 +127,8 @@ function isDiffHeaderLine(section: string): boolean {
 function collectCombinedHeaderPath(firstLine: string): string[] | null {
   const match = /^diff --(?:cc|combined) (.+)$/.exec(firstLine)
   if (!match) return null
-  const raw = match[1].trim()
-  if (!raw) return null
+  const raw = match[1]
+  if (!raw || !raw.trim()) return null
   return [unquoteGitPath(raw)]
 }
 
@@ -144,7 +143,7 @@ function collectSectionPaths(section: string): string[] | null {
   const paths = [...headerPaths]
   for (const rawLine of section.split('\n')) {
     const line = rawLine.replace(/\r$/, '')
-    if (line.startsWith('@@ ') || line.startsWith('@@@ ')) break
+    if (/^@{2,} /.test(line)) break
     const renameMatch = /^(?:rename|copy) (?:from|to) (.+)$/.exec(line)
     if (renameMatch) {
       paths.push(unquoteGitPath(renameMatch[1]))
@@ -152,7 +151,7 @@ function collectSectionPaths(section: string): string[] | null {
     }
     const markerMatch = /^(\+\+\+|---) (.+)$/.exec(line)
     if (markerMatch) {
-      const parsed = unquoteGitPath(markerMatch[2])
+      const parsed = unquoteGitPath(markerMatch[2].replace(/\t$/, ''))
       if (parsed === '/dev/null') continue
       const expectedPrefix = markerMatch[1] === '---' ? 'a/' : 'b/'
       paths.push(stripDiffPrefix(parsed, expectedPrefix))

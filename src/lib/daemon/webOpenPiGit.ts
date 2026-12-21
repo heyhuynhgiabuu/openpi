@@ -109,10 +109,11 @@ export function createWebGitMethods(state: WebTabState) {
       return
     }
     const { gen, ...rpcScope } = scope
+    const callSeq = ++reviewCallSeq
     void client
       .rpc('agentReview.list', rpcScope, agentReviewSummarySchema)
       .then((summary) => {
-        if (state.reviewGeneration === gen) {
+        if (state.reviewGeneration === gen && callSeq === reviewCallSeq) {
           state.lastReviewSummary = summary
           for (const cb of [...state.agentReviewChanged]) cb(summary)
         }

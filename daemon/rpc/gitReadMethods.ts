@@ -19,7 +19,7 @@ import {
 } from '../../electron/git/gitInternal'
 import { isPathInside } from '../hostConfig'
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
-import { assertRemoteReadAllowed } from './fileHelpers'
+import { assertRemoteReadAllowed, isRemoteReadBlocked } from './fileHelpers'
 import { filterGitDiffMap, sanitizeGitFileDiff } from './gitPatchFilter'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 
@@ -107,14 +107,21 @@ export function buildGitReadRpcMethods(
       'git.stagedDiff',
       read(cwdOnlySchema, async ({ cwd: rawCwd }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
-        return filterGitDiffMap(cwd, await gitHost.getGitStagedDiff(cwd))
+        const excludeRepoPath = (repoRoot: string, repoPath: string) =>
+          isRemoteReadBlocked(path.resolve(repoRoot, repoPath), cwd)
+        return filterGitDiffMap(cwd, await gitHost.getGitStagedDiff(cwd, { excludeRepoPath }))
       }),
     ],
     [
       'git.branchDiff',
       read(branchDiffSchema, async ({ cwd: rawCwd, baseBranch }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
-        return filterGitDiffMap(cwd, await gitHost.getGitBranchDiff(cwd, baseBranch))
+        const excludeRepoPath = (repoRoot: string, repoPath: string) =>
+          isRemoteReadBlocked(path.resolve(repoRoot, repoPath), cwd)
+        return filterGitDiffMap(
+          cwd,
+          await gitHost.getGitBranchDiff(cwd, baseBranch, { excludeRepoPath })
+        )
       }),
     ],
     [

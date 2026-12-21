@@ -29,14 +29,38 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 describe('daemon git patch filter and protected read boundaries', () => {
-  it('unquotes git C-style escapes and octal UTF-8 sequences', () => {
+  it('unquotes git C-style escapes and octal UTF-8 sequences without trimming unquoted spaces', () => {
     expect(unquoteGitPath('"a/foo\\" bar\\t.env"')).toBe('a/foo" bar\t.env')
     expect(unquoteGitPath('"caf\\303\\251.txt"')).toBe('café.txt')
     expect(unquoteGitPath('plain/path.ts')).toBe('plain/path.ts')
+    expect(unquoteGitPath('.env.example ')).toBe('.env.example ')
+    expect(unquoteGitPath(' lead.txt')).toBe(' lead.txt')
   })
 
-  it('strips diff --cc conflict sections and resets lifecycle metadata on sanitizeGitFileDiff', () => {
+  it('strips diff --cc trailing-space protected paths, preserves 4-@ safe octopus diffs, and resets metadata', () => {
     const ws = path.resolve(os.tmpdir(), 'openpi-cc-ws')
+    const trailingSpacePatch = [
+      'diff --cc .env.example ',
+      'index 1111111,2222222..0000000',
+      '--- a/.env.example ',
+      '+++ b/.env.example ',
+      '@@@ -1,1 -1,1 +1,5 @@@',
+      '+TOP_SECRET_VALUE=123',
+    ].join('\n')
+    const strippedTrailing = stripProtectedPatchSections(trailingSpacePatch, ws)
+    expect(strippedTrailing.modified).toBe(true)
+    expect(strippedTrailing.rawPatch).toBe('')
+
+    const octopusSafePatch = [
+      'diff --combined safe.txt',
+      'index 1,2,3..4 100644',
+      '--- a/safe.txt',
+      '+++ b/safe.txt',
+      '@@@@ -1 -1 -1 +1 @@@@',
+      '+++ .env',
+    ].join('\n')
+    expect(stripProtectedPatchSections(octopusSafePatch, ws).modified).toBe(false)
+
     const combinedPatch = [
       'diff --cc .env',
       'index 1111111,2222222..0000000',
@@ -199,24 +223,48 @@ describe('daemon git patch filter and protected read boundaries', () => {
       ).toBe(400)
     }
 
-    // Branch diff must drop renamed protected file entry (`git mv .env safe.txt`).
+    // Branch diff must drop renamed protected file entry (`git mv .env safe.txt`) and return null when empty.
     const branchRes = await call('git.branchDiff', { cwd: wsDir, baseBranch: 'main' })
     expect(branchRes.status).toBe(200)
-    const branchMap = (branchRes.body as { ok: true; data: Record<string, unknown> }).data
-    expect(Object.keys(branchMap)).not.toContain('safe.txt')
-    expect(JSON.stringify(branchMap)).not.toContain('SECRET_ENV')
+    const branchMap = (branchRes.body as { ok: true; data: Record<string, unknown> | null }).data
+    expect(branchMap).toBeNull()
 
-    // Staged rename (`git mv .env staged-safe.txt`) must not leak secret in git.stagedDiff.
+    // Staged rename (`git mv .env staged-safe.txt`) must omit staged-safe.txt while keeping benign staged file.
     fs.rmSync(path.join(wsDir, '.env'), { force: true })
     git(wsDir, 'checkout', '--', '.pi/mcp.json')
     git(wsDir, 'checkout', 'main')
+    fs.writeFileSync(path.join(wsDir, 'benign-staged.txt'), 'ok\n')
+    git(wsDir, 'add', 'benign-staged.txt')
+    git(wsDir, 'config', 'diff.renames', 'false')
     git(wsDir, 'mv', '.env', 'staged-safe.txt')
     const stagedRes = await call('git.stagedDiff', { cwd: wsDir })
     expect(stagedRes.status).toBe(200)
     const stagedData = (stagedRes.body as { ok: true; data: Record<string, unknown> | null }).data
-    expect(stagedData === null || !Object.keys(stagedData).includes('staged-safe.txt')).toBe(true)
+    expect(stagedData).not.toBeNull()
+    expect(Object.keys(stagedData ?? {})).toContain('benign-staged.txt')
+    expect(Object.keys(stagedData ?? {})).not.toContain('staged-safe.txt')
     expect(JSON.stringify(stagedData)).not.toContain('SECRET_ENV')
+    git(wsDir, 'config', '--unset', 'diff.renames')
+    git(wsDir, 'reset', 'HEAD', '--', 'benign-staged.txt')
+    fs.rmSync(path.join(wsDir, 'benign-staged.txt'), { force: true })
     git(wsDir, 'mv', 'staged-safe.txt', '.env')
+    fs.writeFileSync(path.join(wsDir, '.env'), 'UNCOMMITTED_SECRET=1\n')
+
+    // Subfolder workspace cross-boundary rename (`git mv .env sub/moved-in.txt`) must be excluded.
+    const subDir = path.join(wsDir, 'sub')
+    fs.mkdirSync(subDir, { recursive: true })
+    fs.writeFileSync(path.join(subDir, 'keep.txt'), 'keep\n')
+    git(wsDir, 'add', 'sub/keep.txt')
+    git(wsDir, 'mv', '.env', 'sub/moved-in.txt')
+    await sessionIndex.upsertWorkspace(subDir)
+    const subRes = await call('git.stagedDiff', { cwd: subDir })
+    expect(subRes.status).toBe(200)
+    const subData = (subRes.body as { ok: true; data: Record<string, unknown> | null }).data
+    expect(subData).not.toBeNull()
+    expect(Object.keys(subData ?? {})).toContain('keep.txt')
+    expect(Object.keys(subData ?? {})).not.toContain('moved-in.txt')
+    expect(JSON.stringify(subData)).not.toContain('SECRET_ENV')
+    git(wsDir, 'mv', 'sub/moved-in.txt', '.env')
     fs.writeFileSync(path.join(wsDir, '.env'), 'UNCOMMITTED_SECRET=1\n')
 
     // Unprefixed globs must not expand to `.env` or any conflicted file.

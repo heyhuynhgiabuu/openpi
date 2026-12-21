@@ -116,6 +116,32 @@ describe('WebOpenPiAdapter agentReview generation guard', () => {
     for (const resolve of pendingKeep) resolve({ changes: [] })
     const kept = await keepPromise
     expect(kept.changes.map((c) => c.id)).toEqual(['c2'])
+    // Overlapping keep('c1') vs keep('c2') with no SSE: older resolution must return keep('c2') state.
+    const oldKeep = adapter.api.agentReview.keep('c1')
+    const oldKeepResolve = pendingKeep.pop()
+    const newKeep = adapter.api.agentReview.keep('c2')
+    const newKeepResolve = pendingKeep.pop()
+    newKeepResolve?.({ changes: [c2] })
+    expect((await newKeep).changes.map((c) => c.id)).toEqual(['c2'])
+    oldKeepResolve?.({ changes: [c1] })
+    expect((await oldKeep).changes.map((c) => c.id)).toEqual(['c2'])
+
+    // Overlapping activeSessionChanged list() vs keep() with no SSE: stale list must not overwrite keep().
+    const keepNoSse = adapter.api.agentReview.keep('c1')
+    const newestKeep = pendingKeep.pop()
+    newestKeep?.({ changes: [] })
+    expect((await keepNoSse).changes).toEqual([])
+    const emittedAfterKeep: number[] = []
+    adapter.api.agentReview.onChanged((s) => emittedAfterKeep.push(s.changes.length))
+    await adapter.api.openSession({ path: 'durable://1' })
+    const slowList = pendingList.pop()
+    const fastKeep = adapter.api.agentReview.keep('c1')
+    pendingKeep.pop()?.({ changes: [] })
+    await fastKeep
+    slowList?.({ changes: [c1] })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(emittedAfterKeep).toEqual([])
     adapter.dispose()
   })
 
