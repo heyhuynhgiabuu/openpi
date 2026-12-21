@@ -34,9 +34,10 @@ import {
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
 import { isPathInside } from '../hostConfig'
 import {
-  assertDirCopySafe,
+  assertDirTreeSafe,
   assertPathUnprotected,
   assertRemoteReadAllowed,
+  isPiConfigDirPath,
   listWorkspaceDirectory,
   lstatExists,
 } from './fileHelpers'
@@ -175,11 +176,19 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
         const full = resolveContained(cwd, relPath, 'rename')
         const targetRel = path.relative(cwd, path.join(path.dirname(full), newName))
         const target = resolveContained(cwd, targetRel, 'rename')
-        if (isGitMetadataPath(relPath) || isGitMetadataPath(targetRel)) {
-          throw new RpcError(403, 'protected_path', 'Refusing to rename Git metadata')
+        if (
+          isGitMetadataPath(relPath) ||
+          isGitMetadataPath(targetRel) ||
+          isPiConfigDirPath(relPath) ||
+          isPiConfigDirPath(targetRel)
+        ) {
+          throw new RpcError(403, 'protected_path', 'Refusing to rename protected metadata')
         }
         assertPathUnprotected(full, cwd, 'rename')
         assertPathUnprotected(target, cwd, 'rename')
+        if (lstatExists(full) && fs.lstatSync(full).isDirectory()) {
+          assertDirTreeSafe(full, cwd, 'rename')
+        }
         if (lstatExists(target)) throw new RpcError(409, 'exists', `Target already exists`)
         moveWorkspaceEntryNoReplace(full, target)
         await emitAfterFileMutation(deps, cwd)
@@ -201,8 +210,14 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
           for (let n = 1; lstatExists(dest); n += 1) dest = `${base}-copy${n}${ext}`
           dest = resolveContained(cwd, path.relative(cwd, dest), 'copy')
         }
-        if (isGitMetadataPath(relPath) || isGitMetadataPath(path.relative(cwd, dest))) {
-          throw new RpcError(403, 'protected_path', 'Refusing to copy Git metadata')
+        const destRel = path.relative(cwd, dest)
+        if (
+          isGitMetadataPath(relPath) ||
+          isGitMetadataPath(destRel) ||
+          isPiConfigDirPath(relPath) ||
+          isPiConfigDirPath(destRel)
+        ) {
+          throw new RpcError(403, 'protected_path', 'Refusing to copy protected metadata')
         }
         assertPathUnprotected(src, cwd, 'copy')
         assertPathUnprotected(dest, cwd, 'copy')
@@ -212,7 +227,7 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
         if (lstatExists(dest)) throw new RpcError(409, 'exists', 'Target already exists')
         const stat = fs.lstatSync(src)
         if (stat.isDirectory()) {
-          assertDirCopySafe(src, cwd)
+          assertDirTreeSafe(src, cwd, 'copy')
           fs.cpSync(src, dest, {
             recursive: true,
             dereference: false,

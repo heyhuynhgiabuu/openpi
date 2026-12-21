@@ -49,19 +49,25 @@ export function assertPathUnprotected(fullPath: string, cwd: string, action: str
   }
 }
 
-export function assertDirCopySafe(srcDir: string, cwd: string): void {
-  const stack = [srcDir]
+export function isPiConfigDirPath(relPath: string): boolean {
+  const normalized = relPath.replace(/\\/g, '/').toLowerCase()
+  return /(?:^|\/)\.pi(?:\/|$)/.test(normalized)
+}
+
+export function assertDirTreeSafe(dirPath: string, cwd: string, action: 'copy' | 'rename'): void {
+  const stack = [dirPath]
   while (stack.length > 0) {
-    const dir = stack.pop() ?? srcDir
+    const dir = stack.pop() ?? dirPath
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const child = path.join(dir, entry.name)
       if (entry.isSymbolicLink()) {
-        throw new RpcError(403, 'forbidden_path', 'Refusing to copy symlinks')
+        throw new RpcError(403, 'forbidden_path', `Refusing to ${action} symlinks`)
       }
-      if (isGitMetadataPath(path.relative(cwd, child))) {
-        throw new RpcError(403, 'protected_path', 'Refusing to copy Git metadata')
+      const childRel = path.relative(cwd, child)
+      if (isGitMetadataPath(childRel) || isPiConfigDirPath(childRel)) {
+        throw new RpcError(403, 'protected_path', `Refusing to ${action} protected metadata`)
       }
-      assertPathUnprotected(child, cwd, 'copy')
+      assertPathUnprotected(child, cwd, action)
       if (entry.isDirectory()) stack.push(child)
     }
   }

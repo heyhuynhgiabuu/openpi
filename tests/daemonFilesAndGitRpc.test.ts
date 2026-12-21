@@ -147,8 +147,18 @@ describe('daemon files, search, git, and agentReview RPCs', () => {
     fs.mkdirSync(path.join(wsDir, '.pi'), { recursive: true })
     fs.writeFileSync(path.join(wsDir, '.pi', 'mcp.json'), '{"token":"secret"}\n')
     fs.mkdirSync(path.join(wsDir, 'dir-src'), { recursive: true })
+    fs.writeFileSync(path.join(wsDir, 'dir-src', '.env'), 'NESTED=1\n')
     expect((await call('files.read', { cwd: wsDir, path: '.env' })).status).toBe(403)
     expect((await call('files.read', { cwd: wsDir, path: '.pi/mcp.json' })).status).toBe(403)
+    expect(
+      (await call('files.rename', { cwd: wsDir, path: '.pi', newName: 'pi-bak' })).status
+    ).toBe(403)
+    expect(
+      (await call('files.rename', { cwd: wsDir, path: 'dir-src', newName: 'd2' })).status
+    ).toBe(403)
+    expect(
+      (await call('files.rename', { cwd: wsDir, path: 'README.md', newName: '.pi' })).status
+    ).toBe(403)
     expect((await call('files.read', { cwd: wsDir, path: 'id_rsa' })).status).toBe(403)
     expect((await call('git.diff', { cwd: wsDir, path: '.env' })).status).toBe(403)
     expect((await call('git.diff', { cwd: wsDir, path: 'id_rsa' })).status).toBe(403)
@@ -178,24 +188,11 @@ describe('daemon files, search, git, and agentReview RPCs', () => {
       (await call('files.rename', { cwd: wsDir, path: '.git/config', newName: 'x' })).status
     ).toBe(403)
     expect((await call('git.discard', { cwd: wsDir, path: 'README.md' })).status).toBe(403)
+    const wtRes = await call('git.revertHunk', { cwd: wsDir, path: 'README.md', hunkPatch: 'diff' })
+    expect(wtRes.status).toBe(403)
+    const badHunk = 'diff --git a/other.ts b/other.ts\n--- a/other.ts\n+++ b/other.ts\n'
     expect(
-      (
-        await call('git.revertHunk', {
-          cwd: wsDir,
-          path: 'README.md',
-          hunkPatch: 'diff --git a/README.md b/README.md\n',
-        })
-      ).status
-    ).toBe(403)
-    expect(
-      (
-        await call('git.stageHunk', {
-          cwd: wsDir,
-          path: 'README.md',
-          hunkPatch:
-            'diff --git a/other.ts b/other.ts\n--- a/other.ts\n+++ b/other.ts\n@@ -1 +1 @@\n-a\n+b\n',
-        })
-      ).status
+      (await call('git.stageHunk', { cwd: wsDir, path: 'README.md', hunkPatch: badHunk })).status
     ).toBe(403)
   })
 
