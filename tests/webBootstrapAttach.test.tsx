@@ -195,11 +195,13 @@ describe('createAttachTokenController', () => {
     })
     expect(await ctrl.loadToken()).toBe(original)
     await ctrl.saveToken('replacement-in-memory')
+    expect(await ctrl.loadToken()).toBe('replacement-in-memory')
     expect(fs.readFileSync(tokenPath, 'utf8').trim()).toBe(original)
+    // Deleting the daemon file must not make reload forget the manually paired token.
+    fs.unlinkSync(tokenPath)
+    expect(await ctrl.loadToken()).toBe('replacement-in-memory')
     await ctrl.clearToken()
     expect(await ctrl.loadToken()).toBeNull()
-    expect(fs.existsSync(tokenPath)).toBe(true)
-    expect(fs.readFileSync(tokenPath, 'utf8').trim()).toBe(original)
   })
 
   it('refuses symlinked attach-tokens.json on saveToken and keeps existing target intact', async () => {

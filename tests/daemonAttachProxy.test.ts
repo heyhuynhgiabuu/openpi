@@ -179,12 +179,17 @@ describe('daemonAttachProxy security and forwarding', () => {
     expect(target.kind).toBe('unix')
     const proxy = await startDaemonAttachProxy(socketPath)
     cleanups.push(() => proxy.stop())
+    const proxyCookie = `${proxy.proxyCookieName}=${proxy.proxySecret}`
+    const base = { Host: `127.0.0.1:${proxy.port}`, Cookie: proxyCookie }
+    const reqStatus = async (req: Parameters<typeof sendRawHttp>[0]) =>
+      (await sendRawHttp(req)).status
 
     const okGet = await sendRawHttp({
       port: proxy.port,
       path: '/api/health',
       headers: {
-        Host: `127.0.0.1:${proxy.port}`,
+        ...base,
+        Cookie: `${proxyCookie}; openpi_files=keep`,
         'X-Forwarded-For': '203.0.113.10',
         'X-Forwarded-Proto': 'https',
         'X-Forwarded-Host': 'evil.example',
@@ -193,88 +198,83 @@ describe('daemonAttachProxy security and forwarding', () => {
     })
     expect(okGet.status).toBe(200)
     expect(JSON.parse(okGet.body)).toEqual({ url: '/api/health', auth: null })
+    expect(seenHeaders[0].cookie).toBe('openpi_files=keep')
     expect(seenHeaders[0]['x-forwarded-for']).toBeUndefined()
     expect(seenHeaders[0]['x-forwarded-proto']).toBeUndefined()
     expect(seenHeaders[0]['x-forwarded-host']).toBeUndefined()
     expect(seenHeaders[0].forwarded).toBeUndefined()
     expect(seenHeaders[0].authorization).toBeUndefined()
 
-    const sseRes = await sendRawHttp({
-      port: proxy.port,
-      path: '/api/sse',
-      headers: { Host: `127.0.0.1:${proxy.port}` },
-    })
+    const sseRes = await sendRawHttp({ port: proxy.port, path: '/api/sse', headers: base })
     expect(sseRes.status).toBe(200)
     expect(sseRes.body).toContain('data: hello-sse')
 
     // Reject bad Host, foreign Origin, missing Origin+Sec-Fetch-Site on POST/PUT, bad Sec-Fetch-Site on /api/files/.
     expect(
-      (await sendRawHttp({ port: proxy.port, path: '/api/health', headers: { Host: 'evil.test' } }))
-        .status
+      await reqStatus({
+        port: proxy.port,
+        path: '/api/health',
+        headers: { Host: 'evil.test', Cookie: proxyCookie },
+      })
     ).toBe(403)
     expect(
-      (
-        await sendRawHttp({
-          port: proxy.port,
-          path: '/api/health',
-          headers: { Host: `127.0.0.1:${proxy.port}`, Origin: 'https://evil.test' },
-        })
-      ).status
+      await reqStatus({
+        port: proxy.port,
+        path: '/api/health',
+        headers: { ...base, Origin: 'https://evil.test' },
+      })
     ).toBe(403)
     expect(
-      (
-        await sendRawHttp({
-          port: proxy.port,
-          method: 'POST',
-          path: '/api/rpc',
-          headers: { Host: `127.0.0.1:${proxy.port}` },
-        })
-      ).status
+      await reqStatus({ port: proxy.port, method: 'POST', path: '/api/rpc', headers: base })
     ).toBe(403)
     expect(
-      (
-        await sendRawHttp({
-          port: proxy.port,
-          method: 'PUT',
-          path: '/api/uploads/t1',
-          headers: { Host: `127.0.0.1:${proxy.port}` },
-        })
-      ).status
+      await reqStatus({ port: proxy.port, method: 'PUT', path: '/api/uploads/t1', headers: base })
     ).toBe(403)
     expect(
-      (
-        await sendRawHttp({
-          port: proxy.port,
-          method: 'POST',
-          path: '/api/rpc',
-          headers: { Host: `127.0.0.1:${proxy.port}`, 'Sec-Fetch-Site': 'same-origin' },
-        })
-      ).status
+      await reqStatus({
+        port: proxy.port,
+        method: 'POST',
+        path: '/api/rpc',
+        headers: { ...base, 'Sec-Fetch-Site': 'same-origin' },
+      })
     ).toBe(200)
     expect(
-      (
-        await sendRawHttp({
-          port: proxy.port,
-          path: '/api/files/secret.txt',
-          headers: { Host: `127.0.0.1:${proxy.port}`, 'Sec-Fetch-Site': 'cross-site' },
-        })
-      ).status
+      await reqStatus({
+        port: proxy.port,
+        path: '/api/files/secret.txt',
+        headers: { ...base, 'Sec-Fetch-Site': 'cross-site' },
+      })
     ).toBe(403)
 
-    // WS upgrade requires Origin or Sec-Fetch-Site: same-origin and rejects non-PTY paths.
-    expect((await openRawWs(`ws://127.0.0.1:${proxy.port}/api/other`)).status).toBe(404)
-    expect((await openRawWs(`ws://127.0.0.1:${proxy.port}/api/pty/ws?ticket=abc`, {})).status).toBe(
-      403
-    )
+    // WS upgrade requires proxy cookie + Origin or Sec-Fetch-Site: same-origin and rejects non-PTY paths.
+    expect(
+      (await openRawWs(`ws://127.0.0.1:${proxy.port}/api/other`, { Cookie: proxyCookie })).status
+    ).toBe(404)
     expect(
       (
         await openRawWs(`ws://127.0.0.1:${proxy.port}/api/pty/ws?ticket=abc`, {
+          Origin: proxy.origin,
+        })
+      ).status
+    ).toBe(403)
+    expect(
+      (
+        await openRawWs(`ws://127.0.0.1:${proxy.port}/api/pty/ws?ticket=abc`, {
+          Cookie: proxyCookie,
+        })
+      ).status
+    ).toBe(403)
+    expect(
+      (
+        await openRawWs(`ws://127.0.0.1:${proxy.port}/api/pty/ws?ticket=abc`, {
+          Cookie: proxyCookie,
           Origin: 'https://evil.test',
         })
       ).status
     ).toBe(403)
 
     const wsRes = await openRawWs(`ws://127.0.0.1:${proxy.port}/api/pty/ws?ticket=abc`, {
+      Cookie: `${proxyCookie}; openpi_files=keep`,
       Origin: proxy.origin,
       'X-Forwarded-Proto': 'https',
     })
@@ -284,6 +284,7 @@ describe('daemonAttachProxy security and forwarding', () => {
       wsRes.ws?.send('ping-pty')
     })
     expect(echoed).toBe('echo:ping-pty')
+    expect(seenHeaders[seenHeaders.length - 1].cookie).toBe('openpi_files=keep')
     expect(seenHeaders[seenHeaders.length - 1]['x-forwarded-proto']).toBeUndefined()
     wsRes.ws?.close()
   })

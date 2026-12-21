@@ -1,138 +1,37 @@
-import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import { randomBytes } from 'node:crypto'
+import http from 'node:http'
 import net from 'node:net'
-import type { Duplex } from 'node:stream'
+import {
+  checkAndStripCookie,
+  checkProxySecurity,
+  formatRawUpgradeRequest,
+  parseOriginFormUrl,
+  PROXY_COOKIE_NAME,
+  rejectUpgrade,
+  sanitizeHeaders,
+  sendForbidden,
+} from './daemonAttachProxyHttp'
 
-const FORWARDED_STRIP_HEADERS = new Set([
-  'x-forwarded-proto',
-  'x-forwarded-for',
-  'x-forwarded-host',
-  'forwarded',
-])
 const PTY_WS_PATH = '/api/pty/ws'
 
 export interface RunningAttachProxy {
   readonly origin: string
   readonly port: number
+  readonly proxyCookieName: string
+  readonly proxySecret: string
   stop(): Promise<void>
-}
-
-function firstHeader(raw: string | string[] | undefined): string | null {
-  const value = Array.isArray(raw) ? raw[0] : raw
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  return trimmed.length > 0 ? trimmed : null
-}
-
-function parseOriginFormUrl(rawUrl: string, expectedOrigin: string): URL {
-  if (!rawUrl.startsWith('/') || rawUrl.startsWith('//') || rawUrl.includes('\\')) {
-    throw new Error('origin-form URL required')
-  }
-  const parsed = new URL(rawUrl, expectedOrigin)
-  if (parsed.origin !== expectedOrigin) {
-    throw new Error('origin-form URL required')
-  }
-  return parsed
-}
-
-function checkProxySecurity(
-  request: IncomingMessage,
-  expectedHost: string,
-  expectedOrigin: string,
-  pathname: string,
-  isUpgrade: boolean
-): boolean {
-  const host = firstHeader(request.headers.host)?.toLowerCase()
-  if (host !== expectedHost) return false
-
-  const origin = firstHeader(request.headers.origin)
-  let originMatched = false
-  if (origin !== null) {
-    try {
-      if (new URL(origin).origin !== expectedOrigin) return false
-      originMatched = true
-    } catch {
-      return false
-    }
-  }
-
-  const fetchSite = firstHeader(request.headers['sec-fetch-site'])?.toLowerCase() ?? null
-  const method = (request.method ?? 'GET').toUpperCase()
-  const isMutatingOrUpgrade = isUpgrade || (method !== 'GET' && method !== 'HEAD')
-  if (isMutatingOrUpgrade) {
-    if (fetchSite !== null && fetchSite !== 'same-origin') return false
-    if (!originMatched && fetchSite !== 'same-origin') return false
-  } else if (
-    fetchSite !== null &&
-    (pathname === '/api/files' || pathname.startsWith('/api/files/')) &&
-    fetchSite !== 'same-origin' &&
-    fetchSite !== 'none'
-  ) {
-    return false
-  }
-  return true
-}
-
-function sanitizeHeaders(
-  rawHeaders: IncomingMessage['headers'],
-  targetHost: string
-): http.OutgoingHttpHeaders {
-  const out: http.OutgoingHttpHeaders = {}
-  for (const [key, value] of Object.entries(rawHeaders)) {
-    const lower = key.toLowerCase()
-    if (value === undefined || FORWARDED_STRIP_HEADERS.has(lower)) continue
-    out[lower] = value
-  }
-  out.host = targetHost
-  return out
-}
-
-function sendForbidden(response: ServerResponse): void {
-  if (response.headersSent) {
-    response.end()
-    return
-  }
-  response.writeHead(403, {
-    'content-type': 'application/json',
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
-    connection: 'close',
-  })
-  response.end(JSON.stringify({ error: 'forbidden_origin' }))
-}
-
-function rejectUpgrade(socket: Duplex, status: number, reason: string): void {
-  if (!socket.destroyed) {
-    socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
-    socket.destroy()
-  }
-}
-
-function formatRawUpgradeRequest(
-  request: IncomingMessage,
-  expectedHost: string,
-  requestTarget: string
-): string {
-  const lines = [`${request.method ?? 'GET'} ${requestTarget} HTTP/1.1`]
-  for (let i = 0; i < request.rawHeaders.length; i += 2) {
-    const name = request.rawHeaders[i]
-    const value = request.rawHeaders[i + 1]
-    if (!name || value === undefined) continue
-    const lower = name.toLowerCase()
-    if (FORWARDED_STRIP_HEADERS.has(lower) || lower === 'host') continue
-    lines.push(`${name}: ${value}`)
-  }
-  lines.push(`Host: ${expectedHost}`)
-  return `${lines.join('\r\n')}\r\n\r\n`
 }
 
 /**
  * Starts a loopback-only HTTP/SSE/WebSocket forwarder to a `0600` POSIX Unix socket daemon.
- * Because `daemon/httpOrigin.ts` bypasses Host/Origin checks on `isUnixSocket: true`, this
- * proxy enforces strict `Host`, `Origin`, and `Sec-Fetch-Site` invariants and strips
- * `x-forwarded-*` headers before forwarding. It NEVER injects `Authorization` headers.
+ * Requires a per-proxy 256-bit `HttpOnly` capability cookie (preventing other local accounts
+ * from reaching `/api/pair` or static assets over loopback) plus strict `Host`, `Origin`, and
+ * `Sec-Fetch-Site` checks. Strips both the proxy cookie and `x-forwarded-*` headers before
+ * forwarding and never injects `Authorization`.
  */
 export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttachProxy> {
   const tunnels = new Set<net.Socket>()
+  const proxySecret = randomBytes(32).toString('base64url')
   let expectedHost = ''
   let expectedOrigin = ''
 
@@ -150,17 +49,21 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
       response.end(JSON.stringify({ error: 'invalid_url' }))
       return
     }
-    const requestTarget = `${parsedUrl.pathname}${parsedUrl.search}`
-    if (!checkProxySecurity(request, expectedHost, expectedOrigin, parsedUrl.pathname, false)) {
+    const cookieCheck = checkAndStripCookie(request.headers.cookie, proxySecret)
+    if (
+      !cookieCheck.ok ||
+      !checkProxySecurity(request, expectedHost, expectedOrigin, parsedUrl.pathname, false)
+    ) {
       sendForbidden(response)
       return
     }
+    const requestTarget = `${parsedUrl.pathname}${parsedUrl.search}`
     const upstream = http.request(
       {
         socketPath,
         method: request.method ?? 'GET',
         path: requestTarget,
-        headers: sanitizeHeaders(request.headers, expectedHost),
+        headers: sanitizeHeaders(request.headers, expectedHost, cookieCheck.stripped),
       },
       (upstreamRes) => {
         response.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers)
@@ -205,7 +108,11 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
       rejectUpgrade(clientSocket, 404, 'Not Found')
       return
     }
-    if (!checkProxySecurity(request, expectedHost, expectedOrigin, parsedUrl.pathname, true)) {
+    const cookieCheck = checkAndStripCookie(request.headers.cookie, proxySecret)
+    if (
+      !cookieCheck.ok ||
+      !checkProxySecurity(request, expectedHost, expectedOrigin, parsedUrl.pathname, true)
+    ) {
       rejectUpgrade(clientSocket, 403, 'Forbidden')
       return
     }
@@ -233,7 +140,9 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
         dropTunnel()
         return
       }
-      upstream.write(formatRawUpgradeRequest(request, expectedHost, requestTarget))
+      upstream.write(
+        formatRawUpgradeRequest(request, expectedHost, requestTarget, cookieCheck.stripped)
+      )
       if (head.length > 0) upstream.write(head)
       clientSocket.pipe(upstream)
       upstream.pipe(clientSocket)
@@ -253,6 +162,8 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
       resolve({
         origin: expectedOrigin,
         port,
+        proxyCookieName: PROXY_COOKIE_NAME,
+        proxySecret,
         stop: () =>
           new Promise<void>((done) => {
             for (const socket of [...tunnels]) socket.destroy()

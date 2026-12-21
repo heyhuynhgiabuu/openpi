@@ -98,7 +98,8 @@ export function createAttachTokenController(options: {
     const tokenPath = options.localTokenPath
     return {
       async loadToken(): Promise<string | null> {
-        if (localCleared) return memoryToken
+        if (memoryToken !== null) return memoryToken
+        if (localCleared) return null
         try {
           return readLocalAttachTokenFile(tokenPath, options.platform)
         } catch {

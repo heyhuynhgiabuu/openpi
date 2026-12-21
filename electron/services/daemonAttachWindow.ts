@@ -1,5 +1,13 @@
 import path from 'node:path'
-import { BrowserWindow, ipcMain, safeStorage, type App, type IpcMainInvokeEvent } from 'electron'
+import {
+  BrowserWindow,
+  ipcMain,
+  safeStorage,
+  session,
+  shell,
+  type App,
+  type IpcMainInvokeEvent,
+} from 'electron'
 import { z } from 'zod'
 import { createElectronSafeStorageCipher } from './credentials/credentialStore'
 import type { DaemonAttachTarget } from './daemonAttachConfig'
@@ -9,6 +17,7 @@ import { dockIconPath } from './shellEnv'
 import { buildAppMenu } from './windowHost'
 import { attachWindowStateSaver, loadWindowState } from './windowState'
 
+const ATTACH_PARTITION = 'openpi-attach'
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'clipboard-read'])
 const saveTokenSchema = z.string().min(1).max(512)
 
@@ -44,6 +53,17 @@ export async function startElectronAttachMode(options: {
     proxy = await startDaemonAttachProxy(target.socketPath)
   }
   const allowedOrigin = proxy ? proxy.origin : target.kind === 'http' ? target.origin : ''
+  const attachSession = session.fromPartition(ATTACH_PARTITION)
+  if (proxy) {
+    await attachSession.cookies.set({
+      url: allowedOrigin,
+      name: proxy.proxyCookieName,
+      value: proxy.proxySecret,
+      httpOnly: true,
+      sameSite: 'strict',
+      path: '/',
+    })
+  }
   const tokenController = createAttachTokenController({
     targetKey: target.targetKey,
     userDataDir: app.getPath('userData'),
@@ -106,6 +126,7 @@ export async function startElectronAttachMode(options: {
       backgroundColor: '#151517',
       webPreferences: {
         preload: path.resolve(currentDir, '../preload/attach.js'),
+        partition: ATTACH_PARTITION,
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
@@ -119,7 +140,17 @@ export async function startElectronAttachMode(options: {
 
     const wc = win.webContents
     wc.setWebRTCIPHandlingPolicy?.('disable_non_proxied_udp')
-    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
+    wc.setWindowOpenHandler((details) => {
+      try {
+        const parsed = new URL(details.url)
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          void shell.openExternal(parsed.href)
+        }
+      } catch {
+        // Ignore invalid external URLs.
+      }
+      return { action: 'deny' }
+    })
     wc.on('will-navigate', (event, url) => {
       if (!isAllowedOrigin(url, allowedOrigin)) event.preventDefault()
     })
@@ -160,7 +191,12 @@ export async function startElectronAttachMode(options: {
     }
     const activeProxy = proxy
     proxy = null
-    await activeProxy?.stop()
+    if (activeProxy) {
+      await attachSession.cookies
+        .remove(activeProxy.origin, activeProxy.proxyCookieName)
+        .catch(() => undefined)
+      await activeProxy.stop()
+    }
   }
 
   try {

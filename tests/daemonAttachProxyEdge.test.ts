@@ -77,11 +77,21 @@ describe('daemonAttachProxy edge cases', () => {
 
     const proxy = await startDaemonAttachProxy(socketPath)
     cleanups.push(() => proxy.stop())
+    const proxyCookie = `${proxy.proxyCookieName}=${proxy.proxySecret}`
+    const base = { Host: `127.0.0.1:${proxy.port}`, Cookie: proxyCookie }
+
+    const noCookie = await sendRawHttp({
+      port: proxy.port,
+      method: 'POST',
+      path: '/api/pair',
+      headers: { Host: `127.0.0.1:${proxy.port}`, Origin: proxy.origin },
+    })
+    expect(noCookie.status).toBe(403)
 
     const backslash = await sendRawHttp({
       port: proxy.port,
       path: '/\\evil.com/api/health',
-      headers: { Host: `127.0.0.1:${proxy.port}` },
+      headers: base,
     })
     expect(backslash.status).toBe(400)
 
@@ -89,7 +99,7 @@ describe('daemonAttachProxy edge cases', () => {
       port: proxy.port,
       method: 'DELETE',
       path: '/api/items/1',
-      headers: { Host: `127.0.0.1:${proxy.port}` },
+      headers: base,
     })
     expect(deleteNoOrigin.status).toBe(403)
 
@@ -97,7 +107,7 @@ describe('daemonAttachProxy edge cases', () => {
       port: proxy.port,
       method: 'DELETE',
       path: '/api/items/1',
-      headers: { Host: `127.0.0.1:${proxy.port}`, 'Sec-Fetch-Site': 'same-origin' },
+      headers: { ...base, 'Sec-Fetch-Site': 'same-origin' },
     })
     expect(deleteSameOrigin.status).toBe(200)
 
@@ -115,7 +125,7 @@ describe('daemonAttachProxy edge cases', () => {
           host: '127.0.0.1',
           port: proxy.port,
           path: '/api/events',
-          headers: { Host: `127.0.0.1:${proxy.port}` },
+          headers: base,
         },
         (res) => {
           res.resume()
