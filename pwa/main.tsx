@@ -53,6 +53,7 @@ const App: Component = () => {
 
   const handleRevoked = (): void => {
     setSelectedConversationId(null)
+    setCapabilities({ controlEnabled: false, hasActiveSession: false })
     setCapabilitiesLoaded(false)
     setUnpairNotice('This device was revoked on the desktop.')
     setPaired(false)
@@ -144,6 +145,7 @@ const App: Component = () => {
   const unpair = (): void => {
     clearToken()
     setSelectedConversationId(null)
+    setCapabilities({ controlEnabled: false, hasActiveSession: false })
     setCapabilitiesLoaded(false)
     setUnpairNotice('Pairing cleared on this device. The desktop device entry should be revoked.')
     setPaired(false)

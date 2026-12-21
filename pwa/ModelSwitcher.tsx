@@ -79,11 +79,12 @@ export function ModelSwitcher(props: ModelSwitcherProps) {
         text: `Switched to ${updated.model.provider}/${updated.model.modelId}`,
       })
     } catch (err) {
-      if (seq !== requestSeq || props.conversationId !== targetConversationId) return
       if (err instanceof ApiError && err.status === 401) {
         props.onUnauthenticated()
         return
       }
+      if (seq !== requestSeq || props.conversationId !== targetConversationId) return
+      if (selectRef) selectRef.value = currentKey()
       setFeedback({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Model switch failed.',
