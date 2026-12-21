@@ -17,9 +17,19 @@
  */
 
 import type { ServerResponse } from 'node:http'
+import type { ExtensionUiRequest } from '../../src/lib/extensionUiTypes'
 import type { ConversationViewPatch } from '../../src/lib/ipc/conversationView'
 import type { GateRegistry, GateSnapshot } from './gates'
 import type { RemoteCapabilities } from './protocol'
+import {
+  formatSseFrame,
+  REMOTE_EVENT_TYPES,
+  startClientStreams,
+  type RemoteConversationEventSubscriber,
+  type SseHubExtraOptions,
+} from './sseFrames'
+
+export type { RemoteConversationEventSubscriber, SseHubExtraOptions }
 
 export type RemoteViewSubscriber = (
   listener: (patch: ConversationViewPatch) => void
@@ -29,19 +39,6 @@ export type RemoteConversationViewSubscriber = (
   conversationId: number,
   listener: (patch: ConversationViewPatch) => void
 ) => Promise<(() => Promise<void>) | null>
-
-/** P0 event subset — mirroring the desktop envelope, nothing more. */
-const REMOTE_EVENT_TYPES = new Set<string>([
-  'agent_start',
-  'agent_end',
-  'message_start',
-  'message_update',
-  'message_end',
-  'tool_execution_start',
-  'tool_execution_update',
-  'tool_execution_end',
-  'queue_update',
-])
 
 const KEEPALIVE_MS = 15_000
 /** A write backlog beyond this marks the consumer as slow; the stream is dropped. */
@@ -55,6 +52,7 @@ interface SseClient {
   conversationId: number | null
   viewGeneration: number
   stopView: (() => Promise<void>) | null
+  stopEvents: (() => Promise<void>) | null
 }
 
 export class SseHub {
@@ -67,7 +65,8 @@ export class SseHub {
     private readonly now: () => number = Date.now,
     private readonly getCapabilities?: () => RemoteCapabilities,
     private readonly subscribeView?: RemoteViewSubscriber,
-    private readonly subscribeConversationView?: RemoteConversationViewSubscriber
+    private readonly subscribeConversationView?: RemoteConversationViewSubscriber,
+    private readonly extra?: SseHubExtraOptions
   ) {}
 
   /** Wires gate registry changes into the stream; call once at server start. */
@@ -111,6 +110,7 @@ export class SseHub {
       conversationId,
       viewGeneration: 0,
       stopView: null,
+      stopEvents: null,
     }
     response.write('retry: 3000\n\n')
     this.clients.add(client)
@@ -119,10 +119,15 @@ export class SseHub {
     })
     this.writeFrame(
       client,
-      formatFrame('gate_update', { gates: this.registry.pendingWithTokens(this.now()) })
+      formatSseFrame('gate_update', { gates: this.registry.pendingWithTokens(this.now()) })
     )
     if (this.getCapabilities) {
-      this.writeFrame(client, formatFrame('control_update', this.getCapabilities()))
+      this.writeFrame(client, formatSseFrame('control_update', this.getCapabilities()))
+    }
+    if (conversationId === null) {
+      for (const req of this.extra?.getPendingExtensionUiRequests?.() ?? []) {
+        this.writeFrame(client, formatSseFrame('extension_ui_request', req))
+      }
     }
     this.attachView(client)
     if (this.clients.size === 1 && !this.keepalive) {
@@ -149,10 +154,7 @@ export class SseHub {
   onSessionEvent(event: { type?: string }): void {
     const type = event.type ?? ''
     if (!REMOTE_EVENT_TYPES.has(type)) return
-    const frame = formatFrame(type, event)
-    for (const client of [...this.clients]) {
-      if (client.conversationId === null) this.writeFrame(client, frame)
-    }
+    this.broadcastGlobal(type, event)
   }
 
   /** Broadcasts updated remote control capabilities to every connected SSE client. */
@@ -160,14 +162,45 @@ export class SseHub {
     this.broadcast('control_update', capabilities)
   }
 
+  broadcastSessionIndexUpdated(): void {
+    this.broadcastGlobal('session_index_updated', {})
+  }
+
+  broadcastActivityUpdate(entry: unknown): void {
+    this.broadcastGlobal('activity_update', entry)
+  }
+
+  broadcastNotificationsChanged(snapshot: unknown): void {
+    this.broadcastGlobal('notifications_update', snapshot)
+  }
+
+  broadcastPermissionsChanged(): void {
+    this.broadcastGlobal('permissions_changed', {})
+  }
+
+  broadcastExtensionUiRequest(request: ExtensionUiRequest): void {
+    this.broadcastGlobal('extension_ui_request', request)
+  }
+
+  broadcastExtensionUiDismissed(id: string): void {
+    this.broadcastGlobal('extension_ui_dismissed', { id })
+  }
+
   clientCount(): number {
     return this.clients.size
   }
 
   private broadcast(type: string, data: unknown): void {
-    const frame = formatFrame(type, data)
+    const frame = formatSseFrame(type, data)
     for (const client of [...this.clients]) {
       this.writeFrame(client, frame)
+    }
+  }
+
+  private broadcastGlobal(type: string, data: unknown): void {
+    const frame = formatSseFrame(type, data)
+    for (const client of [...this.clients]) {
+      if (client.conversationId === null) this.writeFrame(client, frame)
     }
   }
 
@@ -194,45 +227,14 @@ export class SseHub {
   }
 
   private attachView(client: SseClient): void {
-    const gen = ++client.viewGeneration
-    const prevStop = client.stopView
-    client.stopView = null
-    if (prevStop) void prevStop().catch(() => undefined)
-    const listener = (patch: ConversationViewPatch) => {
-      if (this.clients.has(client) && client.viewGeneration === gen) {
-        this.writeFrame(client, formatFrame('view_patch', patch))
-      }
-    }
-    const targetId = client.conversationId
-    const subConv = this.subscribeConversationView
-    const subView = this.subscribeView
-    const subscribe =
-      targetId !== null
-        ? subConv
-          ? () => subConv(targetId, listener)
-          : null
-        : subView
-          ? () => subView(listener)
-          : null
-    if (!subscribe) {
-      if (this.clients.has(client)) this.writeFrame(client, formatFrame('view_reset', {}))
-      return
-    }
-    void subscribe()
-      .then((stop) => {
-        if (!stop) {
-          if (this.clients.has(client) && client.viewGeneration === gen) {
-            this.writeFrame(client, formatFrame('view_reset', {}))
-          }
-          return
-        }
-        if (!this.clients.has(client) || client.viewGeneration !== gen) {
-          void stop().catch(() => undefined)
-          return
-        }
-        client.stopView = stop
-      })
-      .catch(() => undefined)
+    startClientStreams({
+      client,
+      isAlive: () => this.clients.has(client),
+      writeFrame: (frame) => this.writeFrame(client, frame),
+      subscribeView: this.subscribeView,
+      subscribeConversationView: this.subscribeConversationView,
+      subscribeConversationEvents: this.extra?.subscribeConversationEvents,
+    })
   }
 
   private cleanupClient(client: SseClient): void {
@@ -241,6 +243,9 @@ export class SseHub {
     const stop = client.stopView
     client.stopView = null
     if (stop) void stop().catch(() => undefined)
+    const stopEvents = client.stopEvents
+    client.stopEvents = null
+    if (stopEvents) void stopEvents().catch(() => undefined)
   }
 
   private detach(client: SseClient): void {
@@ -251,10 +256,6 @@ export class SseHub {
       // Already destroyed.
     }
   }
-}
-
-function formatFrame(type: string, data: unknown): string {
-  return `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`
 }
 
 export type { GateSnapshot }

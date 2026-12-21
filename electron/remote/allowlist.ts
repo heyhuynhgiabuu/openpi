@@ -39,6 +39,8 @@ export type RemoteHandlerId =
   | 'gate-deny'
   | 'events'
   | 'shell'
+  | 'web-asset'
+  | 'rpc'
 
 export interface RemoteRoute {
   method: 'GET' | 'POST'
@@ -58,8 +60,11 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   // every route that carries data stays bearer-gated. Never a request-derived
   // filesystem path (see remote/shell.ts).
   { method: 'GET', pattern: '/', handler: 'shell', auth: 'none' },
+  { method: 'GET', pattern: '/index.html', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.js', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.css', handler: 'shell', auth: 'none' },
+  { method: 'GET', pattern: '/assets/:file', handler: 'web-asset', auth: 'none' },
+  { method: 'POST', pattern: '/api/rpc/:method', handler: 'rpc', auth: 'bearer' },
   { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },
   { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
   { method: 'GET', pattern: '/api/workspaces', handler: 'workspaces', auth: 'bearer' },

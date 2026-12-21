@@ -9,6 +9,10 @@ function defaultShellDirFromBundle(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../pwa')
 }
 
+function defaultWebDirFromBundle(): string {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer')
+}
+
 async function runSubcommand(argv: readonly string[]): Promise<boolean> {
   const [group, sub, ...rest] = argv
   if (group === 'key' && sub === 'init') {
@@ -46,7 +50,10 @@ async function main(): Promise<void> {
     process.stdout.write(DAEMON_USAGE)
     return
   }
-  const shellDir = args.noShell ? undefined : (args.shellDir ?? defaultShellDirFromBundle())
+  const useRendererUi = !args.noShell && args.ui === 'renderer'
+  const shellDir =
+    args.noShell || useRendererUi ? undefined : (args.shellDir ?? defaultShellDirFromBundle())
+  const webUiDir = useRendererUi ? (args.webDir ?? defaultWebDirFromBundle()) : undefined
 
   const daemon = await startOpenPiDaemon({
     dataDir: args.dataDir,
@@ -54,6 +61,7 @@ async function main(): Promise<void> {
     port: args.port,
     socketPath: args.socketPath,
     shellDir,
+    webUiDir,
     workspaces: args.workspaces,
     allowNonLoopback: args.allowNonLoopback,
     trustProxy: args.trustProxy,

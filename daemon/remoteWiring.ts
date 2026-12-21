@@ -1,10 +1,15 @@
 import type { GateRegistry } from '../electron/remote/gates'
 import { createRemoteHandlers } from '../electron/remote/handlers'
 import type { RemoteHandlers } from '../electron/remote/server'
+import type { RemoteRpcDispatcher } from '../electron/remote/serverRpc'
 import { BackgroundOpError } from '../electron/session/durableBackgroundOps'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
+import type { NotificationStore } from '../electron/session/notificationStore'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { PermissionStore } from '../electron/services/permissionStore'
 import type { HeadlessCipherSource } from './keyFile'
+import { buildDaemonRpcDispatcher } from './rpc'
+import type { DaemonUiEventController } from './runtimeUiEvents'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
 export interface DaemonRemoteWiringDeps {
@@ -13,9 +18,15 @@ export interface DaemonRemoteWiringDeps {
   version: string
   cipherSource: HeadlessCipherSource
   sessionIndex: SessionIndexStore
+  permissionStore: PermissionStore
+  notificationStore: NotificationStore
   host: DurableMainHost
   registry: GateRegistry
+  uiEvents: DaemonUiEventController
   isControlEnabled: () => boolean
+  onSessionIndexChanged: () => void
+  onNotificationsChanged: () => Promise<void>
+  onPermissionsChanged: () => void
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
@@ -83,5 +94,23 @@ export function buildDaemonRemoteHandlers(deps: DaemonRemoteWiringDeps): RemoteH
       setConversationModel: (input) => host.setBackgroundConversationModel(input),
       onAudit: (line) => deps.log('info', line),
     },
+  })
+}
+
+export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatcher {
+  return buildDaemonRpcDispatcher({
+    agentDir: deps.agentDir,
+    dataDir: deps.dataDir,
+    version: deps.version,
+    sessionIndex: deps.sessionIndex,
+    permissionStore: deps.permissionStore,
+    notificationStore: deps.notificationStore,
+    host: deps.host,
+    uiEvents: deps.uiEvents,
+    isControlEnabled: deps.isControlEnabled,
+    onSessionIndexChanged: deps.onSessionIndexChanged,
+    onNotificationsChanged: deps.onNotificationsChanged,
+    onPermissionsChanged: deps.onPermissionsChanged,
+    onAudit: (line) => deps.log('info', line),
   })
 }

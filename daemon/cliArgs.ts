@@ -4,7 +4,9 @@ export interface ParsedCliArgs {
   host?: string
   port?: number
   socketPath?: string
+  ui: 'pwa' | 'renderer'
   shellDir?: string
+  webDir?: string
   noShell: boolean
   workspaces: string[]
   allowNonLoopback: boolean
@@ -26,8 +28,10 @@ Options:
   --host <addr>             Bind host (default: 127.0.0.1)
   --port <port>             Bind port (default: 8787; 0 for ephemeral)
   --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)
+  --ui <pwa|renderer>       Static UI mode: pwa (default) or renderer (full workbench)
   --shell-dir <path>        Override static PWA shell directory (default: ../pwa)
-  --no-shell                Disable serving the static PWA shell
+  --web-dir <path>          Override full renderer UI directory (default: ../renderer)
+  --no-shell                Disable serving any static web shell
   --workspace <path>        Register allowed local workspace directory (repeatable)
   --allow-lan               Allow non-loopback TCP bind (use behind Tailscale/HTTPS proxy)
   --trust-proxy             Trust first X-Forwarded-Proto token for Origin checks
@@ -51,6 +55,7 @@ function requireValue(argv: readonly string[], index: number, flag: string): str
 export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
   const parsed: ParsedCliArgs = {
     help: false,
+    ui: 'pwa',
     noShell: false,
     workspaces: [],
     allowNonLoopback: false,
@@ -87,8 +92,21 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
         parsed.socketPath = requireValue(argv, i, arg)
         i += 1
         break
+      case '--ui': {
+        const raw = requireValue(argv, i, arg)
+        i += 1
+        if (raw !== 'pwa' && raw !== 'renderer') {
+          throw new Error(`Invalid --ui value: "${raw}" (expected pwa or renderer)`)
+        }
+        parsed.ui = raw
+        break
+      }
       case '--shell-dir':
         parsed.shellDir = requireValue(argv, i, arg)
+        i += 1
+        break
+      case '--web-dir':
+        parsed.webDir = requireValue(argv, i, arg)
         i += 1
         break
       case '--no-shell':

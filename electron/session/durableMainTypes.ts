@@ -7,6 +7,7 @@ import type {
   ConversationViewPatch,
   ModelInfo,
   PermissionMode,
+  PromptImage,
   ProviderLoginEvent,
   SendSubagentMessageResult,
   SessionHistoryPage,
@@ -14,6 +15,7 @@ import type {
   SessionTrajectoryResponse,
   SessionTreeResponse,
   SetOrchestrator,
+  SlashCommandItem,
   StopSubagentResult,
 } from '../../src/lib/ipc'
 import type {
@@ -129,8 +131,38 @@ export interface DurableMainHost {
     conversationId: number,
     mode: 'prompt' | 'steer' | 'follow_up',
     text: string,
-    requestId: string
+    requestId: string,
+    images?: PromptImage[]
   ): Promise<{ ok: true }>
+  subscribeConversationEventsListener(
+    conversationId: number,
+    listener: (event: Record<string, unknown>) => void
+  ): Promise<(() => Promise<void>) | null>
+  openConversationMeta(conversationId: number): Promise<SessionReady>
+  setConversationThinking(
+    conversationId: number,
+    level: string
+  ): Promise<{ ok: true; thinkingLevel: string }>
+  setConversationOrchestrator(conversationId: number, input: SetOrchestrator): Promise<{ ok: true }>
+  renameConversation(conversationId: number, name: string): Promise<{ ok: true }>
+  compactConversation(conversationId: number, instructions?: string): Promise<{ ok: true }>
+  getConversationStats(conversationId: number): Promise<Record<string, unknown>>
+  forkConversation(conversationId: number, entryId?: string): Promise<SessionReady>
+  navigateConversationTree(
+    conversationId: number,
+    entryId: string
+  ): Promise<{
+    cancelled: boolean
+    leafId: string | null
+    activeConversationId: number
+    editorText?: string
+  }>
+  getConversationPermissionById(conversationId: number): Promise<ConversationPermissionState>
+  setConversationPermissionModeById(
+    conversationId: number,
+    mode: PermissionMode | null
+  ): Promise<ConversationPermissionState>
+  listSlashCommands(cwd?: string): Promise<SlashCommandItem[]>
   createBackgroundConversation(
     input: CreateBackgroundConversationInput
   ): Promise<CreatedBackgroundConversation>

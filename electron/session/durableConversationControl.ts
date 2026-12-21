@@ -1,3 +1,11 @@
+import type {
+  ConversationPermissionState,
+  PermissionMode,
+  PromptImage,
+  SessionReady,
+  SetOrchestrator,
+  SlashCommandItem,
+} from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import {
@@ -8,9 +16,12 @@ import {
   type SetBackgroundModelInput,
   type SetBackgroundModelResult,
 } from './durableBackgroundOps'
-import { durableSessionPath } from './durablePath'
-import { ensureAuthorizedConversationOpen } from './durableOpen'
+import {
+  createStatelessConversationOps,
+  ensureReadableConversationOpen,
+} from './durableConversationOps'
 import type { SessionIndexStore } from './sessionIndex'
+import { durableSessionPath } from './durablePath'
 
 export interface DurableConversationControl {
   isConversationAuthorized(conversationId: number): Promise<boolean>
@@ -18,12 +29,42 @@ export interface DurableConversationControl {
     conversationId: number,
     mode: 'prompt' | 'steer' | 'follow_up',
     text: string,
-    requestId: string
+    requestId: string,
+    images?: PromptImage[]
   ): Promise<{ ok: true }>
   createBackgroundConversation(
     input: CreateBackgroundConversationInput
   ): Promise<CreatedBackgroundConversation>
   setBackgroundConversationModel(input: SetBackgroundModelInput): Promise<SetBackgroundModelResult>
+  subscribeConversationEventsListener(
+    conversationId: number,
+    listener: (event: Record<string, unknown>) => void
+  ): Promise<(() => Promise<void>) | null>
+  openConversationMeta(conversationId: number): Promise<SessionReady>
+  setConversationThinking(
+    conversationId: number,
+    level: string
+  ): Promise<{ ok: true; thinkingLevel: string }>
+  setConversationOrchestrator(conversationId: number, input: SetOrchestrator): Promise<{ ok: true }>
+  renameConversation(conversationId: number, name: string): Promise<{ ok: true }>
+  compactConversation(conversationId: number, instructions?: string): Promise<{ ok: true }>
+  getConversationStats(conversationId: number): Promise<Record<string, unknown>>
+  forkConversation(conversationId: number, entryId?: string): Promise<SessionReady>
+  navigateConversationTree(
+    conversationId: number,
+    entryId: string
+  ): Promise<{
+    cancelled: boolean
+    leafId: string | null
+    activeConversationId: number
+    editorText?: string
+  }>
+  getConversationPermissionById(conversationId: number): Promise<ConversationPermissionState>
+  setConversationPermissionModeById(
+    conversationId: number,
+    mode: PermissionMode | null
+  ): Promise<ConversationPermissionState>
+  listSlashCommands(cwd?: string): Promise<SlashCommandItem[]>
 }
 
 export function createDurableConversationControl(deps: {
@@ -52,6 +93,7 @@ export function createDurableConversationControl(deps: {
       assertOpen: deps.assertOpen,
     }
   }
+  const statelessOps = createStatelessConversationOps(deps)
   return {
     async isConversationAuthorized(conversationId: number): Promise<boolean> {
       const sessionPath = durableSessionPath(conversationId)
@@ -59,35 +101,14 @@ export function createDurableConversationControl(deps: {
       return Boolean(await deps.authorizeSubagent?.(conversationId).catch(() => null))
     },
 
-    async submitConversationInput(
-      conversationId: number,
-      mode: 'prompt' | 'steer' | 'follow_up',
-      text: string,
-      requestId: string
-    ): Promise<{ ok: true }> {
-      deps.assertOpen()
-      const sessionPath = durableSessionPath(conversationId)
-      if (!deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
-        throw new Error(`Unauthorized or unknown durable session: ${sessionPath}`)
-      }
-      const harness = await deps.getHarness()
-      const opened = await ensureAuthorizedConversationOpen(
+    submitConversationInput(conversationId, mode, text, requestId, images) {
+      return statelessOps.submitConversationWithOptions(
         conversationId,
-        harness,
-        deps.sessionIndex
+        mode,
+        text,
+        requestId,
+        images
       )
-      if (!opened) {
-        throw new Error(`Failed to open durable session: ${sessionPath}`)
-      }
-      await deps.admitConversation?.(conversationId).catch(() => false)
-      if (mode === 'prompt') {
-        const { settled } = await harness.submitPrompt(conversationId, text, requestId)
-        void settled.catch(() => undefined)
-        return { ok: true }
-      }
-      const queueMode = mode === 'steer' ? 'steer' : 'followUp'
-      await harness.queue(conversationId, text, queueMode, undefined, requestId)
-      return { ok: true }
     },
 
     createBackgroundConversation(input) {
@@ -97,5 +118,24 @@ export function createDurableConversationControl(deps: {
     setBackgroundConversationModel(input) {
       return setBackgroundConversationModel(requireBackgroundDeps(), input)
     },
+
+    async subscribeConversationEventsListener(conversationId, listener) {
+      deps.assertOpen()
+      const target = await ensureReadableConversationOpen(deps, conversationId).catch(() => null)
+      if (!target) return null
+      return target.harness.subscribeEvents(conversationId, listener)
+    },
+
+    openConversationMeta: statelessOps.openConversationMeta,
+    setConversationThinking: statelessOps.setConversationThinking,
+    setConversationOrchestrator: statelessOps.setConversationOrchestrator,
+    renameConversation: statelessOps.renameConversation,
+    compactConversation: statelessOps.compactConversation,
+    getConversationStats: statelessOps.getConversationStats,
+    forkConversation: statelessOps.forkConversation,
+    navigateConversationTree: statelessOps.navigateConversationTree,
+    getConversationPermissionById: statelessOps.getConversationPermissionById,
+    setConversationPermissionModeById: statelessOps.setConversationPermissionModeById,
+    listSlashCommands: statelessOps.listSlashCommands,
   }
 }
