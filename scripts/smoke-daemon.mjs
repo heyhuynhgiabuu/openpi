@@ -81,10 +81,22 @@ try {
     throw new Error(`Expected daemon.lock to exist at ${lockPath}`)
   }
 
-  // Default shellDir serves built PWA shell on `/`.
+  // Default renderer UI serves built full workbench on `/` and hashed assets on `/assets/*`.
   const shellRes = await fetch(`${started.endpoint}/`)
+  const shellHtml = await shellRes.text()
   if (shellRes.status !== 200 || !shellRes.headers.get('content-type')?.includes('text/html')) {
     throw new Error(`Expected 200 text/html on /, got ${shellRes.status}`)
+  }
+  if (!shellHtml.includes('OpenPi')) {
+    throw new Error('Expected OpenPi title in default renderer index.html')
+  }
+  const assetMatch = /\.?(\/assets\/[A-Za-z0-9._-]+\.js)/.exec(shellHtml)
+  if (!assetMatch) {
+    throw new Error(`Expected hashed JS asset link in renderer index.html:\n${shellHtml}`)
+  }
+  const assetRes = await fetch(`${started.endpoint}${assetMatch[1]}`)
+  if (assetRes.status !== 200) {
+    throw new Error(`Expected 200 on ${assetMatch[1]}, got ${assetRes.status}`)
   }
 
   // Pair using startup code and verify workspaces/models + unregistered cwd rejection.
@@ -105,6 +117,15 @@ try {
   for (const route of ['/api/workspaces', '/api/models']) {
     const r = await fetch(`${started.endpoint}${route}`, { headers: authHeaders })
     if (r.status !== 200) throw new Error(`Expected 200 on ${route}, got ${r.status}`)
+  }
+  const infoRes = await fetch(`${started.endpoint}/api/rpc/app.info`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: '{}',
+  })
+  const infoJson = await infoRes.json()
+  if (infoRes.status !== 200 || infoJson.ok !== true) {
+    throw new Error(`Expected 200 ok:true on /api/rpc/app.info, got ${infoRes.status}`)
   }
   const denyCreate = await fetch(`${started.endpoint}/api/conversations`, {
     method: 'POST',

@@ -66,12 +66,16 @@ export const gitApi = {
     onStatusChanged: (cb: (status: GitStatusResult) => void) => {
       const handler = (_: Electron.IpcRendererEvent, s: GitStatusResult) => cb(s)
       ipcRenderer.on(IPC.GIT_STATUS_CHANGED, handler)
-      return () => ipcRenderer.removeListener(IPC.GIT_STATUS_CHANGED, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.GIT_STATUS_CHANGED, handler)
+      }
     },
     onFileTreeChanged: (cb: () => void) => {
       const handler = () => cb()
       ipcRenderer.on(IPC.FILE_TREE_CHANGED, handler)
-      return () => ipcRenderer.removeListener(IPC.FILE_TREE_CHANGED, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.FILE_TREE_CHANGED, handler)
+      }
     },
     getFileTree: (cwd: string): Promise<FileTreeResult | null> =>
       ipcRenderer.invoke(IPC.GIT_FILE_TREE, cwd),
@@ -83,7 +87,9 @@ export const gitApi = {
         payload: { count: number; files: GitChangedFile[] }
       ) => cb(payload)
       ipcRenderer.on(IPC.AGENT_CHANGED_FILES, handler)
-      return () => ipcRenderer.removeListener(IPC.AGENT_CHANGED_FILES, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.AGENT_CHANGED_FILES, handler)
+      }
     },
     /* Phase 3: Scoped diffs */
     getGitStagedDiff: (cwd?: string): Promise<Record<string, GitFileDiff> | null> =>
@@ -120,7 +126,9 @@ export const gitApi = {
     onChanged: (cb: (payload: AgentReviewSummary) => void) => {
       const handler = (_: Electron.IpcRendererEvent, payload: AgentReviewSummary) => cb(payload)
       ipcRenderer.on(IPC.AGENT_REVIEW_CHANGED, handler)
-      return () => ipcRenderer.removeListener(IPC.AGENT_REVIEW_CHANGED, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.AGENT_REVIEW_CHANGED, handler)
+      }
     },
   },
 

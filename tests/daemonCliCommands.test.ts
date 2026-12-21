@@ -225,6 +225,12 @@ describe('daemon/cliCommands', () => {
   })
 
   it('parses --shell-dir, --no-shell, and repeatable --workspace flags without registering SIGUSR1', () => {
+    expect(parseDaemonCliArgs([]).ui).toBe('renderer')
+    expect(parseDaemonCliArgs(['--ui', 'pwa']).ui).toBe('pwa')
+    expect(parseDaemonCliArgs(['--ui', 'renderer', '--web-dir', '/tmp/renderer'])).toMatchObject({
+      ui: 'renderer',
+      webDir: '/tmp/renderer',
+    })
     const parsed = parseDaemonCliArgs([
       '--shell-dir',
       '/tmp/pwa',
@@ -233,6 +239,7 @@ describe('daemon/cliCommands', () => {
       '--workspace',
       '/tmp/b',
     ])
+    expect(parsed.ui).toBe('pwa')
     expect(parsed.shellDir).toBe('/tmp/pwa')
     expect(parsed.noShell).toBe(false)
     expect(parsed.workspaces).toEqual(['/tmp/a', '/tmp/b'])

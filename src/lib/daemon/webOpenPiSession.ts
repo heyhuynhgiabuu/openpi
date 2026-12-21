@@ -1,0 +1,279 @@
+import { z } from 'zod'
+import {
+  abortSubmissionResultSchema,
+  activitySnapshotSchema,
+  notificationSnapshotSchema,
+  sessionListItemSchema,
+  sessionReadySchema,
+  sessionStatsSchema,
+  type AbortSubmissionRequest,
+  type AppInfo,
+  type ConversationViewLoadOlderResult,
+  type ModelInfo,
+  type NavigateSessionTreeRequest,
+  type NavigateSessionTreeResult,
+  type OpenSession,
+  type PromptImage,
+  type SendSubagentMessageRequest,
+  type SendSubagentMessageResult,
+  type SessionHistoryPage,
+  type SessionInfo,
+  type SessionListOptions,
+  type SessionTreeResponse,
+  type SessionTrajectoryResponse,
+  type SetModel,
+  type SetOrchestrator,
+  type StopSubagentRequest,
+  type StopSubagentResult,
+  type WorkspaceInfo,
+} from '../ipc'
+import {
+  appInfoRpcSchema,
+  createdConversationSchema,
+  EMPTY_USAGE_SUMMARY,
+  joinPromptText,
+  makeRequestId,
+  navigateResultSchema,
+  parseConversationPath,
+} from './webOpenPiHelpers'
+import type { WebTabState } from './webOpenPiState'
+
+function requireActiveConversationId(state: WebTabState): number {
+  if (state.activeConversationId === null) {
+    throw new Error('No active session')
+  }
+  return state.activeConversationId
+}
+
+export function createWebSessionMethods(
+  state: WebTabState,
+  requestWorkspacePick: () => Promise<{ cancelled: boolean; path?: string }>
+) {
+  const { client } = state
+
+  const openConversationById = async (conversationId: number) => {
+    const ready = await client.rpc('sessions.openMeta', { conversationId }, sessionReadySchema)
+    state.setActiveSession(ready)
+    return ready
+  }
+
+  const submitInput = async (
+    method: 'sessions.prompt' | 'sessions.steer' | 'sessions.followUp',
+    text: string,
+    contextPrefix?: string,
+    images?: PromptImage[]
+  ): Promise<void> => {
+    const conversationId = requireActiveConversationId(state)
+    const params: Record<string, unknown> = {
+      conversationId,
+      text: joinPromptText(text, contextPrefix),
+      requestId: makeRequestId(),
+    }
+    if (images && images.length > 0) params.images = images
+    await client.rpc(method, params)
+  }
+
+  const newSession = async (
+    cwd?: string,
+    mode?: 'local' | 'worktree',
+    _baseBranch?: string
+  ): Promise<void> => {
+    if (mode === 'worktree') {
+      throw new Error('Git worktree session creation is not yet available in Web mode')
+    }
+    const targetCwd = cwd ?? state.activeRootCwd ?? state.activeCwd
+    if (!targetCwd) throw new Error('Select a workspace first')
+    const created = await client.rpc(
+      'sessions.create',
+      { cwd: targetCwd },
+      createdConversationSchema
+    )
+    await openConversationById(created.conversationId)
+  }
+
+  return {
+    getAppInfo: async (): Promise<AppInfo> => {
+      const info = await client.rpc('app.info', {}, appInfoRpcSchema)
+      return { name: info.name, version: info.version, releaseChannel: 'daemon' }
+    },
+
+    pickWorkspace: async () => {
+      const picked = await requestWorkspacePick()
+      if (picked.cancelled || !picked.path) return { cancelled: true }
+      await newSession(picked.path)
+      return { cancelled: false, path: picked.path }
+    },
+
+    prompt: (text: string, contextPrefix?: string, images?: PromptImage[]) =>
+      submitInput('sessions.prompt', text, contextPrefix, images),
+    steer: (text: string, contextPrefix?: string, images?: PromptImage[]) =>
+      submitInput('sessions.steer', text, contextPrefix, images),
+    followUp: (text: string, contextPrefix?: string, images?: PromptImage[]) =>
+      submitInput('sessions.followUp', text, contextPrefix, images),
+
+    bash: async (_command: string, _excludeFromContext = false) => {
+      throw new Error('Inline shell execution is not available in Web mode')
+    },
+
+    abort: async (): Promise<void> => {
+      const conversationId = requireActiveConversationId(state)
+      await client.rpc('sessions.abort', { conversationId })
+    },
+
+    abortSubmission: (payload: AbortSubmissionRequest) =>
+      client.rpc(
+        'sessions.abortSubmission',
+        { conversationId: payload.conversationId, submissionId: payload.submissionId },
+        abortSubmissionResultSchema
+      ),
+
+    getModels: () => client.rpc<ModelInfo[]>('models.list'),
+
+    setModel: async (payload: SetModel): Promise<void> => {
+      const conversationId = requireActiveConversationId(state)
+      const params: Record<string, unknown> = {
+        conversationId,
+        provider: payload.provider,
+        modelId: payload.modelId,
+      }
+      if (payload.thinkingLevel) params.thinkingLevel = payload.thinkingLevel
+      await client.rpc('sessions.setModel', params)
+    },
+
+    setThinking: async (level: string): Promise<void> => {
+      const conversationId = requireActiveConversationId(state)
+      await client.rpc('sessions.setThinking', { conversationId, level })
+    },
+
+    setOrchestrator: async (payload: SetOrchestrator): Promise<void> => {
+      const conversationId = requireActiveConversationId(state)
+      await client.rpc('sessions.setOrchestrator', { conversationId, ...payload })
+    },
+
+    getSessionStats: () => {
+      const conversationId = requireActiveConversationId(state)
+      return client.rpc('sessions.stats', { conversationId }, sessionStatsSchema)
+    },
+
+    getUsageSummary: async () => EMPTY_USAGE_SUMMARY,
+
+    getWorkspaces: () => client.rpc<WorkspaceInfo[]>('workspaces.list'),
+    getSessions: (options?: SessionListOptions) =>
+      client.rpc('sessions.list', options ? { ...options } : {}, z.array(sessionListItemSchema)),
+
+    sessionActivitySnapshot: () => client.rpc('activity.snapshot', {}, activitySnapshotSchema),
+    markAllActivityViewed: async (): Promise<void> => {
+      await client.rpc('activity.markAllViewed')
+    },
+
+    listNotifications: async () =>
+      (await client.rpc('notifications.snapshot', {}, notificationSnapshotSchema)).items,
+    notificationUnreadCount: async () =>
+      (await client.rpc('notifications.snapshot', {}, notificationSnapshotSchema)).unreadCount,
+    markNotificationsRead: async (ids: readonly number[]): Promise<void> => {
+      await client.rpc('notifications.markRead', { ids: [...ids] })
+    },
+    markAllNotificationsRead: async (): Promise<void> => {
+      await client.rpc('notifications.markAllRead')
+    },
+
+    getSessionMessages: (
+      sessionPath: string,
+      options?: { limit?: number; beforeEntryId?: string; leafId?: string }
+    ) => {
+      const conversationId = parseConversationPath(sessionPath)
+      const params: Record<string, unknown> = { conversationId }
+      if (options?.limit !== undefined) params.limit = options.limit
+      if (options?.beforeEntryId !== undefined) params.beforeEntryId = options.beforeEntryId
+      return client.rpc<SessionHistoryPage>('sessions.history', params)
+    },
+
+    navigateSessionTree: async (
+      payload: NavigateSessionTreeRequest
+    ): Promise<NavigateSessionTreeResult> => {
+      const conversationId = parseConversationPath(payload.path)
+      const res = await client.rpc(
+        'sessions.navigateTree',
+        { conversationId, entryId: payload.entryId },
+        navigateResultSchema
+      )
+      if (!res.cancelled && res.activeConversationId !== conversationId) {
+        await openConversationById(res.activeConversationId)
+      }
+      const out: NavigateSessionTreeResult = {
+        cancelled: res.cancelled,
+        leafId: res.leafId,
+      }
+      if (res.editorText !== undefined) out.editorText = res.editorText
+      return out
+    },
+
+    getSessionTree: (sessionPath: string, leafId?: string) => {
+      const conversationId = parseConversationPath(sessionPath)
+      return client.rpc<SessionTreeResponse>(
+        'sessions.tree',
+        leafId ? { conversationId, leafId } : { conversationId }
+      )
+    },
+
+    getSessionTrajectory: (sessionPath: string, leafId?: string) => {
+      const conversationId = parseConversationPath(sessionPath)
+      return client.rpc<SessionTrajectoryResponse>(
+        'sessions.trajectory',
+        leafId ? { conversationId, leafId } : { conversationId }
+      )
+    },
+
+    openSession: async (payload: OpenSession): Promise<void> => {
+      await openConversationById(parseConversationPath(payload.path))
+    },
+
+    resolveSubSessionPath: async () => null,
+    resolveMostRecentSubSessionPath: async () => null,
+    readTaskSessionHistory: async () => [],
+    stopSubagent: (payload: StopSubagentRequest) =>
+      client.rpc<StopSubagentResult>('subagents.stop', { ...payload }),
+    sendSubagentMessage: (payload: SendSubagentMessageRequest) =>
+      client.rpc<SendSubagentMessageResult>('subagents.sendMessage', { ...payload }),
+
+    newSession,
+    setSessionName: async (name: string): Promise<void> => {
+      const conversationId = requireActiveConversationId(state)
+      await client.rpc('sessions.rename', { conversationId, name })
+    },
+    forkSession: async (entryId?: string): Promise<void> => {
+      const conversationId = requireActiveConversationId(state)
+      const params: Record<string, unknown> = { conversationId }
+      if (entryId) params.entryId = entryId
+      const ready = await client.rpc('sessions.fork', params, sessionReadySchema)
+      state.setActiveSession(ready)
+    },
+    compactSession: async (payload: { customInstructions?: string } = {}): Promise<void> => {
+      const conversationId = requireActiveConversationId(state)
+      const params: Record<string, unknown> = { conversationId }
+      if (payload.customInstructions) params.instructions = payload.customInstructions
+      await client.rpc('sessions.compact', params)
+    },
+    reloadSession: async (): Promise<void> => {
+      await openConversationById(requireActiveConversationId(state))
+    },
+    getSessionInfo: async (): Promise<SessionInfo | null> => null,
+    copyLastAssistantText: async (): Promise<string | null> => null,
+    subscribeConversationView: async (conversationId: number): Promise<void> => {
+      state.openConversationStream(conversationId)
+    },
+    unsubscribeConversationView: async (conversationId: number): Promise<void> => {
+      state.closeConversationStream(conversationId)
+    },
+    loadOlderConversationEntries: (
+      conversationId: number,
+      beforeEntryId: number,
+      limit?: number
+    ) => {
+      const params: Record<string, unknown> = { conversationId, beforeEntryId }
+      if (limit !== undefined) params.limit = limit
+      return client.rpc<ConversationViewLoadOlderResult>('sessions.loadOlder', params)
+    },
+    openConversationById,
+  }
+}

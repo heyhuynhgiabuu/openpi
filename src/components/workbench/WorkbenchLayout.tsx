@@ -6,6 +6,7 @@
 import type { JSX } from '@solidjs/web'
 import { gitChangeCount } from '../../lib/gitStats'
 import { createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { AppSessionMemos } from '../../app/appSessionMemos'
 import type { useAgentReviewChanges } from '../../hooks/useAgentReviewChanges'
 import type { useAppFileManager } from '../../hooks/useAppFileManager'
@@ -214,7 +215,9 @@ export function WorkbenchLayout(props: {
                       onOpenHistory: fm.openHistoryTab,
                       onOpenFileSearch: () => props.setFileSearchOpen(true),
                       onOpenTerminal: props.onOpenTerminal,
-                      onOpenBrowser: fm.openBrowserTab,
+                      onOpenBrowser: runtimeCapabilities().browserAvailable
+                        ? fm.openBrowserTab
+                        : undefined,
                       onOpenSideQuestion: () => openSideQuestion(),
                       onOpenSubagent: (childId) => fm.openSubagentTab(childId),
                       onClose: props.onCloseOverview,

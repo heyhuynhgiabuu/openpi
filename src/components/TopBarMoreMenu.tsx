@@ -10,6 +10,7 @@ import {
   Plus,
 } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
+import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
 import { OPEN_DIALOG_SELECTOR } from '../lib/overlayState'
 import { revealInFileManagerLabel } from '../lib/shortcutFormat'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
@@ -180,7 +181,13 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
             </button>
           </Show>
 
-          <Show when={props.workspacePath && !isRemoteWorkspaceKey(props.workspacePath)}>
+          <Show
+            when={
+              runtimeCapabilities().canRevealFile &&
+              props.workspacePath &&
+              !isRemoteWorkspaceKey(props.workspacePath)
+            }
+          >
             <button
               type="button"
               role="menuitem"

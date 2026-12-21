@@ -1,4 +1,5 @@
 import { Show } from 'solid-js'
+import { runtimeCapabilities, triggerWebUnpair } from '../../lib/daemon/runtimeCapabilities'
 import { DISPLAY_PREFERENCES } from '../../lib/displayPreferences'
 import { BooleanPreferenceSection } from './BooleanPreferenceSection'
 import { DiagnosticsSection } from './DiagnosticsSection'
@@ -34,19 +35,51 @@ export function GeneralPane(props: GeneralPaneProps) {
           onReset={state.resetValue}
         />
 
-        <UpdateSection
-          updatePrefs={state.updatePrefs()}
-          savedKey={state.savedKey()}
-          updateStatus={state.updateStatus()}
-          checkingUpdates={state.checkingUpdates()}
-          installingUpdate={state.installingUpdate()}
-          installOutput={state.installOutput()}
-          highlighted={props.highlightedSectionId === 'updates'}
-          onToggle={state.saveUpdateValue}
-          onReset={state.resetUpdateValue}
-          onCheck={state.checkForUpdates}
-          onInstall={state.installUpdate}
-        />
+        <Show when={runtimeCapabilities().canUpdateApp}>
+          <UpdateSection
+            updatePrefs={state.updatePrefs()}
+            savedKey={state.savedKey()}
+            updateStatus={state.updateStatus()}
+            checkingUpdates={state.checkingUpdates()}
+            installingUpdate={state.installingUpdate()}
+            installOutput={state.installOutput()}
+            highlighted={props.highlightedSectionId === 'updates'}
+            onToggle={state.saveUpdateValue}
+            onReset={state.resetUpdateValue}
+            onCheck={state.checkForUpdates}
+            onInstall={state.installUpdate}
+          />
+        </Show>
+
+        <Show when={runtimeCapabilities().isWebMode}>
+          <section class="osp-section" data-setting-section="daemon-connection">
+            <h2 class="osp-section-head">Daemon Connection</h2>
+            <div class="osp-card">
+              <div class="osp-row osp-row-last">
+                <div class="osp-row-left">
+                  <div class="osp-row-name">
+                    <span>Connected host</span>
+                    <span class="mcp-pill mcp-pill-success">
+                      {runtimeCapabilities().controlEnabled ? 'Control enabled' : 'Read-only'}
+                    </span>
+                  </div>
+                  <div class="osp-row-desc">
+                    {typeof window !== 'undefined' ? window.location.origin : ''}
+                  </div>
+                </div>
+                <div class="osp-row-right">
+                  <button
+                    type="button"
+                    class="osp-action-btn osp-action-btn-danger"
+                    onClick={() => triggerWebUnpair()}
+                  >
+                    Sign out / Unpair
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </Show>
 
         <DiagnosticsSection
           diagnosticsOutput={state.diagnosticsOutput()}

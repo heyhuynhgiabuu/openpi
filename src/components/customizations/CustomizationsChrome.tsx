@@ -16,6 +16,7 @@ import {
 } from '@/lib/icons'
 import { For, Show } from 'solid-js'
 import type { ActiveTab } from '../../lib/customizationsTabs'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { CustomizationItem, CustomizationType, ProjectTrustConfigItem } from '../../lib/ipc'
 import { Badge } from '../common/Badge'
 
@@ -101,7 +102,13 @@ export function CustomizationsRail(props: {
       </div>
 
       <nav class="customizations-nav" aria-label="Settings sections">
-        <For each={NAV_GROUPS}>
+        <For
+          each={NAV_GROUPS.filter(
+            (group) =>
+              runtimeCapabilities().canManageRemoteHost ||
+              group.items.some((item) => item.type !== 'remote')
+          )}
+        >
           {(group) => (
             <section class="customizations-nav-group">
               <div class="customizations-nav-group-label">{group.label}</div>

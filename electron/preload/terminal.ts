@@ -21,19 +21,25 @@ export const terminalApi = {
     onData: (cb: (payload: PtyData) => void) => {
       const handler = (_: Electron.IpcRendererEvent, payload: PtyData) => cb(payload)
       ipcRenderer.on(IPC.PTY_DATA, handler)
-      return () => ipcRenderer.removeListener(IPC.PTY_DATA, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.PTY_DATA, handler)
+      }
     },
     onExit: (cb: (payload: PtyExit) => void) => {
       const handler = (_: Electron.IpcRendererEvent, payload: PtyExit) => cb(payload)
       ipcRenderer.on(IPC.PTY_EXIT, handler)
-      return () => ipcRenderer.removeListener(IPC.PTY_EXIT, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.PTY_EXIT, handler)
+      }
     },
   },
 
   onOutputAppend: (cb: (line: OutputLine) => void) => {
     const handler = (_: Electron.IpcRendererEvent, line: OutputLine) => cb(line)
     ipcRenderer.on(IPC.OUTPUT_APPEND, handler)
-    return () => ipcRenderer.removeListener(IPC.OUTPUT_APPEND, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.OUTPUT_APPEND, handler)
+    }
   },
   getOutputBuffer: (): Promise<OutputLine[]> => ipcRenderer.invoke(IPC.GET_OUTPUT_BUFFER),
 
@@ -59,7 +65,9 @@ export const terminalApi = {
     onStatus: (cb: (status: AppUpdateStatus) => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, status: AppUpdateStatus) => cb(status)
       ipcRenderer.on(IPC.APP_UPDATE_STATUS, handler)
-      return () => ipcRenderer.removeListener(IPC.APP_UPDATE_STATUS, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.APP_UPDATE_STATUS, handler)
+      }
     },
   },
 
@@ -74,7 +82,9 @@ export const terminalApi = {
       const handler = (_e: Electron.IpcRendererEvent, context: WorkbenchContextPayload) =>
         cb(context)
       ipcRenderer.on('openpi:workbench-context-changed', handler)
-      return () => ipcRenderer.removeListener('openpi:workbench-context-changed', handler)
+      return () => {
+        ipcRenderer.removeListener('openpi:workbench-context-changed', handler)
+      }
     },
   },
 

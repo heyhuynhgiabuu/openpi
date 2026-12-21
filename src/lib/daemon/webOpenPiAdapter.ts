@@ -1,0 +1,109 @@
+import type { OpenPiAPI } from '../../../electron/preload'
+import type { ExtensionUiRequest, ExtensionUiResponse } from '../extensionUiTypes'
+import type {
+  ActivityEntry,
+  ConversationViewPatch,
+  NotificationSnapshot,
+  SessionEvent,
+  SessionReady,
+} from '../ipc'
+import type { DaemonClient } from './daemonClient'
+import { setRuntimeCapabilities } from './runtimeCapabilities'
+import type { SseStatus } from './sseStream'
+import { createWebResourceMethods } from './webOpenPiResources'
+import { createWebSessionMethods } from './webOpenPiSession'
+import { createWebTabState, readStoredActiveSession } from './webOpenPiState'
+import { createWebDesktopStubs } from './webOpenPiStubs'
+
+export interface WebOpenPiAdapterOptions {
+  readonly client: DaemonClient
+  readonly requestWorkspacePick: () => Promise<{ cancelled: boolean; path?: string }>
+  readonly onStreamStatus?: (status: SseStatus) => void
+}
+
+export interface WebOpenPiAdapter {
+  readonly api: OpenPiAPI
+  start(): void
+  bootstrap(): Promise<void>
+  dispose(): void
+}
+
+function subscribeSet<T>(set: Set<T>, item: T): () => void {
+  set.add(item)
+  return () => {
+    set.delete(item)
+  }
+}
+
+export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpenPiAdapter {
+  const state = createWebTabState(options.client, options.onStreamStatus)
+  const { openConversationById, ...sessionMethods } = createWebSessionMethods(
+    state,
+    options.requestWorkspacePick
+  )
+  const resourceMethods = createWebResourceMethods(state)
+  const stubs = createWebDesktopStubs()
+
+  let stopGlobalEvents: (() => void) | null = null
+
+  const api = {
+    ...stubs,
+    ...sessionMethods,
+    ...resourceMethods,
+    onSessionReady: (cb: (payload: SessionReady) => void) => state.sessionReady.subscribe(cb),
+    onSessionEvent: (cb: (event: SessionEvent) => void) => subscribeSet(state.sessionEvents, cb),
+    onConversationViewPatch: (cb: (patch: ConversationViewPatch) => void) =>
+      subscribeSet(state.viewPatches, cb),
+    onSessionIndexUpdated: (cb: () => void) => subscribeSet(state.indexUpdated, cb),
+    onSessionActivityUpdate: (cb: (entry: ActivityEntry) => void) =>
+      subscribeSet(state.activityUpdates, cb),
+    onNotificationsUpdate: (cb: (snapshot: NotificationSnapshot) => void) =>
+      subscribeSet(state.notificationsUpdates, cb),
+    onPermissionsChanged: (cb: () => void) => subscribeSet(state.permissionsChanged, cb),
+    onExtensionUiRequest: (cb: (request: ExtensionUiRequest) => void) =>
+      subscribeSet(state.extensionUiRequests, cb),
+    resolveExtensionUi: async (response: ExtensionUiResponse): Promise<void> => {
+      await options.client.rpc('gates.resolveExtensionUi', { ...response })
+    },
+  } satisfies OpenPiAPI
+
+  const start = (): void => {
+    if (stopGlobalEvents) return
+    stopGlobalEvents = options.client.openGlobalEvents({
+      onFrame: (frame) => state.handleGlobalFrame(frame),
+      onStatus: (status) => state.handleSseStatus(status),
+    })
+  }
+
+  return {
+    api,
+    start,
+    async bootstrap(): Promise<void> {
+      const caps = await options.client.capabilities()
+      setRuntimeCapabilities({
+        isWebMode: true,
+        controlEnabled: caps.controlEnabled,
+        browserAvailable: false,
+        canRevealFile: false,
+        canPickNativeWorkspace: false,
+        canManageRemoteHost: false,
+        canUpdateApp: false,
+        canPreviewHtml: false,
+      })
+      start()
+      const sessions = await sessionMethods.getSessions({ limit: 50 })
+      const savedPath = readStoredActiveSession()
+      const target =
+        (savedPath ? sessions.find((s) => s.path === savedPath) : undefined) ?? sessions[0]
+      if (!target) return
+      const match = /^durable:\/\/([1-9]\d*)$/.exec(target.path)
+      if (!match) return
+      await openConversationById(Number(match[1]))
+    },
+    dispose(): void {
+      stopGlobalEvents?.()
+      stopGlobalEvents = null
+      state.dispose()
+    },
+  }
+}
