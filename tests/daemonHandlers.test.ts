@@ -79,7 +79,7 @@ describe('daemonHandlers POST /api/conversations rate limit', () => {
   })
 
   it('enforces the per-device cap synchronously across concurrent bursts', async () => {
-    let release!: () => void
+    let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
