@@ -1,30 +1,31 @@
 import { z } from 'zod'
-import type {
-  AddPermissionRuleInput,
-  ArchivedSessionItem,
-  ArchiveSessionsResult,
-  AuthImportPreview,
-  AuthImportResult,
-  ConversationPermissionState,
-  CustomizationsInventory,
-  CustomProvider,
-  CustomProviderInfo,
-  DeleteSessionsResult,
-  PermissionMode,
-  PermissionRule,
-  PermissionScope,
-  PermissionSettingsSnapshot,
-  PiSettings,
-  ProviderInfo,
-  SaveWebSearchConfigRequest,
-  SettingsResult,
-  SlashCommandItem,
-  ThemeColors,
-  ThemeTokens,
-  WebToolsMutationResult,
-  WebToolsStatus,
-  WorkspaceSummaryInfo,
-  WorkspaceTrustResult,
+import {
+  archivedSessionItemSchema,
+  authImportPreviewSchema,
+  authImportResultSchema,
+  conversationPermissionStateSchema,
+  customizationsInventorySchema,
+  customProviderInfoSchema,
+  permissionRuleSchema,
+  permissionSettingsSnapshotSchema,
+  providerInfoSchema,
+  settingsResultSchema,
+  slashCommandItemSchema,
+  themeTokensSchema,
+  webToolsMutationResultSchema,
+  webToolsStatusSchema,
+  workspaceTrustResultSchema,
+  type AddPermissionRuleInput,
+  type ArchiveSessionsResult,
+  type CustomProvider,
+  type DeleteSessionsResult,
+  type PermissionMode,
+  type PermissionScope,
+  type PiSettings,
+  type SaveWebSearchConfigRequest,
+  type ThemeColors,
+  type ThemeTokens,
+  type WorkspaceSummaryInfo,
 } from '../ipc'
 import { DaemonRpcError } from './daemonClient'
 import type { WebTabState } from './webOpenPiState'
@@ -66,7 +67,7 @@ export function createWebResourceMethods(state: WebTabState) {
     }),
 
     setWorkspaceTrust: (cwd: string, trusted: boolean) =>
-      client.rpc<WorkspaceTrustResult>('workspaces.setTrust', { cwd, trusted }),
+      client.rpc('workspaces.setTrust', { cwd, trusted }, workspaceTrustResultSchema),
 
     checkPathProtection: async () => ({
       protected: false,
@@ -76,13 +77,13 @@ export function createWebResourceMethods(state: WebTabState) {
     }),
 
     getCustomizations: () =>
-      client.rpc<CustomizationsInventory>('customizations.list', currentCwdParam()),
+      client.rpc('customizations.list', currentCwdParam(), customizationsInventorySchema),
 
     listPromptTemplates: async () => [],
     listSlashCommands: () =>
-      client.rpc<SlashCommandItem[]>('sessions.slashCommands', currentCwdParam()),
+      client.rpc('sessions.slashCommands', currentCwdParam(), z.array(slashCommandItemSchema)),
 
-    getSettings: () => client.rpc<SettingsResult>('settings.get', currentCwdParam()),
+    getSettings: () => client.rpc('settings.get', currentCwdParam(), settingsResultSchema),
     saveSettings: async (scope: 'global' | 'project', settings: PiSettings): Promise<void> => {
       await client.rpc('settings.save', { scope, settings, ...currentCwdParam() })
     },
@@ -103,13 +104,18 @@ export function createWebResourceMethods(state: WebTabState) {
     },
 
     readThemeTokens: (filePath: string) =>
-      client.rpc<ThemeTokens | null>('themes.readTokens', { filePath, ...currentCwdParam() }),
+      client.rpc(
+        'themes.readTokens',
+        { filePath, ...currentCwdParam() },
+        themeTokensSchema.nullable()
+      ),
 
     readThemeColors: async (filePath: string): Promise<ThemeColors | null> => {
-      const tokens = await client.rpc<ThemeTokens | null>('themes.readTokens', {
-        filePath,
-        ...currentCwdParam(),
-      })
+      const tokens = await client.rpc(
+        'themes.readTokens',
+        { filePath, ...currentCwdParam() },
+        themeTokensSchema.nullable()
+      )
       return toThemeColors(tokens)
     },
 
@@ -117,7 +123,8 @@ export function createWebResourceMethods(state: WebTabState) {
       const res = await client.rpc('sessions.archive', { paths }, updatedCountSchema)
       return { archived: res.updated, skipped: Math.max(0, paths.length - res.updated) }
     },
-    listArchivedSessions: () => client.rpc<ArchivedSessionItem[]>('sessions.listArchived'),
+    listArchivedSessions: () =>
+      client.rpc('sessions.listArchived', {}, z.array(archivedSessionItemSchema)),
     unarchiveSessions: async (paths: string[]): Promise<void> => {
       await client.rpc('sessions.unarchive', { paths })
     },
@@ -130,28 +137,30 @@ export function createWebResourceMethods(state: WebTabState) {
       return { deleted: res.deleted, failed: res.deleted > 0 ? 0 : 1 }
     },
 
-    getProviders: () => client.rpc<ProviderInfo[]>('providers.list'),
+    getProviders: () => client.rpc('providers.list', {}, z.array(providerInfoSchema)),
     setProviderKey: async (provider: string, apiKey: string): Promise<void> => {
       await client.rpc('providers.setKey', { provider, apiKey })
     },
     removeProviderKey: async (provider: string): Promise<void> => {
       await client.rpc('providers.removeKey', { provider })
     },
-    getCustomProviders: () => client.rpc<CustomProviderInfo[]>('providers.customList'),
+    getCustomProviders: () =>
+      client.rpc('providers.customList', {}, z.array(customProviderInfoSchema)),
     addCustomProvider: async (provider: CustomProvider): Promise<void> => {
       await client.rpc('providers.addCustom', { ...provider })
     },
     removeCustomProvider: async (id: string): Promise<void> => {
       await client.rpc('providers.removeCustom', { id })
     },
-    previewAuthImport: () => client.rpc<AuthImportPreview>('providers.previewAuthImport'),
+    previewAuthImport: () => client.rpc('providers.previewAuthImport', {}, authImportPreviewSchema),
     importAuthJson: (options?: { overwrite?: boolean }) =>
-      client.rpc<AuthImportResult>('providers.importAuthJson', options ?? {}),
+      client.rpc('providers.importAuthJson', options ?? {}, authImportResultSchema),
 
-    getWebToolsStatus: () => client.rpc<WebToolsStatus>('webTools.getConfig'),
+    getWebToolsStatus: () => client.rpc('webTools.getConfig', {}, webToolsStatusSchema),
     saveWebSearchConfig: (input: SaveWebSearchConfigRequest) =>
-      client.rpc<WebToolsMutationResult>('webTools.saveConfig', { ...input }),
-    clearWebSearchConfig: () => client.rpc<WebToolsMutationResult>('webTools.clearConfig'),
+      client.rpc('webTools.saveConfig', { ...input }, webToolsMutationResultSchema),
+    clearWebSearchConfig: () =>
+      client.rpc('webTools.clearConfig', {}, webToolsMutationResultSchema),
 
     getPref: async (key: string): Promise<string | null> => {
       try {
@@ -182,30 +191,34 @@ export function createWebResourceMethods(state: WebTabState) {
       }
     },
 
-    getPermissionSettings: () => client.rpc<PermissionSettingsSnapshot>('permissions.getSettings'),
+    getPermissionSettings: () =>
+      client.rpc('permissions.getSettings', {}, permissionSettingsSnapshotSchema),
     setDefaultPermissionMode: (scope: PermissionScope, mode: PermissionMode) =>
-      client.rpc<PermissionSettingsSnapshot>('permissions.setDefaultMode', { scope, mode }),
+      client.rpc('permissions.setDefaultMode', { scope, mode }, permissionSettingsSnapshotSchema),
     addPermissionRule: (input: AddPermissionRuleInput) =>
-      client.rpc<PermissionRule>('permissions.addRule', { ...input }),
-    deletePermissionRule: (id: string) => client.rpc<boolean>('permissions.removeRule', { id }),
+      client.rpc('permissions.addRule', { ...input }, permissionRuleSchema),
+    deletePermissionRule: (id: string) => client.rpc('permissions.removeRule', { id }, z.boolean()),
     getConversationPermission: () => {
       const conversationId = state.activeConversationId
       if (conversationId === null) {
         return Promise.reject(new Error('No active session'))
       }
-      return client.rpc<ConversationPermissionState>('permissions.getConversation', {
-        conversationId,
-      })
+      return client.rpc(
+        'permissions.getConversation',
+        { conversationId },
+        conversationPermissionStateSchema
+      )
     },
     setConversationPermissionMode: (mode: PermissionMode | null) => {
       const conversationId = state.activeConversationId
       if (conversationId === null) {
         return Promise.reject(new Error('No active session'))
       }
-      return client.rpc<ConversationPermissionState>('permissions.setConversationMode', {
-        conversationId,
-        mode,
-      })
+      return client.rpc(
+        'permissions.setConversationMode',
+        { conversationId, mode },
+        conversationPermissionStateSchema
+      )
     },
   }
 }

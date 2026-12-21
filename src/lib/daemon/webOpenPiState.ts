@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseDurableConversationId } from '../conversationViewAdapter'
 import { extensionUiRequestSchema, type ExtensionUiRequest } from '../extensionUiTypes'
 import {
   activityEntrySchema,
@@ -41,8 +42,9 @@ function createReplayChannel<T>(): ReplayChannel<T> {
       const pending = undelivered
       if (pending !== null) {
         queueMicrotask(() => {
+          // Match preload replay semantics: keep `undelivered` until a newer live emit arrives
+          // so every subscriber that attaches before then receives the initial SessionReady.
           if (listeners.has(listener) && undelivered === pending) {
-            undelivered = null
             listener(pending)
           }
         })
@@ -123,6 +125,7 @@ export function createWebTabState(
   const permissionsChanged = new Set<() => void>()
   const extensionUiRequests = new Set<(req: ExtensionUiRequest) => void>()
   const conversationStreams = new Map<number, () => void>()
+  let disposed = false
 
   const emitSessionEvent = (raw: unknown): void => {
     const parsed = sessionEventSchema.safeParse(raw)
@@ -147,8 +150,8 @@ export function createWebTabState(
     conversationStreams,
 
     setActiveSession(ready: SessionReady): void {
-      const match = /^durable:\/\/([1-9]\d*)$/.exec(ready.sessionFile ?? '')
-      state.activeConversationId = match ? Number(match[1]) : null
+      if (disposed) return
+      state.activeConversationId = parseDurableConversationId(ready.sessionFile)
       state.activeSessionPath = ready.sessionFile ?? null
       state.activeCwd = ready.cwd
       state.activeRootCwd = ready.rootCwd ?? ready.cwd
@@ -157,6 +160,7 @@ export function createWebTabState(
     },
 
     openConversationStream(conversationId: number): void {
+      if (disposed) return
       state.closeConversationStream(conversationId)
       const stop = client.openConversationEvents(conversationId, {
         onFrame: (frame) => {
@@ -249,6 +253,7 @@ export function createWebTabState(
     },
 
     dispose(): void {
+      disposed = true
       for (const stop of [...conversationStreams.values()]) stop()
       conversationStreams.clear()
       sessionReady.clear()

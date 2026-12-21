@@ -67,7 +67,7 @@ export interface DaemonClient {
   rpc<T = unknown>(
     method: string,
     params?: Record<string, unknown>,
-    schema?: z.ZodType<T>
+    schema?: z.ZodType<T, z.ZodTypeDef, unknown>
   ): Promise<T>
   openGlobalEvents(handlers: DaemonStreamHandlers): () => void
   openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
@@ -152,7 +152,7 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     async rpc<T = unknown>(
       method: string,
       params: Record<string, unknown> = {},
-      schema?: z.ZodType<T>
+      schema?: z.ZodType<T, z.ZodTypeDef, unknown>
     ): Promise<T> {
       const response = await fetchFn(`${baseUrl}/api/rpc/${encodeURIComponent(method)}`, {
         method: 'POST',

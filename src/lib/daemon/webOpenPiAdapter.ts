@@ -1,4 +1,5 @@
 import type { OpenPiAPI } from '../../../electron/preload'
+import { parseDurableConversationId } from '../conversationViewAdapter'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../extensionUiTypes'
 import type {
   ActivityEntry,
@@ -96,9 +97,9 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
       const target =
         (savedPath ? sessions.find((s) => s.path === savedPath) : undefined) ?? sessions[0]
       if (!target) return
-      const match = /^durable:\/\/([1-9]\d*)$/.exec(target.path)
-      if (!match) return
-      await openConversationById(Number(match[1]))
+      const conversationId = parseDurableConversationId(target.path)
+      if (conversationId === null) return
+      await openConversationById(conversationId)
     },
     dispose(): void {
       stopGlobalEvents?.()

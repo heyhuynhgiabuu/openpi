@@ -8,6 +8,7 @@ import {
 } from '../../lib/daemon/runtimeCapabilities'
 import type { SseStatus } from '../../lib/daemon/sseStream'
 import { createWebOpenPiAdapter, type WebOpenPiAdapter } from '../../lib/daemon/webOpenPiAdapter'
+import { writeStoredActiveSession } from '../../lib/daemon/webOpenPiState'
 import { WebPairingGate } from './WebPairingGate'
 import { WebWorkspacePickerModal } from './WebWorkspacePickerModal'
 
@@ -33,11 +34,12 @@ function writeStoredToken(token: string | null): void {
   }
 }
 
-type BootstrapPhase = 'checking' | 'pairing' | 'ready'
+type BootstrapPhase = 'checking' | 'pairing' | 'error' | 'ready'
 
 export function WebBootstrap() {
   const [phase, setPhase] = createSignal<BootstrapPhase>('checking')
   const [pairError, setPairError] = createSignal<string | null>(null)
+  const [bootError, setBootError] = createSignal<string | null>(null)
   const [sseStatus, setSseStatus] = createSignal<SseStatus>('closed')
   const [wsPickerOpen, setWsPickerOpen] = createSignal(false)
   let token = readStoredToken()
@@ -64,7 +66,9 @@ export function WebBootstrap() {
   const unpair = (message?: string) => {
     token = null
     writeStoredToken(null)
+    writeStoredActiveSession(null)
     teardownAdapter()
+    setBootError(null)
     setPairError(message ?? null)
     setPhase('pairing')
   }
@@ -82,6 +86,7 @@ export function WebBootstrap() {
       setPhase('pairing')
       return
     }
+    setBootError(null)
     setPhase('checking')
     try {
       await client.health()
@@ -111,8 +116,8 @@ export function WebBootstrap() {
         return
       }
       teardownAdapter()
-      setPairError(err instanceof Error ? err.message : 'Unable to connect to daemon')
-      setPhase('pairing')
+      setBootError(err instanceof Error ? err.message : 'Unable to connect to daemon')
+      setPhase('error')
     }
   }
 
@@ -145,6 +150,25 @@ export function WebBootstrap() {
 
       <Show when={phase() === 'pairing'}>
         <WebPairingGate client={client} initialError={pairError()} onPaired={handlePaired} />
+      </Show>
+
+      <Show when={phase() === 'error'}>
+        <div class="web-pair-screen">
+          <div class="web-pair-card" role="alert">
+            <div class="web-pair-brand">
+              <h1>Unable to connect to OpenPi Daemon</h1>
+              <p>{bootError() ?? 'The daemon could not be reached. Your pairing token is kept.'}</p>
+            </div>
+            <div class="web-pair-actions">
+              <button type="button" class="button-primary" onClick={() => void connect()}>
+                Retry
+              </button>
+              <button type="button" class="button-ghost" onClick={() => unpair()}>
+                Sign out / use another code
+              </button>
+            </div>
+          </div>
+        </div>
       </Show>
 
       <Show when={phase() === 'ready'}>

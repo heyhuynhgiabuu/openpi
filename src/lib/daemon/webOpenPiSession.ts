@@ -2,30 +2,30 @@ import { z } from 'zod'
 import {
   abortSubmissionResultSchema,
   activitySnapshotSchema,
+  conversationViewLoadOlderResultSchema,
+  modelInfoSchema,
   notificationSnapshotSchema,
+  sendSubagentMessageResultSchema,
+  sessionHistoryPageSchema,
   sessionListItemSchema,
   sessionReadySchema,
   sessionStatsSchema,
+  sessionTreeResponseSchema,
+  sessionTrajectoryResponseSchema,
+  stopSubagentResultSchema,
+  workspaceInfoSchema,
   type AbortSubmissionRequest,
   type AppInfo,
-  type ConversationViewLoadOlderResult,
-  type ModelInfo,
   type NavigateSessionTreeRequest,
   type NavigateSessionTreeResult,
   type OpenSession,
   type PromptImage,
   type SendSubagentMessageRequest,
-  type SendSubagentMessageResult,
-  type SessionHistoryPage,
   type SessionInfo,
   type SessionListOptions,
-  type SessionTreeResponse,
-  type SessionTrajectoryResponse,
   type SetModel,
   type SetOrchestrator,
   type StopSubagentRequest,
-  type StopSubagentResult,
-  type WorkspaceInfo,
 } from '../ipc'
 import {
   appInfoRpcSchema,
@@ -127,7 +127,7 @@ export function createWebSessionMethods(
         abortSubmissionResultSchema
       ),
 
-    getModels: () => client.rpc<ModelInfo[]>('models.list'),
+    getModels: () => client.rpc('models.list', {}, z.array(modelInfoSchema)),
 
     setModel: async (payload: SetModel): Promise<void> => {
       const conversationId = requireActiveConversationId(state)
@@ -157,7 +157,7 @@ export function createWebSessionMethods(
 
     getUsageSummary: async () => EMPTY_USAGE_SUMMARY,
 
-    getWorkspaces: () => client.rpc<WorkspaceInfo[]>('workspaces.list'),
+    getWorkspaces: () => client.rpc('workspaces.list', {}, z.array(workspaceInfoSchema)),
     getSessions: (options?: SessionListOptions) =>
       client.rpc('sessions.list', options ? { ...options } : {}, z.array(sessionListItemSchema)),
 
@@ -185,7 +185,7 @@ export function createWebSessionMethods(
       const params: Record<string, unknown> = { conversationId }
       if (options?.limit !== undefined) params.limit = options.limit
       if (options?.beforeEntryId !== undefined) params.beforeEntryId = options.beforeEntryId
-      return client.rpc<SessionHistoryPage>('sessions.history', params)
+      return client.rpc('sessions.history', params, sessionHistoryPageSchema)
     },
 
     navigateSessionTree: async (
@@ -210,17 +210,19 @@ export function createWebSessionMethods(
 
     getSessionTree: (sessionPath: string, leafId?: string) => {
       const conversationId = parseConversationPath(sessionPath)
-      return client.rpc<SessionTreeResponse>(
+      return client.rpc(
         'sessions.tree',
-        leafId ? { conversationId, leafId } : { conversationId }
+        leafId ? { conversationId, leafId } : { conversationId },
+        sessionTreeResponseSchema
       )
     },
 
     getSessionTrajectory: (sessionPath: string, leafId?: string) => {
       const conversationId = parseConversationPath(sessionPath)
-      return client.rpc<SessionTrajectoryResponse>(
+      return client.rpc(
         'sessions.trajectory',
-        leafId ? { conversationId, leafId } : { conversationId }
+        leafId ? { conversationId, leafId } : { conversationId },
+        sessionTrajectoryResponseSchema
       )
     },
 
@@ -232,9 +234,9 @@ export function createWebSessionMethods(
     resolveMostRecentSubSessionPath: async () => null,
     readTaskSessionHistory: async () => [],
     stopSubagent: (payload: StopSubagentRequest) =>
-      client.rpc<StopSubagentResult>('subagents.stop', { ...payload }),
+      client.rpc('subagents.stop', { ...payload }, stopSubagentResultSchema),
     sendSubagentMessage: (payload: SendSubagentMessageRequest) =>
-      client.rpc<SendSubagentMessageResult>('subagents.sendMessage', { ...payload }),
+      client.rpc('subagents.sendMessage', { ...payload }, sendSubagentMessageResultSchema),
 
     newSession,
     setSessionName: async (name: string): Promise<void> => {
@@ -272,7 +274,7 @@ export function createWebSessionMethods(
     ) => {
       const params: Record<string, unknown> = { conversationId, beforeEntryId }
       if (limit !== undefined) params.limit = limit
-      return client.rpc<ConversationViewLoadOlderResult>('sessions.loadOlder', params)
+      return client.rpc('sessions.loadOlder', params, conversationViewLoadOlderResultSchema)
     },
     openConversationById,
   }

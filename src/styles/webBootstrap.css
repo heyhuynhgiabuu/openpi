@@ -90,6 +90,17 @@
   justify-content: center;
 }
 
+.web-pair-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.web-pair-actions button {
+  width: 100%;
+  justify-content: center;
+}
+
 .web-pair-hint {
   font-size: 12px;
   color: var(--mute);

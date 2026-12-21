@@ -1,7 +1,11 @@
 import { FolderOpen, X } from '@/lib/icons'
 import { createSignal, createTrackedEffect, For, Show } from 'solid-js'
+import { z } from 'zod'
 import type { DaemonClient } from '../../lib/daemon/daemonClient'
-import type { WorkspaceInfo } from '../../lib/ipc'
+import { workspaceInfoSchema, type WorkspaceInfo } from '../../lib/ipc'
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export interface WebWorkspacePickerModalProps {
   readonly open: boolean
@@ -14,14 +18,17 @@ export function WebWorkspacePickerModal(props: WebWorkspacePickerModalProps) {
   const [workspaces, setWorkspaces] = createSignal<WorkspaceInfo[]>([])
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+  let dialogEl: HTMLDivElement | undefined
 
   createTrackedEffect(() => {
     if (!props.open) return
     let active = true
+    const prevFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     setLoading(true)
     setError(null)
     void props.client
-      .rpc<WorkspaceInfo[]>('workspaces.list')
+      .rpc('workspaces.list', {}, z.array(workspaceInfoSchema))
       .then((list) => {
         if (active) setWorkspaces(list)
       })
@@ -32,28 +39,63 @@ export function WebWorkspacePickerModal(props: WebWorkspacePickerModalProps) {
         if (active) setLoading(false)
       })
 
+    queueMicrotask(() => {
+      if (active) dialogEl?.focus()
+    })
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
         props.onClose()
+        return
+      }
+      if (event.key === 'Tab' && dialogEl) {
+        const focusables = [...dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
+        if (focusables.length === 0) {
+          event.preventDefault()
+          dialogEl.focus()
+          return
+        }
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        const current = document.activeElement
+        if (event.shiftKey) {
+          if (current === first || current === dialogEl || !dialogEl.contains(current)) {
+            event.preventDefault()
+            last.focus()
+          }
+        } else if (current === last || !dialogEl.contains(current)) {
+          event.preventDefault()
+          first.focus()
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => {
       active = false
       window.removeEventListener('keydown', onKeyDown)
+      if (prevFocused?.isConnected) prevFocused.focus()
     }
   })
 
   return (
     <Show when={props.open}>
-      <div class="web-ws-backdrop" onClick={props.onClose}>
+      <div
+        class="web-ws-backdrop"
+        role="presentation"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) props.onClose()
+        }}
+      >
         <div
+          ref={(el) => {
+            dialogEl = el
+          }}
           class="web-ws-dialog"
           role="dialog"
           aria-modal="true"
           aria-labelledby="web-ws-title"
-          onClick={(e) => e.stopPropagation()}
+          tabindex={-1}
         >
           <div class="web-ws-header">
             <h2 id="web-ws-title">Open registered workspace</h2>

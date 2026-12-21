@@ -1,4 +1,4 @@
-import { createSignal, Show } from 'solid-js'
+import { createSignal, createTrackedEffect, Show } from 'solid-js'
 import { DaemonRpcError, type DaemonClient } from '../../lib/daemon/daemonClient'
 import { OpenPiLogo } from '../ui/logo'
 
@@ -21,7 +21,10 @@ export function WebPairingGate(props: WebPairingGateProps) {
   const [code, setCode] = createSignal('')
   const [deviceName, setDeviceName] = createSignal(defaultDeviceName())
   const [submitting, setSubmitting] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(props.initialError ?? null)
+  const [error, setError] = createSignal<string | null>(null)
+  createTrackedEffect(() => {
+    setError(props.initialError ?? null)
+  })
 
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault()
@@ -39,6 +42,10 @@ export function WebPairingGate(props: WebPairingGateProps) {
     } catch (err) {
       if (err instanceof DaemonRpcError) {
         if (err.status === 429) setError('Too many pairing attempts. Wait a moment and retry.')
+        else if (err.code === 'forbidden_origin' || err.code === 'forbidden_host')
+          setError(
+            'This origin or host is blocked by the daemon. Start the daemon with --allowed-origin matching this URL and verify the Host header.'
+          )
         else if (err.status === 401 || err.status === 403)
           setError('Invalid or expired pairing code.')
         else setError(err.message)

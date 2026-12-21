@@ -1,4 +1,5 @@
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
+import { z } from 'zod'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TopBarMoreMenu } from '../src/components/TopBarMoreMenu'
 import { CustomizationsRail } from '../src/components/customizations/CustomizationsChrome'
@@ -11,8 +12,9 @@ import {
   resetRuntimeCapabilities,
   setRuntimeCapabilities,
 } from '../src/lib/daemon/runtimeCapabilities'
-import { createWebOpenPiAdapter } from '../src/lib/daemon/webOpenPiAdapter'
 import type { SseFrame } from '../src/lib/daemon/sseStream'
+import { createWebOpenPiAdapter } from '../src/lib/daemon/webOpenPiAdapter'
+import { ACTIVE_SESSION_STORAGE_KEY } from '../src/lib/daemon/webOpenPiState'
 import type { SessionReady } from '../src/lib/ipc'
 
 afterEach(() => {
@@ -35,44 +37,61 @@ function makeFakeClient() {
     thinkingLevel: 'medium',
     sessionName: `Session ${id}`,
   })
-  const rpc = vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
-    if (method === 'sessions.list') {
-      return [
-        {
-          path: 'durable://1',
-          id: 'durable-1',
-          cwd: '/repo',
-          workspacePath: '/repo',
-          workspaceName: 'repo',
-          title: 'First',
-          createdAt: '2026-01-01T00:00:00Z',
-          updatedAt: '2026-01-01T00:00:00Z',
-          messageCount: 1,
-          firstMessage: 'hi',
-          parentSessionPath: null,
-          inputTokens: 0,
-          outputTokens: 0,
-          cacheReadTokens: 0,
-          cacheWriteTokens: 0,
-          estimatedCostUsd: 0,
-          lastModel: '',
-        },
-      ]
+  let openMetaDeferred: { resolve: (value: SessionReady) => void } | null = null
+  const rpc = vi.fn(
+    async (
+      method: string,
+      params: Record<string, unknown> = {},
+      schema?: z.ZodType<unknown, z.ZodTypeDef, unknown>
+    ) => {
+      let result: unknown = null
+      if (method === 'sessions.list') {
+        result = [
+          {
+            path: 'durable://1',
+            id: 'durable-1',
+            cwd: '/repo',
+            workspacePath: '/repo',
+            workspaceName: 'repo',
+            title: 'First',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            messageCount: 1,
+            firstMessage: 'hi',
+            parentSessionPath: null,
+            inputTokens: 0,
+            outputTokens: 0,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+            cost: 0,
+            entryCount: 1,
+            branchCount: 1,
+            lastModel: '',
+            active: true,
+          },
+        ]
+      } else if (method === 'sessions.openMeta') {
+        if (openMetaDeferred) {
+          const deferred = openMetaDeferred
+          openMetaDeferred = null
+          result = await new Promise<SessionReady>((r) => (deferred.resolve = r))
+        } else {
+          result = readyFor(Number(params.conversationId))
+        }
+      } else if (method === 'sessions.create') {
+        result = { conversationId: 2, sessionPath: 'durable://2' }
+      } else if (method === 'sessions.fork') {
+        result = readyFor(3)
+      } else if (method === 'sessions.navigateTree') {
+        result = { cancelled: false, leafId: 'e2', activeConversationId: 4 }
+      } else if (method === 'prefs.get' && params.key === 'policy.sandbox_network_egress') {
+        throw new DaemonRpcError(403, 'forbidden_pref_key', 'Host-only')
+      } else if (method === 'workspaces.list') {
+        result = [{ path: '/repo', displayName: 'repo', lastOpenedAt: null, sessionCount: 1 }]
+      }
+      return schema ? schema.parse(result) : result
     }
-    if (method === 'sessions.openMeta') return readyFor(Number(params.conversationId))
-    if (method === 'sessions.create') return { conversationId: 2, sessionPath: 'durable://2' }
-    if (method === 'sessions.fork') return readyFor(3)
-    if (method === 'sessions.navigateTree') {
-      return { cancelled: false, leafId: 'e2', activeConversationId: 4 }
-    }
-    if (method === 'prefs.get' && params.key === 'policy.sandbox_network_egress') {
-      throw new DaemonRpcError(403, 'forbidden_pref_key', 'Host-only')
-    }
-    if (method === 'workspaces.list') {
-      return [{ path: '/repo', displayName: 'repo', lastOpenedAt: null, sessionCount: 1 }]
-    }
-    return null
-  })
+  )
   const client: DaemonClient = {
     baseUrl: 'http://127.0.0.1:8788',
     pair: vi.fn(async (code: string) => {
@@ -80,11 +99,7 @@ function makeFakeClient() {
       throw new DaemonRpcError(401, 'invalid_code', 'Invalid code')
     }),
     health: vi.fn(async () => ({ ok: true })),
-    capabilities: vi.fn(async () => ({
-      controlEnabled: true,
-      hasActiveSession: false,
-      multiSession: true,
-    })),
+    capabilities: vi.fn(async () => ({ controlEnabled: true, hasActiveSession: false })),
     // SAFETY: test double matches `DaemonClient.rpc` generic signature for invoked routes.
     rpc: rpc as DaemonClient['rpc'],
     openGlobalEvents: vi.fn(({ onFrame }) => {
@@ -102,10 +117,61 @@ function makeFakeClient() {
     rpc,
     convClosers,
     emitGlobal: (frame: SseFrame) => globalHandler?.(frame),
+    deferNextOpenMeta: () => {
+      const holder: { resolve: (value: SessionReady) => void } = {
+        resolve: () => undefined,
+      }
+      openMetaDeferred = holder
+      return (id: number) => holder.resolve(readyFor(id))
+    },
   }
 }
 
 describe('WebOpenPiAdapter', () => {
+  it('replays initial SessionReady to multiple subscribers until the next live emit', async () => {
+    const fake = makeFakeClient()
+    const adapter = createWebOpenPiAdapter({
+      client: fake.client,
+      requestWorkspacePick: async () => ({ cancelled: false, path: '/repo' }),
+    })
+
+    await adapter.bootstrap()
+    const first: Array<string | null | undefined> = []
+    const second: Array<string | null | undefined> = []
+    adapter.api.onSessionReady((r) => first.push(r.sessionFile))
+    adapter.api.onSessionReady((r) => second.push(r.sessionFile))
+    await Promise.resolve()
+
+    expect(first).toEqual(['durable://1'])
+    expect(second).toEqual(['durable://1'])
+    adapter.dispose()
+  })
+
+  it('does not write sessionStorage or emit when disposed mid-flight', async () => {
+    const fake = makeFakeClient()
+    const adapter = createWebOpenPiAdapter({
+      client: fake.client,
+      requestWorkspacePick: async () => ({ cancelled: false, path: '/repo' }),
+    })
+    const seen: Array<string | null | undefined> = []
+    adapter.api.onSessionReady((r) => seen.push(r.sessionFile))
+
+    const resolveOpen = fake.deferNextOpenMeta()
+    const bootPromise = adapter.bootstrap()
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith(
+        'sessions.openMeta',
+        { conversationId: 1 },
+        expect.anything()
+      )
+    )
+    adapter.dispose()
+    resolveOpen(1)
+    await bootPromise
+
+    expect(seen).toEqual([])
+    expect(sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull()
+  })
   it('manages per-tab sessions, branch navigation, SSE subscriptions, dismissed prompts, forbidden prefs, and safe external links', async () => {
     const fake = makeFakeClient()
     const adapter = createWebOpenPiAdapter({

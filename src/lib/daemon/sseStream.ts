@@ -21,7 +21,7 @@ export class SseParser {
   private buffer = ''
 
   push(chunk: string): SseFrame[] {
-    this.buffer += chunk.replace(/\r\n/g, '\n')
+    this.buffer = (this.buffer + chunk).replace(/\r\n/g, '\n')
     const frames: SseFrame[] = []
     let index = this.buffer.indexOf('\n\n')
     while (index !== -1) {
