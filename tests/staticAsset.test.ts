@@ -38,6 +38,8 @@ describe('electron/remote/staticAsset', () => {
     expect(negotiateEncoding('gzip;q=1, br;q=0.5')).toBe('gzip')
     expect(negotiateEncoding('br;q=0.5, br;q=0, gzip;q=0.2')).toBe('gzip')
     expect(negotiateEncoding('br;q=2, gzip;q=abc')).toBe('identity')
+    expect(negotiateEncoding('br;q=0;q=1')).toBe('identity')
+    expect(negotiateEncoding('br;foo=bar')).toBe('identity')
     expect(negotiateEncoding('*')).toBe('identity')
     expect(negotiateEncoding('deflate, zstd')).toBe('identity')
     expect(negotiateEncoding(`br, ${'x'.repeat(520)}`)).toBe('identity')

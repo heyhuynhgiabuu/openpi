@@ -110,10 +110,25 @@ describe('daemon/webUi startup-manifest static server', () => {
     expect(indexResp2.body()).toContain('Updated')
 
     const jsResp = makeFakeResponse()
-    expect(await serveWebUiRequest(manifest, '/assets/app-123.js', jsResp.res)).toBe(true)
+    expect(
+      await serveWebUiRequest(manifest, '/assets/app-123.js', jsResp.res, makeFakeRequest('br'))
+    ).toBe(true)
     expect(jsResp.headers()['cache-control']).toBe('public, max-age=31536000, immutable')
     expect(jsResp.headers()['content-type']).toBe('text/javascript; charset=utf-8')
     expect(jsResp.headers().vary).toBe('Accept-Encoding')
+    expect(jsResp.headers()['content-encoding']).toBeUndefined()
+    // Small immutable assets still hit LRU cache when requested with `br`.
+    unlinkSync(path.join(assetsDir, 'app-123.js'))
+    const jsCachedResp = makeFakeResponse()
+    expect(
+      await serveWebUiRequest(
+        manifest,
+        '/assets/app-123.js',
+        jsCachedResp.res,
+        makeFakeRequest('br')
+      )
+    ).toBe(true)
+    expect(jsCachedResp.body()).toBe('console.log(1)')
 
     const fontResp = makeFakeResponse()
     expect(

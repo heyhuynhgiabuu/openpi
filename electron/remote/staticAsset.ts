@@ -37,6 +37,7 @@ export function negotiateEncoding(acceptEncoding: string | string[] | undefined)
     if (token !== 'br' && token !== 'gzip') continue
 
     let q = 1
+    let sawQ = false
     let valid = true
     for (let i = 1; i < segments.length; i += 1) {
       const param = (segments[i] ?? '').trim()
@@ -48,11 +49,11 @@ export function negotiateEncoding(acceptEncoding: string | string[] | undefined)
       }
       const key = param.slice(0, eq).trim().toLowerCase()
       const value = param.slice(eq + 1).trim()
-      if (key !== 'q') continue
-      if (!Q_VALUE_RE.test(value)) {
+      if (key !== 'q' || sawQ || !Q_VALUE_RE.test(value)) {
         valid = false
         break
       }
+      sawQ = true
       q = Number(value)
     }
     if (!valid) continue

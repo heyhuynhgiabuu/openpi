@@ -100,8 +100,8 @@ export async function serveShellFile(
     cached.size === stat.size &&
     cached.mtimeNs === stat.mtimeNs
   ) {
-    await handle.close().catch(() => undefined)
     setShellCacheEntry(cacheKey, cached)
+    await handle.close().catch(() => undefined)
     writeStaticAssetResponse(response, {
       body: cached.encoded.body,
       contentType: spec.type,

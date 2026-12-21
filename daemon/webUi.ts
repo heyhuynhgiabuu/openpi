@@ -220,7 +220,7 @@ async function loadEncodedAsset(
     const raw = await readRegularFileNoFollow(asset.filePath)
     if (!raw) return null
     const encoded = await compressAssetBuffer(raw, requestedEncoding)
-    if (encoded.encoding === requestedEncoding) storeCacheEntry(state, key, encoded)
+    storeCacheEntry(state, key, encoded)
     return encoded
   })().finally(() => {
     state.inFlight.delete(key)
