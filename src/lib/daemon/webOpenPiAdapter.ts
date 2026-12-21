@@ -8,12 +8,16 @@ import type {
   SessionEvent,
   SessionReady,
 } from '../ipc'
-import type { DaemonClient } from './daemonClient'
+import { DaemonRpcError, type DaemonClient } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
 import { createWebResourceMethods } from './webOpenPiResources'
 import { createWebSessionMethods } from './webOpenPiSession'
-import { createWebTabState, readStoredActiveSession } from './webOpenPiState'
+import {
+  createWebTabState,
+  readStoredActiveSession,
+  writeStoredActiveSession,
+} from './webOpenPiState'
 import { createWebDesktopStubs } from './webOpenPiStubs'
 
 export interface WebOpenPiAdapterOptions {
@@ -63,9 +67,10 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
       subscribeSet(state.notificationsUpdates, cb),
     onPermissionsChanged: (cb: () => void) => subscribeSet(state.permissionsChanged, cb),
     onExtensionUiRequest: (cb: (request: ExtensionUiRequest) => void) =>
-      subscribeSet(state.extensionUiRequests, cb),
+      state.subscribeExtensionUi(cb),
     resolveExtensionUi: async (response: ExtensionUiResponse): Promise<void> => {
       await options.client.rpc('gates.resolveExtensionUi', { ...response })
+      state.clearPendingExtensionUi(response.id)
     },
   } satisfies OpenPiAPI
 
@@ -94,12 +99,25 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         canPreviewHtml: false,
       })
       start()
+      const savedId = parseDurableConversationId(readStoredActiveSession())
+      if (savedId !== null) {
+        try {
+          await openConversationById(savedId)
+          return
+        } catch (err) {
+          if (disposed) return
+          if (!(err instanceof DaemonRpcError) || (err.status !== 404 && err.status !== 403)) {
+            throw err
+          }
+        }
+      }
       const sessions = await sessionMethods.getSessions({ limit: 50 })
       if (disposed) return
-      const savedPath = readStoredActiveSession()
-      const target =
-        (savedPath ? sessions.find((s) => s.path === savedPath) : undefined) ?? sessions[0]
-      if (!target) return
+      const target = sessions[0]
+      if (!target) {
+        if (savedId !== null) writeStoredActiveSession(null)
+        return
+      }
       const conversationId = parseDurableConversationId(target.path)
       if (conversationId === null) return
       await openConversationById(conversationId)

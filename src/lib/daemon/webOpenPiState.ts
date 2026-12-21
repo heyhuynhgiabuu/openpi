@@ -107,6 +107,8 @@ export interface WebTabState {
   setActiveSession(ready: SessionReady): void
   openConversationStream(conversationId: number): void
   closeConversationStream(conversationId: number): void
+  subscribeExtensionUi(listener: (req: ExtensionUiRequest) => void): () => void
+  clearPendingExtensionUi(id: string): void
   handleGlobalFrame(frame: SseFrame): void
   handleSseStatus(status: SseStatus): void
   dispose(): void
@@ -124,6 +126,7 @@ export function createWebTabState(
   const notificationsUpdates = new Set<(snapshot: NotificationSnapshot) => void>()
   const permissionsChanged = new Set<() => void>()
   const extensionUiRequests = new Set<(req: ExtensionUiRequest) => void>()
+  const pendingExtensionUi = new Map<string, ExtensionUiRequest>()
   const conversationStreams = new Map<number, () => void>()
   let disposed = false
 
@@ -195,6 +198,27 @@ export function createWebTabState(
       prev()
     },
 
+    subscribeExtensionUi(listener: (req: ExtensionUiRequest) => void): () => void {
+      extensionUiRequests.add(listener)
+      // Replay approvals that arrived on the global stream before `App` mounted.
+      const snapshot = [...pendingExtensionUi.values()]
+      if (snapshot.length > 0) {
+        queueMicrotask(() => {
+          if (disposed || !extensionUiRequests.has(listener)) return
+          for (const req of snapshot) {
+            if (pendingExtensionUi.get(req.id) === req) listener(req)
+          }
+        })
+      }
+      return () => {
+        extensionUiRequests.delete(listener)
+      }
+    },
+
+    clearPendingExtensionUi(id: string): void {
+      pendingExtensionUi.delete(id)
+    },
+
     handleGlobalFrame(frame: SseFrame): void {
       switch (frame.event) {
         case 'control_update': {
@@ -227,6 +251,7 @@ export function createWebTabState(
         case 'extension_ui_request': {
           const parsed = extensionUiRequestSchema.safeParse(frame.data)
           if (parsed.success) {
+            pendingExtensionUi.set(parsed.data.id, parsed.data)
             for (const cb of [...extensionUiRequests]) cb(parsed.data)
           }
           return
@@ -234,6 +259,7 @@ export function createWebTabState(
         case 'extension_ui_dismissed': {
           const parsed = extensionUiDismissedSchema.safeParse(frame.data)
           if (parsed.success) {
+            pendingExtensionUi.delete(parsed.data.id)
             emitSessionEvent({
               type: 'ui_prompt_end',
               id: parsed.data.id,
@@ -249,6 +275,7 @@ export function createWebTabState(
     },
 
     handleSseStatus(status: SseStatus): void {
+      if (status === 'reconnecting' || status === 'closed') pendingExtensionUi.clear()
       onStreamStatus?.(status)
     },
 
@@ -264,6 +291,7 @@ export function createWebTabState(
       notificationsUpdates.clear()
       permissionsChanged.clear()
       extensionUiRequests.clear()
+      pendingExtensionUi.clear()
     },
   }
   return state

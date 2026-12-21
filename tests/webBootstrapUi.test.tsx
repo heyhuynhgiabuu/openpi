@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PermissionsPane } from '../src/components/customizations/PermissionsPane'
 import { searchSettings } from '../src/components/customizations/settingsSearchIndex'
 import { WebBootstrap } from '../src/components/web/WebBootstrap'
 import { WebPairingGate } from '../src/components/web/WebPairingGate'
@@ -11,7 +12,8 @@ import {
   resetRuntimeCapabilities,
   setRuntimeCapabilities,
 } from '../src/lib/daemon/runtimeCapabilities'
-import { SseParser } from '../src/lib/daemon/sseStream'
+import { SseParser, type SseFrame } from '../src/lib/daemon/sseStream'
+import { createWebOpenPiAdapter } from '../src/lib/daemon/webOpenPiAdapter'
 import { ACTIVE_SESSION_STORAGE_KEY } from '../src/lib/daemon/webOpenPiState'
 
 afterEach(() => {
@@ -141,5 +143,130 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
     expect(parser.push('\ndata: {"ok":true}\r\n\r\n')).toEqual([
       { event: 'ping', data: { ok: true } },
     ])
+  })
+
+  it('replays pending extension_ui_request frames until dismissed', async () => {
+    const holder: { emit: (frame: SseFrame) => void } = { emit: () => undefined }
+    const client = makeStubClient({
+      openGlobalEvents: vi.fn(({ onFrame }) => {
+        holder.emit = onFrame
+        return vi.fn()
+      }),
+    })
+    const adapter = createWebOpenPiAdapter({
+      client,
+      requestWorkspacePick: async () => ({ cancelled: true }),
+    })
+    adapter.start()
+    const req = { id: 'gate:42', method: 'confirm' as const, title: 'Allow write?' }
+    holder.emit({ event: 'extension_ui_request', data: req })
+
+    const seen: unknown[] = []
+    adapter.api.onExtensionUiRequest((item) => seen.push(item))
+    await Promise.resolve()
+    expect(seen).toEqual([req])
+
+    holder.emit({ event: 'extension_ui_dismissed', data: { id: 'gate:42' } })
+    const afterDismiss: unknown[] = []
+    adapter.api.onExtensionUiRequest((item) => afterDismiss.push(item))
+    await Promise.resolve()
+    expect(afterDismiss).toEqual([])
+    adapter.dispose()
+  })
+
+  it('opens saved durable ID directly on reload and falls back to list only on 404/403', async () => {
+    sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, 'durable://99')
+    const makeReady = (id: number) => ({
+      runtime: 'durable' as const,
+      sessionId: `durable-${id}`,
+      sessionFile: `durable://${id}`,
+      cwd: '/repo',
+      rootCwd: '/repo',
+      model: null,
+      thinkingLevel: 'medium',
+      sessionName: `Session ${id}`,
+    })
+    let missing99 = false
+    const rpc = vi.fn(async (method: string, params: Record<string, unknown> = {}, schema) => {
+      let result: unknown = []
+      if (method === 'sessions.openMeta') {
+        if (params.conversationId === 99 && missing99) {
+          throw new DaemonRpcError(404, 'not_found', 'Missing')
+        }
+        result = makeReady(Number(params.conversationId))
+      } else if (method === 'sessions.list') {
+        result = [
+          {
+            path: 'durable://1',
+            id: 'durable-1',
+            cwd: '/repo',
+            workspacePath: '/repo',
+            workspaceName: 'repo',
+            title: 'Other',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            messageCount: 1,
+            firstMessage: 'hi',
+            parentSessionPath: null,
+            inputTokens: 0,
+            outputTokens: 0,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+            cost: 0,
+            entryCount: 1,
+            branchCount: 1,
+            lastModel: '',
+            active: true,
+          },
+        ]
+      }
+      return schema ? schema.parse(result) : result
+    }) as DaemonClient['rpc']
+    const adapter1 = createWebOpenPiAdapter({
+      client: makeStubClient({ rpc }),
+      requestWorkspacePick: async () => ({ cancelled: true }),
+    })
+    await adapter1.bootstrap()
+    expect(sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBe('durable://99')
+    expect(rpc).not.toHaveBeenCalledWith('sessions.list', expect.anything(), expect.anything())
+    adapter1.dispose()
+
+    missing99 = true
+    const adapter2 = createWebOpenPiAdapter({
+      client: makeStubClient({ rpc }),
+      requestWorkspacePick: async () => ({ cancelled: true }),
+    })
+    await adapter2.bootstrap()
+    expect(sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBe('durable://1')
+    adapter2.dispose()
+  })
+
+  it('hides host-only policy switches and search entries in Web mode', async () => {
+    setRuntimeCapabilities({
+      isWebMode: true,
+      canManageRemoteHost: false,
+      canUpdateApp: false,
+    })
+    flush()
+    expect(
+      searchSettings('egress').some((group) =>
+        group.items.some((item) => item.id.startsWith('policy-'))
+      )
+    ).toBe(false)
+    const getPref = vi.fn(async () => null)
+    window.openpi = {
+      getPref,
+      setPref: vi.fn(async () => undefined),
+      getPermissionSettings: vi.fn(async () => ({
+        localMode: 'scoped',
+        remoteMode: 'scoped',
+        rules: [],
+      })),
+      // SAFETY: test supplies only the IPC methods read by `PermissionsPane`.
+    } as unknown as typeof window.openpi
+    const pane = render(() => <PermissionsPane highlightedSectionId={null} onError={vi.fn()} />)
+    await waitFor(() => expect(pane.getByText('This computer')).toBeTruthy())
+    expect(pane.queryByText(/Sandbox agent network egress/)).toBeNull()
+    expect(getPref).not.toHaveBeenCalled()
   })
 })

@@ -26,7 +26,6 @@ import {
   type ThemeTokens,
   type WorkspaceSummaryInfo,
 } from '../ipc'
-import { DaemonRpcError } from './daemonClient'
 import type { WebTabState } from './webOpenPiState'
 
 const updatedCountSchema = z.object({ updated: z.number().int().nonnegative() })
@@ -178,33 +177,10 @@ export function createWebResourceMethods(state: WebTabState) {
     clearWebSearchConfig: () =>
       client.rpc('webTools.clearConfig', {}, webToolsMutationResultSchema),
 
-    getPref: async (key: string): Promise<string | null> => {
-      try {
-        return await client.rpc('prefs.get', { key }, prefValueSchema)
-      } catch (err) {
-        if (
-          err instanceof DaemonRpcError &&
-          err.status === 403 &&
-          err.code === 'forbidden_pref_key'
-        ) {
-          return null
-        }
-        throw err
-      }
-    },
+    getPref: (key: string): Promise<string | null> =>
+      client.rpc('prefs.get', { key }, prefValueSchema),
     setPref: async (key: string, value: string): Promise<void> => {
-      try {
-        await client.rpc('prefs.set', { key, value })
-      } catch (err) {
-        if (
-          err instanceof DaemonRpcError &&
-          err.status === 403 &&
-          err.code === 'forbidden_pref_key'
-        ) {
-          return
-        }
-        throw err
-      }
+      await client.rpc('prefs.set', { key, value })
     },
 
     getPermissionSettings: () =>

@@ -84,8 +84,6 @@ function makeFakeClient() {
         result = readyFor(3)
       } else if (method === 'sessions.navigateTree') {
         result = { cancelled: false, leafId: 'e2', activeConversationId: 4 }
-      } else if (method === 'prefs.get' && params.key === 'policy.sandbox_network_egress') {
-        throw new DaemonRpcError(403, 'forbidden_pref_key', 'Host-only')
       } else if (method === 'workspaces.list') {
         result = [{ path: '/repo', displayName: 'repo', lastOpenedAt: null, sessionCount: 1 }]
       }
@@ -208,8 +206,6 @@ describe('WebOpenPiAdapter', () => {
       kind: 'gate',
       title: '',
     })
-
-    expect(await adapter.api.getPref('policy.sandbox_network_egress')).toBeNull()
 
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     await expect(adapter.api.openExternal('javascript:alert(1)')).rejects.toThrow(/http/)

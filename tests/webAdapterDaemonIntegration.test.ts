@@ -120,6 +120,13 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
       expect((await adapter.api.getSettings()).global).toEqual({})
       expect((await adapter.api.getPermissionSettings()).rules).toEqual([])
       expect((await adapter.api.getProviders())[0]?.id).toBe('anthropic')
+      await expect(adapter.api.getPref('policy.sandbox_network_egress')).rejects.toMatchObject({
+        status: 403,
+        code: 'forbidden_pref_key',
+      })
+      await expect(
+        adapter.api.setPref('policy.sandbox_network_egress', 'true')
+      ).rejects.toMatchObject({ status: 403, code: 'forbidden_pref_key' })
       adapter.dispose()
     } finally {
       await db.close()

@@ -159,6 +159,7 @@ export function searchSettings(
     if (item.id.startsWith(hiddenPrefix)) continue
     if (!caps.canManageRemoteHost && item.tab === 'remote') continue
     if (!caps.canUpdateApp && item.sectionId === 'updates') continue
+    if (caps.isWebMode && item.id.startsWith('policy-')) continue
     const title = item.title.toLowerCase()
     const section = item.sectionLabel.toLowerCase()
     const tab = item.tabLabel.toLowerCase()

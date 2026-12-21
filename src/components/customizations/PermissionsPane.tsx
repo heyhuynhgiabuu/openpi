@@ -1,4 +1,5 @@
 import { createSignal, onCleanup, onSettled, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import {
   DEFAULT_POLICY_PREFERENCES,
   loadPolicyPreferences,
@@ -34,6 +35,10 @@ export function PermissionsPane(props: PermissionsPaneProps) {
   })
 
   onSettled(() => {
+    if (runtimeCapabilities().isWebMode) {
+      setLoading(false)
+      return
+    }
     void policy
       .load()
       .catch((err) => props.onError(err instanceof Error ? err.message : String(err)))
