@@ -14,6 +14,7 @@ interface RemoteComposerProps {
   hasActiveSession: boolean
   multiSession?: boolean
   selectedConversationId?: number | null
+  disabled?: boolean
   onUnauthenticated: () => void
 }
 
@@ -28,14 +29,24 @@ export function RemoteComposer(props: RemoteComposerProps) {
   const [text, setText] = createSignal('')
   const [busy, setBusy] = createSignal(false)
   const [feedback, setFeedback] = createSignal<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  let requestSeq = 0
+
+  const activeConvId = (): number | null =>
+    props.multiSession ? (props.selectedConversationId ?? null) : null
+
+  const isStale = (seq: number, targetConvId: number | null): boolean =>
+    seq !== requestSeq || activeConvId() !== targetConvId
 
   createTrackedEffect(() => {
     void props.selectedConversationId
+    requestSeq += 1
+    setBusy(false)
     setFeedback(null)
   })
 
   const canSend = (): boolean =>
-    props.multiSession ? props.selectedConversationId != null : props.hasActiveSession
+    !props.disabled &&
+    (props.multiSession ? props.selectedConversationId != null : props.hasActiveSession)
 
   const placeholderText = (): string => {
     if (props.multiSession) {
@@ -81,11 +92,12 @@ export function RemoteComposer(props: RemoteComposerProps) {
     event.preventDefault()
     const trimmed = text().trim()
     if (!trimmed || busy() || !canSend()) return
+    const currentMode = mode()
+    const convId = activeConvId()
+    const seq = ++requestSeq
     setBusy(true)
     setFeedback(null)
     try {
-      const currentMode = mode()
-      const convId = props.multiSession ? (props.selectedConversationId ?? null) : null
       if (convId !== null) {
         if (currentMode === 'prompt') await api.sendConversationPrompt(convId, trimmed)
         else if (currentMode === 'steer') await api.sendConversationSteer(convId, trimmed)
@@ -95,28 +107,41 @@ export function RemoteComposer(props: RemoteComposerProps) {
         else if (currentMode === 'steer') await api.sendSteer(trimmed)
         else await api.sendFollowUp(trimmed)
       }
+      if (isStale(seq, convId)) return
       setText('')
       setFeedback({ kind: 'ok', text: `Sent ${currentMode}.` })
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        props.onUnauthenticated()
+        return
+      }
+      if (isStale(seq, convId)) return
       handleError(err)
     } finally {
-      setBusy(false)
+      if (!isStale(seq, convId)) setBusy(false)
     }
   }
 
   const abort = async (): Promise<void> => {
     if (busy() || !canSend()) return
+    const convId = activeConvId()
+    const seq = ++requestSeq
     setBusy(true)
     setFeedback(null)
     try {
-      const convId = props.multiSession ? (props.selectedConversationId ?? null) : null
       if (convId !== null) await api.abortConversation(convId)
       else await api.abortSession()
+      if (isStale(seq, convId)) return
       setFeedback({ kind: 'ok', text: 'Abort sent.' })
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        props.onUnauthenticated()
+        return
+      }
+      if (isStale(seq, convId)) return
       handleError(err)
     } finally {
-      setBusy(false)
+      if (!isStale(seq, convId)) setBusy(false)
     }
   }
 

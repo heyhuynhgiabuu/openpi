@@ -23,7 +23,7 @@ node out/daemon/index.js key init --data-dir /var/lib/openpi
 export OPENPI_KEY_FILE=/var/lib/openpi/master.key
 ```
 
-Pass `--key-file <path>` to place the key elsewhere. `key init` writes the file with mode `0600` and refuses to overwrite an existing file or symlink. On Linux with `systemd`, you can alternatively supply the key via `LoadCredential=` (OpenPi scrubs `OPENPI_*` and `CREDENTIALS_DIRECTORY` from interactive PTY spawns).
+Pass `--key-file <path>` to place the key elsewhere. `key init` writes the file with mode `0600` and refuses to overwrite an existing file or symlink. On Linux with `systemd`, you can alternatively supply the key via `LoadCredential=openpi-master-key:/path/to/master.key` (OpenPi scrubs `OPENPI_*` and `CREDENTIALS_DIRECTORY` from interactive PTY spawns).
 
 ## 2. Configure provider credentials
 
@@ -95,7 +95,7 @@ The daemon prints a JSON line to stdout:
 | `--no-shell` | Disable serving the static PWA shell |
 | `--workspace <path>` | Register allowed local workspace directory (repeatable) |
 | `--allow-lan` | Opt in to non-loopback TCP bind (use behind Tailscale/HTTPS proxy) |
-| `--trust-proxy` | Trust first `X-Forwarded-Proto` token for `Origin` CSRF checks |
+| `--trust-proxy` | Trust first `X-Forwarded-Proto` token for `Origin` CSRF checks (also skips strict `Host` header pinning; use only on loopback behind a trusted proxy) |
 | `--allowed-origin <origin>` | Allow explicit `Origin` for CSRF checks (repeatable) |
 | `--control-enabled` | Enable prompt, steer, follow-up, abort, session create, and model switch endpoints |
 | `--print-pair-code` | Generate and print an initial 6-digit pairing code on startup |

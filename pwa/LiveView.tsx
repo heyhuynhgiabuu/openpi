@@ -199,6 +199,7 @@ export function LiveView(props: LiveViewProps) {
           hasActiveSession={props.hasActiveSession}
           multiSession={props.multiSession}
           selectedConversationId={props.selectedConversationId}
+          disabled={Boolean(streamNotice())}
           onUnauthenticated={props.onUnauthenticated}
         />
         <Show

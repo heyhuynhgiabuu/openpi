@@ -97,6 +97,7 @@ export function openEventStream(
           return
         }
         if (response.status === 404) {
+          void response.body?.cancel().catch(() => undefined)
           report('closed')
           onFrame({ event: 'not_found', data: {} })
           return

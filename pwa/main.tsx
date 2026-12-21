@@ -10,6 +10,7 @@ import type { Component } from 'solid-js'
 import { createTrackedEffect, createSignal, Show } from 'solid-js'
 import { render } from '@solidjs/web'
 import {
+  ApiError,
   api,
   clearToken,
   parseDurableConversationId,
@@ -37,6 +38,7 @@ const App: Component = () => {
     controlEnabled: false,
     hasActiveSession: false,
   })
+  const [capabilitiesLoaded, setCapabilitiesLoaded] = createSignal(false)
   const [turns, setTurns] = createSignal<TurnChanges | null>(null)
   const [unpairNotice, setUnpairNotice] = createSignal('')
   const [selectedConversationId, setSelectedConversationId] = createSignal<number | null>(null)
@@ -51,6 +53,7 @@ const App: Component = () => {
 
   const handleRevoked = (): void => {
     setSelectedConversationId(null)
+    setCapabilitiesLoaded(false)
     setUnpairNotice('This device was revoked on the desktop.')
     setPaired(false)
   }
@@ -59,17 +62,26 @@ const App: Component = () => {
   // drops back to the pair screen; a fresh pair opens a fresh stream.
   createTrackedEffect(() => {
     if (!paired()) return
+    let disposed = false
     let sawStreamCapabilities = false
     void refreshGates()
     void api
       .capabilities()
       .then((next) => {
+        if (disposed) return
         if (!sawStreamCapabilities) setCapabilities(next)
+        setCapabilitiesLoaded(true)
       })
-      .catch(() => {
-        // The stream attach frame will provide capabilities.
+      .catch((err: unknown) => {
+        if (disposed) return
+        if (err instanceof ApiError && err.status === 401) {
+          handleRevoked()
+          return
+        }
+        setCapabilitiesLoaded(true)
       })
     const close = openEventStream((frame) => {
+      if (disposed) return
       if (frame.event === 'unauthorized') {
         handleRevoked()
         return
@@ -81,10 +93,14 @@ const App: Component = () => {
         if (parsed.success) {
           sawStreamCapabilities = true
           setCapabilities(parsed.data)
+          setCapabilitiesLoaded(true)
         }
       }
     })
-    return close
+    return () => {
+      disposed = true
+      close()
+    }
   })
 
   createTrackedEffect(() => {
@@ -102,8 +118,10 @@ const App: Component = () => {
           }
         }
       })
-      .catch(() => {
-        // Users can still pick or create a session manually from the Sessions tab.
+      .catch((err: unknown) => {
+        if (!cancelled && err instanceof ApiError && err.status === 401) {
+          handleRevoked()
+        }
       })
     return () => {
       cancelled = true
@@ -126,6 +144,7 @@ const App: Component = () => {
   const unpair = (): void => {
     clearToken()
     setSelectedConversationId(null)
+    setCapabilitiesLoaded(false)
     setUnpairNotice('Pairing cleared on this device. The desktop device entry should be revoked.')
     setPaired(false)
   }
@@ -167,7 +186,7 @@ const App: Component = () => {
           onUnauthenticated={handleRevoked}
         />
 
-        <Show when={tab() === 'live'}>
+        <Show when={tab() === 'live' && capabilitiesLoaded()}>
           <LiveView
             controlEnabled={capabilities().controlEnabled}
             hasActiveSession={capabilities().hasActiveSession}

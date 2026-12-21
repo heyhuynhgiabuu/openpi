@@ -15,6 +15,7 @@ export function ModelSwitcher(props: ModelSwitcherProps) {
   const [models, setModels] = createSignal<RemoteModelInfo[]>([])
   const [busy, setBusy] = createSignal(false)
   const [feedback, setFeedback] = createSignal<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  let selectRef: HTMLSelectElement | undefined
   let requestSeq = 0
 
   onSettled(() => {
@@ -56,6 +57,13 @@ export function ModelSwitcher(props: ModelSwitcherProps) {
     return models().some((model) => encodeModelKey(model.provider, model.id) === key)
   })
 
+  // SolidJS does not re-apply <select value> when options are swapped after catalog load.
+  createTrackedEffect(() => {
+    const key = currentKey()
+    void models()
+    if (selectRef && selectRef.value !== key) selectRef.value = key
+  })
+
   const handleChange = async (rawValue: string): Promise<void> => {
     const decoded = decodeModelKey(rawValue)
     if (!decoded || rawValue === currentKey()) return
@@ -92,6 +100,7 @@ export function ModelSwitcher(props: ModelSwitcherProps) {
       <label class="form-field">
         <span class="muted">Model</span>
         <select
+          ref={selectRef}
           aria-label="Conversation model"
           value={currentKey()}
           disabled={props.disabled || busy()}
@@ -102,17 +111,20 @@ export function ModelSwitcher(props: ModelSwitcherProps) {
           </Show>
           <Show when={!hasCurrentInCatalog() ? props.currentModel : null}>
             {(current) => (
-              <option value={currentKey()}>
+              <option value={currentKey()} selected={true}>
                 {current().provider} · {current().modelId}
               </option>
             )}
           </Show>
           <For each={models()}>
-            {(model) => (
-              <option value={encodeModelKey(model.provider, model.id)}>
-                {model.provider} · {model.name}
-              </option>
-            )}
+            {(model) => {
+              const optionValue = encodeModelKey(model.provider, model.id)
+              return (
+                <option value={optionValue} selected={optionValue === currentKey()}>
+                  {model.provider} · {model.name}
+                </option>
+              )
+            }}
           </For>
         </select>
       </label>
