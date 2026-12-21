@@ -7,10 +7,7 @@ import {
   saveWebSearchConfigRequestSchema,
   setProviderKeySchema,
 } from '../../src/lib/ipc'
-import {
-  customProviderEntry,
-  type ModelsJsonProviderEntry,
-} from '../../electron/pi/customProviderEntry'
+import { customProviderEntry } from '../../electron/pi/customProviderEntry'
 import { discoverCustomizations } from '../../electron/services/customizations'
 import type { ConfigRpcDeps } from './configMethods'
 import { listThemeFiles, readThemeTokensFromRoots } from './themeReader'
@@ -33,7 +30,7 @@ const modelsJsonFileSchema = z
   .passthrough()
 
 interface ModelsJsonFile {
-  providers?: Record<string, ModelsJsonProviderEntry | unknown>
+  providers?: Record<string, unknown>
   [key: string]: unknown
 }
 

@@ -221,9 +221,8 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
         return { status: 409, body: { error: 'relay_rejected' } }
       }
       resolveFromRenderer(response)
-      pendingUi.delete(response.id)
       rememberSettled(response.id)
-      hub?.broadcastExtensionUiDismissed(response.id)
+      if (pendingUi.delete(response.id)) hub?.broadcastExtensionUiDismissed(response.id)
       return { status: 200, body: { ok: true, data: { resolved: true } } }
     },
 

@@ -88,7 +88,10 @@ export async function setupRpcTestServer(options: {
   }
   const fakeHost = {
     egressProxy: { isEnabled: () => false },
-    providers: { setProviderKey: hostCalls.setKey },
+    providers: {
+      setProviderKey: hostCalls.setKey,
+      reloadCustomProviders: vi.fn(async () => undefined),
+    },
     submitConversationInput: hostCalls.submit,
     createBackgroundConversation: hostCalls.create,
     abortConversation: vi.fn(async () => undefined),

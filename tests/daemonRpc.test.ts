@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WEB_UI_CSP } from '../daemon/webUi'
@@ -196,9 +196,15 @@ describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
     writeFileSync(
       path.join(ctx.agentDir, 'models.json'),
       JSON.stringify({
+        extraTopLevel: true,
         providers: {
           broken: null,
-          local: { name: 'Local', baseUrl: 'http://127.0.0.1:11434', models: [{ id: 'm1' }] },
+          local: {
+            name: 'Local',
+            baseUrl: 'http://127.0.0.1:11434',
+            models: [{ id: 'm1' }],
+            customField: 'keep',
+          },
         },
       })
     )
@@ -219,5 +225,16 @@ describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
         hasApiKey: false,
       },
     ])
+    const removed = await sendRaw(
+      ctx.server.port,
+      'POST',
+      '/api/rpc/providers.removeCustom',
+      ctx.headers,
+      JSON.stringify({ id: 'broken' })
+    )
+    expect(removed.status).toBe(200)
+    const rewritten = JSON.parse(readFileSync(path.join(ctx.agentDir, 'models.json'), 'utf8'))
+    expect(rewritten.extraTopLevel).toBe(true)
+    expect(rewritten.providers.local.customField).toBe('keep')
   })
 })

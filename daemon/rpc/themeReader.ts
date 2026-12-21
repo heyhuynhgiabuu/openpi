@@ -5,11 +5,9 @@ import { isPathInside } from '../hostConfig'
 
 const MAX_THEME_BYTES = 256 * 1024
 
+const sectionRecordSchema = z.record(z.string(), z.unknown())
 const themeJsonSchema = z
-  .object({
-    vars: z.record(z.string(), z.unknown()).optional(),
-    colors: z.record(z.string(), z.unknown()).optional(),
-  })
+  .object({ vars: z.unknown().optional(), colors: z.unknown().optional() })
   .passthrough()
 
 type ThemeJson = z.infer<typeof themeJsonSchema>
@@ -107,8 +105,10 @@ export function readThemeTokensFromRoots(
 ): { vars: Record<string, string>; colors: Record<string, string> } | null {
   const json = readThemeJson(filePath, agentDir, cwd)
   if (!json) return null
-  const rawVars = json.vars ?? {}
-  const rawColors = json.colors ?? {}
+  const varsParsed = sectionRecordSchema.safeParse(json.vars)
+  const colorsParsed = sectionRecordSchema.safeParse(json.colors)
+  const rawVars = varsParsed.success ? varsParsed.data : {}
+  const rawColors = colorsParsed.success ? colorsParsed.data : {}
 
   const vars: Record<string, string> = {}
   for (const [key, value] of Object.entries(rawVars)) {
