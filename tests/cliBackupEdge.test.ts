@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createBackup } from '../daemon/backupCore'
 import { sha256File } from '../daemon/backupCrypto'
 import { readAndValidateManifest } from '../daemon/backupManifest'
-import { restoreBackup } from '../daemon/backupRestore'
+import { formatKeyFileFixCmd, restoreBackup } from '../daemon/backupRestore'
 
 const nodeRequire = createRequire(import.meta.url)
 // SAFETY: Node >= 22.16 ships `node:sqlite` with `DatabaseSync`; createRequire avoids Vite 8 static bundling errors on Node 22.19.
@@ -209,8 +209,22 @@ describe('openpi backup & restore security edges', () => {
       passphrase: 'strong-passphrase-1',
       version: '0.11.1',
     })
-    expect(res.notices.join('\n')).toContain('daemon.json does not set keyFile')
-    expect(res.notices.join('\n')).toContain('--data-dir')
+    const notice = res.notices.join('\n')
+    expect(notice).toContain('daemon.json does not set keyFile')
+    expect(notice).toContain(
+      formatKeyFileFixCmd(path.join(targetDir, 'master.key'), targetDir, process.platform)
+    )
+    expect(formatKeyFileFixCmd("/tmp/a b'c/master.key", "/tmp/a b'c", 'darwin')).toBe(
+      `openpi config set keyFile '/tmp/a b'\\''c/master.key' --data-dir '/tmp/a b'\\''c'`
+    )
+    expect(
+      formatKeyFileFixCmd('C:\\Users\\Alice Smith\\master.key', 'C:\\Users\\Alice Smith', 'win32')
+    ).toBe(
+      'openpi config set keyFile "C:\\Users\\Alice Smith\\master.key" --data-dir "C:\\Users\\Alice Smith"'
+    )
+    expect(formatKeyFileFixCmd('\\\\srv\\sh\\master.key', '\\\\srv\\sh\\', 'win32')).toBe(
+      'openpi config set keyFile "\\\\srv\\sh\\master.key" --data-dir "\\\\srv\\sh\\\\"'
+    )
   })
 
   it('captures committed rows residing only in WAL without copying WAL sidecars', async () => {

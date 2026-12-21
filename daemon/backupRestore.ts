@@ -45,6 +45,18 @@ export interface RestoreResult {
   readonly notices: readonly string[]
 }
 
+export function formatKeyFileFixCmd(
+  restoredKeyPath: string,
+  targetDir: string,
+  platform: NodeJS.Platform
+): string {
+  const quoteArg = (val: string): string => {
+    if (platform !== 'win32') return `'${val.replaceAll("'", "'\\''")}'`
+    return `"${val.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
+  }
+  return `openpi config set keyFile ${quoteArg(restoredKeyPath)} --data-dir ${quoteArg(targetDir)}`
+}
+
 function verifySqliteQuickCheck(dbPath: string): void {
   const db = new DatabaseSync(dbPath, { readOnly: true })
   try {
@@ -165,9 +177,7 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
       )
     } else {
       const restoredKeyPath = path.join(targetDir, 'master.key')
-      const quoteArg = (val: string) =>
-        platform === 'win32' ? JSON.stringify(val) : `'${val.replaceAll("'", "'\\''")}'`
-      const fixCmd = `openpi config set keyFile ${quoteArg(restoredKeyPath)} --data-dir ${quoteArg(targetDir)}`
+      const fixCmd = formatKeyFileFixCmd(restoredKeyPath, targetDir, platform)
       const stagedCfg = readDaemonConfig(stageDir, { platform })
       if (
         stagedCfg?.keyFile &&
