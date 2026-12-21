@@ -17,12 +17,17 @@ export type RemoteHandlerId =
   | 'pair'
   | 'health'
   | 'capabilities'
+  | 'workspaces'
+  | 'models'
+  | 'providers'
   | 'session-list'
   | 'session'
   | 'session-prompt'
   | 'session-steer'
   | 'session-follow-up'
   | 'session-abort'
+  | 'conversation-create'
+  | 'conversation-model'
   | 'conversation-events'
   | 'conversation-prompt'
   | 'conversation-steer'
@@ -57,6 +62,9 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'GET', pattern: '/app.css', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },
   { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
+  { method: 'GET', pattern: '/api/workspaces', handler: 'workspaces', auth: 'bearer' },
+  { method: 'GET', pattern: '/api/models', handler: 'models', auth: 'bearer' },
+  { method: 'GET', pattern: '/api/providers', handler: 'providers', auth: 'bearer' },
   { method: 'GET', pattern: '/api/session-list', handler: 'session-list', auth: 'bearer' },
   { method: 'GET', pattern: '/api/session/:id', handler: 'session', auth: 'bearer' },
   { method: 'POST', pattern: '/api/session/prompt', handler: 'session-prompt', auth: 'bearer' },
@@ -68,6 +76,18 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
     auth: 'bearer',
   },
   { method: 'POST', pattern: '/api/session/abort', handler: 'session-abort', auth: 'bearer' },
+  {
+    method: 'POST',
+    pattern: '/api/conversations',
+    handler: 'conversation-create',
+    auth: 'bearer',
+  },
+  {
+    method: 'POST',
+    pattern: '/api/conversations/:id/model',
+    handler: 'conversation-model',
+    auth: 'bearer',
+  },
   {
     method: 'GET',
     pattern: '/api/conversations/:id/events',

@@ -43,6 +43,8 @@ describe('remote allowlist', () => {
 
   it('denies non-allowlisted mutation surfaces by omission — 501, never a handler', () => {
     const forbidden = [
+      ['POST', '/api/pair/begin'],
+      ['POST', '/api/auth/set-key'],
       ['POST', '/api/pty/write'],
       ['POST', '/api/git/stage'],
       ['POST', '/api/git/commit'],

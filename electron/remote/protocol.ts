@@ -69,11 +69,38 @@ export type DaemonPromptRequest = z.infer<typeof daemonPromptRequestSchema>
 export const remoteAbortRequestSchema = z.object({}).strict()
 export type RemoteAbortRequest = z.infer<typeof remoteAbortRequestSchema>
 
+/** Body of daemon POST /api/conversations (creates a background conversation in a registered workspace). */
+export const daemonCreateConversationSchema = z
+  .object({
+    cwd: z.string().trim().min(1).max(4096),
+    model: z
+      .object({
+        provider: z.string().trim().min(1).max(128),
+        modelId: z.string().trim().min(1).max(256),
+      })
+      .strict()
+      .optional(),
+    thinkingLevel: z.string().trim().min(1).max(32).optional(),
+  })
+  .strict()
+export type DaemonCreateConversationRequest = z.infer<typeof daemonCreateConversationSchema>
+
+/** Body of daemon POST /api/conversations/:id/model. */
+export const daemonSetModelSchema = z
+  .object({
+    provider: z.string().trim().min(1).max(128),
+    modelId: z.string().trim().min(1).max(256),
+    thinkingLevel: z.string().trim().min(1).max(32).optional(),
+  })
+  .strict()
+export type DaemonSetModelRequest = z.infer<typeof daemonSetModelSchema>
+
 /** Body of GET /api/capabilities and SSE `control_update` frames. */
 export interface RemoteCapabilities {
   controlEnabled: boolean
   hasActiveSession: boolean
   browserAvailable?: boolean
+  multiSession?: boolean
 }
 
 /** Body of GET /api/session/:id — trajectory rows for one authorized session. */

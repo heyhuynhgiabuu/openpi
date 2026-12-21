@@ -167,11 +167,14 @@ export function createDurableMainHost(
   })
   const { closeAll: closeViews, ...viewHandlers } = createDurableMainViewManager({
     getHarness,
+    getModelsRuntime,
+    getAgentDir,
     sessionIndex,
     getActiveCwd: () => active?.cwd ?? null,
     metaForConversation,
     authorizeSubagent: subagentHandlers.authorizeSubagentConversation,
     admitConversation: activity.admitConversation,
+    onSessionIndexChanged: deps.onSessionIndexChanged,
     assertOpen,
   })
   const commandDeps = createDurableCommandDeps({

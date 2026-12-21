@@ -31,6 +31,12 @@ import type { McpOAuthManager } from '../services/mcpOAuthManager'
 import type { PermissionStore } from '../services/permissionStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { WebSearchStore } from '../services/webSearchStore'
+import type {
+  CreateBackgroundConversationInput,
+  CreatedBackgroundConversation,
+  SetBackgroundModelInput,
+  SetBackgroundModelResult,
+} from './durableBackgroundOps'
 import type { DurableMainProviders } from './durableMainProviders'
 import type { NotificationCapture } from './notificationCapture'
 import type { SessionIndexStore } from './sessionIndex'
@@ -125,6 +131,10 @@ export interface DurableMainHost {
     text: string,
     requestId: string
   ): Promise<{ ok: true }>
+  createBackgroundConversation(
+    input: CreateBackgroundConversationInput
+  ): Promise<CreatedBackgroundConversation>
+  setBackgroundConversationModel(input: SetBackgroundModelInput): Promise<SetBackgroundModelResult>
   loadOlderEntries(
     conversationId: number,
     beforeEntryId: number,

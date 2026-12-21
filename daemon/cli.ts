@@ -1,114 +1,60 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { DAEMON_USAGE, parseDaemonCliArgs } from './cliArgs'
+import { runAuthCommand, runKeyInitCommand, runWorkspaceAddCommand } from './cliCommands'
 import { startOpenPiDaemon } from './runtime'
 import pkg from '../package.json' with { type: 'json' }
 
-interface ParsedCliArgs {
-  help: boolean
-  dataDir?: string
-  host?: string
-  port?: number
-  socketPath?: string
-  allowNonLoopback: boolean
-  trustProxy: boolean
-  allowedOrigins: string[]
-  printPairCode: boolean
-  controlEnabled: boolean
+function defaultShellDirFromBundle(): string {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../pwa')
 }
 
-const USAGE = `Usage: openpi-daemon [options]
-
-Options:
-  --data-dir <path>         Override OPENPI_DATA_DIR
-  --host <addr>             Bind host (default: 127.0.0.1)
-  --port <port>             Bind port (default: 8787; 0 for ephemeral)
-  --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)
-  --allow-lan               Allow non-loopback TCP bind (use behind Tailscale/HTTPS proxy)
-  --trust-proxy             Trust first X-Forwarded-Proto token for Origin checks
-  --allowed-origin <origin> Allow explicit Origin for CSRF checks (repeatable)
-  --control-enabled         Enable remote prompt/steer/follow-up/abort endpoints
-  --print-pair-code         Generate and print an initial 6-digit pairing code
-  --help                    Show this help message
-`
-
-function requireValue(argv: readonly string[], index: number, flag: string): string {
-  const value = argv[index + 1]
-  if (value === undefined || value.startsWith('--')) {
-    throw new Error(`Missing value for ${flag}`)
+async function runSubcommand(argv: readonly string[]): Promise<boolean> {
+  const [group, sub, ...rest] = argv
+  if (group === 'key' && sub === 'init') {
+    runKeyInitCommand(rest, { version: pkg.version })
+    return true
   }
-  return value
-}
-
-export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
-  const parsed: ParsedCliArgs = {
-    help: false,
-    allowNonLoopback: false,
-    trustProxy: false,
-    allowedOrigins: [],
-    printPairCode: false,
-    controlEnabled: false,
+  if (group === 'auth') {
+    await runAuthCommand(sub, rest, { version: pkg.version })
+    return true
   }
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]
-    switch (arg) {
-      case '--help':
-      case '-h':
-        parsed.help = true
-        break
-      case '--data-dir':
-        parsed.dataDir = requireValue(argv, i, arg)
-        i += 1
-        break
-      case '--host':
-        parsed.host = requireValue(argv, i, arg)
-        i += 1
-        break
-      case '--port': {
-        const raw = requireValue(argv, i, arg)
-        i += 1
-        if (!/^(?:0|[1-9]\d{0,4})$/.test(raw)) {
-          throw new Error(`Invalid --port value: "${raw}"`)
-        }
-        parsed.port = Number(raw)
-        break
-      }
-      case '--socket':
-        parsed.socketPath = requireValue(argv, i, arg)
-        i += 1
-        break
-      case '--allow-lan':
-        parsed.allowNonLoopback = true
-        break
-      case '--trust-proxy':
-        parsed.trustProxy = true
-        break
-      case '--allowed-origin':
-        parsed.allowedOrigins.push(requireValue(argv, i, arg))
-        i += 1
-        break
-      case '--print-pair-code':
-        parsed.printPairCode = true
-        break
-      case '--control-enabled':
-        parsed.controlEnabled = true
-        break
-      default:
-        throw new Error(`Unknown option: ${arg}`)
-    }
+  if (group === 'workspace' && sub === 'add') {
+    await runWorkspaceAddCommand(rest, { version: pkg.version })
+    return true
   }
-  return parsed
+  return false
 }
 
 async function main(): Promise<void> {
-  const args = parseDaemonCliArgs(process.argv.slice(2))
-  if (args.help) {
-    process.stdout.write(USAGE)
+  const rawArgv = process.argv.slice(2)
+  if (
+    rawArgv.length > 0 &&
+    (rawArgv[0] === 'key' || rawArgv[0] === 'auth' || rawArgv[0] === 'workspace')
+  ) {
+    if (rawArgv.includes('--help') || rawArgv.includes('-h')) {
+      process.stdout.write(DAEMON_USAGE)
+      return
+    }
+    const handled = await runSubcommand(rawArgv)
+    if (!handled) throw new Error(`Unknown subcommand: ${rawArgv.slice(0, 2).join(' ')}`)
     return
   }
+
+  const args = parseDaemonCliArgs(rawArgv)
+  if (args.help) {
+    process.stdout.write(DAEMON_USAGE)
+    return
+  }
+  const shellDir = args.noShell ? undefined : (args.shellDir ?? defaultShellDirFromBundle())
 
   const daemon = await startOpenPiDaemon({
     dataDir: args.dataDir,
     host: args.host,
     port: args.port,
     socketPath: args.socketPath,
+    shellDir,
+    workspaces: args.workspaces,
     allowNonLoopback: args.allowNonLoopback,
     trustProxy: args.trustProxy,
     allowedOrigins: args.allowedOrigins,
@@ -131,17 +77,25 @@ async function main(): Promise<void> {
     })
   )
 
-  if (args.printPairCode) {
+  const emitPairCode = (): void => {
     const pairing = daemon.auth.beginPairing()
     console.log(
       JSON.stringify({ event: 'pairing_code', code: pairing.code, expiresAt: pairing.expiresAt })
     )
   }
+  if (args.printPairCode) emitPairCode()
+
+  // Use SIGUSR2 (never SIGUSR1, which Node.js reserves for the V8 debugger inspector).
+  const onPairSignal = (): void => {
+    emitPairCode()
+  }
+  if (process.platform !== 'win32') process.on('SIGUSR2', onPairSignal)
 
   let shuttingDown = false
   const shutdown = (signal: string): void => {
     if (shuttingDown) return
     shuttingDown = true
+    if (process.platform !== 'win32') process.off('SIGUSR2', onPairSignal)
     console.log(JSON.stringify({ event: 'shutting_down', signal }))
     void daemon
       .stop()

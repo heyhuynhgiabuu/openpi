@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
+import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import {
   createDurableConversationControl,
   type DurableConversationControl,
@@ -49,6 +50,8 @@ export interface DurableMainViewManager extends DurableConversationControl {
 
 export function createDurableMainViewManager(deps: {
   getHarness: () => Promise<MultiDurableHarness>
+  getModelsRuntime?: () => Promise<OpenPiModelsRuntime>
+  getAgentDir?: () => string
   sessionIndex: SessionIndexStore
   getActiveCwd: () => string | null
   metaForConversation: (conversationId: number) => ConversationViewMeta
@@ -56,6 +59,7 @@ export function createDurableMainViewManager(deps: {
     conversationId: number
   ) => Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>
   admitConversation?: (conversationId: number) => Promise<boolean>
+  onSessionIndexChanged?: () => void
   assertOpen: () => void
 }): DurableMainViewManager {
   const viewSubs = new Map<string, () => Promise<void>>()
@@ -98,9 +102,12 @@ export function createDurableMainViewManager(deps: {
 
   const conversationControl = createDurableConversationControl({
     getHarness: deps.getHarness,
+    getModelsRuntime: deps.getModelsRuntime,
+    getAgentDir: deps.getAgentDir,
     sessionIndex: deps.sessionIndex,
     authorizeSubagent: deps.authorizeSubagent,
     admitConversation: deps.admitConversation,
+    onSessionIndexChanged: deps.onSessionIndexChanged,
     assertOpen: deps.assertOpen,
   })
   return {
