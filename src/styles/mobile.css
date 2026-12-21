@@ -220,7 +220,8 @@
   .composer-dropdown,
   .composer-model-dropdown,
   .composer-permission-menu,
-  .ctx-picker {
+  .ctx-picker,
+  .side-question-composer .ctx-picker {
     position: fixed;
     left: max(10px, env(safe-area-inset-left, 0px));
     right: max(10px, env(safe-area-inset-right, 0px));
@@ -238,7 +239,8 @@
     z-index: 650;
   }
 
-  .ctx-picker {
+  .ctx-picker,
+  .side-question-composer .ctx-picker {
     overflow: hidden;
   }
 
