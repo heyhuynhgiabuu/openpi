@@ -218,6 +218,7 @@ describe('createAttachTokenController', () => {
       },
     })
     await expect(ctrl.saveToken('new-secret')).rejects.toThrow(/regular file/i)
+    expect(await ctrl.loadToken()).toBeNull()
     expect(fs.readFileSync(decoy, 'utf8')).toBe('{"other":"keep"}\n')
   })
 })

@@ -33,9 +33,9 @@ function readFlagValue(argv: readonly string[], flag: string): string | null {
       i += 1
     } else if (arg?.startsWith(`${flag}=`)) {
       value = arg.slice(flag.length + 1).trim()
-      if (!value) throw new Error(`Missing value for ${flag}`)
     }
     if (value !== null) {
+      if (!value) throw new Error(`Missing value for ${flag}`)
       if (found !== null) throw new Error(`Duplicate flag: ${flag}`)
       found = value
     }

@@ -142,6 +142,7 @@ describe('daemon local attach token', () => {
         /simulated ENOSPC/
       )
       const rows = await deviceStore.list()
+      expect(rows).toHaveLength(1)
       expect(rows.every((r) => r.revokedAt !== null)).toBe(true)
       expect(fs.existsSync(tokenPath)).toBe(false)
     } finally {

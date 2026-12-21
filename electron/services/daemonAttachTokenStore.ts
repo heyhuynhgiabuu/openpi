@@ -117,38 +117,46 @@ export function createAttachTokenController(options: {
   }
 
   const platform = options.platform ?? process.platform
-  let writeQueue: Promise<void> = Promise.resolve()
-  const runSerialized = (work: () => Promise<void>): Promise<void> => {
-    const next = writeQueue.then(work, work)
-    writeQueue = next.catch(() => undefined)
+  let opQueue: Promise<void> = Promise.resolve()
+  const runSerialized = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = opQueue.then(work, work)
+    opQueue = next.then(
+      () => undefined,
+      () => undefined
+    )
     return next
   }
 
   return {
-    async loadToken(): Promise<string | null> {
-      if (memoryToken !== null) return memoryToken
-      let encoded: string | undefined
-      try {
-        encoded = readTokenMap(filePath, platform)[options.targetKey]
-      } catch {
-        return null
-      }
-      if (!encoded) return null
-      if (!(await options.cipher.isAvailable())) return null
-      try {
-        return await options.cipher.decrypt(Buffer.from(encoded, 'base64'))
-      } catch {
-        return null
-      }
+    loadToken(): Promise<string | null> {
+      return runSerialized(async () => {
+        if (memoryToken !== null) return memoryToken
+        let encoded: string | undefined
+        try {
+          encoded = readTokenMap(filePath, platform)[options.targetKey]
+        } catch {
+          return null
+        }
+        if (!encoded) return null
+        if (!(await options.cipher.isAvailable())) return null
+        try {
+          return await options.cipher.decrypt(Buffer.from(encoded, 'base64'))
+        } catch {
+          return null
+        }
+      })
     },
     saveToken(token: string): Promise<void> {
       return runSerialized(async () => {
-        memoryToken = token
-        if (!(await options.cipher.isAvailable())) return
+        if (!(await options.cipher.isAvailable())) {
+          memoryToken = token
+          return
+        }
         const encrypted = await options.cipher.encrypt(token)
         const map = readTokenMap(filePath, platform)
         map[options.targetKey] = encrypted.toString('base64')
         writeFileAtomic(filePath, `${JSON.stringify(map, null, 2)}\n`)
+        memoryToken = token
       })
     },
     clearToken(): Promise<void> {
