@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'so
 import type { ModelInfo, OpenPiOrchestratorView, SetOrchestrator } from '../../lib/ipc'
 import { formatThinkingLabel, levelsForModel } from '../../lib/modelThinking'
 import { ProviderIcon } from '../ui/ProviderIcon'
-import { ModelThinkingFlyout } from './ModelThinkingFlyout'
+import { MobileThinkingChips, ModelThinkingFlyout } from './ModelThinkingFlyout'
 import { OrchestratorPickerRow } from './OrchestratorPickerRow'
 
 const HOVER_CLOSE_DELAY_MS = 180
@@ -35,20 +35,16 @@ export function ModelPicker(props: ModelPickerProps) {
   let closeTimer: ReturnType<typeof setTimeout> | null = null
 
   const clearCloseTimer = () => {
-    if (closeTimer !== null) {
-      clearTimeout(closeTimer)
-      closeTimer = null
-    }
+    if (closeTimer === null) return
+    clearTimeout(closeTimer)
+    closeTimer = null
   }
-
   const resetSubmenus = () => {
     clearCloseTimer()
     setOrchSubmenuOpen(false)
     setHoveredPlainModel(null)
   }
-
   onCleanup(clearCloseTimer)
-
   createEffect(
     () => props.modelOpen,
     (open) => {
@@ -64,13 +60,11 @@ export function ModelPicker(props: ModelPickerProps) {
       closeTimer = null
     }, HOVER_CLOSE_DELAY_MS)
   }
-
   const openOrchSubmenu = () => {
     clearCloseTimer()
     setHoveredPlainModel(null)
     setOrchSubmenuOpen(true)
   }
-
   const handlePlainModelHover = (model: ModelInfo, rowEl: HTMLElement) => {
     clearCloseTimer()
     setOrchSubmenuOpen(false)
@@ -79,13 +73,10 @@ export function ModelPicker(props: ModelPickerProps) {
       return
     }
     setHoveredPlainModel(model)
-    if (dropdownEl) {
-      const top = Math.max(
-        4,
-        rowEl.getBoundingClientRect().top - dropdownEl.getBoundingClientRect().top
+    if (dropdownEl)
+      setPlainFlyoutTop(
+        Math.max(4, rowEl.getBoundingClientRect().top - dropdownEl.getBoundingClientRect().top)
       )
-      setPlainFlyoutTop(top)
-    }
   }
 
   const orchActive = createMemo(() => props.orchestrator?.enabled === true)
@@ -229,6 +220,13 @@ export function ModelPicker(props: ModelPickerProps) {
               </>
             )}
           </Show>
+
+          <MobileThinkingChips
+            model={props.currentModel}
+            orchActive={orchActive()}
+            thinkingLevel={props.thinkingLevel}
+            onSelect={selectPlainThinking}
+          />
 
           <div class="composer-model-list" onMouseLeave={() => scheduleCloseSubmenus()}>
             <For each={props.filteredModels()}>

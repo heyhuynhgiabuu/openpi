@@ -32,6 +32,7 @@ export type SidebarProps = Omit<
   onResizeEnd: () => void
   onNewSession: () => void
   onNewWorktreeSession?: () => void
+  onClose?: () => void
   /** Archived-mode rows + restore/delete come through the archive hook. */
   archive: Pick<
     ReturnType<typeof useAppArchive>,
@@ -88,12 +89,38 @@ export function Sidebar(props: SidebarProps) {
     setView('sessions')
     setSearchOpen(true)
   }
+  const closeIfMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) props.onClose?.()
+  }
+  const handleEscape = (e: KeyboardEvent) => {
+    if (
+      e.key !== 'Escape' ||
+      e.defaultPrevented ||
+      props.collapsed ||
+      typeof window === 'undefined' ||
+      window.innerWidth > 768 ||
+      document.querySelector('.view-menu-popover')
+    ) {
+      return
+    }
+    props.onClose?.()
+  }
   document.addEventListener('openpi:focus-sidebar-search', openSearch)
-  onCleanup(() => document.removeEventListener('openpi:focus-sidebar-search', openSearch))
+  document.addEventListener('keydown', handleEscape)
+  onCleanup(() => {
+    document.removeEventListener('openpi:focus-sidebar-search', openSearch)
+    document.removeEventListener('keydown', handleEscape)
+  })
 
   return (
     <Show when={!props.collapsed}>
       <nav class="app-sidebar" aria-label="Sessions">
+        <button
+          type="button"
+          class="sidebar-backdrop"
+          aria-label="Close sessions drawer"
+          onClick={() => props.onClose?.()}
+        />
         <div class="sidebar-panel" style={{ width: `${props.width}px` }}>
           <div class="sidebar-header">
             <span class="sidebar-heading">Sessions</span>
@@ -123,7 +150,10 @@ export function Sidebar(props: SidebarProps) {
               class="sidebar-new-session"
               title={`New session (${isMacPlatform() ? '⌘N' : 'Ctrl+N'})`}
               aria-label="New session"
-              onClick={props.onNewSession}
+              onClick={() => {
+                props.onNewSession()
+                closeIfMobile()
+              }}
             >
               <Plus size={14} />
               <span>New session</span>
@@ -135,7 +165,10 @@ export function Sidebar(props: SidebarProps) {
                   class="sidebar-row-action sidebar-new-worktree"
                   title={`New worktree session (${formatKeyLabel(KEYBINDING_CONFIG.newWorktreeSession.defaultKeys)})`}
                   aria-label="New worktree session"
-                  onClick={() => onNewWorktree()()}
+                  onClick={() => {
+                    onNewWorktree()()
+                    closeIfMobile()
+                  }}
                 >
                   <GitBranch size={13} />
                 </button>
@@ -161,7 +194,10 @@ export function Sidebar(props: SidebarProps) {
               pinnedSessions={props.pinnedSessions}
               groupBy={groupBy()}
               sortBy={sortBy()}
-              onSelectSession={props.onSelectSession}
+              onSelectSession={(path) => {
+                props.onSelectSession(path)
+                closeIfMobile()
+              }}
               onPinSession={props.onPinSession}
               onArchiveSession={props.onArchiveSession}
               onRenameSession={props.onRenameSession}

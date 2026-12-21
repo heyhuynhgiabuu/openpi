@@ -125,7 +125,7 @@ export interface NotificationInboxProps {
   badgeClass?: string
   iconSize?: number
   label?: string
-  placement?: 'bottom-start' | 'right-start'
+  placement?: 'bottom-start' | 'right-start' | 'top' | 'top-start'
 }
 
 export function NotificationInbox(props: NotificationInboxProps) {

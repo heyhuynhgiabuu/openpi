@@ -146,6 +146,9 @@ export function WorkbenchLayout(props: {
           onSelectSession={props.onSelectSession}
           onNewSession={props.onNewSession}
           onNewWorktreeSession={props.onNewWorktreeSession}
+          onClose={() => {
+            if (!props.sidebar.collapsed()) props.sidebar.toggleCollapsed()
+          }}
           onPinSession={props.archive.togglePinSession}
           onArchiveSession={(target: SessionListItem) =>
             props.archive.handleArchiveGroup(target.workspaceName || target.cwd, [target.path])

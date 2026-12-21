@@ -10,7 +10,12 @@ export function createComposerFocusController(
 ) {
   let pendingFocus = false
 
-  const canAutoFocus = () => !document.querySelector(OPEN_DIALOG_SELECTOR)
+  const isCoarsePointer = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+
+  const canAutoFocus = () => !isCoarsePointer() && !document.querySelector(OPEN_DIALOG_SELECTOR)
 
   const focusNow = (el: HTMLTextAreaElement | undefined): boolean => {
     if (!el || !el.isConnected || !canAutoFocus()) return false

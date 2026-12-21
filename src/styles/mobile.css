@@ -1,0 +1,408 @@
+/* Mobile & touch responsive overrides (imported last in main.css). */
+
+.topbar[data-web-browser='true'] .topbar-left-zone {
+  inline-size: 0;
+  overflow: hidden;
+}
+
+.app-shell {
+  height: 100%;
+  height: 100dvh;
+}
+
+.web-pair-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(24px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+    max(24px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .topbar {
+    height: calc(40px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0
+      env(safe-area-inset-left, 0px);
+  }
+
+  .topbar-left-zone {
+    inline-size: 0;
+    overflow: hidden;
+  }
+
+  .topbar-tab[data-active]:not(.topbar-tab--home),
+  .topbar-tab.is-active:not(.topbar-tab--home) {
+    min-inline-size: 72px;
+    max-inline-size: 140px;
+  }
+
+  .workbench-body {
+    flex-direction: column;
+  }
+
+  .app-rail {
+    order: 2;
+    inline-size: 100%;
+    block-size: auto;
+    min-block-size: 46px;
+    flex-direction: row;
+    justify-content: space-between;
+    border-inline-end: none;
+    border-block-start: 1px solid var(--hairline);
+    padding: 4px max(12px, env(safe-area-inset-right, 0px))
+      max(6px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  .app-rail-group {
+    flex-direction: row;
+    inline-size: auto;
+    gap: 8px;
+  }
+
+  .app-rail-btn {
+    min-inline-size: 40px;
+    min-block-size: 40px;
+    block-size: 40px;
+  }
+
+  .main-panel-conversation {
+    min-width: 0;
+  }
+
+  .session-subheader {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .session-subheader-context {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .session-subheader-report-btn {
+    position: relative;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+
+  /* Keep accessible label in DOM for screen readers and role queries. */
+  .session-subheader-report-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .app-sidebar {
+    position: fixed;
+    inset: 0;
+    z-index: 700;
+    border-inline-end: none;
+    background: transparent;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background: rgba(0, 0, 0, 0.55);
+    border: 0;
+    padding: 0;
+  }
+
+  .sidebar-panel {
+    position: relative;
+    z-index: 1;
+    width: min(300px, 85dvw) !important;
+    max-width: 85dvw;
+    height: 100svh;
+    background: var(--canvas);
+    border-inline-end: 1px solid var(--hairline);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  }
+
+  .sidebar-resize {
+    display: none;
+  }
+
+  .view-menu-popover,
+  .notification-popover {
+    z-index: 800;
+  }
+
+  [data-popper-positioner]:has(.view-menu-popover, .notification-popover) {
+    z-index: 800 !important;
+  }
+
+  .notification-popover {
+    width: min(340px, calc(100dvw - 16px));
+  }
+
+  .main-panel > .resize-handle {
+    display: none;
+  }
+
+  .main-panel-preview {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0;
+    z-index: 40;
+    border-left: none;
+    background: var(--canvas);
+  }
+
+  .empty-conversation {
+    padding: 0 16px 32px;
+  }
+
+  .message-list {
+    padding: 16px 12px 36px;
+    scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .history-load-more-wrap {
+    padding: 0 12px;
+  }
+
+  .main-panel-conversation .composer-wrap {
+    padding: 8px 10px 10px;
+  }
+
+  .main-panel-conversation .ask-dock-wrap {
+    padding: 0 10px 8px;
+  }
+
+  .user-msg-stack {
+    max-width: 90%;
+  }
+
+  .composer-hint:not([data-awaiting='true']) {
+    display: none;
+  }
+
+  .composer-inner .composer-picker {
+    position: static;
+  }
+
+  .customizations-overlay {
+    z-index: 850;
+  }
+
+  .customizations-modal {
+    z-index: 851;
+  }
+
+  .composer-dropdown,
+  .composer-model-dropdown,
+  .composer-permission-menu,
+  .ctx-picker {
+    left: 0;
+    right: 0;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .composer-permission-desc {
+    white-space: normal;
+  }
+
+  .overview-inline-slot {
+    inset: 8px;
+    width: auto;
+    max-width: none;
+  }
+
+  .web-status-banner {
+    top: calc(6px + env(safe-area-inset-top, 0px));
+  }
+
+  .modal-backdrop {
+    padding: calc(24px + env(safe-area-inset-top, 0px)) 12px
+      calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .modal-sheet {
+    width: 100%;
+    max-width: calc(100dvw - 24px);
+    max-height: calc(
+      100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .homescreen {
+    padding: 16px 12px;
+  }
+
+  .homescreen-main {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .homescreen-left {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+  }
+
+  .homescreen-usage {
+    padding-left: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .session-subheader-upstream {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .session-subheader-location-chip[data-location='local'] {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .customizations-modal {
+    top: 0;
+    left: 0;
+    transform: none;
+    width: 100dvw;
+    height: 100dvh;
+    border: none;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .customizations-rail {
+    max-height: none;
+  }
+
+  .customizations-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 6px;
+    padding: 6px 10px 10px;
+    scrollbar-width: none;
+  }
+
+  .customizations-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .customizations-nav-group {
+    flex-direction: row;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .customizations-nav-group-label,
+  .customizations-nav-divider {
+    display: none;
+  }
+
+  .customizations-nav-group-items {
+    flex-direction: row;
+    gap: 4px;
+  }
+
+  .customizations-tab {
+    width: auto;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .customizations-content {
+    padding: 16px 14px 24px;
+  }
+}
+
+@media (hover: none) {
+  .message-actions {
+    opacity: 0.85;
+  }
+
+  .sidebar-new-row .sidebar-new-worktree {
+    opacity: 1;
+  }
+
+  .composer-model-thinking-menu,
+  .composer-row-chevron {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) and (pointer: coarse) {
+  .topbar {
+    height: calc(44px + env(safe-area-inset-top, 0px));
+  }
+
+  .session-subheader {
+    block-size: auto;
+    min-block-size: 44px;
+  }
+
+  .workbench-body:has(.composer-box textarea:focus, .ctx-picker-input:focus, .cmd-search:focus)
+    .app-rail {
+    display: none;
+  }
+
+  .workbench-body:has(.composer-box textarea:focus, .ctx-picker-input:focus, .cmd-search:focus)
+    .main-panel-conversation
+    .composer-wrap {
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-rail-btn,
+  .topbar-tab-add,
+  .session-subheader-icon-btn,
+  .session-subheader-report-btn {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    block-size: 44px;
+  }
+
+  .composer-box textarea,
+  .floating-chat-input,
+  .cmd-search,
+  .ctx-picker-input,
+  .sidebar-search-input,
+  .web-pair-field input {
+    font-size: 16px;
+  }
+}
+
+/* Declared in mobile.css (imported last) so it overrides .composer-toolbar-divider in conversation.css. */
+@container composer (max-width: 480px) {
+  .composer-toolbar-divider,
+  .composer-tps-badge,
+  .composer-run-usage-badge {
+    display: none;
+  }
+
+  .composer-tool-btn {
+    padding: 0 6px;
+  }
+
+  .composer-tool-label {
+    max-width: 124px;
+  }
+}

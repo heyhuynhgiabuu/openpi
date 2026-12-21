@@ -1,5 +1,6 @@
 import { MonitorCog, PanelLeft, Search } from '@/lib/icons'
-import { Show } from 'solid-js'
+import { createMemo, Show } from 'solid-js'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
 import { formatKeyLabel } from '../../lib/keybindings'
 import { NotificationInbox } from '../sidebar/NotificationInbox'
@@ -13,8 +14,14 @@ export interface AppRailProps {
   onOpenSettings: () => void
 }
 
+const MOBILE_MEDIA_QUERY = '(max-width: 768px)'
+
 export function AppRail(props: AppRailProps) {
   const attention = () => Math.max(0, props.attentionCount)
+  const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY)
+  const inboxPlacement = createMemo<'top' | 'right-start'>(() =>
+    isMobile() ? 'top' : 'right-start'
+  )
 
   return (
     <nav class="app-rail" aria-label="Primary">
@@ -52,7 +59,7 @@ export function AppRail(props: AppRailProps) {
           triggerClass="app-rail-btn"
           badgeClass="app-rail-badge app-rail-badge--unread"
           iconSize={16}
-          placement="right-start"
+          placement={inboxPlacement()}
         />
       </div>
 

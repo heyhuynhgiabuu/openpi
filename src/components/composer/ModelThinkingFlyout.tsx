@@ -1,7 +1,8 @@
 import { Check } from '@/lib/icons'
 import { For, Show } from 'solid-js'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { ModelInfo } from '../../lib/ipc'
-import { formatThinkingLabel } from '../../lib/modelThinking'
+import { formatThinkingLabel, levelsForModel } from '../../lib/modelThinking'
 
 export interface ModelThinkingFlyoutProps {
   model: ModelInfo | null
@@ -18,6 +19,46 @@ export interface ModelThinkingFlyoutProps {
   onMouseEnter: () => void
   onMouseLeave: () => void
   onSelect: (model: ModelInfo, level: string) => void
+}
+
+export interface MobileThinkingChipsProps {
+  model: ModelInfo | null
+  orchActive: boolean
+  thinkingLevel: string
+  onSelect: (model: ModelInfo, level: string) => void
+}
+
+const MOBILE_THINKING_MEDIA_QUERY = '(max-width: 768px), (hover: none)'
+
+/** Inline touch-friendly thinking selector mounted in the model dropdown on narrow/touch screens. */
+export function MobileThinkingChips(props: MobileThinkingChipsProps) {
+  const isMobileOrTouch = useMediaQuery(MOBILE_THINKING_MEDIA_QUERY)
+  const levels = () =>
+    isMobileOrTouch() && props.model && !props.orchActive ? levelsForModel(props.model) : []
+  return (
+    <Show when={props.model && levels().length > 1 ? props.model : null}>
+      {(model) => (
+        <div class="composer-mobile-thinking" role="group" aria-label="Thinking level">
+          <span class="composer-mobile-thinking-label">Thinking</span>
+          <For each={levels()}>
+            {(level) => {
+              const active = () => props.thinkingLevel === level
+              return (
+                <button
+                  type="button"
+                  aria-pressed={active() ? 'true' : 'false'}
+                  class={`composer-mobile-thinking-chip${active() ? ' is-active' : ''}`}
+                  onClick={() => props.onSelect(model(), level)}
+                >
+                  {formatThinkingLabel(level)}
+                </button>
+              )
+            }}
+          </For>
+        </div>
+      )}
+    </Show>
+  )
 }
 
 export function ModelThinkingFlyout(props: ModelThinkingFlyoutProps) {
