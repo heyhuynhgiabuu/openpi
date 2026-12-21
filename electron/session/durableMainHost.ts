@@ -39,6 +39,7 @@ export function createDurableMainHost(
   }
   const authHosts = createDurableAuthHosts({
     db: unifiedDb.db,
+    cipher: deps.credentialCipher,
     sessionIndex,
     getAgentDir,
     isClosed: () => closed,

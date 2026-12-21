@@ -4,8 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
+import { isPathInside, releaseChannelFor, safeFileStats } from '../../daemon/hostConfig'
 import type { AppInfo } from '../../src/lib/ipc'
 import { appInfoSchema } from '../../src/lib/ipc'
+
+export { isPathInside, releaseChannelFor, safeFileStats }
 
 export const currentDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -128,13 +131,6 @@ export function dockIconPath(): string {
   return resolveAppAssetPath('icons', 'icon.png')
 }
 
-export function releaseChannelFor(version: string): string | null {
-  const explicit = process.env.OPENPI_RELEASE_CHANNEL?.trim()
-  if (explicit) return explicit
-  const prerelease = version.match(/^[^-]+-([0-9A-Za-z.-]+)/)?.[1]?.split('.')[0]
-  return prerelease ?? 'beta'
-}
-
 export function getAppInfo(): AppInfo {
   const version = app.getVersion()
   return appInfoSchema.parse({
@@ -144,35 +140,8 @@ export function getAppInfo(): AppInfo {
   })
 }
 
-export function safeFileStats(filePath: string): Record<string, unknown> {
-  try {
-    const stats = fs.statSync(filePath)
-    return {
-      exists: true,
-      path: filePath,
-      size: stats.size,
-      modifiedAt: stats.mtime.toISOString(),
-    }
-  } catch {
-    return { exists: false, path: filePath }
-  }
-}
-
 export function getAgentDir(): string {
   // Use os.homedir() rather than app.getPath('home'): on macOS Electron, app.getPath('home')
   // calls NSHomeDirectory() and ignores process.env.HOME, breaking HOME-sandboxed launches.
   return path.join(os.homedir() || app.getPath('home'), '.pi', 'agent')
-}
-
-/** `pathApi` defaults to the platform's; tests pass `path.win32` or `path.posix`. */
-export function isPathInside(
-  parentPath: string,
-  childPath: string,
-  pathApi: path.PlatformPath = path
-): boolean {
-  const relative = pathApi.relative(parentPath, childPath)
-  if (relative === '') return true
-  // Only a real `..` segment escapes; names like `..drafts` stay inside.
-  if (relative === '..' || relative.startsWith(`..${pathApi.sep}`)) return false
-  return !pathApi.isAbsolute(relative)
 }

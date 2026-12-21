@@ -7,14 +7,7 @@ import type { SidecarMessage } from '../electron/pi/hostProtocol'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
-
-vi.mock('electron', () => ({
-  safeStorage: {
-    isEncryptionAvailable: () => true,
-    encryptString: (plain: string) => Buffer.from(`enc:${plain}`, 'utf8'),
-    decryptString: (buf: Buffer) => buf.toString('utf8').replace(/^enc:/, ''),
-  },
-}))
+import { createTestCredentialCipher } from './helpers/testCipher'
 
 vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
@@ -57,6 +50,7 @@ describe('DurableMainHost commandChain serialization & immediate abort bypass', 
     const h = createDurableMainHost({
       unifiedDb: db,
       sessionIndex: index,
+      credentialCipher: createTestCredentialCipher(),
       getAgentDir: () => agentDir,
       emitSidecarMessage: () => undefined,
       emitLoginEvent: () => undefined,

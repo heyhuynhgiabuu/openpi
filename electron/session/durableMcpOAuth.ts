@@ -1,8 +1,7 @@
-import { safeStorage } from 'electron'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import type { DurableMcpOAuthHooks } from '../pi/durable/mcpTransport'
 import {
-  createElectronSafeStorageCipher,
+  type CredentialCipher,
   SafeStorageCredentialStore,
 } from '../services/credentials/credentialStore'
 import { McpOAuthManager } from '../services/mcpOAuthManager'
@@ -14,6 +13,7 @@ import type { SessionIndexStore } from './sessionIndex'
 /** Lazy credential, startup auth sync, and desktop-only MCP OAuth host on `openpi.sqlite`. */
 export function createDurableAuthHosts(deps: {
   db: SqliteDatabase
+  cipher: CredentialCipher
   sessionIndex: SessionIndexStore
   getAgentDir: () => string
   isClosed: () => boolean
@@ -27,20 +27,14 @@ export function createDurableAuthHosts(deps: {
 
   const getCredentialStore = () => {
     deps.assertOpen()
-    return (credentialStorePromise ??= SafeStorageCredentialStore.open(
-      deps.db,
-      createElectronSafeStorageCipher(safeStorage)
-    ))
+    return (credentialStorePromise ??= SafeStorageCredentialStore.open(deps.db, deps.cipher))
   }
 
   const ensureAuthSynced = () =>
     deps.isClosed()
       ? Promise.resolve()
       : (authSyncPromise ??= getCredentialStore().then(async (credentialStore) => {
-          const safeStorageAvailable =
-            typeof safeStorage.isAsyncEncryptionAvailable === 'function'
-              ? await safeStorage.isAsyncEncryptionAvailable()
-              : safeStorage.isEncryptionAvailable()
+          const safeStorageAvailable = await deps.cipher.isAvailable()
           return runStartupAuthSync({
             agentDir: deps.getAgentDir(),
             sessionIndex: deps.sessionIndex,
@@ -52,10 +46,9 @@ export function createDurableAuthHosts(deps: {
 
   const getMcpOAuth = (): Promise<McpOAuthManager> => {
     deps.assertOpen()
-    return (managerPromise ??= McpOAuthStore.open(
-      deps.db,
-      createElectronSafeStorageCipher(safeStorage)
-    ).then((store) => new McpOAuthManager(store)))
+    return (managerPromise ??= McpOAuthStore.open(deps.db, deps.cipher).then(
+      (store) => new McpOAuthManager(store)
+    ))
   }
 
   const toMcpOAuthHooks = async (): Promise<DurableMcpOAuthHooks> => {
@@ -70,14 +63,10 @@ export function createDurableAuthHosts(deps: {
 
   const getWebSearchStore = (): Promise<WebSearchStore> => {
     deps.assertOpen()
-    return (webSearchStorePromise ??= WebSearchStore.open(
-      deps.db,
-      createElectronSafeStorageCipher(safeStorage),
-      {
-        getPref: (key) => deps.sessionIndex.getPref(key) || null,
-        setPref: (key, value) => deps.sessionIndex.setPref(key, value ?? ''),
-      }
-    ))
+    return (webSearchStorePromise ??= WebSearchStore.open(deps.db, deps.cipher, {
+      getPref: (key) => deps.sessionIndex.getPref(key) || null,
+      setPref: (key, value) => deps.sessionIndex.setPref(key, value ?? ''),
+    }))
   }
 
   const close = async (): Promise<void> => {

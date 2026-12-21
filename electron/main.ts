@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron'
 import { registerLazyOAuthFlows } from '@earendil-works/pi-ai/lazy-oauth'
 import { IPC, type OutputLine } from '../src/lib/ipc'
 import { registerMainIpcHandlers } from './ipc/register'
@@ -23,6 +23,7 @@ import {
   hasGitHost,
   hasPtyHost,
 } from './services/mainHosts'
+import { createElectronSafeStorageCipher } from './services/credentials/credentialStore'
 import {
   emitSessionError,
   playSoundEffect,
@@ -48,13 +49,8 @@ import { createNotificationMainWiring } from './session/notificationMain'
 import { SessionIndexStore } from './session/sessionIndex'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
-
-// Enrich Finder/Dock stripped PATH and proxy/CA env vars from the user login shell.
 enrichEnvFromLoginShell()
-
-// Register literal lazy OAuth loaders so the bundler emits chunks reachable from out/main.
 registerLazyOAuthFlows()
-
 app.setName('OpenPi')
 app.setAppUserModelId('dev.openpi.app')
 
@@ -80,7 +76,6 @@ let remoteHost: RemoteHost | null = null
 const emitSessionEventToRemote = (event: { type?: string; id?: string }): void =>
   remoteHost?.dispatchSessionEvent(event)
 
-// Output ring buffer replayed on GET_OUTPUT_BUFFER mount.
 const OUTPUT_BUFFER_MAX = 500
 const outputBuffer: OutputLine[] = []
 
@@ -211,9 +206,11 @@ app
       sessionIndex,
       permissionStore,
       getAgentDir,
+      credentialCipher: createElectronSafeStorageCipher(safeStorage),
       emitSidecarMessage: handleSidecarMessage,
       emitLoginEvent: (event) => mainWindow?.webContents.send(IPC.PROVIDER_LOGIN_EVENT, event),
       openExternal: (url) => shell.openExternal(url),
+      showSystemNotification,
       onActiveConversationChanged: () => remoteHost?.notifyActiveConversationChanged(),
       onActivityUpdate: (entry) => mainWindow?.webContents.send(IPC.SESSION_ACTIVITY_UPDATE, entry),
       captureNotification: notifications.captureNotification,

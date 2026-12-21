@@ -3,11 +3,17 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import {
+  extractModuleSpecifiers,
+  isElectronSpecifier,
+  resolveRelativeModule,
+} from './helpers/confinementAst'
 
 /**
  * Confinement & permanent zero-legacy gate:
  * 1. `@earendil-works/pi-durable` may only be imported inside `electron/pi/durable/`.
- * 2. `electron/pi/durable/` may never import `electron`.
+ * 2. `electron/pi/durable/` and `daemon/` may never reach runtime `electron` imports (and
+ *    `daemon/` may never import `electron` even as a type).
  * 3. `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `@earendil-works/pi-agent-core`,
  *    `better-sqlite3`, and `@types/better-sqlite3` are permanently banned from `package.json`,
  *    `package-lock.json` (including transitive deps), and all source/test/script/config files.
@@ -15,6 +21,7 @@ import { z } from 'zod'
 
 const ROOT = join(import.meta.dirname, '..')
 const ALLOWED_DIR = 'electron/pi/durable'
+const DAEMON_DIR = 'daemon'
 const IMPORT_DURABLE_RE =
   /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/(?:pi-durable|pi-env)/
 const BANNED_PACKAGES = [
@@ -68,10 +75,33 @@ async function walkFiles(
   return out
 }
 
+async function findTransitiveElectronRuntimeEdges(entryFiles: string[]): Promise<string[]> {
+  const violations: string[] = []
+  const visited = new Set<string>()
+  const queue = entryFiles.map((file) => ({ file, trail: [repoPath(file)] }))
+  while (queue.length > 0) {
+    const current = queue.shift()
+    if (!current || visited.has(current.file)) continue
+    visited.add(current.file)
+    const source = await readFile(current.file, 'utf8')
+    for (const spec of extractModuleSpecifiers(current.file, source, 'runtime')) {
+      if (isElectronSpecifier(spec)) {
+        violations.push(`${current.trail.join(' -> ')} -> ${spec}`)
+        continue
+      }
+      const resolved = resolveRelativeModule(current.file, spec)
+      if (resolved && !visited.has(resolved)) {
+        queue.push({ file: resolved, trail: [...current.trail, repoPath(resolved)] })
+      }
+    }
+  }
+  return violations
+}
+
 describe('pi-durable import confinement & zero-legacy gate', () => {
   it('keeps pi-durable imports inside electron/pi/durable/', async () => {
     const violations: string[] = []
-    for (const dir of ['electron', 'src', 'pwa', 'scripts', 'tests']) {
+    for (const dir of ['electron', 'daemon', 'src', 'pwa', 'scripts', 'tests']) {
       const files = await walkFiles(join(ROOT, dir), false)
       for (const file of files) {
         const path = repoPath(file)
@@ -83,19 +113,23 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
     expect(violations).toEqual([])
   })
 
-  it('keeps electron imports out of electron/pi/durable/', async () => {
-    const violations: string[] = []
+  it('keeps electron imports out of electron/pi/durable/ and daemon/ (direct and transitive runtime)', async () => {
     const durableFiles = await walkFiles(join(ROOT, ALLOWED_DIR), false)
-    for (const file of durableFiles) {
+    const daemonFiles = await walkFiles(join(ROOT, DAEMON_DIR), false)
+
+    const directViolations: string[] = []
+    for (const file of [...durableFiles, ...daemonFiles]) {
       const source = await readFile(file, 'utf8')
-      if (
-        /from\s+['"]electron['"]/.test(source) ||
-        /require\s*\(\s*['"]electron['"]\s*\)/.test(source)
-      ) {
-        violations.push(repoPath(file))
-      }
+      const specs = extractModuleSpecifiers(file, source, 'any')
+      if (specs.some(isElectronSpecifier)) directViolations.push(repoPath(file))
     }
-    expect(violations).toEqual([])
+    expect(directViolations).toEqual([])
+
+    const transitiveViolations = await findTransitiveElectronRuntimeEdges([
+      ...durableFiles,
+      ...daemonFiles,
+    ])
+    expect(transitiveViolations).toEqual([])
   })
 
   it('keeps legacy packages out of package.json and package-lock.json (direct and transitive)', async () => {
@@ -124,7 +158,7 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
 
   it('keeps legacy package imports out of all source, test, declaration, script, and config files', async () => {
     const violations: string[] = []
-    for (const dir of ['electron', 'src', 'pwa', 'scripts', 'tests']) {
+    for (const dir of ['electron', 'daemon', 'src', 'pwa', 'scripts', 'tests']) {
       const files = await walkFiles(join(ROOT, dir), true)
       for (const file of files) {
         const rel = repoPath(file)
@@ -149,5 +183,30 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
       if (BANNED_PACKAGES.some((pkg) => source.includes(pkg))) violations.push(configFile)
     }
     expect(violations).toEqual([])
+  })
+
+  it('catches import type nodes, triple-slash electron references, and edge-case re-exports', () => {
+    const anySpecs = extractModuleSpecifiers(
+      'sample.ts',
+      [
+        '/// <reference types="electron" />',
+        "type A = import('electron').App",
+        'export type Foo = string',
+        "export { bar } from './usesElectron'",
+      ].join('\n'),
+      'any'
+    )
+    expect(anySpecs).toEqual(['electron', 'electron', './usesElectron'])
+    const runtimeSpecs = extractModuleSpecifiers(
+      'sample.ts',
+      [
+        'export type Foo = string',
+        "export { bar } from './usesElectron'",
+        "import type, { rt } from './other'",
+        'const u = "https://x.com"; import{a}from"./compact"',
+      ].join('\n'),
+      'runtime'
+    )
+    expect(runtimeSpecs).toEqual(['./usesElectron', './other', './compact'])
   })
 })

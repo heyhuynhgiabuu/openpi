@@ -31,7 +31,7 @@ export function disabledCodemodeExtensionFor(
   extensionName: string | undefined,
   options: DurableCodemodeOptions
 ): string[] {
-  if (!extensionName || !options.workspacePath) return []
+  if (!extensionName) return []
   return isCodemodeDisabledInSettings(options) ? [extensionName] : []
 }
 

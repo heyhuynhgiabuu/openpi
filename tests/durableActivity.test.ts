@@ -1,13 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { createDurableActivity } from '../electron/session/durableActivity'
 import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import type { NotificationCapture } from '../electron/session/notificationCapture'
 import type { ActivityEntry } from '../electron/session/sessionActivity'
-
-vi.mock('../electron/services/notificationHost', () => ({
-  showSystemNotification: vi.fn(),
-}))
 
 function makeWorld(
   openIds: number[] = [],
@@ -53,11 +49,17 @@ function makeWorld(
         }
       : undefined)
   const logs = options.logs
+  const notifications: Array<{
+    key: 'notifyAgentStatus' | 'notifyErrors'
+    title: string
+    body: string
+  }> = []
   const activity = createDurableActivity({
     getHarness: async () => typedHarness,
     sessionIndex,
     onUpdate: (entry) => pushed.push(entry),
     captureNotification,
+    showSystemNotification: (key, title, body) => notifications.push({ key, title, body }),
     log: logs ? (level, text) => logs.push([level, text]) : undefined,
   })
   const emit = (id: number, event: Record<string, unknown>) => {
@@ -68,6 +70,7 @@ function makeWorld(
     subscribed,
     stopped,
     pushed,
+    notifications,
     emit,
     resync: () => activity.resync(typedHarness),
   }
