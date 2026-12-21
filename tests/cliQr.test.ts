@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_QR_BYTES } from '../daemon/cli/qrSpecs'
+import { MAX_QR_BYTES, QR_VERSION_SPECS } from '../daemon/cli/qrSpecs'
 import { encodeQrMatrix, renderQrTerminal } from '../daemon/cli/qrTerminal'
+import { decodeQrMatrix } from './helpers/qrDecode'
 
 function hasFinderAt(modules: boolean[][], top: number, left: number): boolean {
   for (let dr = 0; dr < 7; dr += 1) {
@@ -26,17 +27,35 @@ describe('daemon/cli QR encoder', () => {
     expect(hasFinderAt(tailscale.modules, 0, tailscale.size - 7)).toBe(true)
     expect(hasFinderAt(tailscale.modules, tailscale.size - 7, 0)).toBe(true)
 
-    // Deterministic output for identical input.
     expect(encodeQrMatrix('https://admins-macbook-pro.taila980b7.ts.net')).toEqual(tailscale)
+  })
+
+  it('round-trips every version 1-10 capacity boundary, mixed-block versions, and UTF-8 through an independent decoder', () => {
+    expect(decodeQrMatrix(encodeQrMatrix('https://admins-macbook-pro.taila980b7.ts.net'))).toBe(
+      'https://admins-macbook-pro.taila980b7.ts.net'
+    )
+    expect(decodeQrMatrix(encodeQrMatrix('https://ví-dụ.ts.net'))).toBe('https://ví-dụ.ts.net')
+    for (const spec of QR_VERSION_SPECS) {
+      const text = 'x'.repeat(spec.byteCapacity)
+      const matrix = encodeQrMatrix(text)
+      expect(matrix.size).toBe(17 + 4 * spec.version)
+      expect(decodeQrMatrix(matrix)).toBe(text)
+    }
+    // Check 1 byte past each boundary bumps to the next version (versions 1..9).
+    for (let i = 0; i < QR_VERSION_SPECS.length - 1; i += 1) {
+      const nextText = 'y'.repeat(QR_VERSION_SPECS[i].byteCapacity + 1)
+      const matrix = encodeQrMatrix(nextText)
+      expect(matrix.size).toBe(17 + 4 * QR_VERSION_SPECS[i + 1].version)
+      expect(decodeQrMatrix(matrix)).toBe(nextText)
+    }
   })
 
   it('rejects inputs exceeding MAX_QR_BYTES and renders half-block Unicode lines', () => {
     expect(() => encodeQrMatrix('a'.repeat(MAX_QR_BYTES + 1))).toThrow(RangeError)
-    const rendered = renderQrTerminal(encodeQrMatrix('https://example.ts.net'), 2)
+    const rendered = renderQrTerminal(encodeQrMatrix('https://example.ts.net'), 4)
     const lines = rendered.split('\n')
     expect(lines.length).toBeGreaterThan(10)
     expect(rendered).toMatch(/[█▀▄]/)
-    // Quiet zone top line contains no full dark blocks in outer border.
-    expect(lines[0]).toMatch(/^  .*  $/)
+    expect(lines[0]).toMatch(/^    .*    $/)
   })
 })

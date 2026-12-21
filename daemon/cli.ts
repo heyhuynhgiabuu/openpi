@@ -74,7 +74,9 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     return
   }
 
-  const { args, explicitFlags } = parseDaemonCliArgsWithExplicit(rawArgv)
+  const { args, explicitFlags } = parseDaemonCliArgsWithExplicit(rawArgv, {
+    deferSocketCheck: true,
+  })
   if (args.help) {
     process.stdout.write(DAEMON_USAGE)
     return
@@ -101,6 +103,9 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     : socketPath
       ? (cfg?.localAttachToken ?? false)
       : false
+  if (localAttachToken && !socketPath) {
+    throw new Error('--local-attach-token requires --socket')
+  }
   const noShell = explicitFlags.has('noShell') ? args.noShell : (cfg?.noShell ?? false)
   const shellDirFlag = explicitFlags.has('shellDir') ? args.shellDir : cfg?.shellDir
   const webDirFlag = explicitFlags.has('webDir') ? args.webDir : cfg?.webDir

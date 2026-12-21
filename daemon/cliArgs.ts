@@ -59,7 +59,10 @@ export interface ParsedCliArgsWithExplicit {
   readonly explicitFlags: ReadonlySet<string>
 }
 
-export function parseDaemonCliArgsWithExplicit(argv: readonly string[]): ParsedCliArgsWithExplicit {
+export function parseDaemonCliArgsWithExplicit(
+  argv: readonly string[],
+  options?: { readonly deferSocketCheck?: boolean }
+): ParsedCliArgsWithExplicit {
   const parsed: ParsedCliArgs = {
     help: false,
     localAttachToken: false,
@@ -163,7 +166,7 @@ export function parseDaemonCliArgsWithExplicit(argv: readonly string[]): ParsedC
         throw new Error(`Unknown option: ${arg}`)
     }
   }
-  if (parsed.localAttachToken && !parsed.socketPath) {
+  if (!options?.deferSocketCheck && parsed.localAttachToken && !parsed.socketPath) {
     throw new Error('--local-attach-token requires --socket')
   }
   if (!uiExplicit && parsed.shellDir !== undefined && parsed.webDir === undefined) {

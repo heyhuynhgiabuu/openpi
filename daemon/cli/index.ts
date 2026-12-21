@@ -107,7 +107,7 @@ async function main(): Promise<number> {
       return 0
     }
     case 'attach':
-      runAttachCommand(argv.slice(1), { repoRoot })
+      await runAttachCommand(argv.slice(1), { repoRoot })
       return 0
     case 'migrate-key':
       return runMigrateKeyCommand(argv.slice(1), { repoRoot })

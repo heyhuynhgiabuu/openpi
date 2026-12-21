@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveElectronBinary } from '../daemon/cli/attachAndMigrate'
 import { runConfigCommand } from '../daemon/cli/configCommand'
@@ -13,6 +14,11 @@ import { runDevicesCommand, runWorkspaceCommand } from '../daemon/cli/resourceCo
 import { parseHttpsOrigin, runPairCommand, runStatusCommand } from '../daemon/cli/statusAndPair'
 import { resolveControlSocketPath, startControlSocket } from '../daemon/controlSocket'
 import { acquireDaemonLock } from '../daemon/lock'
+
+const nodeRequire = createRequire(import.meta.url)
+const { DatabaseSync } = nodeRequire('node:sqlite') as {
+  DatabaseSync: typeof NodeDatabaseSync
+}
 
 const dirs: string[] = []
 const REPO_ROOT = path.resolve(import.meta.dirname, '..')

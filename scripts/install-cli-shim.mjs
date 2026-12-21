@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -40,6 +41,24 @@ if (!force && !fs.existsSync(cliBundle)) {
 
 fs.mkdirSync(binDir, { recursive: true })
 const shimPath = path.join(binDir, 'openpi')
+let existingStat = null
+try {
+  existingStat = fs.lstatSync(shimPath)
+} catch (err) {
+  if (err?.code !== 'ENOENT') throw err
+}
+if (existingStat && !force) {
+  const kind = existingStat.isSymbolicLink() ? 'symlink' : 'file'
+  console.error(
+    `Error: Refusing to overwrite existing ${kind} at ${shimPath} (pass --force to replace).`
+  )
+  process.exit(1)
+}
+if (existingStat?.isDirectory()) {
+  console.error(`Error: Refusing to overwrite directory at ${shimPath}.`)
+  process.exit(1)
+}
+
 const nodeBin = process.execPath
 const shim = [
   '#!/bin/sh',
@@ -48,12 +67,24 @@ const shim = [
   '',
 ].join('\n')
 
-fs.writeFileSync(shimPath, shim, { mode: 0o755 })
-if (process.platform !== 'win32') fs.chmodSync(shimPath, 0o755)
+// Write to a sibling temp file and rename so we replace an existing symlink instead of following it.
+const tmpPath = `${shimPath}.${process.pid}.${randomUUID()}.tmp`
+try {
+  fs.writeFileSync(tmpPath, shim, { flag: 'wx', mode: 0o755 })
+  if (process.platform !== 'win32') fs.chmodSync(tmpPath, 0o755)
+  fs.renameSync(tmpPath, shimPath)
+} catch (err) {
+  try {
+    fs.unlinkSync(tmpPath)
+  } catch {
+    // Best-effort cleanup of temp shim.
+  }
+  throw err
+}
 console.log(`Installed OpenPi CLI shim: ${shimPath} -> ${cliBundle}`)
 
 const pathEnv = process.env.PATH ?? ''
 if (!pathEnv.split(path.delimiter).includes(binDir)) {
   console.log(`Note: ${binDir} is not on your PATH. Add this to your shell profile:`)
-  console.log(`  export PATH="${binDir}:$PATH"`)
+  console.log(`  export PATH=${shQuote(binDir)}:"$PATH"`)
 }

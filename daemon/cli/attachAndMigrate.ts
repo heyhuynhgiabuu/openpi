@@ -3,7 +3,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { formatUrlHost } from '../bind'
 import { resolveHeadlessHostConfig } from '../hostConfig'
+import { localAttachTokenPath } from '../localAttach'
 import { inspectDaemonLock } from '../lock'
+import { errorCodeOf } from '../lockGuard'
 
 export interface ResolvedElectronBinary {
   readonly executable: string
@@ -74,7 +76,10 @@ function inferAttachTarget(dataDir: string): string {
   )
 }
 
-export function runAttachCommand(argv: readonly string[], options: AttachCommandOptions): void {
+export async function runAttachCommand(
+  argv: readonly string[],
+  options: AttachCommandOptions
+): Promise<void> {
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
   const writeOut = options.stdout ?? ((line: string) => console.log(line))
@@ -106,26 +111,49 @@ export function runAttachCommand(argv: readonly string[], options: AttachCommand
   }
   const effectiveEnv = dataDirOverride ? { ...env, OPENPI_DATA_DIR: dataDirOverride } : env
   const hostConfig = resolveHeadlessHostConfig({ env: effectiveEnv, platform })
+  const inferred = positionals[0] === undefined
   const target = positionals[0] ?? inferAttachTarget(hostConfig.dataDir)
+  let resolvedTokenFile = tokenFile ? path.resolve(tokenFile) : undefined
+  if (!resolvedTokenFile && inferred && target.startsWith('unix://')) {
+    const candidate = localAttachTokenPath(hostConfig.dataDir)
+    try {
+      const st = fs.lstatSync(candidate)
+      if (!st.isSymbolicLink() && st.isFile()) resolvedTokenFile = candidate
+    } catch (err) {
+      if (errorCodeOf(err) !== 'ENOENT') throw err
+    }
+  }
   const resolved = resolveElectronBinary(options.repoRoot, env, platform)
   const args = [
     ...(resolved.isDevElectron ? [options.repoRoot] : []),
     '--attach',
     target,
-    ...(tokenFile ? ['--attach-token-file', path.resolve(tokenFile)] : []),
+    ...(resolvedTokenFile ? ['--attach-token-file', resolvedTokenFile] : []),
   ]
   if (target.startsWith('http://') || target.startsWith('https://')) {
     writeOut('Note: HTTP/HTTPS attach prompts for a pairing code in the window (`openpi pair`).')
   }
   const spawnFn = options.spawnFn ?? spawn
-  const child = spawnFn(resolved.executable, args, {
-    detached: true,
-    stdio: 'ignore',
-    env,
+  await new Promise<void>((resolve, reject) => {
+    const child = spawnFn(resolved.executable, args, {
+      detached: true,
+      stdio: 'ignore',
+      env,
+    })
+    const onError = (err: Error): void => {
+      reject(new Error(`Failed to launch Electron (${resolved.executable}): ${err.message}`))
+    }
+    child.once('error', onError)
+    child.once('spawn', () => {
+      child.off('error', onError)
+      child.on('error', () => undefined)
+      child.unref()
+      writeOut(
+        JSON.stringify({ event: 'attach_launched', target, executable: resolved.executable })
+      )
+      resolve()
+    })
   })
-  child.on('error', () => undefined)
-  child.unref()
-  writeOut(JSON.stringify({ event: 'attach_launched', target, executable: resolved.executable }))
 }
 
 export function runMigrateKeyCommand(
@@ -167,7 +195,7 @@ export function runMigrateKeyCommand(
     )
   }
   const resolved = resolveElectronBinary(options.repoRoot, env, platform)
-  const explicitDataDir = dataDirOverride || env.OPENPI_DATA_DIR?.trim() || undefined
+  const explicitDataDir = dataDirOverride?.trim() || env.OPENPI_DATA_DIR?.trim() || undefined
   const args = [
     ...(resolved.isDevElectron ? [options.repoRoot] : []),
     '--migrate-credentials-to-key-file',

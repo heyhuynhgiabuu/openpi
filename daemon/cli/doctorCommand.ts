@@ -1,12 +1,24 @@
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
+
+const nodeRequire = createRequire(import.meta.url)
+// Node 22.19 omits experimental node:sqlite from module.builtinModules; load via createRequire so Vite 8 does not reject it.
+const { DatabaseSync } = nodeRequire('node:sqlite') as {
+  DatabaseSync: typeof NodeDatabaseSync
+}
 import { readDataDirAndJsonFlags } from '../cliFlags'
 import { sendControlRequest } from '../controlClient'
 import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
+import { parseMasterKeyMaterial, readMasterKeyFile } from '../keyFile'
 import { errorCodeOf } from '../lockGuard'
 import { inspectDaemonLock } from '../lock'
-import { buildOpenPiPaths, type PathsCommandOptions } from './pathsCommand'
+import {
+  buildOpenPiPaths,
+  resolveConfiguredKeySource,
+  type PathsCommandOptions,
+} from './pathsCommand'
 
 export interface DoctorCheck {
   readonly name: string
@@ -35,32 +47,19 @@ function checkNodeVersion(raw: string): DoctorCheck {
   return { name: 'node', status: 'fail', detail: `${raw} (requires Node >=22.19.0 <25)` }
 }
 
-function checkKeyFileMeta(
-  filePath: string,
-  source: string,
-  platform: NodeJS.Platform
-): DoctorCheck {
-  let stat: fs.Stats
+function checkKeyFile(filePath: string, source: string, platform: NodeJS.Platform): DoctorCheck {
   try {
-    stat = fs.lstatSync(filePath)
-  } catch {
-    return { name: 'master_key', status: 'fail', detail: `${source}: missing at ${filePath}` }
-  }
-  if (stat.isSymbolicLink() || !stat.isFile()) {
+    // Validates non-symlink, regular file, dev/ino, size, POSIX 0600, and exact 32-byte material.
+    const key = readMasterKeyFile(filePath, { platform })
+    key.fill(0)
+    return { name: 'master_key', status: 'ok', detail: `${source} (${filePath})` }
+  } catch (err) {
     return {
       name: 'master_key',
       status: 'fail',
-      detail: `${source}: must be a regular file (symlinks rejected)`,
+      detail: `${source} (${filePath}): ${err instanceof Error ? err.message : String(err)}`,
     }
   }
-  if (platform !== 'win32' && (stat.mode & 0o077) !== 0) {
-    return {
-      name: 'master_key',
-      status: 'fail',
-      detail: `${source}: unsafe permissions at ${filePath} (run chmod 600)`,
-    }
-  }
-  return { name: 'master_key', status: 'ok', detail: `${source} (${filePath})` }
 }
 
 function findExecutable(candidates: readonly string[]): string | null {
@@ -193,26 +192,21 @@ export async function runDoctorCommand(
     })
   }
 
-  const envKeyFile = env.OPENPI_KEY_FILE?.trim()
-  const credsDir = env.CREDENTIALS_DIRECTORY?.trim()
-  const credCandidate = credsDir ? path.join(credsDir, 'openpi-master-key') : null
-  let credCandidatePresent = false
-  if (credCandidate) {
+  const keySource = resolveConfiguredKeySource(env, parsedConfig)
+  if (keySource.kind === 'file') {
+    checks.push(checkKeyFile(keySource.filePath, keySource.source, platform))
+  } else if (keySource.kind === 'env') {
     try {
-      fs.lstatSync(credCandidate)
-      credCandidatePresent = true
+      const key = parseMasterKeyMaterial((env.OPENPI_MASTER_KEY ?? '').trim())
+      key.fill(0)
+      checks.push({ name: 'master_key', status: 'ok', detail: 'OPENPI_MASTER_KEY (env)' })
     } catch (err) {
-      if (errorCodeOf(err) !== 'ENOENT') credCandidatePresent = true
+      checks.push({
+        name: 'master_key',
+        status: 'fail',
+        detail: `OPENPI_MASTER_KEY: ${err instanceof Error ? err.message : String(err)}`,
+      })
     }
-  }
-  if (envKeyFile) {
-    checks.push(checkKeyFileMeta(envKeyFile, 'OPENPI_KEY_FILE', platform))
-  } else if (credCandidate && credCandidatePresent) {
-    checks.push(checkKeyFileMeta(credCandidate, 'CREDENTIALS_DIRECTORY', platform))
-  } else if (parsedConfig?.keyFile) {
-    checks.push(checkKeyFileMeta(parsedConfig.keyFile, 'daemon.json:keyFile', platform))
-  } else if (env.OPENPI_MASTER_KEY?.trim()) {
-    checks.push({ name: 'master_key', status: 'ok', detail: 'OPENPI_MASTER_KEY (env)' })
   } else {
     checks.push({
       name: 'master_key',

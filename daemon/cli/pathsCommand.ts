@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readDataDirAndJsonFlags } from '../cliFlags'
@@ -5,6 +6,41 @@ import { resolveControlSocketPath } from '../controlSocket'
 import { daemonConfigPath, readDaemonConfig, type DaemonConfig } from '../daemonConfig'
 import { resolveHeadlessHostConfig } from '../hostConfig'
 import { daemonLockPath } from '../lock'
+import { errorCodeOf } from '../lockGuard'
+
+export type ConfiguredKeySource =
+  | {
+      readonly kind: 'file'
+      readonly source: 'OPENPI_KEY_FILE' | 'CREDENTIALS_DIRECTORY' | 'daemon.json:keyFile'
+      readonly filePath: string
+    }
+  | { readonly kind: 'env'; readonly source: 'OPENPI_MASTER_KEY' }
+  | { readonly kind: 'none' }
+
+export function resolveConfiguredKeySource(
+  env: NodeJS.ProcessEnv,
+  config: DaemonConfig | null
+): ConfiguredKeySource {
+  const envKeyFile = env.OPENPI_KEY_FILE?.trim()
+  if (envKeyFile) return { kind: 'file', source: 'OPENPI_KEY_FILE', filePath: envKeyFile }
+  const credsDir = env.CREDENTIALS_DIRECTORY?.trim()
+  if (credsDir) {
+    const candidate = path.join(credsDir, 'openpi-master-key')
+    try {
+      fs.lstatSync(candidate)
+      return { kind: 'file', source: 'CREDENTIALS_DIRECTORY', filePath: candidate }
+    } catch (err) {
+      if (errorCodeOf(err) !== 'ENOENT') {
+        return { kind: 'file', source: 'CREDENTIALS_DIRECTORY', filePath: candidate }
+      }
+    }
+  }
+  if (config?.keyFile) {
+    return { kind: 'file', source: 'daemon.json:keyFile', filePath: config.keyFile }
+  }
+  if (env.OPENPI_MASTER_KEY?.trim()) return { kind: 'env', source: 'OPENPI_MASTER_KEY' }
+  return { kind: 'none' }
+}
 
 export interface PathsCommandOptions {
   readonly repoRoot: string
@@ -71,6 +107,7 @@ export function buildOpenPiPaths(
   } catch {
     config = null
   }
+  const keySource = resolveConfiguredKeySource(env, config)
   return {
     repoRoot,
     cliBundle: path.join(repoRoot, 'out', 'cli', 'index.js'),
@@ -82,7 +119,7 @@ export function buildOpenPiPaths(
     sqliteDb: path.join(hostConfig.dataDir, 'openpi.sqlite'),
     daemonLock: daemonLockPath(hostConfig.dataDir),
     controlSocket,
-    keyFile: env.OPENPI_KEY_FILE?.trim() || config?.keyFile || null,
+    keyFile: keySource.kind === 'file' ? keySource.filePath : null,
     agentDir: hostConfig.agentDir,
     sshKnownHosts: path.join(hostConfig.dataDir, 'ssh_known_hosts'),
     serviceFile: defaultServiceFilePath(platform, homeDir),
