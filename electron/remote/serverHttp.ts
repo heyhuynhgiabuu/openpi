@@ -66,15 +66,22 @@ export function readJsonBody(request: IncomingMessage): Promise<BodyParse> {
   })
 }
 
-export function respond(response: ServerResponse, status: number, body: unknown): void {
+export function respond(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  options?: { closeConnection?: boolean }
+): void {
   if (response.headersSent) {
     response.end()
     return
   }
-  response.writeHead(status, {
+  const headers: Record<string, string> = {
     'content-type': 'application/json',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
-  })
+  }
+  if (options?.closeConnection) headers.connection = 'close'
+  response.writeHead(status, headers)
   response.end(JSON.stringify(body))
 }

@@ -165,16 +165,13 @@ export function createDurableMainHost(
     getActiveCwd: () => active?.cwd ?? null,
     getActiveConversationId: () => active?.conversationId ?? null,
   })
-  const {
-    closeAll: closeViews,
-    subscribeListener,
-    ...viewHandlers
-  } = createDurableMainViewManager({
+  const { closeAll: closeViews, ...viewHandlers } = createDurableMainViewManager({
     getHarness,
     sessionIndex,
     getActiveCwd: () => active?.cwd ?? null,
     metaForConversation,
     authorizeSubagent: subagentHandlers.authorizeSubagentConversation,
+    assertOpen,
   })
   const commandDeps = createDurableCommandDeps({
     getActive: () => active,
@@ -261,7 +258,7 @@ export function createDurableMainHost(
     subscribeActiveConversationView: (listener) =>
       closed || !active
         ? Promise.resolve(null)
-        : subscribeListener(active.conversationId, listener),
+        : viewHandlers.subscribeConversationViewListener(active.conversationId, listener),
     ...subagentHandlers,
     getRemoteExecutionEnv: async (targetId, remoteCwd) =>
       (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),

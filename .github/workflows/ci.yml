@@ -98,6 +98,10 @@ jobs:
         env:
           ELECTRON_DISABLE_SANDBOX: '1'
 
+      - name: Standalone daemon launch smoke (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: node scripts/smoke-daemon.mjs
+
       # The Phase 8 cutover gate requires the durable runtime's own e2e witness to run
       # automatically rather than by manual dispatch. It rides this leg because the app is
       # already built here and xvfb is the same recipe the smoke above uses. Only the

@@ -25,6 +25,11 @@ export type RemoteViewSubscriber = (
   listener: (patch: ConversationViewPatch) => void
 ) => Promise<(() => Promise<void>) | null>
 
+export type RemoteConversationViewSubscriber = (
+  conversationId: number,
+  listener: (patch: ConversationViewPatch) => void
+) => Promise<(() => Promise<void>) | null>
+
 /** P0 event subset — mirroring the desktop envelope, nothing more. */
 const REMOTE_EVENT_TYPES = new Set<string>([
   'agent_start',
@@ -47,6 +52,7 @@ const MAX_SINGLE_FRAME_BYTES = 16 * 1024 * 1024
 interface SseClient {
   response: ServerResponse
   deviceId: number
+  conversationId: number | null
   viewGeneration: number
   stopView: (() => Promise<void>) | null
 }
@@ -60,7 +66,8 @@ export class SseHub {
     private readonly registry: GateRegistry,
     private readonly now: () => number = Date.now,
     private readonly getCapabilities?: () => RemoteCapabilities,
-    private readonly subscribeView?: RemoteViewSubscriber
+    private readonly subscribeView?: RemoteViewSubscriber,
+    private readonly subscribeConversationView?: RemoteConversationViewSubscriber
   ) {}
 
   /** Wires gate registry changes into the stream; call once at server start. */
@@ -85,7 +92,26 @@ export class SseHub {
    * opens with one gate snapshot so a reconnecting client is current at once.
    */
   attach(response: ServerResponse, deviceId: number): void {
-    const client: SseClient = { response, deviceId, viewGeneration: 0, stopView: null }
+    this.attachClient(response, deviceId, null)
+  }
+
+  /** Attaches an authenticated client pinned strictly to one conversationId. */
+  attachConversation(response: ServerResponse, deviceId: number, conversationId: number): void {
+    this.attachClient(response, deviceId, conversationId)
+  }
+
+  private attachClient(
+    response: ServerResponse,
+    deviceId: number,
+    conversationId: number | null
+  ): void {
+    const client: SseClient = {
+      response,
+      deviceId,
+      conversationId,
+      viewGeneration: 0,
+      stopView: null,
+    }
     response.write('retry: 3000\n\n')
     this.clients.add(client)
     response.on('close', () => {
@@ -105,10 +131,10 @@ export class SseHub {
     }
   }
 
-  /** Re-subscribes every attached client when the desktop switches active conversation. */
+  /** Re-subscribes global clients when the desktop switches active conversation. */
   refreshViewSubscriptions(): void {
     for (const client of [...this.clients]) {
-      this.attachView(client)
+      if (client.conversationId === null) this.attachView(client)
     }
   }
 
@@ -119,11 +145,14 @@ export class SseHub {
     }
   }
 
-  /** Fan-out hook called by main for every validated session event. */
+  /** Fan-out hook called by main for global (non-pinned) session event streams only. */
   onSessionEvent(event: { type?: string }): void {
     const type = event.type ?? ''
     if (!REMOTE_EVENT_TYPES.has(type)) return
-    this.broadcast(type, event)
+    const frame = formatFrame(type, event)
+    for (const client of [...this.clients]) {
+      if (client.conversationId === null) this.writeFrame(client, frame)
+    }
   }
 
   /** Broadcasts updated remote control capabilities to every connected SSE client. */
@@ -169,15 +198,27 @@ export class SseHub {
     const prevStop = client.stopView
     client.stopView = null
     if (prevStop) void prevStop().catch(() => undefined)
-    if (!this.subscribeView) {
-      if (this.clients.has(client)) this.writeFrame(client, formatFrame('view_reset', {}))
-      return
-    }
-    void this.subscribeView((patch) => {
+    const listener = (patch: ConversationViewPatch) => {
       if (this.clients.has(client) && client.viewGeneration === gen) {
         this.writeFrame(client, formatFrame('view_patch', patch))
       }
-    })
+    }
+    const targetId = client.conversationId
+    const subConv = this.subscribeConversationView
+    const subView = this.subscribeView
+    const subscribe =
+      targetId !== null
+        ? subConv
+          ? () => subConv(targetId, listener)
+          : null
+        : subView
+          ? () => subView(listener)
+          : null
+    if (!subscribe) {
+      if (this.clients.has(client)) this.writeFrame(client, formatFrame('view_reset', {}))
+      return
+    }
+    void subscribe()
       .then((stop) => {
         if (!stop) {
           if (this.clients.has(client) && client.viewGeneration === gen) {

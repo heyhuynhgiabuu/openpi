@@ -93,7 +93,7 @@ describe('ask_question over HTTP', () => {
       sessionIndex: () => ({ database: db }) as SessionIndexStore,
       sessionAuth,
       port: 0,
-      sendSidecar: () => true,
+      dispatchCommand: () => true,
       onAudit: (line) => audits.push(line),
     })
     client = await pairClient(host, 'phone')

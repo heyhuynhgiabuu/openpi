@@ -30,8 +30,8 @@ export interface RemoteHostDeps {
   port?: number
   /** Directory of the built PWA shell; shell routes 404 when absent. */
   shellDir?: string
-  /** Optional Phase 9.4 sidecar command sink; absent keeps remote control unavailable. */
-  sendSidecar?: (command: SidecarCommand) => boolean
+  /** Optional Phase 9.4 command sink; absent keeps remote control unavailable. */
+  dispatchCommand?: (command: SidecarCommand) => boolean
   /** Optional sanitized audit log sink for remote control commands. */
   onAudit?: (line: string) => void
   /** Optional durable ConversationView delta subscriber for SSE `view_patch` frames. */
@@ -134,7 +134,8 @@ export class RemoteHost {
 
   private capabilities(): RemoteCapabilities {
     return {
-      controlEnabled: this.server !== null && this.controlEnabled && Boolean(this.deps.sendSidecar),
+      controlEnabled:
+        this.server !== null && this.controlEnabled && Boolean(this.deps.dispatchCommand),
       hasActiveSession: this.deps.sessionAuth.getSessionState() !== null,
     }
   }
@@ -219,11 +220,11 @@ export class RemoteHost {
       const auth = new RemoteAuth(store)
       const registry = new GateRegistry()
       const hub = new SseHub(registry, Date.now, () => this.capabilities(), this.deps.subscribeView)
-      const control = this.deps.sendSidecar
+      const control = this.deps.dispatchCommand
         ? {
             isControlEnabled: () => this.server !== null && this.controlEnabled,
             hasActiveSession: () => this.deps.sessionAuth.getSessionState() !== null,
-            sendSidecar: this.deps.sendSidecar,
+            dispatchCommand: this.deps.dispatchCommand,
             onAudit: this.deps.onAudit,
           }
         : undefined
@@ -268,7 +269,7 @@ export interface RemoteHostFactoryDeps {
   getSessionState: () => SessionAuthDeps['getSessionState'] extends () => infer T ? T : never
   activeWorkspacePath: () => string | null
   shellDir?: string
-  sendSidecar?: (command: SidecarCommand) => boolean
+  dispatchCommand?: (command: SidecarCommand) => boolean
   onAudit?: (line: string) => void
   subscribeView?: RemoteViewSubscriber
   getDurableTrajectory?: (conversationId: number) => Promise<SessionTrajectoryResponse>

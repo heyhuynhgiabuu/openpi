@@ -114,6 +114,17 @@ export interface DurableMainHost {
   subscribeActiveConversationView(
     listener: (patch: ConversationViewPatch) => void
   ): Promise<(() => Promise<void>) | null>
+  subscribeConversationViewListener(
+    conversationId: number,
+    listener: (patch: ConversationViewPatch) => void
+  ): Promise<(() => Promise<void>) | null>
+  isConversationAuthorized(conversationId: number): Promise<boolean>
+  submitConversationInput(
+    conversationId: number,
+    mode: 'prompt' | 'steer' | 'follow_up',
+    text: string,
+    requestId: string
+  ): Promise<{ ok: true }>
   loadOlderEntries(
     conversationId: number,
     beforeEntryId: number,

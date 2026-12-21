@@ -9,7 +9,7 @@
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build && vite build --config vite.pwa.config.ts",
+    "build": "electron-vite build && vite build --config vite.pwa.config.ts && node scripts/build-daemon.mjs",
     "preview": "electron-vite preview",
     "package": "npm run build && electron-builder --config electron-builder.json",
     "prepare": "git config core.hooksPath .githooks",
@@ -20,6 +20,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke:electron": "npm run build && node scripts/smoke-electron.mjs",
+    "smoke:daemon": "npm run build && node scripts/smoke-daemon.mjs",
     "test:e2e": "npm run build && playwright test",
     "release:version": "node scripts/release.mjs",
     "release:patch": "node scripts/release.mjs patch",

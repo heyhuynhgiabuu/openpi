@@ -35,7 +35,7 @@ async function bootRemote(options: { hasSession: boolean; sidecarConnected?: boo
       activeWorkspacePath: () => activeSession?.cwd ?? null,
     },
     port: 0,
-    sendSidecar: (cmd) => {
+    dispatchCommand: (cmd) => {
       if (!connected) return false
       commands.push(cmd)
       return true
