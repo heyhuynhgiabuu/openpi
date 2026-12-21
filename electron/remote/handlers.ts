@@ -46,6 +46,7 @@ export interface RemoteHandlersDeps {
   control?: RemoteSessionControlDeps
   conversationControl?: ConversationControlDeps
   getHealth?: () => object | Promise<object>
+  isBrowserAvailable?: () => boolean
 }
 
 /** Handler results may carry an explicit status (404/400); plain values are 200. */
@@ -101,13 +102,17 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     Boolean(deps.control?.isControlEnabled() || deps.conversationControl?.isControlEnabled())
   const onAudit = deps.control?.onAudit ?? deps.conversationControl?.onAudit
   const handlers: RemoteHandlers = {
-    capabilities: async () =>
-      deps.control
-        ? readRemoteCapabilities(deps.control)
-        : {
-            controlEnabled: Boolean(deps.conversationControl?.isControlEnabled()),
-            hasActiveSession: false,
-          },
+    capabilities: async () => {
+      if (deps.control) return readRemoteCapabilities(deps.control)
+      const caps = {
+        controlEnabled: Boolean(deps.conversationControl?.isControlEnabled()),
+        hasActiveSession: false,
+      }
+      if (deps.isBrowserAvailable) {
+        return { ...caps, browserAvailable: deps.isBrowserAvailable() }
+      }
+      return caps
+    },
     'session-list': async () => remoteSessionList(readDeps),
     session: async (context) => remoteSessionView(readDeps, context.params.id ?? ''),
     'session-prompt': async (context) => handleRemotePromptAction('prompt', deps.control, context),

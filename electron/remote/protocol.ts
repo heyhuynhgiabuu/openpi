@@ -73,6 +73,7 @@ export type RemoteAbortRequest = z.infer<typeof remoteAbortRequestSchema>
 export interface RemoteCapabilities {
   controlEnabled: boolean
   hasActiveSession: boolean
+  browserAvailable?: boolean
 }
 
 /** Body of GET /api/session/:id — trajectory rows for one authorized session. */

@@ -91,6 +91,7 @@ export interface RemoteGate {
 export const remoteCapabilitiesSchema = z.object({
   controlEnabled: z.boolean(),
   hasActiveSession: z.boolean(),
+  browserAvailable: z.boolean().optional(),
 })
 export type RemoteCapabilities = z.infer<typeof remoteCapabilitiesSchema>
 

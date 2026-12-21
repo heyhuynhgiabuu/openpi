@@ -74,7 +74,11 @@ describe('Phase 9.4 remote prompt/steer/follow-up/abort controls', () => {
       headers: { authorization: `Bearer ${env.token}` },
     })
     expect(cap.status).toBe(200)
-    expect(await cap.json()).toEqual({ controlEnabled: false, hasActiveSession: true })
+    expect(await cap.json()).toEqual({
+      controlEnabled: false,
+      hasActiveSession: true,
+      browserAvailable: false,
+    })
 
     // Unauthenticated callers must see 401 even when control is OFF (never leak toggle state).
     const unauthOff = await fetch(`${env.base}/api/session/prompt`, {

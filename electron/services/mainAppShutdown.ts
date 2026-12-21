@@ -10,14 +10,18 @@ export function registerUnifiedShutdown(
   app: App,
   getDurableHost: () => DurableMainHost | null,
   getUnifiedDb: () => UnifiedDatabase | null,
-  onQuit: () => void
+  onQuit: () => void,
+  onAfterDbClose?: () => void
 ): void {
   let closed = false
   let closing: Promise<void> | null = null
   app.on('before-quit', (event) => {
     const durable = getDurableHost()
     const db = getUnifiedDb()
-    if ((!db && !durable) || closed) return
+    if ((!db && !durable) || closed) {
+      onAfterDbClose?.()
+      return
+    }
     event.preventDefault()
     closing ??= Promise.race([
       (async () => {
@@ -27,8 +31,12 @@ export function registerUnifiedShutdown(
       new Promise<void>((resolve) => setTimeout(resolve, 2000)),
     ]).finally(() => {
       closed = true
+      onAfterDbClose?.()
       setImmediate(() => app.quit())
     })
   })
-  app.on('quit', onQuit)
+  app.on('quit', () => {
+    onQuit()
+    onAfterDbClose?.()
+  })
 }
