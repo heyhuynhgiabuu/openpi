@@ -38,9 +38,10 @@ export function NewSessionForm(props: NewSessionFormProps) {
   const [loading, setLoading] = createSignal(true)
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal('')
+  let disposed = false
 
   onSettled(() => {
-    let disposed = false
+    disposed = false
     void Promise.all([api.workspaces(), api.models()])
       .then(([wsResult, modelResult]) => {
         if (disposed) return
@@ -77,15 +78,17 @@ export function NewSessionForm(props: NewSessionFormProps) {
       const created = await api.createConversation(
         model ? { cwd: selectedCwd, model } : { cwd: selectedCwd }
       )
+      if (disposed) return
       props.onCreated(created.conversationId)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         props.onUnauthenticated()
         return
       }
+      if (disposed) return
       setError(describeCreateError(err))
     } finally {
-      setBusy(false)
+      if (!disposed) setBusy(false)
     }
   }
 

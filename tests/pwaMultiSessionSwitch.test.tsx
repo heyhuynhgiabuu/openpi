@@ -3,6 +3,7 @@ import { createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearToken, decodeModelKey, encodeModelKey, storeToken } from '../pwa/api'
 import { ModelSwitcher } from '../pwa/ModelSwitcher'
+import { NewSessionForm } from '../pwa/NewSessionForm'
 import { RemoteComposer } from '../pwa/RemoteComposer'
 
 afterEach(() => {
@@ -122,5 +123,54 @@ describe('PWA multi-session switching regressions', () => {
     })
     expect(decodeModelKey('a\u0000b\u0000c')).toBeNull()
     expect(decodeModelKey(encodeModelKey('a\u0000x', 'b'))).toBeNull()
+  })
+
+  it('ignores late NewSessionForm creation success after unmount', async () => {
+    storeToken('daemon-token')
+    let createStarted = false
+    let resolveCreate: (res: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/api/workspaces') {
+          return jsonResponse({
+            workspaces: [
+              { path: '/srv/repo', displayName: 'repo', lastOpenedAt: null, sessionCount: 0 },
+            ],
+          })
+        }
+        if (url === '/api/models') return jsonResponse({ models: [] })
+        if (url === '/api/conversations') {
+          createStarted = true
+          return new Promise<Response>((resolve) => {
+            resolveCreate = resolve
+          })
+        }
+        return jsonResponse({})
+      })
+    )
+
+    const onCreated = vi.fn()
+    const { unmount } = render(() => (
+      <NewSessionForm onCreated={onCreated} onUnauthenticated={vi.fn()} />
+    ))
+    const button = await screen.findByRole('button', { name: '+ New session' })
+    fireEvent.click(button)
+    await vi.waitFor(() => expect(createStarted).toBe(true))
+    unmount()
+    resolveCreate(
+      jsonResponse({
+        conversationId: 88,
+        sessionPath: 'durable://88',
+        cwd: '/srv/repo',
+        model: { provider: 'anthropic', modelId: 'claude-sonnet-4' },
+        thinkingLevel: 'off',
+      })
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    flush()
+    expect(onCreated).not.toHaveBeenCalled()
   })
 })
