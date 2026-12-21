@@ -23,6 +23,7 @@ export type RemotePromptMode = 'prompt' | 'steer' | 'follow_up'
 export interface RemoteSessionControlDeps {
   isControlEnabled: () => boolean
   hasActiveSession: () => boolean
+  isBrowserAvailable?: () => boolean
   /** Returns true when the command was delivered to the host runtime. */
   dispatchCommand: (command: SidecarCommand) => boolean
   onAudit?: (line: string) => void
@@ -33,10 +34,14 @@ export type RemoteControlResult = { status: number; body: unknown } | { ok: true
 export function readRemoteCapabilities(
   deps: RemoteSessionControlDeps | undefined
 ): RemoteCapabilities {
-  return {
+  const base: RemoteCapabilities = {
     controlEnabled: Boolean(deps?.isControlEnabled()),
     hasActiveSession: Boolean(deps?.hasActiveSession()),
   }
+  if (deps?.isBrowserAvailable !== undefined) {
+    base.browserAvailable = deps.isBrowserAvailable()
+  }
+  return base
 }
 
 export function handleRemotePromptAction(

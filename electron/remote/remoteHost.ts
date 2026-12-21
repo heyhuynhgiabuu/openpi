@@ -17,6 +17,7 @@ import {
 } from './extensionUiBridge'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
+import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import type { RemoteCapabilities } from './protocol'
 import { createRemoteHandlers } from './handlers'
 import { SseHub, type RemoteViewSubscriber } from './sse'
@@ -137,6 +138,7 @@ export class RemoteHost {
       controlEnabled:
         this.server !== null && this.controlEnabled && Boolean(this.deps.dispatchCommand),
       hasActiveSession: this.deps.sessionAuth.getSessionState() !== null,
+      browserAvailable: getBrowserAgentBridge() !== null,
     }
   }
 
@@ -181,10 +183,7 @@ export class RemoteHost {
     return this.registry?.settleLocally(gateId, { approved, via: 'desktop' }) ?? false
   }
 
-  /**
-   * Registry hop for extension UI prompts (confirms + preapply reviews).
-   * Returns true when bridged; the renderer gets the dialog either way.
-   */
+  /** Registry hop for extension UI prompts (confirms + preapply reviews). */
   bridgeExtensionUi(request: ExtensionUiRequest, relay: ExtensionUiRelay): boolean {
     const registry = this.registry
     if (!this.server || !registry) return false
@@ -206,10 +205,7 @@ export class RemoteHost {
     })
   }
 
-  /**
-   * Renderer answered a bridged prompt: 'drop' means remote already answered
-   * and the sidecar must not see a second response for the id.
-   */
+  /** Renderer answered a bridged prompt; 'drop' suppresses a second response. */
   resolveExtensionUiFromRenderer(response: ExtensionUiResponse): 'relay' | 'drop' {
     return resolveFromRenderer(response)
   }
@@ -224,6 +220,7 @@ export class RemoteHost {
         ? {
             isControlEnabled: () => this.server !== null && this.controlEnabled,
             hasActiveSession: () => this.deps.sessionAuth.getSessionState() !== null,
+            isBrowserAvailable: () => getBrowserAgentBridge() !== null,
             dispatchCommand: this.deps.dispatchCommand,
             onAudit: this.deps.onAudit,
           }
@@ -234,6 +231,7 @@ export class RemoteHost {
         getDurableTrajectory: this.deps.getDurableTrajectory,
         registry,
         control,
+        isBrowserAvailable: () => getBrowserAgentBridge() !== null,
       })
       const server = await startRemoteServer({
         auth,

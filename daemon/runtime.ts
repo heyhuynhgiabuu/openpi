@@ -142,6 +142,7 @@ export async function startOpenPiDaemon(
     const capabilities = (): RemoteCapabilities => ({
       controlEnabled,
       hasActiveSession: false,
+      browserAvailable: false,
     })
 
     const handleRuntimeMessage = (message: SidecarMessage): void => {
@@ -209,6 +210,7 @@ export async function startOpenPiDaemon(
         version: hostConfig.version,
         cipherSource: loadedCipher.source,
       }),
+      isBrowserAvailable: () => false,
       conversationControl: {
         isControlEnabled: () => controlEnabled,
         isAuthorized: (conversationId) => {

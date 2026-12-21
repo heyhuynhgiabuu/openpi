@@ -120,7 +120,11 @@ describe('daemon/runtime (in-process)', () => {
       headers: { authorization: `Bearer ${deviceToken}` },
     })
     expect(caps.status).toBe(200)
-    expect(await caps.json()).toEqual({ controlEnabled: true, hasActiveSession: false })
+    expect(await caps.json()).toEqual({
+      controlEnabled: true,
+      hasActiveSession: false,
+      browserAvailable: false,
+    })
 
     // Duplicate requestId submissions must create exactly one user entry in SQLite.
     state.faux?.setResponses([() => fauxAssistantMessage([fauxText('deduped reply')])])

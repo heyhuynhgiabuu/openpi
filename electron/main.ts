@@ -41,6 +41,11 @@ import { createPiEnvDaemonResolver } from './services/piEnvDaemonResolver'
 import { openPermissionStore, type PermissionStore } from './services/permissionStore'
 import { registerHardProtectedRoots } from './services/protectedPaths'
 import { warmLocalSandbox } from './services/localSandbox'
+import {
+  acquireDesktopLock,
+  releaseDesktopLock,
+  type DaemonLockHandle,
+} from './services/desktopLock'
 import { registerUnifiedShutdown } from './services/mainAppShutdown'
 import { handleStartupFailure, notifyCorruptRecovery } from './services/sqliteErrors'
 import { openUnifiedDatabase, type UnifiedDatabase } from './services/unifiedDb'
@@ -60,25 +65,25 @@ const confirmHighRiskMutation = createHighRiskConfirm({
   settleBridgeGate: (gateId, approved) => remoteHost?.settleBridgeGate(gateId, approved) ?? false,
 })
 
-// Module state is owned by sessionHost.ts; main.ts reads it via getters.
 let mainWindow: BrowserWindow | null = null
 let artifactWatcher: ArtifactWatcher | null = null
 let appInitialized = false
+let desktopLock: DaemonLockHandle | null = null
 let unifiedDb: UnifiedDatabase | null = null
 let sessionIndex: SessionIndexStore | null = null
 let permissionStore: PermissionStore | null = null
 let remoteTargetStore: RemoteTargetStore | null = null
 let durableMainHost: DurableMainHost | null = null
-
-// Remote P0: off until the user enables it; never auto-starts (design doc).
 let remoteHost: RemoteHost | null = null
 
+const releaseHeldLock = (): void => {
+  releaseDesktopLock(desktopLock)
+  desktopLock = null
+}
 const emitSessionEventToRemote = (event: { type?: string; id?: string }): void =>
   remoteHost?.dispatchSessionEvent(event)
-
 const OUTPUT_BUFFER_MAX = 500
 const outputBuffer: OutputLine[] = []
-
 function emitOutputLine(line: OutputLine): void {
   outputBuffer.push(line)
   if (outputBuffer.length > OUTPUT_BUFFER_MAX) outputBuffer.shift()
@@ -89,14 +94,11 @@ const notifications = createNotificationMainWiring({
   sendSnapshot: (snapshot) => mainWindow?.webContents.send(IPC.NOTIFICATIONS_UPDATE, snapshot),
   emitOutputLine,
 })
-
 installProcessCrashHooks(emitOutputLine)
-
 const remoteGitPoll = createRemoteGitPoll({
   getStatus: (key) => getRemoteGitStatus(durableMainHost, key),
   onChange: (status) => mainWindow?.webContents.send(IPC.GIT_STATUS_CHANGED, status),
 })
-
 const restartGitMonitoring = createRestartGitMonitoring({
   getMainWindow: () => mainWindow,
   remoteGitPoll,
@@ -114,7 +116,6 @@ async function maybeCheckPiUpdateOnStartup(): Promise<void> {
   }
 }
 
-// ─── Session host ──────────────────────────────────────────────────────────────
 const handleSidecarMessage = createSidecarMessageHandler({
   getMainWindow: () => mainWindow,
   normalizeSessionReady: sessionHost.normalizeSessionReady,
@@ -155,7 +156,6 @@ function registerHandlers(): void {
   })
 }
 
-// ─── Window ────────────────────────────────────────────────────────────────────
 function createWindow(): void {
   openMainWindow({
     currentDir,
@@ -182,6 +182,7 @@ app
     const warnLog = (text: string) => emitOutputLine({ level: 'warn', text, ts: Date.now() })
     registerHardProtectedRoots([app.getPath('userData')])
     warmLocalSandbox(warnLog)
+    desktopLock = acquireDesktopLock(app.getPath('userData'), app.getVersion())
     unifiedDb = await openUnifiedDatabase(path.join(app.getPath('userData'), 'openpi.sqlite'), {
       recoverOnCorrupt: true,
       onWarn: warnLog,
@@ -274,13 +275,13 @@ app
     })
     app.on('before-quit', () => artifactWatcher?.stop())
   })
-  .catch((err) => handleStartupFailure(err, dialog.showErrorBox, (code) => app.exit(code)))
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
-app.on('activate', () => {
-  if (appInitialized && BrowserWindow.getAllWindows().length === 0) createWindow()
-})
+  .catch((err) =>
+    handleStartupFailure(err, dialog.showErrorBox, (c) => (releaseHeldLock(), app.exit(c)))
+  )
+app.on('window-all-closed', () => (process.platform !== 'darwin' ? app.quit() : undefined))
+app.on('activate', () =>
+  appInitialized && BrowserWindow.getAllWindows().length === 0 ? createWindow() : undefined
+)
 registerUnifiedShutdown(
   app,
   () => durableMainHost,
@@ -292,5 +293,6 @@ registerUnifiedShutdown(
     sessionHost.clearSessionState()
     if (hasPtyHost()) void getPtyHost().then((p) => p.closeAll())
     void remoteHost?.disable()
-  }
+  },
+  releaseHeldLock
 )
