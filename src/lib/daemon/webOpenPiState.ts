@@ -105,6 +105,7 @@ export interface WebTabState {
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
   readonly conversationStreams: Map<number, () => void>
   readonly onDispose: Set<() => void>
+  onActiveGitStatusEvent?: (status: GitStatusResult) => void
   setActiveSession(ready: SessionReady): void
   openConversationStream(conversationId: number): void
   closeConversationStream(conversationId: number): void
@@ -253,6 +254,7 @@ export function createWebTabState(
           agentChangedFiles,
           agentReviewChanged,
           emitSessionEvent,
+          onActiveGitStatusEvent: (s) => state.onActiveGitStatusEvent?.(s),
           onActiveReviewEvent: (summary) => {
             state.reviewGeneration += 1
             state.lastReviewSummary = summary

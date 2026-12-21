@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { isPathInside } from '../../daemon/hostConfig'
 
 function lstatIfPresent(filePath: string): fs.Stats | null {
@@ -131,11 +132,11 @@ export function readWorkspaceFileBounded(
       if (read === 0) break
       offset += read
     }
-    return {
-      content: buffer.subarray(0, offset).toString('utf-8'),
-      size,
-      truncated: size > maxBytes,
-    }
+    const chunk = buffer.subarray(0, offset)
+    const truncated = size > maxBytes
+    // Omit an incomplete trailing UTF-8 sequence when truncated mid-character.
+    const content = truncated ? new StringDecoder('utf8').write(chunk) : chunk.toString('utf-8')
+    return { content, size, truncated }
   } finally {
     fs.closeSync(descriptor)
   }

@@ -55,6 +55,7 @@ export interface GlobalFrameTarget {
   readonly agentChangedFiles: Set<(payload: { count: number; files: GitChangedFile[] }) => void>
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
   emitSessionEvent(raw: unknown): void
+  onActiveGitStatusEvent?: (status: GitStatusResult) => void
   onActiveReviewEvent?: (summary: AgentReviewSummary) => void
 }
 
@@ -118,6 +119,7 @@ export function dispatchGlobalFrame(target: GlobalFrameTarget, frame: SseFrame):
     case 'git_status_changed': {
       const parsed = gitStatusChangedSchema.safeParse(frame.data)
       if (parsed.success && target.activeCwd && parsed.data.cwd === target.activeCwd) {
+        target.onActiveGitStatusEvent?.(parsed.data.status)
         for (const cb of [...target.gitStatusChanged]) cb(parsed.data.status)
       }
       return

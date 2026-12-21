@@ -61,5 +61,11 @@ describe('subfolder commit diff scoping and bounded file preview reads', () => {
     expect(exact.size).toBe(2_000)
     expect(exact.truncated).toBe(false)
     expect(exact.content.length).toBe(2_000)
+
+    const utf8File = path.join(ws, 'utf8.txt')
+    fs.writeFileSync(utf8File, 'a报告')
+    const utf8Cut = readWorkspaceFileBounded(utf8File, ws, 3)
+    expect(utf8Cut.truncated).toBe(true)
+    expect(utf8Cut.content).toBe('a')
   })
 })

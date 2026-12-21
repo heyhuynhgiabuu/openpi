@@ -239,9 +239,9 @@ describe('WebOpenPiAdapter files, git, review, SSE filtering, and localFileUrl',
     expect(openFileSession).toHaveBeenCalledTimes(2)
   })
 
-  it('refreshes git.status periodically while mounted and stops on dispose', async () => {
+  it('refreshes git.status periodically, syncs SSE dedup cache, and stops on dispose', async () => {
     vi.useFakeTimers()
-    const { client, rpc } = makeClient()
+    const { client, rpc, emitGlobal } = makeClient()
     const adapter = createWebOpenPiAdapter({
       client,
       requestWorkspacePick: async () => ({ cancelled: true }),
@@ -249,18 +249,40 @@ describe('WebOpenPiAdapter files, git, review, SSE filtering, and localFileUrl',
     await adapter.bootstrap()
     flush()
     const onGit = vi.fn()
-    const unsub = adapter.api.git.onStatusChanged(onGit)
-    const statusCallsBefore = rpc.mock.calls.filter((c) => c[0] === 'git.status').length
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(rpc.mock.calls.filter((c) => c[0] === 'git.status').length).toBe(statusCallsBefore + 1)
+    adapter.api.git.onStatusChanged(onGit)
+    adapter.api.notifyGitPanelMounted()
+    await Promise.resolve()
+    await Promise.resolve()
     expect(onGit).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(5_000)
     expect(onGit).toHaveBeenCalledTimes(1) // unchanged status deduplicated
-    unsub()
-    const statusCallsAfterUnsub = rpc.mock.calls.filter((c) => c[0] === 'git.status').length
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(rpc.mock.calls.filter((c) => c[0] === 'git.status').length).toBe(statusCallsAfterUnsub)
+    // SSE updates status to ahead=2; subsequent poll returning ahead=0 (revert) MUST emit.
+    emitGlobal({
+      event: 'git_status_changed',
+      data: {
+        cwd: '/repo/one',
+        status: {
+          branch: 'main',
+          upstream: null,
+          ahead: 2,
+          behind: 0,
+          isDetached: false,
+          hasConflicts: false,
+          operation: 'none',
+          stashCount: 0,
+          totalAdded: 1,
+          totalRemoved: 0,
+          files: [],
+        },
+      },
+    })
+    expect(onGit).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(onGit).toHaveBeenCalledTimes(3)
+    const callsBeforeDispose = rpc.mock.calls.filter((c) => c[0] === 'git.status').length
     adapter.dispose()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(rpc.mock.calls.filter((c) => c[0] === 'git.status').length).toBe(callsBeforeDispose)
   })
 
   it('keeps localfile: scheme in desktop mode and returns empty string in web mode with no cwd', () => {

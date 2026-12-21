@@ -9,7 +9,7 @@ const GIT_REFRESH_INTERVAL_MS = 5_000
  */
 export function createWebGitRefresher(state: WebTabState) {
   let timer: ReturnType<typeof setInterval> | null = null
-  let mounted = false
+  let disposed = false
   let inFlight = false
   let lastCwd: string | null = null
   let lastStatusJson: string | null = null
@@ -17,8 +17,18 @@ export function createWebGitRefresher(state: WebTabState) {
   const isVisible = (): boolean =>
     typeof document === 'undefined' || document.visibilityState !== 'hidden'
 
+  const stopTimer = (): void => {
+    if (timer !== null) {
+      clearInterval(timer)
+      timer = null
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }
+
   const refreshNow = async (): Promise<void> => {
-    if (inFlight || state.gitStatusChanged.size === 0 || !isVisible()) return
+    if (disposed || inFlight || state.gitStatusChanged.size === 0 || !isVisible()) return
     const expectedCwd = state.activeCwd
     if (!expectedCwd) return
     const expectedGen = state.cwdGeneration
@@ -29,7 +39,12 @@ export function createWebGitRefresher(state: WebTabState) {
         { cwd: expectedCwd },
         gitStatusResultSchema.nullable()
       )
-      if (!status || state.activeCwd !== expectedCwd || state.cwdGeneration !== expectedGen) {
+      if (
+        disposed ||
+        !status ||
+        state.activeCwd !== expectedCwd ||
+        state.cwdGeneration !== expectedGen
+      ) {
         return
       }
       const nextJson = JSON.stringify(status)
@@ -45,23 +60,28 @@ export function createWebGitRefresher(state: WebTabState) {
   }
 
   const onVisibilityChange = (): void => {
-    if (isVisible()) void refreshNow()
+    if (!disposed && isVisible()) void refreshNow()
   }
 
   const syncTimer = (): void => {
-    const active = state.gitStatusChanged.size > 0 || mounted
+    if (disposed) {
+      stopTimer()
+      return
+    }
+    const active = state.gitStatusChanged.size > 0
     if (active && timer === null) {
       timer = setInterval(() => void refreshNow(), GIT_REFRESH_INTERVAL_MS)
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', onVisibilityChange)
       }
     } else if (!active && timer !== null) {
-      clearInterval(timer)
-      timer = null
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibilityChange)
-      }
+      stopTimer()
     }
+  }
+
+  state.onActiveGitStatusEvent = (status) => {
+    lastCwd = state.activeCwd
+    lastStatusJson = JSON.stringify(status)
   }
 
   state.activeSessionChanged.add(() => {
@@ -72,23 +92,18 @@ export function createWebGitRefresher(state: WebTabState) {
   })
 
   state.onDispose.add(() => {
-    mounted = false
-    if (timer !== null) {
-      clearInterval(timer)
-      timer = null
-    }
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-    }
+    disposed = true
+    stopTimer()
   })
 
   return {
     notifyMounted(): void {
-      mounted = true
+      if (disposed) return
       syncTimer()
       void refreshNow()
     },
     subscribeStatus(cb: (status: GitStatusResult) => void): () => void {
+      if (disposed) return () => undefined
       state.gitStatusChanged.add(cb)
       syncTimer()
       return () => {
