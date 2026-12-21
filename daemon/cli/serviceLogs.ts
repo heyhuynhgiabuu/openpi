@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { readDataDirFlag } from '../cliFlags'
+import { errorCodeOf } from '../lockGuard'
 import { serviceLogPath } from './serviceFiles'
 import { resolveEffectiveServiceDataDir } from './servicePreflight'
 
@@ -58,7 +59,8 @@ export function parseServiceLogsArgs(args: readonly string[]): ParsedLogsArgs {
 }
 
 export function readLastLogLines(logPath: string, maxLines: number, maxBytes = 512 * 1024): string {
-  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  const flags =
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
   const fd = fs.openSync(logPath, flags)
   try {
     const stat = fs.fstatSync(fd)
@@ -110,8 +112,20 @@ export function runLogsCommand(argv: readonly string[], options: LogsCommandOpti
     override,
   })
   const logPath = serviceLogPath(dataDir)
-  if (!fs.existsSync(logPath)) {
-    writeErr(`No daemon log found at ${logPath}. Install and start with 'openpi service install'.`)
+  let logStat: fs.Stats
+  try {
+    logStat = fs.lstatSync(logPath)
+  } catch (err) {
+    if (errorCodeOf(err) === 'ENOENT') {
+      writeErr(
+        `No daemon log found at ${logPath}. Install and start with 'openpi service install'.`
+      )
+      return 1
+    }
+    throw err
+  }
+  if (logStat.isSymbolicLink() || !logStat.isFile()) {
+    writeErr(`Refusing to read non-regular or symlink log file: ${logPath}`)
     return 1
   }
   if (parsed.follow) return (options.tailFn ?? defaultTail)(logPath, parsed.lines)

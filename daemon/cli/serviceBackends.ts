@@ -28,9 +28,13 @@ export function defaultServiceRunner(cmd: string, args: readonly string[]): Serv
 }
 
 export function isServiceRunning(ctx: BackendCtx): boolean {
-  return ctx.platform === 'darwin'
-    ? ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok
-    : ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT]).ok
+  if (ctx.platform === 'linux') {
+    return ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT]).ok
+  }
+  const res = ctx.runner('launchctl', ['list', LAUNCHD_LABEL])
+  if (!res.ok) return false
+  // Loaded-but-stopped launchd jobs exit 0 with no PID field; require a numeric PID entry.
+  return /"PID"\s*=\s*\d+/.test(res.stdout)
 }
 
 export function queryServiceState(ctx: BackendCtx): string {
@@ -44,19 +48,23 @@ export function queryServiceState(ctx: BackendCtx): string {
 export function loadInstalledService(ctx: BackendCtx): number {
   if (ctx.platform === 'darwin') {
     const target = ctx.uid !== undefined ? `gui/${ctx.uid}` : null
+    let bootErr = ''
     if (target) {
       ctx.runner('launchctl', ['bootout', `${target}/${LAUNCHD_LABEL}`])
-      if (ctx.runner('launchctl', ['bootstrap', target, ctx.filePath]).ok) {
+      const boot = ctx.runner('launchctl', ['bootstrap', target, ctx.filePath])
+      if (boot.ok) {
         ctx.writeOut('Started OpenPi background service (launchd).')
         return 0
       }
+      bootErr = boot.stderr
     }
     const loaded = ctx.runner('launchctl', ['load', '-w', ctx.filePath])
     if (loaded.ok) {
       ctx.writeOut('Started OpenPi background service (launchd).')
       return 0
     }
-    if (loaded.stderr) ctx.writeErr(loaded.stderr)
+    const detail = loaded.stderr || bootErr
+    if (detail) ctx.writeErr(detail)
     ctx.writeErr(
       `Could not load LaunchAgent. Run: launchctl load -w ${JSON.stringify(ctx.filePath)}`
     )
@@ -172,8 +180,9 @@ export function restartServiceBackend(ctx: BackendCtx, ifRunning: boolean): numb
     return 1
   }
   const reloaded = ctx.runner('systemctl', ['--user', 'daemon-reload'])
+  const action = ifRunning ? 'try-restart' : 'restart'
   const restarted = reloaded.ok
-    ? ctx.runner('systemctl', ['--user', 'restart', SYSTEMD_UNIT])
+    ? ctx.runner('systemctl', ['--user', action, SYSTEMD_UNIT])
     : reloaded
   if (restarted.ok) {
     ctx.writeOut('Restarted OpenPi background service (systemd --user).')

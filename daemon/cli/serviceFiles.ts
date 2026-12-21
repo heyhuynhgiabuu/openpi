@@ -17,10 +17,10 @@ export interface ServiceSpec {
 
 export function serviceFilePath(platform: NodeJS.Platform, homeDir: string): string | null {
   if (platform === 'darwin') {
-    return path.join(homeDir, 'Library', 'LaunchAgents', `${LAUNCHD_LABEL}.plist`)
+    return path.posix.join(homeDir, 'Library', 'LaunchAgents', `${LAUNCHD_LABEL}.plist`)
   }
   if (platform === 'linux') {
-    return path.join(homeDir, '.config', 'systemd', 'user', SYSTEMD_UNIT)
+    return path.posix.join(homeDir, '.config', 'systemd', 'user', SYSTEMD_UNIT)
   }
   return null
 }
@@ -84,13 +84,19 @@ const unescapeXml = (v: string) =>
 const escapeSystemdPercent = (v: string) => v.replaceAll('%', '%%')
 const quoteSystemd = (v: string) =>
   `"${escapeSystemdPercent(v).replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+// systemd expands ${VAR}/$VAR inside ExecStart= even when double-quoted; double $ to keep literals.
+const quoteSystemdExecArg = (v: string) =>
+  `"${escapeSystemdPercent(v)
+    .replaceAll('$', () => '$$')
+    .replaceAll('\\', '\\\\')
+    .replaceAll('"', '\\"')}"`
 
-function unquoteSystemd(raw: string): string {
+function unquoteSystemdExecArg(raw: string): string {
   let value = raw.trim()
   if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
     value = value.slice(1, -1).replace(/\\(["\\])/g, '$1')
   }
-  return value.replaceAll('%%', '%')
+  return value.replaceAll('$$', '$').replaceAll('%%', '%')
 }
 
 export function renderLaunchdPlist(rawSpec: ServiceSpec): string {
@@ -152,7 +158,7 @@ export function renderSystemdUnit(rawSpec: ServiceSpec): string {
     '[Service]',
     'Type=simple',
     `WorkingDirectory=${escapeSystemdPercent(spec.repoRoot)}`,
-    `ExecStart=${quoteSystemd(spec.nodePath)} ${quoteSystemd(cliEntry)} daemon --data-dir ${quoteSystemd(spec.dataDir)}`,
+    `ExecStart=${quoteSystemdExecArg(spec.nodePath)} ${quoteSystemdExecArg(cliEntry)} daemon --data-dir ${quoteSystemdExecArg(spec.dataDir)}`,
     'Restart=on-failure',
     'RestartSec=5',
     'UMask=0077',
@@ -198,7 +204,7 @@ export function parseServiceDataDir(platform: ServicePlatform, content: string):
   const execStart = readSystemdServiceField(content, 'ExecStart')
   if (!execStart) return null
   const match = /--data-dir\s+("(?:\\.|[^"\\])*"|\S+)/.exec(execStart)
-  return match?.[1] ? unquoteSystemd(match[1]) : null
+  return match?.[1] ? unquoteSystemdExecArg(match[1]) : null
 }
 
 function canonicalizePath(target: string): string {

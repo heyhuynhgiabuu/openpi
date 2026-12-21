@@ -47,6 +47,7 @@ const SERVICE_USAGE =
 function handleInstall(
   rest: readonly string[],
   ctx: BackendCtx,
+  homeDir: string,
   dataDir: string,
   env: NodeJS.ProcessEnv,
   repoRoot: string
@@ -58,12 +59,13 @@ function handleInstall(
     return 2
   }
   if (!dryRun) {
-    const pre = runServicePreflight({ repoRoot, dataDir, env, platform: ctx.platform })
+    // Validate against the empty service env (units pass only --data-dir and PATH, never shell secrets).
+    const pre = runServicePreflight({ repoRoot, dataDir, env: {}, platform: ctx.platform })
     if (!pre.ok) return reportPreflightFailure(pre.errors, ctx.writeErr)
   }
   const result = installServiceFiles({
     platform: ctx.platform,
-    homeDir: env.HOME || env.USERPROFILE || os.homedir(),
+    homeDir,
     dryRun,
     spec: {
       repoRoot,
@@ -87,7 +89,6 @@ function handleRestart(
   rest: readonly string[],
   ctx: BackendCtx,
   dataDir: string,
-  env: NodeJS.ProcessEnv,
   repoRoot: string
 ): number {
   const ifRunning = rest.includes('--if-running')
@@ -107,8 +108,8 @@ function handleRestart(
     const content = fs.readFileSync(ctx.filePath, 'utf8')
     if (!serviceMatchesRepo(ctx.platform, content, repoRoot) || !isServiceRunning(ctx)) return 2
   }
-  // Always run preflight BEFORE stopping/restarting a live daemon.
-  const pre = runServicePreflight({ repoRoot, dataDir, env, platform: ctx.platform })
+  // Always run preflight with the service's empty env BEFORE stopping/restarting a live daemon.
+  const pre = runServicePreflight({ repoRoot, dataDir, env: {}, platform: ctx.platform })
   if (!pre.ok) return reportPreflightFailure(pre.errors, ctx.writeErr)
   return restartServiceBackend(ctx, ifRunning)
 }
@@ -144,8 +145,8 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
       writeErr(`Unknown option for 'openpi service install': --json`)
       return 2
     }
-    const installDataDir = resolveServiceDataDir(env, platform, override)
-    return handleInstall(rest, ctx, installDataDir, effectiveEnv, options.repoRoot)
+    const installDataDir = resolveServiceDataDir(effectiveEnv, platform, override)
+    return handleInstall(rest, ctx, homeDir, installDataDir, effectiveEnv, options.repoRoot)
   }
   if (sub === 'start') {
     if (rest.length > 0 || json) {
@@ -161,7 +162,7 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
     const pre = runServicePreflight({
       repoRoot: options.repoRoot,
       dataDir: effectiveDataDir,
-      env,
+      env: {},
       platform,
     })
     if (!pre.ok) return reportPreflightFailure(pre.errors, writeErr)
@@ -183,7 +184,7 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
       writeErr(`Unknown option for 'openpi restart': --json`)
       return 2
     }
-    return handleRestart(rest, ctx, effectiveDataDir, env, options.repoRoot)
+    return handleRestart(rest, ctx, effectiveDataDir, options.repoRoot)
   }
   if (sub === 'uninstall') {
     if (rest.length > 0 || json) {

@@ -28,7 +28,22 @@ function ensurePrivateLogFile(dataDir: string, logPath: string): void {
     if (errorCodeOf(err) !== 'ENOENT') throw err
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   }
-  if (process.platform !== 'win32') fs.chmodSync(dataDir, 0o700)
+  if (process.platform !== 'win32') {
+    const dirFlags =
+      fs.constants.O_RDONLY |
+      (fs.constants.O_DIRECTORY ?? 0) |
+      (fs.constants.O_NOFOLLOW ?? 0) |
+      (fs.constants.O_NONBLOCK ?? 0)
+    const dirFd = fs.openSync(dataDir, dirFlags)
+    try {
+      if (!fs.fstatSync(dirFd).isDirectory()) {
+        throw new Error(`Refusing to use non-directory dataDir: ${dataDir}`)
+      }
+      fs.fchmodSync(dirFd, 0o700)
+    } finally {
+      fs.closeSync(dirFd)
+    }
+  }
   try {
     const logStat = fs.lstatSync(logPath)
     if (logStat.isSymbolicLink() || !logStat.isFile()) {
@@ -41,7 +56,8 @@ function ensurePrivateLogFile(dataDir: string, logPath: string): void {
     fs.constants.O_WRONLY |
     fs.constants.O_CREAT |
     fs.constants.O_APPEND |
-    (fs.constants.O_NOFOLLOW ?? 0)
+    (fs.constants.O_NOFOLLOW ?? 0) |
+    (fs.constants.O_NONBLOCK ?? 0)
   const fd = fs.openSync(logPath, flags, 0o600)
   try {
     if (!fs.fstatSync(fd).isFile()) {
@@ -92,10 +108,12 @@ export function installServiceFiles(options: {
   return { filePath, logPath, content }
 }
 
-export function removeServiceFile(
-  platform: ServicePlatform,
-  homeDir: string
-): { filePath: string; removed: boolean } {
+export interface RemoveServiceResult {
+  readonly filePath: string
+  readonly removed: boolean
+}
+
+export function removeServiceFile(platform: ServicePlatform, homeDir: string): RemoveServiceResult {
   const filePath = serviceFilePath(platform, homeDir)
   if (!filePath) throw new Error(`Unsupported service platform: ${platform}`)
   try {
