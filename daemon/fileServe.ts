@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { checkProtectedPath } from '../electron/services/protectedPaths'
 import { assertNoSymlinkComponents } from '../electron/services/workspacePath'
 import { isPathInside } from './hostConfig'
+import { isRemoteReadBlocked } from './rpc/fileHelpers'
 
 export interface AuthorizedFileServeOptions {
   readonly resolveAuthorizedCwd: (rawCwd: string) => Promise<string | null>
@@ -67,7 +67,12 @@ function parseSingleRange(
 }
 
 function safeDownloadHeader(filePath: string): string {
-  const base = path.basename(filePath).replace(/[\r\n"]/g, '_')
+  const raw = path.basename(filePath)
+  let base = ''
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0)
+    base += code < 0x20 || code === 0x7f || ch === '"' || ch === '\\' ? '_' : ch
+  }
   return `attachment; filename="${base || 'file'}"`
 }
 
@@ -141,8 +146,7 @@ export async function serveAuthorizedFileRequest(
     return
   }
 
-  const protection = checkProtectedPath(targetPath, canonicalCwd)
-  if (protection && (protection.level === 'hard' || protection.level === 'scope')) {
+  if (isRemoteReadBlocked(targetPath, canonicalCwd)) {
     sendJsonError(response, 403, 'protected_path')
     return
   }
@@ -181,6 +185,7 @@ export async function serveAuthorizedFileRequest(
   const baseHeaders: Record<string, string | number> = {
     'content-type': inlineMime ?? 'application/octet-stream',
     'content-security-policy': "sandbox; default-src 'none'",
+    'cross-origin-resource-policy': 'same-origin',
     'x-content-type-options': 'nosniff',
     'cache-control': 'private, no-store',
     'accept-ranges': 'bytes',
@@ -223,7 +228,6 @@ export async function serveAuthorizedFileRequest(
 
   const stream = fs.createReadStream('', { fd, autoClose: true, start, end })
   stream.on('error', () => {
-    closeQuietly(fd)
     if (!response.headersSent) sendJsonError(response, 500, 'read_failed')
     else response.destroy()
   })

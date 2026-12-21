@@ -4,6 +4,7 @@ import {
   formatFileSessionSetCookie,
   type FileSessionStore,
 } from '../../daemon/fileSession'
+import { firstForwardedProto } from '../../daemon/httpOrigin'
 import { checkServerHost, checkServerOrigin, type BoundServerState } from './serverBind'
 import { respond } from './serverHttp'
 
@@ -17,10 +18,15 @@ export interface RemoteFileRouteOptions {
 }
 
 function isSecureRequest(request: IncomingMessage, trustProxy: boolean): boolean {
-  if (!trustProxy) return false
-  const raw = request.headers['x-forwarded-proto']
-  const first = typeof raw === 'string' ? raw.split(',')[0]?.trim().toLowerCase() : ''
-  return first === 'https'
+  return trustProxy && firstForwardedProto(request) === 'https'
+}
+
+function hasAllowedFetchSite(request: IncomingMessage): boolean {
+  const raw = request.headers['sec-fetch-site']
+  const header = Array.isArray(raw) ? raw[0] : raw
+  if (typeof header !== 'string' || header.trim() === '') return true
+  const value = header.trim().toLowerCase()
+  return value === 'same-origin' || value === 'none'
 }
 
 export function handleFileSessionMint(
@@ -70,6 +76,10 @@ export async function handleFileRead(
 ): Promise<void> {
   if (checkServerHost(fileOpts, request, state) !== null) {
     respond(response, 403, { error: 'forbidden_host' }, { closeConnection: true })
+    return
+  }
+  if (!hasAllowedFetchSite(request)) {
+    respond(response, 403, { error: 'forbidden_origin' }, { closeConnection: true })
     return
   }
   const deviceId = await fileOpts.fileSessions.verify(

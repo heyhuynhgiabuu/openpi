@@ -109,7 +109,7 @@ function makeFakeClient() {
       convClosers.set(id, stop)
       return stop
     }),
-    openFileSession: vi.fn(async () => undefined),
+    openFileSession: vi.fn(async () => 1800),
     closeFileSession: vi.fn(async () => undefined),
   }
   return {

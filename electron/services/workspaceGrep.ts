@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { FffGrepMatch } from '../../src/lib/ipc'
 import { listLocalPiEnvFiles } from '../pi/durable/fileSearch'
 import { WORKSPACE_SEARCH_SKIP_DIRS } from './fffFallback'
+import { isHardBlocked } from './protectedPaths'
 import { isPathInside } from '../../daemon/hostConfig'
 
 const MAX_FILE_SIZE = 10_000_000
@@ -275,7 +276,7 @@ export async function grepLocalWorkspace(
       batch.map(async (relPath) => {
         if (Date.now() >= deadline) return null
         const fullPath = resolveContainedPath(rootDir, relPath)
-        if (!fullPath) return null
+        if (!fullPath || isHardBlocked(fullPath)) return null
         const content = await readTextIfSmallNonBinary(fullPath, realRoot)
         return content === null ? null : { relPath, content }
       })

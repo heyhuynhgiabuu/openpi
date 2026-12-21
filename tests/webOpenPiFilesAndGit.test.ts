@@ -18,7 +18,7 @@ afterEach(() => {
 
 function makeClient() {
   let onGlobal: ((frame: SseFrame) => void) | null = null
-  const openFileSession = vi.fn(async () => undefined)
+  const openFileSession = vi.fn(async () => 1800)
   const closeFileSession = vi.fn(async () => undefined)
   const rpc = vi.fn(
     async (

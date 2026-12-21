@@ -61,14 +61,24 @@ export function createWebGitMethods(state: WebTabState) {
   ): Promise<T | null> => {
     const expectedCwd = explicitCwd ?? state.activeCwd
     if (!expectedCwd) return null
+    const expectedGen = state.cwdGeneration
     const result = await client.rpc(method, { cwd: expectedCwd, ...params }, schema)
-    if (explicitCwd === undefined && state.activeCwd !== expectedCwd) return null
+    if (
+      explicitCwd === undefined &&
+      (state.activeCwd !== expectedCwd || state.cwdGeneration !== expectedGen)
+    ) {
+      return null
+    }
     return result
   }
 
-  const reviewScope = (): { cwd: string; conversationId: number } | null => {
+  const reviewScope = (): { cwd: string; conversationId: number; gen: number } | null => {
     if (!state.activeCwd || state.activeConversationId === null) return null
-    return { cwd: state.activeCwd, conversationId: state.activeConversationId }
+    return {
+      cwd: state.activeCwd,
+      conversationId: state.activeConversationId,
+      gen: state.reviewGeneration,
+    }
   }
 
   const callReview = async (
@@ -77,10 +87,9 @@ export function createWebGitMethods(state: WebTabState) {
   ): Promise<AgentReviewSummary> => {
     const scope = reviewScope()
     if (!scope) return EMPTY_REVIEW
-    const result = await client.rpc(method, { ...scope, ...extra }, agentReviewSummarySchema)
-    if (state.activeCwd !== scope.cwd || state.activeConversationId !== scope.conversationId) {
-      return EMPTY_REVIEW
-    }
+    const { gen, ...rpcScope } = scope
+    const result = await client.rpc(method, { ...rpcScope, ...extra }, agentReviewSummarySchema)
+    if (state.reviewGeneration !== gen) return EMPTY_REVIEW
     return result
   }
 
@@ -92,10 +101,11 @@ export function createWebGitMethods(state: WebTabState) {
       for (const cb of [...state.agentReviewChanged]) cb(EMPTY_REVIEW)
       return
     }
+    const { gen, ...rpcScope } = scope
     void client
-      .rpc('agentReview.list', scope, agentReviewSummarySchema)
+      .rpc('agentReview.list', rpcScope, agentReviewSummarySchema)
       .then((summary) => {
-        if (state.activeCwd === scope.cwd && state.activeConversationId === scope.conversationId) {
+        if (state.reviewGeneration === gen) {
           for (const cb of [...state.agentReviewChanged]) cb(summary)
         }
       })

@@ -15,6 +15,7 @@ import {
   gitUnstageSchema,
 } from '../../src/lib/ipc'
 import * as gitHost from '../../electron/git/gitHost'
+import { assertSafeGitPathspec } from '../../electron/git/gitInternal'
 import { assertHunkTargetsFile } from '../../electron/git/hunkGuard'
 import { assertNotProtected, assertReachNotProtected } from '../../electron/git/protectedGuard'
 import { filterBlockedPaths } from '../../electron/services/protectedPaths'
@@ -48,6 +49,14 @@ function guardCall(fn: () => void): void {
   }
 }
 
+function assertPathspecsSafe(paths: readonly string[]): void {
+  try {
+    for (const p of paths) assertSafeGitPathspec(p)
+  } catch (err) {
+    throw new RpcError(400, 'invalid_path', err instanceof Error ? err.message : 'Invalid path')
+  }
+}
+
 async function emitGitStatus(deps: GitRpcDeps, cwd: string, treeChanged = false): Promise<void> {
   if (treeChanged) deps.onFileTreeChanged?.(cwd)
   if (!deps.onGitStatusChanged) return
@@ -71,8 +80,12 @@ export function buildGitRpcMethods(deps: GitRpcDeps): ReadonlyArray<[string, Rpc
       'git.stage',
       mutate(stageSchema, async ({ cwd: rawCwd, path: filePath }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
+        assertPathspecsSafe([filePath])
         await assertReachNotProtected(guardDeps, gitHost, [filePath], cwd, 'stage').catch((err) => {
-          throw new RpcError(403, 'protected_path', err instanceof Error ? err.message : 'Blocked')
+          if (err instanceof Error && /^Cannot stage protected path/i.test(err.message)) {
+            throw new RpcError(403, 'protected_path', err.message)
+          }
+          throw err
         })
         await gitHost.stageFile(cwd, filePath)
         await emitGitStatus(deps, cwd)
@@ -92,9 +105,14 @@ export function buildGitRpcMethods(deps: GitRpcDeps): ReadonlyArray<[string, Rpc
       'git.commit',
       mutate(commitSchema, async ({ cwd: rawCwd, paths, message, push, amend, signoff }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
+        assertPathspecsSafe(paths)
         const selected = await gitHost.withRenameSources(cwd, paths)
+        assertPathspecsSafe(selected)
         await assertReachNotProtected(guardDeps, gitHost, selected, cwd, 'commit').catch((err) => {
-          throw new RpcError(403, 'protected_path', err instanceof Error ? err.message : 'Blocked')
+          if (err instanceof Error && /^Cannot commit protected path/i.test(err.message)) {
+            throw new RpcError(403, 'protected_path', err.message)
+          }
+          throw err
         })
         await gitHost.commitFiles(cwd, selected, message, push, { amend, signoff })
         await emitGitStatus(deps, cwd, true)

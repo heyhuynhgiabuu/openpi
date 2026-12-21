@@ -17,7 +17,6 @@ import {
 } from '../../src/lib/ipc'
 import { enrichTree } from '../../electron/git/gitFileTree'
 import { getFileTree, getGitStatus } from '../../electron/git/gitHost'
-import { isNotGitRepoError } from '../../electron/git/gitInternal'
 import { isGitMetadataPath } from '../../electron/ipc/fileGuards'
 import { searchLocalWorkspaceFiles } from '../../electron/services/localFileSearch'
 import { checkProtectedPath } from '../../electron/services/protectedPaths'
@@ -33,7 +32,14 @@ import {
   writeWorkspaceFile,
 } from '../../electron/services/workspacePath'
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
-import { assertDirCopySafe, assertPathUnprotected, listWorkspaceDirectory } from './fileHelpers'
+import { isPathInside } from '../hostConfig'
+import {
+  assertDirCopySafe,
+  assertPathUnprotected,
+  assertRemoteReadAllowed,
+  listWorkspaceDirectory,
+  lstatExists,
+} from './fileHelpers'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 
 export interface FileRpcDeps extends AuthorizedCwdDeps {
@@ -89,6 +95,11 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
         let full: string
         try {
           full = resolveWorkspacePath(cwd, relPath, 'read')
+        } catch {
+          return null
+        }
+        assertRemoteReadAllowed(full, cwd)
+        try {
           const raw = readWorkspaceFile(full, cwd)
           const size = Buffer.byteLength(raw, 'utf-8')
           if (size > FILE_READ_LIMIT) {
@@ -109,10 +120,7 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
       read(cwdOnlySchema, async ({ cwd: rawCwd }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
         const tree = getFileTree(cwd)
-        const status = await getGitStatus(cwd).catch((err: unknown) => {
-          if (!isNotGitRepoError(err)) return null
-          return null
-        })
+        const status = await getGitStatus(cwd).catch(() => null)
         if (!status) return fileTreeResultSchema.parse(tree)
         const statusMap = new Map<string, string>()
         for (const file of status.files) statusMap.set(file.path, file.status)
@@ -158,6 +166,7 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
         if (
           newName.includes('/') ||
           newName.includes('\\') ||
+          newName.includes('\0') ||
           newName === '.' ||
           newName === '..'
         ) {
@@ -166,12 +175,12 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
         const full = resolveContained(cwd, relPath, 'rename')
         const targetRel = path.relative(cwd, path.join(path.dirname(full), newName))
         const target = resolveContained(cwd, targetRel, 'rename')
-        if (fs.existsSync(target)) throw new RpcError(409, 'exists', `Target already exists`)
         if (isGitMetadataPath(relPath) || isGitMetadataPath(targetRel)) {
           throw new RpcError(403, 'protected_path', 'Refusing to rename Git metadata')
         }
         assertPathUnprotected(full, cwd, 'rename')
         assertPathUnprotected(target, cwd, 'rename')
+        if (lstatExists(target)) throw new RpcError(409, 'exists', `Target already exists`)
         moveWorkspaceEntryNoReplace(full, target)
         await emitAfterFileMutation(deps, cwd)
         return workspaceRelPath(cwd, target)
@@ -192,12 +201,15 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
           for (let n = 1; fs.existsSync(dest); n += 1) dest = `${base}-copy${n}${ext}`
           dest = resolveContained(cwd, path.relative(cwd, dest), 'copy')
         }
-        if (fs.existsSync(dest)) throw new RpcError(409, 'exists', 'Target already exists')
         if (isGitMetadataPath(relPath) || isGitMetadataPath(path.relative(cwd, dest))) {
           throw new RpcError(403, 'protected_path', 'Refusing to copy Git metadata')
         }
         assertPathUnprotected(src, cwd, 'copy')
         assertPathUnprotected(dest, cwd, 'copy')
+        if (dest === src || isPathInside(src, dest)) {
+          throw new RpcError(400, 'invalid_target', 'Cannot copy a directory into itself')
+        }
+        if (lstatExists(dest)) throw new RpcError(409, 'exists', 'Target already exists')
         const stat = fs.lstatSync(src)
         if (stat.isDirectory()) {
           assertDirCopySafe(src, cwd)

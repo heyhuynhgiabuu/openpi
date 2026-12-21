@@ -37,6 +37,11 @@ export const daemonCapabilitiesSchema = z.object({
 })
 export type DaemonCapabilities = z.infer<typeof daemonCapabilitiesSchema>
 
+const fileSessionResponseSchema = z.object({
+  ok: z.literal(true),
+  ttlSeconds: z.number().int().positive(),
+})
+
 const rpcOkEnvelopeSchema = z.object({
   ok: z.literal(true),
   data: z.unknown(),
@@ -71,7 +76,7 @@ export interface DaemonClient {
   ): Promise<T>
   openGlobalEvents(handlers: DaemonStreamHandlers): () => void
   openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
-  openFileSession(): Promise<void>
+  openFileSession(): Promise<number>
   closeFileSession(): Promise<void>
 }
 
@@ -198,7 +203,7 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
       })
     },
 
-    async openFileSession(): Promise<void> {
+    async openFileSession(): Promise<number> {
       const response = await fetchFn(`${baseUrl}/api/files/session`, {
         method: 'POST',
         headers: authHeaders(false),
@@ -212,6 +217,8 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
         const err = await parseErrorPayload(response)
         throw new DaemonRpcError(response.status, err.code, err.message)
       }
+      const raw: unknown = await response.json()
+      return fileSessionResponseSchema.parse(raw).ttlSeconds
     },
 
     async closeFileSession(): Promise<void> {

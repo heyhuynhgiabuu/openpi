@@ -142,7 +142,33 @@ describe('daemon files, search, git, and agentReview RPCs', () => {
     // Registered workspaces only for sessions.create.
     expect((await call('sessions.create', { cwd: wtLiveDir })).status).toBe(403)
 
-    // Untrusted format and fail-closed destructive/protected mutations.
+    // Untrusted format and fail-closed destructive/protected mutations + reads.
+    fs.writeFileSync(path.join(wsDir, 'id_rsa'), 'PRIVATE_NEEDLE_SECRET\n')
+    fs.mkdirSync(path.join(wsDir, '.pi'), { recursive: true })
+    fs.writeFileSync(path.join(wsDir, '.pi', 'mcp.json'), '{"token":"secret"}\n')
+    fs.mkdirSync(path.join(wsDir, 'dir-src'), { recursive: true })
+    expect((await call('files.read', { cwd: wsDir, path: '.env' })).status).toBe(403)
+    expect((await call('files.read', { cwd: wsDir, path: '.pi/mcp.json' })).status).toBe(403)
+    expect((await call('files.read', { cwd: wsDir, path: 'id_rsa' })).status).toBe(403)
+    expect((await call('git.diff', { cwd: wsDir, path: '.env' })).status).toBe(403)
+    expect((await call('git.diff', { cwd: wsDir, path: 'id_rsa' })).status).toBe(403)
+    const headHash = git(wsDir, 'rev-parse', 'HEAD')
+    expect(
+      (await call('git.commitDiff', { cwd: wsDir, hash: headHash, path: '.env' })).status
+    ).toBe(403)
+    const grepSecret = await call('search.grep', { cwd: wsDir, query: 'PRIVATE_NEEDLE_SECRET' })
+    expect(grepSecret.status).toBe(200)
+    expect(grepSecret.body).toEqual({ ok: true, data: [] })
+    expect(
+      (await call('files.rename', { cwd: wsDir, path: 'README.md', newName: 'bad\0name' })).status
+    ).toBe(400)
+    expect(
+      (await call('files.rename', { cwd: wsDir, path: 'README.md', newName: '.env' })).status
+    ).toBe(403)
+    expect(
+      (await call('files.copy', { cwd: wsDir, path: 'dir-src', target: 'dir-src/sub' })).status
+    ).toBe(400)
+    expect((await call('git.stage', { cwd: wsDir, path: '../safe.txt' })).status).toBe(400)
     expect((await call('files.format', { cwd: wsDir, path: 'README.md' })).status).toBe(403)
     expect((await call('files.delete', { cwd: wsDir, path: 'README.md' })).status).toBe(403)
     expect(

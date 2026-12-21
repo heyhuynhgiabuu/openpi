@@ -156,7 +156,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
       rpc,
       openGlobalEvents,
       openConversationEvents: vi.fn(() => vi.fn()),
-      openFileSession: vi.fn(async () => undefined),
+      openFileSession: vi.fn(async () => 1800),
       closeFileSession: vi.fn(async () => undefined),
     }
     const adapter = createWebOpenPiAdapter({

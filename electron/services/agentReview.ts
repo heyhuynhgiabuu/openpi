@@ -77,11 +77,16 @@ export function revertAgentReviewChanges(
 ): AgentReviewSummary {
   const selected = listChanges(cwd, sessionKey)
   for (const change of selected) validateRevert(change)
-  for (const change of selected) {
-    applyRevert(change)
-    removeChange(change.id)
+  let revertedAny = false
+  try {
+    for (const change of selected) {
+      applyRevert(change)
+      removeChange(change.id)
+      revertedAny = true
+    }
+  } finally {
+    if (revertedAny) emitChanged(cwd, sessionKey)
   }
-  emitChanged(cwd, sessionKey)
   return getAgentReviewSummary(cwd, sessionKey)
 }
 
@@ -170,7 +175,7 @@ function applyRevert(change: StoredChange): void {
 }
 
 const pendingKey = (toolCallId: string, sessionKey?: string | null): string =>
-  `${sessionKey ?? ''}:${toolCallId}`
+  JSON.stringify([sessionKey ?? '', toolCallId])
 
 export function captureAgentReviewEvent(
   cwd: string | null,
@@ -260,18 +265,12 @@ function extractMutablePaths(toolName: string, args: unknown): string[] {
   addString(paths, record.path)
   addString(paths, record.file_path)
   addString(paths, record.filePath)
-
   if (name === 'apply_patch' || name === 'patch') {
     for (const field of [record.patch, record.content, record.input, record.command]) {
       addPatchPaths(paths, field)
     }
   }
-  if (
-    name.includes('edit') ||
-    name === 'write' ||
-    name === 'strreplace' ||
-    name === 'str_replace'
-  ) {
+  if (['write', 'strreplace', 'str_replace'].includes(name) || name.includes('edit')) {
     addString(paths, record.target_file)
     addString(paths, record.targetPath)
   }

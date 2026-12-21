@@ -156,7 +156,10 @@ describe('daemon /api/files/ security matrix', () => {
     )
 
     // Protected files, traversal, and symlinks -> 403.
+    fs.mkdirSync(path.join(wsDir, '.pi'), { recursive: true })
+    fs.writeFileSync(path.join(wsDir, '.pi', 'mcp.json'), '{"mcpServers":{}}')
     expect((await fetch(fileUrl('.env'), { headers: { cookie } })).status).toBe(403)
+    expect((await fetch(fileUrl('.pi/mcp.json'), { headers: { cookie } })).status).toBe(403)
     expect((await fetch(fileUrl('.git/config'), { headers: { cookie } })).status).toBe(403)
     expect((await fetch(fileUrl('../outside/secret.png'), { headers: { cookie } })).status).toBe(
       403
@@ -169,8 +172,25 @@ describe('daemon /api/files/ security matrix', () => {
     expect(pngRes.headers.get('content-type')).toBe('image/png')
     expect(pngRes.headers.get('content-disposition')).toBeNull()
     expect(pngRes.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'")
+    expect(pngRes.headers.get('cross-origin-resource-policy')).toBe('same-origin')
     expect(pngRes.headers.get('x-content-type-options')).toBe('nosniff')
     expect(await pngRes.text()).toBe('PNGDATA1234567890')
+
+    // Cross-site / cross-port Sec-Fetch-Site rejected on /api/files/.
+    expect(
+      (
+        await fetch(fileUrl('pic.png'), {
+          headers: { cookie, 'sec-fetch-site': 'same-site' },
+        })
+      ).status
+    ).toBe(403)
+    expect(
+      (
+        await fetch(fileUrl('pic.png'), {
+          headers: { cookie, 'sec-fetch-site': 'same-origin' },
+        })
+      ).status
+    ).toBe(200)
 
     const headRes = await fetch(fileUrl('pic.png'), { method: 'HEAD', headers: { cookie } })
     expect(headRes.status).toBe(200)

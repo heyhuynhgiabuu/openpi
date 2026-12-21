@@ -6,6 +6,31 @@ import { checkProtectedPath } from '../../electron/services/protectedPaths'
 import { isPathInside } from '../hostConfig'
 import { RpcError } from './types'
 
+export function isRemoteReadBlocked(fullPath: string, cwd: string): boolean {
+  const violation = checkProtectedPath(fullPath, cwd)
+  if (violation && (violation.level === 'hard' || violation.level === 'scope')) return true
+  const rel = path
+    .relative(path.resolve(cwd), path.resolve(fullPath))
+    .replace(/\\/g, '/')
+    .toLowerCase()
+  return rel === '.pi/mcp.json'
+}
+
+export function assertRemoteReadAllowed(fullPath: string, cwd: string): void {
+  if (isRemoteReadBlocked(fullPath, cwd)) {
+    throw new RpcError(403, 'protected_path', 'Refusing to read protected path')
+  }
+}
+
+export function lstatExists(targetPath: string): boolean {
+  try {
+    fs.lstatSync(targetPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function assertPathUnprotected(fullPath: string, cwd: string, action: string): void {
   const violation = checkProtectedPath(fullPath, cwd)
   if (violation) {

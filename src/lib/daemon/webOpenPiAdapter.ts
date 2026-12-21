@@ -22,7 +22,8 @@ import {
 } from './webOpenPiState'
 import { createWebDesktopStubs } from './webOpenPiStubs'
 
-const FILE_SESSION_REFRESH_MS = 15 * 60_000
+const DEFAULT_FILE_SESSION_REFRESH_MS = 15 * 60_000
+const MIN_FILE_SESSION_REFRESH_MS = 30_000
 
 export interface WebOpenPiAdapterOptions {
   readonly client: DaemonClient
@@ -57,7 +58,17 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
 
   let stopGlobalEvents: (() => void) | null = null
   let fileSessionTimer: ReturnType<typeof setInterval> | null = null
+  let lastSseStatus: SseStatus = 'closed'
   let disposed = false
+
+  const refreshFileSession = async (): Promise<number | null> => {
+    const ttlSeconds = await options.client.openFileSession()
+    if (disposed) {
+      void options.client.closeFileSession().catch(() => undefined)
+      return null
+    }
+    return ttlSeconds
+  }
 
   const api = {
     ...stubs,
@@ -87,7 +98,14 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     if (disposed || stopGlobalEvents) return
     stopGlobalEvents = options.client.openGlobalEvents({
       onFrame: (frame) => state.handleGlobalFrame(frame),
-      onStatus: (status) => state.handleSseStatus(status),
+      onStatus: (status) => {
+        const reconnected = status === 'connected' && lastSseStatus === 'reconnecting'
+        lastSseStatus = status
+        if (reconnected && !disposed) {
+          void refreshFileSession().catch(() => undefined)
+        }
+        state.handleSseStatus(status)
+      },
     })
   }
 
@@ -107,13 +125,17 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         canUpdateApp: false,
         canPreviewHtml: false,
       })
-      await options.client.openFileSession()
-      if (disposed) return
+      const ttlSeconds = await refreshFileSession()
+      if (disposed || ttlSeconds === null) return
+      const refreshMs = Math.max(
+        MIN_FILE_SESSION_REFRESH_MS,
+        Math.min(DEFAULT_FILE_SESSION_REFRESH_MS, Math.floor((ttlSeconds * 1000) / 2))
+      )
       if (fileSessionTimer === null) {
         fileSessionTimer = setInterval(() => {
           if (disposed) return
-          void options.client.openFileSession().catch(() => undefined)
-        }, FILE_SESSION_REFRESH_MS)
+          void refreshFileSession().catch(() => undefined)
+        }, refreshMs)
       }
       start()
       const savedId = parseDurableConversationId(readStoredActiveSession())

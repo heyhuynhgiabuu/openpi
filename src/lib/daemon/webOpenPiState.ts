@@ -92,6 +92,8 @@ export interface WebTabState {
   activeSessionPath: string | null
   activeCwd: string | null
   activeRootCwd: string | null
+  cwdGeneration: number
+  reviewGeneration: number
   readonly sessionReady: ReplayChannel<SessionReady>
   readonly activeSessionChanged: Set<() => void>
   readonly sessionEvents: Set<(event: SessionEvent) => void>
@@ -149,6 +151,8 @@ export function createWebTabState(
     activeSessionPath: null,
     activeCwd: null,
     activeRootCwd: null,
+    cwdGeneration: 0,
+    reviewGeneration: 0,
     sessionReady,
     activeSessionChanged,
     sessionEvents,
@@ -166,10 +170,13 @@ export function createWebTabState(
 
     setActiveSession(ready: SessionReady): void {
       if (disposed) return
+      const cwdChanged = state.activeCwd !== ready.cwd
       state.activeConversationId = parseDurableConversationId(ready.sessionFile)
       state.activeSessionPath = ready.sessionFile ?? null
       state.activeCwd = ready.cwd
       state.activeRootCwd = ready.rootCwd ?? ready.cwd
+      if (cwdChanged) state.cwdGeneration += 1
+      state.reviewGeneration += 1
       setActiveWebCwd(ready.cwd)
       writeStoredActiveSession(state.activeSessionPath)
       sessionReady.emit(ready)
@@ -249,6 +256,9 @@ export function createWebTabState(
           agentChangedFiles,
           agentReviewChanged,
           emitSessionEvent,
+          onActiveReviewEvent: () => {
+            state.reviewGeneration += 1
+          },
         },
         frame
       )
@@ -261,6 +271,8 @@ export function createWebTabState(
 
     dispose(): void {
       disposed = true
+      state.cwdGeneration += 1
+      state.reviewGeneration += 1
       setActiveWebCwd(null)
       for (const stop of [...conversationStreams.values()]) stop()
       conversationStreams.clear()
