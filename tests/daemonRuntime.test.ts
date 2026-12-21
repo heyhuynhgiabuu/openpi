@@ -14,7 +14,12 @@ vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
   return {
     ...actual,
     openMainModelsRuntime: async () => {
-      const faux = fauxProvider({ models: [{ id: 'faux-base', reasoning: false }] })
+      const faux = fauxProvider({
+        models: [
+          { id: 'faux-base', reasoning: false },
+          { id: 'faux-pro', reasoning: true },
+        ],
+      })
       state.faux = faux
       const models = createModels()
       models.setProvider(faux.provider)
@@ -27,6 +32,16 @@ vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
           modelId: primary.id,
           model: primary,
         }),
+        getAvailableModels: async () => models.getAvailable(),
+        getProviderStatuses: async () => [
+          {
+            id: primary.provider,
+            displayName: 'Faux',
+            configured: true,
+            modelCount: 2,
+            authMethods: ['api_key'],
+          },
+        ],
         getProviders: async () => [],
         setApiKey: async () => undefined,
         removeApiKey: async () => undefined,
@@ -58,6 +73,31 @@ afterEach(async () => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+async function pairDaemon(daemon: RunningOpenPiDaemon): Promise<{
+  base: string
+  deviceToken: string
+  authHeaders: Record<string, string>
+}> {
+  const base = `http://127.0.0.1:${daemon.port}`
+  const { code } = daemon.auth.beginPairing()
+  const pairRes = await fetch(`${base}/api/pair`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://ui.openpi.test' },
+    body: JSON.stringify({ code, name: 'Web UI' }),
+  })
+  expect(pairRes.status).toBe(200)
+  const { deviceToken } = (await pairRes.json()) as { deviceToken: string }
+  return {
+    base,
+    deviceToken,
+    authHeaders: {
+      authorization: `Bearer ${deviceToken}`,
+      'content-type': 'application/json',
+      origin: 'https://ui.openpi.test',
+    },
+  }
+}
 
 describe('daemon/runtime (in-process)', () => {
   it('enforces single-writer lock, pairs, streams per-conversation SSE, and deduplicates requestId in SQLite', async () => {
@@ -99,15 +139,7 @@ describe('daemon/runtime (in-process)', () => {
     })
     activeDaemon = daemon
 
-    const base = `http://127.0.0.1:${daemon.port}`
-    const { code } = daemon.auth.beginPairing()
-    const pairRes = await fetch(`${base}/api/pair`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'https://ui.openpi.test' },
-      body: JSON.stringify({ code, name: 'Web UI' }),
-    })
-    expect(pairRes.status).toBe(200)
-    const { deviceToken } = (await pairRes.json()) as { deviceToken: string }
+    const { base, deviceToken } = await pairDaemon(daemon)
 
     // Health and capabilities reflect --control-enabled accurately.
     const health = await fetch(`${base}/api/health`, {
@@ -124,6 +156,7 @@ describe('daemon/runtime (in-process)', () => {
       controlEnabled: true,
       hasActiveSession: false,
       browserAvailable: false,
+      multiSession: true,
     })
 
     // Duplicate requestId submissions must create exactly one user entry in SQLite.
@@ -181,5 +214,84 @@ describe('daemon/runtime (in-process)', () => {
     await daemon.stop()
     activeDaemon = null
     expect(fs.existsSync(daemon.lock.lockPath)).toBe(false)
+  })
+
+  it('lists workspaces/models/providers, restricts POST /api/conversations, and switches model per conversation', async () => {
+    const { dataDir, keyFile, wsDir } = makeDataDir()
+    const outsideDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-out-')))
+    tempDirs.push(outsideDir)
+
+    const daemon = await startOpenPiDaemon({
+      dataDir,
+      port: 0,
+      controlEnabled: true,
+      workspaces: [wsDir],
+      allowedOrigins: ['https://ui.openpi.test'],
+      trustProxy: true,
+      env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
+    })
+    activeDaemon = daemon
+
+    const { base, authHeaders } = await pairDaemon(daemon)
+    const get = (p: string) => fetch(`${base}${p}`, { headers: authHeaders })
+    const post = (p: string, body: { cwd: string } | { provider: string; modelId: string }) =>
+      fetch(`${base}${p}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) })
+    const [wsRes, modelsRes, providersRes] = await Promise.all([
+      get('/api/workspaces'),
+      get('/api/models'),
+      get('/api/providers'),
+    ])
+    expect(wsRes.status).toBe(200)
+    expect(((await wsRes.json()) as { workspaces: Array<{ path: string }> }).workspaces).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: wsDir })])
+    )
+    expect(modelsRes.status).toBe(200)
+    expect(((await modelsRes.json()) as { models: unknown[] }).models).toHaveLength(2)
+    expect(providersRes.status).toBe(200)
+    expect(
+      ((await providersRes.json()) as { providers: Array<{ configured: boolean }> }).providers[0]
+        ?.configured
+    ).toBe(true)
+    expect((await post('/api/conversations', { cwd: outsideDir })).status).toBe(403)
+    const createdRes = await post('/api/conversations', { cwd: wsDir })
+    expect(createdRes.status).toBe(200)
+    const created = (await createdRes.json()) as {
+      conversationId: number
+      sessionPath: string
+      model: { provider: string; modelId: string }
+    }
+    expect(created.sessionPath).toBe(`durable://${created.conversationId}`)
+    const sessionsOf = async () =>
+      (
+        (await (await get('/api/session-list')).json()) as {
+          sessions: Array<{ path: string; lastModel: string }>
+        }
+      ).sessions
+    expect((await sessionsOf()).some((s) => s.path === created.sessionPath)).toBe(true)
+    const modelPath = `/api/conversations/${created.conversationId}/model`
+    expect(
+      (await post(modelPath, { provider: created.model.provider, modelId: 'nope' })).status
+    ).toBe(400)
+    expect(
+      (
+        await post('/api/conversations/99999/model', {
+          provider: created.model.provider,
+          modelId: 'faux-pro',
+        })
+      ).status
+    ).toBe(404)
+    const setModelRes = await post(modelPath, {
+      provider: created.model.provider,
+      modelId: 'faux-pro',
+    })
+    expect(setModelRes.status).toBe(200)
+    expect(await setModelRes.json()).toMatchObject({
+      ok: true,
+      model: { provider: created.model.provider, modelId: 'faux-pro' },
+    })
+    expect((await sessionsOf()).find((s) => s.path === created.sessionPath)?.lastModel).toBe(
+      'faux-pro'
+    )
+    expect(fs.existsSync(path.join(dataDir, '.pi', 'agent', 'settings.json'))).toBe(false)
   })
 })

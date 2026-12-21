@@ -7,7 +7,6 @@ import {
   withdrawFromPromptEnd,
 } from '../electron/remote/extensionUiBridge'
 import { GateRegistry } from '../electron/remote/gates'
-import { createRemoteHandlers } from '../electron/remote/handlers'
 import type { RemoteCapabilities } from '../electron/remote/protocol'
 import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
 import { SseHub } from '../electron/remote/sse'
@@ -22,6 +21,8 @@ import { normalizeAllowedOrigins, resolveDaemonBind, type DaemonBindSpec } from 
 import { resolveHeadlessHostConfig, type HostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher, type HeadlessCipherSource } from './keyFile'
 import { acquireDaemonLock, type DaemonLockHandle } from './lock'
+import { buildDaemonRemoteHandlers } from './remoteWiring'
+import { validateLocalWorkspacePath } from './workspaceGuard'
 
 export interface OpenPiDaemonOptions {
   readonly dataDir?: string
@@ -32,6 +33,7 @@ export interface OpenPiDaemonOptions {
   readonly allowedOrigins?: readonly string[]
   readonly trustProxy?: boolean
   readonly controlEnabled?: boolean
+  readonly workspaces?: readonly string[]
   readonly version?: string
   readonly shellDir?: string
   readonly env?: NodeJS.ProcessEnv
@@ -130,6 +132,10 @@ export async function startOpenPiDaemon(
       onWarn: (message) => log('warn', message),
     })
     const sessionIndex = await SessionIndexStore.open(unifiedDb.db)
+    for (const rawWorkspace of options.workspaces ?? []) {
+      const canonical = validateLocalWorkspacePath(rawWorkspace, hostConfig.dataDir)
+      await sessionIndex.upsertWorkspace(canonical)
+    }
     const permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
     const remoteTargetStore = createRemoteTargetStore(
       unifiedDb.db,
@@ -143,6 +149,7 @@ export async function startOpenPiDaemon(
       controlEnabled,
       hasActiveSession: false,
       browserAvailable: false,
+      multiSession: true,
     })
 
     const handleRuntimeMessage = (message: SidecarMessage): void => {
@@ -194,37 +201,16 @@ export async function startOpenPiDaemon(
       hostRef.subscribeConversationViewListener(conversationId, listener)
     )
 
-    const handlers = createRemoteHandlers({
-      auth: {
-        getAgentDir: () => hostConfig.agentDir,
-        getSessionState: () => null,
-        getSessionIndex: () => sessionIndex,
-        activeWorkspacePath: () => null,
-      },
-      sessionIndex: () => sessionIndex,
-      getDurableTrajectory: (conversationId) => hostRef.getSessionTrajectory(conversationId),
+    const handlers = buildDaemonRemoteHandlers({
+      agentDir: hostConfig.agentDir,
+      dataDir: hostConfig.dataDir,
+      version: hostConfig.version,
+      cipherSource: loadedCipher.source,
+      sessionIndex,
+      host: hostRef,
       registry,
-      getHealth: () => ({
-        ok: true,
-        pid: process.pid,
-        version: hostConfig.version,
-        cipherSource: loadedCipher.source,
-      }),
-      isBrowserAvailable: () => false,
-      conversationControl: {
-        isControlEnabled: () => controlEnabled,
-        isAuthorized: (conversationId) => {
-          const sessionPath = `durable://${conversationId}`
-          return (
-            sessionIndex.isAuthorizedDurableSession(sessionPath) &&
-            !sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-          )
-        },
-        submit: (conversationId, mode, text, requestId) =>
-          hostRef.submitConversationInput(conversationId, mode, text, requestId),
-        abort: (conversationId) => hostRef.abortConversation(conversationId),
-        onAudit: (line) => log('info', line),
-      },
+      isControlEnabled: () => controlEnabled,
+      log,
     })
 
     const serverOptions = {

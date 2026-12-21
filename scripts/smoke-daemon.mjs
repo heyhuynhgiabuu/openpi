@@ -15,10 +15,12 @@ const env = {
   OPENPI_KEY_FILE: keyFile,
 }
 
-function waitForListening(child) {
+function waitForDaemonStartup(child) {
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    let listening = null
+    let pairCode = null
     const timer = setTimeout(() => {
       reject(new Error(`Daemon smoke timed out.\nstdout: ${stdout}\nstderr: ${stderr}`))
     }, 15_000)
@@ -28,10 +30,12 @@ function waitForListening(child) {
         if (!line.trim().startsWith('{')) continue
         try {
           const parsed = JSON.parse(line)
-          if (parsed.event === 'listening') {
+          if (parsed.event === 'listening') listening = parsed
+          if (parsed.event === 'pairing_code') pairCode = parsed.code
+          if (listening && pairCode) {
             clearTimeout(timer)
             child.stdout.off('data', onData)
-            resolve(parsed)
+            resolve({ ...listening, pairCode })
             return
           }
         } catch {
@@ -63,14 +67,52 @@ function runAndWaitExit(args) {
 
 let first = null
 try {
-  first = spawn(process.execPath, ['out/daemon/index.js', '--port', '0'], {
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  const started = await waitForListening(first)
+  first = spawn(
+    process.execPath,
+    ['out/daemon/index.js', '--port', '0', '--control-enabled', '--print-pair-code'],
+    {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  )
+  const started = await waitForDaemonStartup(first)
   const lockPath = path.join(dataDir, 'daemon.lock')
   if (!existsSync(lockPath)) {
     throw new Error(`Expected daemon.lock to exist at ${lockPath}`)
+  }
+
+  // Default shellDir serves built PWA shell on `/`.
+  const shellRes = await fetch(`${started.endpoint}/`)
+  if (shellRes.status !== 200 || !shellRes.headers.get('content-type')?.includes('text/html')) {
+    throw new Error(`Expected 200 text/html on /, got ${shellRes.status}`)
+  }
+
+  // Pair using startup code and verify workspaces/models + unregistered cwd rejection.
+  const pairRes = await fetch(`${started.endpoint}/api/pair`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: started.endpoint },
+    body: JSON.stringify({ code: started.pairCode, name: 'Smoke' }),
+  })
+  if (pairRes.status !== 200) {
+    throw new Error(`Expected 200 on /api/pair, got ${pairRes.status}`)
+  }
+  const { deviceToken } = await pairRes.json()
+  const authHeaders = {
+    authorization: `Bearer ${deviceToken}`,
+    'content-type': 'application/json',
+    origin: started.endpoint,
+  }
+  for (const route of ['/api/workspaces', '/api/models']) {
+    const r = await fetch(`${started.endpoint}${route}`, { headers: authHeaders })
+    if (r.status !== 200) throw new Error(`Expected 200 on ${route}, got ${r.status}`)
+  }
+  const denyCreate = await fetch(`${started.endpoint}/api/conversations`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ cwd: os.tmpdir() }),
+  })
+  if (denyCreate.status !== 403) {
+    throw new Error(`Expected 403 for unregistered cwd, got ${denyCreate.status}`)
   }
 
   // Auth-before-body: unauthenticated oversized POST must return 401, not 413/500.

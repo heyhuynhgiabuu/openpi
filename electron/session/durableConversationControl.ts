@@ -1,4 +1,13 @@
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
+import {
+  createBackgroundConversation,
+  setBackgroundConversationModel,
+  type CreateBackgroundConversationInput,
+  type CreatedBackgroundConversation,
+  type SetBackgroundModelInput,
+  type SetBackgroundModelResult,
+} from './durableBackgroundOps'
 import { durableSessionPath } from './durablePath'
 import { ensureAuthorizedConversationOpen } from './durableOpen'
 import type { SessionIndexStore } from './sessionIndex'
@@ -11,17 +20,38 @@ export interface DurableConversationControl {
     text: string,
     requestId: string
   ): Promise<{ ok: true }>
+  createBackgroundConversation(
+    input: CreateBackgroundConversationInput
+  ): Promise<CreatedBackgroundConversation>
+  setBackgroundConversationModel(input: SetBackgroundModelInput): Promise<SetBackgroundModelResult>
 }
 
 export function createDurableConversationControl(deps: {
   getHarness: () => Promise<MultiDurableHarness>
+  getModelsRuntime?: () => Promise<OpenPiModelsRuntime>
+  getAgentDir?: () => string
   sessionIndex: SessionIndexStore
   authorizeSubagent?: (
     conversationId: number
   ) => Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>
   admitConversation?: (conversationId: number) => Promise<boolean>
+  onSessionIndexChanged?: () => void
   assertOpen: () => void
 }): DurableConversationControl {
+  const requireBackgroundDeps = () => {
+    if (!deps.getModelsRuntime || !deps.getAgentDir) {
+      throw new Error('Background conversation model operations are not configured')
+    }
+    return {
+      getHarness: deps.getHarness,
+      getModelsRuntime: deps.getModelsRuntime,
+      getAgentDir: deps.getAgentDir,
+      sessionIndex: deps.sessionIndex,
+      admitConversation: deps.admitConversation,
+      onSessionIndexChanged: deps.onSessionIndexChanged,
+      assertOpen: deps.assertOpen,
+    }
+  }
   return {
     async isConversationAuthorized(conversationId: number): Promise<boolean> {
       const sessionPath = durableSessionPath(conversationId)
@@ -58,6 +88,14 @@ export function createDurableConversationControl(deps: {
       const queueMode = mode === 'steer' ? 'steer' : 'followUp'
       await harness.queue(conversationId, text, queueMode, undefined, requestId)
       return { ok: true }
+    },
+
+    createBackgroundConversation(input) {
+      return createBackgroundConversation(requireBackgroundDeps(), input)
+    },
+
+    setBackgroundConversationModel(input) {
+      return setBackgroundConversationModel(requireBackgroundDeps(), input)
     },
   }
 }

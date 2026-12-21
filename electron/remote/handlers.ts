@@ -13,6 +13,11 @@ import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
 import type { SessionAuthDeps } from '../session/sessionAuth'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { parseRemoteAskQuestionPayload, validateRemoteAskQuestionAnswers } from './askQuestionGate'
+import {
+  handleDaemonCreateConversation,
+  handleDaemonSetModel,
+  type DaemonApiDeps,
+} from './daemonHandlers'
 import type { GateRegistry, GateSnapshot } from './gates'
 import { daemonPromptRequestSchema, gateDecisionSchema, remoteAbortRequestSchema } from './protocol'
 import { remoteSessionList, remoteSessionView, remoteTurnChanges } from './readModels'
@@ -45,8 +50,10 @@ export interface RemoteHandlersDeps {
   registry: GateRegistry
   control?: RemoteSessionControlDeps
   conversationControl?: ConversationControlDeps
+  daemonApi?: DaemonApiDeps
   getHealth?: () => object | Promise<object>
   isBrowserAvailable?: () => boolean
+  multiSession?: boolean
 }
 
 /** Handler results may carry an explicit status (404/400); plain values are 200. */
@@ -104,13 +111,17 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
   const handlers: RemoteHandlers = {
     capabilities: async () => {
       if (deps.control) return readRemoteCapabilities(deps.control)
-      const caps = {
+      const caps: {
+        controlEnabled: boolean
+        hasActiveSession: boolean
+        browserAvailable?: boolean
+        multiSession?: boolean
+      } = {
         controlEnabled: Boolean(deps.conversationControl?.isControlEnabled()),
         hasActiveSession: false,
       }
-      if (deps.isBrowserAvailable) {
-        return { ...caps, browserAvailable: deps.isBrowserAvailable() }
-      }
+      if (deps.isBrowserAvailable) caps.browserAvailable = deps.isBrowserAvailable()
+      if (deps.multiSession === true) caps.multiSession = true
       return caps
     },
     'session-list': async () => remoteSessionList(readDeps),
@@ -138,6 +149,14 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     handlers['conversation-follow-up'] = (ctx) =>
       handleConversationInput('follow_up', convCtrl, ctx)
     handlers['conversation-abort'] = (ctx) => handleConversationAbort(convCtrl, ctx)
+  }
+  if (deps.daemonApi) {
+    const api = deps.daemonApi
+    handlers.workspaces = async () => ({ workspaces: await api.listWorkspaces() })
+    handlers.models = async () => ({ models: await api.listModels() })
+    handlers.providers = async () => ({ providers: await api.listProviders() })
+    handlers['conversation-create'] = (ctx) => handleDaemonCreateConversation(api, ctx)
+    handlers['conversation-model'] = (ctx) => handleDaemonSetModel(api, ctx)
   }
   return handlers
 }
