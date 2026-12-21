@@ -154,6 +154,96 @@ export function withFileMutexSync<T>(
   }
 }
 
+export function publishFileExclusive(filePath: string, data: Buffer): void {
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
+  const fd = fs.openSync(tmpPath, 'wx', 0o600)
+  let closed = false
+  try {
+    fs.writeFileSync(fd, data)
+    fs.fsyncSync(fd)
+    fs.closeSync(fd)
+    closed = true
+  } catch (error) {
+    if (!closed) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Ignore close error while cleaning up temp file.
+      }
+    }
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore unlink error if temp file was never materialized.
+    }
+    throw error
+  }
+  try {
+    fs.linkSync(tmpPath, filePath)
+  } catch (error) {
+    const code = errorCodeOf(error)
+    if (code === 'EXDEV' || code === 'EPERM' || code === 'ENOSYS' || code === 'EINVAL') {
+      const fallbackFd = fs.openSync(filePath, 'wx', 0o600)
+      let fallbackClosed = false
+      try {
+        fs.writeFileSync(fallbackFd, data)
+        fs.fsyncSync(fallbackFd)
+        fs.closeSync(fallbackFd)
+        fallbackClosed = true
+      } catch (writeErr) {
+        if (!fallbackClosed) {
+          try {
+            fs.closeSync(fallbackFd)
+          } catch {
+            // Best-effort close on fallback write failure.
+          }
+        }
+        try {
+          fs.unlinkSync(filePath)
+        } catch {
+          // Avoid leaving a partial file behind.
+        }
+        throw writeErr
+      }
+    } else {
+      throw error
+    }
+  } finally {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore temp cleanup failure.
+    }
+  }
+}
+
+export function writeFileAtomicPrivate(filePath: string, data: Buffer): void {
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
+  const fd = fs.openSync(tmpPath, 'wx', 0o600)
+  let closed = false
+  try {
+    fs.writeFileSync(fd, data)
+    fs.fsyncSync(fd)
+    fs.closeSync(fd)
+    closed = true
+    fs.renameSync(tmpPath, filePath)
+  } catch (error) {
+    if (!closed) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Ignore close error on failed atomic write.
+      }
+    }
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Best-effort temp cleanup.
+    }
+    throw error
+  }
+}
+
 export async function withFileMutex<T>(
   mutexPath: string,
   fn: () => Promise<T>,
