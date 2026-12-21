@@ -73,7 +73,7 @@
   }
 
   .session-subheader {
-    padding: 0 8px;
+    padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
     gap: 6px;
   }
 
@@ -216,15 +216,30 @@
     z-index: 861;
   }
 
+  /* Viewport-bounded sheets above the bottom AppRail so overflow:hidden never clips inputs or options. */
   .composer-dropdown,
   .composer-model-dropdown,
   .composer-permission-menu,
   .ctx-picker {
-    left: 0;
-    right: 0;
+    position: fixed;
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    top: auto;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     width: auto;
     min-width: 0;
-    max-width: 100%;
+    max-width: none;
+    max-height: calc(
+      100dvh - 120px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    z-index: 650;
+  }
+
+  .ctx-picker {
+    overflow: hidden;
   }
 
   .composer-permission-desc {
@@ -355,18 +370,21 @@
     display: none;
   }
 
+  .composer-model-list {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (min-width: 769px) and (hover: none) {
   .composer-model-dropdown {
     max-height: max(
       120px,
       calc(100dvh - 278px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))
     );
     overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
-  }
-
-  .composer-model-list {
-    max-height: none;
-    overflow: visible;
   }
 }
 
