@@ -38,6 +38,8 @@ function makeStubClient(overrides: Partial<DaemonClient> = {}): DaemonClient {
     rpc: vi.fn(async () => []) as DaemonClient['rpc'],
     openGlobalEvents: vi.fn(() => vi.fn()),
     openConversationEvents: vi.fn(() => vi.fn()),
+    openFileSession: vi.fn(async () => 1800),
+    closeFileSession: vi.fn(async () => undefined),
     ...overrides,
   }
 }

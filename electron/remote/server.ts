@@ -31,6 +31,7 @@ import type { SseHub } from './sse'
 import { serveShellFile, type ShellRoute } from './shell'
 import { pairRequestSchema } from './protocol'
 import { readJsonBody, respond, type BodyParse } from './serverHttp'
+import { dispatchFileRoute, type RemoteFileRouteOptions } from './serverFiles'
 import { handleRpcHttpRequest, type RemoteRpcDispatcher } from './serverRpc'
 
 export { DEFAULT_REMOTE_HOST, DEFAULT_REMOTE_PORT, resolveRemoteBind }
@@ -65,6 +66,7 @@ export interface RemoteServerOptions {
   shellDir?: string
   serveWebUi?: (pathname: string, response: ServerResponse) => boolean
   rpc?: RemoteRpcDispatcher
+  fileRoutes?: Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>
 }
 
 export interface RunningRemoteServer {
@@ -97,9 +99,7 @@ async function handleRequest(
       return
     }
 
-    // The static shell is public and fixed-name; no Origin, auth, or body.
-    // The pattern match is literal (no ':params'), so the pathname is exactly
-    // one of the three shell routes.
+    // Public fixed-name static shell: no Origin, auth, or body.
     if (match.route.handler === 'shell') {
       if (options.serveWebUi) {
         if (!options.serveWebUi(pathname, response)) {
@@ -126,6 +126,10 @@ async function handleRequest(
       await handlePair(options, state, request, response)
       return
     }
+    if (match.route.handler === 'file-logout' || match.route.handler === 'files') {
+      await dispatchFileRoute(match.route.handler, options, state, request, response)
+      return
+    }
 
     const device = await authenticate(options, request)
     if (!device) {
@@ -144,6 +148,11 @@ async function handleRequest(
       }
     } else if (checkServerHost(options, request, state) !== null) {
       respond(response, 403, { error: 'forbidden_host' }, { closeConnection: true })
+      return
+    }
+
+    if (match.route.handler === 'file-session') {
+      await dispatchFileRoute('file-session', options, state, request, response, device.id)
       return
     }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { isPathInside } from './shellEnv'
+import { StringDecoder } from 'node:string_decoder'
+import { isPathInside } from '../../daemon/hostConfig'
 
 function lstatIfPresent(filePath: string): fs.Stats | null {
   try {
@@ -11,7 +12,7 @@ function lstatIfPresent(filePath: string): fs.Stats | null {
   }
 }
 
-function assertNoSymlinkComponents(root: string, target: string, action: string): void {
+export function assertNoSymlinkComponents(root: string, target: string, action: string): void {
   const relative = path.relative(root, target)
   let current = root
   for (const segment of relative.split(path.sep).filter(Boolean)) {
@@ -109,6 +110,36 @@ export function readWorkspaceBytes(filePath: string, workspaceRoot: string): Buf
 
 export function readWorkspaceFile(filePath: string, workspaceRoot: string): string {
   return readWorkspaceBytes(filePath, workspaceRoot).toString('utf-8')
+}
+
+export function readWorkspaceFileBounded(
+  filePath: string,
+  workspaceRoot: string,
+  maxBytes: number
+): { content: string; size: number; truncated: boolean } {
+  const descriptor = fs.openSync(
+    filePath,
+    fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK
+  )
+  try {
+    assertOpenedWorkspaceFile(descriptor, workspaceRoot, filePath)
+    const size = fs.fstatSync(descriptor).size
+    const targetBytes = Math.max(0, Math.min(size, maxBytes))
+    const buffer = Buffer.allocUnsafe(targetBytes)
+    let offset = 0
+    while (offset < targetBytes) {
+      const read = fs.readSync(descriptor, buffer, offset, targetBytes - offset, offset)
+      if (read === 0) break
+      offset += read
+    }
+    const chunk = buffer.subarray(0, offset)
+    const truncated = size > maxBytes
+    // Omit an incomplete trailing UTF-8 sequence when truncated mid-character.
+    const content = truncated ? new StringDecoder('utf8').write(chunk) : chunk.toString('utf-8')
+    return { content, size, truncated }
+  } finally {
+    fs.closeSync(descriptor)
+  }
 }
 
 export function writeWorkspaceBytes(

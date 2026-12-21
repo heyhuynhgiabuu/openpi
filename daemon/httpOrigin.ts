@@ -63,7 +63,7 @@ export function buildExpectedHostHeaders(
   return hosts
 }
 
-function firstForwardedProto(request: IncomingMessage): 'http' | 'https' | null {
+export function firstForwardedProto(request: IncomingMessage): 'http' | 'https' | null {
   const raw = request.headers['x-forwarded-proto']
   const header = Array.isArray(raw) ? raw[0] : raw
   if (typeof header !== 'string') return null

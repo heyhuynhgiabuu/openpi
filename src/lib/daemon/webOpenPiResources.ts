@@ -73,13 +73,6 @@ export function createWebResourceMethods(state: WebTabState) {
     setWorkspaceTrust: (cwd: string, trusted: boolean) =>
       client.rpc('workspaces.setTrust', { cwd, trusted }, workspaceTrustResultSchema),
 
-    checkPathProtection: async () => ({
-      protected: false,
-      level: null,
-      rule: null,
-      reason: null,
-    }),
-
     getCustomizations: () =>
       client.rpc('customizations.list', currentCwdParam(), customizationsInventorySchema),
 

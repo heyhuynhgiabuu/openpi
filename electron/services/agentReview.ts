@@ -4,15 +4,15 @@
  * Capture snapshots files around Pi tool calls; actions accept or revert a
  * review item, either whole-file or per hunk. State lives in agentReviewStore.
  */
-import fs from 'node:fs'
-import path from 'node:path'
 import type { AgentReviewSummary } from '../../src/lib/ipc'
 import { keepHunkInBefore, revertHunkInAfter, type ReviewHunk } from './agentReviewDiff'
 import {
   readCurrentText,
   readSnapshot,
+  removeReviewedWorkspaceFile,
   resolveWorkspacePath,
   safeResolveWorkspacePath,
+  writeReviewedWorkspaceFile,
   type Snapshot,
 } from './agentReviewFiles'
 import {
@@ -77,11 +77,16 @@ export function revertAgentReviewChanges(
 ): AgentReviewSummary {
   const selected = listChanges(cwd, sessionKey)
   for (const change of selected) validateRevert(change)
-  for (const change of selected) {
-    applyRevert(change)
-    removeChange(change.id)
+  let revertedAny = false
+  try {
+    for (const change of selected) {
+      applyRevert(change)
+      removeChange(change.id)
+      revertedAny = true
+    }
+  } finally {
+    if (revertedAny) emitChanged(cwd, sessionKey)
   }
-  emitChanged(cwd, sessionKey)
   return getAgentReviewSummary(cwd, sessionKey)
 }
 
@@ -111,7 +116,7 @@ export function revertAgentReviewHunk(id: string, index: number): AgentReviewSum
 
   validateRevert(change)
   const afterContent = revertHunkInAfter(change.afterContent ?? '', hunk)
-  writeReviewedContent(change, afterContent)
+  writeReviewedWorkspaceFile(change.cwd, change.path, afterContent)
 
   storeReviewedContent(change, change.beforeContent ?? '', afterContent)
   emitChanged(change.cwd, change.sessionKey)
@@ -165,19 +170,12 @@ function validateRevert(change: StoredChange): void {
 }
 
 function applyRevert(change: StoredChange): void {
-  if (change.beforeContent === null) {
-    const fullPath = resolveWorkspacePath(change.cwd, change.path)
-    if (fs.existsSync(fullPath)) fs.rmSync(fullPath, { force: true })
-    return
-  }
-  writeReviewedContent(change, change.beforeContent)
+  if (change.beforeContent === null) removeReviewedWorkspaceFile(change.cwd, change.path)
+  else writeReviewedWorkspaceFile(change.cwd, change.path, change.beforeContent)
 }
 
-function writeReviewedContent(change: StoredChange, content: string): void {
-  const fullPath = resolveWorkspacePath(change.cwd, change.path)
-  fs.mkdirSync(path.dirname(fullPath), { recursive: true })
-  fs.writeFileSync(fullPath, content, 'utf-8')
-}
+const pendingKey = (toolCallId: string, sessionKey?: string | null): string =>
+  JSON.stringify([sessionKey ?? '', toolCallId])
 
 export function captureAgentReviewEvent(
   cwd: string | null,
@@ -186,13 +184,19 @@ export function captureAgentReviewEvent(
 ): void {
   if (!cwd || typeof event.toolCallId !== 'string' || typeof event.toolName !== 'string') return
   if (event.type === 'tool_execution_start') {
-    captureToolStart(cwd, event.toolCallId, event.toolName, event.args)
+    captureToolStart(cwd, event.toolCallId, event.toolName, event.args, sessionKey)
   } else if (event.type === 'tool_execution_end') {
     captureToolEnd(cwd, event.toolCallId, sessionKey)
   }
 }
 
-function captureToolStart(cwd: string, toolCallId: string, toolName: string, args: unknown): void {
+function captureToolStart(
+  cwd: string,
+  toolCallId: string,
+  toolName: string,
+  args: unknown,
+  sessionKey?: string | null
+): void {
   const paths = extractMutablePaths(toolName, args)
   if (paths.length === 0) return
 
@@ -206,13 +210,14 @@ function captureToolStart(cwd: string, toolCallId: string, toolName: string, arg
     if (!snapshot.skipped) snapshots.push(snapshot)
   }
   if (snapshots.length === 0) return
-  pendingTools.set(toolCallId, { toolCallId, toolName, snapshots })
+  pendingTools.set(pendingKey(toolCallId, sessionKey), { toolCallId, toolName, snapshots })
 }
 
 function captureToolEnd(cwd: string, toolCallId: string, sessionKey?: string | null): void {
-  const pending = pendingTools.get(toolCallId)
+  const key = pendingKey(toolCallId, sessionKey)
+  const pending = pendingTools.get(key)
   if (!pending) return
-  pendingTools.delete(toolCallId)
+  pendingTools.delete(key)
 
   const scopedKey = sessionKey ?? null
   let changed = false
@@ -260,24 +265,15 @@ function extractMutablePaths(toolName: string, args: unknown): string[] {
   addString(paths, record.path)
   addString(paths, record.file_path)
   addString(paths, record.filePath)
-
   if (name === 'apply_patch' || name === 'patch') {
-    addPatchPaths(paths, record.patch)
-    addPatchPaths(paths, record.content)
-    addPatchPaths(paths, record.input)
-    addPatchPaths(paths, record.command)
+    for (const field of [record.patch, record.content, record.input, record.command]) {
+      addPatchPaths(paths, field)
+    }
   }
-
-  if (
-    name.includes('edit') ||
-    name === 'write' ||
-    name === 'strreplace' ||
-    name === 'str_replace'
-  ) {
+  if (['write', 'strreplace', 'str_replace'].includes(name) || name.includes('edit')) {
     addString(paths, record.target_file)
     addString(paths, record.targetPath)
   }
-
   return [...new Set(paths)]
 }
 

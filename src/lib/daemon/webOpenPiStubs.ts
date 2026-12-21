@@ -1,13 +1,11 @@
 import type { OpenPiAPI } from '../../../electron/preload'
-import type { AgentReviewSummary, AppUpdateStatus, WorkbenchContextPayload } from '../ipc'
+import type { AppUpdateStatus, WorkbenchContextPayload } from '../ipc'
 
 const noop = () => {}
 const noopUnsub = () => noop
 const unavailable = (label: string) => async () => {
   throw new Error(`${label} is not available in Web mode yet`)
 }
-
-const EMPTY_REVIEW: AgentReviewSummary = { changes: [] }
 
 const IDLE_UPDATE: AppUpdateStatus = {
   state: 'idle',
@@ -43,7 +41,6 @@ export function createWebDesktopStubs() {
     getTaskAgents: async () => [],
     listSubagentPresets: async () => [],
     readSkillFile: async () => null,
-    listDirectory: async () => [],
     getDiagnosticsBundle: unavailable('Diagnostics export'),
     getNetworkProxyStatus: async () => ({
       mode: 'system' as const,
@@ -53,18 +50,9 @@ export function createWebDesktopStubs() {
       warnings: [],
     }),
     exportSessionBundle: unavailable('Session bundle export'),
-    getGitBranch: async () => ({ branch: null }),
-    notifyGitPanelMounted: noop,
-    readFile: async () => null,
-    writeFile: unavailable('File editing'),
-    deleteFile: unavailable('File deletion'),
-    renameFile: unavailable('File rename'),
-    copyFile: unavailable('File copy'),
-    formatFile: unavailable('File formatting'),
     revealFile: unavailable('Reveal in file manager'),
     setHtmlPreview: unavailable('Sandboxed HTML preview'),
     disposeHtmlPreview: async () => undefined,
-    getGitRemoteUrl: async () => null,
     playSoundEffect: async () => undefined,
     checkPiUpdate: async () => ({
       currentVersion: '',
@@ -127,48 +115,6 @@ export function createWebDesktopStubs() {
       close: noop,
       onData: noopUnsub,
       onExit: noopUnsub,
-    },
-    git: {
-      getStatus: async () => null,
-      getDiff: async () => null,
-      stage: unavailable('Git staging'),
-      unstage: unavailable('Git staging'),
-      commit: unavailable('Git commit'),
-      discard: unavailable('Git discard'),
-      sync: async () => null,
-      getRefs: async () => null,
-      getHistory: async () => null,
-      getCommitDiff: async () => null,
-      checkoutBranch: async () => null,
-      createBranch: async () => null,
-      stashApply: async () => null,
-      stashPop: async () => null,
-      stashDrop: async () => null,
-      onStatusChanged: noopUnsub,
-      onFileTreeChanged: noopUnsub,
-      getFileTree: async () => null,
-      generateCommitMessage: async () => null,
-      onAgentChangedFiles: noopUnsub,
-      getGitStagedDiff: async () => null,
-      getGitBranchDiff: async () => null,
-      getGitBranchBase: async () => null,
-      stageHunk: unavailable('Git hunk staging'),
-      unstageHunk: unavailable('Git hunk staging'),
-      revertHunk: unavailable('Git hunk revert'),
-    },
-    agentReview: {
-      list: async () => EMPTY_REVIEW,
-      keep: async () => EMPTY_REVIEW,
-      revert: async () => EMPTY_REVIEW,
-      keepHunk: async () => EMPTY_REVIEW,
-      revertHunk: async () => EMPTY_REVIEW,
-      revertAll: async () => EMPTY_REVIEW,
-      clear: async () => EMPTY_REVIEW,
-      onChanged: noopUnsub,
-    },
-    fff: {
-      fileSearch: async () => [],
-      grep: async () => [],
     },
     browser: {
       browserNavigate: unavailable('In-app browser'),

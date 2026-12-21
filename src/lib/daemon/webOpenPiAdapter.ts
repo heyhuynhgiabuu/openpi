@@ -11,6 +11,8 @@ import type {
 import { DaemonRpcError, type DaemonClient } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
+import { createWebFileMethods } from './webOpenPiFiles'
+import { createWebGitMethods } from './webOpenPiGit'
 import { createWebResourceMethods } from './webOpenPiResources'
 import { createWebSessionMethods } from './webOpenPiSession'
 import {
@@ -19,6 +21,9 @@ import {
   writeStoredActiveSession,
 } from './webOpenPiState'
 import { createWebDesktopStubs } from './webOpenPiStubs'
+
+const DEFAULT_FILE_SESSION_REFRESH_MS = 15 * 60_000
+const MIN_FILE_SESSION_REFRESH_MS = 30_000
 
 export interface WebOpenPiAdapterOptions {
   readonly client: DaemonClient
@@ -47,15 +52,30 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     options.requestWorkspacePick
   )
   const resourceMethods = createWebResourceMethods(state)
+  const fileMethods = createWebFileMethods(state)
+  const gitMethods = createWebGitMethods(state)
   const stubs = createWebDesktopStubs()
 
   let stopGlobalEvents: (() => void) | null = null
+  let fileSessionTimer: ReturnType<typeof setInterval> | null = null
+  let lastSseStatus: SseStatus = 'closed'
   let disposed = false
+
+  const refreshFileSession = async (): Promise<number | null> => {
+    const ttlSeconds = await options.client.openFileSession()
+    if (disposed) {
+      void options.client.closeFileSession().catch(() => undefined)
+      return null
+    }
+    return ttlSeconds
+  }
 
   const api = {
     ...stubs,
     ...sessionMethods,
     ...resourceMethods,
+    ...fileMethods,
+    ...gitMethods,
     onSessionReady: (cb: (payload: SessionReady) => void) => state.sessionReady.subscribe(cb),
     onSessionEvent: (cb: (event: SessionEvent) => void) => subscribeSet(state.sessionEvents, cb),
     onConversationViewPatch: (cb: (patch: ConversationViewPatch) => void) =>
@@ -78,7 +98,14 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     if (disposed || stopGlobalEvents) return
     stopGlobalEvents = options.client.openGlobalEvents({
       onFrame: (frame) => state.handleGlobalFrame(frame),
-      onStatus: (status) => state.handleSseStatus(status),
+      onStatus: (status) => {
+        const reconnected = status === 'connected' && lastSseStatus === 'reconnecting'
+        lastSseStatus = status
+        if (reconnected && !disposed) {
+          void refreshFileSession().catch(() => undefined)
+        }
+        state.handleSseStatus(status)
+      },
     })
   }
 
@@ -98,6 +125,18 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         canUpdateApp: false,
         canPreviewHtml: false,
       })
+      const ttlSeconds = await refreshFileSession()
+      if (disposed || ttlSeconds === null) return
+      const refreshMs = Math.max(
+        MIN_FILE_SESSION_REFRESH_MS,
+        Math.min(DEFAULT_FILE_SESSION_REFRESH_MS, Math.floor((ttlSeconds * 1000) / 2))
+      )
+      if (fileSessionTimer === null) {
+        fileSessionTimer = setInterval(() => {
+          if (disposed) return
+          void refreshFileSession().catch(() => undefined)
+        }, refreshMs)
+      }
       start()
       const savedId = parseDurableConversationId(readStoredActiveSession())
       if (savedId !== null) {
@@ -124,6 +163,10 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     },
     dispose(): void {
       disposed = true
+      if (fileSessionTimer !== null) {
+        clearInterval(fileSessionTimer)
+        fileSessionTimer = null
+      }
       stopGlobalEvents?.()
       stopGlobalEvents = null
       state.dispose()

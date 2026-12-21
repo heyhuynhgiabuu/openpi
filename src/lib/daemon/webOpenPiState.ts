@@ -1,21 +1,22 @@
 import { z } from 'zod'
 import { parseDurableConversationId } from '../conversationViewAdapter'
-import { extensionUiRequestSchema, type ExtensionUiRequest } from '../extensionUiTypes'
+import type { ExtensionUiRequest } from '../extensionUiTypes'
 import {
-  activityEntrySchema,
   conversationViewPatchSchema,
-  notificationSnapshotSchema,
   sessionEventSchema,
   type ActivityEntry,
+  type AgentReviewSummary,
   type ConversationViewPatch,
+  type GitChangedFile,
+  type GitStatusResult,
   type NotificationSnapshot,
   type SessionEvent,
   type SessionReady,
 } from '../ipc'
 import type { DaemonClient } from './daemonClient'
-import { daemonCapabilitiesSchema } from './daemonClient'
-import { setRuntimeCapabilities } from './runtimeCapabilities'
+import { setActiveWebCwd } from './runtimeCapabilities'
 import type { SseFrame, SseStatus } from './sseStream'
+import { dispatchGlobalFrame } from './webOpenPiEvents'
 
 export const ACTIVE_SESSION_STORAGE_KEY = 'openpi:web:activeSession'
 
@@ -42,16 +43,11 @@ function createReplayChannel<T>(): ReplayChannel<T> {
       const pending = undelivered
       if (pending !== null) {
         queueMicrotask(() => {
-          // Match preload replay semantics: keep `undelivered` until a newer live emit arrives
-          // so every subscriber that attaches before then receives the initial SessionReady.
-          if (listeners.has(listener) && undelivered === pending) {
-            listener(pending)
-          }
+          // Keep `undelivered` until a newer emit so every early subscriber receives SessionReady.
+          if (listeners.has(listener) && undelivered === pending) listener(pending)
         })
       }
-      return () => {
-        listeners.delete(listener)
-      }
+      return () => void listeners.delete(listener)
     },
     clear() {
       listeners.clear()
@@ -76,7 +72,7 @@ export function writeStoredActiveSession(sessionPath: string | null): void {
     if (sessionPath) sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionPath)
     else sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY)
   } catch {
-    // Storage unavailable (private mode / quota).
+    /* storage unavailable */
   }
 }
 
@@ -85,17 +81,17 @@ const sessionEventEnvelopeSchema = z.object({
   event: z.unknown(),
 })
 
-const extensionUiDismissedSchema = z.object({
-  id: z.string().min(1),
-})
-
 export interface WebTabState {
   readonly client: DaemonClient
   activeConversationId: number | null
   activeSessionPath: string | null
   activeCwd: string | null
   activeRootCwd: string | null
+  cwdGeneration: number
+  reviewGeneration: number
+  lastReviewSummary: AgentReviewSummary
   readonly sessionReady: ReplayChannel<SessionReady>
+  readonly activeSessionChanged: Set<() => void>
   readonly sessionEvents: Set<(event: SessionEvent) => void>
   readonly viewPatches: Set<(patch: ConversationViewPatch) => void>
   readonly indexUpdated: Set<() => void>
@@ -103,7 +99,13 @@ export interface WebTabState {
   readonly notificationsUpdates: Set<(snapshot: NotificationSnapshot) => void>
   readonly permissionsChanged: Set<() => void>
   readonly extensionUiRequests: Set<(req: ExtensionUiRequest) => void>
+  readonly fileTreeChanged: Set<() => void>
+  readonly gitStatusChanged: Set<(status: GitStatusResult) => void>
+  readonly agentChangedFiles: Set<(payload: { count: number; files: GitChangedFile[] }) => void>
+  readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
   readonly conversationStreams: Map<number, () => void>
+  readonly onDispose: Set<() => void>
+  onActiveGitStatusEvent?: (status: GitStatusResult) => void
   setActiveSession(ready: SessionReady): void
   openConversationStream(conversationId: number): void
   closeConversationStream(conversationId: number): void
@@ -119,6 +121,7 @@ export function createWebTabState(
   onStreamStatus?: (status: SseStatus) => void
 ): WebTabState {
   const sessionReady = createReplayChannel<SessionReady>()
+  const activeSessionChanged = new Set<() => void>()
   const sessionEvents = new Set<(event: SessionEvent) => void>()
   const viewPatches = new Set<(patch: ConversationViewPatch) => void>()
   const indexUpdated = new Set<() => void>()
@@ -127,7 +130,12 @@ export function createWebTabState(
   const permissionsChanged = new Set<() => void>()
   const extensionUiRequests = new Set<(req: ExtensionUiRequest) => void>()
   const pendingExtensionUi = new Map<string, ExtensionUiRequest>()
+  const fileTreeChanged = new Set<() => void>()
+  const gitStatusChanged = new Set<(status: GitStatusResult) => void>()
+  const agentChangedFiles = new Set<(payload: { count: number; files: GitChangedFile[] }) => void>()
+  const agentReviewChanged = new Set<(summary: AgentReviewSummary) => void>()
   const conversationStreams = new Map<number, () => void>()
+  const onDispose = new Set<() => void>()
   let disposed = false
 
   const emitSessionEvent = (raw: unknown): void => {
@@ -142,7 +150,11 @@ export function createWebTabState(
     activeSessionPath: null,
     activeCwd: null,
     activeRootCwd: null,
+    cwdGeneration: 0,
+    reviewGeneration: 0,
+    lastReviewSummary: { changes: [] },
     sessionReady,
+    activeSessionChanged,
     sessionEvents,
     viewPatches,
     indexUpdated,
@@ -150,16 +162,27 @@ export function createWebTabState(
     notificationsUpdates,
     permissionsChanged,
     extensionUiRequests,
+    fileTreeChanged,
+    gitStatusChanged,
+    agentChangedFiles,
+    agentReviewChanged,
     conversationStreams,
+    onDispose,
 
     setActiveSession(ready: SessionReady): void {
       if (disposed) return
+      const cwdChanged = state.activeCwd !== ready.cwd
       state.activeConversationId = parseDurableConversationId(ready.sessionFile)
       state.activeSessionPath = ready.sessionFile ?? null
       state.activeCwd = ready.cwd
       state.activeRootCwd = ready.rootCwd ?? ready.cwd
+      if (cwdChanged) state.cwdGeneration += 1
+      state.reviewGeneration += 1
+      state.lastReviewSummary = { changes: [] }
+      setActiveWebCwd(ready.cwd)
       writeStoredActiveSession(state.activeSessionPath)
       sessionReady.emit(ready)
+      for (const cb of [...activeSessionChanged]) cb()
     },
 
     openConversationStream(conversationId: number): void {
@@ -210,68 +233,35 @@ export function createWebTabState(
           }
         })
       }
-      return () => {
-        extensionUiRequests.delete(listener)
-      }
+      return () => void extensionUiRequests.delete(listener)
     },
 
-    clearPendingExtensionUi(id: string): void {
-      pendingExtensionUi.delete(id)
-    },
+    clearPendingExtensionUi: (id: string): void => void pendingExtensionUi.delete(id),
 
     handleGlobalFrame(frame: SseFrame): void {
-      switch (frame.event) {
-        case 'control_update': {
-          const parsed = daemonCapabilitiesSchema.safeParse(frame.data)
-          if (parsed.success) {
-            setRuntimeCapabilities({ controlEnabled: parsed.data.controlEnabled })
-          }
-          return
-        }
-        case 'session_index_updated':
-          for (const cb of [...indexUpdated]) cb()
-          return
-        case 'activity_update': {
-          const parsed = activityEntrySchema.safeParse(frame.data)
-          if (parsed.success) {
-            for (const cb of [...activityUpdates]) cb(parsed.data)
-          }
-          return
-        }
-        case 'notifications_update': {
-          const parsed = notificationSnapshotSchema.safeParse(frame.data)
-          if (parsed.success) {
-            for (const cb of [...notificationsUpdates]) cb(parsed.data)
-          }
-          return
-        }
-        case 'permissions_changed':
-          for (const cb of [...permissionsChanged]) cb()
-          return
-        case 'extension_ui_request': {
-          const parsed = extensionUiRequestSchema.safeParse(frame.data)
-          if (parsed.success) {
-            pendingExtensionUi.set(parsed.data.id, parsed.data)
-            for (const cb of [...extensionUiRequests]) cb(parsed.data)
-          }
-          return
-        }
-        case 'extension_ui_dismissed': {
-          const parsed = extensionUiDismissedSchema.safeParse(frame.data)
-          if (parsed.success) {
-            pendingExtensionUi.delete(parsed.data.id)
-            emitSessionEvent({
-              type: 'ui_prompt_end',
-              id: parsed.data.id,
-              kind: 'gate',
-              title: '',
-            })
-          }
-          return
-        }
-        default:
-          return
-      }
+      dispatchGlobalFrame(
+        {
+          activeCwd: state.activeCwd,
+          activeSessionPath: state.activeSessionPath,
+          indexUpdated,
+          activityUpdates,
+          notificationsUpdates,
+          permissionsChanged,
+          extensionUiRequests,
+          pendingExtensionUi,
+          fileTreeChanged,
+          gitStatusChanged,
+          agentChangedFiles,
+          agentReviewChanged,
+          emitSessionEvent,
+          onActiveGitStatusEvent: (s) => state.onActiveGitStatusEvent?.(s),
+          onActiveReviewEvent: (summary) => {
+            state.reviewGeneration += 1
+            state.lastReviewSummary = summary
+          },
+        },
+        frame
+      )
     },
 
     handleSseStatus(status: SseStatus): void {
@@ -281,9 +271,16 @@ export function createWebTabState(
 
     dispose(): void {
       disposed = true
+      for (const cleanup of [...onDispose]) cleanup()
+      onDispose.clear()
+      state.cwdGeneration += 1
+      state.reviewGeneration += 1
+      state.lastReviewSummary = { changes: [] }
+      setActiveWebCwd(null)
       for (const stop of [...conversationStreams.values()]) stop()
       conversationStreams.clear()
       sessionReady.clear()
+      activeSessionChanged.clear()
       sessionEvents.clear()
       viewPatches.clear()
       indexUpdated.clear()
@@ -292,6 +289,10 @@ export function createWebTabState(
       permissionsChanged.clear()
       extensionUiRequests.clear()
       pendingExtensionUi.clear()
+      fileTreeChanged.clear()
+      gitStatusChanged.clear()
+      agentChangedFiles.clear()
+      agentReviewChanged.clear()
     },
   }
   return state

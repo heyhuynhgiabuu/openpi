@@ -94,6 +94,15 @@ export class RemoteDeviceStore {
     return row ? { ...row, id: Number(row.id) } : null
   }
 
+  /** Read-only active check (no `last_seen_at` write) for high-frequency file/media reads. */
+  async isActive(id: number): Promise<boolean> {
+    const row = await this.db.get<{ id: number }>(
+      'select id from remote_devices where id = ? and revoked_at is null',
+      id
+    )
+    return row !== undefined
+  }
+
   async touch(id: number, now: Date): Promise<void> {
     await this.db.run(
       'update remote_devices set last_seen_at = ? where id = ?',

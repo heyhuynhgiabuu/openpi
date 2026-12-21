@@ -194,6 +194,30 @@ export class SseHub {
     this.broadcastGlobal('extension_ui_dismissed', { id })
   }
 
+  broadcastFileTreeChanged(cwd: string): void {
+    this.broadcastGlobal('file_tree_changed', { cwd })
+  }
+
+  broadcastGitStatusChanged(cwd: string, status: unknown): void {
+    this.broadcastGlobal('git_status_changed', { cwd, status })
+  }
+
+  broadcastAgentChangedFiles(cwd: string, count: number, files: readonly unknown[]): void {
+    this.broadcastGlobal('agent_changed_files', { cwd, count, files })
+  }
+
+  broadcastAgentReviewChanged(
+    cwd: string | null | undefined,
+    sessionKey: string | null | undefined,
+    summary: unknown
+  ): void {
+    this.broadcastGlobal('agent_review_changed', {
+      cwd: cwd ?? null,
+      sessionKey: sessionKey ?? null,
+      summary,
+    })
+  }
+
   broadcastConversationEvent(conversationId: number, event: Record<string, unknown>): void {
     const frame = formatSseFrame('session_event', { conversationId, event })
     for (const client of [...this.clients]) {

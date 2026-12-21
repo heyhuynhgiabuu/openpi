@@ -1,8 +1,15 @@
+import { activeWebCwd, runtimeCapabilities } from './daemon/runtimeCapabilities'
+
 /**
- * Build a `localfile:` URL for an image under the active workspace. The path travels as a query
- * value (not URL path segments) so Windows drive paths and relative tool paths survive intact;
- * Electron main resolves it against the workspace and enforces containment.
+ * Build a URL for an image under the active workspace. In Web mode this points
+ * at the cookie-authenticated daemon `/api/files/` route scoped by `cwd`; in
+ * desktop mode it emits `localfile:` so Electron main enforces containment.
  */
-export function localFileUrl(filePath: string): string {
+export function localFileUrl(filePath: string, cwd?: string): string {
+  if (runtimeCapabilities().isWebMode) {
+    const effectiveCwd = cwd ?? activeWebCwd()
+    if (!effectiveCwd) return ''
+    return `/api/files/?cwd=${encodeURIComponent(effectiveCwd)}&path=${encodeURIComponent(filePath)}`
+  }
   return `localfile:///?path=${encodeURIComponent(filePath)}`
 }

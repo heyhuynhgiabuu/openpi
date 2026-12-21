@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
-import { isPathInside } from './shellEnv'
+import { isPathInside } from '../../daemon/hostConfig'
 
 export type LocalFileResolution =
   | { type: 'file'; filePath: string }

@@ -5,6 +5,8 @@ import { GateRegistry } from '../electron/remote/gates'
 import type { RemoteCapabilities } from '../electron/remote/protocol'
 import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
 import { SseHub } from '../electron/remote/sse'
+import { onAgentReviewChanged } from '../electron/services/agentReviewStore'
+import { closeLocalWorkspaceFileSearch } from '../electron/services/localFileSearch'
 import { openPermissionStore } from '../electron/services/permissionStore'
 import { registerHardProtectedRoots } from '../electron/services/protectedPaths'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
@@ -13,10 +15,11 @@ import { createNotificationStore } from '../electron/session/notificationStore'
 import { createRemoteTargetStore } from '../electron/session/remoteTargetStore'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { normalizeAllowedOrigins, resolveDaemonBind, type DaemonBindSpec } from './bind'
+import { FileSessionStore } from './fileSession'
 import { resolveHeadlessHostConfig, type HostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher, type HeadlessCipherSource } from './keyFile'
 import { acquireDaemonLock, type DaemonLockHandle } from './lock'
-import { buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
 import { createDaemonUiEventController } from './runtimeUiEvents'
 import { buildWebUiManifest, serveWebUiRequest } from './webUi'
 import { validateLocalWorkspacePath } from './workspaceGuard'
@@ -96,15 +99,21 @@ export async function startOpenPiDaemon(
   let durableMainHost: DurableMainHost | null = null
   let hub: SseHub | null = null
   let server: RunningRemoteServer | null = null
+  let unsubReview: (() => void) | null = null
   let controlEnabled = options.controlEnabled === true
+  const fileSessions = new FileSessionStore()
   const registry = new GateRegistry()
   const uiEvents = createDaemonUiEventController(registry)
 
   const cleanup = async (): Promise<void> => {
+    unsubReview?.()
+    unsubReview = null
+    fileSessions.clear()
     uiEvents.clear()
     const activeServer = server
     server = null
     if (activeServer) await activeServer.stop().catch(() => undefined)
+    await closeLocalWorkspaceFileSearch(true).catch(() => undefined)
     const activeHub = hub
     hub = null
     activeHub?.stop()
@@ -196,7 +205,9 @@ export async function startOpenPiDaemon(
       }
     )
     uiEvents.bindHub(hub)
-
+    unsubReview = onAgentReviewChanged((cwd, sessionKey, summary) =>
+      hub?.broadcastAgentReviewChanged(cwd, sessionKey, summary)
+    )
     const wiringDeps = {
       agentDir: hostConfig.agentDir,
       dataDir: hostConfig.dataDir,
@@ -212,6 +223,10 @@ export async function startOpenPiDaemon(
       onSessionIndexChanged,
       onNotificationsChanged,
       onPermissionsChanged,
+      onFileTreeChanged: (cwd: string) => hub?.broadcastFileTreeChanged(cwd),
+      onGitStatusChanged: (cwd: string, status: unknown) =>
+        hub?.broadcastGitStatusChanged(cwd, status),
+      db: unifiedDb.db,
       log,
     }
     const handlers = buildDaemonRemoteHandlers(wiringDeps)
@@ -235,6 +250,13 @@ export async function startOpenPiDaemon(
             serveWebUiRequest(webUiManifest, pathname, response)
         : undefined,
       rpc,
+      fileRoutes: buildDaemonFileRoutes({
+        fileSessions,
+        auth,
+        dataDir: hostConfig.dataDir,
+        sessionIndex,
+        getDb: () => unifiedDb?.db,
+      }),
     }
     server = await startRemoteServer(serverOptions)
     hub.start()

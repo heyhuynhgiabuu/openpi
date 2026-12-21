@@ -6,7 +6,12 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { readWorkspaceBytes, resolveWorkspacePath as resolveContainedPath } from './workspacePath'
+import { checkProtectedPath } from './protectedPaths'
+import {
+  readWorkspaceBytes,
+  resolveWorkspacePath as resolveContainedPath,
+  writeWorkspaceFile,
+} from './workspacePath'
 
 const MAX_REVIEW_FILE_BYTES = 500_000
 
@@ -86,4 +91,27 @@ export function readCurrentText(fullPath: string, workspaceRoot: string): Curren
   } catch {
     return { content: null, skipped: 'Review could not read this file' }
   }
+}
+
+function assertReviewPathUnprotected(fullPath: string, workspaceRoot: string): void {
+  const violation = checkProtectedPath(fullPath, workspaceRoot)
+  if (violation) {
+    throw new Error(`Refusing to revert protected path: ${violation.reason}`)
+  }
+}
+
+export function writeReviewedWorkspaceFile(cwd: string, relPath: string, content: string): void {
+  const fullPath = resolveWorkspacePath(cwd, relPath)
+  assertReviewPathUnprotected(fullPath, cwd)
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+  writeWorkspaceFile(fullPath, content, cwd)
+}
+
+export function removeReviewedWorkspaceFile(cwd: string, relPath: string): void {
+  const fullPath = resolveWorkspacePath(cwd, relPath)
+  assertReviewPathUnprotected(fullPath, cwd)
+  if (!fs.existsSync(fullPath)) return
+  const stat = fs.lstatSync(fullPath)
+  if (!stat.isFile()) throw new Error(`Refusing to remove non-file review path: ${relPath}`)
+  fs.unlinkSync(fullPath)
 }
