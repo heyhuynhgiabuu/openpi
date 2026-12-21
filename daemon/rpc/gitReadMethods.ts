@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import {
@@ -11,10 +12,15 @@ import {
   gitStatusResultSchema,
 } from '../../src/lib/ipc'
 import * as gitHost from '../../electron/git/gitHost'
-import { isExistingNonGitDir, isNotGitRepoError } from '../../electron/git/gitInternal'
+import {
+  assertSafeGitPathspec,
+  isExistingNonGitDir,
+  isNotGitRepoError,
+} from '../../electron/git/gitInternal'
 import { isPathInside } from '../hostConfig'
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
-import { assertRemoteReadAllowed, isRemoteReadBlocked } from './fileHelpers'
+import { assertRemoteReadAllowed } from './fileHelpers'
+import { filterGitDiffMap, sanitizeGitFileDiff } from './gitPatchFilter'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 
 const cwdOnlySchema = z.object({ cwd: z.string().min(1) }).strict()
@@ -29,58 +35,27 @@ const historySchema = z
   .strict()
 
 function assertGitReadAllowed(cwd: string, relPath: string): void {
-  const full = path.resolve(cwd, relPath)
-  if (!isPathInside(cwd, full)) {
+  if (relPath.startsWith(':')) {
+    throw new RpcError(400, 'invalid_path', 'Git pathspec magic is not allowed')
+  }
+  try {
+    assertSafeGitPathspec(relPath)
+  } catch (err) {
+    throw new RpcError(400, 'invalid_path', err instanceof Error ? err.message : 'Invalid path')
+  }
+  const root = path.resolve(cwd)
+  const full = path.resolve(root, relPath)
+  if (!isPathInside(root, full) || full === root) {
     throw new RpcError(403, 'forbidden_path', 'Refusing to read outside workspace')
   }
+  try {
+    if (fs.lstatSync(full).isDirectory()) {
+      throw new RpcError(400, 'invalid_path', 'Cannot diff a directory path')
+    }
+  } catch (err) {
+    if (err instanceof RpcError) throw err
+  }
   assertRemoteReadAllowed(full, cwd)
-}
-
-function filterDiffMap<T>(cwd: string, map: Record<string, T> | null): Record<string, T> | null {
-  if (!map) return null
-  const out: Record<string, T> = {}
-  for (const [key, value] of Object.entries(map)) {
-    const full = path.resolve(cwd, key)
-    if (isPathInside(cwd, full) && !isRemoteReadBlocked(full, cwd)) out[key] = value
-  }
-  return out
-}
-
-function unquoteGitPath(raw: string): string {
-  const trimmed = raw.trim()
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1')
-  }
-  return trimmed
-}
-
-function stripProtectedPatchSections(rawPatch: string, cwd: string): string {
-  if (!rawPatch.includes('diff --git ')) return rawPatch
-  const sections = rawPatch.split(/(?=^diff --git )/m)
-  const kept: string[] = []
-  for (const section of sections) {
-    if (!section.startsWith('diff --git ')) {
-      kept.push(section)
-      continue
-    }
-    const headerMatch = /^diff --git ("?(?:a\/)[^"\n]+"?|\S+)\s+("?(?:b\/)[^"\n]+"?|\S+)/.exec(
-      section
-    )
-    if (!headerMatch) continue
-    const paths = [headerMatch[1], headerMatch[2]].map((p) =>
-      unquoteGitPath(p).replace(/^[ab]\//, '')
-    )
-    for (const line of section.split('\n')) {
-      const m = /^(?:rename|copy) (?:from|to) (.+)$/.exec(line)
-      if (m) paths.push(unquoteGitPath(m[1]))
-    }
-    const blocked = paths.some((rel) => {
-      const full = path.resolve(cwd, rel)
-      return !isPathInside(cwd, full) || isRemoteReadBlocked(full, cwd)
-    })
-    if (!blocked) kept.push(section)
-  }
-  return kept.join('')
 }
 const commitDiffSchema = gitCommitDiffRequestSchema.extend({ cwd: z.string().min(1) }).strict()
 
@@ -122,23 +97,24 @@ export function buildGitReadRpcMethods(
       read(diffSchema, async ({ cwd: rawCwd, path: filePath, scope, baseBranch }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
         assertGitReadAllowed(cwd, filePath)
-        return gitFileDiffSchema.parse(
+        const diff = gitFileDiffSchema.parse(
           await gitHost.getGitFileDiff(cwd, filePath, { scope, baseBranch })
         )
+        return sanitizeGitFileDiff(cwd, diff)
       }),
     ],
     [
       'git.stagedDiff',
       read(cwdOnlySchema, async ({ cwd: rawCwd }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
-        return filterDiffMap(cwd, await gitHost.getGitStagedDiff(cwd))
+        return filterGitDiffMap(cwd, await gitHost.getGitStagedDiff(cwd))
       }),
     ],
     [
       'git.branchDiff',
       read(branchDiffSchema, async ({ cwd: rawCwd, baseBranch }) => {
         const { cwd } = await resolveAuthorizedCwd(deps, rawCwd)
-        return filterDiffMap(cwd, await gitHost.getGitBranchDiff(cwd, baseBranch))
+        return filterGitDiffMap(cwd, await gitHost.getGitBranchDiff(cwd, baseBranch))
       }),
     ],
     [
@@ -170,11 +146,7 @@ export function buildGitReadRpcMethods(
         if (filePath !== undefined) assertGitReadAllowed(cwd, filePath)
         try {
           const diff = gitFileDiffSchema.parse(await gitHost.getGitCommitDiff(cwd, hash, filePath))
-          if (filePath !== undefined) return diff
-          const rawPatch = stripProtectedPatchSections(diff.rawPatch, cwd)
-          return rawPatch === diff.rawPatch
-            ? diff
-            : { ...diff, rawPatch, oldContent: undefined, newContent: undefined }
+          return sanitizeGitFileDiff(cwd, diff)
         } catch {
           return null
         }

@@ -198,7 +198,7 @@ export function buildFileRpcMethods(deps: FileRpcDeps): ReadonlyArray<[string, R
           const ext = path.extname(src)
           const base = src.slice(0, src.length - ext.length)
           dest = `${base}-copy${ext}`
-          for (let n = 1; fs.existsSync(dest); n += 1) dest = `${base}-copy${n}${ext}`
+          for (let n = 1; lstatExists(dest); n += 1) dest = `${base}-copy${n}${ext}`
           dest = resolveContained(cwd, path.relative(cwd, dest), 'copy')
         }
         if (isGitMetadataPath(relPath) || isGitMetadataPath(path.relative(cwd, dest))) {

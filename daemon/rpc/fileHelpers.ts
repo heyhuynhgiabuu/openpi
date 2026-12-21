@@ -2,18 +2,25 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { ListDirectoryResult } from '../../src/lib/ipc'
 import { isGitMetadataPath } from '../../electron/ipc/fileGuards'
-import { checkProtectedPath } from '../../electron/services/protectedPaths'
+import { canonicalizeLocalPath, checkProtectedPath } from '../../electron/services/protectedPaths'
 import { isPathInside } from '../hostConfig'
 import { RpcError } from './types'
+
+function isMcpConfigRel(target: string, root: string): boolean {
+  const rel = path
+    .relative(path.resolve(root), path.resolve(target))
+    .replace(/\\/g, '/')
+    .toLowerCase()
+  return rel === '.pi/mcp.json' || rel.endsWith('/.pi/mcp.json')
+}
 
 export function isRemoteReadBlocked(fullPath: string, cwd: string): boolean {
   const violation = checkProtectedPath(fullPath, cwd)
   if (violation && (violation.level === 'hard' || violation.level === 'scope')) return true
-  const rel = path
-    .relative(path.resolve(cwd), path.resolve(fullPath))
-    .replace(/\\/g, '/')
-    .toLowerCase()
-  return rel === '.pi/mcp.json'
+  if (isMcpConfigRel(fullPath, cwd)) return true
+  const canonicalPath = canonicalizeLocalPath(path.resolve(fullPath))
+  const canonicalCwd = canonicalizeLocalPath(path.resolve(cwd))
+  return isMcpConfigRel(canonicalPath, canonicalCwd)
 }
 
 export function assertRemoteReadAllowed(fullPath: string, cwd: string): void {

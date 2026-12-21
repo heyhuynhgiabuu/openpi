@@ -43,16 +43,11 @@ function createReplayChannel<T>(): ReplayChannel<T> {
       const pending = undelivered
       if (pending !== null) {
         queueMicrotask(() => {
-          // Match preload replay semantics: keep `undelivered` until a newer live emit arrives
-          // so every subscriber that attaches before then receives the initial SessionReady.
-          if (listeners.has(listener) && undelivered === pending) {
-            listener(pending)
-          }
+          // Keep `undelivered` until a newer emit so every early subscriber receives SessionReady.
+          if (listeners.has(listener) && undelivered === pending) listener(pending)
         })
       }
-      return () => {
-        listeners.delete(listener)
-      }
+      return () => void listeners.delete(listener)
     },
     clear() {
       listeners.clear()
@@ -94,6 +89,7 @@ export interface WebTabState {
   activeRootCwd: string | null
   cwdGeneration: number
   reviewGeneration: number
+  lastReviewSummary: AgentReviewSummary
   readonly sessionReady: ReplayChannel<SessionReady>
   readonly activeSessionChanged: Set<() => void>
   readonly sessionEvents: Set<(event: SessionEvent) => void>
@@ -153,6 +149,7 @@ export function createWebTabState(
     activeRootCwd: null,
     cwdGeneration: 0,
     reviewGeneration: 0,
+    lastReviewSummary: { changes: [] },
     sessionReady,
     activeSessionChanged,
     sessionEvents,
@@ -177,6 +174,7 @@ export function createWebTabState(
       state.activeRootCwd = ready.rootCwd ?? ready.cwd
       if (cwdChanged) state.cwdGeneration += 1
       state.reviewGeneration += 1
+      state.lastReviewSummary = { changes: [] }
       setActiveWebCwd(ready.cwd)
       writeStoredActiveSession(state.activeSessionPath)
       sessionReady.emit(ready)
@@ -256,8 +254,9 @@ export function createWebTabState(
           agentChangedFiles,
           agentReviewChanged,
           emitSessionEvent,
-          onActiveReviewEvent: () => {
+          onActiveReviewEvent: (summary) => {
             state.reviewGeneration += 1
+            state.lastReviewSummary = summary
           },
         },
         frame
@@ -273,6 +272,7 @@ export function createWebTabState(
       disposed = true
       state.cwdGeneration += 1
       state.reviewGeneration += 1
+      state.lastReviewSummary = { changes: [] }
       setActiveWebCwd(null)
       for (const stop of [...conversationStreams.values()]) stop()
       conversationStreams.clear()

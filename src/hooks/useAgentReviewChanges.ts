@@ -4,6 +4,7 @@ import type { AgentReviewChange, AgentReviewSummary } from '../lib/ipc'
 export function useAgentReviewChanges() {
   const [changes, setChanges] = createSignal<AgentReviewChange[]>([])
   const [error, setError] = createSignal<string | null>(null)
+  let updateSeq = 0
 
   const applySummary = (summary: AgentReviewSummary) => {
     setChanges(summary.changes)
@@ -24,7 +25,9 @@ export function useAgentReviewChanges() {
    * to the caller (ReviewHunkActions renders it) instead of the pane banner.
    */
   const runAtHunk = async (operation: () => Promise<AgentReviewSummary>): Promise<void> => {
-    applySummary(await operation())
+    const seq = ++updateSeq
+    const summary = await operation()
+    if (seq === updateSeq) applySummary(summary)
   }
 
   const refresh = () => run(() => window.openpi.agentReview.list())
@@ -38,7 +41,10 @@ export function useAgentReviewChanges() {
   const clear = () => run(() => window.openpi.agentReview.clear())
 
   onSettled(() => {
-    const unsubscribe = window.openpi.agentReview.onChanged(applySummary)
+    const unsubscribe = window.openpi.agentReview.onChanged((summary) => {
+      updateSeq += 1
+      applySummary(summary)
+    })
     void refresh()
     return unsubscribe
   })

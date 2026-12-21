@@ -89,7 +89,8 @@ export function createWebGitMethods(state: WebTabState) {
     if (!scope) return EMPTY_REVIEW
     const { gen, ...rpcScope } = scope
     const result = await client.rpc(method, { ...rpcScope, ...extra }, agentReviewSummarySchema)
-    if (state.reviewGeneration !== gen) return EMPTY_REVIEW
+    if (state.reviewGeneration !== gen) return state.lastReviewSummary
+    state.lastReviewSummary = result
     return result
   }
 
@@ -98,6 +99,7 @@ export function createWebGitMethods(state: WebTabState) {
     if (state.agentReviewChanged.size === 0) return
     const scope = reviewScope()
     if (!scope) {
+      state.lastReviewSummary = EMPTY_REVIEW
       for (const cb of [...state.agentReviewChanged]) cb(EMPTY_REVIEW)
       return
     }
@@ -106,6 +108,7 @@ export function createWebGitMethods(state: WebTabState) {
       .rpc('agentReview.list', rpcScope, agentReviewSummarySchema)
       .then((summary) => {
         if (state.reviewGeneration === gen) {
+          state.lastReviewSummary = summary
           for (const cb of [...state.agentReviewChanged]) cb(summary)
         }
       })

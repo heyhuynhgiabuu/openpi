@@ -55,7 +55,7 @@ export interface GlobalFrameTarget {
   readonly agentChangedFiles: Set<(payload: { count: number; files: GitChangedFile[] }) => void>
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
   emitSessionEvent(raw: unknown): void
-  onActiveReviewEvent?: () => void
+  onActiveReviewEvent?: (summary: AgentReviewSummary) => void
 }
 
 export function dispatchGlobalFrame(target: GlobalFrameTarget, frame: SseFrame): void {
@@ -139,7 +139,7 @@ export function dispatchGlobalFrame(target: GlobalFrameTarget, frame: SseFrame):
         parsed.data.cwd === target.activeCwd &&
         parsed.data.sessionKey === target.activeSessionPath
       ) {
-        target.onActiveReviewEvent?.()
+        target.onActiveReviewEvent?.(parsed.data.summary)
         for (const cb of [...target.agentReviewChanged]) cb(parsed.data.summary)
       }
       return
