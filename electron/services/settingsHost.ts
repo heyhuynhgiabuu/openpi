@@ -110,5 +110,16 @@ export function saveSettings(
     filePath = projectSettingsPath(cwd)
     fs.mkdirSync(path.dirname(filePath), { recursive: true })
   }
-  fs.writeFileSync(filePath, `${JSON.stringify(settings, null, 2)}\n`, 'utf-8')
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(settings, null, 2)}\n`, 'utf-8')
+    fs.renameSync(tmp, filePath)
+  } catch (error) {
+    try {
+      fs.unlinkSync(tmp)
+    } catch {
+      // Temp file may not exist yet.
+    }
+    throw error
+  }
 }

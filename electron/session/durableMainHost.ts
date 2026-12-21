@@ -37,6 +37,8 @@ export function createDurableMainHost(
   const assertOpen = () => {
     if (closed) throw new Error('DurableMainHost is closed')
   }
+  const callHarness = async <T>(fn: (h: MultiDurableHarness) => Promise<T>) =>
+    fn(await getHarness())
   const authHosts = createDurableAuthHosts({
     db: unifiedDb.db,
     cipher: deps.credentialCipher,
@@ -221,7 +223,8 @@ export function createDurableMainHost(
     },
     sendCommand: commandQueue.sendCommand,
     requestCommand: commandQueue.requestCommand,
-    resolveExtensionUi: (response) => uiGate.resolve(response),
+    resolveExtensionUi: uiGate.resolve,
+    resolveExtensionUiAsync: uiGate.resolveAsync,
     activitySnapshot: () => {
       void getHarness()
         .then(syncActivitySubscriptions)
@@ -250,13 +253,9 @@ export function createDurableMainHost(
       await harness?.abort(conversationId, { background: true }).catch(() => undefined)
       if (wasActive) deps.onActiveConversationChanged?.()
     },
-    exportConversation: async (id, targetPath) =>
-      lifecycle.exportDurableConversationFile(
-        id,
-        targetPath,
-        await getHarness(),
-        deps.sessionIndex,
-        active?.cwd ?? null
+    exportConversation: (id, dst) =>
+      callHarness((h) =>
+        lifecycle.exportDurableConversationFile(id, dst, h, deps.sessionIndex, active?.cwd ?? null)
       ),
     ...viewHandlers,
     subscribeActiveConversationView: (listener) =>
@@ -264,10 +263,8 @@ export function createDurableMainHost(
         ? Promise.resolve(null)
         : viewHandlers.subscribeConversationViewListener(active.conversationId, listener),
     ...subagentHandlers,
-    getRemoteExecutionEnv: async (targetId, remoteCwd) =>
-      (await getHarness()).getRemoteExecutionEnv(targetId, remoteCwd),
-    openRemoteTerminal: async (targetId, options) =>
-      (await getHarness()).openRemoteTerminal(targetId, options),
+    getRemoteExecutionEnv: (id, cwd) => callHarness((h) => h.getRemoteExecutionEnv(id, cwd)),
+    openRemoteTerminal: (id, opts) => callHarness((h) => h.openRemoteTerminal(id, opts)),
     evictRemoteTarget: (id) =>
       void harnessPromise?.then((h) => h.evictRemoteTarget(id)).catch(() => undefined),
     onWorkspaceTrustChanged: (cwd) => withHarness((h) => h.syncWorkspaceTrust(cwd)),

@@ -10,7 +10,10 @@ import {
 describe('remote allowlist', () => {
   it('matches every declared route with its method', () => {
     for (const route of REMOTE_ROUTES) {
-      const pattern = route.pattern.replace(/:id/u, 'test')
+      const pattern = route.pattern
+        .replace(/:id/u, 'test')
+        .replace(/:file/u, 'app-123.js')
+        .replace(/:method/u, 'sessions.list')
       const match = matchRemoteRoute(route.method, pattern)
       expect(match?.route.handler).toBe(route.handler)
     }

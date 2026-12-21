@@ -1,11 +1,6 @@
 import path from 'node:path'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
-import {
-  clearDurablePending,
-  interceptExtensionUi,
-  withdrawFromPromptEnd,
-} from '../electron/remote/extensionUiBridge'
 import { GateRegistry } from '../electron/remote/gates'
 import type { RemoteCapabilities } from '../electron/remote/protocol'
 import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
@@ -14,14 +9,16 @@ import { openPermissionStore } from '../electron/services/permissionStore'
 import { registerHardProtectedRoots } from '../electron/services/protectedPaths'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
+import { createNotificationStore } from '../electron/session/notificationStore'
 import { createRemoteTargetStore } from '../electron/session/remoteTargetStore'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
 import { normalizeAllowedOrigins, resolveDaemonBind, type DaemonBindSpec } from './bind'
 import { resolveHeadlessHostConfig, type HostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher, type HeadlessCipherSource } from './keyFile'
 import { acquireDaemonLock, type DaemonLockHandle } from './lock'
-import { buildDaemonRemoteHandlers } from './remoteWiring'
+import { buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import { createDaemonUiEventController } from './runtimeUiEvents'
+import { buildWebUiManifest, serveWebUiRequest } from './webUi'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
 export interface OpenPiDaemonOptions {
@@ -36,6 +33,7 @@ export interface OpenPiDaemonOptions {
   readonly workspaces?: readonly string[]
   readonly version?: string
   readonly shellDir?: string
+  readonly webUiDir?: string
   readonly env?: NodeJS.ProcessEnv
   readonly platform?: NodeJS.Platform
   readonly log?: (level: 'info' | 'warn' | 'error', text: string) => void
@@ -99,9 +97,11 @@ export async function startOpenPiDaemon(
   let hub: SseHub | null = null
   let server: RunningRemoteServer | null = null
   let controlEnabled = options.controlEnabled === true
+  const registry = new GateRegistry()
+  const uiEvents = createDaemonUiEventController(registry)
 
   const cleanup = async (): Promise<void> => {
-    clearDurablePending()
+    uiEvents.clear()
     const activeServer = server
     server = null
     if (activeServer) await activeServer.stop().catch(() => undefined)
@@ -137,13 +137,13 @@ export async function startOpenPiDaemon(
       await sessionIndex.upsertWorkspace(canonical)
     }
     const permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
+    const notificationStore = createNotificationStore(unifiedDb.db)
     const remoteTargetStore = createRemoteTargetStore(
       unifiedDb.db,
       path.join(hostConfig.dataDir, 'ssh_known_hosts')
     )
     const deviceStore = await RemoteDeviceStore.open(unifiedDb.db)
     const auth = new RemoteAuth(deviceStore)
-    const registry = new GateRegistry()
 
     const capabilities = (): RemoteCapabilities => ({
       controlEnabled,
@@ -151,36 +151,15 @@ export async function startOpenPiDaemon(
       browserAvailable: false,
       multiSession: true,
     })
-
-    const handleRuntimeMessage = (message: SidecarMessage): void => {
-      if (message.type === 'extension_ui_request') {
-        interceptExtensionUi({
-          request: message.request,
-          openGate: (gate) =>
-            registry.open({
-              kind: gate.kind ?? 'confirm',
-              title: gate.title,
-              summary: gate.summary,
-              attribution: gate.attribution,
-              payload: gate.payload,
-              ttlMs: gate.ttlMs,
-            }),
-          settle: (gate, approved) =>
-            registry.settleLocally(gate.gate.id, { approved, via: 'desktop' }),
-          withdraw: (gate) => registry.withdraw(gate.gate.id),
-          relay: (response) => {
-            durableMainHost?.resolveExtensionUi(response)
-          },
-        })
-        return
-      }
-      if (message.type === 'session_event') {
-        const evt = message.event as { type?: string; id?: string }
-        if (evt.type === 'ui_prompt_end' && typeof evt.id === 'string') {
-          withdrawFromPromptEnd(evt.id)
-        }
-        hub?.onSessionEvent(evt)
-      }
+    const onSessionIndexChanged = (): void => {
+      hub?.broadcastSessionIndexUpdated()
+    }
+    const onNotificationsChanged = async (): Promise<void> => {
+      const snapshot = await notificationStore.snapshot().catch(() => null)
+      if (snapshot) hub?.broadcastNotificationsChanged(snapshot)
+    }
+    const onPermissionsChanged = (): void => {
+      hub?.broadcastPermissionsChanged()
     }
 
     durableMainHost = createDurableMainHost({
@@ -189,29 +168,55 @@ export async function startOpenPiDaemon(
       credentialCipher: loadedCipher.cipher,
       permissionStore,
       getAgentDir: () => hostConfig.agentDir,
-      emitSidecarMessage: handleRuntimeMessage,
+      emitSidecarMessage: (msg) => uiEvents.handleRuntimeMessage(msg, () => durableMainHost),
       emitLoginEvent: () => undefined,
+      onActivityUpdate: (entry) => hub?.broadcastActivityUpdate(entry),
+      captureNotification: async (input) => {
+        await notificationStore.insert(input)
+        await onNotificationsChanged()
+      },
+      onSessionIndexChanged,
       resolveSshTarget: (targetId) =>
         Promise.resolve(remoteTargetStore.resolveSshTarget(targetId) ?? null),
       log,
     })
 
     const hostRef = durableMainHost
-    hub = new SseHub(registry, Date.now, capabilities, undefined, (conversationId, listener) =>
-      hostRef.subscribeConversationViewListener(conversationId, listener)
+    hub = new SseHub(
+      registry,
+      Date.now,
+      capabilities,
+      undefined,
+      (conversationId, listener) =>
+        hostRef.subscribeConversationViewListener(conversationId, listener),
+      {
+        subscribeConversationEvents: (conversationId, listener) =>
+          hostRef.subscribeConversationEventsListener(conversationId, listener),
+        getPendingExtensionUiRequests: () => uiEvents.getPendingRequests(),
+      }
     )
+    uiEvents.bindHub(hub)
 
-    const handlers = buildDaemonRemoteHandlers({
+    const wiringDeps = {
       agentDir: hostConfig.agentDir,
       dataDir: hostConfig.dataDir,
       version: hostConfig.version,
       cipherSource: loadedCipher.source,
       sessionIndex,
+      permissionStore,
+      notificationStore,
       host: hostRef,
       registry,
+      uiEvents,
       isControlEnabled: () => controlEnabled,
+      onSessionIndexChanged,
+      onNotificationsChanged,
+      onPermissionsChanged,
       log,
-    })
+    }
+    const handlers = buildDaemonRemoteHandlers(wiringDeps)
+    const rpc = buildDaemonRpc(wiringDeps)
+    const webUiManifest = options.webUiDir ? buildWebUiManifest(options.webUiDir) : null
 
     const serverOptions = {
       auth,
@@ -225,6 +230,11 @@ export async function startOpenPiDaemon(
         hostRef.isConversationAuthorized(conversationId),
       hub,
       shellDir: options.shellDir,
+      serveWebUi: webUiManifest
+        ? (pathname: string, response: import('node:http').ServerResponse) =>
+            serveWebUiRequest(webUiManifest, pathname, response)
+        : undefined,
+      rpc,
     }
     server = await startRemoteServer(serverOptions)
     hub.start()

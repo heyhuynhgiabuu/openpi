@@ -13,10 +13,13 @@ export const MAX_BODY_BYTES = 64 * 1024
 
 export type BodyParse = { ok: true; body: unknown } | { ok: false; status: number; error: string }
 
-export function readJsonBody(request: IncomingMessage): Promise<BodyParse> {
+export function readJsonBody(
+  request: IncomingMessage,
+  maxBytes: number = MAX_BODY_BYTES
+): Promise<BodyParse> {
   return new Promise((resolve) => {
     const declared = Number(request.headers['content-length'] ?? '0')
-    if (!Number.isFinite(declared) || declared < 0 || declared > MAX_BODY_BYTES) {
+    if (!Number.isFinite(declared) || declared < 0 || declared > maxBytes) {
       resolve({ ok: false, status: 413, error: 'body_too_large' })
       request.resume()
       return
@@ -35,7 +38,7 @@ export function readJsonBody(request: IncomingMessage): Promise<BodyParse> {
     const onData = (chunk: Buffer): void => {
       if (done) return
       received += chunk.length
-      if (received > MAX_BODY_BYTES) {
+      if (received > maxBytes) {
         // Answer first, then drain the rest: destroying the socket before the
         // response would leave the client with no status at all. Node closes
         // the connection itself when a response ends mid-body.

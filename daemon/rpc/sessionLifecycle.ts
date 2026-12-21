@@ -1,0 +1,101 @@
+import {
+  createLifecycleSerializer,
+  removeActivityEntries,
+  withActivityRestoreOnFailure,
+} from '../../electron/session/activityLifecycle'
+import { durableSessionPath } from '../../electron/session/durablePath'
+import { cleanupSessionWorktree } from '../../electron/session/worktreeStore'
+import type { SessionRpcDeps } from './sessionMethods'
+import { RpcError } from './types'
+
+export function assertAuthorizedDurablePaths(
+  deps: SessionRpcDeps,
+  paths: readonly string[]
+): number[] {
+  const ids: number[] = []
+  for (const sessionPath of paths) {
+    const match = /^durable:\/\/([1-9]\d*)$/.exec(sessionPath)
+    if (!match) {
+      throw new RpcError(400, 'invalid_session_path', 'Only durable session paths allowed')
+    }
+    const id = Number(match[1])
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new RpcError(400, 'invalid_session_path', 'Invalid durable session id')
+    }
+    if (!deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
+      throw new RpcError(404, 'not_found', 'Session not found')
+    }
+    ids.push(id)
+  }
+  return ids
+}
+
+export interface DurableLifecycleHandlers {
+  archive(paths: readonly string[]): Promise<{ updated: number }>
+  unarchive(paths: readonly string[]): Promise<{ updated: number }>
+  remove(paths: readonly string[]): Promise<{ deleted: number }>
+}
+
+export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLifecycleHandlers {
+  const serializeLifecycle = createLifecycleSerializer()
+
+  async function abortAndApply(
+    paths: readonly string[],
+    apply: (notificationPaths: string[]) => Promise<number>,
+    after?: () => Promise<void>
+  ): Promise<number> {
+    return serializeLifecycle(async () => {
+      assertAuthorizedDurablePaths(deps, paths)
+      const targetIds = await deps.sessionIndex.listDurableDeletionTargets(paths)
+      const targetPathSet = new Set([...paths, ...targetIds.map((id) => durableSessionPath(id))])
+      const removedActivityIds = await removeActivityEntries(deps.host, targetIds)
+      for (const id of targetIds) await deps.host.abortConversation(id)
+      const changed = await withActivityRestoreOnFailure(
+        deps.host,
+        targetIds,
+        removedActivityIds,
+        () => apply([...targetPathSet])
+      )
+      await deps.onNotificationsChanged().catch(() => undefined)
+      await after?.()
+      deps.onSessionIndexChanged()
+      return changed
+    })
+  }
+
+  return {
+    async archive(paths) {
+      const updated = await abortAndApply(paths, (notificationPaths) =>
+        deps.sessionIndex.markDurableSessionsArchived(
+          paths,
+          new Date().toISOString(),
+          notificationPaths
+        )
+      )
+      return { updated }
+    },
+
+    async unarchive(paths) {
+      assertAuthorizedDurablePaths(deps, paths)
+      const updated = await deps.sessionIndex.markDurableSessionsArchived(paths, null)
+      deps.onSessionIndexChanged()
+      return { updated }
+    },
+
+    async remove(paths) {
+      const deleted = await abortAndApply(
+        paths,
+        (notificationPaths) =>
+          deps.sessionIndex.markDurableSessionsDeleted(
+            paths,
+            new Date().toISOString(),
+            notificationPaths
+          ),
+        async () => {
+          for (const dp of paths) await cleanupSessionWorktree(deps.sessionIndex.database, dp)
+        }
+      )
+      return { deleted }
+    },
+  }
+}

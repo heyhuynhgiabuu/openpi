@@ -31,9 +31,10 @@ import type { SseHub } from './sse'
 import { serveShellFile, type ShellRoute } from './shell'
 import { pairRequestSchema } from './protocol'
 import { readJsonBody, respond, type BodyParse } from './serverHttp'
+import { handleRpcHttpRequest, type RemoteRpcDispatcher } from './serverRpc'
 
 export { DEFAULT_REMOTE_HOST, DEFAULT_REMOTE_PORT, resolveRemoteBind }
-export type { BodyParse }
+export type { BodyParse, RemoteRpcDispatcher }
 
 /** Read-model/stream handlers, supplied by later slices; absent = 501 for now. */
 export type RemoteHandlers = Partial<Record<Exclude<RemoteHandlerId, 'pair'>, RemoteHandler>>
@@ -62,6 +63,8 @@ export interface RemoteServerOptions {
   authorizeConversationEvents?: (conversationId: number) => boolean | Promise<boolean>
   hub?: SseHub
   shellDir?: string
+  serveWebUi?: (pathname: string, response: ServerResponse) => boolean
+  rpc?: RemoteRpcDispatcher
 }
 
 export interface RunningRemoteServer {
@@ -98,11 +101,24 @@ async function handleRequest(
     // The pattern match is literal (no ':params'), so the pathname is exactly
     // one of the three shell routes.
     if (match.route.handler === 'shell') {
+      if (options.serveWebUi) {
+        if (!options.serveWebUi(pathname, response)) {
+          respond(response, 404, { error: 'shell_not_built' })
+        }
+        return
+      }
       if (!options.shellDir) {
         respond(response, 404, { error: 'shell_not_built' })
         return
       }
       serveShellFile(options.shellDir, pathname as ShellRoute, response)
+      return
+    }
+
+    if (match.route.handler === 'web-asset') {
+      if (!options.serveWebUi || !options.serveWebUi(pathname, response)) {
+        respond(response, 404, { error: 'not_found' })
+      }
       return
     }
 
@@ -128,6 +144,17 @@ async function handleRequest(
       }
     } else if (checkServerHost(options, request, state) !== null) {
       respond(response, 403, { error: 'forbidden_host' }, { closeConnection: true })
+      return
+    }
+
+    if (match.route.handler === 'rpc') {
+      await handleRpcHttpRequest(
+        options.rpc,
+        match.params.method ?? '',
+        device.id,
+        request,
+        response
+      )
       return
     }
 

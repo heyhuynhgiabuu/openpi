@@ -71,4 +71,35 @@ describe('main extension UI gate — prompt reporting', () => {
       [4, 'end'],
     ])
   })
+
+  it('resolveAsync awaits durable delivery, returns false on rejection with log, and handles volatile asks', async () => {
+    const log = vi.fn()
+    const gate = createMainExtensionUiGate({ emitSidecarMessage: vi.fn(), log })
+    const volatile = gate.ask(request, undefined, 1)
+    await expect(gate.resolveAsync({ id: 'req-1', confirmed: true })).resolves.toBe(true)
+    await expect(volatile).resolves.toEqual({ id: 'req-1', confirmed: true })
+
+    let finish: (ok: boolean) => void = () => {}
+    gate.bindDurableResolver(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve
+        })
+    )
+    let settled = false
+    const pendingDurable = gate.resolveAsync({ id: 'gate:42', confirmed: true }).then((ok) => {
+      settled = true
+      return ok
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    finish(true)
+    await expect(pendingDurable).resolves.toBe(true)
+
+    gate.bindDurableResolver(async () => {
+      throw new Error('disk full')
+    })
+    await expect(gate.resolveAsync({ id: 'gate:43', confirmed: true })).resolves.toBe(false)
+    expect(log).toHaveBeenCalledWith('error', expect.stringContaining('disk full'))
+  })
 })

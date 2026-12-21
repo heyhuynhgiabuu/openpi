@@ -29,6 +29,7 @@ export interface MainExtensionUiGate {
   /** Conversation id for a currently tracked durable gate, if known in memory. */
   getDurableGateConversationId(gateId: string): number | undefined
   resolve(response: ExtensionUiResponse): boolean
+  resolveAsync(response: ExtensionUiResponse): Promise<boolean>
   cancelAll(): void
 }
 
@@ -165,6 +166,23 @@ export function createMainExtensionUiGate(deps: {
           )
         })
         return true
+      }
+      return false
+    },
+
+    async resolveAsync(response: ExtensionUiResponse): Promise<boolean> {
+      if (fulfillVolatile(response)) return true
+      const isDurable = durableGates.has(response.id) || response.id.startsWith('gate:')
+      if (isDurable && resolveDurable) {
+        try {
+          return await resolveDurable(response)
+        } catch (error) {
+          deps.log(
+            'error',
+            `[durable] failed to deliver UI gate signal for ${response.id}: ${error instanceof Error ? error.message : String(error)}`
+          )
+          return false
+        }
       }
       return false
     },
