@@ -354,6 +354,20 @@
   .composer-row-chevron {
     display: none;
   }
+
+  .composer-model-dropdown {
+    max-height: max(
+      120px,
+      calc(100dvh - 278px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))
+    );
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .composer-model-list {
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 @media (hover: none) {
@@ -374,14 +388,6 @@
   .session-subheader {
     block-size: auto;
     min-block-size: 44px;
-  }
-
-  .workbench-body:has(.composer-box textarea:focus) .app-rail {
-    display: none;
-  }
-
-  .workbench-body:has(.composer-box textarea:focus) .main-panel-conversation .composer-wrap {
-    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
   }
 
   .app-rail-btn,
