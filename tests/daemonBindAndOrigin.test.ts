@@ -140,5 +140,15 @@ describe('daemon/httpOrigin', () => {
     ).toBeNull()
     expect(buildExpectedHostHeaders('0.0.0.0', 8787)).toBeNull()
     expect(buildExpectedHostHeaders('::', 8787)).toBeNull()
+
+    const lanHosts = buildExpectedHostHeaders('192.168.1.20', 8787, undefined, 'pi.local')
+    expect(lanHosts?.has('192.168.1.20:8787')).toBe(true)
+    expect(lanHosts?.has('pi.local:8787')).toBe(true)
+    expect(lanHosts?.has('attacker.example:8787')).toBe(false)
+    expect(
+      checkRequestOrigin(fakeReq({ host: 'pi.local:8787', origin: 'http://pi.local:8787' }), {
+        expectedHosts: lanHosts,
+      })
+    ).toBeNull()
   })
 })

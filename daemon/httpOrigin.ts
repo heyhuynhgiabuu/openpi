@@ -24,7 +24,8 @@ const WILDCARD_BIND_ADDRESSES = new Set(['0.0.0.0', '::', '[::]', ''])
 export function buildExpectedHostHeaders(
   host: string,
   port: number,
-  allowedOrigins?: readonly string[]
+  allowedOrigins?: readonly string[],
+  configuredHost?: string
 ): Set<string> | null {
   const normalized = host.trim().toLowerCase()
   if (WILDCARD_BIND_ADDRESSES.has(normalized)) return null
@@ -33,14 +34,21 @@ export function buildExpectedHostHeaders(
     hosts.add(`${hostname}:${port}`)
     if (port === 80 || port === 443) hosts.add(hostname)
   }
-  if (LOOPBACK_BIND_ADDRESSES.has(normalized)) {
-    add('127.0.0.1')
-    add('localhost')
-    add('[::1]')
-  } else {
+  const addHostOrLoopback = (candidate: string): void => {
+    if (LOOPBACK_BIND_ADDRESSES.has(candidate)) {
+      add('127.0.0.1')
+      add('localhost')
+      add('[::1]')
+      return
+    }
     const formatted =
-      normalized.includes(':') && !normalized.startsWith('[') ? `[${normalized}]` : normalized
+      candidate.includes(':') && !candidate.startsWith('[') ? `[${candidate}]` : candidate
     add(formatted)
+  }
+  addHostOrLoopback(normalized)
+  const extra = configuredHost?.trim().toLowerCase()
+  if (extra && extra !== normalized && !WILDCARD_BIND_ADDRESSES.has(extra)) {
+    addHostOrLoopback(extra)
   }
   for (const origin of allowedOrigins ?? []) {
     try {

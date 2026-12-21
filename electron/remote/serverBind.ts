@@ -175,7 +175,12 @@ export function listenRemoteServer(
       const port = typeof address === 'object' && address ? address.port : target.port
       if (state) {
         const resolvedHost = typeof address === 'object' && address ? address.address : bindHost
-        state.expectedHosts = buildExpectedHostHeaders(resolvedHost, port, target.allowedOrigins)
+        state.expectedHosts = buildExpectedHostHeaders(
+          resolvedHost,
+          port,
+          target.allowedOrigins,
+          bindHost
+        )
       }
       resolve({ port, stop: () => closeRemoteServer(server) })
     })
