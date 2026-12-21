@@ -150,7 +150,7 @@ async function setupEnv() {
     expect(fs.readdirSync(uploadsDir)).toEqual([])
     await server.stop()
     await db.close()
-    fs.rmSync(root, { recursive: true, force: true })
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   const pair = async (name: string) => {

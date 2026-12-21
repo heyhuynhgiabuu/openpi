@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { respond } from '../electron/remote/serverHttp'
 import { detectImageMagicMime, unlinkQuietly, type DaemonUploadStore } from './uploadStore'
 
+const UPLOAD_BODY_IDLE_MS = 30_000
+
 export interface UploadPutHandlerDeps {
   readonly uploads: DaemonUploadStore
   readonly isControlEnabled: () => boolean
@@ -94,7 +96,10 @@ export async function handleUploadPutStream(
   try {
     fd = fs.openSync(
       reserved.filePath,
-      fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW,
+      fs.constants.O_WRONLY |
+        fs.constants.O_CREAT |
+        fs.constants.O_EXCL |
+        (fs.constants.O_NOFOLLOW ?? 0),
       0o600
     )
   } catch {
@@ -108,6 +113,14 @@ export async function handleUploadPutStream(
   let magicChecked = false
   let finished = false
   let committed = false
+  let bodyIdleTimer: NodeJS.Timeout | null = null
+
+  const clearBodyIdle = (): void => {
+    if (bodyIdleTimer) {
+      clearTimeout(bodyIdleTimer)
+      bodyIdleTimer = null
+    }
+  }
 
   const closeFd = (): void => {
     if (fd === -1) return
@@ -122,6 +135,7 @@ export async function handleUploadPutStream(
   const abortWith = (status: number, error: string): void => {
     if (finished) return
     finished = true
+    clearBodyIdle()
     closeFd()
     if (!committed) unlinkQuietly(reserved.filePath)
     reserved.release()
@@ -136,10 +150,23 @@ export async function handleUploadPutStream(
   }
 
   await new Promise<void>((resolve) => {
-    const finishResolve = (): void => resolve()
+    const finishResolve = (): void => {
+      clearBodyIdle()
+      resolve()
+    }
+    const resetBodyIdle = (): void => {
+      clearBodyIdle()
+      bodyIdleTimer = setTimeout(() => {
+        abortWith(408, 'upload_timeout')
+        finishResolve()
+      }, UPLOAD_BODY_IDLE_MS)
+      bodyIdleTimer.unref()
+    }
+    resetBodyIdle()
 
     request.on('data', (chunk: Buffer) => {
       if (finished) return
+      resetBodyIdle()
       received += chunk.length
       if (received > consumed.payload.maxBytes) {
         abortWith(413, 'upload_too_large')

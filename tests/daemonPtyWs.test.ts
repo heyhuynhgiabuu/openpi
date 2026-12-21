@@ -78,7 +78,7 @@ async function setupServer(initialControl = true) {
     interactive.closeAll()
     await server.stop()
     await db.close()
-    fs.rmSync(root, { recursive: true, force: true })
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   const pair = async (name: string) => {
@@ -194,9 +194,10 @@ describe('daemon PTY WebSocket & ticket store', () => {
       }
     })
     ws2.send(JSON.stringify({ type: 'resize', cols: 100, rows: 30 }))
-    const cmd = process.platform === 'win32' ? 'echo OPENPI_PTY_OK\r' : 'echo OPENPI_PTY_OK\n'
+    const cmd = process.platform === 'win32' ? 'echo OPENPI_PTY_OK\r' : 'echo OPENPI_PTY_$((1+1))\n'
+    const expectedOutput = process.platform === 'win32' ? 'OPENPI_PTY_OK' : 'OPENPI_PTY_2'
     ws2.send(JSON.stringify({ type: 'data', data: cmd }))
-    await vi.waitFor(() => expect(output).toContain('OPENPI_PTY_OK'), { timeout: 8_000 })
+    await vi.waitFor(() => expect(output).toContain(expectedOutput), { timeout: 8_000 })
 
     const binClosed = new Promise<number>((resolve) => ws2.once('close', (code) => resolve(code)))
     ws2.send(Buffer.from([1, 2, 3]), { binary: true })

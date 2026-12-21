@@ -55,6 +55,7 @@ export class PtyWsServer {
   private readonly sessions = new Set<ActivePtySession>()
   private readonly slotsByDevice = new Map<number, number>()
   private activeSlots = 0
+  private closed = false
   private readonly spawnPty: typeof spawnDaemonPty
 
   constructor(private readonly deps: PtyWsServerDeps) {
@@ -124,8 +125,12 @@ export class PtyWsServer {
       rejectUpgrade(socket, 401, 'Unauthorized')
       return
     }
-    if (!this.deps.isControlEnabled()) {
-      rejectUpgrade(socket, 403, 'Forbidden')
+    if (this.closed || !this.deps.isControlEnabled()) {
+      rejectUpgrade(
+        socket,
+        this.closed ? 503 : 403,
+        this.closed ? 'Service Unavailable' : 'Forbidden'
+      )
       return
     }
     const releaseSlot = this.tryReserveSlot(consumed.deviceId)
@@ -134,15 +139,19 @@ export class PtyWsServer {
       return
     }
 
-    let upgraded = false
+    let attached = false
     try {
       const active = await this.deps.isDeviceActive(consumed.deviceId).catch(() => false)
       if (!active || socket.destroyed) {
         rejectUpgrade(socket, 401, 'Unauthorized')
         return
       }
-      if (!this.deps.isControlEnabled()) {
-        rejectUpgrade(socket, 403, 'Forbidden')
+      if (this.closed || !this.deps.isControlEnabled()) {
+        rejectUpgrade(
+          socket,
+          this.closed ? 503 : 403,
+          this.closed ? 'Service Unavailable' : 'Forbidden'
+        )
         return
       }
       const authorizedCwd = await this.deps.authorizeCwd(consumed.payload.cwd)
@@ -150,12 +159,22 @@ export class PtyWsServer {
         rejectUpgrade(socket, 403, 'Forbidden')
         return
       }
-      if (!this.deps.isControlEnabled()) {
-        rejectUpgrade(socket, 403, 'Forbidden')
+      // Re-check revocation and shutdown right after async authorizeCwd with zero awaits before handleUpgrade.
+      const stillActive = await this.deps.isDeviceActive(consumed.deviceId).catch(() => false)
+      if (!stillActive || socket.destroyed) {
+        rejectUpgrade(socket, 401, 'Unauthorized')
         return
       }
-      upgraded = true
+      if (this.closed || !this.deps.isControlEnabled()) {
+        rejectUpgrade(
+          socket,
+          this.closed ? 503 : 403,
+          this.closed ? 'Service Unavailable' : 'Forbidden'
+        )
+        return
+      }
       this.wss.handleUpgrade(request, socket, head, (ws) => {
+        attached = true
         attachPtySession({
           ws,
           deviceId: consumed.deviceId,
@@ -171,7 +190,7 @@ export class PtyWsServer {
         })
       })
     } finally {
-      if (!upgraded) releaseSlot()
+      if (!attached) releaseSlot()
     }
   }
 
@@ -187,6 +206,7 @@ export class PtyWsServer {
   }
 
   closeAll(): void {
+    this.closed = true
     this.tickets.clear()
     for (const session of [...this.sessions]) session.cleanup()
     this.wss.close()

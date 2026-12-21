@@ -181,7 +181,10 @@ export class DaemonUploadStore {
     const images: PromptImage[] = []
     try {
       for (const entry of locked) {
-        const fd = fs.openSync(entry.filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+        const fd = fs.openSync(
+          entry.filePath,
+          fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+        )
         try {
           const stat = fs.fstatSync(fd)
           if (!stat.isFile()) {

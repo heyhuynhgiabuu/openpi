@@ -114,12 +114,14 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     ws2.readyState = FakeWebSocket.OPEN
     ws2.emit('open')
     const id2 = await create2
-    pty.write(id2, 'x'.repeat(35_000))
+    pty.write(id2, `${'x'.repeat(8_191)}😀${'y'.repeat(9_000)}`)
     expect(ws2.sent.length).toBe(3)
     for (const raw of ws2.sent) {
       const parsed = JSON.parse(raw) as { type: string; data: string }
       expect(parsed.type).toBe('data')
-      expect(parsed.data.length).toBeLessThanOrEqual(16_384)
+      expect(parsed.data.length).toBeLessThanOrEqual(8_192)
+      const lastCode = parsed.data.charCodeAt(parsed.data.length - 1)
+      expect(lastCode < 0xd800 || lastCode > 0xdbff).toBe(true)
     }
 
     pty.dispose()

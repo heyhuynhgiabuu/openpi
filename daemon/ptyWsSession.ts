@@ -65,6 +65,7 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   let exitGraceTimer: NodeJS.Timeout | null = null
   let pausedAt: number | null = null
   let awaitingPong = false
+  let exited = false
   let cleaned = false
 
   const stopTimersAndPty = (): void => {
@@ -111,6 +112,36 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   }
   options.onRegister(session)
 
+  const gracefulClose = (code: number, reason: string): void => {
+    if (cleaned || exited) return
+    exited = true
+    stopTimersAndPty()
+    releaseSlot()
+    if (ws.readyState === ws.OPEN) {
+      try {
+        ws.close(code, reason)
+      } catch {
+        session.cleanup()
+        return
+      }
+      exitGraceTimer = setTimeout(() => session.cleanup(), EXIT_CLOSE_GRACE_MS)
+      exitGraceTimer.unref()
+      return
+    }
+    session.cleanup()
+  }
+
+  ws.on('pong', () => {
+    awaitingPong = false
+  })
+  ws.on('close', () => session.cleanup())
+  ws.on('error', () => session.cleanup())
+
+  if (ws.readyState !== ws.OPEN) {
+    session.cleanup()
+    return session
+  }
+
   const resetIdle = (): void => {
     if (idleTimer) clearTimeout(idleTimer)
     idleTimer = setTimeout(() => session.cleanup(), options.idleTimeoutMs ?? IDLE_TIMEOUT_MS)
@@ -122,6 +153,10 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
     ptyProc = options.spawnPty({ cwd, cols: payload.cols, rows: payload.rows })
   } catch {
     sendJson(ws, { type: 'error', message: 'Failed to start terminal shell' })
+    gracefulClose(1011, 'spawn_failed')
+    return session
+  }
+  if (cleaned || ws.readyState !== ws.OPEN) {
     session.cleanup()
     return session
   }
@@ -163,35 +198,15 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   })
 
   stopExit = ptyProc.onExit((code) => {
-    if (cleaned) return
+    if (cleaned || exited) return
     sendJson(ws, { type: 'exit', code })
-    // Release PTY resources immediately while giving the WS close frame time to flush.
-    stopTimersAndPty()
-    releaseSlot()
-    if (ws.readyState === ws.OPEN) {
-      try {
-        ws.close(1000, 'pty_exit')
-      } catch {
-        session.cleanup()
-        return
-      }
-      exitGraceTimer = setTimeout(() => session.cleanup(), EXIT_CLOSE_GRACE_MS)
-      exitGraceTimer.unref()
-      return
-    }
-    session.cleanup()
+    gracefulClose(1000, 'pty_exit')
   })
 
-  ws.on('pong', () => {
-    awaitingPong = false
-  })
-  ws.on('close', () => session.cleanup())
-  ws.on('error', () => session.cleanup())
   ws.on('message', (raw, isBinary) => {
-    if (cleaned) return
+    if (cleaned || exited) return
     if (isBinary) {
-      ws.close(1003, 'unsupported_data')
-      session.cleanup()
+      gracefulClose(1003, 'unsupported_data')
       return
     }
     resetIdle()
@@ -199,14 +214,12 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
     try {
       decoded = JSON.parse(raw.toString('utf8'))
     } catch {
-      ws.close(1008, 'invalid_json')
-      session.cleanup()
+      gracefulClose(1008, 'invalid_json')
       return
     }
     const parsed = clientMessageSchema.safeParse(decoded)
     if (!parsed.success) {
-      ws.close(1008, 'invalid_message')
-      session.cleanup()
+      gracefulClose(1008, 'invalid_message')
       return
     }
     if (parsed.data.type === 'data') {
@@ -214,8 +227,7 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
     } else if (parsed.data.type === 'resize') {
       ptyProc?.resize(parsed.data.cols, parsed.data.rows)
     } else {
-      ws.close(1000, 'closed')
-      session.cleanup()
+      gracefulClose(1000, 'closed')
     }
   })
 

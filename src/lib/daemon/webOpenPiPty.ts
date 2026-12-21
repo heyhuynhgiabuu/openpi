@@ -3,7 +3,8 @@ import type { PtyData, PtyExit } from '../ipc'
 import type { DaemonClient } from './daemonClient'
 import { runtimeCapabilities } from './runtimeCapabilities'
 
-const MAX_CLIENT_DATA_CHUNK = 16_384
+// Worst-case JSON-escaped control chars: 8_192 * 6 = 49_152 bytes (< 64 KiB WS maxPayload).
+const MAX_CLIENT_DATA_CHUNK = 8_192
 
 const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('data'), data: z.string() }),
@@ -211,8 +212,14 @@ export function createWebPtyClient(
     write(id: string, data: string): void {
       const entry = entries.get(id)
       if (!entry || data.length === 0) return
-      for (let i = 0; i < data.length; i += MAX_CLIENT_DATA_CHUNK) {
-        sendJson(entry, { type: 'data', data: data.slice(i, i + MAX_CLIENT_DATA_CHUNK) })
+      for (let i = 0; i < data.length;) {
+        let end = Math.min(data.length, i + MAX_CLIENT_DATA_CHUNK)
+        if (end < data.length) {
+          const code = data.charCodeAt(end - 1)
+          if (code >= 0xd800 && code <= 0xdbff) end -= 1
+        }
+        sendJson(entry, { type: 'data', data: data.slice(i, end) })
+        i = end
       }
     },
 
