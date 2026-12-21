@@ -112,7 +112,7 @@ function tryAcquireMutex(mutexPath: string, isPidAlive: (pid: number) => boolean
     if ((existing && !isPidAlive(existing.pid)) || staleByAge) {
       try {
         const recheck = readMutexInfo(mutexPath)
-        if (!recheck || recheck.instanceId === existing?.instanceId) {
+        if (existing ? recheck?.instanceId === existing.instanceId : !recheck) {
           fs.unlinkSync(mutexPath)
         }
       } catch (unlinkErr) {

@@ -62,7 +62,7 @@ afterEach(async () => {
 describe('daemon/runtime (in-process)', () => {
   it('enforces single-writer lock, pairs, streams per-conversation SSE, and deduplicates requestId in SQLite', async () => {
     const { dataDir, keyFile, wsDir } = makeDataDir()
-    const daemon = await startOpenPiDaemon({
+    const firstDaemon = await startOpenPiDaemon({
       dataDir,
       port: 0,
       controlEnabled: true,
@@ -70,7 +70,7 @@ describe('daemon/runtime (in-process)', () => {
       trustProxy: true,
       env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
     })
-    activeDaemon = daemon
+    activeDaemon = firstDaemon
 
     // Second daemon on same dataDir must fail closed with DaemonLockConflictError.
     await expect(
@@ -81,12 +81,23 @@ describe('daemon/runtime (in-process)', () => {
       })
     ).rejects.toThrow(DaemonLockConflictError)
 
-    // Create an authorized durable session via the daemon's host, then detach foreground
-    // to simulate an HTTP-submitted run against a stored background conversation.
-    const ready = await daemon.durableMainHost.startSession(wsDir)
+    // Create an authorized durable session, then restart the daemon so the conversation
+    // is completely cold (never attached via startSession on the restarted host).
+    const ready = await firstDaemon.durableMainHost.startSession(wsDir)
     const convId = Number(ready.sessionFile?.replace('durable://', ''))
     expect(convId).toBeGreaterThan(0)
-    await daemon.durableMainHost.detachForeground()
+    await firstDaemon.stop()
+    activeDaemon = null
+
+    const daemon = await startOpenPiDaemon({
+      dataDir,
+      port: 0,
+      controlEnabled: true,
+      allowedOrigins: ['https://ui.openpi.test'],
+      trustProxy: true,
+      env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
+    })
+    activeDaemon = daemon
 
     const base = `http://127.0.0.1:${daemon.port}`
     const { code } = daemon.auth.beginPairing()

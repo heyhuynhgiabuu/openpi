@@ -13,11 +13,6 @@ export interface BoundServerState {
   expectedHosts: ReadonlySet<string> | null
 }
 
-interface OwnedSocketIdentity {
-  readonly dev: bigint
-  readonly ino: bigint
-}
-
 export const DEFAULT_REMOTE_PORT = 8787
 export const DEFAULT_REMOTE_HOST = '0.0.0.0'
 const LOOPBACK_HOSTS = new Map<string, string>([
@@ -143,7 +138,6 @@ export function listenRemoteServer(
     // Serialize stale-socket recovery and bind across separate data dirs targeting one path.
     return withFileMutex(`${socketPath}.lock`, async () => {
       await prepareUnixSocketPath(socketPath)
-      let owned: OwnedSocketIdentity | undefined
       return new Promise<RunningRemoteServer>((resolve, reject) => {
         const onError = (error: Error): void => {
           reject(error)
@@ -151,24 +145,19 @@ export function listenRemoteServer(
         server.once('error', onError)
         server.listen(socketPath, () => {
           server.off('error', onError)
-          try {
-            const stat = fs.lstatSync(socketPath, { bigint: true })
-            owned = { dev: stat.dev, ino: stat.ino }
-          } catch {
-            // Leave owned undefined so closeRemoteServer will not blindly unlink.
-          }
           if (process.platform !== 'win32') {
             try {
               fs.chmodSync(socketPath, 0o600)
             } catch (error) {
-              void closeRemoteServer(server, socketPath, owned).finally(() => reject(error))
+              // Caller already holds `${socketPath}.lock`; close directly to avoid deadlock.
+              void closeServerUnlocked(server, socketPath).finally(() => reject(error))
               return
             }
           }
           resolve({
             port: 0,
             socketPath,
-            stop: () => closeRemoteServer(server, socketPath, owned),
+            stop: () => closeRemoteServer(server, socketPath),
           })
         })
       })
@@ -193,19 +182,13 @@ export function listenRemoteServer(
   })
 }
 
-export function closeRemoteServer(
-  server: Server,
-  socketPath?: string,
-  owned?: OwnedSocketIdentity
-): Promise<void> {
+function closeServerUnlocked(server: Server, socketPath?: string): Promise<void> {
   return new Promise((resolve, reject) => {
+    // Node/libuv unlinks Unix `socketPath` inside `server.close()` before this callback runs.
     server.close((error) => {
-      if (socketPath && owned) {
+      if (socketPath) {
         try {
-          const stat = fs.lstatSync(socketPath, { bigint: true })
-          if (stat.isSocket() && stat.dev === owned.dev && stat.ino === owned.ino) {
-            fs.unlinkSync(socketPath)
-          }
+          if (fs.existsSync(socketPath)) fs.unlinkSync(socketPath)
         } catch {
           // Best-effort Unix socket cleanup.
         }
@@ -215,4 +198,14 @@ export function closeRemoteServer(
     })
     server.closeAllConnections()
   })
+}
+
+/**
+ * Closes a remote server. For Unix sockets, holds `${socketPath}.lock` across
+ * `server.close()` because libuv unlinks `socketPath` unconditionally before
+ * the close callback runs, so shutdown must serialize against starting servers.
+ */
+export function closeRemoteServer(server: Server, socketPath?: string): Promise<void> {
+  if (!socketPath) return closeServerUnlocked(server)
+  return withFileMutex(`${socketPath}.lock`, () => closeServerUnlocked(server, socketPath))
 }
