@@ -88,6 +88,37 @@ export function OrchestratorSubmenu(props: OrchestratorSubmenuProps) {
     )
   }
 
+  const renderThinkingFlyout = (model: ModelInfo | null, levels: readonly string[]) => (
+    <ModelThinkingFlyout
+      model={model}
+      levels={levels}
+      top={thinkingTop()}
+      className="composer-orch-thinking-menu"
+      ariaLabel="Orchestrator thinking level"
+      menuRef={(el) => {
+        thinkingMenuEl = el
+      }}
+      isLevelActive={(target, level) =>
+        props.active &&
+        props.orchestrator?.planner.provider === target.provider &&
+        props.orchestrator?.planner.modelId === target.id &&
+        props.orchestrator?.planner.thinkingLevel === level
+      }
+      onMouseEnter={() => {
+        if (!props.compact) props.onCancelCloseSubmenu()
+      }}
+      onMouseLeave={() => scheduleCloseIfUnfocused()}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault()
+          e.stopPropagation()
+          closeThinkingToModel()
+        }
+      }}
+      onSelect={selectPlanner}
+    />
+  )
+
   return (
     <Show when={props.submenuOpen && props.models.length > 0}>
       <div
@@ -156,61 +187,66 @@ export function OrchestratorSubmenu(props: OrchestratorSubmenuProps) {
                 return levels().length > 1 ? formatThinkingLabel(defaultLevelForModel(model)) : null
               }
               return (
-                <div class={props.compact ? 'composer-orch-model-item' : undefined}>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class={`composer-drop-item composer-model-row${isCurrentPlanner() ? ' is-active' : ''}${isHovered() ? ' is-hovered' : ''}`}
-                    onMouseEnter={(e) => {
-                      if (!props.compact) handleModelHover(model, e.currentTarget)
-                    }}
-                    onFocus={(e) => {
-                      lastFocusedModelBtn = e.currentTarget
-                      if (!props.compact && !suppressNextFocusHover) {
-                        handleModelHover(model, e.currentTarget)
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowRight' && levels().length > 1) {
-                        e.preventDefault()
-                        lastFocusedModelBtn = e.currentTarget
-                        handleModelHover(model, e.currentTarget)
-                        queueMicrotask(() =>
-                          thinkingMenuEl?.querySelector<HTMLButtonElement>('button')?.focus()
-                        )
-                      } else if (e.key === 'ArrowLeft') {
-                        e.preventDefault()
-                        props.onCloseSubmenu()
-                        props.rowBtnEl()?.focus()
-                      }
-                    }}
-                    onClick={() => selectPlanner(model, defaultLevelForModel(model))}
-                  >
-                    <span class="composer-model-row-main">
-                      <ProviderIcon provider={model.provider} size={13} />
-                      <span class="composer-drop-name">{model.name}</span>
-                      <Show when={levelHint()}>
-                        {(hint) => <span class="composer-drop-provider">{hint()}</span>}
-                      </Show>
-                    </span>
-                    <Show when={!props.compact && levels().length > 1}>
-                      <ChevronRight size={11} class="composer-row-chevron" />
-                    </Show>
-                  </button>
-                  <Show when={props.compact && levels().length > 1}>
+                <>
+                  <div class={props.compact ? 'composer-orch-model-item' : undefined}>
                     <button
                       type="button"
-                      class="composer-orch-expand-btn"
-                      aria-label={`Thinking levels for ${model.name}`}
-                      aria-expanded={isHovered() ? 'true' : 'false'}
-                      onClick={() => toggleThinking(model)}
+                      role="menuitem"
+                      class={`composer-drop-item composer-model-row${isCurrentPlanner() ? ' is-active' : ''}${isHovered() ? ' is-hovered' : ''}`}
+                      onMouseEnter={(e) => {
+                        if (!props.compact) handleModelHover(model, e.currentTarget)
+                      }}
+                      onFocus={(e) => {
+                        lastFocusedModelBtn = e.currentTarget
+                        if (!props.compact && !suppressNextFocusHover) {
+                          handleModelHover(model, e.currentTarget)
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowRight' && levels().length > 1) {
+                          e.preventDefault()
+                          lastFocusedModelBtn = e.currentTarget
+                          handleModelHover(model, e.currentTarget)
+                          queueMicrotask(() =>
+                            thinkingMenuEl?.querySelector<HTMLButtonElement>('button')?.focus()
+                          )
+                        } else if (e.key === 'ArrowLeft') {
+                          e.preventDefault()
+                          props.onCloseSubmenu()
+                          props.rowBtnEl()?.focus()
+                        }
+                      }}
+                      onClick={() => selectPlanner(model, defaultLevelForModel(model))}
                     >
-                      <Show when={isHovered()} fallback={<ChevronRight size={11} />}>
-                        <ChevronDown size={11} />
+                      <span class="composer-model-row-main">
+                        <ProviderIcon provider={model.provider} size={13} />
+                        <span class="composer-drop-name">{model.name}</span>
+                        <Show when={levelHint()}>
+                          {(hint) => <span class="composer-drop-provider">{hint()}</span>}
+                        </Show>
+                      </span>
+                      <Show when={!props.compact && levels().length > 1}>
+                        <ChevronRight size={11} class="composer-row-chevron" />
                       </Show>
                     </button>
+                    <Show when={props.compact && levels().length > 1}>
+                      <button
+                        type="button"
+                        class="composer-orch-expand-btn"
+                        aria-label={`Thinking levels for ${model.name}`}
+                        aria-expanded={isHovered() ? 'true' : 'false'}
+                        onClick={() => toggleThinking(model)}
+                      >
+                        <Show when={isHovered()} fallback={<ChevronRight size={11} />}>
+                          <ChevronDown size={11} />
+                        </Show>
+                      </button>
+                    </Show>
+                  </div>
+                  <Show when={props.compact && isHovered()}>
+                    {renderThinkingFlyout(model, levels())}
                   </Show>
-                </div>
+                </>
               )
             }}
           </For>
@@ -219,34 +255,7 @@ export function OrchestratorSubmenu(props: OrchestratorSubmenuProps) {
           </Show>
         </div>
 
-        <ModelThinkingFlyout
-          model={hoveredModel()}
-          levels={hoveredLevels()}
-          top={thinkingTop()}
-          className="composer-orch-thinking-menu"
-          ariaLabel="Orchestrator thinking level"
-          menuRef={(el) => {
-            thinkingMenuEl = el
-          }}
-          isLevelActive={(model, level) =>
-            props.active &&
-            props.orchestrator?.planner.provider === model.provider &&
-            props.orchestrator?.planner.modelId === model.id &&
-            props.orchestrator?.planner.thinkingLevel === level
-          }
-          onMouseEnter={() => {
-            if (!props.compact) props.onCancelCloseSubmenu()
-          }}
-          onMouseLeave={() => scheduleCloseIfUnfocused()}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowLeft') {
-              e.preventDefault()
-              e.stopPropagation()
-              closeThinkingToModel()
-            }
-          }}
-          onSelect={selectPlanner}
-        />
+        <Show when={!props.compact}>{renderThinkingFlyout(hoveredModel(), hoveredLevels())}</Show>
       </div>
     </Show>
   )
