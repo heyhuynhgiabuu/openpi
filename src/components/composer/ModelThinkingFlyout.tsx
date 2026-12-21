@@ -28,7 +28,7 @@ export interface MobileThinkingChipsProps {
   onSelect: (model: ModelInfo, level: string) => void
 }
 
-const MOBILE_THINKING_MEDIA_QUERY = '(max-width: 768px), (hover: none)'
+export const MOBILE_THINKING_MEDIA_QUERY = '(max-width: 768px), (hover: none)'
 
 /** Inline touch-friendly thinking selector mounted in the model dropdown on narrow/touch screens. */
 export function MobileThinkingChips(props: MobileThinkingChipsProps) {

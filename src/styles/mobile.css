@@ -386,7 +386,8 @@
     display: none;
   }
 
-  .composer-model-list {
+  .composer-model-list,
+  .composer-orch-submenu-list {
     max-height: none;
     overflow: visible;
   }
@@ -440,6 +441,11 @@
   .sidebar-search-input,
   .web-pair-field input {
     font-size: 16px;
+  }
+
+  .composer-orch-expand-btn {
+    min-width: 34px;
+    min-height: 34px;
   }
 }
 

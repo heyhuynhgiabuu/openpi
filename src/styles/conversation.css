@@ -4146,6 +4146,40 @@
   position: relative;
 }
 
+.composer-orch-row-header,
+.composer-orch-model-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.composer-orch-row-header .composer-orch-row,
+.composer-orch-model-item .composer-model-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer-orch-expand-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.composer-orch-expand-btn:hover,
+.composer-orch-expand-btn[aria-expanded='true'] {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+
 .composer-drop-item.composer-orch-row,
 .composer-drop-item.composer-model-row,
 .composer-drop-item.composer-thinking-row {
