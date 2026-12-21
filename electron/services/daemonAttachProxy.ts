@@ -104,15 +104,16 @@ export function startDaemonAttachProxy(socketPath: string): Promise<RunningAttac
       rejectUpgrade(clientSocket, 400, 'Bad Request')
       return
     }
+    const cookieCheck = checkAndStripCookie(request.headers.cookie, proxySecret)
+    if (!cookieCheck.ok) {
+      rejectUpgrade(clientSocket, 403, 'Forbidden')
+      return
+    }
     if (parsedUrl.pathname !== PTY_WS_PATH) {
       rejectUpgrade(clientSocket, 404, 'Not Found')
       return
     }
-    const cookieCheck = checkAndStripCookie(request.headers.cookie, proxySecret)
-    if (
-      !cookieCheck.ok ||
-      !checkProxySecurity(request, expectedHost, expectedOrigin, parsedUrl.pathname, true)
-    ) {
+    if (!checkProxySecurity(request, expectedHost, expectedOrigin, parsedUrl.pathname, true)) {
       rejectUpgrade(clientSocket, 403, 'Forbidden')
       return
     }

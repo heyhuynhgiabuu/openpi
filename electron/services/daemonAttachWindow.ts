@@ -54,22 +54,7 @@ export async function startElectronAttachMode(options: {
   }
   const allowedOrigin = proxy ? proxy.origin : target.kind === 'http' ? target.origin : ''
   const attachSession = session.fromPartition(ATTACH_PARTITION)
-  if (proxy) {
-    await attachSession.cookies.set({
-      url: allowedOrigin,
-      name: proxy.proxyCookieName,
-      value: proxy.proxySecret,
-      httpOnly: true,
-      sameSite: 'strict',
-      path: '/',
-    })
-  }
-  const tokenController = createAttachTokenController({
-    targetKey: target.targetKey,
-    userDataDir: app.getPath('userData'),
-    cipher: createElectronSafeStorageCipher(safeStorage),
-    localTokenPath: target.kind === 'unix' ? target.tokenPath : undefined,
-  })
+  let tokenController: ReturnType<typeof createAttachTokenController>
 
   const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
     if (!attachWindow || attachWindow.isDestroyed()) {
@@ -143,8 +128,12 @@ export async function startElectronAttachMode(options: {
     wc.setWindowOpenHandler((details) => {
       try {
         const parsed = new URL(details.url)
-        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-          void shell.openExternal(parsed.href)
+        if (
+          (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+          !parsed.username &&
+          !parsed.password
+        ) {
+          void shell.openExternal(parsed.href).catch(() => undefined)
         }
       } catch {
         // Ignore invalid external URLs.
@@ -200,6 +189,22 @@ export async function startElectronAttachMode(options: {
   }
 
   try {
+    if (proxy) {
+      await attachSession.cookies.set({
+        url: allowedOrigin,
+        name: proxy.proxyCookieName,
+        value: proxy.proxySecret,
+        httpOnly: true,
+        sameSite: 'strict',
+        path: '/',
+      })
+    }
+    tokenController = createAttachTokenController({
+      targetKey: target.targetKey,
+      userDataDir: app.getPath('userData'),
+      cipher: createElectronSafeStorageCipher(safeStorage),
+      localTokenPath: target.kind === 'unix' ? target.tokenPath : undefined,
+    })
     createWindow()
   } catch (err) {
     await stop()

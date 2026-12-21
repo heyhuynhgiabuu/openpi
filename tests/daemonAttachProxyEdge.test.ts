@@ -55,7 +55,9 @@ describe('daemonAttachProxy edge cases', () => {
     if (process.platform === 'win32') return
     const dir = makeTempDir('openpi-proxy-edge-')
     const socketPath = path.join(dir, 'daemon.sock')
+    const seenCookies: Array<string | undefined> = []
     const upstream = http.createServer((req, res) => {
+      seenCookies.push(req.headers.cookie)
       if (req.url === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
         res.write('data: first\n\n')
@@ -87,6 +89,43 @@ describe('daemonAttachProxy edge cases', () => {
       headers: { Host: `127.0.0.1:${proxy.port}`, Origin: proxy.origin },
     })
     expect(noCookie.status).toBe(403)
+    expect(
+      (
+        await sendRawHttp({
+          port: proxy.port,
+          path: '/api/health',
+          headers: { Host: `127.0.0.1:${proxy.port}` },
+        })
+      ).status
+    ).toBe(403)
+    for (const badCookie of [
+      `${proxy.proxyCookieName}=wrong`,
+      `${proxy.proxyCookieName}="${proxy.proxySecret}"`,
+      `${proxy.proxyCookieName}=`,
+    ]) {
+      expect(
+        (
+          await sendRawHttp({
+            port: proxy.port,
+            path: '/api/health',
+            headers: { Host: `127.0.0.1:${proxy.port}`, Cookie: badCookie },
+          })
+        ).status
+      ).toBe(403)
+    }
+    expect(
+      (
+        await sendRawHttp({
+          port: proxy.port,
+          path: '/api/health',
+          headers: {
+            Host: `127.0.0.1:${proxy.port}`,
+            Cookie: `${proxy.proxyCookieName}=shadow; ${proxyCookie}`,
+          },
+        })
+      ).status
+    ).toBe(200)
+    expect(seenCookies[seenCookies.length - 1]).toBeUndefined()
 
     const backslash = await sendRawHttp({
       port: proxy.port,
