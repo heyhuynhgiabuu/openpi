@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import { errorCodeOf } from './lockGuard'
+export { isStdioAttachedToLogFile } from './logFdCheck'
 
 export const DEFAULT_LOG_MAX_BYTES = 10 * 1024 * 1024
 export const DEFAULT_LOG_MAX_BACKUPS = 3
@@ -112,6 +113,36 @@ export function rotateLogIfStopped(logPath: string, options: LogRotationOptions 
   return true
 }
 
+function preserveTailAndTruncateSync(
+  fd: number,
+  copiedPos: number,
+  maxTailBytes: number,
+  logPath: string
+): void {
+  const endSize = Number(fs.fstatSync(fd, { bigint: true }).size)
+  if (endSize < copiedPos) return
+  const tailStart = endSize - copiedPos > maxTailBytes ? endSize - maxTailBytes : copiedPos
+  const tailChunks: Buffer[] = []
+  for (let pos = tailStart; pos < endSize;) {
+    const chunkLen = Math.min(COPY_CHUNK_BYTES, endSize - pos)
+    const buf = Buffer.allocUnsafe(chunkLen)
+    const n = fs.readSync(fd, buf, 0, chunkLen, pos)
+    if (n <= 0) break
+    tailChunks.push(n === chunkLen ? buf : buf.subarray(0, n))
+    pos += n
+  }
+  fs.ftruncateSync(fd, 0)
+  let writePos = 0
+  for (const chunk of tailChunks) {
+    for (let off = 0; off < chunk.byteLength;) {
+      const n = fs.writeSync(fd, chunk, off, chunk.byteLength - off, writePos + off)
+      if (n <= 0) throw new Error(`Short write while restoring log tail: ${logPath}`)
+      off += n
+    }
+    writePos += chunk.byteLength
+  }
+}
+
 /** Async streaming `copytruncate` for a live daemon whose stdio FDs use `O_APPEND`. */
 export async function copyTruncateLogIfOversized(
   logPath: string,
@@ -140,6 +171,7 @@ export async function copyTruncateLogIfOversized(
     if (fdStat.size < BigInt(Math.max(1, maxBytes))) return false
 
     const totalBytes = Number(fdStat.size)
+    let copiedPos = 0
     if (maxBackups >= 1) {
       const tmpFlags =
         fs.constants.O_WRONLY |
@@ -151,31 +183,43 @@ export async function copyTruncateLogIfOversized(
       try {
         if (platform !== 'win32') await tmpHandle.chmod(0o600)
         const buf = Buffer.allocUnsafe(COPY_CHUNK_BYTES)
-        for (let pos = 0; pos < totalBytes;) {
+        for (; copiedPos < totalBytes;) {
           const { bytesRead } = await srcHandle.read(
             buf,
             0,
-            Math.min(COPY_CHUNK_BYTES, totalBytes - pos),
-            pos
+            Math.min(COPY_CHUNK_BYTES, totalBytes - copiedPos),
+            copiedPos
           )
           if (bytesRead <= 0) break
           for (let written = 0; written < bytesRead;) {
-            const res = await tmpHandle.write(buf, written, bytesRead - written, pos + written)
+            const res = await tmpHandle.write(
+              buf,
+              written,
+              bytesRead - written,
+              copiedPos + written
+            )
             if (res.bytesWritten <= 0) {
               throw new Error(`Short write while rotating log file: ${logPath}`)
             }
             written += res.bytesWritten
           }
-          pos += bytesRead
+          copiedPos += bytesRead
         }
       } finally {
         await tmpHandle.close().catch(() => undefined)
       }
+      if (copiedPos < totalBytes) {
+        fs.rmSync(tmpPath, { force: true })
+        tmpCreated = false
+        return false
+      }
       shiftBackupFiles(logPath, maxBackups, platform)
       fs.renameSync(tmpPath, `${logPath}.1`)
       tmpCreated = false
+    } else {
+      copiedPos = totalBytes
     }
-    await srcHandle.truncate(0)
+    preserveTailAndTruncateSync(srcHandle.fd, copiedPos, Math.max(1, maxBytes), logPath)
     return true
   } catch (err) {
     if (tmpCreated) fs.rmSync(tmpPath, { force: true })
@@ -183,28 +227,4 @@ export async function copyTruncateLogIfOversized(
   } finally {
     await srcHandle.close().catch(() => undefined)
   }
-}
-
-export function isStdioAttachedToLogFile(
-  logPath: string,
-  fds: readonly number[] = [1, 2],
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  if (platform === 'win32') return false
-  let logStat: fs.BigIntStats
-  try {
-    logStat = fs.lstatSync(logPath, { bigint: true })
-  } catch {
-    return false
-  }
-  if (logStat.isSymbolicLink() || !logStat.isFile()) return false
-  for (const fd of fds) {
-    try {
-      const fdStat = fs.fstatSync(fd, { bigint: true })
-      if (fdStat.isFile() && fdStat.dev === logStat.dev && fdStat.ino === logStat.ino) return true
-    } catch {
-      // Closed or inaccessible fd.
-    }
-  }
-  return false
 }

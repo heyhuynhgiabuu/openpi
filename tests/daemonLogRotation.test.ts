@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
+import fsPromises from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBackup } from '../daemon/backupCore'
+import { parseLinuxFdInfoFlags, parseLsofFdFlags } from '../daemon/logFdCheck'
 import { attachLogRotationObserver } from '../daemon/logObserver'
 import {
   copyTruncateLogIfOversized,
@@ -28,6 +30,7 @@ function makeDir(prefix = 'openpi-logrot-'): string {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   while (dirs.length > 0) {
     const dir = dirs.pop()
     if (dir) fs.rmSync(dir, { recursive: true, force: true })
@@ -171,6 +174,101 @@ describe('daemon/logRotation', () => {
       expect(fakeStderr.write).toBe(origErr)
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'preserves in-flight O_APPEND writes during async copy-truncate without losing lines or NUL padding',
+    async () => {
+      const dir = makeDir()
+      const logPath = path.join(dir, 'daemon.log')
+      const appendFd = fs.openSync(
+        logPath,
+        fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_APPEND,
+        0o600
+      )
+      try {
+        const payload = 'line-before-rotate\n'.repeat(8000)
+        expect(Buffer.byteLength(payload)).toBeGreaterThan(128 * 1024)
+        fs.writeSync(appendFd, payload)
+        const inFlight = 'in-flight-line-1\nin-flight-line-2\n'
+        const postRotate = 'post-rotate-line-3\n'
+        let injected = false
+        const realOpen = fsPromises.open.bind(fsPromises)
+        vi.spyOn(fsPromises, 'open').mockImplementationOnce(async (...args) => {
+          const handle = await realOpen(...args)
+          const origRead = handle.read.bind(handle)
+          // SAFETY: wrap `handle.read` to inject a deterministic O_APPEND write after chunk 1.
+          handle.read = (async (buffer, offset, length, position) => {
+            const res = await origRead(buffer, offset, length, position)
+            if (!injected) {
+              injected = true
+              fs.writeSync(appendFd, inFlight)
+            }
+            return res
+          }) as typeof handle.read
+          return handle
+        })
+
+        expect(await copyTruncateLogIfOversized(logPath, { maxBytes: 1024, maxBackups: 2 })).toBe(
+          true
+        )
+        expect(injected).toBe(true)
+        expect(fs.readFileSync(`${logPath}.1`, 'utf8')).toBe(payload)
+        fs.writeSync(appendFd, postRotate)
+        const rawAfter = fs.readFileSync(logPath)
+        const expected = `${inFlight}${postRotate}`
+        expect(rawAfter.byteLength).toBe(Buffer.byteLength(expected))
+        expect(rawAfter.includes(0)).toBe(false)
+        expect(rawAfter.toString('utf8')).toBe(expected)
+      } finally {
+        fs.closeSync(appendFd)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'requires O_APPEND on every stdio fd matching the log file',
+    () => {
+      const dir = makeDir()
+      const logPath = path.join(dir, 'daemon.log')
+      const otherPath = path.join(dir, 'other.log')
+      const appendFd = fs.openSync(
+        logPath,
+        fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_APPEND,
+        0o600
+      )
+      const truncFd = fs.openSync(
+        logPath,
+        fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC,
+        0o600
+      )
+      const otherTruncFd = fs.openSync(
+        otherPath,
+        fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC,
+        0o600
+      )
+      try {
+        expect(isStdioAttachedToLogFile(logPath, [appendFd])).toBe(true)
+        expect(isStdioAttachedToLogFile(logPath, [truncFd])).toBe(false)
+        expect(isStdioAttachedToLogFile(logPath, [appendFd, truncFd])).toBe(false)
+        expect(isStdioAttachedToLogFile(logPath, [appendFd, otherTruncFd])).toBe(true)
+      } finally {
+        fs.closeSync(appendFd)
+        fs.closeSync(truncFd)
+        fs.closeSync(otherTruncFd)
+      }
+    }
+  )
+
+  it('parses Linux fdinfo and macOS lsof flag outputs strictly', () => {
+    expect(parseLinuxFdInfoFlags('pos:\t0\nflags:\t02102001\nmnt_id:\t42\n')).toBe(0o2102001)
+    expect(parseLinuxFdInfoFlags('pos:\t0\nflags:\t0100001\n')).toBe(0o100001)
+    expect(parseLinuxFdInfoFlags('pos:\t0\nflags:\tnot-octal\n')).toBeNull()
+    expect(parseLinuxFdInfoFlags('pos:\t0\n')).toBeNull()
+    const parsed = parseLsofFdFlags('p123\nf1\nG0x1000b;0x2\nf2\nG0x2;0x2\nfx\nG0x8\n')
+    expect(parsed.get(1)).toBe(0x1000b)
+    expect(parsed.get(2)).toBe(0x2)
+    expect(parsed.size).toBe(2)
+  })
 
   it('excludes daemon.log and rotated backups from openpi backup', async () => {
     const dataDir = makeDir('openpi-bak-data-')
