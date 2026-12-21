@@ -51,8 +51,11 @@ export function createWebSessionMethods(
 ) {
   const { client } = state
 
-  const openConversationById = async (conversationId: number) => {
-    const ready = await client.rpc('sessions.openMeta', { conversationId }, sessionReadySchema)
+  const openConversationById = async (conversationId: number, requireActive = false) => {
+    const params: Record<string, unknown> = requireActive
+      ? { conversationId, requireActive: true }
+      : { conversationId }
+    const ready = await client.rpc('sessions.openMeta', params, sessionReadySchema)
     state.setActiveSession(ready)
     return ready
   }

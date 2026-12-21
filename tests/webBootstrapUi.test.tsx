@@ -21,6 +21,7 @@ afterEach(() => {
   registerWebUnpairHandler(null)
   localStorage.clear()
   sessionStorage.clear()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -228,6 +229,11 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
     })
     await adapter1.bootstrap()
     expect(sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBe('durable://99')
+    expect(rpc).toHaveBeenCalledWith(
+      'sessions.openMeta',
+      { conversationId: 99, requireActive: true },
+      expect.anything()
+    )
     expect(rpc).not.toHaveBeenCalledWith('sessions.list', expect.anything(), expect.anything())
     adapter1.dispose()
 
@@ -254,7 +260,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
       )
     ).toBe(false)
     const getPref = vi.fn(async () => null)
-    window.openpi = {
+    vi.stubGlobal('openpi', {
       getPref,
       setPref: vi.fn(async () => undefined),
       getPermissionSettings: vi.fn(async () => ({
@@ -262,8 +268,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
         remoteMode: 'scoped',
         rules: [],
       })),
-      // SAFETY: test supplies only the IPC methods read by `PermissionsPane`.
-    } as unknown as typeof window.openpi
+    })
     const pane = render(() => <PermissionsPane highlightedSectionId={null} onError={vi.fn()} />)
     await waitFor(() => expect(pane.getByText('This computer')).toBeTruthy())
     expect(pane.queryByText(/Sandbox agent network egress/)).toBeNull()

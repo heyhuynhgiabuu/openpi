@@ -127,6 +127,9 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
       await expect(
         adapter.api.setPref('policy.sandbox_network_egress', 'true')
       ).rejects.toMatchObject({ status: 403, code: 'forbidden_pref_key' })
+      await expect(
+        client.rpc('sessions.openMeta', { conversationId: 7, requireActive: true })
+      ).rejects.toMatchObject({ status: 404, code: 'not_found' })
       adapter.dispose()
     } finally {
       await db.close()

@@ -170,7 +170,7 @@ describe('WebOpenPiAdapter', () => {
     expect(seen).toEqual([])
     expect(sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull()
   })
-  it('manages per-tab sessions, branch navigation, SSE subscriptions, dismissed prompts, forbidden prefs, and safe external links', async () => {
+  it('manages per-tab sessions, branch navigation, SSE subscriptions, dismissed prompts, and safe external links', async () => {
     const fake = makeFakeClient()
     const adapter = createWebOpenPiAdapter({
       client: fake.client,

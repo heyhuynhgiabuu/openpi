@@ -102,7 +102,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
       const savedId = parseDurableConversationId(readStoredActiveSession())
       if (savedId !== null) {
         try {
-          await openConversationById(savedId)
+          await openConversationById(savedId, true)
           return
         } catch (err) {
           if (disposed) return

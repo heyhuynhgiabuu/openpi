@@ -3,6 +3,7 @@ import { sessionListOptionsSchema } from '../../src/lib/ipc'
 import { createConversationCreateLimiter } from '../../electron/remote/daemonHandlers'
 import { BackgroundOpError } from '../../electron/session/durableBackgroundOps'
 import type { DurableMainHost } from '../../electron/session/durableMainTypes'
+import { durableSessionPath } from '../../electron/session/durablePath'
 import type { SessionIndexStore } from '../../electron/session/sessionIndex'
 import type { DaemonUiEventController } from '../runtimeUiEvents'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
@@ -108,8 +109,17 @@ export function buildSessionRpcMethods(
     ],
     [
       'sessions.openMeta',
-      read(z.object({ conversationId: convIdSchema }).strict(), ({ conversationId }) =>
-        deps.host.openConversationMeta(conversationId)
+      read(
+        z.object({ conversationId: convIdSchema, requireActive: z.boolean().optional() }).strict(),
+        ({ conversationId, requireActive }) => {
+          if (
+            requireActive &&
+            deps.sessionIndex.isDurableSessionArchivedOrDeleted(durableSessionPath(conversationId))
+          ) {
+            throw new RpcError(404, 'not_found', 'Conversation is archived or deleted')
+          }
+          return deps.host.openConversationMeta(conversationId)
+        }
       ),
     ],
     [
