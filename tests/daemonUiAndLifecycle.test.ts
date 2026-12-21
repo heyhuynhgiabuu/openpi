@@ -118,6 +118,33 @@ describe('DaemonUiEventController controlEnabled guards, 409/410, and relay fail
     const lastSent = resolveHost.mock.calls.at(-1) as unknown as [{ value?: string }]
     expect(lastSent[0].value).toBe(JSON.stringify({ approved: [0], remember: false }))
 
+    emit({
+      id: 'ask-1',
+      method: 'ask_question',
+      title: 'Choose',
+      questions: [{ question: 'Mode?', options: ['Fast', 'Safe'] }],
+    })
+    expect(
+      resolve({
+        id: 'ask-1',
+        value: JSON.stringify({
+          answers: [{ questionIndex: 0, selected: [], other: 'custom text' }],
+        }),
+      }).status
+    ).toBe(403)
+    expect(
+      resolve({
+        id: 'ask-1',
+        value: JSON.stringify({
+          answers: [{ questionIndex: 0, selected: ['Fast'], other: '   ', extra: 'drop' }],
+        }),
+      }).status
+    ).toBe(200)
+    const askSent = resolveHost.mock.calls.at(-1) as unknown as [{ value?: string }]
+    expect(JSON.parse(askSent[0].value ?? '{}')).toEqual({
+      answers: [{ questionIndex: 0, selected: ['Fast'] }],
+    })
+
     emit({ id: 'exp-1', method: 'select', title: 'Bye', options: ['x'] })
     uiEvents.handleRuntimeMessage(
       { type: 'session_event', event: { type: 'ui_prompt_end', id: 'exp-1' } },
@@ -223,11 +250,17 @@ describe('sessions lifecycle authorization and navigateConversationTree branch u
       expect(admitted).toEqual([21])
       expect(sessionIndex.isAuthorizedDurableSession('durable://21')).toBe(true)
       expect(sessionIndex.getDurableRootConversationId('durable://21')).toBe(20)
-      const headRow = await db.get<{ is_branch_head: number }>(
+      const oldRow = await db.get<{ is_branch_head: number }>(
         'select is_branch_head from sessions where path = ?',
+        'durable://20'
+      )
+      const headRow = await db.get<{ is_branch_head: number; parent_session_path: string | null }>(
+        'select is_branch_head, parent_session_path from sessions where path = ?',
         'durable://21'
       )
+      expect(oldRow?.is_branch_head).toBe(0)
       expect(headRow?.is_branch_head).toBe(1)
+      expect(headRow?.parent_session_path).toBeNull()
     } finally {
       await db.close()
     }

@@ -126,15 +126,17 @@ export class SseHub {
       client,
       formatSseFrame('gate_update', { gates: this.registry.pendingWithTokens(this.now()) })
     )
+    if (!this.clients.has(client)) return
     if (this.getCapabilities) {
       this.writeFrame(client, formatSseFrame('control_update', this.getCapabilities()))
+      if (!this.clients.has(client)) return
     }
     if (conversationId === null) {
       for (const req of this.extra?.getPendingExtensionUiRequests?.() ?? []) {
         this.writeFrame(client, formatSseFrame('extension_ui_request', req))
+        if (!this.clients.has(client)) return
       }
     }
-    if (!this.clients.has(client)) return
     this.attachView(client)
     if (this.clients.size === 1 && !this.keepalive) {
       this.keepalive = setInterval(() => this.keepaliveTick(), KEEPALIVE_MS)

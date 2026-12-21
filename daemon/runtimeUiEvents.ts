@@ -1,4 +1,4 @@
-import { parseAskQuestionResponse } from '../src/lib/askQuestionTypes'
+import { encodeAskQuestionResponse, parseAskQuestionResponse } from '../src/lib/askQuestionTypes'
 import {
   extensionUiResponseSchema,
   PREAPPLY_REVIEW_MARKER,
@@ -101,6 +101,10 @@ function normalizeWhileControlOff(
     const decoded = parseAskQuestionResponse(response.value)
     const checked = validateRemoteAskQuestionAnswers(request.questions, decoded?.answers, false)
     if (!checked.ok) return checked
+    return {
+      ok: true,
+      response: { id: response.id, value: encodeAskQuestionResponse(checked.payload) },
+    }
   }
   return { ok: true, response }
 }

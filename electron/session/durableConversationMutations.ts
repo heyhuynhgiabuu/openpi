@@ -225,9 +225,13 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
         const nextPath = durableSessionPath(activeConversationId)
         const wsPath = deps.sessionIndex.getDurableWorkspacePath(target.sessionPath) ?? target.cwd
         const now = new Date().toISOString()
-        const [agent, stats] = await Promise.all([
+        const [agent, stats, parentRow] = await Promise.all([
           target.harness.agentState(activeConversationId).catch(() => null),
           target.harness.stats(activeConversationId).catch(() => null),
+          deps.sessionIndex.database.get<{ parent_session_path: string | null }>(
+            'select parent_session_path from sessions where path = ?',
+            target.sessionPath
+          ),
         ])
         await deps.sessionIndex.upsertDurableSession({
           path: nextPath,
@@ -244,7 +248,7 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
           updatedAt: now,
           durableConversationId: activeConversationId,
           rootConversationId: target.rootConversationId,
-          parentSessionPath: target.sessionPath,
+          parentSessionPath: parentRow?.parent_session_path ?? null,
           lastModel: agent?.model?.modelId ?? '',
           messageCount: stats?.messageCount ?? 0,
           firstMessage: stats?.firstUserText ? truncate(stats.firstUserText, 140) : '',
