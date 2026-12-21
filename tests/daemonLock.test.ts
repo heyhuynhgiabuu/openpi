@@ -93,4 +93,12 @@ describe('daemon/lock', () => {
       DaemonLockConflictError
     )
   })
+
+  it('recovers from a corrupt lockfile on the first acquire call', () => {
+    const dir = makeDir()
+    fs.writeFileSync(daemonLockPath(dir), '{not-valid-json', { mode: 0o600 })
+    const lock = acquireDaemonLock(dir, { version: '0.11.1' })
+    expect(readDaemonLock(dir)?.instanceId).toBe(lock.info.instanceId)
+    lock.release()
+  })
 })

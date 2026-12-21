@@ -104,8 +104,9 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(buffer), 0, 0, ms)
 }
 
-function writeFileExclusive(lockPath: string, info: DaemonLockInfo): void {
-  const fd = fs.openSync(lockPath, 'wx', 0o600)
+function publishLockExclusive(lockPath: string, info: DaemonLockInfo): void {
+  const tmpPath = `${lockPath}.${process.pid}.${randomUUID()}.tmp`
+  const fd = fs.openSync(tmpPath, 'wx', 0o600)
   try {
     const data = Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
     fs.writeFileSync(fd, data)
@@ -114,16 +115,38 @@ function writeFileExclusive(lockPath: string, info: DaemonLockInfo): void {
     try {
       fs.closeSync(fd)
     } catch {
-      // Ignore close error while cleaning up failed lock write.
+      // Ignore close error while cleaning up temp lock file.
     }
     try {
-      fs.unlinkSync(lockPath)
+      fs.unlinkSync(tmpPath)
     } catch {
-      // Ignore unlink error if file was never materialized.
+      // Ignore unlink error if temp file was never materialized.
     }
     throw error
   }
   fs.closeSync(fd)
+  try {
+    fs.linkSync(tmpPath, lockPath)
+  } catch (error) {
+    const code = errorCodeOf(error)
+    if (code === 'EXDEV' || code === 'EPERM' || code === 'ENOSYS' || code === 'EINVAL') {
+      const fallbackFd = fs.openSync(lockPath, 'wx', 0o600)
+      try {
+        fs.writeFileSync(fallbackFd, Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8'))
+        fs.fsyncSync(fallbackFd)
+      } finally {
+        fs.closeSync(fallbackFd)
+      }
+    } else {
+      throw error
+    }
+  } finally {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore temp cleanup failure.
+    }
+  }
 }
 
 function writeFileAtomic(lockPath: string, info: DaemonLockInfo): void {
@@ -133,10 +156,21 @@ function writeFileAtomic(lockPath: string, info: DaemonLockInfo): void {
     const data = Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
     fs.writeFileSync(fd, data)
     fs.fsyncSync(fd)
-  } finally {
     fs.closeSync(fd)
+    fs.renameSync(tmpPath, lockPath)
+  } catch (error) {
+    try {
+      fs.closeSync(fd)
+    } catch {
+      // Already closed or failed before rename.
+    }
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Best-effort temp cleanup.
+    }
+    throw error
   }
-  fs.renameSync(tmpPath, lockPath)
 }
 
 /**
@@ -162,20 +196,19 @@ export function acquireDaemonLock(
   if (meta.socketPath !== undefined) current.socketPath = meta.socketPath
 
   let acquired = false
-  for (let attempt = 0; attempt < MAX_ACQUIRE_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt <= MAX_ACQUIRE_ATTEMPTS; attempt += 1) {
     try {
-      writeFileExclusive(lockPath, current)
+      publishLockExclusive(lockPath, current)
       acquired = true
       break
     } catch (error) {
       if (errorCodeOf(error) !== 'EEXIST') throw error
       const existing = readDaemonLock(dataDir)
       if (!existing) {
-        if (attempt + 1 < MAX_ACQUIRE_ATTEMPTS) {
+        if (attempt < MAX_ACQUIRE_ATTEMPTS - 1) {
           sleepSync(25)
           continue
         }
-        // Only unlink unreadable/corrupt lock if it still cannot be parsed after retries.
         try {
           if (!readDaemonLock(dataDir)) fs.unlinkSync(lockPath)
         } catch (unlinkErr) {

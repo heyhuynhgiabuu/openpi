@@ -211,8 +211,13 @@ export async function startOpenPiDaemon(
       }),
       conversationControl: {
         isControlEnabled: () => controlEnabled,
-        isAuthorized: (conversationId) =>
-          sessionIndex.isAuthorizedDurableSession(`durable://${conversationId}`),
+        isAuthorized: (conversationId) => {
+          const sessionPath = `durable://${conversationId}`
+          return (
+            sessionIndex.isAuthorizedDurableSession(sessionPath) &&
+            !sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+          )
+        },
         submit: (conversationId, mode, text, requestId) =>
           hostRef.submitConversationInput(conversationId, mode, text, requestId),
         abort: (conversationId) => hostRef.abortConversation(conversationId),
@@ -243,12 +248,12 @@ export async function startOpenPiDaemon(
       lock.update({ socketPath: bind.socketPath })
     }
 
-    let stopped = false
-    const stop = async (): Promise<void> => {
-      if (stopped) return
-      stopped = true
+    let stopPromise: Promise<void> | null = null
+    const stop = (): Promise<void> => {
+      if (stopPromise) return stopPromise
       controlEnabled = false
-      await cleanup()
+      stopPromise = cleanup()
+      return stopPromise
     }
 
     return {

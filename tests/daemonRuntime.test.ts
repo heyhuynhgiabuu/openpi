@@ -96,12 +96,18 @@ describe('daemon/runtime (in-process)', () => {
     expect(pairRes.status).toBe(200)
     const { deviceToken } = (await pairRes.json()) as { deviceToken: string }
 
-    // Health check works with bearer token.
+    // Health and capabilities reflect --control-enabled accurately.
     const health = await fetch(`${base}/api/health`, {
       headers: { authorization: `Bearer ${deviceToken}` },
     })
     expect(health.status).toBe(200)
     expect(await health.json()).toMatchObject({ ok: true, cipherSource: 'key_file' })
+
+    const caps = await fetch(`${base}/api/capabilities`, {
+      headers: { authorization: `Bearer ${deviceToken}` },
+    })
+    expect(caps.status).toBe(200)
+    expect(await caps.json()).toEqual({ controlEnabled: true, hasActiveSession: false })
 
     // Duplicate requestId submissions must create exactly one user entry in SQLite.
     state.faux?.setResponses([() => fauxAssistantMessage([fauxText('deduped reply')])])
@@ -120,8 +126,12 @@ describe('daemon/runtime (in-process)', () => {
     const second = await submitOnce()
     expect(second.status).toBe(200)
 
-    const page = await daemon.durableMainHost.getSessionHistoryPage(convId)
-    const userMessages = page.messages.filter((message) => message.role === 'user')
+    let userMessages: unknown[] = []
+    await vi.waitFor(async () => {
+      const page = await daemon.durableMainHost.getSessionHistoryPage(convId)
+      userMessages = page.messages.filter((message) => message.role === 'user')
+      expect(userMessages.length).toBeGreaterThanOrEqual(1)
+    })
     expect(userMessages).toHaveLength(1)
 
     // Pinned conversation SSE emits view_patch for this conversation.

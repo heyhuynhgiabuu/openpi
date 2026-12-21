@@ -22,6 +22,7 @@ import {
   readRemoteCapabilities,
   type RemoteSessionControlDeps,
 } from './sessionControl'
+import { parseConversationIdParam } from './serverBind'
 import type { RemoteHandlers, RemoteRequestContext } from './server'
 
 export interface ConversationControlDeps {
@@ -50,12 +51,6 @@ export interface RemoteHandlersDeps {
 /** Handler results may carry an explicit status (404/400); plain values are 200. */
 export type RemoteHandlerResult = { status: number; body: unknown } | object
 
-function parseConvId(raw: string | undefined): number | null {
-  if (!raw || !/^[1-9]\d*$/.test(raw)) return null
-  const num = Number(raw)
-  return Number.isSafeInteger(num) && num > 0 ? num : null
-}
-
 async function handleConversationInput(
   mode: 'prompt' | 'steer' | 'follow_up',
   deps: ConversationControlDeps | undefined,
@@ -64,7 +59,7 @@ async function handleConversationInput(
   if (!deps || !deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }
-  const convId = parseConvId(context.params.id)
+  const convId = parseConversationIdParam(context.params.id ?? '')
   if (convId === null) return { status: 400, body: { error: 'invalid_conversation_id' } }
   const decoded = daemonPromptRequestSchema.safeParse(context.body)
   if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
@@ -84,7 +79,7 @@ async function handleConversationAbort(
   if (!deps || !deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }
-  const convId = parseConvId(context.params.id)
+  const convId = parseConversationIdParam(context.params.id ?? '')
   if (convId === null) return { status: 400, body: { error: 'invalid_conversation_id' } }
   const decoded = remoteAbortRequestSchema.safeParse(context.body ?? {})
   if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
@@ -102,8 +97,16 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     sessionIndex: deps.sessionIndex,
     getDurableTrajectory: deps.getDurableTrajectory,
   }
+  const isControlEnabled = (): boolean =>
+    Boolean(deps.control?.isControlEnabled() || deps.conversationControl?.isControlEnabled())
   const handlers: RemoteHandlers = {
-    capabilities: async () => readRemoteCapabilities(deps.control),
+    capabilities: async () =>
+      deps.control
+        ? readRemoteCapabilities(deps.control)
+        : {
+            controlEnabled: Boolean(deps.conversationControl?.isControlEnabled()),
+            hasActiveSession: false,
+          },
     'session-list': async () => remoteSessionList(readDeps),
     session: async (context) => remoteSessionView(readDeps, context.params.id ?? ''),
     'session-prompt': async (context) => handleRemotePromptAction('prompt', deps.control, context),
@@ -113,8 +116,10 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     'session-abort': async (context) => handleRemoteAbort(deps.control, context),
     'turn-changes': async () => remoteTurnChanges(),
     gates: async () => ({ gates: deps.registry.pendingWithTokens() }),
-    'gate-approve': async (context) => decideGate(deps.registry, deps.control, context, true),
-    'gate-deny': async (context) => decideGate(deps.registry, deps.control, context, false),
+    'gate-approve': async (context) =>
+      decideGate(deps.registry, deps.control, context, true, isControlEnabled),
+    'gate-deny': async (context) =>
+      decideGate(deps.registry, deps.control, context, false, isControlEnabled),
   }
   if (deps.getHealth) {
     const getHealth = deps.getHealth
@@ -135,7 +140,8 @@ async function decideGate(
   registry: GateRegistry,
   control: RemoteSessionControlDeps | undefined,
   context: RemoteRequestContext,
-  approved: boolean
+  approved: boolean,
+  isControlEnabled: () => boolean
 ): Promise<RemoteHandlerResult> {
   const decoded = gateDecisionSchema.safeParse(context.body)
   if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
@@ -159,7 +165,7 @@ async function decideGate(
       const checked = validateRemoteAskQuestionAnswers(
         askPayload.questions,
         decoded.data.answers,
-        Boolean(control?.isControlEnabled())
+        isControlEnabled()
       )
       if (!checked.ok) return checked
       auditBox.info = { answersCount: checked.payload.answers.length, hasOther: checked.hasOther }

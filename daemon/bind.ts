@@ -50,7 +50,8 @@ export function resolveDaemonBind(options: ResolveDaemonBindOptions = {}): Daemo
     if (options.host !== undefined && options.host.trim().length > 0) {
       throw new Error('Cannot combine --socket with --host')
     }
-    const resolved = path.resolve(socketPath)
+    const pathApi = platform === 'win32' ? path.win32 : path.posix
+    const resolved = pathApi.resolve(socketPath)
     if (platform !== 'win32' && Buffer.byteLength(resolved, 'utf8') > MAX_UNIX_SOCKET_PATH_BYTES) {
       throw new Error(
         `Unix socket path exceeds ${MAX_UNIX_SOCKET_PATH_BYTES} bytes (macOS sun_path limit): ${resolved}`

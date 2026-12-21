@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import type { IncomingMessage, Server } from 'node:http'
+import net from 'node:net'
 import { checkRequestOrigin } from '../../daemon/httpOrigin'
 import type { RemoteServerOptions, RunningRemoteServer } from './server'
 
@@ -60,32 +61,71 @@ export function resolveRemoteBind(
   return { host, port: DEFAULT_REMOTE_PORT }
 }
 
+function isSocketPathLive(socketPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const client = net.createConnection(socketPath)
+    const timer = setTimeout(() => {
+      client.destroy()
+      resolve(true)
+    }, 300)
+    timer.unref()
+    client.once('connect', () => {
+      clearTimeout(timer)
+      client.destroy()
+      resolve(true)
+    })
+    client.once('error', (error: NodeJS.ErrnoException) => {
+      clearTimeout(timer)
+      resolve(error.code !== 'ECONNREFUSED' && error.code !== 'ENOENT')
+    })
+  })
+}
+
+async function prepareUnixSocketPath(socketPath: string): Promise<void> {
+  let stat: fs.Stats
+  try {
+    stat = fs.lstatSync(socketPath)
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+    if (code === 'ENOENT') return
+    throw error
+  }
+  if (!stat.isSocket()) {
+    throw new Error(`Refusing to overwrite non-socket file at ${socketPath}`)
+  }
+  if (await isSocketPathLive(socketPath)) {
+    throw new Error(`Unix socket is already in use by another process: ${socketPath}`)
+  }
+  fs.unlinkSync(socketPath)
+}
+
 export function listenRemoteServer(
   server: Server,
   target: { port: number; host?: string; socketPath?: string }
 ): Promise<RunningRemoteServer> {
+  if (target.socketPath) {
+    const socketPath = target.socketPath
+    return prepareUnixSocketPath(socketPath).then(
+      () =>
+        new Promise((resolve, reject) => {
+          server.once('error', reject)
+          server.listen(socketPath, () => {
+            if (process.platform !== 'win32') {
+              try {
+                fs.chmodSync(socketPath, 0o600)
+              } catch (error) {
+                void closeRemoteServer(server, socketPath).finally(() => reject(error))
+                return
+              }
+            }
+            resolve({ port: 0, socketPath, stop: () => closeRemoteServer(server, socketPath) })
+          })
+        })
+    )
+  }
   return new Promise((resolve, reject) => {
     server.once('error', reject)
-    if (target.socketPath) {
-      const socketPath = target.socketPath
-      try {
-        if (fs.existsSync(socketPath)) fs.unlinkSync(socketPath)
-      } catch {
-        // Let listen surface any non-removable socket error.
-      }
-      server.listen(socketPath, () => {
-        if (process.platform !== 'win32') {
-          try {
-            fs.chmodSync(socketPath, 0o600)
-          } catch (error) {
-            void closeRemoteServer(server, socketPath).finally(() => reject(error))
-            return
-          }
-        }
-        resolve({ port: 0, socketPath, stop: () => closeRemoteServer(server, socketPath) })
-      })
-      return
-    }
     server.listen(target.port, target.host ?? '0.0.0.0', () => {
       const address = server.address()
       const port = typeof address === 'object' && address ? address.port : target.port

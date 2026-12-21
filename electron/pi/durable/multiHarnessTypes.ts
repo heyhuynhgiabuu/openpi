@@ -135,11 +135,12 @@ export interface MultiDurableHarness {
   hasConversation(conversationId: number): boolean
   listOpenConversationIds(): number[]
 
-  prompt(
-    conversationId: number,
+  prompt(id: number, content: UserInput, requestId?: string): Promise<DurableSubmitResult>
+  submitPrompt(
+    id: number,
     content: UserInput,
     requestId?: string
-  ): Promise<DurableSubmitResult>
+  ): Promise<{ settled: Promise<DurableSubmitResult> }>
   queue(
     conversationId: number,
     content: UserInput,

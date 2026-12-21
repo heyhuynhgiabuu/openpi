@@ -206,4 +206,36 @@ describe('remote/server hardening (Slice 1B)', () => {
       expect(fs.existsSync(socketPath)).toBe(false)
     }
   })
+
+  it('refuses to overwrite an existing regular file when socketPath points to it', async () => {
+    if (process.platform === 'win32') return
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'op-f-'))
+    tempDirs.push(dir)
+    const regularFile = path.join(dir, 'not-a-socket')
+    fs.writeFileSync(regularFile, 'keep-me')
+    await expect(
+      startRemoteServer({
+        auth,
+        handlers: {},
+        port: 0,
+        socketPath: regularFile,
+      })
+    ).rejects.toThrow(/non-socket/)
+    expect(fs.readFileSync(regularFile, 'utf8')).toBe('keep-me')
+  })
+
+  it('refuses to steal a Unix socket path that another live server is listening on', async () => {
+    if (process.platform === 'win32') return
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'op-l-'))
+    tempDirs.push(dir)
+    const socketPath = path.join(dir, 'live.sock')
+    const first = await startRemoteServer({ auth, handlers: {}, port: 0, socketPath })
+    try {
+      await expect(startRemoteServer({ auth, handlers: {}, port: 0, socketPath })).rejects.toThrow(
+        /already in use/
+      )
+    } finally {
+      await first.stop()
+    }
+  })
 })

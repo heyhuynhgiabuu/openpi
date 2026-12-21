@@ -85,8 +85,10 @@ try {
 
   // Single-writer lock: second daemon targeting same OPENPI_DATA_DIR must exit non-zero.
   const second = await runAndWaitExit(['out/daemon/index.js', '--port', '0'])
-  if (second.code === 0) {
-    throw new Error('Expected second daemon on same dataDir to fail with lock conflict')
+  if (second.code === 0 || !/already using/i.test(second.stderr)) {
+    throw new Error(
+      `Expected second daemon on same dataDir to fail with lock conflict (code=${second.code}, stderr=${second.stderr})`
+    )
   }
 
   // Clean shutdown removes daemon.lock and exits 0.

@@ -49,7 +49,8 @@ export function createDurableConversationControl(deps: {
         throw new Error(`Failed to open durable session: ${sessionPath}`)
       }
       if (mode === 'prompt') {
-        await harness.prompt(conversationId, text, requestId)
+        const { settled } = await harness.submitPrompt(conversationId, text, requestId)
+        void settled.catch(() => undefined)
         return { ok: true }
       }
       const queueMode = mode === 'steer' ? 'steer' : 'followUp'

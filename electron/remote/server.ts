@@ -1,11 +1,11 @@
 /**
  * remote/server — the P0 HTTP server.
  *
- * Request order is the security contract (see the design doc):
+ * Request order is the security contract:
  *   1. allowlist match — anything unmatched answers 501 without side effects
- *   2. Origin check on POST (CSRF; GETs are auth-guarded instead)
- *   3. body size cap and JSON parse
- *   4. bearer auth, except the pairing route
+ *   2. bearer auth (except public static shell and /api/pair) — 401 with connection: close before body read
+ *   3. Origin check on POST (CSRF; GETs are auth-guarded instead) — 403 with connection: close before body read
+ *   4. body size cap and JSON parse
  *   5. handler dispatch; a route whose handler is not wired yet answers 501
  *
  * Responses are always JSON, carry no CORS headers, and are marked no-store.
@@ -158,6 +158,7 @@ async function handleRequest(
         respond(response, 404, { error: 'not_found' })
         return
       }
+      if (response.destroyed || response.writableEnded) return
       response.writeHead(200, SSE_HEADERS)
       options.hub.attachConversation(response, device.id, convId)
       return

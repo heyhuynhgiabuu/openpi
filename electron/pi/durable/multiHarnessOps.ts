@@ -23,23 +23,14 @@ import { collectOwnedConversationIds } from './subagentOwnership'
 import type { DurableModelRef, DurableSubmitResult } from './types'
 import { answerText } from './view'
 
-/**
- * Conversation-level execution helpers for `MultiDurableHarness`.
- * Zero `electron` or legacy SDK imports.
- */
+/** Conversation-level execution helpers for `MultiDurableHarness`. */
 
 export interface TrackedConversation {
   conversation: Conversation
   cwd: string
   branches: Conversation[]
   queued: QueuedTexts
-  /**
-   * Incremented on every abort(). A shared "consumed once" boolean lets
-   * whichever subscription polls first eat the flag — with two subscribers
-   * (foreground + activity tracker) the loser reports "Agent complete"
-   * instead of "Agent stopped". Each subscription snapshots the generation
-   * at subscribe time and reports aborted once when it advances.
-   */
+  /** Incremented on every abort() so each subscriber reports aborted once per stop. */
   abortGeneration: number
 }
 
@@ -60,18 +51,29 @@ export async function settledSubmitResult(
   return answer === undefined ? { status: 'done' } : { status: 'done', answerText: answer }
 }
 
+export async function submitPromptConversation(
+  entry: TrackedConversation,
+  content: UserInput,
+  ctx: Context,
+  requestId?: string
+): Promise<{ settled: Promise<DurableSubmitResult> }> {
+  const effectiveRequestId = requestId ?? `prompt:${Number(entry.conversation.id)}:${randomUUID()}`
+  const submission = await entry.conversation.submit(
+    { type: 'input', content, requestId: effectiveRequestId },
+    ctx
+  )
+  return {
+    settled: submission.wait(ctx).then((s) => settledSubmitResult(entry.conversation, s, ctx)),
+  }
+}
+
 export async function promptConversation(
   entry: TrackedConversation,
   content: UserInput,
   ctx: Context,
   requestId?: string
 ): Promise<DurableSubmitResult> {
-  const effectiveRequestId = requestId ?? `prompt:${Number(entry.conversation.id)}:${randomUUID()}`
-  const submission = await entry.conversation.submit(
-    { type: 'input', content, requestId: effectiveRequestId },
-    ctx
-  )
-  return settledSubmitResult(entry.conversation, await submission.wait(ctx), ctx)
+  return (await submitPromptConversation(entry, content, ctx, requestId)).settled
 }
 
 // The queue tracker displays strings — image input falls back to its label.

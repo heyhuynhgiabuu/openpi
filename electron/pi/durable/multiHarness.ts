@@ -144,6 +144,11 @@ export async function openMultiDurableHarness(
       await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
       return ops.promptConversation(requireTracked(id), content, ctx, requestId)
     },
+    submitPrompt: async (id, content, requestId) => {
+      await env.permissions.clearTurnSkipPreApply(id)
+      await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
+      return ops.submitPromptConversation(requireTracked(id), content, ctx, requestId)
+    },
     queue: async (id, content, mode, displayText, requestId) => {
       await env.permissions.clearTurnSkipPreApply(id)
       await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
