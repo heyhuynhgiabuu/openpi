@@ -33,6 +33,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: path.resolve(rootDir, 'electron/preload.ts'),
+          attach: path.resolve(rootDir, 'electron/preload/attachPreload.ts'),
         },
         output: {
           format: 'cjs',

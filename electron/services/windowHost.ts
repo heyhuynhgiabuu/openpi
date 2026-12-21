@@ -19,7 +19,7 @@ function rendererUrlFor(currentDir: string): string {
   return process.env.ELECTRON_RENDERER_URL ?? pathToFileURL(rendererFileFor(currentDir)).href
 }
 
-function buildAppMenu() {
+export function buildAppMenu() {
   const isMac = process.platform === 'darwin'
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' as const }] : []),

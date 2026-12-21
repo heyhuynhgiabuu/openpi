@@ -60,6 +60,7 @@ async function main(): Promise<void> {
     host: args.host,
     port: args.port,
     socketPath: args.socketPath,
+    localAttachToken: args.localAttachToken,
     shellDir,
     webUiDir,
     workspaces: args.workspaces,

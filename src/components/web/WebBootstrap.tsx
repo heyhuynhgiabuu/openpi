@@ -42,14 +42,16 @@ export function WebBootstrap() {
   const [bootError, setBootError] = createSignal<string | null>(null)
   const [sseStatus, setSseStatus] = createSignal<SseStatus>('closed')
   const [wsPickerOpen, setWsPickerOpen] = createSignal(false)
-  let token = readStoredToken()
+  const attach = typeof window !== 'undefined' ? window.openpiAttach : undefined
+  let token = attach ? null : readStoredToken()
+  let tokenLoaded = !attach
   let adapter: WebOpenPiAdapter | null = null
   let resolvePicker: ((result: { cancelled: boolean; path?: string }) => void) | null = null
   let connectAttempt = 0
   let disposed = false
 
   const closePicker = (result: { cancelled: boolean; path?: string }) => {
-    setWsPickerOpen(false)
+    if (!disposed) setWsPickerOpen(false)
     const pending = resolvePicker
     resolvePicker = null
     pending?.(result)
@@ -60,19 +62,28 @@ export function WebBootstrap() {
     adapter?.dispose()
     adapter = null
     registerWebUnpairHandler(null)
-    resetRuntimeCapabilities()
-    setSseStatus('closed')
+    if (!disposed) {
+      resetRuntimeCapabilities()
+      setSseStatus('closed')
+    }
   }
 
   const unpair = (message?: string) => {
     connectAttempt += 1
     token = null
-    writeStoredToken(null)
+    tokenLoaded = true
+    if (attach) void attach.clearToken().catch(() => undefined)
+    else writeStoredToken(null)
     writeStoredActiveSession(null)
     void client.closeFileSession().catch(() => undefined)
     teardownAdapter()
     setBootError(null)
-    setPairError(message ?? null)
+    setPairError(
+      message ??
+        (attach?.isLocalSocket
+          ? 'Detached from local-attach.token for this window. Enter a pairing code or restart Electron to re-read the local token.'
+          : null)
+    )
     setPhase('pairing')
   }
 
@@ -86,7 +97,30 @@ export function WebBootstrap() {
 
   const connect = async () => {
     const attempt = ++connectAttempt
+    if (!tokenLoaded && attach) {
+      setBootError(null)
+      setPhase('checking')
+      try {
+        const loaded = await attach.loadToken()
+        if (disposed || attempt !== connectAttempt) return
+        if (!tokenLoaded) {
+          token = loaded
+          tokenLoaded = true
+        }
+      } catch (err) {
+        if (disposed || attempt !== connectAttempt) return
+        teardownAdapter()
+        setBootError(err instanceof Error ? err.message : 'Unable to load attach token')
+        setPhase('error')
+        return
+      }
+    }
     if (!token) {
+      if (attach?.isLocalSocket && !pairError()) {
+        setPairError(
+          'Local attach token is missing or unreadable. Start the daemon with --local-attach-token or pair with a code.'
+        )
+      }
       setPhase('pairing')
       return
     }
@@ -136,7 +170,9 @@ export function WebBootstrap() {
 
   const handlePaired = (deviceToken: string) => {
     token = deviceToken
-    writeStoredToken(deviceToken)
+    tokenLoaded = true
+    if (attach) void attach.saveToken(deviceToken).catch(() => undefined)
+    else writeStoredToken(deviceToken)
     setPairError(null)
     void connect()
   }

@@ -18,6 +18,7 @@ import { normalizeAllowedOrigins, resolveDaemonBind, type DaemonBindSpec } from 
 import { FileSessionStore } from './fileSession'
 import { resolveHeadlessHostConfig, type HostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher, type HeadlessCipherSource } from './keyFile'
+import { ensureLocalAttachToken, removeLocalAttachTokenFile } from './localAttach'
 import { acquireDaemonLock, type DaemonLockHandle } from './lock'
 import type { InteractiveDaemonHandles } from './runtimeInteractive'
 import { startDaemonHttpServer } from './runtimeServer'
@@ -29,6 +30,7 @@ export interface OpenPiDaemonOptions {
   readonly host?: string
   readonly port?: number
   readonly socketPath?: string
+  readonly localAttachToken?: boolean
   readonly allowNonLoopback?: boolean
   readonly allowedOrigins?: readonly string[]
   readonly trustProxy?: boolean
@@ -85,6 +87,9 @@ export async function startOpenPiDaemon(
     allowNonLoopback: options.allowNonLoopback,
     platform,
   })
+  if (options.localAttachToken && bind.kind !== 'unix') {
+    throw new Error('localAttachToken requires a Unix domain socket bind')
+  }
   const allowedOrigins = normalizeAllowedOrigins(options.allowedOrigins)
 
   // Acquire single-writer lock BEFORE opening SQLite or touching any credential state.
@@ -160,6 +165,14 @@ export async function startOpenPiDaemon(
     )
     const deviceStore = await RemoteDeviceStore.open(unifiedDb.db)
     const auth = new RemoteAuth(deviceStore)
+    const localAttach =
+      options.localAttachToken && bind.kind === 'unix'
+        ? await ensureLocalAttachToken({
+            dataDir: hostConfig.dataDir,
+            deviceStore,
+            platform,
+          })
+        : null
 
     const capabilities = (): RemoteCapabilities => ({
       controlEnabled,
@@ -167,16 +180,12 @@ export async function startOpenPiDaemon(
       browserAvailable: false,
       multiSession: true,
     })
-    const onSessionIndexChanged = (): void => {
-      hub?.broadcastSessionIndexUpdated()
-    }
+    const onSessionIndexChanged = (): void => hub?.broadcastSessionIndexUpdated()
     const onNotificationsChanged = async (): Promise<void> => {
       const snapshot = await notificationStore.snapshot().catch(() => null)
       if (snapshot) hub?.broadcastNotificationsChanged(snapshot)
     }
-    const onPermissionsChanged = (): void => {
-      hub?.broadcastPermissionsChanged()
-    }
+    const onPermissionsChanged = (): void => hub?.broadcastPermissionsChanged()
 
     durableMainHost = createDurableMainHost({
       unifiedDb,
@@ -236,6 +245,11 @@ export async function startOpenPiDaemon(
       onPermissionsChanged,
       getDb: () => unifiedDb?.db,
       db: unifiedDb.db,
+      onDeviceRevoked: localAttach
+        ? (deviceId) => {
+            if (deviceId === localAttach.deviceId) removeLocalAttachTokenFile(localAttach.tokenPath)
+          }
+        : undefined,
       shellDir: options.shellDir,
       webUiDir: options.webUiDir,
       log,
