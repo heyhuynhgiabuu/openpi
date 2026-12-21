@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto'
-import fs, { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import fsPromises from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   compressAssetBuffer,
   negotiateEncoding,
@@ -15,6 +16,7 @@ import {
 const tempDirs: string[] = []
 
 afterEach(() => {
+  vi.restoreAllMocks()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
     if (dir) rmSync(dir, { recursive: true, force: true })
@@ -53,6 +55,10 @@ describe('electron/remote/staticAsset', () => {
     })
     expect(negotiateEncodingPreference('identity;q=0.5, identity;q=0, gzip;q=0.2')).toEqual({
       encoding: 'gzip',
+      allowIdentityFallback: false,
+    })
+    expect(negotiateEncodingPreference('identity;q=0')).toEqual({
+      encoding: 'identity',
       allowIdentityFallback: false,
     })
   })
@@ -97,8 +103,25 @@ describe('electron/remote/staticAsset', () => {
 
     expect((await readRegularFileNoFollow(target))?.toString('utf8')).toBe('ok')
     expect(await readRegularFileNoFollow(link)).toBeNull()
-    expect(await openRegularFileNoFollow(link, { openFlags: fs.constants.O_RDONLY })).toBeNull()
     expect(await readRegularFileNoFollow(subdir)).toBeNull()
     expect(await readRegularFileNoFollow(path.join(dir, 'missing.js'))).toBeNull()
+
+    // Simulate a symlink/file swap between lstat and open (the missing O_NOFOLLOW Windows path).
+    const realStat = await fsPromises.lstat(target, { bigint: true })
+    const realOpen = fsPromises.open.bind(fsPromises)
+    let closeSpy: ReturnType<typeof vi.spyOn> | undefined
+    vi.spyOn(fsPromises, 'lstat').mockResolvedValueOnce({
+      ...realStat,
+      ino: realStat.ino + 1n,
+      isFile: () => true,
+      isSymbolicLink: () => false,
+    })
+    vi.spyOn(fsPromises, 'open').mockImplementationOnce(async (...args) => {
+      const handle = await realOpen(...args)
+      closeSpy = vi.spyOn(handle, 'close')
+      return handle
+    })
+    expect(await openRegularFileNoFollow(target)).toBeNull()
+    expect(closeSpy).toHaveBeenCalledTimes(1)
   })
 })

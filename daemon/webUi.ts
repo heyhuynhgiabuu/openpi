@@ -2,10 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
+  MIN_COMPRESS_BYTES,
   compressAssetBuffer,
   isResponseClosed,
   negotiateEncodingPreference,
   readRegularFileNoFollow,
+  writeNotAcceptableEncoding,
   writeStaticAssetResponse,
   type EncodedStaticAsset,
   type EncodingPreference,
@@ -204,15 +206,22 @@ async function loadEncodedAsset(
   pref: EncodingPreference
 ): Promise<EncodedStaticAsset | null> {
   const compressOpts = { allowIdentityFallback: pref.allowIdentityFallback }
-  if (!asset.immutable || !pref.allowIdentityFallback) {
+  if (!asset.immutable) {
     const raw = await readRegularFileNoFollow(asset.filePath)
     if (!raw) return null
     return compressAssetBuffer(raw, pref.encoding, compressOpts)
   }
   const state = getCacheState(manifest)
-  const key = `${pathname}\0${pref.encoding}`
-  const cached = readCacheEntry(state, key)
-  if (cached) return cached
+  const baseKey = `${pathname}\0${pref.encoding}`
+  const baseCached = readCacheEntry(state, baseKey)
+  if (baseCached && (pref.allowIdentityFallback || baseCached.encoding === pref.encoding)) {
+    return baseCached
+  }
+  const key = pref.allowIdentityFallback ? baseKey : `${baseKey}\0strict`
+  if (!pref.allowIdentityFallback) {
+    const strictCached = readCacheEntry(state, key)
+    if (strictCached) return strictCached
+  }
 
   // Share compression work across concurrent cold requests without aborting on one client closing.
   const pending = state.inFlight.get(key)
@@ -222,7 +231,12 @@ async function loadEncodedAsset(
     const raw = await readRegularFileNoFollow(asset.filePath)
     if (!raw) return null
     const encoded = await compressAssetBuffer(raw, pref.encoding, compressOpts)
-    storeCacheEntry(state, key, encoded)
+    const reusableByDefault =
+      pref.allowIdentityFallback ||
+      (encoded.encoding === pref.encoding &&
+        raw.byteLength >= MIN_COMPRESS_BYTES &&
+        encoded.body.byteLength < raw.byteLength)
+    storeCacheEntry(state, reusableByDefault ? baseKey : key, encoded)
     return encoded
   })().finally(() => {
     state.inFlight.delete(key)
@@ -240,9 +254,14 @@ export async function serveWebUiRequest(
 ): Promise<boolean> {
   const asset = manifest.assets.get(pathname)
   if (!asset) return false
+  // Pre-compressed binary assets (.woff2, .png, .ico) are always served unencoded.
   const pref: EncodingPreference = asset.compressible
     ? negotiateEncodingPreference(request?.headers['accept-encoding'])
     : { encoding: 'identity', allowIdentityFallback: true }
+  if (asset.compressible && pref.encoding === 'identity' && !pref.allowIdentityFallback) {
+    writeNotAcceptableEncoding(response)
+    return true
+  }
   const encoded = await loadEncodedAsset(manifest, pathname, asset, pref)
   if (!encoded) return false
   if (isResponseClosed(response)) return true

@@ -131,6 +131,27 @@ describe('pwa shell serving', () => {
     expect(gz.headers['content-encoding']).toBe('gzip')
     expect(zlib.gunzipSync(gz.body).toString('utf8')).toBe(v1)
 
+    const idPref = await rawGet(`${base}/app.js`, 'identity;q=1, gzip;q=0.1')
+    expect(idPref.status).toBe(200)
+    expect(idPref.headers['content-encoding']).toBeUndefined()
+
+    const rejected = await rawGet(`${base}/app.js`, 'identity;q=0')
+    expect(rejected.status).toBe(406)
+    expect(rejected.headers.vary).toBe('Accept-Encoding')
+
+    const strictBr = await rawGet(`${base}/app.js`, 'br, identity;q=0')
+    expect(strictBr.status).toBe(200)
+    expect(strictBr.headers['content-encoding']).toBe('br')
+    expect(zlib.brotliDecompressSync(strictBr.body).toString('utf8')).toBe(v1)
+
+    const tinyCss = await rawGet(`${base}/app.css`, 'gzip, identity;q=0')
+    expect(tinyCss.status).toBe(200)
+    expect(tinyCss.headers['content-encoding']).toBe('gzip')
+    expect(zlib.gunzipSync(tinyCss.body).toString('utf8')).toBe('body{}')
+    const tinyCssNormal = await rawGet(`${base}/app.css`, 'gzip')
+    expect(tinyCssNormal.status).toBe(200)
+    expect(tinyCssNormal.headers['content-encoding']).toBeUndefined()
+
     writeFileSync(appJsPath, v2)
     const updated = await rawGet(`${base}/app.js`, 'br')
     expect(updated.status).toBe(200)

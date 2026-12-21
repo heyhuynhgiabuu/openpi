@@ -7,13 +7,16 @@
  * route stays bearer-gated). Responses carry a strict CSP and no-store.
  */
 
+import type { BigIntStats } from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
+  MIN_COMPRESS_BYTES,
   compressAssetBuffer,
   isResponseClosed,
   negotiateEncodingPreference,
   openRegularFileNoFollow,
+  writeNotAcceptableEncoding,
   writeStaticAssetResponse,
   type EncodedStaticAsset,
 } from './staticAsset'
@@ -30,7 +33,7 @@ const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
   "img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
 
-const MAX_SHELL_CACHE_ENTRIES = 9
+const MAX_SHELL_CACHE_ENTRIES = 15
 
 interface ShellCacheEntry {
   readonly dev: bigint
@@ -51,6 +54,19 @@ function setShellCacheEntry(key: string, entry: ShellCacheEntry): void {
     shellCache.delete(oldest)
   }
   shellCache.set(key, entry)
+}
+
+function isShellEntryFresh(
+  entry: ShellCacheEntry | undefined,
+  stat: BigIntStats
+): entry is ShellCacheEntry {
+  return Boolean(
+    entry &&
+    entry.dev === stat.dev &&
+    entry.ino === stat.ino &&
+    entry.size === stat.size &&
+    entry.mtimeNs === stat.mtimeNs
+  )
 }
 
 function sendShellNotBuilt(response: ServerResponse): void {
@@ -83,6 +99,12 @@ export async function serveShellFile(
     response.end(JSON.stringify({ error: 'not_in_allowlist' }))
     return
   }
+  const pref = negotiateEncodingPreference(request?.headers['accept-encoding'])
+  const { encoding, allowIdentityFallback } = pref
+  if (encoding === 'identity' && !allowIdentityFallback) {
+    writeNotAcceptableEncoding(response)
+    return
+  }
   const fullPath = path.resolve(shellDir, spec.file)
   const opened = await openRegularFileNoFollow(fullPath)
   if (!opened) {
@@ -90,42 +112,25 @@ export async function serveShellFile(
     return
   }
   const { handle, stat } = opened
-  const pref = negotiateEncodingPreference(request?.headers['accept-encoding'])
-  const { encoding, allowIdentityFallback } = pref
-  if (!allowIdentityFallback) {
-    let encoded: EncodedStaticAsset | null = null
-    try {
-      const raw = await handle.readFile()
-      encoded = await compressAssetBuffer(raw, encoding, { allowIdentityFallback: false })
-    } catch {
-      encoded = null
-    } finally {
-      await handle.close().catch(() => undefined)
-    }
-    if (!encoded) {
-      sendShellNotBuilt(response)
-      return
-    }
-    writeStaticAssetResponse(response, {
-      body: encoded.body,
-      contentType: spec.type,
-      csp: CSP,
-      cacheControl: 'no-store',
-      encoding: encoded.encoding,
-      compressible: true,
-    })
-    return
-  }
-  const cacheKey = `${fullPath}\0${encoding}`
-  const cached = shellCache.get(cacheKey)
+  const baseKey = `${fullPath}\0${encoding}`
+  const cacheKey = allowIdentityFallback ? baseKey : `${baseKey}\0strict`
+  const baseCached = shellCache.get(baseKey)
+  let hitKey = baseKey
+  let cached: ShellCacheEntry | undefined
   if (
-    cached &&
-    cached.dev === stat.dev &&
-    cached.ino === stat.ino &&
-    cached.size === stat.size &&
-    cached.mtimeNs === stat.mtimeNs
+    isShellEntryFresh(baseCached, stat) &&
+    (allowIdentityFallback || baseCached.encoded.encoding === encoding)
   ) {
-    setShellCacheEntry(cacheKey, cached)
+    cached = baseCached
+  } else if (!allowIdentityFallback) {
+    const strictCached = shellCache.get(cacheKey)
+    if (isShellEntryFresh(strictCached, stat)) {
+      hitKey = cacheKey
+      cached = strictCached
+    }
+  }
+  if (cached) {
+    setShellCacheEntry(hitKey, cached)
     await handle.close().catch(() => undefined)
     writeStaticAssetResponse(response, {
       body: cached.encoded.body,
@@ -148,8 +153,13 @@ export async function serveShellFile(
     work = (async (): Promise<EncodedStaticAsset | null> => {
       try {
         const raw = await handle.readFile()
-        const encoded = await compressAssetBuffer(raw, encoding)
-        setShellCacheEntry(cacheKey, {
+        const encoded = await compressAssetBuffer(raw, encoding, { allowIdentityFallback })
+        const reusableByDefault =
+          allowIdentityFallback ||
+          (encoded.encoding === encoding &&
+            raw.byteLength >= MIN_COMPRESS_BYTES &&
+            encoded.body.byteLength < raw.byteLength)
+        setShellCacheEntry(reusableByDefault ? baseKey : cacheKey, {
           dev: stat.dev,
           ino: stat.ino,
           size: stat.size,

@@ -18,10 +18,6 @@ export interface CompressAssetOptions {
   readonly allowIdentityFallback?: boolean
 }
 
-export interface OpenRegularFileOptions {
-  readonly openFlags?: number
-}
-
 export interface EncodedStaticAsset {
   readonly body: Buffer
   readonly encoding: ContentEncoding
@@ -121,12 +117,8 @@ export function negotiateEncoding(acceptEncoding: string | string[] | undefined)
  * Performs an `lstat` + `(dev, ino)` identity check so symlinks are rejected even
  * on platforms where `O_NOFOLLOW` is unavailable (e.g. Windows).
  */
-export async function openRegularFileNoFollow(
-  filePath: string,
-  options?: OpenRegularFileOptions
-): Promise<OpenedRegularFile | null> {
+export async function openRegularFileNoFollow(filePath: string): Promise<OpenedRegularFile | null> {
   const flags =
-    options?.openFlags ??
     fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
   let handle: fsPromises.FileHandle | null = null
   try {
@@ -196,6 +188,17 @@ export async function compressAssetBuffer(
 
 export function isResponseClosed(response: ServerResponse): boolean {
   return Boolean(response.destroyed || response.writableEnded || response.headersSent)
+}
+
+export function writeNotAcceptableEncoding(response: ServerResponse): void {
+  if (isResponseClosed(response)) return
+  response.writeHead(406, {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    vary: 'Accept-Encoding',
+  })
+  response.end(JSON.stringify({ error: 'not_acceptable' }))
 }
 
 export function writeStaticAssetResponse(

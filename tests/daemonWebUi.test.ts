@@ -186,17 +186,56 @@ describe('daemon/webUi startup-manifest static server', () => {
     expect(zlib.brotliDecompressSync(r2.rawBody()).toString('utf8')).toBe(jsPayload)
     expect(brSpy).toHaveBeenCalledTimes(1)
 
-    const gzResp = makeFakeResponse()
+    const serve = async (m: NonNullable<typeof manifest>, route: string, ae?: string) => {
+      const resp = makeFakeResponse()
+      const served = await serveWebUiRequest(m, route, resp.res, makeFakeRequest(ae))
+      return { served, resp }
+    }
+
+    const gz = await serve(manifest, '/assets/bundle-abc.js', 'br;q=0, gzip')
+    expect(gz.served).toBe(true)
+    expect(gz.resp.headers()['content-encoding']).toBe('gzip')
+    expect(zlib.gunzipSync(gz.resp.rawBody()).toString('utf8')).toBe(jsPayload)
+
+    // Strict `br, identity;q=0` reuses the already-cached `br` entry without recompressing.
+    const strictBr = await serve(manifest, '/assets/bundle-abc.js', 'br, identity;q=0')
+    expect(strictBr.served).toBe(true)
+    expect(strictBr.resp.status()).toBe(200)
+    expect(strictBr.resp.headers()['content-encoding']).toBe('br')
+    expect(brSpy).toHaveBeenCalledTimes(1)
+
+    // Explicit `identity;q=1` beats lower-q compression; `identity;q=0` alone returns 406.
+    const idResp = await serve(manifest, '/assets/bundle-abc.js', 'identity;q=1, gzip;q=0.1')
+    expect(idResp.served).toBe(true)
+    expect(idResp.resp.status()).toBe(200)
+    expect(idResp.resp.headers()['content-encoding']).toBeUndefined()
+
+    const rejected = await serve(manifest, '/assets/bundle-abc.js', 'identity;q=0')
+    expect(rejected.served).toBe(true)
+    expect(rejected.resp.status()).toBe(406)
+    expect(rejected.resp.headers().vary).toBe('Accept-Encoding')
+
+    // Small immutable asset caches strict gzip separately without poisoning normal `gzip` requests.
+    const tinyPayload = 'export const n = 1;'
+    writeFileSync(path.join(assetsDir, 'tiny.js'), tinyPayload)
+    const manifestSmall = buildWebUiManifest(root)
+    expect(manifestSmall).not.toBeNull()
+    if (!manifestSmall) return
+    const gzSpy = vi.spyOn(zlib, 'gzip')
     expect(
-      await serveWebUiRequest(
-        manifest,
-        '/assets/bundle-abc.js',
-        gzResp.res,
-        makeFakeRequest('br;q=0, gzip')
-      )
-    ).toBe(true)
-    expect(gzResp.headers()['content-encoding']).toBe('gzip')
-    expect(zlib.gunzipSync(gzResp.rawBody()).toString('utf8')).toBe(jsPayload)
+      (await serve(manifestSmall, '/assets/tiny.js', 'gzip')).resp.headers()['content-encoding']
+    ).toBeUndefined()
+    const [strictTiny1, strictTiny2] = await Promise.all([
+      serve(manifestSmall, '/assets/tiny.js', 'gzip, identity;q=0'),
+      serve(manifestSmall, '/assets/tiny.js', 'gzip, identity;q=0'),
+    ])
+    expect(strictTiny1.resp.headers()['content-encoding']).toBe('gzip')
+    expect(strictTiny2.resp.headers()['content-encoding']).toBe('gzip')
+    expect(zlib.gunzipSync(strictTiny1.resp.rawBody()).toString('utf8')).toBe(tinyPayload)
+    expect(gzSpy).toHaveBeenCalledTimes(1)
+    expect(
+      (await serve(manifestSmall, '/assets/tiny.js', 'gzip')).resp.headers()['content-encoding']
+    ).toBeUndefined()
 
     // Swapping an uncached asset for a symlink after manifest build is rejected via O_NOFOLLOW.
     const swappedPath = path.join(assetsDir, 'swapped.js')
