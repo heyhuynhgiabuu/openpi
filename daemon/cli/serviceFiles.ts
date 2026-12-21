@@ -207,7 +207,7 @@ export function parseServiceDataDir(platform: ServicePlatform, content: string):
   return match?.[1] ? unquoteSystemdExecArg(match[1]) : null
 }
 
-function canonicalizePath(target: string): string {
+export function canonicalizePath(target: string): string {
   const resolved = path.resolve(target)
   try {
     return fs.realpathSync.native(resolved)

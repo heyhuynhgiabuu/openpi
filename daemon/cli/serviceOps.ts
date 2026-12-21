@@ -15,6 +15,7 @@ import {
   type ServiceRunner,
 } from './serviceBackends'
 import {
+  canonicalizePath,
   sanitizeServicePathEnv,
   serviceFilePath,
   serviceLogPath,
@@ -88,17 +89,11 @@ function handleInstall(
 }
 
 function handleRestart(
-  rest: readonly string[],
+  ifRunning: boolean,
   ctx: BackendCtx,
   dataDir: string,
   repoRoot: string
 ): number {
-  const ifRunning = rest.includes('--if-running')
-  const unknown = rest.filter((arg) => arg !== '--if-running')
-  if (unknown.length > 0) {
-    ctx.writeErr(`Unknown option for 'openpi restart': ${unknown[0]}`)
-    return 2
-  }
   if (!fs.existsSync(ctx.filePath)) {
     if (ifRunning) return 2
     ctx.writeErr(
@@ -152,7 +147,7 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
     const hasExplicitOverride = Boolean(override?.trim() || env.OPENPI_DATA_DIR?.trim())
     if (hasExplicitOverride) {
       const requested = resolveServiceDataDir(effectiveEnv, platform, override)
-      if (path.resolve(requested) !== path.resolve(installed)) {
+      if (canonicalizePath(requested) !== canonicalizePath(installed)) {
         writeErr(
           `Installed service uses --data-dir ${installed}; re-run 'openpi service install --data-dir ${requested}' to switch directories.`
         )
@@ -204,13 +199,14 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
     return stopServiceBackend(ctx)
   }
   if (sub === 'restart') {
-    if (json) {
-      writeErr(`Unknown option for 'openpi restart': --json`)
+    const unknown = rest.filter((arg) => arg !== '--if-running')
+    if (json || unknown.length > 0) {
+      writeErr(`Unknown option for 'openpi restart': ${json ? '--json' : unknown[0]}`)
       return 2
     }
     const unitDataDir = resolveUnitDataDir()
     if (!unitDataDir) return 1
-    return handleRestart(rest, ctx, unitDataDir, options.repoRoot)
+    return handleRestart(rest.includes('--if-running'), ctx, unitDataDir, options.repoRoot)
   }
   if (sub === 'uninstall') {
     if (rest.length > 0 || json) {

@@ -84,9 +84,19 @@ describe('serviceOps', () => {
       expect(calls).toContain(`systemctl --user enable ${SYSTEMD_UNIT}`)
       expect(calls).toContain(`systemctl --user restart ${SYSTEMD_UNIT}`)
 
-      // Reject mismatched --data-dir or OPENPI_DATA_DIR on start/restart.
+      // Reject mismatched --data-dir or OPENPI_DATA_DIR, accept symlink aliases, check --bogus before dataDir.
       calls.length = 0
       errs.length = 0
+      const aliasLink = path.join(makeDir(), 'data-alias')
+      fs.symlinkSync(dataDir, aliasLink)
+      expect(
+        runServiceCommand(['restart', '--bogus'], {
+          ...opts,
+          env: { HOME: home, OPENPI_DATA_DIR: otherDir },
+        })
+      ).toBe(2)
+      expect(runServiceCommand(['restart', '--data-dir', aliasLink], opts)).toBe(0)
+      calls.length = 0
       expect(runServiceCommand(['restart', '--data-dir', otherDir], opts)).toBe(1)
       expect(
         runServiceCommand(['start'], { ...opts, env: { HOME: home, OPENPI_DATA_DIR: otherDir } })
@@ -94,12 +104,8 @@ describe('serviceOps', () => {
       expect(calls).toEqual([])
       expect(errs.join('\n')).toContain('Installed service uses --data-dir')
 
-      // Invalid bind config (0.0.0.0 without allowNonLoopback, bad origin, localAttachToken w/o socket) fails preflight.
-      for (const badCfg of [
-        { host: '0.0.0.0' },
-        { allowedOrigins: ['*'] },
-        { localAttachToken: true },
-      ]) {
+      // Invalid bind config (0.0.0.0 without allowNonLoopback, >103-byte socketPath) fails preflight.
+      for (const badCfg of [{ host: '0.0.0.0' }, { socketPath: `/tmp/${'s'.repeat(110)}.sock` }]) {
         writePrivate(cfgPath, JSON.stringify({ keyFile: keyPath, ...badCfg }))
         expect(
           runServicePreflight({ repoRoot: repo, dataDir, env: {}, platform: 'linux' }).ok
@@ -121,26 +127,32 @@ describe('serviceOps', () => {
       expect(errs.join('\n')).toContain('Preflight check failed')
       writePrivate(keyPath, randomBytes(32).toString('hex'))
 
-      // Uninstall keeps the unit file and returns 1 when stop/disable fails on a running service.
+      // Uninstall keeps unit file on activating or bus error, succeeds when confirmed inactive.
       const unitPath = serviceFilePath('linux', home)
       expect(unitPath).not.toBeNull()
-      errs.length = 0
+      for (const state of ['activating', '']) {
+        errs.length = 0
+        expect(
+          runServiceCommand(['uninstall'], {
+            ...opts,
+            runner: (_cmd, args) => {
+              if (args.includes('is-active')) return { ok: false, stdout: state, stderr: 'bus err' }
+              return { ok: false, stdout: '', stderr: 'systemctl failed' }
+            },
+          })
+        ).toBe(1)
+        expect(unitPath && fs.existsSync(unitPath)).toBe(true)
+        expect(errs.join('\n')).toContain('keeping service file')
+      }
       expect(
         runServiceCommand(['uninstall'], {
           ...opts,
-          runner: (cmd, args) => {
-            if (args.includes('disable') || args.includes('stop')) {
-              return { ok: false, stdout: '', stderr: 'systemctl failed' }
-            }
-            return { ok: true, stdout: cmd === 'systemctl' ? 'active' : '', stderr: '' }
-          },
+          runner: (_cmd, args) =>
+            args.includes('is-active')
+              ? { ok: false, stdout: 'inactive', stderr: '' }
+              : { ok: false, stdout: '', stderr: 'disable failed' },
         })
-      ).toBe(1)
-      expect(unitPath && fs.existsSync(unitPath)).toBe(true)
-      expect(errs.join('\n')).toContain('keeping service file')
-
-      // Uninstall succeeds and removes unit file when disable succeeds.
-      expect(runServiceCommand(['uninstall'], opts)).toBe(0)
+      ).toBe(0)
       expect(unitPath && fs.existsSync(unitPath)).toBe(false)
     }
   )

@@ -82,10 +82,14 @@ export function runServicePreflight(opts: {
   }
   if (parsedConfig) {
     try {
+      const socketPath =
+        parsedConfig.socketPath && !path.isAbsolute(parsedConfig.socketPath)
+          ? path.resolve(opts.repoRoot, parsedConfig.socketPath)
+          : parsedConfig.socketPath
       resolveDaemonBind({
         host: parsedConfig.host,
         port: parsedConfig.port,
-        socketPath: parsedConfig.socketPath,
+        socketPath,
         allowNonLoopback: parsedConfig.allowNonLoopback,
         platform: opts.platform,
       })

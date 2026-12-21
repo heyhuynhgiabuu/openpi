@@ -210,10 +210,26 @@ export function unloadServiceBackend(ctx: BackendCtx): boolean {
   }
   const disabled = ctx.runner('systemctl', ['--user', 'disable', '--now', SYSTEMD_UNIT])
   if (disabled.ok) return true
-  if (!isServiceRunning(ctx)) return true
+  const isConfirmedStopped = (): { stopped: boolean; stderr: string } => {
+    const st = ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT])
+    const state = st.stdout.trim()
+    return {
+      stopped: !st.ok && (state === 'inactive' || state === 'failed' || state === 'unknown'),
+      stderr: st.stderr,
+    }
+  }
+  const before = isConfirmedStopped()
+  if (before.stopped) {
+    if (disabled.stderr) ctx.writeErr(`Warning: ${disabled.stderr}`)
+    return true
+  }
   const stopped = ctx.runner('systemctl', ['--user', 'stop', SYSTEMD_UNIT])
-  if (stopped.ok && !isServiceRunning(ctx)) return true
-  const detail = stopped.stderr || disabled.stderr
+  const after = isConfirmedStopped()
+  if (stopped.ok && after.stopped) {
+    if (disabled.stderr) ctx.writeErr(`Warning: ${disabled.stderr}`)
+    return true
+  }
+  const detail = stopped.stderr || disabled.stderr || after.stderr || before.stderr
   if (detail) ctx.writeErr(detail)
   ctx.writeErr(`Failed to stop ${SYSTEMD_UNIT}; keeping service file at ${ctx.filePath}.`)
   return false
