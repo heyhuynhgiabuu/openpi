@@ -5,6 +5,7 @@ import { controlPairResultSchema, controlStatusResultSchema } from '../controlPr
 import { inspectDaemonLock } from '../lock'
 import { errorCodeOf } from '../lockGuard'
 import { encodeQrMatrix, renderQrTerminal } from './qrTerminal'
+import { formatControlStatus } from './statusFormat'
 import {
   resolveCliDataDir,
   resolveLiveControlSocket,
@@ -94,21 +95,7 @@ export async function runStatusCommand(
       writeOut(JSON.stringify(parsed))
       return 0
     }
-    writeOut(
-      [
-        `State:       ${parsed.state}`,
-        `PID:         ${parsed.pid}`,
-        `Version:     ${parsed.version}`,
-        `Endpoint:    ${parsed.endpoint}`,
-        `UI:          ${parsed.ui}`,
-        `Control:     ${parsed.controlEnabled ? 'enabled' : 'disabled'}`,
-        `Cipher:      ${parsed.cipherSource}`,
-        `Workspaces:  ${parsed.workspaceCount}`,
-        `Devices:     ${parsed.activeDeviceCount} active`,
-        `Data dir:    ${parsed.dataDir}`,
-        `Started at:  ${parsed.startedAt}`,
-      ].join('\n')
-    )
+    writeOut(formatControlStatus(parsed))
     return 0
   }
   const fallbackState =

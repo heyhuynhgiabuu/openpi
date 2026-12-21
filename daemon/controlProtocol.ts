@@ -35,6 +35,24 @@ export const controlResponseSchema = z.discriminatedUnion('ok', [
 
 export type ControlResponse = z.infer<typeof controlResponseSchema>
 
+export const controlMetricsSchema = z.object({
+  uptimeSec: z.number().nonnegative(),
+  rssBytes: z.number().int().nonnegative(),
+  heapUsedBytes: z.number().int().nonnegative(),
+  heapTotalBytes: z.number().int().nonnegative(),
+  externalBytes: z.number().int().nonnegative(),
+  eventLoopUtilization: z.number().min(0).max(1),
+  eventLoopActiveMs: z.number().nonnegative(),
+  eventLoopIdleMs: z.number().nonnegative(),
+  sseClients: z.number().int().nonnegative(),
+  ptySessions: z.number().int().nonnegative(),
+  sqliteBytes: z.number().int().nonnegative().nullable(),
+  sqliteWalBytes: z.number().int().nonnegative(),
+  logBytes: z.number().int().nonnegative().nullable(),
+})
+
+export type ControlMetrics = z.infer<typeof controlMetricsSchema>
+
 export const controlStatusResultSchema = z.object({
   state: z.enum(['starting', 'running', 'stopping']),
   pid: z.number().int().positive(),
@@ -52,6 +70,7 @@ export const controlStatusResultSchema = z.object({
   cipherSource: z.enum(['key_file', 'credentials_dir', 'env', 'unavailable']),
   workspaceCount: z.number().int().nonnegative(),
   activeDeviceCount: z.number().int().nonnegative(),
+  metrics: controlMetricsSchema.optional(),
 })
 
 export type ControlStatusResult = z.infer<typeof controlStatusResultSchema>

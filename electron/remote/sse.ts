@@ -1,19 +1,7 @@
 /**
- * remote/sse — the session-event fan-out tap.
- *
- * One producer, two consumers: main already fans validated AgentSessionEvents
- * out to the desktop renderer (messages.ts); the remote stream subscribes to
- * the same dispatch so the phone sees the same envelopes. Events are filtered
- * to the P0 subset and serialized as Server-Sent Events. The gate registry
- * contributes a synthetic gate_update snapshot whenever a gate opens, settles,
- * or expires; every new stream also gets one immediately on attach so the PWA
- * can render the pending-gate badge without an extra round-trip.
- *
- * Transport notes: SSE is one-way (server → phone), which removes the
- * hand-rolled WS frame parser from the trust boundary entirely. The token
- * stays in the Authorization header — never a query string, so nothing
- * secret lands in logs. The PWA consumes this with fetch-streaming: native
- * EventSource cannot set custom headers.
+ * remote/sse — one-way SSE session-event fan-out (server -> client).
+ * Bearer stays in Authorization header (fetch-streaming; EventSource cannot set headers).
+ * Emits an initial gate_update snapshot on attach for pending-gate badges.
  */
 
 import type { ServerResponse } from 'node:http'
@@ -138,7 +126,7 @@ export class SseHub {
       }
     }
     this.attachView(client)
-    if (this.clients.size === 1 && !this.keepalive) {
+    if (this.clients.size > 0 && !this.keepalive) {
       this.keepalive = setInterval(() => this.keepaliveTick(), KEEPALIVE_MS)
       this.keepalive.unref()
     }
@@ -278,6 +266,10 @@ export class SseHub {
 
   private cleanupClient(client: SseClient): void {
     this.clients.delete(client)
+    if (this.clients.size === 0 && this.keepalive) {
+      clearInterval(this.keepalive)
+      this.keepalive = null
+    }
     client.viewGeneration += 1
     const stop = client.stopView
     client.stopView = null

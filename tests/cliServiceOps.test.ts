@@ -231,6 +231,33 @@ describe('serviceOps', () => {
         })
       ).toBe(0)
       expect(logOut.join('')).toBe('hello log\n')
+
+      // `openpi start` rotates an oversized log only when the service and lock are stopped.
+      const svcLog = serviceLogPath(dataDir)
+      fs.truncateSync(svcLog, 10 * 1024 * 1024 + 1)
+      expect(
+        runServiceCommand(['start'], {
+          ...darwinOpts,
+          runner: (_cmd, args) =>
+            args.includes('list')
+              ? { ok: true, stdout: '"PID" = 12345;', stderr: '' }
+              : { ok: true, stdout: '', stderr: '' },
+        })
+      ).toBe(0)
+      expect(fs.statSync(svcLog).size).toBe(10 * 1024 * 1024 + 1)
+      expect(fs.existsSync(`${svcLog}.1`)).toBe(false)
+
+      expect(
+        runServiceCommand(['start'], {
+          ...darwinOpts,
+          runner: (_cmd, args) =>
+            args.includes('list')
+              ? { ok: false, stdout: '', stderr: '' }
+              : { ok: true, stdout: '', stderr: '' },
+        })
+      ).toBe(0)
+      expect(fs.statSync(svcLog).size).toBe(0)
+      expect(fs.statSync(`${svcLog}.1`).size).toBe(10 * 1024 * 1024 + 1)
     }
   )
 })

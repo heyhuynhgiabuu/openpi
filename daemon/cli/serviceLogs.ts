@@ -89,7 +89,7 @@ export function readLastLogLines(logPath: string, maxLines: number, maxBytes = 5
 }
 
 function defaultTail(logPath: string, lines: number): number {
-  const res = spawnSync('tail', ['-n', String(lines), '-f', '--', logPath], { stdio: 'inherit' })
+  const res = spawnSync('tail', ['-n', String(lines), '-F', '--', logPath], { stdio: 'inherit' })
   if (res.signal === 'SIGINT' || res.signal === 'SIGTERM') return 0
   return res.status ?? 1
 }

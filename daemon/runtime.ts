@@ -255,6 +255,10 @@ export async function startOpenPiDaemon(
         deviceStore,
         sessionIndex,
         onSessionIndexChanged,
+        getLiveCounts: () => ({
+          sseClients: hub?.clientCount() ?? 0,
+          ptySessions: interactive?.ptyWs.activeSessionCount() ?? 0,
+        }),
       },
       onExternalStop: () => {
         if (options.onExternalStop) options.onExternalStop()

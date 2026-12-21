@@ -8,6 +8,7 @@ import { runAuthCommand, runKeyInitCommand, runWorkspaceAddCommand } from './cli
 import { runDevicesOfflineCommand, runWorkspaceListOffline } from './cliOfflineCommands'
 import { readDaemonConfig } from './daemonConfig'
 import { resolveHeadlessHostConfig } from './hostConfig'
+import { attachLogRotationObserver } from './logObserver'
 import { startOpenPiDaemon } from './runtime'
 
 function defaultShellDirFromBundle(): string {
@@ -85,6 +86,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     ? { ...process.env, OPENPI_DATA_DIR: args.dataDir }
     : process.env
   const hostConfig = resolveHeadlessHostConfig({ env: effectiveEnv, version: pkg.version })
+  const logObserver = attachLogRotationObserver(path.join(hostConfig.dataDir, 'daemon.log'))
   const cfg = readDaemonConfig(hostConfig.dataDir)
 
   const socketPath = explicitFlags.has('socketPath')
@@ -145,6 +147,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     console.log(JSON.stringify({ event: 'shutting_down', signal }))
     const active = daemonRef
     if (!active) {
+      logObserver.dispose()
       process.exitCode = 0
       return
     }
@@ -157,26 +160,35 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
         console.error(error instanceof Error ? error.message : String(error))
         process.exitCode = 1
       })
+      .finally(() => {
+        logObserver.dispose()
+      })
   }
 
-  const daemon = await startOpenPiDaemon({
-    dataDir: hostConfig.dataDir,
-    host,
-    port,
-    socketPath,
-    localAttachToken,
-    shellDir,
-    webUiDir,
-    uiMode,
-    workspaces: args.workspaces,
-    allowNonLoopback,
-    trustProxy,
-    allowedOrigins,
-    controlEnabled,
-    keyFile: cfg?.keyFile,
-    version: pkg.version,
-    onExternalStop: () => shutdown('control_stop'),
-  })
+  let daemon: Awaited<ReturnType<typeof startOpenPiDaemon>>
+  try {
+    daemon = await startOpenPiDaemon({
+      dataDir: hostConfig.dataDir,
+      host,
+      port,
+      socketPath,
+      localAttachToken,
+      shellDir,
+      webUiDir,
+      uiMode,
+      workspaces: args.workspaces,
+      allowNonLoopback,
+      trustProxy,
+      allowedOrigins,
+      controlEnabled,
+      keyFile: cfg?.keyFile,
+      version: pkg.version,
+      onExternalStop: () => shutdown('control_stop'),
+    })
+  } catch (error) {
+    logObserver.dispose()
+    throw error
+  }
   daemonRef = daemon
 
   const endpoint = daemon.socketPath
