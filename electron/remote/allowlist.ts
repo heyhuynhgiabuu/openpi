@@ -41,17 +41,20 @@ export type RemoteHandlerId =
   | 'shell'
   | 'web-asset'
   | 'rpc'
+  | 'file-session'
+  | 'file-logout'
+  | 'files'
 
 export interface RemoteRoute {
-  method: 'GET' | 'POST'
+  method: 'GET' | 'POST' | 'HEAD'
   pattern: string
   handler: RemoteHandlerId
   /**
    * 'pairing' = one-time pairing code, 'bearer' = paired device token,
-   * 'none' = public static shell (no secrets in the files, all data routes
-   * stay bearer-gated).
+   * 'file-cookie' = opaque short-TTL `/api/files/` cookie bound to deviceId,
+   * 'none' = public static shell / cookie clear.
    */
-  auth: 'pairing' | 'bearer' | 'none'
+  auth: 'pairing' | 'bearer' | 'file-cookie' | 'none'
 }
 
 export const REMOTE_ROUTES: readonly RemoteRoute[] = [
@@ -67,6 +70,10 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'GET', pattern: '/manifest.webmanifest', handler: 'web-asset', auth: 'none' },
   { method: 'GET', pattern: '/assets/:file', handler: 'web-asset', auth: 'none' },
   { method: 'POST', pattern: '/api/rpc/:method', handler: 'rpc', auth: 'bearer' },
+  { method: 'POST', pattern: '/api/files/session', handler: 'file-session', auth: 'bearer' },
+  { method: 'POST', pattern: '/api/files/logout', handler: 'file-logout', auth: 'none' },
+  { method: 'GET', pattern: '/api/files', handler: 'files', auth: 'file-cookie' },
+  { method: 'HEAD', pattern: '/api/files', handler: 'files', auth: 'file-cookie' },
   { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },
   { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
   { method: 'GET', pattern: '/api/workspaces', handler: 'workspaces', auth: 'bearer' },

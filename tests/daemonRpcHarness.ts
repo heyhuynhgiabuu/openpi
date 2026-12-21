@@ -115,6 +115,7 @@ export async function setupRpcTestServer(options: {
     onSessionIndexChanged: () => undefined,
     onNotificationsChanged: async () => undefined,
     onPermissionsChanged: () => undefined,
+    isConversationAuthorized: async () => false,
   })
 
   let serveWebUi: ((pathname: string, res: http.ServerResponse) => boolean) | undefined

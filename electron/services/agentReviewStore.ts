@@ -1,13 +1,25 @@
 /**
- * Agent review store — Electron main process only.
+ * Agent review store — host process only (Electron main or openpi-daemon).
  *
- * Owns the in-memory review items and the window that receives change
+ * Owns the in-memory review items and listener callbacks for change
  * notifications. Capture and review actions go through these primitives, so the
  * store stays the only writer of review state.
  */
-import type { BrowserWindow } from 'electron'
 import { type AgentReviewChange, type AgentReviewSummary, IPC } from '../../src/lib/ipc'
 import { computeReviewHunks, createUnifiedDiff, type ReviewHunk } from './agentReviewDiff'
+
+export interface AgentReviewWindowLike {
+  isDestroyed(): boolean
+  webContents: {
+    send(channel: string, payload: unknown): void
+  }
+}
+
+export type AgentReviewChangedListener = (
+  cwd: string | null | undefined,
+  sessionKey: string | null | undefined,
+  summary: AgentReviewSummary
+) => void
 
 export type StoredChange = AgentReviewChange & {
   cwd: string
@@ -28,11 +40,19 @@ interface ChangeContent {
 }
 
 const changes = new Map<string, StoredChange>()
-let mainWindow: BrowserWindow | null = null
+const listeners = new Set<AgentReviewChangedListener>()
+let mainWindow: AgentReviewWindowLike | null = null
 let changeSequence = 0
 
-export function setAgentReviewWindow(window: BrowserWindow | null): void {
+export function setAgentReviewWindow(window: AgentReviewWindowLike | null): void {
   mainWindow = window
+}
+
+export function onAgentReviewChanged(listener: AgentReviewChangedListener): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 export function nextChangeId(): string {
@@ -85,8 +105,11 @@ export function getAgentReviewSummary(
 }
 
 export function emitChanged(cwd?: string | null, sessionKey?: string | null): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  mainWindow.webContents.send(IPC.AGENT_REVIEW_CHANGED, getAgentReviewSummary(cwd, sessionKey))
+  const hasWindow = mainWindow !== null && !mainWindow.isDestroyed()
+  if (!hasWindow && listeners.size === 0) return
+  const summary = getAgentReviewSummary(cwd, sessionKey)
+  if (hasWindow) mainWindow?.webContents.send(IPC.AGENT_REVIEW_CHANGED, summary)
+  for (const listener of [...listeners]) listener(cwd, sessionKey, summary)
 }
 
 /**

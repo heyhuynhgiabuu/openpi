@@ -78,6 +78,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
         onSessionIndexChanged: () => undefined,
         onNotificationsChanged: async () => undefined,
         onPermissionsChanged: () => undefined,
+        isConversationAuthorized: async () => false,
       })
 
       const client = createDaemonClient({
@@ -155,6 +156,8 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
       rpc,
       openGlobalEvents,
       openConversationEvents: vi.fn(() => vi.fn()),
+      openFileSession: vi.fn(async () => undefined),
+      closeFileSession: vi.fn(async () => undefined),
     }
     const adapter = createWebOpenPiAdapter({
       client,

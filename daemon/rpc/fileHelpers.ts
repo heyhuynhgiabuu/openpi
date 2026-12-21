@@ -1,0 +1,77 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import type { ListDirectoryResult } from '../../src/lib/ipc'
+import { isGitMetadataPath } from '../../electron/ipc/fileGuards'
+import { checkProtectedPath } from '../../electron/services/protectedPaths'
+import { isPathInside } from '../hostConfig'
+import { RpcError } from './types'
+
+export function assertPathUnprotected(fullPath: string, cwd: string, action: string): void {
+  const violation = checkProtectedPath(fullPath, cwd)
+  if (violation) {
+    throw new RpcError(
+      403,
+      violation.level === 'soft' ? 'confirmation_required' : 'protected_path',
+      `Refusing to ${action} protected path: ${violation.reason}`
+    )
+  }
+}
+
+export function assertDirCopySafe(srcDir: string, cwd: string): void {
+  const stack = [srcDir]
+  while (stack.length > 0) {
+    const dir = stack.pop() ?? srcDir
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const child = path.join(dir, entry.name)
+      if (entry.isSymbolicLink()) {
+        throw new RpcError(403, 'forbidden_path', 'Refusing to copy symlinks')
+      }
+      if (isGitMetadataPath(path.relative(cwd, child))) {
+        throw new RpcError(403, 'protected_path', 'Refusing to copy Git metadata')
+      }
+      assertPathUnprotected(child, cwd, 'copy')
+      if (entry.isDirectory()) stack.push(child)
+    }
+  }
+}
+
+export function listWorkspaceDirectory(cwd: string, relPath: string): ListDirectoryResult {
+  const full = path.resolve(cwd, relPath)
+  if (!isPathInside(cwd, full)) return []
+  try {
+    const realRoot = fs.realpathSync(cwd)
+    const realFull = fs.realpathSync(full)
+    if (!isPathInside(realRoot, realFull)) return []
+    const entries: ListDirectoryResult = []
+    for (const entry of fs.readdirSync(realFull, { withFileTypes: true })) {
+      const entryPath = path.join(realFull, entry.name)
+      if (entry.isDirectory()) {
+        entries.push({
+          name: entry.name,
+          path: path.join(relPath, entry.name),
+          isDirectory: true,
+        })
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        entries.push({
+          name: entry.name,
+          path: path.join(relPath, entry.name),
+          isDirectory: false,
+        })
+      } else if (entry.isSymbolicLink()) {
+        const target = fs.realpathSync(entryPath)
+        if (!isPathInside(realRoot, target)) continue
+        const stat = fs.statSync(target)
+        if (stat.isDirectory() || (stat.isFile() && entry.name.endsWith('.md'))) {
+          entries.push({
+            name: entry.name,
+            path: path.join(relPath, entry.name),
+            isDirectory: stat.isDirectory(),
+          })
+        }
+      }
+    }
+    return entries
+  } catch {
+    return []
+  }
+}

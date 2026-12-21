@@ -12,7 +12,7 @@ import type {
 import { IPC, listDirectoryRequestSchema, readSkillFileRequestSchema } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { discoverSubagentPresets } from '../pi/durable/subagentAgents'
-import { isPathInside } from '../services/shellEnv'
+import { isPathInside } from '../../daemon/hostConfig'
 import { getDefaultPiAgentDir, listTaskAgents } from '../services/taskAgents'
 import type { DurableMainHost } from '../session/durableMainHost'
 import { listRemoteWorkspaceDir } from './remoteFiles'

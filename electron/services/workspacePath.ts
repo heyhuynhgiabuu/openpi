@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { isPathInside } from './shellEnv'
+import { isPathInside } from '../../daemon/hostConfig'
 
 function lstatIfPresent(filePath: string): fs.Stats | null {
   try {
@@ -11,7 +11,7 @@ function lstatIfPresent(filePath: string): fs.Stats | null {
   }
 }
 
-function assertNoSymlinkComponents(root: string, target: string, action: string): void {
+export function assertNoSymlinkComponents(root: string, target: string, action: string): void {
   const relative = path.relative(root, target)
   let current = root
   for (const segment of relative.split(path.sep).filter(Boolean)) {

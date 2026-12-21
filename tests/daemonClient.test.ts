@@ -68,6 +68,7 @@ async function startTestDaemon() {
     onSessionIndexChanged: () => undefined,
     onNotificationsChanged: async () => undefined,
     onPermissionsChanged: () => undefined,
+    isConversationAuthorized: async () => false,
   })
   const rows: Array<{
     id: number

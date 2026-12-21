@@ -105,6 +105,11 @@ export class RemoteAuth {
     this.pending = null
   }
 
+  /** Read-only check that `deviceId` has not been revoked (does not write `last_seen_at`). */
+  isDeviceActive(deviceId: number): Promise<boolean> {
+    return this.store.isActive(deviceId)
+  }
+
   /** Revokes a paired device immediately; its token stops verifying. */
   async revokeDevice(deviceId: number): Promise<boolean> {
     return this.store.revoke(deviceId, new Date(this.now()))

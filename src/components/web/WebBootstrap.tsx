@@ -69,6 +69,7 @@ export function WebBootstrap() {
     token = null
     writeStoredToken(null)
     writeStoredActiveSession(null)
+    void client.closeFileSession().catch(() => undefined)
     teardownAdapter()
     setBootError(null)
     setPairError(message ?? null)

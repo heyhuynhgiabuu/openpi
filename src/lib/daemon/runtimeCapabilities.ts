@@ -25,11 +25,20 @@ export const DESKTOP_RUNTIME_CAPABILITIES: Readonly<RuntimeCapabilities> = {
 const [capabilities, setCapabilities] = createSignal<RuntimeCapabilities>({
   ...DESKTOP_RUNTIME_CAPABILITIES,
 })
+const [webCwd, setWebCwd] = createSignal<string | null>(null)
 
 let unpairHandler: (() => void) | null = null
 
 export function runtimeCapabilities(): RuntimeCapabilities {
   return capabilities()
+}
+
+export function activeWebCwd(): string | null {
+  return webCwd()
+}
+
+export function setActiveWebCwd(cwd: string | null): void {
+  setWebCwd(cwd)
 }
 
 export function setRuntimeCapabilities(patch: Partial<RuntimeCapabilities>): void {
@@ -38,6 +47,7 @@ export function setRuntimeCapabilities(patch: Partial<RuntimeCapabilities>): voi
 
 export function resetRuntimeCapabilities(): void {
   setCapabilities({ ...DESKTOP_RUNTIME_CAPABILITIES })
+  setWebCwd(null)
 }
 
 export function registerWebUnpairHandler(handler: (() => void) | null): void {

@@ -36,7 +36,7 @@ export function parseConversationIdParam(raw: string): number | null {
 }
 
 export function checkServerHost(
-  options: RemoteServerOptions,
+  options: Pick<RemoteServerOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>,
   request: IncomingMessage,
   state?: BoundServerState
 ): string | null {
@@ -48,7 +48,7 @@ export function checkServerHost(
 }
 
 export function checkServerOrigin(
-  options: RemoteServerOptions,
+  options: Pick<RemoteServerOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>,
   request: IncomingMessage,
   state?: BoundServerState
 ): string | null {

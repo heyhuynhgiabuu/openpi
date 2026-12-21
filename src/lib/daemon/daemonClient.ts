@@ -71,6 +71,8 @@ export interface DaemonClient {
   ): Promise<T>
   openGlobalEvents(handlers: DaemonStreamHandlers): () => void
   openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
+  openFileSession(): Promise<void>
+  closeFileSession(): Promise<void>
 }
 
 function normalizeBaseUrl(raw: string): string {
@@ -194,6 +196,33 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
         onUnauthorized: options.onUnauthorized,
         fetchImpl: fetchFn,
       })
+    },
+
+    async openFileSession(): Promise<void> {
+      const response = await fetchFn(`${baseUrl}/api/files/session`, {
+        method: 'POST',
+        headers: authHeaders(false),
+        credentials: 'same-origin',
+      })
+      if (response.status === 401) {
+        options.onUnauthorized?.()
+        throw new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
+      }
+      if (!response.ok) {
+        const err = await parseErrorPayload(response)
+        throw new DaemonRpcError(response.status, err.code, err.message)
+      }
+    },
+
+    async closeFileSession(): Promise<void> {
+      const response = await fetchFn(`${baseUrl}/api/files/logout`, {
+        method: 'POST',
+        credentials: 'same-origin',
+      })
+      if (!response.ok) {
+        const err = await parseErrorPayload(response)
+        throw new DaemonRpcError(response.status, err.code, err.message)
+      }
     },
   }
 }

@@ -1,14 +1,21 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import type { RemoteAuth } from '../electron/remote/auth'
 import type { GateRegistry } from '../electron/remote/gates'
 import { createRemoteHandlers } from '../electron/remote/handlers'
 import type { RemoteHandlers } from '../electron/remote/server'
+import type { RemoteFileRouteOptions } from '../electron/remote/serverFiles'
 import type { RemoteRpcDispatcher } from '../electron/remote/serverRpc'
 import { BackgroundOpError } from '../electron/session/durableBackgroundOps'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 import type { NotificationStore } from '../electron/session/notificationStore'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import type { PermissionStore } from '../electron/services/permissionStore'
+import { serveAuthorizedFileRequest } from './fileServe'
+import type { FileSessionStore } from './fileSession'
 import type { HeadlessCipherSource } from './keyFile'
 import { buildDaemonRpcDispatcher } from './rpc'
+import { resolveAuthorizedCwdOrNull } from './rpc/authorizedCwd'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
@@ -27,6 +34,9 @@ export interface DaemonRemoteWiringDeps {
   onSessionIndexChanged: () => void
   onNotificationsChanged: () => Promise<void>
   onPermissionsChanged: () => void
+  onFileTreeChanged?: (cwd: string) => void
+  onGitStatusChanged?: (cwd: string, status: unknown) => void
+  db?: SqliteDatabase
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
@@ -111,6 +121,36 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
     onSessionIndexChanged: deps.onSessionIndexChanged,
     onNotificationsChanged: deps.onNotificationsChanged,
     onPermissionsChanged: deps.onPermissionsChanged,
+    onFileTreeChanged: deps.onFileTreeChanged,
+    onGitStatusChanged: deps.onGitStatusChanged,
+    db: deps.db,
+    isConversationAuthorized: (conversationId) =>
+      deps.host.isConversationAuthorized(conversationId),
     onAudit: (line) => deps.log('info', line),
   })
+}
+
+export function buildDaemonFileRoutes(options: {
+  fileSessions: FileSessionStore
+  auth: RemoteAuth
+  dataDir: string
+  sessionIndex: SessionIndexStore
+  getDb: () => SqliteDatabase | undefined
+}): Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'> {
+  return {
+    fileSessions: options.fileSessions,
+    isDeviceActive: (deviceId: number) => options.auth.isDeviceActive(deviceId),
+    serveFile: (request: IncomingMessage, response: ServerResponse) =>
+      serveAuthorizedFileRequest(
+        {
+          resolveAuthorizedCwd: (rawCwd) =>
+            resolveAuthorizedCwdOrNull(
+              { dataDir: options.dataDir, sessionIndex: options.sessionIndex, db: options.getDb() },
+              rawCwd
+            ),
+        },
+        request,
+        response
+      ),
+  }
 }

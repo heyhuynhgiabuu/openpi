@@ -11,6 +11,8 @@ import type {
 import { DaemonRpcError, type DaemonClient } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
+import { createWebFileMethods } from './webOpenPiFiles'
+import { createWebGitMethods } from './webOpenPiGit'
 import { createWebResourceMethods } from './webOpenPiResources'
 import { createWebSessionMethods } from './webOpenPiSession'
 import {
@@ -19,6 +21,8 @@ import {
   writeStoredActiveSession,
 } from './webOpenPiState'
 import { createWebDesktopStubs } from './webOpenPiStubs'
+
+const FILE_SESSION_REFRESH_MS = 15 * 60_000
 
 export interface WebOpenPiAdapterOptions {
   readonly client: DaemonClient
@@ -47,15 +51,20 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     options.requestWorkspacePick
   )
   const resourceMethods = createWebResourceMethods(state)
+  const fileMethods = createWebFileMethods(state)
+  const gitMethods = createWebGitMethods(state)
   const stubs = createWebDesktopStubs()
 
   let stopGlobalEvents: (() => void) | null = null
+  let fileSessionTimer: ReturnType<typeof setInterval> | null = null
   let disposed = false
 
   const api = {
     ...stubs,
     ...sessionMethods,
     ...resourceMethods,
+    ...fileMethods,
+    ...gitMethods,
     onSessionReady: (cb: (payload: SessionReady) => void) => state.sessionReady.subscribe(cb),
     onSessionEvent: (cb: (event: SessionEvent) => void) => subscribeSet(state.sessionEvents, cb),
     onConversationViewPatch: (cb: (patch: ConversationViewPatch) => void) =>
@@ -98,6 +107,14 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         canUpdateApp: false,
         canPreviewHtml: false,
       })
+      await options.client.openFileSession()
+      if (disposed) return
+      if (fileSessionTimer === null) {
+        fileSessionTimer = setInterval(() => {
+          if (disposed) return
+          void options.client.openFileSession().catch(() => undefined)
+        }, FILE_SESSION_REFRESH_MS)
+      }
       start()
       const savedId = parseDurableConversationId(readStoredActiveSession())
       if (savedId !== null) {
@@ -124,6 +141,10 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     },
     dispose(): void {
       disposed = true
+      if (fileSessionTimer !== null) {
+        clearInterval(fileSessionTimer)
+        fileSessionTimer = null
+      }
       stopGlobalEvents?.()
       stopGlobalEvents = null
       state.dispose()

@@ -43,7 +43,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
   const absPath = createMemo(() =>
     props.relativePath.startsWith('/') ? props.relativePath : `${props.cwd}/${props.relativePath}`
   )
-  const imgSrc = createMemo(() => localFileUrl(absPath()))
+  const imgSrc = createMemo(() => localFileUrl(absPath(), props.cwd))
 
   const [content, setContent] = createSignal<string | null>(null)
   const [editBuffer, setEditBuffer] = createSignal('')

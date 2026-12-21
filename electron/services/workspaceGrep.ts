@@ -8,7 +8,7 @@ import { z } from 'zod'
 import type { FffGrepMatch } from '../../src/lib/ipc'
 import { listLocalPiEnvFiles } from '../pi/durable/fileSearch'
 import { WORKSPACE_SEARCH_SKIP_DIRS } from './fffFallback'
-import { isPathInside } from './shellEnv'
+import { isPathInside } from '../../daemon/hostConfig'
 
 const MAX_FILE_SIZE = 10_000_000
 const BINARY_PROBE_BYTES = 8_192

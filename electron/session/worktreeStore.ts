@@ -83,6 +83,20 @@ export async function listSessionWorktrees(
   return rows.map(toRecord)
 }
 
+/** Active worktrees joined with non-deleted sessions (for authorized daemon file/git RPCs). */
+export async function listLiveSessionWorktrees(
+  db: SqliteDatabase
+): Promise<SessionWorktreeRecord[]> {
+  const rows = await db.all<SessionWorktreeRow>(
+    `select w.session_path, w.root_cwd, w.worktree_path, w.branch_name, w.created_at
+     from session_worktrees w
+     inner join sessions s on s.path = w.session_path
+     where s.deleted_at is null
+     order by w.created_at desc`
+  )
+  return rows.map(toRecord)
+}
+
 /**
  * Safely cleans up a session's managed worktree on explicit session deletion.
  * Refuses to delete dirty worktrees; keeps the DB row if skipped so it remains tracked.
