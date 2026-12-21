@@ -12,6 +12,7 @@ import { render } from '@solidjs/web'
 import {
   api,
   clearToken,
+  parseDurableConversationId,
   remoteCapabilitiesSchema,
   storedToken,
   type RemoteCapabilities,
@@ -38,6 +39,7 @@ const App: Component = () => {
   })
   const [turns, setTurns] = createSignal<TurnChanges | null>(null)
   const [unpairNotice, setUnpairNotice] = createSignal('')
+  const [selectedConversationId, setSelectedConversationId] = createSignal<number | null>(null)
 
   const refreshGates = async (): Promise<void> => {
     try {
@@ -48,6 +50,7 @@ const App: Component = () => {
   }
 
   const handleRevoked = (): void => {
+    setSelectedConversationId(null)
     setUnpairNotice('This device was revoked on the desktop.')
     setPaired(false)
   }
@@ -84,6 +87,29 @@ const App: Component = () => {
     return close
   })
 
+  createTrackedEffect(() => {
+    if (!paired() || !capabilities().multiSession || selectedConversationId() !== null) return
+    let cancelled = false
+    void api
+      .sessionList()
+      .then((result) => {
+        if (cancelled || selectedConversationId() !== null) return
+        for (const item of result.sessions) {
+          const convId = parseDurableConversationId(item.path)
+          if (convId !== null) {
+            setSelectedConversationId(convId)
+            return
+          }
+        }
+      })
+      .catch(() => {
+        // Users can still pick or create a session manually from the Sessions tab.
+      })
+    return () => {
+      cancelled = true
+    }
+  })
+
   const loadTurns = async (): Promise<void> => {
     try {
       setTurns(await api.turnChanges())
@@ -99,6 +125,7 @@ const App: Component = () => {
 
   const unpair = (): void => {
     clearToken()
+    setSelectedConversationId(null)
     setUnpairNotice('Pairing cleared on this device. The desktop device entry should be revoked.')
     setPaired(false)
   }
@@ -144,11 +171,24 @@ const App: Component = () => {
           <LiveView
             controlEnabled={capabilities().controlEnabled}
             hasActiveSession={capabilities().hasActiveSession}
+            multiSession={capabilities().multiSession}
+            selectedConversationId={selectedConversationId()}
+            browserAvailable={capabilities().browserAvailable}
+            onOpenSessions={() => selectTab('sessions')}
             onUnauthenticated={handleRevoked}
           />
         </Show>
         <Show when={tab() === 'sessions'}>
-          <SessionList />
+          <SessionList
+            multiSession={capabilities().multiSession}
+            controlEnabled={capabilities().controlEnabled}
+            selectedConversationId={selectedConversationId()}
+            onSelectConversation={(conversationId) => {
+              setSelectedConversationId(conversationId)
+              selectTab('live')
+            }}
+            onUnauthenticated={handleRevoked}
+          />
         </Show>
         <Show when={tab() === 'turns'}>
           <div>

@@ -10,6 +10,13 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 
 ### Shipped
 
+- **Unpackaged headless `openpi-daemon` foundation (PRs `#448`, `#450`, `#452`, `#454`, Issue `#455`):**
+  - **Slice 1A (`#448`):** Electron-free `HostConfig`, versioned AES-256-GCM `CredentialCipher` (`OPENPI_KEY_FILE` `0600` check + atomic rotation), `daemon/` zero-Electron confinement gate, and `durableMcpOAuth.ts` migration off direct `safeStorage`.
+  - **Slice 1B (`#450`):** standalone `daemon/` CLI + `daemon.lock` single-writer ownership (serialized `.recover` mutex + `processStartTime`), loopback-default hardened HTTP server (`Host` pinning, `allowedOrigins`/`--trust-proxy`, auth-before-body), per-`conversationId` SSE, and `sendSidecar` rename cleanup.
+  - **Slice 1C Foundation (`#452`):** Electron desktop acquires `daemon.lock` (fail-closed, `dbClosed`-gated shutdown release) and reports `browserAvailable` over `/api/capabilities`.
+  - **Headless Lifecycle API (`#454`):** default `../pwa` shell auto-discovery, local CLI subcommands (`key init`, `auth set-key|import|list`, `workspace add`, repeatable `--workspace`), POSIX `SIGUSR2` runtime pairing (never `SIGUSR1`), multi-session HTTP routes (`GET /api/workspaces`, `GET /api/models`, `GET /api/providers`, `POST /api/conversations` rate-limited `10/min` per device & `30/min` global, `POST /api/conversations/:id/model` honoring `defaultThinkingLevel`), and `multiSession: true` capability.
+  - **Multi-Session Daemon PWA & Runbook (Issue `#455`):** upgraded `pwa/` for `/api/conversations/:id/*` streaming/control, `<NewSessionForm />`, `<ModelSwitcher />`, honest `Headless · browser tool unavailable` badge, reactive `LiveView` stream switching (preserving desktop E2E parity), `tests/pwaMultiSession.test.tsx`, and Mac mini / Linux VPS + Tailscale Serve runbook (`docs/guides/openpi-daemon.md`).
+
 - **v0.11.1 highlights (PRs `#434`–`#440`):**
   - **v0.11 stabilization (`#434`):** completed `--no-color` Git coverage (`getGitCommitDiff` + conflict numstat query), `detectPatchFileLifecycle`, unresolved conflict reconciliation, `splitRawPatch` combined-patch guard, `isThemeApplied()` / `--shiki-*` cleanup, dead `gitCommitMessage` rules + 24 `no-unused-vars` cleanups, Windows `itWithGitTimeout`, and `ResizeHandle` keyboard a11y.
   - **Mobile PWA `ask_question` bridge (`#436`):** structured remote answers (option/skip while monitoring, custom `Other` gated on `controlEnabled`), keyed `<For>` focus/IME preservation, fail-closed Zod validation, and `deviceId`-tagged audit logs.
@@ -79,8 +86,9 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 
 ### Next (advisor-reviewed priority order)
 
-1. **Live VPS SSH verification & remote write UX (Phase 9.4).**
-2. **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
+1. **`openpi-daemon` Slice 1C (`OpenPiTransport` thin Electron shell + one-time `safeStorage` migration) & Slice 1D (WS PTY + `/api/files/` + `/api/uploads/`).**
+2. **Live VPS SSH verification & remote write UX (Phase 9.4).**
+3. **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
 
 ## Open review follow-ups
 

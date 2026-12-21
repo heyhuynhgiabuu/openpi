@@ -92,8 +92,65 @@ export const remoteCapabilitiesSchema = z.object({
   controlEnabled: z.boolean(),
   hasActiveSession: z.boolean(),
   browserAvailable: z.boolean().optional(),
+  multiSession: z.boolean().optional(),
 })
 export type RemoteCapabilities = z.infer<typeof remoteCapabilitiesSchema>
+
+export const remoteWorkspaceSchema = z.object({
+  path: z.string(),
+  displayName: z.string(),
+  lastOpenedAt: z.string().nullable(),
+  sessionCount: z.number(),
+})
+export type RemoteWorkspaceItem = z.infer<typeof remoteWorkspaceSchema>
+
+export const remoteModelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  provider: z.string(),
+  reasoning: z.boolean(),
+  contextWindow: z.number(),
+  thinkingLevels: z.array(z.string()).optional(),
+})
+export type RemoteModelInfo = z.infer<typeof remoteModelSchema>
+
+export const createdConversationSchema = z.object({
+  conversationId: z.number().int().positive(),
+  sessionPath: z.string(),
+  cwd: z.string(),
+  model: z.object({ provider: z.string(), modelId: z.string() }),
+  thinkingLevel: z.string().nullable(),
+})
+export type CreatedConversationResult = z.infer<typeof createdConversationSchema>
+
+export const setModelResultSchema = z.object({
+  ok: z.literal(true),
+  model: z.object({ provider: z.string(), modelId: z.string() }),
+  thinkingLevel: z.string(),
+})
+export type SetModelResult = z.infer<typeof setModelResultSchema>
+
+const workspacesResponseSchema = z.object({ workspaces: z.array(remoteWorkspaceSchema) })
+const modelsResponseSchema = z.object({ models: z.array(remoteModelSchema) })
+
+export function parseDurableConversationId(sessionPath: string): number | null {
+  const match = /^durable:\/\/([1-9]\d*)$/.exec(sessionPath)
+  if (!match) return null
+  const parsed = Number(match[1])
+  return Number.isSafeInteger(parsed) ? parsed : null
+}
+
+const MODEL_KEY_SEP = '\u0000'
+
+export function encodeModelKey(provider: string, modelId: string): string {
+  return `${provider}${MODEL_KEY_SEP}${modelId}`
+}
+
+export function decodeModelKey(raw: string): { provider: string; modelId: string } | null {
+  const index = raw.indexOf(MODEL_KEY_SEP)
+  if (index <= 0 || index === raw.length - 1) return null
+  return { provider: raw.slice(0, index), modelId: raw.slice(index + 1) }
+}
 
 export interface RemoteSessionItem {
   path: string
@@ -140,6 +197,51 @@ export const api = {
   capabilities: async (): Promise<RemoteCapabilities> =>
     remoteCapabilitiesSchema.parse(await request<unknown>('/api/capabilities')),
   sessionList: () => request<{ sessions: RemoteSessionItem[] }>('/api/session-list'),
+  workspaces: async (): Promise<{ workspaces: RemoteWorkspaceItem[] }> =>
+    workspacesResponseSchema.parse(await request<unknown>('/api/workspaces')),
+  models: async (): Promise<{ models: RemoteModelInfo[] }> =>
+    modelsResponseSchema.parse(await request<unknown>('/api/models')),
+  createConversation: async (input: {
+    cwd: string
+    model?: { provider: string; modelId: string }
+    thinkingLevel?: string
+  }): Promise<CreatedConversationResult> =>
+    createdConversationSchema.parse(
+      await request<unknown>('/api/conversations', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      })
+    ),
+  setConversationModel: async (
+    conversationId: number,
+    input: { provider: string; modelId: string; thinkingLevel?: string }
+  ): Promise<SetModelResult> =>
+    setModelResultSchema.parse(
+      await request<unknown>(`/api/conversations/${conversationId}/model`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      })
+    ),
+  sendConversationPrompt: (conversationId: number, text: string, requestId?: string) =>
+    request<{ ok: boolean }>(`/api/conversations/${conversationId}/prompt`, {
+      method: 'POST',
+      body: JSON.stringify({ text, requestId: requestId ?? createRequestId() }),
+    }),
+  sendConversationSteer: (conversationId: number, text: string, requestId?: string) =>
+    request<{ ok: boolean }>(`/api/conversations/${conversationId}/steer`, {
+      method: 'POST',
+      body: JSON.stringify({ text, requestId: requestId ?? createRequestId() }),
+    }),
+  sendConversationFollowUp: (conversationId: number, text: string, requestId?: string) =>
+    request<{ ok: boolean }>(`/api/conversations/${conversationId}/follow-up`, {
+      method: 'POST',
+      body: JSON.stringify({ text, requestId: requestId ?? createRequestId() }),
+    }),
+  abortConversation: (conversationId: number) =>
+    request<{ ok: boolean }>(`/api/conversations/${conversationId}/abort`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
   sendPrompt: (text: string, requestId?: string) =>
     request<{ ok: boolean }>('/api/session/prompt', {
       method: 'POST',

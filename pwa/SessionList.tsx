@@ -2,9 +2,18 @@
  * pwa/SessionList — the read-only session index, grouped by workspace.
  */
 import { createSignal, For, onSettled, Show } from 'solid-js'
-import { api, type RemoteSessionItem } from './api'
+import { ApiError, api, parseDurableConversationId, type RemoteSessionItem } from './api'
+import { NewSessionForm } from './NewSessionForm'
 
-export function SessionList() {
+interface SessionListProps {
+  multiSession?: boolean
+  controlEnabled?: boolean
+  selectedConversationId?: number | null
+  onSelectConversation?: (conversationId: number) => void
+  onUnauthenticated?: () => void
+}
+
+export function SessionList(props: SessionListProps) {
   const [sessions, setSessions] = createSignal<RemoteSessionItem[]>([])
   const [loading, setLoading] = createSignal(true)
   const [error, setError] = createSignal(false)
@@ -18,8 +27,12 @@ export function SessionList() {
       const result = await api.sessionList()
       if (id !== reqId) return
       setSessions(result.sessions)
-    } catch {
+    } catch (err) {
       if (id !== reqId) return
+      if (err instanceof ApiError && err.status === 401) {
+        props.onUnauthenticated?.()
+        return
+      }
       setError(true)
     } finally {
       if (id === reqId) setLoading(false)
@@ -51,6 +64,15 @@ export function SessionList() {
           Refresh
         </button>
       </div>
+      <Show when={props.multiSession && props.controlEnabled}>
+        <NewSessionForm
+          onCreated={(conversationId) => {
+            void refetch()
+            props.onSelectConversation?.(conversationId)
+          }}
+          onUnauthenticated={() => props.onUnauthenticated?.()}
+        />
+      </Show>
       <Show when={!loading() && error()}>
         <p class="error">Could not load sessions.</p>
       </Show>
@@ -59,18 +81,41 @@ export function SessionList() {
           <div>
             <h2>{workspace.split('/').pop() || workspace}</h2>
             <For each={items}>
-              {(session) => (
-                <div class="card">
-                  <div class="row">
-                    <strong>{session.title}</strong>
-                    <span class="badge">{session.lastModel || 'unknown model'}</span>
-                  </div>
-                  <div class="muted">
-                    {new Date(session.updatedAt).toLocaleString()}
-                    {session.cost > 0 ? ` · $${session.cost.toFixed(3)}` : ''}
-                  </div>
-                </div>
-              )}
+              {(session) => {
+                const convId = parseDurableConversationId(session.path)
+                const renderCardContent = () => (
+                  <>
+                    <div class="row">
+                      <strong>{session.title}</strong>
+                      <span class="badge">{session.lastModel || 'unknown model'}</span>
+                    </div>
+                    <div class="muted">
+                      {new Date(session.updatedAt).toLocaleString()}
+                      {session.cost > 0 ? ` · $${session.cost.toFixed(3)}` : ''}
+                    </div>
+                  </>
+                )
+                return (
+                  <Show
+                    when={props.multiSession && convId !== null}
+                    fallback={<div class="card">{renderCardContent()}</div>}
+                  >
+                    <button
+                      type="button"
+                      class={
+                        props.selectedConversationId === convId
+                          ? 'card session-card selected'
+                          : 'card session-card'
+                      }
+                      onClick={() => {
+                        if (convId !== null) props.onSelectConversation?.(convId)
+                      }}
+                    >
+                      {renderCardContent()}
+                    </button>
+                  </Show>
+                )
+              }}
             </For>
           </div>
         )}

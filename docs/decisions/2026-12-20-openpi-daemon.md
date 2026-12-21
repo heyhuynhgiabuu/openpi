@@ -1,7 +1,7 @@
 # Decision: `openpi-daemon` Headless Architecture (Path B)
 
 - **Date:** 2026-12-20
-- **Status:** Accepted — Stage 1 in progress (Path B)
+- **Status:** Accepted — Stage 1 Slices 1A/1B, 1C lock foundation, headless lifecycle API, and multi-session daemon PWA shipped (Path B)
 - **Tracking issue:** [#445](https://github.com/heyhuynhgiabuu/openpi/issues/445)
 - **Related:** `ROADMAP.md`, `docs/decisions/2026-12-08-durable-native-architecture.md`, `docs/decisions/2026-12-20-web-tools.md`
 
@@ -96,10 +96,11 @@ Inspired by upstream `apps/p4` and minimal-harness evidence (reinforced by `#444
 ## 8. Phased Vertical-Slice Roadmap
 
 **Stage 1 — `openpi-daemon` extraction:**
-- **Slice 1A — Headless Primitives & Confinement:** Inject `HostConfig` (`dataDir`, `version`, `isPackaged`); migrate `durableMcpOAuth.ts` to `CredentialCipher`; add versioned AES-256-GCM cipher + `0600` check + rotation tests; add `daemon/` zero-electron confinement gate.
-- **Slice 1B — Standalone `openpi-daemon` Server:** CLI entrypoint; single-daemon lockfile + Unix-socket attach; hardened loopback-default HTTP server; `allowedOrigins` / trusted-proxy CSRF check; auth-before-body; per-`conversationId` SSE; retire `sendSidecar` naming.
-- **Slice 1C — `OpenPiTransport` & Thin Electron Shell:** Introduce `DaemonClient` + `DesktopShellBridge` with snapshot-on-subscribe parity; supervise/attach local or remote daemon from Electron; one-time `safeStorage` migration; land **Phase 9.4 Live VPS verification** here.
-- **Slice 1D — Multi-Device Web UI + PTY WS + Authenticated File/Upload Routes:** Serve OpenPi SolidJS UI from `openpi-daemon`; WS PTY with single-use upgrade tickets; authenticated HTTP `Range` `/api/files/` and single-use `PUT /api/uploads/` retiring `localfile://` limits.
+- **Slice 1A — Headless Primitives & Confinement (shipped, `#448`):** Inject `HostConfig` (`dataDir`, `version`, `isPackaged`); migrate `durableMcpOAuth.ts` to `CredentialCipher`; add versioned AES-256-GCM cipher + `0600` check + rotation tests; add `daemon/` zero-electron confinement gate.
+- **Slice 1B — Standalone `openpi-daemon` Server (shipped, `#450`):** CLI entrypoint; single-daemon lockfile + Unix-socket attach; hardened loopback-default HTTP server; `allowedOrigins` / trusted-proxy CSRF check; auth-before-body; per-`conversationId` SSE; retire `sendSidecar` naming.
+- **Headless Lifecycle API & Multi-Session PWA (shipped, `#454`, Issue `#455`):** Default `../pwa` shell serving; host-local CLI subcommands (`key init`, `auth set-key|import|list`, `workspace add`, repeatable `--workspace`); POSIX `SIGUSR2` runtime pairing; `GET /api/workspaces|models|providers`, rate-limited `POST /api/conversations`, `POST /api/conversations/:id/model`; multi-session PWA (`<NewSessionForm />`, `<ModelSwitcher />`, reactive `/api/conversations/:id/events` switching, honest `browserAvailable: false` badge) while keeping desktop E2E parity; Mac mini / Linux VPS Tailscale Serve runbook (`docs/guides/openpi-daemon.md`).
+- **Slice 1C — `OpenPiTransport` & Thin Electron Shell (foundation shipped in `#452`, remaining):** Desktop `daemon.lock` single-writer ownership and `browserAvailable` capability are shipped; remaining work introduces `DaemonClient` + `DesktopShellBridge` with snapshot-on-subscribe parity, Electron child-daemon supervision/attach, one-time `safeStorage` migration, and **Phase 9.4 Live VPS verification**.
+- **Slice 1D — Full Multi-Device Web UI + PTY WS + Authenticated File/Upload Routes (remaining):** Serve the full OpenPi SolidJS UI from `openpi-daemon`; WS PTY with single-use upgrade tickets; authenticated HTTP `Range` `/api/files/` and single-use `PUT /api/uploads/` retiring `localfile://` limits.
 
 **Stage 2 — High-ROI `apps/p4` modules built once on `openpi-daemon`:**
 1. Universal `files` uploads (`<uploads>/<session>/<rand>-<name>` + `allowedReadRoots` + `<video>`/`<audio>`/PDF HTTP Range preview + bash-first `ffmpeg`/`pdftotext` guidance).
