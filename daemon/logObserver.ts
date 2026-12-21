@@ -84,14 +84,11 @@ export function attachLogRotationObserver(
       encodingOrCb?: BufferEncoding | ((err?: Error | null) => void),
       cb?: (err?: Error | null) => void
     ): boolean => {
-      const ok =
-        typeof encodingOrCb === 'function'
-          ? bound(chunk, encodingOrCb)
-          : cb !== undefined
-            ? bound(chunk, encodingOrCb, cb)
-            : encodingOrCb !== undefined
-              ? bound(chunk, encodingOrCb)
-              : bound(chunk)
+      let ok: boolean
+      if (typeof encodingOrCb === 'function') ok = bound(chunk, encodingOrCb)
+      else if (cb !== undefined) ok = bound(chunk, encodingOrCb, cb)
+      else if (encodingOrCb !== undefined) ok = bound(chunk, encodingOrCb)
+      else ok = bound(chunk)
       maybeTrigger(byteLengthOfChunk(chunk, encodingOrCb))
       return ok
     }

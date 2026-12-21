@@ -259,11 +259,12 @@ describe('serviceOps', () => {
       expect(fs.statSync(svcLog).size).toBe(0)
       expect(fs.statSync(`${svcLog}.1`).size).toBe(10 * 1024 * 1024 + 1)
 
-      // On Linux, transitional states (e.g. `activating`) must not rename-rotate.
+      // On Linux, transitional states or bus errors (empty stdout) must not rename-rotate.
       const linuxHome = makeDir('openpi-linux-home-')
       const linuxData = makeDir('openpi-linux-data-')
       const linuxLog = serviceLogPath(linuxData)
       writePrivate(path.join(linuxData, 'daemon.json'), JSON.stringify({ keyFile: keyPath }))
+      let isActiveOut = 'activating'
       const linuxOpts = {
         ...darwinOpts,
         homeDir: linuxHome,
@@ -271,14 +272,21 @@ describe('serviceOps', () => {
         platform: 'linux' as const,
         runner: (_cmd: string, args: readonly string[]) =>
           args.includes('is-active')
-            ? { ok: false, stdout: 'activating', stderr: '' }
+            ? { ok: false, stdout: isActiveOut, stderr: isActiveOut === '' ? 'bus error' : '' }
             : { ok: true, stdout: '', stderr: '' },
       }
       expect(runServiceCommand(['install', '--data-dir', linuxData], linuxOpts)).toBe(0)
       fs.truncateSync(linuxLog, 10 * 1024 * 1024 + 1)
+      for (const state of ['activating', '']) {
+        isActiveOut = state
+        expect(runServiceCommand(['start', '--data-dir', linuxData], linuxOpts)).toBe(0)
+        expect(fs.statSync(linuxLog).size).toBe(10 * 1024 * 1024 + 1)
+        expect(fs.existsSync(`${linuxLog}.1`)).toBe(false)
+      }
+      isActiveOut = 'inactive'
       expect(runServiceCommand(['start', '--data-dir', linuxData], linuxOpts)).toBe(0)
-      expect(fs.statSync(linuxLog).size).toBe(10 * 1024 * 1024 + 1)
-      expect(fs.existsSync(`${linuxLog}.1`)).toBe(false)
+      expect(fs.statSync(linuxLog).size).toBe(0)
+      expect(fs.statSync(`${linuxLog}.1`).size).toBe(10 * 1024 * 1024 + 1)
     }
   )
 })

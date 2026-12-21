@@ -7,6 +7,7 @@ import { rotateLogIfStopped } from '../logRotation'
 import {
   defaultServiceRunner,
   isServiceRunning,
+  isSystemdServiceStopped,
   loadInstalledService,
   queryServiceState,
   restartServiceBackend,
@@ -188,12 +189,7 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
     })
     if (!pre.ok) return reportPreflightFailure(pre.errors, writeErr)
     const isStopped =
-      platform === 'linux'
-        ? (() => {
-            const st = queryServiceState(ctx)
-            return st === 'inactive' || st === 'failed' || st === 'unknown'
-          })()
-        : !isServiceRunning(ctx)
+      platform === 'linux' ? isSystemdServiceStopped(ctx).stopped : !isServiceRunning(ctx)
     if (inspectDaemonLock(unitDataDir).status !== 'live' && isStopped) {
       rotateLogIfStopped(serviceLogPath(unitDataDir), { platform })
     }
