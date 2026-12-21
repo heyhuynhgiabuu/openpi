@@ -38,6 +38,7 @@ export interface StartDaemonHttpOptions {
   readonly onPermissionsChanged: () => void
   readonly getDb: () => SqliteDatabase | undefined
   readonly db: SqliteDatabase
+  readonly onDeviceRevoked?: (deviceId: number) => void
   readonly shellDir?: string
   readonly webUiDir?: string
   readonly log: (level: 'info' | 'warn' | 'error', text: string) => void
@@ -66,6 +67,7 @@ export async function startDaemonHttpServer(
     options.hub.dropDevice(deviceId)
     options.fileSessions.dropDevice(deviceId)
     interactive.dropDevice(deviceId)
+    options.onDeviceRevoked?.(deviceId)
   })
   try {
     const wiringDeps = {

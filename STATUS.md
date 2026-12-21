@@ -10,6 +10,13 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 
 ### Shipped
 
+- **Full `src/` Web UI on `openpi-daemon` & Electron thin-shell attach mode (PRs `#458`, `#460`, `#462`, `#464`, Issue `#465`):**
+  - **Web UI static server & core RPC (`#458`):** startup-manifest `daemon/webUi.ts` serving `out/renderer/` (`connect-src 'self';`), multi-client SSE fan-out, and core allowlisted RPC.
+  - **Web adapter & default renderer UI (`#460`):** zero-DOM `DaemonClient`, `WebOpenPiAdapter`, pairing gate, registered workspace picker, capability gating, and default `openpi-daemon --ui renderer` (keeping `--ui pwa` intact).
+  - **Files, Search, Git & Agent Review (`#462`):** daemon Files/Search/Git/Agent Review RPCs and cookie-authenticated `/api/files/` route (`HttpOnly; SameSite=Strict`).
+  - **Interactive PTY WS & ticket uploads (`#464`):** same-origin `WS /api/pty/ws?ticket=...` (`ws@8.21.1` via `createRequire`), streaming `POST /api/uploads/ticket` + `PUT /api/uploads/:ticket` image uploads, `RemoteAuth.onRevoke` cleanup of live streams/uploads/PTY sockets, and `webOpenPiPty.ts` / `webOpenPiUploads.ts`.
+  - **Electron thin-shell attach & legacy credential migration (Issue `#465`):** `--attach <url|unix://path>` (`OPENPI_DAEMON_URL` / `OPENPI_DAEMON_SOCKET`), loopback forwarder (`daemonAttachProxy.ts`) enforcing `Host`/`Origin`/`Sec-Fetch-Site` and stripping `x-forwarded-*`, dedicated `sandbox: true` `attach.js` preload (`window.openpiAttach` only), daemon `--local-attach-token` (`0600`, `O_NOFOLLOW`, unlinked on revoke), fail-closed `--migrate-credentials-to-key-file` runner across all 3 encrypted SQLite tables, and preserved embedded Electron default mode.
+
 - **Unpackaged headless `openpi-daemon` foundation (PRs `#448`, `#450`, `#452`, `#454`, Issue `#455`):**
   - **Slice 1A (`#448`):** Electron-free `HostConfig`, versioned AES-256-GCM `CredentialCipher` (`OPENPI_KEY_FILE` `0600` check + atomic rotation), `daemon/` zero-Electron confinement gate, and `durableMcpOAuth.ts` migration off direct `safeStorage`.
   - **Slice 1B (`#450`):** standalone `daemon/` CLI + `daemon.lock` single-writer ownership (serialized `.recover` mutex + `processStartTime`), loopback-default hardened HTTP server (`Host` pinning, `allowedOrigins`/`--trust-proxy`, auth-before-body), per-`conversationId` SSE, and `sendSidecar` rename cleanup.

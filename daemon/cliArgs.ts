@@ -4,6 +4,7 @@ export interface ParsedCliArgs {
   host?: string
   port?: number
   socketPath?: string
+  localAttachToken: boolean
   ui: 'pwa' | 'renderer'
   shellDir?: string
   webDir?: string
@@ -28,6 +29,7 @@ Options:
   --host <addr>             Bind host (default: 127.0.0.1)
   --port <port>             Bind port (default: 8787; 0 for ephemeral)
   --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)
+  --local-attach-token      Write/reuse 0600 local-attach.token for Electron attach (requires --socket)
   --ui <pwa|renderer>       Static UI mode: renderer (default) or pwa (lightweight mobile shell)
   --shell-dir <path>        Override static PWA shell directory (default: ../pwa)
   --web-dir <path>          Override full renderer UI directory (default: ../renderer)
@@ -55,6 +57,7 @@ function requireValue(argv: readonly string[], index: number, flag: string): str
 export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
   const parsed: ParsedCliArgs = {
     help: false,
+    localAttachToken: false,
     ui: 'renderer',
     noShell: false,
     workspaces: [],
@@ -92,6 +95,9 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
       case '--socket':
         parsed.socketPath = requireValue(argv, i, arg)
         i += 1
+        break
+      case '--local-attach-token':
+        parsed.localAttachToken = true
         break
       case '--ui': {
         const raw = requireValue(argv, i, arg)
@@ -137,6 +143,9 @@ export function parseDaemonCliArgs(argv: readonly string[]): ParsedCliArgs {
       default:
         throw new Error(`Unknown option: ${arg}`)
     }
+  }
+  if (parsed.localAttachToken && !parsed.socketPath) {
+    throw new Error('--local-attach-token requires --socket')
   }
   if (!uiExplicit && parsed.shellDir !== undefined && parsed.webDir === undefined) {
     parsed.ui = 'pwa'
