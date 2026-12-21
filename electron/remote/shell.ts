@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   compressAssetBuffer,
   isResponseClosed,
-  negotiateEncoding,
+  negotiateEncodingPreference,
   openRegularFileNoFollow,
   writeStaticAssetResponse,
   type EncodedStaticAsset,
@@ -90,7 +90,32 @@ export async function serveShellFile(
     return
   }
   const { handle, stat } = opened
-  const encoding = negotiateEncoding(request?.headers['accept-encoding'])
+  const pref = negotiateEncodingPreference(request?.headers['accept-encoding'])
+  const { encoding, allowIdentityFallback } = pref
+  if (!allowIdentityFallback) {
+    let encoded: EncodedStaticAsset | null = null
+    try {
+      const raw = await handle.readFile()
+      encoded = await compressAssetBuffer(raw, encoding, { allowIdentityFallback: false })
+    } catch {
+      encoded = null
+    } finally {
+      await handle.close().catch(() => undefined)
+    }
+    if (!encoded) {
+      sendShellNotBuilt(response)
+      return
+    }
+    writeStaticAssetResponse(response, {
+      body: encoded.body,
+      contentType: spec.type,
+      csp: CSP,
+      cacheControl: 'no-store',
+      encoding: encoded.encoding,
+      compressible: true,
+    })
+    return
+  }
   const cacheKey = `${fullPath}\0${encoding}`
   const cached = shellCache.get(cacheKey)
   if (

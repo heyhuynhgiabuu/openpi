@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import fs, { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   compressAssetBuffer,
   negotiateEncoding,
+  negotiateEncodingPreference,
+  openRegularFileNoFollow,
   readRegularFileNoFollow,
 } from '../electron/remote/staticAsset'
 
@@ -43,13 +45,26 @@ describe('electron/remote/staticAsset', () => {
     expect(negotiateEncoding('*')).toBe('identity')
     expect(negotiateEncoding('deflate, zstd')).toBe('identity')
     expect(negotiateEncoding(`br, ${'x'.repeat(520)}`)).toBe('identity')
+    expect(negotiateEncoding('identity;q=1, gzip;q=0.1')).toBe('identity')
+    expect(negotiateEncoding('identity;q=0.5, br;q=0.5')).toBe('br')
+    expect(negotiateEncodingPreference('gzip, identity;q=0')).toEqual({
+      encoding: 'gzip',
+      allowIdentityFallback: false,
+    })
+    expect(negotiateEncodingPreference('identity;q=0.5, identity;q=0, gzip;q=0.2')).toEqual({
+      encoding: 'gzip',
+      allowIdentityFallback: false,
+    })
   })
 
-  it('compresses compressible payloads >= 1024 B and falls back to identity otherwise', async () => {
+  it('compresses compressible payloads >= 1024 B and honors identity fallback policy', async () => {
     const small = Buffer.from('console.log(1);'.repeat(20))
     expect(small.byteLength).toBeLessThan(1024)
     expect(await compressAssetBuffer(small, 'br')).toEqual({ body: small, encoding: 'identity' })
     expect(await compressAssetBuffer(small, 'gzip')).toEqual({ body: small, encoding: 'identity' })
+    const forcedSmall = await compressAssetBuffer(small, 'gzip', { allowIdentityFallback: false })
+    expect(forcedSmall.encoding).toBe('gzip')
+    expect(zlib.gunzipSync(forcedSmall.body)).toEqual(small)
 
     const large = Buffer.from('export const message = "hello openpi static assets";\n'.repeat(80))
     const br = await compressAssetBuffer(large, 'br')
@@ -66,6 +81,9 @@ describe('electron/remote/staticAsset', () => {
     const fallback = await compressAssetBuffer(random, 'gzip')
     expect(fallback.encoding).toBe('identity')
     expect(fallback.body).toEqual(random)
+    const forcedRandom = await compressAssetBuffer(random, 'gzip', { allowIdentityFallback: false })
+    expect(forcedRandom.encoding).toBe('gzip')
+    expect(zlib.gunzipSync(forcedRandom.body)).toEqual(random)
   })
 
   it('rejects symlinks and directories when reading regular files without following links', async () => {
@@ -79,6 +97,7 @@ describe('electron/remote/staticAsset', () => {
 
     expect((await readRegularFileNoFollow(target))?.toString('utf8')).toBe('ok')
     expect(await readRegularFileNoFollow(link)).toBeNull()
+    expect(await openRegularFileNoFollow(link, { openFlags: fs.constants.O_RDONLY })).toBeNull()
     expect(await readRegularFileNoFollow(subdir)).toBeNull()
     expect(await readRegularFileNoFollow(path.join(dir, 'missing.js'))).toBeNull()
   })

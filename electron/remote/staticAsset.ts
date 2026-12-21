@@ -9,6 +9,19 @@ export const MAX_ACCEPT_ENCODING_CHARS = 512
 
 export type ContentEncoding = 'br' | 'gzip' | 'identity'
 
+export interface EncodingPreference {
+  readonly encoding: ContentEncoding
+  readonly allowIdentityFallback: boolean
+}
+
+export interface CompressAssetOptions {
+  readonly allowIdentityFallback?: boolean
+}
+
+export interface OpenRegularFileOptions {
+  readonly openFlags?: number
+}
+
 export interface EncodedStaticAsset {
   readonly body: Buffer
   readonly encoding: ContentEncoding
@@ -21,20 +34,32 @@ export interface OpenedRegularFile {
 
 const Q_VALUE_RE = /^(?:0(?:\.\d{1,3})?|1(?:\.0{1,3})?)$/
 
-/** Parses `Accept-Encoding` strictly for `br` and `gzip`, honoring `q=0` and ignoring `*`. */
-export function negotiateEncoding(acceptEncoding: string | string[] | undefined): ContentEncoding {
-  const raw = Array.isArray(acceptEncoding) ? acceptEncoding.join(',') : acceptEncoding
-  if (!raw || raw.length > MAX_ACCEPT_ENCODING_CHARS) return 'identity'
+function isContentEncoding(token: string): token is ContentEncoding {
+  return token === 'br' || token === 'gzip' || token === 'identity'
+}
 
-  let brQ: number | null = null
-  let gzipQ: number | null = null
-  let brForbidden = false
-  let gzipForbidden = false
+/**
+ * Parses `Accept-Encoding` strictly for `br`, `gzip`, and `identity`, honoring
+ * `q=0` (including `identity;q=0`), ignoring `*`, and preserving fallback policy.
+ */
+export function negotiateEncodingPreference(
+  acceptEncoding: string | string[] | undefined
+): EncodingPreference {
+  const raw = Array.isArray(acceptEncoding) ? acceptEncoding.join(',') : acceptEncoding
+  if (!raw || raw.length > MAX_ACCEPT_ENCODING_CHARS) {
+    return { encoding: 'identity', allowIdentityFallback: true }
+  }
+
+  const prefs: Record<ContentEncoding, { q: number | null; forbidden: boolean }> = {
+    br: { q: null, forbidden: false },
+    gzip: { q: null, forbidden: false },
+    identity: { q: null, forbidden: false },
+  }
 
   for (const part of raw.split(',')) {
     const segments = part.split(';')
     const token = (segments[0] ?? '').trim().toLowerCase()
-    if (token !== 'br' && token !== 'gzip') continue
+    if (!isContentEncoding(token)) continue
 
     let q = 1
     let sawQ = false
@@ -58,42 +83,61 @@ export function negotiateEncoding(acceptEncoding: string | string[] | undefined)
     }
     if (!valid) continue
 
-    if (token === 'br') {
-      if (q === 0) {
-        brForbidden = true
-        brQ = 0
-      } else if (!brForbidden) {
-        brQ = brQ === null ? q : Math.max(brQ, q)
-      }
-    } else {
-      if (q === 0) {
-        gzipForbidden = true
-        gzipQ = 0
-      } else if (!gzipForbidden) {
-        gzipQ = gzipQ === null ? q : Math.max(gzipQ, q)
-      }
+    const entry = prefs[token]
+    if (q === 0) {
+      entry.forbidden = true
+      entry.q = 0
+    } else if (!entry.forbidden) {
+      entry.q = entry.q === null ? q : Math.max(entry.q, q)
     }
   }
 
-  const effectiveBr = !brForbidden && brQ !== null ? brQ : 0
-  const effectiveGzip = !gzipForbidden && gzipQ !== null ? gzipQ : 0
-  if (effectiveBr <= 0 && effectiveGzip <= 0) return 'identity'
-  return effectiveBr >= effectiveGzip ? 'br' : 'gzip'
+  const effectiveBr = !prefs.br.forbidden && prefs.br.q !== null ? prefs.br.q : 0
+  const effectiveGzip = !prefs.gzip.forbidden && prefs.gzip.q !== null ? prefs.gzip.q : 0
+  const effectiveIdentity =
+    !prefs.identity.forbidden && prefs.identity.q !== null ? prefs.identity.q : 0
+  const allowIdentityFallback = !prefs.identity.forbidden
+
+  if (effectiveIdentity > effectiveBr && effectiveIdentity > effectiveGzip) {
+    return { encoding: 'identity', allowIdentityFallback }
+  }
+  if (effectiveBr <= 0 && effectiveGzip <= 0) {
+    return { encoding: 'identity', allowIdentityFallback }
+  }
+  return {
+    encoding: effectiveBr >= effectiveGzip ? 'br' : 'gzip',
+    allowIdentityFallback,
+  }
+}
+
+/** Parses `Accept-Encoding` strictly for `br`, `gzip`, and `identity`, honoring `q=0` and ignoring `*`. */
+export function negotiateEncoding(acceptEncoding: string | string[] | undefined): ContentEncoding {
+  return negotiateEncodingPreference(acceptEncoding).encoding
 }
 
 /**
  * Opens a regular file without following symlinks and returns both the open handle
  * and its bigint `fstat`. Callers must close `handle` in a `finally` block.
+ * Performs an `lstat` + `(dev, ino)` identity check so symlinks are rejected even
+ * on platforms where `O_NOFOLLOW` is unavailable (e.g. Windows).
  */
-export async function openRegularFileNoFollow(filePath: string): Promise<OpenedRegularFile | null> {
+export async function openRegularFileNoFollow(
+  filePath: string,
+  options?: OpenRegularFileOptions
+): Promise<OpenedRegularFile | null> {
   const flags =
+    options?.openFlags ??
     fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
   let handle: fsPromises.FileHandle | null = null
   try {
+    const linkStat = await fsPromises.lstat(filePath, { bigint: true })
+    if (linkStat.isSymbolicLink() || !linkStat.isFile()) return null
     handle = await fsPromises.open(filePath, flags)
     const stat = await handle.stat({ bigint: true })
-    if (!stat.isFile()) {
-      await handle.close()
+    if (!stat.isFile() || stat.dev !== linkStat.dev || stat.ino !== linkStat.ino) {
+      const toClose = handle
+      handle = null
+      await toClose.close().catch(() => undefined)
       return null
     }
     return { handle, stat }
@@ -117,9 +161,11 @@ export async function readRegularFileNoFollow(filePath: string): Promise<Buffer 
 
 export async function compressAssetBuffer(
   raw: Buffer,
-  encoding: ContentEncoding
+  encoding: ContentEncoding,
+  options?: CompressAssetOptions
 ): Promise<EncodedStaticAsset> {
-  if (encoding === 'identity' || raw.byteLength < MIN_COMPRESS_BYTES) {
+  const allowIdentityFallback = options?.allowIdentityFallback ?? true
+  if (encoding === 'identity' || (allowIdentityFallback && raw.byteLength < MIN_COMPRESS_BYTES)) {
     return { body: raw, encoding: 'identity' }
   }
   const compressed = await new Promise<Buffer>((resolve, reject) => {
@@ -142,7 +188,7 @@ export async function compressAssetBuffer(
       zlib.gzip(raw, { level: 6 }, onDone)
     }
   })
-  if (compressed.byteLength >= raw.byteLength) {
+  if (allowIdentityFallback && compressed.byteLength >= raw.byteLength) {
     return { body: raw, encoding: 'identity' }
   }
   return { body: compressed, encoding }

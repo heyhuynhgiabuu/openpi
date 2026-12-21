@@ -4,10 +4,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   compressAssetBuffer,
   isResponseClosed,
-  negotiateEncoding,
+  negotiateEncodingPreference,
   readRegularFileNoFollow,
   writeStaticAssetResponse,
   type EncodedStaticAsset,
+  type EncodingPreference,
 } from '../electron/remote/staticAsset'
 
 export interface WebUiAsset {
@@ -200,15 +201,16 @@ async function loadEncodedAsset(
   manifest: WebUiManifest,
   pathname: string,
   asset: WebUiAsset,
-  requestedEncoding: 'br' | 'gzip' | 'identity'
+  pref: EncodingPreference
 ): Promise<EncodedStaticAsset | null> {
-  if (!asset.immutable) {
+  const compressOpts = { allowIdentityFallback: pref.allowIdentityFallback }
+  if (!asset.immutable || !pref.allowIdentityFallback) {
     const raw = await readRegularFileNoFollow(asset.filePath)
     if (!raw) return null
-    return compressAssetBuffer(raw, requestedEncoding)
+    return compressAssetBuffer(raw, pref.encoding, compressOpts)
   }
   const state = getCacheState(manifest)
-  const key = `${pathname}\0${requestedEncoding}`
+  const key = `${pathname}\0${pref.encoding}`
   const cached = readCacheEntry(state, key)
   if (cached) return cached
 
@@ -219,7 +221,7 @@ async function loadEncodedAsset(
   const work = (async (): Promise<EncodedStaticAsset | null> => {
     const raw = await readRegularFileNoFollow(asset.filePath)
     if (!raw) return null
-    const encoded = await compressAssetBuffer(raw, requestedEncoding)
+    const encoded = await compressAssetBuffer(raw, pref.encoding, compressOpts)
     storeCacheEntry(state, key, encoded)
     return encoded
   })().finally(() => {
@@ -238,10 +240,10 @@ export async function serveWebUiRequest(
 ): Promise<boolean> {
   const asset = manifest.assets.get(pathname)
   if (!asset) return false
-  const requestedEncoding = asset.compressible
-    ? negotiateEncoding(request?.headers['accept-encoding'])
-    : 'identity'
-  const encoded = await loadEncodedAsset(manifest, pathname, asset, requestedEncoding)
+  const pref: EncodingPreference = asset.compressible
+    ? negotiateEncodingPreference(request?.headers['accept-encoding'])
+    : { encoding: 'identity', allowIdentityFallback: true }
+  const encoded = await loadEncodedAsset(manifest, pathname, asset, pref)
   if (!encoded) return false
   if (isResponseClosed(response)) return true
   writeStaticAssetResponse(response, {
