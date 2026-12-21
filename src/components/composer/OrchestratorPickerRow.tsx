@@ -107,7 +107,7 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
             <Show when={active()}>
               <Check size={12} />
             </Show>
-            <Show when={!isCompact() || props.models.length === 0}>
+            <Show when={!isCompact()}>
               <ChevronRight size={12} />
             </Show>
           </span>

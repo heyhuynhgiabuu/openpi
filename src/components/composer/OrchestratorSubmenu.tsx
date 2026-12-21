@@ -82,16 +82,23 @@ export function OrchestratorSubmenu(props: OrchestratorSubmenuProps) {
     props.onSelectPlanner(model, level)
   }
 
-  const toggleThinking = (model: ModelInfo) => {
-    setHoveredModel((prev) =>
-      prev?.provider === model.provider && prev?.id === model.id ? null : model
-    )
+  const toggleThinking = (model: ModelInfo, triggerEl: HTMLButtonElement) => {
+    const closing = hoveredModel()?.provider === model.provider && hoveredModel()?.id === model.id
+    if (closing) {
+      setHoveredModel(null)
+      return
+    }
+    lastFocusedModelBtn = triggerEl
+    setHoveredModel(model)
   }
 
-  const renderThinkingFlyout = (model: ModelInfo | null, levels: readonly string[]) => (
+  const renderThinkingFlyout = (
+    getModel: () => ModelInfo | null,
+    getLevels: () => readonly string[]
+  ) => (
     <ModelThinkingFlyout
-      model={model}
-      levels={levels}
+      model={getModel()}
+      levels={getLevels()}
       top={thinkingTop()}
       className="composer-orch-thinking-menu"
       ariaLabel="Orchestrator thinking level"
@@ -235,7 +242,7 @@ export function OrchestratorSubmenu(props: OrchestratorSubmenuProps) {
                         class="composer-orch-expand-btn"
                         aria-label={`Thinking levels for ${model.name}`}
                         aria-expanded={isHovered() ? 'true' : 'false'}
-                        onClick={() => toggleThinking(model)}
+                        onClick={(e) => toggleThinking(model, e.currentTarget)}
                       >
                         <Show when={isHovered()} fallback={<ChevronRight size={11} />}>
                           <ChevronDown size={11} />
@@ -244,7 +251,7 @@ export function OrchestratorSubmenu(props: OrchestratorSubmenuProps) {
                     </Show>
                   </div>
                   <Show when={props.compact && isHovered()}>
-                    {renderThinkingFlyout(model, levels())}
+                    {renderThinkingFlyout(() => model, levels)}
                   </Show>
                 </>
               )
@@ -255,7 +262,7 @@ export function OrchestratorSubmenu(props: OrchestratorSubmenuProps) {
           </Show>
         </div>
 
-        <Show when={!props.compact}>{renderThinkingFlyout(hoveredModel(), hoveredLevels())}</Show>
+        <Show when={!props.compact}>{renderThinkingFlyout(hoveredModel, hoveredLevels)}</Show>
       </div>
     </Show>
   )

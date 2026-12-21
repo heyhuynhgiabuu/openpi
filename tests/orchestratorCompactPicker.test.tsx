@@ -100,17 +100,69 @@ describe('Orchestrator compact disclosure controls', () => {
     flush()
     expect(screen.queryByRole('menu', { name: 'Orchestrator thinking level' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thinking levels for Gemini 4 Neon' }))
+    const neonExpand = screen.getByRole('button', { name: 'Thinking levels for Gemini 4 Neon' })
+    fireEvent.click(neonExpand)
     flush()
     const thinkingMenu = screen.getByRole('menu', { name: 'Orchestrator thinking level' })
     expect(thinkingMenu).toBeTruthy()
 
-    fireEvent.click(thinkingMenu.querySelectorAll<HTMLButtonElement>('button')[1])
+    const firstThinkBtn = thinkingMenu.querySelectorAll<HTMLButtonElement>('button')[0]
+    firstThinkBtn.focus()
+    fireEvent.keyDown(firstThinkBtn, { key: 'Escape' })
+    flush()
+    expect(document.activeElement).toBe(neonExpand)
+
+    fireEvent.click(neonExpand)
+    flush()
+    const reopened = screen.getByRole('menu', { name: 'Orchestrator thinking level' })
+    fireEvent.click(reopened.querySelectorAll<HTMLButtonElement>('button')[1])
     expect(onSetOrchestrator).toHaveBeenCalledWith({
       enabled: true,
       planner: { provider: 'google', modelId: 'gemini-4-neon', thinkingLevel: 'high' },
     })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the compact submenu open across plain model list hover, focus, and mouseLeave', () => {
+    vi.useFakeTimers()
+    try {
+      stubCompactMatchMedia()
+      render(() => (
+        <ModelPicker
+          modelOpen
+          modelSearch=""
+          currentModel={MODELS[0]}
+          thinkingLevel="medium"
+          filteredModels={() => MODELS}
+          allModels={MODELS}
+          orchestrator={ORCH}
+          onSetOrchestrator={vi.fn()}
+          onToggle={() => undefined}
+          onSearchChange={() => undefined}
+          onSelectModel={() => undefined}
+          onThinkingLevel={() => undefined}
+          onConnectProvider={() => undefined}
+          onManageModels={() => undefined}
+          onClose={vi.fn()}
+          wrapperRef={() => undefined}
+        />
+      ))
+      fireEvent.click(screen.getByRole('button', { name: 'Choose orchestrator planner model' }))
+      flush()
+      const list = document.querySelector('.composer-model-list')
+      const plainRow = list?.querySelector<HTMLButtonElement>('.composer-model-row')
+      expect(plainRow).toBeTruthy()
+      if (plainRow) {
+        fireEvent.mouseEnter(plainRow)
+        fireEvent.focus(plainRow)
+      }
+      if (list) fireEvent.mouseLeave(list)
+      vi.advanceTimersByTime(250)
+      flush()
+      expect(screen.getByRole('menu', { name: 'Orchestrator models' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('enables orchestrator with defaults on row click and keeps ArrowRight keyboard access', () => {

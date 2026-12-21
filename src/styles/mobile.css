@@ -442,7 +442,9 @@
   .web-pair-field input {
     font-size: 16px;
   }
+}
 
+@media (pointer: coarse) {
   .composer-orch-expand-btn {
     min-width: 34px;
     min-height: 34px;
