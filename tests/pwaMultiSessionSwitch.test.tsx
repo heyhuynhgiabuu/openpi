@@ -106,8 +106,7 @@ describe('PWA multi-session switching regressions', () => {
       expect(input2.disabled).toBe(false)
 
       rejectFirst(new Error('conv 1 exploded'))
-      await Promise.resolve()
-      await Promise.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 0))
       flush()
       expect(screen.queryByText('conv 1 exploded')).toBeNull()
       expect(input2.value).toBe('hello from 1')
@@ -159,17 +158,17 @@ describe('PWA multi-session switching regressions', () => {
     fireEvent.click(button)
     await vi.waitFor(() => expect(createStarted).toBe(true))
     unmount()
-    resolveCreate(
-      jsonResponse({
-        conversationId: 88,
-        sessionPath: 'durable://88',
-        cwd: '/srv/repo',
-        model: { provider: 'anthropic', modelId: 'claude-sonnet-4' },
-        thinkingLevel: 'off',
-      })
-    )
-    await Promise.resolve()
-    await Promise.resolve()
+    const response = jsonResponse({
+      conversationId: 88,
+      sessionPath: 'durable://88',
+      cwd: '/srv/repo',
+      model: { provider: 'anthropic', modelId: 'claude-sonnet-4' },
+      thinkingLevel: 'off',
+    })
+    const jsonSpy = vi.spyOn(response, 'json')
+    resolveCreate(response)
+    await vi.waitFor(() => expect(jsonSpy).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
     flush()
     expect(onCreated).not.toHaveBeenCalled()
   })

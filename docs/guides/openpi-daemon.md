@@ -176,10 +176,11 @@ kill -USR2 "$(pgrep -f 'out/daemon/index.js')" && tail -n 5 ~/.openpi-daemon/dae
 
 ### Linux `systemd` (`/etc/systemd/system/openpi-daemon.service`)
 
-Create the dedicated service user, private data directory (`0700`), and initialize `master.key` / credentials / workspaces **as that user** (keeping `master.key` mode `0600` owned by `openpi:openpi`):
+Ensure `/opt/openpi/out` and `/opt/openpi/node_modules` are readable by `openpi`, and `/srv/repos/my-repo` already exists and is owned/writable by `openpi`. Create the dedicated service user and group, private data directory (`0700`), and initialize `master.key` / credentials / workspaces **as that user** from `/opt/openpi` (keeping `master.key` mode `0600` owned by `openpi:openpi`):
 
 ```bash
-sudo useradd --system --home-dir /var/lib/openpi --shell /usr/sbin/nologin openpi
+cd /opt/openpi
+sudo useradd --system --user-group --home-dir /var/lib/openpi --shell /usr/sbin/nologin openpi
 sudo install -d -o openpi -g openpi -m 700 /var/lib/openpi
 sudo -u openpi node /opt/openpi/out/daemon/index.js key init --data-dir /var/lib/openpi
 printf '%s\n' "$ANTHROPIC_API_KEY" | sudo -u openpi env OPENPI_KEY_FILE=/var/lib/openpi/master.key \
@@ -187,7 +188,7 @@ printf '%s\n' "$ANTHROPIC_API_KEY" | sudo -u openpi env OPENPI_KEY_FILE=/var/lib
 sudo -u openpi node /opt/openpi/out/daemon/index.js workspace add /srv/repos/my-repo --data-dir /var/lib/openpi
 ```
 
-Ensure `/opt/openpi/out` is readable by `openpi` and `/srv/repos/my-repo` is owned/writable by `openpi`. Then install the unit file:
+Then install the unit file:
 
 ```ini
 [Unit]
