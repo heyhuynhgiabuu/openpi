@@ -12,6 +12,7 @@ import { useNotifications } from '../../hooks/useNotifications'
 import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
 import { formatKeyLabel } from '../../lib/keybindings'
 import { isMacPlatform } from '../../lib/shortcutFormat'
+import { OPEN_DIALOG_SELECTOR } from '../../lib/overlayState'
 import type { SidebarSortMode } from '../../lib/sidebarSections'
 import type { GroupMode } from '../../types/session'
 import { ResizeHandle } from '../ResizeHandle'
@@ -21,6 +22,7 @@ import { ViewMenu } from './ViewMenu'
 
 const GROUP_BY_PREF = 'sidebar.group_by'
 const SORT_BY_PREF = 'sidebar.sort_by'
+const ESCAPE_BLOCKING_OVERLAY_SELECTOR = `${OPEN_DIALOG_SELECTOR}, .view-menu-popover, .notification-popover, .sidebar-row-menu, [role="listbox"]`
 
 export type SidebarProps = Omit<
   SessionListProps,
@@ -99,7 +101,7 @@ export function Sidebar(props: SidebarProps) {
       props.collapsed ||
       typeof window === 'undefined' ||
       window.innerWidth > 768 ||
-      document.querySelector('.view-menu-popover')
+      document.querySelector(ESCAPE_BLOCKING_OVERLAY_SELECTOR)
     ) {
       return
     }

@@ -125,11 +125,12 @@
     z-index: 1;
     width: min(300px, 85dvw) !important;
     max-width: 85dvw;
-    height: 100svh;
+    height: 100%;
     background: var(--canvas);
     border-inline-end: 1px solid var(--hairline);
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
     box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
   }
 
@@ -138,7 +139,8 @@
   }
 
   .view-menu-popover,
-  .notification-popover {
+  .notification-popover,
+  .sidebar-row-menu {
     z-index: 800;
   }
 
@@ -204,6 +206,14 @@
 
   .customizations-modal {
     z-index: 851;
+  }
+
+  .changelog-modal-overlay {
+    z-index: 860;
+  }
+
+  .changelog-modal {
+    z-index: 861;
   }
 
   .composer-dropdown,
@@ -288,7 +298,9 @@
     border: none;
     border-radius: 0;
     padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
   }
 
   .customizations-rail {
@@ -331,7 +343,16 @@
   }
 
   .customizations-content {
-    padding: 16px 14px 24px;
+    padding: 48px 14px 24px;
+  }
+}
+
+@media (max-width: 768px), (hover: none) {
+  .composer-model-thinking-menu,
+  .composer-orch-submenu,
+  .composer-orch-thinking-menu,
+  .composer-row-chevron {
+    display: none;
   }
 }
 
@@ -342,11 +363,6 @@
 
   .sidebar-new-row .sidebar-new-worktree {
     opacity: 1;
-  }
-
-  .composer-model-thinking-menu,
-  .composer-row-chevron {
-    display: none;
   }
 }
 
@@ -360,14 +376,11 @@
     min-block-size: 44px;
   }
 
-  .workbench-body:has(.composer-box textarea:focus, .ctx-picker-input:focus, .cmd-search:focus)
-    .app-rail {
+  .workbench-body:has(.composer-box textarea:focus) .app-rail {
     display: none;
   }
 
-  .workbench-body:has(.composer-box textarea:focus, .ctx-picker-input:focus, .cmd-search:focus)
-    .main-panel-conversation
-    .composer-wrap {
+  .workbench-body:has(.composer-box textarea:focus) .main-panel-conversation .composer-wrap {
     padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
   }
 

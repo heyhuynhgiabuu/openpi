@@ -6,7 +6,6 @@ import { ModelPicker } from '../src/components/composer/ModelPicker'
 import { Sidebar } from '../src/components/sidebar/Sidebar'
 import { TopBar } from '../src/components/TopBar'
 import { AppRail } from '../src/components/workbench/AppRail'
-import { createComposerFocusController } from '../src/hooks/session/composerFocus'
 import {
   resetRuntimeCapabilities,
   setRuntimeCapabilities,
@@ -46,12 +45,28 @@ function setWindowWidth(value: number) {
 }
 
 function makeSession(path: string, title: string): SessionListItem {
-  const base = { path, id: path, cwd: '/ws/openpi', workspacePath: '/ws/openpi' }
-  const meta = { workspaceName: 'openpi', title, firstMessage: title, parentSessionPath: null }
-  const dates = { createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z' }
-  const tokens = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
-  const counts = { messageCount: 1, cost: 0, entryCount: 1, branchCount: 0 }
-  return { ...base, ...meta, ...dates, ...tokens, ...counts, lastModel: '', active: false }
+  return {
+    path,
+    id: path,
+    cwd: '/ws/openpi',
+    workspacePath: '/ws/openpi',
+    workspaceName: 'openpi',
+    title,
+    firstMessage: title,
+    parentSessionPath: null,
+    lastModel: '',
+    active: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-02T00:00:00Z',
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    messageCount: 1,
+    cost: 0,
+    entryCount: 1,
+    branchCount: 0,
+  }
 }
 
 function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
@@ -138,24 +153,27 @@ describe('TopBar web-browser attribute', () => {
 })
 
 describe('Sidebar mobile drawer interactions', () => {
-  it('closes via backdrop click and Escape only on <= 768px viewports without racing ViewMenu', () => {
+  it('closes via backdrop click and Escape only on <= 768px viewports without racing overlays', () => {
     setWindowWidth(390)
     const { container, props } = renderSidebar()
     const backdrop = container.querySelector('.sidebar-backdrop')
     expect(backdrop).toBeTruthy()
-    fireEvent.click(backdrop as Element)
+    if (backdrop) fireEvent.click(backdrop)
     expect(props.onClose).toHaveBeenCalledTimes(1)
-
-    const popover = document.createElement('div')
-    popover.className = 'view-menu-popover'
-    document.body.appendChild(popover)
-    fireEvent.keyDown(document, { key: 'Escape' })
+    for (const cls of [
+      'view-menu-popover',
+      'notification-popover',
+      'sidebar-row-menu',
+      'customizations-modal',
+    ]) {
+      const overlay = Object.assign(document.createElement('div'), { className: cls })
+      document.body.appendChild(overlay)
+      fireEvent.keyDown(document, { key: 'Escape' })
+      overlay.remove()
+    }
     expect(props.onClose).toHaveBeenCalledTimes(1)
-    popover.remove()
-
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(props.onClose).toHaveBeenCalledTimes(2)
-
     setWindowWidth(1024)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(props.onClose).toHaveBeenCalledTimes(2)
@@ -211,6 +229,7 @@ describe('AppRail mobile inbox placement', () => {
     ))
     const inbox = screen.getByLabelText('Inbox')
     expect(inbox.getAttribute('data-placement')).toBe('top')
+    // SAFETY: useMediaQuery only reads event.matches on the change listener.
     for (const cb of listeners) cb({ matches: false } as MediaQueryListEvent)
     flush()
     expect(inbox.getAttribute('data-placement')).toBe('right-start')
@@ -273,28 +292,5 @@ describe('ModelPicker MobileThinkingChips', () => {
 
     renderPicker({ currentModel: PLAIN_MODEL, thinkingLevel: 'off' })
     expect(screen.queryByRole('group', { name: 'Thinking level' })).toBeNull()
-  })
-})
-
-describe('createComposerFocusController coarse pointer guard', () => {
-  it('skips auto-focus on coarse pointers and focuses normally on fine pointers', () => {
-    let coarse = true
-    stubMatchMedia(() => coarse)
-    const ta = document.createElement('textarea')
-    document.body.appendChild(ta)
-    let ref: HTMLTextAreaElement | undefined
-    const ctrl = createComposerFocusController(
-      () => ref,
-      (el) => {
-        ref = el
-      }
-    )
-    ctrl.setTextareaRef(ta)
-    ctrl.focusComposer()
-    expect(document.activeElement).not.toBe(ta)
-    coarse = false
-    ctrl.focusComposer()
-    expect(document.activeElement).toBe(ta)
-    ta.remove()
   })
 })

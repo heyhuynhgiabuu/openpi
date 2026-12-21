@@ -268,4 +268,26 @@ describe('TopBarSessionTabs', () => {
     flush()
     expect(queryByLabelText('Rename session')).toBeNull()
   })
+
+  it('skips composer auto-focus on coarse pointers and focuses on fine pointers', () => {
+    let coarse = true
+    vi.stubGlobal('matchMedia', () => ({ matches: coarse }))
+    const ta = document.createElement('textarea')
+    document.body.appendChild(ta)
+    let ref: HTMLTextAreaElement | undefined
+    const ctrl = createComposerFocusController(
+      () => ref,
+      (el) => {
+        ref = el
+      }
+    )
+    ctrl.setTextareaRef(ta)
+    ctrl.focusComposer()
+    expect(document.activeElement).not.toBe(ta)
+    coarse = false
+    ctrl.focusComposer()
+    expect(document.activeElement).toBe(ta)
+    ta.remove()
+    vi.unstubAllGlobals()
+  })
 })
