@@ -1,26 +1,38 @@
 /**
  * remote/server — the P0 HTTP server.
  *
- * Request order is the security contract (see the design doc):
+ * Request order is the security contract:
  *   1. allowlist match — anything unmatched answers 501 without side effects
- *   2. Origin check on POST (CSRF; GETs are auth-guarded instead)
- *   3. body size cap and JSON parse
- *   4. bearer auth, except the pairing route
+ *   2. bearer auth (except public static shell and /api/pair) — 401 with connection: close before body read
+ *   3. Origin check on POST (CSRF; GETs are auth-guarded instead) — 403 with connection: close before body read
+ *   4. body size cap and JSON parse
  *   5. handler dispatch; a route whose handler is not wired yet answers 501
  *
  * Responses are always JSON, carry no CORS headers, and are marked no-store.
  * The server exists only while the user has Remote enabled in Settings.
  */
 
-import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
 import { matchRemoteRoute, type RemoteHandlerId } from './allowlist'
 import type { RemoteAuth } from './auth'
+import {
+  type BoundServerState,
+  checkServerHost,
+  checkServerOrigin,
+  DEFAULT_REMOTE_HOST,
+  DEFAULT_REMOTE_PORT,
+  listenRemoteServer,
+  parseConversationIdParam,
+  resolveRemoteBind,
+  SSE_HEADERS,
+} from './serverBind'
 import type { SseHub } from './sse'
 import { serveShellFile, type ShellRoute } from './shell'
 import { pairRequestSchema } from './protocol'
 import { readJsonBody, respond, type BodyParse } from './serverHttp'
 
+export { DEFAULT_REMOTE_HOST, DEFAULT_REMOTE_PORT, resolveRemoteBind }
 export type { BodyParse }
 
 /** Read-model/stream handlers, supplied by later slices; absent = 501 for now. */
@@ -44,79 +56,33 @@ export interface RemoteServerOptions {
   handlers: RemoteHandlers
   port: number
   host?: string
-  /** SSE hub for the /api/events stream; authenticated before attach. */
+  socketPath?: string
+  allowedOrigins?: readonly string[]
+  trustProxy?: boolean
+  authorizeConversationEvents?: (conversationId: number) => boolean | Promise<boolean>
   hub?: SseHub
-  /** Directory holding the built PWA shell (index.html, app.js, app.css). */
   shellDir?: string
 }
 
 export interface RunningRemoteServer {
   port: number
+  socketPath?: string
   stop: () => Promise<void>
 }
 
-export const DEFAULT_REMOTE_PORT = 8787
-export const DEFAULT_REMOTE_HOST = '0.0.0.0'
-const LOOPBACK_HOSTS = new Map<string, string>([
-  ['127.0.0.1', '127.0.0.1'],
-  ['localhost', '127.0.0.1'],
-  ['::1', '::1'],
-  ['[::1]', '::1'],
-])
-
-export function resolveRemoteBind(
-  explicitPort?: number,
-  env: NodeJS.ProcessEnv = process.env
-): { host: string; port: number } {
-  const rawHost = env.OPENPI_REMOTE_HOST?.trim()
-  let host = DEFAULT_REMOTE_HOST
-  if (rawHost) {
-    const allowed = LOOPBACK_HOSTS.get(rawHost.toLowerCase())
-    if (!allowed) {
-      throw new Error(
-        `Invalid OPENPI_REMOTE_HOST "${rawHost}": only loopback hosts (127.0.0.1, localhost, ::1) are allowed`
-      )
-    }
-    host = allowed
-  }
-  if (explicitPort !== undefined) return { host, port: explicitPort }
-  const rawPort = env.OPENPI_REMOTE_PORT?.trim()
-  if (rawPort && /^(?:0|[1-9]\d{0,4})$/.test(rawPort)) {
-    const parsed = Number(rawPort)
-    if (parsed <= 65535) return { host, port: parsed }
-  }
-  return { host, port: DEFAULT_REMOTE_PORT }
-}
-
-// ── lifecycle ────────────────────────────────────────────────────────────────
-
 export function startRemoteServer(options: RemoteServerOptions): Promise<RunningRemoteServer> {
+  const state: BoundServerState = { expectedHosts: null }
   const server = createServer((request, response) => {
-    void handleRequest(options, request, response)
+    void handleRequest(options, state, request, response)
   })
-  return new Promise((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(options.port, options.host ?? '0.0.0.0', () => {
-      const address = server.address()
-      const port = typeof address === 'object' && address ? address.port : options.port
-      resolve({ port, stop: () => closeServer(server) })
-    })
-  })
-}
-
-function closeServer(server: Server): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // The kill switch must not wait on open connections: a stalled request or
-    // a live SSE stream would hold close() until Node's 300s requestTimeout.
-    server.close((error) => (error ? reject(error) : resolve()))
-    server.closeAllConnections()
-  })
+  return listenRemoteServer(server, options, state)
 }
 
 // ── request pipeline ─────────────────────────────────────────────────────────
 
 async function handleRequest(
   options: RemoteServerOptions,
+  state: BoundServerState,
   request: IncomingMessage,
   response: ServerResponse
 ): Promise<void> {
@@ -141,16 +107,28 @@ async function handleRequest(
     }
 
     if (match.route.handler === 'pair') {
-      await handlePair(options, request, response)
+      await handlePair(options, state, request, response)
+      return
+    }
+
+    const device = await authenticate(options, request)
+    if (!device) {
+      console.warn(
+        `[openpi:remote] 401 ${request.method} ${pathname} from ${request.socket.remoteAddress ?? 'unknown'}`
+      )
+      respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
       return
     }
 
     if (match.route.method === 'POST') {
-      const originError = checkPostOrigin(request)
+      const originError = checkServerOrigin(options, request, state)
       if (originError) {
-        respond(response, 403, { error: originError })
+        respond(response, 403, { error: originError }, { closeConnection: true })
         return
       }
+    } else if (checkServerHost(options, request, state) !== null) {
+      respond(response, 403, { error: 'forbidden_host' }, { closeConnection: true })
+      return
     }
 
     let body: unknown = undefined
@@ -163,30 +141,33 @@ async function handleRequest(
       body = parsed.body
     }
 
-    const device = await authenticate(options, request)
-    if (!device) {
-      // Operationally visible, never in the response body: no token material.
-      console.warn(
-        `[openpi:remote] 401 ${request.method} ${pathname} from ${request.socket.remoteAddress ?? 'unknown'}`
-      )
-      respond(response, 401, { error: 'unauthorized' })
-      return
-    }
-
-    // The SSE stream is adopted here, after auth: from this point the
-    // response is write-only and the request is never read again.
     if (match.route.handler === 'events') {
       if (!options.hub) {
         respond(response, 501, { error: 'not_in_allowlist' })
         return
       }
-      response.writeHead(200, {
-        'content-type': 'text/event-stream',
-        'cache-control': 'no-store',
-        'x-content-type-options': 'nosniff',
-        connection: 'keep-alive',
-      })
+      response.writeHead(200, SSE_HEADERS)
       options.hub.attach(response, device.id)
+      return
+    }
+
+    if (match.route.handler === 'conversation-events') {
+      const convId = parseConversationIdParam(match.params.id ?? '')
+      if (convId === null) {
+        respond(response, 400, { error: 'invalid_conversation_id' })
+        return
+      }
+      if (!options.hub || !options.authorizeConversationEvents) {
+        respond(response, 501, { error: 'not_in_allowlist' })
+        return
+      }
+      if (!(await options.authorizeConversationEvents(convId))) {
+        respond(response, 404, { error: 'not_found' })
+        return
+      }
+      if (response.destroyed || response.writableEnded) return
+      response.writeHead(200, SSE_HEADERS)
+      options.hub.attachConversation(response, device.id, convId)
       return
     }
 
@@ -216,6 +197,7 @@ async function handleRequest(
 
 async function handlePair(
   options: RemoteServerOptions,
+  state: BoundServerState,
   request: IncomingMessage,
   response: ServerResponse
 ): Promise<void> {
@@ -223,9 +205,9 @@ async function handlePair(
     respond(response, 501, { error: 'not_in_allowlist' })
     return
   }
-  const originError = checkPostOrigin(request)
+  const originError = checkServerOrigin(options, request, state)
   if (originError) {
-    respond(response, 403, { error: originError })
+    respond(response, 403, { error: originError }, { closeConnection: true })
     return
   }
   const parsed = await readJsonBody(request)
@@ -267,17 +249,6 @@ async function authenticate(
   if (token.length === 0 || token.length > 512) return null
   const device = await options.auth.verify(token)
   return device ? { id: device.id } : null
-}
-
-function checkPostOrigin(request: IncomingMessage): string | null {
-  const origin = request.headers.origin
-  if (typeof origin === 'string' && origin.length > 0) {
-    const host = request.headers.host
-    return host && origin === `http://${host}` ? null : 'forbidden_origin'
-  }
-  const fetchSite = request.headers['sec-fetch-site']
-  if (fetchSite === 'same-origin') return null
-  return 'forbidden_origin'
 }
 
 // ── responses ────────────────────────────────────────────────────────────────

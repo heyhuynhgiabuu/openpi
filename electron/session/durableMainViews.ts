@@ -9,6 +9,10 @@ import {
 } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
+import {
+  createDurableConversationControl,
+  type DurableConversationControl,
+} from './durableConversationControl'
 import { entriesToSessionHistoryPage } from './durableHistoryAdapter'
 import { resolveDurableSessionCwd } from './durableOpen'
 import { durableSessionPath } from './durablePath'
@@ -18,7 +22,7 @@ import type { SessionIndexStore } from './sessionIndex'
  * ConversationView delta subscription and history-page manager for `DurableMainHost`.
  */
 
-export interface DurableMainViewManager {
+export interface DurableMainViewManager extends DurableConversationControl {
   getSessionHistoryPage(
     conversationId: number,
     options?: { limit?: number; beforeEntryId?: string }
@@ -28,10 +32,10 @@ export interface DurableMainViewManager {
     sender: WebContents
   ): Promise<{ conversationId: number; subscribed: boolean }>
   unsubscribeConversationView(conversationId: number, senderId: number): Promise<void>
-  subscribeListener(
+  subscribeConversationViewListener(
     conversationId: number,
     listener: (patch: ConversationViewPatch) => void
-  ): Promise<() => Promise<void>>
+  ): Promise<(() => Promise<void>) | null>
   loadOlderEntries(
     conversationId: number,
     beforeEntryId: number,
@@ -51,6 +55,8 @@ export function createDurableMainViewManager(deps: {
   authorizeSubagent?: (
     conversationId: number
   ) => Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>
+  admitConversation?: (conversationId: number) => Promise<boolean>
+  assertOpen: () => void
 }): DurableMainViewManager {
   const viewSubs = new Map<string, () => Promise<void>>()
   const listenerSubs = new Set<() => Promise<void>>()
@@ -90,7 +96,15 @@ export function createDurableMainViewManager(deps: {
     }
   }
 
+  const conversationControl = createDurableConversationControl({
+    getHarness: deps.getHarness,
+    sessionIndex: deps.sessionIndex,
+    authorizeSubagent: deps.authorizeSubagent,
+    admitConversation: deps.admitConversation,
+    assertOpen: deps.assertOpen,
+  })
   return {
+    ...conversationControl,
     async getSessionHistoryPage(conversationId, options): Promise<SessionHistoryPage> {
       const limit = options?.limit ?? 50
       const harness = await deps.getHarness()
@@ -160,11 +174,11 @@ export function createDurableMainViewManager(deps: {
       await stop().catch(() => undefined)
     },
 
-    async subscribeListener(conversationId, listener) {
-      if (closed) return async () => {}
+    async subscribeConversationViewListener(conversationId, listener) {
+      if (closed) return null
       const harness = await deps.getHarness()
       await ensureOpen(harness, conversationId)
-      if (closed) return async () => {}
+      if (closed) return null
       const rawStop = await harness.subscribeView(
         conversationId,
         () => deps.metaForConversation(conversationId),
@@ -172,7 +186,7 @@ export function createDurableMainViewManager(deps: {
       )
       if (closed) {
         await rawStop().catch(() => undefined)
-        return async () => {}
+        return null
       }
       let stopped = false
       const stop = async (): Promise<void> => {

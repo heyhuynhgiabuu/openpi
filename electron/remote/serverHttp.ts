@@ -2,10 +2,9 @@
  * remote/serverHttp — body reading and JSON responses for the remote server.
  *
  * Split from server.ts for the 300-LOC rule; the security properties stay
- * binding here: 64KB cap enforced before parse and before auth (an
- * unauthenticated source can never hold a parse in flight), over-cap bodies
- * are answered 413 before teardown, and responses are JSON-only, no-store,
- * nosniff, with no reflected values.
+ * binding here: 64KB cap enforced before JSON parse (callers authenticate
+ * before invoking `readJsonBody`), over-cap bodies answered 413 before teardown,
+ * and JSON-only, no-store, nosniff responses with no reflected values.
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -66,15 +65,22 @@ export function readJsonBody(request: IncomingMessage): Promise<BodyParse> {
   })
 }
 
-export function respond(response: ServerResponse, status: number, body: unknown): void {
+export function respond(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  options?: { closeConnection?: boolean }
+): void {
   if (response.headersSent) {
     response.end()
     return
   }
-  response.writeHead(status, {
+  const headers: Record<string, string> = {
     'content-type': 'application/json',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
-  })
+  }
+  if (options?.closeConnection) headers.connection = 'close'
+  response.writeHead(status, headers)
   response.end(JSON.stringify(body))
 }

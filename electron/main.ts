@@ -238,7 +238,7 @@ app
       onRemoteEnabled: async () => {
         await durableMainHost?.replayPendingUiGates()
       },
-      sendSidecar: (cmd) => durableMainHost?.sendCommand(cmd) ?? false,
+      dispatchCommand: (cmd) => durableMainHost?.sendCommand(cmd) ?? false,
       onAudit: (text) => emitOutputLine({ level: 'info', text, ts: Date.now() }),
       shellDir: defaultShellDir({
         packaged: app.isPackaged,

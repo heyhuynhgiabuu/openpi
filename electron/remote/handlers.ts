@@ -14,7 +14,7 @@ import type { SessionAuthDeps } from '../session/sessionAuth'
 import type { SessionIndexStore } from '../session/sessionIndex'
 import { parseRemoteAskQuestionPayload, validateRemoteAskQuestionAnswers } from './askQuestionGate'
 import type { GateRegistry, GateSnapshot } from './gates'
-import { gateDecisionSchema } from './protocol'
+import { daemonPromptRequestSchema, gateDecisionSchema, remoteAbortRequestSchema } from './protocol'
 import { remoteSessionList, remoteSessionView, remoteTurnChanges } from './readModels'
 import {
   handleRemoteAbort,
@@ -22,7 +22,21 @@ import {
   readRemoteCapabilities,
   type RemoteSessionControlDeps,
 } from './sessionControl'
+import { parseConversationIdParam } from './serverBind'
 import type { RemoteHandlers, RemoteRequestContext } from './server'
+
+export interface ConversationControlDeps {
+  isControlEnabled: () => boolean
+  isAuthorized: (conversationId: number) => boolean | Promise<boolean>
+  submit: (
+    conversationId: number,
+    mode: 'prompt' | 'steer' | 'follow_up',
+    text: string,
+    requestId: string
+  ) => Promise<{ ok: true; duplicate?: boolean }>
+  abort: (conversationId: number) => Promise<void>
+  onAudit?: (line: string) => void
+}
 
 export interface RemoteHandlersDeps {
   auth: SessionAuthDeps
@@ -30,10 +44,52 @@ export interface RemoteHandlersDeps {
   getDurableTrajectory?: (conversationId: number) => Promise<SessionTrajectoryResponse>
   registry: GateRegistry
   control?: RemoteSessionControlDeps
+  conversationControl?: ConversationControlDeps
+  getHealth?: () => object | Promise<object>
 }
 
 /** Handler results may carry an explicit status (404/400); plain values are 200. */
 export type RemoteHandlerResult = { status: number; body: unknown } | object
+
+async function handleConversationInput(
+  mode: 'prompt' | 'steer' | 'follow_up',
+  deps: ConversationControlDeps | undefined,
+  context: RemoteRequestContext
+): Promise<RemoteHandlerResult> {
+  if (!deps || !deps.isControlEnabled()) {
+    return { status: 403, body: { error: 'remote_control_disabled' } }
+  }
+  const convId = parseConversationIdParam(context.params.id ?? '')
+  if (convId === null) return { status: 400, body: { error: 'invalid_conversation_id' } }
+  const decoded = daemonPromptRequestSchema.safeParse(context.body)
+  if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
+  if (!(await deps.isAuthorized(convId))) {
+    return { status: 404, body: { error: 'not_found' } }
+  }
+  const scopedRequestId = `remote:${context.deviceId}:${decoded.data.requestId}`
+  await deps.submit(convId, mode, decoded.data.text, scopedRequestId)
+  deps.onAudit?.(`[openpi:daemon] ${mode} conv=${convId} from device #${context.deviceId}`)
+  return { ok: true, requestId: decoded.data.requestId }
+}
+
+async function handleConversationAbort(
+  deps: ConversationControlDeps | undefined,
+  context: RemoteRequestContext
+): Promise<RemoteHandlerResult> {
+  if (!deps || !deps.isControlEnabled()) {
+    return { status: 403, body: { error: 'remote_control_disabled' } }
+  }
+  const convId = parseConversationIdParam(context.params.id ?? '')
+  if (convId === null) return { status: 400, body: { error: 'invalid_conversation_id' } }
+  const decoded = remoteAbortRequestSchema.safeParse(context.body ?? {})
+  if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
+  if (!(await deps.isAuthorized(convId))) {
+    return { status: 404, body: { error: 'not_found' } }
+  }
+  await deps.abort(convId)
+  deps.onAudit?.(`[openpi:daemon] abort conv=${convId} from device #${context.deviceId}`)
+  return { ok: true }
+}
 
 export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
   const readDeps = {
@@ -41,8 +97,17 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     sessionIndex: deps.sessionIndex,
     getDurableTrajectory: deps.getDurableTrajectory,
   }
-  return {
-    capabilities: async () => readRemoteCapabilities(deps.control),
+  const isControlEnabled = (): boolean =>
+    Boolean(deps.control?.isControlEnabled() || deps.conversationControl?.isControlEnabled())
+  const onAudit = deps.control?.onAudit ?? deps.conversationControl?.onAudit
+  const handlers: RemoteHandlers = {
+    capabilities: async () =>
+      deps.control
+        ? readRemoteCapabilities(deps.control)
+        : {
+            controlEnabled: Boolean(deps.conversationControl?.isControlEnabled()),
+            hasActiveSession: false,
+          },
     'session-list': async () => remoteSessionList(readDeps),
     session: async (context) => remoteSessionView(readDeps, context.params.id ?? ''),
     'session-prompt': async (context) => handleRemotePromptAction('prompt', deps.control, context),
@@ -52,16 +117,32 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     'session-abort': async (context) => handleRemoteAbort(deps.control, context),
     'turn-changes': async () => remoteTurnChanges(),
     gates: async () => ({ gates: deps.registry.pendingWithTokens() }),
-    'gate-approve': async (context) => decideGate(deps.registry, deps.control, context, true),
-    'gate-deny': async (context) => decideGate(deps.registry, deps.control, context, false),
+    'gate-approve': async (context) =>
+      decideGate(deps.registry, onAudit, context, true, isControlEnabled),
+    'gate-deny': async (context) =>
+      decideGate(deps.registry, onAudit, context, false, isControlEnabled),
   }
+  if (deps.getHealth) {
+    const getHealth = deps.getHealth
+    handlers.health = async () => getHealth()
+  }
+  if (deps.conversationControl) {
+    const convCtrl = deps.conversationControl
+    handlers['conversation-prompt'] = (ctx) => handleConversationInput('prompt', convCtrl, ctx)
+    handlers['conversation-steer'] = (ctx) => handleConversationInput('steer', convCtrl, ctx)
+    handlers['conversation-follow-up'] = (ctx) =>
+      handleConversationInput('follow_up', convCtrl, ctx)
+    handlers['conversation-abort'] = (ctx) => handleConversationAbort(convCtrl, ctx)
+  }
+  return handlers
 }
 
 async function decideGate(
   registry: GateRegistry,
-  control: RemoteSessionControlDeps | undefined,
+  onAudit: ((line: string) => void) | undefined,
   context: RemoteRequestContext,
-  approved: boolean
+  approved: boolean,
+  isControlEnabled: () => boolean
 ): Promise<RemoteHandlerResult> {
   const decoded = gateDecisionSchema.safeParse(context.body)
   if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
@@ -85,7 +166,7 @@ async function decideGate(
       const checked = validateRemoteAskQuestionAnswers(
         askPayload.questions,
         decoded.data.answers,
-        Boolean(control?.isControlEnabled())
+        isControlEnabled()
       )
       if (!checked.ok) return checked
       auditBox.info = { answersCount: checked.payload.answers.length, hasOther: checked.hasOther }
@@ -103,7 +184,7 @@ async function decideGate(
   if (result.ok) {
     if (auditBox.info) {
       const action = approved ? 'answered' : 'dismissed'
-      control?.onAudit?.(
+      onAudit?.(
         `[openpi:remote] ask_question ${action} from device #${context.deviceId} (answers=${auditBox.info.answersCount}, hasOther=${auditBox.info.hasOther})`
       )
     }

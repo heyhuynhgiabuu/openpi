@@ -15,6 +15,7 @@ import { parseDurableSessionPath } from '../session/durablePath'
 
 export type RemoteHandlerId =
   | 'pair'
+  | 'health'
   | 'capabilities'
   | 'session-list'
   | 'session'
@@ -22,6 +23,11 @@ export type RemoteHandlerId =
   | 'session-steer'
   | 'session-follow-up'
   | 'session-abort'
+  | 'conversation-events'
+  | 'conversation-prompt'
+  | 'conversation-steer'
+  | 'conversation-follow-up'
+  | 'conversation-abort'
   | 'turn-changes'
   | 'gates'
   | 'gate-approve'
@@ -49,6 +55,7 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'GET', pattern: '/', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.js', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/app.css', handler: 'shell', auth: 'none' },
+  { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },
   { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
   { method: 'GET', pattern: '/api/session-list', handler: 'session-list', auth: 'bearer' },
   { method: 'GET', pattern: '/api/session/:id', handler: 'session', auth: 'bearer' },
@@ -61,6 +68,36 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
     auth: 'bearer',
   },
   { method: 'POST', pattern: '/api/session/abort', handler: 'session-abort', auth: 'bearer' },
+  {
+    method: 'GET',
+    pattern: '/api/conversations/:id/events',
+    handler: 'conversation-events',
+    auth: 'bearer',
+  },
+  {
+    method: 'POST',
+    pattern: '/api/conversations/:id/prompt',
+    handler: 'conversation-prompt',
+    auth: 'bearer',
+  },
+  {
+    method: 'POST',
+    pattern: '/api/conversations/:id/steer',
+    handler: 'conversation-steer',
+    auth: 'bearer',
+  },
+  {
+    method: 'POST',
+    pattern: '/api/conversations/:id/follow-up',
+    handler: 'conversation-follow-up',
+    auth: 'bearer',
+  },
+  {
+    method: 'POST',
+    pattern: '/api/conversations/:id/abort',
+    handler: 'conversation-abort',
+    auth: 'bearer',
+  },
   { method: 'GET', pattern: '/api/turn-changes', handler: 'turn-changes', auth: 'bearer' },
   { method: 'GET', pattern: '/api/gates', handler: 'gates', auth: 'bearer' },
   { method: 'POST', pattern: '/api/gates/:id/approve', handler: 'gate-approve', auth: 'bearer' },

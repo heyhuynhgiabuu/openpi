@@ -41,19 +41,29 @@ export const gateDecisionSchema = z
 export type GateDecision = z.infer<typeof gateDecisionSchema>
 
 /** Body of POST /api/session/prompt, /steer, and /follow-up (Phase 9.4). */
+const requestIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(128)
+  .refine((v) => !v.includes('\0') && !/[\uD800-\uDFFF]/.test(v), 'invalid requestId')
+
 export const remotePromptRequestSchema = z
   .object({
     text: z.string().trim().min(1).max(16_000),
-    requestId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(128)
-      .refine((v) => !v.includes('\0') && !/[\uD800-\uDFFF]/.test(v), 'invalid requestId')
-      .optional(),
+    requestId: requestIdSchema.optional(),
   })
   .strict()
 export type RemotePromptRequest = z.infer<typeof remotePromptRequestSchema>
+
+/** Body of daemon POST /api/conversations/:id/{prompt,steer,follow-up} (idempotency required). */
+export const daemonPromptRequestSchema = z
+  .object({
+    text: z.string().trim().min(1).max(16_000),
+    requestId: requestIdSchema,
+  })
+  .strict()
+export type DaemonPromptRequest = z.infer<typeof daemonPromptRequestSchema>
 
 /** Body of POST /api/session/abort (Phase 9.4). */
 export const remoteAbortRequestSchema = z.object({}).strict()

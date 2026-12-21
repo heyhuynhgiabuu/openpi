@@ -5,7 +5,7 @@
  *   1. Separate desktop `controlEnabled` toggle must be ON (403 otherwise)
  *   2. Body must pass strict Zod validation (400 otherwise)
  *   3. An active desktop session must already exist (409 otherwise; remote cannot open workspaces)
- *   4. Dispatch through Electron main's `sendSidecar` so desktop trust, policy, and pre-apply
+ *   4. Dispatch through Electron main's `dispatchCommand` so desktop trust, policy, and pre-apply
  *      review gates apply identically, and emit a sanitized audit line without prompt text.
  */
 
@@ -23,8 +23,8 @@ export type RemotePromptMode = 'prompt' | 'steer' | 'follow_up'
 export interface RemoteSessionControlDeps {
   isControlEnabled: () => boolean
   hasActiveSession: () => boolean
-  /** Returns true when the command was delivered to a connected sidecar child. */
-  sendSidecar: (command: SidecarCommand) => boolean
+  /** Returns true when the command was delivered to the host runtime. */
+  dispatchCommand: (command: SidecarCommand) => boolean
   onAudit?: (line: string) => void
 }
 
@@ -57,7 +57,7 @@ export function handleRemotePromptAction(
   const requestId = decoded.data.requestId
     ? `remote:${context.deviceId}:${decoded.data.requestId}`
     : `remote:${context.deviceId}:${mode}:${randomUUID()}`
-  if (!deps.sendSidecar({ type: mode, text: decoded.data.text, requestId })) {
+  if (!deps.dispatchCommand({ type: mode, text: decoded.data.text, requestId })) {
     return { status: 503, body: { error: 'sidecar_unavailable' } }
   }
   deps.onAudit?.(`[openpi:remote] ${mode} from device #${context.deviceId}`)
@@ -78,7 +78,7 @@ export function handleRemoteAbort(
   if (!deps.hasActiveSession()) {
     return { status: 409, body: { error: 'no_active_session' } }
   }
-  if (!deps.sendSidecar({ type: 'abort' })) {
+  if (!deps.dispatchCommand({ type: 'abort' })) {
     return { status: 503, body: { error: 'sidecar_unavailable' } }
   }
   deps.onAudit?.(`[openpi:remote] abort from device #${context.deviceId}`)
