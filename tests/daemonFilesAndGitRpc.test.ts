@@ -26,7 +26,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 async function setupEnv() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-rpc-fg-')))
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-rpc-fg-')))
   const dataDir = path.join(root, 'data')
   const agentDir = path.join(root, 'agent')
   const wsDir = path.join(root, 'repo')

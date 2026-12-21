@@ -123,7 +123,10 @@ describe('daemon git patch filter and protected read boundaries', () => {
   })
 
   it('blocks nested .pi/mcp.json, symlinks to .pi/mcp.json, commit/diff leaks, branch renames, and magic pathspecs', async () => {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-patchfilter-')))
+    const root = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-patchfilter-'))
+    )
+    const quotedDir = process.platform === 'win32' ? 'café bar' : 'foo" bar'
     const dataDir = path.join(root, 'data')
     const agentDir = path.join(root, 'agent')
     const wsDir = path.join(root, 'repo')
@@ -131,7 +134,7 @@ describe('daemon git patch filter and protected read boundaries', () => {
     fs.mkdirSync(agentDir, { recursive: true })
     fs.mkdirSync(path.join(wsDir, '.pi'), { recursive: true })
     fs.mkdirSync(path.join(wsDir, 'packages', 'app', '.pi'), { recursive: true })
-    fs.mkdirSync(path.join(wsDir, 'foo" bar'), { recursive: true })
+    fs.mkdirSync(path.join(wsDir, quotedDir), { recursive: true })
 
     git(wsDir, 'init', '-b', 'main')
     git(wsDir, 'config', 'user.email', 'test@example.com')
@@ -149,7 +152,7 @@ describe('daemon git patch filter and protected read boundaries', () => {
       path.join(wsDir, 'packages', 'app', '.pi', 'mcp.json'),
       '{"secret":"SECRET_NESTED_MCP"}\n'
     )
-    fs.writeFileSync(path.join(wsDir, 'foo" bar', '.env'), 'SECRET_QUOTED=1\n')
+    fs.writeFileSync(path.join(wsDir, quotedDir, '.env'), 'SECRET_QUOTED=1\n')
     git(wsDir, 'add', '-A')
     git(wsDir, 'commit', '-m', 'mixed secrets')
     const mixedHash = git(wsDir, 'rev-parse', 'HEAD')
