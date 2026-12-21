@@ -210,6 +210,7 @@ describe('openpi backup & restore security edges', () => {
       version: '0.11.1',
     })
     expect(res.notices.join('\n')).toContain('daemon.json does not set keyFile')
+    expect(res.notices.join('\n')).toContain('--data-dir')
   })
 
   it('captures committed rows residing only in WAL without copying WAL sidecars', async () => {

@@ -165,17 +165,20 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
       )
     } else {
       const restoredKeyPath = path.join(targetDir, 'master.key')
+      const quoteArg = (val: string) =>
+        platform === 'win32' ? JSON.stringify(val) : `'${val.replaceAll("'", "'\\''")}'`
+      const fixCmd = `openpi config set keyFile ${quoteArg(restoredKeyPath)} --data-dir ${quoteArg(targetDir)}`
       const stagedCfg = readDaemonConfig(stageDir, { platform })
       if (
         stagedCfg?.keyFile &&
         canonicalPath(stagedCfg.keyFile) !== canonicalPath(restoredKeyPath)
       ) {
         notices.push(
-          `daemon.json:keyFile still points to ${stagedCfg.keyFile}; restored key is at ${restoredKeyPath}. Update with: openpi config set keyFile ${restoredKeyPath}`
+          `daemon.json:keyFile still points to ${stagedCfg.keyFile}; restored key is at ${restoredKeyPath}. Update with: ${fixCmd}`
         )
       } else if (!stagedCfg?.keyFile) {
         notices.push(
-          `Master key restored to ${restoredKeyPath}, but daemon.json does not set keyFile. Run: openpi config set keyFile ${restoredKeyPath} (or set OPENPI_KEY_FILE) before starting the daemon.`
+          `Master key restored to ${restoredKeyPath}, but daemon.json does not set keyFile. Run: ${fixCmd} (or set OPENPI_KEY_FILE) before starting the daemon.`
         )
       }
     }
