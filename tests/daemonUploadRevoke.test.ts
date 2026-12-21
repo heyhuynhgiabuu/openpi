@@ -1,10 +1,13 @@
-import { request as httpRequest } from 'node:http'
+import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createInteractiveDaemonHandles } from '../daemon/runtimeInteractive'
+import { handleUploadPutStream } from '../daemon/uploadHttp'
+import { DaemonUploadStore } from '../daemon/uploadStore'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
 import { startRemoteServer } from '../electron/remote/server'
@@ -63,6 +66,7 @@ describe('active streaming upload revocation', () => {
       headers: { 'content-type': 'application/json', origin: baseUrl },
       body: JSON.stringify({ code, name: 'rev-dev' }),
     })
+    // SAFETY: `/api/pair` contract returns `{ deviceToken: string }` on HTTP 200.
     const { deviceToken } = (await pairRes.json()) as { deviceToken: string }
     const deviceId = (await deviceStore.list()).find((d) => d.name === 'rev-dev')?.id ?? 0
     expect(deviceId).toBeGreaterThan(0)
@@ -76,9 +80,11 @@ describe('active streaming upload revocation', () => {
       },
       body: JSON.stringify({ cwd: wsDir, fileName: 'a.png', mimeType: 'image/png', size: 1024 }),
     })
+    // SAFETY: `/api/uploads/ticket` contract returns `{ ticket: string }` on HTTP 200.
     const { ticket } = (await ticketRes.json()) as { ticket: string }
+    const uploadsDir = path.join(dataDir, 'uploads')
 
-    const status = await new Promise<number>((resolve) => {
+    const status = await new Promise<number>((resolve, reject) => {
       const req = httpRequest(
         {
           hostname: '127.0.0.1',
@@ -94,12 +100,85 @@ describe('active streaming upload revocation', () => {
       )
       req.on('error', () => resolve(0))
       req.write(PNG_HEADER)
-      setTimeout(() => {
-        void auth.revokeDevice(deviceId)
-      }, 40)
+      void vi
+        .waitFor(() => expect(fs.readdirSync(uploadsDir)).toHaveLength(1), { timeout: 5_000 })
+        .then(() => auth.revokeDevice(deviceId), reject)
     })
 
     expect(status).toBe(401)
-    expect(fs.readdirSync(path.join(dataDir, 'uploads'))).toEqual([])
+    expect(fs.readdirSync(uploadsDir)).toEqual([])
+  })
+
+  it('does not resolve early or commit when revoked while awaiting isDeviceActive on end', async () => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-up-end-')))
+    cleanups.push(async () => {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    })
+    const uploads = new DaemonUploadStore({ dataDir: root })
+    const { ticket } = uploads.mintTicket(7, {
+      cwd: '/repo',
+      rootCwd: '/repo',
+      mimeType: 'image/png',
+      maxBytes: 1024,
+    })
+
+    const deferred: { resolve: ((active: boolean) => void) | null } = { resolve: null }
+    let checkCount = 0
+    const isDeviceActive = async (): Promise<boolean> => {
+      checkCount += 1
+      if (checkCount === 1) return true
+      return new Promise<boolean>((resolve) => {
+        deferred.resolve = resolve
+      })
+    }
+
+    const req = Object.assign(new EventEmitter(), {
+      headers: { 'content-type': 'image/png' },
+      rawHeaders: ['content-type', 'image/png'],
+      destroy: () => undefined,
+    })
+    let statusCode = 0
+    let body = ''
+    const res = Object.assign(new EventEmitter(), {
+      headersSent: false,
+      writeHead(code: number) {
+        statusCode = code
+        this.headersSent = true
+      },
+      end(chunk?: string) {
+        body = chunk ?? ''
+      },
+    })
+
+    let settled = false
+    const putPromise = handleUploadPutStream(
+      { uploads, isControlEnabled: () => true, isDeviceActive },
+      ticket,
+      // SAFETY: fake IncomingMessage implements the subset read by `handleUploadPutStream`.
+      req as unknown as IncomingMessage,
+      // SAFETY: fake ServerResponse implements the subset called by `respond`.
+      res as unknown as ServerResponse
+    ).then(() => {
+      settled = true
+    })
+
+    await Promise.resolve()
+    await Promise.resolve()
+    req.emit('data', PNG_HEADER)
+    req.emit('end')
+    await vi.waitFor(() => expect(deferred.resolve).not.toBeNull(), { timeout: 2_000 })
+
+    // Revoke while end-of-body check is suspended; promise must stay pending until check resolves.
+    uploads.dropDevice(7)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    // Even if the stale DB lookup returned `true`, `revoked` forces 401 and deletes the temp file.
+    deferred.resolve?.(true)
+    await putPromise
+    expect(statusCode).toBe(401)
+    expect(JSON.parse(body)).toEqual({ error: 'unauthorized' })
+    expect(fs.readdirSync(uploads.stagingDir)).toEqual([])
   })
 })

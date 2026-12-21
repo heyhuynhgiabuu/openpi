@@ -129,6 +129,7 @@ export function createWebPtyClient(
         const abortConnecting = (): void => {
           if (settled) return
           settled = true
+          entry.closed = true
           connecting.delete(abortConnecting)
           try {
             ws.close()

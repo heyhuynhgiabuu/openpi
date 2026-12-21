@@ -113,6 +113,7 @@ export async function handleUploadPutStream(
   let magicChecked = false
   let finished = false
   let committed = false
+  let revoked = false
   let bodyIdleTimer: NodeJS.Timeout | null = null
 
   const clearBodyIdle = (): void => {
@@ -158,6 +159,8 @@ export async function handleUploadPutStream(
       resolve()
     }
     unregisterActive = deps.uploads.registerActiveUpload(consumed.deviceId, () => {
+      revoked = true
+      if (finished) return
       abortWith(401, 'unauthorized')
       finishResolve()
     })
@@ -231,13 +234,14 @@ export async function handleUploadPutStream(
           return
         }
         const stillActive = await deps.isDeviceActive(consumed.deviceId).catch(() => false)
-        if (!stillActive || !deps.isControlEnabled()) {
+        if (revoked || !stillActive || !deps.isControlEnabled()) {
           unlinkQuietly(reserved.filePath)
           reserved.release()
+          const unauthorized = revoked || !stillActive
           respond(
             response,
-            stillActive ? 403 : 401,
-            { error: stillActive ? 'control_disabled' : 'unauthorized' },
+            unauthorized ? 401 : 403,
+            { error: unauthorized ? 'unauthorized' : 'control_disabled' },
             { closeConnection: true }
           )
           finishResolve()
