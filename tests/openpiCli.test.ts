@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -203,12 +203,24 @@ describe('openpi CLI modules', () => {
     expect(() => resolveElectronBinary(dir, {}, 'linux')).toThrow(/Could not find an Electron/)
   })
 
-  it('built out/cli/index.js is a thin fast bundle with working --help, version, and paths', () => {
+  it('built out/cli/index.js is a thin fast bundle with working --help, daemon --help, version, and paths', () => {
     const bundlePath = path.join(REPO_ROOT, 'out', 'cli', 'index.js')
     if (!fs.existsSync(bundlePath)) return
     expect(fs.statSync(bundlePath).size).toBeLessThan(1024 * 1024)
     const help = execFileSync(process.execPath, [bundlePath, '--help'], { encoding: 'utf8' })
     expect(help).toContain('Usage: openpi <command>')
+    const daemonHelp = execFileSync(process.execPath, [bundlePath, 'daemon', '--help'], {
+      encoding: 'utf8',
+    })
+    expect(daemonHelp).toContain('--print-pair-code')
+    const offlineWs = spawnSync(
+      process.execPath,
+      [bundlePath, 'workspace', '--data-dir', makeDir()],
+      {
+        encoding: 'utf8',
+      }
+    )
+    expect(offlineWs.status).toBe(2)
     const version = execFileSync(process.execPath, [bundlePath, 'version'], {
       encoding: 'utf8',
     }).trim()

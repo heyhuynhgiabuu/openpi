@@ -1,7 +1,7 @@
 import type { RemoteAuth } from '../electron/remote/auth'
 import type { RemoteDeviceStore } from '../electron/remote/devices'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
-import type { DaemonBindSpec } from './bind'
+import { formatUrlHost, type DaemonBindSpec } from './bind'
 import type {
   ControlDeviceItem,
   ControlRequest,
@@ -166,7 +166,7 @@ export async function startDaemonControlIfSupported(
   const endpoint =
     options.bind.kind === 'unix'
       ? `unix://${options.bind.socketPath}`
-      : `http://${options.bind.host}:${options.port}`
+      : `http://${formatUrlHost(options.bind.host)}:${options.port}`
   const handlerDeps: DaemonControlDeps =
     options.bind.kind === 'tcp'
       ? {

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { formatUrlHost } from '../bind'
 import { resolveHeadlessHostConfig } from '../hostConfig'
 import { inspectDaemonLock } from '../lock'
 
@@ -53,8 +54,7 @@ function normalizeClientHost(host: string): string {
   const trimmed = host.trim()
   if (trimmed === '0.0.0.0') return '127.0.0.1'
   if (trimmed === '::' || trimmed === '[::]') return '[::1]'
-  if (trimmed.includes(':') && !trimmed.startsWith('[')) return `[${trimmed}]`
-  return trimmed
+  return formatUrlHost(trimmed)
 }
 
 function inferAttachTarget(dataDir: string): string {
@@ -167,11 +167,12 @@ export function runMigrateKeyCommand(
     )
   }
   const resolved = resolveElectronBinary(options.repoRoot, env, platform)
+  const explicitDataDir = dataDirOverride || env.OPENPI_DATA_DIR?.trim() || undefined
   const args = [
     ...(resolved.isDevElectron ? [options.repoRoot] : []),
     '--migrate-credentials-to-key-file',
     absKeyFile,
-    ...(dataDirOverride ? ['--user-data-dir', path.resolve(dataDirOverride)] : []),
+    ...(explicitDataDir ? [`--user-data-dir=${path.resolve(explicitDataDir)}`] : []),
   ]
   const spawnFn = options.spawnFn ?? spawn
   return new Promise<number>((resolve, reject) => {

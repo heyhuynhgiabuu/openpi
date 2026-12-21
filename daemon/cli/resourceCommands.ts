@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { readDataDirAndJsonFlags } from '../cliFlags'
 import { sendControlRequest } from '../controlClient'
 import { controlDeviceItemSchema, controlWorkspaceItemSchema } from '../controlProtocol'
@@ -51,7 +52,16 @@ export async function runDevicesCommand(
   if (lock.status !== 'live') {
     if (!opts.loadDaemon) throw new Error('Daemon bundle loader unavailable')
     const loader = await opts.loadDaemon()
-    await loader.runDaemonOfflineCommand(['devices', ...(sub ? [sub] : []), ...argv])
+    const handled = await loader.runDaemonOfflineCommand([
+      'devices',
+      ...(sub ? [sub] : []),
+      ...argv,
+    ])
+    if (!handled) {
+      throw new Error(
+        'Usage: openpi devices <list|revoke <device-id>> [--data-dir <path>] [--json]'
+      )
+    }
     return
   }
   const platform = opts.platform ?? process.platform
@@ -108,7 +118,14 @@ export async function runWorkspaceCommand(
   if (lock.status !== 'live') {
     if (!opts.loadDaemon) throw new Error('Daemon bundle loader unavailable')
     const loader = await opts.loadDaemon()
-    await loader.runDaemonOfflineCommand(['workspace', ...(sub ? [sub] : []), ...argv])
+    const handled = await loader.runDaemonOfflineCommand([
+      'workspace',
+      ...(sub ? [sub] : []),
+      ...argv,
+    ])
+    if (!handled) {
+      throw new Error('Usage: openpi workspace <add <path>|list> [--data-dir <path>] [--json]')
+    }
     return
   }
   const platform = opts.platform ?? process.platform
@@ -134,9 +151,11 @@ export async function runWorkspaceCommand(
     return
   }
   if (sub === 'add' && rest.length === 1 && !rest[0].startsWith('--')) {
+    const rawTarget = rest[0]
+    const targetPath = /^ssh:/i.test(rawTarget) ? rawTarget : path.resolve(rawTarget)
     const res = await sendControlRequest(
       controlSocketPath,
-      { op: 'workspace.add', path: rest[0] },
+      { op: 'workspace.add', path: targetPath },
       { platform }
     )
     if (res.kind !== 'ok') {

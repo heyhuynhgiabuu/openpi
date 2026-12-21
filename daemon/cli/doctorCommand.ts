@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readDataDirAndJsonFlags } from '../cliFlags'
 import { sendControlRequest } from '../controlClient'
 import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
+import { errorCodeOf } from '../lockGuard'
 import { inspectDaemonLock } from '../lock'
 import { buildOpenPiPaths, type PathsCommandOptions } from './pathsCommand'
 
@@ -138,12 +139,25 @@ export async function runDoctorCommand(
         }
   )
 
-  if (!fs.existsSync(paths.dataDir)) {
-    checks.push({ name: 'data_dir', status: 'warn', detail: `Not created yet: ${paths.dataDir}` })
+  let dataDirStat: fs.Stats | null = null
+  try {
+    dataDirStat = fs.lstatSync(paths.dataDir)
+  } catch (err) {
+    if (errorCodeOf(err) !== 'ENOENT') {
+      checks.push({
+        name: 'data_dir',
+        status: 'fail',
+        detail: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+  if (!dataDirStat) {
+    if (!checks.some((c) => c.name === 'data_dir')) {
+      checks.push({ name: 'data_dir', status: 'warn', detail: `Not created yet: ${paths.dataDir}` })
+    }
   } else {
-    const st = fs.lstatSync(paths.dataDir)
     const uid = process.getuid?.()
-    if (st.isSymbolicLink() || !st.isDirectory()) {
+    if (dataDirStat.isSymbolicLink() || !dataDirStat.isDirectory()) {
       checks.push({
         name: 'data_dir',
         status: 'fail',
@@ -151,7 +165,7 @@ export async function runDoctorCommand(
       })
     } else if (
       platform !== 'win32' &&
-      ((uid !== undefined && st.uid !== uid) || (st.mode & 0o022) !== 0)
+      ((uid !== undefined && dataDirStat.uid !== uid) || (dataDirStat.mode & 0o022) !== 0)
     ) {
       checks.push({
         name: 'data_dir',
@@ -181,12 +195,20 @@ export async function runDoctorCommand(
 
   const envKeyFile = env.OPENPI_KEY_FILE?.trim()
   const credsDir = env.CREDENTIALS_DIRECTORY?.trim()
+  const credCandidate = credsDir ? path.join(credsDir, 'openpi-master-key') : null
+  let credCandidatePresent = false
+  if (credCandidate) {
+    try {
+      fs.lstatSync(credCandidate)
+      credCandidatePresent = true
+    } catch (err) {
+      if (errorCodeOf(err) !== 'ENOENT') credCandidatePresent = true
+    }
+  }
   if (envKeyFile) {
     checks.push(checkKeyFileMeta(envKeyFile, 'OPENPI_KEY_FILE', platform))
-  } else if (credsDir && fs.existsSync(path.join(credsDir, 'openpi-master-key'))) {
-    checks.push(
-      checkKeyFileMeta(path.join(credsDir, 'openpi-master-key'), 'CREDENTIALS_DIRECTORY', platform)
-    )
+  } else if (credCandidate && credCandidatePresent) {
+    checks.push(checkKeyFileMeta(credCandidate, 'CREDENTIALS_DIRECTORY', platform))
   } else if (parsedConfig?.keyFile) {
     checks.push(checkKeyFileMeta(parsedConfig.keyFile, 'daemon.json:keyFile', platform))
   } else if (env.OPENPI_MASTER_KEY?.trim()) {

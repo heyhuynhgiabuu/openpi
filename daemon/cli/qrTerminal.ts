@@ -59,7 +59,7 @@ export function encodeQrMatrix(text: string): QrMatrix {
 }
 
 /** Renders a QR matrix into Unicode half-block lines for terminal output. */
-export function renderQrTerminal(matrix: QrMatrix, quietZone = 2): string {
+export function renderQrTerminal(matrix: QrMatrix, quietZone = 4): string {
   const { size, modules } = matrix
   const total = size + quietZone * 2
   const darkAt = (r: number, c: number): boolean => {

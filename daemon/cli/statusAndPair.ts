@@ -156,8 +156,10 @@ export async function runStopCommand(
       filtered.push(arg)
     }
   }
-  const { dataDir: override, rest } = readDataDirAndJsonFlags(filtered)
-  if (rest.length > 0) throw new Error('Usage: openpi stop [--wait <s>] [--data-dir <path>]')
+  const { dataDir: override, json, rest } = readDataDirAndJsonFlags(filtered)
+  if (json || rest.length > 0) {
+    throw new Error('Usage: openpi stop [--wait <s>] [--data-dir <path>]')
+  }
   const dataDir = resolveCliDataDir(opts, override)
   const lock = inspectDaemonLock(dataDir)
   if (lock.status !== 'live') {
@@ -228,6 +230,10 @@ export async function runPairCommand(
     throw new Error(
       `Invalid --url "${explicitUrlRaw}". Expected a bare https:// origin without path, query, or fragment.`
     )
+  }
+  // Pre-validate QR capacity so an oversized --url never burns a single-use pairing code.
+  if (showQr && explicitUrl) {
+    encodeQrMatrix(explicitUrl)
   }
   const dataDir = resolveCliDataDir(opts, override)
   const lock = inspectDaemonLock(dataDir)

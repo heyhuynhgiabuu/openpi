@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pkg from '../package.json' with { type: 'json' }
+import { formatUrlHost } from './bind'
 import { DAEMON_USAGE, parseDaemonCliArgsWithExplicit } from './cliArgs'
 import { runAuthCommand, runKeyInitCommand, runWorkspaceAddCommand } from './cliCommands'
 import { runDevicesOfflineCommand, runWorkspaceListOffline } from './cliOfflineCommands'
@@ -21,7 +22,11 @@ function isDirectEntry(): boolean {
   const entry = process.argv[1]
   if (!entry) return false
   try {
-    return fs.realpathSync(entry) === fs.realpathSync(fileURLToPath(import.meta.url))
+    const resolvedEntry = fs.realpathSync.native(entry)
+    const resolvedSelf = fs.realpathSync.native(fileURLToPath(import.meta.url))
+    return process.platform === 'win32'
+      ? resolvedEntry.toLowerCase() === resolvedSelf.toLowerCase()
+      : resolvedEntry === resolvedSelf
   } catch {
     return false
   }
@@ -171,7 +176,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
 
   const endpoint = daemon.socketPath
     ? `unix://${daemon.socketPath}`
-    : `http://${daemon.bind.kind === 'tcp' ? daemon.bind.host : '127.0.0.1'}:${daemon.port}`
+    : `http://${formatUrlHost(daemon.bind.kind === 'tcp' ? daemon.bind.host : '127.0.0.1')}:${daemon.port}`
   const listeningEvent: Record<string, unknown> = {
     event: 'listening',
     pid: process.pid,

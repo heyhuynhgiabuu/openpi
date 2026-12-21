@@ -58,9 +58,8 @@ async function main(): Promise<number> {
     return 0
   }
   if (
-    sub === '--help' ||
-    sub === '-h' ||
-    (command !== 'daemon' && (rest.includes('--help') || rest.includes('-h')))
+    command !== 'daemon' &&
+    (sub === '--help' || sub === '-h' || rest.includes('--help') || rest.includes('-h'))
   ) {
     process.stdout.write(OPENPI_USAGE)
     return 0

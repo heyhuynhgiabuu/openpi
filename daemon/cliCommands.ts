@@ -151,9 +151,10 @@ export async function runWorkspaceAddCommand(
   options: CliCommandOptions = {}
 ): Promise<string> {
   const writeOut = options.stdout ?? ((line: string) => console.log(line))
-  const { dataDir, rest } = readDataDirFlag(argv)
+  const { dataDir, rest: rawRest } = readDataDirFlag(argv)
+  const rest = rawRest.filter((arg) => arg !== '--json')
   if (rest.length !== 1 || rest[0].startsWith('--')) {
-    throw new Error('Usage: openpi-daemon workspace add <path> [--data-dir <path>]')
+    throw new Error('Usage: openpi workspace add <path> [--data-dir <path>] [--json]')
   }
   const canonical = await withLockedDb(options, dataDir, async (ctx) => {
     const validated = validateLocalWorkspacePath(rest[0], ctx.dataDir)
