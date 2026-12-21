@@ -366,9 +366,23 @@
 
 @media (max-width: 768px), (hover: none) {
   .composer-model-thinking-menu,
+  .composer-model-list .composer-row-chevron {
+    display: none;
+  }
+
   .composer-orch-submenu,
-  .composer-orch-thinking-menu,
-  .composer-row-chevron {
+  .composer-orch-thinking-menu {
+    position: static;
+    left: auto;
+    top: auto;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
+    box-shadow: none;
+  }
+
+  .composer-orch-submenu::before,
+  .composer-orch-thinking-menu::before {
     display: none;
   }
 

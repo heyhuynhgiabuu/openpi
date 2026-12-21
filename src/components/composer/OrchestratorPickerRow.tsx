@@ -151,7 +151,7 @@ export function OrchestratorPickerRow(props: OrchestratorPickerRowProps) {
           <Show when={active()}>
             <Check size={12} />
           </Show>
-          <ChevronRight size={12} class="composer-row-chevron" />
+          <ChevronRight size={12} />
         </span>
       </button>
 
