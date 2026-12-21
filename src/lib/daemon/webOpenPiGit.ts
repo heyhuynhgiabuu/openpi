@@ -81,6 +81,8 @@ export function createWebGitMethods(state: WebTabState) {
     }
   }
 
+  let reviewCallSeq = 0
+
   const callReview = async (
     method: string,
     extra: Record<string, unknown> = {}
@@ -88,8 +90,11 @@ export function createWebGitMethods(state: WebTabState) {
     const scope = reviewScope()
     if (!scope) return EMPTY_REVIEW
     const { gen, ...rpcScope } = scope
+    const callSeq = ++reviewCallSeq
     const result = await client.rpc(method, { ...rpcScope, ...extra }, agentReviewSummarySchema)
-    if (state.reviewGeneration !== gen) return state.lastReviewSummary
+    if (state.reviewGeneration !== gen || callSeq !== reviewCallSeq) {
+      return state.lastReviewSummary
+    }
     state.lastReviewSummary = result
     return result
   }

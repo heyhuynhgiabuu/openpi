@@ -112,21 +112,39 @@ function parseDiffGitHeaderLine(firstLine: string): string[] | null {
   if (candidates.length === 0) return null
   const exact = candidates.find(([oldPath, newPath]) => oldPath === newPath)
   if (exact) return [exact[0], exact[1]]
-  // Collect all candidate splits on renames with spaces so no blocked path can hide.
+  // Fail closed when multiple ` b/` splits exist so no blocked path can hide.
   if (candidates.length === 1) return [candidates[0][0], candidates[0][1]]
   return null
+}
+
+function isDiffHeaderLine(section: string): boolean {
+  return (
+    section.startsWith('diff --git ') ||
+    section.startsWith('diff --cc ') ||
+    section.startsWith('diff --combined ')
+  )
+}
+
+function collectCombinedHeaderPath(firstLine: string): string[] | null {
+  const match = /^diff --(?:cc|combined) (.+)$/.exec(firstLine)
+  if (!match) return null
+  const raw = match[1].trim()
+  if (!raw) return null
+  return [unquoteGitPath(raw)]
 }
 
 function collectSectionPaths(section: string): string[] | null {
   const nl = section.indexOf('\n')
   const firstLine = (nl === -1 ? section : section.slice(0, nl)).replace(/\r$/, '')
-  const headerPaths = parseDiffGitHeaderLine(firstLine)
+  const headerPaths = firstLine.startsWith('diff --git ')
+    ? parseDiffGitHeaderLine(firstLine)
+    : collectCombinedHeaderPath(firstLine)
   if (!headerPaths) return null
 
   const paths = [...headerPaths]
   for (const rawLine of section.split('\n')) {
     const line = rawLine.replace(/\r$/, '')
-    if (line.startsWith('@@ ')) break
+    if (line.startsWith('@@ ') || line.startsWith('@@@ ')) break
     const renameMatch = /^(?:rename|copy) (?:from|to) (.+)$/.exec(line)
     if (renameMatch) {
       paths.push(unquoteGitPath(renameMatch[1]))
@@ -153,12 +171,12 @@ export function stripProtectedPatchSections(
   rawPatch: string,
   cwd: string
 ): { rawPatch: string; modified: boolean } {
-  if (!rawPatch.includes('diff --git ')) return { rawPatch, modified: false }
-  const sections = rawPatch.split(/(?=^diff --git )/m)
+  if (!/^diff --(?:git|cc|combined) /m.test(rawPatch)) return { rawPatch, modified: false }
+  const sections = rawPatch.split(/(?=^diff --(?:git|cc|combined) )/m)
   const kept: string[] = []
   let modified = false
   for (const section of sections) {
-    if (!section.startsWith('diff --git ')) {
+    if (!isDiffHeaderLine(section)) {
       kept.push(section)
       continue
     }
@@ -181,8 +199,11 @@ export function sanitizeGitFileDiff(cwd: string, diff: GitFileDiff): GitFileDiff
     rawPatch: filtered.rawPatch,
     totalAdded: added,
     totalRemoved: removed,
+    isNew: false,
+    isDeleted: false,
     oldContent: undefined,
     newContent: undefined,
+    truncatedFromBytes: undefined,
   }
 }
 

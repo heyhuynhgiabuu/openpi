@@ -13,6 +13,7 @@ import {
 import { withGitLock } from './gitLock'
 import {
   effectiveStatus,
+  literalPathspec,
   readDiffContents,
   readTruncatedDiffBytes,
   readWorkingPreview,
@@ -123,7 +124,7 @@ export async function getGitFileDiff(
           `${base}...HEAD`,
           '--unified=3',
           '--',
-          filePath,
+          literalPathspec(filePath),
         ])
         if (!patch.stdout.trim()) return emptyFileDiff(filePath)
         return buildTrackedFileDiff(cwd, git, filePath, patch, 'branch', {
@@ -140,7 +141,7 @@ export async function getGitFileDiff(
           '--staged',
           '--unified=3',
           '--',
-          filePath,
+          literalPathspec(filePath),
         ])
         if (!patch.stdout.trim()) return emptyFileDiff(filePath)
         return buildTrackedFileDiff(cwd, git, filePath, patch, 'index')
@@ -154,7 +155,7 @@ export async function getGitFileDiff(
           '--relative',
           '--unified=3',
           '--',
-          filePath,
+          literalPathspec(filePath),
         ])
         if (!patch.stdout.trim()) return readUntrackedFileDiff(cwd, git, filePath)
         return buildTrackedFileDiff(cwd, git, filePath, patch, 'working')
@@ -167,7 +168,7 @@ export async function getGitFileDiff(
         '--relative',
         '--unified=3',
         '--',
-        filePath,
+        literalPathspec(filePath),
       ])
       if (!patch.stdout.trim()) {
         const stagedPatch = await runBoundedGitDiff(cwd, [
@@ -177,7 +178,7 @@ export async function getGitFileDiff(
           '--staged',
           '--unified=3',
           '--',
-          filePath,
+          literalPathspec(filePath),
         ])
         if (!stagedPatch.stdout.trim()) return readUntrackedFileDiff(cwd, git, filePath)
         return buildTrackedFileDiff(cwd, git, filePath, stagedPatch, 'index')
@@ -205,7 +206,7 @@ export async function getGitCommitDiff(
   const git = simpleGit({ baseDir: cwd })
   try {
     const args = ['diff-tree', '--no-commit-id', '--no-color', '-r', '-p', hash, '--unified=3']
-    if (filePath) args.push('--', filePath)
+    if (filePath) args.push('--', literalPathspec(filePath))
     const raw = await git.raw(args)
     const { added, removed } = countDiffLines(raw)
     const { isNew, isDeleted } = filePath

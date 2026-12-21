@@ -6,7 +6,11 @@ import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDaemonRpcDispatcher } from '../daemon/rpc'
 import { isRemoteReadBlocked } from '../daemon/rpc/fileHelpers'
-import { unquoteGitPath } from '../daemon/rpc/gitPatchFilter'
+import {
+  sanitizeGitFileDiff,
+  stripProtectedPatchSections,
+  unquoteGitPath,
+} from '../daemon/rpc/gitPatchFilter'
 import { createDaemonUiEventController } from '../daemon/runtimeUiEvents'
 import { GateRegistry } from '../electron/remote/gates'
 import { openPermissionStore } from '../electron/services/permissionStore'
@@ -29,6 +33,57 @@ describe('daemon git patch filter and protected read boundaries', () => {
     expect(unquoteGitPath('"a/foo\\" bar\\t.env"')).toBe('a/foo" bar\t.env')
     expect(unquoteGitPath('"caf\\303\\251.txt"')).toBe('café.txt')
     expect(unquoteGitPath('plain/path.ts')).toBe('plain/path.ts')
+  })
+
+  it('strips diff --cc conflict sections and resets lifecycle metadata on sanitizeGitFileDiff', () => {
+    const ws = path.resolve(os.tmpdir(), 'openpi-cc-ws')
+    const combinedPatch = [
+      'diff --cc .env',
+      'index 1111111,2222222..0000000',
+      '--- a/.env',
+      '+++ b/.env',
+      '@@@ -1,1 -1,1 +1,5 @@@',
+      '++<<<<<<< HEAD',
+      ' +SECRET_MAIN=1',
+      '++=======',
+      '+ SECRET_BRANCH=2',
+      '++>>>>>>> branch',
+      'diff --git a/README.md b/README.md',
+      'index 3333333..4444444 100644',
+      '--- a/README.md',
+      '+++ b/README.md',
+      '@@ -1 +1,2 @@',
+      ' init',
+      '+ok',
+    ].join('\n')
+    const stripped = stripProtectedPatchSections(combinedPatch, ws)
+    expect(stripped.modified).toBe(true)
+    expect(stripped.rawPatch).not.toContain('SECRET_MAIN')
+    expect(stripped.rawPatch).not.toContain('SECRET_BRANCH')
+    expect(stripped.rawPatch).toContain('diff --git a/README.md b/README.md')
+
+    const sanitized = sanitizeGitFileDiff(ws, {
+      path: '.env',
+      rawPatch: 'diff --cc .env\n--- a/.env\n+++ b/.env\n@@@ -1 +1 @@@\n+SECRET=1\n',
+      totalAdded: 1,
+      totalRemoved: 0,
+      isNew: true,
+      isDeleted: true,
+      oldContent: 'old',
+      newContent: 'new',
+      truncatedFromBytes: 99,
+    })
+    expect(sanitized).toEqual({
+      path: '.env',
+      rawPatch: '',
+      totalAdded: 0,
+      totalRemoved: 0,
+      isNew: false,
+      isDeleted: false,
+      oldContent: undefined,
+      newContent: undefined,
+      truncatedFromBytes: undefined,
+    })
   })
 
   it('blocks nested .pi/mcp.json, symlinks to .pi/mcp.json, commit/diff leaks, branch renames, and magic pathspecs', async () => {
@@ -150,6 +205,27 @@ describe('daemon git patch filter and protected read boundaries', () => {
     const branchMap = (branchRes.body as { ok: true; data: Record<string, unknown> }).data
     expect(Object.keys(branchMap)).not.toContain('safe.txt')
     expect(JSON.stringify(branchMap)).not.toContain('SECRET_ENV')
+
+    // Staged rename (`git mv .env staged-safe.txt`) must not leak secret in git.stagedDiff.
+    fs.rmSync(path.join(wsDir, '.env'), { force: true })
+    git(wsDir, 'checkout', '--', '.pi/mcp.json')
+    git(wsDir, 'checkout', 'main')
+    git(wsDir, 'mv', '.env', 'staged-safe.txt')
+    const stagedRes = await call('git.stagedDiff', { cwd: wsDir })
+    expect(stagedRes.status).toBe(200)
+    const stagedData = (stagedRes.body as { ok: true; data: Record<string, unknown> | null }).data
+    expect(stagedData === null || !Object.keys(stagedData).includes('staged-safe.txt')).toBe(true)
+    expect(JSON.stringify(stagedData)).not.toContain('SECRET_ENV')
+    git(wsDir, 'mv', 'staged-safe.txt', '.env')
+    fs.writeFileSync(path.join(wsDir, '.env'), 'UNCOMMITTED_SECRET=1\n')
+
+    // Unprefixed globs must not expand to `.env` or any conflicted file.
+    for (const globPath of ['.en*', '*']) {
+      const globRes = await call('git.diff', { cwd: wsDir, path: globPath })
+      expect(globRes.status).toBe(200)
+      expect(JSON.stringify(globRes.body)).not.toContain('SECRET_ENV')
+      expect(JSON.stringify(globRes.body)).not.toContain('UNCOMMITTED_SECRET')
+    }
 
     // Dangling symlink at dup-copy.txt must be skipped in auto-suffix copy loop.
     const copyRes = await call('files.copy', { cwd: wsDir, path: 'dup.txt' })

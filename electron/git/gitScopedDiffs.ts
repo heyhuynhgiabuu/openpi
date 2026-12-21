@@ -52,14 +52,16 @@ export async function getGitStagedDiff(cwd: string): Promise<Record<string, GitF
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     try {
-      // Workspace-relative and limited to the workspace (#217).
-      const stagedFiles = (await git.raw(['diff', '--cached', '--name-only', '--relative', '-z']))
-        .split('\0')
-        .filter(Boolean)
-      if (!stagedFiles.length) return null
+      // `-z` numstat names renames unambiguously so staged renames diff both sides.
+      const summary = parseNumstatZEntries(
+        await git.raw(['diff', '--cached', '--numstat', '-z', '--no-color', '--relative'])
+      )
+      if (!summary.length) return null
 
       const result: Record<string, GitFileDiff> = {}
-      for (const f of stagedFiles) {
+      for (const f of summary) {
+        const from = f.from ?? undefined
+        const filePath = f.path
         const patch = await runBoundedGitDiff(cwd, [
           'diff',
           '--no-color',
@@ -67,9 +69,17 @@ export async function getGitStagedDiff(cwd: string): Promise<Record<string, GitF
           '--staged',
           '--unified=3',
           '--',
-          f,
+          ...(from === undefined ? [filePath] : [from, filePath]),
         ])
-        result[f] = await buildScopedPatchDiff(cwd, git, f, patch, 'index')
+        result[filePath] = await buildScopedPatchDiff(
+          cwd,
+          git,
+          filePath,
+          patch,
+          'index',
+          undefined,
+          from
+        )
       }
       return result
     } catch {
