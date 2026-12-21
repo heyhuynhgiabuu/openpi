@@ -93,7 +93,7 @@
     "@solidjs/testing-library": "1.0.0-rc.2",
     "@solidjs/vite-plugin": "^3.0.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^22.15.29",
+    "@types/node": "^22.16.0",
     "@types/ws": "^8.18.2",
     "electron": "^45.6.1",
     "electron-builder": "^26.8.1",
