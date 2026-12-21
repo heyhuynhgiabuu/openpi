@@ -173,9 +173,9 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
         notices.push(
           `daemon.json:keyFile still points to ${stagedCfg.keyFile}; restored key is at ${restoredKeyPath}. Update with: openpi config set keyFile ${restoredKeyPath}`
         )
-      } else if (manifest.keyLocation === 'external') {
+      } else if (!stagedCfg?.keyFile) {
         notices.push(
-          `Original key lived outside dataDir; restored master key to ${restoredKeyPath}. Update daemon.json:keyFile or OPENPI_KEY_FILE if needed.`
+          `Master key restored to ${restoredKeyPath}, but daemon.json does not set keyFile. Run: openpi config set keyFile ${restoredKeyPath} (or set OPENPI_KEY_FILE) before starting the daemon.`
         )
       }
     }

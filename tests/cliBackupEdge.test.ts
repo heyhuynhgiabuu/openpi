@@ -149,11 +149,14 @@ describe('openpi backup & restore security edges', () => {
     const bakDir = path.join(makeDir(), 'bak-race')
     await createBackup({ dataDir, destDir: bakDir, version: '0.11.1' })
 
-    const targetDir = makeDir('openpi-race-tgt-')
+    const parent = makeDir('openpi-race-parent-')
+    const targetDir = path.join(parent, 'target')
+    fs.mkdirSync(targetDir)
     fs.writeFileSync(path.join(targetDir, 'keep.txt'), 'old')
     let calls = 0
-    await expect(
-      restoreBackup({
+    let caughtMessage = ''
+    try {
+      await restoreBackup({
         backupDir: bakDir,
         targetDir,
         force: true,
@@ -168,6 +171,88 @@ describe('openpi backup & restore security edges', () => {
           throw new Error('concurrent recreate')
         },
       })
-    ).rejects.toThrow(/Previous data preserved at:/)
+    } catch (err) {
+      caughtMessage = err instanceof Error ? err.message : String(err)
+    }
+    const match = /target was recreated concurrently\. Previous data preserved at: (.+)/.exec(
+      caughtMessage
+    )
+    expect(match).not.toBeNull()
+    expect(match?.[1] && fs.existsSync(path.join(match[1], 'keep.txt'))).toBe(true)
+  })
+
+  it('warns when restored daemon.json omits keyFile for an in_data_dir key', async () => {
+    const keyHex = randomBytes(32).toString('hex')
+    const dataDir = makeDir()
+    const db = new DatabaseSync(path.join(dataDir, 'openpi.sqlite'))
+    db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY);')
+    db.close()
+    const keyPath = path.join(dataDir, 'master.key')
+    writePrivate(keyPath, `${keyHex}\n`)
+    writePrivate(path.join(dataDir, 'daemon.json'), JSON.stringify({ host: '127.0.0.1' }))
+
+    const bakDir = path.join(makeDir(), 'bak-nokeycfg')
+    await createBackup({
+      dataDir,
+      destDir: bakDir,
+      includeKey: true,
+      passphrase: 'strong-passphrase-1',
+      env: { OPENPI_KEY_FILE: keyPath },
+      version: '0.11.1',
+    })
+    expect(readAndValidateManifest(bakDir).keyLocation).toBe('in_data_dir')
+
+    const targetDir = path.join(makeDir(), 'restored-nokeycfg')
+    const res = await restoreBackup({
+      backupDir: bakDir,
+      targetDir,
+      passphrase: 'strong-passphrase-1',
+      version: '0.11.1',
+    })
+    expect(res.notices.join('\n')).toContain('daemon.json does not set keyFile')
+  })
+
+  it('captures committed rows residing only in WAL without copying WAL sidecars', async () => {
+    const dataDir = makeDir()
+    const dbPath = path.join(dataDir, 'openpi.sqlite')
+    const writer = new DatabaseSync(dbPath)
+    writer.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;')
+    writer.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);')
+    writer.prepare('INSERT INTO items (name) VALUES (?)').run('base-row')
+    // Flush base schema + base-row into the main file so only wal-only-row sits in the WAL.
+    writer.exec('PRAGMA wal_checkpoint(FULL);')
+
+    // Hold an open read transaction so closing writer cannot checkpoint the WAL.
+    const reader = new DatabaseSync(dbPath, { readOnly: true })
+    try {
+      reader.exec('BEGIN;')
+      reader.prepare('SELECT count(*) FROM items').get()
+      writer.prepare('INSERT INTO items (name) VALUES (?)').run('wal-only-row')
+      writer.close()
+
+      expect(fs.statSync(`${dbPath}-wal`).size).toBeGreaterThan(0)
+      const plainCopyDir = makeDir('openpi-plain-')
+      fs.copyFileSync(dbPath, path.join(plainCopyDir, 'openpi.sqlite'))
+      const plainDb = new DatabaseSync(path.join(plainCopyDir, 'openpi.sqlite'), { readOnly: true })
+      const plainRows = plainDb.prepare('SELECT name FROM items').all() as Array<{ name: string }>
+      plainDb.close()
+      expect(plainRows.some((r) => r.name === 'wal-only-row')).toBe(false)
+
+      const bakDir = path.join(makeDir(), 'bak-wal-rows')
+      await createBackup({ dataDir, destDir: bakDir, version: '0.11.1' })
+      expect(fs.existsSync(path.join(bakDir, 'openpi.sqlite-wal'))).toBe(false)
+      expect(fs.existsSync(path.join(bakDir, 'openpi.sqlite-shm'))).toBe(false)
+
+      const targetDir = path.join(makeDir(), 'restored-wal')
+      await restoreBackup({ backupDir: bakDir, targetDir, version: '0.11.1' })
+      const restoredDb = new DatabaseSync(path.join(targetDir, 'openpi.sqlite'), { readOnly: true })
+      const restoredRows = restoredDb.prepare('SELECT name FROM items').all() as Array<{
+        name: string
+      }>
+      restoredDb.close()
+      expect(restoredRows.map((r) => r.name)).toContain('wal-only-row')
+    } finally {
+      reader.close()
+    }
   })
 })

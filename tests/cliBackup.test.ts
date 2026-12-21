@@ -229,7 +229,9 @@ describe('openpi backup & restore', () => {
     const destDir = path.join(makeDir(), 'snap-swap')
     await createBackup({ dataDir, destDir, version: '0.11.1' })
 
-    const targetDir = makeDir('openpi-existing-')
+    const targetParent = makeDir('openpi-existing-parent-')
+    const targetDir = path.join(targetParent, 'target')
+    fs.mkdirSync(targetDir)
     fs.writeFileSync(path.join(targetDir, 'keep.txt'), 'original')
     await expect(
       restoreBackup({ backupDir: destDir, targetDir, version: '0.11.1' })

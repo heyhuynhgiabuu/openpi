@@ -2,12 +2,14 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync }
 import fs from 'node:fs'
 import { z } from 'zod'
 
-export const MIN_BACKUP_PASSPHRASE_LENGTH = 8
+export const MIN_BACKUP_PASSPHRASE_LENGTH = 12
 
 const KEY_AAD = Buffer.from('openpi-backup-key-v1', 'utf8')
-const SCRYPT_N = 16_384
+const SCRYPT_N = 131_072
 const SCRYPT_R = 8
 const SCRYPT_P = 1
+// Node's default scrypt maxmem (32 MiB) rejects N=2^17, r=8 (requires ~128 MiB).
+const SCRYPT_MAXMEM = 256 * 1024 * 1024
 const KEY_BYTES = 32
 const SALT_BYTES = 16
 const IV_BYTES = 12
@@ -58,7 +60,12 @@ export function encryptKeyMaterial(keyBytes: Buffer, passphrase: string): Encryp
   }
   const salt = randomBytes(SALT_BYTES)
   const iv = randomBytes(IV_BYTES)
-  const derived = scryptSync(passphrase, salt, KEY_BYTES, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P })
+  const derived = scryptSync(passphrase, salt, KEY_BYTES, {
+    N: SCRYPT_N,
+    r: SCRYPT_R,
+    p: SCRYPT_P,
+    maxmem: SCRYPT_MAXMEM,
+  })
   try {
     const cipher = createCipheriv('aes-256-gcm', derived, iv)
     cipher.setAAD(KEY_AAD)
@@ -100,7 +107,12 @@ export function decryptKeyMaterial(rawJson: string, passphrase: string): Buffer 
   if (salt.length !== SALT_BYTES || iv.length !== IV_BYTES || tag.length !== AUTH_TAG_BYTES) {
     throw new Error('Unsupported or malformed master.key.enc envelope.')
   }
-  const derived = scryptSync(passphrase, salt, KEY_BYTES, { N: env.N, r: env.r, p: env.p })
+  const derived = scryptSync(passphrase, salt, KEY_BYTES, {
+    N: env.N,
+    r: env.r,
+    p: env.p,
+    maxmem: SCRYPT_MAXMEM,
+  })
   try {
     const decipher = createDecipheriv('aes-256-gcm', derived, iv, {
       authTagLength: AUTH_TAG_BYTES,
