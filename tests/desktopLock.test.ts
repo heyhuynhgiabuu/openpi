@@ -136,7 +136,7 @@ describe('registerUnifiedShutdown lock release ordering', () => {
     ])
   })
 
-  it('releases the lock on early quit before DB open and after teardown timeout', async () => {
+  it('keeps the lock held on early quit and timeout until Electron emits quit', async () => {
     const earlyEvents: string[] = []
     const early = createFakeApp()
     registerUnifiedShutdown(
@@ -147,7 +147,9 @@ describe('registerUnifiedShutdown lock release ordering', () => {
       () => earlyEvents.push('lock.release')
     )
     expect(early.emitBeforeQuit()).toBe(false)
-    expect(earlyEvents).toEqual(['lock.release'])
+    expect(earlyEvents).toEqual([])
+    early.emitQuit()
+    expect(earlyEvents).toEqual(['onQuit', 'lock.release'])
 
     vi.useFakeTimers()
     const timeoutEvents: string[] = []
@@ -163,9 +165,11 @@ describe('registerUnifiedShutdown lock release ordering', () => {
       () => timeoutEvents.push('lock.release')
     )
     expect(timed.emitBeforeQuit()).toBe(true)
-    expect(timeoutEvents).toEqual([])
     await vi.advanceTimersByTimeAsync(2000)
     await Promise.resolve()
-    expect(timeoutEvents).toContain('lock.release')
+    // Lock must NOT release while db.close() is still in flight at the timeout boundary.
+    expect(timeoutEvents).toEqual([])
+    await vi.runOnlyPendingTimersAsync()
+    expect(timeoutEvents).toEqual(['onQuit', 'lock.release'])
   })
 })

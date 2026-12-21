@@ -275,8 +275,8 @@ app
     })
     app.on('before-quit', () => artifactWatcher?.stop())
   })
-  .catch(
-    (err) => (releaseHeldLock(), handleStartupFailure(err, dialog.showErrorBox, (c) => app.exit(c)))
+  .catch((err) =>
+    handleStartupFailure(err, dialog.showErrorBox, (c) => (releaseHeldLock(), app.exit(c)))
   )
 app.on('window-all-closed', () => (process.platform !== 'darwin' ? app.quit() : undefined))
 app.on('activate', () =>

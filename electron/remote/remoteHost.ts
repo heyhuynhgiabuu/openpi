@@ -231,6 +231,7 @@ export class RemoteHost {
         getDurableTrajectory: this.deps.getDurableTrajectory,
         registry,
         control,
+        isBrowserAvailable: () => getBrowserAgentBridge() !== null,
       })
       const server = await startRemoteServer({
         auth,

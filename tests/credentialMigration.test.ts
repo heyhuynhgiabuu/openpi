@@ -192,4 +192,69 @@ describe('daemon/credentialMigration', () => {
 
     expect((await countLegacyCredentialRows(db)).total).toBe(2)
   })
+
+  it('forwards previousKeys, never falls back on malformed aes-256-gcm prefix, and rejects non-BLOB rows', async () => {
+    const db = await openNodeSqliteDatabase(':memory:')
+    openDbs.push(db)
+    await createEncryptedTables(db)
+
+    const oldEntry = { keyId: 'k-old', key: randomBytes(32) }
+    const newEntry = { keyId: 'k-new', key: randomBytes(32) }
+    const oldCipher = createAesGcmCredentialCipher({ active: oldEntry })
+    const newCipher = createAesGcmCredentialCipher({ active: newEntry })
+    const legacySpy = vi.fn(async (blob: Buffer) => blob.toString('utf8').replace(/^legacy:/, ''))
+    const legacyCipher: CredentialCipher = {
+      isAvailable: async () => true,
+      encrypt: async (p) => Buffer.from(`legacy:${p}`, 'utf8'),
+      decrypt: legacySpy,
+    }
+
+    await db.run(
+      'INSERT INTO provider_credentials VALUES (?, ?, ?, ?)',
+      'old-aes',
+      'api_key',
+      await oldCipher.encrypt('sk-old'),
+      10
+    )
+    await db.run(
+      'INSERT INTO web_search_credentials VALUES (?, ?, ?)',
+      'legacy-one',
+      Buffer.from('legacy:tvly', 'utf8'),
+      10
+    )
+    const rotated = await migrateLegacySafeStorageCredentials(db, {
+      legacyCipher,
+      targetActive: newEntry,
+      previousKeys: [oldEntry],
+    })
+    expect(rotated.rotated).toBe(2)
+    const migrated = await db.get<{ payload: Uint8Array }>(
+      'SELECT payload FROM provider_credentials WHERE provider_id = ?',
+      'old-aes'
+    )
+    expect(migrated && (await newCipher.decrypt(Buffer.from(migrated.payload)))).toBe('sk-old')
+
+    legacySpy.mockClear()
+    await db.run(
+      'INSERT INTO mcp_oauth_state VALUES (?, ?, ?, ?, ?, ?)',
+      'corrupt-prefix',
+      'https://bad.example',
+      0,
+      null,
+      Buffer.from('aes-256-gcm:bad', 'utf8'),
+      10
+    )
+    await expect(
+      migrateLegacySafeStorageCredentials(db, { legacyCipher, targetActive: newEntry })
+    ).rejects.toThrow(/Malformed/)
+    expect(legacySpy).not.toHaveBeenCalled()
+
+    await db.run(
+      'INSERT INTO web_search_credentials VALUES (?, ?, ?)',
+      'bad-type',
+      'not-a-blob',
+      10
+    )
+    await expect(countLegacyCredentialRows(db)).rejects.toThrow(/Invalid credential row/)
+  })
 })

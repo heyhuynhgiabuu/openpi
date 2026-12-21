@@ -18,20 +18,20 @@ export function registerUnifiedShutdown(
   app.on('before-quit', (event) => {
     const durable = getDurableHost()
     const db = getUnifiedDb()
-    if ((!db && !durable) || closed) {
-      onAfterDbClose?.()
-      return
-    }
+    // Defer lock release to `quit` if DB isn't open yet (startup open may still be in flight).
+    if ((!db && !durable) || closed) return
     event.preventDefault()
+    let dbClosed = false
     closing ??= Promise.race([
       (async () => {
         await durable?.close().catch(() => undefined)
         await db?.close().catch(() => undefined)
+        dbClosed = true
       })(),
       new Promise<void>((resolve) => setTimeout(resolve, 2000)),
     ]).finally(() => {
       closed = true
-      onAfterDbClose?.()
+      if (dbClosed) onAfterDbClose?.()
       setImmediate(() => app.quit())
     })
   })
