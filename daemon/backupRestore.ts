@@ -1,19 +1,22 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
-import { assertBackupPassphrase, decryptKeyMaterial, sha256File } from './backupCrypto'
+import { assertBackupPassphrase, decryptKeyMaterial } from './backupCrypto'
 import {
   assertSafeBackupRelPath,
   canonicalPath,
   chmodPrivate,
-  copyRegularFilePrivate,
+  copyAndHashRegularFilePrivate,
   isInsideDir,
   isRegularContainedFile,
+  MAX_BACKUP_METADATA_BYTES,
   readAndValidateManifest,
+  readBoundedRegularFile,
 } from './backupManifest'
-import { acquireDaemonLock, DAEMON_LOCK_FILENAME } from './lock'
+import { readDaemonConfig } from './daemonConfig'
+import { acquireDaemonLock, DAEMON_LOCK_FILENAME, readDaemonLock } from './lock'
 import { errorCodeOf } from './lockGuard'
 
 const nodeRequire = createRequire(import.meta.url)
@@ -66,19 +69,6 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
 
   const manifest = readAndValidateManifest(backupDir)
   const backupRealRoot = fs.realpathSync.native(backupDir)
-  for (const entry of manifest.files) {
-    assertSafeBackupRelPath(entry.path)
-    const src = path.join(backupDir, entry.path)
-    if (!isRegularContainedFile(src, backupRealRoot)) {
-      throw new Error(`Backup file missing or invalid: ${entry.path}`)
-    }
-    const digest = sha256File(src)
-    if (digest.bytes !== entry.bytes || digest.sha256 !== entry.sha256) {
-      throw new Error(`Backup integrity check failed for ${entry.path} (SHA-256 mismatch).`)
-    }
-  }
-  verifySqliteQuickCheck(path.join(backupDir, 'openpi.sqlite'))
-
   const canonicalTarget = canonicalPath(targetDir)
   if (
     canonicalTarget === backupRealRoot ||
@@ -100,10 +90,23 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
     if (errorCodeOf(err) !== 'ENOENT') throw err
   }
 
+  // Read and verify encrypted key digest on the exact bytes loaded into memory before touching targetDir.
   let decryptedKey: Buffer | null = null
-  if (manifest.includes.key && !skipKey) {
-    const encRaw = fs.readFileSync(path.join(backupDir, 'master.key.enc'), 'utf8')
-    decryptedKey = decryptKeyMaterial(encRaw, assertBackupPassphrase(options.passphrase))
+  const keyEntry = manifest.files.find((f) => f.path === 'master.key.enc')
+  if (manifest.includes.key && !skipKey && keyEntry) {
+    const encBytes = readBoundedRegularFile(
+      path.join(backupDir, 'master.key.enc'),
+      backupRealRoot,
+      MAX_BACKUP_METADATA_BYTES
+    )
+    const encSha = createHash('sha256').update(encBytes).digest('hex')
+    if (encBytes.length !== keyEntry.bytes || encSha !== keyEntry.sha256) {
+      throw new Error('Backup integrity check failed for master.key.enc (SHA-256 mismatch).')
+    }
+    decryptedKey = decryptKeyMaterial(
+      encBytes.toString('utf8'),
+      assertBackupPassphrase(options.passphrase)
+    )
   }
 
   const targetParent = path.dirname(targetDir)
@@ -125,20 +128,28 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
       )
     }
 
-    fs.mkdirSync(stageDir, { recursive: true, mode: 0o700 })
+    fs.mkdirSync(stageDir, { mode: 0o700 })
     stageCreated = true
     chmodPrivate(stageDir, 0o700, platform)
 
+    // Stream-copy each file into stageDir while verifying its manifest SHA-256 on the exact copied bytes.
     let restoredFiles = 0
     for (const entry of manifest.files) {
       if (entry.path === 'master.key.enc') continue
-      copyRegularFilePrivate(
-        path.join(backupDir, entry.path),
-        path.join(stageDir, entry.path),
-        platform
-      )
+      assertSafeBackupRelPath(entry.path)
+      const src = path.join(backupDir, entry.path)
+      if (!isRegularContainedFile(src, backupRealRoot)) {
+        throw new Error(`Backup file missing or invalid: ${entry.path}`)
+      }
+      const digest = copyAndHashRegularFilePrivate(src, path.join(stageDir, entry.path), platform)
+      if (digest.bytes !== entry.bytes || digest.sha256 !== entry.sha256) {
+        throw new Error(`Backup integrity check failed for ${entry.path} (SHA-256 mismatch).`)
+      }
       restoredFiles += 1
     }
+    // Check SQLite integrity on the isolated staged copy so a rogue -wal in backupDir cannot fool quick_check.
+    verifySqliteQuickCheck(path.join(stageDir, 'openpi.sqlite'))
+
     if (decryptedKey) {
       const keyDst = path.join(stageDir, 'master.key')
       fs.writeFileSync(keyDst, `${decryptedKey.toString('hex')}\n`, { flag: 'wx', mode: 0o600 })
@@ -146,28 +157,63 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
       restoredFiles += 1
     }
 
-    lock.release()
-    lock = null
-    let preRestoreDir: string | undefined
-    if (fs.existsSync(targetDir)) {
-      if (existingEntries.length > 0) {
-        const stamp = new Date(now())
-          .toISOString()
-          .replaceAll(':', '-')
-          .replace(/\.\d+Z$/, 'Z')
-        preRestoreDir = path.join(
-          targetParent,
-          `${path.basename(targetDir)}.pre-restore-${stamp}-${randomBytes(3).toString('hex')}`
+    // Build notices from staged daemon.json before swapping so stale keyFile paths are always surfaced.
+    const notices: string[] = []
+    if (!decryptedKey) {
+      notices.push(
+        'Master key was not restored; encrypted credential stores remain locked until a key is configured.'
+      )
+    } else {
+      const restoredKeyPath = path.join(targetDir, 'master.key')
+      const stagedCfg = readDaemonConfig(stageDir, { platform })
+      if (
+        stagedCfg?.keyFile &&
+        canonicalPath(stagedCfg.keyFile) !== canonicalPath(restoredKeyPath)
+      ) {
+        notices.push(
+          `daemon.json:keyFile still points to ${stagedCfg.keyFile}; restored key is at ${restoredKeyPath}. Update with: openpi config set keyFile ${restoredKeyPath}`
         )
-        rename(targetDir, preRestoreDir)
-      } else {
-        fs.rmSync(targetDir, { recursive: true, force: true })
+      } else if (manifest.keyLocation === 'external') {
+        notices.push(
+          `Original key lived outside dataDir; restored master key to ${restoredKeyPath}. Update daemon.json:keyFile or OPENPI_KEY_FILE if needed.`
+        )
       }
+    }
+
+    // Hold lock across --force rename; for empty target, re-verify lock-only and rmdirSync (fails closed if non-empty).
+    let preRestoreDir: string | undefined
+    const lockId = lock.info.instanceId
+    if (existingEntries.length > 0) {
+      const stamp = new Date(now())
+        .toISOString()
+        .replaceAll(':', '-')
+        .replace(/\.\d+Z$/, 'Z')
+      preRestoreDir = path.join(
+        targetParent,
+        `${path.basename(targetDir)}.pre-restore-${stamp}-${randomBytes(3).toString('hex')}`
+      )
+      rename(targetDir, preRestoreDir)
+      const movedLock = readDaemonLock(preRestoreDir)
+      if (movedLock?.instanceId === lockId) {
+        fs.rmSync(path.join(preRestoreDir, DAEMON_LOCK_FILENAME), { force: true })
+      }
+    } else {
+      const recheck = fs.readdirSync(targetDir).filter((name) => !ignoreNames.has(name))
+      if (recheck.length > 0) {
+        throw new Error(`Target data directory became non-empty during restore: ${targetDir}`)
+      }
+      lock.release()
+      lock = null
+      fs.rmdirSync(targetDir)
     }
     try {
       rename(stageDir, targetDir)
       swapped = true
       stageCreated = false
+      if (lock) {
+        lock.release()
+        lock = null
+      }
     } catch (swapErr) {
       if (preRestoreDir && fs.existsSync(preRestoreDir) && !fs.existsSync(targetDir)) {
         try {
@@ -183,16 +229,6 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
       throw swapErr
     }
 
-    const notices: string[] = []
-    if (!decryptedKey) {
-      notices.push(
-        'Master key was not restored; encrypted credential stores remain locked until a key is configured.'
-      )
-    } else if (manifest.keyLocation === 'external') {
-      notices.push(
-        `Original key lived outside dataDir; restored master key to ${path.join(targetDir, 'master.key')}. Update daemon.json:keyFile or OPENPI_KEY_FILE if needed.`
-      )
-    }
     if (preRestoreDir) notices.push(`Previous data directory moved to: ${preRestoreDir}`)
     const result: RestoreResult = {
       targetDir,

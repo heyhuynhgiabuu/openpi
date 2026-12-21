@@ -13,17 +13,32 @@ const SALT_BYTES = 16
 const IV_BYTES = 12
 const AUTH_TAG_BYTES = 16
 
-const encryptedKeyEnvelopeSchema = z.object({
-  v: z.literal(1),
-  kdf: z.literal('scrypt'),
-  N: z.literal(SCRYPT_N),
-  r: z.literal(SCRYPT_R),
-  p: z.literal(SCRYPT_P),
-  salt: z.string().min(1),
-  iv: z.string().min(1),
-  tag: z.string().min(1),
-  ciphertext: z.string().min(1),
-})
+const BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+
+const encryptedKeyEnvelopeSchema = z
+  .object({
+    v: z.literal(1),
+    kdf: z.literal('scrypt'),
+    N: z.literal(SCRYPT_N),
+    r: z.literal(SCRYPT_R),
+    p: z.literal(SCRYPT_P),
+    salt: z.string().min(1),
+    iv: z.string().min(1),
+    tag: z.string().min(1),
+    ciphertext: z.string().min(1),
+  })
+  .strict()
+
+function decodeCanonicalBase64(value: string): Buffer {
+  if (!BASE64_RE.test(value)) {
+    throw new Error('Unsupported or malformed master.key.enc envelope.')
+  }
+  const bytes = Buffer.from(value, 'base64')
+  if (bytes.toString('base64') !== value) {
+    throw new Error('Unsupported or malformed master.key.enc envelope.')
+  }
+  return bytes
+}
 
 export type EncryptedKeyEnvelope = z.infer<typeof encryptedKeyEnvelopeSchema>
 
@@ -78,10 +93,10 @@ export function decryptKeyMaterial(rawJson: string, passphrase: string): Buffer 
     throw new Error('Unsupported or malformed master.key.enc envelope.')
   }
   const env = parsed.data
-  const salt = Buffer.from(env.salt, 'base64')
-  const iv = Buffer.from(env.iv, 'base64')
-  const tag = Buffer.from(env.tag, 'base64')
-  const ciphertext = Buffer.from(env.ciphertext, 'base64')
+  const salt = decodeCanonicalBase64(env.salt)
+  const iv = decodeCanonicalBase64(env.iv)
+  const tag = decodeCanonicalBase64(env.tag)
+  const ciphertext = decodeCanonicalBase64(env.ciphertext)
   if (salt.length !== SALT_BYTES || iv.length !== IV_BYTES || tag.length !== AUTH_TAG_BYTES) {
     throw new Error('Unsupported or malformed master.key.enc envelope.')
   }

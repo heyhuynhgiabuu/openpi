@@ -165,7 +165,7 @@ describe('openpi backup & restore', () => {
     expect(fs.readFileSync(extKeyPath, 'utf8')).toBe('external-untouched\n')
     expect(fs.readFileSync(path.join(targetDir, 'master.key'), 'utf8').trim()).toBe(keyHex)
     const parsed = JSON.parse(out[0] ?? '{}') as { notices: string[] }
-    expect(parsed.notices.join('\n')).toContain('outside dataDir')
+    expect(parsed.notices.join('\n')).toContain('daemon.json:keyFile still points to')
 
     // --skip-key skips master.key without requiring a passphrase.
     const skipDir = path.join(makeDir(), 'restored-skip')

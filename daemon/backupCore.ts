@@ -8,7 +8,7 @@ import {
   BACKUP_MANIFEST_VERSION,
   canonicalPath,
   chmodPrivate,
-  copyRegularFilePrivate,
+  copyAndHashRegularFilePrivate,
   isInsideDir,
   isRegularContainedFile,
   type BackupFileEntry,
@@ -149,15 +149,17 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
     for (const fileName of OPTIONAL_CONFIG_FILES) {
       const src = path.join(dataDir, fileName)
       if (!isRegularContainedFile(src, realDataRoot)) continue
-      copyRegularFilePrivate(src, path.join(stageDir, fileName), platform)
+      copyAndHashRegularFilePrivate(src, path.join(stageDir, fileName), platform)
       stagedFiles.push(fileName)
     }
 
     if (includeKey && passphrase !== undefined) {
+      const envMasterKey = env.OPENPI_MASTER_KEY
+      delete env.OPENPI_MASTER_KEY
       const keyBuf =
         keySource.kind === 'file'
           ? readMasterKeyFile(keySource.filePath, { platform })
-          : parseMasterKeyMaterial((env.OPENPI_MASTER_KEY ?? '').trim())
+          : parseMasterKeyMaterial((envMasterKey ?? '').trim())
       try {
         const envelope = encryptKeyMaterial(keyBuf, passphrase)
         const encPath = path.join(stageDir, 'master.key.enc')

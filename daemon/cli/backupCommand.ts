@@ -29,8 +29,20 @@ async function promptHiddenPassphrase(promptText: string): Promise<string> {
 
     const cleanup = (): void => {
       stdin.removeListener('data', onData)
+      stdin.removeListener('end', onEnd)
+      stdin.removeListener('error', onError)
       stdin.setRawMode(wasRaw)
       stdin.pause()
+    }
+    const onEnd = (): void => {
+      cleanup()
+      process.stderr.write('\n')
+      reject(new Error('Cancelled.'))
+    }
+    const onError = (err: Error): void => {
+      cleanup()
+      process.stderr.write('\n')
+      reject(err)
     }
 
     const onData = (chunk: string): void => {
@@ -41,7 +53,7 @@ async function promptHiddenPassphrase(promptText: string): Promise<string> {
           resolve(value)
           return
         }
-        if (ch === '\u0003') {
+        if (ch === '\u0003' || ch === '\u0004') {
           cleanup()
           process.stderr.write('\n')
           reject(new Error('Cancelled.'))
@@ -55,6 +67,8 @@ async function promptHiddenPassphrase(promptText: string): Promise<string> {
       }
     }
     stdin.on('data', onData)
+    stdin.once('end', onEnd)
+    stdin.once('error', onError)
   })
 }
 
