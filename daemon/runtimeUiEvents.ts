@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { encodeAskQuestionResponse, parseAskQuestionResponse } from '../src/lib/askQuestionTypes'
 import {
   extensionUiResponseSchema,
@@ -30,6 +31,13 @@ export interface DaemonUiEventController {
 }
 
 const MAX_SETTLED_IDS = 256
+
+const markedReviewAnswerSchema = z
+  .object({
+    approved: z.array(z.number().int().nonnegative().safe()),
+    remember: z.boolean().optional(),
+  })
+  .strict()
 
 function validateApprovedIndexes(rawIndexes: unknown, hunkCount: number): number[] | null {
   if (!Array.isArray(rawIndexes)) return null
@@ -74,23 +82,22 @@ function normalizeWhileControlOff(
       return { ok: false, status: 403, error: 'remote_control_disabled' }
     }
     let review: ReturnType<typeof preapplyReviewSchema.safeParse>
-    let payload: unknown
+    let payload: ReturnType<typeof markedReviewAnswerSchema.safeParse>
     try {
       review = preapplyReviewSchema.safeParse(
         JSON.parse(request.placeholder.slice(PREAPPLY_REVIEW_MARKER.length))
       )
-      payload = JSON.parse(response.value ?? '')
+      payload = markedReviewAnswerSchema.safeParse(JSON.parse(response.value ?? ''))
     } catch {
       return { ok: false, status: 400, error: 'invalid_request' }
     }
-    if (!review.success || typeof payload !== 'object' || payload === null) {
+    if (!review.success || !payload.success) {
       return { ok: false, status: 400, error: 'invalid_request' }
     }
-    if ('remember' in payload && payload.remember === true) {
+    if (payload.data.remember === true) {
       return { ok: false, status: 403, error: 'remote_control_disabled' }
     }
-    const rawApproved = 'approved' in payload ? payload.approved : undefined
-    const indexes = validateApprovedIndexes(rawApproved, review.data.hunks.length)
+    const indexes = validateApprovedIndexes(payload.data.approved, review.data.hunks.length)
     if (!indexes) return { ok: false, status: 400, error: 'invalid_request' }
     return {
       ok: true,
