@@ -33,8 +33,8 @@ export function isServiceRunning(ctx: BackendCtx): boolean {
   }
   const res = ctx.runner('launchctl', ['list', LAUNCHD_LABEL])
   if (!res.ok) return false
-  // Loaded-but-stopped launchd jobs exit 0 with no PID field; require a numeric PID entry.
-  return /"PID"\s*=\s*\d+/.test(res.stdout)
+  // Loaded-but-stopped launchd jobs exit 0 with no PID field; require a positive numeric PID line.
+  return /^\s*"PID"\s*=\s*[1-9]\d*;?\s*$/m.test(res.stdout)
 }
 
 export function queryServiceState(ctx: BackendCtx): string {
@@ -63,8 +63,8 @@ export function loadInstalledService(ctx: BackendCtx): number {
       ctx.writeOut('Started OpenPi background service (launchd).')
       return 0
     }
-    const detail = loaded.stderr || bootErr
-    if (detail) ctx.writeErr(detail)
+    if (loaded.stderr && loaded.stderr !== bootErr) ctx.writeErr(loaded.stderr)
+    if (bootErr) ctx.writeErr(bootErr)
     ctx.writeErr(
       `Could not load LaunchAgent. Run: launchctl load -w ${JSON.stringify(ctx.filePath)}`
     )
@@ -192,12 +192,29 @@ export function restartServiceBackend(ctx: BackendCtx, ifRunning: boolean): numb
   return 1
 }
 
-export function unloadServiceBackend(ctx: BackendCtx): void {
+export function unloadServiceBackend(ctx: BackendCtx): boolean {
   if (ctx.platform === 'darwin') {
-    if (ctx.uid !== undefined)
-      ctx.runner('launchctl', ['bootout', `gui/${ctx.uid}/${LAUNCHD_LABEL}`])
-    ctx.runner('launchctl', ['unload', '-w', ctx.filePath])
-  } else {
-    ctx.runner('systemctl', ['--user', 'disable', '--now', SYSTEMD_UNIT])
+    if (!ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok) return true
+    let bootErr = ''
+    if (ctx.uid !== undefined) {
+      const out = ctx.runner('launchctl', ['bootout', `gui/${ctx.uid}/${LAUNCHD_LABEL}`])
+      if (out.ok) return true
+      bootErr = out.stderr
+    }
+    const unloaded = ctx.runner('launchctl', ['unload', '-w', ctx.filePath])
+    if (unloaded.ok) return true
+    if (bootErr) ctx.writeErr(bootErr)
+    if (unloaded.stderr && unloaded.stderr !== bootErr) ctx.writeErr(unloaded.stderr)
+    ctx.writeErr(`Failed to unload LaunchAgent; keeping service file at ${ctx.filePath}.`)
+    return false
   }
+  const disabled = ctx.runner('systemctl', ['--user', 'disable', '--now', SYSTEMD_UNIT])
+  if (disabled.ok) return true
+  if (!isServiceRunning(ctx)) return true
+  const stopped = ctx.runner('systemctl', ['--user', 'stop', SYSTEMD_UNIT])
+  if (stopped.ok && !isServiceRunning(ctx)) return true
+  const detail = stopped.stderr || disabled.stderr
+  if (detail) ctx.writeErr(detail)
+  ctx.writeErr(`Failed to stop ${SYSTEMD_UNIT}; keeping service file at ${ctx.filePath}.`)
+  return false
 }

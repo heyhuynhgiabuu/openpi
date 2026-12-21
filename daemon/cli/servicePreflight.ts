@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { normalizeAllowedOrigins, resolveDaemonBind } from '../bind'
 import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
 import { resolveHeadlessHostConfig } from '../hostConfig'
 import { parseMasterKeyMaterial, readMasterKeyFile } from '../keyFile'
 import { resolveConfiguredKeySource } from './pathsCommand'
-import { parseServiceDataDir, serviceFilePath } from './serviceFiles'
+import { parseServiceDataDir, serviceFilePath, type ServicePlatform } from './serviceFiles'
 
 export type PreflightResult =
   | { readonly ok: true }
@@ -29,6 +30,20 @@ export function resolveServiceDataDir(
   return resolveHeadlessHostConfig({ env: effectiveEnv, platform }).dataDir
 }
 
+export function readInstalledServiceDataDir(
+  platform: ServicePlatform,
+  homeDir: string
+): string | null {
+  const filePath = serviceFilePath(platform, homeDir)
+  if (!filePath) return null
+  try {
+    const parsed = parseServiceDataDir(platform, fs.readFileSync(filePath, 'utf8'))
+    return parsed ? path.resolve(parsed) : null
+  } catch {
+    return null
+  }
+}
+
 export function resolveEffectiveServiceDataDir(opts: {
   readonly env: NodeJS.ProcessEnv
   readonly platform: NodeJS.Platform
@@ -40,15 +55,8 @@ export function resolveEffectiveServiceDataDir(opts: {
   }
   if (opts.platform === 'darwin' || opts.platform === 'linux') {
     const homeDir = opts.homeDir ?? (opts.env.HOME || opts.env.USERPROFILE || os.homedir())
-    const filePath = serviceFilePath(opts.platform, homeDir)
-    if (filePath) {
-      try {
-        const parsed = parseServiceDataDir(opts.platform, fs.readFileSync(filePath, 'utf8'))
-        if (parsed) return path.resolve(parsed)
-      } catch {
-        // Fall back to default host config if service file is absent or unreadable.
-      }
-    }
+    const installed = readInstalledServiceDataDir(opts.platform, homeDir)
+    if (installed) return installed
   }
   return resolveServiceDataDir(opts.env, opts.platform)
 }
@@ -71,6 +79,23 @@ export function runServicePreflight(opts: {
     parsedConfig = readDaemonConfig(opts.dataDir, { platform: opts.platform })
   } catch (err) {
     errors.push(`Invalid daemon.json: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  if (parsedConfig) {
+    try {
+      resolveDaemonBind({
+        host: parsedConfig.host,
+        port: parsedConfig.port,
+        socketPath: parsedConfig.socketPath,
+        allowNonLoopback: parsedConfig.allowNonLoopback,
+        platform: opts.platform,
+      })
+      normalizeAllowedOrigins(parsedConfig.allowedOrigins)
+      if (parsedConfig.localAttachToken && !parsedConfig.socketPath) {
+        errors.push('Invalid daemon.json: localAttachToken requires socketPath')
+      }
+    } catch (err) {
+      errors.push(`Invalid daemon.json: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
   const keySource = resolveConfiguredKeySource(opts.env, parsedConfig)
   if (keySource.kind === 'file') {

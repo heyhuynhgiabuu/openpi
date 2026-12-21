@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
+import path from 'node:path'
 import { readDataDirAndJsonFlags } from '../cliFlags'
 import {
   defaultServiceRunner,
@@ -23,6 +24,7 @@ import {
 import { installServiceFiles, removeServiceFile } from './serviceInstall'
 import { runLogsCommand } from './serviceLogs'
 import {
+  readInstalledServiceDataDir,
   reportPreflightFailure,
   resolveEffectiveServiceDataDir,
   resolveServiceDataDir,
@@ -137,8 +139,28 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
     writeErr,
   }
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(rawRest)
-  const effectiveDataDir = resolveEffectiveServiceDataDir({ env, platform, homeDir, override })
   const effectiveEnv = options.homeDir ? { ...env, HOME: homeDir } : env
+  const effectiveDataDir = resolveEffectiveServiceDataDir({
+    env: effectiveEnv,
+    platform,
+    homeDir,
+    override,
+  })
+  const resolveUnitDataDir = (): string | null => {
+    const installed = readInstalledServiceDataDir(platform, homeDir)
+    if (!installed) return effectiveDataDir
+    const hasExplicitOverride = Boolean(override?.trim() || env.OPENPI_DATA_DIR?.trim())
+    if (hasExplicitOverride) {
+      const requested = resolveServiceDataDir(effectiveEnv, platform, override)
+      if (path.resolve(requested) !== path.resolve(installed)) {
+        writeErr(
+          `Installed service uses --data-dir ${installed}; re-run 'openpi service install --data-dir ${requested}' to switch directories.`
+        )
+        return null
+      }
+    }
+    return path.resolve(installed)
+  }
 
   if (sub === 'install') {
     if (json) {
@@ -159,9 +181,11 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
       )
       return 1
     }
+    const unitDataDir = resolveUnitDataDir()
+    if (!unitDataDir) return 1
     const pre = runServicePreflight({
       repoRoot: options.repoRoot,
-      dataDir: effectiveDataDir,
+      dataDir: unitDataDir,
       env: {},
       platform,
     })
@@ -184,14 +208,16 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
       writeErr(`Unknown option for 'openpi restart': --json`)
       return 2
     }
-    return handleRestart(rest, ctx, effectiveDataDir, options.repoRoot)
+    const unitDataDir = resolveUnitDataDir()
+    if (!unitDataDir) return 1
+    return handleRestart(rest, ctx, unitDataDir, options.repoRoot)
   }
   if (sub === 'uninstall') {
     if (rest.length > 0 || json) {
       writeErr(`Unknown option for 'openpi service uninstall': ${json ? '--json' : rest[0]}`)
       return 2
     }
-    unloadServiceBackend(ctx)
+    if (!unloadServiceBackend(ctx)) return 1
     const { removed } = removeServiceFile(platform, homeDir)
     if (platform === 'linux') ctx.runner('systemctl', ['--user', 'daemon-reload'])
     writeOut(removed ? `Removed service file: ${filePath}` : `No service file found at ${filePath}`)

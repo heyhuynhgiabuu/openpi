@@ -1,0 +1,224 @@
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { serviceFilePath, serviceLogPath, SYSTEMD_UNIT } from '../daemon/cli/serviceFiles'
+import { runLogsCommand } from '../daemon/cli/serviceLogs'
+import { runServiceCommand } from '../daemon/cli/serviceOps'
+import { runServicePreflight } from '../daemon/cli/servicePreflight'
+
+const dirs: string[] = []
+
+function makeDir(prefix = 'openpi-svcops-'): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  dirs.push(dir)
+  return dir
+}
+
+function writePrivate(filePath: string, content: string): void {
+  fs.writeFileSync(filePath, content, { mode: 0o600 })
+  fs.chmodSync(filePath, 0o600)
+}
+
+function makeFakeRepo(): string {
+  const repo = makeDir('openpi-repo-')
+  for (const name of ['cli', 'daemon']) {
+    fs.mkdirSync(path.join(repo, 'out', name), { recursive: true })
+    fs.writeFileSync(path.join(repo, 'out', name, 'index.js'), `// ${name}\n`)
+  }
+  return repo
+}
+
+afterEach(() => {
+  while (dirs.length > 0) {
+    const dir = dirs.pop()
+    if (dir) fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+describe('serviceOps', () => {
+  it('fails closed on win32', () => {
+    const errs: string[] = []
+    expect(
+      runServiceCommand(['status'], {
+        repoRoot: makeFakeRepo(),
+        platform: 'win32',
+        stderr: (line) => errs.push(line),
+      })
+    ).toBe(1)
+    expect(errs.join('\n')).toContain('macOS and Linux')
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'validates preflight against empty env and rejects mismatched unit dataDir or invalid bind config',
+    () => {
+      const errs: string[] = []
+      const repo = makeFakeRepo()
+      const home = makeDir()
+      const dataDir = makeDir()
+      const otherDir = makeDir()
+      const keyPath = path.join(dataDir, 'master.key')
+      const shellKeyPath = path.join(dataDir, 'shell.key')
+      writePrivate(keyPath, randomBytes(32).toString('hex'))
+      writePrivate(shellKeyPath, randomBytes(32).toString('hex'))
+      const cfgPath = path.join(dataDir, 'daemon.json')
+      writePrivate(cfgPath, JSON.stringify({ keyFile: keyPath }))
+
+      const calls: string[] = []
+      const opts = {
+        repoRoot: repo,
+        homeDir: home,
+        platform: 'linux' as const,
+        // Valid shell OPENPI_KEY_FILE must not mask a broken daemon.json:keyFile.
+        env: { HOME: home, OPENPI_KEY_FILE: shellKeyPath },
+        runner: (cmd: string, args: readonly string[]) => {
+          calls.push(`${cmd} ${args.join(' ')}`)
+          return { ok: true, stdout: 'active', stderr: '' }
+        },
+        stdout: () => {},
+        stderr: (line: string) => errs.push(line),
+      }
+      expect(runServiceCommand(['install', '--json', '--data-dir', dataDir], opts)).toBe(2)
+      expect(runServiceCommand(['install', '--data-dir', dataDir], opts)).toBe(0)
+      expect(calls).toContain(`systemctl --user enable ${SYSTEMD_UNIT}`)
+      expect(calls).toContain(`systemctl --user restart ${SYSTEMD_UNIT}`)
+
+      // Reject mismatched --data-dir or OPENPI_DATA_DIR on start/restart.
+      calls.length = 0
+      errs.length = 0
+      expect(runServiceCommand(['restart', '--data-dir', otherDir], opts)).toBe(1)
+      expect(
+        runServiceCommand(['start'], { ...opts, env: { HOME: home, OPENPI_DATA_DIR: otherDir } })
+      ).toBe(1)
+      expect(calls).toEqual([])
+      expect(errs.join('\n')).toContain('Installed service uses --data-dir')
+
+      // Invalid bind config (0.0.0.0 without allowNonLoopback, bad origin, localAttachToken w/o socket) fails preflight.
+      for (const badCfg of [
+        { host: '0.0.0.0' },
+        { allowedOrigins: ['*'] },
+        { localAttachToken: true },
+      ]) {
+        writePrivate(cfgPath, JSON.stringify({ keyFile: keyPath, ...badCfg }))
+        expect(
+          runServicePreflight({ repoRoot: repo, dataDir, env: {}, platform: 'linux' }).ok
+        ).toBe(false)
+      }
+      writePrivate(cfgPath, JSON.stringify({ keyFile: keyPath }))
+
+      const statusOut: string[] = []
+      expect(
+        runServiceCommand(['status', '--json'], { ...opts, stdout: (l) => statusOut.push(l) })
+      ).toBe(0)
+      expect(JSON.parse(statusOut.at(-1) ?? '{}').logPath).toBe(serviceLogPath(dataDir))
+
+      calls.length = 0
+      errs.length = 0
+      writePrivate(keyPath, 'not-a-valid-key')
+      expect(runServiceCommand(['restart'], opts)).toBe(1)
+      expect(calls).toEqual([])
+      expect(errs.join('\n')).toContain('Preflight check failed')
+      writePrivate(keyPath, randomBytes(32).toString('hex'))
+
+      // Uninstall keeps the unit file and returns 1 when stop/disable fails on a running service.
+      const unitPath = serviceFilePath('linux', home)
+      expect(unitPath).not.toBeNull()
+      errs.length = 0
+      expect(
+        runServiceCommand(['uninstall'], {
+          ...opts,
+          runner: (cmd, args) => {
+            if (args.includes('disable') || args.includes('stop')) {
+              return { ok: false, stdout: '', stderr: 'systemctl failed' }
+            }
+            return { ok: true, stdout: cmd === 'systemctl' ? 'active' : '', stderr: '' }
+          },
+        })
+      ).toBe(1)
+      expect(unitPath && fs.existsSync(unitPath)).toBe(true)
+      expect(errs.join('\n')).toContain('keeping service file')
+
+      // Uninstall succeeds and removes unit file when disable succeeds.
+      expect(runServiceCommand(['uninstall'], opts)).toBe(0)
+      expect(unitPath && fs.existsSync(unitPath)).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'checks launchd PID on restart --if-running, keeps plist on failed unload, and blocks symlink logs',
+    () => {
+      const repo = makeFakeRepo()
+      const home = makeDir()
+      const dataDir = makeDir()
+      const keyPath = path.join(dataDir, 'master.key')
+      writePrivate(keyPath, randomBytes(32).toString('hex'))
+      writePrivate(path.join(dataDir, 'daemon.json'), JSON.stringify({ keyFile: keyPath }))
+      const darwinOut: string[] = []
+      const darwinOpts = {
+        repoRoot: repo,
+        homeDir: home,
+        platform: 'darwin' as const,
+        uid: 501,
+        env: { HOME: home },
+        // Loaded job without PID field must NOT be treated as running for restart --if-running.
+        runner: () => ({ ok: true, stdout: '"Label" = "com.openpi.daemon";', stderr: '' }),
+        stdout: (line: string) => darwinOut.push(line),
+        stderr: () => {},
+      }
+      expect(runServiceCommand(['install', '--data-dir', dataDir], darwinOpts)).toBe(0)
+      expect(runServiceCommand(['status', '--data-dir', dataDir, '--json'], darwinOpts)).toBe(0)
+      expect(JSON.parse(darwinOut.at(-1) ?? '{}').state).toBe('loaded')
+      expect(
+        runServiceCommand(['restart', '--if-running', '--data-dir', dataDir], darwinOpts)
+      ).toBe(2)
+      expect(
+        runServiceCommand(['restart', '--if-running', '--data-dir', dataDir], {
+          ...darwinOpts,
+          repoRoot: makeDir(),
+        })
+      ).toBe(2)
+
+      const plistPath = serviceFilePath('darwin', home)
+      expect(
+        runServiceCommand(['uninstall'], {
+          ...darwinOpts,
+          runner: (_cmd, args) =>
+            args.includes('bootout') || args.includes('unload')
+              ? { ok: false, stdout: '', stderr: 'unload denied' }
+              : { ok: true, stdout: '"PID" = 123;', stderr: '' },
+        })
+      ).toBe(1)
+      expect(plistPath && fs.existsSync(plistPath)).toBe(true)
+
+      const symLog = path.join(makeDir(), 'sym-dir')
+      fs.mkdirSync(symLog, { recursive: true })
+      fs.symlinkSync(keyPath, serviceLogPath(symLog))
+      let tailCalled = false
+      expect(
+        runLogsCommand(['-f', '--data-dir', symLog], {
+          env: {},
+          platform: 'darwin',
+          tailFn: () => {
+            tailCalled = true
+            return 0
+          },
+          stderr: () => {},
+        })
+      ).toBe(1)
+      expect(tailCalled).toBe(false)
+
+      fs.appendFileSync(serviceLogPath(dataDir), 'hello log\n')
+      const logOut: string[] = []
+      expect(
+        runLogsCommand(['-n', '5'], {
+          env: { HOME: home },
+          homeDir: home,
+          platform: 'darwin',
+          stdout: (line) => logOut.push(line),
+        })
+      ).toBe(0)
+      expect(logOut.join('')).toBe('hello log\n')
+    }
+  )
+})
