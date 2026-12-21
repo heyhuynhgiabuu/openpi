@@ -171,6 +171,7 @@ export function createDurableMainHost(
     getActiveCwd: () => active?.cwd ?? null,
     metaForConversation,
     authorizeSubagent: subagentHandlers.authorizeSubagentConversation,
+    admitConversation: activity.admitConversation,
     assertOpen,
   })
   const commandDeps = createDurableCommandDeps({

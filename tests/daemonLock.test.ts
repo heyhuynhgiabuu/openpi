@@ -99,6 +99,40 @@ describe('daemon/lock', () => {
     fs.writeFileSync(daemonLockPath(dir), '{not-valid-json', { mode: 0o600 })
     const lock = acquireDaemonLock(dir, { version: '0.11.1' })
     expect(readDaemonLock(dir)?.instanceId).toBe(lock.info.instanceId)
+    expect(fs.existsSync(`${lock.lockPath}.recover`)).toBe(false)
+    lock.release()
+  })
+
+  it('reclaims a stale lock when a recycled PID has a different processStartTime', () => {
+    const dir = makeDir()
+    fs.writeFileSync(
+      daemonLockPath(dir),
+      JSON.stringify({
+        pid: 4242,
+        startedAt: '2026-01-01T00:00:00.000Z',
+        processStartTime: 'linux:100',
+        instanceId: 'recycled-pid-lock',
+        version: '0.11.0',
+      }),
+      { mode: 0o600 }
+    )
+    expect(
+      inspectDaemonLock(dir, {
+        isPidAlive: () => true,
+        getProcessStartTime: () => 'linux:999',
+      }).status
+    ).toBe('stale')
+
+    const lock = acquireDaemonLock(
+      dir,
+      { version: '0.11.1' },
+      {
+        isPidAlive: () => true,
+        getProcessStartTime: (pid) => (pid === 4242 ? 'linux:999' : 'linux:5555'),
+      }
+    )
+    expect(readDaemonLock(dir)?.instanceId).toBe(lock.info.instanceId)
+    expect(fs.existsSync(`${lock.lockPath}.recover`)).toBe(false)
     lock.release()
   })
 })

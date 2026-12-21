@@ -55,6 +55,7 @@ export function createDurableMainViewManager(deps: {
   authorizeSubagent?: (
     conversationId: number
   ) => Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>
+  admitConversation?: (conversationId: number) => Promise<boolean>
   assertOpen: () => void
 }): DurableMainViewManager {
   const viewSubs = new Map<string, () => Promise<void>>()
@@ -99,6 +100,7 @@ export function createDurableMainViewManager(deps: {
     getHarness: deps.getHarness,
     sessionIndex: deps.sessionIndex,
     authorizeSubagent: deps.authorizeSubagent,
+    admitConversation: deps.admitConversation,
     assertOpen: deps.assertOpen,
   })
   return {

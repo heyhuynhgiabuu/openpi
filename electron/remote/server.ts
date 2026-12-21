@@ -17,6 +17,8 @@ import { createServer } from 'node:http'
 import { matchRemoteRoute, type RemoteHandlerId } from './allowlist'
 import type { RemoteAuth } from './auth'
 import {
+  type BoundServerState,
+  checkServerHost,
   checkServerOrigin,
   DEFAULT_REMOTE_HOST,
   DEFAULT_REMOTE_PORT,
@@ -69,16 +71,18 @@ export interface RunningRemoteServer {
 }
 
 export function startRemoteServer(options: RemoteServerOptions): Promise<RunningRemoteServer> {
+  const state: BoundServerState = { expectedHosts: null }
   const server = createServer((request, response) => {
-    void handleRequest(options, request, response)
+    void handleRequest(options, state, request, response)
   })
-  return listenRemoteServer(server, options)
+  return listenRemoteServer(server, options, state)
 }
 
 // ── request pipeline ─────────────────────────────────────────────────────────
 
 async function handleRequest(
   options: RemoteServerOptions,
+  state: BoundServerState,
   request: IncomingMessage,
   response: ServerResponse
 ): Promise<void> {
@@ -103,7 +107,7 @@ async function handleRequest(
     }
 
     if (match.route.handler === 'pair') {
-      await handlePair(options, request, response)
+      await handlePair(options, state, request, response)
       return
     }
 
@@ -117,11 +121,14 @@ async function handleRequest(
     }
 
     if (match.route.method === 'POST') {
-      const originError = checkServerOrigin(options, request)
+      const originError = checkServerOrigin(options, request, state)
       if (originError) {
         respond(response, 403, { error: originError }, { closeConnection: true })
         return
       }
+    } else if (checkServerHost(options, request, state) !== null) {
+      respond(response, 403, { error: 'forbidden_host' }, { closeConnection: true })
+      return
     }
 
     let body: unknown = undefined
@@ -190,6 +197,7 @@ async function handleRequest(
 
 async function handlePair(
   options: RemoteServerOptions,
+  state: BoundServerState,
   request: IncomingMessage,
   response: ServerResponse
 ): Promise<void> {
@@ -197,7 +205,7 @@ async function handlePair(
     respond(response, 501, { error: 'not_in_allowlist' })
     return
   }
-  const originError = checkServerOrigin(options, request)
+  const originError = checkServerOrigin(options, request, state)
   if (originError) {
     respond(response, 403, { error: originError }, { closeConnection: true })
     return

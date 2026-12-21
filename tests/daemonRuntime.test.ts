@@ -81,10 +81,12 @@ describe('daemon/runtime (in-process)', () => {
       })
     ).rejects.toThrow(DaemonLockConflictError)
 
-    // Create an authorized durable session via the daemon's host.
+    // Create an authorized durable session via the daemon's host, then detach foreground
+    // to simulate an HTTP-submitted run against a stored background conversation.
     const ready = await daemon.durableMainHost.startSession(wsDir)
     const convId = Number(ready.sessionFile?.replace('durable://', ''))
     expect(convId).toBeGreaterThan(0)
+    await daemon.durableMainHost.detachForeground()
 
     const base = `http://127.0.0.1:${daemon.port}`
     const { code } = daemon.auth.beginPairing()
@@ -133,6 +135,12 @@ describe('daemon/runtime (in-process)', () => {
       expect(userMessages.length).toBeGreaterThanOrEqual(1)
     })
     expect(userMessages).toHaveLength(1)
+
+    await vi.waitFor(async () => {
+      const rows = await daemon.sessionIndex.listSessions({})
+      const row = rows.find((item) => item.path === `durable://${convId}`)
+      expect(row?.messageCount).toBeGreaterThanOrEqual(2)
+    })
 
     // Pinned conversation SSE emits view_patch for this conversation.
     const ac = new AbortController()

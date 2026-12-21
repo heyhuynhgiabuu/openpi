@@ -1,8 +1,22 @@
 import fs from 'node:fs'
 import type { IncomingMessage, Server } from 'node:http'
 import net from 'node:net'
-import { checkRequestOrigin } from '../../daemon/httpOrigin'
+import {
+  buildExpectedHostHeaders,
+  checkRequestHost,
+  checkRequestOrigin,
+} from '../../daemon/httpOrigin'
+import { withFileMutex } from '../../daemon/lockGuard'
 import type { RemoteServerOptions, RunningRemoteServer } from './server'
+
+export interface BoundServerState {
+  expectedHosts: ReadonlySet<string> | null
+}
+
+interface OwnedSocketIdentity {
+  readonly dev: bigint
+  readonly ino: bigint
+}
 
 export const DEFAULT_REMOTE_PORT = 8787
 export const DEFAULT_REMOTE_HOST = '0.0.0.0'
@@ -26,14 +40,28 @@ export function parseConversationIdParam(raw: string): number | null {
   return Number.isSafeInteger(num) && num > 0 ? num : null
 }
 
+export function checkServerHost(
+  options: RemoteServerOptions,
+  request: IncomingMessage,
+  state?: BoundServerState
+): string | null {
+  return checkRequestHost(request, {
+    trustProxy: options.trustProxy,
+    isUnixSocket: Boolean(options.socketPath),
+    expectedHosts: state?.expectedHosts ?? null,
+  })
+}
+
 export function checkServerOrigin(
   options: RemoteServerOptions,
-  request: IncomingMessage
+  request: IncomingMessage,
+  state?: BoundServerState
 ): string | null {
   return checkRequestOrigin(request, {
     allowedOrigins: options.allowedOrigins ? new Set(options.allowedOrigins) : undefined,
     trustProxy: options.trustProxy,
     isUnixSocket: Boolean(options.socketPath),
+    expectedHosts: state?.expectedHosts ?? null,
   })
 }
 
@@ -102,44 +130,82 @@ async function prepareUnixSocketPath(socketPath: string): Promise<void> {
 
 export function listenRemoteServer(
   server: Server,
-  target: { port: number; host?: string; socketPath?: string }
+  target: {
+    port: number
+    host?: string
+    socketPath?: string
+    allowedOrigins?: readonly string[]
+  },
+  state?: BoundServerState
 ): Promise<RunningRemoteServer> {
   if (target.socketPath) {
     const socketPath = target.socketPath
-    return prepareUnixSocketPath(socketPath).then(
-      () =>
-        new Promise((resolve, reject) => {
-          server.once('error', reject)
-          server.listen(socketPath, () => {
-            if (process.platform !== 'win32') {
-              try {
-                fs.chmodSync(socketPath, 0o600)
-              } catch (error) {
-                void closeRemoteServer(server, socketPath).finally(() => reject(error))
-                return
-              }
+    // Serialize stale-socket recovery and bind across separate data dirs targeting one path.
+    return withFileMutex(`${socketPath}.lock`, async () => {
+      await prepareUnixSocketPath(socketPath)
+      let owned: OwnedSocketIdentity | undefined
+      return new Promise<RunningRemoteServer>((resolve, reject) => {
+        const onError = (error: Error): void => {
+          reject(error)
+        }
+        server.once('error', onError)
+        server.listen(socketPath, () => {
+          server.off('error', onError)
+          try {
+            const stat = fs.lstatSync(socketPath, { bigint: true })
+            owned = { dev: stat.dev, ino: stat.ino }
+          } catch {
+            // Leave owned undefined so closeRemoteServer will not blindly unlink.
+          }
+          if (process.platform !== 'win32') {
+            try {
+              fs.chmodSync(socketPath, 0o600)
+            } catch (error) {
+              void closeRemoteServer(server, socketPath, owned).finally(() => reject(error))
+              return
             }
-            resolve({ port: 0, socketPath, stop: () => closeRemoteServer(server, socketPath) })
+          }
+          resolve({
+            port: 0,
+            socketPath,
+            stop: () => closeRemoteServer(server, socketPath, owned),
           })
         })
-    )
+      })
+    })
   }
   return new Promise((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(target.port, target.host ?? '0.0.0.0', () => {
+    const bindHost = target.host ?? '0.0.0.0'
+    const onError = (error: Error): void => {
+      reject(error)
+    }
+    server.once('error', onError)
+    server.listen(target.port, bindHost, () => {
+      server.off('error', onError)
       const address = server.address()
       const port = typeof address === 'object' && address ? address.port : target.port
+      if (state) {
+        const resolvedHost = typeof address === 'object' && address ? address.address : bindHost
+        state.expectedHosts = buildExpectedHostHeaders(resolvedHost, port, target.allowedOrigins)
+      }
       resolve({ port, stop: () => closeRemoteServer(server) })
     })
   })
 }
 
-export function closeRemoteServer(server: Server, socketPath?: string): Promise<void> {
+export function closeRemoteServer(
+  server: Server,
+  socketPath?: string,
+  owned?: OwnedSocketIdentity
+): Promise<void> {
   return new Promise((resolve, reject) => {
     server.close((error) => {
-      if (socketPath) {
+      if (socketPath && owned) {
         try {
-          if (fs.existsSync(socketPath)) fs.unlinkSync(socketPath)
+          const stat = fs.lstatSync(socketPath, { bigint: true })
+          if (stat.isSocket() && stat.dev === owned.dev && stat.ino === owned.ino) {
+            fs.unlinkSync(socketPath)
+          }
         } catch {
           // Best-effort Unix socket cleanup.
         }

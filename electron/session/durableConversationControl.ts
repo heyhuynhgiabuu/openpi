@@ -19,6 +19,7 @@ export function createDurableConversationControl(deps: {
   authorizeSubagent?: (
     conversationId: number
   ) => Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>
+  admitConversation?: (conversationId: number) => Promise<boolean>
   assertOpen: () => void
 }): DurableConversationControl {
   return {
@@ -48,6 +49,7 @@ export function createDurableConversationControl(deps: {
       if (!opened) {
         throw new Error(`Failed to open durable session: ${sessionPath}`)
       }
+      await deps.admitConversation?.(conversationId).catch(() => false)
       if (mode === 'prompt') {
         const { settled } = await harness.submitPrompt(conversationId, text, requestId)
         void settled.catch(() => undefined)

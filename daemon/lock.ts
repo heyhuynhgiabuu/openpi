@@ -3,12 +3,23 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 
+import {
+  errorCodeOf,
+  getProcessStartTime,
+  isProcessAlive,
+  sleepSync,
+  withFileMutexSync,
+} from './lockGuard'
+
+export { isProcessAlive }
+
 export const DAEMON_LOCK_FILENAME = 'daemon.lock'
 const MAX_ACQUIRE_ATTEMPTS = 3
 
 export const daemonLockInfoSchema = z.object({
   pid: z.number().int().positive(),
   startedAt: z.string().min(1),
+  processStartTime: z.string().min(1).optional(),
   instanceId: z.string().min(1),
   version: z.string().min(1),
   host: z.string().optional(),
@@ -57,24 +68,23 @@ export class DaemonLockConflictError extends Error {
   }
 }
 
-function errorCodeOf(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined
-  return typeof error.code === 'string' ? error.code : undefined
+export interface DaemonLockCheckOptions {
+  readonly isPidAlive?: (pid: number) => boolean
+  readonly getProcessStartTime?: (pid: number) => string | null
+}
+
+function isLockOwnerAlive(info: DaemonLockInfo, options?: DaemonLockCheckOptions): boolean {
+  const checkAlive = options?.isPidAlive ?? isProcessAlive
+  if (!checkAlive(info.pid)) return false
+  if (!info.processStartTime) return true
+  const readStart = options?.getProcessStartTime ?? getProcessStartTime
+  const liveStart = readStart(info.pid)
+  if (liveStart === null) return true
+  return liveStart === info.processStartTime
 }
 
 export function daemonLockPath(dataDir: string): string {
   return path.join(dataDir, DAEMON_LOCK_FILENAME)
-}
-
-/** `EPERM` means the process exists under another UID, so only `ESRCH` counts as dead. */
-export function isProcessAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return errorCodeOf(error) !== 'ESRCH'
-  }
 }
 
 export function readDaemonLock(dataDir: string): DaemonLockInfo | null {
@@ -89,33 +99,34 @@ export function readDaemonLock(dataDir: string): DaemonLockInfo | null {
 
 export function inspectDaemonLock(
   dataDir: string,
-  options?: { readonly isPidAlive?: (pid: number) => boolean }
+  options?: DaemonLockCheckOptions
 ): DaemonLockInspection {
   const lockPath = daemonLockPath(dataDir)
   if (!fs.existsSync(lockPath)) return { status: 'absent', lockPath }
   const info = readDaemonLock(dataDir)
   if (!info) return { status: 'stale', info: null, lockPath }
-  const alive = (options?.isPidAlive ?? isProcessAlive)(info.pid)
-  return alive ? { status: 'live', info, lockPath } : { status: 'stale', info, lockPath }
-}
-
-function sleepSync(ms: number): void {
-  const buffer = new SharedArrayBuffer(4)
-  Atomics.wait(new Int32Array(buffer), 0, 0, ms)
+  return isLockOwnerAlive(info, options)
+    ? { status: 'live', info, lockPath }
+    : { status: 'stale', info, lockPath }
 }
 
 function publishLockExclusive(lockPath: string, info: DaemonLockInfo): void {
   const tmpPath = `${lockPath}.${process.pid}.${randomUUID()}.tmp`
+  const data = Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
   const fd = fs.openSync(tmpPath, 'wx', 0o600)
+  let closed = false
   try {
-    const data = Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
     fs.writeFileSync(fd, data)
     fs.fsyncSync(fd)
+    fs.closeSync(fd)
+    closed = true
   } catch (error) {
-    try {
-      fs.closeSync(fd)
-    } catch {
-      // Ignore close error while cleaning up temp lock file.
+    if (!closed) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Ignore close error while cleaning up temp lock file.
+      }
     }
     try {
       fs.unlinkSync(tmpPath)
@@ -124,18 +135,32 @@ function publishLockExclusive(lockPath: string, info: DaemonLockInfo): void {
     }
     throw error
   }
-  fs.closeSync(fd)
   try {
     fs.linkSync(tmpPath, lockPath)
   } catch (error) {
     const code = errorCodeOf(error)
     if (code === 'EXDEV' || code === 'EPERM' || code === 'ENOSYS' || code === 'EINVAL') {
       const fallbackFd = fs.openSync(lockPath, 'wx', 0o600)
+      let fallbackClosed = false
       try {
-        fs.writeFileSync(fallbackFd, Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8'))
+        fs.writeFileSync(fallbackFd, data)
         fs.fsyncSync(fallbackFd)
-      } finally {
         fs.closeSync(fallbackFd)
+        fallbackClosed = true
+      } catch (writeErr) {
+        if (!fallbackClosed) {
+          try {
+            fs.closeSync(fallbackFd)
+          } catch {
+            // Best-effort close on fallback write failure.
+          }
+        }
+        try {
+          fs.unlinkSync(lockPath)
+        } catch {
+          // Avoid leaving a partial lockfile behind.
+        }
+        throw writeErr
       }
     } else {
       throw error
@@ -152,17 +177,21 @@ function publishLockExclusive(lockPath: string, info: DaemonLockInfo): void {
 function writeFileAtomic(lockPath: string, info: DaemonLockInfo): void {
   const tmpPath = `${lockPath}.${process.pid}.${randomUUID()}.tmp`
   const fd = fs.openSync(tmpPath, 'w', 0o600)
+  let closed = false
   try {
     const data = Buffer.from(`${JSON.stringify(info, null, 2)}\n`, 'utf8')
     fs.writeFileSync(fd, data)
     fs.fsyncSync(fd)
     fs.closeSync(fd)
+    closed = true
     fs.renameSync(tmpPath, lockPath)
   } catch (error) {
-    try {
-      fs.closeSync(fd)
-    } catch {
-      // Already closed or failed before rename.
+    if (!closed) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Ignore close error on failed atomic write.
+      }
     }
     try {
       fs.unlinkSync(tmpPath)
@@ -176,21 +205,26 @@ function writeFileAtomic(lockPath: string, info: DaemonLockInfo): void {
 /**
  * Acquire an exclusive single-writer `daemon.lock` for `dataDir`.
  * Refuses to steal a lock belonging to a live process (including `EPERM`).
+ * Serializes stale/corrupt reclamation via `${lockPath}.recover` so two racing
+ * contenders cannot unlink each other's newly published lockfile.
  */
 export function acquireDaemonLock(
   dataDir: string,
   meta: DaemonLockMeta,
-  options?: { readonly isPidAlive?: (pid: number) => boolean }
+  options?: DaemonLockCheckOptions
 ): DaemonLockHandle {
-  const checkAlive = options?.isPidAlive ?? isProcessAlive
+  const readStart = options?.getProcessStartTime ?? getProcessStartTime
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   const lockPath = daemonLockPath(dataDir)
+  const recoverMutexPath = `${lockPath}.recover`
+  const ownStartTime = readStart(process.pid)
   let current: DaemonLockInfo = {
     pid: process.pid,
     startedAt: new Date().toISOString(),
     instanceId: randomUUID(),
     version: meta.version,
   }
+  if (ownStartTime !== null) current.processStartTime = ownStartTime
   if (meta.host !== undefined) current.host = meta.host
   if (meta.port !== undefined) current.port = meta.port
   if (meta.socketPath !== undefined) current.socketPath = meta.socketPath
@@ -203,31 +237,29 @@ export function acquireDaemonLock(
       break
     } catch (error) {
       if (errorCodeOf(error) !== 'EEXIST') throw error
-      const existing = readDaemonLock(dataDir)
-      if (!existing) {
-        if (attempt < MAX_ACQUIRE_ATTEMPTS - 1) {
+      acquired = withFileMutexSync(recoverMutexPath, () => {
+        let existing = readDaemonLock(dataDir)
+        if (!existing && fs.existsSync(lockPath)) {
           sleepSync(25)
-          continue
+          existing = readDaemonLock(dataDir)
         }
-        try {
-          if (!readDaemonLock(dataDir)) fs.unlinkSync(lockPath)
-        } catch (unlinkErr) {
-          if (errorCodeOf(unlinkErr) !== 'ENOENT') throw unlinkErr
+        if (existing && isLockOwnerAlive(existing, options)) {
+          throw new DaemonLockConflictError(existing, lockPath)
         }
-        continue
-      }
-      if (checkAlive(existing.pid)) {
-        throw new DaemonLockConflictError(existing, lockPath)
-      }
-      // Confirm the lock still belongs to the same dead instance before removing it.
-      const recheck = readDaemonLock(dataDir)
-      if (recheck && recheck.instanceId === existing.instanceId && !checkAlive(recheck.pid)) {
         try {
           fs.unlinkSync(lockPath)
         } catch (unlinkErr) {
           if (errorCodeOf(unlinkErr) !== 'ENOENT') throw unlinkErr
         }
-      }
+        try {
+          publishLockExclusive(lockPath, current)
+          return true
+        } catch (pubErr) {
+          if (errorCodeOf(pubErr) === 'EEXIST') return false
+          throw pubErr
+        }
+      })
+      if (acquired) break
     }
   }
   if (!acquired) {

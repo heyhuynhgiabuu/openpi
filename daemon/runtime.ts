@@ -240,7 +240,9 @@ export async function startOpenPiDaemon(
     }
     server = await startRemoteServer(serverOptions)
     hub.start()
-    void hostRef.replayPendingUiGates().catch(() => undefined)
+    // Warm up durable harness before replaying saved gates so parked approvals are immediately visible.
+    await hostRef.warmup()
+    await hostRef.replayPendingUiGates()
 
     if (bind.kind === 'tcp') {
       lock.update({ host: bind.host, port: server.port })

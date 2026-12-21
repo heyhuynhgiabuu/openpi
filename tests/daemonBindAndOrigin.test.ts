@@ -7,7 +7,7 @@ import {
   normalizeAllowedOrigins,
   resolveDaemonBind,
 } from '../daemon/bind'
-import { checkRequestOrigin } from '../daemon/httpOrigin'
+import { buildExpectedHostHeaders, checkRequestOrigin } from '../daemon/httpOrigin'
 
 function fakeReq(headers: IncomingMessage['headers']): IncomingMessage {
   return { headers } as IncomingMessage
@@ -117,5 +117,28 @@ describe('daemon/httpOrigin', () => {
     expect(checkRequestOrigin(fakeReq({}), { isUnixSocket: true })).toBeNull()
     expect(checkRequestOrigin(fakeReq({}), { isUnixSocket: false })).toBe('forbidden_origin')
     expect(checkRequestOrigin(fakeReq({ 'sec-fetch-site': 'same-origin' }))).toBeNull()
+  })
+
+  it('rejects DNS-rebinding Host headers even when Origin echoes Host on direct TCP binds', () => {
+    const expectedHosts = buildExpectedHostHeaders('127.0.0.1', 8787)
+    expect(expectedHosts).not.toBeNull()
+    expect(
+      checkRequestOrigin(
+        fakeReq({ host: 'attacker.example:8787', origin: 'http://attacker.example:8787' }),
+        { expectedHosts }
+      )
+    ).toBe('forbidden_origin')
+    expect(
+      checkRequestOrigin(fakeReq({ host: 'localhost:8787', origin: 'http://localhost:8787' }), {
+        expectedHosts,
+      })
+    ).toBeNull()
+    expect(
+      checkRequestOrigin(fakeReq({ host: '[::1]:8787', origin: 'http://[::1]:8787' }), {
+        expectedHosts,
+      })
+    ).toBeNull()
+    expect(buildExpectedHostHeaders('0.0.0.0', 8787)).toBeNull()
+    expect(buildExpectedHostHeaders('::', 8787)).toBeNull()
   })
 })

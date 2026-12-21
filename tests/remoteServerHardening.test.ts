@@ -234,8 +234,60 @@ describe('remote/server hardening (Slice 1B)', () => {
       await expect(startRemoteServer({ auth, handlers: {}, port: 0, socketPath })).rejects.toThrow(
         /already in use/
       )
+      expect(fs.existsSync(`${socketPath}.lock`)).toBe(false)
     } finally {
       await first.stop()
+    }
+  })
+
+  it('rejects DNS-rebinding Host + matching Origin on loopback POST /api/pair and GET /api/health', async () => {
+    const directServer = await startRemoteServer({
+      auth,
+      handlers: { health: async () => ({ ok: true }) },
+      port: 0,
+      host: '127.0.0.1',
+    })
+    try {
+      const directBase = `http://127.0.0.1:${directServer.port}`
+      const badHost = `attacker.example:${directServer.port}`
+      const pairRes = await rawPost(
+        `${directBase}/api/pair`,
+        { host: badHost, origin: `http://${badHost}`, 'content-type': 'application/json' },
+        JSON.stringify({ code: '123456', name: 'Evil' })
+      )
+      expect(pairRes.status).toBe(403)
+      expect(JSON.parse(pairRes.body)).toEqual({ error: 'forbidden_origin' })
+
+      const { code } = auth.beginPairing()
+      const okPair = await fetch(`${directBase}/api/pair`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: directBase },
+        body: JSON.stringify({ code, name: 'Loopback' }),
+      })
+      expect(okPair.status).toBe(200)
+      const { deviceToken } = (await okPair.json()) as { deviceToken: string }
+
+      const healthRes = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = httpRequest(
+          {
+            hostname: '127.0.0.1',
+            port: directServer.port,
+            path: '/api/health',
+            headers: { host: badHost, authorization: `Bearer ${deviceToken}` },
+          },
+          (res) => {
+            let body = ''
+            res.on('data', (chunk) => (body += chunk.toString('utf8')))
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+          }
+        )
+        req.on('error', reject)
+        req.end()
+      })
+      expect(healthRes.status).toBe(403)
+      expect(JSON.parse(healthRes.body)).toEqual({ error: 'forbidden_host' })
+    } finally {
+      await directServer.stop()
     }
   })
 })

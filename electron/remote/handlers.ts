@@ -99,6 +99,7 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
   }
   const isControlEnabled = (): boolean =>
     Boolean(deps.control?.isControlEnabled() || deps.conversationControl?.isControlEnabled())
+  const onAudit = deps.control?.onAudit ?? deps.conversationControl?.onAudit
   const handlers: RemoteHandlers = {
     capabilities: async () =>
       deps.control
@@ -117,9 +118,9 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
     'turn-changes': async () => remoteTurnChanges(),
     gates: async () => ({ gates: deps.registry.pendingWithTokens() }),
     'gate-approve': async (context) =>
-      decideGate(deps.registry, deps.control, context, true, isControlEnabled),
+      decideGate(deps.registry, onAudit, context, true, isControlEnabled),
     'gate-deny': async (context) =>
-      decideGate(deps.registry, deps.control, context, false, isControlEnabled),
+      decideGate(deps.registry, onAudit, context, false, isControlEnabled),
   }
   if (deps.getHealth) {
     const getHealth = deps.getHealth
@@ -138,7 +139,7 @@ export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
 
 async function decideGate(
   registry: GateRegistry,
-  control: RemoteSessionControlDeps | undefined,
+  onAudit: ((line: string) => void) | undefined,
   context: RemoteRequestContext,
   approved: boolean,
   isControlEnabled: () => boolean
@@ -183,7 +184,7 @@ async function decideGate(
   if (result.ok) {
     if (auditBox.info) {
       const action = approved ? 'answered' : 'dismissed'
-      control?.onAudit?.(
+      onAudit?.(
         `[openpi:remote] ask_question ${action} from device #${context.deviceId} (answers=${auditBox.info.answersCount}, hasOther=${auditBox.info.hasOther})`
       )
     }
