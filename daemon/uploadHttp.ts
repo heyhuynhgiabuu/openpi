@@ -150,10 +150,17 @@ export async function handleUploadPutStream(
   }
 
   await new Promise<void>((resolve) => {
+    let unregisterActive: (() => void) | null = null
     const finishResolve = (): void => {
+      unregisterActive?.()
+      unregisterActive = null
       clearBodyIdle()
       resolve()
     }
+    unregisterActive = deps.uploads.registerActiveUpload(consumed.deviceId, () => {
+      abortWith(401, 'unauthorized')
+      finishResolve()
+    })
     const resetBodyIdle = (): void => {
       clearBodyIdle()
       bodyIdleTimer = setTimeout(() => {
@@ -200,6 +207,7 @@ export async function handleUploadPutStream(
     request.on('end', () => {
       void (async () => {
         if (finished) return
+        clearBodyIdle()
         if (received === 0) {
           abortWith(400, 'empty_upload')
           finishResolve()

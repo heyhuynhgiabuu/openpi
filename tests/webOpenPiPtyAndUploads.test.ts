@@ -128,6 +128,40 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     expect(ws2.closed).toBe(true)
   })
 
+  it('closes connecting sockets and rejects pending create() on dispose()', async () => {
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
+    flush()
+    const sockets: FakeWebSocket[] = []
+    class TrackedWs extends FakeWebSocket {
+      constructor(url: string) {
+        super(url)
+        sockets.push(this)
+      }
+    }
+    const fakeClient = {
+      requestPtyTicket: vi.fn(async () => ({
+        ok: true as const,
+        ticket: 't-pending',
+        expiresAt: Date.now() + 30_000,
+        ttlSeconds: 30,
+      })),
+      buildPtyWsUrl: (ticket: string) => `ws://localhost:8788/api/pty/ws?ticket=${ticket}`,
+    }
+    const pty = createWebPtyClient(
+      // SAFETY: test double supplies only ticket methods called by `createWebPtyClient`.
+      fakeClient as unknown as DaemonClient,
+      // SAFETY: fake WebSocket implements the subset exercised by `createWebPtyClient`.
+      { webSocketCtor: TrackedWs as unknown as typeof WebSocket }
+    )
+    const pending = pty.create('/repo', 80, 24)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sockets).toHaveLength(1)
+    pty.dispose()
+    await expect(pending).rejects.toThrow(/disposed/i)
+    expect(sockets[0]?.closed).toBe(true)
+  })
+
   it('uploads prompt images via upload tickets and sends uploadIds over sessions.prompt', async () => {
     const rpcCalls: Array<{ method: string; params: Record<string, unknown> }> = []
     const requestUploadTicket = vi.fn(async () => ({

@@ -48,6 +48,7 @@ export function createWebPtyClient(
 ): WebPtyClient {
   const WsCtor = options.webSocketCtor ?? globalThis.WebSocket
   const entries = new Map<string, PtyClientEntry>()
+  const connecting = new Set<() => void>()
   const dataListeners = new Set<(payload: PtyData) => void>()
   const exitListeners = new Set<(payload: PtyExit) => void>()
   let nextId = 1
@@ -125,9 +126,22 @@ export function createWebPtyClient(
 
       await new Promise<void>((resolve, reject) => {
         let settled = false
+        const abortConnecting = (): void => {
+          if (settled) return
+          settled = true
+          connecting.delete(abortConnecting)
+          try {
+            ws.close()
+          } catch {
+            // Ignore.
+          }
+          reject(new Error('Terminal client has been disposed'))
+        }
+        connecting.add(abortConnecting)
         const onOpen = (): void => {
           if (settled) return
           settled = true
+          connecting.delete(abortConnecting)
           if (disposed) {
             try {
               ws.close()
@@ -177,6 +191,7 @@ export function createWebPtyClient(
         const onError = (): void => {
           if (!settled) {
             settled = true
+            connecting.delete(abortConnecting)
             reject(new Error('Failed to connect terminal WebSocket'))
             return
           }
@@ -190,6 +205,7 @@ export function createWebPtyClient(
         const onClose = (): void => {
           if (!settled) {
             settled = true
+            connecting.delete(abortConnecting)
             reject(new Error('Terminal WebSocket closed before opening'))
             return
           }
@@ -255,6 +271,8 @@ export function createWebPtyClient(
 
     dispose(): void {
       disposed = true
+      for (const abort of [...connecting]) abort()
+      connecting.clear()
       for (const [id, entry] of [...entries]) teardownEntry(id, entry, true)
       dataListeners.clear()
       exitListeners.clear()

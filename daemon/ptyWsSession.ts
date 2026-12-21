@@ -156,7 +156,12 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
     gracefulClose(1011, 'spawn_failed')
     return session
   }
-  if (cleaned || ws.readyState !== ws.OPEN) {
+  if (cleaned) {
+    ptyProc.kill()
+    ptyProc = null
+    return session
+  }
+  if (ws.readyState !== ws.OPEN) {
     session.cleanup()
     return session
   }

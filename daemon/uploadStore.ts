@@ -60,6 +60,7 @@ export class DaemonUploadStore {
   readonly stagingDir: string
   readonly tickets: TicketStore<UploadTicketPayload>
   private readonly staged = new Map<string, StagedUpload>()
+  private readonly activeUploads = new Set<{ deviceId: number; abort: () => void }>()
   private readonly pendingByDevice = new Map<number, { files: number; bytes: number }>()
   private pendingGlobal = { files: 0, bytes: 0 }
   private readonly now: () => number
@@ -208,8 +209,21 @@ export class DaemonUploadStore {
     return { ok: true, images, commit, release }
   }
 
+  registerActiveUpload(deviceId: number, abort: () => void): () => void {
+    const handle = { deviceId, abort }
+    this.activeUploads.add(handle)
+    return () => {
+      this.activeUploads.delete(handle)
+    }
+  }
+
   dropDevice(deviceId: number): void {
     this.tickets.dropDevice(deviceId)
+    for (const handle of [...this.activeUploads]) {
+      if (handle.deviceId !== deviceId) continue
+      this.activeUploads.delete(handle)
+      handle.abort()
+    }
     for (const [id, entry] of this.staged) {
       if (entry.deviceId !== deviceId) continue
       this.staged.delete(id)
@@ -219,6 +233,10 @@ export class DaemonUploadStore {
 
   clear(): void {
     this.tickets.clear()
+    for (const handle of [...this.activeUploads]) {
+      this.activeUploads.delete(handle)
+      handle.abort()
+    }
     for (const entry of this.staged.values()) unlinkQuietly(entry.filePath)
     this.staged.clear()
     this.pendingByDevice.clear()
