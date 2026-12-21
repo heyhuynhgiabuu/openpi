@@ -185,6 +185,7 @@ export function createWebSessionMethods(
       const params: Record<string, unknown> = { conversationId }
       if (options?.limit !== undefined) params.limit = options.limit
       if (options?.beforeEntryId !== undefined) params.beforeEntryId = options.beforeEntryId
+      // Durable history pages address branches by conversationId, not leafId (matches inspectionIpc.ts).
       return client.rpc('sessions.history', params, sessionHistoryPageSchema)
     },
 

@@ -59,7 +59,9 @@ export function GeneralPane(props: GeneralPaneProps) {
                 <div class="osp-row-left">
                   <div class="osp-row-name">
                     <span>Connected host</span>
-                    <span class="mcp-pill mcp-pill-success">
+                    <span
+                      class={`mcp-pill ${runtimeCapabilities().controlEnabled ? 'mcp-pill-success' : 'mcp-pill-warn'}`}
+                    >
                       {runtimeCapabilities().controlEnabled ? 'Control enabled' : 'Read-only'}
                     </span>
                   </div>

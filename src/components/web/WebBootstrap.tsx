@@ -45,6 +45,7 @@ export function WebBootstrap() {
   let token = readStoredToken()
   let adapter: WebOpenPiAdapter | null = null
   let resolvePicker: ((result: { cancelled: boolean; path?: string }) => void) | null = null
+  let connectAttempt = 0
   let disposed = false
 
   const closePicker = (result: { cancelled: boolean; path?: string }) => {
@@ -64,6 +65,7 @@ export function WebBootstrap() {
   }
 
   const unpair = (message?: string) => {
+    connectAttempt += 1
     token = null
     writeStoredToken(null)
     writeStoredActiveSession(null)
@@ -82,6 +84,7 @@ export function WebBootstrap() {
   })
 
   const connect = async () => {
+    const attempt = ++connectAttempt
     if (!token) {
       setPhase('pairing')
       return
@@ -90,7 +93,7 @@ export function WebBootstrap() {
     setPhase('checking')
     try {
       await client.health()
-      if (disposed || !token) return
+      if (disposed || attempt !== connectAttempt || !token) return
       teardownAdapter()
       const next = createWebOpenPiAdapter({
         client,
@@ -108,9 +111,9 @@ export function WebBootstrap() {
       window.openpi = next.api
       registerWebUnpairHandler(() => unpair())
       await next.bootstrap()
-      if (!disposed && adapter === next) setPhase('ready')
+      if (!disposed && attempt === connectAttempt && adapter === next) setPhase('ready')
     } catch (err) {
-      if (disposed) return
+      if (disposed || attempt !== connectAttempt) return
       if (err instanceof DaemonRpcError && err.status === 401) {
         unpair('Session expired or device was revoked. Pair again to continue.')
         return

@@ -46,6 +46,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const stubs = createWebDesktopStubs()
 
   let stopGlobalEvents: (() => void) | null = null
+  let disposed = false
 
   const api = {
     ...stubs,
@@ -69,7 +70,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   } satisfies OpenPiAPI
 
   const start = (): void => {
-    if (stopGlobalEvents) return
+    if (disposed || stopGlobalEvents) return
     stopGlobalEvents = options.client.openGlobalEvents({
       onFrame: (frame) => state.handleGlobalFrame(frame),
       onStatus: (status) => state.handleSseStatus(status),
@@ -81,6 +82,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     start,
     async bootstrap(): Promise<void> {
       const caps = await options.client.capabilities()
+      if (disposed) return
       setRuntimeCapabilities({
         isWebMode: true,
         controlEnabled: caps.controlEnabled,
@@ -93,6 +95,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
       })
       start()
       const sessions = await sessionMethods.getSessions({ limit: 50 })
+      if (disposed) return
       const savedPath = readStoredActiveSession()
       const target =
         (savedPath ? sessions.find((s) => s.path === savedPath) : undefined) ?? sessions[0]
@@ -102,6 +105,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
       await openConversationById(conversationId)
     },
     dispose(): void {
+      disposed = true
       stopGlobalEvents?.()
       stopGlobalEvents = null
       state.dispose()

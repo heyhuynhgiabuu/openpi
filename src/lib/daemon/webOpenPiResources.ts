@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  archivedSessionItemSchema,
   authImportPreviewSchema,
   authImportResultSchema,
   conversationPermissionStateSchema,
@@ -33,6 +32,12 @@ import type { WebTabState } from './webOpenPiState'
 const updatedCountSchema = z.object({ updated: z.number().int().nonnegative() })
 const deletedCountSchema = z.object({ deleted: z.number().int().nonnegative() })
 const prefValueSchema = z.string().nullable()
+const durableArchivedRowSchema = z.object({
+  path: z.string(),
+  title: z.string(),
+  workspacePath: z.string(),
+  archivedAt: z.string(),
+})
 
 function baseName(filePath: string): string {
   const parts = filePath.split(/[\\/]/).filter((part) => part.length > 0)
@@ -123,8 +128,19 @@ export function createWebResourceMethods(state: WebTabState) {
       const res = await client.rpc('sessions.archive', { paths }, updatedCountSchema)
       return { archived: res.updated, skipped: Math.max(0, paths.length - res.updated) }
     },
-    listArchivedSessions: () =>
-      client.rpc('sessions.listArchived', {}, z.array(archivedSessionItemSchema)),
+    listArchivedSessions: async () => {
+      const rows = await client.rpc('sessions.listArchived', {}, z.array(durableArchivedRowSchema))
+      return rows.map((item) => {
+        const parsedTime = Date.parse(item.archivedAt)
+        return {
+          archivedPath: item.path,
+          originalPath: item.path,
+          title: item.title,
+          workspaceName: baseName(item.workspacePath),
+          archivedAt: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+        }
+      })
+    },
     unarchiveSessions: async (paths: string[]): Promise<void> => {
       await client.rpc('sessions.unarchive', { paths })
     },
