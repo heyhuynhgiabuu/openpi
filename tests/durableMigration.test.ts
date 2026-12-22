@@ -4,21 +4,21 @@ import path from 'node:path'
 import { createModels, fauxProvider } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { ROTATING_OAUTH_WARNING } from '../electron/services/credentials/authImport'
-import { SafeStorageCredentialStore } from '../electron/services/credentials/credentialStore'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { ROTATING_OAUTH_WARNING } from '../server/services/credentials/authImport'
+import { SafeStorageCredentialStore } from '../server/services/credentials/credentialStore'
 import {
   markProviderDisconnected,
   readDisconnectedProviders,
   syncMissingApiKeysFromAuthJson,
   unmarkProviderDisconnected,
-} from '../electron/session/durableAuthSync'
+} from '../server/session/durableAuthSync'
 import {
   JSONL_MIGRATION_PREF_KEY,
   migrateAuthJsonOnce,
   migrateJsonlSessionsOnce,
-} from '../electron/session/durableMigration'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/session/durableMigration'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 describe('durableMigration (Slice 3.3)', () => {
   const dirs: string[] = []

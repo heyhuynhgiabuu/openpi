@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSignal } from 'solid-js'
-import { wrapUntrustedWebContent } from '../electron/services/webHtml'
+import { wrapUntrustedWebContent } from '../server/services/webHtml'
 import { GenericToolRow } from '../src/components/conversation/GenericToolRow'
 import { SearchToolRow } from '../src/components/conversation/SearchToolRow'
 import { ToolCopyButton } from '../src/components/conversation/ToolCopyButton'

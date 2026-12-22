@@ -4,7 +4,7 @@ import {
   buildShellLaunchConfig,
   pickDefaultShell,
   type ShellLaunchConfig,
-} from '../electron/services/ptyShellIntegration'
+} from '../server/services/ptyShellIntegration'
 
 export interface ManagedPty {
   write(data: string): void

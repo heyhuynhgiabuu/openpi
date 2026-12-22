@@ -10,8 +10,8 @@ import {
   isSqliteCorruptionError,
   quarantineSqliteFiles,
   SqliteIntegrityCheckError,
-} from '../electron/services/sqliteErrors'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+} from '../server/services/sqliteErrors'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 
 const dirs: string[] = []
 

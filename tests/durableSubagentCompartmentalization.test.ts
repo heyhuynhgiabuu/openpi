@@ -10,12 +10,12 @@ import {
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { evaluateHardPolicy, planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import { buildSubagentPolicyBounds } from '../electron/pi/durable/subagentPolicy'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { evaluateHardPolicy, planUnifiedPolicy } from '../server/pi/durable/policyEvaluation'
+import { buildSubagentPolicyBounds } from '../server/pi/durable/subagentPolicy'
+import { openPermissionStore } from '../server/services/permissionStore'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

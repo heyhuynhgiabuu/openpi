@@ -1,7 +1,7 @@
 import { isUint8Array } from 'node:util/types'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { z } from 'zod'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 import {
   createAesGcmCredentialCipher,
   isAesGcmEnvelope,

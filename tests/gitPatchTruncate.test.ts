@@ -1,6 +1,6 @@
 import { parsePatchFiles } from '@pierre/diffs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runBoundedGitDiff, truncateUnifiedPatch } from '../electron/git/gitPatchTruncate'
+import { runBoundedGitDiff, truncateUnifiedPatch } from '../server/git/gitPatchTruncate'
 import { createTestRepo, type TestRepo } from './helpers/gitRepo'
 
 const repos: TestRepo[] = []

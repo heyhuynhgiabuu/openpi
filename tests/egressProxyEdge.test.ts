@@ -1,6 +1,6 @@
 import net from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createEgressProxy } from '../electron/services/egressProxy'
+import { createEgressProxy } from '../server/services/egressProxy'
 import {
   authHeader,
   closeServer,

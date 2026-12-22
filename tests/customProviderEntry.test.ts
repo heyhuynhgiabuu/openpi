@@ -4,13 +4,13 @@ import path from 'node:path'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
-import { customProviderEntry } from '../electron/pi/customProviderEntry'
+import { customProviderEntry } from '../server/pi/customProviderEntry'
 import {
   type CredentialCipher,
   SafeStorageCredentialStore,
-} from '../electron/services/credentials/credentialStore'
-import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheStore'
-import { createOpenPiModels } from '../electron/services/credentials/modelsRuntime'
+} from '../server/services/credentials/credentialStore'
+import { SqliteModelsStore } from '../server/services/credentials/modelsCacheStore'
+import { createOpenPiModels } from '../server/services/credentials/modelsRuntime'
 import type { CustomProvider } from '../src/lib/ipc'
 
 const dirs: string[] = []

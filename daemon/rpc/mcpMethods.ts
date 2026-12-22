@@ -1,11 +1,11 @@
 import path from 'node:path'
 import { z } from 'zod'
-import { loadMcpFile, readGlobalMcpStdioInfo } from '../../electron/services/mcpConfigRead'
+import { loadMcpFile, readGlobalMcpStdioInfo } from '../../server/services/mcpConfigRead'
 import {
   removeGlobalMcpServer,
   saveGlobalMcpServer,
   updateGlobalMcpServer,
-} from '../../electron/services/mcpConfigWrite'
+} from '../../server/services/mcpConfigWrite'
 import {
   mcpMutationResultSchema,
   mcpOAuthServerRequestSchema,

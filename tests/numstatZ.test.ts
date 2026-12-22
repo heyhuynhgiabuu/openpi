@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseNumstatZEntries } from '../electron/git/numstatZ'
+import { parseNumstatZEntries } from '../server/git/numstatZ'
 
 describe('parseNumstatZEntries', () => {
   it('reads ordinary rows', () => {

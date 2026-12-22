@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { ServerResponse } from 'node:http'
-import { parseConversationIdParam } from '../electron/remote/serverBind'
-import { respond } from '../electron/remote/serverHttp'
+import { parseConversationIdParam } from '../server/remote/serverBind'
+import { respond } from '../server/remote/serverHttp'
 
 const MAX_CONCURRENT_EXPORTS_PER_DEVICE = 2
 const EXPORT_TMP_DIR_NAME = '_export_tmp'

@@ -4,7 +4,7 @@ import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAesGcmCredentialCipher } from '../daemon/credentialCipher'
 import { rotateCredentialRows } from '../daemon/credentialRotation'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 
 const openDbs: SqliteDatabase[] = []
 

@@ -1,11 +1,11 @@
 import type { ConversationView, EntryId, TaskGraph, TaskId } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
-import { wrapSummary } from '../electron/pi/durable/text'
+import { wrapSummary } from '../server/pi/durable/text'
 import {
   createConversationDeltaBroadcaster,
   projectConversationView,
   type ConversationViewMeta,
-} from '../electron/pi/durable/viewProjector'
+} from '../server/pi/durable/viewProjector'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 import type { ConversationViewPatch } from '../src/lib/ipc/conversationView'
 

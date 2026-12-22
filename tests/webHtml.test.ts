@@ -4,7 +4,7 @@ import {
   htmlToMarkdown,
   stripControlAndAnsi,
   wrapUntrustedWebContent,
-} from '../electron/services/webHtml'
+} from '../server/services/webHtml'
 
 describe('webHtml', () => {
   it('converts headings, paragraphs, lists, code, blockquotes, and safe links to markdown', () => {

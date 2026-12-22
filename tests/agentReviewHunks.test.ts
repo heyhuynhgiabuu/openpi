@@ -5,7 +5,7 @@ import {
   keepHunkInBefore,
   revertHunkInAfter,
   type ReviewHunk,
-} from '../electron/services/agentReviewDiff'
+} from '../server/services/agentReviewDiff'
 
 const before = 'alpha\nbeta\ngamma\ndelta\nepsilon\nzeta\neta\n'
 

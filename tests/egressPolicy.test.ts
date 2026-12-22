@@ -4,14 +4,14 @@ import {
   isIpLiteralHost,
   isPublicIpAddress,
   resolveAndValidatePublicHost,
-} from '../electron/services/egressIpGuard'
+} from '../server/services/egressIpGuard'
 import {
   evaluateEgressHost,
   matchesNetworkHostPattern,
   matchesNoProxy,
   normalizeNetworkHostPattern,
   parseUpstreamProxyFromEnv,
-} from '../electron/services/egressPolicy'
+} from '../server/services/egressPolicy'
 import type { PermissionRule } from '../src/lib/permissionTypes'
 
 function netRule(

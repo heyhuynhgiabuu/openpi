@@ -9,11 +9,11 @@ import {
 } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
-import { parseDurableSessionPath } from '../electron/session/durablePath'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SidecarMessage } from '../server/pi/hostProtocol'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
+import { createDurableMainHost, type DurableMainHost } from '../server/session/durableMainHost'
+import { parseDurableSessionPath } from '../server/session/durablePath'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import { createTestCredentialCipher } from './helpers/testCipher'
 
 const fauxHolder: {
@@ -21,8 +21,8 @@ const fauxHolder: {
   reasoningModelId: string | null
 } = vi.hoisted(() => ({ faux: null, reasoningModelId: null }))
 
-vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
+vi.mock('../server/session/durableMainLifecycle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/session/durableMainLifecycle')>()
   return {
     ...actual,
     openMainModelsRuntime: async () => {

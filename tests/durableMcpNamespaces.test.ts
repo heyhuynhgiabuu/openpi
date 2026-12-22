@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path'
 import { createRegistry } from '@earendil-works/pi-durable'
 import type { McpAuthProvider } from '@earendil-works/pi-mcp/oauth'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { startMcpServers } from '../electron/pi/durable/mcp'
-import { mcpExtensionName, mcpNamespace, mcpToolName } from '../electron/pi/durable/mcpConfig'
+import { startMcpServers } from '../server/pi/durable/mcp'
+import { mcpExtensionName, mcpNamespace, mcpToolName } from '../server/pi/durable/mcpConfig'
 
 const FIXTURE = resolve(__dirname, 'fixtures/mcp-stdio-server.js')
 const dirs: string[] = []

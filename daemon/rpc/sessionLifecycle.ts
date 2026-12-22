@@ -2,9 +2,9 @@ import {
   createLifecycleSerializer,
   removeActivityEntries,
   withActivityRestoreOnFailure,
-} from '../../electron/session/activityLifecycle'
-import { durableSessionPath } from '../../electron/session/durablePath'
-import { cleanupSessionWorktree } from '../../electron/session/worktreeStore'
+} from '../../server/session/activityLifecycle'
+import { durableSessionPath } from '../../server/session/durablePath'
+import { cleanupSessionWorktree } from '../../server/session/worktreeStore'
 import type { SessionRpcDeps } from './sessionMethods'
 import { RpcError } from './types'
 

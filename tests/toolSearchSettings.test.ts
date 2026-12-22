@@ -12,11 +12,11 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
-import { disabledCodemodeExtensionFor } from '../electron/pi/durable/codemodeWiring'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { createMultiHarnessEnvironment } from '../electron/pi/durable/multiHarnessSetup'
-import { hasDeferredTools, TOOL_SEARCH_EXTENSION_NAME } from '../electron/pi/durable/toolSearch'
-import { inspectMcpAndBuiltins } from '../electron/services/mcpStatus'
+import { disabledCodemodeExtensionFor } from '../server/pi/durable/codemodeWiring'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { createMultiHarnessEnvironment } from '../server/pi/durable/multiHarnessSetup'
+import { hasDeferredTools, TOOL_SEARCH_EXTENSION_NAME } from '../server/pi/durable/toolSearch'
+import { inspectMcpAndBuiltins } from '../server/services/mcpStatus'
 
 const FIXTURE_MCP = path.join(import.meta.dirname, 'fixtures', 'mcp-stdio-server.js')
 const dirs: string[] = []

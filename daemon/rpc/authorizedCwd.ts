@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
-import { isWorktree } from '../../electron/git/worktree'
-import type { SessionIndexStore } from '../../electron/session/sessionIndex'
-import { listLiveSessionWorktrees } from '../../electron/session/worktreeStore'
+import { isWorktree } from '../../server/git/worktree'
+import type { SessionIndexStore } from '../../server/session/sessionIndex'
+import { listLiveSessionWorktrees } from '../../server/session/worktreeStore'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
 import { RpcError } from './types'
 

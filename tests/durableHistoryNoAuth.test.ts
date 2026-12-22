@@ -3,19 +3,19 @@ import os from 'node:os'
 import path from 'node:path'
 import { createModels, fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
-import { parseDurableSessionPath } from '../electron/session/durablePath'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SidecarMessage } from '../server/pi/hostProtocol'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
+import { createDurableMainHost, type DurableMainHost } from '../server/session/durableMainHost'
+import { parseDurableSessionPath } from '../server/session/durablePath'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import { createTestCredentialCipher } from './helpers/testCipher'
 
 const auth: { signedIn: boolean; faux: ReturnType<typeof fauxProvider> | null } = vi.hoisted(
   () => ({ signedIn: true, faux: null })
 )
 
-vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
+vi.mock('../server/session/durableMainLifecycle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/session/durableMainLifecycle')>()
   return {
     ...actual,
     openMainModelsRuntime: async () => {

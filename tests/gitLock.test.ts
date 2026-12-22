@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GitLock, withGitLock } from '../electron/git/gitLock'
+import { GitLock, withGitLock } from '../server/git/gitLock'
 
 describe('withGitLock', () => {
   vi.setConfig({ testTimeout: 20_000 })

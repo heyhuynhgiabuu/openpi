@@ -7,11 +7,11 @@ import { buildRemoteTargetRpcMethods } from '../daemon/rpc/remoteTargetMethods'
 import { buildSessionRpcMethods } from '../daemon/rpc/sessionMethods'
 import { resolveAuthorizedCwd } from '../daemon/rpc/authorizedCwd'
 import type { DaemonUiEventController } from '../daemon/runtimeUiEvents'
-import type { DurableMainHost } from '../electron/session/durableMainTypes'
-import { isHostKeyTrusted, testSshTargetOp } from '../electron/session/remoteTargetService'
-import { createRemoteTargetStore } from '../electron/session/remoteTargetStore'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
+import { isHostKeyTrusted, testSshTargetOp } from '../server/session/remoteTargetService'
+import { createRemoteTargetStore } from '../server/session/remoteTargetStore'
+import { SessionIndexStore } from '../server/session/sessionIndex'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 
 const envMocks = vi.hoisted(() => ({
   scanHostKey: vi.fn(),
@@ -20,8 +20,8 @@ const envMocks = vi.hoisted(() => ({
   detectPlatform: vi.fn(),
 }))
 
-vi.mock('../electron/pi/durable/remoteEnvManager', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/pi/durable/remoteEnvManager')>()
+vi.mock('../server/pi/durable/remoteEnvManager', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/pi/durable/remoteEnvManager')>()
   return {
     ...actual,
     scanHostKey: envMocks.scanHostKey,

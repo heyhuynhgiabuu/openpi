@@ -6,12 +6,12 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
 import { createDaemonMcpOAuthController } from '../daemon/rpc/mcpOAuthController'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
-import { McpOAuthManager } from '../electron/services/mcpOAuthManager'
-import { McpOAuthStore } from '../electron/services/mcpOAuthStore'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
-import type { DurableMainHost } from '../electron/session/durableMainTypes'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
+import { McpOAuthManager } from '../server/services/mcpOAuthManager'
+import { McpOAuthStore } from '../server/services/mcpOAuthStore'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 function makeCipher(): CredentialCipher {
   return {

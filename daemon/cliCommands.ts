@@ -4,12 +4,12 @@ import path from 'node:path'
 import {
   executeAuthJsonImport,
   ROTATING_OAUTH_WARNING,
-} from '../electron/services/credentials/authImport'
-import { SafeStorageCredentialStore } from '../electron/services/credentials/credentialStore'
-import { openMainModelsRuntime } from '../electron/session/durableMainLifecycle'
-import { unmarkProviderDisconnected } from '../electron/session/durableAuthSync'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+} from '../server/services/credentials/authImport'
+import { SafeStorageCredentialStore } from '../server/services/credentials/credentialStore'
+import { openMainModelsRuntime } from '../server/session/durableMainLifecycle'
+import { unmarkProviderDisconnected } from '../server/session/durableAuthSync'
+import { SessionIndexStore } from '../server/session/sessionIndex'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import { hasControlChars, readDataDirFlag, takeFlagValue } from './cliFlags'
 import { readDaemonConfig } from './daemonConfig'
 import { resolveHeadlessHostConfig } from './hostConfig'

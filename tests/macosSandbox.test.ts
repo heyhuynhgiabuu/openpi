@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSandboxedExecutionEnv } from '../electron/pi/durable/sandboxedEnv'
+import { createSandboxedExecutionEnv } from '../server/pi/durable/sandboxedEnv'
 import {
   asciiCaseInsensitiveRegex,
   buildMacosSeatbeltProfile,
@@ -15,11 +15,11 @@ import {
   probeMacosSandbox,
   resetMacosSandboxProbeForTests,
   resolveWorkspaceGitDirs,
-} from '../electron/services/macosSandbox'
+} from '../server/services/macosSandbox'
 import {
   clearHardProtectedRoots,
   registerHardProtectedRoots,
-} from '../electron/services/protectedPathsNorm'
+} from '../server/services/protectedPathsNorm'
 
 const tempDirs: string[] = []
 

@@ -8,17 +8,17 @@ import {
   type UserMessage,
 } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BASH_KIND } from '../electron/pi/durable/bash'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { BRANCH_KIND } from '../electron/pi/durable/sessionItems'
+import { BASH_KIND } from '../server/pi/durable/bash'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { BRANCH_KIND } from '../server/pi/durable/sessionItems'
 import {
   buildDurableSessionTrajectory,
   buildDurableSessionTree,
-} from '../electron/pi/durable/sessionMapProjection'
-import type { EntryRecord } from '../electron/pi/durable/types'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { durableSessionPath } from '../electron/session/durablePath'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/pi/durable/sessionMapProjection'
+import type { EntryRecord } from '../server/pi/durable/types'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { durableSessionPath } from '../server/session/durablePath'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import { assistant, conversationId, entryId } from './helpers/wireEvents'
 
 const tempDirs: string[] = []

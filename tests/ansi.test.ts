@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createOutputCleaner } from '../electron/pi/durable/ansi'
+import { createOutputCleaner } from '../server/pi/durable/ansi'
 
 /** Phase 8.3n: output cleaning must give the same text however the chunks are cut. */
 

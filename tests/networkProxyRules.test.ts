@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   redactNetworkStatusForDiagnostics,
   resolveNetworkProxyFromEnv,
-} from '../electron/services/networkProxyRules'
+} from '../server/services/networkProxyRules'
 
 describe('resolveNetworkProxyFromEnv', () => {
   it('defaults to system proxy mode when no proxy env vars are set', () => {

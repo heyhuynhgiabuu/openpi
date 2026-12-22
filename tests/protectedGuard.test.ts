@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { filesUnderPathspecs } from '../electron/git/gitCommitScope'
-import { assertNotProtected, assertReachNotProtected } from '../electron/git/protectedGuard'
-import { filterBlockedPaths } from '../electron/services/protectedPaths'
+import { filesUnderPathspecs } from '../server/git/gitCommitScope'
+import { assertNotProtected, assertReachNotProtected } from '../server/git/protectedGuard'
+import { filterBlockedPaths } from '../server/services/protectedPaths'
 
 const CWD = '/main-owned/worktree'
 const PROTECTED = '.git/config'

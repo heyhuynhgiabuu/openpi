@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createActivityTracker, type SubscribeFn } from '../electron/session/activityTracker'
-import type { ActivityEntry, ActivityEvent } from '../electron/session/sessionActivity'
+import { createActivityTracker, type SubscribeFn } from '../server/session/activityTracker'
+import type { ActivityEntry, ActivityEvent } from '../server/session/sessionActivity'
 import { activityEntrySchema } from '../src/lib/ipc'
 
 interface FakeWorld {

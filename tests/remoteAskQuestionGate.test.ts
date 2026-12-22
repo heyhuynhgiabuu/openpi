@@ -4,9 +4,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
-import { validateRemoteAskQuestionAnswers } from '../electron/remote/askQuestionGate'
-import { clearPending, interceptExtensionUi } from '../electron/remote/extensionUiBridge'
-import { GateRegistry } from '../electron/remote/gates'
+import { validateRemoteAskQuestionAnswers } from '../server/remote/askQuestionGate'
+import { clearPending, interceptExtensionUi } from '../server/remote/extensionUiBridge'
+import { GateRegistry } from '../server/remote/gates'
 
 const askRequest: ExtensionUiRequest = {
   id: 'gate:ask-1',

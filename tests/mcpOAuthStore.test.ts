@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
-import { McpOAuthStore } from '../electron/services/mcpOAuthStore'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
+import { McpOAuthStore } from '../server/services/mcpOAuthStore'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 
 function makeFakeCipher(available = true) {
   let isAvail = available

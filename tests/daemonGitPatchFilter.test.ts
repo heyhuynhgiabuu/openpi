@@ -12,11 +12,11 @@ import {
   unquoteGitPath,
 } from '../daemon/rpc/gitPatchFilter'
 import { createDaemonUiEventController } from '../daemon/runtimeUiEvents'
-import { GateRegistry } from '../electron/remote/gates'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import type { DurableMainHost } from '../electron/session/durableMainTypes'
-import { createNotificationStore } from '../electron/session/notificationStore'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { GateRegistry } from '../server/remote/gates'
+import { openPermissionStore } from '../server/services/permissionStore'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
+import { createNotificationStore } from '../server/session/notificationStore'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const cleanups: Array<() => Promise<void>> = []
 

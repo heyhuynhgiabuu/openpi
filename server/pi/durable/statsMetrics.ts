@@ -10,7 +10,7 @@ import { z } from 'zod'
 
 /**
  * Pure efficiency metrics derived from durable conversation entries:
- * - Prompt cache hit rate (aligned with `electron/session/sessionUsageReads.ts`)
+ * - Prompt cache hit rate (aligned with `server/session/sessionUsageReads.ts`)
  * - Lifetime assistant turns & tool calls across compactions
  * - Active Turn-0 / system prompt section sizes and declared tool count
  */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatImageQueueLabel, preparePromptInput } from '../electron/pi/durable/inputImages'
+import { formatImageQueueLabel, preparePromptInput } from '../server/pi/durable/inputImages'
 import { makeTestModel } from './helpers/testModel'
 import {
   MAX_PROMPT_IMAGES,

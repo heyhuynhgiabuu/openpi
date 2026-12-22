@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createSideQuestionService,
   type SideQuestionModelsRuntime,
-} from '../electron/services/sideQuestion'
+} from '../server/services/sideQuestion'
 import type { SideQuestionEvent } from '../src/lib/ipc'
 
 const tempDirs: string[] = []

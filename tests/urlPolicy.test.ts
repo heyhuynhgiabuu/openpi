@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLoopbackHost, userNavigationAllowed } from '../electron/services/urlPolicy'
+import { isLoopbackHost, userNavigationAllowed } from '../server/services/urlPolicy'
 
 describe('userNavigationAllowed', () => {
   it.each([

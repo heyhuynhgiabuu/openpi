@@ -1,6 +1,6 @@
 import { createRoot, createSignal, flush } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createConversationDeltaBroadcaster } from '../electron/pi/durable/viewProjector'
+import { createConversationDeltaBroadcaster } from '../server/pi/durable/viewProjector'
 import { useConversationView } from '../src/hooks/useConversationView'
 import type { ConversationViewPatch } from '../src/lib/ipc'
 import {

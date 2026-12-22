@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateCommitMessage } from '../electron/git/gitCommitMessage'
+import { generateCommitMessage } from '../server/git/gitCommitMessage'
 import type { GitChangedFile } from '../src/lib/ipc'
 
 /**
@@ -22,19 +22,19 @@ describe('generateCommitMessage — subject', () => {
   })
 
   it('names a single modified file', () => {
-    expect(generateCommitMessage([changed('electron/git/gitHost.ts')], undefined)).toBe(
+    expect(generateCommitMessage([changed('server/git/gitHost.ts')], undefined)).toBe(
       'fix(git): update gitHost.ts'
     )
   })
 
   it('uses the status for single-file verbs', () => {
-    expect(generateCommitMessage([changed('electron/pi/sidecar.ts', 'A')], undefined)).toBe(
+    expect(generateCommitMessage([changed('server/pi/sidecar.ts', 'A')], undefined)).toBe(
       'feat(sidecar): add sidecar.ts'
     )
-    expect(generateCommitMessage([changed('electron/pi/sidecar.ts', 'D')], undefined)).toBe(
+    expect(generateCommitMessage([changed('server/pi/sidecar.ts', 'D')], undefined)).toBe(
       'chore(sidecar): remove sidecar.ts'
     )
-    expect(generateCommitMessage([changed('electron/pi/sidecar.ts', 'R')], undefined)).toBe(
+    expect(generateCommitMessage([changed('server/pi/sidecar.ts', 'R')], undefined)).toBe(
       'refactor(sidecar): rename sidecar.ts'
     )
   })
@@ -119,7 +119,7 @@ describe('generateCommitMessage — type detection', () => {
 
   it('does not read "test"/"spec" inside ordinary names as a test file', () => {
     // Substring matching labelled these `test(main)` / `test(lib)`.
-    expect(generateCommitMessage([changed('electron/services/latestStatus.ts')], undefined)).toBe(
+    expect(generateCommitMessage([changed('server/services/latestStatus.ts')], undefined)).toBe(
       'fix(main): update latestStatus.ts'
     )
     expect(generateCommitMessage([changed('src/lib/inspector.ts')], undefined)).toBe(
@@ -201,7 +201,7 @@ describe('generateCommitMessage — scope detection', () => {
   it('takes the scope shared by the most staged files', () => {
     expect(
       generateCommitMessage(
-        [changed('src/lib/a.ts'), changed('electron/b.ts'), changed('src/lib/c.ts')],
+        [changed('src/lib/a.ts'), changed('server/b.ts'), changed('src/lib/c.ts')],
         undefined
       )
     ).toBe('fix(lib): update 3 files')
@@ -209,10 +209,10 @@ describe('generateCommitMessage — scope detection', () => {
 
   it('breaks a tie on the first staged file', () => {
     expect(
-      generateCommitMessage([changed('electron/b.ts'), changed('src/lib/a.ts')], undefined)
+      generateCommitMessage([changed('server/b.ts'), changed('src/lib/a.ts')], undefined)
     ).toBe('fix(main): update 2 files')
     expect(
-      generateCommitMessage([changed('src/lib/a.ts'), changed('electron/b.ts')], undefined)
+      generateCommitMessage([changed('src/lib/a.ts'), changed('server/b.ts')], undefined)
     ).toBe('fix(lib): update 2 files')
   })
 
@@ -232,7 +232,7 @@ describe('generateCommitMessage — scope detection', () => {
     expect(generateCommitMessage([changed('src/components/Composer.tsx')], undefined)).toBe(
       'fix(renderer): update Composer.tsx'
     )
-    expect(generateCommitMessage([changed('electron/services/ptyHost.ts')], undefined)).toBe(
+    expect(generateCommitMessage([changed('server/services/ptyHost.ts')], undefined)).toBe(
       'fix(main): update ptyHost.ts'
     )
   })

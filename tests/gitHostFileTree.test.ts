@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { rmDirWithRetry } from './helpers/gitRepo'
-import { enrichTree } from '../electron/git/gitFileTree'
+import { enrichTree } from '../server/git/gitFileTree'
 import {
   checkoutBranch,
   commitFiles,
@@ -14,7 +14,7 @@ import {
   getGitRefs,
   getGitStatus,
   syncRemote,
-} from '../electron/git/gitHost'
+} from '../server/git/gitHost'
 import {
   fileTreeResultSchema,
   gitCheckoutBranchResultSchema,
@@ -345,9 +345,9 @@ describe('generateCommitMessage', () => {
     expect(msg).toContain('remove')
   })
 
-  it('detects git scope from electron/gitHost.ts', () => {
+  it('detects git scope from server/gitHost.ts', () => {
     const files: GitChangedFile[] = [
-      { path: 'electron/gitHost.ts', status: 'M', staged: true, added: 10, removed: 5 },
+      { path: 'server/gitHost.ts', status: 'M', staged: true, added: 10, removed: 5 },
     ]
     const msg = generateCommitMessage(files)
     expect(msg).toContain('(git)')

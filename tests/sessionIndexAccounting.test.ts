@@ -3,8 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { getDefaultSessionDir, listSessionInfos } from '../electron/session/sessionEntries'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { getDefaultSessionDir, listSessionInfos } from '../server/session/sessionEntries'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 let homeDir: string
 let previousHome: string | undefined

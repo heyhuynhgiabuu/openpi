@@ -5,11 +5,11 @@ import path from 'node:path'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
-import { GateRegistry } from '../electron/remote/gates'
-import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
-import { SseHub } from '../electron/remote/sse'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
+import { GateRegistry } from '../server/remote/gates'
+import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
+import { SseHub } from '../server/remote/sse'
 
 let db: SqliteDatabase
 let auth: RemoteAuth

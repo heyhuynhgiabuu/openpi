@@ -7,12 +7,12 @@ import { runAuthCommand, runKeyInitCommand, runWorkspaceAddCommand } from '../da
 import { isAesGcmEnvelope } from '../daemon/credentialCipher'
 import { acquireDaemonLock } from '../daemon/lock'
 import { validateLocalWorkspacePath } from '../daemon/workspaceGuard'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import {
   AUTH_DISCONNECTED_PREF_KEY,
   readDisconnectedProviders,
-} from '../electron/session/durableAuthSync'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/session/durableAuthSync'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const dirs: string[] = []
 

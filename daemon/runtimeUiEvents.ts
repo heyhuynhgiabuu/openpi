@@ -7,17 +7,17 @@ import {
   type ExtensionUiRequest,
   type ExtensionUiResponse,
 } from '../src/lib/extensionUiTypes'
-import { validateRemoteAskQuestionAnswers } from '../electron/remote/askQuestionGate'
+import { validateRemoteAskQuestionAnswers } from '../server/remote/askQuestionGate'
 import {
   clearDurablePending,
   interceptExtensionUi,
   resolveFromRenderer,
   withdrawFromPromptEnd,
-} from '../electron/remote/extensionUiBridge'
-import type { GateRegistry } from '../electron/remote/gates'
-import type { SseHub } from '../electron/remote/sse'
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
-import type { DurableMainHost } from '../electron/session/durableMainTypes'
+} from '../server/remote/extensionUiBridge'
+import type { GateRegistry } from '../server/remote/gates'
+import type { SseHub } from '../server/remote/sse'
+import type { SidecarMessage } from '../server/pi/hostProtocol'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
 
 export interface DaemonUiEventController {
   bindHub(hub: SseHub): void

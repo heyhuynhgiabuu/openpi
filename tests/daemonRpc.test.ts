@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WEB_UI_CSP } from '../daemon/webUi'
-import { clearPending } from '../electron/remote/extensionUiBridge'
+import { clearPending } from '../server/remote/extensionUiBridge'
 import { sendRaw, setupRpcTestServer, type RpcTestContext } from './daemonRpcHarness'
 
 const contexts: RpcTestContext[] = []

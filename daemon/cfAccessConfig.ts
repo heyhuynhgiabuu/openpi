@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { respond, writeUpgradeRejection } from '../electron/remote/serverHttp'
+import { respond, writeUpgradeRejection } from '../server/remote/serverHttp'
 import { hasControlChars } from './cliFlags'
 
 const CF_DOMAIN_SUFFIX = '.cloudflareaccess.com'

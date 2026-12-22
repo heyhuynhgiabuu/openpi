@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /**
  * Shared Zod contracts for first-party `openpi.web` (`web_fetch` + BYOK `web_search`).
- * Desktop-only IPC — never exposed on `electron/remote/allowlist.ts` and never
+ * Desktop-only IPC — never exposed on `server/remote/allowlist.ts` and never
  * carries plaintext API keys back to the renderer.
  */
 

@@ -5,11 +5,7 @@ import type { ToolCall } from '@earendil-works/pi-ai'
 import type { Context } from '@earendil-works/chord/context'
 import type { HookApi } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  beforeToolPolicy,
-  evaluateToolPolicy,
-  policyToolHooks,
-} from '../electron/pi/durable/policy'
+import { beforeToolPolicy, evaluateToolPolicy, policyToolHooks } from '../server/pi/durable/policy'
 import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
 import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 

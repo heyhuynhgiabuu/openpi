@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
 import {
   DEFAULT_REMOTE_HOST,
   DEFAULT_REMOTE_PORT,
@@ -11,7 +11,7 @@ import {
   startRemoteServer,
   type RemoteHandlers,
   type RunningRemoteServer,
-} from '../electron/remote/server'
+} from '../server/remote/server'
 
 let db: SqliteDatabase
 let auth: RemoteAuth

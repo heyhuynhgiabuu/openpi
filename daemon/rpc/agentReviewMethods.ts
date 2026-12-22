@@ -12,9 +12,9 @@ import {
   revertAgentReviewChange,
   revertAgentReviewChanges,
   revertAgentReviewHunk,
-} from '../../electron/services/agentReview'
-import { getAgentReviewSummary, getChange } from '../../electron/services/agentReviewStore'
-import { durableSessionPath } from '../../electron/session/durablePath'
+} from '../../server/services/agentReview'
+import { getAgentReviewSummary, getChange } from '../../server/services/agentReviewStore'
+import { durableSessionPath } from '../../server/session/durablePath'
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 

@@ -11,17 +11,17 @@ import {
 } from '@earendil-works/pi-ai'
 import { MemoryStorage, type EntryRecord, type JsonObject } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { conversationIdOf, entryIdOf } from '../electron/pi/durable/ids'
-import { createLiveProjection } from '../electron/pi/durable/liveProjection'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from '../electron/pi/durable/orchestratorDoc'
-import { toItems } from '../electron/pi/durable/sessionItems'
+import { conversationIdOf, entryIdOf } from '../server/pi/durable/ids'
+import { createLiveProjection } from '../server/pi/durable/liveProjection'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { ORCHESTRATOR_REVIEW_ENTRY_KIND } from '../server/pi/durable/orchestratorDoc'
+import { toItems } from '../server/pi/durable/sessionItems'
 import {
   buildDurableSessionTrajectory,
   buildDurableSessionTree,
-} from '../electron/pi/durable/sessionMapProjection'
-import { projectInboxQueue } from '../electron/pi/durable/viewLiveProjection'
-import { displayHiddenEntryIds } from '../electron/session/sessionTree'
+} from '../server/pi/durable/sessionMapProjection'
+import { projectInboxQueue } from '../server/pi/durable/viewLiveProjection'
+import { displayHiddenEntryIds } from '../server/session/sessionTree'
 import { conversationViewToMessages } from '../src/lib/conversationViewAdapter'
 
 const dirs: string[] = []

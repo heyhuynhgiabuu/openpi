@@ -8,13 +8,13 @@ import {
   executeAuthJsonImport,
   previewAuthJsonImport,
   ROTATING_OAUTH_WARNING,
-} from '../electron/services/credentials/authImport'
+} from '../server/services/credentials/authImport'
 import {
   createElectronSafeStorageCipher,
   SafeStorageCredentialStore,
   type CredentialCipher,
-} from '../electron/services/credentials/credentialStore'
-import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheStore'
+} from '../server/services/credentials/credentialStore'
+import { SqliteModelsStore } from '../server/services/credentials/modelsCacheStore'
 
 const dirs: string[] = []
 const dbs: SqliteDatabase[] = []

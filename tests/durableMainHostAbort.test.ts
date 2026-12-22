@@ -3,14 +3,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { createModels, fauxProvider } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SidecarMessage } from '../server/pi/hostProtocol'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
+import { createDurableMainHost, type DurableMainHost } from '../server/session/durableMainHost'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import { createTestCredentialCipher } from './helpers/testCipher'
 
-vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
+vi.mock('../server/session/durableMainLifecycle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/session/durableMainLifecycle')>()
   return {
     ...actual,
     openMainModelsRuntime: async () => {

@@ -8,11 +8,11 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { evaluateToolPolicy } from '../electron/pi/durable/policy'
-import type { ExecutionEnv } from '../electron/pi/durable/remoteEnvManager'
-import { reviewGate } from '../electron/pi/durable/review'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { evaluateToolPolicy } from '../server/pi/durable/policy'
+import type { ExecutionEnv } from '../server/pi/durable/remoteEnvManager'
+import { reviewGate } from '../server/pi/durable/review'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
 function makeFakeRemoteEnv(

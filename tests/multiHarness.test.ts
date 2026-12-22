@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 import type { ConversationViewPatch } from '../src/lib/ipc'
 

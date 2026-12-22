@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redactPaths } from '../electron/services/redactPaths'
+import { redactPaths } from '../server/services/redactPaths'
 
 describe('redactPaths', () => {
   it('redacts Windows paths in any case and with either separator', () => {

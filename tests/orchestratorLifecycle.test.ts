@@ -10,9 +10,9 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { normalizeOrchestratorSettings } from '../electron/services/settingsSchemas'
-import { createOpenPiSettingsStore } from '../electron/services/settingsStore'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { normalizeOrchestratorSettings } from '../server/services/settingsSchemas'
+import { createOpenPiSettingsStore } from '../server/services/settingsStore'
 
 const dirs: string[] = []
 

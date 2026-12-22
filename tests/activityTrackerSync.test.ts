@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createActivityTracker } from '../electron/session/activityTracker'
-import type { ActivityEntry, ActivityEvent } from '../electron/session/sessionActivity'
+import { createActivityTracker } from '../server/session/activityTracker'
+import type { ActivityEntry, ActivityEvent } from '../server/session/sessionActivity'
 
 /** Controllable in-flight subscribe for one id, synchronous for others. */
 function makeControllableWorld(slowId: number) {

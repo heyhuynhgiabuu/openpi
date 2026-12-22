@@ -139,7 +139,7 @@ describe('Subagents Antigravity UI alignment', () => {
     const card: ToolCard = {
       toolCallId: 'r1',
       toolName: 'read',
-      args: { path: 'electron/pi/durable/subagents.ts', offset: 1, limit: 112 },
+      args: { path: 'server/pi/durable/subagents.ts', offset: 1, limit: 112 },
       output: 'const x = 1',
       streaming: false,
       isError: false,

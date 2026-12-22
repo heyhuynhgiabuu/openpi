@@ -15,13 +15,13 @@ import {
   type FileContent,
   type ListDirectoryResult,
 } from '../../src/lib/ipc'
-import { enrichTree } from '../../electron/git/gitFileTree'
-import { getFileTree, getGitStatus } from '../../electron/git/gitHost'
-import { isGitMetadataPath } from '../../electron/ipc/fileGuards'
-import { searchLocalWorkspaceFiles } from '../../electron/services/localFileSearch'
-import { checkProtectedPath } from '../../electron/services/protectedPaths'
-import { formatWithWorkspaceOxfmt } from '../../electron/services/workspaceFormatter'
-import { grepLocalWorkspace } from '../../electron/services/workspaceGrep'
+import { enrichTree } from '../../server/git/gitFileTree'
+import { getFileTree, getGitStatus } from '../../server/git/gitHost'
+import { isGitMetadataPath } from '../../server/ipc/fileGuards'
+import { searchLocalWorkspaceFiles } from '../../server/services/localFileSearch'
+import { checkProtectedPath } from '../../server/services/protectedPaths'
+import { formatWithWorkspaceOxfmt } from '../../server/services/workspaceFormatter'
+import { grepLocalWorkspace } from '../../server/services/workspaceGrep'
 import {
   moveWorkspaceEntryNoReplace,
   readWorkspaceBytes,
@@ -31,7 +31,7 @@ import {
   workspaceRelPath,
   writeWorkspaceBytes,
   writeWorkspaceFile,
-} from '../../electron/services/workspacePath'
+} from '../../server/services/workspacePath'
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
 import { isPathInside } from '../hostConfig'
 import {

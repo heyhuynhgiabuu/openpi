@@ -1,7 +1,7 @@
 import net from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { pinnedHttpRequest } from '../electron/services/webHttp'
-import { openConnectSocket } from '../electron/services/webHttpProxy'
+import { pinnedHttpRequest } from '../server/services/webHttp'
+import { openConnectSocket } from '../server/services/webHttpProxy'
 
 const servers: net.Server[] = []
 

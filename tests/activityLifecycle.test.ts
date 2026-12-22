@@ -4,8 +4,8 @@ import {
   endActivityRemovals,
   removeActivityEntries,
   withActivityRestoreOnFailure,
-} from '../electron/session/activityLifecycle'
-import type { DurableMainHost } from '../electron/session/durableMainTypes'
+} from '../server/session/activityLifecycle'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
 
 function makeHost(opened: number[] = []) {
   const events: string[] = []

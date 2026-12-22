@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionEntry } from '../electron/session/sessionEntries'
-import { usageTotals } from '../electron/session/sessionEntries'
+import type { SessionEntry } from '../server/session/sessionEntries'
+import { usageTotals } from '../server/session/sessionEntries'
 import {
   calculateCurrentStreak,
   calculateLongestStreak,
   usageMetricsByEntryId,
-} from '../electron/session/sessionUsage'
+} from '../server/session/sessionUsage'
 import type { UsageDay } from '../src/lib/ipc'
 
 function usageDay(date: string): UsageDay {

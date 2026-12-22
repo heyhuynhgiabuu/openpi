@@ -10,8 +10,8 @@ import {
   revertAgentReviewChange,
   revertAgentReviewChanges,
   revertAgentReviewHunk,
-} from '../electron/services/agentReview'
-import { getAgentReviewSummary } from '../electron/services/agentReviewStore'
+} from '../server/services/agentReview'
+import { getAgentReviewSummary } from '../server/services/agentReviewStore'
 
 let tmp: string | null = null
 let outside: string[] = []

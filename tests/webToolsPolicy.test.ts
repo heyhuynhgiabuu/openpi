@@ -2,16 +2,16 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import { assertWebSearchConfigAllowed } from '../electron/pi/durable/policyWebEval'
+import { planUnifiedPolicy } from '../server/pi/durable/policyEvaluation'
+import { assertWebSearchConfigAllowed } from '../server/pi/durable/policyWebEval'
 import {
   buildSubagentPolicyBounds,
   evaluateSubagentBounds,
-} from '../electron/pi/durable/subagentPolicy'
-import { decodeGrantMeta } from '../electron/pi/durable/uiGateRecords'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/pi/durable/subagentPolicy'
+import { decodeGrantMeta } from '../server/pi/durable/uiGateRecords'
+import { openPermissionStore } from '../server/services/permissionStore'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

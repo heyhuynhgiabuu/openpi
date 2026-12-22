@@ -11,15 +11,15 @@ import {
 
 /**
  * Confinement & permanent zero-legacy gate:
- * 1. `@earendil-works/pi-durable` may only be imported inside `electron/pi/durable/`.
- * 2. Zero `electron` imports (direct, type, or transitive) anywhere in `electron/`, `daemon/`,
+ * 1. `@earendil-works/pi-durable` may only be imported inside `server/pi/durable/`.
+ * 2. Zero `electron` imports (direct, type, or transitive) anywhere in `server/`, `daemon/`,
  *    `src/`, or `scripts/`.
  * 3. Legacy Pi/SQLite/Electron packages are permanently banned from `package.json`,
  *    `package-lock.json` (including transitive deps), and all source/test/script/config files.
  */
 
 const ROOT = join(import.meta.dirname, '..')
-const ALLOWED_DIR = 'electron/pi/durable'
+const ALLOWED_DIR = 'server/pi/durable'
 const IMPORT_DURABLE_RE =
   /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/(?:pi-durable|pi-env)/
 const BANNED_PACKAGES = [
@@ -80,9 +80,9 @@ async function walkFiles(
 }
 
 describe('pi-durable import confinement & zero-legacy gate', () => {
-  it('keeps pi-durable imports inside electron/pi/durable/', async () => {
+  it('keeps pi-durable imports inside server/pi/durable/', async () => {
     const violations: string[] = []
-    for (const dir of ['electron', 'daemon', 'src', 'scripts', 'tests']) {
+    for (const dir of ['server', 'daemon', 'src', 'scripts', 'tests']) {
       const files = await walkFiles(join(ROOT, dir), false)
       for (const file of files) {
         const path = repoPath(file)
@@ -94,9 +94,9 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
     expect(violations).toEqual([])
   })
 
-  it('keeps electron imports out of electron/, daemon/, src/, and scripts/ (direct and transitive runtime)', async () => {
+  it('keeps electron imports out of server/, daemon/, src/, and scripts/ (direct and transitive runtime)', async () => {
     const allFiles: string[] = []
-    for (const dir of ['electron', 'daemon', 'src', 'scripts']) {
+    for (const dir of ['server', 'daemon', 'src', 'scripts']) {
       allFiles.push(...(await walkFiles(join(ROOT, dir), false)))
     }
 
@@ -163,7 +163,7 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
 
   it('keeps legacy package imports out of all source, test, declaration, script, and config files', async () => {
     const violations: string[] = []
-    for (const dir of ['electron', 'daemon', 'src', 'scripts', 'tests']) {
+    for (const dir of ['server', 'daemon', 'src', 'scripts', 'tests']) {
       const files = await walkFiles(join(ROOT, dir), true)
       for (const file of files) {
         const rel = repoPath(file)
@@ -183,11 +183,7 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
       const full = join(ROOT, configFile)
       if (!existsSync(full)) continue
       const source = await readFile(full, 'utf8')
-      const packages =
-        configFile === 'tsconfig.json'
-          ? BANNED_PACKAGES.filter((pkg) => pkg !== 'electron')
-          : BANNED_PACKAGES
-      if (packages.some((pkg) => source.includes(pkg))) violations.push(configFile)
+      if (BANNED_PACKAGES.some((pkg) => source.includes(pkg))) violations.push(configFile)
     }
     expect(violations).toEqual([])
   })

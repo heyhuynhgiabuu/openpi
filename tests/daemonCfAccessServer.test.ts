@@ -6,10 +6,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createCfAccessVerifier } from '../daemon/cfAccess'
 import { PtyWsServer } from '../daemon/ptyWs'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
-import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
+import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 
 const keys1 = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const pubJwk1 = {

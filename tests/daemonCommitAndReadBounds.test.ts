@@ -3,8 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { getGitCommitDiff } from '../electron/git/gitFileDiff'
-import { readWorkspaceFileBounded } from '../electron/services/workspacePath'
+import { getGitCommitDiff } from '../server/git/gitFileDiff'
+import { readWorkspaceFileBounded } from '../server/services/workspacePath'
 
 const dirs: string[] = []
 

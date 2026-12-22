@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { firstUserMessageRaw, type SessionEntry } from '../electron/session/sessionEntries'
+import { firstUserMessageRaw, type SessionEntry } from '../server/session/sessionEntries'
 import { createScrollController } from '../src/components/conversation/conversationPaneHelpers'
 import { ShellToolRow } from '../src/components/conversation/ShellToolRow'
 import { summarizeShellCommand } from '../src/components/conversation/toolCardHelpers'

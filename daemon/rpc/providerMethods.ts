@@ -7,8 +7,8 @@ import {
   saveWebSearchConfigRequestSchema,
   setProviderKeySchema,
 } from '../../src/lib/ipc'
-import { customProviderEntry } from '../../electron/pi/customProviderEntry'
-import { discoverCustomizations } from '../../electron/services/customizations'
+import { customProviderEntry } from '../../server/pi/customProviderEntry'
+import { discoverCustomizations } from '../../server/services/customizations'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { createRpcBuilders, resolveOptionalWorkspace, type ConfigRpcDeps } from './configMethods'
 import { listThemeFiles, readThemeTokensFromRoots } from './themeReader'

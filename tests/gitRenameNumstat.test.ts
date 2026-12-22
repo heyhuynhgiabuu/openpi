@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitStatus } from '../electron/git/gitDiffStatus'
+import { getGitStatus } from '../server/git/gitDiffStatus'
 import { createTestRepo, type TestRepo } from './helpers/gitRepo'
 
 /**

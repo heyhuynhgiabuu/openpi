@@ -7,7 +7,7 @@ import {
   readSnapshot,
   resolveWorkspacePath,
   safeResolveWorkspacePath,
-} from '../electron/services/agentReviewFiles'
+} from '../server/services/agentReviewFiles'
 
 let root = ''
 let ws = ''

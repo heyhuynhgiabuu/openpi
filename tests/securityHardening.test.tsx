@@ -1,6 +1,6 @@
 import { cleanup, render } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isGitMetadataPath } from '../electron/ipc/fileGuards'
+import { isGitMetadataPath } from '../server/ipc/fileGuards'
 import { ChangelogModal } from '../src/components/ChangelogModal'
 
 describe('security hardening guards', () => {

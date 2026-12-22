@@ -2,11 +2,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableActivity } from '../electron/session/durableActivity'
-import { durableSessionPath } from '../electron/session/durablePath'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { MultiDurableHarness } from '../server/pi/durable/multiHarnessTypes'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { createDurableActivity } from '../server/session/durableActivity'
+import { durableSessionPath } from '../server/session/durablePath'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 afterEach(() => {

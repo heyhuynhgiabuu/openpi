@@ -11,7 +11,7 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
 
 const dirs: string[] = []
 

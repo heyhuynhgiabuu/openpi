@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { scanDurableResources } from '../electron/pi/durable/resourceScanner'
+import { scanDurableResources } from '../server/pi/durable/resourceScanner'
 import { formatSlashCommandInput } from '../src/components/Composer'
 import {
   buildPromptTextWithContext,

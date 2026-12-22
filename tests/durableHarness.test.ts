@@ -10,8 +10,8 @@ import {
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import type { ConversationViewPatch } from '../src/lib/ipc'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 

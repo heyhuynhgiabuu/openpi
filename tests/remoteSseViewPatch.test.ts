@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events'
 import type { ServerResponse } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
-import { createConversationDeltaBroadcaster } from '../electron/pi/durable/viewProjector'
-import { GateRegistry } from '../electron/remote/gates'
-import { SseHub } from '../electron/remote/sse'
+import { createConversationDeltaBroadcaster } from '../server/pi/durable/viewProjector'
+import { GateRegistry } from '../server/remote/gates'
+import { SseHub } from '../server/remote/sse'
 import { SseParser } from '../src/lib/daemon/sseStream'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 import {

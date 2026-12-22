@@ -2,7 +2,7 @@ import type {
   RemoteRpcDispatcher,
   RemoteRpcMethodMeta,
   RemoteRpcResult,
-} from '../../electron/remote/serverRpc'
+} from '../../server/remote/serverRpc'
 import { formatRpcResult, RpcError, type RpcMethodSpec } from './types'
 
 function mapRpcError(error: unknown): RemoteRpcResult | null {

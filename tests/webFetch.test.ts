@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchWebUrl, parseWebFetchUrl } from '../electron/services/webFetch'
+import { fetchWebUrl, parseWebFetchUrl } from '../server/services/webFetch'
 
 describe('webFetch URL validation and redirect policy', () => {
   it('validates scheme, credentials, port, and IP literals strictly', () => {

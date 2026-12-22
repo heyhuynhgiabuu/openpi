@@ -9,11 +9,11 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { planUnifiedPolicy } from '../server/pi/durable/policyEvaluation'
+import { openPermissionStore } from '../server/services/permissionStore'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

@@ -5,12 +5,12 @@ import path from 'node:path'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
-import { GateRegistry } from '../electron/remote/gates'
-import { createRemoteHandlers } from '../electron/remote/handlers'
-import { SseHub } from '../electron/remote/sse'
-import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
+import { GateRegistry } from '../server/remote/gates'
+import { createRemoteHandlers } from '../server/remote/handlers'
+import { SseHub } from '../server/remote/sse'
+import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
 
 // An authorized agent dir with one real session file, so /api/session/:id
 // exercises the authorizedSessionPath re-entry for real.

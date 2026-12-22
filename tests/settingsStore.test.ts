@@ -6,7 +6,7 @@ import {
   createOpenPiSettingsStore,
   readSettingsSnapshot,
   saveSettings,
-} from '../electron/services/settingsStore'
+} from '../server/services/settingsStore'
 
 const dirs: string[] = []
 

@@ -22,7 +22,7 @@ import {
 } from '@earendil-works/pi-durable'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
 import { obj, str } from '@earendil-works/pi-schema'
-import { policyToolHooks } from '../electron/pi/durable/policy'
+import { policyToolHooks } from '../server/pi/durable/policy'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 
 /**

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GateRegistry, type GateOutcome } from '../electron/remote/gates'
+import { GateRegistry, type GateOutcome } from '../server/remote/gates'
 
 describe('GateRegistry', () => {
   let registry: GateRegistry

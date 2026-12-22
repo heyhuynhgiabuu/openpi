@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { afterEach, describe, expect, it } from 'vitest'
-import { RemoteDeviceStore } from '../electron/remote/devices'
-import { SafeStorageCredentialStore } from '../electron/services/credentials/credentialStore'
-import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheStore'
-import { purgeDeletedDurableConversations } from '../electron/services/durablePurge'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { RemoteDeviceStore } from '../server/remote/devices'
+import { SafeStorageCredentialStore } from '../server/services/credentials/credentialStore'
+import { SqliteModelsStore } from '../server/services/credentials/modelsCacheStore'
+import { purgeDeletedDurableConversations } from '../server/services/durablePurge'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const dirs: string[] = []
 const openDbs: UnifiedDatabase[] = []

@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { PromptInput } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { discoverCustomizations, stripFrontmatter } from '../electron/pi/durable/customizations'
+import { discoverCustomizations, stripFrontmatter } from '../server/pi/durable/customizations'
 import {
   expandInput,
   loadCustomizationsExtension,
   promptsSection,
   skillsSection,
-} from '../electron/pi/durable/sections'
+} from '../server/pi/durable/sections'
 
 /**
  * Phase 8.2a: discovery is delegated to Pi's own resource loader, so these tests assert Pi's

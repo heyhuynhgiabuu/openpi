@@ -20,17 +20,17 @@ import {
   type Registry,
   type Tx,
 } from '@earendil-works/pi-durable'
-import { createWorkspaceMcpController } from '../electron/pi/durable/mcpWiring'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { createMultiHarnessEnvironment } from '../electron/pi/durable/multiHarnessSetup'
-import { createOrchestratorExtension } from '../electron/pi/durable/orchestrator'
-import { OrchestratorDoc, type OrchestratorModelSpec } from '../electron/pi/durable/orchestratorDoc'
-import { createSubagentsExtension } from '../electron/pi/durable/subagents'
+import { createWorkspaceMcpController } from '../server/pi/durable/mcpWiring'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { createMultiHarnessEnvironment } from '../server/pi/durable/multiHarnessSetup'
+import { createOrchestratorExtension } from '../server/pi/durable/orchestrator'
+import { OrchestratorDoc, type OrchestratorModelSpec } from '../server/pi/durable/orchestratorDoc'
+import { createSubagentsExtension } from '../server/pi/durable/subagents'
 import {
   createOpenPiToolSearchExtension,
   filterDeferredCandidates,
   TOOL_SEARCH_EXTENSION_NAME,
-} from '../electron/pi/durable/toolSearch'
+} from '../server/pi/durable/toolSearch'
 
 const FIXTURE_MCP = path.join(import.meta.dirname, 'fixtures', 'mcp-stdio-server.js')
 const dirs: string[] = []

@@ -8,15 +8,15 @@ import {
   getCurrentBranch,
   isWorktreeDirty,
   removeWorktree,
-} from '../electron/git/worktree'
-import { captureAgentReviewEvent, clearAgentReviewChanges } from '../electron/services/agentReview'
-import { getAgentReviewSummary } from '../electron/services/agentReviewStore'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/git/worktree'
+import { captureAgentReviewEvent, clearAgentReviewChanges } from '../server/services/agentReview'
+import { getAgentReviewSummary } from '../server/services/agentReviewStore'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import {
   cleanupSessionWorktree,
   getSessionWorktree,
   upsertSessionWorktree,
-} from '../electron/session/worktreeStore'
+} from '../server/session/worktreeStore'
 
 const tempDirs: string[] = []
 

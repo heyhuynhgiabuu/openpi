@@ -11,12 +11,12 @@ import {
   riskLevelForType,
   sourceFrom,
   toDiagnostic,
-} from '../electron/services/customizationHelpers'
+} from '../server/services/customizationHelpers'
 import {
   collectExtensionFiles,
   isExtensionEntryFile,
   selectExtensionEntries,
-} from '../electron/services/extensionFiles'
+} from '../server/services/extensionFiles'
 import { createCustomizationFixture } from './helpers/customizationFixture'
 import type { CustomizationFixture } from './helpers/customizationFixture'
 

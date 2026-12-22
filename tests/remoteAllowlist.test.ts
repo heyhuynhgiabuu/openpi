@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { matchRemoteRoute, REMOTE_ROUTES } from '../electron/remote/allowlist'
+import { matchRemoteRoute, REMOTE_ROUTES } from '../server/remote/allowlist'
 import {
   gateDecisionSchema,
   pairRequestSchema,
   remoteAbortRequestSchema,
   remotePromptRequestSchema,
-} from '../electron/remote/protocol'
+} from '../server/remote/protocol'
 
 describe('remote allowlist', () => {
   it('matches every declared route with its method', () => {

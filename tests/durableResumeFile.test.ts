@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DURABLE_HEADER_KEY, readResumeTarget } from '../electron/pi/durable/resumeFile'
-import { renderSessionTree } from '../electron/pi/durable/sessionTree'
-import type { EntryRecord } from '../electron/pi/durable/types'
+import { DURABLE_HEADER_KEY, readResumeTarget } from '../server/pi/durable/resumeFile'
+import { renderSessionTree } from '../server/pi/durable/sessionTree'
+import type { EntryRecord } from '../server/pi/durable/types'
 import { conversationId, entryId } from './helpers/wireEvents'
 
 /**

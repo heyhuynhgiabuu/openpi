@@ -5,9 +5,9 @@ import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
-import { importSessionFile } from '../electron/pi/durable/importer'
-import { renderSessionJsonl, writeSessionFile } from '../electron/pi/durable/sessionFile'
-import { buildSessionInfo, parseSessionFile } from '../electron/session/sessionEntries'
+import { importSessionFile } from '../server/pi/durable/importer'
+import { renderSessionJsonl, writeSessionFile } from '../server/pi/durable/sessionFile'
+import { buildSessionInfo, parseSessionFile } from '../server/session/sessionEntries'
 
 /**
  * Phase 8.3e: a durable conversation is exported as Pi JSONL v3, the one format the sidebar, search

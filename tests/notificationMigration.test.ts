@@ -1,6 +1,6 @@
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { describe, expect, it } from 'vitest'
-import { runMigrations } from '../electron/session/sessionMigration'
+import { runMigrations } from '../server/session/sessionMigration'
 
 /** Older/dev databases can contain duplicate unread rows because the enforcing index could not be created. */
 describe('notification_events migration recovery', () => {

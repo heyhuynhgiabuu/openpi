@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { inspectMcpAndBuiltins } from '../electron/services/mcpStatus'
+import { inspectMcpAndBuiltins } from '../server/services/mcpStatus'
 import { mcpBuiltinStatusSchema } from '../src/lib/ipc/customizations'
 
 const dirs: string[] = []

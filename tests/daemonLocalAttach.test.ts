@@ -11,7 +11,7 @@ import {
   removeLocalAttachTokenFile,
 } from '../daemon/localAttach'
 import { startOpenPiDaemon } from '../daemon/runtime'
-import { hashDeviceToken, RemoteDeviceStore } from '../electron/remote/devices'
+import { hashDeviceToken, RemoteDeviceStore } from '../server/remote/devices'
 
 const cleanDirs: string[] = []
 const activeStops: Array<() => Promise<void>> = []

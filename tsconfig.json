@@ -23,6 +23,6 @@
       "@icons/*": ["icons/*"]
     }
   },
-  "include": ["src", "electron", "daemon", "tests", "scripts"],
+  "include": ["src", "server", "daemon", "tests", "scripts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

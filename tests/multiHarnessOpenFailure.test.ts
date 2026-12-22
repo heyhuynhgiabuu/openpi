@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createModels, fauxProvider } from '@earendil-works/pi-ai'
 import { Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
 
 const mocks = vi.hoisted(() => ({
   events: [] as string[],
@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   codemodeCloseError: null as Error | null,
 }))
 
-vi.mock('../electron/pi/durable/mcp', () => ({
+vi.mock('../server/pi/durable/mcp', () => ({
   startMcpServers: () => {
     mocks.mcpStarts += 1
     mocks.events.push('mcp:start')
@@ -32,8 +32,8 @@ vi.mock('../electron/pi/durable/mcp', () => ({
   },
 }))
 
-vi.mock('../electron/pi/durable/codemodeWiring', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/pi/durable/codemodeWiring')>()
+vi.mock('../server/pi/durable/codemodeWiring', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/pi/durable/codemodeWiring')>()
   return {
     ...actual,
     installDurableCodemode: (...args: Parameters<typeof actual.installDurableCodemode>) => {

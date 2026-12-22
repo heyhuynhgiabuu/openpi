@@ -2,13 +2,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 import {
   isAllowedSearxngIp,
   validateSearxngUrl,
   WebSearchStore,
-} from '../electron/services/webSearchStore'
+} from '../server/services/webSearchStore'
 
 function makeFakeCipher(available = true) {
   let isAvail = available

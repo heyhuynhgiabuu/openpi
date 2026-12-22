@@ -10,7 +10,7 @@ import {
 } from '../../src/lib/ipc'
 import { hasControlChars } from '../cliFlags'
 import { isPathInside } from '../hostConfig'
-import type { DurableMainHost } from '../../electron/session/durableMainTypes'
+import type { DurableMainHost } from '../../server/session/durableMainTypes'
 import {
   acceptSshHostKeyOp,
   addRemoteWorkspaceOp,
@@ -21,8 +21,8 @@ import {
   scanSshHostKeyOp,
   testSshTargetOp,
   type RemoteTargetOpsDeps,
-} from '../../electron/session/remoteTargetService'
-import type { RemoteTargetStore } from '../../electron/session/remoteTargetStore'
+} from '../../server/session/remoteTargetService'
+import type { RemoteTargetStore } from '../../server/session/remoteTargetStore'
 import { createRpcBuilders } from './configMethods'
 import { RpcError, type RpcMethodSpec } from './types'
 

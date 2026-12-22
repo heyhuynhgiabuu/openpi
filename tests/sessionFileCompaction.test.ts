@@ -6,7 +6,7 @@ import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
-import { parseSessionFile } from '../electron/session/sessionEntries'
+import { parseSessionFile } from '../server/session/sessionEntries'
 
 /**
  * Phase 8.3l: a compaction must not erase history from the export. The active context drops

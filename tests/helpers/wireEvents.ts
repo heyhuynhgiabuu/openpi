@@ -1,6 +1,6 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
-import type { EntryRecord } from '../../electron/pi/durable/types'
-import type { WireEvent } from '../../electron/pi/durable/liveProjection'
+import type { EntryRecord } from '../../server/pi/durable/types'
+import type { WireEvent } from '../../server/pi/durable/liveProjection'
 import { sessionEventSchema } from '../../src/lib/ipc'
 
 type EntryId = EntryRecord['id']

@@ -4,10 +4,10 @@ import type WsClient from 'ws'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedPty } from '../daemon/ptyManager'
 import { PtyWsServer } from '../daemon/ptyWs'
-import { startRemoteServer } from '../electron/remote/server'
+import { startRemoteServer } from '../server/remote/server'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
 
 const nodeRequire = createRequire(import.meta.url)
 const WebSocket = nodeRequire('ws') as typeof WsClient

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createPiEnvDaemonResolver } from '../electron/services/piEnvDaemonResolver'
+import { createPiEnvDaemonResolver } from '../server/services/piEnvDaemonResolver'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

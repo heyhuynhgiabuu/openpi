@@ -8,11 +8,11 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { durableSessionPath } from '../electron/session/durablePath'
-import { sendAuthorizedSubagentMessage } from '../electron/session/durableSubagentAuth'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { durableSessionPath } from '../server/session/durablePath'
+import { sendAuthorizedSubagentMessage } from '../server/session/durableSubagentAuth'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import { sendSubagentMessageRequestSchema } from '../src/lib/ipc/conversationView'
 
 const tempDirs: string[] = []

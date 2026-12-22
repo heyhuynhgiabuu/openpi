@@ -8,10 +8,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createInteractiveDaemonHandles } from '../daemon/runtimeInteractive'
 import { handleUploadPutStream } from '../daemon/uploadHttp'
 import { DaemonUploadStore } from '../daemon/uploadStore'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
-import { startRemoteServer } from '../electron/remote/server'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
+import { startRemoteServer } from '../server/remote/server'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const PNG_HEADER = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,

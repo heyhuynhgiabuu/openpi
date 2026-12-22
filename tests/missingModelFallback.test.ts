@@ -4,15 +4,15 @@ import path from 'node:path'
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { projectLiveAgentModel } from '../electron/pi/durable/viewOrchestratorProjection'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { projectLiveAgentModel } from '../server/pi/durable/viewOrchestratorProjection'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import {
   buildAttachedConversationState,
   type AttachModelsRuntime,
   type AttachSessionIndex,
-} from '../electron/session/durableMainAttach'
-import { dispatchInputCommand } from '../electron/session/durableMainInput'
+} from '../server/session/durableMainAttach'
+import { dispatchInputCommand } from '../server/session/durableMainInput'
 
 const dirs: string[] = []
 

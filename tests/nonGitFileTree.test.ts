@@ -9,8 +9,8 @@ import {
   getGitRefs,
   getGitRemoteUrl,
   getGitStatus,
-} from '../electron/git/gitHost'
-import { isExistingNonGitDir, isNotGitRepoError } from '../electron/git/gitInternal'
+} from '../server/git/gitHost'
+import { isExistingNonGitDir, isNotGitRepoError } from '../server/git/gitInternal'
 import { gitHistoryResultSchema, gitRefsResultSchema } from '../src/lib/ipc'
 
 let tmp: string | null = null

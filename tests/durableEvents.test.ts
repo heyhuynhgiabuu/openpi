@@ -6,7 +6,7 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@ear
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
-import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
+import type { MultiDurableHarness } from '../server/pi/durable/multiHarnessTypes'
 import { sessionEventSchema } from '../src/lib/ipc'
 import { applySessionEvent } from '../src/lib/sessionEvents'
 import type { Message } from '../src/types/session'

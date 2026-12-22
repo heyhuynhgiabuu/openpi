@@ -2,12 +2,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildLinuxBwrapArgs } from '../electron/services/linuxSandbox'
-import { scanWorkspaceLinuxSecrets } from '../electron/services/linuxSandboxScan'
+import { buildLinuxBwrapArgs } from '../server/services/linuxSandbox'
+import { scanWorkspaceLinuxSecrets } from '../server/services/linuxSandboxScan'
 import {
   clearHardProtectedRoots,
   registerHardProtectedRoots,
-} from '../electron/services/protectedPathsNorm'
+} from '../server/services/protectedPathsNorm'
 
 const tempDirs: string[] = []
 

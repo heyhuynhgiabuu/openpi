@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 
 export const AES_GCM_PREFIX = 'aes-256-gcm:'
 const KEY_ID_RE = /^[A-Za-z0-9_-]{1,32}$/

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { MAX_PROMPT_IMAGES, promptImageSchema, setOrchestratorSchema } from '../../src/lib/ipc'
-import { durableSessionPath } from '../../electron/session/durablePath'
+import { durableSessionPath } from '../../server/session/durablePath'
 import { UPLOAD_ID_RE, type DaemonUploadStore } from '../uploadStore'
 import type { SessionRpcDeps } from './sessionMethods'
 import {

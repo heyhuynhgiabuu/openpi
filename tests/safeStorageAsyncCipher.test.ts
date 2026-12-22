@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createElectronSafeStorageCipher,
   SafeStorageCredentialStore,
-} from '../electron/services/credentials/credentialStore'
+} from '../server/services/credentials/credentialStore'
 
 describe('createElectronSafeStorageCipher (Electron 45 async API)', () => {
   it('prefers async safeStorage methods and fails closed when async availability is false', async () => {

@@ -1,6 +1,6 @@
 import http from 'node:http'
 import net from 'node:net'
-import { createEgressProxy, type EgressProxyHandle } from '../../electron/services/egressProxy'
+import { createEgressProxy, type EgressProxyHandle } from '../../server/services/egressProxy'
 
 export function closeServer(server: net.Server): Promise<void> {
   return new Promise((resolve) => {

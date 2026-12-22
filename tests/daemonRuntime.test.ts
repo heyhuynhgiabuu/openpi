@@ -9,8 +9,8 @@ import { startOpenPiDaemon, type RunningOpenPiDaemon } from '../daemon/runtime'
 
 const state: { faux: ReturnType<typeof fauxProvider> | null } = vi.hoisted(() => ({ faux: null }))
 
-vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
+vi.mock('../server/session/durableMainLifecycle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/session/durableMainLifecycle')>()
   return {
     ...actual,
     openMainModelsRuntime: async () => {

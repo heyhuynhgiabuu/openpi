@@ -1,10 +1,10 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
 import { REMOTE_PORT, RemoteServerHarness } from './helpers/remoteServerHarness'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
 // RemoteHost owns the full enable/disable lifecycle: device store over the
 // shared SQLite handle, auth, registry, SSE hub, handlers, and the port. This

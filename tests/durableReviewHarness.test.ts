@@ -6,7 +6,7 @@ import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PendingUiGateSummary } from '../electron/pi/durable/uiGate'
+import type { PendingUiGateSummary } from '../server/pi/durable/uiGate'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 /**

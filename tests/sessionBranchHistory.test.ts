@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { readCurrentBranchIds, readSessionHistoryPage } from '../electron/session/sessionEntries'
-import { buildSessionTree } from '../electron/session/sessionTreeBuilder'
+import { readCurrentBranchIds, readSessionHistoryPage } from '../server/session/sessionEntries'
+import { buildSessionTree } from '../server/session/sessionTreeBuilder'
 
 /**
  * A session file with one fork: root → user-a → assistant-a on the first

@@ -6,9 +6,9 @@ import {
   checkProtectedPath,
   filterBlockedPaths,
   isHardBlocked,
-} from '../electron/services/protectedPaths'
+} from '../server/services/protectedPaths'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import { beforeToolPolicy, policyToolHooks } from '../electron/pi/durable/policy'
+import { beforeToolPolicy, policyToolHooks } from '../server/pi/durable/policy'
 
 const HOME = os.homedir()
 const symlinkDirs: string[] = []

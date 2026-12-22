@@ -6,10 +6,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readThemeTokensFromRoots } from '../daemon/rpc/themeReader'
 import { createDaemonUiEventController } from '../daemon/runtimeUiEvents'
-import { clearPending } from '../electron/remote/extensionUiBridge'
-import { GateRegistry } from '../electron/remote/gates'
-import { SseHub } from '../electron/remote/sse'
-import type { DurableMainHost } from '../electron/session/durableMainTypes'
+import { clearPending } from '../server/remote/extensionUiBridge'
+import { GateRegistry } from '../server/remote/gates'
+import { SseHub } from '../server/remote/sse'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
 
 const tempDirs: string[] = []
 

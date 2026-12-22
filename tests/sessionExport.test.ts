@@ -14,7 +14,7 @@ import {
   buildSessionExportBundle,
   findSessionTaskIds,
   SessionExportError,
-} from '../electron/services/sessionExport'
+} from '../server/services/sessionExport'
 
 const tmpDirs: string[] = []
 

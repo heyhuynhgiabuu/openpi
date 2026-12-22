@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import simpleGit from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitFileDiff } from '../electron/git/gitDiffStatus'
+import { getGitFileDiff } from '../server/git/gitDiffStatus'
 
 /**
  * Integration tests for scope-aware per-file diff loading.

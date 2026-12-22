@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { SessionEntry } from '../electron/session/sessionEntries'
+import type { SessionEntry } from '../server/session/sessionEntries'
 import {
   emptyHistoryPage,
   firstUserMessage,
@@ -11,7 +11,7 @@ import {
   parseSessionEntries,
   parseSessionFile,
   usageTotals,
-} from '../electron/session/sessionEntries'
+} from '../server/session/sessionEntries'
 
 let root = ''
 

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { closeLocalPiEnvFileSearch, searchLocalPiEnvFiles } from '../electron/pi/durable/fileSearch'
+import { closeLocalPiEnvFileSearch, searchLocalPiEnvFiles } from '../server/pi/durable/fileSearch'
 
 const dirs: string[] = []
 

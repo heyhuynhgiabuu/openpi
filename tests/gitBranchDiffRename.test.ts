@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitBranchDiff } from '../electron/git/gitScopedDiffs'
+import { getGitBranchDiff } from '../server/git/gitScopedDiffs'
 import { createTestRepo, type TestRepo } from './helpers/gitRepo'
 
 const BODY = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'

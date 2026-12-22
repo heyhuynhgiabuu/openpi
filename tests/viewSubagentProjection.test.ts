@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { conversationIdOf, taskIdOf } from '../electron/pi/durable/ids'
-import { projectSubagents } from '../electron/pi/durable/viewSubagentProjection'
+import { conversationIdOf, taskIdOf } from '../server/pi/durable/ids'
+import { projectSubagents } from '../server/pi/durable/viewSubagentProjection'
 import type { OpenPiConversationEntry, OpenPiSubagentNode } from '../src/lib/ipc'
 import {
   capitalizeSubagentName,

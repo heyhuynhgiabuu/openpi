@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ADDITIVE_COLUMNS, runMigrations } from '../electron/session/sessionMigration'
+import { ADDITIVE_COLUMNS, runMigrations } from '../server/session/sessionMigration'
 import { addedColumn, schemaProbe } from './helpers/sessionDb'
 import {
   ENTRY_COLUMNS,

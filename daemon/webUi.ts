@@ -11,7 +11,7 @@ import {
   writeStaticAssetResponse,
   type EncodedStaticAsset,
   type EncodingPreference,
-} from '../electron/remote/staticAsset'
+} from '../server/remote/staticAsset'
 
 export interface WebUiAsset {
   readonly filePath: string

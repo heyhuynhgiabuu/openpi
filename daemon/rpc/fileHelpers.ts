@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { ListDirectoryResult } from '../../src/lib/ipc'
-import { isGitMetadataPath } from '../../electron/ipc/fileGuards'
-import { canonicalizeLocalPath, checkProtectedPath } from '../../electron/services/protectedPaths'
+import { isGitMetadataPath } from '../../server/ipc/fileGuards'
+import { canonicalizeLocalPath, checkProtectedPath } from '../../server/services/protectedPaths'
 import { isPathInside } from '../hostConfig'
 import { RpcError } from './types'
 

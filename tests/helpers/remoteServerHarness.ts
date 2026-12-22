@@ -1,26 +1,26 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
-import type { SidecarCommand } from '../../electron/pi/hostProtocol'
-import { RemoteAuth } from '../../electron/remote/auth'
-import { RemoteDeviceStore } from '../../electron/remote/devices'
+import type { SidecarCommand } from '../../server/pi/hostProtocol'
+import { RemoteAuth } from '../../server/remote/auth'
+import { RemoteDeviceStore } from '../../server/remote/devices'
 import {
   clearDurablePending,
   interceptExtensionUi,
   withdrawFromPromptEnd,
   type ExtensionUiRelay,
-} from '../../electron/remote/extensionUiBridge'
-import { GateRegistry, type GateSnapshot, type OpenedGate } from '../../electron/remote/gates'
-import { createRemoteHandlers } from '../../electron/remote/handlers'
-import type { RemoteCapabilities } from '../../electron/remote/protocol'
+} from '../../server/remote/extensionUiBridge'
+import { GateRegistry, type GateSnapshot, type OpenedGate } from '../../server/remote/gates'
+import { createRemoteHandlers } from '../../server/remote/handlers'
+import type { RemoteCapabilities } from '../../server/remote/protocol'
 import {
   resolveRemoteBind,
   startRemoteServer,
   type RunningRemoteServer,
-} from '../../electron/remote/server'
-import { SseHub, type RemoteViewSubscriber } from '../../electron/remote/sse'
-import type { SessionAuthDeps } from '../../electron/session/sessionAuth'
-import type { SessionIndexStore } from '../../electron/session/sessionIndex'
+} from '../../server/remote/server'
+import { SseHub, type RemoteViewSubscriber } from '../../server/remote/sse'
+import type { SessionAuthDeps } from '../../server/session/sessionAuth'
+import type { SessionIndexStore } from '../../server/session/sessionIndex'
 
 export const REMOTE_PORT = 8787
 

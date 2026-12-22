@@ -5,7 +5,7 @@ import {
   settleViewed,
   toActivityEvent,
   type ActivityEntry,
-} from '../electron/session/sessionActivity'
+} from '../server/session/sessionActivity'
 import {
   ACTIVITY_STATUS_RANK,
   activityEntrySchema,

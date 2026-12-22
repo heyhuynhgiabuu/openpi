@@ -10,17 +10,17 @@ import {
   type AssistantMessage,
 } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableMainActivity } from '../electron/session/durableMainActivity'
-import type { DurableMainHostDeps } from '../electron/session/durableMainTypes'
-import { ensureAuthorizedConversationOpen } from '../electron/session/durableOpen'
-import { durableSessionPath } from '../electron/session/durablePath'
-import type { NotificationCapture } from '../electron/session/notificationCapture'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import type { MultiDurableHarness } from '../server/pi/durable/multiHarnessTypes'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { createDurableMainActivity } from '../server/session/durableMainActivity'
+import type { DurableMainHostDeps } from '../server/session/durableMainTypes'
+import { ensureAuthorizedConversationOpen } from '../server/session/durableOpen'
+import { durableSessionPath } from '../server/session/durablePath'
+import type { NotificationCapture } from '../server/session/notificationCapture'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
-vi.mock('../electron/services/notificationHost', () => ({ showSystemNotification: vi.fn() }))
+vi.mock('../server/services/notificationHost', () => ({ showSystemNotification: vi.fn() }))
 
 function seedRow(idx: SessionIndexStore, id: number, cwd: string, title = 'Restart Gate Session') {
   const now = new Date().toISOString()

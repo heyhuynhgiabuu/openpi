@@ -2,20 +2,20 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
-import { mcpToolName } from '../electron/services/mcpNaming'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
+import { mcpToolName } from '../server/services/mcpNaming'
 import {
   matchPermissionRule,
   normalizeRulePattern,
   openPermissionStore,
-} from '../electron/services/permissionStore'
+} from '../server/services/permissionStore'
 import {
   checkProtectedPath,
   clearHardProtectedRoots,
   isHardBlocked,
   registerHardProtectedRoots,
-} from '../electron/services/protectedPaths'
+} from '../server/services/protectedPaths'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

@@ -11,10 +11,10 @@ import {
 } from '@earendil-works/pi-ai'
 import { createRegistry, Harness, MemoryStorage, UsageDoc } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { conversationIdOf } from '../electron/pi/durable/ids'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { sumUsageLedger } from '../electron/pi/durable/stats'
-import { collectOwnedConversationIds } from '../electron/pi/durable/subagentOwnership'
+import { conversationIdOf } from '../server/pi/durable/ids'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { sumUsageLedger } from '../server/pi/durable/stats'
+import { collectOwnedConversationIds } from '../server/pi/durable/subagentOwnership'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

@@ -4,16 +4,16 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createModels, fauxProvider } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { createOpenPiSettingsStore } from '../electron/services/settingsStore'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { createOpenPiSettingsStore } from '../server/services/settingsStore'
 import type {
   ActiveDurableContext,
   DurableMainCommandDeps,
-} from '../electron/session/durableMainCommands'
+} from '../server/session/durableMainCommands'
 import {
   handleSetModelCommand,
   handleSetOrchestratorCommand,
-} from '../electron/session/durableMainModelCommands'
+} from '../server/session/durableMainModelCommands'
 import {
   clearPendingSessionState,
   getPendingModel,
@@ -22,7 +22,7 @@ import {
   setPendingModel,
   setPendingOrchestrator,
   setPendingThinkingLevel,
-} from '../electron/session/pendingSessionState'
+} from '../server/session/pendingSessionState'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 
 const dirs: string[] = []

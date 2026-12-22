@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   SafeStorageCredentialStore,
   type CredentialCipher,
-} from '../electron/services/credentials/credentialStore'
-import { SqliteModelsStore } from '../electron/services/credentials/modelsCacheStore'
-import { createOpenPiModels } from '../electron/services/credentials/modelsRuntime'
+} from '../server/services/credentials/credentialStore'
+import { SqliteModelsStore } from '../server/services/credentials/modelsCacheStore'
+import { createOpenPiModels } from '../server/services/credentials/modelsRuntime'
 
 const dirs: string[] = []
 const dbs: SqliteDatabase[] = []

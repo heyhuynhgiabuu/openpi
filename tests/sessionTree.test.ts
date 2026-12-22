@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionEntry } from '../electron/session/sessionEntries'
+import type { SessionEntry } from '../server/session/sessionEntries'
 import {
   buildTreeNodes,
   collectLeaves,
@@ -8,7 +8,7 @@ import {
   entryToTreeNode,
   nearestVisibleAncestor,
   traceToRoot,
-} from '../electron/session/sessionTree'
+} from '../server/session/sessionTree'
 
 /** Fields the fixtures vary; the rest of an entry is fixed by `entry()`. */
 interface EntryFields {

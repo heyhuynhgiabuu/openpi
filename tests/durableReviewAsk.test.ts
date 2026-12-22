@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createReviewAsk, type ReviewAskDeps } from '../electron/pi/durable/reviewAsk'
+import { createReviewAsk, type ReviewAskDeps } from '../server/pi/durable/reviewAsk'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 
 /**

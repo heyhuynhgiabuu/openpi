@@ -8,7 +8,7 @@
  * `sessionEventSchema`, the way the main process parses them before forwarding.
  */
 import { z } from 'zod'
-import type { SessionEntry } from '../../electron/session/sessionEntries'
+import type { SessionEntry } from '../../server/session/sessionEntries'
 import { sessionEventSchema, type SessionEvent } from '../../src/lib/ipc'
 
 export const CODEMODE_CALL_ID = 'scripted-codemode-1'
