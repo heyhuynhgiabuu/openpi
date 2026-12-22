@@ -4,7 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { serviceFilePath, serviceLogPath } from '../daemon/cli/serviceFiles'
-import { LEGACY_LAUNCHD_LABEL, legacyServiceFilePath } from '../daemon/cli/serviceLegacy'
+import {
+  LEGACY_LAUNCHD_LABEL,
+  LEGACY_SYSTEMD_UNIT,
+  legacyServiceFilePath,
+} from '../daemon/cli/serviceLegacy'
 import { runServiceCommand } from '../daemon/cli/serviceOps'
 import { resolveEffectiveServiceDataDir } from '../daemon/cli/servicePreflight'
 import { defaultDataDir } from '../daemon/hostConfig'
@@ -141,6 +145,110 @@ describe('legacy service cutover and scoping', () => {
       expect(calls).toContain(`launchctl bootout gui/501/${LEGACY_LAUNCHD_LABEL}`)
       expect(fs.existsSync(legacyPath)).toBe(false)
       expect(fs.existsSync(legacyData)).toBe(true)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'guards Linux install when legacy systemd unit is loaded without file and handles disable/stop failures',
+    () => {
+      const repo = makeFakeRepo()
+      const home = makeDir('coca-lin-leg-home-')
+      const dataDir = makeDir('coca-lin-leg-data-')
+      const keyPath = path.join(dataDir, 'master.key')
+      writePrivate(keyPath, randomBytes(32).toString('hex'))
+      writePrivate(path.join(dataDir, 'daemon.json'), JSON.stringify({ keyFile: keyPath }))
+      const legacyUnit = legacyServiceFilePath('linux', home)
+      const cocaUnit = serviceFilePath('linux', home)
+      expect(legacyUnit).not.toBeNull()
+      expect(cocaUnit).not.toBeNull()
+      if (!legacyUnit || !cocaUnit) return
+
+      const errs: string[] = []
+      const outs: string[] = []
+      const baseOpts = {
+        repoRoot: repo,
+        homeDir: home,
+        platform: 'linux' as const,
+        env: { HOME: home },
+        stdout: (line: string) => outs.push(line),
+        stderr: (line: string) => errs.push(line),
+      }
+
+      // 1. Loaded legacy unit with NO unit file on disk still blocks `coca service install`.
+      expect(
+        runServiceCommand(['install', '--data-dir', dataDir], {
+          ...baseOpts,
+          runner: (_cmd, args) =>
+            args.includes('is-active') && args.includes(LEGACY_SYSTEMD_UNIT)
+              ? { ok: true, stdout: 'active', stderr: '' }
+              : { ok: false, stdout: 'inactive', stderr: '' },
+        })
+      ).toBe(1)
+      expect(errs.join('\n')).toContain('coca service uninstall --legacy')
+      expect(fs.existsSync(cocaUnit)).toBe(false)
+
+      // Unloading a loaded-but-uninstalled legacy unit succeeds when stop leaves it inactive.
+      outs.length = 0
+      errs.length = 0
+      let isActiveChecks = 0
+      expect(
+        runServiceCommand(['uninstall', '--legacy'], {
+          ...baseOpts,
+          runner: (_cmd, args) => {
+            if (args.includes('disable')) return { ok: false, stdout: '', stderr: 'not found' }
+            if (args.includes('is-active')) {
+              isActiveChecks += 1
+              return isActiveChecks <= 2
+                ? { ok: true, stdout: 'active', stderr: '' }
+                : { ok: false, stdout: 'inactive', stderr: '' }
+            }
+            return { ok: true, stdout: '', stderr: '' }
+          },
+        })
+      ).toBe(0)
+      expect(outs.join('\n')).toContain(`Unloaded legacy OpenPi service (${LEGACY_SYSTEMD_UNIT})`)
+
+      // 2. With unit file present, failed disable + failed stop keeps unit file on disk.
+      fs.mkdirSync(path.dirname(legacyUnit), { recursive: true })
+      fs.writeFileSync(
+        legacyUnit,
+        [
+          '[Service]',
+          `WorkingDirectory=${repo}`,
+          `ExecStart=/usr/bin/node /repo/out/cli/index.js daemon --data-dir "${dataDir}"`,
+        ].join('\n')
+      )
+      errs.length = 0
+      expect(
+        runServiceCommand(['uninstall', '--legacy'], {
+          ...baseOpts,
+          runner: (_cmd, args) =>
+            args.includes('is-active')
+              ? { ok: false, stdout: 'activating', stderr: 'busy' }
+              : { ok: false, stdout: '', stderr: 'systemctl failed' },
+        })
+      ).toBe(1)
+      expect(errs.join('\n')).toContain(`Failed to stop legacy ${LEGACY_SYSTEMD_UNIT}`)
+      expect(fs.existsSync(legacyUnit)).toBe(true)
+
+      // 3. Failed disable succeeds and removes unit file when systemd confirms inactive.
+      errs.length = 0
+      outs.length = 0
+      const reloadCalls: string[] = []
+      expect(
+        runServiceCommand(['uninstall', '--legacy'], {
+          ...baseOpts,
+          runner: (cmd, args) => {
+            reloadCalls.push(`${cmd} ${args.join(' ')}`)
+            if (args.includes('disable')) return { ok: false, stdout: '', stderr: 'masked' }
+            if (args.includes('is-active')) return { ok: false, stdout: 'inactive', stderr: '' }
+            return { ok: true, stdout: '', stderr: '' }
+          },
+        })
+      ).toBe(0)
+      expect(fs.existsSync(legacyUnit)).toBe(false)
+      expect(fs.existsSync(dataDir)).toBe(true)
+      expect(reloadCalls).toContain('systemctl --user daemon-reload')
     }
   )
 })

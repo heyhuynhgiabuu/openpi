@@ -105,6 +105,12 @@ describe('openpi CLI doctor and shim safety', () => {
         stdout: (line) => badEnvOut.push(line),
       })
     ).toBe(1)
+    const fakeRepo = makeDir('openpi-doc-repo-')
+    for (const rel of ['out/cli/index.js', 'out/daemon/index.js', 'out/renderer/index.html']) {
+      const full = path.join(fakeRepo, rel)
+      fs.mkdirSync(path.dirname(full), { recursive: true })
+      fs.writeFileSync(full, '// stub\n')
+    }
     const legacyData = path.join(dir, '.openpi-daemon')
     fs.mkdirSync(legacyData, { mode: 0o700 })
     const legacyPlist = path.join(dir, 'Library', 'LaunchAgents', 'com.openpi.daemon.plist')
@@ -118,7 +124,7 @@ describe('openpi CLI doctor and shim safety', () => {
     const warnOut: string[] = []
     expect(
       await runDoctorCommand(['--data-dir', okData, '--json'], {
-        repoRoot: REPO_ROOT,
+        repoRoot: fakeRepo,
         env: { HOME: dir },
         homeDir: dir,
         nodeVersion: 'v22.19.0',
@@ -143,9 +149,14 @@ describe('openpi CLI doctor and shim safety', () => {
     const legacyShim = path.join(binDir, 'openpi')
     fs.symlinkSync(targetFile, legacyShim)
     const script = path.join(REPO_ROOT, 'scripts', 'install-cli-shim.mjs')
+    const hasCliBundle = fs.existsSync(path.join(REPO_ROOT, 'out', 'cli', 'index.js'))
 
     // Without --legacy-alias, installs coca and leaves legacy openpi symlink untouched.
-    const primaryOnly = spawnSync(process.execPath, [script, '--bin-dir', binDir], {
+    // CI runs tests before `npm run build`, so pass --force only when out/cli/index.js is absent.
+    const primaryArgs = hasCliBundle
+      ? [script, '--bin-dir', binDir]
+      : [script, '--bin-dir', binDir, '--force']
+    const primaryOnly = spawnSync(process.execPath, primaryArgs, {
       encoding: 'utf8',
     })
     expect(primaryOnly.status).toBe(0)
