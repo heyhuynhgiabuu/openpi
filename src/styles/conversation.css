@@ -335,33 +335,6 @@
   }
 }
 
-.assistant-header {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 11px;
-}
-.assistant-avatar-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--surface-card);
-  border: 1px solid var(--hairline-strong);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  letter-spacing: -0.5px;
-  flex-shrink: 0;
-}
-.assistant-name-tag {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--graphite);
-  letter-spacing: 0.2px;
-}
 .assistant-body {
   flex: 1;
   min-width: 0;
@@ -1621,12 +1594,6 @@
   vertical-align: middle;
 }
 
-.progress-cell {
-  fill: var(--ink) !important;
-  opacity: 0.6 !important;
-  animation: session-progress-pulse 4.5s ease-in-out infinite !important;
-}
-
 @property --progress-hi {
   syntax: '<number>';
   inherits: false;
@@ -1646,82 +1613,6 @@
   50% {
     opacity: var(--progress-lo, 0.15);
   }
-}
-
-.progress-dots .progress-cell:nth-child(1) {
-  animation-delay: 0s;
-}
-.progress-dots .progress-cell:nth-child(2) {
-  animation-delay: 0.18s;
-}
-.progress-dots .progress-cell:nth-child(3) {
-  animation-delay: 0.36s;
-}
-.progress-dots .progress-cell:nth-child(4) {
-  animation-delay: 0.54s;
-}
-.progress-dots .progress-cell:nth-child(5) {
-  animation-delay: 0.72s;
-}
-.progress-dots .progress-cell:nth-child(6) {
-  animation-delay: 0.9s;
-}
-.progress-dots .progress-cell:nth-child(7) {
-  animation-delay: 1.08s;
-}
-.progress-dots .progress-cell:nth-child(8) {
-  animation-delay: 1.26s;
-}
-.progress-dots .progress-cell:nth-child(9) {
-  animation-delay: 1.44s;
-}
-.progress-dots .progress-cell:nth-child(10) {
-  animation-delay: 1.62s;
-}
-.progress-dots .progress-cell:nth-child(11) {
-  animation-delay: 1.8s;
-}
-.progress-dots .progress-cell:nth-child(12) {
-  animation-delay: 1.98s;
-}
-.progress-dots .progress-cell:nth-child(13) {
-  animation-delay: 2.16s;
-}
-.progress-dots .progress-cell:nth-child(14) {
-  animation-delay: 2.34s;
-}
-.progress-dots .progress-cell:nth-child(15) {
-  animation-delay: 2.52s;
-}
-.progress-dots .progress-cell:nth-child(16) {
-  animation-delay: 2.7s;
-}
-.progress-dots .progress-cell:nth-child(17) {
-  animation-delay: 2.88s;
-}
-.progress-dots .progress-cell:nth-child(18) {
-  animation-delay: 3.06s;
-}
-.progress-dots .progress-cell:nth-child(19) {
-  animation-delay: 3.24s;
-}
-.progress-dots .progress-cell:nth-child(20) {
-  animation-delay: 3.42s;
-}
-.progress-dots .progress-cell:nth-child(21) {
-  animation-delay: 3.6s;
-}
-.progress-dots .progress-cell:nth-child(22) {
-  animation-delay: 3.78s;
-}
-.progress-dots .progress-cell:nth-child(23) {
-  animation-delay: 3.96s;
-}
-.progress-dots .progress-cell:nth-child(24) {
-  animation-delay: 4.14s;
-}
-.progress-dots .progress-cell:nth-child(25) {
-  animation-delay: 4.32s;
 }
 
 /* Expand chevron — unified with ThinkingBlock / ToolCallGroup / TurnWorklog */
@@ -2115,12 +2006,6 @@
   position: relative;
   container: composer / inline-size;
 }
-.queue-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 9px;
-}
 
 /* ── Pending queue list ─────────────────────────────────────────────────── */
 .pending-queue {
@@ -2341,128 +2226,12 @@
 }
 
 /* ── Goal banner ──────────────────────────────────────────────────────────── */
-.goal-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  margin-bottom: 8px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.goal-banner-text {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg);
-  font-weight: 500;
-}
-.goal-badge {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.goal-badge--running {
-  background: rgba(34, 197, 94, 0.15);
-  color: rgb(34, 197, 94);
-}
-.goal-badge--idle {
-  background: var(--surface-3);
-  color: var(--mute);
-}
-.goal-badge--paused {
-  background: rgba(245, 158, 11, 0.14);
-  color: rgb(245, 158, 11);
-}
-.goal-badge--budget_limited {
-  background: rgba(239, 68, 68, 0.14);
-  color: rgb(239, 68, 68);
-}
-.goal-badge--complete {
-  background: rgba(56, 189, 248, 0.14);
-  color: rgb(56, 189, 248);
-}
-.goal-banner-dismiss {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--mute);
-  cursor: pointer;
-}
-.goal-banner-dismiss:hover {
-  background: var(--surface-3);
-  color: var(--fg);
-}
 
 /* ── Goal timer ──────────────────────────────────────────────────────────── */
-.goal-timer {
-  flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--mute);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-}
 
 /* ── Goal progress bar ──────────────────────────────────────────────────── */
-.goal-progress-wrap {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  width: 56px;
-  height: 14px;
-}
-.goal-progress-track {
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-.goal-progress-fill {
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  transition: width 0.4s ease;
-}
 
 /* ── Goal abort button ──────────────────────────────────────────────────── */
-.goal-banner-abort {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: rgb(239, 68, 68);
-  cursor: pointer;
-}
-.goal-banner-abort:hover {
-  background: rgba(239, 68, 68, 0.12);
-  color: rgb(248, 113, 113);
-}
 
 /* ── Composer box delivery-mode border hint ──────────────────────────────── */
 .composer-box.is-steer-mode {
@@ -2685,9 +2454,6 @@
 }
 .composer-stop-btn:hover {
   opacity: 0.88;
-}
-.send-button {
-  min-width: 88px;
 }
 .composer-hint {
   margin: 8px 4px 0 0;
@@ -2921,24 +2687,6 @@
 }
 
 /* Type indicator dot */
-.slash-picker-badge {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.slash-picker-badge--builtin {
-  background: var(--ash);
-}
-.slash-picker-badge--prompt {
-  background: #f59e0b;
-}
-.slash-picker-item.is-active .slash-picker-badge--builtin {
-  background: rgba(59, 130, 246, 0.6);
-}
-.slash-picker-item.is-active .slash-picker-badge--prompt {
-  background: #fbbf24;
-}
 
 .slash-picker-name {
   font-size: 13px;

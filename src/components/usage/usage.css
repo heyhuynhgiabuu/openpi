@@ -312,45 +312,6 @@
   pointer-events: none;
 }
 
-.usage-provider-chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 11px;
-  color: var(--mute);
-}
-
-.usage-provider-chart-legend li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
-  border-radius: 6px;
-  cursor: default;
-  transition:
-    background 0.1s ease,
-    opacity 0.1s ease;
-}
-
-.usage-provider-chart-legend li.is-pinned {
-  background: var(--surface-soft);
-  color: var(--ink);
-}
-
-.usage-provider-chart-legend li.is-dimmed {
-  opacity: 0.4;
-}
-
-.usage-provider-chart-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
 .usage-chart-empty {
   margin: 0;
   padding: 16px;
@@ -682,43 +643,6 @@
   font-weight: 600;
 }
 
-.usage-leaderboard-delta {
-  display: inline-block;
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  padding-left: 8px;
-}
-
-.usage-leaderboard-delta.is-up {
-  color: color-mix(in srgb, #22c55e 80%, var(--ink));
-}
-
-.usage-leaderboard-delta.is-down {
-  color: color-mix(in srgb, #ef4444 80%, var(--ink));
-}
-
-.usage-leaderboard-delta.is-new {
-  color: var(--accent);
-}
-
-.usage-leaderboard-delta.is-flat {
-  color: var(--mute);
-}
-
-.usage-leaderboard-row-wrap {
-  display: block;
-  transition:
-    background 0.12s ease,
-    opacity 0.12s ease;
-}
-
-.usage-leaderboard-row-wrap.is-dimmed {
-  opacity: 0.35;
-  filter: grayscale(0.5);
-}
-
 .usage-daily-chart {
   position: relative;
   padding: 0 0 2px;
@@ -968,11 +892,6 @@
   font-weight: 600;
 }
 
-.usage-provider-tooltip-other .usage-provider-tooltip-name,
-.usage-provider-tooltip-other .usage-provider-tooltip-value {
-  color: var(--mute);
-}
-
 .usage-heatmap-wrap {
   --usage-heatmap-weeks: 53;
 }
@@ -991,91 +910,6 @@
   display: grid;
   grid-template-columns: repeat(var(--usage-heatmap-weeks), minmax(0, 1fr));
   gap: 3px;
-}
-
-.usage-leaderboard {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.usage-leaderboard-row {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-  padding: 10px 12px;
-  border-radius: 10px;
-  transition: background 0.12s ease;
-}
-
-.usage-leaderboard-row:hover {
-  background: var(--surface-soft);
-}
-
-.usage-leaderboard-row-wrap.is-pinned .usage-leaderboard-row {
-  background: var(--surface-soft);
-}
-
-.usage-leaderboard-rank {
-  color: var(--mute);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  padding-top: 2px;
-}
-
-.usage-leaderboard-main {
-  min-width: 0;
-}
-
-.usage-leaderboard-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: baseline;
-}
-
-.usage-leaderboard-name {
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.usage-leaderboard-volume {
-  flex-shrink: 0;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-leaderboard-sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-top: 4px;
-  color: var(--mute);
-  font-size: 11px;
-}
-
-.usage-leaderboard-share {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.usage-leaderboard--compact .usage-leaderboard-row {
-  padding: 6px 0;
-}
-
-.usage-leaderboard--compact .usage-leaderboard-name {
-  font-size: 12px;
 }
 
 .usage-metric-panel-skeleton {
@@ -1122,43 +956,6 @@
   background: var(--surface-card);
   color: var(--ink);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-
-.usage-card-title {
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.usage-card-subtitle {
-  margin-top: 3px;
-  color: var(--mute);
-  font-size: 11px;
-}
-
-.usage-card-tabs {
-  display: flex;
-  gap: 12px;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-  white-space: nowrap;
-}
-
-.usage-card-tabs button {
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--mute);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.usage-card-tabs button:hover,
-.usage-card-tabs button.is-active {
-  color: var(--ink);
 }
 
 .usage-card-static-label {
@@ -1390,24 +1187,6 @@
   }
 }
 
-.usage-models-section {
-  padding: 16px 4px;
-}
-
-.usage-models-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 16px;
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.usage-models-note {
-  font-size: 11px;
-  color: var(--mute);
-}
-
 .usage-models-placeholder {
   padding: 40px 20px;
   text-align: center;
@@ -1417,86 +1196,8 @@
   border-radius: 12px;
 }
 
-.usage-activity-subtitle {
-  margin-bottom: 10px;
-  color: var(--mute);
-  font-size: 11px;
-}
-
-.usage-models-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.usage-model-row {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-soft);
-}
-
-.usage-model-row-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.usage-model-name {
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.usage-model-share {
-  flex-shrink: 0;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.usage-model-bar {
-  height: 6px;
-  margin-bottom: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface-card) 80%, transparent);
-}
-
-.usage-model-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-}
-
-.usage-model-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  color: var(--mute);
-  font-size: 11px;
-}
-
 .usage-card-skeleton {
   padding: 0;
-}
-
-.usage-stat-skeleton {
-  min-height: 52px;
-  border-radius: 8px;
-  background: linear-gradient(
-    90deg,
-    var(--surface-soft) 0%,
-    color-mix(in srgb, var(--surface-card) 70%, white 30%) 50%,
-    var(--surface-soft) 100%
-  );
-  background-size: 200% 100%;
-  animation: usage-skeleton-shimmer 1.2s ease-in-out infinite;
 }
 
 .usage-skeleton-panel {
