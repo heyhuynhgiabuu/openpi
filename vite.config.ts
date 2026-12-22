@@ -2,9 +2,39 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import solidPlugin from '@solidjs/vite-plugin'
-import { defineConfig } from 'vite'
+import { defineConfig, type ProxyOptions } from 'vite'
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url))
+const daemonTarget = process.env.OPENPI_DAEMON_URL?.trim() || 'http://127.0.0.1:8787'
+const daemonOrigin = new URL(daemonTarget).origin
+
+function isLoopbackViteOrigin(origin: string, port: number): boolean {
+  return origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`
+}
+
+function createDaemonProxy(port: number): Record<string, ProxyOptions> {
+  const rewriteOrigin = (proxyReq: {
+    getHeader(name: string): unknown
+    setHeader(name: string, value: string): void
+  }) => {
+    const raw = proxyReq.getHeader('origin')
+    const origin = typeof raw === 'string' ? raw : undefined
+    if (origin && isLoopbackViteOrigin(origin, port)) {
+      proxyReq.setHeader('origin', daemonOrigin)
+    }
+  }
+  return {
+    '/api': {
+      target: daemonTarget,
+      changeOrigin: true,
+      ws: true,
+      configure: (proxy) => {
+        proxy.on('proxyReq', rewriteOrigin)
+        proxy.on('proxyReqWs', rewriteOrigin)
+      },
+    },
+  }
+}
 
 export default defineConfig({
   root: '.',
@@ -14,6 +44,16 @@ export default defineConfig({
       '@': path.resolve(rootDir, 'src'),
       '@icons': path.resolve(rootDir, 'icons'),
     },
+  },
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    proxy: createDaemonProxy(5173),
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    proxy: createDaemonProxy(4173),
   },
   build: {
     outDir: 'out/renderer',

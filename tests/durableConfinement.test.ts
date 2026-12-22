@@ -79,29 +79,6 @@ async function walkFiles(
   return out
 }
 
-async function findTransitiveElectronRuntimeEdges(entryFiles: string[]): Promise<string[]> {
-  const violations: string[] = []
-  const visited = new Set<string>()
-  const queue = entryFiles.map((file) => ({ file, trail: [repoPath(file)] }))
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (!current || visited.has(current.file)) continue
-    visited.add(current.file)
-    const source = await readFile(current.file, 'utf8')
-    for (const spec of extractModuleSpecifiers(current.file, source, 'runtime')) {
-      if (isElectronSpecifier(spec)) {
-        violations.push(`${current.trail.join(' -> ')} -> ${spec}`)
-        continue
-      }
-      const resolved = resolveRelativeModule(current.file, spec)
-      if (resolved && !visited.has(resolved)) {
-        queue.push({ file: resolved, trail: [...current.trail, repoPath(resolved)] })
-      }
-    }
-  }
-  return violations
-}
-
 describe('pi-durable import confinement & zero-legacy gate', () => {
   it('keeps pi-durable imports inside electron/pi/durable/', async () => {
     const violations: string[] = []
@@ -124,16 +101,41 @@ describe('pi-durable import confinement & zero-legacy gate', () => {
     }
 
     const directViolations: string[] = []
+    const runtimeSpecsByFile = new Map<string, string[]>()
     for (const file of allFiles) {
       const source = await readFile(file, 'utf8')
-      const specs = extractModuleSpecifiers(file, source, 'any')
-      if (specs.some(isElectronSpecifier)) directViolations.push(repoPath(file))
+      const anySpecs = extractModuleSpecifiers(file, source, 'any')
+      if (anySpecs.some(isElectronSpecifier)) directViolations.push(repoPath(file))
+      runtimeSpecsByFile.set(file, extractModuleSpecifiers(file, source, 'runtime'))
     }
     expect(directViolations).toEqual([])
 
-    const transitiveViolations = await findTransitiveElectronRuntimeEdges(allFiles)
+    const transitiveViolations: string[] = []
+    const visited = new Set<string>()
+    const queue = allFiles.map((file) => ({ file, trail: [repoPath(file)] }))
+    while (queue.length > 0) {
+      const current = queue.shift()
+      if (!current || visited.has(current.file)) continue
+      visited.add(current.file)
+      let specs = runtimeSpecsByFile.get(current.file)
+      if (!specs) {
+        const source = await readFile(current.file, 'utf8')
+        specs = extractModuleSpecifiers(current.file, source, 'runtime')
+        runtimeSpecsByFile.set(current.file, specs)
+      }
+      for (const spec of specs) {
+        if (isElectronSpecifier(spec)) {
+          transitiveViolations.push(`${current.trail.join(' -> ')} -> ${spec}`)
+          continue
+        }
+        const resolved = resolveRelativeModule(current.file, spec)
+        if (resolved && !visited.has(resolved)) {
+          queue.push({ file: resolved, trail: [...current.trail, repoPath(resolved)] })
+        }
+      }
+    }
     expect(transitiveViolations).toEqual([])
-  })
+  }, 30_000)
 
   it('keeps legacy packages out of package.json and package-lock.json (direct and transitive)', async () => {
     const pkg = packageJsonSchema.parse(

@@ -11,9 +11,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:daemon": "node scripts/build-daemon.mjs && node out/daemon/index.js --host 127.0.0.1 --port 8787 --control-enabled --print-pair-code",
     "build": "vite build && node scripts/build-daemon.mjs",
     "preview": "vite preview",
-    "prepare": "git config core.hooksPath .githooks",
+    "prepare": "node scripts/prepare-hooks.mjs",
     "precommit": "npm run lint",
     "lint": "oxlint && oxfmt --check .",
     "lint:fix": "oxlint --fix && oxfmt .",

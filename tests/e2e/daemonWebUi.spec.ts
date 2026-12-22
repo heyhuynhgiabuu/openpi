@@ -189,11 +189,13 @@ test('pairs full src/ Web UI against openpi-daemon in Chromium with clean CSP, w
     await settingsBtn.click()
     const settingsDialog = page.getByRole('dialog', { name: 'OpenPi Settings' })
     await expect(settingsDialog).toBeVisible({ timeout: 10_000 })
-    await settingsDialog.getByText('Remote & Network').click()
-    await expect(settingsDialog.getByText('Paired Devices')).toBeVisible()
+    await settingsDialog.getByRole('button', { name: 'Remote & Network' }).click()
+    await expect(
+      settingsDialog.getByRole('heading', { name: 'Paired Devices', exact: true })
+    ).toBeVisible()
     await expect(settingsDialog.getByText('Remote monitoring')).toHaveCount(0)
     await expect(settingsDialog.getByText('Network Proxy')).toHaveCount(0)
-    await settingsDialog.getByText('General').click()
+    await settingsDialog.getByRole('button', { name: 'General' }).click()
     await expect(settingsDialog.getByRole('heading', { name: 'Updates', exact: true })).toHaveCount(
       0
     )

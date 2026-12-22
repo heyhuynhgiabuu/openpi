@@ -108,9 +108,19 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.release_meta.outputs.version }}"
           RELEASE_DIR="release/${VERSION}"
-          ARCHIVE="${RELEASE_DIR}/openpi-${VERSION}-${{ matrix.artifactTarget }}.tar.gz"
-          mkdir -p "$RELEASE_DIR"
-          tar -czf "$ARCHIVE" package.json package-lock.json out/cli out/daemon out/renderer LICENSE CHANGELOG.md
+          PKG_NAME="openpi-${VERSION}-${{ matrix.artifactTarget }}"
+          STAGE_DIR="stage/${PKG_NAME}"
+          ARCHIVE="${RELEASE_DIR}/${PKG_NAME}.tar.gz"
+          rm -rf stage
+          mkdir -p "$RELEASE_DIR" "$STAGE_DIR/out" "$STAGE_DIR/scripts"
+          cp package.json package-lock.json LICENSE CHANGELOG.md "$STAGE_DIR/"
+          cp scripts/prepare-hooks.mjs "$STAGE_DIR/scripts/"
+          cp -R out/cli out/daemon out/renderer "$STAGE_DIR/out/"
+          (cd "$STAGE_DIR" && npm ci --omit=dev --ignore-scripts)
+          node "$STAGE_DIR/out/cli/index.js" version
+          node "$STAGE_DIR/out/daemon/index.js" --help > /dev/null
+          tar -czf "$ARCHIVE" -C stage "$PKG_NAME"
+          rm -rf stage
 
       - name: Verify packaged archive (minimum size check)
         shell: bash

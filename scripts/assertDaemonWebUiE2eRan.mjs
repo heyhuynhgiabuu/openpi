@@ -1,17 +1,62 @@
 import fs from 'node:fs'
+import { z } from 'zod'
+
+const statsSchema = z.object({
+  expected: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  unexpected: z.number().int().nonnegative(),
+  flaky: z.number().int().nonnegative(),
+})
+
+const testResultSchema = z.object({
+  status: z.string(),
+})
+
+const testEntrySchema = z.object({
+  results: z.array(testResultSchema),
+})
+
+const specSchema = z.object({
+  title: z.string(),
+  ok: z.boolean(),
+  tests: z.array(testEntrySchema).optional(),
+})
+
+const suiteSchema = z.lazy(() =>
+  z.object({
+    specs: z.array(specSchema).optional(),
+    suites: z.array(suiteSchema).optional(),
+  })
+)
+
+const reportSchema = z.object({
+  stats: statsSchema,
+  suites: z.array(suiteSchema),
+})
 
 const reportPath = process.argv[2]
 if (!reportPath) {
   console.error('Usage: node scripts/assertDaemonWebUiE2eRan.mjs <report.json>')
   process.exit(1)
 }
-const raw = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
-const stats = raw?.stats ?? {}
-const expected = Number(stats.expected ?? 0)
-const skipped = Number(stats.skipped ?? 0)
-const unexpected = Number(stats.unexpected ?? 0)
-const flaky = Number(stats.flaky ?? 0)
 
+let json
+try {
+  json = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
+} catch (err) {
+  console.error(`Failed to parse Playwright JSON report ${reportPath}: ${String(err)}`)
+  process.exit(1)
+}
+
+const parsed = reportSchema.safeParse(json)
+if (!parsed.success) {
+  console.error(
+    `Malformed Playwright JSON report ${reportPath}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`
+  )
+  process.exit(1)
+}
+
+const { expected, skipped, unexpected, flaky } = parsed.data.stats
 if (expected < 1 || skipped > 0 || unexpected > 0 || flaky > 0) {
   console.error(
     `Daemon Web UI E2E gate did not pass cleanly: expected=${expected} skipped=${skipped} unexpected=${unexpected} flaky=${flaky}`
@@ -19,14 +64,25 @@ if (expected < 1 || skipped > 0 || unexpected > 0 || flaky > 0) {
   process.exit(1)
 }
 
-const allTitles = []
+const allSpecs = []
 function walk(suite) {
-  for (const spec of suite?.specs ?? []) allTitles.push(spec.title ?? '')
-  for (const child of suite?.suites ?? []) walk(child)
+  for (const spec of suite.specs ?? []) allSpecs.push(spec)
+  for (const child of suite.suites ?? []) walk(child)
 }
-for (const suite of raw?.suites ?? []) walk(suite)
-if (!allTitles.some((t) => /openpi-daemon in Chromium/i.test(t))) {
-  console.error(`Expected daemonWebUi Chromium spec in ${reportPath}, got: ${allTitles.join(', ')}`)
+for (const suite of parsed.data.suites) walk(suite)
+
+const target = allSpecs.find((spec) => /openpi-daemon in Chromium/i.test(spec.title))
+if (!target) {
+  console.error(
+    `Expected daemonWebUi Chromium spec in ${reportPath}, got: ${allSpecs.map((s) => s.title).join(', ')}`
+  )
+  process.exit(1)
+}
+const statuses = (target.tests ?? []).flatMap((t) => t.results.map((r) => r.status))
+if (!target.ok || statuses.length < 1 || statuses.some((s) => s !== 'passed')) {
+  console.error(
+    `Target spec did not pass cleanly: ok=${target.ok} statuses=${JSON.stringify(statuses)}`
+  )
   process.exit(1)
 }
 console.log(`Daemon Web UI Chromium E2E gate passed (expected=${expected}).`)
