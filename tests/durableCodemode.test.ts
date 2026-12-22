@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 const dirs: string[] = []
 
@@ -50,16 +51,17 @@ describe('durable codemode wiring', () => {
       },
     ])
 
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+      cwd: workspace,
       registerProviders: (models) => models.setProvider(faux.provider),
       userAgentDir: agentDir,
-      workspacePath: workspace,
-      projectTrusted: true,
+      isWorkspaceTrusted: () => true,
+      policy: false,
     })
     try {
-      const result = await harness.prompt('read note via codemode')
+      const result = await harness.prompt(conversationId, 'read note via codemode')
       expect(result.status).toBe('done')
       expect(firstTurnContext).toContain('"name":"codemode"')
       expect(secondTurnContext).toContain('codemode-works-42')
@@ -84,16 +86,17 @@ describe('durable codemode wiring', () => {
       },
     ])
 
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+      cwd: workspace,
       registerProviders: (models) => models.setProvider(faux.provider),
       userAgentDir: agentDir,
-      workspacePath: workspace,
-      projectTrusted: true,
+      isWorkspaceTrusted: () => true,
+      policy: false,
     })
     try {
-      const result = await harness.prompt('hi')
+      const result = await harness.prompt(conversationId, 'hi')
       expect(result.status).toBe('done')
       expect(seenContext).not.toContain('"name":"codemode"')
     } finally {

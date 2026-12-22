@@ -11,17 +11,10 @@ import {
   fauxToolCall,
   type TranscriptContext,
 } from '@earendil-works/pi-ai'
-import {
-  createRegistry,
-  defineExtension,
-  defineTool,
-  Harness,
-  MemoryStorage,
-} from '@earendil-works/pi-durable'
+import { defineExtension, defineTool, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
 import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
 import { createMultiHarnessEnvironment } from '../electron/pi/durable/multiHarnessSetup'
-import { installSingleHarnessCodingTools } from '../electron/pi/durable/registry'
 import { TOOL_SEARCH_EXTENSION_NAME } from '../electron/pi/durable/toolSearch'
 
 const dirs: string[] = []
@@ -107,7 +100,7 @@ describe('durable image processor wiring (headless)', () => {
     }
   })
 
-  it('fits tool-output BMP images via fit-images without browserAgent in single-harness mode', async () => {
+  it('fits tool-output BMP images via fit-images without browserAgent in createMultiHarnessEnvironment', async () => {
     const bmpBase64 = makeBmp2x2().toString('base64')
     const { faux, models, modelRef } = makeVisionFaux()
     const seen: TranscriptContext[] = []
@@ -120,9 +113,18 @@ describe('durable image processor wiring (headless)', () => {
         return fauxAssistantMessage([fauxText('done')], { stopReason: 'stop' })
       },
     ])
-    const registry = createRegistry()
-    await installSingleHarnessCodingTools(registry, false, [])
-    registry.install(
+    const env = createMultiHarnessEnvironment(
+      {
+        storage: new MemoryStorage(),
+        models,
+        useLocalDaemon: false,
+        policy: false,
+      },
+      () => null,
+      BACKGROUND_CONTEXT
+    )
+    await env.installCodingTools()
+    env.registry.install(
       defineExtension({
         name: 'test.emit_bmp',
         tools: [
@@ -139,7 +141,7 @@ describe('durable image processor wiring (headless)', () => {
     )
     const harness = await Harness.open(
       new MemoryStorage(),
-      { models, registry },
+      { models, registry: env.registry },
       BACKGROUND_CONTEXT
     )
     try {
@@ -159,6 +161,7 @@ describe('durable image processor wiring (headless)', () => {
       }
     } finally {
       await harness.close(BACKGROUND_CONTEXT)
+      await env.envController.close()
     }
   })
 

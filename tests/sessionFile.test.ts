@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 import { importSessionFile } from '../electron/pi/durable/importer'
 import { renderSessionJsonl, writeSessionFile } from '../electron/pi/durable/sessionFile'
 import { buildSessionInfo, parseSessionFile } from '../electron/session/sessionEntries'
@@ -33,9 +34,10 @@ async function exportedHarness(answers: string[]) {
   faux.setResponses(
     answers.map((text) => fauxAssistantMessage([fauxText(text)], { stopReason: 'stop' as const }))
   )
-  return openDurableHarness({
-    backend: 'memory',
+  return openTestMultiHarness({
+    storage: new MemoryStorage(),
     model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+    cwd: header.cwd,
     registerProviders: (models) => models.setProvider(faux.provider),
     tools: false,
     policy: false,
@@ -59,11 +61,11 @@ describe('renderSessionJsonl', () => {
 
 describe('durable session export', () => {
   it('round-trips through the real importer', async () => {
-    const harness = await exportedHarness(['first answer'])
+    const { harness, conversationId } = await exportedHarness(['first answer'])
     try {
-      await harness.prompt('first question')
+      await harness.prompt(conversationId, 'first question')
       const path = join(root, 'a.jsonl')
-      const result = await harness.exportSession(path, header)
+      const result = await harness.exportSession(conversationId, path, header)
       expect(result.messages).toBeGreaterThanOrEqual(2)
 
       const imported = await importSessionFile(path)
@@ -80,11 +82,11 @@ describe('durable session export', () => {
   })
 
   it('is readable by the sidebar session readers', async () => {
-    const harness = await exportedHarness(['sidebar answer'])
+    const { harness, conversationId } = await exportedHarness(['sidebar answer'])
     try {
-      await harness.prompt('sidebar question')
+      await harness.prompt(conversationId, 'sidebar question')
       const path = join(root, 'b.jsonl')
-      await harness.exportSession(path, { ...header, cwd: root })
+      await harness.exportSession(conversationId, path, { ...header, cwd: root })
 
       const info = buildSessionInfo(path)
       expect(info?.id).toBe(header.sessionId)
@@ -101,17 +103,17 @@ describe('durable session export', () => {
   })
 
   it('is idempotent and grows when the conversation grows', async () => {
-    const harness = await exportedHarness(['one', 'two'])
+    const { harness, conversationId } = await exportedHarness(['one', 'two'])
     try {
       const path = join(root, 'c.jsonl')
-      await harness.prompt('q1')
-      const first = await harness.exportSession(path, header)
+      await harness.prompt(conversationId, 'q1')
+      const first = await harness.exportSession(conversationId, path, header)
       const bytes = await readFile(path, 'utf8')
-      await harness.exportSession(path, header)
+      await harness.exportSession(conversationId, path, header)
       expect(await readFile(path, 'utf8')).toBe(bytes)
 
-      await harness.prompt('q2')
-      const second = await harness.exportSession(path, header)
+      await harness.prompt(conversationId, 'q2')
+      const second = await harness.exportSession(conversationId, path, header)
       expect(second.messages).toBeGreaterThan(first.messages)
     } finally {
       await harness.close()
@@ -119,15 +121,17 @@ describe('durable session export', () => {
   })
 
   it('refuses to overwrite a session file that belongs to someone else', async () => {
-    const harness = await exportedHarness(['x'])
+    const { harness, conversationId } = await exportedHarness(['x'])
     try {
-      await harness.prompt('q')
+      await harness.prompt(conversationId, 'q')
       const path = join(root, 'sdk.jsonl')
       const sdkFile =
         '{"type":"session","version":3,"id":"sdk-session","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/x"}\n'
       await writeFile(path, sdkFile, 'utf8')
 
-      await expect(harness.exportSession(path, header)).rejects.toThrow(/another session/)
+      await expect(harness.exportSession(conversationId, path, header)).rejects.toThrow(
+        /another session/
+      )
       expect(await readFile(path, 'utf8')).toBe(sdkFile)
     } finally {
       await harness.close()

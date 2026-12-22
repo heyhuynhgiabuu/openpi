@@ -1,27 +1,33 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
-import { describe, expect, it } from 'vitest'
-import { openDurableHarness } from '../electron/pi/durable/harness'
-import type { DurableHarness } from '../electron/pi/durable/types'
+import {
+  createModels,
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  type MutableModels,
+} from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
+import { describe, expect, it, vi } from 'vitest'
+import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
+import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import type { ConversationViewPatch } from '../src/lib/ipc'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
-/** Adapter facts against the real @earendil-works/pi-durable (no network: the faux provider scripts answers). */
+/** Adapter facts against real MultiDurableHarness (no network: the faux provider scripts answers). */
 
 const ANSWER_1 = 'durable says hello'
 const ANSWER_2 = 'durable answers again'
+const CWD = '/work'
 
-async function withHarness(
-  options: Parameters<typeof openDurableHarness>[0],
-  run: (harness: DurableHarness) => Promise<void>
-): Promise<void> {
-  const harness = await openDurableHarness(options)
-  try {
-    await run(harness)
-  } finally {
-    await harness.close()
-  }
-}
+const metaFor = (conversationId: number) => ({
+  sessionId: `durable-${conversationId}`,
+  sessionName: null,
+  cwd: CWD,
+  model: null,
+  thinkingLevel: null,
+})
 
 function fauxSetup(answers: string[]) {
   const faux = fauxProvider()
@@ -29,14 +35,9 @@ function fauxSetup(answers: string[]) {
     answers.map((text) => fauxAssistantMessage([fauxText(text)], { stopReason: 'stop' as const }))
   )
   return {
-    registerProviders: (
-      models: Parameters<
-        NonNullable<Parameters<typeof openDurableHarness>[0]['registerProviders']>
-      >[0]
-    ) => {
+    registerProviders: (models: MutableModels) => {
       models.setProvider(faux.provider)
     },
-    faux,
     model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
   }
 }
@@ -44,73 +45,108 @@ function fauxSetup(answers: string[]) {
 describe('durable harness adapter', () => {
   it('runs a prompt end-to-end over memory storage', async () => {
     const setup = fauxSetup([ANSWER_1])
-    await withHarness(
-      { backend: 'memory', model: setup.model, registerProviders: setup.registerProviders },
-      async (h) => {
-        const result = await h.prompt('ping')
-        expect(result.status).toBe('done')
-        expect(result.answerText).toBe(ANSWER_1)
-        const view = await h.snapshot()
-        const kinds = view.entries.map((entry) => entry.kind)
-        expect(kinds).toContain('pi.user')
-        expect(kinds).toContain('pi.assistant')
-        expect(view.entries.at(-1)?.text).toBe(ANSWER_1)
-      }
-    )
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
+      model: setup.model,
+      cwd: CWD,
+      registerProviders: setup.registerProviders,
+      tools: false,
+      policy: false,
+    })
+    try {
+      const result = await harness.prompt(conversationId, 'ping')
+      expect(result.status).toBe('done')
+      expect(result.answerText).toBe(ANSWER_1)
+      const snap = await harness.getConversationSnapshot(conversationId, metaFor(conversationId))
+      const roles = snap.entries.map((m) => m.role)
+      expect(roles).toContain('user')
+      expect(roles).toContain('assistant')
+      const assistants = snap.entries.filter((m) => m.role === 'assistant')
+      expect(assistants).toHaveLength(1)
+      expect(JSON.stringify(assistants[0])).toContain(ANSWER_1)
+    } finally {
+      await harness.close()
+    }
   })
 
-  it('keeps history across close and reopen over jsonl storage', async () => {
+  it('keeps history across close and reopen over unified SQLite storage', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'openpi-durable-'))
+    const dbPath = join(directory, 'openpi.sqlite')
     try {
       const first = fauxSetup([ANSWER_1])
-      await withHarness(
-        {
-          backend: 'jsonl',
-          directory,
-          model: first.model,
-          registerProviders: first.registerProviders,
-        },
-        async (h) => {
-          const result = await h.prompt('first')
-          expect(result.answerText).toBe(ANSWER_1)
-        }
-      )
+      const models1 = createModels()
+      first.registerProviders(models1)
+      const db1 = await openUnifiedDatabase(dbPath)
+      const h1 = await openMultiDurableHarness({
+        storage: db1.storage,
+        models: models1,
+        useLocalDaemon: false,
+        sandbox: 'off',
+        tools: false,
+        policy: false,
+      })
+      let conversationId: number
+      try {
+        const created = await h1.createConversation({ cwd: CWD, model: first.model })
+        conversationId = created.conversationId
+        const result = await h1.prompt(conversationId, 'first')
+        expect(result.answerText).toBe(ANSWER_1)
+      } finally {
+        await h1.close()
+        await db1.close()
+      }
+
       const second = fauxSetup([ANSWER_2])
-      await withHarness(
-        {
-          backend: 'jsonl',
-          directory,
-          model: second.model,
-          registerProviders: second.registerProviders,
-        },
-        async (h) => {
-          const before = await h.snapshot()
-          expect(
-            before.entries.filter((entry) => entry.kind === 'pi.assistant').map((e) => e.text)
-          ).toEqual([ANSWER_1])
-          const result = await h.prompt('second')
-          expect(result.answerText).toBe(ANSWER_2)
-        }
-      )
+      const models2 = createModels()
+      second.registerProviders(models2)
+      const db2 = await openUnifiedDatabase(dbPath)
+      const h2 = await openMultiDurableHarness({
+        storage: db2.storage,
+        models: models2,
+        useLocalDaemon: false,
+        sandbox: 'off',
+        tools: false,
+        policy: false,
+      })
+      try {
+        await h2.openConversation({ conversationId, cwd: CWD })
+        const before = await h2.getConversationSnapshot(conversationId, metaFor(conversationId))
+        const assistants = before.entries.filter((m) => m.role === 'assistant')
+        expect(assistants).toHaveLength(1)
+        expect(JSON.stringify(assistants[0])).toContain(ANSWER_1)
+        const result = await h2.prompt(conversationId, 'second')
+        expect(result.answerText).toBe(ANSWER_2)
+      } finally {
+        await h2.close()
+        await db2.close()
+      }
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
   })
 
-  it('streams structural views through watch', async () => {
+  it('streams view updates through subscribeView', async () => {
     const setup = fauxSetup([ANSWER_1])
-    await withHarness(
-      { backend: 'memory', model: setup.model, registerProviders: setup.registerProviders },
-      async (h) => {
-        const views: unknown[] = []
-        const stop = h.watch((view) => {
-          views.push(view)
-        })
-        await h.prompt('watched')
-        stop()
-        const last = views.at(-1) as { entries: { text?: string }[] } | undefined
-        expect(last?.entries.some((entry) => entry.text === ANSWER_1)).toBe(true)
-      }
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
+      model: setup.model,
+      cwd: CWD,
+      registerProviders: setup.registerProviders,
+      tools: false,
+      policy: false,
+    })
+    const patches: ConversationViewPatch[] = []
+    const stop = await harness.subscribeView(
+      conversationId,
+      () => metaFor(conversationId),
+      (patch) => patches.push(patch)
     )
+    try {
+      await harness.prompt(conversationId, 'watched')
+      await vi.waitFor(() => expect(JSON.stringify(patches)).toContain(ANSWER_1), { timeout: 2000 })
+    } finally {
+      await stop()
+      await harness.close()
+    }
   })
 })

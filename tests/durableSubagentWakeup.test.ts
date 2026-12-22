@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openDurableHarness } from '../electron/pi/durable/harness'
 import { projectEntryRecord } from '../electron/pi/durable/viewEntryProjection'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 const tempDirs: string[] = []
 
@@ -81,38 +82,46 @@ describe('background subagent Option A parent wakeup & multi-turn settlement', (
     }
     faux.setResponses(Array.from({ length: 20 }, () => router))
 
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+      cwd: workspace,
       registerProviders: (models) => models.setProvider(faux.provider),
       userAgentDir: agentDir,
-      workspacePath: workspace,
-      projectTrusted: true,
+      isWorkspaceTrusted: () => true,
       codemode: false,
     })
+    const meta = {
+      sessionId: `durable-${conversationId}`,
+      sessionName: null,
+      cwd: workspace,
+      model: null,
+      thinkingLevel: null,
+    }
     try {
-      const result = await harness.prompt('run multi-turn worker')
+      const result = await harness.prompt(conversationId, 'run multi-turn worker')
       expect(result.status).toBe('done')
       await harness.waitIdle()
 
       await expect
         .poll(
           async () => {
-            const snap = await harness.snapshot()
+            const snap = await harness.getConversationSnapshot(conversationId, meta)
             return snap.entries.filter((e) => e.kind === 'openpi.subagent.settled').length
           },
           { timeout: 5_000 }
         )
         .toBeGreaterThanOrEqual(3)
 
-      const snap = await harness.snapshot()
+      const snap = await harness.getConversationSnapshot(conversationId, meta)
       const settledEntries = snap.entries.filter((e) => e.kind === 'openpi.subagent.settled')
       expect(settledEntries.length).toBeGreaterThanOrEqual(3)
+      expect(settledEntries.every((e) => e.role === 'user')).toBe(true)
       // Parent must have been woken automatically with the subagent's result.
       expect(parentSawWakeTexts.length).toBeGreaterThanOrEqual(1)
       expect(parentSawWakeTexts.some((t) => t.includes('child-answer-1'))).toBe(true)
 
-      // View projection must render `openpi.subagent.settled` (never silently dropped).
+      // Legacy model-less `openpi.subagent.settled` entry also renders (never silently dropped).
       const raw = settledEntries[0]
       const projected = projectEntryRecord({
         id: 1 as never,

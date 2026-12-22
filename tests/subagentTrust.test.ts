@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 import { deepMerge } from '../electron/services/settingsHost'
 
 const dirs: string[] = []
@@ -22,7 +23,7 @@ describe('subagent settings trust & prototype safety', () => {
     expect(polluted.ok).toBe(1)
   })
 
-  it('fails closed on .pi/settings.json when openDurableHarness omits projectTrusted', async () => {
+  it('fails closed on .pi/settings.json when MultiDurableHarness omits isWorkspaceTrusted', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'openpi-subagent-trust-'))
     dirs.push(root)
     const agentDir = path.join(root, 'agent')
@@ -47,16 +48,16 @@ describe('subagent settings trust & prototype safety', () => {
       },
       () => fauxAssistantMessage([fauxText('done')], { stopReason: 'stop' as const }),
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: { provider: 'main', modelId: 'ok' },
+      cwd: workspace,
       registerProviders: (models) => models.setProvider(main.provider),
       userAgentDir: agentDir,
-      workspacePath: workspace,
       codemode: false,
     })
     try {
-      const res = await harness.prompt('go')
+      const res = await harness.prompt(conversationId, 'go')
       expect(res.status).toBe('done')
       expect(childRan).toBe(true)
     } finally {

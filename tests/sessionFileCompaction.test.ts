@@ -2,9 +2,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 import { parseSessionFile } from '../electron/session/sessionEntries'
 
 /**
@@ -31,14 +32,16 @@ async function open(
 ) {
   const faux = fauxProvider()
   faux.setResponses(responses)
-  return openDurableHarness({
-    backend: 'memory',
+  const { harness, conversationId } = await openTestMultiHarness({
+    storage: new MemoryStorage(),
     model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+    cwd: header.cwd,
     registerProviders: (models) => models.setProvider(faux.provider),
     tools: false,
     policy: false,
     compaction,
   })
+  return { harness, conversationId }
 }
 
 const lineSchema = z.object({
@@ -64,25 +67,26 @@ const textOf = (line: Line) => JSON.stringify(line.message?.content ?? '')
 
 describe('harness.compact', () => {
   it('reports nothing to compact when the conversation is too small', async () => {
-    const h = await open([reply('one')])
+    const { harness: h, conversationId: id } = await open([reply('one')])
     try {
-      await h.prompt('hello')
-      expect(await h.compact()).toEqual({ status: 'nothing' })
+      await h.prompt(id, 'hello')
+      expect(await h.compact(id)).toEqual({ status: 'nothing' })
     } finally {
       await h.close()
     }
   })
 
   it('compacts and shrinks the model context', async () => {
-    const h = await open([reply('one'), reply('two'), reply('SUMMARY OF WORK')], {
-      keepRecentTokens: 1,
-    })
+    const { harness: h, conversationId: id } = await open(
+      [reply('one'), reply('two'), reply('SUMMARY OF WORK')],
+      { keepRecentTokens: 1 }
+    )
     try {
-      await h.prompt('q one')
-      await h.prompt('q two')
-      const before = (await h.stats()).messageCount
-      expect(await h.compact('focus on tests')).toEqual({ status: 'compacted' })
-      expect((await h.stats()).messageCount).toBeLessThan(before)
+      await h.prompt(id, 'q one')
+      await h.prompt(id, 'q two')
+      const before = (await h.stats(id)).messageCount
+      expect(await h.compact(id, 'focus on tests')).toEqual({ status: 'compacted' })
+      expect((await h.stats(id)).messageCount).toBeLessThan(before)
     } finally {
       await h.close()
     }
@@ -91,14 +95,15 @@ describe('harness.compact', () => {
 
 describe('export across a compaction', () => {
   async function compacted() {
-    const h = await open([reply('answer one'), reply('answer two'), reply('SUMMARY OF WORK')], {
-      keepRecentTokens: 1,
-    })
-    await h.prompt('q one')
-    await h.prompt('q two')
-    await h.compact()
+    const { harness: h, conversationId: id } = await open(
+      [reply('answer one'), reply('answer two'), reply('SUMMARY OF WORK')],
+      { keepRecentTokens: 1 }
+    )
+    await h.prompt(id, 'q one')
+    await h.prompt(id, 'q two')
+    await h.compact(id)
     const path = join(root, 'c.jsonl')
-    await h.exportSession(path, header)
+    await h.exportSession(id, path, header)
     return { h, path }
   }
 
@@ -134,17 +139,17 @@ describe('export across a compaction', () => {
   })
 
   it('stays a valid linear chain the sidebar readers accept, and survives more turns', async () => {
-    const h = await open(
+    const { harness: h, conversationId: id } = await open(
       [reply('answer one'), reply('answer two'), reply('SUMMARY'), reply('answer three')],
       { keepRecentTokens: 1 }
     )
     try {
-      await h.prompt('q one')
-      await h.prompt('q two')
-      await h.compact()
-      await h.prompt('q three')
+      await h.prompt(id, 'q one')
+      await h.prompt(id, 'q two')
+      await h.compact(id)
+      await h.prompt(id, 'q three')
       const path = join(root, 'more.jsonl')
-      await h.exportSession(path, header)
+      await h.exportSession(id, path, header)
 
       const parsed = parseSessionFile(path)
       expect(parsed.header?.type).toBe('session')
@@ -166,13 +171,18 @@ describe('export across a compaction', () => {
 describe('export edge cases', () => {
   it('keeps a summary that quotes the wrapper tags itself', async () => {
     const quoted = 'Close it with </summary> and open with <summary>; then it continues.'
-    const h = await open([reply('one'), reply('two'), reply(quoted)], { keepRecentTokens: 1 })
+    const { harness: h, conversationId: id } = await open(
+      [reply('one'), reply('two'), reply(quoted)],
+      {
+        keepRecentTokens: 1,
+      }
+    )
     try {
-      await h.prompt('q one')
-      await h.prompt('q two')
-      await h.compact()
+      await h.prompt(id, 'q one')
+      await h.prompt(id, 'q two')
+      await h.compact(id)
       const path = join(root, 'tags.jsonl')
-      await h.exportSession(path, header)
+      await h.exportSession(id, path, header)
       const all = await lines(path)
       expect(all.find((line) => line.type === 'compaction')?.summary).toBe(quoted)
     } finally {
@@ -184,12 +194,14 @@ describe('export edge cases', () => {
     // Two entries per turn, 200 per page: 110 turns cross the boundary with room to spare.
     const turns = 110
     const answers = Array.from({ length: turns }, (_, index) => reply(`answer ${index}`))
-    const h = await open([...answers, reply('SUMMARY')], { keepRecentTokens: 1 })
+    const { harness: h, conversationId: id } = await open([...answers, reply('SUMMARY')], {
+      keepRecentTokens: 1,
+    })
     try {
-      for (let index = 0; index < turns; index += 1) await h.prompt(`question ${index}`)
-      await h.compact()
+      for (let index = 0; index < turns; index += 1) await h.prompt(id, `question ${index}`)
+      await h.compact(id)
       const path = join(root, 'long.jsonl')
-      await h.exportSession(path, header)
+      await h.exportSession(id, path, header)
 
       const all = await lines(path)
       const text = all.map((line) => (line.type === 'message' ? textOf(line) : ''))
