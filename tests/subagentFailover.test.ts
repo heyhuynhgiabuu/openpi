@@ -4,7 +4,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
 import type { EntryRecord } from '@earendil-works/pi-durable'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { MemoryStorage } from '@earendil-works/pi-durable'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 import {
   assistantOutputProduced,
   classifyModelFailover,
@@ -131,17 +132,17 @@ function openScoutHarness(
   workspace: string,
   providers: ReturnType<typeof makeProviders>
 ) {
-  return openDurableHarness({
-    backend: 'memory',
+  return openTestMultiHarness({
+    storage: new MemoryStorage(),
     model: { provider: 'parent', modelId: 'main' },
+    cwd: workspace,
     registerProviders: (models) => {
       models.setProvider(providers.parent.provider)
       models.setProvider(providers.broken.provider)
       models.setProvider(providers.backup.provider)
     },
     userAgentDir: agentDir,
-    workspacePath: workspace,
-    projectTrusted: true,
+    isWorkspaceTrusted: () => true,
     codemode: false,
   })
 }
@@ -186,9 +187,9 @@ describe('foreground subagent durable failover & projection', () => {
       },
     ])
 
-    const harness = await openScoutHarness(agentDir, workspace, providers)
+    const { harness, conversationId } = await openScoutHarness(agentDir, workspace, providers)
     try {
-      const result = await harness.prompt('run scout')
+      const result = await harness.prompt(conversationId, 'run scout')
       expect(result.status).toBe('done')
       expect(childUserEntriesCount).toBe(1)
       expect(parentToolResultText).toContain('backup-found-it')
@@ -232,9 +233,9 @@ describe('foreground subagent durable failover & projection', () => {
       },
     ])
 
-    const harness = await openScoutHarness(agentDir, workspace, providers)
+    const { harness, conversationId } = await openScoutHarness(agentDir, workspace, providers)
     try {
-      const result = await harness.prompt('run scout')
+      const result = await harness.prompt(conversationId, 'run scout')
       expect(result.status).toBe('done')
       expect(backupCalled).toBe(false)
     } finally {

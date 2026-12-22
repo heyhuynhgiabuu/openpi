@@ -1,14 +1,28 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
-import { createRegistry } from '@earendil-works/pi-durable'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { createRegistry, MemoryStorage } from '@earendil-works/pi-durable'
 import { loadMcpExtension, startMcpServers } from '../electron/pi/durable/mcp'
 import { loadDurableMcpConfig } from '../electron/pi/durable/mcpConfig'
 import { MCP_ECHO_PREFIX } from './fixtures/mcp-stdio-server.js'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
+
+const mcpReadyPromises = vi.hoisted(() => [] as Promise<void>[])
+
+vi.mock('../electron/pi/durable/mcp', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../electron/pi/durable/mcp')>()
+  return {
+    ...actual,
+    startMcpServers: (...args: Parameters<typeof actual.startMcpServers>) => {
+      const handle = actual.startMcpServers(...args)
+      mcpReadyPromises.push(handle.ready)
+      return handle
+    },
+  }
+})
 
 /**
  * Phase 8.2c: `.pi/mcp.json` parity. The bridge spawns the real fixture server over stdio, so these
@@ -36,6 +50,7 @@ function fixtureServer(): Record<string, unknown> {
 }
 
 beforeEach(async () => {
+  mcpReadyPromises.length = 0
   root = await mkdtemp(join(tmpdir(), 'openpi-mcp-'))
   agentDir = join(root, 'agent')
   workspacePath = join(root, 'workspace')
@@ -158,16 +173,20 @@ describe('durable mcp exposure through tool_search', () => {
         return answer()
       },
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+      cwd: workspacePath,
       registerProviders: (models) => models.setProvider(faux.provider),
       userAgentDir: agentDir,
-      workspacePath,
-      mcp: true,
+      initialWorkspacePath: workspacePath,
+      isWorkspaceTrusted: () => true,
+      policy: false,
+      codemode: false,
     })
     try {
-      const result = await harness.prompt('call the fixture echo tool')
+      await Promise.all(mcpReadyPromises)
+      const result = await harness.prompt(conversationId, 'call the fixture echo tool')
       expect(result.status).toBe('done')
       // The search result named the tool, and the tool's own output reached the model.
       const seen = JSON.stringify(contexts.at(-1) ?? {})

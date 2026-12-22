@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDurableHarness } from '../electron/pi/durable/harness'
-import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
+import type { PendingUiGateSummary } from '../electron/pi/durable/uiGate'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 /**
- * The gate has to hold on the real path, not just in the hook: a denied review must leave the file
- * untouched and tell the model why. Driven through a real harness with the built-in coding tools.
+ * Verifies the durableGate pre-apply review path end-to-end on MultiDurableHarness:
+ * aborting a parked review/confirm settles promptly and leaves files untouched; denying tells the
+ * model why; partial approval applies only approved hunks.
  */
 
 let workspace = ''
@@ -36,28 +38,28 @@ function fauxSetup() {
   }
 }
 
-const deny = (request: ExtensionUiRequest): Promise<ExtensionUiResponse> =>
-  Promise.resolve(
-    request.method === 'preapply_review'
-      ? { id: request.id, approved: [] }
-      : { id: request.id, confirmed: false }
-  )
+const unusedAsk = async (request: { id: string }) => ({ id: request.id, confirmed: false })
 
-/** A prompt nobody answers: the gate must not hold the run open forever. */
-const neverAnswers = (request: ExtensionUiRequest, signal?: AbortSignal) =>
-  new Promise<ExtensionUiResponse>((resolve, reject) => {
-    // Rejecting on abort is what `createReviewAsk` does, and what lets pi-durable stop waiting.
-    signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-    void request
-    void resolve
-  })
+async function abortWithin(abort: () => Promise<void>, timeoutMs = 3000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await expect(
+      Promise.race([
+        abort(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('abort hung')), timeoutMs)
+        }),
+      ])
+    ).resolves.not.toThrow()
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
-describe('durable pre-apply review, through a real harness', () => {
-  it('lets an abort end a pending review instead of freezing the run', async () => {
-    // Stop, a new session, reload and fork all abort the harness; a review nobody answers used to
-    // hold that abort for the full ten-minute timeout.
+describe('durable pre-apply review, through MultiDurableHarness durableGate', () => {
+  it('lets an abort end a parked write review instead of freezing the run', async () => {
     const setup = fauxSetup()
-    let asked = 0
+    const opened: PendingUiGateSummary[] = []
     const target = join(workspace, 'pending.txt')
     setup.faux.setResponses([
       fauxAssistantMessage([fauxToolCall('write', { path: target, content: 'x' }, { id: 'c1' })], {
@@ -65,33 +67,21 @@ describe('durable pre-apply review, through a real harness', () => {
       }),
       fauxAssistantMessage([fauxText('never')], { stopReason: 'stop' as const }),
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspace,
       registerProviders: setup.registerProviders,
-      workspacePath: workspace,
-      review: {
-        enabled: true,
-        ask: (request, signal) => {
-          asked += 1
-          return neverAnswers(request, signal)
-        },
-        timeoutMs: 600_000,
-      },
+      policy: false,
+      codemode: false,
+      review: { enabled: true, ask: unusedAsk, timeoutMs: 600_000 },
+      onUiGateOpened: (gate) => opened.push(gate),
     })
     try {
-      const prompted = harness.prompt('write it')
-      // Wait for the gate to actually reach the prompt: a fixed sleep made this test pass without
-      // testing anything when the tool call had not arrived yet.
-      await vi.waitFor(() => expect(asked).toBe(1), { timeout: 5000 })
-      // The point is that this settles at all: before the abort signal was threaded through, it
-      // waited for the ten-minute prompt timeout.
-      await expect(
-        Promise.race([
-          harness.abort(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('abort hung')), 3000)),
-        ])
-      ).resolves.not.toThrow()
+      const prompted = harness.prompt(conversationId, 'write it')
+      await vi.waitFor(() => expect(opened).toHaveLength(1), { timeout: 5000 })
+      expect(opened[0]?.request.method).toBe('preapply_review')
+      await abortWithin(() => harness.abort(conversationId))
       await prompted.catch(() => undefined)
       expect(existsSync(target)).toBe(false)
     } finally {
@@ -99,45 +89,33 @@ describe('durable pre-apply review, through a real harness', () => {
     }
   }, 20_000)
 
-  it('lets an abort end a pending confirm too, on a file it cannot show as a diff', async () => {
-    // The confirm fallback is a second ask path, and it dropped the abort signal at first: the exact
-    // ten-minute Stop hang came back for blind overwrites while the review path looked fixed.
+  it('lets an abort end a parked confirm too, on a file it cannot show as a diff', async () => {
     const setup = fauxSetup()
+    const opened: PendingUiGateSummary[] = []
     const target = join(workspace, 'big.txt')
     await writeFile(target, 'a\n'.repeat(400_000), 'utf8')
-    let asked = 0
     setup.faux.setResponses([
       fauxAssistantMessage(
         [fauxToolCall('write', { path: target, content: 'CLOBBER' }, { id: 'c1' })],
-        {
-          stopReason: 'toolUse' as const,
-        }
+        { stopReason: 'toolUse' as const }
       ),
       fauxAssistantMessage([fauxText('never')], { stopReason: 'stop' as const }),
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspace,
       registerProviders: setup.registerProviders,
-      workspacePath: workspace,
-      review: {
-        enabled: true,
-        ask: (request, signal) => {
-          asked += 1
-          return neverAnswers(request, signal)
-        },
-        timeoutMs: 600_000,
-      },
+      policy: false,
+      codemode: false,
+      review: { enabled: true, ask: unusedAsk, timeoutMs: 600_000 },
+      onUiGateOpened: (gate) => opened.push(gate),
     })
     try {
-      const prompted = harness.prompt('overwrite it')
-      await vi.waitFor(() => expect(asked).toBe(1), { timeout: 5000 })
-      await expect(
-        Promise.race([
-          harness.abort(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('abort hung')), 3000)),
-        ])
-      ).resolves.not.toThrow()
+      const prompted = harness.prompt(conversationId, 'overwrite it')
+      await vi.waitFor(() => expect(opened).toHaveLength(1), { timeout: 5000 })
+      expect(opened[0]?.request.method).toBe('confirm')
+      await abortWithin(() => harness.abort(conversationId))
       await prompted.catch(() => undefined)
       expect(await readFile(target, 'utf8')).toBe('a\n'.repeat(400_000))
     } finally {
@@ -145,12 +123,11 @@ describe('durable pre-apply review, through a real harness', () => {
     }
   }, 20_000)
 
-  it('lets an abort end a pending edit review, not just a write', async () => {
-    // The edit path is a third ask site; abort was covered end to end only for writes.
+  it('lets an abort end a parked edit review, not just a write', async () => {
     const setup = fauxSetup()
+    const opened: PendingUiGateSummary[] = []
     const target = join(workspace, 'existing.txt')
     await writeFile(target, 'one\ntwo\n', 'utf8')
-    let asked = 0
     setup.faux.setResponses([
       fauxAssistantMessage(
         [
@@ -164,29 +141,21 @@ describe('durable pre-apply review, through a real harness', () => {
       ),
       fauxAssistantMessage([fauxText('never')], { stopReason: 'stop' as const }),
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspace,
       registerProviders: setup.registerProviders,
-      workspacePath: workspace,
-      review: {
-        enabled: true,
-        ask: (request, signal) => {
-          asked += 1
-          return neverAnswers(request, signal)
-        },
-        timeoutMs: 600_000,
-      },
+      policy: false,
+      codemode: false,
+      review: { enabled: true, ask: unusedAsk, timeoutMs: 600_000 },
+      onUiGateOpened: (gate) => opened.push(gate),
     })
     try {
-      const prompted = harness.prompt('edit it')
-      await vi.waitFor(() => expect(asked).toBe(1), { timeout: 5000 })
-      await expect(
-        Promise.race([
-          harness.abort(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('abort hung')), 3000)),
-        ])
-      ).resolves.not.toThrow()
+      const prompted = harness.prompt(conversationId, 'edit it')
+      await vi.waitFor(() => expect(opened).toHaveLength(1), { timeout: 5000 })
+      expect(opened[0]?.request.method).toBe('preapply_review')
+      await abortWithin(() => harness.abort(conversationId))
       await prompted.catch(() => undefined)
       expect(await readFile(target, 'utf8')).toBe('one\ntwo\n')
     } finally {
@@ -207,17 +176,27 @@ describe('durable pre-apply review, through a real harness', () => {
       },
     ])
 
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    let harnessRef: Awaited<ReturnType<typeof openTestMultiHarness>>['harness'] | undefined
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspace,
       registerProviders: setup.registerProviders,
-      workspacePath: workspace,
-      review: { enabled: true, ask: deny },
+      policy: false,
+      codemode: false,
+      review: { enabled: true, ask: unusedAsk },
+      onUiGateOpened: (gate) => {
+        void harnessRef?.resolveUiGate(
+          gate.request.method === 'preapply_review'
+            ? { id: gate.request.id, approved: [] }
+            : { id: gate.request.id, confirmed: false }
+        )
+      },
     })
+    harnessRef = harness
     try {
-      await harness.prompt('write the file')
+      await harness.prompt(conversationId, 'write the file')
       expect(existsSync(target)).toBe(false)
-      // The block reaches the model as the tool result it sees on its next request.
       expect(JSON.stringify(setup.contexts.at(-1) ?? {})).toContain('pre-apply review')
     } finally {
       await harness.close()
@@ -248,18 +227,22 @@ describe('durable pre-apply review, through a real harness', () => {
       fauxAssistantMessage([fauxText('applied')], { stopReason: 'stop' as const }),
     ])
 
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    let harnessRef: Awaited<ReturnType<typeof openTestMultiHarness>>['harness'] | undefined
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspace,
       registerProviders: setup.registerProviders,
-      workspacePath: workspace,
-      review: {
-        enabled: true,
-        ask: (request) => Promise.resolve({ id: request.id, approved: [0] }),
+      policy: false,
+      codemode: false,
+      review: { enabled: true, ask: unusedAsk },
+      onUiGateOpened: (gate) => {
+        void harnessRef?.resolveUiGate({ id: gate.request.id, approved: [0] })
       },
     })
+    harnessRef = harness
     try {
-      const result = await harness.prompt('apply two edits')
+      const result = await harness.prompt(conversationId, 'apply two edits')
       expect(result.status).toBe('done')
       expect(await readFile(target, 'utf8')).toBe('ONE\ntwo\nthree\n')
     } finally {

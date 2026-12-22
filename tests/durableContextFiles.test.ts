@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { discoverContextFiles, discoverMemoryFiles } from '../electron/pi/durable/contextFiles'
 import { formatMemorySection } from '../electron/pi/durable/sections'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { MemoryStorage } from '@earendil-works/pi-durable'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 const dirs: string[] = []
 
@@ -74,17 +75,17 @@ describe('discoverContextFiles', () => {
         return fauxAssistantMessage([fauxText('acknowledged')], { stopReason: 'stop' as const })
       },
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+      cwd: workspace,
       registerProviders: (models) => models.setProvider(faux.provider),
       userAgentDir: agentDir,
-      workspacePath: workspace,
-      projectTrusted: true,
+      isWorkspaceTrusted: () => true,
       codemode: false,
     })
     try {
-      const result = await harness.prompt('hello')
+      const result = await harness.prompt(conversationId, 'hello')
       expect(result.status).toBe('done')
       expect(seenContext).toContain('ALWAYS_USE_ZOD_AT_BOUNDARIES')
     } finally {

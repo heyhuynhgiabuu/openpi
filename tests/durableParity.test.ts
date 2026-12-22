@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDurableHarness } from '../electron/pi/durable/harness'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 /**
  * Phase 8.2a/8.2b end-to-end: the parity extensions are installed in the real Harness, so a skill
@@ -57,15 +58,17 @@ describe('durable parity extensions end-to-end', () => {
         return fauxAssistantMessage([fauxText('done')], { stopReason: 'stop' as const })
       },
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspacePath,
       registerProviders: setup.registerProviders,
       userAgentDir: agentDir,
-      workspacePath,
+      isWorkspaceTrusted: () => true,
+      codemode: false,
     })
     try {
-      await harness.prompt('hello')
+      await harness.prompt(conversationId, 'hello')
       expect(setup.contexts.length).toBeGreaterThan(0)
       const serialized = JSON.stringify(setup.contexts)
       expect(serialized).toContain('**review**')
@@ -95,14 +98,15 @@ describe('durable parity extensions end-to-end', () => {
         return fauxAssistantMessage([fauxText('done')], { stopReason: 'stop' as const })
       },
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspacePath,
       registerProviders: setup.registerProviders,
-      workspacePath,
+      codemode: false,
     })
     try {
-      await harness.prompt('write the key')
+      await harness.prompt(conversationId, 'write the key')
       // The blocked tool result is what the model sees on its next request.
       const second = setup.contexts.at(-1)
       expect(JSON.stringify(second ?? {})).toContain('desktop policy')
@@ -121,18 +125,19 @@ describe('durable harness event feed', () => {
         return fauxAssistantMessage([fauxText('adapter streams')], { stopReason: 'stop' as const })
       },
     ])
-    const harness = await openDurableHarness({
-      backend: 'memory',
+    const { harness, conversationId } = await openTestMultiHarness({
+      storage: new MemoryStorage(),
       model: setup.model,
+      cwd: workspacePath,
       registerProviders: setup.registerProviders,
-      workspacePath,
+      codemode: false,
     })
     const seen: string[] = []
-    const stop = await harness.watchEvents((event) => {
+    const stop = await harness.subscribeEvents(conversationId, (event) => {
       seen.push(String(event.type))
     })
     try {
-      await harness.prompt('hello')
+      await harness.prompt(conversationId, 'hello')
       // The snapshot only seeds the translator; the renderer is never sent it.
       expect(seen).not.toContain('snapshot')
       // The adapter speaks the renderer's vocabulary, not pi-durable's.

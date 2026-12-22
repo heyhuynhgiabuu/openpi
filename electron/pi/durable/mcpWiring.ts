@@ -24,44 +24,6 @@ export function warnUntrustedProjectConfig(
   }
 }
 
-export interface InstalledDurableMcp {
-  ready: Promise<void>
-  close: () => Promise<void>
-}
-
-export function installDurableMcp(
-  registry: Registry,
-  options: {
-    agentDir: string
-    workspacePath: string
-    projectTrusted: boolean
-  },
-  diagnostics: CustomizationDiagnostic[]
-): InstalledDurableMcp {
-  const config = loadDurableMcpConfig(options)
-  diagnostics.push(...config.errors.map((message) => ({ type: 'warning' as const, message })))
-  const bridge = startMcpServers(
-    registry,
-    config.servers,
-    options.workspacePath || undefined,
-    (message) => diagnostics.push({ type: 'warning', message })
-  )
-  const hasEnabled = config.servers.some((server) => server.enabled && server.exposure !== 'hidden')
-  if (hasEnabled) {
-    try {
-      ensureToolSearchInstalled(registry, {
-        userAgentDir: options.agentDir,
-        workspacePath: options.workspacePath,
-        projectTrusted: options.projectTrusted,
-      })
-    } catch (error) {
-      void bridge.close().catch(() => undefined)
-      throw error
-    }
-  }
-  return { ready: bridge.ready, close: bridge.close }
-}
-
 interface PoolEntry {
   trusted: boolean
   configSig: string

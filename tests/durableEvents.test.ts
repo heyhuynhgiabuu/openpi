@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { FauxResponseStep } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
+import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDurableHarness } from '../electron/pi/durable/harness'
-import type { DurableHarness } from '../electron/pi/durable/types'
+import { openTestMultiHarness } from './helpers/openTestMultiHarness'
+import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
 import { sessionEventSchema } from '../src/lib/ipc'
 import { applySessionEvent } from '../src/lib/sessionEvents'
 import type { Message } from '../src/types/session'
@@ -31,20 +32,21 @@ const stop = { stopReason: 'stop' as const }
 async function open(responses: FauxResponseStep[], tools = false, policy = false) {
   const faux = fauxProvider()
   faux.setResponses(responses)
-  const harness = await openDurableHarness({
-    backend: 'memory',
+  const { harness, conversationId } = await openTestMultiHarness({
+    storage: new MemoryStorage(),
     model: { provider: faux.getModel().provider, modelId: faux.getModel().id },
+    cwd: workspace,
     registerProviders: (models) => models.setProvider(faux.provider),
     tools,
     policy,
-    workspacePath: workspace,
+    codemode: false,
   })
   const events: Record<string, unknown>[] = []
-  const detach = await harness.watchEvents((event) => events.push(event))
-  return { harness, events, detach }
+  const detach = await harness.subscribeEvents(conversationId, (event) => events.push(event))
+  return { harness, conversationId, events, detach }
 }
 
-async function finish(h: { harness: DurableHarness; detach: () => Promise<void> }) {
+async function finish(h: { harness: MultiDurableHarness; detach: () => Promise<void> }) {
   // Let the last batch of events land before closing.
   await new Promise((resolve) => setTimeout(resolve, 150))
   await h.detach()
@@ -65,7 +67,7 @@ const typesOf = (events: readonly Record<string, unknown>[]) => events.map((e) =
 describe('a plain answer', () => {
   it('passes the renderer schema and renders the answer once', async () => {
     const h = await open([fauxAssistantMessage([fauxText('the answer')], stop)])
-    await h.harness.prompt('a question')
+    await h.harness.prompt(h.conversationId, 'a question')
     await finish(h)
 
     expect(schemaFailures(h.events)).toEqual([])
@@ -82,7 +84,7 @@ describe('a plain answer', () => {
 
   it('ends with exactly one agent_settled, not aborted', async () => {
     const h = await open([fauxAssistantMessage([fauxText('x')], stop)])
-    await h.harness.prompt('q')
+    await h.harness.prompt(h.conversationId, 'q')
     await finish(h)
     const settled = h.events.filter((e) => e.type === 'agent_settled')
     expect(settled).toEqual([{ type: 'agent_settled', aborted: false }])
@@ -102,7 +104,7 @@ describe('a tool call', () => {
       ],
       true
     )
-    await h.harness.prompt('read it')
+    await h.harness.prompt(h.conversationId, 'read it')
     await finish(h)
 
     expect(schemaFailures(h.events)).toEqual([])
@@ -134,7 +136,7 @@ describe('a tool call', () => {
       // half of the gate's behaviour that a "blocks everything" bug would break.
       true
     )
-    await h.harness.prompt('write it')
+    await h.harness.prompt(h.conversationId, 'write it')
     await finish(h)
 
     expect(schemaFailures(h.events)).toEqual([])
@@ -161,7 +163,7 @@ describe('a tool call', () => {
       true,
       true
     )
-    await h.harness.prompt('delete it')
+    await h.harness.prompt(h.conversationId, 'delete it')
     await finish(h)
 
     expect(schemaFailures(h.events)).toEqual([])
@@ -219,9 +221,9 @@ describe('queued messages and abort', () => {
   it('settles once, after the queued run, and shows the pending text', async () => {
     const hold = gate()
     const h = await open([hold.step, fauxAssistantMessage([fauxText('second')], stop)])
-    const first = h.harness.prompt('one')
+    const first = h.harness.prompt(h.conversationId, 'one')
     await hold.entered
-    const queued = await h.harness.queue('then two', 'followUp')
+    const queued = await h.harness.queue(h.conversationId, 'then two', 'followUp')
     hold.release()
     await first
     await queued.settled
@@ -237,9 +239,9 @@ describe('queued messages and abort', () => {
   it('reports an aborted run as aborted', async () => {
     const hold = gate()
     const h = await open([hold.step])
-    const running = h.harness.prompt('long task')
+    const running = h.harness.prompt(h.conversationId, 'long task')
     await hold.entered
-    await h.harness.abort()
+    await h.harness.abort(h.conversationId)
     await running
     await finish(h)
 
@@ -257,7 +259,7 @@ describe('attaching and detaching', () => {
     await h.detach()
     const afterStop = h.events.length
     await h.detach()
-    await h.harness.prompt('later')
+    await h.harness.prompt(h.conversationId, 'later')
     expect(h.events.length).toBe(afterStop)
     await h.harness.close()
   })
