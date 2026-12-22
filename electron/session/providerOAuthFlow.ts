@@ -26,6 +26,7 @@ export interface ProviderOAuthFlowDeps {
   emitLoginEvent: (event: ProviderLoginEvent) => void
   openExternal?: (url: string) => Promise<void> | void
   onLoginSuccess?: (providerId: string) => Promise<void> | void
+  onSettled?: (providerId: string) => void
   onError?: (message: string) => void
 }
 
@@ -33,6 +34,7 @@ export interface ProviderOAuthFlow {
   loginProvider(providerId: string): void
   resolveProviderPrompt(providerId: string, value: string): void
   cancelProviderLogin(providerId?: string): void
+  waitForLoginSettled(providerId: string): Promise<void>
   cancelAllLogins(): void
 }
 
@@ -50,6 +52,7 @@ function formatUserFacingOAuthError(raw: string): string {
 export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOAuthFlow {
   let activeLogin: ActiveLogin | null = null
   let pendingPrompt: PendingPrompt | null = null
+  const inFlightRuns = new Map<string, Set<Promise<void>>>()
 
   const isCurrent = (controller: AbortController): boolean =>
     activeLogin?.controller === controller && !controller.signal.aborted
@@ -131,7 +134,7 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
       const controller = new AbortController()
       activeLogin = { providerId, controller }
 
-      void (async () => {
+      const run = (async () => {
         try {
           const runtime = await deps.getModelsRuntime()
           if (!isCurrent(controller)) return
@@ -212,9 +215,26 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
           deps.onError?.(`[providers] OAuth login failed for ${providerId}: ${message}`)
         } finally {
           if (pendingPrompt?.controller === controller) pendingPrompt = null
-          if (activeLogin?.controller === controller) activeLogin = null
+          if (activeLogin?.controller === controller) {
+            activeLogin = null
+            deps.onSettled?.(providerId)
+          }
         }
       })()
+      let set = inFlightRuns.get(providerId)
+      if (!set) {
+        set = new Set<Promise<void>>()
+        inFlightRuns.set(providerId, set)
+      }
+      set.add(run)
+      void run
+        .finally(() => {
+          const current = inFlightRuns.get(providerId)
+          if (!current) return
+          current.delete(run)
+          if (current.size === 0) inFlightRuns.delete(providerId)
+        })
+        .catch(() => undefined)
     },
 
     resolveProviderPrompt(providerId: string, value: string): void {
@@ -226,6 +246,14 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
     },
 
     cancelProviderLogin,
+
+    async waitForLoginSettled(providerId: string): Promise<void> {
+      while (true) {
+        const set = inFlightRuns.get(providerId)
+        if (!set || set.size === 0) return
+        await Promise.allSettled([...set])
+      }
+    },
 
     cancelAllLogins(): void {
       cancelProviderLogin()

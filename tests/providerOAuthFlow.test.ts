@@ -236,4 +236,61 @@ describe('createProviderOAuthFlow', () => {
     expect(seenSignal?.aborted).toBe(true)
     expect(h.events.some((e) => e.type === 'error' || e.type === 'success')).toBe(false)
   })
+
+  it('tracks overlapping cancelled + restarted runs and sync/onSettled throws without leaking or deadlocking waitForLoginSettled', async () => {
+    const run1Gate: { release: (() => void) | null } = { release: null }
+    let callCount = 0
+    const settled: string[] = []
+    const onSettled = vi.fn(() => {
+      throw new Error('observer threw')
+    })
+    const flow = createProviderOAuthFlow({
+      getModelsRuntime: async () => ({
+        loginOAuth: async () => {
+          callCount += 1
+          if (callCount === 1) {
+            await new Promise<void>((resolve) => {
+              run1Gate.release = resolve
+            })
+            settled.push('run1')
+            return
+          }
+          settled.push('run2-failed')
+          throw new Error('rate limit')
+        },
+      }),
+      emitLoginEvent: () => undefined,
+      onSettled,
+    })
+
+    flow.loginProvider('anthropic')
+    await flushMicrotasks()
+    // Restart same provider while run1 is still unwinding; run2 fails fast.
+    flow.loginProvider('anthropic')
+    await flushMicrotasks(6)
+    expect(settled).toEqual(['run2-failed'])
+
+    let waitedDone = false
+    const waitPromise = flow.waitForLoginSettled('anthropic').then(() => {
+      waitedDone = true
+    })
+    await flushMicrotasks(4)
+    expect(waitedDone).toBe(false)
+
+    run1Gate.release?.()
+    await waitPromise
+    expect(waitedDone).toBe(true)
+    expect(onSettled).toHaveBeenCalledTimes(1)
+    expect(settled).toEqual(['run2-failed', 'run1'])
+
+    // Synchronous getModelsRuntime throw must also clean up without spinning waitForLoginSettled.
+    const syncThrowFlow = createProviderOAuthFlow({
+      getModelsRuntime: () => {
+        throw new Error('sync boom')
+      },
+      emitLoginEvent: () => undefined,
+    })
+    syncThrowFlow.loginProvider('openai')
+    await syncThrowFlow.waitForLoginSettled('openai')
+  })
 })

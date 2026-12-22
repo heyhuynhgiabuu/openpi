@@ -1,8 +1,11 @@
 import { createSignal, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { McpExposure, McpSaveServerRequest } from '../../lib/ipc'
 import { Button } from '../ui/button'
 import { Select, type SelectOption } from '../ui/select'
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs'
+import { McpStdioConfirmDialog, type McpStdioConfirmTarget } from './McpStdioConfirmDialog'
+import { parseKeyValueLines } from './mcpFormHelpers'
 
 interface McpServerFormProps {
   onSaved: () => void
@@ -16,37 +19,6 @@ export const MCP_EXPOSURE_OPTIONS: readonly SelectOption<McpExposure>[] = [
   { value: 'hidden', label: 'Hidden' },
 ]
 
-function parseKeyValueLines(
-  raw: string,
-  separator: '=' | ':'
-): { ok: true; record?: Record<string, string> } | { ok: false; error: string } {
-  const lines = raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-  if (lines.length === 0) return { ok: true }
-  const record: Record<string, string> = {}
-  for (const line of lines) {
-    const idx = line.indexOf(separator)
-    if (idx <= 0) {
-      return {
-        ok: false,
-        error:
-          separator === '='
-            ? 'Each environment variable must use KEY=VALUE format.'
-            : 'Each HTTP header must use Header-Name: value format.',
-      }
-    }
-    const key = line.slice(0, idx).trim()
-    const value = line.slice(idx + 1).trim()
-    if (!key) {
-      return { ok: false, error: 'Keys cannot be empty.' }
-    }
-    record[key] = value
-  }
-  return { ok: true, record }
-}
-
 export function McpServerForm(props: McpServerFormProps) {
   const [transport, setTransport] = createSignal<'stdio' | 'http'>('stdio')
   const [name, setName] = createSignal('')
@@ -59,6 +31,27 @@ export function McpServerForm(props: McpServerFormProps) {
   const [headersText, setHeadersText] = createSignal('')
   const [saving, setSaving] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+  const [pendingPayload, setPendingPayload] = createSignal<McpSaveServerRequest | null>(null)
+  const [confirmTarget, setConfirmTarget] = createSignal<McpStdioConfirmTarget | null>(null)
+
+  const commitSave = async (payload: McpSaveServerRequest) => {
+    setSaving(true)
+    try {
+      const result = await window.openpi.saveMcpServer(payload)
+      if (result.ok) {
+        props.onSaved()
+        return
+      }
+      if (result.cancelled) return
+      setError(result.error ?? 'Failed to save MCP server.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save MCP server.')
+    } finally {
+      setSaving(false)
+      setPendingPayload(null)
+      setConfirmTarget(null)
+    }
+  }
 
   const handleSubmit = async (event: SubmitEvent) => {
     event.preventDefault()
@@ -119,20 +112,20 @@ export function McpServerForm(props: McpServerFormProps) {
       payload = httpPayload
     }
 
-    setSaving(true)
-    try {
-      const result = await window.openpi.saveMcpServer(payload)
-      if (result.ok) {
-        props.onSaved()
-        return
-      }
-      if (result.cancelled) return
-      setError(result.error ?? 'Failed to save MCP server.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save MCP server.')
-    } finally {
-      setSaving(false)
+    if (runtimeCapabilities().isWebMode && payload.transport === 'stdio') {
+      setPendingPayload(payload)
+      setConfirmTarget({
+        title: 'Add local MCP server',
+        name: payload.name,
+        command: payload.command,
+        args: payload.args,
+        cwd: payload.cwd,
+        actionNote:
+          'This will be saved to ~/.pi/agent/mcp.json and run as a local process on the daemon host across restarts.',
+      })
+      return
     }
+    await commitSave(payload)
   }
 
   return (
@@ -276,6 +269,18 @@ export function McpServerForm(props: McpServerFormProps) {
           {saving() ? 'Saving…' : 'Save server'}
         </Button>
       </div>
+      <McpStdioConfirmDialog
+        target={confirmTarget()}
+        busy={saving()}
+        onCancel={() => {
+          setPendingPayload(null)
+          setConfirmTarget(null)
+        }}
+        onConfirm={() => {
+          const payload = pendingPayload()
+          if (payload) void commitSave(payload)
+        }}
+      />
     </form>
   )
 }

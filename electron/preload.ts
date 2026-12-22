@@ -8,4 +8,10 @@ import { api } from './preload/api'
  */
 contextBridge.exposeInMainWorld('openpi', api)
 
-export type OpenPiAPI = typeof api
+export type OpenPiAPI = typeof api & {
+  getMcpStdioConfirmInfo?: (input: { name: string }) => Promise<{
+    name: string
+    command: string
+    cwd?: string
+  } | null>
+}

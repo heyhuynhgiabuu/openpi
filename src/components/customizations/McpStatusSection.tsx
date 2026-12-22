@@ -1,5 +1,6 @@
 import { Plus, RotateCcw, X } from '@/lib/icons'
 import { createMemo, createSignal, For, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type {
   BuiltinToolStatus,
   McpBuiltinStatus,
@@ -9,6 +10,7 @@ import type {
 import { Button } from '../ui/button'
 import { McpServerForm } from './McpServerForm'
 import { McpServerRow } from './McpServerRow'
+import { McpStdioConfirmDialog, type McpStdioConfirmTarget } from './McpStdioConfirmDialog'
 
 interface McpStatusSectionProps {
   status?: McpBuiltinStatus
@@ -33,6 +35,11 @@ export function McpStatusSection(props: McpStatusSectionProps) {
   const [busyName, setBusyName] = createSignal<string | null>(null)
   const [confirmRemove, setConfirmRemove] = createSignal<string | null>(null)
   const [reloading, setReloading] = createSignal(false)
+  const [pendingUpdate, setPendingUpdate] = createSignal<{
+    server: McpServerStatus
+    patch: { enabled?: boolean; exposure?: McpExposure }
+    target: McpStdioConfirmTarget
+  } | null>(null)
   const addButtonVariant = createMemo(() => (adding() ? 'secondary' : 'default'))
 
   const handleReload = async () => {
@@ -48,7 +55,7 @@ export function McpStatusSection(props: McpStatusSectionProps) {
     }
   }
 
-  const handleUpdate = async (
+  const commitUpdate = async (
     server: McpServerStatus,
     patch: { enabled?: boolean; exposure?: McpExposure }
   ) => {
@@ -64,7 +71,56 @@ export function McpStatusSection(props: McpStatusSectionProps) {
       props.onError?.(err instanceof Error ? err.message : 'Failed to update MCP server.')
     } finally {
       setBusyName(null)
+      setPendingUpdate(null)
     }
+  }
+
+  const handleUpdate = async (
+    server: McpServerStatus,
+    patch: { enabled?: boolean; exposure?: McpExposure }
+  ) => {
+    const activatesStdio =
+      runtimeCapabilities().isWebMode &&
+      server.transport === 'stdio' &&
+      ((!server.enabled &&
+        patch.enabled === true &&
+        (patch.exposure ?? server.exposure) !== 'hidden') ||
+        (server.enabled &&
+          server.exposure === 'hidden' &&
+          patch.exposure !== undefined &&
+          patch.exposure !== 'hidden'))
+    if (activatesStdio) {
+      setBusyName(server.name)
+      try {
+        const info = await window.openpi.getMcpStdioConfirmInfo?.({ name: server.name })
+        if (!info) {
+          props.onError?.('Unable to verify local MCP server command before enabling.')
+          return
+        }
+        setPendingUpdate({
+          server,
+          patch,
+          target: {
+            title: 'Enable local MCP server',
+            name: info.name,
+            command: info.command,
+            cwd: info.cwd,
+            actionNote:
+              'This will start the local process configured in ~/.pi/agent/mcp.json on the daemon host across restarts.',
+          },
+        })
+      } catch (err) {
+        props.onError?.(
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify local MCP server command before enabling.'
+        )
+      } finally {
+        setBusyName(null)
+      }
+      return
+    }
+    await commitUpdate(server, patch)
   }
 
   const handleRemove = async (name: string) => {
@@ -192,6 +248,15 @@ export function McpStatusSection(props: McpStatusSectionProps) {
               </div>
             </Show>
           </section>
+          <McpStdioConfirmDialog
+            target={pendingUpdate()?.target ?? null}
+            busy={busyName() !== null}
+            onCancel={() => setPendingUpdate(null)}
+            onConfirm={() => {
+              const pending = pendingUpdate()
+              if (pending) void commitUpdate(pending.server, pending.patch)
+            }}
+          />
         </div>
       )}
     </Show>

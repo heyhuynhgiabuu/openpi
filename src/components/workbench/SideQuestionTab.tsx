@@ -75,7 +75,7 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
   onCleanup(() => {
     unsubscribe?.()
     const current = activeRequestId()
-    if (current) void window.openpi.sideQuestion?.abort(current)
+    if (current) void window.openpi.sideQuestion?.abort(current).catch(() => undefined)
   })
 
   const sendQuestion = (rawQuestion: string) => {
@@ -87,7 +87,9 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
       .slice(-16)
       .map((m) => ({ role: m.role, text: m.text }))
 
-    const requestId = `btw-${Date.now()}-${++seq}`
+    const requestId = globalThis.crypto?.randomUUID
+      ? `btw-${globalThis.crypto.randomUUID()}`
+      : `btw-${Date.now()}-${++seq}`
     setActiveRequestId(requestId)
     setInput('')
     setAttachedFiles([])
@@ -139,7 +141,7 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
 
   const handleStop = () => {
     const current = activeRequestId()
-    if (current) void window.openpi.sideQuestion?.abort(current)
+    if (current) void window.openpi.sideQuestion?.abort(current).catch(() => undefined)
   }
 
   const handleClear = () => {

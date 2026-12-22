@@ -12,6 +12,7 @@ import type { RemoteCapabilities } from './protocol'
 import {
   formatSseFrame,
   REMOTE_EVENT_TYPES,
+  replayInitialGlobalFrames,
   startClientStreams,
   type RemoteConversationEventSubscriber,
   type SseHubExtraOptions,
@@ -72,12 +73,7 @@ export class SseHub {
     for (const client of [...this.clients]) this.detach(client)
   }
 
-  /**
-   * Adopts an already-authenticated response as an SSE stream. server.ts has
-   * settled the 200 + text/event-stream head before calling; from here the
-   * stream is write-only — no request data is ever read again. The stream
-   * opens with one gate snapshot so a reconnecting client is current at once.
-   */
+  /** Adopts an authenticated response as an SSE stream and sends an initial gate snapshot. */
   attach(response: ServerResponse, deviceId: number): void {
     this.attachClient(response, deviceId, null)
   }
@@ -120,10 +116,13 @@ export class SseHub {
       if (!this.clients.has(client)) return
     }
     if (conversationId === null) {
-      for (const req of this.extra?.getPendingExtensionUiRequests?.() ?? []) {
-        this.writeFrame(client, formatSseFrame('extension_ui_request', req))
-        if (!this.clients.has(client)) return
-      }
+      replayInitialGlobalFrames({
+        deviceId,
+        extra: this.extra,
+        isAlive: () => this.clients.has(client),
+        writeFrame: (frame) => this.writeFrame(client, frame),
+      })
+      if (!this.clients.has(client)) return
     }
     this.attachView(client)
     if (this.clients.size > 0 && !this.keepalive) {
@@ -205,25 +204,33 @@ export class SseHub {
       summary,
     })
   }
-
   broadcastConversationEvent(conversationId: number, event: Record<string, unknown>): void {
     const frame = formatSseFrame('session_event', { conversationId, event })
     for (const client of [...this.clients]) {
       if (client.conversationId === conversationId) this.writeFrame(client, frame)
     }
   }
-
   clientCount(): number {
     return this.clients.size
   }
-
-  private broadcast(type: string, data: unknown): void {
+  hasGlobalDeviceClient(deviceId: number): boolean {
+    for (const client of this.clients) {
+      if (client.deviceId === deviceId && client.conversationId === null) return true
+    }
+    return false
+  }
+  sendToDevice(deviceId: number, type: string, data: unknown): void {
     const frame = formatSseFrame(type, data)
     for (const client of [...this.clients]) {
-      this.writeFrame(client, frame)
+      if (client.deviceId === deviceId && client.conversationId === null) {
+        this.writeFrame(client, frame)
+      }
     }
   }
-
+  private broadcast(type: string, data: unknown): void {
+    const frame = formatSseFrame(type, data)
+    for (const client of [...this.clients]) this.writeFrame(client, frame)
+  }
   private broadcastGlobal(type: string, data: unknown): void {
     const frame = formatSseFrame(type, data)
     for (const client of [...this.clients]) {
@@ -248,11 +255,8 @@ export class SseHub {
   }
 
   private keepaliveTick(): void {
-    for (const client of [...this.clients]) {
-      this.writeFrame(client, ': keepalive\n\n')
-    }
+    for (const client of [...this.clients]) this.writeFrame(client, ': keepalive\n\n')
   }
-
   private attachView(client: SseClient): void {
     startClientStreams({
       client,
@@ -263,7 +267,6 @@ export class SseHub {
       subscribeConversationEvents: this.extra?.subscribeConversationEvents,
     })
   }
-
   private cleanupClient(client: SseClient): void {
     this.clients.delete(client)
     if (this.clients.size === 0 && this.keepalive) {
@@ -278,7 +281,6 @@ export class SseHub {
     client.stopEvents = null
     if (stopEvents) void stopEvents().catch(() => undefined)
   }
-
   private detach(client: SseClient): void {
     this.cleanupClient(client)
     try {

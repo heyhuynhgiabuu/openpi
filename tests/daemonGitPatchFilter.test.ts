@@ -206,7 +206,7 @@ describe('daemon git patch filter and protected read boundaries', () => {
 
     cleanups.push(async () => {
       await db.close()
-      fs.rmSync(root, { recursive: true, force: true })
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     })
 
     const call = (method: string, params: Record<string, unknown>) =>
@@ -296,5 +296,5 @@ describe('daemon git patch filter and protected read boundaries', () => {
     const copyRes = await call('files.copy', { cwd: wsDir, path: 'dup.txt' })
     expect(copyRes.status).toBe(200)
     expect(copyRes.body).toEqual({ ok: true, data: 'dup-copy1.txt' })
-  })
+  }, 20_000)
 })

@@ -61,6 +61,64 @@ export function makeRequestId(): string {
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+export const ACTIVE_SESSION_STORAGE_KEY = 'openpi:web:activeSession'
+
+export interface ReplayChannel<T> {
+  emit(payload: T): void
+  subscribe(listener: (payload: T) => void): () => void
+  clear(): void
+}
+
+export function createReplayChannel<T>(): ReplayChannel<T> {
+  const listeners = new Set<(payload: T) => void>()
+  let undelivered: T | null = null
+  return {
+    emit(payload) {
+      if (listeners.size === 0) {
+        undelivered = payload
+        return
+      }
+      undelivered = null
+      for (const listener of [...listeners]) listener(payload)
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      const pending = undelivered
+      if (pending !== null) {
+        queueMicrotask(() => {
+          // Keep `undelivered` until a newer emit so every early subscriber receives SessionReady.
+          if (listeners.has(listener) && undelivered === pending) listener(pending)
+        })
+      }
+      return () => void listeners.delete(listener)
+    },
+    clear() {
+      listeners.clear()
+      undelivered = null
+    },
+  }
+}
+
+export function readStoredActiveSession(): string | null {
+  try {
+    return typeof sessionStorage !== 'undefined'
+      ? sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function writeStoredActiveSession(sessionPath: string | null): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    if (sessionPath) sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionPath)
+    else sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function parseConversationPath(sessionPath: string): number {
   const id = parseDurableConversationId(sessionPath)
   if (id === null) throw new Error('Only durable sessions are supported in Web mode')

@@ -3,8 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { getFileTree, getGitHistory, getGitRefs, getGitRemoteUrl } from '../electron/git/gitHost'
-import { isExistingNonGitDir } from '../electron/git/gitInternal'
+import {
+  getFileTree,
+  getGitHistory,
+  getGitRefs,
+  getGitRemoteUrl,
+  getGitStatus,
+} from '../electron/git/gitHost'
+import { isExistingNonGitDir, isNotGitRepoError } from '../electron/git/gitInternal'
 import { gitHistoryResultSchema, gitRefsResultSchema } from '../src/lib/ipc'
 
 let tmp: string | null = null
@@ -53,6 +59,7 @@ describe('non-git workspace file tree, refs, and history', () => {
     expect(isExistingNonGitDir(nonGitDir)).toBe(true)
     expect(isExistingNonGitDir(join(nonGitDir, 'does-not-exist'))).toBe(false)
     await expect(getGitRemoteUrl(nonGitDir)).resolves.toBeNull()
+    await expect(getGitStatus(nonGitDir)).rejects.toSatisfy(isNotGitRepoError)
 
     mkdirSync(join(nonGitDir, '.git'))
     expect(isExistingNonGitDir(nonGitDir)).toBe(false)

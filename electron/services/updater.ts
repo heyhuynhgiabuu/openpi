@@ -11,13 +11,13 @@
  * startup, then use checkForAppUpdate() on demand.
  */
 
-import fs from 'node:fs'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { app, shell } from 'electron'
 import log from 'electron-log'
 import { autoUpdater } from 'electron-updater'
 import type { AppUpdateStatus } from '../../src/lib/ipc'
+import { readChangelogFromPaths } from './changelogReader'
 
 // ─── Logging ─────────────────────────────────────────────────────────────────
 
@@ -198,15 +198,5 @@ export function readChangelog(): string | null {
     ? [path.join(process.resourcesPath, 'CHANGELOG.md')]
     : [path.join(__dirname, '../../CHANGELOG.md'), path.join(process.cwd(), 'CHANGELOG.md')]
 
-  for (const candidate of candidates) {
-    try {
-      if (fs.existsSync(candidate)) {
-        return fs.readFileSync(candidate, 'utf8')
-      }
-    } catch {
-      /* try next */
-    }
-  }
-
-  return null
+  return readChangelogFromPaths(candidates)
 }

@@ -214,6 +214,7 @@ export async function startOpenPiDaemon(
             if (deviceId === localAttach.deviceId) removeLocalAttachTokenFile(localAttach.tokenPath)
           }
         : undefined,
+      bindProviderOAuth: wired.bindProviderOAuth,
       shellDir: options.shellDir,
       webUiDir: options.webUiDir,
       log,

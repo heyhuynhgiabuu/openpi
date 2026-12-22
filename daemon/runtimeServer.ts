@@ -13,7 +13,10 @@ import type { FileSessionStore } from './fileSession'
 import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
+import { createDaemonSideQuestionController } from './rpc/sideQuestionMethods'
 import { createInteractiveDaemonHandles, type InteractiveDaemonHandles } from './runtimeInteractive'
+import type { DaemonProviderOAuthHooks } from './runtimeStores'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import { buildWebUiManifest, serveWebUiRequest } from './webUi'
 
@@ -39,6 +42,7 @@ export interface StartDaemonHttpOptions {
   readonly getDb: () => SqliteDatabase | undefined
   readonly db: SqliteDatabase
   readonly onDeviceRevoked?: (deviceId: number) => void
+  readonly bindProviderOAuth?: (hooks: DaemonProviderOAuthHooks | null) => void
   readonly shellDir?: string
   readonly webUiDir?: string
   readonly log: (level: 'info' | 'warn' | 'error', text: string) => void
@@ -63,10 +67,37 @@ export async function startDaemonHttpServer(
     allowedOrigins: options.allowedOrigins,
     socketPath: options.bind.kind === 'unix' ? options.bind.socketPath : undefined,
   })
+  const sideQuestion = createDaemonSideQuestionController({
+    dataDir: options.hostConfig.dataDir,
+    agentDir: options.hostConfig.agentDir,
+    sessionIndex: options.sessionIndex,
+    host: options.host,
+    hub: options.hub,
+    getDb: options.getDb,
+  })
+  const providerOAuth = createDaemonProviderOAuthController({
+    host: options.host,
+    hub: options.hub,
+  })
+  options.bindProviderOAuth?.(providerOAuth)
+  const wrappedInteractive: InteractiveDaemonHandles = {
+    ...interactive,
+    dropDevice: (deviceId) => {
+      sideQuestion.dropDevice(deviceId)
+      providerOAuth.dropDevice(deviceId)
+      interactive.dropDevice(deviceId)
+    },
+    closeAll: () => {
+      options.bindProviderOAuth?.(null)
+      sideQuestion.close()
+      providerOAuth.close()
+      interactive.closeAll()
+    },
+  }
   const unsubRevoke = options.auth.onRevoke((deviceId) => {
     options.hub.dropDevice(deviceId)
     options.fileSessions.dropDevice(deviceId)
-    interactive.dropDevice(deviceId)
+    wrappedInteractive.dropDevice(deviceId)
     options.onDeviceRevoked?.(deviceId)
   })
   try {
@@ -90,6 +121,7 @@ export async function startDaemonHttpServer(
         options.hub.broadcastGitStatusChanged(cwd, status),
       uploads: interactive.uploads,
       db: options.db,
+      extraRpcMethods: [...sideQuestion.methods, ...providerOAuth.methods],
       log: options.log,
     }
     const webUiManifest = options.webUiDir ? buildWebUiManifest(options.webUiDir) : null
@@ -120,10 +152,10 @@ export async function startDaemonHttpServer(
       ticketRoutes: interactive.ticketRoutes,
       upgrade: interactive.handleUpgrade,
     })
-    return { server, interactive, unsubRevoke }
+    return { server, interactive: wrappedInteractive, unsubRevoke }
   } catch (error) {
     unsubRevoke()
-    interactive.closeAll()
+    wrappedInteractive.closeAll()
     throw error
   }
 }
