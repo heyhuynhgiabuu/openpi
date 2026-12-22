@@ -96,6 +96,16 @@ describe('scrubStdioCommand', () => {
       'AUTHORIZATION="Bearer" secret123',
       'AUTHORIZATION=Bearer" secret123"',
       'PASSWORD="foo"bar_secret',
+      'TOKEN="Bearer " secret123',
+      'AUTHORIZATION="Authorization: Bearer " secret123',
+      'AUTHORIZATION="Bearer " "secret123"',
+      'TOKEN="Bearer\t" secret123',
+      'TOKEN="Bearer\'" secret123',
+      'AUTHORIZATION=Bearer\\ secret123',
+      'AUTHORIZATION=Bearer"" secret123',
+      "AUTHORIZATION=Bearer'' secret123",
+      'AUTHORIZATION=Bearer\\" secret123',
+      'TOKEN=foo"Bearer"" secret123',
     ]
     for (const arg of failClosedCases) {
       const scrubbed = scrubStdioCommand('npx', [arg])

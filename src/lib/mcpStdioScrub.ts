@@ -2,6 +2,7 @@ const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
 const SECRET_KEYWORD_RE = /(?:token|api[-_]?key|secret|password|auth|bearer|credential)/i
 const KEY_WORD_FLAG_RE = /(?:^--?|[-_])key(?:$|[-_])/i
 const ENV_KEY_WORD_RE = /(?:^|_)key(?:$|_)/i
+const TRAILING_BEARER_RE = /\bbearer["'\\\s]*$/i
 const TOKEN_PREFIX_RE =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{12,})/g
 const MAX_DISPLAY_CHARS = 300
@@ -31,7 +32,7 @@ function scanEnvValueEnd(input: string, valueStart: number): number {
       input[close - 1] !== '\\' &&
       (close + 1 === input.length || /\s/.test(input[close + 1] ?? ''))
     if (!isSimpleClosed) return input.length
-    if (close + 1 < input.length && /\bbearer$/i.test(input.slice(valueStart + 1, close))) {
+    if (close + 1 < input.length && TRAILING_BEARER_RE.test(input.slice(valueStart + 1, close))) {
       return input.length
     }
     return close + 1
@@ -40,7 +41,7 @@ function scanEnvValueEnd(input: string, valueStart: number): number {
   while (valueEnd < input.length && !/\s/.test(input[valueEnd] ?? '')) valueEnd += 1
   if (
     valueEnd > valueStart &&
-    /\bbearer["']?$/i.test(input.slice(valueStart, valueEnd)) &&
+    TRAILING_BEARER_RE.test(input.slice(valueStart, valueEnd)) &&
     valueEnd < input.length
   ) {
     return input.length
