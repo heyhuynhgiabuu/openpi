@@ -1,20 +1,31 @@
-const SECRET_FLAG_NAME_RE =
-  /^--?[A-Za-z0-9_-]*(?:token|api[-_]?key|secret|password|auth|bearer|credential)$/i
-const SECRET_FLAG_EQ_RE =
-  /^(--?[A-Za-z0-9_-]*(?:token|api[-_]?key|secret|password|auth|bearer|credential)[^=]*=)(.+)$/i
-const SECRET_ENV_ASSIGN_RE =
-  /\b([A-Za-z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD|AUTH|BEARER|CREDENTIAL)[A-Za-z0-9_]*)=([^\s]+)/gi
+const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
+const SECRET_KEYWORD_RE = /(?:token|api[-_]?key|secret|password|auth|bearer|credential)/i
+const KEY_SUFFIX_RE = /(?:^--?|[-_])key$/i
+const ENV_ASSIGN_RE = /\b([A-Za-z0-9_]+)=(?:"[^"]*"|'[^']*'|[^\s]+)/g
 const BEARER_RE = /\bBearer\s+\S+/gi
 const TOKEN_PREFIX_RE =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{12,})/g
 const MAX_DISPLAY_CHARS = 300
 
+function isSecretFlagName(name: string): boolean {
+  return FLAG_NAME_RE.test(name) && (SECRET_KEYWORD_RE.test(name) || KEY_SUFFIX_RE.test(name))
+}
+
+function isSecretEnvKey(key: string): boolean {
+  return SECRET_KEYWORD_RE.test(key) || /KEY$/i.test(key)
+}
+
 export function scrubStdioToken(raw: string): string {
-  const flagMatch = SECRET_FLAG_EQ_RE.exec(raw)
-  if (flagMatch) return `${flagMatch[1]}[REDACTED]`
+  const eqIdx = raw.indexOf('=')
+  if (eqIdx > 0 && eqIdx + 1 < raw.length) {
+    const lhs = raw.slice(0, eqIdx)
+    if (isSecretFlagName(lhs)) return `${lhs}=[REDACTED]`
+  }
   return raw
     .replace(BEARER_RE, 'Bearer [REDACTED]')
-    .replace(SECRET_ENV_ASSIGN_RE, '$1=[REDACTED]')
+    .replace(ENV_ASSIGN_RE, (match, key: string) =>
+      isSecretEnvKey(key) ? `${key}=[REDACTED]` : match
+    )
     .replace(TOKEN_PREFIX_RE, '[REDACTED]')
 }
 
@@ -27,7 +38,7 @@ export function scrubStdioCommand(command: string, args: readonly string[] = [])
       redactNext = false
       continue
     }
-    if (SECRET_FLAG_NAME_RE.test(arg)) {
+    if (isSecretFlagName(arg)) {
       parts.push(arg)
       redactNext = true
       continue

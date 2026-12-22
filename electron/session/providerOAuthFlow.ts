@@ -134,8 +134,7 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
       const controller = new AbortController()
       activeLogin = { providerId, controller }
 
-      let run!: Promise<void>
-      run = (async () => {
+      const run = (async () => {
         try {
           const runtime = await deps.getModelsRuntime()
           if (!isCurrent(controller)) return
@@ -220,11 +219,6 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
             activeLogin = null
             deps.onSettled?.(providerId)
           }
-          const set = inFlightRuns.get(providerId)
-          if (set) {
-            set.delete(run)
-            if (set.size === 0) inFlightRuns.delete(providerId)
-          }
         }
       })()
       let set = inFlightRuns.get(providerId)
@@ -233,6 +227,14 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
         inFlightRuns.set(providerId, set)
       }
       set.add(run)
+      void run
+        .finally(() => {
+          const current = inFlightRuns.get(providerId)
+          if (!current) return
+          current.delete(run)
+          if (current.size === 0) inFlightRuns.delete(providerId)
+        })
+        .catch(() => undefined)
     },
 
     resolveProviderPrompt(providerId: string, value: string): void {

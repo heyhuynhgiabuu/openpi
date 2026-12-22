@@ -11,6 +11,7 @@ import type { DurableMainHost } from '../electron/session/durableMainTypes'
 import { createNotificationStore } from '../electron/session/notificationStore'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { McpStatusSection } from '../src/components/customizations/McpStatusSection'
+import { scrubStdioCommand } from '../src/lib/mcpStdioScrub'
 import {
   resetRuntimeCapabilities,
   setRuntimeCapabilities,
@@ -93,10 +94,14 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
                 'srv',
                 '--token',
                 'tok123',
+                '--github-token',
+                'ghflagspace999',
+                '--auth-key',
+                'k1secret',
                 '--github-token=ghflag999',
                 'TOKEN=baretok999',
                 'SECRET=baresec999',
-                'PASSWORD=barepw999',
+                'PASSWORD="my secret"',
                 'GITHUB_TOKEN=ghp_1234567890',
               ],
               cwd: '/tmp/mcp-dir',
@@ -118,12 +123,19 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
       )
       expect(confirmInfo.status).toBe(200)
       const confirmData = (confirmInfo.body as { data: { command: string; cwd?: string } }).data
-      expect(confirmData.command).not.toContain('tok123')
-      expect(confirmData.command).not.toContain('ghflag999')
-      expect(confirmData.command).not.toContain('baretok999')
-      expect(confirmData.command).not.toContain('baresec999')
-      expect(confirmData.command).not.toContain('barepw999')
-      expect(confirmData.command).not.toContain('ghp_1234567890')
+      for (const secret of [
+        'tok123',
+        'ghflagspace999',
+        'k1secret',
+        'ghflag999',
+        'baretok999',
+        'baresec999',
+        'my secret',
+        'ghp_1234567890',
+      ]) {
+        expect(confirmData.command).not.toContain(secret)
+      }
+      expect(scrubStdioCommand('npx', ['--token=line1\nline2'])).toBe('npx --token=[REDACTED]')
       expect(confirmData.command).toContain('[REDACTED]')
       expect(confirmData.cwd).toBe('/tmp/mcp-dir')
 
@@ -250,9 +262,8 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     // Fails closed if getMcpStdioConfirmInfo returns null, rejects, or is undefined.
     getMcpStdioConfirmInfo.mockResolvedValueOnce(null as never)
     await fireEvent.click(getByRole('switch', { name: 'Enable off_stdio' }))
-    await vi.waitFor(() => expect(getMcpStdioConfirmInfo).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(onError).toHaveBeenCalled()
     expect(updateMcpServer).toHaveBeenCalledTimes(1)
 
     getMcpStdioConfirmInfo.mockRejectedValueOnce(new Error('rpc boom'))
