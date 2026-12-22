@@ -1,5 +1,7 @@
 const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
-const SECRET_KEYWORD_RE = /(?:token|api[-_]?key|secret|password|auth|bearer|credential)/i
+const SECRET_KEYWORD_RE =
+  /(?:token|api[-_]?key|secret|password|passwd|pwd|auth|bearer|credential|(?:^|[-_])pat(?:$|[-_]))/i
+const SHELL_EVAL_FLAG_RE = /^(?:-[a-zA-Z]*[ce]|\/[cC]|--eval|--command)$/
 const KEY_WORD_FLAG_RE = /(?:^--?|[-_])key(?:$|[-_])/i
 const ENV_KEY_WORD_RE = /(?:^|_)key(?:$|_)/i
 const TRAILING_BEARER_RE = /\bbearer["'\\\s]*$/i
@@ -76,6 +78,33 @@ function scrubEnvAssignments(input: string): string {
   return out.join('')
 }
 
+function scrubInlineSecretFlags(input: string): string {
+  const re = /(?:^|\s)(--?[A-Za-z0-9][A-Za-z0-9_-]*|\/[cC])\s+/g
+  const out: string[] = []
+  let cursor = 0
+  let match = re.exec(input)
+  while (match !== null) {
+    const flag = match[1] ?? ''
+    const valueStart = match.index + match[0].length
+    if (SHELL_EVAL_FLAG_RE.test(flag)) {
+      out.push(input.slice(cursor, valueStart), '[REDACTED]')
+      return out.join('')
+    }
+    if (isSecretFlagName(flag)) {
+      const valueEnd = scanEnvValueEnd(input, valueStart)
+      if (valueEnd > valueStart) {
+        out.push(input.slice(cursor, valueStart), '[REDACTED]')
+        cursor = valueEnd
+        re.lastIndex = valueEnd
+      }
+    }
+    match = re.exec(input)
+  }
+  if (cursor === 0) return input
+  out.push(input.slice(cursor))
+  return out.join('')
+}
+
 function scrubBearerTokens(input: string): string {
   const match = /\bBearer\s+/i.exec(input)
   if (!match) return input
@@ -88,9 +117,14 @@ export function scrubStdioToken(raw: string): string {
   const eqIdx = raw.indexOf('=')
   if (eqIdx > 0 && eqIdx + 1 < raw.length) {
     const lhs = raw.slice(0, eqIdx)
-    if (isSecretFlagName(lhs)) return `${lhs}=[REDACTED]`
+    if (isSecretFlagName(lhs) || lhs === '--eval' || lhs === '--command') {
+      return `${lhs}=[REDACTED]`
+    }
   }
-  return scrubBearerTokens(scrubEnvAssignments(raw)).replace(TOKEN_PREFIX_RE, '[REDACTED]')
+  return scrubBearerTokens(scrubInlineSecretFlags(scrubEnvAssignments(raw))).replace(
+    TOKEN_PREFIX_RE,
+    '[REDACTED]'
+  )
 }
 
 export function scrubStdioCommand(command: string, args: readonly string[] = []): string {
@@ -102,7 +136,7 @@ export function scrubStdioCommand(command: string, args: readonly string[] = [])
       redactNext = false
       continue
     }
-    if (isSecretFlagName(arg)) {
+    if (isSecretFlagName(arg) || SHELL_EVAL_FLAG_RE.test(arg)) {
       parts.push(arg)
       redactNext = true
       continue

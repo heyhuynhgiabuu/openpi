@@ -17,7 +17,7 @@ import { SessionIndexStore } from '../electron/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), prefix)))
+  const dir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), prefix)))
   tempDirs.push(dir)
   return dir
 }
@@ -25,7 +25,7 @@ function makeTempDir(prefix: string): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
-    if (dir) rmSync(dir, { recursive: true, force: true })
+    if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })
 

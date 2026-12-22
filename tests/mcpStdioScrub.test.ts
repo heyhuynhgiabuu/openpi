@@ -134,6 +134,27 @@ describe('scrubStdioCommand', () => {
     expect(scrubStdioCommand('npx', ['--github-token=secret999'])).toBe(
       'npx --github-token=[REDACTED]'
     )
+    expect(scrubStdioCommand('sh', ['-c', 'mcp-server --token plain-secret'])).toBe(
+      'sh -c [REDACTED]'
+    )
+    expect(scrubStdioCommand('bash', ['-lc', 'mcp-server --pat hunter2'])).toBe(
+      'bash -lc [REDACTED]'
+    )
+    expect(scrubStdioCommand('node', ['-e', 'console.log(process.env.SECRET)'])).toBe(
+      'node -e [REDACTED]'
+    )
+    expect(scrubStdioCommand('cmd', ['/c', 'mcp-server --token secret'])).toBe('cmd /c [REDACTED]')
+    expect(scrubStdioCommand('pwsh', ['--command=mcp-server --token secret'])).toBe(
+      'pwsh --command=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['mcp-server --token plain-secret'])).toBe(
+      'npx mcp-server --token [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['--pat', 'hunter2'])).toBe('npx --pat [REDACTED]')
+    expect(scrubStdioCommand('npx', ['GITHUB_PAT=hunter2'])).toBe('npx GITHUB_PAT=[REDACTED]')
+    expect(
+      scrubStdioCommand('npx', ['--path', '/tmp/a', '--pattern', 'foo', 'PATCH_LEVEL=1'])
+    ).toBe('npx --path /tmp/a --pattern foo PATCH_LEVEL=1')
     expect(scrubStdioCommand('npx', ['--token=line1\nline2'])).toBe('npx --token=[REDACTED]')
     expect(scrubStdioCommand('npx', ['--monkey', 'banana'])).toBe('npx --monkey banana')
     expect(scrubStdioCommand('npx', ['--monkey=banana'])).toBe('npx --monkey=banana')
@@ -154,6 +175,8 @@ describe('scrubStdioCommand', () => {
     scrubStdioCommand('npx', ['Bearer "' + 'x'.repeat(20_000)])
     scrubStdioCommand('npx', ['Bearer ' + 'a '.repeat(20_000)])
     scrubStdioCommand('npx', ['FOO="Bearer ""Bearer " ' + 'Bearer " " '.repeat(12_000)])
+    scrubStdioCommand('npx', [' ' + '-'.repeat(20_000) + '!'])
+    scrubStdioCommand('npx', ['--token '.repeat(10_000)])
     scrubStdioCommand('npx', ['A=x'.repeat(30_000)])
     expect(performance.now() - start).toBeLessThan(250)
   })

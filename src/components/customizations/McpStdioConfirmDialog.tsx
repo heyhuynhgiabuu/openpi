@@ -20,14 +20,53 @@ interface McpStdioConfirmDialogProps {
   onCancel: () => void
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 export function McpStdioConfirmDialog(props: McpStdioConfirmDialogProps) {
+  let dialogEl: HTMLDivElement | undefined
+
   createTrackedEffect(() => {
     if (!props.target) return
+    let active = true
+    const prevFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    queueMicrotask(() => {
+      if (active) dialogEl?.focus()
+    })
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !props.busy) props.onCancel()
+      if (event.key === 'Escape' && !props.busy) {
+        event.preventDefault()
+        props.onCancel()
+        return
+      }
+      if (event.key === 'Tab' && dialogEl) {
+        const focusables = [...dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
+        if (focusables.length === 0) {
+          event.preventDefault()
+          dialogEl.focus()
+          return
+        }
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        const current = document.activeElement
+        if (event.shiftKey) {
+          if (current === first || current === dialogEl || !dialogEl.contains(current)) {
+            event.preventDefault()
+            last.focus()
+          }
+        } else if (current === last || !dialogEl.contains(current)) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
     }
     document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    return () => {
+      active = false
+      document.removeEventListener('keydown', onKeyDown)
+      if (prevFocused?.isConnected) prevFocused.focus()
+    }
   })
 
   return (
@@ -42,7 +81,11 @@ export function McpStdioConfirmDialog(props: McpStdioConfirmDialogProps) {
             if (e.target === e.currentTarget && !props.busy) props.onCancel()
           }}
         >
-          <div class="w-full max-w-md rounded-[var(--r-lg)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-4 shadow-xl">
+          <div
+            ref={dialogEl}
+            tabindex={-1}
+            class="w-full max-w-md rounded-[var(--r-lg)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-4 shadow-xl outline-none"
+          >
             <h3 id="mcp-stdio-confirm-title" class="text-sm font-semibold text-[var(--ink)]">
               {target().title}
             </h3>
