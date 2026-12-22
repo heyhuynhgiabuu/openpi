@@ -2,7 +2,7 @@ const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
 const SECRET_KEYWORD_RE = /(?:token|api[-_]?key|secret|password|auth|bearer|credential)/i
 const KEY_WORD_FLAG_RE = /(?:^--?|[-_])key(?:$|[-_])/i
 const ENV_KEY_WORD_RE = /(?:^|_)key(?:$|_)/i
-const BEARER_RE = /\bBearer\s+\S+/gi
+const BEARER_RE = /\bBearer\s+[^\s"']+/gi
 const TOKEN_PREFIX_RE =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{12,})/g
 const MAX_DISPLAY_CHARS = 300
@@ -12,15 +12,15 @@ function isSecretFlagName(name: string): boolean {
 }
 
 function isSecretEnvKey(key: string): boolean {
-  return SECRET_KEYWORD_RE.test(key) || ENV_KEY_WORD_RE.test(key)
+  return (
+    SECRET_KEYWORD_RE.test(key) || ENV_KEY_WORD_RE.test(key) || /[a-z0-9]Key(?:$|[A-Z_])/.test(key)
+  )
 }
 
 function scrubEnvAssignments(input: string): string {
   const re = /\b([A-Za-z0-9_]+)=/g
   const out: string[] = []
   let cursor = 0
-  let noDoubleQuote = false
-  let noSingleQuote = false
 
   let match = re.exec(input)
   while (match !== null) {
@@ -33,15 +33,9 @@ function scrubEnvAssignments(input: string): string {
 
     let valueEnd = valueStart
     const first = input[valueStart]
-    if ((first === '"' && !noDoubleQuote) || (first === "'" && !noSingleQuote)) {
+    if (first === '"' || first === "'") {
       const close = input.indexOf(first, valueStart + 1)
-      if (close !== -1) {
-        valueEnd = close + 1
-      } else if (first === '"') {
-        noDoubleQuote = true
-      } else {
-        noSingleQuote = true
-      }
+      if (close !== -1) valueEnd = close + 1
     }
     if (valueEnd === valueStart) {
       while (valueEnd < input.length && !/\s/.test(input[valueEnd] ?? '')) valueEnd += 1

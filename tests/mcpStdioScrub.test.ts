@@ -7,6 +7,26 @@ describe('scrubStdioCommand', () => {
     expect(scrubStdioCommand('npx', ['--env=PASSWORD="my secret"'])).toBe(
       'npx --env=PASSWORD=[REDACTED]'
     )
+    expect(scrubStdioCommand('npx', ["--env=PASSWORD='my secret'"])).toBe(
+      'npx --env=PASSWORD=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['PASSWORD="my secret'])).toBe('npx PASSWORD=[REDACTED] secret')
+    expect(scrubStdioCommand('npx', ['AUTHORIZATION="Bearer secret123" PASSWORD="abc"'])).toBe(
+      'npx AUTHORIZATION=[REDACTED] PASSWORD=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ["AUTHORIZATION='Bearer secret123' TOKEN='my-secret'"])).toBe(
+      'npx AUTHORIZATION=[REDACTED] TOKEN=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['TOKEN=Bearer abc'])).toBe('npx TOKEN=[REDACTED] [REDACTED]')
+    expect(scrubStdioCommand('npx', ['privateKey=s1'])).toBe('npx privateKey=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['accessKey=s2'])).toBe('npx accessKey=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['signingKey=s3'])).toBe('npx signingKey=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['--config=accessKey=s4'])).toBe(
+      'npx --config=accessKey=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['accessKeyId=s5'])).toBe('npx accessKeyId=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['monkey=banana'])).toBe('npx monkey=banana')
+    expect(scrubStdioCommand('npx', ['turnkey=ok'])).toBe('npx turnkey=ok')
     expect(scrubStdioCommand('npx', ['--config=API_KEY=shortsecret'])).toBe(
       'npx --config=API_KEY=[REDACTED]'
     )
@@ -53,6 +73,7 @@ describe('scrubStdioCommand', () => {
     scrubStdioCommand('npx', Array(200).fill(`--${'token'.repeat(799)}!`))
     scrubStdioCommand('npx', [`--${'token'.repeat(20_000)}!`])
     scrubStdioCommand('npx', ['TOKEN="x'.repeat(12_000)])
+    scrubStdioCommand('npx', ['TOKEN="a ' + 'PASSWORD=b '.repeat(12_000)])
     scrubStdioCommand('npx', ['A=x'.repeat(30_000)])
     expect(performance.now() - start).toBeLessThan(250)
   })
