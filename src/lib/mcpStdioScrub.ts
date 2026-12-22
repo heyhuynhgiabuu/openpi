@@ -2,7 +2,7 @@ const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
 const SECRET_KEYWORD_RE =
   /(?:token|api[-_]?key|secret|password|passwd|pwd|auth|bearer|credential|(?:^|[-_])pat(?:$|[-_]))/i
 const SHELL_EVAL_FLAG_RE =
-  /^(?:-[ilrsuvx]{0,3}c|-[pn]{0,2}e|-ec|-encodedcommand|\/c|--?(?:eval|command))$/i
+  /^(?:-[ilux]*c|-[ilux]*ce|-[ilux]*ec|-e|-pe|-ne|-ec|-enc|-encodedcommand|\/[ck]|--?(?:eval|command))$/i
 const KEY_WORD_FLAG_RE = /(?:^--?|[-_])key(?:$|[-_])/i
 const ENV_KEY_WORD_RE = /(?:^|_)key(?:$|_)/i
 const TRAILING_BEARER_RE = /\bbearer["'\\\s]*$/i
@@ -79,8 +79,20 @@ function scrubEnvAssignments(input: string): string {
   return out.join('')
 }
 
+function redactAttachedShellEvalArg(arg: string): string | null {
+  const sepIdx = arg.search(/[=:]/)
+  if (sepIdx > 0 && SHELL_EVAL_FLAG_RE.test(arg.slice(0, sepIdx))) {
+    return `${arg.slice(0, sepIdx + 1)}[REDACTED]`
+  }
+  const quoteIdx = arg.search(/["']/)
+  if (quoteIdx > 0 && SHELL_EVAL_FLAG_RE.test(arg.slice(0, quoteIdx))) {
+    return `${arg.slice(0, quoteIdx)}[REDACTED]`
+  }
+  return null
+}
+
 function scrubInlineSecretFlags(input: string): string {
-  const re = /(?:^|\s)(--?[A-Za-z0-9][A-Za-z0-9_-]*|\/[cC])(?=\s|=)/g
+  const re = /(?:^|\s)(--?[A-Za-z0-9][A-Za-z0-9_-]*|\/[cCkK])(?=\s|=|:|["'])/g
   const out: string[] = []
   let cursor = 0
   let match = re.exec(input)
@@ -88,15 +100,20 @@ function scrubInlineSecretFlags(input: string): string {
     const flag = match[1] ?? ''
     let valueStart = match.index + match[0].length
     const sep = input[valueStart]
-    if (sep === '=') {
-      if (SHELL_EVAL_FLAG_RE.test(flag)) {
-        out.push(input.slice(cursor, valueStart + 1), '[REDACTED]')
-        return out.join('')
+    if (sep === '=' || sep === ':') {
+      if (sep === ':' && !SHELL_EVAL_FLAG_RE.test(flag)) {
+        match = re.exec(input)
+        continue
       }
-      match = re.exec(input)
-      continue
+      valueStart += 1
+    } else if (sep === '"' || sep === "'") {
+      if (!SHELL_EVAL_FLAG_RE.test(flag)) {
+        match = re.exec(input)
+        continue
+      }
+    } else {
+      while (valueStart < input.length && /\s/.test(input[valueStart] ?? '')) valueStart += 1
     }
-    while (valueStart < input.length && /\s/.test(input[valueStart] ?? '')) valueStart += 1
     if (SHELL_EVAL_FLAG_RE.test(flag)) {
       out.push(input.slice(cursor, valueStart), '[REDACTED]')
       return out.join('')
@@ -151,6 +168,11 @@ export function scrubStdioCommand(command: string, args: readonly string[] = [])
     if (SHELL_EVAL_FLAG_RE.test(arg)) {
       parts.push(arg)
       if (i + 1 < args.length) parts.push('[REDACTED]')
+      break
+    }
+    const attachedEval = redactAttachedShellEvalArg(arg)
+    if (attachedEval !== null) {
+      parts.push(attachedEval)
       break
     }
     if (isSecretFlagName(arg)) {

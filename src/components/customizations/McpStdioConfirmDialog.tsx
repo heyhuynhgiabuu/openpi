@@ -2,8 +2,6 @@ import { createTrackedEffect, Show } from 'solid-js'
 import { scrubStdioCommand } from '../../lib/mcpStdioScrub'
 import { Button } from '../ui/button'
 
-export { scrubStdioCommand }
-
 export interface McpStdioConfirmTarget {
   readonly title: string
   readonly name: string
@@ -35,9 +33,9 @@ export function McpStdioConfirmDialog(props: McpStdioConfirmDialogProps) {
       if (active) dialogEl?.focus()
     })
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !props.busy) {
+      if (event.key === 'Escape') {
         event.preventDefault()
-        props.onCancel()
+        if (!props.busy) props.onCancel()
         return
       }
       if (event.key === 'Tab' && dialogEl) {

@@ -187,6 +187,49 @@ describe('scrubStdioCommand', () => {
     expect(scrubStdioCommand('tool', ['-mode', 'stdio', '-verbose', 'true'])).toBe(
       'tool -mode stdio -verbose true'
     )
+    expect(scrubStdioCommand('tool', ['-src', './app', '--port', '3000'])).toBe(
+      'tool -src ./app --port 3000'
+    )
+    expect(scrubStdioCommand('tool', ['-rc', './config.json'])).toBe('tool -rc ./config.json')
+    expect(scrubStdioCommand('npx', ['mcp-server --token-file=mysecret'])).toBe(
+      'npx mcp-server --token-file=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['mcp-server --auth-header=mysecret'])).toBe(
+      'npx mcp-server --auth-header=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['mcp-server --api-key-val=mysecret'])).toBe(
+      'npx mcp-server --api-key-val=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['mcp-server --key-id=mysecret'])).toBe(
+      'npx mcp-server --key-id=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['mcp-server --pat-file=mysecret'])).toBe(
+      'npx mcp-server --pat-file=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['--config=foo --auth-header=mysecret'])).toBe(
+      'npx --config=foo --auth-header=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['mcp-server --auth-header="a b" --verbose'])).toBe(
+      'npx mcp-server --auth-header=[REDACTED] --verbose'
+    )
+    expect(scrubStdioCommand('powershell', ['-enc', 'ZWNobyBzZWNyZXQ='])).toBe(
+      'powershell -enc [REDACTED]'
+    )
+    expect(scrubStdioCommand('sh', ['-ce', 'echo mysecret'])).toBe('sh -ce [REDACTED]')
+    expect(scrubStdioCommand('sh', ['-xec', 'echo mysecret'])).toBe('sh -xec [REDACTED]')
+    expect(scrubStdioCommand('cmd', ['/k', 'echo mysecret'])).toBe('cmd /k [REDACTED]')
+    expect(scrubStdioCommand('cmd', ['/c"echo mysecret"'])).toBe('cmd /c[REDACTED]')
+    expect(scrubStdioCommand('sh', ['-c"echo mysecret"'])).toBe('sh -c[REDACTED]')
+    expect(scrubStdioCommand('node', ['-e"console.log(123)"'])).toBe('node -e[REDACTED]')
+    expect(scrubStdioCommand('pwsh', ['-Command:Write-Host', 'mysecret'])).toBe(
+      'pwsh -Command:[REDACTED]'
+    )
+    expect(scrubStdioCommand('pwsh', ['--command=echo', 'a', 'mysecret'])).toBe(
+      'pwsh --command=[REDACTED]'
+    )
+    expect(scrubStdioCommand('node', ['--eval=console.log(1)', 'mysecret'])).toBe(
+      'node --eval=[REDACTED]'
+    )
     expect(scrubStdioCommand('npx', ['mcp-server --token plain-secret'])).toBe(
       'npx mcp-server --token [REDACTED]'
     )

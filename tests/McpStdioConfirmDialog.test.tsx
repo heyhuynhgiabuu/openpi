@@ -57,4 +57,32 @@ describe('McpStdioConfirmDialog focus management', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(trigger)
   })
+
+  it('prevents default on Escape while busy without closing the dialog', async () => {
+    const sampleTarget: McpStdioConfirmTarget = {
+      title: 'Enable local MCP server',
+      name: 'demo',
+      command: 'npx',
+      args: ['-y', 'demo-mcp'],
+      actionNote: 'Runs locally.',
+    }
+    const [target, setTarget] = createSignal<McpStdioConfirmTarget | null>(sampleTarget)
+    render(() => (
+      <McpStdioConfirmDialog
+        target={target()}
+        busy={true}
+        onConfirm={() => setTarget(null)}
+        onCancel={() => setTarget(null)}
+      />
+    ))
+
+    const escEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+      bubbles: true,
+    })
+    document.dispatchEvent(escEvent)
+    expect(escEvent.defaultPrevented).toBe(true)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
 })
