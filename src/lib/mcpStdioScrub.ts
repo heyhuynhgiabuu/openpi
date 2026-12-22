@@ -25,18 +25,22 @@ function scanEnvValueEnd(input: string, valueStart: number): number {
   const first = input[valueStart]
   if (first === '"' || first === "'") {
     const close = input.indexOf(first, valueStart + 1)
-    // Fail closed to end-of-arg on unclosed quotes, backslash-before-quote (JSON/Windows), or POSIX `'\''`.
+    // Fail closed to end-of-arg on unclosed quotes, backslash-before-quote, concatenated fragments, or trailing Bearer prefix.
     const isSimpleClosed =
       close !== -1 &&
       input[close - 1] !== '\\' &&
-      !(first === "'" && input.startsWith("'\\''", close))
-    return isSimpleClosed ? close + 1 : input.length
+      (close + 1 === input.length || /\s/.test(input[close + 1] ?? ''))
+    if (!isSimpleClosed) return input.length
+    if (close + 1 < input.length && /\bbearer$/i.test(input.slice(valueStart + 1, close))) {
+      return input.length
+    }
+    return close + 1
   }
   let valueEnd = valueStart
   while (valueEnd < input.length && !/\s/.test(input[valueEnd] ?? '')) valueEnd += 1
   if (
     valueEnd > valueStart &&
-    input.slice(valueStart, valueEnd).toLowerCase() === 'bearer' &&
+    /\bbearer["']?$/i.test(input.slice(valueStart, valueEnd)) &&
     valueEnd < input.length
   ) {
     return input.length

@@ -85,12 +85,25 @@ describe('scrubStdioCommand', () => {
       "--note=I'm Bearer 'my secret'",
       "--note=DON'T Bearer 'my secret'",
       'FOO="C:\\bar\\" X="a" Bearer "secret"',
+      'AUTHORIZATION=Authorization:Bearer secret123',
+      '--env=AUTH=Authorization:Bearer secret123',
+      'TOKEN=x,Bearer secret123',
+      'TOKEN=foo/Bearer secret123',
+      'TOKEN=foo"Bearer "s1',
+      'TOKEN="Bearer "s1',
+      'TOKEN="foo Bearer "s1',
+      'AUTHORIZATION="Authorization: Bearer "secret123',
+      'AUTHORIZATION="Bearer" secret123',
+      'AUTHORIZATION=Bearer" secret123"',
+      'PASSWORD="foo"bar_secret',
     ]
     for (const arg of failClosedCases) {
       const scrubbed = scrubStdioCommand('npx', [arg])
       expect(scrubbed).toContain('[REDACTED]')
       expect(scrubbed).not.toMatch(/secret|abc|s1|s2/)
     }
+
+    expect(scrubStdioCommand('npx', ["PASSWORD='a'\"'\"'b'"])).toBe('npx PASSWORD=[REDACTED]')
 
     expect(
       scrubStdioCommand('npx', ['--header', 'Authorization: Bearer secret123', '--verbose'])
