@@ -241,6 +241,9 @@ describe('createProviderOAuthFlow', () => {
     const run1Gate: { release: (() => void) | null } = { release: null }
     let callCount = 0
     const settled: string[] = []
+    const onSettled = vi.fn(() => {
+      throw new Error('observer threw')
+    })
     const flow = createProviderOAuthFlow({
       getModelsRuntime: async () => ({
         loginOAuth: async () => {
@@ -257,9 +260,7 @@ describe('createProviderOAuthFlow', () => {
         },
       }),
       emitLoginEvent: () => undefined,
-      onSettled: () => {
-        throw new Error('observer threw')
-      },
+      onSettled,
     })
 
     flow.loginProvider('anthropic')
@@ -279,6 +280,7 @@ describe('createProviderOAuthFlow', () => {
     run1Gate.release?.()
     await waitPromise
     expect(waitedDone).toBe(true)
+    expect(onSettled).toHaveBeenCalledTimes(1)
     expect(settled).toEqual(['run2-failed', 'run1'])
 
     // Synchronous getModelsRuntime throw must also clean up without spinning waitForLoginSettled.
