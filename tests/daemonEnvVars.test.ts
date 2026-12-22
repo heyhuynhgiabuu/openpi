@@ -17,7 +17,7 @@ import {
 import { knownProtectedDataRoots } from '../daemon/hostConfig'
 import { loadHeadlessCredentialCipher } from '../daemon/keyFile'
 import { scrubLocalBashEnv, scrubPtyEnv } from '../server/services/envScrub'
-import { buildMacosSeatbeltProfile } from '../server/services/macosSandbox'
+import { buildMacosSeatbeltProfile, escapeSeatbeltString } from '../server/services/macosSandbox'
 import { checkProtectedPath } from '../server/services/protectedPaths'
 import {
   clearHardProtectedRoots,
@@ -173,8 +173,8 @@ describe('daemon/envVars & dual COCA/OPENPI security', () => {
       sandboxTmpDir: sbTmp,
       homeDir: fakeHome,
     })
-    expect(profile).toContain(fs.realpathSync(legacyDaemon))
-    expect(profile).toContain(fs.realpathSync(legacyApp))
-    expect(profile).toContain(fs.realpathSync(active))
+    expect(profile).toContain(escapeSeatbeltString(fs.realpathSync(legacyDaemon)))
+    expect(profile).toContain(escapeSeatbeltString(fs.realpathSync(legacyApp)))
+    expect(profile).toContain(escapeSeatbeltString(fs.realpathSync(active)))
   })
 })
