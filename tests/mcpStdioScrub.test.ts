@@ -144,8 +144,48 @@ describe('scrubStdioCommand', () => {
       'node -e [REDACTED]'
     )
     expect(scrubStdioCommand('cmd', ['/c', 'mcp-server --token secret'])).toBe('cmd /c [REDACTED]')
+    expect(scrubStdioCommand('cmd', ['/c', 'echo', 'hidden'])).toBe('cmd /c [REDACTED]')
     expect(scrubStdioCommand('pwsh', ['--command=mcp-server --token secret'])).toBe(
       'pwsh --command=[REDACTED]'
+    )
+    expect(scrubStdioCommand('pwsh', ['--Command=mcp-server --token hidden'])).toBe(
+      'pwsh --Command=[REDACTED]'
+    )
+    expect(scrubStdioCommand('pwsh', ['-Command', 'mcp-server --token hidden'])).toBe(
+      'pwsh -Command [REDACTED]'
+    )
+    expect(scrubStdioCommand('pwsh', ['-C', 'mcp-server --token hidden'])).toBe(
+      'pwsh -C [REDACTED]'
+    )
+    expect(scrubStdioCommand('node', ['--EVAL=console.log(1)'])).toBe('node --EVAL=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['node --eval=process.env.API_KEY'])).toBe(
+      'npx node --eval=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['pwsh --command="mcp-server --token hidden"'])).toBe(
+      'npx pwsh --command=[REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['--verbose --token plain-val'])).toBe(
+      'npx --verbose --token [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['-y --token plain-val'])).toBe('npx -y --token [REDACTED]')
+    expect(scrubStdioCommand('npx', ['mcp-server --host localhost --flag --pat hunter2'])).toBe(
+      'npx mcp-server --host localhost --flag --pat [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['-x -c "echo hidden"'])).toBe('npx -x -c [REDACTED]')
+    expect(scrubStdioCommand('npx', ['--verbose -c "mcp-server --token hidden"'])).toBe(
+      'npx --verbose -c [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['--foo --eval "console.log(1)"'])).toBe(
+      'npx --foo --eval [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['--token "a" --verbose --pat s2'])).toBe(
+      'npx --token [REDACTED] --verbose --pat [REDACTED]'
+    )
+    expect(scrubStdioCommand('tool', ['-file', 'config.json', '-name', 'my-server'])).toBe(
+      'tool -file config.json -name my-server'
+    )
+    expect(scrubStdioCommand('tool', ['-mode', 'stdio', '-verbose', 'true'])).toBe(
+      'tool -mode stdio -verbose true'
     )
     expect(scrubStdioCommand('npx', ['mcp-server --token plain-secret'])).toBe(
       'npx mcp-server --token [REDACTED]'

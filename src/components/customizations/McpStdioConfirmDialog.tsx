@@ -74,15 +74,16 @@ export function McpStdioConfirmDialog(props: McpStdioConfirmDialogProps) {
       {(target) => (
         <div
           class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mcp-stdio-confirm-title"
+          role="presentation"
           onClick={(e) => {
             if (e.target === e.currentTarget && !props.busy) props.onCancel()
           }}
         >
           <div
             ref={dialogEl}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mcp-stdio-confirm-title"
             tabindex={-1}
             class="w-full max-w-md rounded-[var(--r-lg)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-4 shadow-xl outline-none"
           >

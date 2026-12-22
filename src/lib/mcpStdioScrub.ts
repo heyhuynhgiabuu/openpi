@@ -1,7 +1,8 @@
 const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
 const SECRET_KEYWORD_RE =
   /(?:token|api[-_]?key|secret|password|passwd|pwd|auth|bearer|credential|(?:^|[-_])pat(?:$|[-_]))/i
-const SHELL_EVAL_FLAG_RE = /^(?:-[a-zA-Z]*[ce]|\/[cC]|--eval|--command)$/
+const SHELL_EVAL_FLAG_RE =
+  /^(?:-[ilrsuvx]{0,3}c|-[pn]{0,2}e|-ec|-encodedcommand|\/c|--?(?:eval|command))$/i
 const KEY_WORD_FLAG_RE = /(?:^--?|[-_])key(?:$|[-_])/i
 const ENV_KEY_WORD_RE = /(?:^|_)key(?:$|_)/i
 const TRAILING_BEARER_RE = /\bbearer["'\\\s]*$/i
@@ -79,13 +80,23 @@ function scrubEnvAssignments(input: string): string {
 }
 
 function scrubInlineSecretFlags(input: string): string {
-  const re = /(?:^|\s)(--?[A-Za-z0-9][A-Za-z0-9_-]*|\/[cC])\s+/g
+  const re = /(?:^|\s)(--?[A-Za-z0-9][A-Za-z0-9_-]*|\/[cC])(?=\s|=)/g
   const out: string[] = []
   let cursor = 0
   let match = re.exec(input)
   while (match !== null) {
     const flag = match[1] ?? ''
-    const valueStart = match.index + match[0].length
+    let valueStart = match.index + match[0].length
+    const sep = input[valueStart]
+    if (sep === '=') {
+      if (SHELL_EVAL_FLAG_RE.test(flag)) {
+        out.push(input.slice(cursor, valueStart + 1), '[REDACTED]')
+        return out.join('')
+      }
+      match = re.exec(input)
+      continue
+    }
+    while (valueStart < input.length && /\s/.test(input[valueStart] ?? '')) valueStart += 1
     if (SHELL_EVAL_FLAG_RE.test(flag)) {
       out.push(input.slice(cursor, valueStart), '[REDACTED]')
       return out.join('')
@@ -117,7 +128,7 @@ export function scrubStdioToken(raw: string): string {
   const eqIdx = raw.indexOf('=')
   if (eqIdx > 0 && eqIdx + 1 < raw.length) {
     const lhs = raw.slice(0, eqIdx)
-    if (isSecretFlagName(lhs) || lhs === '--eval' || lhs === '--command') {
+    if (isSecretFlagName(lhs) || SHELL_EVAL_FLAG_RE.test(lhs)) {
       return `${lhs}=[REDACTED]`
     }
   }
@@ -130,13 +141,19 @@ export function scrubStdioToken(raw: string): string {
 export function scrubStdioCommand(command: string, args: readonly string[] = []): string {
   const parts = [scrubStdioToken(command)]
   let redactNext = false
-  for (const arg of args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? ''
     if (redactNext) {
       parts.push('[REDACTED]')
       redactNext = false
       continue
     }
-    if (isSecretFlagName(arg) || SHELL_EVAL_FLAG_RE.test(arg)) {
+    if (SHELL_EVAL_FLAG_RE.test(arg)) {
+      parts.push(arg)
+      if (i + 1 < args.length) parts.push('[REDACTED]')
+      break
+    }
+    if (isSecretFlagName(arg)) {
       parts.push(arg)
       redactNext = true
       continue
