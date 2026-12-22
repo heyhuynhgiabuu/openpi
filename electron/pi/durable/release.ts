@@ -74,7 +74,7 @@ export async function releaseMultiHarnessOnFailure(
   closeCodemode?: () => Promise<void>
 ): Promise<never> {
   env.cancelAllBash()
-  // Stop harness tasks before closing transports; caller owns `options.storage`.
+  // Stop harness tasks before closing transports; do not close `options.storage` directly (caller owns it).
   await harness?.close(context).catch(() => undefined)
   await releaseMultiHarnessDeps(env, closeCodemode)
   throw error

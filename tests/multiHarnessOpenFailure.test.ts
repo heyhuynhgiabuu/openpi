@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   mcpCloses: 0,
   mcpCloseError: null as Error | null,
   codemodeCloses: 0,
+  codemodeCloseError: null as Error | null,
 }))
 
 vi.mock('../electron/pi/durable/mcp', () => ({
@@ -43,6 +44,7 @@ vi.mock('../electron/pi/durable/codemodeWiring', async (importOriginal) => {
           mocks.codemodeCloses += 1
           mocks.events.push('codemode:close')
           await handle.close()
+          if (mocks.codemodeCloseError) throw mocks.codemodeCloseError
         },
       }
     },
@@ -59,6 +61,7 @@ beforeEach(async () => {
   mocks.mcpCloses = 0
   mocks.mcpCloseError = null
   mocks.codemodeCloses = 0
+  mocks.codemodeCloseError = null
   agentDir = await mkdtemp(join(tmpdir(), 'openpi-multi-open-fail-'))
   await writeFile(
     join(agentDir, 'mcp.json'),
@@ -91,15 +94,22 @@ function baseOptions(storage: MemoryStorage) {
   }
 }
 
-function spyHarnessClose() {
-  const harnessClose = vi.fn(async () => undefined)
+function spyHarnessClose(rejectWith?: Error) {
+  const harnessClose = vi.fn(async () => {
+    await Promise.resolve()
+    if (rejectWith) throw rejectWith
+  })
   vi.spyOn(Harness, 'open').mockImplementationOnce(async (...args) => {
     const opened = await realHarnessOpen(...args)
     const realClose = opened.close.bind(opened)
     vi.spyOn(opened, 'close').mockImplementation(async (...closeArgs) => {
-      mocks.events.push('harness:close')
-      await harnessClose()
-      return realClose(...closeArgs)
+      mocks.events.push('harness:close:start')
+      try {
+        await harnessClose()
+      } finally {
+        await realClose(...closeArgs)
+        mocks.events.push('harness:close:end')
+      }
     })
     return opened
   })
@@ -176,17 +186,20 @@ describe('openMultiDurableHarness startup failure cleanup', () => {
     expect(harnessClose).toHaveBeenCalledTimes(1)
     expect(mocks.mcpCloses).toBe(1)
     expect(mocks.codemodeCloses).toBe(1)
-    expect(mocks.events.indexOf('harness:close')).toBeGreaterThan(-1)
-    expect(mocks.events.indexOf('harness:close')).toBeLessThan(mocks.events.indexOf('mcp:close'))
-    expect(mocks.events.indexOf('harness:close')).toBeLessThan(
+    expect(mocks.events.indexOf('harness:close:end')).toBeGreaterThan(-1)
+    expect(mocks.events.indexOf('harness:close:end')).toBeLessThan(
+      mocks.events.indexOf('mcp:close')
+    )
+    expect(mocks.events.indexOf('harness:close:end')).toBeLessThan(
       mocks.events.indexOf('codemode:close')
     )
   })
 
-  it('rethrows the original startup error even when a closer rejects', async () => {
+  it('rethrows the original startup error even when harness and transport closers reject', async () => {
     const storage = new MemoryStorage()
     mocks.mcpCloseError = new Error('mcp close failed')
-    const harnessClose = spyHarnessClose()
+    mocks.codemodeCloseError = new Error('codemode close failed')
+    const harnessClose = spyHarnessClose(new Error('harness close failed'))
 
     await expect(
       openMultiDurableHarness({
