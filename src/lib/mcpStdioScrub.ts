@@ -2,7 +2,7 @@ const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
 const SECRET_KEYWORD_RE = /(?:token|api[-_]?key|secret|password|auth|bearer|credential)/i
 const KEY_WORD_FLAG_RE = /(?:^--?|[-_])key(?:$|[-_])/i
 const ENV_KEY_WORD_RE = /(?:^|_)key(?:$|_)/i
-const BEARER_RE = /\bBearer\s+[^\s"']+/gi
+const BEARER_PREFIX_RE = /\bBearer\s+/gi
 const TOKEN_PREFIX_RE =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{12,})/g
 const MAX_DISPLAY_CHARS = 300
@@ -13,8 +13,66 @@ function isSecretFlagName(name: string): boolean {
 
 function isSecretEnvKey(key: string): boolean {
   return (
-    SECRET_KEYWORD_RE.test(key) || ENV_KEY_WORD_RE.test(key) || /[a-z0-9]Key(?:$|[A-Z_])/.test(key)
+    SECRET_KEYWORD_RE.test(key) ||
+    ENV_KEY_WORD_RE.test(key) ||
+    /[a-zA-Z0-9]Key(?:$|[A-Z0-9_])/.test(key) ||
+    /^key[A-Z]/.test(key)
   )
+}
+
+function findClosingQuote(input: string, quoteIdx: number): number {
+  const quote = input[quoteIdx]
+  for (let i = quoteIdx + 1; i < input.length; i += 1) {
+    const ch = input[i]
+    if (ch === '\\') {
+      i += 1
+      continue
+    }
+    if (ch === quote) return i
+  }
+  return -1
+}
+
+function scrubBearerTokens(input: string): string {
+  BEARER_PREFIX_RE.lastIndex = 0
+  const out: string[] = []
+  let cursor = 0
+
+  let match = BEARER_PREFIX_RE.exec(input)
+  while (match !== null) {
+    const valueStart = match.index + match[0].length
+    if (valueStart >= input.length) break
+    const prev = match.index > 0 ? input[match.index - 1] : ''
+    const enclosingQuote = prev === '"' || prev === "'" ? prev : ''
+    const first = input[valueStart]
+
+    let valueEnd = valueStart
+    if (!enclosingQuote && (first === '"' || first === "'")) {
+      const close = findClosingQuote(input, valueStart)
+      valueEnd = close !== -1 ? close + 1 : input.length
+    } else {
+      while (valueEnd < input.length) {
+        const ch = input[valueEnd] ?? ''
+        if (ch === '\\' && valueEnd + 1 < input.length) {
+          valueEnd += 2
+          continue
+        }
+        if (/\s/.test(ch) || (enclosingQuote && ch === enclosingQuote)) break
+        valueEnd += 1
+      }
+    }
+
+    if (valueEnd > valueStart) {
+      out.push(input.slice(cursor, valueStart), '[REDACTED]')
+      cursor = valueEnd
+      BEARER_PREFIX_RE.lastIndex = valueEnd
+    }
+    match = BEARER_PREFIX_RE.exec(input)
+  }
+
+  if (cursor === 0) return input
+  out.push(input.slice(cursor))
+  return out.join('')
 }
 
 function scrubEnvAssignments(input: string): string {
@@ -34,8 +92,8 @@ function scrubEnvAssignments(input: string): string {
     let valueEnd = valueStart
     const first = input[valueStart]
     if (first === '"' || first === "'") {
-      const close = input.indexOf(first, valueStart + 1)
-      if (close !== -1) valueEnd = close + 1
+      const close = findClosingQuote(input, valueStart)
+      valueEnd = close !== -1 ? close + 1 : input.length
     }
     if (valueEnd === valueStart) {
       while (valueEnd < input.length && !/\s/.test(input[valueEnd] ?? '')) valueEnd += 1
@@ -59,10 +117,7 @@ export function scrubStdioToken(raw: string): string {
     const lhs = raw.slice(0, eqIdx)
     if (isSecretFlagName(lhs)) return `${lhs}=[REDACTED]`
   }
-  return scrubEnvAssignments(raw.replace(BEARER_RE, 'Bearer [REDACTED]')).replace(
-    TOKEN_PREFIX_RE,
-    '[REDACTED]'
-  )
+  return scrubEnvAssignments(scrubBearerTokens(raw)).replace(TOKEN_PREFIX_RE, '[REDACTED]')
 }
 
 export function scrubStdioCommand(command: string, args: readonly string[] = []): string {
