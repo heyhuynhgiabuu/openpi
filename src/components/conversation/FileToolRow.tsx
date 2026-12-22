@@ -1,10 +1,10 @@
-import { ChevronDown, ChevronRight, CircleAlert, Loader2 } from '@/lib/icons'
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
 import { localFileUrl } from '../../lib/localFileUrl'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
 import { extractFilePath, extractReadLineRange, isImagePath } from './toolCardHelpers'
+import { fileBasename, ToolChevron, ToolFailedBadge, ToolRowStatusIcon } from './ToolRowPrimitives'
 import { extractErrorHint } from './webToolHelpers'
 
 type FileToolRowProps = {
@@ -16,7 +16,7 @@ type FileToolRowProps = {
 export const FileToolRow: Component<FileToolRowProps> = (props) => {
   const [open, setOpen] = createSignal(false)
   const filePath = () => extractFilePath(props.card) ?? props.card.toolName
-  const basename = () => filePath().replace(/\\/g, '/').split('/').pop() ?? filePath()
+  const basename = () => fileBasename(filePath())
   const lineRange = () => extractReadLineRange(props.card)
   const actionLabel = () =>
     props.card.toolName === 'read' ? 'Analyzed' : labelForTool(props.card.toolName)
@@ -30,12 +30,7 @@ export const FileToolRow: Component<FileToolRowProps> = (props) => {
   return (
     <div class={`tool-row${props.card.isError ? ' is-error' : ''}`}>
       <div class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}>
-        <Show when={props.card.isError && !props.card.streaming}>
-          <CircleAlert size={13} class="tool-row-icon is-error" aria-hidden="true" />
-        </Show>
-        <Show when={props.card.streaming}>
-          <Loader2 size={13} class="tool-row-icon is-running" aria-hidden="true" />
-        </Show>
+        <ToolRowStatusIcon isError={props.card.isError} streaming={props.card.streaming} />
         <span class="tool-ran-label">{actionLabel()}</span>
         <button
           type="button"
@@ -49,10 +44,10 @@ export const FileToolRow: Component<FileToolRowProps> = (props) => {
             {(range) => <span class="tool-file-range">{range()}</span>}
           </Show>
         </button>
-        <Show when={props.card.isError && !props.card.streaming}>
-          <span class="tool-failed-pill">Failed</span>
-          <Show when={errorHint()}>{(hint) => <span class="tool-error-hint">{hint()}</span>}</Show>
-        </Show>
+        <ToolFailedBadge
+          show={!!(props.card.isError && !props.card.streaming)}
+          hint={errorHint()}
+        />
         <Show when={hasExpandable() && !props.card.streaming}>
           <button
             type="button"
@@ -61,11 +56,7 @@ export const FileToolRow: Component<FileToolRowProps> = (props) => {
             aria-label={open() ? 'Collapse output' : 'Expand output'}
             onClick={() => setOpen((v) => !v)}
           >
-            <span class="tool-chevron" data-open={open()} aria-hidden="true">
-              <Show when={open()} fallback={<ChevronRight size={13} />}>
-                <ChevronDown size={13} />
-              </Show>
-            </span>
+            <ToolChevron open={open()} />
           </button>
         </Show>
       </div>

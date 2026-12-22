@@ -1,4 +1,3 @@
-import { ChevronDown, ChevronRight, CircleAlert, Loader2 } from '@/lib/icons'
 import { type Component, createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import { FileIcon } from '../../lib/fileIcons'
@@ -9,6 +8,7 @@ import {
   extractFilePath,
   extractWriteLines,
 } from './toolCardHelpers'
+import { fileBasename, ToolChevron, ToolFailedBadge, ToolRowStatusIcon } from './ToolRowPrimitives'
 import { extractErrorHint } from './webToolHelpers'
 
 type EditToolRowProps = {
@@ -45,7 +45,7 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
   })
 
   const filePath = () => extractFilePath(props.card) ?? props.card.toolName
-  const basename = () => filePath().replace(/\\/g, '/').split('/').pop() ?? filePath()
+  const basename = () => fileBasename(filePath())
   const isWrite = () => props.card.toolName === 'write'
   const pairs = () => (isWrite() ? [] : extractEditPairs(props.card))
   const writeLines = () => (isWrite() ? extractWriteLines(props.card) : [])
@@ -68,12 +68,7 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
   return (
     <div class={`tool-row${props.card.isError ? ' is-error' : ''}`}>
       <div class={`tool-ran-header${props.shimmerActive === true ? ' tool-ran-streaming' : ''}`}>
-        <Show when={props.card.isError && !props.card.streaming}>
-          <CircleAlert size={13} class="tool-row-icon is-error" aria-hidden="true" />
-        </Show>
-        <Show when={props.card.streaming}>
-          <Loader2 size={13} class="tool-row-icon is-running" aria-hidden="true" />
-        </Show>
+        <ToolRowStatusIcon isError={props.card.isError} streaming={props.card.streaming} />
         <span class="tool-ran-label">{actionLabel()}</span>
         <button
           type="button"
@@ -84,10 +79,10 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
           <FileIcon name={basename()} size={13} />
           <span class="tool-file-path">{basename()}</span>
         </button>
-        <Show when={props.card.isError && !props.card.streaming}>
-          <span class="tool-failed-pill">Failed</span>
-          <Show when={errorHint()}>{(hint) => <span class="tool-error-hint">{hint()}</span>}</Show>
-        </Show>
+        <ToolFailedBadge
+          show={!!(props.card.isError && !props.card.streaming)}
+          hint={errorHint()}
+        />
         <Show when={!props.card.streaming && (stats().added > 0 || stats().removed > 0)}>
           <button
             type="button"
@@ -116,11 +111,7 @@ export const EditToolRow: Component<EditToolRowProps> = (props) => {
             aria-label={open() ? 'Collapse inline diff' : 'Expand inline diff'}
             onClick={toggleOpen}
           >
-            <span class="tool-chevron" data-open={open()} aria-hidden="true">
-              <Show when={open()} fallback={<ChevronRight size={13} />}>
-                <ChevronDown size={13} />
-              </Show>
-            </span>
+            <ToolChevron open={open()} />
           </button>
         </Show>
       </div>

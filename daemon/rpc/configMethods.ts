@@ -33,7 +33,7 @@ function assertAllowedPrefKey(key: string): void {
   }
 }
 
-async function resolveOptionalWorkspace(
+export async function resolveOptionalWorkspace(
   deps: ConfigRpcDeps,
   rawCwd: string | undefined
 ): Promise<string | null> {
@@ -51,11 +51,16 @@ async function resolveOptionalWorkspace(
   return canonical
 }
 
-export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[string, RpcMethodSpec]> {
+export function createRpcBuilders() {
   const read = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
     defineRpcMethod({ access: 'read', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
   const mutate = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
     defineRpcMethod({ access: 'mutate', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
+  return { read, mutate }
+}
+
+export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[string, RpcMethodSpec]> {
+  const { read, mutate } = createRpcBuilders()
   const localSandbox = () => probeLocalSandbox({ networkEgress: deps.host.egressProxy.isEnabled() })
 
   return [

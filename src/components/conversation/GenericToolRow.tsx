@@ -1,19 +1,10 @@
-import {
-  Blocks,
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  Code2,
-  Globe,
-  Loader2,
-  MessageCircleQuestion,
-  Wrench,
-} from '@/lib/icons'
+import { Blocks, Code2, Globe, MessageCircleQuestion, Wrench } from '@/lib/icons'
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
 import { extractCommand, MAX_CMD } from './toolCardHelpers'
 import { ToolCopyButton } from './ToolCopyButton'
+import { ToolChevron, ToolFailedBadge, ToolRowStatusIcon } from './ToolRowPrimitives'
 import { cleanErrorBody, extractErrorHint, formatMcpToolName } from './webToolHelpers'
 
 type GenericToolRowProps = {
@@ -83,28 +74,19 @@ export const GenericToolRow: Component<GenericToolRowProps> = (props) => {
         style={{ cursor: canExpand() ? 'pointer' : 'default' }}
         onClick={() => canExpand() && setOpen((v) => !v)}
       >
-        <Show
-          when={props.card.isError && !props.card.streaming}
-          fallback={
-            <Show when={props.card.streaming} fallback={renderToolIcon(props.card.toolName)}>
-              <Loader2 size={13} class="tool-row-icon is-running" aria-hidden="true" />
-            </Show>
-          }
-        >
-          <CircleAlert size={13} class="tool-row-icon is-error" aria-hidden="true" />
-        </Show>
+        <ToolRowStatusIcon
+          isError={props.card.isError}
+          streaming={props.card.streaming}
+          fallback={renderToolIcon(props.card.toolName)}
+        />
         <span class="tool-ran-label">{verb()}</span>
         <span class="tool-row-subject">{subject()}</span>
-        <Show when={props.card.isError && !props.card.streaming}>
-          <span class="tool-failed-pill">Failed</span>
-          <Show when={errorHint()}>{(hint) => <span class="tool-error-hint">{hint()}</span>}</Show>
-        </Show>
+        <ToolFailedBadge
+          show={!!(props.card.isError && !props.card.streaming)}
+          hint={errorHint()}
+        />
         <Show when={canExpand()}>
-          <span class="tool-chevron" data-open={open() ? 'true' : 'false'} aria-hidden="true">
-            <Show when={open()} fallback={<ChevronRight size={13} />}>
-              <ChevronDown size={13} />
-            </Show>
-          </span>
+          <ToolChevron open={open()} />
         </Show>
       </button>
 
