@@ -23,19 +23,20 @@ describe('release artifact contract', () => {
     expect(releaseWorkflow).toContain('fail_on_unmatched_files: true')
   })
 
-  it('packages daemon and web tarballs for every target architecture', () => {
-    expect(releaseWorkflow).toContain('openpi-${VERSION}-${{ matrix.artifactArch }}.tar.gz')
+  it('packages distinct OS-qualified daemon and web tarballs for every target architecture', () => {
+    expect(releaseWorkflow).toContain('openpi-${VERSION}-${{ matrix.artifactTarget }}.tar.gz')
     expect(releaseWorkflow).toContain('out/cli out/daemon out/renderer')
-    const expectedArches = [
-      ['macOS ARM64', 'arm64', 'arm64'],
-      ['macOS Intel', 'x64', 'x64'],
-      ['Windows', 'x64', 'x64'],
-      ['Linux', 'x64', 'x86_64'],
+    const expectedTargets = [
+      ['macOS ARM64', 'arm64', 'darwin-arm64'],
+      ['macOS Intel', 'x64', 'darwin-x64'],
+      ['Windows', 'x64', 'win32-x64'],
+      ['Linux', 'x64', 'linux-x86_64'],
     ] as const
-    for (const [name, buildArch, artifactArch] of expectedArches) {
+    expect(new Set(expectedTargets.map(([, , target]) => target)).size).toBe(expectedTargets.length)
+    for (const [name, buildArch, artifactTarget] of expectedTargets) {
       const entry = matrixEntry(name)
       expect(entry).toContain(`\n            arch: ${buildArch}\n`)
-      expect(entry).toMatch(new RegExp(`\\n            artifactArch: ${artifactArch}(?:\\n|$)`))
+      expect(entry).toMatch(new RegExp(`\\n            artifactTarget: ${artifactTarget}(?:\\n|$)`))
     }
   })
 

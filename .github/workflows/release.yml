@@ -34,19 +34,19 @@ jobs:
           - name: macOS ARM64
             os: macos-15
             arch: arm64
-            artifactArch: arm64
+            artifactTarget: darwin-arm64
           - name: macOS Intel
             os: macos-15-intel
             arch: x64
-            artifactArch: x64
+            artifactTarget: darwin-x64
           - name: Windows
             os: windows-2022
             arch: x64
-            artifactArch: x64
+            artifactTarget: win32-x64
           - name: Linux
             os: ubuntu-latest
             arch: x64
-            artifactArch: x86_64
+            artifactTarget: linux-x86_64
     env:
       OPENPI_RELEASE_CHANNEL: beta
     steps:
@@ -108,7 +108,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.release_meta.outputs.version }}"
           RELEASE_DIR="release/${VERSION}"
-          ARCHIVE="${RELEASE_DIR}/openpi-${VERSION}-${{ matrix.artifactArch }}.tar.gz"
+          ARCHIVE="${RELEASE_DIR}/openpi-${VERSION}-${{ matrix.artifactTarget }}.tar.gz"
           mkdir -p "$RELEASE_DIR"
           tar -czf "$ARCHIVE" package.json package-lock.json out/cli out/daemon out/renderer LICENSE CHANGELOG.md
 
@@ -118,7 +118,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.release_meta.outputs.version }}"
           RELEASE_DIR="release/${VERSION}"
-          ARCHIVE="${RELEASE_DIR}/openpi-${VERSION}-${{ matrix.artifactArch }}.tar.gz"
+          ARCHIVE="${RELEASE_DIR}/openpi-${VERSION}-${{ matrix.artifactTarget }}.tar.gz"
           MIN_BYTES=102400
           if [ ! -f "$ARCHIVE" ]; then
             echo "::error::Missing required release artifact: $ARCHIVE"
@@ -142,11 +142,16 @@ jobs:
           echo "# Generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$CHECKSUMS_FILE"
           echo "" >> "$CHECKSUMS_FILE"
           find "$RELEASE_DIR" -maxdepth 1 -name "*.tar.gz" | sort | while IFS= read -r f; do
+            name=$(basename "$f")
             if command -v sha256sum &>/dev/null; then
-              sha256sum "$f" | sed "s|$RELEASE_DIR/||" >> "$CHECKSUMS_FILE"
+              hash=$(sha256sum "$f" | awk '{print $1}')
             elif command -v shasum &>/dev/null; then
-              shasum -a 256 "$f" | sed "s|$RELEASE_DIR/||" >> "$CHECKSUMS_FILE"
+              hash=$(shasum -a 256 "$f" | awk '{print $1}')
+            else
+              echo "::error::No SHA-256 tool (sha256sum or shasum) found" >&2
+              exit 1
             fi
+            echo "${hash}  ${name}" >> "$CHECKSUMS_FILE"
           done
           echo "=== Checksums ==="
           cat "$CHECKSUMS_FILE"
@@ -156,7 +161,7 @@ jobs:
         with:
           name: openpi-${{ matrix.name }}-${{ github.ref_name }}
           path: |
-            release/${{ steps.release_meta.outputs.version }}/openpi-${{ steps.release_meta.outputs.version }}-${{ matrix.artifactArch }}.tar.gz
+            release/${{ steps.release_meta.outputs.version }}/openpi-${{ steps.release_meta.outputs.version }}-${{ matrix.artifactTarget }}.tar.gz
             release/${{ steps.release_meta.outputs.version }}/checksums-*.txt
           if-no-files-found: error
 

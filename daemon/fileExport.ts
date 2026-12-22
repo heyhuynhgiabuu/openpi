@@ -33,9 +33,25 @@ function closeQuietly(fd: number): void {
 }
 
 function ensureExportTmpDir(agentDir: string): string {
-  const sessionsDir = path.join(path.resolve(agentDir), 'sessions')
+  const resolvedAgentDir = path.resolve(agentDir)
+  const sessionsDir = path.join(resolvedAgentDir, 'sessions')
+  if (fs.existsSync(sessionsDir)) {
+    const preStat = fs.lstatSync(sessionsDir)
+    if (preStat.isSymbolicLink() || !preStat.isDirectory()) {
+      throw new Error('Unsafe export sessions directory')
+    }
+  } else {
+    fs.mkdirSync(sessionsDir, { recursive: true, mode: 0o700 })
+  }
   const tmpDir = path.join(sessionsDir, EXPORT_TMP_DIR_NAME)
-  fs.mkdirSync(tmpDir, { recursive: true, mode: 0o700 })
+  if (fs.existsSync(tmpDir)) {
+    const tmpPreStat = fs.lstatSync(tmpDir)
+    if (tmpPreStat.isSymbolicLink() || !tmpPreStat.isDirectory()) {
+      throw new Error('Unsafe export temp directory')
+    }
+  } else {
+    fs.mkdirSync(tmpDir, { mode: 0o700 })
+  }
   const sessionsStat = fs.lstatSync(sessionsDir)
   const tmpStat = fs.lstatSync(tmpDir)
   if (
@@ -106,7 +122,6 @@ export function createSessionExportHandler(options: DaemonSessionExportOptions) 
 
       await options.exportConversation(conversationId, tmpPath)
       if (response.destroyed || response.writableEnded) return
-      if (process.platform !== 'win32') fs.chmodSync(tmpPath, 0o600)
 
       const fd = fs.openSync(tmpPath, OPEN_READ_FLAGS)
       let stat: fs.Stats
@@ -116,13 +131,14 @@ export function createSessionExportHandler(options: DaemonSessionExportOptions) 
           closeQuietly(fd)
           throw new Error('Export output is not a regular file')
         }
+        if (process.platform !== 'win32') fs.fchmodSync(fd, 0o600)
       } catch (err) {
         closeQuietly(fd)
         throw err
       }
 
       const filename = `openpi-session-${conversationId}.jsonl`
-      response.writeHead(200, {
+      const headers = {
         'content-type': 'application/x-ndjson; charset=utf-8',
         'content-disposition': `attachment; filename="${filename}"`,
         'content-security-policy': "sandbox; default-src 'none'",
@@ -130,32 +146,43 @@ export function createSessionExportHandler(options: DaemonSessionExportOptions) 
         'x-content-type-options': 'nosniff',
         'cache-control': 'private, no-store',
         'content-length': stat.size,
-      })
+      }
 
-      streamingStarted = true
       if (stat.size === 0) {
         closeQuietly(fd)
+        response.writeHead(200, headers)
         response.end()
         cleanupFile()
         releaseSlot()
+        streamingStarted = true
         return
       }
 
-      const stream = fs.createReadStream('', { fd, autoClose: true })
+      let stream: fs.ReadStream | null = null
+      try {
+        stream = fs.createReadStream('', { fd, autoClose: true })
+        response.writeHead(200, headers)
+      } catch (err) {
+        if (stream) stream.destroy()
+        else closeQuietly(fd)
+        throw err
+      }
+      const activeStream = stream
       const finish = (): void => {
         cleanupFile()
         releaseSlot()
       }
-      stream.once('error', () => {
+      activeStream.once('error', () => {
         finish()
         if (!response.writableEnded) response.destroy()
       })
-      stream.once('close', finish)
+      activeStream.once('close', finish)
       response.once('close', () => {
-        if (!stream.destroyed) stream.destroy()
+        if (!activeStream.destroyed) activeStream.destroy()
         finish()
       })
-      stream.pipe(response)
+      streamingStarted = true
+      activeStream.pipe(response)
     } catch {
       if (!streamingStarted) {
         cleanupFile()
