@@ -1,12 +1,12 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { z } from 'zod'
-import type { SseHub } from '../../electron/remote/sse'
+import type { SseHub } from '../../server/remote/sse'
 import {
   createSideQuestionService,
   type SideQuestionHistoryTurn,
-} from '../../electron/services/sideQuestion'
-import type { DurableMainHost } from '../../electron/session/durableMainTypes'
-import type { SessionIndexStore } from '../../electron/session/sessionIndex'
+} from '../../server/services/sideQuestion'
+import type { DurableMainHost } from '../../server/session/durableMainTypes'
+import type { SessionIndexStore } from '../../server/session/sessionIndex'
 import { sideQuestionAbortRequestSchema, sideQuestionAskRequestSchema } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { resolveAuthorizedCwd } from './authorizedCwd'

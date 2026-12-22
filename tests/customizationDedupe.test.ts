@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dedupeItems } from '../electron/services/customizationHelpers'
+import { dedupeItems } from '../server/services/customizationHelpers'
 import { makeItem } from './helpers/customizationFixture'
 
 /**

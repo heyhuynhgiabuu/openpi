@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionEntry } from '../electron/session/sessionEntries'
+import type { SessionEntry } from '../server/session/sessionEntries'
 import {
   conversationMessageCount,
   DEFAULT_HISTORY_PAGE_LIMIT,
@@ -9,7 +9,7 @@ import {
   normalizeSessionEntry,
   parseSessionEntries,
   usageTotals,
-} from '../electron/session/sessionEntries'
+} from '../server/session/sessionEntries'
 
 describe('normalizeSessionEntry', () => {
   it('drops the session header line', () => {

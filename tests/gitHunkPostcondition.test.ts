@@ -7,12 +7,12 @@ import { rmDirWithRetry } from './helpers/gitRepo'
 
 // Simulate a wrong prefix: without --directory, `git apply` from a subfolder skips the patch and
 // still exits 0. The postcondition must turn that into a failure.
-vi.mock('../electron/git/gitPrefix', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../electron/git/gitPrefix')>()),
+vi.mock('../server/git/gitPrefix', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/git/gitPrefix')>()),
   getWorkspacePrefix: async () => '',
 }))
 
-const { stageHunk } = await import('../electron/git/gitHunkMutations')
+const { stageHunk } = await import('../server/git/gitHunkMutations')
 
 let repo = ''
 afterEach(() => rmDirWithRetry(repo))

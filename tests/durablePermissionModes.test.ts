@@ -9,18 +9,18 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import type { PendingUiGateSummary } from '../electron/pi/durable/uiGate'
-import { clearPending, interceptExtensionUi } from '../electron/remote/extensionUiBridge'
-import { GateRegistry } from '../electron/remote/gates'
-import { openPermissionStore } from '../electron/services/permissionStore'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { planUnifiedPolicy } from '../server/pi/durable/policyEvaluation'
+import type { PendingUiGateSummary } from '../server/pi/durable/uiGate'
+import { clearPending, interceptExtensionUi } from '../server/remote/extensionUiBridge'
+import { GateRegistry } from '../server/remote/gates'
+import { openPermissionStore } from '../server/services/permissionStore'
 import {
   clearHardProtectedRoots,
   registerHardProtectedRoots,
-} from '../electron/services/protectedPaths'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/services/protectedPaths'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import { preapplyReviewSchema, type ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 
 const tempDirs: string[] = []

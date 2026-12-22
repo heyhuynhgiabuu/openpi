@@ -12,8 +12,8 @@ import {
   numeric,
   truncate,
   usageTotalTokens,
-} from '../electron/session/sessionEntryUtils'
-import type { SessionEntry } from '../electron/session/sessionEntries'
+} from '../server/session/sessionEntryUtils'
+import type { SessionEntry } from '../server/session/sessionEntries'
 
 let root = ''
 

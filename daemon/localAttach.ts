@@ -5,7 +5,7 @@ import {
   generateDeviceToken,
   hashDeviceToken,
   type RemoteDeviceStore,
-} from '../electron/remote/devices'
+} from '../server/remote/devices'
 
 export const LOCAL_ATTACH_TOKEN_FILENAME = 'local-attach.token'
 const MAX_TOKEN_FILE_BYTES = 256

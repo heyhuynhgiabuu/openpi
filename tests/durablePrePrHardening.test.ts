@@ -10,15 +10,15 @@ import {
 } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CustomizationDiagnostic } from '../src/lib/ipc'
-import { mcpExtensionName } from '../electron/pi/durable/mcpConfig'
-import { createWorkspaceMcpController } from '../electron/pi/durable/mcpWiring'
-import { createMcpIsolationReconciler } from '../electron/pi/durable/multiHarnessMcp'
+import { mcpExtensionName } from '../server/pi/durable/mcpConfig'
+import { createWorkspaceMcpController } from '../server/pi/durable/mcpWiring'
+import { createMcpIsolationReconciler } from '../server/pi/durable/multiHarnessMcp'
 import {
   buildChildAgentChange,
   SUBAGENTS_EXTENSION_NAME,
-} from '../electron/pi/durable/subagentAgents'
-import { isGateTaskStale } from '../electron/pi/durable/uiGate'
-import { discoverDurableCustomizationsInventory } from '../electron/services/durableInventory'
+} from '../server/pi/durable/subagentAgents'
+import { isGateTaskStale } from '../server/pi/durable/uiGate'
+import { discoverDurableCustomizationsInventory } from '../server/services/durableInventory'
 
 const FIXTURE = path.resolve(__dirname, 'fixtures/mcp-stdio-server.js')
 const dirs: string[] = []

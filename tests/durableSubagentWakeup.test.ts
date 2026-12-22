@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { projectEntryRecord } from '../electron/pi/durable/viewEntryProjection'
+import { projectEntryRecord } from '../server/pi/durable/viewEntryProjection'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 const tempDirs: string[] = []

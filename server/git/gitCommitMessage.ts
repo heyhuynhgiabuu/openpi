@@ -55,13 +55,13 @@ function detectScope(paths: string[]): string {
   // Map well-known path prefixes to semantic scopes
   const scopeMap: [RegExp, string][] = [
     // Current layout, plus the pre-restructure names kept for compatibility
-    // (`electron/gitHost.ts` is pinned by tests/gitHostFileTree.test.ts).
-    [/^electron\/git\//, 'git'],
-    [/^electron\/gitHost/, 'git'],
-    [/^electron\/pi\//, 'sidecar'],
-    [/^electron\/main/, 'main'],
-    [/^electron\/preload/, 'preload'],
-    [/^electron\//, 'main'],
+    // (`server/gitHost.ts` is pinned by tests/gitHostFileTree.test.ts).
+    [/^server\/git\//, 'git'],
+    [/^server\/gitHost/, 'git'],
+    [/^server\/pi\//, 'sidecar'],
+    [/^server\/main/, 'main'],
+    [/^server\/preload/, 'preload'],
+    [/^server\//, 'main'],
     [/^src\/components\/git/, 'git'],
     [/^src\/components\/customizations/, 'customizations'],
     [/^src\/components\/terminal/, 'terminal'],

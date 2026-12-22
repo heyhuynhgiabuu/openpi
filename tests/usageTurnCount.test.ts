@@ -1,10 +1,10 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { usageIndexEntryType } from '../electron/session/sessionEntries'
-import { runMigrations } from '../electron/session/sessionMigration'
-import { getUsageSummary } from '../electron/session/sessionUsage'
-import { usageAggregateSql, type UsageAggregateRow } from '../electron/session/sessionUsageSql'
+import { usageIndexEntryType } from '../server/session/sessionEntries'
+import { runMigrations } from '../server/session/sessionMigration'
+import { getUsageSummary } from '../server/session/sessionUsage'
+import { usageAggregateSql, type UsageAggregateRow } from '../server/session/sessionUsageSql'
 
 /**
  * The usage aggregates group rows by model and count turns from `session_entries`.

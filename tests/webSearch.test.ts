@@ -1,7 +1,7 @@
 import http from 'node:http'
 import { describe, expect, it } from 'vitest'
-import { EgressSsrfError } from '../electron/services/egressIpGuard'
-import { resolveAndValidateSearxngHost, runWebSearch } from '../electron/services/webSearch'
+import { EgressSsrfError } from '../server/services/egressIpGuard'
+import { resolveAndValidateSearxngHost, runWebSearch } from '../server/services/webSearch'
 
 describe('webSearch', () => {
   it('validates SearXNG host resolution directly via resolveAndValidateSearxngHost', async () => {

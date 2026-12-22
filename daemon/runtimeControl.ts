@@ -1,6 +1,6 @@
-import type { RemoteAuth } from '../electron/remote/auth'
-import type { RemoteDeviceStore } from '../electron/remote/devices'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { RemoteAuth } from '../server/remote/auth'
+import type { RemoteDeviceStore } from '../server/remote/devices'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 import { formatUrlHost, type DaemonBindSpec } from './bind'
 import type {
   ControlDeviceItem,

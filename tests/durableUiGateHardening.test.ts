@@ -9,11 +9,11 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import type { PendingUiGateSummary } from '../electron/pi/durable/multiHarnessTypes'
-import { clearPending, interceptExtensionUi } from '../electron/remote/extensionUiBridge'
-import { GateRegistry } from '../electron/remote/gates'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import type { PendingUiGateSummary } from '../server/pi/durable/multiHarnessTypes'
+import { clearPending, interceptExtensionUi } from '../server/remote/extensionUiBridge'
+import { GateRegistry } from '../server/remote/gates'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 
 describe('durable UI gate P0 hardening (restart scope, resume without open, abort prune, no TTL)', () => {
   let rootDir = ''

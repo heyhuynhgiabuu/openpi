@@ -1,6 +1,6 @@
 import type { AuthInteraction } from '@earendil-works/pi-ai'
 import { describe, expect, it, vi } from 'vitest'
-import { createProviderOAuthFlow } from '../electron/session/providerOAuthFlow'
+import { createProviderOAuthFlow } from '../server/session/providerOAuthFlow'
 import type { ProviderLoginEvent } from '../src/lib/ipc'
 
 async function flushMicrotasks(count = 6): Promise<void> {

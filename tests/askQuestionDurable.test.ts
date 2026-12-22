@@ -11,10 +11,10 @@ import {
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ASK_EXTENSION_NAME, ASK_QUESTION_TOOL } from '../electron/pi/durable/askQuestion'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { isGateTaskStale, type PendingUiGateSummary } from '../electron/pi/durable/uiGate'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { ASK_EXTENSION_NAME, ASK_QUESTION_TOOL } from '../server/pi/durable/askQuestion'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { isGateTaskStale, type PendingUiGateSummary } from '../server/pi/durable/uiGate'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import { encodeAskQuestionResponse } from '../src/lib/askQuestionTypes'
 
 const dirs: string[] = []

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createLiveProjection } from '../electron/pi/durable/liveProjection'
+import { createLiveProjection } from '../server/pi/durable/liveProjection'
 import { conversationId, entryId } from './helpers/wireEvents'
 
 const LIVE = 'pi.live'

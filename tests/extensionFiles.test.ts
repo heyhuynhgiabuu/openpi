@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { collectExtensionFiles } from '../electron/services/extensionFiles'
+import { collectExtensionFiles } from '../server/services/extensionFiles'
 import {
   createCustomizationFixture,
   type CustomizationFixture,

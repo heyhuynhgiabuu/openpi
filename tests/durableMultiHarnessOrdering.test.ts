@@ -6,11 +6,11 @@ import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@ear
 import { MemoryStorage } from '@earendil-works/pi-durable/storage/memory'
 import type { Conversation, Harness } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
 import {
   openTrackedConversation,
   type TrackedConversation,
-} from '../electron/pi/durable/multiHarnessOps'
+} from '../server/pi/durable/multiHarnessOps'
 
 describe('multiHarnessOps ordering, requestId idempotency, and workspace trust', () => {
   const tempDirs: string[] = []

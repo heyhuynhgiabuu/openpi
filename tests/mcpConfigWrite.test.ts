@@ -6,7 +6,7 @@ import {
   removeGlobalMcpServer,
   saveGlobalMcpServer,
   updateGlobalMcpServer,
-} from '../electron/services/mcpConfigWrite'
+} from '../server/services/mcpConfigWrite'
 
 describe('mcpConfigWrite', () => {
   let agentDir: string

@@ -11,7 +11,7 @@ import {
   negotiateEncodingPreference,
   openRegularFileNoFollow,
   readRegularFileNoFollow,
-} from '../electron/remote/staticAsset'
+} from '../server/remote/staticAsset'
 
 const tempDirs: string[] = []
 
@@ -29,7 +29,7 @@ function makeTempDir(prefix: string): string {
   return dir
 }
 
-describe('electron/remote/staticAsset', () => {
+describe('server/remote/staticAsset', () => {
   it('negotiates br/gzip strictly respecting q values, case, *, and header length cap', () => {
     expect(negotiateEncoding(undefined)).toBe('identity')
     expect(negotiateEncoding('')).toBe('identity')

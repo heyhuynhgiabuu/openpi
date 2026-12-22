@@ -5,7 +5,7 @@ import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
-import { deepMerge } from '../electron/services/settingsHost'
+import { deepMerge } from '../server/services/settingsHost'
 
 const dirs: string[] = []
 

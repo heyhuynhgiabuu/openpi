@@ -2,14 +2,14 @@ import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import type { UserInput } from '@earendil-works/pi-durable'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
-import type { ActiveDurableContext } from '../electron/session/durableMainCommands'
+import type { SidecarMessage } from '../server/pi/hostProtocol'
+import type { ActiveDurableContext } from '../server/session/durableMainCommands'
 import {
   dispatchInputCommand,
   type InputCommandDeps,
   type InputHarness,
-} from '../electron/session/durableMainInput'
-import type { InputImageModelsRuntime } from '../electron/pi/durable/inputImages'
+} from '../server/session/durableMainInput'
+import type { InputImageModelsRuntime } from '../server/pi/durable/inputImages'
 import { makeTestModel } from './helpers/testModel'
 
 const PNG_1PX =

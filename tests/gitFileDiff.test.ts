@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitCommitDiff, getGitFileDiff, getGitStatus } from '../electron/git/gitDiffStatus'
+import { getGitCommitDiff, getGitFileDiff, getGitStatus } from '../server/git/gitDiffStatus'
 import { createTestRepo, type TestRepo } from './helpers/gitRepo'
 
 /** One conflict setup: what each side committed, and an optional hand-resolved worktree. */

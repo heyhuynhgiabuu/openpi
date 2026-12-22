@@ -3,8 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRegistry } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mcpExtensionName } from '../electron/pi/durable/mcpConfig'
-import { createWorkspaceMcpController } from '../electron/pi/durable/mcpWiring'
+import { mcpExtensionName } from '../server/pi/durable/mcpConfig'
+import { createWorkspaceMcpController } from '../server/pi/durable/mcpWiring'
 
 const startCalls: Array<{
   names: string[]
@@ -13,7 +13,7 @@ const startCalls: Array<{
   close: ReturnType<typeof vi.fn>
 }> = []
 
-vi.mock('../electron/pi/durable/mcp', () => ({
+vi.mock('../server/pi/durable/mcp', () => ({
   startMcpServers: vi.fn(
     (
       _registry: unknown,

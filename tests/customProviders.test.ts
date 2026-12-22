@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { AuthContext } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it } from 'vitest'
-import { loadCustomProviders } from '../electron/services/credentials/customProviders'
+import { loadCustomProviders } from '../server/services/credentials/customProviders'
 
 const dirs: string[] = []
 

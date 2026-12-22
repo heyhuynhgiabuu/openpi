@@ -1,4 +1,4 @@
-import type { RemoteRpcDispatcher } from '../../electron/remote/serverRpc'
+import type { RemoteRpcDispatcher } from '../../server/remote/serverRpc'
 import { buildAgentReviewRpcMethods, type AgentReviewRpcDeps } from './agentReviewMethods'
 import { buildConfigRpcMethods, type ConfigRpcDeps } from './configMethods'
 import { buildConversationRpcMethods, type ConversationRpcDeps } from './conversationMethods'

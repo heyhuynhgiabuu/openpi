@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createDurableActivity } from '../electron/session/durableActivity'
-import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
-import type { NotificationCapture } from '../electron/session/notificationCapture'
-import type { ActivityEntry } from '../electron/session/sessionActivity'
+import { createDurableActivity } from '../server/session/durableActivity'
+import type { MultiDurableHarness } from '../server/pi/durable/multiHarnessTypes'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
+import type { NotificationCapture } from '../server/session/notificationCapture'
+import type { ActivityEntry } from '../server/session/sessionActivity'
 
 function makeWorld(
   openIds: number[] = [],

@@ -5,18 +5,18 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels, fauxProvider } from '@earendil-works/pi-ai'
 import { Harness, MemoryStorage, createRegistry } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { forkAtLeaf } from '../electron/pi/durable/branches'
-import { BRANCH_KIND } from '../electron/pi/durable/sessionItems'
-import { SESSION_NAME_KIND } from '../electron/pi/durable/stats'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { durableSessionPath } from '../electron/session/durablePath'
+import { forkAtLeaf } from '../server/pi/durable/branches'
+import { BRANCH_KIND } from '../server/pi/durable/sessionItems'
+import { SESSION_NAME_KIND } from '../server/pi/durable/stats'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { durableSessionPath } from '../server/session/durablePath'
 import {
   markDurableSessionsArchived,
   markDurableSessionsDeleted,
   resolveParentSessionInfo,
   setDurableBranchHead,
-} from '../electron/session/durableSessionQueries'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/session/durableSessionQueries'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import { forkSessionSchema } from '../src/lib/ipc'
 
 const tempDirs: string[] = []

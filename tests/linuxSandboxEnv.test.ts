@@ -5,21 +5,18 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSandboxedExecutionEnv } from '../electron/pi/durable/sandboxedEnv'
-import type { EgressProxyHandle } from '../electron/services/egressProxy'
+import { createSandboxedExecutionEnv } from '../server/pi/durable/sandboxedEnv'
+import type { EgressProxyHandle } from '../server/services/egressProxy'
 import {
   buildLinuxBwrapArgs,
   probeLinuxSandbox,
   resetLinuxSandboxProbeForTests,
-} from '../electron/services/linuxSandbox'
+} from '../server/services/linuxSandbox'
 import {
   isSafeRoGitBindTarget,
   scanWorkspaceLinuxSecrets,
-} from '../electron/services/linuxSandboxScan'
-import {
-  probeLocalSandbox,
-  resetLocalSandboxProbesForTests,
-} from '../electron/services/localSandbox'
+} from '../server/services/linuxSandboxScan'
+import { probeLocalSandbox, resetLocalSandboxProbesForTests } from '../server/services/localSandbox'
 
 const tempDirs: string[] = []
 

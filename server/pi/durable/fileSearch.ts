@@ -8,7 +8,7 @@ import { Connection, localDaemon, LocalExecutionEnv } from '@earendil-works/pi-e
  * (built-in nucleo background tree, ~40 B/entry, deferred `node_modules`, identical
  * over local daemon and SSH `RemoteExecutionEnv`).
  *
- * Confined inside `electron/pi/durable/` per `durableConfinement.test.ts`.
+ * Confined inside `server/pi/durable/` per `durableConfinement.test.ts`.
  */
 
 export interface PiEnvFileResult {

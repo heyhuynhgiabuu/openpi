@@ -7,7 +7,7 @@ import {
   countLegacyCredentialRows,
   migrateLegacySafeStorageCredentials,
 } from '../daemon/credentialMigration'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 
 const openDbs: SqliteDatabase[] = []
 

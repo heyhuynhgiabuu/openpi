@@ -9,7 +9,7 @@ import {
   resolveWorkspacePath,
   writeWorkspaceBytes,
   writeWorkspaceFile,
-} from '../electron/services/workspacePath'
+} from '../server/services/workspacePath'
 
 let root = ''
 let ws = ''

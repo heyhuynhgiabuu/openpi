@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, unlinkSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { commitFiles } from '../electron/git/gitMutations'
+import { commitFiles } from '../server/git/gitMutations'
 import { rmDirWithRetry } from './helpers/gitRepo'
 
 // Pin identity: env vars beat .git/config, so a CI runner's empty identity cannot break commits.

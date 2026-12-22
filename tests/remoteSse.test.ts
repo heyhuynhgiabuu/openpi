@@ -1,8 +1,8 @@
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GateRegistry } from '../electron/remote/gates'
-import { SseHub } from '../electron/remote/sse'
+import { GateRegistry } from '../server/remote/gates'
+import { SseHub } from '../server/remote/sse'
 
 const hubs: SseHub[] = []
 afterEach(() => {

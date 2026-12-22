@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   formatWithWorkspaceOxfmt,
   resolveWorkspaceOxfmt,
-} from '../electron/services/workspaceFormatter'
+} from '../server/services/workspaceFormatter'
 
 let tmp: string | null = null
 afterEach(() => {

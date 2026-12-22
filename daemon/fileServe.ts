@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { assertNoSymlinkComponents } from '../electron/services/workspacePath'
+import { assertNoSymlinkComponents } from '../server/services/workspacePath'
 import { isPathInside } from './hostConfig'
 import { isRemoteReadBlocked } from './rpc/fileHelpers'
 

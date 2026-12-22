@@ -6,8 +6,8 @@ import {
   parseFrontmatter,
   parseFrontmatterBoolean,
   parseFrontmatterList,
-} from '../electron/pi/durable/frontmatter'
-import { scanDurableResources } from '../electron/pi/durable/resourceScanner'
+} from '../server/pi/durable/frontmatter'
+import { scanDurableResources } from '../server/pi/durable/resourceScanner'
 
 const dirs: string[] = []
 

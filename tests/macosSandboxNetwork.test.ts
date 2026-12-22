@@ -8,17 +8,17 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSandboxedExecutionEnv } from '../electron/pi/durable/sandboxedEnv'
-import { createEgressProxy, type EgressProxyHandle } from '../electron/services/egressProxy'
+import { createSandboxedExecutionEnv } from '../server/pi/durable/sandboxedEnv'
+import { createEgressProxy, type EgressProxyHandle } from '../server/services/egressProxy'
 import {
   buildMacosSeatbeltProfile,
   probeMacosSandbox,
   resetMacosSandboxProbeForTests,
-} from '../electron/services/macosSandbox'
+} from '../server/services/macosSandbox'
 import {
   buildEgressProxyChildEnv,
   buildMacosNetworkSandboxRules,
-} from '../electron/services/macosSandboxNetwork'
+} from '../server/services/macosSandboxNetwork'
 
 const cleanups: Array<() => Promise<void> | void> = []
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { RemoteAuth } from '../../electron/remote/auth'
-import type { RemoteDeviceStore } from '../../electron/remote/devices'
+import type { RemoteAuth } from '../../server/remote/auth'
+import type { RemoteDeviceStore } from '../../server/remote/devices'
 import type { RemoteDevice } from '../../src/lib/ipc'
 import { defineRpcMethod, DEFAULT_RPC_MAX_BODY_BYTES, RpcError, type RpcMethodSpec } from './types'
 

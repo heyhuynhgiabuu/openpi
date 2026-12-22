@@ -12,11 +12,11 @@ import {
 } from '@earendil-works/pi-ai'
 import { AgentDoc, createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { conversationIdOf } from '../electron/pi/durable/ids'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { createOrchestratorExtension } from '../electron/pi/durable/orchestrator'
-import { applyOrchestratorPhaseInTx, OrchestratorDoc } from '../electron/pi/durable/orchestratorDoc'
-import { OrchestratorHandbackTask } from '../electron/pi/durable/orchestratorTasks'
+import { conversationIdOf } from '../server/pi/durable/ids'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { createOrchestratorExtension } from '../server/pi/durable/orchestrator'
+import { applyOrchestratorPhaseInTx, OrchestratorDoc } from '../server/pi/durable/orchestratorDoc'
+import { OrchestratorHandbackTask } from '../server/pi/durable/orchestratorTasks'
 
 const dirs: string[] = []
 

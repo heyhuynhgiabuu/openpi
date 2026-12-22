@@ -8,8 +8,8 @@ import {
   getRemoteGitBranchBase,
   getRemoteGitFileDiff,
   getRemoteGitStatus,
-} from '../electron/git/remoteGit'
-import type { DurableMainHost } from '../electron/session/durableMainHost'
+} from '../server/git/remoteGit'
+import type { DurableMainHost } from '../server/session/durableMainHost'
 
 const tempDirs: string[] = []
 const VIRTUAL_ROOT = '/srv/repo'

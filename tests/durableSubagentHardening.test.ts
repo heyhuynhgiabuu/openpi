@@ -10,12 +10,12 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { clearPending, interceptExtensionUi } from '../electron/remote/extensionUiBridge'
-import { GateRegistry } from '../electron/remote/gates'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { clearPending, interceptExtensionUi } from '../server/remote/extensionUiBridge'
+import { GateRegistry } from '../server/remote/gates'
+import { openPermissionStore } from '../server/services/permissionStore'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

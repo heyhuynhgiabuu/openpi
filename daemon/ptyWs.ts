@@ -6,7 +6,7 @@ import {
   checkServerHost,
   checkServerOrigin,
   type BoundServerState,
-} from '../electron/remote/serverBind'
+} from '../server/remote/serverBind'
 import { spawnDaemonPty } from './ptyManager'
 import { attachPtySession, type ActivePtySession } from './ptyWsSession'
 import { TicketStore, type MintedTicket } from './ticketStore'

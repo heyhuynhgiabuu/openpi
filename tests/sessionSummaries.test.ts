@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type SessionEntry } from '../electron/session/sessionEntries'
-import { usageMetricsByEntryId } from '../electron/session/sessionUsage'
+import { type SessionEntry } from '../server/session/sessionEntries'
+import { usageMetricsByEntryId } from '../server/session/sessionUsage'
 
 describe('session usage summaries', () => {
   it('gives a compaction its own row under the model that generated it', () => {

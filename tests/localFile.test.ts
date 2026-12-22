@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { resolveLocalFileRequest } from '../electron/services/localFileResolve'
+import { resolveLocalFileRequest } from '../server/services/localFileResolve'
 import { localFileUrl } from '../src/lib/localFileUrl'
 
 const pathOf = (url: string) => new URL(url).searchParams.get('path')

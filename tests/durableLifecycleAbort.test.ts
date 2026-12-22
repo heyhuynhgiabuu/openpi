@@ -10,11 +10,11 @@ import {
   type AssistantMessage,
 } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { durableSessionPath } from '../electron/session/durablePath'
-import { listInactiveDurableConversationIds } from '../electron/session/durableSessionQueries'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { durableSessionPath } from '../server/session/durablePath'
+import { listInactiveDurableConversationIds } from '../server/session/durableSessionQueries'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 function makeModels(responses: AssistantMessage[]) {
   const faux = fauxProvider()

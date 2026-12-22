@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { promptText } from '../electron/pi/durablePrompt'
+import { promptText } from '../server/pi/durablePrompt'
 
 /**
  * `/`-prefixed prompts reach the harness, which expands a known template before the model sees it.

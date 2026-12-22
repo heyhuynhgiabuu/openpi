@@ -5,7 +5,7 @@ import {
   PREVIEW_CSP,
   PREVIEW_PERMISSIONS_POLICY,
   UUID_RE,
-} from '../electron/services/previewPolicy'
+} from '../server/services/previewPolicy'
 import {
   disposeHtmlPreviewRequestSchema,
   HTML_PREVIEW_MAX_BYTES,

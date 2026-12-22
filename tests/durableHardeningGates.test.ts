@@ -4,12 +4,12 @@ import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createRegistry } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
-import { createWorkspaceMcpController } from '../electron/pi/durable/mcpWiring'
-import { readConversationPolicy } from '../electron/pi/durable/policyDoc'
-import { mcpToolName } from '../electron/services/mcpNaming'
-import { matchPermissionRule } from '../electron/services/permissionMatch'
-import { verifyWorkspaceTrustManifest } from '../electron/services/workspaceTrustManifest'
-import { createMainExtensionUiGate } from '../electron/session/durableMainUiGate'
+import { createWorkspaceMcpController } from '../server/pi/durable/mcpWiring'
+import { readConversationPolicy } from '../server/pi/durable/policyDoc'
+import { mcpToolName } from '../server/services/mcpNaming'
+import { matchPermissionRule } from '../server/services/permissionMatch'
+import { verifyWorkspaceTrustManifest } from '../server/services/workspaceTrustManifest'
+import { createMainExtensionUiGate } from '../server/session/durableMainUiGate'
 
 describe('durableHardeningGates — volatile ask attribution & policy hardening', () => {
   it('enriches volatile ask() requests with resolveGateContext attribution (P2-7)', async () => {

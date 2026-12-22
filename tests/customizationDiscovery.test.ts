@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   collectExtensionPath,
   discoverExtensionItems,
-} from '../electron/services/customizationHelpers'
+} from '../server/services/customizationHelpers'
 import { createCustomizationFixture } from './helpers/customizationFixture'
 import type { CustomizationFixture } from './helpers/customizationFixture'
 import type { CustomizationDiagnostic } from '../src/lib/ipc'

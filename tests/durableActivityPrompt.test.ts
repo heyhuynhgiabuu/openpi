@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDurableActivity } from '../electron/session/durableActivity'
-import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
-import type { NotificationCapture } from '../electron/session/notificationCapture'
-import type { ActivityEntry, ActivityStatus } from '../electron/session/sessionActivity'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import { createDurableActivity } from '../server/session/durableActivity'
+import type { MultiDurableHarness } from '../server/pi/durable/multiHarnessTypes'
+import type { NotificationCapture } from '../server/session/notificationCapture'
+import type { ActivityEntry, ActivityStatus } from '../server/session/sessionActivity'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
-vi.mock('../electron/services/notificationHost', () => ({
+vi.mock('../server/services/notificationHost', () => ({
   showSystemNotification: vi.fn(),
 }))
 

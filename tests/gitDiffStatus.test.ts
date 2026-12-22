@@ -1,7 +1,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { effectiveStatus, resolveGitDir, timestampFromDate } from '../electron/git/gitDiffStatus'
+import { effectiveStatus, resolveGitDir, timestampFromDate } from '../server/git/gitDiffStatus'
 
 describe('effectiveStatus', () => {
   it('prefers the staged code over the working directory code', () => {

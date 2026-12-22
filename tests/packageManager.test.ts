@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildInstallArgs, installCommand } from '../electron/pi/packageManager'
+import { buildInstallArgs, installCommand } from '../server/pi/packageManager'
 
 describe('installCommand', () => {
   it('returns a single shell command string on Windows, where managers are .cmd shims', () => {

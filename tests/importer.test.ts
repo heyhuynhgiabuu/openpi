@@ -9,7 +9,7 @@ import {
   importSessionFile,
   importSessionInto,
   readSessionEntries,
-} from '../electron/pi/durable/importer'
+} from '../server/pi/durable/importer'
 
 /**
  * Phase 8.3: the importer walks the active leaf chain, keeps the source file untouched, and reports

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { RemoteRpcMethodMeta, RemoteRpcResult } from '../../electron/remote/serverRpc'
+import type { RemoteRpcMethodMeta, RemoteRpcResult } from '../../server/remote/serverRpc'
 
 export const DEFAULT_RPC_MAX_BODY_BYTES = 64 * 1024
 export const PROMPT_RPC_MAX_BODY_BYTES = 4 * 1024 * 1024

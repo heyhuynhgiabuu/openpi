@@ -13,18 +13,18 @@ import {
   type ToolHookCall,
 } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createMultiHarnessEnvController } from '../electron/pi/durable/multiHarnessEnv'
+import { createMultiHarnessEnvController } from '../server/pi/durable/multiHarnessEnv'
 import {
   hardenReadOnlyBashCommand,
   isStrictlyReadOnlyBash,
-} from '../electron/pi/durable/orchestratorBashGuard'
-import { OrchestratorDoc } from '../electron/pi/durable/orchestratorDoc'
-import { policyToolHooks } from '../electron/pi/durable/policy'
-import { ConversationPolicyDoc } from '../electron/pi/durable/policyDoc'
-import { planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/pi/durable/orchestratorBashGuard'
+import { OrchestratorDoc } from '../server/pi/durable/orchestratorDoc'
+import { policyToolHooks } from '../server/pi/durable/policy'
+import { ConversationPolicyDoc } from '../server/pi/durable/policyDoc'
+import { planUnifiedPolicy } from '../server/pi/durable/policyEvaluation'
+import { openPermissionStore } from '../server/services/permissionStore'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

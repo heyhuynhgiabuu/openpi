@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createRemoteGitPoll } from '../electron/git/remoteGitPoll'
+import { createRemoteGitPoll } from '../server/git/remoteGitPoll'
 import type { GitStatusResult } from '../src/lib/ipc'
 
 function status(branch: string, added = 0): GitStatusResult {

@@ -2,7 +2,7 @@ import http from 'node:http'
 import net from 'node:net'
 import zlib from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { pinnedHttpRequest, WebResponseTooLargeError } from '../electron/services/webHttp'
+import { pinnedHttpRequest, WebResponseTooLargeError } from '../server/services/webHttp'
 
 const servers: Array<http.Server | net.Server> = []
 

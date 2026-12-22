@@ -8,7 +8,7 @@ import { DEFAULT_DISPLAY_PREFERENCES } from '../src/lib/displayPreferences'
 import type { SessionHistoryMessage } from '../src/lib/ipc'
 import { applySessionEvent } from '../src/lib/sessionEvents'
 import type { Message } from '../src/types/session'
-import { appendHistoryEntry, type HistoryReadState } from '../electron/session/sessionHistory'
+import { appendHistoryEntry, type HistoryReadState } from '../server/session/sessionHistory'
 import {
   codemodeToolEvents,
   codemodeTurnEvents,

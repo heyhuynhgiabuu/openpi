@@ -21,16 +21,13 @@ import {
 } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
 import { afterEach, describe, expect, it } from 'vitest'
-import { conversationIdOf } from '../electron/pi/durable/ids'
-import { createOrchestratorExtension } from '../electron/pi/durable/orchestrator'
-import { isStrictlyReadOnlyBash } from '../electron/pi/durable/orchestratorBashGuard'
-import { OrchestratorDoc } from '../electron/pi/durable/orchestratorDoc'
-import { setConversationOrchestrator } from '../electron/pi/durable/orchestratorHarnessOps'
-import {
-  buildMacosSeatbeltProfile,
-  MACOS_SANDBOX_EXEC_PATH,
-} from '../electron/services/macosSandbox'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { conversationIdOf } from '../server/pi/durable/ids'
+import { createOrchestratorExtension } from '../server/pi/durable/orchestrator'
+import { isStrictlyReadOnlyBash } from '../server/pi/durable/orchestratorBashGuard'
+import { OrchestratorDoc } from '../server/pi/durable/orchestratorDoc'
+import { setConversationOrchestrator } from '../server/pi/durable/orchestratorHarnessOps'
+import { buildMacosSeatbeltProfile, MACOS_SANDBOX_EXEC_PATH } from '../server/services/macosSandbox'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 
 const dirs: string[] = []
 const ctx = BACKGROUND_CONTEXT

@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createModels, fauxProvider } from '@earendil-works/pi-ai'
-import { discoverSubagentPresets } from '../electron/pi/durable/subagentAgents'
+import { discoverSubagentPresets } from '../server/pi/durable/subagentAgents'
 import {
   parseProviderModelRef,
   parseSubagentModelSpecs,
   resolveSubagentModelPlan,
-} from '../electron/pi/durable/subagentModels'
-import { normalizeSubagentsSettings } from '../electron/services/settingsSchemas'
-import { createOpenPiSettingsStore } from '../electron/services/settingsStore'
-import { getSettings, saveSettings } from '../electron/services/settingsHost'
+} from '../server/pi/durable/subagentModels'
+import { normalizeSubagentsSettings } from '../server/services/settingsSchemas'
+import { createOpenPiSettingsStore } from '../server/services/settingsStore'
+import { getSettings, saveSettings } from '../server/services/settingsHost'
 
 const dirs: string[] = []
 

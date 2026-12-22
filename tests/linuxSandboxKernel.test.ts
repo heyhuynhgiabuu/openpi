@@ -5,16 +5,16 @@ import path from 'node:path'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createSandboxedExecutionEnv } from '../electron/pi/durable/sandboxedEnv'
+import { createSandboxedExecutionEnv } from '../server/pi/durable/sandboxedEnv'
 import {
   probeLinuxSandbox,
   resetLinuxSandboxProbeForTests,
   resolveLinuxBwrapPath,
-} from '../electron/services/linuxSandbox'
+} from '../server/services/linuxSandbox'
 import {
   clearHardProtectedRoots,
   registerHardProtectedRoots,
-} from '../electron/services/protectedPathsNorm'
+} from '../server/services/protectedPathsNorm'
 
 const tempDirs: string[] = []
 

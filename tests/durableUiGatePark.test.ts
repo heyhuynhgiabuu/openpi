@@ -9,9 +9,9 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import type { PendingUiGateSummary } from '../electron/pi/durable/multiHarnessTypes'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import type { PendingUiGateSummary } from '../server/pi/durable/multiHarnessTypes'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 
 /**
  * Verifies durable `parkAtGate` (`beforeTool` returning `{ sleep: { signals } }`):

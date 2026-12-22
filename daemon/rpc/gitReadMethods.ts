@@ -11,12 +11,12 @@ import {
   gitRefsResultSchema,
   gitStatusResultSchema,
 } from '../../src/lib/ipc'
-import * as gitHost from '../../electron/git/gitHost'
+import * as gitHost from '../../server/git/gitHost'
 import {
   assertSafeGitPathspec,
   isExistingNonGitDir,
   isNotGitRepoError,
-} from '../../electron/git/gitInternal'
+} from '../../server/git/gitInternal'
 import { isPathInside } from '../hostConfig'
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
 import { assertRemoteReadAllowed, isRemoteReadBlocked } from './fileHelpers'

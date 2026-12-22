@@ -4,8 +4,8 @@ import path from 'node:path'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
-import { durableSessionPath } from '../electron/session/durablePath'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { durableSessionPath } from '../server/session/durablePath'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const openDbs: SqliteDatabase[] = []
 const tempDirs: string[] = []

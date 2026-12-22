@@ -1,7 +1,7 @@
 import type http from 'node:http'
 import net from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EgressSsrfError, resolveAndValidatePublicHost } from '../electron/services/egressIpGuard'
+import { EgressSsrfError, resolveAndValidatePublicHost } from '../server/services/egressIpGuard'
 import type { PermissionRule } from '../src/lib/permissionTypes'
 import {
   authHeader,

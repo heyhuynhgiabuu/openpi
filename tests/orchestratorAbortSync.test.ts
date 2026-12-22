@@ -11,10 +11,10 @@ import {
 } from '@earendil-works/pi-ai'
 import { createRegistry, Harness } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { conversationIdOf } from '../electron/pi/durable/ids'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { applyOrchestratorPhaseInTx, OrchestratorDoc } from '../electron/pi/durable/orchestratorDoc'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { conversationIdOf } from '../server/pi/durable/ids'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { applyOrchestratorPhaseInTx, OrchestratorDoc } from '../server/pi/durable/orchestratorDoc'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 
 const dirs: string[] = []
 

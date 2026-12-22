@@ -1,7 +1,7 @@
 import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai'
 import { describe, expect, it } from 'vitest'
-import { createLiveProjection } from '../electron/pi/durable/liveProjection'
-import type { EntryRecord } from '../electron/pi/durable/types'
+import { createLiveProjection } from '../server/pi/durable/liveProjection'
+import type { EntryRecord } from '../server/pi/durable/types'
 import { assistant, conversationId, entryId, schemaFailures, usage } from './helpers/wireEvents'
 
 const LIVE = 'pi.live'

@@ -16,7 +16,7 @@ describe('markdown inline file icons & unified tool chevrons', () => {
   it('hydrates Material file icons onto .md-pill--file buttons and links without duplicates', async () => {
     const { container } = render(() => (
       <MarkdownContent
-        text="See `electron/session/lifecycleIpc.ts` and [TerminalPanel.tsx](src/TerminalPanel.tsx)."
+        text="See `server/session/lifecycleIpc.ts` and [TerminalPanel.tsx](src/TerminalPanel.tsx)."
         onFileClick={vi.fn()}
       />
     ))

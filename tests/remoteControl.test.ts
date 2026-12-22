@@ -1,10 +1,10 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SidecarCommand } from '../electron/pi/hostProtocol'
+import type { SidecarCommand } from '../server/pi/hostProtocol'
 import { RemoteServerHarness } from './helpers/remoteServerHarness'
-import type { SessionState } from '../electron/session/sessionAuth'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SessionState } from '../server/session/sessionAuth'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
 let activeHost: RemoteServerHarness | null = null
 let activeDb: SqliteDatabase | null = null

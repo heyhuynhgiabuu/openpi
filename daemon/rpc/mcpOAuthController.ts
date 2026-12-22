@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import type { SseHub } from '../../electron/remote/sse'
-import type { DurableMainHost } from '../../electron/session/durableMainTypes'
-import type { SessionIndexStore } from '../../electron/session/sessionIndex'
+import type { SseHub } from '../../server/remote/sse'
+import type { DurableMainHost } from '../../server/session/durableMainTypes'
+import type { SessionIndexStore } from '../../server/session/sessionIndex'
 import {
   mcpCompleteSignInRequestSchema,
   mcpMutationResultSchema,

@@ -3,8 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitStatus, getWorkspaceSummary } from '../electron/git/gitDiffStatus'
-import { getGitFileDiff } from '../electron/git/gitFileDiff'
+import { getGitStatus, getWorkspaceSummary } from '../server/git/gitDiffStatus'
+import { getGitFileDiff } from '../server/git/gitFileDiff'
 import {
   commitFiles,
   discardFile,
@@ -13,9 +13,9 @@ import {
   stageHunk,
   unstageFile,
   unstageHunk,
-} from '../electron/git/gitMutations'
-import { parsePorcelainZ } from '../electron/git/gitPrefix'
-import { getGitBranchDiff, getGitStagedDiff } from '../electron/git/gitScopedDiffs'
+} from '../server/git/gitMutations'
+import { parsePorcelainZ } from '../server/git/gitPrefix'
+import { getGitBranchDiff, getGitStagedDiff } from '../server/git/gitScopedDiffs'
 import { splitRawPatch } from '../src/components/git/hunkUtils'
 import { rmDirWithRetry } from './helpers/gitRepo'
 

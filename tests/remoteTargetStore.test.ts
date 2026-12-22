@@ -8,11 +8,11 @@ import {
   createRemoteTargetStore,
   hostKeyAliasForTarget,
   toSshTargetConfig,
-} from '../electron/session/remoteTargetStore'
-import { runMigrations } from '../electron/session/sessionMigration'
-import { buildSessionInfo } from '../electron/session/sessionEntries'
-import { setWorkspaceTrust, upsertWorkspace } from '../electron/session/sessionQueries'
-import { upsertDurableSessionRow, upsertJsonlSessionRow } from '../electron/session/sessionUpsert'
+} from '../server/session/remoteTargetStore'
+import { runMigrations } from '../server/session/sessionMigration'
+import { buildSessionInfo } from '../server/session/sessionEntries'
+import { setWorkspaceTrust, upsertWorkspace } from '../server/session/sessionQueries'
+import { upsertDurableSessionRow, upsertJsonlSessionRow } from '../server/session/sessionUpsert'
 import { formatRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 
 let db: SqliteDatabase

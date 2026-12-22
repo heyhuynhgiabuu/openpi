@@ -10,9 +10,9 @@ import {
   remoteAskQuestionPayloadSchema,
 } from '../src/lib/askQuestionTypes'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
-import { clearPending, resolveFromRenderer } from '../electron/remote/extensionUiBridge'
+import { clearPending, resolveFromRenderer } from '../server/remote/extensionUiBridge'
 import { RemoteServerHarness } from './helpers/remoteServerHarness'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
 const sessionAuth = {
   getAgentDir: () => '/nonexistent-agent-dir',

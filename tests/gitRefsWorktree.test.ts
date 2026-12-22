@@ -3,8 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkoutBranch } from '../electron/git/gitHost'
-import { getGitRefs } from '../electron/git/gitHistory'
+import { checkoutBranch } from '../server/git/gitHost'
+import { getGitRefs } from '../server/git/gitHistory'
 import { rmDirWithRetry } from './helpers/gitRepo'
 
 const tempDirs: string[] = []

@@ -12,8 +12,8 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
 import { createDaemonSideQuestionController } from '../daemon/rpc/sideQuestionMethods'
-import type { DurableMainHost } from '../electron/session/durableMainTypes'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

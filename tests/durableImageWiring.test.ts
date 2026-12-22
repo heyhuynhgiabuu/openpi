@@ -13,9 +13,9 @@ import {
 } from '@earendil-works/pi-ai'
 import { defineExtension, defineTool, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { createMultiHarnessEnvironment } from '../electron/pi/durable/multiHarnessSetup'
-import { TOOL_SEARCH_EXTENSION_NAME } from '../electron/pi/durable/toolSearch'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { createMultiHarnessEnvironment } from '../server/pi/durable/multiHarnessSetup'
+import { TOOL_SEARCH_EXTENSION_NAME } from '../server/pi/durable/toolSearch'
 
 const dirs: string[] = []
 

@@ -4,9 +4,9 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDeviceRpcMethods } from '../daemon/rpc/deviceMethods'
 import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 
 let activeDb: UnifiedDatabase | null = null
 const tempDirs: string[] = []

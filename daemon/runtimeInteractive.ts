@@ -1,9 +1,9 @@
 import type { IncomingMessage } from 'node:http'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { z } from 'zod'
-import type { RemoteAuth } from '../electron/remote/auth'
-import type { BoundServerState } from '../electron/remote/serverBind'
-import type { RemoteTicketRouteOptions } from '../electron/remote/serverTickets'
+import type { RemoteAuth } from '../server/remote/auth'
+import type { BoundServerState } from '../server/remote/serverBind'
+import type { RemoteTicketRouteOptions } from '../server/remote/serverTickets'
 import { MAX_IMAGE_FILE_BYTES } from '../src/lib/attachedImages'
 import { promptImageMimeTypeSchema } from '../src/lib/ipc'
 import { PtyWsServer } from './ptyWs'
@@ -11,7 +11,7 @@ import { resolveAuthorizedCwd, resolveAuthorizedCwdOrNull } from './rpc/authoriz
 import { RpcError } from './rpc/types'
 import { handleUploadPutStream } from './uploadHttp'
 import { DaemonUploadStore } from './uploadStore'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
 const ptyTicketSchema = z
   .object({

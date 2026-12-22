@@ -7,7 +7,7 @@ import {
   createConversationDeltaBroadcaster,
   projectConversationView,
   type ConversationViewMeta,
-} from '../electron/pi/durable/viewProjector'
+} from '../server/pi/durable/viewProjector'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 
 /**

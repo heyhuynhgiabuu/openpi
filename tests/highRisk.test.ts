@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { highRiskShellReason } from '../electron/services/highRisk'
+import { highRiskShellReason } from '../server/services/highRisk'
 
 describe('highRiskShellReason — secret exfiltration, pipe-to-shell, and metadata SSRF', () => {
   it.each([

@@ -1,15 +1,15 @@
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { describe, expect, it } from 'vitest'
-import { NOTHING_TO_COMPACT } from '../electron/pi/durable/compaction'
-import { createActivityTracker, type SubscribeFn } from '../electron/session/activityTracker'
+import { NOTHING_TO_COMPACT } from '../server/pi/durable/compaction'
+import { createActivityTracker, type SubscribeFn } from '../server/session/activityTracker'
 import {
   notificationSnippet,
   snippetFromAgentEndMessages,
   type NotificationCapture,
-} from '../electron/session/notificationCapture'
-import { createNotificationStore } from '../electron/session/notificationStore'
-import type { ActivityEvent } from '../electron/session/sessionActivity'
-import { runMigrations } from '../electron/session/sessionMigration'
+} from '../server/session/notificationCapture'
+import { createNotificationStore } from '../server/session/notificationStore'
+import type { ActivityEvent } from '../server/session/sessionActivity'
+import { runMigrations } from '../server/session/sessionMigration'
 
 const assistantText = (text: string) => ({
   role: 'assistant',

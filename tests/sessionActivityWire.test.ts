@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { createLiveProjection } from '../electron/pi/durable/liveProjection'
+import { createLiveProjection } from '../server/pi/durable/liveProjection'
 import {
   reduceActivity,
   toActivityEvent,
   type ActivityEntry,
-} from '../electron/session/sessionActivity'
+} from '../server/session/sessionActivity'
 
 const entry = (over: Partial<ActivityEntry> = {}): ActivityEntry => ({
   conversationId: 1,

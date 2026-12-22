@@ -4,8 +4,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { serveAuthorizedFileRequest } from '../daemon/fileServe'
 import { FileSessionStore } from '../daemon/fileSession'
-import { RemoteAuth } from '../electron/remote/auth'
-import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
+import { RemoteAuth } from '../server/remote/auth'
+import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
 
 const cleanups: Array<() => Promise<void>> = []
 

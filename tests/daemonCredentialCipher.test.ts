@@ -17,7 +17,7 @@ import {
   parseMasterKeyMaterial,
   readMasterKeyFile,
 } from '../daemon/keyFile'
-import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
+import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 
 const tempDirs: string[] = []
 const openDbs: SqliteDatabase[] = []

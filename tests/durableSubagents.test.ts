@@ -6,10 +6,7 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@ear
 import { defineExtension, defineTool, MemoryStorage } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
 import type { ConversationViewPatch } from '../src/lib/ipc'
-import {
-  buildChildAgentChange,
-  discoverSubagentPresets,
-} from '../electron/pi/durable/subagentAgents'
+import { buildChildAgentChange, discoverSubagentPresets } from '../server/pi/durable/subagentAgents'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 const dirs: string[] = []

@@ -9,12 +9,12 @@ import {
   type JsonObject,
   type ToolHookCall,
 } from '@earendil-works/pi-durable'
-import { conversationIdOf } from '../electron/pi/durable/ids'
-import { isStrictlyReadOnlyBash } from '../electron/pi/durable/orchestratorBashGuard'
-import { OrchestratorDoc, updatePhaseModelTools } from '../electron/pi/durable/orchestratorDoc'
-import { evaluateHardPolicy, planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import { buildMacosSeatbeltProfile } from '../electron/services/macosSandbox'
-import { canonicalizeLocalPath } from '../electron/services/protectedPathsNorm'
+import { conversationIdOf } from '../server/pi/durable/ids'
+import { isStrictlyReadOnlyBash } from '../server/pi/durable/orchestratorBashGuard'
+import { OrchestratorDoc, updatePhaseModelTools } from '../server/pi/durable/orchestratorDoc'
+import { evaluateHardPolicy, planUnifiedPolicy } from '../server/pi/durable/policyEvaluation'
+import { buildMacosSeatbeltProfile } from '../server/services/macosSandbox'
+import { canonicalizeLocalPath } from '../server/services/protectedPathsNorm'
 
 function call(name: string, args: JsonObject = {}): ToolHookCall {
   return { type: 'toolCall', id: `call-${name}`, name, arguments: args }

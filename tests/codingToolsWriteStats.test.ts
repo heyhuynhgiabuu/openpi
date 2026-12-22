@@ -8,8 +8,8 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import { conversationViewToMessages } from '../src/lib/conversationViewAdapter'
 
 const tempDirs: string[] = []

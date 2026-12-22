@@ -15,11 +15,11 @@ import {
   QUIET_GIT_SSH,
   quietSshEnv,
   serverLike,
-} from '../electron/pi/durable/bashGuards'
-import { createOpenPiCodingTools, scrubLocalBashEnv } from '../electron/pi/durable/codingTools'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { scrubPtyEnv, withoutElectronOwnVars } from '../electron/services/envScrub'
-import { buildShellLaunchConfig } from '../electron/services/ptyShellIntegration'
+} from '../server/pi/durable/bashGuards'
+import { createOpenPiCodingTools, scrubLocalBashEnv } from '../server/pi/durable/codingTools'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { scrubPtyEnv, withoutElectronOwnVars } from '../server/services/envScrub'
+import { buildShellLaunchConfig } from '../server/services/ptyShellIntegration'
 
 describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash guards', () => {
   it('strips sensitive credentials, OPENPI_*, and Electron OWN_VARS while keeping shell essentials', () => {

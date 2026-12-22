@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type DurableTitleSources, durableSessionTitle } from '../electron/session/durableTitle'
+import { type DurableTitleSources, durableSessionTitle } from '../server/session/durableTitle'
 
 const none: DurableTitleSources = {
   sessionName: null,

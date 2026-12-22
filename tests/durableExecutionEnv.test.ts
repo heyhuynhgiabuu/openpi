@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import { createDurableExecutionEnv } from '../electron/pi/durable/executionEnv'
+import { createDurableExecutionEnv } from '../server/pi/durable/executionEnv'
 
 const dirs: string[] = []
 

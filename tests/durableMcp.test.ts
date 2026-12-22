@@ -5,15 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptContext } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
 import { createRegistry, MemoryStorage } from '@earendil-works/pi-durable'
-import { loadMcpExtension, startMcpServers } from '../electron/pi/durable/mcp'
-import { loadDurableMcpConfig } from '../electron/pi/durable/mcpConfig'
+import { loadMcpExtension, startMcpServers } from '../server/pi/durable/mcp'
+import { loadDurableMcpConfig } from '../server/pi/durable/mcpConfig'
 import { MCP_ECHO_PREFIX } from './fixtures/mcp-stdio-server.js'
 import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 
 const mcpReadyPromises = vi.hoisted(() => [] as Promise<void>[])
 
-vi.mock('../electron/pi/durable/mcp', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/pi/durable/mcp')>()
+vi.mock('../server/pi/durable/mcp', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/pi/durable/mcp')>()
   return {
     ...actual,
     startMcpServers: (...args: Parameters<typeof actual.startMcpServers>) => {

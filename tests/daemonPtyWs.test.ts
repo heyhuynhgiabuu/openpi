@@ -10,10 +10,10 @@ const nodeRequire = createRequire(import.meta.url)
 const WebSocket = nodeRequire('ws') as typeof WsClient
 import { createInteractiveDaemonHandles } from '../daemon/runtimeInteractive'
 import { TicketStore } from '../daemon/ticketStore'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore } from '../electron/remote/devices'
-import { startRemoteServer } from '../electron/remote/server'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
+import { startRemoteServer } from '../server/remote/server'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const cleanups: Array<() => Promise<void>> = []
 

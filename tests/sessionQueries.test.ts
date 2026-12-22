@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { deleteMissingSessions } from '../electron/session/sessionQueries'
+import { deleteMissingSessions } from '../server/session/sessionQueries'
 
 interface RunCall {
   sql: string

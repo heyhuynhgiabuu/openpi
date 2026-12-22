@@ -5,7 +5,7 @@ import type { ToolCall } from '@earendil-works/pi-ai'
 import type { Context } from '@earendil-works/chord/context'
 import type { HookApi } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { reviewGate, reviewToolHooks, type ReviewDecision } from '../electron/pi/durable/review'
+import { reviewGate, reviewToolHooks, type ReviewDecision } from '../server/pi/durable/review'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 
 function blockOf(decision: ReviewDecision): string | undefined {

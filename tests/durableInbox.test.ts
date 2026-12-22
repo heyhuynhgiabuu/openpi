@@ -9,10 +9,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { createModels, fauxProvider } from '@earendil-works/pi-ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableMainHost, type DurableMainHost } from '../electron/session/durableMainHost'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { MultiDurableHarness } from '../server/pi/durable/multiHarnessTypes'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
+import { createDurableMainHost, type DurableMainHost } from '../server/session/durableMainHost'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 import type { ActivityEntry } from '../src/lib/ipc'
 import { createTestCredentialCipher } from './helpers/testCipher'
 
@@ -26,8 +26,8 @@ const fake: {
   } | null
 } = vi.hoisted(() => ({ harness: null }))
 
-vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
+vi.mock('../server/session/durableMainLifecycle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/session/durableMainLifecycle')>()
   return {
     ...actual,
     runDurableStartupMigrations: async () => undefined,

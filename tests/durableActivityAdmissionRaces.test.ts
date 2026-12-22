@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MultiDurableHarness } from '../electron/pi/durable/multiHarnessTypes'
-import { createDurableActivity } from '../electron/session/durableActivity'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { MultiDurableHarness } from '../server/pi/durable/multiHarnessTypes'
+import { createDurableActivity } from '../server/session/durableActivity'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
-vi.mock('../electron/services/notificationHost', () => ({ showSystemNotification: vi.fn() }))
+vi.mock('../server/services/notificationHost', () => ({ showSystemNotification: vi.fn() }))
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve: (value: T) => void = () => undefined

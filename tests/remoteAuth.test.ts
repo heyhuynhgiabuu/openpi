@@ -1,8 +1,8 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { RemoteAuth } from '../electron/remote/auth'
-import { RemoteDeviceStore, hashDeviceToken } from '../electron/remote/devices'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore, hashDeviceToken } from '../server/remote/devices'
 
 let db: SqliteDatabase
 let store: RemoteDeviceStore

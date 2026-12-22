@@ -14,11 +14,11 @@ import {
   gitSyncSchema,
   gitUnstageSchema,
 } from '../../src/lib/ipc'
-import * as gitHost from '../../electron/git/gitHost'
-import { assertSafeGitPathspec } from '../../electron/git/gitInternal'
-import { assertHunkTargetsFile } from '../../electron/git/hunkGuard'
-import { assertNotProtected, assertReachNotProtected } from '../../electron/git/protectedGuard'
-import { filterBlockedPaths } from '../../electron/services/protectedPaths'
+import * as gitHost from '../../server/git/gitHost'
+import { assertSafeGitPathspec } from '../../server/git/gitInternal'
+import { assertHunkTargetsFile } from '../../server/git/hunkGuard'
+import { assertNotProtected, assertReachNotProtected } from '../../server/git/protectedGuard'
+import { filterBlockedPaths } from '../../server/services/protectedPaths'
 import { resolveAuthorizedCwd, type AuthorizedCwdDeps } from './authorizedCwd'
 import { buildGitReadRpcMethods } from './gitReadMethods'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'

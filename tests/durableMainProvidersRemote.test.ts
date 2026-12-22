@@ -2,10 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDurableMainProviders } from '../electron/session/durableMainProviders'
-import { createRemoteTargetStore } from '../electron/session/remoteTargetStore'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
-import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
+import { createDurableMainProviders } from '../server/session/durableMainProviders'
+import { createRemoteTargetStore } from '../server/session/remoteTargetStore'
+import { SessionIndexStore } from '../server/session/sessionIndex'
+import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 
 const tempDirs: string[] = []
 afterEach(() => {

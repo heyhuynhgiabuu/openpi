@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parsePatchFiles } from '@pierre/diffs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitFileDiff } from '../electron/git/gitDiffStatus'
-import { MAX_DIFF_PREVIEW_BYTES } from '../electron/git/gitPatchTruncate'
-import { getGitBranchDiff, getGitStagedDiff } from '../electron/git/gitScopedDiffs'
+import { getGitFileDiff } from '../server/git/gitDiffStatus'
+import { MAX_DIFF_PREVIEW_BYTES } from '../server/git/gitPatchTruncate'
+import { getGitBranchDiff, getGitStagedDiff } from '../server/git/gitScopedDiffs'
 import { createTestRepo, type TestRepo } from './helpers/gitRepo'
 
 describe('bounded local oversize diffs (integration)', () => {

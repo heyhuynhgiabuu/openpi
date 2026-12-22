@@ -9,12 +9,12 @@ import { openTestMultiHarness } from './helpers/openTestMultiHarness'
 import {
   assistantOutputProduced,
   classifyModelFailover,
-} from '../electron/pi/durable/subagentFailover'
+} from '../server/pi/durable/subagentFailover'
 import {
   buildSubagentPolicyBounds,
   evaluateSubagentBounds,
-} from '../electron/pi/durable/subagentPolicy'
-import { projectSubagents } from '../electron/pi/durable/viewSubagentProjection'
+} from '../server/pi/durable/subagentPolicy'
+import { projectSubagents } from '../server/pi/durable/viewSubagentProjection'
 
 const dirs: string[] = []
 

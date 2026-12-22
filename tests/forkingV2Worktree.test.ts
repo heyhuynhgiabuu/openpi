@@ -2,17 +2,17 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
-import { createDurableCommandDeps } from '../electron/session/durableCommandDeps'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
+import { createDurableCommandDeps } from '../server/session/durableCommandDeps'
 import {
   dispatchDurableCommand,
   type ActiveDurableContext,
   type DurableMainCommandDeps,
-} from '../electron/session/durableMainCommands'
-import { durableSessionPath } from '../electron/session/durablePath'
-import { canonicalizePath } from '../electron/session/sessionEntryUtils'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
-import { getSessionWorktree, upsertSessionWorktree } from '../electron/session/worktreeStore'
+} from '../server/session/durableMainCommands'
+import { durableSessionPath } from '../server/session/durablePath'
+import { canonicalizePath } from '../server/session/sessionEntryUtils'
+import { SessionIndexStore } from '../server/session/sessionIndex'
+import { getSessionWorktree, upsertSessionWorktree } from '../server/session/worktreeStore'
 import type { SessionReady } from '../src/lib/ipc'
 
 const tempDirs: string[] = []

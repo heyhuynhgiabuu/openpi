@@ -3,9 +3,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitFileDiff } from '../electron/git/gitFileDiff'
-import { getGitHistory } from '../electron/git/gitHistory'
-import { parseNumstatByCommit } from '../electron/git/gitHistoryStats'
+import { getGitFileDiff } from '../server/git/gitFileDiff'
+import { getGitHistory } from '../server/git/gitHistory'
+import { parseNumstatByCommit } from '../server/git/gitHistoryStats'
 import { rmDirWithRetry } from './helpers/gitRepo'
 
 let repo: string

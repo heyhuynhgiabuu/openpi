@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { DurableCustomizations } from '../electron/pi/durable/customizations'
-import { expandInput } from '../electron/pi/durable/sections'
-import { promptText } from '../electron/pi/durablePrompt'
+import type { DurableCustomizations } from '../server/pi/durable/customizations'
+import { expandInput } from '../server/pi/durable/sections'
+import { promptText } from '../server/pi/durablePrompt'
 
 /**
  * A `/`-prompt on the durable runtime: templates and `/skill:` invocations are expanded before the

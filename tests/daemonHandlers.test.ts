@@ -3,12 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDaemonApiHandlers, type DaemonApiDeps } from '../electron/remote/daemonHandlers'
-import type { RemoteRequestContext } from '../electron/remote/server'
+import { createDaemonApiHandlers, type DaemonApiDeps } from '../server/remote/daemonHandlers'
+import type { RemoteRequestContext } from '../server/remote/server'
 import {
   createBackgroundConversation,
   type BackgroundOpsDeps,
-} from '../electron/session/durableBackgroundOps'
+} from '../server/session/durableBackgroundOps'
 
 const tempDirs: string[] = []
 

@@ -3,8 +3,8 @@ import {
   isWithinRemoteRoot,
   remoteRelative,
   resolveWithinRemoteRoot,
-} from '../electron/git/remotePath'
-import { buildWorkspaceStatusMap } from '../electron/git/remoteGitParse'
+} from '../server/git/remotePath'
+import { buildWorkspaceStatusMap } from '../server/git/remoteGitParse'
 import type { GitChangedFile } from '../src/lib/ipc'
 
 describe('remotePath POSIX containment', () => {

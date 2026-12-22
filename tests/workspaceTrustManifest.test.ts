@@ -2,19 +2,19 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import { checkRemoteProtectedPath } from '../electron/pi/durable/policyPath'
-import { discoverDurableCustomizationsInventory } from '../electron/services/durableInventory'
-import { highRiskShellReason } from '../electron/services/highRisk'
-import { openPermissionStore } from '../electron/services/permissionStore'
-import { checkProtectedPath } from '../electron/services/protectedPaths'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { planUnifiedPolicy } from '../server/pi/durable/policyEvaluation'
+import { checkRemoteProtectedPath } from '../server/pi/durable/policyPath'
+import { discoverDurableCustomizationsInventory } from '../server/services/durableInventory'
+import { highRiskShellReason } from '../server/services/highRisk'
+import { openPermissionStore } from '../server/services/permissionStore'
+import { checkProtectedPath } from '../server/services/protectedPaths'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import {
   computeWorkspaceTrustManifest,
   serializeTrustManifest,
   verifyWorkspaceTrustManifest,
-} from '../electron/services/workspaceTrustManifest'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
+} from '../server/services/workspaceTrustManifest'
+import { SessionIndexStore } from '../server/session/sessionIndex'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {

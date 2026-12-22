@@ -1,8 +1,8 @@
 import os from 'node:os'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { describe, expect, it } from 'vitest'
-import { SessionIndexStore } from '../electron/session/sessionIndex'
-import { upsertSessionWorktree } from '../electron/session/worktreeStore'
+import { SessionIndexStore } from '../server/session/sessionIndex'
+import { upsertSessionWorktree } from '../server/session/worktreeStore'
 
 describe('session list worktree branch', () => {
   it('reports the worktree branch from session_worktrees and null otherwise', async () => {

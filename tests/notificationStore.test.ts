@@ -5,8 +5,8 @@ import {
   createNotificationStore,
   NOTIFICATION_FEED_LIMIT,
   type NotificationInput,
-} from '../electron/session/notificationStore'
-import { runMigrations } from '../electron/session/sessionMigration'
+} from '../server/session/notificationStore'
+import { runMigrations } from '../server/session/sessionMigration'
 import type { NotificationKind } from '../src/lib/ipc'
 import { LEGACY_SCHEMA_SQL } from './helpers/sqliteShim'
 

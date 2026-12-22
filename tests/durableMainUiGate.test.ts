@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SidecarMessage } from '../electron/pi/hostProtocol'
-import { createMainExtensionUiGate } from '../electron/session/durableMainUiGate'
+import type { SidecarMessage } from '../server/pi/hostProtocol'
+import { createMainExtensionUiGate } from '../server/session/durableMainUiGate'
 import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
 
 /**

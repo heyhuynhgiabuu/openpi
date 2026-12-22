@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { authExpiredProvider } from '../electron/pi/durable/authFailure'
-import { projectLiveDoc } from '../electron/pi/durable/viewLiveProjection'
+import { authExpiredProvider } from '../server/pi/durable/authFailure'
+import { projectLiveDoc } from '../server/pi/durable/viewLiveProjection'
 
 const OAUTH_DETAIL =
   'OAuth refresh failed for anthropic: Anthropic token refresh request failed ' +

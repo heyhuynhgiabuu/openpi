@@ -7,15 +7,15 @@ import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
-import { GateRegistry, type OpenedGate } from '../electron/remote/gates'
+import { GateRegistry, type OpenedGate } from '../server/remote/gates'
 import {
   clearPending,
   interceptExtensionUi,
   pendingIds,
   resolveFromRenderer,
-} from '../electron/remote/extensionUiBridge'
+} from '../server/remote/extensionUiBridge'
 import { RemoteServerHarness } from './helpers/remoteServerHarness'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
 const sessionAuth = {
   getAgentDir: () => '/nonexistent-agent-dir',

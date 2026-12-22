@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ThreadCwdRegistry } from '../electron/session/threadCwd'
+import { ThreadCwdRegistry } from '../server/session/threadCwd'
 
 describe('ThreadCwdRegistry', () => {
   it('returns root when no worktree path is set', () => {

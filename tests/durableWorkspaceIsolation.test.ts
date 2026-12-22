@@ -4,9 +4,9 @@ import path from 'node:path'
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { createRegistry } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createWorkspaceMcpController } from '../electron/pi/durable/mcpWiring'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { openUnifiedDatabase } from '../electron/services/unifiedDb'
+import { createWorkspaceMcpController } from '../server/pi/durable/mcpWiring'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { openUnifiedDatabase } from '../server/services/unifiedDb'
 
 const FIXTURE = path.resolve(__dirname, 'fixtures/mcp-stdio-server.js')
 const dirs: string[] = []

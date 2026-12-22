@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { respond } from '../electron/remote/serverHttp'
+import { respond } from '../server/remote/serverHttp'
 import { detectImageMagicMime, unlinkQuietly, type DaemonUploadStore } from './uploadStore'
 
 const UPLOAD_BODY_IDLE_MS = 30_000

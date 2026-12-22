@@ -11,8 +11,8 @@ import {
 } from '@earendil-works/pi-ai'
 import { MemoryStorage } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
-import { extractTextContent } from '../electron/pi/durable/viewEntryProjection'
+import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
+import { extractTextContent } from '../server/pi/durable/viewEntryProjection'
 
 const dirs: string[] = []
 

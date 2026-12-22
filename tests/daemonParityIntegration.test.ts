@@ -6,8 +6,8 @@ import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@ear
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startOpenPiDaemon, type RunningOpenPiDaemon } from '../daemon/runtime'
 
-vi.mock('../electron/session/durableMainLifecycle', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../electron/session/durableMainLifecycle')>()
+vi.mock('../server/session/durableMainLifecycle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/session/durableMainLifecycle')>()
   return {
     ...actual,
     openMainModelsRuntime: async () => {

@@ -5,12 +5,12 @@ import {
   permissionModeSchema,
   permissionScopeSchema,
 } from '../../src/lib/permissionTypes'
-import { probeLocalSandbox } from '../../electron/services/localSandbox'
-import type { PermissionStore } from '../../electron/services/permissionStore'
-import { getSettings, saveSettings, type PiSettings } from '../../electron/services/settingsHost'
-import type { DurableMainHost } from '../../electron/session/durableMainTypes'
-import type { NotificationStore } from '../../electron/session/notificationStore'
-import type { SessionIndexStore } from '../../electron/session/sessionIndex'
+import { probeLocalSandbox } from '../../server/services/localSandbox'
+import type { PermissionStore } from '../../server/services/permissionStore'
+import { getSettings, saveSettings, type PiSettings } from '../../server/services/settingsHost'
+import type { DurableMainHost } from '../../server/session/durableMainTypes'
+import type { NotificationStore } from '../../server/session/notificationStore'
+import type { SessionIndexStore } from '../../server/session/sessionIndex'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 

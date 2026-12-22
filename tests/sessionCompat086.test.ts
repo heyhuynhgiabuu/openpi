@@ -6,12 +6,12 @@ import {
   readSessionHistoryPage,
   usageTotals,
   type SessionEntry,
-} from '../electron/session/sessionEntries'
-import { buildSessionTree } from '../electron/session/sessionTreeBuilder'
-import { entryToTreeNode } from '../electron/session/sessionTree'
-import { buildSessionTrajectory } from '../electron/session/sessionTrajectory'
-import { usageMetricsByEntryId } from '../electron/session/sessionUsage'
-import { USAGE_INDEX_VERSION } from '../electron/session/sessionIndex'
+} from '../server/session/sessionEntries'
+import { buildSessionTree } from '../server/session/sessionTreeBuilder'
+import { entryToTreeNode } from '../server/session/sessionTree'
+import { buildSessionTrajectory } from '../server/session/sessionTrajectory'
+import { usageMetricsByEntryId } from '../server/session/sessionUsage'
+import { USAGE_INDEX_VERSION } from '../server/session/sessionIndex'
 
 const T0 = '2026-09-20T10:00:00.000Z'
 

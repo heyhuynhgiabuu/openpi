@@ -2,9 +2,9 @@ import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RemoteServerHarness } from './helpers/remoteServerHarness'
-import { GateRegistry } from '../electron/remote/gates'
-import { runGatedConfirm } from '../electron/remote/gateBridge'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
+import { GateRegistry } from '../server/remote/gates'
+import { runGatedConfirm } from '../server/remote/gateBridge'
+import type { SessionIndexStore } from '../server/session/sessionIndex'
 
 const sessionAuth = {
   getAgentDir: () => '/nonexistent-agent-dir',
