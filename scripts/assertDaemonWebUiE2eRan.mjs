@@ -71,18 +71,25 @@ function walk(suite) {
 }
 for (const suite of parsed.data.suites) walk(suite)
 
-const target = allSpecs.find((spec) => /openpi-daemon in Chromium/i.test(spec.title))
-if (!target) {
+const targets = allSpecs.filter((spec) => /openpi-daemon in Chromium/i.test(spec.title))
+if (targets.length < 1) {
   console.error(
     `Expected daemonWebUi Chromium spec in ${reportPath}, got: ${allSpecs.map((s) => s.title).join(', ')}`
   )
   process.exit(1)
 }
-const statuses = (target.tests ?? []).flatMap((t) => t.results.map((r) => r.status))
-if (!target.ok || statuses.length < 1 || statuses.some((s) => s !== 'passed')) {
-  console.error(
-    `Target spec did not pass cleanly: ok=${target.ok} statuses=${JSON.stringify(statuses)}`
-  )
-  process.exit(1)
+for (const target of targets) {
+  const tests = target.tests ?? []
+  const allTestsPassed =
+    target.ok &&
+    tests.length >= 1 &&
+    tests.every((t) => t.results.length >= 1 && t.results.every((r) => r.status === 'passed'))
+  if (!allTestsPassed) {
+    const statuses = tests.map((t) => t.results.map((r) => r.status))
+    console.error(
+      `Target spec "${target.title}" did not pass cleanly: ok=${target.ok} statuses=${JSON.stringify(statuses)}`
+    )
+    process.exit(1)
+  }
 }
 console.log(`Daemon Web UI Chromium E2E gate passed (expected=${expected}).`)

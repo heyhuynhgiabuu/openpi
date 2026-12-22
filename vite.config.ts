@@ -6,7 +6,13 @@ import { defineConfig, type ProxyOptions } from 'vite'
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url))
 const daemonTarget = process.env.OPENPI_DAEMON_URL?.trim() || 'http://127.0.0.1:8787'
-const daemonOrigin = new URL(daemonTarget).origin
+const daemonUrl = new URL(daemonTarget)
+if (daemonUrl.protocol !== 'http:' && daemonUrl.protocol !== 'https:') {
+  throw new Error(
+    `Invalid OPENPI_DAEMON_URL protocol "${daemonUrl.protocol}" (expected http: or https:)`
+  )
+}
+const daemonOrigin = daemonUrl.origin
 
 function isLoopbackViteOrigin(origin: string, port: number): boolean {
   return origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`
@@ -48,11 +54,13 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    strictPort: true,
     proxy: createDaemonProxy(5173),
   },
   preview: {
     host: '127.0.0.1',
     port: 4173,
+    strictPort: true,
     proxy: createDaemonProxy(4173),
   },
   build: {

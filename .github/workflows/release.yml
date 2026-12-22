@@ -109,18 +109,18 @@ jobs:
           VERSION="${{ steps.release_meta.outputs.version }}"
           RELEASE_DIR="release/${VERSION}"
           PKG_NAME="openpi-${VERSION}-${{ matrix.artifactTarget }}"
-          STAGE_DIR="stage/${PKG_NAME}"
-          ARCHIVE="${RELEASE_DIR}/${PKG_NAME}.tar.gz"
-          rm -rf stage
+          STAGE_ROOT="$(mktemp -d)"
+          trap 'rm -rf "$STAGE_ROOT"' EXIT
+          STAGE_DIR="${STAGE_ROOT}/${PKG_NAME}"
+          ARCHIVE="${PWD}/${RELEASE_DIR}/${PKG_NAME}.tar.gz"
           mkdir -p "$RELEASE_DIR" "$STAGE_DIR/out" "$STAGE_DIR/scripts"
           cp package.json package-lock.json LICENSE CHANGELOG.md "$STAGE_DIR/"
           cp scripts/prepare-hooks.mjs "$STAGE_DIR/scripts/"
           cp -R out/cli out/daemon out/renderer "$STAGE_DIR/out/"
+          rm -f "$STAGE_DIR/out/cli/"*.map "$STAGE_DIR/out/daemon/"*.map
           (cd "$STAGE_DIR" && npm ci --omit=dev --ignore-scripts)
-          node "$STAGE_DIR/out/cli/index.js" version
-          node "$STAGE_DIR/out/daemon/index.js" --help > /dev/null
-          tar -czf "$ARCHIVE" -C stage "$PKG_NAME"
-          rm -rf stage
+          (cd "$STAGE_ROOT" && node "$STAGE_DIR/out/cli/index.js" version && node "$STAGE_DIR/out/daemon/index.js" --help > /dev/null)
+          tar -czf "$ARCHIVE" -C "$STAGE_ROOT" "$PKG_NAME"
 
       - name: Verify packaged archive (minimum size check)
         shell: bash

@@ -109,5 +109,84 @@ describe('assertDaemonWebUiE2eRan', () => {
         })
       ).status
     ).toBe(1)
+    expect(
+      runChecker(
+        JSON.stringify({
+          ...validReport,
+          stats: { expected: 0, skipped: 0, unexpected: 0, flaky: 0 },
+        })
+      ).status
+    ).toBe(1)
+    expect(
+      runChecker(
+        JSON.stringify({
+          ...validReport,
+          stats: { expected: 1, skipped: 0, unexpected: 0, flaky: 1 },
+        })
+      ).status
+    ).toBe(1)
+    expect(
+      runChecker(
+        JSON.stringify({
+          stats: validReport.stats,
+          suites: [
+            {
+              suites: [
+                {
+                  specs: [
+                    {
+                      title: 'pairs against openpi-daemon in Chromium',
+                      ok: false,
+                      tests: [{ results: [{ status: 'passed' }] }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      ).status
+    ).toBe(1)
+    expect(
+      runChecker(
+        JSON.stringify({
+          stats: validReport.stats,
+          suites: [
+            {
+              specs: [
+                {
+                  title: 'pairs against openpi-daemon in Chromium',
+                  ok: true,
+                  tests: [{ results: [{ status: 'passed' }] }, { results: [] }],
+                },
+              ],
+            },
+          ],
+        })
+      ).status
+    ).toBe(1)
+    expect(
+      runChecker(
+        JSON.stringify({
+          stats: validReport.stats,
+          suites: [
+            {
+              specs: [
+                {
+                  title: 'first openpi-daemon in Chromium',
+                  ok: true,
+                  tests: [{ results: [{ status: 'passed' }] }],
+                },
+                {
+                  title: 'second openpi-daemon in Chromium',
+                  ok: false,
+                  tests: [{ results: [{ status: 'failed' }] }],
+                },
+              ],
+            },
+          ],
+        })
+      ).status
+    ).toBe(1)
   })
 })
