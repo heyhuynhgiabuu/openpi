@@ -17,7 +17,7 @@ function isSecretEnvKey(key: string): boolean {
     /[a-zA-Z0-9]Key(?:$|[A-Z0-9_])/.test(key) ||
     /(?:^|_)[Kk]ey[A-Z0-9]/.test(key) ||
     /(?:^|_)KEY[0-9]/.test(key) ||
-    /(?:^|_)KEYID(?:$|_)/i.test(key)
+    /(?:^|_)KEYID(?:$|[0-9_])/i.test(key)
   )
 }
 
@@ -51,9 +51,12 @@ function advanceQuoteState(
       if (ch === '"') quote = ''
     } else if (quote === "'") {
       if (ch === "'") quote = ''
-    } else if (ch === '"' || ch === "'") {
+    } else if (ch === '"') {
+      quote = '"'
+    } else if (ch === "'") {
       const prev = i > 0 ? (input[i - 1] ?? '') : ''
-      if (i === 0 || /[\s=:,([{-]/.test(prev)) quote = ch
+      const next = input[i + 1] ?? ''
+      if (!(/[a-z]/.test(prev) && /[a-z]/.test(next))) quote = "'"
     }
   }
   return quote
@@ -78,15 +81,33 @@ function scrubBearerTokens(input: string): string {
     let valueEnd = valueStart
     if (!enclosingQuote && (first === '"' || first === "'")) {
       const close = findClosingQuote(input, valueStart)
-      valueEnd = close !== -1 ? close + 1 : input.length
+      if (close !== -1 && /\bBearer\s/i.test(input.slice(valueStart + 1, close))) {
+        valueEnd = valueStart
+        quotePos = valueStart + 1
+      } else {
+        valueEnd = close !== -1 ? close + 1 : input.length
+      }
+    } else if (enclosingQuote === "'" && input.startsWith("'\\''", valueStart)) {
+      const closeIdx = input.indexOf("'\\''", valueStart + 4)
+      if (closeIdx !== -1) {
+        valueEnd = closeIdx + 4
+      } else {
+        const outerClose = input.indexOf("'", valueStart + 4)
+        valueEnd = outerClose !== -1 ? outerClose : input.length
+      }
     } else if (first === '\\' && input[valueStart + 1] === '"') {
       valueEnd = valueStart + 2
       while (valueEnd < input.length) {
         const ch = input[valueEnd] ?? ''
         if (ch === '\\') {
           if (input[valueEnd + 1] === '"') {
+            const after = input[valueEnd + 2]
+            if (after === undefined || /[\s"']/.test(after)) {
+              valueEnd += 2
+              break
+            }
             valueEnd += 2
-            break
+            continue
           }
           if (enclosingQuote !== "'") {
             valueEnd += valueEnd + 1 < input.length ? 2 : 1
@@ -122,6 +143,34 @@ function scrubBearerTokens(input: string): string {
   return out.join('')
 }
 
+function scanSimpleValueEnd(input: string, start: number): number {
+  const first = input[start]
+  if (first === '"' || first === "'") {
+    const close = findClosingQuote(input, start)
+    return close !== -1 ? close + 1 : input.length
+  }
+  let end = start
+  while (end < input.length && !/\s/.test(input[end] ?? '')) end += 1
+  return end
+}
+
+function scanEnvValueEnd(input: string, valueStart: number): number {
+  let valueEnd = scanSimpleValueEnd(input, valueStart)
+  if (
+    valueEnd > valueStart &&
+    input.slice(valueStart, valueEnd).toLowerCase() === 'bearer' &&
+    valueEnd < input.length &&
+    /\s/.test(input[valueEnd] ?? '')
+  ) {
+    let nextStart = valueEnd
+    while (nextStart < input.length && /\s/.test(input[nextStart] ?? '')) nextStart += 1
+    if (nextStart < input.length) {
+      valueEnd = scanSimpleValueEnd(input, nextStart)
+    }
+  }
+  return valueEnd
+}
+
 function scrubEnvAssignments(input: string): string {
   const re = /\b([A-Za-z0-9_]+)=/g
   const out: string[] = []
@@ -136,15 +185,7 @@ function scrubEnvAssignments(input: string): string {
       continue
     }
 
-    let valueEnd = valueStart
-    const first = input[valueStart]
-    if (first === '"' || first === "'") {
-      const close = findClosingQuote(input, valueStart)
-      valueEnd = close !== -1 ? close + 1 : input.length
-    }
-    if (valueEnd === valueStart) {
-      while (valueEnd < input.length && !/\s/.test(input[valueEnd] ?? '')) valueEnd += 1
-    }
+    const valueEnd = scanEnvValueEnd(input, valueStart)
     if (valueEnd > valueStart) {
       out.push(input.slice(cursor, valueStart), '[REDACTED]')
       cursor = valueEnd
@@ -164,7 +205,7 @@ export function scrubStdioToken(raw: string): string {
     const lhs = raw.slice(0, eqIdx)
     if (isSecretFlagName(lhs)) return `${lhs}=[REDACTED]`
   }
-  return scrubEnvAssignments(scrubBearerTokens(raw)).replace(TOKEN_PREFIX_RE, '[REDACTED]')
+  return scrubBearerTokens(scrubEnvAssignments(raw)).replace(TOKEN_PREFIX_RE, '[REDACTED]')
 }
 
 export function scrubStdioCommand(command: string, args: readonly string[] = []): string {

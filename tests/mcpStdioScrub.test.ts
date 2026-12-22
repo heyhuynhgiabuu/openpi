@@ -18,14 +18,12 @@ describe('scrubStdioCommand', () => {
       'npx AUTHORIZATION=[REDACTED] TOKEN=[REDACTED]'
     )
     expect(scrubStdioCommand('npx', ['AUTHORIZATION=Bearer "secret123"'])).toBe(
-      'npx AUTHORIZATION=[REDACTED] [REDACTED]'
+      'npx AUTHORIZATION=[REDACTED]'
     )
     expect(scrubStdioCommand('npx', ["AUTHORIZATION=Bearer 'secret123'"])).toBe(
-      'npx AUTHORIZATION=[REDACTED] [REDACTED]'
+      'npx AUTHORIZATION=[REDACTED]'
     )
-    expect(scrubStdioCommand('npx', ['TOKEN=Bearer "my secret"'])).toBe(
-      'npx TOKEN=[REDACTED] [REDACTED]'
-    )
+    expect(scrubStdioCommand('npx', ['TOKEN=Bearer "my secret"'])).toBe('npx TOKEN=[REDACTED]')
     expect(scrubStdioCommand('npx', ['--header=Authorization: Bearer "mysecret"'])).toBe(
       'npx --header=Authorization: Bearer [REDACTED]'
     )
@@ -47,7 +45,7 @@ describe('scrubStdioCommand', () => {
     expect(scrubStdioCommand('npx', ['HEADER="Bearer foo\'bar"'])).toBe(
       'npx HEADER="Bearer [REDACTED]"'
     )
-    expect(scrubStdioCommand('npx', ['TOKEN=Bearer abc'])).toBe('npx TOKEN=[REDACTED] [REDACTED]')
+    expect(scrubStdioCommand('npx', ['TOKEN=Bearer abc'])).toBe('npx TOKEN=[REDACTED]')
     expect(scrubStdioCommand('npx', ['privateKey=s1'])).toBe('npx privateKey=[REDACTED]')
     expect(scrubStdioCommand('npx', ['accessKey=s2'])).toBe('npx accessKey=[REDACTED]')
     expect(scrubStdioCommand('npx', ['signingKey=s3'])).toBe('npx signingKey=[REDACTED]')
@@ -83,6 +81,39 @@ describe('scrubStdioCommand', () => {
     expect(scrubStdioCommand('npx', ["HEADER='Bearer \\\"foo\\'PASSWORD='supersecret'"])).toBe(
       "npx HEADER='Bearer [REDACTED]'PASSWORD=[REDACTED]"
     )
+    expect(scrubStdioCommand('npx', ['FOO="Bearer ""Bearer " Bearer "s1 s2"'])).toBe(
+      'npx FOO="Bearer ""Bearer " Bearer [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['cmd "Bearer ""Bearer " Bearer "s1 s2"'])).toBe(
+      'npx cmd "Bearer ""Bearer " Bearer [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['FOO=+"Bearer " Bearer "s1 s2"'])).toBe(
+      'npx FOO=+"Bearer " Bearer [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['FOO=bar"Bearer " Bearer "s1 s2"'])).toBe(
+      'npx FOO=bar"Bearer " Bearer [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ["FOO='a''Bearer ' Bearer 's1 s2'"])).toBe(
+      "npx FOO='a''Bearer ' Bearer [REDACTED]"
+    )
+    expect(scrubStdioCommand('npx', ["FOO=bar'Bearer ' Bearer 's1 s2'"])).toBe(
+      "npx FOO=bar'Bearer ' Bearer [REDACTED]"
+    )
+    expect(scrubStdioCommand('npx', ["FOO=bar'bearer ' Bearer 's1 s2'"])).toBe(
+      "npx FOO=bar'bearer ' Bearer [REDACTED]"
+    )
+    expect(scrubStdioCommand('npx', ["--note=it's Bearer 'secret123'"])).toBe(
+      "npx --note=it's Bearer [REDACTED]"
+    )
+    expect(
+      scrubStdioCommand('npx', ["sh -c 'curl -H \"Authorization: Bearer '\\''my secret'\\''\"'"])
+    ).toBe('npx sh -c \'curl -H "Authorization: Bearer [REDACTED]"\'')
+    expect(scrubStdioCommand('npx', ['AWS_KEYID2=s9'])).toBe('npx AWS_KEYID2=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['KEYId2=s9'])).toBe('npx KEYId2=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['\'Bearer \\"foo\\\\"bar\''])).toBe("npx 'Bearer [REDACTED]'")
+    expect(
+      scrubStdioCommand('npx', ['sh -c \'curl -H "Authorization: Bearer \\"foo\\\\\\"bar\\""\''])
+    ).toBe('npx sh -c \'curl -H "Authorization: Bearer [REDACTED]"\'')
     expect(scrubStdioCommand('npx', ['keyboard=ok'])).toBe('npx keyboard=ok')
     expect(scrubStdioCommand('npx', ['keyword=ok'])).toBe('npx keyword=ok')
     expect(scrubStdioCommand('npx', ["PASSWORD='foo\\' API_KEY='supersecret'"])).toBe(
@@ -179,6 +210,7 @@ describe('scrubStdioCommand', () => {
     scrubStdioCommand('npx', ['Bearer "' + 'x'.repeat(20_000)])
     scrubStdioCommand('npx', ['Bearer ' + 'a '.repeat(20_000)])
     scrubStdioCommand('npx', ['FOO="Bearer " ' + 'Bearer " " '.repeat(12_000)])
+    scrubStdioCommand('npx', ['FOO="Bearer ""Bearer " ' + 'Bearer " " '.repeat(12_000)])
     scrubStdioCommand('npx', ['A=x'.repeat(30_000)])
     expect(performance.now() - start).toBeLessThan(250)
   })
