@@ -54,13 +54,16 @@ export function ConnectProviderModal(props: Props) {
   let promptInputRef: HTMLInputElement | undefined
   let searchRef: HTMLInputElement | undefined
   let hasActiveLogin = false
+  let loginAttemptId = 0
   const startLogin = (providerId: string) => {
+    const attemptId = ++loginAttemptId
     hasActiveLogin = true
-    void loginProvider(providerId, setLoginPhase).then((ok) => {
-      if (!ok) hasActiveLogin = false
+    void loginProvider(providerId, setLoginPhase, () => attemptId === loginAttemptId).then((ok) => {
+      if (!ok && attemptId === loginAttemptId) hasActiveLogin = false
     })
   }
   const cancelLogin = (providerId: string) => {
+    loginAttemptId += 1
     hasActiveLogin = false
     cancelLoginProvider(providerId, setLoginPhase, setPromptInput)
   }

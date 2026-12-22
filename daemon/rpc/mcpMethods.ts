@@ -1,5 +1,6 @@
+import path from 'node:path'
 import { z } from 'zod'
-import { readGlobalMcpStdioInfo } from '../../electron/services/mcpConfigRead'
+import { loadMcpFile, readGlobalMcpStdioInfo } from '../../electron/services/mcpConfigRead'
 import {
   removeGlobalMcpServer,
   saveGlobalMcpServer,
@@ -13,6 +14,7 @@ import {
   mcpUpdateServerRequestSchema,
   type McpMutationResult,
 } from '../../src/lib/ipc'
+import { scrubStdioCommand } from '../../src/lib/mcpStdioScrub'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { createRpcBuilders, resolveOptionalWorkspace, type ConfigRpcDeps } from './configMethods'
 import { RpcError, type RpcMethodSpec } from './types'
@@ -33,6 +35,15 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
 
   return [
     [
+      'mcp.getStdioConfirmInfo',
+      mutate(mcpRemoveServerRequestSchema, ({ name }) => {
+        const info = readGlobalMcpStdioInfo(deps.agentDir, name)
+        if (!info) return null
+        const command = scrubStdioCommand(info.command, info.args)
+        return info.cwd ? { name, command, cwd: info.cwd } : { name, command }
+      }),
+    ],
+    [
       'mcp.saveServer',
       mutate(mcpSaveServerRequestSchema, async (input, context): Promise<McpMutationResult> => {
         try {
@@ -51,8 +62,10 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
       'mcp.updateServer',
       mutate(mcpUpdateServerRequestSchema, async (input, context): Promise<McpMutationResult> => {
         try {
-          const existingStdio = readGlobalMcpStdioInfo(deps.agentDir, input.name)
-          const transport = existingStdio ? 'stdio' : 'http'
+          const loaded = loadMcpFile(path.join(deps.agentDir, 'mcp.json'), 'global', false, [])
+          const transport =
+            loaded.entries.find((entry) => entry.server.name === input.name)?.server.transport ??
+            'unknown'
           if (input.enabled === false) {
             const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
             oauthManager?.cancelSignIn(input.name)
@@ -124,7 +137,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
               })
             )
             deps.onAudit?.(
-              `[openpi:daemon:mcp] signOut server="${name}" device=#${context.deviceId}`
+              `[openpi:daemon:mcp] signOut server="${name}" ok=${String(result.ok)} device=#${context.deviceId}`
             )
             return result
           } catch (error) {

@@ -30,7 +30,11 @@ export interface DiagnosticsBuilderInput {
   readonly getNetworkProxyStatus?: () => NetworkProxyStatus
   readonly extraRedactionRoots?: ReadonlyArray<{ from: string; to: string }>
   readonly discoverCustomizationsFn?: typeof CustomizationsHost.discoverCustomizations
+  readonly loadDiscoverCustomizations?: () => Promise<
+    typeof CustomizationsHost.discoverCustomizations
+  >
   readonly getGitStatusFn?: typeof GitHost.getGitStatus
+  readonly loadGitStatus?: () => Promise<typeof GitHost.getGitStatus>
   readonly notes?: readonly string[]
 }
 
@@ -48,13 +52,17 @@ export async function buildDiagnosticsBundle(
 
   let resources: Record<string, unknown> | null = null
   try {
-    if (localCwd && input.discoverCustomizationsFn) {
-      resources = await input.discoverCustomizationsFn({
-        cwd: localCwd,
-        agentDir: input.agentDir,
-        workspaceTrusted: trusted,
-        runtime: 'durable',
-      })
+    if (localCwd) {
+      const discover =
+        input.discoverCustomizationsFn ?? (await input.loadDiscoverCustomizations?.())
+      if (discover) {
+        resources = await discover({
+          cwd: localCwd,
+          agentDir: input.agentDir,
+          workspaceTrusted: trusted,
+          runtime: 'durable',
+        })
+      }
     }
   } catch (err) {
     resources = { error: err instanceof Error ? err.message : String(err) }
@@ -62,8 +70,11 @@ export async function buildDiagnosticsBundle(
 
   let git: Record<string, unknown> | null = null
   try {
-    if (localCwd && input.getGitStatusFn) {
-      git = await input.getGitStatusFn(localCwd)
+    if (localCwd) {
+      const getStatus = input.getGitStatusFn ?? (await input.loadGitStatus?.())
+      if (getStatus) {
+        git = await getStatus(localCwd)
+      }
     }
   } catch (err) {
     git = { error: err instanceof Error ? err.message : String(err) }

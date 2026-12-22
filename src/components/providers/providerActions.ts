@@ -55,18 +55,21 @@ export function toCustomProviderPayload(form: FormState): CustomProvider {
 
 export async function loginProvider(
   providerId: string,
-  setLoginPhase: (phase: LoginPhase) => void
+  setLoginPhase: (phase: LoginPhase) => void,
+  isCurrent: () => boolean = () => true
 ): Promise<boolean> {
   setLoginPhase({ phase: 'connecting', providerId, message: 'Starting sign-in…' })
   try {
     await window.openpi.loginProvider(providerId)
     return true
   } catch (err) {
-    setLoginPhase({
-      phase: 'error',
-      providerId,
-      message: err instanceof Error ? err.message : 'Sign-in failed',
-    })
+    if (isCurrent()) {
+      setLoginPhase({
+        phase: 'error',
+        providerId,
+        message: err instanceof Error ? err.message : 'Sign-in failed',
+      })
+    }
     return false
   }
 }

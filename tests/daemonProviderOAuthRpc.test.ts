@@ -5,6 +5,7 @@ import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
 import { createDaemonProviderOAuthController } from '../daemon/rpc/providerOAuthController'
 import { GateRegistry } from '../electron/remote/gates'
 import { SseHub } from '../electron/remote/sse'
+import { createProviderOAuthFlow } from '../electron/session/providerOAuthFlow'
 import type { DurableMainHost } from '../electron/session/durableMainTypes'
 import { loginProvider } from '../src/components/providers/providerActions'
 import type { LoginPhase } from '../src/components/providers/providerHelpers'
@@ -202,5 +203,90 @@ describe('daemon provider OAuth controller & providerActions error handling', ()
     expect(dev2Global.chunks.join('')).not.toContain('secret')
 
     hub.stop()
+  })
+
+  it('blocks login during logout, waits for cancelled login settlement via providerOAuthFlow, preserves auth replay across progress, and enforces controlEnabled', async () => {
+    const events: string[] = []
+    let finishLogin: (() => void) | null = null
+    let settledCount = 0
+    let oauthCtrl: ReturnType<typeof createDaemonProviderOAuthController> | null = null
+    const flow = createProviderOAuthFlow({
+      getModelsRuntime: async () => ({
+        loginOAuth: async (_providerId, interaction) => {
+          interaction.notify({ type: 'auth_url', url: 'https://auth.example.test/start' })
+          interaction.notify({ type: 'progress', message: 'Waiting…' })
+          await new Promise<void>((resolve) => {
+            finishLogin = resolve
+          })
+          events.push('login-committed')
+        },
+      }),
+      emitLoginEvent: (event) => oauthCtrl?.handleLoginEvent(event),
+      onSettled: (providerId) => {
+        settledCount += 1
+        oauthCtrl?.handleLoginSettled(providerId)
+      },
+    })
+
+    let controlEnabled = false
+    oauthCtrl = createDaemonProviderOAuthController({
+      host: {
+        providers: {
+          loginProvider: (id: string) => flow.loginProvider(id),
+          cancelProviderLogin: (id?: string) => flow.cancelProviderLogin(id),
+          resolveProviderPrompt: (id: string, val: string) => flow.resolveProviderPrompt(id, val),
+          logoutProvider: async (id: string) => {
+            flow.cancelProviderLogin(id)
+            await flow.waitForLoginSettled(id)
+            events.push('logout-cleared')
+          },
+          cancelAllLogins: () => flow.cancelAllLogins(),
+        },
+      } as unknown as Pick<DurableMainHost, 'providers'>,
+      hub: {
+        hasGlobalDeviceClient: () => true,
+        sendToDevice: () => undefined,
+      },
+    })
+    const rpc = createRpcDispatcher({
+      methods: new Map(oauthCtrl.methods),
+      isControlEnabled: () => controlEnabled,
+    })
+
+    expect(
+      (await rpc.dispatch('providers.login', { providerId: 'anthropic' }, { deviceId: 1 })).status
+    ).toBe(403)
+    controlEnabled = true
+
+    expect(
+      (await rpc.dispatch('providers.login', { providerId: 'anthropic' }, { deviceId: 1 })).status
+    ).toBe(200)
+    await vi.waitFor(() => expect(finishLogin).not.toBeNull())
+    expect(oauthCtrl.getPendingEventsForDevice(1)).toEqual([
+      {
+        type: 'provider_login_event',
+        data: { type: 'auth', url: 'https://auth.example.test/start' },
+      },
+    ])
+
+    const logoutPromise = rpc.dispatch(
+      'providers.logout',
+      { providerId: 'anthropic' },
+      { deviceId: 1 }
+    )
+    // Concurrent login from another device is rejected with 409 logout_in_progress while logout awaits settlement.
+    const racingLogin = await rpc.dispatch(
+      'providers.login',
+      { providerId: 'anthropic' },
+      { deviceId: 2 }
+    )
+    expect(racingLogin.status).toBe(409)
+    expect(racingLogin.body).toMatchObject({ error: 'logout_in_progress' })
+
+    ;(finishLogin as unknown as () => void)()
+    expect((await logoutPromise).status).toBe(200)
+    expect(events).toEqual(['login-committed', 'logout-cleared'])
+    expect(settledCount).toBe(0) // cancelled before finally ran on activeLogin
+    oauthCtrl.close()
   })
 })

@@ -241,17 +241,22 @@ describe('daemon sideQuestion RPC & device isolation', () => {
       expect(signals[0]?.aborted).toBe(false)
 
       firstStream.release?.()
-      await vi.waitFor(() =>
+      await vi.waitFor(() => {
         expect(delivered.some((d) => d.deviceId === 1 && d.data.type === 'done')).toBe(true)
+        expect(delivered.some((d) => d.deviceId === 2 && d.data.type === 'done')).toBe(true)
+      })
+      const dev1Events = delivered.filter((d) => d.deviceId === 1)
+      const dev2Events = delivered.filter((d) => d.deviceId === 2)
+      expect(dev1Events.every((d) => d.type === 'side_question_event')).toBe(true)
+      expect(dev1Events.some((d) => d.data.type === 'delta' && d.data.delta === 'hello-1')).toBe(
+        true
       )
-      expect(
-        delivered.filter((d) => d.deviceId === 1).every((d) => d.type === 'side_question_event')
-      ).toBe(true)
-      expect(
-        delivered
-          .filter((d) => d.deviceId === 2)
-          .every((d) => (d.data.type === 'delta' ? d.data.delta === 'hello-2' : true))
-      ).toBe(true)
+      expect(dev2Events.some((d) => d.data.type === 'delta' && d.data.delta === 'hello-2')).toBe(
+        true
+      )
+      expect(dev2Events.some((d) => d.data.type === 'delta' && d.data.delta === 'hello-1')).toBe(
+        false
+      )
 
       // Device revocation aborts in-flight request for that device.
       const res3 = await rpc.dispatch(

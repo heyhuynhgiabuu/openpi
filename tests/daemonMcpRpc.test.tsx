@@ -84,7 +84,13 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
         (
           await rpc.dispatch(
             'mcp.saveServer',
-            { name: 'local', transport: 'stdio', command: 'npx', args: ['-y', 'srv'] },
+            {
+              name: 'local',
+              transport: 'stdio',
+              command: 'npx',
+              args: ['-y', 'srv', '--token', 'tok123', 'GITHUB_TOKEN=ghp_1234567890'],
+              cwd: '/tmp/mcp-dir',
+            },
             { deviceId: 7 }
           )
         ).status
@@ -95,22 +101,46 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
         )
       ).toBe(true)
 
+      const confirmInfo = await rpc.dispatch(
+        'mcp.getStdioConfirmInfo',
+        { name: 'local' },
+        { deviceId: 7 }
+      )
+      expect(confirmInfo.status).toBe(200)
+      const confirmData = (confirmInfo.body as { data: { command: string; cwd?: string } }).data
+      expect(confirmData.command).not.toContain('tok123')
+      expect(confirmData.command).not.toContain('ghp_1234567890')
+      expect(confirmData.command).toContain('[REDACTED]')
+      expect(confirmData.cwd).toBe('/tmp/mcp-dir')
+
+      expect((await rpc.dispatch('mcp.reload', {}, { deviceId: 7 })).status).toBe(200)
+      expect(
+        (await rpc.dispatch('mcp.signOut', { name: 'local', cwd: '/outside' }, { deviceId: 7 }))
+          .status
+      ).toBe(403)
+      expect(
+        (
+          await rpc.dispatch(
+            'mcp.signOut',
+            { name: 'local', cwd: 'ssh://t1/srv/app' },
+            { deviceId: 7 }
+          )
+        ).status
+      ).toBe(200)
+      expect(audits.some((a) => a.includes('signOut server="local" ok=true'))).toBe(true)
+
       expect(
         (await rpc.dispatch('mcp.updateServer', { name: 'local', enabled: false }, { deviceId: 7 }))
           .status
       ).toBe(200)
       expect(cancelSignIn).toHaveBeenCalledWith('local')
 
-      expect((await rpc.dispatch('mcp.signOut', { name: 'local' }, { deviceId: 7 })).status).toBe(
-        200
-      )
-      expect(signOut).toHaveBeenCalled()
-
       expect(
         (await rpc.dispatch('mcp.removeServer', { name: 'local' }, { deviceId: 7 })).status
       ).toBe(200)
       expect(cancelSignIn).toHaveBeenCalledTimes(2)
-      expect(reloadMcp).toHaveBeenCalledTimes(3)
+      expect(reloadMcp).toHaveBeenCalledWith({ forceWorkspaces: true })
+      expect(reloadMcp).toHaveBeenCalledTimes(4)
     } finally {
       await db.close()
     }
@@ -121,7 +151,13 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     const saveMcpServer = vi.fn(async () => ({ ok: true as const }))
     const updateMcpServer = vi.fn(async () => ({ ok: true as const }))
     const signOutMcpServer = vi.fn(async () => ({ ok: true as const }))
+    const getMcpStdioConfirmInfo = vi.fn(async () => ({
+      name: 'off_stdio',
+      command: 'node -e [REDACTED]',
+      cwd: '/srv/mcp',
+    }))
     ;(window as unknown as { openpi: Record<string, unknown> }).openpi = {
+      getMcpStdioConfirmInfo,
       saveMcpServer,
       updateMcpServer,
       signOutMcpServer,
@@ -175,14 +211,24 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     await fireEvent.click(getByText('Allow & continue'))
     await vi.waitFor(() => expect(saveMcpServer).toHaveBeenCalledTimes(1))
 
-    // Enabling disabled stdio server in Web mode also requires confirmation.
+    // Enabling disabled stdio server in Web mode fetches full scrubbed info and requires confirmation.
     await fireEvent.click(getByRole('switch', { name: 'Enable off_stdio' }))
+    await vi.waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    expect(getMcpStdioConfirmInfo).toHaveBeenCalledWith({ name: 'off_stdio' })
+    expect(screen.getByRole('dialog').textContent).toContain('node -e [REDACTED]')
+    expect(screen.getByRole('dialog').textContent).toContain('/srv/mcp')
     expect(updateMcpServer).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog')).toBeTruthy()
     await fireEvent.click(getByText('Allow & continue'))
     await vi.waitFor(() =>
       expect(updateMcpServer).toHaveBeenCalledWith({ name: 'off_stdio', enabled: true })
     )
+
+    // Fails closed if getMcpStdioConfirmInfo returns null.
+    getMcpStdioConfirmInfo.mockResolvedValueOnce(null as never)
+    await fireEvent.click(getByRole('switch', { name: 'Enable off_stdio' }))
+    await vi.waitFor(() => expect(getMcpStdioConfirmInfo).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(updateMcpServer).toHaveBeenCalledTimes(1)
 
     // Web mode disables Reconnect/Sign in but keeps Sign out enabled.
     const reconnectBtn = getByRole('button', { name: 'Reconnect' }) as HTMLButtonElement

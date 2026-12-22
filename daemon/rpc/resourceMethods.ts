@@ -4,7 +4,10 @@ import { discoverSubagentPresets } from '../../electron/pi/durable/subagentAgent
 import { readHeadlessChangelog } from '../../electron/services/changelogReader'
 import { discoverCustomizations } from '../../electron/services/customizations'
 import { buildDiagnosticsBundle } from '../../electron/services/diagnosticsBuilder'
-import { resolveNetworkProxyFromEnv } from '../../electron/services/networkProxyRules'
+import {
+  redactNetworkStatusForDiagnostics,
+  resolveNetworkProxyFromEnv,
+} from '../../electron/services/networkProxyRules'
 import { createOpenPiSettingsStore } from '../../electron/services/settingsStore'
 import { listTaskAgents } from '../../electron/services/taskAgents'
 import { getGitStatus } from '../../electron/git/gitHost'
@@ -113,7 +116,9 @@ export function buildResourceRpcMethods(
     [
       'diagnostics.getNetworkProxyStatus',
       read(z.object({}).strict(), () =>
-        networkProxyStatusSchema.parse(resolveNetworkProxyFromEnv().status)
+        networkProxyStatusSchema.parse(
+          redactNetworkStatusForDiagnostics(resolveNetworkProxyFromEnv().status)
+        )
       ),
     ],
     [

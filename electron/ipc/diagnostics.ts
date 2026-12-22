@@ -24,10 +24,6 @@ export function registerDiagnosticsIpc(deps: DiagnosticsIpcDeps): void {
     async (): Promise<z.infer<typeof diagnosticsBundleSchema>> => {
       const sessionState = deps.getSessionState()
       const cwd = sessionState?.cwd ?? deps.getDeferredWorkspace() ?? null
-      const [{ discoverCustomizations }, gitHost] = await Promise.all([
-        deps.getCustomizationsHost(),
-        deps.getGitHost(),
-      ])
       return buildDiagnosticsBundle({
         dataDir: app.getPath('userData'),
         agentDir: getAgentDir(),
@@ -53,8 +49,9 @@ export function registerDiagnosticsIpc(deps: DiagnosticsIpcDeps): void {
         isWorkspaceTrusted: (dir) => deps.getSessionIndex()?.isWorkspaceTrusted(dir) ?? false,
         getNetworkProxyStatus,
         extraRedactionRoots: [{ from: app.getPath('home'), to: '~' }],
-        discoverCustomizationsFn: discoverCustomizations,
-        getGitStatusFn: gitHost.getGitStatus,
+        loadDiscoverCustomizations: async () =>
+          (await deps.getCustomizationsHost()).discoverCustomizations,
+        loadGitStatus: async () => (await deps.getGitHost()).getGitStatus,
       })
     }
   )

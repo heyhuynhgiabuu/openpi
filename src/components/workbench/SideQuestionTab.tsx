@@ -75,7 +75,7 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
   onCleanup(() => {
     unsubscribe?.()
     const current = activeRequestId()
-    if (current) void window.openpi.sideQuestion?.abort(current)
+    if (current) void window.openpi.sideQuestion?.abort(current).catch(() => undefined)
   })
 
   const sendQuestion = (rawQuestion: string) => {
@@ -141,7 +141,7 @@ export function SideQuestionTab(props: SideQuestionTabProps) {
 
   const handleStop = () => {
     const current = activeRequestId()
-    if (current) void window.openpi.sideQuestion?.abort(current)
+    if (current) void window.openpi.sideQuestion?.abort(current).catch(() => undefined)
   }
 
   const handleClear = () => {

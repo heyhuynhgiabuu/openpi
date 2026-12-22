@@ -34,6 +34,7 @@ export interface ProviderOAuthFlow {
   loginProvider(providerId: string): void
   resolveProviderPrompt(providerId: string, value: string): void
   cancelProviderLogin(providerId?: string): void
+  waitForLoginSettled(providerId: string): Promise<void>
   cancelAllLogins(): void
 }
 
@@ -51,6 +52,7 @@ function formatUserFacingOAuthError(raw: string): string {
 export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOAuthFlow {
   let activeLogin: ActiveLogin | null = null
   let pendingPrompt: PendingPrompt | null = null
+  const inFlightRuns = new Map<string, { promise: Promise<void> }>()
 
   const isCurrent = (controller: AbortController): boolean =>
     activeLogin?.controller === controller && !controller.signal.aborted
@@ -132,7 +134,8 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
       const controller = new AbortController()
       activeLogin = { providerId, controller }
 
-      void (async () => {
+      const runEntry = { promise: Promise.resolve() }
+      runEntry.promise = (async () => {
         try {
           const runtime = await deps.getModelsRuntime()
           if (!isCurrent(controller)) return
@@ -217,8 +220,10 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
             activeLogin = null
             deps.onSettled?.(providerId)
           }
+          if (inFlightRuns.get(providerId) === runEntry) inFlightRuns.delete(providerId)
         }
       })()
+      inFlightRuns.set(providerId, runEntry)
     },
 
     resolveProviderPrompt(providerId: string, value: string): void {
@@ -230,6 +235,10 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
     },
 
     cancelProviderLogin,
+
+    waitForLoginSettled(providerId: string): Promise<void> {
+      return inFlightRuns.get(providerId)?.promise ?? Promise.resolve()
+    },
 
     cancelAllLogins(): void {
       cancelProviderLogin()

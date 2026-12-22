@@ -47,6 +47,7 @@ export function createDaemonProviderOAuthController(
 ): DaemonProviderOAuthController {
   const { mutate } = createRpcBuilders()
   const timeoutMs = deps.timeoutMs ?? PROVIDER_LOGIN_TIMEOUT_MS
+  const logoutsInFlight = new Set<string>()
   let active: ActiveProviderLogin | null = null
 
   const clearActive = (): ActiveProviderLogin | null => {
@@ -90,6 +91,9 @@ export function createDaemonProviderOAuthController(
       mutate(loginProviderSchema.strict(), ({ providerId }, context) => {
         if (!deps.hub.hasGlobalDeviceClient(context.deviceId)) {
           throw new RpcError(409, 'sse_not_connected', 'Live event stream is not connected')
+        }
+        if (logoutsInFlight.has(providerId)) {
+          throw new RpcError(409, 'logout_in_progress', 'Provider sign-out is in progress')
         }
         if (active && active.deviceId !== context.deviceId) {
           throw new RpcError(
@@ -150,6 +154,9 @@ export function createDaemonProviderOAuthController(
     [
       'providers.logout',
       mutate(z.object({ providerId: z.string().min(1) }).strict(), async ({ providerId }, ctx) => {
+        if (logoutsInFlight.has(providerId)) {
+          throw new RpcError(409, 'logout_in_progress', 'Provider sign-out is already in progress')
+        }
         if (active?.providerId === providerId) {
           if (active.deviceId !== ctx.deviceId) {
             throw new RpcError(
@@ -161,8 +168,13 @@ export function createDaemonProviderOAuthController(
           clearActive()
           deps.host.providers.cancelProviderLogin(providerId)
         }
-        await deps.host.providers.logoutProvider(providerId)
-        return { ok: true }
+        logoutsInFlight.add(providerId)
+        try {
+          await deps.host.providers.logoutProvider(providerId)
+          return { ok: true }
+        } finally {
+          logoutsInFlight.delete(providerId)
+        }
       }),
     ],
   ]

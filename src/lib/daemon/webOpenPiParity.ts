@@ -19,6 +19,11 @@ import type { WebTabState } from './webOpenPiState'
 const defaultProjectTrustSchema = z.enum(['ask', 'always', 'never'])
 const startedSchema = z.object({ started: z.boolean() })
 const abortedSchema = z.object({ aborted: z.boolean() })
+const mcpStdioConfirmInfoSchema = z.object({
+  name: z.string(),
+  command: z.string(),
+  cwd: z.string().optional(),
+})
 
 function subscribeSet<T>(set: Set<T>, item: T): () => void {
   set.add(item)
@@ -61,6 +66,8 @@ export function createWebParityMethods(state: WebTabState) {
     getNetworkProxyStatus: () =>
       client.rpc('diagnostics.getNetworkProxyStatus', {}, networkProxyStatusSchema),
 
+    getMcpStdioConfirmInfo: (input: { name: string }) =>
+      client.rpc('mcp.getStdioConfirmInfo', input, mcpStdioConfirmInfoSchema.nullable()),
     saveMcpServer: (input: McpSaveServerRequest) =>
       client.rpc('mcp.saveServer', { ...input }, mcpMutationResultSchema),
     updateMcpServer: (input: McpUpdateServerRequest) =>

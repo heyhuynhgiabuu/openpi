@@ -167,6 +167,8 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     },
 
     async logoutProvider(providerId: string): Promise<void> {
+      oauthFlow.cancelProviderLogin(providerId)
+      await oauthFlow.waitForLoginSettled(providerId)
       const runtime = await deps.getModelsRuntime()
       await runtime.logout(providerId)
       if (deps.sessionIndex) await markProviderDisconnected(deps.sessionIndex, providerId)

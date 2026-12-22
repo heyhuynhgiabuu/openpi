@@ -3,13 +3,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
+const MAX_CHANGELOG_BYTES = 2 * 1024 * 1024
 
 export function readChangelogFromPaths(candidates: readonly string[]): string | null {
   for (const candidate of candidates) {
     try {
-      if (fs.existsSync(candidate)) {
-        return fs.readFileSync(candidate, 'utf8')
-      }
+      const stat = fs.lstatSync(candidate)
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_CHANGELOG_BYTES) continue
+      return fs.readFileSync(candidate, 'utf8')
     } catch {
       // Try next candidate path.
     }
@@ -22,7 +23,6 @@ export function readHeadlessChangelog(baseDir: string = MODULE_DIR): string | nu
     path.join(baseDir, 'CHANGELOG.md'),
     path.join(baseDir, '..', 'CHANGELOG.md'),
     path.join(baseDir, '..', '..', 'CHANGELOG.md'),
-    path.join(process.cwd(), 'CHANGELOG.md'),
   ]
   return readChangelogFromPaths(candidates)
 }

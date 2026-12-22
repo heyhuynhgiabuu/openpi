@@ -1,5 +1,8 @@
 import { createTrackedEffect, Show } from 'solid-js'
+import { scrubStdioCommand } from '../../lib/mcpStdioScrub'
 import { Button } from '../ui/button'
+
+export { scrubStdioCommand }
 
 export interface McpStdioConfirmTarget {
   readonly title: string
@@ -8,40 +11,6 @@ export interface McpStdioConfirmTarget {
   readonly args?: readonly string[]
   readonly cwd?: string
   readonly actionNote: string
-}
-
-const SECRET_FLAG_RE = /^(--?(?:token|api[-_]?key|secret|password|auth|bearer)[^=]*=)(.+)$/i
-const SECRET_VALUE_RE = /^(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|Bearer\s+\S+)$/i
-const SECRET_FLAG_NAME_RE = /^--?(?:token|api[-_]?key|secret|password|auth|bearer)$/i
-
-export function scrubStdioCommand(command: string, args: readonly string[] = []): string {
-  const scrubbedArgs: string[] = []
-  let redactNext = false
-  for (const arg of args) {
-    if (redactNext) {
-      scrubbedArgs.push('[REDACTED]')
-      redactNext = false
-      continue
-    }
-    if (SECRET_FLAG_NAME_RE.test(arg)) {
-      scrubbedArgs.push(arg)
-      redactNext = true
-      continue
-    }
-    const flagMatch = SECRET_FLAG_RE.exec(arg)
-    if (flagMatch) {
-      scrubbedArgs.push(`${flagMatch[1]}[REDACTED]`)
-      continue
-    }
-    scrubbedArgs.push(
-      arg
-        .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
-        .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, 'sk-[REDACTED]')
-        .replace(SECRET_VALUE_RE, '[REDACTED]')
-    )
-  }
-  const full = [command, ...scrubbedArgs].join(' ')
-  return full.length > 300 ? `${full.slice(0, 299)}…` : full
 }
 
 interface McpStdioConfirmDialogProps {

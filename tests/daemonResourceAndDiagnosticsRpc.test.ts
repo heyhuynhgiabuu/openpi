@@ -222,15 +222,28 @@ describe('daemon resource, trust, diagnostics, changelog, and customizations RPC
       expect(changelog.status).toBe(200)
       expect(typeof (changelog.body as { data: unknown }).data).toBe('string')
 
-      const proxyRes = await ctx.rpc.dispatch(
-        'diagnostics.getNetworkProxyStatus',
-        {},
-        { deviceId: 1 }
-      )
+      const prevHttpProxy = process.env.HTTP_PROXY
+      const prevNoProxy = process.env.NO_PROXY
+      process.env.HTTP_PROXY = 'http://proxy.internal.corp:8080'
+      process.env.NO_PROXY = 'corp.internal,10.0.0.0/8'
+      let proxyRes
+      try {
+        proxyRes = await ctx.rpc.dispatch('diagnostics.getNetworkProxyStatus', {}, { deviceId: 1 })
+      } finally {
+        if (prevHttpProxy === undefined) delete process.env.HTTP_PROXY
+        else process.env.HTTP_PROXY = prevHttpProxy
+        if (prevNoProxy === undefined) delete process.env.NO_PROXY
+        else process.env.NO_PROXY = prevNoProxy
+      }
       expect(proxyRes.status).toBe(200)
+      const parsedProxy = networkProxyStatusSchema.parse((proxyRes.body as { data: unknown }).data)
+      expect(parsedProxy.proxyRules).toBe('[REDACTED]')
+      expect(parsedProxy.proxyBypassRules).toBe('[REDACTED]')
+      expect(JSON.stringify(parsedProxy)).not.toContain('proxy.internal.corp')
       expect(
-        networkProxyStatusSchema.safeParse((proxyRes.body as { data: unknown }).data).success
-      ).toBe(true)
+        (await ctx.rpc.dispatch('diagnostics.getBundle', { cwd: '/unregistered' }, { deviceId: 1 }))
+          .status
+      ).toBe(403)
 
       const bundleRes = await ctx.rpc.dispatch(
         'diagnostics.getBundle',
@@ -262,27 +275,16 @@ describe('daemon resource, trust, diagnostics, changelog, and customizations RPC
       expect(servers?.find((s) => s.name === 'oauth_docs')?.oauthStatus).toBe('signed_in')
 
       const remoteCwd = 'ssh://target-1/srv/app'
-      const remoteSkills = await ctx.rpc.dispatch(
-        'resources.listSkills',
-        { cwd: remoteCwd },
-        { deviceId: 1 }
-      )
-      expect(remoteSkills.status).toBe(200)
+      const call = (m: string, body: Record<string, unknown> = {}) =>
+        ctx.rpc.dispatch(m, body, { deviceId: 1 })
+      expect((await call('customizations.list', { cwd: remoteCwd })).status).toBe(200)
+      expect((await call('resources.listSkills', { cwd: remoteCwd })).status).toBe(200)
       expect(ctx.fakeHost.providers.listSkills).toHaveBeenLastCalledWith(undefined)
-
-      const remoteAgents = await ctx.rpc.dispatch(
-        'resources.getTaskAgents',
-        { cwd: remoteCwd },
-        { deviceId: 1 }
-      )
-      expect(remoteAgents).toEqual({ status: 200, body: { ok: true, data: [] } })
-
-      const remoteBundle = await ctx.rpc.dispatch(
-        'diagnostics.getBundle',
-        { cwd: remoteCwd },
-        { deviceId: 1 }
-      )
-      expect(remoteBundle.status).toBe(200)
+      expect(await call('resources.getTaskAgents', { cwd: remoteCwd })).toEqual({
+        status: 200,
+        body: { ok: true, data: [] },
+      })
+      expect((await call('diagnostics.getBundle', { cwd: remoteCwd })).status).toBe(200)
     } finally {
       await ctx.close()
     }

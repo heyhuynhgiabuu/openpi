@@ -75,7 +75,7 @@ export function McpStatusSection(props: McpStatusSectionProps) {
     }
   }
 
-  const handleUpdate = (
+  const handleUpdate = async (
     server: McpServerStatus,
     patch: { enabled?: boolean; exposure?: McpExposure }
   ) => {
@@ -90,20 +90,37 @@ export function McpStatusSection(props: McpStatusSectionProps) {
           patch.exposure !== undefined &&
           patch.exposure !== 'hidden'))
     if (activatesStdio) {
-      setPendingUpdate({
-        server,
-        patch,
-        target: {
-          title: 'Enable local MCP server',
-          name: server.name,
-          command: server.command ?? server.name,
-          actionNote:
-            'This will start the local process configured in ~/.pi/agent/mcp.json on the daemon host across restarts.',
-        },
-      })
+      setBusyName(server.name)
+      try {
+        const info = await window.openpi.getMcpStdioConfirmInfo?.({ name: server.name })
+        if (!info) {
+          props.onError?.('Unable to verify local MCP server command before enabling.')
+          return
+        }
+        setPendingUpdate({
+          server,
+          patch,
+          target: {
+            title: 'Enable local MCP server',
+            name: info.name,
+            command: info.command,
+            cwd: info.cwd,
+            actionNote:
+              'This will start the local process configured in ~/.pi/agent/mcp.json on the daemon host across restarts.',
+          },
+        })
+      } catch (err) {
+        props.onError?.(
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify local MCP server command before enabling.'
+        )
+      } finally {
+        setBusyName(null)
+      }
       return
     }
-    void commitUpdate(server, patch)
+    await commitUpdate(server, patch)
   }
 
   const handleRemove = async (name: string) => {
@@ -211,7 +228,7 @@ export function McpStatusSection(props: McpStatusSectionProps) {
                     server={server}
                     busy={busyName() === server.name}
                     confirmingRemove={confirmRemove() === server.name}
-                    onUpdate={(patch) => handleUpdate(server, patch)}
+                    onUpdate={(patch) => void handleUpdate(server, patch)}
                     onRequestRemove={() => setConfirmRemove(server.name)}
                     onConfirmRemove={() => void handleRemove(server.name)}
                     onCancelRemove={() => setConfirmRemove(null)}

@@ -205,7 +205,15 @@ export function createSideQuestionService(deps: SideQuestionServiceDeps): SideQu
           deps.getModelsRuntime(),
           getTranscript().catch(() => []),
         ])
+        if (controller.signal.aborted) {
+          emit({ type: 'done', requestId: request.requestId, text: '' })
+          return
+        }
         const model = await resolveModel(runtime, request, activeModel, agentDir)
+        if (controller.signal.aborted) {
+          emit({ type: 'done', requestId: request.requestId, text: '' })
+          return
+        }
         const attachments = readSafeAttachments(cwd, request.attachedFiles)
         const context: Context = {
           systemPrompt: buildSystemPrompt(cwd, transcript, attachments),
