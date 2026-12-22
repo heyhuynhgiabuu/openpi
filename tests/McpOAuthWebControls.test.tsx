@@ -137,6 +137,12 @@ describe('McpOAuthControls + McpOAuthPastePanel (Web async flow)', () => {
     )
     // Panel remains open because cancel was rejected.
     expect(screen.getByLabelText('Redirect URL for docs')).toBeTruthy()
+    // SSE reconnecting clears cached replay so stale auth frames don't reopen on remount.
+    state.handleSseStatus('reconnecting')
+    const replayed: McpOAuthEvent[] = []
+    const unsub = state.mcpOAuthEvents.subscribe((event) => replayed.push(event))
+    expect(replayed).toHaveLength(0)
+    unsub()
     state.dispose()
   })
 

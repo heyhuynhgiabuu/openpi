@@ -160,7 +160,12 @@ export class McpOAuthManager {
   async startAsyncSignIn(
     serverName: string,
     ctx: McpOAuthActionContext,
-    opts: { ownerId: string; onEvent: (event: McpOAuthEvent) => void; startupTimeoutMs?: number }
+    opts: {
+      ownerId: string
+      onEvent: (event: McpOAuthEvent) => void
+      startupTimeoutMs?: number
+      shouldAbort?: () => boolean
+    }
   ): Promise<McpAsyncSignInStartResult> {
     if (!(await this.store.isCipherAvailable())) {
       return { kind: 'error', error: CIPHER_UNAVAILABLE_ERROR }
@@ -191,6 +196,7 @@ export class McpOAuthManager {
       clientSecret: server.oauth?.clientSecret,
       challenge: this.challengesByUrl.get(canonicalUrl),
       startupTimeoutMs: opts.startupTimeoutMs,
+      shouldAbort: opts.shouldAbort,
       reloadMcp: ctx.reloadMcp,
       onAuthorized: () => this.clearAuthFlags(canonicalUrl),
       onEvent: opts.onEvent,

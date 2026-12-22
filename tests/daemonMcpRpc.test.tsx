@@ -192,7 +192,7 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     }
   })
 
-  it('requires confirmation modal in Web mode for adding/enabling stdio servers and disables Sign in while keeping Sign out enabled', async () => {
+  it('requires confirmation modal in Web mode for adding/enabling stdio servers and enables OAuth controls', async () => {
     setRuntimeCapabilities({ isWebMode: true })
     const saveMcpServer = vi.fn(async () => ({ ok: true as const }))
     const updateMcpServer = vi.fn(async () => ({ ok: true as const }))

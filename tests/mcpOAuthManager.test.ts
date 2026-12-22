@@ -48,7 +48,7 @@ describe('McpOAuthManager', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-mcp-oauth-mgr-'))
+    tmpDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-mcp-oauth-mgr-')))
     agentDir = path.join(tmpDir, 'agent')
     fs.mkdirSync(agentDir, { recursive: true })
     unifiedDb = await openUnifiedDatabase(path.join(tmpDir, 'openpi.sqlite'))
@@ -56,7 +56,7 @@ describe('McpOAuthManager', () => {
 
   afterEach(async () => {
     await unifiedDb.close()
-    fs.rmSync(tmpDir, { recursive: true, force: true })
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('skips OAuth for static Authorization header HTTP servers', async () => {

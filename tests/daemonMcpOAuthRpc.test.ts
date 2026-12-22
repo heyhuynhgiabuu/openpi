@@ -216,25 +216,32 @@ describe('daemon async MCP OAuth controller & manager', () => {
       )
       expect(env.controller.getPendingEventsForDevice(1)).toHaveLength(0)
 
-      // Per-device cap (3) and global cap (8).
+      // Per-device cap (3) and global cap (8) using a fresh non-revoked device (#5).
+      env.connected.add(5)
       for (const name of ['s0', 's1', 's2']) {
-        expect((await env.rpc.dispatch('mcp.signIn', { name }, { deviceId: 1 })).status).toBe(200)
+        const res = await env.rpc.dispatch('mcp.signIn', { name }, { deviceId: 5 })
+        expect(res.status).toBe(200)
+        expect((res.body as { data: { ok: boolean } }).data.ok).toBe(true)
       }
-      expect((await env.rpc.dispatch('mcp.signIn', { name: 's3' }, { deviceId: 1 })).status).toBe(
+      expect((await env.rpc.dispatch('mcp.signIn', { name: 's3' }, { deviceId: 5 })).status).toBe(
         409
       )
       for (const name of ['s3', 's4', 's5']) {
-        expect((await env.rpc.dispatch('mcp.signIn', { name }, { deviceId: 2 })).status).toBe(200)
+        const res = await env.rpc.dispatch('mcp.signIn', { name }, { deviceId: 2 })
+        expect(res.status).toBe(200)
+        expect((res.body as { data: { ok: boolean } }).data.ok).toBe(true)
       }
       for (const name of ['s6', 's7']) {
-        expect((await env.rpc.dispatch('mcp.signIn', { name }, { deviceId: 3 })).status).toBe(200)
+        const res = await env.rpc.dispatch('mcp.signIn', { name }, { deviceId: 3 })
+        expect(res.status).toBe(200)
+        expect((res.body as { data: { ok: boolean } }).data.ok).toBe(true)
       }
       expect((await env.rpc.dispatch('mcp.signIn', { name: 's8' }, { deviceId: 4 })).status).toBe(
         409
       )
 
       // Startup timeout returns explicit timeout error instead of cancelled.
-      env.controller.dropDevice(1)
+      env.controller.dropDevice(5)
       await vi.waitFor(() => expect(env.manager.getInFlightOwnerByServerName('s0')).toBeUndefined())
       oauthMocks.startMcpSignIn.mockImplementationOnce(
         (opts: { signal: AbortSignal }) =>

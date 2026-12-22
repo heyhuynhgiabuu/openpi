@@ -41,6 +41,7 @@ function pendingKey(deviceId: number, serverName: string): string {
 export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): DaemonMcpOAuthController {
   const { mutate } = createRpcBuilders()
   const pendingAuthByKey = new Map<string, McpOAuthAuthEvent>()
+  const revokedDevices = new Set<number>()
 
   const deleteDevicePending = (deviceId: number): void => {
     const prefix = `${deviceId}:`
@@ -53,6 +54,9 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
     [
       'mcp.signIn',
       mutate(signInInputSchema, async ({ name, cwd }, context) => {
+        if (revokedDevices.has(context.deviceId)) {
+          return mcpSignInResultSchema.parse({ ok: false, cancelled: true })
+        }
         if (!deps.hub.hasGlobalDeviceClient(context.deviceId)) {
           throw new RpcError(409, 'sse_not_connected', 'Live event stream is not connected')
         }
@@ -61,6 +65,10 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
         const oauthManager = await deps.host.getMcpOAuth()
         const onEvent = (event: McpOAuthEvent): void => {
           const key = pendingKey(context.deviceId, event.serverName)
+          if (revokedDevices.has(context.deviceId)) {
+            pendingAuthByKey.delete(key)
+            return
+          }
           if (event.type === 'auth') pendingAuthByKey.set(key, event)
           else pendingAuthByKey.delete(key)
           deps.hub.sendToDevice(context.deviceId, 'mcp_oauth_event', event)
@@ -73,7 +81,11 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
             workspaceTrusted: safeCwd ? deps.sessionIndex.isWorkspaceTrusted(safeCwd) : false,
             reloadMcp: (opts) => deps.host.reloadMcp(opts),
           },
-          { ownerId: String(context.deviceId), onEvent }
+          {
+            ownerId: String(context.deviceId),
+            onEvent,
+            shouldAbort: () => revokedDevices.has(context.deviceId),
+          }
         )
         switch (result.kind) {
           case 'conflict':
@@ -166,6 +178,7 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
       return out
     },
     dropDevice(deviceId: number): void {
+      revokedDevices.add(deviceId)
       deleteDevicePending(deviceId)
       void deps.host
         .getMcpOAuth()

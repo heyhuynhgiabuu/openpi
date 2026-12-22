@@ -238,8 +238,10 @@ export function createWebTabState(
     },
 
     handleSseStatus(status: SseStatus): void {
-      if (status === 'reconnecting' || status === 'closed') pendingExtensionUi.clear()
-      if (status === 'closed') mcpOAuthEvents.clearPending()
+      if (status === 'reconnecting' || status === 'closed') {
+        pendingExtensionUi.clear()
+        mcpOAuthEvents.clearPending()
+      }
       onStreamStatus?.(status)
     },
 

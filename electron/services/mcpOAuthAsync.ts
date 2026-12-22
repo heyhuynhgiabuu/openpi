@@ -10,7 +10,7 @@ import {
   type McpSignInRedirect,
   type OAuthChallenge,
 } from '@earendil-works/pi-mcp/oauth'
-import type { McpOAuthEvent } from '../../src/lib/ipc'
+import { mcpOAuthEventSchema, type McpOAuthEvent } from '../../src/lib/ipc'
 import {
   sanitizeOAuthError,
   SIGN_IN_STARTUP_TIMEOUT_MS,
@@ -107,6 +107,7 @@ export interface RunAsyncSignInParams {
   readonly clientSecret?: string
   readonly challenge?: OAuthChallenge
   readonly startupTimeoutMs?: number
+  readonly shouldAbort?: () => boolean
   readonly reloadMcp: (options?: { forceWorkspaces?: boolean }) => Promise<void>
   readonly onAuthorized: () => void
   readonly onEvent: (event: McpOAuthEvent) => void
@@ -145,31 +146,44 @@ export async function executeAsyncMcpSignIn(
       signal: startSignal,
     })
     clearTimeout(startupTimer)
+    if (entry.controller.signal.aborted || params.shouldAbort?.()) return { kind: 'cancelled' }
     if (start.kind === 'authorized') {
       await loopback.callback.close().catch(() => undefined)
       loopback = null
       params.onAuthorized()
-      params.releaseEntry()
+      detached = true
       clearTimeout(timer)
+      params.releaseEntry()
       params.resolveDone()
-      await params.reloadMcp({ forceWorkspaces: true })
+      void params.reloadMcp({ forceWorkspaces: true }).then(
+        () => params.onEvent({ type: 'success', serverName }),
+        (error) =>
+          params.onEvent({
+            type: 'error',
+            serverName,
+            message: sanitizeOAuthError(error, params.clientSecret),
+          })
+      )
       return { kind: 'authorized' }
     }
-    if (!isSafeOAuthAuthorizationUrl(start.authorizationUrl)) {
-      return {
-        kind: 'error',
-        error: 'Authorization server returned an unsafe redirect URL (HTTPS required).',
-      }
-    }
-    if (entry.controller.signal.aborted) return { kind: 'cancelled' }
-    entry.phase = 'waiting'
-    entry.authorization = start
-    params.onEvent({
+    const authEvent = mcpOAuthEventSchema.safeParse({
       type: 'auth',
       serverName,
       authorizationUrl: start.authorizationUrl,
       redirectUrl: start.redirectUrl,
     })
+    if (!authEvent.success) {
+      return {
+        kind: 'error',
+        error: isSafeOAuthAuthorizationUrl(start.authorizationUrl)
+          ? 'Authorization server returned an invalid or oversized redirect URL.'
+          : 'Authorization server returned an unsafe redirect URL (HTTPS required).',
+      }
+    }
+    if (entry.controller.signal.aborted || params.shouldAbort?.()) return { kind: 'cancelled' }
+    entry.phase = 'waiting'
+    entry.authorization = start
+    params.onEvent(authEvent.data)
     detached = true
     void runDetachedMcpSignIn({
       entry,
