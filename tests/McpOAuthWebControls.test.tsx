@@ -141,6 +141,7 @@ describe('McpOAuthControls + McpOAuthPastePanel (Web async flow)', () => {
     state.handleSseStatus('reconnecting')
     const replayed: McpOAuthEvent[] = []
     const unsub = state.mcpOAuthEvents.subscribe((event) => replayed.push(event))
+    await Promise.resolve()
     expect(replayed).toHaveLength(0)
     unsub()
     state.dispose()

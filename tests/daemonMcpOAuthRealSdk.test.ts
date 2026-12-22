@@ -185,8 +185,10 @@ describe('daemon async MCP OAuth real SDK loopback integration', () => {
     expect(stub.tokenRequests).toHaveLength(1)
     expect(stub.tokenRequests[0]?.code).toBe('real-code-1')
     expect(stub.tokenRequests[0]?.redirect_uri).toBe(redirectUri1)
+    expect(stub.tokenRequests[0]?.code_verifier).toBeTruthy()
     expect(reloadMcp).toHaveBeenCalledTimes(1)
-    expect(await canConnectTcp(port1)).toBe(false)
+    expect((await manager.listStatuses()).get(`${stub.baseUrl}/mcp`)).toBe('signed_in')
+    await vi.waitFor(async () => expect(await canConnectTcp(port1)).toBe(false))
 
     // 2. Cancel tears down the real loopback TCP listener cleanly.
     const start2 = await rpc.dispatch('mcp.signIn', { name: 'real_docs' }, { deviceId: 1 })

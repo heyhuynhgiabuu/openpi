@@ -151,19 +151,26 @@ export async function executeAsyncMcpSignIn(
       await loopback.callback.close().catch(() => undefined)
       loopback = null
       params.onAuthorized()
+      entry.phase = 'completing'
       detached = true
       clearTimeout(timer)
-      params.releaseEntry()
-      params.resolveDone()
-      void params.reloadMcp({ forceWorkspaces: true }).then(
-        () => params.onEvent({ type: 'success', serverName }),
-        (error) =>
-          params.onEvent({
-            type: 'error',
-            serverName,
-            message: sanitizeOAuthError(error, params.clientSecret),
-          })
-      )
+      // Release entry/done only after reloadMcp settles so close()/signOut() and re-sign-in serialize.
+      void Promise.resolve()
+        .then(() => params.reloadMcp({ forceWorkspaces: true }))
+        .then(
+          () => params.onEvent({ type: 'success', serverName }),
+          (error) =>
+            params.onEvent({
+              type: 'error',
+              serverName,
+              message: sanitizeOAuthError(error, params.clientSecret),
+            })
+        )
+        .finally(() => {
+          params.releaseEntry()
+          params.resolveDone()
+        })
+        .catch(() => undefined)
       return { kind: 'authorized' }
     }
     const authEvent = mcpOAuthEventSchema.safeParse({
@@ -176,7 +183,7 @@ export async function executeAsyncMcpSignIn(
       return {
         kind: 'error',
         error: isSafeOAuthAuthorizationUrl(start.authorizationUrl)
-          ? 'Authorization server returned an invalid or oversized redirect URL.'
+          ? 'Authorization server returned an invalid or oversized authorization/redirect URL.'
           : 'Authorization server returned an unsafe redirect URL (HTTPS required).',
       }
     }

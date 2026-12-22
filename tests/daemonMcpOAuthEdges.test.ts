@@ -44,6 +44,8 @@ describe('daemon async MCP OAuth edge cases', () => {
       const authRes = await env.rpc.dispatch('mcp.signIn', { name: 'docs' }, { deviceId: 1 })
       expect(authRes).toEqual({ status: 200, body: { ok: true, data: { ok: true } } })
       expect(closeCallback).toHaveBeenCalledTimes(1)
+      // Entry stays held until detached reloadMcp finishes so a follow-up sign-in cannot race onEvent.
+      expect(env.manager.getInFlightOwnerByServerName('docs')).toBe('1')
       releaseReload()
       await vi.waitFor(() =>
         expect(
@@ -51,6 +53,9 @@ describe('daemon async MCP OAuth edge cases', () => {
             (e) => e.type === 'mcp_oauth_event' && (e.data as { type: string }).type === 'success'
           )
         ).toBe(true)
+      )
+      await vi.waitFor(() =>
+        expect(env.manager.getInFlightOwnerByServerName('docs')).toBeUndefined()
       )
 
       oauthMocks.startMcpSignIn.mockResolvedValueOnce({
