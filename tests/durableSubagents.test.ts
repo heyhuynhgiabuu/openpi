@@ -147,7 +147,7 @@ describe('native openpi.subagents durable extension', () => {
         conversationId,
         makeMeta(conversationId, workspace)
       )
-      expect(snap.subagents?.length).toBeGreaterThanOrEqual(1)
+      expect(snap.subagents.length).toBeGreaterThanOrEqual(1)
     } finally {
       await stopView()
       await harness.close()
@@ -268,6 +268,9 @@ describe('native openpi.subagents durable extension', () => {
         makeMeta(conversationId, workspace)
       )
       expect(snap.status).toBe('idle')
+      expect(snap.subagents.find((s) => s.name === 'parked-worker')).toMatchObject({
+        kind: 'openpi.subagent.anchor',
+      })
     } finally {
       await harness.close()
     }

@@ -61,7 +61,9 @@ describe('durable harness adapter', () => {
       const roles = snap.entries.map((m) => m.role)
       expect(roles).toContain('user')
       expect(roles).toContain('assistant')
-      expect(JSON.stringify(snap.entries.at(-1))).toContain(ANSWER_1)
+      const assistants = snap.entries.filter((m) => m.role === 'assistant')
+      expect(assistants).toHaveLength(1)
+      expect(JSON.stringify(assistants[0])).toContain(ANSWER_1)
     } finally {
       await harness.close()
     }
@@ -109,9 +111,9 @@ describe('durable harness adapter', () => {
       try {
         await h2.openConversation({ conversationId, cwd: CWD })
         const before = await h2.getConversationSnapshot(conversationId, metaFor(conversationId))
-        expect(JSON.stringify(before.entries.filter((m) => m.role === 'assistant'))).toContain(
-          ANSWER_1
-        )
+        const assistants = before.entries.filter((m) => m.role === 'assistant')
+        expect(assistants).toHaveLength(1)
+        expect(JSON.stringify(assistants[0])).toContain(ANSWER_1)
         const result = await h2.prompt(conversationId, 'second')
         expect(result.answerText).toBe(ANSWER_2)
       } finally {

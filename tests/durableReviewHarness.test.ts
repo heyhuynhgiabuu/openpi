@@ -38,8 +38,6 @@ function fauxSetup() {
   }
 }
 
-const unusedAsk = async (request: { id: string }) => ({ id: request.id, confirmed: false })
-
 async function abortWithin(abort: () => Promise<void>, timeoutMs = 3000): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -50,7 +48,7 @@ async function abortWithin(abort: () => Promise<void>, timeoutMs = 3000): Promis
           timer = setTimeout(() => reject(new Error('abort hung')), timeoutMs)
         }),
       ])
-    ).resolves.not.toThrow()
+    ).resolves.toBeUndefined()
   } finally {
     if (timer) clearTimeout(timer)
   }
@@ -74,7 +72,7 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
       registerProviders: setup.registerProviders,
       policy: false,
       codemode: false,
-      review: { enabled: true, ask: unusedAsk, timeoutMs: 600_000 },
+      review: { enabled: true },
       onUiGateOpened: (gate) => opened.push(gate),
     })
     try {
@@ -108,7 +106,7 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
       registerProviders: setup.registerProviders,
       policy: false,
       codemode: false,
-      review: { enabled: true, ask: unusedAsk, timeoutMs: 600_000 },
+      review: { enabled: true },
       onUiGateOpened: (gate) => opened.push(gate),
     })
     try {
@@ -148,7 +146,7 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
       registerProviders: setup.registerProviders,
       policy: false,
       codemode: false,
-      review: { enabled: true, ask: unusedAsk, timeoutMs: 600_000 },
+      review: { enabled: true },
       onUiGateOpened: (gate) => opened.push(gate),
     })
     try {
@@ -177,6 +175,7 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
     ])
 
     let harnessRef: Awaited<ReturnType<typeof openTestMultiHarness>>['harness'] | undefined
+    let pendingResolve: Promise<boolean> | undefined
     const { harness, conversationId } = await openTestMultiHarness({
       storage: new MemoryStorage(),
       model: setup.model,
@@ -184,9 +183,9 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
       registerProviders: setup.registerProviders,
       policy: false,
       codemode: false,
-      review: { enabled: true, ask: unusedAsk },
+      review: { enabled: true },
       onUiGateOpened: (gate) => {
-        void harnessRef?.resolveUiGate(
+        pendingResolve = harnessRef?.resolveUiGate(
           gate.request.method === 'preapply_review'
             ? { id: gate.request.id, approved: [] }
             : { id: gate.request.id, confirmed: false }
@@ -196,6 +195,7 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
     harnessRef = harness
     try {
       await harness.prompt(conversationId, 'write the file')
+      await expect(pendingResolve).resolves.toBe(true)
       expect(existsSync(target)).toBe(false)
       expect(JSON.stringify(setup.contexts.at(-1) ?? {})).toContain('pre-apply review')
     } finally {
@@ -228,6 +228,7 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
     ])
 
     let harnessRef: Awaited<ReturnType<typeof openTestMultiHarness>>['harness'] | undefined
+    let pendingResolve: Promise<boolean> | undefined
     const { harness, conversationId } = await openTestMultiHarness({
       storage: new MemoryStorage(),
       model: setup.model,
@@ -235,14 +236,15 @@ describe('durable pre-apply review, through MultiDurableHarness durableGate', ()
       registerProviders: setup.registerProviders,
       policy: false,
       codemode: false,
-      review: { enabled: true, ask: unusedAsk },
+      review: { enabled: true },
       onUiGateOpened: (gate) => {
-        void harnessRef?.resolveUiGate({ id: gate.request.id, approved: [0] })
+        pendingResolve = harnessRef?.resolveUiGate({ id: gate.request.id, approved: [0] })
       },
     })
     harnessRef = harness
     try {
       const result = await harness.prompt(conversationId, 'apply two edits')
+      await expect(pendingResolve).resolves.toBe(true)
       expect(result.status).toBe('done')
       expect(await readFile(target, 'utf8')).toBe('ONE\ntwo\nthree\n')
     } finally {
