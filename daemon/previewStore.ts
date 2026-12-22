@@ -22,6 +22,8 @@ import {
 
 export const MAX_PREVIEWS_PER_DEVICE = 8
 export const PREVIEW_TTL_MS = 15 * 60_000
+export const PREVIEW_RATE_WINDOW_MS = 60_000
+export const MAX_PREVIEWS_PER_MINUTE = 30
 export const PREVIEW_ROUTE_PREFIX = '/api/files/preview/'
 
 interface PreviewSlot {
@@ -35,6 +37,7 @@ export interface DaemonPreviewStoreOptions {
   readonly ttlMs?: number
   readonly maxPerDevice?: number
   readonly maxGlobal?: number
+  readonly maxPerMinute?: number
 }
 
 export interface DaemonPreviewStore {
@@ -60,7 +63,32 @@ export function createDaemonPreviewStore(
   const ttlMs = options.ttlMs ?? PREVIEW_TTL_MS
   const maxPerDevice = options.maxPerDevice ?? MAX_PREVIEWS_PER_DEVICE
   const maxGlobal = options.maxGlobal ?? MAX_PREVIEW_SLOTS
+  const maxPerMinute = options.maxPerMinute ?? MAX_PREVIEWS_PER_MINUTE
   const slots = new Map<string, PreviewSlot>()
+  const recentByDevice = new Map<number, number[]>()
+
+  const checkPreviewRateLimit = (deviceId: number) => {
+    const ts = now()
+    const cutoff = ts - PREVIEW_RATE_WINDOW_MS
+    if (recentByDevice.size > 128) {
+      for (const [id, timestamps] of recentByDevice.entries()) {
+        const active = timestamps.filter((stamp) => stamp > cutoff)
+        if (active.length === 0) recentByDevice.delete(id)
+        else recentByDevice.set(id, active)
+      }
+    }
+    const recent = (recentByDevice.get(deviceId) ?? []).filter((stamp) => stamp > cutoff)
+    if (recent.length >= maxPerMinute) {
+      recentByDevice.set(deviceId, recent)
+      return {
+        status: 429,
+        body: { error: 'rate_limited', message: 'Too many HTML preview requests recently' },
+      }
+    }
+    recent.push(ts)
+    recentByDevice.set(deviceId, recent)
+    return null
+  }
 
   const pruneExpired = (ts: number): void => {
     for (const [token, slot] of slots.entries()) {
@@ -128,6 +156,7 @@ export function createDaemonPreviewStore(
         access: 'read',
         // JSON escaping expands valid 2 MiB HTML past 2 MiB; enforce raw UTF-8 cap inside setPreview.
         maxBodyBytes: PROMPT_RPC_MAX_BODY_BYTES,
+        beforeBody: checkPreviewRateLimit,
         schema: setHtmlPreviewRequestSchema.strict(),
         handler: ({ html, previousToken }, context) =>
           setPreview(html, context.deviceId, previousToken),
@@ -176,11 +205,13 @@ export function createDaemonPreviewStore(
       response.end(body)
     },
     dropDevice(deviceId: number): void {
+      recentByDevice.delete(deviceId)
       for (const [token, slot] of slots.entries()) {
         if (slot.deviceId === deviceId) slots.delete(token)
       }
     },
     clear(): void {
+      recentByDevice.clear()
       slots.clear()
     },
   }

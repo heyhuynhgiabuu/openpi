@@ -27,14 +27,14 @@ afterEach(async () => {
   }
 })
 
-async function setupServer(nowFn: () => number) {
+async function setupServer(nowFn: () => number, maxPerMinute?: number) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-preview-')))
   tempDirs.push(root)
   activeDb = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
   const devices = await RemoteDeviceStore.open(activeDb.db)
   const auth = new RemoteAuth(devices)
   const fileSessions = new FileSessionStore()
-  const previewStore = createDaemonPreviewStore({ now: nowFn })
+  const previewStore = createDaemonPreviewStore({ now: nowFn, maxPerMinute })
   auth.onRevoke((deviceId) => {
     fileSessions.dropDevice(deviceId)
     previewStore.dropDevice(deviceId)
@@ -218,5 +218,31 @@ describe('daemon sandboxed HTML preview store and HTTP route', () => {
     expect((await fetch(`${base}${freshBUrl}`, { headers: { cookie: devB.cookie } })).status).toBe(
       401
     )
+  })
+
+  it('rate-limits preview.set per device before reading request bodies', async () => {
+    let clock = 2_000_000
+    const { base, devA, devB } = await setupServer(() => clock, 2)
+    const send = (token: string, rawBody: string) =>
+      fetch(`${base}/api/rpc/preview.set`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          origin: base,
+          'content-type': 'application/json',
+        },
+        body: rawBody,
+      })
+
+    expect((await send(devA.token, JSON.stringify({ html: '<p>1</p>' }))).status).toBe(200)
+    expect((await send(devA.token, JSON.stringify({ html: '<p>2</p>' }))).status).toBe(200)
+    // Malformed JSON would return 400 if readJsonBody ran; 429 proves rejection happens pre-body.
+    const limited = await send(devA.token, '{')
+    expect(limited.status).toBe(429)
+    expect(((await limited.json()) as { error?: string }).error).toBe('rate_limited')
+    expect((await send(devB.token, JSON.stringify({ html: '<p>B</p>' }))).status).toBe(200)
+
+    clock += 60_001
+    expect((await send(devA.token, JSON.stringify({ html: '<p>3</p>' }))).status).toBe(200)
   })
 })

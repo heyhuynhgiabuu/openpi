@@ -6,6 +6,7 @@ export type RpcAccessLevel = 'read' | 'gate' | 'mutate'
 export interface RemoteRpcMethodMeta {
   readonly access: RpcAccessLevel
   readonly maxBodyBytes: number
+  readonly beforeBody?: (deviceId: number) => RemoteRpcResult | null
 }
 
 export interface RemoteRpcResult {
@@ -19,14 +20,15 @@ export interface RemoteRpcDispatcher {
   dispatch(
     method: string,
     rawBody: unknown,
-    context: { readonly deviceId: number }
+    context: { readonly deviceId: number },
+    options?: { readonly beforeBodyChecked?: boolean }
   ): Promise<RemoteRpcResult>
 }
 
 /**
  * Handles authenticated, Origin-checked `POST /api/rpc/:method` requests:
- * enforces static allowlist lookup and `controlEnabled` BEFORE buffering any body,
- * then parses JSON using the method's own `maxBodyBytes`.
+ * enforces static allowlist lookup, `controlEnabled`, and optional `beforeBody`
+ * rate limits BEFORE buffering any body, then parses JSON using `maxBodyBytes`.
  */
 export async function handleRpcHttpRequest(
   rpc: RemoteRpcDispatcher | undefined,
@@ -44,11 +46,16 @@ export async function handleRpcHttpRequest(
     respond(response, 403, { error: 'remote_control_disabled' }, { closeConnection: true })
     return
   }
+  const blocked = meta.beforeBody?.(deviceId) ?? null
+  if (blocked) {
+    respond(response, blocked.status, blocked.body, { closeConnection: true })
+    return
+  }
   const parsed = await readJsonBody(request, meta.maxBodyBytes)
   if (!parsed.ok) {
     respond(response, parsed.status, { error: parsed.error })
     return
   }
-  const result = await rpc.dispatch(method, parsed.body, { deviceId })
+  const result = await rpc.dispatch(method, parsed.body, { deviceId }, { beforeBodyChecked: true })
   respond(response, result.status, result.body)
 }
