@@ -8,6 +8,7 @@ import { runAuthCommand, runKeyInitCommand, runWorkspaceAddCommand } from './cli
 import { runDevicesOfflineCommand, runWorkspaceListOffline } from './cliOfflineCommands'
 import { readDaemonConfig } from './daemonConfig'
 import { resolveHeadlessHostConfig } from './hostConfig'
+import { attachLogRotationObserver } from './logObserver'
 import { startOpenPiDaemon } from './runtime'
 
 function defaultShellDirFromBundle(): string {
@@ -130,6 +131,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
   const webUiDir = useRendererUi ? (webDirFlag ?? defaultWebDirFromBundle()) : undefined
 
   let shuttingDown = false
+  let logObserver: ReturnType<typeof attachLogRotationObserver> | null = null
   let daemonRef: Awaited<ReturnType<typeof startOpenPiDaemon>> | null = null
   const onPairSignal = (): void => {
     if (!daemonRef) return
@@ -145,6 +147,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     console.log(JSON.stringify({ event: 'shutting_down', signal }))
     const active = daemonRef
     if (!active) {
+      logObserver?.dispose()
       process.exitCode = 0
       return
     }
@@ -157,26 +160,36 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
         console.error(error instanceof Error ? error.message : String(error))
         process.exitCode = 1
       })
+      .finally(() => {
+        logObserver?.dispose()
+      })
   }
 
-  const daemon = await startOpenPiDaemon({
-    dataDir: hostConfig.dataDir,
-    host,
-    port,
-    socketPath,
-    localAttachToken,
-    shellDir,
-    webUiDir,
-    uiMode,
-    workspaces: args.workspaces,
-    allowNonLoopback,
-    trustProxy,
-    allowedOrigins,
-    controlEnabled,
-    keyFile: cfg?.keyFile,
-    version: pkg.version,
-    onExternalStop: () => shutdown('control_stop'),
-  })
+  logObserver = attachLogRotationObserver(path.join(hostConfig.dataDir, 'daemon.log'))
+  let daemon: Awaited<ReturnType<typeof startOpenPiDaemon>>
+  try {
+    daemon = await startOpenPiDaemon({
+      dataDir: hostConfig.dataDir,
+      host,
+      port,
+      socketPath,
+      localAttachToken,
+      shellDir,
+      webUiDir,
+      uiMode,
+      workspaces: args.workspaces,
+      allowNonLoopback,
+      trustProxy,
+      allowedOrigins,
+      controlEnabled,
+      keyFile: cfg?.keyFile,
+      version: pkg.version,
+      onExternalStop: () => shutdown('control_stop'),
+    })
+  } catch (error) {
+    logObserver.dispose()
+    throw error
+  }
   daemonRef = daemon
 
   const endpoint = daemon.socketPath

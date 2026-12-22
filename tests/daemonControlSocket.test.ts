@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { sendControlRequest } from '../daemon/controlClient'
+import { controlStatusResultSchema } from '../daemon/controlProtocol'
 import { resolveControlSocketPath, startControlSocket } from '../daemon/controlSocket'
 import { inspectDaemonLock } from '../daemon/lock'
 import { startOpenPiDaemon, type RunningOpenPiDaemon } from '../daemon/runtime'
@@ -129,6 +130,14 @@ describe('daemon/controlSocket', () => {
 
     const status = await sendControlRequest(sock, { op: 'status' })
     expect(status.kind).toBe('ok')
+    if (status.kind === 'ok') {
+      const parsedStatus = controlStatusResultSchema.parse(status.result)
+      expect(parsedStatus.metrics).toBeDefined()
+      expect(parsedStatus.metrics?.rssBytes).toBeGreaterThan(0)
+      expect(parsedStatus.metrics?.sqliteBytes).toBeGreaterThan(0)
+      expect(parsedStatus.metrics?.sseClients).toBe(0)
+      expect(parsedStatus.metrics?.ptySessions).toBe(0)
+    }
     const pair = await sendControlRequest(sock, { op: 'pair' })
     expect(pair.kind).toBe('ok')
     const pairCode =

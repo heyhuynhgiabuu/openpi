@@ -2,9 +2,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readDataDirAndJsonFlags } from '../cliFlags'
+import { inspectDaemonLock } from '../lock'
+import { rotateLogIfStopped } from '../logRotation'
 import {
   defaultServiceRunner,
   isServiceRunning,
+  isSystemdServiceStopped,
   loadInstalledService,
   queryServiceState,
   restartServiceBackend,
@@ -185,6 +188,11 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
       platform,
     })
     if (!pre.ok) return reportPreflightFailure(pre.errors, writeErr)
+    const isStopped =
+      platform === 'linux' ? isSystemdServiceStopped(ctx).stopped : !isServiceRunning(ctx)
+    if (inspectDaemonLock(unitDataDir).status !== 'live' && isStopped) {
+      rotateLogIfStopped(serviceLogPath(unitDataDir), { platform })
+    }
     return startServiceBackend(ctx)
   }
   if (sub === 'stop') {

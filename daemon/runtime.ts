@@ -255,6 +255,10 @@ export async function startOpenPiDaemon(
         deviceStore,
         sessionIndex,
         onSessionIndexChanged,
+        getLiveCounts: () => ({
+          sseClients: hub?.clientCount() ?? 0,
+          ptySessions: interactive?.ptyWs.activeSessionCount() ?? 0,
+        }),
       },
       onExternalStop: () => {
         if (options.onExternalStop) options.onExternalStop()
@@ -262,21 +266,13 @@ export async function startOpenPiDaemon(
       },
       log,
     })
-    lock.update(
-      bind.kind === 'tcp'
-        ? {
-            state: 'running',
-            host: bind.host,
-            port: server.port,
-            controlSocketPath: controlSocket?.socketPath,
-          }
-        : {
-            state: 'running',
-            socketPath: bind.socketPath,
-            controlSocketPath: controlSocket?.socketPath,
-          }
-    )
-
+    lock.update({
+      state: 'running',
+      controlSocketPath: controlSocket?.socketPath,
+      ...(bind.kind === 'tcp'
+        ? { host: bind.host, port: server.port }
+        : { socketPath: bind.socketPath }),
+    })
     return {
       hostConfig,
       bind,

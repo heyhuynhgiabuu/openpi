@@ -194,6 +194,10 @@ export class PtyWsServer {
     }
   }
 
+  activeSessionCount(): number {
+    return this.sessions.size
+  }
+
   dropDevice(deviceId: number): void {
     this.tickets.dropDevice(deviceId)
     for (const session of [...this.sessions]) {

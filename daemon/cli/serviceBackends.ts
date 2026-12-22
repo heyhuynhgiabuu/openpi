@@ -27,6 +27,15 @@ export function defaultServiceRunner(cmd: string, args: readonly string[]): Serv
   }
 }
 
+export function isSystemdServiceStopped(ctx: BackendCtx): { stopped: boolean; stderr: string } {
+  const st = ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT])
+  const state = st.stdout.trim()
+  return {
+    stopped: !st.ok && (state === 'inactive' || state === 'failed' || state === 'unknown'),
+    stderr: st.stderr,
+  }
+}
+
 export function isServiceRunning(ctx: BackendCtx): boolean {
   if (ctx.platform === 'linux') {
     return ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT]).ok
@@ -210,21 +219,13 @@ export function unloadServiceBackend(ctx: BackendCtx): boolean {
   }
   const disabled = ctx.runner('systemctl', ['--user', 'disable', '--now', SYSTEMD_UNIT])
   if (disabled.ok) return true
-  const isConfirmedStopped = (): { stopped: boolean; stderr: string } => {
-    const st = ctx.runner('systemctl', ['--user', 'is-active', SYSTEMD_UNIT])
-    const state = st.stdout.trim()
-    return {
-      stopped: !st.ok && (state === 'inactive' || state === 'failed' || state === 'unknown'),
-      stderr: st.stderr,
-    }
-  }
-  const before = isConfirmedStopped()
+  const before = isSystemdServiceStopped(ctx)
   if (before.stopped) {
     if (disabled.stderr) ctx.writeErr(`Warning: ${disabled.stderr}`)
     return true
   }
   const stopped = ctx.runner('systemctl', ['--user', 'stop', SYSTEMD_UNIT])
-  const after = isConfirmedStopped()
+  const after = isSystemdServiceStopped(ctx)
   if (stopped.ok && after.stopped) {
     if (disabled.stderr) ctx.writeErr(`Warning: ${disabled.stderr}`)
     return true

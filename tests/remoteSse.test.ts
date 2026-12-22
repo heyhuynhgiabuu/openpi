@@ -94,4 +94,52 @@ describe('SSE flow control', () => {
     expect(hub.clientCount()).toBe(0)
     expect(destroy).toHaveBeenCalledOnce()
   })
+
+  it('clears the keepalive interval when the last client disconnects and restarts on re-attach', () => {
+    vi.useFakeTimers()
+    try {
+      const registry = new GateRegistry()
+      const hub = new SseHub(registry)
+      hubs.push(hub)
+      const makeClient = () => {
+        const response = new ServerResponse(new IncomingMessage(new Socket()))
+        const frames: string[] = []
+        vi.spyOn(response, 'write').mockImplementation((chunk) => {
+          frames.push(String(chunk))
+          return true
+        })
+        vi.spyOn(response, 'destroy').mockReturnValue(response)
+        return { response, frames }
+      }
+
+      const c1 = makeClient()
+      hub.attach(c1.response, 1)
+      expect(vi.getTimerCount()).toBe(1)
+
+      const c2 = makeClient()
+      hub.attach(c2.response, 2)
+      expect(vi.getTimerCount()).toBe(1)
+
+      vi.advanceTimersByTime(15_000)
+      expect(c1.frames.some((f) => f.includes(': keepalive'))).toBe(true)
+      expect(c2.frames.some((f) => f.includes(': keepalive'))).toBe(true)
+
+      hub.dropDevice(1)
+      expect(hub.clientCount()).toBe(1)
+      expect(vi.getTimerCount()).toBe(1)
+
+      hub.dropDevice(2)
+      expect(hub.clientCount()).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
+
+      const c3 = makeClient()
+      hub.attach(c3.response, 3)
+      expect(vi.getTimerCount()).toBe(1)
+
+      hub.stop()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

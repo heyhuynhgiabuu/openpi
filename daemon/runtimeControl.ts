@@ -15,6 +15,7 @@ import {
   type RunningControlSocket,
 } from './controlSocket'
 import type { HeadlessCipherSource } from './keyFile'
+import { collectDaemonMetrics } from './daemonMetrics'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
 export interface DaemonControlDeps {
@@ -35,6 +36,7 @@ export interface DaemonControlDeps {
   readonly deviceStore: RemoteDeviceStore
   readonly sessionIndex: SessionIndexStore
   readonly onSessionIndexChanged: () => void
+  readonly getLiveCounts?: () => { readonly sseClients: number; readonly ptySessions: number }
 }
 
 function toControlDevice(row: {
@@ -59,9 +61,14 @@ export function buildDaemonControlHandler(
   return async (request: ControlRequest): Promise<ControlResponse> => {
     switch (request.op) {
       case 'status': {
-        const [workspaces, devices] = await Promise.all([
+        const [workspaces, devices, metrics] = await Promise.all([
           deps.sessionIndex.listWorkspaces(),
           deps.deviceStore.list(),
+          collectDaemonMetrics({
+            dataDir: deps.dataDir,
+            getSseClients: () => deps.getLiveCounts?.().sseClients ?? 0,
+            getPtySessions: () => deps.getLiveCounts?.().ptySessions ?? 0,
+          }),
         ])
         const activeDeviceCount = devices.filter((d) => d.revokedAt === null).length
         const hostPart = deps.host !== undefined ? { host: deps.host } : {}
@@ -81,6 +88,7 @@ export function buildDaemonControlHandler(
           cipherSource: deps.cipherSource,
           workspaceCount: workspaces.length,
           activeDeviceCount,
+          metrics,
         }
         Object.assign(result, hostPart, sockPart)
         return { ok: true, result }
