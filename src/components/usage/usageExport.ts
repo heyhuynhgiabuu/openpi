@@ -8,7 +8,7 @@ export function downloadUsageJson(summary: UsageSummary, label: string): void {
 export function buildUsageCsvContent(summary: UsageSummary, label: string): string {
   const lines: string[] = []
   lines.push(
-    '# OpenPi usage export',
+    '# Coca usage export',
     `# scope: ${label}`,
     `# generated: ${summary.generatedAt}`,
     `# range_days: ${summary.days}`,
@@ -80,7 +80,7 @@ function csvRow(cells: (string | number)[]): string {
 function usageFilename(label: string, ext: string): string {
   const safe = label.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'usage'
   const day = new Date().toISOString().slice(0, 10)
-  return `openpi-usage-${safe}-${day}.${ext}`
+  return `coca-usage-${safe}-${day}.${ext}`
 }
 
 function triggerDownload(blob: Blob, filename: string): void {

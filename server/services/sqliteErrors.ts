@@ -104,8 +104,8 @@ export function classifyStorageError(error: unknown): ClassifiedStorageError {
   if (isDiskFullError(error)) {
     return {
       kind: 'disk_full',
-      title: 'Disk Full — OpenPi Cannot Start',
-      message: `Your disk is full and OpenPi cannot write to openpi.sqlite.\n\nFree up disk space and reopen OpenPi.\n\nDetails: ${detail}`,
+      title: 'Disk Full — Coca Cannot Start',
+      message: `Your disk is full and Coca cannot write to openpi.sqlite.\n\nFree up disk space and restart Coca.\n\nDetails: ${detail}`,
     }
   }
   if (
@@ -114,8 +114,8 @@ export function classifyStorageError(error: unknown): ClassifiedStorageError {
   ) {
     return {
       kind: 'busy',
-      title: 'Database Locked — OpenPi Cannot Start',
-      message: `openpi.sqlite is currently locked by another process.\n\nClose any other OpenPi window or process accessing the database and try again.\n\nDetails: ${detail}`,
+      title: 'Database Locked — Coca Cannot Start',
+      message: `openpi.sqlite is currently locked by another process.\n\nStop any other Coca daemon or process accessing the database and try again.\n\nDetails: ${detail}`,
     }
   }
   if (
@@ -126,20 +126,20 @@ export function classifyStorageError(error: unknown): ClassifiedStorageError {
     return {
       kind: 'permission',
       title: 'Database Permission Error',
-      message: `OpenPi does not have read/write permission to open its local database.\n\nCheck folder permissions on the OpenPi application data directory.\n\nDetails: ${detail}`,
+      message: `Coca does not have read/write permission to open its local database.\n\nCheck folder permissions on the Coca data directory.\n\nDetails: ${detail}`,
     }
   }
   if (isSqliteCorruptionError(error)) {
     return {
       kind: 'corrupt',
       title: 'Local Database Corrupted',
-      message: `OpenPi detected corruption in openpi.sqlite and could not recover automatically.\n\nDetails: ${detail}`,
+      message: `Coca detected corruption in openpi.sqlite and could not recover automatically.\n\nDetails: ${detail}`,
     }
   }
   return {
     kind: 'other',
-    title: 'OpenPi Failed to Start',
-    message: `OpenPi encountered an unexpected error during startup.\n\nDetails: ${detail}`,
+    title: 'Coca Failed to Start',
+    message: `Coca encountered an unexpected error during startup.\n\nDetails: ${detail}`,
   }
 }
 
@@ -199,7 +199,7 @@ export function notifyCorruptRecovery(
   void showWarning({
     type: 'warning',
     title: 'Recovered From Corrupted Local Database',
-    message: 'OpenPi detected corruption in openpi.sqlite and initialized a clean database.',
+    message: 'Coca detected corruption in openpi.sqlite and initialized a clean database.',
     detail: `Your previous database files were preserved without deletion at:\n${backupPath}`,
   })
 }

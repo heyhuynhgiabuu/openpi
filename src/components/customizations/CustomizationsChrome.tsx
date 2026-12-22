@@ -198,7 +198,7 @@ export function WorkspaceTrustBanner(props: {
           <span>
             {trustItems().length} project-local executable{' '}
             {trustItems().length === 1 ? 'item' : 'items'} (.pi/mcp.json, .pi/agents,
-            .pi/settings.json, .pi/extensions) require explicit workspace trust before OpenPi will
+            .pi/settings.json, .pi/extensions) require explicit workspace trust before Coca will
             load them.
           </span>
         </div>

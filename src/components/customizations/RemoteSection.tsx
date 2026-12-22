@@ -202,7 +202,7 @@ export function RemoteSection(props: {
               <div class="osp-row-left">
                 <div class="osp-row-name">Pair a device</div>
                 <div class="osp-row-desc">
-                  Generates a 6-digit code, valid for 5 minutes. Enter it in OpenPi Remote on the
+                  Generates a 6-digit code, valid for 5 minutes. Enter it in Coca Remote on the
                   phone.
                 </div>
                 <Show when={pairing()}>

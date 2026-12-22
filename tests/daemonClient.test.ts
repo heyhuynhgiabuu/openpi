@@ -162,7 +162,7 @@ describe('createDaemonClient against real startRemoteServer + SseHub', () => {
       {},
       z.object({ name: z.string(), version: z.string() })
     )
-    expect(info).toEqual({ name: 'OpenPi', version: '0.11.1' })
+    expect(info).toEqual({ name: 'Coca', version: '0.11.1' })
 
     await expect(client.rpc('prefs.set', { key: 'x', value: '1' })).rejects.toMatchObject({
       status: 403,

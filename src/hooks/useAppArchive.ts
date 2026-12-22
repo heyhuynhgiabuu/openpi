@@ -42,7 +42,7 @@ export function useAppArchive() {
     void loadArchivedSessions()
     if (result.failed > 0) {
       window.alert(
-        'OpenPi could not delete this archived session. It may have already moved or be protected.'
+        'Coca could not delete this archived session. It may have already moved or be protected.'
       )
     }
   }

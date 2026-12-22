@@ -25,7 +25,7 @@ export const POLICY_PREFERENCES: PolicyPreferenceMeta[] = [
     storageKey: 'policy.pre_apply_review',
     label: 'Review file edits before they apply',
     description:
-      'Pi asks before it writes a file; inside OpenPi an edit opens a hunk review where you choose which parts to keep. Takes effect after OpenPi restarts.',
+      'Pi asks before it writes a file; inside Coca an edit opens a hunk review where you choose which parts to keep. Takes effect after Coca restarts.',
     defaultValue: false,
   },
   {

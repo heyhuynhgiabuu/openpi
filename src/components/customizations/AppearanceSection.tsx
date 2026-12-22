@@ -108,7 +108,7 @@ export function AppearanceSection(props: AppearanceSectionProps) {
               <AppearanceSavedBadge visible={props.savedKey === 'colorScheme'} />
             </div>
             <div class="osp-row-desc">
-              Choose whether OpenPi follows the system, light, or dark interface scheme.
+              Choose whether Coca follows the system, light, or dark interface scheme.
             </div>
           </div>
           <div class="osp-row-right">

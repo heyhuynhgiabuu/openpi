@@ -168,7 +168,7 @@ export function WebBootstrap() {
     <>
       <Show when={phase() === 'checking'}>
         <div class="web-pair-screen">
-          <div class="web-pair-card web-pair-loading">Connecting to OpenPi daemon…</div>
+          <div class="web-pair-card web-pair-loading">Connecting to Coca daemon…</div>
         </div>
       </Show>
 
@@ -180,7 +180,7 @@ export function WebBootstrap() {
         <div class="web-pair-screen">
           <div class="web-pair-card" role="alert">
             <div class="web-pair-brand">
-              <h1>Unable to connect to OpenPi Daemon</h1>
+              <h1>Unable to connect to Coca Daemon</h1>
               <p>{bootError() ?? 'The daemon could not be reached. Your pairing token is kept.'}</p>
             </div>
             <div class="web-pair-actions">

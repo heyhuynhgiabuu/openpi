@@ -18,7 +18,7 @@ export function AppearanceCodePreview() {
           {'\n'}
           {'  '}
           <span class="osp-tok-kw">const</span> <span class="osp-tok-param">label</span>{' '}
-          <span class="osp-tok-punc">=</span> <span class="osp-tok-str">'OpenPi Ready'</span>
+          <span class="osp-tok-punc">=</span> <span class="osp-tok-str">'Coca Ready'</span>
           {'\n'}
           {'  '}
           <span class="osp-tok-kw">const</span> <span class="osp-tok-param">retries</span>{' '}

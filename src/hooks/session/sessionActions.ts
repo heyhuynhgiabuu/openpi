@@ -190,9 +190,7 @@ export function createSessionActions(deps: SessionActionDeps) {
 
   const setOrchestrator = async (payload: SetOrchestrator) => {
     if (typeof window.openpi.setOrchestrator !== 'function') {
-      deps.setError(
-        'Orchestrator requires restarting OpenPi to load the updated main/preload process.'
-      )
+      deps.setError('Orchestrator requires restarting Coca to load the updated server runtime.')
       return
     }
     await runSafe(() => window.openpi.setOrchestrator(payload), undefined)

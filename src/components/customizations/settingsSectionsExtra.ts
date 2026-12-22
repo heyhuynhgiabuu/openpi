@@ -144,7 +144,7 @@ export const EXTRA_SECTIONS: SettingSection[] = [
         type: 'string-array',
         label: 'Pi Packages',
         description:
-          'Pi package sources loaded by the SDK. MCP support appears only when supplied by an installed Pi package or extension; it is not a built-in OpenPi/Pi core feature.',
+          'Pi package sources loaded by the SDK. MCP support appears only when supplied by an installed Pi package or extension; it is not a built-in Coca/Pi core feature.',
         placeholder: 'npm:@scope/pi-package',
       },
       {

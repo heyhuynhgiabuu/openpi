@@ -1,7 +1,7 @@
 /**
  * sessionActivity.ts — pure per-conversation activity reducer for the Agent
  * inbox. No Electron imports: the durable event stream's wire vocabulary
- * (electron/pi/durable/liveProjection.ts) is reduced to one status per
+ * (server/pi/durable/liveProjection.ts) is reduced to one status per
  * conversation; the tracker wraps this with subscriptions and pushes.
  *
  * Status priority (high → low): needs_input > error > running > compacting

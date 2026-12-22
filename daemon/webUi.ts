@@ -62,6 +62,12 @@ const TOP_LEVEL_FILES: ReadonlyArray<{
 }> = [
   { route: '/favicon.ico', file: 'favicon.ico', contentType: 'image/x-icon', compressible: false },
   {
+    route: '/favicon.svg',
+    file: 'favicon.svg',
+    contentType: 'image/svg+xml; charset=utf-8',
+    compressible: true,
+  },
+  {
     route: '/manifest.webmanifest',
     file: 'manifest.webmanifest',
     contentType: 'application/manifest+json; charset=utf-8',
@@ -72,7 +78,7 @@ const TOP_LEVEL_FILES: ReadonlyArray<{
 export const WEB_UI_CSP =
   "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; " +
-  "connect-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
+  "connect-src 'self'; frame-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
   "form-action 'none'; object-src 'none'"
 
 function isRegularNonSymlink(filePath: string): boolean {

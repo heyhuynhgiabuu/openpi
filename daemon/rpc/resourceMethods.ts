@@ -129,7 +129,7 @@ export function buildResourceRpcMethods(
           dataDir: deps.dataDir,
           agentDir: deps.agentDir,
           appInfo: {
-            name: 'OpenPi',
+            name: 'Coca',
             version: deps.version,
             releaseChannel: releaseChannelFor(deps.version),
           },

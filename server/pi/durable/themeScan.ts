@@ -32,8 +32,7 @@ export function scanThemes(
       if (!entry.endsWith('.json') || entry.startsWith('.')) continue
       const filePath = path.resolve(root.dir, entry)
       try {
-        // Same rule as the theme IPC (electron/ipc/themes.ts): a theme whose real file is
-        // outside its folder could never be previewed or applied, so say why, unread.
+        // A theme whose real file resolves outside its folder could never be previewed or applied, so say why, unread.
         const real = realpathSync(filePath)
         const skipReason = !isPathInside(rootReal, real)
           ? `it links to ${real}, outside ${root.dir}. Copy the theme file into that folder to use it.`

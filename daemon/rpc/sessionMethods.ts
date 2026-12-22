@@ -57,7 +57,7 @@ export function buildSessionRpcMethods(
     defineRpcMethod({ access: 'mutate', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
 
   return [
-    ['app.info', read(z.object({}).strict(), () => ({ name: 'OpenPi', version: deps.version }))],
+    ['app.info', read(z.object({}).strict(), () => ({ name: 'Coca', version: deps.version }))],
     [
       'app.capabilities',
       read(z.object({}).strict(), () => ({
