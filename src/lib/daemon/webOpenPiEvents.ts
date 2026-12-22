@@ -6,11 +6,15 @@ import {
   gitChangedFileSchema,
   gitStatusResultSchema,
   notificationSnapshotSchema,
+  providerLoginEventSchema,
+  sideQuestionEventSchema,
   type ActivityEntry,
   type AgentReviewSummary,
   type GitChangedFile,
   type GitStatusResult,
   type NotificationSnapshot,
+  type ProviderLoginEvent,
+  type SideQuestionEvent,
 } from '../ipc'
 import { daemonCapabilitiesSchema } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
@@ -54,6 +58,8 @@ export interface GlobalFrameTarget {
   readonly gitStatusChanged: Set<(status: GitStatusResult) => void>
   readonly agentChangedFiles: Set<(payload: { count: number; files: GitChangedFile[] }) => void>
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
+  readonly sideQuestionEvents: Set<(event: SideQuestionEvent) => void>
+  readonly providerLoginEvents: Set<(event: ProviderLoginEvent) => void>
   emitSessionEvent(raw: unknown): void
   onActiveGitStatusEvent?: (status: GitStatusResult) => void
   onActiveReviewEvent?: (summary: AgentReviewSummary) => void
@@ -143,6 +149,20 @@ export function dispatchGlobalFrame(target: GlobalFrameTarget, frame: SseFrame):
       ) {
         target.onActiveReviewEvent?.(parsed.data.summary)
         for (const cb of [...target.agentReviewChanged]) cb(parsed.data.summary)
+      }
+      return
+    }
+    case 'side_question_event': {
+      const parsed = sideQuestionEventSchema.safeParse(frame.data)
+      if (parsed.success) {
+        for (const cb of [...target.sideQuestionEvents]) cb(parsed.data)
+      }
+      return
+    }
+    case 'provider_login_event': {
+      const parsed = providerLoginEventSchema.safeParse(frame.data)
+      if (parsed.success) {
+        for (const cb of [...target.providerLoginEvents]) cb(parsed.data)
       }
       return
     }

@@ -13,6 +13,7 @@ import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
+import { createWebParityMethods } from './webOpenPiParity'
 import { createWebPtyClient } from './webOpenPiPty'
 import { createWebResourceMethods } from './webOpenPiResources'
 import { createWebSessionMethods } from './webOpenPiSession'
@@ -55,6 +56,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const resourceMethods = createWebResourceMethods(state)
   const fileMethods = createWebFileMethods(state)
   const gitMethods = createWebGitMethods(state)
+  const parityMethods = createWebParityMethods(state)
   const ptyClient = createWebPtyClient(options.client)
   state.onDispose.add(() => ptyClient.dispose())
   const stubs = createWebDesktopStubs()
@@ -79,6 +81,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...resourceMethods,
     ...fileMethods,
     ...gitMethods,
+    ...parityMethods,
     pty: {
       create: ptyClient.create,
       write: ptyClient.write,

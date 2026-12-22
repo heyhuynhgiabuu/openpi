@@ -16,6 +16,7 @@ import type { FileSessionStore } from './fileSession'
 import type { HeadlessCipherSource } from './keyFile'
 import { buildDaemonRpcDispatcher } from './rpc'
 import { resolveAuthorizedCwdOrNull } from './rpc/authorizedCwd'
+import type { RpcMethodSpec } from './rpc/types'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import type { DaemonUploadStore } from './uploadStore'
 import { validateLocalWorkspacePath } from './workspaceGuard'
@@ -39,6 +40,7 @@ export interface DaemonRemoteWiringDeps {
   onGitStatusChanged?: (cwd: string, status: unknown) => void
   uploads?: DaemonUploadStore
   db?: SqliteDatabase
+  extraRpcMethods?: ReadonlyArray<[string, RpcMethodSpec]>
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
@@ -127,6 +129,7 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
     onGitStatusChanged: deps.onGitStatusChanged,
     uploads: deps.uploads,
     db: deps.db,
+    extraMethods: deps.extraRpcMethods,
     isConversationAuthorized: (conversationId) =>
       deps.host.isConversationAuthorized(conversationId),
     onAudit: (line) => deps.log('info', line),

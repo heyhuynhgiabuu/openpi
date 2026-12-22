@@ -56,7 +56,9 @@ export function ConnectProviderModal(props: Props) {
   let hasActiveLogin = false
   const startLogin = (providerId: string) => {
     hasActiveLogin = true
-    void loginProvider(providerId, setLoginPhase)
+    void loginProvider(providerId, setLoginPhase).then((ok) => {
+      if (!ok) hasActiveLogin = false
+    })
   }
   const cancelLogin = (providerId: string) => {
     hasActiveLogin = false

@@ -158,6 +158,7 @@ export function createDurableMainHost(
     getCredentialStore,
     getModelsRuntime,
     emitLoginEvent,
+    onLoginSettled: deps.onLoginSettled,
     openExternal: deps.openExternal,
     onError: (msg) => log('warn', msg),
   })

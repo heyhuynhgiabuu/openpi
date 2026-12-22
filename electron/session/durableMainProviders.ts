@@ -45,6 +45,7 @@ export interface DurableMainProvidersDeps {
   getCredentialStore: () => Promise<SafeStorageCredentialStore>
   getModelsRuntime: () => Promise<OpenPiModelsRuntime>
   emitLoginEvent: (event: ProviderLoginEvent) => void
+  onLoginSettled?: (providerId: string) => void
   openExternal?: (url: string) => Promise<void> | void
   onError?: (message: string) => void
 }
@@ -79,6 +80,7 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     onLoginSuccess: async (providerId) => {
       if (deps.sessionIndex) await unmarkProviderDisconnected(deps.sessionIndex, providerId)
     },
+    onSettled: deps.onLoginSettled,
     onError: deps.onError,
   })
 

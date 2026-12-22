@@ -4,6 +4,7 @@ import { RemoteDeviceStore } from '../electron/remote/devices'
 import type { GateRegistry } from '../electron/remote/gates'
 import type { RemoteCapabilities } from '../electron/remote/protocol'
 import { SseHub } from '../electron/remote/sse'
+import type { ProviderLoginEvent } from '../src/lib/ipc'
 import { onAgentReviewChanged } from '../electron/services/agentReviewStore'
 import type { CredentialCipher } from '../electron/services/credentials/credentialStore'
 import { openPermissionStore, type PermissionStore } from '../electron/services/permissionStore'
@@ -83,6 +84,12 @@ export async function openDaemonCoreStores(params: {
   }
 }
 
+export interface DaemonProviderOAuthHooks {
+  handleLoginEvent(event: ProviderLoginEvent): void
+  handleLoginSettled(providerId: string): void
+  getPendingEventsForDevice(deviceId: number): ReadonlyArray<{ type: string; data: unknown }>
+}
+
 export function createDaemonHostAndHub(params: {
   stores: OpenedDaemonStores
   cipher: CredentialCipher
@@ -98,9 +105,11 @@ export function createDaemonHostAndHub(params: {
   onSessionIndexChanged: () => void
   onNotificationsChanged: () => Promise<void>
   onPermissionsChanged: () => void
+  bindProviderOAuth: (hooks: DaemonProviderOAuthHooks | null) => void
 } {
   let hubRef: SseHub | null = null
   let hostRef: DurableMainHost | null = null
+  let oauthHooks: DaemonProviderOAuthHooks | null = null
   const capabilities = (): RemoteCapabilities => ({
     controlEnabled: params.isControlEnabled(),
     hasActiveSession: false,
@@ -120,7 +129,8 @@ export function createDaemonHostAndHub(params: {
     permissionStore: params.stores.permissionStore,
     getAgentDir: () => params.agentDir,
     emitSidecarMessage: (msg) => params.uiEvents.handleRuntimeMessage(msg, () => hostRef),
-    emitLoginEvent: () => undefined,
+    emitLoginEvent: (event) => oauthHooks?.handleLoginEvent(event),
+    onLoginSettled: (providerId) => oauthHooks?.handleLoginSettled(providerId),
     onActivityUpdate: (entry) => hubRef?.broadcastActivityUpdate(entry),
     captureNotification: async (input) => {
       await params.stores.notificationStore.insert(input)
@@ -143,6 +153,7 @@ export function createDaemonHostAndHub(params: {
       subscribeConversationEvents: (conversationId, listener) =>
         durableMainHost.subscribeConversationEventsListener(conversationId, listener),
       getPendingExtensionUiRequests: () => params.uiEvents.getPendingRequests(),
+      getPendingDeviceEvents: (deviceId) => oauthHooks?.getPendingEventsForDevice(deviceId) ?? [],
     }
   )
   hubRef = hub
@@ -157,5 +168,8 @@ export function createDaemonHostAndHub(params: {
     onSessionIndexChanged,
     onNotificationsChanged,
     onPermissionsChanged,
+    bindProviderOAuth: (hooks) => {
+      oauthHooks = hooks
+    },
   }
 }

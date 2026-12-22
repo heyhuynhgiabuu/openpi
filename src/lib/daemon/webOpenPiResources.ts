@@ -7,6 +7,7 @@ import {
   customProviderInfoSchema,
   permissionRuleSchema,
   permissionSettingsSnapshotSchema,
+  promptTemplateSchema,
   providerInfoSchema,
   settingsResultSchema,
   slashCommandItemSchema,
@@ -76,7 +77,8 @@ export function createWebResourceMethods(state: WebTabState) {
     getCustomizations: () =>
       client.rpc('customizations.list', currentCwdParam(), customizationsInventorySchema),
 
-    listPromptTemplates: async () => [],
+    listPromptTemplates: () =>
+      client.rpc('resources.listPromptTemplates', currentCwdParam(), z.array(promptTemplateSchema)),
     listSlashCommands: () =>
       client.rpc('sessions.slashCommands', currentCwdParam(), z.array(slashCommandItemSchema)),
 

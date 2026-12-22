@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import type { Api, Context, Message as AiMessage, Model, Models } from '@earendil-works/pi-ai'
 import type { SideQuestionAskRequest, SideQuestionEvent } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
@@ -6,6 +5,7 @@ import type { OpenPiModelsRuntime } from './credentials/modelsRuntime'
 import { safeResolveWorkspacePath } from './agentReviewFiles'
 import { filterBlockedPaths } from './protectedPaths'
 import { createOpenPiSettingsStore } from './settingsStore'
+import { readWorkspaceFileBounded } from './workspacePath'
 
 /**
  * Pure context Q&A service for `/btw` (Side Question).
@@ -35,8 +35,19 @@ export interface SideQuestionServiceDeps {
   getRecentTranscript: () => Promise<SideQuestionHistoryTurn[]>
 }
 
+export interface SideQuestionCallContext {
+  readonly key?: string
+  readonly cwd?: string | null
+  readonly activeModel?: { provider: string; modelId: string } | null
+  readonly getRecentTranscript?: () => Promise<SideQuestionHistoryTurn[]>
+}
+
 export interface SideQuestionService {
-  ask(request: SideQuestionAskRequest, emit: (event: SideQuestionEvent) => void): Promise<void>
+  ask(
+    request: SideQuestionAskRequest,
+    emit: (event: SideQuestionEvent) => void,
+    context?: SideQuestionCallContext
+  ): Promise<void>
   abort(requestId: string): boolean
   abortAll(): void
 }
@@ -93,18 +104,16 @@ function readSafeAttachments(
     if (!resolved) continue
     if (filterBlockedPaths([resolved.relPath, resolved.fullPath]).allowed.length !== 2) continue
     try {
-      const stat = fs.statSync(resolved.fullPath)
-      if (!stat.isFile() || stat.size > 512 * 1024) continue
-      const raw = fs.readFileSync(resolved.fullPath, 'utf-8')
-      if (raw.includes('\0')) continue
       const remaining = MAX_TOTAL_ATTACHMENT_BYTES - totalBytes
       if (remaining <= 0) break
       const cap = Math.min(MAX_FILE_BYTES, remaining)
-      const content = raw.length > cap ? `${raw.slice(0, cap)}\n…(truncated)` : raw
+      const file = readWorkspaceFileBounded(resolved.fullPath, cwd, cap)
+      if (file.size > 512 * 1024 || file.content.includes('\0')) continue
+      const content = file.truncated ? `${file.content}\n…(truncated)` : file.content
       totalBytes += content.length
       results.push({ path: resolved.relPath, content })
     } catch {
-      // Skip unreadable files rather than failing the whole Q&A.
+      // Skip unreadable or symlinked files rather than failing the whole Q&A.
     }
   }
   return results
@@ -176,22 +185,25 @@ export function createSideQuestionService(deps: SideQuestionServiceDeps): SideQu
   const inflight = new Map<string, AbortController>()
 
   return {
-    async ask(request, emit) {
-      const existing = inflight.get(request.requestId)
+    async ask(request, emit, context) {
+      const inflightKey = context?.key ?? request.requestId
+      const existing = inflight.get(inflightKey)
       if (existing) existing.abort()
       const controller = new AbortController()
-      inflight.set(request.requestId, controller)
+      inflight.set(inflightKey, controller)
 
       // Capture session-bound values synchronously before any await so switching
       // workspaces mid-flight never mixes an old transcript with a new checkout.
-      const cwd = deps.getActiveCwd()
-      const activeModel = deps.getActiveModelInfo()
+      const cwd = context?.cwd !== undefined ? context.cwd : deps.getActiveCwd()
+      const activeModel =
+        context?.activeModel !== undefined ? context.activeModel : deps.getActiveModelInfo()
       const agentDir = deps.getAgentDir()
+      const getTranscript = context?.getRecentTranscript ?? deps.getRecentTranscript
 
       try {
         const [runtime, transcript] = await Promise.all([
           deps.getModelsRuntime(),
-          deps.getRecentTranscript().catch(() => []),
+          getTranscript().catch(() => []),
         ])
         const model = await resolveModel(runtime, request, activeModel, agentDir)
         const attachments = readSafeAttachments(cwd, request.attachedFiles)
@@ -254,7 +266,7 @@ export function createSideQuestionService(deps: SideQuestionServiceDeps): SideQu
           error: err instanceof Error ? err.message : String(err),
         })
       } finally {
-        if (inflight.get(request.requestId) === controller) inflight.delete(request.requestId)
+        if (inflight.get(inflightKey) === controller) inflight.delete(inflightKey)
       }
     },
 

@@ -26,6 +26,7 @@ export interface ProviderOAuthFlowDeps {
   emitLoginEvent: (event: ProviderLoginEvent) => void
   openExternal?: (url: string) => Promise<void> | void
   onLoginSuccess?: (providerId: string) => Promise<void> | void
+  onSettled?: (providerId: string) => void
   onError?: (message: string) => void
 }
 
@@ -212,7 +213,10 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
           deps.onError?.(`[providers] OAuth login failed for ${providerId}: ${message}`)
         } finally {
           if (pendingPrompt?.controller === controller) pendingPrompt = null
-          if (activeLogin?.controller === controller) activeLogin = null
+          if (activeLogin?.controller === controller) {
+            activeLogin = null
+            deps.onSettled?.(providerId)
+          }
         }
       })()
     },

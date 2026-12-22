@@ -1,5 +1,6 @@
 import { LogIn, LogOut, X } from '@/lib/icons'
 import { createMemo, createSignal, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { McpServerStatus } from '../../lib/ipc'
 import { Button } from '../ui/button'
 
@@ -19,6 +20,11 @@ export function McpOAuthControls(props: McpOAuthControlsProps) {
   const isAuthRequired = () => props.server.oauthStatus === 'sign_in_required'
   const signInVariant = createMemo(() => (isAuthRequired() ? 'default' : 'secondary'))
   const actionDisabled = createMemo(() => Boolean(props.disabled || signingOut()))
+  const signInUnavailable = createMemo(() => runtimeCapabilities().isWebMode)
+  const signInDisabled = createMemo(() => actionDisabled() || signInUnavailable())
+  const signInTitle = createMemo(() =>
+    signInUnavailable() ? 'MCP OAuth sign-in in Web mode is not available yet' : undefined
+  )
 
   const handleSignIn = async () => {
     setSigningInLocal(true)
@@ -66,7 +72,8 @@ export function McpOAuthControls(props: McpOAuthControlsProps) {
               type="button"
               variant={signInVariant()}
               size="sm"
-              disabled={actionDisabled()}
+              disabled={signInDisabled()}
+              title={signInTitle()}
               onClick={() => void handleSignIn()}
             >
               <LogIn size={12} />

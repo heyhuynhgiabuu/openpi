@@ -53,6 +53,7 @@ export interface DurableMainHostDeps {
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
+  onLoginSettled?: (providerId: string) => void
   openExternal?: (url: string) => Promise<void> | void
   showSystemNotification?: (
     key: 'notifyAgentStatus' | 'notifyErrors',

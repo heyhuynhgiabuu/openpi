@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/ipc'
 import { customProviderEntry } from '../../electron/pi/customProviderEntry'
 import { discoverCustomizations } from '../../electron/services/customizations'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { createRpcBuilders, resolveOptionalWorkspace, type ConfigRpcDeps } from './configMethods'
 import { listThemeFiles, readThemeTokensFromRoots } from './themeReader'
 import type { RpcMethodSpec } from './types'
@@ -185,12 +186,16 @@ export function buildProviderAndResourceRpcMethods(
     [
       'customizations.list',
       read(z.object({ cwd: z.string().min(1).optional() }).strict(), async ({ cwd }) => {
-        const safeCwd = await resolveOptionalWorkspace(deps, cwd)
+        const safeCwd =
+          cwd && isRemoteWorkspaceKey(cwd) ? null : await resolveOptionalWorkspace(deps, cwd)
+        const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
+        const oauthStatuses = oauthManager ? await oauthManager.listStatuses() : undefined
         return discoverCustomizations({
           cwd: safeCwd,
           agentDir: deps.agentDir,
           workspaceTrusted: safeCwd ? deps.sessionIndex.isWorkspaceTrusted(safeCwd) : false,
           runtime: 'durable',
+          oauthStatuses,
         })
       }),
     ],

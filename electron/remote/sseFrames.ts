@@ -40,10 +40,29 @@ export type RemoteConversationEventSubscriber = (
 export interface SseHubExtraOptions {
   readonly subscribeConversationEvents?: RemoteConversationEventSubscriber
   readonly getPendingExtensionUiRequests?: () => readonly ExtensionUiRequest[]
+  readonly getPendingDeviceEvents?: (
+    deviceId: number
+  ) => ReadonlyArray<{ type: string; data: unknown }>
 }
 
 export function formatSseFrame(type: string, data: unknown): string {
   return `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`
+}
+
+export function replayInitialGlobalFrames(options: {
+  deviceId: number
+  extra?: SseHubExtraOptions
+  isAlive: () => boolean
+  writeFrame: (frame: string) => void
+}): void {
+  for (const req of options.extra?.getPendingExtensionUiRequests?.() ?? []) {
+    options.writeFrame(formatSseFrame('extension_ui_request', req))
+    if (!options.isAlive()) return
+  }
+  for (const pending of options.extra?.getPendingDeviceEvents?.(options.deviceId) ?? []) {
+    options.writeFrame(formatSseFrame(pending.type, pending.data))
+    if (!options.isAlive()) return
+  }
 }
 
 export interface AttachedStreamClient {

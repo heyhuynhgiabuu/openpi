@@ -10,70 +10,28 @@ import {
   type GitChangedFile,
   type GitStatusResult,
   type NotificationSnapshot,
+  type ProviderLoginEvent,
   type SessionEvent,
   type SessionReady,
+  type SideQuestionEvent,
 } from '../ipc'
 import type { DaemonClient } from './daemonClient'
 import { setActiveWebCwd } from './runtimeCapabilities'
 import type { SseFrame, SseStatus } from './sseStream'
 import { dispatchGlobalFrame } from './webOpenPiEvents'
+import {
+  ACTIVE_SESSION_STORAGE_KEY,
+  createReplayChannel,
+  readStoredActiveSession,
+  writeStoredActiveSession,
+  type ReplayChannel,
+} from './webOpenPiHelpers'
 
-export const ACTIVE_SESSION_STORAGE_KEY = 'openpi:web:activeSession'
-
-export interface ReplayChannel<T> {
-  emit(payload: T): void
-  subscribe(listener: (payload: T) => void): () => void
-  clear(): void
-}
-
-function createReplayChannel<T>(): ReplayChannel<T> {
-  const listeners = new Set<(payload: T) => void>()
-  let undelivered: T | null = null
-  return {
-    emit(payload) {
-      if (listeners.size === 0) {
-        undelivered = payload
-        return
-      }
-      undelivered = null
-      for (const listener of [...listeners]) listener(payload)
-    },
-    subscribe(listener) {
-      listeners.add(listener)
-      const pending = undelivered
-      if (pending !== null) {
-        queueMicrotask(() => {
-          // Keep `undelivered` until a newer emit so every early subscriber receives SessionReady.
-          if (listeners.has(listener) && undelivered === pending) listener(pending)
-        })
-      }
-      return () => void listeners.delete(listener)
-    },
-    clear() {
-      listeners.clear()
-      undelivered = null
-    },
-  }
-}
-
-export function readStoredActiveSession(): string | null {
-  try {
-    return typeof sessionStorage !== 'undefined'
-      ? sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)
-      : null
-  } catch {
-    return null
-  }
-}
-
-export function writeStoredActiveSession(sessionPath: string | null): void {
-  try {
-    if (typeof sessionStorage === 'undefined') return
-    if (sessionPath) sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionPath)
-    else sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY)
-  } catch {
-    /* storage unavailable */
-  }
+export {
+  ACTIVE_SESSION_STORAGE_KEY,
+  readStoredActiveSession,
+  writeStoredActiveSession,
+  type ReplayChannel,
 }
 
 const sessionEventEnvelopeSchema = z.object({
@@ -103,6 +61,8 @@ export interface WebTabState {
   readonly gitStatusChanged: Set<(status: GitStatusResult) => void>
   readonly agentChangedFiles: Set<(payload: { count: number; files: GitChangedFile[] }) => void>
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
+  readonly sideQuestionEvents: Set<(event: SideQuestionEvent) => void>
+  readonly providerLoginEvents: Set<(event: ProviderLoginEvent) => void>
   readonly conversationStreams: Map<number, () => void>
   readonly onDispose: Set<() => void>
   onActiveGitStatusEvent?: (status: GitStatusResult) => void
@@ -134,6 +94,8 @@ export function createWebTabState(
   const gitStatusChanged = new Set<(status: GitStatusResult) => void>()
   const agentChangedFiles = new Set<(payload: { count: number; files: GitChangedFile[] }) => void>()
   const agentReviewChanged = new Set<(summary: AgentReviewSummary) => void>()
+  const sideQuestionEvents = new Set<(event: SideQuestionEvent) => void>()
+  const providerLoginEvents = new Set<(event: ProviderLoginEvent) => void>()
   const conversationStreams = new Map<number, () => void>()
   const onDispose = new Set<() => void>()
   let disposed = false
@@ -166,6 +128,8 @@ export function createWebTabState(
     gitStatusChanged,
     agentChangedFiles,
     agentReviewChanged,
+    sideQuestionEvents,
+    providerLoginEvents,
     conversationStreams,
     onDispose,
 
@@ -253,6 +217,8 @@ export function createWebTabState(
           gitStatusChanged,
           agentChangedFiles,
           agentReviewChanged,
+          sideQuestionEvents,
+          providerLoginEvents,
           emitSessionEvent,
           onActiveGitStatusEvent: (s) => state.onActiveGitStatusEvent?.(s),
           onActiveReviewEvent: (summary) => {
@@ -293,6 +259,8 @@ export function createWebTabState(
       gitStatusChanged.clear()
       agentChangedFiles.clear()
       agentReviewChanged.clear()
+      sideQuestionEvents.clear()
+      providerLoginEvents.clear()
     },
   }
   return state
