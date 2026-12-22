@@ -1,94 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { z } from 'zod'
-import { normalizeAllowedOrigins } from './bind'
-import { hasControlChars } from './cliFlags'
+import { daemonConfigSchema, type DaemonConfig } from './daemonConfigSchema'
 import { errorCodeOf, writeFileAtomicPrivate } from './lockGuard'
 
 export const DAEMON_CONFIG_FILENAME = 'daemon.json'
 const MAX_CONFIG_FILE_BYTES = 32 * 1024
-const HEX_64_RE = /^[0-9a-fA-F]{64}$/
 
-const nonEmptyCleanString = z
-  .string()
-  .trim()
-  .min(1)
-  .refine((v) => !hasControlChars(v), { message: 'Value must not contain control characters' })
-
-const keyFilePathSchema = nonEmptyCleanString
-  .refine((v) => !HEX_64_RE.test(v), {
-    message: 'keyFile must be a file path, never raw master key material',
-  })
-  .refine((v) => path.isAbsolute(v), {
-    message: 'keyFile must be an absolute path',
-  })
-
-export const daemonConfigSchema = z
-  .object({
-    host: nonEmptyCleanString.optional(),
-    port: z.number().int().min(0).max(65535).optional(),
-    socketPath: nonEmptyCleanString.optional(),
-    localAttachToken: z.boolean().optional(),
-    ui: z.enum(['renderer', 'pwa']).optional(),
-    shellDir: nonEmptyCleanString.optional(),
-    webDir: nonEmptyCleanString.optional(),
-    noShell: z.boolean().optional(),
-    allowNonLoopback: z.boolean().optional(),
-    trustProxy: z.boolean().optional(),
-    allowedOrigins: z
-      .array(z.string())
-      .transform((origins, ctx) => {
-        try {
-          return [...normalizeAllowedOrigins(origins)]
-        } catch (err) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: err instanceof Error ? err.message : String(err),
-          })
-          return z.NEVER
-        }
-      })
-      .optional(),
-    controlEnabled: z.boolean().optional(),
-    keyFile: keyFilePathSchema.optional(),
-  })
-  .strict()
-  .superRefine((cfg, ctx) => {
-    if (cfg.localAttachToken === true && !cfg.socketPath) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['localAttachToken'],
-        message: 'localAttachToken requires socketPath',
-      })
-    }
-    if (cfg.socketPath && cfg.host) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['host'],
-        message: 'Cannot combine socketPath with host',
-      })
-    }
-  })
-
-export type DaemonConfig = z.infer<typeof daemonConfigSchema>
-
-export const DAEMON_CONFIG_KEYS = [
-  'host',
-  'port',
-  'socketPath',
-  'localAttachToken',
-  'ui',
-  'shellDir',
-  'webDir',
-  'noShell',
-  'allowNonLoopback',
-  'trustProxy',
-  'allowedOrigins',
-  'controlEnabled',
-  'keyFile',
-] as const
-
-export type DaemonConfigKey = (typeof DAEMON_CONFIG_KEYS)[number]
+export { daemonConfigSchema, type DaemonConfig }
+export {
+  applyDaemonConfigSet,
+  DAEMON_CONFIG_KEYS,
+  isDaemonConfigKey,
+  type DaemonConfigKey,
+} from './daemonConfigSet'
 
 export interface DaemonConfigIoOptions {
   readonly platform?: NodeJS.Platform
@@ -198,70 +122,4 @@ export function writeDaemonConfig(
   writeFileAtomicPrivate(targetPath, payload)
   if (platform !== 'win32') fs.chmodSync(targetPath, 0o600)
   return targetPath
-}
-
-function parseBoolFlag(key: string, rawValue: string): boolean {
-  const normalized = rawValue.trim().toLowerCase()
-  if (normalized === 'true' || normalized === '1') return true
-  if (normalized === 'false' || normalized === '0') return false
-  throw new Error(`Invalid boolean for ${key}: "${rawValue}" (expected true or false)`)
-}
-
-export function isDaemonConfigKey(raw: string): raw is DaemonConfigKey {
-  return (DAEMON_CONFIG_KEYS as readonly string[]).includes(raw)
-}
-
-export function applyDaemonConfigSet(
-  existing: DaemonConfig,
-  key: DaemonConfigKey,
-  rawValue: string
-): DaemonConfig {
-  const next: Record<string, unknown> = { ...existing }
-  const trimmed = rawValue.trim()
-  const clearing = trimmed === '' || trimmed === 'unset'
-  switch (key) {
-    case 'host':
-    case 'socketPath':
-    case 'shellDir':
-    case 'webDir':
-    case 'keyFile':
-      if (clearing) delete next[key]
-      else next[key] = trimmed
-      break
-    case 'port':
-      if (clearing) {
-        delete next.port
-      } else {
-        if (!/^(?:0|[1-9]\d{0,4})$/.test(trimmed)) {
-          throw new Error(`Invalid port value: "${rawValue}" (expected 0..65535)`)
-        }
-        next.port = Number(trimmed)
-      }
-      break
-    case 'ui':
-      if (clearing) delete next.ui
-      else next.ui = trimmed
-      break
-    case 'allowedOrigins':
-      if (clearing) delete next.allowedOrigins
-      else
-        next.allowedOrigins = trimmed
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean)
-      break
-    case 'localAttachToken':
-    case 'noShell':
-    case 'allowNonLoopback':
-    case 'trustProxy':
-    case 'controlEnabled':
-      if (clearing) delete next[key]
-      else next[key] = parseBoolFlag(key, rawValue)
-      break
-    default: {
-      const exhaustive: never = key
-      throw new Error(`Unsupported config key: ${String(exhaustive)}`)
-    }
-  }
-  return daemonConfigSchema.parse(next)
 }

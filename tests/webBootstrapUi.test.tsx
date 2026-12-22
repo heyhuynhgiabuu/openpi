@@ -58,11 +58,15 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
     setRuntimeCapabilities({
       isWebMode: true,
       canManageRemoteHost: false,
+      canManageDevices: true,
       canUpdateApp: false,
     })
     flush()
-    expect(searchSettings('remote').some((group) => group.tab === 'remote')).toBe(false)
+    expect(searchSettings('remote').some((group) => group.tab === 'remote')).toBe(true)
     expect(searchSettings('proxy').some((group) => group.tab === 'remote')).toBe(false)
+    setRuntimeCapabilities({ canManageDevices: false })
+    flush()
+    expect(searchSettings('remote').some((group) => group.tab === 'remote')).toBe(false)
     expect(
       searchSettings('update').some((group) =>
         group.items.some((item) => item.sectionId === 'updates')

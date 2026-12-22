@@ -14,6 +14,7 @@ import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
 import { parseMasterKeyMaterial, readMasterKeyFile } from '../keyFile'
 import { errorCodeOf } from '../lockGuard'
 import { inspectDaemonLock } from '../lock'
+import { checkAllowedOrigins, checkCfAccessConfig, checkCloudflared } from './doctorChecks'
 import {
   buildOpenPiPaths,
   resolveConfiguredKeySource,
@@ -269,6 +270,9 @@ export async function runDoctorCommand(
         : 'not installed',
     })
   }
+  checks.push(checkCloudflared(env, platform))
+  checks.push(checkAllowedOrigins(parsedConfig))
+  checks.push(checkCfAccessConfig(parsedConfig))
 
   const failed = checks.some((c) => c.status === 'fail')
   if (json) {

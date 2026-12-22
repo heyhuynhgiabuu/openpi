@@ -7,6 +7,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
+import {
+  enforceCfAccessHttp,
+  enforceCfAccessUpgrade,
+  type CfAccessVerifier,
+} from '../../daemon/cfAccess'
 import { matchRemoteRoute, type RemoteHandlerId } from './allowlist'
 import type { RemoteAuth } from './auth'
 import {
@@ -22,7 +27,13 @@ import {
 } from './serverBind'
 import type { SseHub } from './sse'
 import { dispatchStaticRoute } from './serverShell'
-import { readJsonBody, respond, type BodyParse } from './serverHttp'
+import {
+  isStatusResult,
+  readJsonBody,
+  respond,
+  writeUpgradeRejection,
+  type BodyParse,
+} from './serverHttp'
 import { dispatchFileRoute, type RemoteFileRouteOptions } from './serverFiles'
 import { handlePairRequest } from './serverPair'
 import { handleRpcHttpRequest, type RemoteRpcDispatcher } from './serverRpc'
@@ -66,6 +77,7 @@ export interface RemoteServerOptions {
   rpc?: RemoteRpcDispatcher
   fileRoutes?: Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>
   ticketRoutes?: RemoteTicketRouteOptions
+  cfAccess?: CfAccessVerifier
   upgrade?: (
     request: IncomingMessage,
     socket: Duplex,
@@ -86,15 +98,18 @@ export function startRemoteServer(options: RemoteServerOptions): Promise<Running
     void handleRequest(options, state, request, response)
   })
   server.on('upgrade', (request, socket, head) => {
-    if (!options.upgrade) {
-      socket.on('error', () => undefined)
-      if (!socket.destroyed) {
-        socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
-        socket.destroy()
+    socket.on('error', () => undefined)
+    const runUpgrade = async (): Promise<void> => {
+      if (!(await enforceCfAccessUpgrade(options.cfAccess, request, socket))) return
+      if (!options.upgrade) {
+        writeUpgradeRejection(socket, 404, 'Not Found')
+        return
       }
-      return
+      options.upgrade(request, socket, head, state)
     }
-    options.upgrade(request, socket, head, state)
+    void runUpgrade().catch(() => {
+      writeUpgradeRejection(socket, 500, 'Internal Server Error')
+    })
   })
   return listenRemoteServer(server, options, state)
 }
@@ -109,6 +124,8 @@ async function handleRequest(
 ): Promise<void> {
   let routeLabel = '<unmatched>'
   try {
+    // Enforce Cloudflare Access before allowlist matching so unauthenticated probes see uniform 403.
+    if (!(await enforceCfAccessHttp(options.cfAccess, request, response))) return
     const pathname = (request.url ?? '/').split('?')[0]
     const match = matchRemoteRoute(request.method ?? 'GET', pathname)
     if (!match) {
@@ -270,16 +287,4 @@ async function authenticate(
   if (token.length === 0 || token.length > 512) return null
   const device = await options.auth.verify(token)
   return device ? { id: device.id } : null
-}
-
-// ── responses ────────────────────────────────────────────────────────────────
-
-function isStatusResult(value: unknown): value is { status: number; body: unknown } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'status' in value &&
-    typeof (value as { status: unknown }).status === 'number' &&
-    'body' in value
-  )
 }

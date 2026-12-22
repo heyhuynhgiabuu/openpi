@@ -3,13 +3,14 @@ import { readDataDirAndJsonFlags } from '../cliFlags'
 import { sendControlRequest } from '../controlClient'
 import { controlDeviceItemSchema, controlWorkspaceItemSchema } from '../controlProtocol'
 import { resolveControlSocketPath } from '../controlSocket'
-import { resolveHeadlessHostConfig } from '../hostConfig'
 import { inspectDaemonLock } from '../lock'
 import type { DaemonEntryLoader } from './loadDaemonEntry'
+import { resolveEffectiveServiceDataDir } from './serviceDataDir'
 
 export interface CliRuntimeOptions {
   readonly env?: NodeJS.ProcessEnv
   readonly platform?: NodeJS.Platform
+  readonly homeDir?: string
   readonly version?: string
   readonly stdout?: (line: string) => void
   readonly stderr?: (line: string) => void
@@ -17,10 +18,12 @@ export interface CliRuntimeOptions {
 }
 
 export function resolveCliDataDir(opts: CliRuntimeOptions, override?: string): string {
-  const env = opts.env ?? process.env
-  const platform = opts.platform ?? process.platform
-  const effectiveEnv = override ? { ...env, OPENPI_DATA_DIR: override } : env
-  return resolveHeadlessHostConfig({ env: effectiveEnv, platform, version: opts.version }).dataDir
+  return resolveEffectiveServiceDataDir({
+    env: opts.env ?? process.env,
+    platform: opts.platform ?? process.platform,
+    homeDir: opts.homeDir,
+    override,
+  })
 }
 
 export function resolveLiveControlSocket(
@@ -56,6 +59,7 @@ export async function runDevicesCommand(
       'devices',
       ...(sub ? [sub] : []),
       ...argv,
+      ...(override ? [] : ['--data-dir', dataDir]),
     ])
     if (!handled) {
       throw new Error(
@@ -122,6 +126,7 @@ export async function runWorkspaceCommand(
       'workspace',
       ...(sub ? [sub] : []),
       ...argv,
+      ...(override ? [] : ['--data-dir', dataDir]),
     ])
     if (!handled) {
       throw new Error('Usage: openpi workspace <add <path>|list> [--data-dir <path>] [--json]')

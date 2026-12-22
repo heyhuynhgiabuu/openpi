@@ -41,6 +41,7 @@ export function WebBootstrap() {
   const [pairError, setPairError] = createSignal<string | null>(null)
   const [bootError, setBootError] = createSignal<string | null>(null)
   const [sseStatus, setSseStatus] = createSignal<SseStatus>('closed')
+  const [cfAccessExpired, setCfAccessExpired] = createSignal(false)
   const [wsPickerOpen, setWsPickerOpen] = createSignal(false)
   const attach = typeof window !== 'undefined' ? window.openpiAttach : undefined
   let token = attach ? null : readStoredToken()
@@ -77,6 +78,7 @@ export function WebBootstrap() {
     writeStoredActiveSession(null)
     void client.closeFileSession().catch(() => undefined)
     teardownAdapter()
+    setCfAccessExpired(false)
     setBootError(null)
     setPairError(
       message ??
@@ -92,6 +94,9 @@ export function WebBootstrap() {
     getToken: () => token,
     onUnauthorized: () => {
       if (!disposed) unpair('Session expired or device was revoked. Pair again to continue.')
+    },
+    onCfAccessExpired: () => {
+      if (!disposed && phase() !== 'pairing') setCfAccessExpired(true)
     },
   })
 
@@ -149,7 +154,14 @@ export function WebBootstrap() {
       if (!disposed && attempt === connectAttempt && adapter === next) setPhase('ready')
     } catch (err) {
       if (disposed || attempt !== connectAttempt) return
-      if (err instanceof DaemonRpcError && err.status === 401) {
+      if (err instanceof DaemonRpcError && err.code === 'cf_access_invalid') {
+        setCfAccessExpired(true)
+        teardownAdapter()
+        setBootError(err.message)
+        setPhase('error')
+        return
+      }
+      if (err instanceof DaemonRpcError && err.code === 'unauthorized') {
         unpair('Session expired or device was revoked. Pair again to continue.')
         return
       }
@@ -173,12 +185,18 @@ export function WebBootstrap() {
     tokenLoaded = true
     if (attach) void attach.saveToken(deviceToken).catch(() => undefined)
     else writeStoredToken(deviceToken)
+    setCfAccessExpired(false)
     setPairError(null)
     void connect()
   }
 
   const showBanner = () =>
-    phase() === 'ready' && (!runtimeCapabilities().controlEnabled || sseStatus() === 'reconnecting')
+    phase() === 'ready' &&
+    (cfAccessExpired() || !runtimeCapabilities().controlEnabled || sseStatus() === 'reconnecting')
+
+  const reloadPage = () => {
+    if (typeof window !== 'undefined') window.location.reload()
+  }
 
   return (
     <>
@@ -200,9 +218,18 @@ export function WebBootstrap() {
               <p>{bootError() ?? 'The daemon could not be reached. Your pairing token is kept.'}</p>
             </div>
             <div class="web-pair-actions">
-              <button type="button" class="button-primary" onClick={() => void connect()}>
-                Retry
-              </button>
+              <Show
+                when={!cfAccessExpired()}
+                fallback={
+                  <button type="button" class="button-primary" onClick={reloadPage}>
+                    Reload to sign in
+                  </button>
+                }
+              >
+                <button type="button" class="button-primary" onClick={() => void connect()}>
+                  Retry
+                </button>
+              </Show>
               <button type="button" class="button-ghost" onClick={() => unpair()}>
                 Sign out / use another code
               </button>
@@ -213,12 +240,31 @@ export function WebBootstrap() {
 
       <Show when={phase() === 'ready'}>
         <Show when={showBanner()}>
-          <div class="web-status-banner" role="status">
-            <Show when={sseStatus() === 'reconnecting'}>
-              <span>Reconnecting to daemon…</span>
-            </Show>
-            <Show when={sseStatus() !== 'reconnecting' && !runtimeCapabilities().controlEnabled}>
-              <span>Read-only mode — start daemon with --control-enabled to send commands.</span>
+          <div
+            class={`web-status-banner${cfAccessExpired() ? ' web-status-banner--interactive' : ''}`}
+            role={cfAccessExpired() ? 'alert' : 'status'}
+          >
+            <Show
+              when={cfAccessExpired()}
+              fallback={
+                <>
+                  <Show when={sseStatus() === 'reconnecting'}>
+                    <span>Reconnecting to daemon…</span>
+                  </Show>
+                  <Show
+                    when={sseStatus() !== 'reconnecting' && !runtimeCapabilities().controlEnabled}
+                  >
+                    <span>
+                      Read-only mode — start daemon with --control-enabled to send commands.
+                    </span>
+                  </Show>
+                </>
+              }
+            >
+              <span>Cloudflare Access session expired</span>
+              <button type="button" class="web-status-banner-btn" onClick={reloadPage}>
+                Reload to sign in
+              </button>
             </Show>
           </div>
         </Show>

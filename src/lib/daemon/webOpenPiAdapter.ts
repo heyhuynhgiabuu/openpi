@@ -11,6 +11,7 @@ import type {
 import { DaemonRpcError, type DaemonClient } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
+import { createWebDeviceMethods } from './webOpenPiDevices'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
 import { createWebParityMethods } from './webOpenPiParity'
@@ -57,6 +58,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   )
   const resourceMethods = createWebResourceMethods(state)
   const fileMethods = createWebFileMethods(state)
+  const deviceMethods = createWebDeviceMethods(state)
   const gitMethods = createWebGitMethods(state)
   const parityMethods = createWebParityMethods(state)
   const previewMethods = createWebPreviewMethods(state)
@@ -84,6 +86,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...sessionMethods,
     ...resourceMethods,
     ...fileMethods,
+    ...deviceMethods,
     ...gitMethods,
     ...parityMethods,
     ...previewMethods,
@@ -142,6 +145,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         canRevealFile: false,
         canPickNativeWorkspace: false,
         canManageRemoteHost: false,
+        canManageDevices: true,
         canUpdateApp: false,
         canPreviewHtml: true,
       })
@@ -165,7 +169,11 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
           return
         } catch (err) {
           if (disposed) return
-          if (!(err instanceof DaemonRpcError) || (err.status !== 404 && err.status !== 403)) {
+          if (
+            !(err instanceof DaemonRpcError) ||
+            err.code === 'cf_access_invalid' ||
+            (err.status !== 404 && err.status !== 403)
+          ) {
             throw err
           }
         }

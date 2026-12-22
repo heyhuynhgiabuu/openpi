@@ -103,9 +103,10 @@ The daemon prints a JSON line to stdout:
 | `--control-enabled` | Enable prompt, steer, follow-up, abort, session create, and model switch endpoints |
 | `--print-pair-code` | Generate and print an initial 6-digit pairing code on startup |
 
-## 5. Expose securely with Tailscale Serve (HTTPS + HTTP/2)
+## 5. Expose securely over HTTPS + HTTP/2
 
-Do **not** expose plain HTTP to the public internet. Keep `--host 127.0.0.1` and terminate TLS with Tailscale Serve:
+- **Cloudflare Tunnel + Cloudflare Access (no VPN required):** see [cloudflare-access.md](cloudflare-access.md) for `cfAccessTeam` / `cfAccessAud` JWT hardening, `daemon.json`, `openpi service install`, and `openpi doctor`.
+- **Tailscale Serve:** keep `--host 127.0.0.1` and terminate TLS with Tailscale Serve:
 
 ```bash
 tailscale serve --bg 8787

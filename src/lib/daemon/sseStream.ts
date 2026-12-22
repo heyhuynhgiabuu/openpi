@@ -1,3 +1,5 @@
+import { isCfAccessInvalidResponse, isDeviceUnauthorizedResponse } from './cfAccessResponse'
+
 export interface SseFrame {
   event: string
   data: unknown
@@ -11,6 +13,7 @@ export interface DaemonSseStreamOptions {
   readonly onFrame: (frame: SseFrame) => void
   readonly onStatus?: (status: SseStatus) => void
   readonly onUnauthorized?: () => void
+  readonly onCfAccessExpired?: () => void
   readonly fetchImpl?: typeof fetch
   readonly initialBackoffMs?: number
   readonly maxBackoffMs?: number
@@ -102,12 +105,19 @@ export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void
         const response = await fetchFn(options.url, {
           headers: { authorization: `Bearer ${token}` },
           signal: controller.signal,
+          redirect: 'manual',
         })
         if (closed) {
           void response.body?.cancel().catch(() => undefined)
           return
         }
-        if (response.status === 401) {
+        if (await isCfAccessInvalidResponse(response)) {
+          void response.body?.cancel().catch(() => undefined)
+          report('closed')
+          options.onCfAccessExpired?.()
+          return
+        }
+        if (await isDeviceUnauthorizedResponse(response)) {
           void response.body?.cancel().catch(() => undefined)
           report('closed')
           options.onUnauthorized?.()

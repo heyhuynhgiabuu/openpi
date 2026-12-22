@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import {
+  CF_ACCESS_EXPIRED_MESSAGE,
+  isCfAccessInvalidResponse,
+  isDeviceUnauthorizedResponse,
+} from './cfAccessResponse'
+import {
   createDaemonTicketMethods,
   type PtyTicketResponse,
   type RequestUploadTicketInput,
@@ -63,6 +68,7 @@ export interface DaemonClientOptions {
   readonly baseUrl: string
   readonly getToken: () => string | null
   readonly onUnauthorized?: () => void
+  readonly onCfAccessExpired?: () => void
   readonly fetchImpl?: typeof fetch
 }
 
@@ -125,15 +131,24 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     return headers
   }
 
+  const checkAuthFailure = async (response: Response): Promise<void> => {
+    if (await isCfAccessInvalidResponse(response)) {
+      options.onCfAccessExpired?.()
+      throw new DaemonRpcError(403, 'cf_access_invalid', CF_ACCESS_EXPIRED_MESSAGE)
+    }
+    if (await isDeviceUnauthorizedResponse(response)) {
+      options.onUnauthorized?.()
+      throw new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
+    }
+  }
+
   const getJson = async <T>(path: string, schema: z.ZodType<T>): Promise<T> => {
     const response = await fetchFn(`${baseUrl}${path}`, {
       method: 'GET',
       headers: authHeaders(false),
+      redirect: 'manual',
     })
-    if (response.status === 401) {
-      options.onUnauthorized?.()
-      throw new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
-    }
+    await checkAuthFailure(response)
     if (!response.ok) {
       const err = await parseErrorPayload(response)
       throw new DaemonRpcError(response.status, err.code, err.message)
@@ -147,8 +162,14 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     fetchFn,
     authHeaders,
     onUnauthorized: options.onUnauthorized,
+    onCfAccessExpired: options.onCfAccessExpired,
     toError: async (response) => {
-      if (response.status === 401) return new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
+      if (await isCfAccessInvalidResponse(response)) {
+        return new DaemonRpcError(403, 'cf_access_invalid', CF_ACCESS_EXPIRED_MESSAGE)
+      }
+      if (await isDeviceUnauthorizedResponse(response)) {
+        return new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
+      }
       const err = await parseErrorPayload(response)
       return new DaemonRpcError(response.status, err.code, err.message)
     },
@@ -162,7 +183,12 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ code, name }),
+        redirect: 'manual',
       })
+      if (await isCfAccessInvalidResponse(response)) {
+        options.onCfAccessExpired?.()
+        throw new DaemonRpcError(403, 'cf_access_invalid', CF_ACCESS_EXPIRED_MESSAGE)
+      }
       if (!response.ok) {
         const err = await parseErrorPayload(response)
         throw new DaemonRpcError(response.status, err.code, err.message)
@@ -188,11 +214,9 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
         method: 'POST',
         headers: authHeaders(true),
         body: JSON.stringify(params),
+        redirect: 'manual',
       })
-      if (response.status === 401) {
-        options.onUnauthorized?.()
-        throw new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
-      }
+      await checkAuthFailure(response)
       if (!response.ok) {
         const err = await parseErrorPayload(response)
         throw new DaemonRpcError(response.status, err.code, err.message)
@@ -213,6 +237,7 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
         onFrame: handlers.onFrame,
         onStatus: handlers.onStatus,
         onUnauthorized: options.onUnauthorized,
+        onCfAccessExpired: options.onCfAccessExpired,
         fetchImpl: fetchFn,
       })
     },
@@ -224,6 +249,7 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
         onFrame: handlers.onFrame,
         onStatus: handlers.onStatus,
         onUnauthorized: options.onUnauthorized,
+        onCfAccessExpired: options.onCfAccessExpired,
         fetchImpl: fetchFn,
       })
     },
@@ -233,11 +259,9 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
         method: 'POST',
         headers: authHeaders(false),
         credentials: 'same-origin',
+        redirect: 'manual',
       })
-      if (response.status === 401) {
-        options.onUnauthorized?.()
-        throw new DaemonRpcError(401, 'unauthorized', 'Unauthorized')
-      }
+      await checkAuthFailure(response)
       if (!response.ok) {
         const err = await parseErrorPayload(response)
         throw new DaemonRpcError(response.status, err.code, err.message)
@@ -250,7 +274,12 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
       const response = await fetchFn(`${baseUrl}/api/files/logout`, {
         method: 'POST',
         credentials: 'same-origin',
+        redirect: 'manual',
       })
+      if (await isCfAccessInvalidResponse(response)) {
+        options.onCfAccessExpired?.()
+        throw new DaemonRpcError(403, 'cf_access_invalid', CF_ACCESS_EXPIRED_MESSAGE)
+      }
       if (!response.ok) {
         const err = await parseErrorPayload(response)
         throw new DaemonRpcError(response.status, err.code, err.message)

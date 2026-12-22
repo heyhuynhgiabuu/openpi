@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { PromptImage } from '../ipc'
+import { isCfAccessInvalidResponse, isDeviceUnauthorizedResponse } from './cfAccessResponse'
 
 export const ptyTicketResponseSchema = z.object({
   ok: z.literal(true),
@@ -56,6 +57,7 @@ export interface DaemonTicketClientDeps {
   readonly fetchFn: typeof fetch
   readonly authHeaders: (includeJson: boolean) => Record<string, string>
   readonly onUnauthorized?: () => void
+  readonly onCfAccessExpired?: () => void
   readonly toError: (response: Response) => Promise<Error>
 }
 
@@ -69,8 +71,13 @@ export function createDaemonTicketMethods(deps: DaemonTicketClientDeps) {
       method: 'POST',
       headers: deps.authHeaders(true),
       body: JSON.stringify(payload),
+      redirect: 'manual',
     })
-    if (response.status === 401) {
+    if (await isCfAccessInvalidResponse(response)) {
+      deps.onCfAccessExpired?.()
+      throw await deps.toError(response)
+    }
+    if (await isDeviceUnauthorizedResponse(response)) {
       deps.onUnauthorized?.()
       throw await deps.toError(response)
     }
@@ -99,9 +106,14 @@ export function createDaemonTicketMethods(deps: DaemonTicketClientDeps) {
           method: 'PUT',
           headers: { 'content-type': mimeType },
           credentials: 'same-origin',
+          redirect: 'manual',
           body: bytes.slice(),
         }
       )
+      if (await isCfAccessInvalidResponse(response)) {
+        deps.onCfAccessExpired?.()
+        throw await deps.toError(response)
+      }
       if (!response.ok) throw await deps.toError(response)
       return uploadPutResponseSchema.parse(await response.json())
     },

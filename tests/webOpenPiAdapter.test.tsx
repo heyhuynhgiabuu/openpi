@@ -253,6 +253,7 @@ describe('WebPairingGate, WebWorkspacePickerModal, and capability gating', () =>
       browserAvailable: false,
       canRevealFile: false,
       canManageRemoteHost: false,
+      canManageDevices: false,
       canUpdateApp: false,
     })
 

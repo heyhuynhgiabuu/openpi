@@ -3,18 +3,14 @@
  * Toggle, pairing code display, and paired-device list with revocation.
  * Render-only: every action is an IPC call; decisions live in main.
  */
-import { For, Show, createMemo, createSignal, onSettled } from 'solid-js'
+import { Show, createMemo, createSignal, onSettled } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { RemoteStatus } from '../../lib/ipc'
+import { RemoteDevicesList } from './RemoteDevicesList'
 
 interface PairingCode {
   code: string
   expiresAt: number
-}
-
-function formatDeviceDetails(device: RemoteStatus['devices'][number]): string {
-  if (device.revokedAt) return `Revoked ${new Date(device.revokedAt).toLocaleString()}`
-  const lastSeen = device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'never'
-  return `Paired ${new Date(device.createdAt).toLocaleString()} · Last seen ${lastSeen}`
 }
 
 export function RemoteSection(props: {
@@ -27,7 +23,10 @@ export function RemoteSection(props: {
   const [busy, setBusy] = createSignal(false)
   const [copied, setCopied] = createSignal(false)
   const [now, setNow] = createSignal(Date.now())
+  const caps = () => runtimeCapabilities()
   const devices = createMemo(() => status()?.devices ?? [])
+  const showDevices = () => (caps().canManageRemoteHost ? Boolean(status()?.enabled) : true)
+  const canRevoke = () => !caps().isWebMode || caps().controlEnabled
 
   let reqId = 0
   let disposed = false
@@ -141,141 +140,110 @@ export function RemoteSection(props: {
       class={`osp-section${props.highlighted ? ' is-search-highlight' : ''}`}
       data-setting-section="remote"
     >
-      <h2 class="osp-section-head">Remote Access (Mobile PWA)</h2>
+      <h2 class="osp-section-head">
+        {caps().canManageRemoteHost ? 'Remote Access (Mobile PWA)' : 'Paired Devices'}
+      </h2>
       <div class="osp-card">
-        <div class={`osp-row${status()?.enabled ? '' : ' osp-row-last'}`}>
-          <div class="osp-row-left">
-            <div class="osp-row-name">
-              <span>Remote monitoring</span>
-              <Show when={status()?.enabled} fallback={<span class="osp-proxy-badge">Off</span>}>
-                <span class="mcp-pill mcp-pill-success">Serving :{status()?.port}</span>
-              </Show>
-            </div>
-            <div class="osp-row-desc">
-              Let paired devices on your tailnet watch sessions and approve gates at
-              http://&lt;this-mac&gt;:{status()?.port ?? 8787}. The server stays off unless enabled
-              here.
-            </div>
-          </div>
-          <div class="osp-row-right">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={status()?.enabled ? 'true' : 'false'}
-              aria-label="Remote monitoring"
-              class={`osp-toggle${status()?.enabled ? ' is-on' : ''}`}
-              disabled={busy() || loading()}
-              onClick={() => setEnabled(!(status()?.enabled ?? false))}
-            >
-              <span class="osp-toggle-thumb" />
-            </button>
-          </div>
-        </div>
-
-        <Show when={status()?.enabled}>
-          <div class="osp-row">
+        <Show when={caps().canManageRemoteHost}>
+          <div class={`osp-row${status()?.enabled ? '' : ' osp-row-last'}`}>
             <div class="osp-row-left">
-              <div class="osp-row-name">Remote control (prompt, steer, abort)</div>
+              <div class="osp-row-name">
+                <span>Remote monitoring</span>
+                <Show when={status()?.enabled} fallback={<span class="osp-proxy-badge">Off</span>}>
+                  <span class="mcp-pill mcp-pill-success">Serving :{status()?.port}</span>
+                </Show>
+              </div>
               <div class="osp-row-desc">
-                Off by default on every launch. Lets paired devices send prompts, steer, follow up,
-                or abort the active session; desktop policy and pre-apply review gates still apply.
+                Let paired devices watch sessions and approve gates at http://&lt;this-mac&gt;:
+                {status()?.port ?? 8787}. The server stays off unless enabled here.
               </div>
             </div>
             <div class="osp-row-right">
               <button
                 type="button"
                 role="switch"
-                aria-checked={status()?.controlEnabled ? 'true' : 'false'}
-                aria-label="Remote control"
-                class={`osp-toggle${status()?.controlEnabled ? ' is-on' : ''}`}
-                disabled={busy()}
-                onClick={() => setControlEnabled(!(status()?.controlEnabled ?? false))}
+                aria-checked={status()?.enabled ? 'true' : 'false'}
+                aria-label="Remote monitoring"
+                class={`osp-toggle${status()?.enabled ? ' is-on' : ''}`}
+                disabled={busy() || loading()}
+                onClick={() => setEnabled(!(status()?.enabled ?? false))}
               >
                 <span class="osp-toggle-thumb" />
               </button>
             </div>
           </div>
 
-          <div class="osp-row">
-            <div class="osp-row-left">
-              <div class="osp-row-name">Pair a device</div>
-              <div class="osp-row-desc">
-                Generates a 6-digit code, valid for 5 minutes. Enter it in OpenPi Remote on the
-                phone.
-              </div>
-              <Show when={pairing()}>
-                {(active) => (
-                  <div class="osp-remote-pairing">
-                    <div class="osp-remote-code-line">
-                      <span class="osp-remote-code">{active().code}</span>
-                      <button type="button" class="osp-action-btn" onClick={copyCode}>
-                        {copied() ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                    <div class="osp-row-desc">Expires in {expiresIn()}</div>
-                  </div>
-                )}
-              </Show>
-            </div>
-            <div class="osp-row-right">
-              <button
-                type="button"
-                class="osp-action-btn"
-                disabled={busy()}
-                onClick={() => (pairing() ? cancelPairing() : beginPairing())}
-              >
-                {pairing() ? 'Cancel' : 'Show code'}
-              </button>
-            </div>
-          </div>
-
-          <div class={`osp-row${devices().length > 0 ? ' osp-row--stacked' : ''} osp-row-last`}>
-            <div class="osp-row-left">
-              <div class="osp-row-name">
-                <span>Devices</span>
-                <Show when={devices().length > 0}>
-                  <span class="mcp-count-pill">{devices().length}</span>
-                </Show>
-              </div>
-              <Show when={devices().length === 0}>
-                <div class="osp-row-desc">No devices paired yet.</div>
-              </Show>
-            </div>
-            <Show when={devices().length > 0}>
-              <div class="osp-row-right">
-                <div class="osp-remote-device-list">
-                  <For each={devices()}>
-                    {(device) => (
-                      <div class="osp-remote-device">
-                        <div class="osp-remote-device-meta">
-                          <div class="osp-remote-device-title">
-                            <span>{device.name}</span>
-                            <Show
-                              when={device.revokedAt}
-                              fallback={<span class="mcp-pill mcp-pill-success">Active</span>}
-                            >
-                              <span class="osp-pill-muted">Revoked</span>
-                            </Show>
-                          </div>
-                          <div class="osp-row-desc">{formatDeviceDetails(device)}</div>
-                        </div>
-                        <Show when={!device.revokedAt}>
-                          <button
-                            type="button"
-                            class="osp-action-btn osp-action-btn-danger"
-                            disabled={busy()}
-                            onClick={() => revoke(device.id)}
-                          >
-                            Revoke
-                          </button>
-                        </Show>
-                      </div>
-                    )}
-                  </For>
+          <Show when={status()?.enabled}>
+            <div class="osp-row">
+              <div class="osp-row-left">
+                <div class="osp-row-name">Remote control (prompt, steer, abort)</div>
+                <div class="osp-row-desc">
+                  Off by default on every launch. Lets paired devices send prompts, steer, follow
+                  up, or abort the active session; desktop policy and pre-apply review gates still
+                  apply.
                 </div>
               </div>
-            </Show>
-          </div>
+              <div class="osp-row-right">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={status()?.controlEnabled ? 'true' : 'false'}
+                  aria-label="Remote control"
+                  class={`osp-toggle${status()?.controlEnabled ? ' is-on' : ''}`}
+                  disabled={busy()}
+                  onClick={() => setControlEnabled(!(status()?.controlEnabled ?? false))}
+                >
+                  <span class="osp-toggle-thumb" />
+                </button>
+              </div>
+            </div>
+
+            <div class="osp-row">
+              <div class="osp-row-left">
+                <div class="osp-row-name">Pair a device</div>
+                <div class="osp-row-desc">
+                  Generates a 6-digit code, valid for 5 minutes. Enter it in OpenPi Remote on the
+                  phone.
+                </div>
+                <Show when={pairing()}>
+                  {(active) => (
+                    <div class="osp-remote-pairing">
+                      <div class="osp-remote-code-line">
+                        <span class="osp-remote-code">{active().code}</span>
+                        <button type="button" class="osp-action-btn" onClick={copyCode}>
+                          {copied() ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <div class="osp-row-desc">Expires in {expiresIn()}</div>
+                    </div>
+                  )}
+                </Show>
+              </div>
+              <div class="osp-row-right">
+                <button
+                  type="button"
+                  class="osp-action-btn"
+                  disabled={busy()}
+                  onClick={() => (pairing() ? cancelPairing() : beginPairing())}
+                >
+                  {pairing() ? 'Cancel' : 'Show code'}
+                </button>
+              </div>
+            </div>
+          </Show>
+        </Show>
+
+        <Show when={showDevices()}>
+          <RemoteDevicesList
+            devices={devices()}
+            currentDeviceId={status()?.currentDeviceId ?? null}
+            protectedDeviceId={status()?.protectedDeviceId ?? null}
+            isWebMode={caps().isWebMode}
+            canRevoke={canRevoke()}
+            busy={busy()}
+            isLastRow
+            onRevoke={revoke}
+          />
         </Show>
       </div>
     </section>

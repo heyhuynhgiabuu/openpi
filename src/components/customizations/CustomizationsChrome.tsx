@@ -106,6 +106,7 @@ export function CustomizationsRail(props: {
           each={NAV_GROUPS.filter(
             (group) =>
               runtimeCapabilities().canManageRemoteHost ||
+              runtimeCapabilities().canManageDevices ||
               group.items.some((item) => item.type !== 'remote')
           )}
         >
