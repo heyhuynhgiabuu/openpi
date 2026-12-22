@@ -5,7 +5,8 @@ import { closeLocalWorkspaceFileSearch } from '../electron/services/localFileSea
 import type { UnifiedDatabase } from '../electron/services/unifiedDb'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 import { normalizeAllowedOrigins, resolveDaemonBind } from './bind'
-import { resolveCfAccessPair } from './cfAccess'
+import { normalizeCfAccessTeam } from './cfAccess'
+import { hasControlChars } from './cliFlags'
 import type { RunningControlSocket } from './controlSocket'
 import { FileSessionStore } from './fileSession'
 import { resolveHeadlessHostConfig } from './hostConfig'
@@ -54,7 +55,14 @@ export async function startOpenPiDaemon(
   }
   const allowedOrigins = normalizeAllowedOrigins(options.allowedOrigins)
   const cfAccess = options.cfAccess
-    ? resolveCfAccessPair(options.cfAccess.team, options.cfAccess.aud)
+    ? (() => {
+        const team = normalizeCfAccessTeam(options.cfAccess.team)
+        const aud = options.cfAccess.aud.trim()
+        if (!aud || /\s/.test(aud) || hasControlChars(aud)) {
+          throw new Error('cfAccessAud must be a non-empty token without control characters')
+        }
+        return { team, aud }
+      })()
     : undefined
 
   // Acquire single-writer lock BEFORE opening SQLite or touching any credential state.

@@ -46,6 +46,7 @@ export function WebPairingGate(props: WebPairingGateProps) {
           setError(
             'This origin or host is blocked by the daemon. Start the daemon with --allowed-origin matching this URL and verify the Host header.'
           )
+        else if (err.code === 'cf_access_invalid') setError(err.message)
         else if (err.status === 401 || err.status === 403)
           setError('Invalid or expired pairing code.')
         else setError(err.message)

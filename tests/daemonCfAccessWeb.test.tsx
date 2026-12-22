@@ -117,4 +117,19 @@ describe('Cloudflare Access Web expiry detection', () => {
       unmount()
     }
   })
+
+  it('preserves localStorage deviceToken on boot-time HTML 401 from an edge proxy', async () => {
+    localStorage.setItem('openpi:web:deviceToken', 'keep-on-html-401')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html>Edge Auth Required</html>', { status: 401 }))
+    )
+    const { unmount } = render(() => <WebBootstrap />)
+    try {
+      await screen.findByText(/Unable to connect to OpenPi Daemon/i)
+      expect(localStorage.getItem('openpi:web:deviceToken')).toBe('keep-on-html-401')
+    } finally {
+      unmount()
+    }
+  })
 })

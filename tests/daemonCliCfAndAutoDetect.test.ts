@@ -43,6 +43,9 @@ describe('PR 3C daemonConfig, doctor checks, and service data-dir auto-detect', 
 
     const binName = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared'
     const binPath = path.join(binDir, binName)
+    fs.mkdirSync(binPath)
+    expect(checkCloudflared({ PATH: binDir }, process.platform).status).toBe('warn')
+    fs.rmdirSync(binPath)
     fs.writeFileSync(binPath, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
     expect(checkCloudflared({ PATH: binDir }, process.platform).status).toBe('ok')
 

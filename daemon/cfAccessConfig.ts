@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { respond } from '../electron/remote/serverHttp'
+import { respond, writeUpgradeRejection } from '../electron/remote/serverHttp'
 import { hasControlChars } from './cliFlags'
 
 const CF_DOMAIN_SUFFIX = '.cloudflareaccess.com'
@@ -80,12 +80,7 @@ export async function enforceCfAccessUpgrade(
   if (!verifier) return true
   const check = await verifier.verifyRequest(request)
   if (check.ok) return !socket.destroyed
-  if (!socket.destroyed) {
-    const reason = check.status === 503 ? 'Service Unavailable' : 'Forbidden'
-    socket.write(
-      `HTTP/1.1 ${check.status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`
-    )
-    socket.destroy()
-  }
+  const reason = check.status === 503 ? 'Service Unavailable' : 'Forbidden'
+  writeUpgradeRejection(socket, check.status, reason)
   return false
 }

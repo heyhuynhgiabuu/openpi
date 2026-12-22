@@ -96,7 +96,7 @@ export function WebBootstrap() {
       if (!disposed) unpair('Session expired or device was revoked. Pair again to continue.')
     },
     onCfAccessExpired: () => {
-      if (!disposed) setCfAccessExpired(true)
+      if (!disposed && phase() !== 'pairing') setCfAccessExpired(true)
     },
   })
 
@@ -161,7 +161,7 @@ export function WebBootstrap() {
         setPhase('error')
         return
       }
-      if (err instanceof DaemonRpcError && err.status === 401) {
+      if (err instanceof DaemonRpcError && err.code === 'unauthorized') {
         unpair('Session expired or device was revoked. Pair again to continue.')
         return
       }

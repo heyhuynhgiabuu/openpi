@@ -59,6 +59,7 @@ export async function runDevicesCommand(
       'devices',
       ...(sub ? [sub] : []),
       ...argv,
+      ...(override ? [] : ['--data-dir', dataDir]),
     ])
     if (!handled) {
       throw new Error(
@@ -125,6 +126,7 @@ export async function runWorkspaceCommand(
       'workspace',
       ...(sub ? [sub] : []),
       ...argv,
+      ...(override ? [] : ['--data-dir', dataDir]),
     ])
     if (!handled) {
       throw new Error('Usage: openpi workspace <add <path>|list> [--data-dir <path>] [--json]')

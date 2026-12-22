@@ -2,7 +2,6 @@ import { z } from 'zod'
 import {
   CF_ACCESS_EXPIRED_MESSAGE,
   isCfAccessInvalidResponse,
-  isCfAccessRedirect,
   isDeviceUnauthorizedResponse,
 } from './cfAccessResponse'
 import {
@@ -165,7 +164,7 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     onUnauthorized: options.onUnauthorized,
     onCfAccessExpired: options.onCfAccessExpired,
     toError: async (response) => {
-      if (isCfAccessRedirect(response) || (await isCfAccessInvalidResponse(response))) {
+      if (await isCfAccessInvalidResponse(response)) {
         return new DaemonRpcError(403, 'cf_access_invalid', CF_ACCESS_EXPIRED_MESSAGE)
       }
       if (await isDeviceUnauthorizedResponse(response)) {

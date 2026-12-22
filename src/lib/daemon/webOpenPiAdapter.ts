@@ -169,7 +169,11 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
           return
         } catch (err) {
           if (disposed) return
-          if (!(err instanceof DaemonRpcError) || (err.status !== 404 && err.status !== 403)) {
+          if (
+            !(err instanceof DaemonRpcError) ||
+            err.code === 'cf_access_invalid' ||
+            (err.status !== 404 && err.status !== 403)
+          ) {
             throw err
           }
         }

@@ -91,6 +91,7 @@ function readJwtHeader(request: IncomingMessage): string | null {
 async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
   const declared = Number(response.headers.get('content-length') ?? '0')
   if (Number.isFinite(declared) && declared > maxBytes) {
+    void response.body?.cancel().catch(() => undefined)
     throw new Error('JWKS response exceeds size limit')
   }
   if (!response.body) throw new Error('JWKS response body missing')
@@ -164,7 +165,10 @@ export function createCfAccessVerifier(
           redirect: 'error',
           signal: AbortSignal.timeout(fetchTimeoutMs),
         })
-        if (!response.ok) return false
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined)
+          return false
+        }
         const text = await readBoundedText(response, MAX_JWKS_BYTES)
         const parsed = jwksResponseSchema.safeParse(JSON.parse(text))
         if (!parsed.success) return false

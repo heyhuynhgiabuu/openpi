@@ -8,12 +8,16 @@ function findInPath(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): string | null {
-  const pathRaw = env.PATH ?? ''
-  const dirs = pathRaw.split(path.delimiter).filter(Boolean)
-  const fallbacks = platform === 'win32' ? [] : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
+  const pathRaw = env.PATH
+  const dirs = (pathRaw ?? '').split(path.delimiter).filter(Boolean)
+  const fallbacks =
+    pathRaw !== undefined || platform === 'win32'
+      ? []
+      : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
   for (const dir of [...dirs, ...fallbacks]) {
     const candidate = path.join(dir, binaryName)
     try {
+      if (!fs.statSync(candidate).isFile()) continue
       fs.accessSync(candidate, platform === 'win32' ? fs.constants.F_OK : fs.constants.X_OK)
       return candidate
     } catch {

@@ -1,5 +1,4 @@
-import { z } from 'zod'
-import { daemonConfigSchema, type DaemonConfig } from './daemonConfig'
+import { daemonConfigSchema, type DaemonConfig } from './daemonConfigSchema'
 
 export const DAEMON_CONFIG_KEYS = [
   'host',
