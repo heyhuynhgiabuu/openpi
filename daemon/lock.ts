@@ -68,7 +68,7 @@ export class DaemonLockConflictError extends Error {
 
   constructor(existing: DaemonLockInfo, lockPath: string) {
     super(
-      `Another OpenPi daemon (PID ${existing.pid}) is already using ${path.dirname(lockPath)} (${lockPath})`
+      `Another Coca daemon (PID ${existing.pid}) is already using ${path.dirname(lockPath)} (${lockPath})`
     )
     this.name = 'DaemonLockConflictError'
     this.existing = existing

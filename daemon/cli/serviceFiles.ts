@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { hasControlChars } from '../cliFlags'
 
-export const LAUNCHD_LABEL = 'com.openpi.daemon'
-export const SYSTEMD_UNIT = 'openpi-daemon.service'
+export const LAUNCHD_LABEL = 'com.coca.daemon'
+export const SYSTEMD_UNIT = 'coca-daemon.service'
 const DEFAULT_SERVICE_PATH = '/usr/local/bin:/usr/bin:/bin'
 
 export type ServicePlatform = 'darwin' | 'linux'
@@ -152,7 +152,7 @@ export function renderSystemdUnit(rawSpec: ServiceSpec): string {
   // systemd treats quotes in WorkingDirectory= literally; escape only % specifiers.
   return [
     '[Unit]',
-    'Description=OpenPi headless daemon',
+    'Description=Coca headless daemon',
     'After=network-online.target',
     '',
     '[Service]',

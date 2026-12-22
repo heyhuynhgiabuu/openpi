@@ -4,9 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { serviceFilePath, serviceLogPath, SYSTEMD_UNIT } from '../daemon/cli/serviceFiles'
+import { LEGACY_LAUNCHD_LABEL, legacyServiceFilePath } from '../daemon/cli/serviceLegacy'
 import { runLogsCommand } from '../daemon/cli/serviceLogs'
 import { runServiceCommand } from '../daemon/cli/serviceOps'
-import { runServicePreflight } from '../daemon/cli/servicePreflight'
+import { resolveEffectiveServiceDataDir, runServicePreflight } from '../daemon/cli/servicePreflight'
 
 const dirs: string[] = []
 
@@ -74,6 +75,9 @@ describe('serviceOps', () => {
         env: { HOME: home, OPENPI_KEY_FILE: shellKeyPath },
         runner: (cmd: string, args: readonly string[]) => {
           calls.push(`${cmd} ${args.join(' ')}`)
+          if (args.includes('openpi-daemon.service')) {
+            return { ok: false, stdout: 'inactive', stderr: '' }
+          }
           return { ok: true, stdout: 'active', stderr: '' }
         },
         stdout: () => {},
@@ -174,7 +178,10 @@ describe('serviceOps', () => {
         uid: 501,
         env: { HOME: home },
         // Loaded job without PID field must NOT be treated as running for restart --if-running.
-        runner: () => ({ ok: true, stdout: '"Label" = "com.openpi.daemon";', stderr: '' }),
+        runner: (_cmd: string, args: readonly string[]) =>
+          args.includes('com.openpi.daemon')
+            ? { ok: false, stdout: '', stderr: '' }
+            : { ok: true, stdout: '"Label" = "com.coca.daemon";', stderr: '' },
         stdout: (line: string) => darwinOut.push(line),
         stderr: () => {},
       }
@@ -287,6 +294,81 @@ describe('serviceOps', () => {
       expect(runServiceCommand(['start', '--data-dir', linuxData], linuxOpts)).toBe(0)
       expect(fs.statSync(linuxLog).size).toBe(0)
       expect(fs.statSync(`${linuxLog}.1`).size).toBe(10 * 1024 * 1024 + 1)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'guards service install on legacy unit, supports uninstall --legacy, and falls back for effective dataDir',
+    () => {
+      const repo = makeFakeRepo()
+      const otherRepo = makeFakeRepo()
+      const home = makeDir('openpi-leg-home-')
+      const legacyData = makeDir('openpi-leg-data-')
+      const keyPath = path.join(legacyData, 'master.key')
+      writePrivate(keyPath, randomBytes(32).toString('hex'))
+      writePrivate(path.join(legacyData, 'daemon.json'), JSON.stringify({ keyFile: keyPath }))
+      const legacyPath = legacyServiceFilePath('darwin', home)
+      expect(legacyPath).not.toBeNull()
+      if (!legacyPath) return
+      fs.mkdirSync(path.dirname(legacyPath), { recursive: true })
+      fs.writeFileSync(
+        legacyPath,
+        [
+          '<plist><dict>',
+          `<key>Label</key><string>${LEGACY_LAUNCHD_LABEL}</string>`,
+          `<string>--data-dir</string><string>${legacyData}</string>`,
+          `<key>WorkingDirectory</key><string>${repo}</string>`,
+          '</dict></plist>',
+        ].join('\n')
+      )
+
+      // resolveEffectiveServiceDataDir falls back to legacy unit when Coca unit is absent.
+      expect(
+        resolveEffectiveServiceDataDir({ env: { HOME: home }, platform: 'darwin', homeDir: home })
+      ).toBe(path.resolve(legacyData))
+
+      const errs: string[] = []
+      const outs: string[] = []
+      const calls: string[] = []
+      const opts = {
+        repoRoot: repo,
+        homeDir: home,
+        platform: 'darwin' as const,
+        uid: 501,
+        env: { HOME: home },
+        runner: (cmd: string, args: readonly string[]) => {
+          calls.push(`${cmd} ${args.join(' ')}`)
+          return { ok: true, stdout: '"PID" = 999;', stderr: '' }
+        },
+        stdout: (line: string) => outs.push(line),
+        stderr: (line: string) => errs.push(line),
+      }
+
+      // dry-run renders Coca unit and warns on stderr.
+      expect(runServiceCommand(['install', '--dry-run', '--data-dir', legacyData], opts)).toBe(0)
+      expect(errs.join('\n')).toContain('Warning: Legacy OpenPi service')
+      expect(outs.join('\n')).toContain('com.coca.daemon')
+
+      // real install fails closed without writing com.coca.daemon.plist.
+      errs.length = 0
+      expect(runServiceCommand(['install', '--data-dir', legacyData], opts)).toBe(1)
+      expect(errs.join('\n')).toContain('coca service uninstall --legacy')
+      const cocaPath = serviceFilePath('darwin', home)
+      expect(cocaPath && fs.existsSync(cocaPath)).toBe(false)
+
+      // uninstall --legacy refuses when WorkingDirectory points at another checkout.
+      errs.length = 0
+      expect(runServiceCommand(['uninstall', '--legacy'], { ...opts, repoRoot: otherRepo })).toBe(1)
+      expect(errs.join('\n')).toContain('different checkout')
+      expect(fs.existsSync(legacyPath)).toBe(true)
+
+      // uninstall --legacy succeeds for matching repo and leaves dataDir untouched.
+      errs.length = 0
+      outs.length = 0
+      expect(runServiceCommand(['uninstall', '--legacy'], opts)).toBe(0)
+      expect(calls).toContain(`launchctl bootout gui/501/${LEGACY_LAUNCHD_LABEL}`)
+      expect(fs.existsSync(legacyPath)).toBe(false)
+      expect(fs.existsSync(legacyData)).toBe(true)
     }
   )
 })

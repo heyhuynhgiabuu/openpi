@@ -263,4 +263,38 @@ describe('openpi backup & restore', () => {
     expect(res.preRestoreDir && fs.existsSync(path.join(res.preRestoreDir, 'keep.txt'))).toBe(true)
     expect(fs.existsSync(path.join(targetDir, 'openpi.sqlite'))).toBe(true)
   })
+
+  it('prefers COCA_BACKUP_PASSPHRASE and erases both COCA and OPENPI passphrase env vars', async () => {
+    const dataDir = seedDataDir(randomBytes(32).toString('hex'))
+    const destDir = path.join(makeDir('coca-bak-pass-'), 'snap-pass')
+    const env: NodeJS.ProcessEnv = {
+      COCA_BACKUP_PASSPHRASE: 'coca-strong-passphrase-1234',
+      OPENPI_BACKUP_PASSPHRASE: 'openpi-old-passphrase-5678',
+    }
+    const backupOut: string[] = []
+    expect(
+      await runBackupCommand([destDir, '--data-dir', dataDir, '--include-key', '--json'], {
+        env,
+        version: '0.11.1',
+        stdout: (line) => backupOut.push(line),
+      })
+    ).toBe(0)
+    expect('COCA_BACKUP_PASSPHRASE' in env).toBe(false)
+    expect('OPENPI_BACKUP_PASSPHRASE' in env).toBe(false)
+
+    const restoreDir = path.join(makeDir('coca-bak-restore-'), 'restored')
+    const restoreEnv: NodeJS.ProcessEnv = {
+      COCA_BACKUP_PASSPHRASE: 'coca-strong-passphrase-1234',
+      OPENPI_BACKUP_PASSPHRASE: 'wrong-legacy-passphrase',
+    }
+    expect(
+      await runRestoreCommand([destDir, '--data-dir', restoreDir, '--json'], {
+        env: restoreEnv,
+        version: '0.11.1',
+        stdout: () => {},
+      })
+    ).toBe(0)
+    expect('COCA_BACKUP_PASSPHRASE' in restoreEnv).toBe(false)
+    expect('OPENPI_BACKUP_PASSPHRASE' in restoreEnv).toBe(false)
+  })
 })

@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import path from 'node:path'
 import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 import {
   createAesGcmCredentialCipher,
@@ -8,6 +7,7 @@ import {
   type KeyringEntry,
   type VersionedCredentialCipher,
 } from './credentialCipher'
+import { readKeyFileEnv, resolveCredentialsDirKeyFile, takeMasterKeyEnv } from './envVars'
 
 const KEY_BYTES = 32
 const MAX_KEY_FILE_BYTES = 128
@@ -113,13 +113,12 @@ export function loadHeadlessCredentialCipher(
 ): LoadedHeadlessCipher {
   const env = options?.env ?? process.env
   const platform = options?.platform ?? process.platform
-  // Snapshot and erase OPENPI_MASTER_KEY immediately so malformed or shadowed keys never linger.
-  const rawEnvKey = env.OPENPI_MASTER_KEY
-  delete env.OPENPI_MASTER_KEY
+  // Snapshot and erase COCA_MASTER_KEY / OPENPI_MASTER_KEY immediately so secrets never linger.
+  const rawEnvKey = takeMasterKeyEnv(env)
 
-  const explicitKeyFile = env.OPENPI_KEY_FILE?.trim()
-  if (explicitKeyFile) {
-    const key = readMasterKeyFile(explicitKeyFile, { platform })
+  const envKeyFile = readKeyFileEnv(env)
+  if (envKeyFile) {
+    const key = readMasterKeyFile(envKeyFile.filePath, { platform })
     return {
       source: 'key_file',
       cipher: createAesGcmCredentialCipher({
@@ -130,28 +129,16 @@ export function loadHeadlessCredentialCipher(
     }
   }
 
-  const credsDir = env.CREDENTIALS_DIRECTORY?.trim()
-  if (credsDir) {
-    const candidate = path.join(credsDir, 'openpi-master-key')
-    let exists = false
-    try {
-      fs.lstatSync(candidate)
-      exists = true
-    } catch (error) {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-      if (code !== 'ENOENT') throw error
-    }
-    if (exists) {
-      const key = readMasterKeyFile(candidate, { platform })
-      return {
-        source: 'credentials_dir',
-        cipher: createAesGcmCredentialCipher({
-          active: { keyId: options?.keyId ?? deriveKeyId(key), key },
-          previous: options?.previousKeys,
-          legacyFallback: options?.legacyFallback,
-        }),
-      }
+  const credsCandidate = resolveCredentialsDirKeyFile(env)
+  if (credsCandidate) {
+    const key = readMasterKeyFile(credsCandidate, { platform })
+    return {
+      source: 'credentials_dir',
+      cipher: createAesGcmCredentialCipher({
+        active: { keyId: options?.keyId ?? deriveKeyId(key), key },
+        previous: options?.previousKeys,
+        legacyFallback: options?.legacyFallback,
+      }),
     }
   }
 
@@ -183,7 +170,7 @@ export function loadHeadlessCredentialCipher(
   return {
     source: 'unavailable',
     cipher: createUnavailableCredentialCipher(
-      'Headless master key is not configured (set OPENPI_KEY_FILE or OPENPI_MASTER_KEY)'
+      'Headless master key is not configured (set COCA_KEY_FILE or COCA_MASTER_KEY)'
     ),
   }
 }

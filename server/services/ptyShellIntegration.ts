@@ -55,7 +55,8 @@ function shellName(shellPath: string): string {
 }
 
 export function pickDefaultShell(): string {
-  if (process.env.OPENPI_SHELL) return process.env.OPENPI_SHELL
+  const overrideShell = process.env.COCA_SHELL || process.env.OPENPI_SHELL
+  if (overrideShell) return overrideShell
   if (process.platform === 'win32') {
     if (process.env.ComSpec) return process.env.ComSpec
     const candidates = [

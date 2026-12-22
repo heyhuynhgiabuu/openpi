@@ -8,6 +8,7 @@ import { DAEMON_USAGE, parseDaemonCliArgsWithExplicit } from './cliArgs'
 import { runAuthCommand, runKeyInitCommand, runWorkspaceAddCommand } from './cliCommands'
 import { runDevicesOfflineCommand, runWorkspaceListOffline } from './cliOfflineCommands'
 import { readDaemonConfig } from './daemonConfig'
+import { withDataDirOverride } from './envVars'
 import { resolveHeadlessHostConfig } from './hostConfig'
 import { attachLogRotationObserver } from './logObserver'
 import { startOpenPiDaemon } from './runtime'
@@ -79,9 +80,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     process.stdout.write(DAEMON_USAGE)
     return
   }
-  const effectiveEnv = args.dataDir
-    ? { ...process.env, OPENPI_DATA_DIR: args.dataDir }
-    : process.env
+  const effectiveEnv = args.dataDir ? withDataDirOverride(process.env, args.dataDir) : process.env
   const hostConfig = resolveHeadlessHostConfig({ env: effectiveEnv, version: pkg.version })
   const cfg = readDaemonConfig(hostConfig.dataDir)
 

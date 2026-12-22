@@ -5,22 +5,23 @@ import { runBackupCommand, runRestoreCommand } from './backupCommand'
 import { runConfigCommand } from './configCommand'
 import { runDoctorCommand } from './doctorCommand'
 import { loadBundledDaemonEntry } from './loadDaemonEntry'
+import { runMigrateCommand } from './migrateCommand'
 import { runPathsCommand } from './pathsCommand'
 import { runDevicesCommand, runWorkspaceCommand } from './resourceCommands'
 import { runLogsCommand } from './serviceLogs'
 import { runServiceCommand } from './serviceOps'
 import { runPairCommand, runStatusCommand, runStopCommand } from './statusAndPair'
 
-export const OPENPI_USAGE = `Usage: openpi <command> [options]
+export const COCA_USAGE = `Usage: coca <command> [options]
 
-Everyday CLI for OpenPi headless daemon and web workbench (source checkout).
+Everyday CLI for Coca headless daemon and web workbench (source checkout).
 
 Lifecycle & Pairing:
   daemon [flags]                         Run the daemon in the foreground
   start [--data-dir <path>]              Preflight and start the installed OS service
   restart [--if-running] [--data-dir <path>]  Preflight before restarting the OS service
   logs [-f] [-n <lines>] [--data-dir <path>]  Read or follow daemon.log
-  service <install [--dry-run]|start|stop|restart [--if-running]|status [--json]|logs|uninstall>
+  service <install [--dry-run]|start|stop|restart [--if-running]|status [--json]|logs|uninstall [--legacy]>
   status [--data-dir <path>] [--json]    Inspect live daemon status
   stop [--wait <s>] [--data-dir <path>]  Stop the running daemon and wait for exit
   pair [--qr] [--open] [--url <origin>]  Mint a 6-digit pairing code (QR encodes bare origin only)
@@ -38,7 +39,8 @@ Configuration & Resources:
   devices list [--data-dir <path>] [--json]
   devices revoke <device-id> [--data-dir <path>]
 
-Diagnostics & Backups:
+Diagnostics, Migration & Backups:
+  migrate --from <dir> [--to <dir>] [--dry-run] [--json]
   backup <dest-dir> [--data-dir <path>] [--include-key] [--json]
   restore <backup-dir> [--data-dir <path>] [--force] [--skip-key] [--json]
   paths [--data-dir <path>] [--json]
@@ -46,6 +48,7 @@ Diagnostics & Backups:
   version
   help
 `
+export const OPENPI_USAGE = COCA_USAGE
 
 function repoRootFromBundle(): string {
   // Bundle lives at <repo>/out/cli/index.js.
@@ -56,7 +59,7 @@ async function main(): Promise<number> {
   const argv = process.argv.slice(2)
   const [command, sub, ...rest] = argv
   if (!command || command === 'help' || command === '--help' || command === '-h') {
-    process.stdout.write(OPENPI_USAGE)
+    process.stdout.write(COCA_USAGE)
     return 0
   }
   if (command === 'version' || command === '--version' || command === '-v') {
@@ -67,7 +70,7 @@ async function main(): Promise<number> {
     command !== 'daemon' &&
     (sub === '--help' || sub === '-h' || rest.includes('--help') || rest.includes('-h'))
   ) {
-    process.stdout.write(OPENPI_USAGE)
+    process.stdout.write(COCA_USAGE)
     return 0
   }
 
@@ -115,11 +118,13 @@ async function main(): Promise<number> {
       const handled = await entry.runDaemonOfflineCommand(argv)
       if (!handled) {
         process.stderr.write(`Unknown subcommand: ${argv.slice(0, 2).join(' ')}\n`)
-        process.stderr.write(OPENPI_USAGE)
+        process.stderr.write(COCA_USAGE)
         return 2
       }
       return 0
     }
+    case 'migrate':
+      return runMigrateCommand(argv.slice(1), { version: pkg.version })
     case 'backup':
       return runBackupCommand(argv.slice(1), { version: pkg.version })
     case 'restore':
@@ -130,7 +135,7 @@ async function main(): Promise<number> {
     case 'doctor':
       return runDoctorCommand(argv.slice(1), { repoRoot, version: pkg.version })
     default:
-      process.stderr.write(`Unknown command: ${command}\n\n${OPENPI_USAGE}`)
+      process.stderr.write(`Unknown command: ${command}\n\n${COCA_USAGE}`)
       return 2
   }
 }

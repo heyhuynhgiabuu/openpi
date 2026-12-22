@@ -21,8 +21,8 @@ const ELECTRON_OWN_SET: ReadonlySet<string> = new Set(ELECTRON_OWN_ENV_VARS)
 const SENSITIVE_ENV_KEY_RE =
   /(?:^|_)(?:API_?KEY|SECRET|TOKEN|AUTH_?TOKEN|AUTH_?KEY|PASSWORD|PASSWD|PASSPHRASE|PRIVATE_KEY|ACCESS_KEY|CREDENTIALS?|CONNECTION_STRING|JWT|BEARER)(?:$|_)/i
 
-const INTERNAL_OPENPI_ENV_RE = /^OPENPI_/i
-const DAEMON_SECRET_PTY_ENV_RE = /^(?:OPENPI_.*|CREDENTIALS_DIRECTORY)$/i
+const INTERNAL_OPENPI_ENV_RE = /^(?:COCA|OPENPI)_/i
+const DAEMON_SECRET_PTY_ENV_RE = /^(?:(?:COCA|OPENPI)_.*|CREDENTIALS_DIRECTORY)$/i
 
 /** Copy defined env vars without Electron/Chromium host-internal variables. */
 export function withoutElectronOwnVars(env: NodeJS.ProcessEnv): Record<string, string> {

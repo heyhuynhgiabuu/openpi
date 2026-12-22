@@ -53,7 +53,7 @@ export function parseServiceLogsArgs(args: readonly string[]): ParsedLogsArgs {
       lines = parsed
       continue
     }
-    return { ok: false, error: `Unknown option for 'openpi logs': ${arg}` }
+    return { ok: false, error: `Unknown option for 'coca logs': ${arg}` }
   }
   return { ok: true, follow, lines }
 }
@@ -117,9 +117,7 @@ export function runLogsCommand(argv: readonly string[], options: LogsCommandOpti
     logStat = fs.lstatSync(logPath)
   } catch (err) {
     if (errorCodeOf(err) === 'ENOENT') {
-      writeErr(
-        `No daemon log found at ${logPath}. Install and start with 'openpi service install'.`
-      )
+      writeErr(`No daemon log found at ${logPath}. Install and start with 'coca service install'.`)
       return 1
     }
     throw err

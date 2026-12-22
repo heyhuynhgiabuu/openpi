@@ -16,6 +16,12 @@ import {
   type BackupManifest,
 } from './backupManifest'
 import { readDaemonConfig, type DaemonConfig } from './daemonConfig'
+import {
+  readKeyFileEnv,
+  readMasterKeyEnvMeta,
+  resolveCredentialsDirKeyFile,
+  takeMasterKeyEnv,
+} from './envVars'
 import { parseMasterKeyMaterial, readMasterKeyFile } from './keyFile'
 import { acquireDaemonLock } from './lock'
 import { errorCodeOf } from './lockGuard'
@@ -58,24 +64,22 @@ function resolveBackupKeySource(
 ): ResolvedBackupKey {
   const classifyFile = (filePath: string): BackupKeyLocation =>
     isInsideDir(canonicalPath(filePath), realDataRoot) ? 'in_data_dir' : 'external'
-  const envKeyFile = env.OPENPI_KEY_FILE?.trim()
-  if (envKeyFile) return { kind: 'file', filePath: envKeyFile, location: classifyFile(envKeyFile) }
-  const credsDir = env.CREDENTIALS_DIRECTORY?.trim()
-  if (credsDir) {
-    const candidate = path.join(credsDir, 'openpi-master-key')
-    try {
-      fs.lstatSync(candidate)
-      return { kind: 'file', filePath: candidate, location: classifyFile(candidate) }
-    } catch (err) {
-      if (errorCodeOf(err) !== 'ENOENT') {
-        return { kind: 'file', filePath: candidate, location: classifyFile(candidate) }
-      }
+  const envKeyFile = readKeyFileEnv(env)
+  if (envKeyFile) {
+    return {
+      kind: 'file',
+      filePath: envKeyFile.filePath,
+      location: classifyFile(envKeyFile.filePath),
     }
+  }
+  const credsCandidate = resolveCredentialsDirKeyFile(env)
+  if (credsCandidate) {
+    return { kind: 'file', filePath: credsCandidate, location: classifyFile(credsCandidate) }
   }
   if (config?.keyFile) {
     return { kind: 'file', filePath: config.keyFile, location: classifyFile(config.keyFile) }
   }
-  if (env.OPENPI_MASTER_KEY?.trim()) return { kind: 'env', location: 'external' }
+  if (readMasterKeyEnvMeta(env)) return { kind: 'env', location: 'external' }
   const defaultKey = path.join(dataDir, 'master.key')
   if (isRegularContainedFile(defaultKey, realDataRoot)) {
     return { kind: 'file', filePath: defaultKey, location: 'in_data_dir' }
@@ -109,7 +113,7 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
   const realDataRoot = fs.realpathSync.native(dataDir)
   const canonicalDest = canonicalPath(destDir)
   if (canonicalDest === realDataRoot || isInsideDir(canonicalDest, realDataRoot)) {
-    throw new Error('Backup destination must be outside the OpenPi data directory.')
+    throw new Error('Backup destination must be outside the Coca data directory.')
   }
   const passphrase = includeKey ? assertBackupPassphrase(options.passphrase) : undefined
 
@@ -122,7 +126,7 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
   try {
     const srcDbPath = path.join(dataDir, 'openpi.sqlite')
     if (!isRegularContainedFile(srcDbPath, realDataRoot)) {
-      throw new Error(`OpenPi database not found at ${srcDbPath}`)
+      throw new Error(`Coca database not found at ${srcDbPath}`)
     }
     const parsedConfig = readDaemonConfig(dataDir, { platform })
     const keySource = resolveBackupKeySource(dataDir, realDataRoot, env, parsedConfig)
@@ -154,8 +158,7 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
     }
 
     if (includeKey && passphrase !== undefined) {
-      const envMasterKey = env.OPENPI_MASTER_KEY
-      delete env.OPENPI_MASTER_KEY
+      const envMasterKey = takeMasterKeyEnv(env)
       const keyBuf =
         keySource.kind === 'file'
           ? readMasterKeyFile(keySource.filePath, { platform })

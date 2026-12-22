@@ -4,6 +4,7 @@ import { RemoteDeviceStore } from '../server/remote/devices'
 import { SessionIndexStore } from '../server/session/sessionIndex'
 import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import { readDataDirAndJsonFlags } from './cliFlags'
+import { withDataDirOverride } from './envVars'
 import { resolveHeadlessHostConfig } from './hostConfig'
 import { acquireDaemonLock } from './lock'
 
@@ -21,7 +22,7 @@ async function withOfflineDb<T>(
 ): Promise<T> {
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
-  const effectiveEnv = dataDirOverride ? { ...env, OPENPI_DATA_DIR: dataDirOverride } : env
+  const effectiveEnv = dataDirOverride ? withDataDirOverride(env, dataDirOverride) : env
   const hostConfig = resolveHeadlessHostConfig({
     env: effectiveEnv,
     platform,
@@ -59,7 +60,7 @@ export async function runWorkspaceListOffline(
   const writeOut = options.stdout ?? ((line: string) => console.log(line))
   const { dataDir, rest } = readDataDirAndJsonFlags(argv)
   if (rest.length > 0) {
-    throw new Error('Usage: openpi workspace list [--data-dir <path>] [--json]')
+    throw new Error('Usage: coca workspace list [--data-dir <path>] [--json]')
   }
   const items = await withOfflineDb(options, dataDir, async (db) => {
     const index = await SessionIndexStore.open(db)
@@ -85,7 +86,7 @@ export async function runDevicesOfflineCommand(
 
   if (subcommand === 'list') {
     if (rest.length > 0) {
-      throw new Error('Usage: openpi devices list [--data-dir <path>] [--json]')
+      throw new Error('Usage: coca devices list [--data-dir <path>] [--json]')
     }
     const devices = await withOfflineDb(options, dataDir, async (db) => {
       const store = await RemoteDeviceStore.open(db)
@@ -104,7 +105,7 @@ export async function runDevicesOfflineCommand(
 
   if (subcommand === 'revoke') {
     if (rest.length !== 1 || !/^[1-9]\d*$/.test(rest[0])) {
-      throw new Error('Usage: openpi devices revoke <device-id> [--data-dir <path>]')
+      throw new Error('Usage: coca devices revoke <device-id> [--data-dir <path>]')
     }
     const deviceId = Number(rest[0])
     await withOfflineDb(options, dataDir, async (db) => {
@@ -119,5 +120,5 @@ export async function runDevicesOfflineCommand(
     return
   }
 
-  throw new Error('Usage: openpi devices <list|revoke <device-id>> [--data-dir <path>] [--json]')
+  throw new Error('Usage: coca devices <list|revoke <device-id>> [--data-dir <path>] [--json]')
 }

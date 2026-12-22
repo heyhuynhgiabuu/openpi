@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { readDataDirEnv, readReleaseChannelEnv } from './envVars'
 
 export interface HostConfig {
   readonly dataDir: string
@@ -46,7 +47,7 @@ export function releaseChannelFor(
   version: string,
   env: NodeJS.ProcessEnv = process.env
 ): string | null {
-  const explicit = env.OPENPI_RELEASE_CHANNEL?.trim()
+  const explicit = readReleaseChannelEnv(env)
   if (explicit) return explicit
   const prerelease = version.match(/^[^-]+-([0-9A-Za-z.-]+)/)?.[1]?.split('.')[0]
   return prerelease ?? 'beta'
@@ -71,6 +72,22 @@ export function defaultDataDir(options?: DataDirOptions): string {
   const pathApi = platform === 'win32' ? path.win32 : path.posix
   const env = options?.env ?? process.env
   const home = options?.homeDir || env.HOME || env.USERPROFILE || os.homedir()
+  if (platform === 'win32') {
+    const rawAppData = env.APPDATA?.trim()
+    const appData =
+      rawAppData && pathApi.isAbsolute(rawAppData)
+        ? rawAppData
+        : pathApi.join(home, 'AppData', 'Roaming')
+    return pathApi.join(appData, 'Coca')
+  }
+  return pathApi.join(home, '.coca')
+}
+
+export function legacyDefaultDataDir(options?: DataDirOptions): string {
+  const platform = options?.platform ?? process.platform
+  const pathApi = platform === 'win32' ? path.win32 : path.posix
+  const env = options?.env ?? process.env
+  const home = options?.homeDir || env.HOME || env.USERPROFILE || os.homedir()
   if (platform === 'darwin') return pathApi.join(home, 'Library', 'Application Support', 'OpenPi')
   if (platform === 'win32') {
     const rawAppData = env.APPDATA?.trim()
@@ -85,11 +102,26 @@ export function defaultDataDir(options?: DataDirOptions): string {
   return pathApi.join(xdgConfig, 'OpenPi')
 }
 
+export function knownProtectedDataRoots(activeDataDir: string, options?: DataDirOptions): string[] {
+  const platform = options?.platform ?? process.platform
+  const pathApi = platform === 'win32' ? path.win32 : path.posix
+  const env = options?.env ?? process.env
+  const home = options?.homeDir || env.HOME || env.USERPROFILE || os.homedir()
+  return [
+    ...new Set([
+      activeDataDir,
+      defaultDataDir({ platform, env, homeDir: home }),
+      pathApi.join(home, '.openpi-daemon'),
+      legacyDefaultDataDir({ platform, env, homeDir: home }),
+    ]),
+  ]
+}
+
 export function resolveHeadlessHostConfig(options?: ResolveHeadlessHostConfigOptions): HostConfig {
   const env = options?.env ?? process.env
   const platform = options?.platform ?? process.platform
   const homeDir = options?.homeDir
-  const explicitDataDir = env.OPENPI_DATA_DIR?.trim()
+  const explicitDataDir = readDataDirEnv(env)
   const dataDir = explicitDataDir
     ? path.resolve(explicitDataDir)
     : defaultDataDir({ platform, env, homeDir })

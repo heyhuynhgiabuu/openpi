@@ -4,6 +4,7 @@ import { createBackup } from '../backupCore'
 import { readAndValidateManifest } from '../backupManifest'
 import { restoreBackup } from '../backupRestore'
 import { takeFlagValue } from '../cliFlags'
+import { takeBackupPassphraseEnv, withDataDirOverride } from '../envVars'
 import { resolveHeadlessHostConfig } from '../hostConfig'
 
 export interface BackupCliOptions {
@@ -16,7 +17,7 @@ export interface BackupCliOptions {
 
 async function promptHiddenPassphrase(promptText: string): Promise<string> {
   if (!process.stdin.isTTY || !process.stderr.isTTY) {
-    throw new Error('Set OPENPI_BACKUP_PASSPHRASE when running without an interactive terminal.')
+    throw new Error('Set COCA_BACKUP_PASSPHRASE when running without an interactive terminal.')
   }
   return await new Promise<string>((resolve, reject) => {
     const stdin = process.stdin
@@ -76,9 +77,7 @@ export async function resolveBackupPassphrase(
   env: NodeJS.ProcessEnv,
   confirm: boolean
 ): Promise<string> {
-  const fromEnv = env.OPENPI_BACKUP_PASSPHRASE
-  // Erase immediately so passphrases never linger in env or child processes.
-  delete env.OPENPI_BACKUP_PASSPHRASE
+  const fromEnv = takeBackupPassphraseEnv(env)
   if (fromEnv !== undefined) {
     return assertBackupPassphrase(fromEnv)
   }
@@ -99,7 +98,7 @@ function resolveDataDir(
   override?: string
 ): string {
   const trimmed = override?.trim()
-  const effectiveEnv = trimmed ? { ...env, OPENPI_DATA_DIR: trimmed } : env
+  const effectiveEnv = trimmed ? withDataDirOverride(env, trimmed) : env
   return resolveHeadlessHostConfig({ env: effectiveEnv, platform }).dataDir
 }
 
@@ -126,7 +125,7 @@ export async function runBackupCommand(
     } else if (arg === '--json') {
       json = true
     } else if (arg.startsWith('-')) {
-      writeErr(`Unknown option for 'openpi backup': ${arg}`)
+      writeErr(`Unknown option for 'coca backup': ${arg}`)
       return 2
     } else if (!destArg) {
       destArg = arg
@@ -136,7 +135,7 @@ export async function runBackupCommand(
     }
   }
   if (!destArg) {
-    writeErr('Usage: openpi backup <dest-dir> [--data-dir <dir>] [--include-key] [--json]')
+    writeErr('Usage: coca backup <dest-dir> [--data-dir <dir>] [--include-key] [--json]')
     return 2
   }
   const dataDir = resolveDataDir(env, platform, dataDirOverride)
@@ -187,7 +186,7 @@ export async function runRestoreCommand(
     } else if (arg === '--json') {
       json = true
     } else if (arg.startsWith('-')) {
-      writeErr(`Unknown option for 'openpi restore': ${arg}`)
+      writeErr(`Unknown option for 'coca restore': ${arg}`)
       return 2
     } else if (!backupArg) {
       backupArg = arg
@@ -197,9 +196,7 @@ export async function runRestoreCommand(
     }
   }
   if (!backupArg) {
-    writeErr(
-      'Usage: openpi restore <backup-dir> [--data-dir <dir>] [--force] [--skip-key] [--json]'
-    )
+    writeErr('Usage: coca restore <backup-dir> [--data-dir <dir>] [--force] [--skip-key] [--json]')
     return 2
   }
   const backupDir = path.resolve(backupArg)

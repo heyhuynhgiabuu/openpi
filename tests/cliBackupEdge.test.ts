@@ -215,15 +215,15 @@ describe('openpi backup & restore security edges', () => {
       formatKeyFileFixCmd(path.join(targetDir, 'master.key'), targetDir, process.platform)
     )
     expect(formatKeyFileFixCmd("/tmp/a b'c/master.key", "/tmp/a b'c", 'darwin')).toBe(
-      `openpi config set keyFile '/tmp/a b'\\''c/master.key' --data-dir '/tmp/a b'\\''c'`
+      `coca config set keyFile '/tmp/a b'\\''c/master.key' --data-dir '/tmp/a b'\\''c'`
     )
     expect(
       formatKeyFileFixCmd('C:\\Users\\Alice Smith\\master.key', 'C:\\Users\\Alice Smith', 'win32')
     ).toBe(
-      'openpi config set keyFile "C:\\Users\\Alice Smith\\master.key" --data-dir "C:\\Users\\Alice Smith"'
+      'coca config set keyFile "C:\\Users\\Alice Smith\\master.key" --data-dir "C:\\Users\\Alice Smith"'
     )
     expect(formatKeyFileFixCmd('\\\\srv\\sh\\master.key', '\\\\srv\\sh\\', 'win32')).toBe(
-      'openpi config set keyFile "\\\\srv\\sh\\master.key" --data-dir "\\\\srv\\sh\\\\"'
+      'coca config set keyFile "\\\\srv\\sh\\master.key" --data-dir "\\\\srv\\sh\\\\"'
     )
   })
 

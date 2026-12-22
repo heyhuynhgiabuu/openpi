@@ -199,7 +199,7 @@ describe('openpi CLI modules', () => {
     if (!fs.existsSync(bundlePath)) return
     expect(fs.statSync(bundlePath).size).toBeLessThan(1024 * 1024)
     const help = execFileSync(process.execPath, [bundlePath, '--help'], { encoding: 'utf8' })
-    expect(help).toContain('Usage: openpi <command>')
+    expect(help).toContain('Usage: coca <command>')
     const daemonHelp = execFileSync(process.execPath, [bundlePath, 'daemon', '--help'], {
       encoding: 'utf8',
     })

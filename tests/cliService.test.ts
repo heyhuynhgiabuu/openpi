@@ -60,6 +60,8 @@ describe('serviceFiles', () => {
       expect(plist).toContain(
         '<key>PATH</key>\n\t\t<string>/usr/local/bin:/opt/bin:/usr/bin</string>'
       )
+      expect(plist).not.toContain('COCA_KEY_FILE')
+      expect(plist).not.toContain('COCA_MASTER_KEY')
       expect(plist).not.toContain('OPENPI_KEY_FILE')
       expect(plist).not.toContain('OPENPI_MASTER_KEY')
       expect(parseServiceDataDir('darwin', plist)).toBe(spec.dataDir)
@@ -71,6 +73,8 @@ describe('serviceFiles', () => {
       expect(unit).toContain('Environment="PATH=/usr/local/bin:/opt/bin:/usr/bin"')
       expect(unit).toContain("WorkingDirectory=/tmp/open pi & repo's 100%%")
       expect(unit).toContain('daemon --data-dir "/tmp/data$$dir"')
+      expect(unit).not.toContain('COCA_KEY_FILE')
+      expect(unit).not.toContain('COCA_MASTER_KEY')
       expect(unit).not.toContain('OPENPI_MASTER_KEY')
       expect(parseServiceWorkingDir('linux', unit)).toBe(spec.repoRoot)
       expect(parseServiceDataDir('linux', unit)).toBe(spec.dataDir)

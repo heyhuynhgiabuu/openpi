@@ -16,15 +16,15 @@ export interface ParsedCliArgs {
   controlEnabled: boolean
 }
 
-export const DAEMON_USAGE = `Usage: openpi-daemon [options]
-       openpi-daemon key init [--key-file <path>] [--data-dir <path>]
-       openpi-daemon auth set-key <provider> [--data-dir <path>]   (reads key from stdin)
-       openpi-daemon auth import [--overwrite] [--data-dir <path>]
-       openpi-daemon auth list [--data-dir <path>]
-       openpi-daemon workspace add <path> [--data-dir <path>]
+export const DAEMON_USAGE = `Usage: coca-daemon [options]
+       coca-daemon key init [--key-file <path>] [--data-dir <path>]
+       coca-daemon auth set-key <provider> [--data-dir <path>]   (reads key from stdin)
+       coca-daemon auth import [--overwrite] [--data-dir <path>]
+       coca-daemon auth list [--data-dir <path>]
+       coca-daemon workspace add <path> [--data-dir <path>]
 
 Options:
-  --data-dir <path>         Override OPENPI_DATA_DIR
+  --data-dir <path>         Override COCA_DATA_DIR (legacy: OPENPI_DATA_DIR)
   --host <addr>             Bind host (default: 127.0.0.1)
   --port <port>             Bind port (default: 8787; 0 for ephemeral)
   --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)

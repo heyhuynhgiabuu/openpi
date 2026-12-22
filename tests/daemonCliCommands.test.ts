@@ -43,16 +43,16 @@ describe('daemon/workspaceGuard', () => {
     const expected = fs.realpathSync.native(wsDir)
     expect(validateLocalWorkspacePath(wsDir, dataDir)).toBe(expected)
     expect(() => validateLocalWorkspacePath(path.parse(wsDir).root, dataDir)).toThrow(/root/)
-    expect(() => validateLocalWorkspacePath(dataDir, dataDir)).toThrow(/OPENPI_DATA_DIR/)
-    expect(() => validateLocalWorkspacePath(nested, dataDir)).toThrow(/OPENPI_DATA_DIR/)
-    expect(() => validateLocalWorkspacePath(dotDotNamed, dataDir)).toThrow(/OPENPI_DATA_DIR/)
+    expect(() => validateLocalWorkspacePath(dataDir, dataDir)).toThrow(/COCA_DATA_DIR/)
+    expect(() => validateLocalWorkspacePath(nested, dataDir)).toThrow(/COCA_DATA_DIR/)
+    expect(() => validateLocalWorkspacePath(dotDotNamed, dataDir)).toThrow(/COCA_DATA_DIR/)
     expect(() => validateLocalWorkspacePath('bad\u0000path', dataDir)).toThrow(/control/)
     expect(() => validateLocalWorkspacePath('ssh://host/repo', dataDir)).toThrow(/ssh:/)
     expect(() => validateLocalWorkspacePath(filePath, dataDir)).toThrow(/directory/)
     if (process.platform !== 'win32') {
       const escapeLink = path.join(wsDir, 'escape-to-data')
       fs.symlinkSync(nested, escapeLink)
-      expect(() => validateLocalWorkspacePath(escapeLink, dataDir)).toThrow(/OPENPI_DATA_DIR/)
+      expect(() => validateLocalWorkspacePath(escapeLink, dataDir)).toThrow(/COCA_DATA_DIR/)
     }
   })
 })
@@ -114,7 +114,7 @@ describe('daemon/cliCommands', () => {
         env: { HOME: dataDir, OPENPI_DATA_DIR: dataDir },
         readStdin: async () => 'sk-valid',
       })
-    ).rejects.toThrow(/OPENPI_KEY_FILE=/)
+    ).rejects.toThrow(/COCA_KEY_FILE=/)
 
     // Seed disconnected pref so we verify set-key clears it.
     const preDb = await openUnifiedDatabase(path.join(dataDir, 'openpi.sqlite'))

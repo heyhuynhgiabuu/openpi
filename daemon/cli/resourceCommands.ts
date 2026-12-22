@@ -62,9 +62,7 @@ export async function runDevicesCommand(
       ...(override ? [] : ['--data-dir', dataDir]),
     ])
     if (!handled) {
-      throw new Error(
-        'Usage: openpi devices <list|revoke <device-id>> [--data-dir <path>] [--json]'
-      )
+      throw new Error('Usage: coca devices <list|revoke <device-id>> [--data-dir <path>] [--json]')
     }
     return
   }
@@ -107,7 +105,7 @@ export async function runDevicesCommand(
     writeOut(JSON.stringify({ event: 'device_revoked', deviceId }))
     return
   }
-  throw new Error('Usage: openpi devices <list|revoke <device-id>> [--data-dir <path>] [--json]')
+  throw new Error('Usage: coca devices <list|revoke <device-id>> [--data-dir <path>] [--json]')
 }
 
 export async function runWorkspaceCommand(
@@ -129,7 +127,7 @@ export async function runWorkspaceCommand(
       ...(override ? [] : ['--data-dir', dataDir]),
     ])
     if (!handled) {
-      throw new Error('Usage: openpi workspace <add <path>|list> [--data-dir <path>] [--json]')
+      throw new Error('Usage: coca workspace <add <path>|list> [--data-dir <path>] [--json]')
     }
     return
   }
@@ -176,5 +174,5 @@ export async function runWorkspaceCommand(
     )
     return
   }
-  throw new Error('Usage: openpi workspace <add <path>|list> [--data-dir <path>] [--json]')
+  throw new Error('Usage: coca workspace <add <path>|list> [--data-dir <path>] [--json]')
 }

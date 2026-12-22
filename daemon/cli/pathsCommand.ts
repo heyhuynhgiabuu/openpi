@@ -1,46 +1,45 @@
-import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readDataDirAndJsonFlags } from '../cliFlags'
 import { resolveControlSocketPath } from '../controlSocket'
 import { daemonConfigPath, readDaemonConfig, type DaemonConfig } from '../daemonConfig'
+import {
+  readKeyFileEnv,
+  readMasterKeyEnvMeta,
+  resolveCredentialsDirKeyFile,
+  withDataDirOverride,
+  type KeyFileEnvSource,
+  type MasterKeyEnvSource,
+} from '../envVars'
 import { resolveHeadlessHostConfig } from '../hostConfig'
 import { daemonLockPath } from '../lock'
-import { errorCodeOf } from '../lockGuard'
 import { resolveEffectiveServiceDataDir } from './serviceDataDir'
 import { serviceFilePath } from './serviceFiles'
 
 export type ConfiguredKeySource =
   | {
       readonly kind: 'file'
-      readonly source: 'OPENPI_KEY_FILE' | 'CREDENTIALS_DIRECTORY' | 'daemon.json:keyFile'
+      readonly source: KeyFileEnvSource | 'CREDENTIALS_DIRECTORY' | 'daemon.json:keyFile'
       readonly filePath: string
     }
-  | { readonly kind: 'env'; readonly source: 'OPENPI_MASTER_KEY' }
+  | { readonly kind: 'env'; readonly source: MasterKeyEnvSource }
   | { readonly kind: 'none' }
 
 export function resolveConfiguredKeySource(
   env: NodeJS.ProcessEnv,
   config: DaemonConfig | null
 ): ConfiguredKeySource {
-  const envKeyFile = env.OPENPI_KEY_FILE?.trim()
-  if (envKeyFile) return { kind: 'file', source: 'OPENPI_KEY_FILE', filePath: envKeyFile }
-  const credsDir = env.CREDENTIALS_DIRECTORY?.trim()
-  if (credsDir) {
-    const candidate = path.join(credsDir, 'openpi-master-key')
-    try {
-      fs.lstatSync(candidate)
-      return { kind: 'file', source: 'CREDENTIALS_DIRECTORY', filePath: candidate }
-    } catch (err) {
-      if (errorCodeOf(err) !== 'ENOENT') {
-        return { kind: 'file', source: 'CREDENTIALS_DIRECTORY', filePath: candidate }
-      }
-    }
+  const envKeyFile = readKeyFileEnv(env)
+  if (envKeyFile) return { kind: 'file', source: envKeyFile.source, filePath: envKeyFile.filePath }
+  const credsCandidate = resolveCredentialsDirKeyFile(env)
+  if (credsCandidate) {
+    return { kind: 'file', source: 'CREDENTIALS_DIRECTORY', filePath: credsCandidate }
   }
   if (config?.keyFile) {
     return { kind: 'file', source: 'daemon.json:keyFile', filePath: config.keyFile }
   }
-  if (env.OPENPI_MASTER_KEY?.trim()) return { kind: 'env', source: 'OPENPI_MASTER_KEY' }
+  const envMaster = readMasterKeyEnvMeta(env)
+  if (envMaster) return { kind: 'env', source: envMaster.source }
   return { kind: 'none' }
 }
 
@@ -84,7 +83,7 @@ export function buildOpenPiPaths(
     override: dataDirOverride,
   })
   const hostConfig = resolveHeadlessHostConfig({
-    env: { ...env, OPENPI_DATA_DIR: effectiveDataDir },
+    env: withDataDirOverride(env, effectiveDataDir),
     platform,
     version: opts.version,
   })
@@ -125,7 +124,7 @@ export function buildOpenPiPaths(
 export function runPathsCommand(argv: readonly string[], opts: PathsCommandOptions): void {
   const writeOut = opts.stdout ?? ((line: string) => console.log(line))
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(argv)
-  if (rest.length > 0) throw new Error('Usage: openpi paths [--data-dir <path>] [--json]')
+  if (rest.length > 0) throw new Error('Usage: coca paths [--data-dir <path>] [--json]')
   const paths = buildOpenPiPaths(opts.repoRoot, opts, override)
   if (json) {
     writeOut(JSON.stringify(paths))

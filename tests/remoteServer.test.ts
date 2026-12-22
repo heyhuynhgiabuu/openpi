@@ -233,7 +233,7 @@ describe('resolveRemoteBind', () => {
   it('fails closed when OPENPI_REMOTE_HOST is set to a non-loopback or prototype key', () => {
     for (const badHost of ['192.168.1.10', 'evil.example', '0.0.0.0', 'toString']) {
       expect(() => resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: badHost })).toThrow(
-        /Invalid OPENPI_REMOTE_HOST/
+        /Invalid COCA_REMOTE_HOST/
       )
     }
   })

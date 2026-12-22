@@ -1,11 +1,12 @@
 {
-  "name": "openpi",
+  "name": "coca",
   "version": "0.11.1",
   "private": true,
-  "description": "OpenPi desktop workbench for the Pi coding agent.",
+  "description": "Coca web workbench and headless daemon for the Pi coding agent.",
   "license": "MIT",
-  "author": "OpenPi contributors",
+  "author": "Coca contributors",
   "bin": {
+    "coca": "out/cli/index.js",
     "openpi": "out/cli/index.js"
   },
   "type": "module",
