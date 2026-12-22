@@ -34,6 +34,9 @@ const signInInputSchema = mcpOAuthServerRequestSchema
   .extend({ cwd: z.string().min(1).optional() })
   .strict()
 
+const TERMINAL_REPLAY_TTL_MS = 5 * 60_000
+const MAX_PENDING_TERMINALS = 64
+
 function pendingKey(deviceId: number, serverName: string): string {
   return `${deviceId}:${serverName}`
 }
@@ -41,12 +44,22 @@ function pendingKey(deviceId: number, serverName: string): string {
 export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): DaemonMcpOAuthController {
   const { mutate } = createRpcBuilders()
   const pendingAuthByKey = new Map<string, McpOAuthAuthEvent>()
+  const recentTerminalByKey = new Map<string, { event: McpOAuthEvent; expiresAt: number }>()
   const revokedDevices = new Set<number>()
+
+  const pruneExpiredTerminals = (now = Date.now()): void => {
+    for (const [key, item] of recentTerminalByKey.entries()) {
+      if (item.expiresAt <= now) recentTerminalByKey.delete(key)
+    }
+  }
 
   const deleteDevicePending = (deviceId: number): void => {
     const prefix = `${deviceId}:`
     for (const key of [...pendingAuthByKey.keys()]) {
       if (key.startsWith(prefix)) pendingAuthByKey.delete(key)
+    }
+    for (const key of [...recentTerminalByKey.keys()]) {
+      if (key.startsWith(prefix)) recentTerminalByKey.delete(key)
     }
   }
 
@@ -62,16 +75,34 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
         }
         const safeCwd =
           cwd && isRemoteWorkspaceKey(cwd) ? null : await resolveOptionalWorkspace(deps, cwd)
+        recentTerminalByKey.delete(pendingKey(context.deviceId, name))
         const oauthManager = await deps.host.getMcpOAuth()
         const onEvent = (event: McpOAuthEvent): void => {
           const key = pendingKey(context.deviceId, event.serverName)
           if (revokedDevices.has(context.deviceId)) {
             pendingAuthByKey.delete(key)
+            recentTerminalByKey.delete(key)
             return
           }
-          if (event.type === 'auth') pendingAuthByKey.set(key, event)
-          else pendingAuthByKey.delete(key)
-          deps.hub.sendToDevice(context.deviceId, 'mcp_oauth_event', event)
+          if (event.type === 'auth') {
+            recentTerminalByKey.delete(key)
+            pendingAuthByKey.set(key, event)
+            deps.hub.sendToDevice(context.deviceId, 'mcp_oauth_event', event)
+            return
+          }
+          pendingAuthByKey.delete(key)
+          if (deps.hub.hasGlobalDeviceClient(context.deviceId)) {
+            recentTerminalByKey.delete(key)
+            deps.hub.sendToDevice(context.deviceId, 'mcp_oauth_event', event)
+            return
+          }
+          const now = Date.now()
+          pruneExpiredTerminals(now)
+          if (recentTerminalByKey.size >= MAX_PENDING_TERMINALS && !recentTerminalByKey.has(key)) {
+            const oldest = recentTerminalByKey.keys().next().value
+            if (oldest !== undefined) recentTerminalByKey.delete(oldest)
+          }
+          recentTerminalByKey.set(key, { event, expiresAt: now + TERMINAL_REPLAY_TTL_MS })
         }
         const result = await oauthManager.startAsyncSignIn(
           name,
@@ -153,12 +184,13 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
       'mcp.cancelSignIn',
       mutate(mcpOAuthServerRequestSchema.strict(), async ({ name }, context) => {
         const oauthManager = await deps.host.getMcpOAuth()
-        const owner = oauthManager.getInFlightOwnerByServerName(name)
-        if (owner && owner !== String(context.deviceId)) {
+        const outcome = oauthManager.cancelSignInForOwner(name, String(context.deviceId))
+        if (outcome === 'forbidden') {
           throw new RpcError(403, 'forbidden', 'Sign-in belongs to another device.')
         }
-        pendingAuthByKey.delete(pendingKey(context.deviceId, name))
-        oauthManager.cancelSignIn(name)
+        const key = pendingKey(context.deviceId, name)
+        pendingAuthByKey.delete(key)
+        recentTerminalByKey.delete(key)
         deps.onAudit?.(
           `[openpi:daemon:mcp] cancelSignIn server="${name}" device=#${context.deviceId}`
         )
@@ -175,6 +207,12 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
       for (const [key, event] of pendingAuthByKey.entries()) {
         if (key.startsWith(prefix)) out.push({ type: 'mcp_oauth_event', data: event })
       }
+      pruneExpiredTerminals()
+      for (const [key, item] of [...recentTerminalByKey.entries()]) {
+        if (!key.startsWith(prefix)) continue
+        recentTerminalByKey.delete(key)
+        out.push({ type: 'mcp_oauth_event', data: item.event })
+      }
       return out
     },
     dropDevice(deviceId: number): void {
@@ -187,6 +225,7 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
     },
     close(): void {
       pendingAuthByKey.clear()
+      recentTerminalByKey.clear()
     },
   }
 }

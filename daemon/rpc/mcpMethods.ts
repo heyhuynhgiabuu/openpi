@@ -68,8 +68,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
             'unknown'
           if (input.enabled === false) {
             const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
-            const owner = oauthManager?.getInFlightOwnerByServerName(input.name)
-            if (owner && owner !== String(context.deviceId)) {
+            if (oauthManager?.hasOtherOwnerByServerName(input.name, String(context.deviceId))) {
               throw new RpcError(
                 409,
                 'sign_in_in_progress',
@@ -103,8 +102,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
         async ({ name }, context): Promise<McpMutationResult> => {
           try {
             const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
-            const owner = oauthManager?.getInFlightOwnerByServerName(name)
-            if (owner && owner !== String(context.deviceId)) {
+            if (oauthManager?.hasOtherOwnerByServerName(name, String(context.deviceId))) {
               throw new RpcError(
                 409,
                 'sign_in_in_progress',

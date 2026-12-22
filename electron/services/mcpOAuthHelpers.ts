@@ -46,6 +46,51 @@ export type McpSubmitRedirectResult =
   | { kind: 'forbidden' }
   | { kind: 'error'; error: string }
 
+export function createInFlightSignIn(
+  serverName: string,
+  canonicalUrl: string,
+  ownerId?: string
+): { entry: InFlightSignIn; resolveDone: () => void } {
+  const controller = new AbortController()
+  let resolveDone: () => void = () => undefined
+  const done = new Promise<void>((r) => {
+    resolveDone = r
+  })
+  const entry: InFlightSignIn = {
+    phase: 'starting',
+    serverName,
+    canonicalUrl,
+    ownerId,
+    controller,
+    done,
+  }
+  return { entry, resolveDone }
+}
+
+export function findEntriesByServerName(
+  inFlightByUrl: ReadonlyMap<string, InFlightSignIn>,
+  serverName: string
+): InFlightSignIn[] {
+  const out: InFlightSignIn[] = []
+  for (const entry of inFlightByUrl.values()) {
+    if (entry.serverName === serverName) out.push(entry)
+  }
+  return out
+}
+
+export function cancelEntriesForOwner(
+  inFlightByUrl: ReadonlyMap<string, InFlightSignIn>,
+  serverName: string,
+  ownerId: string
+): 'cancelled' | 'forbidden' | 'not_found' {
+  const matching = findEntriesByServerName(inFlightByUrl, serverName)
+  if (matching.length === 0) return 'not_found'
+  const owned = matching.filter((e) => e.ownerId === ownerId)
+  if (owned.length === 0) return 'forbidden'
+  for (const entry of owned) entry.controller.abort()
+  return 'cancelled'
+}
+
 export function buildMcpOAuthSettings(oauth?: McpOAuthConfig): McpOAuthSettings {
   if (!oauth) return {}
   const settings: McpOAuthSettings = {}

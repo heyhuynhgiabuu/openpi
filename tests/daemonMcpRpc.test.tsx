@@ -47,7 +47,7 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     const audits: string[] = []
     const cancelSignIn = vi.fn()
     const cancelSignInAndWait = vi.fn(async () => undefined)
-    const getInFlightOwnerByServerName = vi.fn(() => undefined)
+    const hasOtherOwnerByServerName = vi.fn(() => false)
     const getInFlightOwnerByCanonicalUrl = vi.fn(() => undefined)
     const resolveCanonicalUrl = vi.fn(() => null)
     const signOut = vi.fn(async () => ({ ok: true as const }))
@@ -65,7 +65,7 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
         getMcpOAuth: async () => ({
           cancelSignIn,
           cancelSignInAndWait,
-          getInFlightOwnerByServerName,
+          hasOtherOwnerByServerName,
           getInFlightOwnerByCanonicalUrl,
           resolveCanonicalUrl,
           signOut,

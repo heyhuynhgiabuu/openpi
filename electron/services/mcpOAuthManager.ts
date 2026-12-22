@@ -10,6 +10,9 @@ import type { DurableHttpMcpServer } from '../pi/durable/mcpConfig'
 import { executeAsyncMcpSignIn } from './mcpOAuthAsync'
 import {
   buildMcpOAuthSettings,
+  cancelEntriesForOwner,
+  createInFlightSignIn,
+  findEntriesByServerName,
   MAX_ACTIVE_SIGN_INS_GLOBAL,
   MAX_ACTIVE_SIGN_INS_PER_DEVICE,
   resolveHttpServerByName,
@@ -86,10 +89,13 @@ export class McpOAuthManager {
   }
 
   getInFlightOwnerByServerName(serverName: string): string | undefined {
-    for (const entry of this.inFlightByUrl.values()) {
-      if (entry.serverName === serverName) return entry.ownerId
-    }
-    return undefined
+    return findEntriesByServerName(this.inFlightByUrl, serverName)[0]?.ownerId
+  }
+
+  hasOtherOwnerByServerName(serverName: string, ownerId: string): boolean {
+    return findEntriesByServerName(this.inFlightByUrl, serverName).some(
+      (e) => e.ownerId !== ownerId
+    )
   }
 
   getInFlightOwnerByCanonicalUrl(canonicalUrl: string): string | undefined {
@@ -105,13 +111,20 @@ export class McpOAuthManager {
   }
 
   cancelSignIn(serverName: string): void {
-    for (const entry of this.inFlightByUrl.values()) {
-      if (entry.serverName === serverName) entry.controller.abort()
+    for (const entry of findEntriesByServerName(this.inFlightByUrl, serverName)) {
+      entry.controller.abort()
     }
   }
 
+  cancelSignInForOwner(
+    serverName: string,
+    ownerId: string
+  ): 'cancelled' | 'forbidden' | 'not_found' {
+    return cancelEntriesForOwner(this.inFlightByUrl, serverName, ownerId)
+  }
+
   async cancelSignInAndWait(serverName: string): Promise<void> {
-    const matches = [...this.inFlightByUrl.values()].filter((e) => e.serverName === serverName)
+    const matches = findEntriesByServerName(this.inFlightByUrl, serverName)
     for (const entry of matches) entry.controller.abort()
     await Promise.allSettled(matches.map((entry) => entry.done))
   }
@@ -128,21 +141,9 @@ export class McpOAuthManager {
   }
 
   private createEntry(serverName: string, canonicalUrl: string, ownerId?: string) {
-    const controller = new AbortController()
-    let resolveDone: () => void = () => undefined
-    const done = new Promise<void>((r) => {
-      resolveDone = r
-    })
-    const entry: InFlightSignIn = {
-      phase: 'starting',
-      serverName,
-      canonicalUrl,
-      ownerId,
-      controller,
-      done,
-    }
-    this.inFlightByUrl.set(canonicalUrl, entry)
-    return { entry, resolveDone }
+    const created = createInFlightSignIn(serverName, canonicalUrl, ownerId)
+    this.inFlightByUrl.set(canonicalUrl, created.entry)
+    return created
   }
 
   private countOwnerSignIns(ownerId: string): number {
@@ -206,9 +207,10 @@ export class McpOAuthManager {
   }
 
   submitRedirectUrl(serverName: string, rawUrl: string, ownerId: string): McpSubmitRedirectResult {
-    const entry = [...this.inFlightByUrl.values()].find((e) => e.serverName === serverName)
-    if (!entry) return { kind: 'not_found' }
-    if (entry.ownerId !== ownerId) return { kind: 'forbidden' }
+    const matching = findEntriesByServerName(this.inFlightByUrl, serverName)
+    if (matching.length === 0) return { kind: 'not_found' }
+    const entry = matching.find((e) => e.ownerId === ownerId)
+    if (!entry) return { kind: 'forbidden' }
     if (entry.phase === 'completing') return { kind: 'ok' }
     if (entry.phase !== 'waiting' || !entry.authorization || !entry.resolveManualUrl) {
       return { kind: 'error', error: 'Sign-in is not ready for a redirect URL yet.' }
