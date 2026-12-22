@@ -7,6 +7,7 @@ export interface RuntimeCapabilities {
   canRevealFile: boolean
   canPickNativeWorkspace: boolean
   canManageRemoteHost: boolean
+  canManageDevices: boolean
   canUpdateApp: boolean
   canPreviewHtml: boolean
 }
@@ -18,6 +19,7 @@ export const DESKTOP_RUNTIME_CAPABILITIES: Readonly<RuntimeCapabilities> = {
   canRevealFile: true,
   canPickNativeWorkspace: true,
   canManageRemoteHost: true,
+  canManageDevices: true,
   canUpdateApp: true,
   canPreviewHtml: true,
 }

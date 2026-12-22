@@ -157,7 +157,8 @@ export function searchSettings(
   const scored: Array<{ item: SettingSearchItem; score: number }> = []
   for (const item of SETTINGS_SEARCH_INDEX) {
     if (item.id.startsWith(hiddenPrefix)) continue
-    if (!caps.canManageRemoteHost && item.tab === 'remote') continue
+    if (!(caps.canManageRemoteHost || caps.canManageDevices) && item.tab === 'remote') continue
+    if (!caps.canManageRemoteHost && item.id === 'remote-network-proxy') continue
     if (!caps.canUpdateApp && item.sectionId === 'updates') continue
     if (caps.isWebMode && item.id.startsWith('policy-')) continue
     const title = item.title.toLowerCase()

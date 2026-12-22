@@ -1,62 +1,25 @@
-import { RemoteAuth } from '../electron/remote/auth'
 import { GateRegistry } from '../electron/remote/gates'
 import type { RunningRemoteServer } from '../electron/remote/server'
 import type { SseHub } from '../electron/remote/sse'
 import { closeLocalWorkspaceFileSearch } from '../electron/services/localFileSearch'
 import type { UnifiedDatabase } from '../electron/services/unifiedDb'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
-import type { SessionIndexStore } from '../electron/session/sessionIndex'
-import { normalizeAllowedOrigins, resolveDaemonBind, type DaemonBindSpec } from './bind'
+import { normalizeAllowedOrigins, resolveDaemonBind } from './bind'
+import { resolveCfAccessPair } from './cfAccess'
 import type { RunningControlSocket } from './controlSocket'
 import { FileSessionStore } from './fileSession'
-import { resolveHeadlessHostConfig, type HostConfig } from './hostConfig'
-import { loadHeadlessCredentialCipher, type HeadlessCipherSource } from './keyFile'
+import { resolveHeadlessHostConfig } from './hostConfig'
+import { loadHeadlessCredentialCipher } from './keyFile'
 import { removeLocalAttachTokenFile } from './localAttach'
-import { acquireDaemonLock, type DaemonLockHandle } from './lock'
+import { acquireDaemonLock } from './lock'
 import { startDaemonControlIfSupported } from './runtimeControl'
 import type { InteractiveDaemonHandles } from './runtimeInteractive'
 import { startDaemonHttpServer } from './runtimeServer'
 import { createDaemonHostAndHub, openDaemonCoreStores } from './runtimeStores'
+import type { OpenPiDaemonOptions, RunningOpenPiDaemon } from './runtimeTypes'
 import { createDaemonUiEventController } from './runtimeUiEvents'
 
-export interface OpenPiDaemonOptions {
-  readonly dataDir?: string
-  readonly host?: string
-  readonly port?: number
-  readonly socketPath?: string
-  readonly localAttachToken?: boolean
-  readonly allowNonLoopback?: boolean
-  readonly allowedOrigins?: readonly string[]
-  readonly trustProxy?: boolean
-  readonly controlEnabled?: boolean
-  readonly keyFile?: string
-  readonly controlSocket?: boolean
-  readonly uiMode?: 'renderer' | 'pwa' | 'none'
-  readonly workspaces?: readonly string[]
-  readonly version?: string
-  readonly shellDir?: string
-  readonly webUiDir?: string
-  readonly env?: NodeJS.ProcessEnv
-  readonly platform?: NodeJS.Platform
-  readonly onExternalStop?: () => void
-  readonly log?: (level: 'info' | 'warn' | 'error', text: string) => void
-}
-
-export interface RunningOpenPiDaemon {
-  readonly hostConfig: HostConfig
-  readonly bind: DaemonBindSpec
-  readonly port: number
-  readonly socketPath?: string
-  readonly controlSocketPath?: string
-  readonly cipherSource: HeadlessCipherSource
-  readonly auth: RemoteAuth
-  readonly lock: DaemonLockHandle
-  readonly sessionIndex: SessionIndexStore
-  readonly unifiedDb: UnifiedDatabase
-  readonly durableMainHost: DurableMainHost
-  readonly registry: GateRegistry
-  stop(): Promise<void>
-}
+export type { OpenPiDaemonOptions, RunningOpenPiDaemon }
 
 export async function startOpenPiDaemon(
   options: OpenPiDaemonOptions = {}
@@ -90,6 +53,9 @@ export async function startOpenPiDaemon(
     throw new Error('localAttachToken requires a Unix domain socket bind')
   }
   const allowedOrigins = normalizeAllowedOrigins(options.allowedOrigins)
+  const cfAccess = options.cfAccess
+    ? resolveCfAccessPair(options.cfAccess.team, options.cfAccess.aud)
+    : undefined
 
   // Acquire single-writer lock BEFORE opening SQLite or touching any credential state.
   const lock = acquireDaemonLock(hostConfig.dataDir, {
@@ -200,6 +166,9 @@ export async function startOpenPiDaemon(
       remoteTargetStore: stores.remoteTargetStore,
       host: hostRef,
       auth,
+      deviceStore,
+      localAttachDeviceId: localAttach?.deviceId,
+      cfAccess,
       registry,
       uiEvents,
       hub,

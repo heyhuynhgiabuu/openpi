@@ -44,17 +44,10 @@ export function createWebDesktopStubs() {
     onArtifactUpdate: noopUnsub,
     onFileFindShortcut: noopUnsub,
     onSessionError: noopUnsub,
-    remoteStatus: async () => ({
-      enabled: false,
-      port: null,
-      controlEnabled: false,
-      devices: [],
-    }),
     remoteSetEnabled: unavailable('Remote host controls'),
     remoteSetControlEnabled: unavailable('Remote host controls'),
     remoteBeginPairing: unavailable('Remote pairing'),
     remoteCancelPairing: async () => undefined,
-    remoteRevokeDevice: unavailable('Device revocation'),
     appUpdate: {
       check: async () => IDLE_UPDATE,
       openRelease: async () => undefined,

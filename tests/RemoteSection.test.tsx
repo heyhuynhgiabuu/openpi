@@ -2,6 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteSection } from '../src/components/customizations/RemoteSection'
+import {
+  resetRuntimeCapabilities,
+  setRuntimeCapabilities,
+} from '../src/lib/daemon/runtimeCapabilities'
 import type { RemoteStatus } from '../src/lib/ipc'
 
 describe('RemoteSection', () => {
@@ -51,6 +55,7 @@ describe('RemoteSection', () => {
 
   afterEach(() => {
     cleanup()
+    resetRuntimeCapabilities()
     vi.useRealTimers()
   })
 
@@ -156,5 +161,53 @@ describe('RemoteSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Revoke' }))
     await waitFor(() => expect(remoteRevokeDevice).toHaveBeenCalledWith(1))
+  })
+
+  it('in Web mode hides host controls, badges current/local devices, and disables revoke when read-only', async () => {
+    setRuntimeCapabilities({
+      isWebMode: true,
+      canManageRemoteHost: false,
+      canManageDevices: true,
+      controlEnabled: false,
+    })
+    remoteStatus.mockResolvedValue({
+      enabled: true,
+      port: null,
+      controlEnabled: false,
+      currentDeviceId: 2,
+      protectedDeviceId: 1,
+      devices: [
+        {
+          id: 1,
+          name: 'local-desktop',
+          createdAt: new Date(Date.UTC(2026, 11, 1)).toISOString(),
+          lastSeenAt: null,
+          revokedAt: null,
+        },
+        {
+          id: 2,
+          name: 'Browser',
+          createdAt: new Date(Date.UTC(2026, 11, 2)).toISOString(),
+          lastSeenAt: null,
+          revokedAt: null,
+        },
+        {
+          id: 3,
+          name: 'Old Phone',
+          createdAt: new Date(Date.UTC(2026, 11, 3)).toISOString(),
+          lastSeenAt: null,
+          revokedAt: null,
+        },
+      ],
+    })
+    render(() => <RemoteSection onError={onError} />)
+    await screen.findByText('Local desktop')
+    expect(screen.getByText('Paired Devices')).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'Remote monitoring' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Show code' })).toBeNull()
+    expect(screen.getByText('This device')).toBeTruthy()
+    const revokeBtns = screen.getAllByRole('button', { name: 'Revoke' })
+    expect(revokeBtns).toHaveLength(1)
+    expect((revokeBtns[0] as HTMLButtonElement).disabled).toBe(true)
   })
 })

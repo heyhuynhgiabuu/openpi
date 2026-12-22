@@ -34,6 +34,8 @@ export const remoteStatusSchema = z.object({
   port: z.number().nullable(),
   controlEnabled: z.boolean(),
   devices: z.array(remoteDeviceSchema),
+  currentDeviceId: z.number().int().positive().nullable().optional(),
+  protectedDeviceId: z.number().int().positive().nullable().optional(),
 })
 export type RemoteStatus = z.infer<typeof remoteStatusSchema>
 

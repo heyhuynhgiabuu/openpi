@@ -207,7 +207,9 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
                     </Show>
                     <Show
                       when={
-                        state.activeType() === 'remote' && runtimeCapabilities().canManageRemoteHost
+                        state.activeType() === 'remote' &&
+                        (runtimeCapabilities().canManageRemoteHost ||
+                          runtimeCapabilities().canManageDevices)
                       }
                     >
                       <RemotePane

@@ -8,6 +8,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
 
 export const MAX_BODY_BYTES = 64 * 1024
 
@@ -86,4 +87,21 @@ export function respond(
   if (options?.closeConnection) headers.connection = 'close'
   response.writeHead(status, headers)
   response.end(JSON.stringify(body))
+}
+
+export function isStatusResult(value: unknown): value is { status: number; body: unknown } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'status' in value &&
+    typeof (value as { status: unknown }).status === 'number' &&
+    'body' in value
+  )
+}
+
+export function writeUpgradeRejection(socket: Duplex, status: number, reason: string): void {
+  if (!socket.destroyed) {
+    socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+    socket.destroy()
+  }
 }

@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import type { RemoteAuth } from '../electron/remote/auth'
+import type { RemoteDeviceStore } from '../electron/remote/devices'
 import type { GateRegistry } from '../electron/remote/gates'
 import { startRemoteServer, type RunningRemoteServer } from '../electron/remote/server'
 import type { SseHub } from '../electron/remote/sse'
@@ -10,11 +11,13 @@ import type { NotificationStore } from '../electron/session/notificationStore'
 import type { RemoteTargetStore } from '../electron/session/remoteTargetStore'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import type { DaemonBindSpec } from './bind'
+import { createCfAccessVerifier, type CfAccessConfig } from './cfAccess'
 import type { FileSessionStore } from './fileSession'
 import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
 import { createDaemonPreviewStore } from './previewStore'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import { buildDeviceRpcMethods } from './rpc/deviceMethods'
 import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
 import { buildRemoteTargetRpcMethods } from './rpc/remoteTargetMethods'
@@ -36,6 +39,9 @@ export interface StartDaemonHttpOptions {
   readonly remoteTargetStore: RemoteTargetStore
   readonly host: DurableMainHost
   readonly auth: RemoteAuth
+  readonly deviceStore: RemoteDeviceStore
+  readonly localAttachDeviceId?: number
+  readonly cfAccess?: CfAccessConfig
   readonly registry: GateRegistry
   readonly uiEvents: DaemonUiEventController
   readonly hub: SseHub
@@ -94,6 +100,12 @@ export async function startDaemonHttpServer(
     onAudit: (line) => options.log('info', line),
   })
   const previewStore = createDaemonPreviewStore()
+  const cfAccess = options.cfAccess ? createCfAccessVerifier(options.cfAccess) : undefined
+  const deviceMethods = buildDeviceRpcMethods({
+    auth: options.auth,
+    deviceStore: options.deviceStore,
+    localAttachDeviceId: options.localAttachDeviceId,
+  })
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
     remoteTargetStore: options.remoteTargetStore,
     host: options.host,
@@ -153,6 +165,7 @@ export async function startDaemonHttpServer(
         ...providerOAuth.methods,
         ...mcpOAuth.methods,
         ...previewStore.methods,
+        ...deviceMethods,
         ...remoteTargetMethods,
       ],
       log: options.log,
@@ -185,6 +198,7 @@ export async function startDaemonHttpServer(
           previewStore.servePreview(token, deviceId, response),
       }),
       ticketRoutes: interactive.ticketRoutes,
+      cfAccess,
       upgrade: interactive.handleUpgrade,
     })
     return { server, interactive: wrappedInteractive, unsubRevoke }

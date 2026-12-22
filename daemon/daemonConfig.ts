@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { normalizeAllowedOrigins } from './bind'
+import { normalizeCfAccessTeam } from './cfAccess'
 import { hasControlChars } from './cliFlags'
 import { errorCodeOf, writeFileAtomicPrivate } from './lockGuard'
 
@@ -51,6 +52,22 @@ export const daemonConfigSchema = z
       .optional(),
     controlEnabled: z.boolean().optional(),
     keyFile: keyFilePathSchema.optional(),
+    cfAccessTeam: nonEmptyCleanString
+      .transform((value, ctx) => {
+        try {
+          return normalizeCfAccessTeam(value)
+        } catch (err) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: err instanceof Error ? err.message : String(err),
+          })
+          return z.NEVER
+        }
+      })
+      .optional(),
+    cfAccessAud: nonEmptyCleanString
+      .refine((v) => !/\s/.test(v), { message: 'cfAccessAud must not contain whitespace' })
+      .optional(),
   })
   .strict()
   .superRefine((cfg, ctx) => {
@@ -68,27 +85,22 @@ export const daemonConfigSchema = z
         message: 'Cannot combine socketPath with host',
       })
     }
+    if (Boolean(cfg.cfAccessTeam) !== Boolean(cfg.cfAccessAud)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [cfg.cfAccessTeam ? 'cfAccessAud' : 'cfAccessTeam'],
+        message: 'cfAccessTeam and cfAccessAud must both be set together',
+      })
+    }
   })
 
 export type DaemonConfig = z.infer<typeof daemonConfigSchema>
-
-export const DAEMON_CONFIG_KEYS = [
-  'host',
-  'port',
-  'socketPath',
-  'localAttachToken',
-  'ui',
-  'shellDir',
-  'webDir',
-  'noShell',
-  'allowNonLoopback',
-  'trustProxy',
-  'allowedOrigins',
-  'controlEnabled',
-  'keyFile',
-] as const
-
-export type DaemonConfigKey = (typeof DAEMON_CONFIG_KEYS)[number]
+export {
+  applyDaemonConfigSet,
+  DAEMON_CONFIG_KEYS,
+  isDaemonConfigKey,
+  type DaemonConfigKey,
+} from './daemonConfigSet'
 
 export interface DaemonConfigIoOptions {
   readonly platform?: NodeJS.Platform
@@ -198,70 +210,4 @@ export function writeDaemonConfig(
   writeFileAtomicPrivate(targetPath, payload)
   if (platform !== 'win32') fs.chmodSync(targetPath, 0o600)
   return targetPath
-}
-
-function parseBoolFlag(key: string, rawValue: string): boolean {
-  const normalized = rawValue.trim().toLowerCase()
-  if (normalized === 'true' || normalized === '1') return true
-  if (normalized === 'false' || normalized === '0') return false
-  throw new Error(`Invalid boolean for ${key}: "${rawValue}" (expected true or false)`)
-}
-
-export function isDaemonConfigKey(raw: string): raw is DaemonConfigKey {
-  return (DAEMON_CONFIG_KEYS as readonly string[]).includes(raw)
-}
-
-export function applyDaemonConfigSet(
-  existing: DaemonConfig,
-  key: DaemonConfigKey,
-  rawValue: string
-): DaemonConfig {
-  const next: Record<string, unknown> = { ...existing }
-  const trimmed = rawValue.trim()
-  const clearing = trimmed === '' || trimmed === 'unset'
-  switch (key) {
-    case 'host':
-    case 'socketPath':
-    case 'shellDir':
-    case 'webDir':
-    case 'keyFile':
-      if (clearing) delete next[key]
-      else next[key] = trimmed
-      break
-    case 'port':
-      if (clearing) {
-        delete next.port
-      } else {
-        if (!/^(?:0|[1-9]\d{0,4})$/.test(trimmed)) {
-          throw new Error(`Invalid port value: "${rawValue}" (expected 0..65535)`)
-        }
-        next.port = Number(trimmed)
-      }
-      break
-    case 'ui':
-      if (clearing) delete next.ui
-      else next.ui = trimmed
-      break
-    case 'allowedOrigins':
-      if (clearing) delete next.allowedOrigins
-      else
-        next.allowedOrigins = trimmed
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean)
-      break
-    case 'localAttachToken':
-    case 'noShell':
-    case 'allowNonLoopback':
-    case 'trustProxy':
-    case 'controlEnabled':
-      if (clearing) delete next[key]
-      else next[key] = parseBoolFlag(key, rawValue)
-      break
-    default: {
-      const exhaustive: never = key
-      throw new Error(`Unsupported config key: ${String(exhaustive)}`)
-    }
-  }
-  return daemonConfigSchema.parse(next)
 }

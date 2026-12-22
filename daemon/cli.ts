@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pkg from '../package.json' with { type: 'json' }
 import { formatUrlHost } from './bind'
+import { resolveCfAccessPair } from './cfAccess'
 import { DAEMON_USAGE, parseDaemonCliArgsWithExplicit } from './cliArgs'
 import { runAuthCommand, runKeyInitCommand, runWorkspaceAddCommand } from './cliCommands'
 import { runDevicesOfflineCommand, runWorkspaceListOffline } from './cliOfflineCommands'
@@ -123,6 +124,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
   const controlEnabled = explicitFlags.has('controlEnabled')
     ? args.controlEnabled
     : (cfg?.controlEnabled ?? false)
+  const cfAccess = resolveCfAccessPair(cfg?.cfAccessTeam, cfg?.cfAccessAud)
 
   const useRendererUi = !noShell && ui === 'renderer'
   const uiMode: 'renderer' | 'pwa' | 'none' = noShell ? 'none' : useRendererUi ? 'renderer' : 'pwa'
@@ -181,6 +183,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
       allowNonLoopback,
       trustProxy,
       allowedOrigins,
+      cfAccess,
       controlEnabled,
       keyFile: cfg?.keyFile,
       version: pkg.version,

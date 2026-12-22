@@ -1,12 +1,14 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { normalizeAllowedOrigins, resolveDaemonBind } from '../bind'
 import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
-import { resolveHeadlessHostConfig } from '../hostConfig'
 import { parseMasterKeyMaterial, readMasterKeyFile } from '../keyFile'
 import { resolveConfiguredKeySource } from './pathsCommand'
-import { parseServiceDataDir, serviceFilePath, type ServicePlatform } from './serviceFiles'
+export {
+  readInstalledServiceDataDir,
+  resolveEffectiveServiceDataDir,
+  resolveServiceDataDir,
+} from './serviceDataDir'
 
 export type PreflightResult =
   | { readonly ok: true }
@@ -18,47 +20,6 @@ function isRegularFile(filePath: string): boolean {
   } catch {
     return false
   }
-}
-
-export function resolveServiceDataDir(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
-  override?: string
-): string {
-  const trimmed = override?.trim()
-  const effectiveEnv = trimmed ? { ...env, OPENPI_DATA_DIR: trimmed } : env
-  return resolveHeadlessHostConfig({ env: effectiveEnv, platform }).dataDir
-}
-
-export function readInstalledServiceDataDir(
-  platform: ServicePlatform,
-  homeDir: string
-): string | null {
-  const filePath = serviceFilePath(platform, homeDir)
-  if (!filePath) return null
-  try {
-    const parsed = parseServiceDataDir(platform, fs.readFileSync(filePath, 'utf8'))
-    return parsed ? path.resolve(parsed) : null
-  } catch {
-    return null
-  }
-}
-
-export function resolveEffectiveServiceDataDir(opts: {
-  readonly env: NodeJS.ProcessEnv
-  readonly platform: NodeJS.Platform
-  readonly homeDir?: string
-  readonly override?: string
-}): string {
-  if (opts.override?.trim() || opts.env.OPENPI_DATA_DIR?.trim()) {
-    return resolveServiceDataDir(opts.env, opts.platform, opts.override)
-  }
-  if (opts.platform === 'darwin' || opts.platform === 'linux') {
-    const homeDir = opts.homeDir ?? (opts.env.HOME || opts.env.USERPROFILE || os.homedir())
-    const installed = readInstalledServiceDataDir(opts.platform, homeDir)
-    if (installed) return installed
-  }
-  return resolveServiceDataDir(opts.env, opts.platform)
 }
 
 export function runServicePreflight(opts: {

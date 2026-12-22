@@ -7,6 +7,7 @@ import { daemonConfigPath, readDaemonConfig, type DaemonConfig } from '../daemon
 import { resolveHeadlessHostConfig } from '../hostConfig'
 import { daemonLockPath } from '../lock'
 import { errorCodeOf } from '../lockGuard'
+import { resolveEffectiveServiceDataDir } from './serviceDataDir'
 import { serviceFilePath } from './serviceFiles'
 
 export type ConfiguredKeySource =
@@ -47,6 +48,7 @@ export interface PathsCommandOptions {
   readonly repoRoot: string
   readonly env?: NodeJS.ProcessEnv
   readonly platform?: NodeJS.Platform
+  readonly homeDir?: string
   readonly version?: string
   readonly stdout?: (line: string) => void
 }
@@ -75,13 +77,18 @@ export function buildOpenPiPaths(
 ): OpenPiPaths {
   const env = opts.env ?? process.env
   const platform = opts.platform ?? process.platform
-  const effectiveEnv = dataDirOverride ? { ...env, OPENPI_DATA_DIR: dataDirOverride } : env
+  const homeDir = opts.homeDir ?? (env.HOME || env.USERPROFILE || os.homedir())
+  const effectiveDataDir = resolveEffectiveServiceDataDir({
+    env,
+    platform,
+    homeDir,
+    override: dataDirOverride,
+  })
   const hostConfig = resolveHeadlessHostConfig({
-    env: effectiveEnv,
+    env: { ...env, OPENPI_DATA_DIR: effectiveDataDir },
     platform,
     version: opts.version,
   })
-  const homeDir = env.HOME || env.USERPROFILE || os.homedir()
   let controlSocket: string | null = null
   try {
     controlSocket = resolveControlSocketPath(hostConfig.dataDir, {
