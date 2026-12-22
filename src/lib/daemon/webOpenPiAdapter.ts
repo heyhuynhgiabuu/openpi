@@ -14,7 +14,9 @@ import type { SseStatus } from './sseStream'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
 import { createWebParityMethods } from './webOpenPiParity'
+import { createWebPreviewMethods } from './webOpenPiPreview'
 import { createWebPtyClient } from './webOpenPiPty'
+import { createWebRemoteTargetMethods } from './webOpenPiRemoteTargets'
 import { createWebResourceMethods } from './webOpenPiResources'
 import { createWebSessionMethods } from './webOpenPiSession'
 import {
@@ -57,6 +59,8 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const fileMethods = createWebFileMethods(state)
   const gitMethods = createWebGitMethods(state)
   const parityMethods = createWebParityMethods(state)
+  const previewMethods = createWebPreviewMethods(state)
+  const remoteTargetMethods = createWebRemoteTargetMethods(state)
   const ptyClient = createWebPtyClient(options.client)
   state.onDispose.add(() => ptyClient.dispose())
   const stubs = createWebDesktopStubs()
@@ -82,6 +86,8 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...fileMethods,
     ...gitMethods,
     ...parityMethods,
+    ...previewMethods,
+    ...remoteTargetMethods,
     pty: {
       create: ptyClient.create,
       write: ptyClient.write,
@@ -137,7 +143,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         canPickNativeWorkspace: false,
         canManageRemoteHost: false,
         canUpdateApp: false,
-        canPreviewHtml: false,
+        canPreviewHtml: true,
       })
       const ttlSeconds = await refreshFileSession()
       if (disposed || ttlSeconds === null) return

@@ -21,8 +21,7 @@ import {
   SSE_HEADERS,
 } from './serverBind'
 import type { SseHub } from './sse'
-import { serveShellFile, type ShellRoute } from './shell'
-import { isResponseClosed } from './staticAsset'
+import { dispatchStaticRoute } from './serverShell'
 import { readJsonBody, respond, type BodyParse } from './serverHttp'
 import { dispatchFileRoute, type RemoteFileRouteOptions } from './serverFiles'
 import { handlePairRequest } from './serverPair'
@@ -119,29 +118,7 @@ async function handleRequest(
     routeLabel = match.route.pattern
 
     // Public fixed-name static shell: no Origin, auth, or body.
-    if (match.route.handler === 'shell') {
-      if (options.serveWebUi) {
-        if (
-          !(await options.serveWebUi(request, pathname, response)) &&
-          !isResponseClosed(response)
-        ) {
-          respond(response, 404, { error: 'shell_not_built' })
-        }
-        return
-      }
-      if (!options.shellDir) {
-        respond(response, 404, { error: 'shell_not_built' })
-        return
-      }
-      await serveShellFile(options.shellDir, pathname as ShellRoute, response, request)
-      return
-    }
-
-    if (match.route.handler === 'web-asset') {
-      const served = options.serveWebUi
-        ? await options.serveWebUi(request, pathname, response)
-        : false
-      if (!served && !isResponseClosed(response)) respond(response, 404, { error: 'not_found' })
+    if (await dispatchStaticRoute(match.route.handler, options, request, pathname, response)) {
       return
     }
 
@@ -149,8 +126,20 @@ async function handleRequest(
       await handlePairRequest(options, state, request, response)
       return
     }
-    if (match.route.handler === 'file-logout' || match.route.handler === 'files') {
-      await dispatchFileRoute(match.route.handler, options, state, request, response)
+    if (
+      match.route.handler === 'file-logout' ||
+      match.route.handler === 'files' ||
+      match.route.handler === 'files-preview'
+    ) {
+      await dispatchFileRoute(
+        match.route.handler,
+        options,
+        state,
+        request,
+        response,
+        undefined,
+        match.params.token
+      )
       return
     }
     if (match.route.handler === 'upload-put') {

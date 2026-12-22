@@ -197,6 +197,7 @@ export async function startOpenPiDaemon(
       sessionIndex,
       permissionStore,
       notificationStore,
+      remoteTargetStore: stores.remoteTargetStore,
       host: hostRef,
       auth,
       registry,

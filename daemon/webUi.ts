@@ -72,7 +72,7 @@ const TOP_LEVEL_FILES: ReadonlyArray<{
 export const WEB_UI_CSP =
   "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; " +
-  "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
+  "connect-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
   "form-action 'none'; object-src 'none'"
 
 function isRegularNonSymlink(filePath: string): boolean {

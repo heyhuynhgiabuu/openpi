@@ -5,6 +5,7 @@ import { BackgroundOpError } from '../../electron/session/durableBackgroundOps'
 import type { DurableMainHost } from '../../electron/session/durableMainTypes'
 import { durableSessionPath } from '../../electron/session/durablePath'
 import type { SessionIndexStore } from '../../electron/session/sessionIndex'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { DaemonUiEventController } from '../runtimeUiEvents'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
 import { createDurableLifecycleHandlers } from './sessionLifecycle'
@@ -25,6 +26,13 @@ const convIdSchema = z.number().int().positive().safe()
 const sessionPathsSchema = z.object({ paths: z.array(z.string().min(1)).min(1).max(200) }).strict()
 
 async function assertRegisteredWorkspace(deps: SessionRpcDeps, rawCwd: string): Promise<string> {
+  if (isRemoteWorkspaceKey(rawCwd)) {
+    const registered = await deps.sessionIndex.listWorkspaces()
+    if (!registered.some((ws) => ws.path === rawCwd)) {
+      throw new RpcError(403, 'workspace_not_allowed', 'Workspace is not registered')
+    }
+    return rawCwd
+  }
   let canonical: string
   try {
     canonical = validateLocalWorkspacePath(rawCwd, deps.dataDir)

@@ -11,6 +11,7 @@ import type { DurableMainHost } from '../electron/session/durableMainHost'
 import type { NotificationStore } from '../electron/session/notificationStore'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import type { PermissionStore } from '../electron/services/permissionStore'
+import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 import { serveAuthorizedFileRequest } from './fileServe'
 import type { FileSessionStore } from './fileSession'
 import type { HeadlessCipherSource } from './keyFile'
@@ -90,10 +91,14 @@ export function buildDaemonRemoteHandlers(deps: DaemonRemoteWiringDeps): RemoteH
       listProviders: () => host.providers.getProviders(),
       createConversation: async (input) => {
         let canonical: string
-        try {
-          canonical = validateLocalWorkspacePath(input.cwd, deps.dataDir)
-        } catch {
-          throw new BackgroundOpError(403, 'workspace_not_allowed', 'Workspace is not allowed')
+        if (isRemoteWorkspaceKey(input.cwd)) {
+          canonical = input.cwd
+        } else {
+          try {
+            canonical = validateLocalWorkspacePath(input.cwd, deps.dataDir)
+          } catch {
+            throw new BackgroundOpError(403, 'workspace_not_allowed', 'Workspace is not allowed')
+          }
         }
         const registered = await sessionIndex.listWorkspaces()
         if (!registered.some((ws) => ws.path === canonical)) {
@@ -142,9 +147,11 @@ export function buildDaemonFileRoutes(options: {
   dataDir: string
   sessionIndex: SessionIndexStore
   getDb: () => SqliteDatabase | undefined
+  servePreview?: (token: string, deviceId: number, response: ServerResponse) => void
 }): Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'> {
   return {
     fileSessions: options.fileSessions,
+    servePreview: options.servePreview,
     isDeviceActive: (deviceId: number) => options.auth.isDeviceActive(deviceId),
     serveFile: (request: IncomingMessage, response: ServerResponse) =>
       serveAuthorizedFileRequest(

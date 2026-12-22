@@ -1,4 +1,5 @@
 import { createSignal, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { RemoteTargetSummary, SaveRemoteTargetRequest } from '../../lib/ipc'
 
 interface SshTargetFormProps {
@@ -56,7 +57,10 @@ export function SshTargetForm(props: SshTargetFormProps) {
       user: user().trim() || null,
       port: parsedPort,
       identityFile: identityFile().trim() || null,
-      configFile: configFile().trim() || null,
+      // Web RPC forbids modifying custom SSH configFile; preserve any desktop-configured value.
+      configFile: runtimeCapabilities().isWebMode
+        ? (props.initial?.configFile ?? null)
+        : configFile().trim() || null,
       loginShell: loginShell(),
     })
   }
@@ -130,16 +134,18 @@ export function SshTargetForm(props: SshTargetFormProps) {
             onInput={(e) => setIdentityFile(e.currentTarget.value)}
           />
         </label>
-        <label class="ssh-form-field">
-          <span class="cp-form-label">SSH config file</span>
-          <input
-            type="text"
-            class="cp-form-input"
-            placeholder="~/.ssh/config"
-            value={configFile()}
-            onInput={(e) => setConfigFile(e.currentTarget.value)}
-          />
-        </label>
+        <Show when={!runtimeCapabilities().isWebMode}>
+          <label class="ssh-form-field">
+            <span class="cp-form-label">SSH config file</span>
+            <input
+              type="text"
+              class="cp-form-input"
+              placeholder="~/.ssh/config"
+              value={configFile()}
+              onInput={(e) => setConfigFile(e.currentTarget.value)}
+            />
+          </label>
+        </Show>
       </div>
 
       <label class="ssh-form-checkbox">

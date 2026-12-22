@@ -44,6 +44,7 @@ export type RemoteHandlerId =
   | 'file-session'
   | 'file-logout'
   | 'files'
+  | 'files-preview'
   | 'pty-ticket'
   | 'upload-ticket'
   | 'upload-put'
@@ -78,6 +79,12 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'POST', pattern: '/api/files/logout', handler: 'file-logout', auth: 'none' },
   { method: 'GET', pattern: '/api/files', handler: 'files', auth: 'file-cookie' },
   { method: 'HEAD', pattern: '/api/files', handler: 'files', auth: 'file-cookie' },
+  {
+    method: 'GET',
+    pattern: '/api/files/preview/:token',
+    handler: 'files-preview',
+    auth: 'file-cookie',
+  },
   { method: 'POST', pattern: '/api/pty/ticket', handler: 'pty-ticket', auth: 'bearer' },
   { method: 'POST', pattern: '/api/uploads/ticket', handler: 'upload-ticket', auth: 'bearer' },
   { method: 'PUT', pattern: '/api/uploads/:ticket', handler: 'upload-put', auth: 'upload-ticket' },

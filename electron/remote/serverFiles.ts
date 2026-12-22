@@ -11,6 +11,7 @@ import { respond } from './serverHttp'
 export interface RemoteFileRouteOptions {
   readonly fileSessions: FileSessionStore
   readonly serveFile: (request: IncomingMessage, response: ServerResponse) => Promise<void>
+  readonly servePreview?: (token: string, deviceId: number, response: ServerResponse) => void
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
   readonly trustProxy?: boolean
   readonly allowedOrigins?: readonly string[]
@@ -72,7 +73,8 @@ export async function handleFileRead(
   fileOpts: RemoteFileRouteOptions,
   state: BoundServerState,
   request: IncomingMessage,
-  response: ServerResponse
+  response: ServerResponse,
+  previewToken?: string
 ): Promise<void> {
   if (checkServerHost(fileOpts, request, state) !== null) {
     respond(response, 403, { error: 'forbidden_host' }, { closeConnection: true })
@@ -90,11 +92,19 @@ export async function handleFileRead(
     respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
     return
   }
+  if (previewToken !== undefined) {
+    if (!fileOpts.servePreview) {
+      respond(response, 501, { error: 'not_in_allowlist' })
+      return
+    }
+    fileOpts.servePreview(previewToken, deviceId, response)
+    return
+  }
   await fileOpts.serveFile(request, response)
 }
 
 export async function dispatchFileRoute(
-  handler: 'file-session' | 'file-logout' | 'files',
+  handler: 'file-session' | 'file-logout' | 'files' | 'files-preview',
   options: {
     fileRoutes?: Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>
     trustProxy?: boolean
@@ -104,7 +114,8 @@ export async function dispatchFileRoute(
   state: BoundServerState,
   request: IncomingMessage,
   response: ServerResponse,
-  deviceId?: number
+  deviceId?: number,
+  previewToken?: string
 ): Promise<void> {
   if (!options.fileRoutes) {
     respond(response, 501, { error: 'not_in_allowlist' })
@@ -120,8 +131,14 @@ export async function dispatchFileRoute(
     handleFileSessionLogout(fullOpts, state, request, response)
     return
   }
-  if (handler === 'files') {
-    await handleFileRead(fullOpts, state, request, response)
+  if (handler === 'files' || handler === 'files-preview') {
+    await handleFileRead(
+      fullOpts,
+      state,
+      request,
+      response,
+      handler === 'files-preview' ? (previewToken ?? '') : undefined
+    )
     return
   }
   if (deviceId === undefined) {

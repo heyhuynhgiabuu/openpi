@@ -99,6 +99,8 @@ describe('daemon/webUi startup-manifest static server', () => {
     expect(indexResp.headers()['content-encoding']).toBeUndefined()
     expect(indexResp.headers()['content-length']).toBe(String(indexResp.rawBody().byteLength))
     expect(WEB_UI_CSP).toContain("connect-src 'self'")
+    expect(WEB_UI_CSP).toContain("frame-src 'self'")
+    expect(WEB_UI_CSP).toContain("frame-ancestors 'none'")
     expect(WEB_UI_CSP).not.toContain('ws:')
     expect(WEB_UI_CSP).not.toContain('wss:')
     expect(indexResp.body()).toContain('OpenPi')

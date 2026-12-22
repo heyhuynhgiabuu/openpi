@@ -14,6 +14,7 @@ describe('remote allowlist', () => {
         .replace(/:id/u, 'test')
         .replace(/:file/u, 'app-123.js')
         .replace(/:method/u, 'sessions.list')
+        .replace(/:token/u, '11111111-1111-4111-8111-111111111111')
       const match = matchRemoteRoute(route.method, pattern)
       expect(match?.route.handler).toBe(route.handler)
     }
@@ -55,6 +56,9 @@ describe('remote allowlist', () => {
       ['POST', '/api/settings'],
       ['GET', '/api/settings'],
       ['POST', '/api/extensions/enable'],
+      ['POST', '/api/files/preview/11111111-1111-4111-8111-111111111111'],
+      ['GET', '/api/files/preview/a/b'],
+      ['GET', '/api/files/preview/..'],
     ]
     for (const [method, path] of forbidden) {
       expect(matchRemoteRoute(method, path)).toBeNull()
