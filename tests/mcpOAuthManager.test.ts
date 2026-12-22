@@ -250,4 +250,22 @@ describe('McpOAuthManager', () => {
     expect(settledA).not.toHaveBeenCalled()
     expect(settledB).toHaveBeenCalledTimes(1)
   })
+
+  it('scrubs OAuth query strings and code/state/token params in sanitizeOAuthError', async () => {
+    const { sanitizeOAuthError } = await import('../electron/services/mcpOAuthManager')
+    const cleaned = sanitizeOAuthError(
+      new Error(
+        'Failed redirect https://auth.example.test/cb?code=secretCode&state=secretState access_token=tok123 client_secret=cs999'
+      ),
+      'custom-secret-val'
+    )
+    expect(cleaned).not.toContain('secretCode')
+    expect(cleaned).not.toContain('secretState')
+    expect(cleaned).not.toContain('tok123')
+    expect(cleaned).not.toContain('cs999')
+    expect(cleaned).toContain('https://auth.example.test/cb?[REDACTED]')
+    expect(
+      sanitizeOAuthError(new Error('leak custom-secret-val here'), 'custom-secret-val')
+    ).not.toContain('custom-secret-val')
+  })
 })

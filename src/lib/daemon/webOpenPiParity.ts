@@ -2,10 +2,13 @@ import { z } from 'zod'
 import {
   diagnosticsBundleSchema,
   mcpMutationResultSchema,
+  mcpSignInResultSchema,
   networkProxyStatusSchema,
   skillItemSchema,
   subagentPresetInfoSchema,
   taskAgentInfoSchema,
+  type McpCompleteSignInRequest,
+  type McpOAuthEvent,
   type McpOAuthServerRequest,
   type McpRemoveServerRequest,
   type McpSaveServerRequest,
@@ -75,6 +78,14 @@ export function createWebParityMethods(state: WebTabState) {
     removeMcpServer: (input: McpRemoveServerRequest) =>
       client.rpc('mcp.removeServer', { ...input }, mcpMutationResultSchema),
     reloadMcp: () => client.rpc('mcp.reload', {}, mcpMutationResultSchema),
+    signInMcpServer: (input: McpOAuthServerRequest) =>
+      client.rpc('mcp.signIn', { ...input, ...currentCwdParam() }, mcpSignInResultSchema),
+    completeMcpSignIn: (input: McpCompleteSignInRequest) =>
+      client.rpc('mcp.completeSignIn', { ...input }, mcpMutationResultSchema),
+    cancelMcpSignIn: (input: McpOAuthServerRequest) =>
+      client.rpc('mcp.cancelSignIn', { ...input }, mcpMutationResultSchema),
+    onMcpOAuthEvent: (cb: (event: McpOAuthEvent) => void): (() => void) =>
+      state.mcpOAuthEvents.subscribe(cb),
     signOutMcpServer: (input: McpOAuthServerRequest) =>
       client.rpc('mcp.signOut', { ...input, ...currentCwdParam() }, mcpMutationResultSchema),
 

@@ -90,6 +90,10 @@ export interface DaemonProviderOAuthHooks {
   getPendingEventsForDevice(deviceId: number): ReadonlyArray<{ type: string; data: unknown }>
 }
 
+export interface DaemonMcpOAuthHooks {
+  getPendingEventsForDevice(deviceId: number): ReadonlyArray<{ type: string; data: unknown }>
+}
+
 export function createDaemonHostAndHub(params: {
   stores: OpenedDaemonStores
   cipher: CredentialCipher
@@ -106,10 +110,12 @@ export function createDaemonHostAndHub(params: {
   onNotificationsChanged: () => Promise<void>
   onPermissionsChanged: () => void
   bindProviderOAuth: (hooks: DaemonProviderOAuthHooks | null) => void
+  bindMcpOAuth: (hooks: DaemonMcpOAuthHooks | null) => void
 } {
   let hubRef: SseHub | null = null
   let hostRef: DurableMainHost | null = null
   let oauthHooks: DaemonProviderOAuthHooks | null = null
+  let mcpOAuthHooks: DaemonMcpOAuthHooks | null = null
   const capabilities = (): RemoteCapabilities => ({
     controlEnabled: params.isControlEnabled(),
     hasActiveSession: false,
@@ -153,7 +159,10 @@ export function createDaemonHostAndHub(params: {
       subscribeConversationEvents: (conversationId, listener) =>
         durableMainHost.subscribeConversationEventsListener(conversationId, listener),
       getPendingExtensionUiRequests: () => params.uiEvents.getPendingRequests(),
-      getPendingDeviceEvents: (deviceId) => oauthHooks?.getPendingEventsForDevice(deviceId) ?? [],
+      getPendingDeviceEvents: (deviceId) => [
+        ...(oauthHooks?.getPendingEventsForDevice(deviceId) ?? []),
+        ...(mcpOAuthHooks?.getPendingEventsForDevice(deviceId) ?? []),
+      ],
     }
   )
   hubRef = hub
@@ -170,6 +179,9 @@ export function createDaemonHostAndHub(params: {
     onPermissionsChanged,
     bindProviderOAuth: (hooks) => {
       oauthHooks = hooks
+    },
+    bindMcpOAuth: (hooks) => {
+      mcpOAuthHooks = hooks
     },
   }
 }

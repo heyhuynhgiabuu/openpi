@@ -34,7 +34,7 @@ function assertAllowedPrefKey(key: string): void {
 }
 
 export async function resolveOptionalWorkspace(
-  deps: ConfigRpcDeps,
+  deps: Pick<ConfigRpcDeps, 'dataDir' | 'sessionIndex'>,
   rawCwd: string | undefined
 ): Promise<string | null> {
   if (!rawCwd) return null

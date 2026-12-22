@@ -20,6 +20,7 @@ import type {
   McpOAuthServerRequest,
   McpRemoveServerRequest,
   McpSaveServerRequest,
+  McpSignInResult,
   McpUpdateServerRequest,
   PathProtectionResult,
   PickWorkspaceResult,
@@ -198,7 +199,7 @@ export const sessionApi = {
   removeMcpServer: (payload: McpRemoveServerRequest): Promise<McpMutationResult> =>
     ipcRenderer.invoke(IPC.MCP_REMOVE_SERVER, payload),
   reloadMcp: (): Promise<McpMutationResult> => ipcRenderer.invoke(IPC.MCP_RELOAD),
-  signInMcpServer: (payload: McpOAuthServerRequest): Promise<McpMutationResult> =>
+  signInMcpServer: (payload: McpOAuthServerRequest): Promise<McpSignInResult> =>
     ipcRenderer.invoke(IPC.MCP_OAUTH_SIGN_IN, payload),
   cancelMcpSignIn: (payload: McpOAuthServerRequest): Promise<McpMutationResult> =>
     ipcRenderer.invoke(IPC.MCP_OAUTH_CANCEL_SIGN_IN, payload),

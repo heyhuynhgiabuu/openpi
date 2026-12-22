@@ -1670,6 +1670,64 @@
   background: var(--error-soft);
 }
 
+.mcp-oauth-paste-panel {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+}
+
+.mcp-oauth-paste-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mcp-oauth-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.mcp-oauth-open-link:hover {
+  text-decoration: underline;
+}
+
+.mcp-oauth-paste-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-oauth-paste-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+
+.mcp-oauth-paste-input::placeholder {
+  color: var(--mute);
+}
+
 .mcp-form {
   display: flex;
   flex-direction: column;

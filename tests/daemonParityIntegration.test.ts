@@ -131,10 +131,11 @@ describe('daemon PR 3A live HTTP/RPC/SSE integration', () => {
         .status
     ).toBe(200)
 
-    // Without SSE, sideQuestion.ask returns 409 sse_not_connected.
+    // Without SSE, sideQuestion.ask and mcp.signIn return 409 sse_not_connected.
     expect(
       (await callRpc(devB, 'sideQuestion.ask', { requestId: 'r-no-sse', question: 'hi' })).status
     ).toBe(409)
+    expect((await callRpc(devB, 'mcp.signIn', { name: 'docs' })).status).toBe(409)
 
     // Connect real global SSE stream for Device A.
     const abortSse = new AbortController()

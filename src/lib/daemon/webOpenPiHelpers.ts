@@ -99,6 +99,50 @@ export function createReplayChannel<T>(): ReplayChannel<T> {
   }
 }
 
+export interface KeyedReplayChannel<T> {
+  emit(item: T, pendingKey?: { key: string; persist: boolean }): void
+  subscribe(listener: (item: T) => void): () => void
+  clearPending(): void
+  clear(): void
+}
+
+export function createKeyedReplayChannel<T>(): KeyedReplayChannel<T> {
+  const listeners = new Set<(item: T) => void>()
+  const pending = new Map<string, T>()
+  let disposed = false
+  return {
+    emit(item, pendingKey) {
+      if (disposed) return
+      if (pendingKey) {
+        if (pendingKey.persist) pending.set(pendingKey.key, item)
+        else pending.delete(pendingKey.key)
+      }
+      for (const listener of [...listeners]) listener(item)
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      if (pending.size > 0) {
+        const snapshot = [...pending.entries()]
+        queueMicrotask(() => {
+          if (disposed || !listeners.has(listener)) return
+          for (const [key, item] of snapshot) {
+            if (pending.get(key) === item) listener(item)
+          }
+        })
+      }
+      return () => void listeners.delete(listener)
+    },
+    clearPending() {
+      pending.clear()
+    },
+    clear() {
+      disposed = true
+      listeners.clear()
+      pending.clear()
+    },
+  }
+}
+
 export function readStoredActiveSession(): string | null {
   try {
     return typeof sessionStorage !== 'undefined'

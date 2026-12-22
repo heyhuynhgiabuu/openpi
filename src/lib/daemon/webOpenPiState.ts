@@ -9,6 +9,7 @@ import {
   type ConversationViewPatch,
   type GitChangedFile,
   type GitStatusResult,
+  type McpOAuthEvent,
   type NotificationSnapshot,
   type ProviderLoginEvent,
   type SessionEvent,
@@ -21,9 +22,11 @@ import type { SseFrame, SseStatus } from './sseStream'
 import { dispatchGlobalFrame } from './webOpenPiEvents'
 import {
   ACTIVE_SESSION_STORAGE_KEY,
+  createKeyedReplayChannel,
   createReplayChannel,
   readStoredActiveSession,
   writeStoredActiveSession,
+  type KeyedReplayChannel,
   type ReplayChannel,
 } from './webOpenPiHelpers'
 
@@ -63,6 +66,7 @@ export interface WebTabState {
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
   readonly sideQuestionEvents: Set<(event: SideQuestionEvent) => void>
   readonly providerLoginEvents: Set<(event: ProviderLoginEvent) => void>
+  readonly mcpOAuthEvents: KeyedReplayChannel<McpOAuthEvent>
   readonly conversationStreams: Map<number, () => void>
   readonly onDispose: Set<() => void>
   onActiveGitStatusEvent?: (status: GitStatusResult) => void
@@ -96,6 +100,7 @@ export function createWebTabState(
   const agentReviewChanged = new Set<(summary: AgentReviewSummary) => void>()
   const sideQuestionEvents = new Set<(event: SideQuestionEvent) => void>()
   const providerLoginEvents = new Set<(event: ProviderLoginEvent) => void>()
+  const mcpOAuthEvents = createKeyedReplayChannel<McpOAuthEvent>()
   const conversationStreams = new Map<number, () => void>()
   const onDispose = new Set<() => void>()
   let disposed = false
@@ -130,6 +135,7 @@ export function createWebTabState(
     agentReviewChanged,
     sideQuestionEvents,
     providerLoginEvents,
+    mcpOAuthEvents,
     conversationStreams,
     onDispose,
 
@@ -219,6 +225,7 @@ export function createWebTabState(
           agentReviewChanged,
           sideQuestionEvents,
           providerLoginEvents,
+          mcpOAuthEvents,
           emitSessionEvent,
           onActiveGitStatusEvent: (s) => state.onActiveGitStatusEvent?.(s),
           onActiveReviewEvent: (summary) => {
@@ -232,6 +239,7 @@ export function createWebTabState(
 
     handleSseStatus(status: SseStatus): void {
       if (status === 'reconnecting' || status === 'closed') pendingExtensionUi.clear()
+      if (status === 'closed') mcpOAuthEvents.clearPending()
       onStreamStatus?.(status)
     },
 
@@ -261,6 +269,7 @@ export function createWebTabState(
       agentReviewChanged.clear()
       sideQuestionEvents.clear()
       providerLoginEvents.clear()
+      mcpOAuthEvents.clear()
     },
   }
   return state
