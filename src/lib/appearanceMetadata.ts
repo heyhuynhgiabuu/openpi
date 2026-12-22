@@ -32,7 +32,7 @@ export const APPEARANCE_PREFERENCE_ITEMS: readonly AppearancePreferenceMeta[] = 
     sectionId: 'appearance',
     sectionLabel: 'Appearance',
     label: 'Theme',
-    description: 'Choose whether OpenPi follows the system, light, or dark interface scheme.',
+    description: 'Choose whether Coca follows the system, light, or dark interface scheme.',
     keywords: 'theme color scheme system dark light mode',
   },
   {

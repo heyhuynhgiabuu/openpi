@@ -166,8 +166,12 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
       timeout: 15_000,
     })
     await page.getByPlaceholder('000000').fill(started.pairCode)
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      'crossorigin',
+      'use-credentials'
+    )
     const manifestStatus = await page.evaluate(
-      async () => (await fetch('/manifest.webmanifest')).status
+      async () => (await fetch('/manifest.webmanifest', { credentials: 'include' })).status
     )
     const faviconStatus = await page.evaluate(async () => (await fetch('/favicon.svg')).status)
     expect(manifestStatus).toBe(200)
