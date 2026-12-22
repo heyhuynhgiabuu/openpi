@@ -12,6 +12,7 @@ import type {
   SlashCommandItem,
 } from '../../src/lib/ipc'
 import { scanDurableResources } from '../pi/durable/resourceScanner'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { executeAuthJsonImport, previewAuthJsonImport } from '../services/credentials/authImport'
 import type { SafeStorageCredentialStore } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
@@ -84,12 +85,15 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     onError: deps.onError,
   })
 
-  const scan = (cwd?: string) =>
-    scanDurableResources({
+  const scan = (cwd?: string) => {
+    const isRemote = cwd ? isRemoteWorkspaceKey(cwd) : false
+    return scanDurableResources({
       userAgentDir: deps.getAgentDir(),
-      workspacePath: cwd ?? null,
-      projectTrusted: cwd && deps.sessionIndex ? deps.sessionIndex.isWorkspaceTrusted(cwd) : false,
+      workspacePath: isRemote ? null : (cwd ?? null),
+      projectTrusted:
+        !isRemote && cwd && deps.sessionIndex ? deps.sessionIndex.isWorkspaceTrusted(cwd) : false,
     })
+  }
 
   return {
     async getModels(): Promise<ModelInfo[]> {
@@ -99,12 +103,13 @@ export function createDurableMainProviders(deps: DurableMainProvidersDeps): Dura
     },
 
     async resolveDefaultSession(cwd?: string) {
+      const isRemote = cwd ? isRemoteWorkspaceKey(cwd) : false
       return resolveDefaultSessionDefaults({
         runtime: await deps.getModelsRuntime(),
         agentDir: deps.getAgentDir(),
-        cwd,
+        cwd: isRemote ? undefined : cwd,
         projectTrusted:
-          cwd && deps.sessionIndex ? deps.sessionIndex.isWorkspaceTrusted(cwd) : false,
+          !isRemote && cwd && deps.sessionIndex ? deps.sessionIndex.isWorkspaceTrusted(cwd) : false,
       })
     },
 

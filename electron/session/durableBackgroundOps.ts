@@ -6,6 +6,7 @@ import {
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import {
   parseThinkingLevel,
   resolveModelThinkingLevel,
@@ -86,10 +87,11 @@ export async function createBackgroundConversation(
 ): Promise<CreatedBackgroundConversation> {
   deps.assertOpen()
   const [harness, runtime] = await Promise.all([deps.getHarness(), deps.getModelsRuntime()])
+  const isRemote = isRemoteWorkspaceKey(input.cwd)
   const settings = createOpenPiSettingsStore({
     agentDir: deps.getAgentDir(),
-    cwd: input.cwd,
-    projectTrusted: deps.sessionIndex.isWorkspaceTrusted(input.cwd),
+    cwd: isRemote ? null : input.cwd,
+    projectTrusted: isRemote ? false : deps.sessionIndex.isWorkspaceTrusted(input.cwd),
   })
 
   let modelRef: { provider: string; modelId: string }

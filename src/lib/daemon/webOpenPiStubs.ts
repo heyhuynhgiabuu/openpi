@@ -27,8 +27,6 @@ export function createWebDesktopStubs() {
     sendPrompt: unavailable('Legacy prompt channel'),
     exportSessionBundle: unavailable('Session bundle export'),
     revealFile: unavailable('Reveal in file manager'),
-    setHtmlPreview: unavailable('Sandboxed HTML preview'),
-    disposeHtmlPreview: async () => undefined,
     playSoundEffect: async () => undefined,
     checkPiUpdate: async () => ({
       currentVersion: '',
@@ -57,14 +55,6 @@ export function createWebDesktopStubs() {
     remoteBeginPairing: unavailable('Remote pairing'),
     remoteCancelPairing: async () => undefined,
     remoteRevokeDevice: unavailable('Device revocation'),
-    listRemoteTargets: async () => [],
-    saveRemoteTarget: unavailable('SSH targets'),
-    deleteRemoteTarget: unavailable('SSH targets'),
-    scanSshHostKey: unavailable('SSH host scan'),
-    acceptSshHostKey: unavailable('SSH host key'),
-    forgetSshHostKey: unavailable('SSH host key'),
-    testSshTarget: unavailable('SSH test'),
-    addRemoteWorkspace: unavailable('SSH workspace'),
     appUpdate: {
       check: async () => IDLE_UPDATE,
       openRelease: async () => undefined,

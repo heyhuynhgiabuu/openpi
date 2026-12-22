@@ -39,13 +39,21 @@ export function createRpcDispatcher(options: {
     getMethodMeta(method: string): RemoteRpcMethodMeta | null {
       const spec = methods.get(method)
       if (!spec) return null
-      return { access: spec.access, maxBodyBytes: spec.maxBodyBytes }
+      return {
+        access: spec.access,
+        maxBodyBytes: spec.maxBodyBytes,
+        beforeBody: spec.beforeBody,
+      }
     },
-    async dispatch(method, rawBody, context) {
+    async dispatch(method, rawBody, context, dispatchOptions) {
       const spec = methods.get(method)
       if (!spec) return { status: 501, body: { error: 'not_in_allowlist' } }
       if (spec.access === 'mutate' && !isControlEnabled()) {
         return { status: 403, body: { error: 'remote_control_disabled' } }
+      }
+      if (!dispatchOptions?.beforeBodyChecked) {
+        const blocked = spec.beforeBody?.(context.deviceId) ?? null
+        if (blocked) return blocked
       }
       const decoded = spec.schema.safeParse(rawBody === undefined ? {} : rawBody)
       if (!decoded.success) {

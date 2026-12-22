@@ -7,14 +7,17 @@ import type { SseHub } from '../electron/remote/sse'
 import type { PermissionStore } from '../electron/services/permissionStore'
 import type { DurableMainHost } from '../electron/session/durableMainHost'
 import type { NotificationStore } from '../electron/session/notificationStore'
+import type { RemoteTargetStore } from '../electron/session/remoteTargetStore'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import type { DaemonBindSpec } from './bind'
 import type { FileSessionStore } from './fileSession'
 import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
+import { createDaemonPreviewStore } from './previewStore'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
 import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
+import { buildRemoteTargetRpcMethods } from './rpc/remoteTargetMethods'
 import { createDaemonSideQuestionController } from './rpc/sideQuestionMethods'
 import { createInteractiveDaemonHandles, type InteractiveDaemonHandles } from './runtimeInteractive'
 import type { DaemonMcpOAuthHooks, DaemonProviderOAuthHooks } from './runtimeStores'
@@ -30,6 +33,7 @@ export interface StartDaemonHttpOptions {
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
   readonly notificationStore: NotificationStore
+  readonly remoteTargetStore: RemoteTargetStore
   readonly host: DurableMainHost
   readonly auth: RemoteAuth
   readonly registry: GateRegistry
@@ -89,6 +93,13 @@ export async function startDaemonHttpServer(
     hub: options.hub,
     onAudit: (line) => options.log('info', line),
   })
+  const previewStore = createDaemonPreviewStore()
+  const remoteTargetMethods = buildRemoteTargetRpcMethods({
+    remoteTargetStore: options.remoteTargetStore,
+    host: options.host,
+    onSessionIndexChanged: options.onSessionIndexChanged,
+    onAudit: (line) => options.log('info', line),
+  })
   options.bindProviderOAuth?.(providerOAuth)
   options.bindMcpOAuth?.(mcpOAuth)
   const wrappedInteractive: InteractiveDaemonHandles = {
@@ -97,6 +108,7 @@ export async function startDaemonHttpServer(
       sideQuestion.dropDevice(deviceId)
       providerOAuth.dropDevice(deviceId)
       mcpOAuth.dropDevice(deviceId)
+      previewStore.dropDevice(deviceId)
       interactive.dropDevice(deviceId)
     },
     closeAll: () => {
@@ -105,6 +117,7 @@ export async function startDaemonHttpServer(
       sideQuestion.close()
       providerOAuth.close()
       mcpOAuth.close()
+      previewStore.clear()
       interactive.closeAll()
     },
   }
@@ -135,7 +148,13 @@ export async function startDaemonHttpServer(
         options.hub.broadcastGitStatusChanged(cwd, status),
       uploads: interactive.uploads,
       db: options.db,
-      extraRpcMethods: [...sideQuestion.methods, ...providerOAuth.methods, ...mcpOAuth.methods],
+      extraRpcMethods: [
+        ...sideQuestion.methods,
+        ...providerOAuth.methods,
+        ...mcpOAuth.methods,
+        ...previewStore.methods,
+        ...remoteTargetMethods,
+      ],
       log: options.log,
     }
     const webUiManifest = options.webUiDir ? buildWebUiManifest(options.webUiDir) : null
@@ -162,6 +181,8 @@ export async function startDaemonHttpServer(
         dataDir: options.hostConfig.dataDir,
         sessionIndex: options.sessionIndex,
         getDb: options.getDb,
+        servePreview: (token, deviceId, response) =>
+          previewStore.servePreview(token, deviceId, response),
       }),
       ticketRoutes: interactive.ticketRoutes,
       upgrade: interactive.handleUpgrade,
