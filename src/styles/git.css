@@ -70,32 +70,6 @@
 }
 
 /* Action icon buttons (Search, Collapse All) */
-.git-panel-actions {
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.git-panel-action-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: var(--r-xs);
-  color: var(--mute);
-  cursor: pointer;
-  transition:
-    background 0.1s,
-    color 0.1s;
-}
-.git-panel-action-btn:hover {
-  background: var(--surface-soft);
-  color: var(--graphite);
-}
 
 .git-panel-tab {
   flex: 1;
@@ -142,10 +116,6 @@
   font-size: 10px;
   color: var(--ash);
   background: var(--surface-soft);
-}
-
-.git-branch-chip {
-  color: var(--graphite);
 }
 
 .git-warning-chip {
@@ -1014,17 +984,9 @@
   background: rgba(248, 113, 113, 0.15);
   color: var(--status-deleted);
 }
-.git-badge-r {
-  background: rgba(167, 139, 250, 0.15);
-  color: #a78bfa;
-}
 .git-badge-u {
   background: rgba(148, 163, 184, 0.12);
   color: #94a3b8;
-}
-.git-badge-conflict {
-  background: rgba(251, 146, 60, 0.15);
-  color: #fb923c;
 }
 
 .git-file-delta {
@@ -1440,97 +1402,6 @@
 
 /* ─── Right panel ─────────────────────────────────────────────────────── */
 
-.rp-container {
-  border-radius: var(--r-lg);
-  margin: 0 8px 8px 0;
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  overflow: hidden;
-  background: var(--canvas);
-}
-
-.rp-sidebar-tabs {
-  padding: 8px 8px 0 8px;
-  gap: 8px;
-  display: flex;
-  flex-shrink: 0;
-  height: 40px;
-  background: var(--canvas);
-}
-
-.rp-sidebar-tab {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 100%;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--r-md);
-  background: transparent;
-  color: var(--ash);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background 0.12s,
-    color 0.12s;
-}
-
-.rp-sidebar-tab:last-child {
-  border-right: 0;
-}
-
-.rp-sidebar-tab:hover {
-  background: var(--surface-card);
-  color: var(--ink-soft);
-}
-
-.rp-sidebar-tab.is-active {
-  color: var(--ink);
-  background: var(--surface-card);
-}
-
-.rp-sidebar-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--canvas);
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color 0.12s;
-}
-.rp-sidebar-content:hover {
-  scrollbar-color: var(--text-tertiary) transparent;
-}
-.rp-sidebar-content::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-  transition: width 0.12s;
-}
-.rp-sidebar-content:hover::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.rp-sidebar-content::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 3px;
-}
-.rp-sidebar-content:hover::-webkit-scrollbar-thumb {
-  background: var(--text-tertiary);
-}
-.rp-sidebar-content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.rp-sidebar-content > .git-panel {
-  min-width: 0;
-  max-width: none;
-  background: var(--canvas);
-}
-
 .rp-badge {
   display: inline-flex;
   align-items: center;
@@ -1550,302 +1421,7 @@
 
 /* ─── Hooks panel ───────────────────────────────────────────────────────────── */
 
-.hooks-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-}
-
-.hooks-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px 6px;
-  border-bottom: 1px solid var(--hairline);
-  gap: 8px;
-}
-
-.hooks-panel-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--graphite);
-  margin: 0;
-}
-
-.hooks-panel-header-actions {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.hooks-panel-icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: var(--r-xs, 4px);
-  color: var(--mute);
-  cursor: pointer;
-  transition:
-    background 0.1s,
-    color 0.1s;
-}
-.hooks-panel-icon-btn:hover {
-  background: var(--surface-soft);
-  color: var(--graphite);
-}
-.hooks-panel-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.hooks-panel-icon-btn-danger:hover {
-  color: var(--bad);
-  background: var(--bad-subtle, var(--surface-soft));
-}
-
-.hooks-panel-error {
-  padding: 6px 10px;
-  font-size: 11px;
-  color: var(--bad);
-  background: var(--bad-subtle, rgba(255, 60, 60, 0.08));
-  border-bottom: 1px solid var(--hairline);
-}
-
-.hooks-panel-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 6px;
-}
-
-.hooks-panel-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px;
-  font-size: 12px;
-  color: var(--ash);
-  text-align: center;
-}
-
-.hooks-panel-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-sm, 6px);
-  margin-bottom: 6px;
-  background: var(--canvas);
-}
-
-.hooks-panel-item-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.hooks-panel-item-title {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--graphite);
-  margin-bottom: 2px;
-}
-
-.hooks-panel-item-description {
-  font-size: 11px;
-  color: var(--ash);
-  margin: 2px 0 4px;
-}
-
-.hooks-panel-item-meta {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.hooks-event-badge {
-  display: inline-block;
-  padding: 1px 6px;
-  font-size: 10px;
-  border-radius: var(--r-xs, 4px);
-  font-family: var(--mono);
-  white-space: nowrap;
-}
-.hooks-event-badge-file {
-  background: rgba(56, 132, 255, 0.12);
-  color: #3884ff;
-}
-.hooks-event-badge-tool {
-  background: rgba(147, 51, 234, 0.12);
-  color: #9333ea;
-}
-.hooks-event-badge-lifecycle {
-  background: rgba(34, 197, 94, 0.12);
-  color: var(--status-added);
-}
-.hooks-event-badge-manual {
-  background: rgba(107, 114, 128, 0.12);
-  color: #6b7280;
-}
-
-.hooks-action-badge {
-  display: inline-block;
-  padding: 1px 6px;
-  font-size: 10px;
-  border-radius: var(--r-xs, 4px);
-  background: var(--surface-soft);
-  color: var(--ash);
-  font-family: var(--mono);
-  white-space: nowrap;
-}
-
-.hooks-panel-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.hooks-toggle-btn {
-  padding: 2px 8px;
-  font-size: 10px;
-  font-weight: 500;
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-xs, 4px);
-  cursor: pointer;
-  transition:
-    background 0.1s,
-    color 0.1s;
-}
-.hooks-toggle-btn.is-enabled {
-  background: var(--status-added);
-  color: #fff;
-  border-color: var(--status-added);
-}
-.hooks-toggle-btn.is-disabled {
-  background: transparent;
-  color: var(--mute);
-}
-.hooks-toggle-btn.is-enabled:hover {
-  background: #16a34a;
-}
-.hooks-toggle-btn.is-disabled:hover {
-  background: var(--surface-soft);
-}
-
 /* Hooks form */
-.hooks-panel-form {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.hooks-panel-form-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.hooks-panel-form-header h4 {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--graphite);
-}
-
-.hooks-panel-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
-  color: var(--graphite);
-}
-
-.hooks-panel-input,
-.hooks-panel-select,
-.hooks-panel-textarea {
-  font-size: 11px;
-  padding: 5px 8px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-xs, 4px);
-  background: var(--canvas);
-  color: var(--graphite);
-  font-family: inherit;
-}
-.hooks-panel-input:focus,
-.hooks-panel-select:focus,
-.hooks-panel-textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.hooks-panel-textarea {
-  resize: vertical;
-  min-height: 40px;
-}
-.hooks-panel-textarea-lg {
-  min-height: 100px;
-}
-
-.hooks-panel-select {
-  cursor: pointer;
-}
-
-.hooks-panel-checkbox {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--graphite);
-  cursor: pointer;
-}
-
-.hooks-panel-form-actions {
-  display: flex;
-  gap: 6px;
-  padding-top: 4px;
-}
-
-.hooks-panel-save-btn {
-  padding: 5px 14px;
-  font-size: 11px;
-  background: var(--accent);
-  color: #fff;
-  border: none;
-  border-radius: var(--r-xs, 4px);
-  cursor: pointer;
-  font-weight: 500;
-}
-.hooks-panel-save-btn:hover {
-  opacity: 0.9;
-}
-.hooks-panel-save-btn:disabled {
-  opacity: 0.6 !important;
-  cursor: not-allowed;
-}
-
-.hooks-panel-cancel-btn {
-  padding: 5px 14px;
-  font-size: 11px;
-  background: transparent;
-  color: var(--mute);
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-xs, 4px);
-  cursor: pointer;
-}
-.hooks-panel-cancel-btn:hover {
-  background: var(--surface-soft);
-}
-.hooks-panel-cancel-btn:disabled {
-  opacity: 0.6 !important;
-  cursor: not-allowed;
-}
 
 /* ─── Diff viewer overlay ────────────────────────────────────────────────────── */
 
@@ -2151,32 +1727,6 @@
 }
 .ftree-row:hover .ftree-chevron {
   color: var(--graphite, #ccc);
-}
-
-.ftree-delete-btn {
-  width: 22px;
-  height: 22px;
-  margin-right: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 22px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ash);
-  opacity: 0;
-  cursor: pointer;
-}
-
-.ftree-item:hover .ftree-delete-btn,
-.ftree-delete-btn:focus-visible {
-  opacity: 1;
-}
-
-.ftree-delete-btn:hover {
-  background: color-mix(in srgb, var(--danger) 16%, transparent);
-  color: var(--danger);
 }
 
 .ftree-name {
@@ -2726,11 +2276,6 @@
   color: var(--ash);
 }
 
-.fsearch-footer-searching {
-  font-style: italic;
-  color: var(--ash);
-}
-
 /* ── Text-search results ──────────────────────────────────────────────── */
 
 /* One file group (header + matching lines) */
@@ -2836,9 +2381,6 @@
 }
 
 /* Spinner placeholder */
-.fsearch-searching-spinner {
-  font-style: italic;
-}
 
 /* ─── Tool card: file chip with icon ────────────────────────────────────────── */
 
@@ -2876,16 +2418,6 @@
 }
 
 /* ── RightPanel mounted/hidden tabs & Overview surface ──────────────────── */
-.rp-tab-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
-.rp-tab-panel[hidden] {
-  display: none;
-}
 
 .rp-overview {
   display: flex;

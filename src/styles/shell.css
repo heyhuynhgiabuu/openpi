@@ -786,12 +786,6 @@
 }
 
 /* Legacy — keep for backward compat if referenced */
-.wordmark {
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.2px;
-  color: var(--ink);
-}
 .workspace-name {
   font-size: 14px;
   color: var(--graphite);
@@ -799,11 +793,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 280px;
-}
-.streaming-dot {
-  color: var(--ink);
-  font-size: 24px;
-  line-height: 1;
 }
 .session-name-btn {
   padding: 2px 8px;
@@ -891,57 +880,8 @@
   color: var(--ink);
   background: var(--surface-soft);
 }
-body.panel-dragging .panel-drag-grip {
-  cursor: grabbing;
-}
 
 /* ── Drop zones (appear during drag) ────────────────────────────────── */
-.panel-drop-zone {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 45%;
-  z-index: 200;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  border-radius: 6px;
-  transition:
-    opacity 120ms,
-    background 120ms;
-}
-.panel-drop-zone--left {
-  left: 4px;
-}
-.panel-drop-zone--right {
-  right: 4px;
-}
-.panel-drop-zone.is-over {
-  opacity: 1;
-  background: rgba(59, 130, 246, 0.07);
-  outline: 2px dashed rgba(59, 130, 246, 0.35);
-  outline-offset: -3px;
-}
-.panel-drop-zone-hint {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--accent);
-  background: rgba(59, 130, 246, 0.12);
-  padding: 4px 12px;
-  border-radius: 99px;
-  opacity: 0;
-  transition: opacity 120ms;
-}
-.panel-drop-zone.is-over .panel-drop-zone-hint {
-  opacity: 1;
-}
-body.panel-dragging {
-  cursor: grabbing;
-  user-select: none;
-}
 
 /* ── Resize handles ───────────────────────────────────────────────────── */
 .resize-handle {
@@ -1349,10 +1289,6 @@ body.panel-dragging {
   background: var(--surface-card);
   color: var(--ink-soft);
 }
-.gh-btn--active {
-  color: var(--ink);
-  background: var(--surface-card);
-}
 
 /* Common controls */
 .eyebrow {
@@ -1421,18 +1357,6 @@ body.panel-dragging {
 }
 .button-ghost.danger {
   color: var(--danger);
-}
-.icon-button {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--graphite);
-  border-color: transparent;
-}
-.icon-button:hover {
-  color: var(--ink);
-  background: var(--surface-soft);
 }
 
 /* Workspace rail */
@@ -1718,17 +1642,6 @@ body.panel-dragging {
 }
 
 /* Menus */
-.menu-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
-  width: 200px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-lg);
-  background: var(--surface-soft);
-  padding: 8px;
-}
 .menu-label {
   padding: 8px 10px 5px;
   color: var(--mute);
@@ -1736,35 +1649,6 @@ body.panel-dragging {
   font-weight: 650;
   letter-spacing: 0.25px;
   text-transform: uppercase;
-}
-.menu-divider {
-  height: 1px;
-  background: var(--hairline);
-  margin: 6px 4px;
-}
-.menu-button {
-  width: 100%;
-  min-height: 34px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: none;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--ink-soft);
-  padding: 0 10px;
-  text-align: left;
-  cursor: pointer;
-  font-size: 14px;
-}
-.menu-button:hover {
-  background: var(--surface-card);
-  color: var(--ink);
-}
-.menu-check {
-  width: 18px;
-  color: var(--mute);
-  font-size: 10px;
 }
 
 /* Model selector */
