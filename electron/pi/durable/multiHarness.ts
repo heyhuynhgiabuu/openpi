@@ -1,5 +1,4 @@
-import type { Context } from '@earendil-works/chord/context'
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context'
 import { Harness, type Conversation } from '@earendil-works/pi-durable'
 import { slashCommandsOf } from './commands'
 import { attachDurableEvents, watchConversationSettled } from './events'
@@ -7,18 +6,15 @@ import { conversationIdOf } from './ids'
 import { importSessionInto } from './importer'
 import { initLifecycleAbort } from './lifecycleAbort'
 import * as ops from './multiHarnessOps'
-import type { TrackedConversation } from './multiHarnessOps'
 import * as mcp from './multiHarnessMcp'
 import * as readOps from './multiHarnessReadOps'
 import { createSubagentRuntimeActions } from './subagentMessage'
 import { effectiveAgentCwd } from './multiHarnessEnv'
 import { onForkOrchestratorReset } from './orchestratorDoc'
-import {
-  createOrchestratorHarnessActions,
-  resetOrchestratorIfIdleBeforeSubmit,
-} from './orchestratorHarnessOps'
+import * as orchOps from './orchestratorHarnessOps'
 import { inheritConversationPolicyOnCreate } from './policyDoc'
 import { createMultiHarnessEnvironment } from './multiHarnessSetup'
+import { releaseMultiHarnessDeps, releaseMultiHarnessOnFailure } from './release'
 import type * as types from './multiHarnessTypes'
 import * as viewOps from './multiHarnessView'
 import { expandInput } from './sections'
@@ -27,7 +23,7 @@ const ctx: Context = BACKGROUND_CONTEXT
 export async function openMultiDurableHarness(
   options: types.MultiDurableHarnessOptions
 ): Promise<types.MultiDurableHarness> {
-  const tracked = new Map<number, TrackedConversation>()
+  const tracked = new Map<number, ops.TrackedConversation>()
   const childWorkspaces = new Map<number, string>()
   const activeStops = new Set<() => Promise<void>>()
   const orchRefreshers = new Map<number, Set<() => void>>()
@@ -37,34 +33,47 @@ export async function openMultiDurableHarness(
   const workspaceOf = (conversationId: number): string | null =>
     tracked.get(conversationId)?.cwd ?? childWorkspaces.get(conversationId) ?? null
   const env = createMultiHarnessEnvironment(options, workspaceOf, ctx)
-  await env.installCodingTools()
-  const codemode = env.installCodemode()
-  const closeMcp = await env.installMcp()
-  await env.installDesktopTools()
+  const { codemode, harness, abort } = await (async () => {
+    let cm: { close(): Promise<void> } | undefined
+    let h: Harness | undefined
+    try {
+      await env.installCodingTools()
+      cm = env.installCodemode()
+      await env.installMcp()
+      await env.installDesktopTools()
+      h = await Harness.open(
+        options.storage,
+        {
+          models: options.models,
+          registry: env.registry,
+          settings: { compaction: options.compaction ?? {} },
+          env: (target, envCtx) => env.envController.resolveHarnessEnv(target, envCtx),
+          conversationCreated: async (tx, conversation) => {
+            const ownerId = conversation.owner?.conversationId
+            const parentCwd = ownerId !== undefined ? workspaceOf(Number(ownerId)) : null
+            if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
+            await env.envController.inheritOnCreate(tx, conversation)
+            await onForkOrchestratorReset(tx, conversation)
+            await inheritConversationPolicyOnCreate(tx, conversation)
+          },
+          onReport: (report) => options.onReport?.(report),
+        },
+        ctx
+      )
+      env.bindHarness(h)
+      return {
+        codemode: cm,
+        harness: h,
+        abort: await initLifecycleAbort(h, options, tracked, env, ctx),
+      }
+    } catch (error) {
+      tracked.clear()
+      childWorkspaces.clear()
+      return releaseMultiHarnessOnFailure(env, error, ctx, h, cm?.close)
+    }
+  })()
 
-  const harness = await Harness.open(
-    options.storage,
-    {
-      models: options.models,
-      registry: env.registry,
-      settings: { compaction: options.compaction ?? {} },
-      env: (target, envCtx) => env.envController.resolveHarnessEnv(target, envCtx),
-      conversationCreated: async (tx, conversation) => {
-        const ownerId = conversation.owner?.conversationId
-        const parentCwd = ownerId !== undefined ? workspaceOf(Number(ownerId)) : null
-        if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
-        await env.envController.inheritOnCreate(tx, conversation)
-        await onForkOrchestratorReset(tx, conversation)
-        await inheritConversationPolicyOnCreate(tx, conversation)
-      },
-      onReport: (report) => options.onReport?.(report),
-    },
-    ctx
-  )
-  env.bindHarness(harness)
-  const abort = await initLifecycleAbort(harness, options, tracked, env, ctx)
-
-  const requireTracked = (id: number): TrackedConversation => {
+  const requireTracked = (id: number): ops.TrackedConversation => {
     const entry = tracked.get(id)
     if (!entry) throw new Error(`Durable conversation ${id} is not open`)
     return entry
@@ -72,7 +81,7 @@ export async function openMultiDurableHarness(
   const hydrate = (id: number, ws: string) => env.envController.hydrateFromWorkspaceKey(id, ws)
   const registerConversation = (conv: Conversation, cwd: string, branches?: Conversation[]) =>
     mcp.registerTrackedEntry(tracked, hydrate, conv, cwd, branches)
-  const toState = (entry: TrackedConversation): Promise<types.ManagedConversationState> =>
+  const toState = (entry: ops.TrackedConversation): Promise<types.ManagedConversationState> =>
     mcp.toManagedConversationState(entry, ctx)
 
   const trackStop = (fn: () => Promise<void>): (() => Promise<void>) => {
@@ -117,7 +126,6 @@ export async function openMultiDurableHarness(
       await mcpIso.reconcile(tracked.values())
       return toState(entry)
     },
-
     openConversation: async (input: types.OpenConversationInput) => {
       await env.syncWorkspaceTrust(input.cwd)
       return toState(
@@ -140,17 +148,17 @@ export async function openMultiDurableHarness(
     listOpenConversationIds: () => [...tracked.keys()],
     prompt: async (id, content, requestId) => {
       await env.permissions.clearTurnSkipPreApply(id)
-      await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
+      await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
       return ops.promptConversation(requireTracked(id), content, ctx, requestId)
     },
     submitPrompt: async (id, content, requestId) => {
       await env.permissions.clearTurnSkipPreApply(id)
-      await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
+      await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
       return ops.submitPromptConversation(requireTracked(id), content, ctx, requestId)
     },
     queue: async (id, content, mode, displayText, requestId) => {
       await env.permissions.clearTurnSkipPreApply(id)
-      await resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
+      await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
       return ops.queueConversation(requireTracked(id), content, mode, ctx, displayText, requestId)
     },
     abortSubmission: (id, submissionId) =>
@@ -158,7 +166,7 @@ export async function openMultiDurableHarness(
     getImageProcessor: () => env.getImageProcessor(),
     abort,
     configure: (id, change) => ops.configureConversation(requireTracked(id), change, ctx),
-    ...createOrchestratorHarnessActions(harness, options.models, ctx, notifyOrchWatch),
+    ...orchOps.createOrchestratorHarnessActions(harness, options.models, ctx, notifyOrchWatch),
     compact: (id, instructions) =>
       ops.compactConversation(harness, requireTracked(id), instructions, ctx),
     async executeBash(id, command, bash) {
@@ -280,16 +288,10 @@ export async function openMultiDurableHarness(
       try {
         await harness.close(ctx)
       } finally {
-        await Promise.allSettled([
-          env.closeFileSearches(),
-          closeMcp?.(),
-          codemode.close(),
-          env.envController.close(),
-        ])
+        await releaseMultiHarnessDeps(env, codemode.close)
         tracked.clear()
         childWorkspaces.clear()
         mcpIso.clear()
-        env.clearCaches()
       }
     },
   }

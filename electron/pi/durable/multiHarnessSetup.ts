@@ -50,6 +50,7 @@ export interface MultiHarnessEnvironment {
   evictRemoteTarget(targetId: string): void
   installCodemode(): { close(): Promise<void> }
   installMcp(): Promise<(() => Promise<void>) | undefined>
+  closeMcp(): Promise<void>
   reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
   syncWorkspaceTrust(workspacePath: string): Promise<void>
   foreignMcpExtensionsFor(workspacePath: string): string[]
@@ -268,6 +269,7 @@ export function createMultiHarnessEnvironment(
       await mcpController.sync(options.initialWorkspacePath ?? '')
       return () => mcpController.close()
     },
+    closeMcp: () => mcpController.close(),
     async reloadMcp(reloadOptions) {
       customizationsCache.clear()
       await mcpController.reloadGlobal(reloadOptions)
