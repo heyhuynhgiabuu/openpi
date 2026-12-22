@@ -1,97 +1,35 @@
-import type { McpOAuthConfig } from '@earendil-works/pi-mcp'
 import {
-  completeMcpSignIn,
   createMcpAuthProvider,
-  listenForLoopbackSignIn,
   McpOAuthAuthorizationRequiredError,
-  McpSignInCancelledError,
-  startMcpSignIn,
-  waitForLoopbackSignIn,
+  responseFromRedirectUrl,
   type McpAuthProvider,
-  type McpOAuthSettings,
   type OAuthChallenge,
 } from '@earendil-works/pi-mcp/oauth'
-import type { McpMutationResult, McpOAuthStatus } from '../../src/lib/ipc'
-import { loadDurableMcpConfig, type DurableHttpMcpServer } from '../pi/durable/mcpConfig'
-import type { McpOAuthStore } from './mcpOAuthStore'
+import type { McpMutationResult, McpOAuthEvent, McpOAuthStatus } from '../../src/lib/ipc'
+import type { DurableHttpMcpServer } from '../pi/durable/mcpConfig'
+import { executeAsyncMcpSignIn } from './mcpOAuthAsync'
 import {
-  canonicalMcpServerUrl,
-  isOAuthEligibleHttpServer,
-  isSafeOAuthAuthorizationUrl,
-} from './mcpOAuthUrl'
-import { redact } from './secretRedact'
+  buildMcpOAuthSettings,
+  cancelEntriesForOwner,
+  createInFlightSignIn,
+  findEntriesByServerName,
+  MAX_ACTIVE_SIGN_INS_GLOBAL,
+  MAX_ACTIVE_SIGN_INS_PER_DEVICE,
+  resolveHttpServerByName,
+  sanitizeOAuthError,
+  type InFlightSignIn,
+  type McpAsyncSignInStartResult,
+  type McpOAuthActionContext,
+  type McpSubmitRedirectResult,
+} from './mcpOAuthHelpers'
+import type { McpOAuthStore } from './mcpOAuthStore'
+import { executeSyncMcpSignIn } from './mcpOAuthSync'
+import { canonicalMcpServerUrl, isOAuthEligibleHttpServer } from './mcpOAuthUrl'
 
-/**
- * Desktop-only OAuth manager for HTTP MCP servers.
- * Never accepts raw URLs from the renderer; resolves server config from disk via
- * `loadDurableMcpConfig`, validates authorization URLs, and scrubs secrets from errors.
- */
+export { buildMcpOAuthSettings, sanitizeOAuthError, type McpOAuthActionContext }
 
-const SIGN_IN_TIMEOUT_MS = 5 * 60_000
-
-interface InFlightSignIn {
-  serverName: string
-  controller: AbortController
-  done: Promise<void>
-}
-
-export interface McpOAuthActionContext {
-  agentDir: string
-  cwd: string | null
-  workspaceTrusted: boolean
-  openExternal?: (url: string) => Promise<void>
-  reloadMcp: (options?: { forceWorkspaces?: boolean }) => Promise<void>
-}
-
-export function buildMcpOAuthSettings(oauth?: McpOAuthConfig): McpOAuthSettings {
-  if (!oauth) return {}
-  const settings: McpOAuthSettings = {}
-  if (oauth.clientId !== undefined) settings.clientId = oauth.clientId
-  if (oauth.clientSecret !== undefined) settings.clientSecret = oauth.clientSecret
-  if (oauth.callbackPort !== undefined) settings.callbackPort = oauth.callbackPort
-  if (oauth.callbackUrl !== undefined) settings.callbackUrl = oauth.callbackUrl
-  if (oauth.scope !== undefined) settings.scope = oauth.scope
-  if (oauth.clientName !== undefined) settings.clientName = oauth.clientName
-  if (oauth.clientRegistration === 'auto' || oauth.clientRegistration === 'dcr') {
-    settings.clientRegistration = oauth.clientRegistration
-  }
-  if (oauth.authServerMetadataUrl !== undefined) {
-    settings.authServerMetadataUrl = new URL(oauth.authServerMetadataUrl)
-  }
-  return settings
-}
-
-function sanitizeOAuthError(error: unknown, clientSecret?: string): string {
-  const raw = error instanceof Error ? error.message : 'MCP OAuth sign-in failed.'
-  let cleaned = redact(raw)
-  if (clientSecret && clientSecret.length > 0) {
-    cleaned = cleaned.split(clientSecret).join('[REDACTED]')
-  }
-  const firstLine = cleaned.split(/\r?\n/)[0]?.trim() ?? ''
-  if (!firstLine) return 'MCP OAuth sign-in failed.'
-  return firstLine.length > 220 ? `${firstLine.slice(0, 219)}…` : firstLine
-}
-
-function resolveHttpServerByName(
-  serverName: string,
-  ctx: Pick<McpOAuthActionContext, 'agentDir' | 'cwd' | 'workspaceTrusted'>
-): { server: DurableHttpMcpServer; canonicalUrl: string } | { error: string } {
-  const cfg = loadDurableMcpConfig({
-    agentDir: ctx.agentDir,
-    workspacePath: ctx.cwd ?? '',
-    projectTrusted: Boolean(ctx.cwd && ctx.workspaceTrusted),
-  })
-  const found = cfg.servers.find((s) => s.name === serverName)
-  if (!found || found.transport !== 'http') {
-    return { error: `HTTP MCP server "${serverName}" is not configured or not trusted.` }
-  }
-  if (!isOAuthEligibleHttpServer(found)) {
-    return { error: `MCP server "${serverName}" uses a static Authorization header, not OAuth.` }
-  }
-  const canonicalUrl = canonicalMcpServerUrl(found.url)
-  if (!canonicalUrl) return { error: `MCP server "${serverName}" has an invalid HTTP URL.` }
-  return { server: found, canonicalUrl }
-}
+const CIPHER_UNAVAILABLE_ERROR = 'Credential encryption is unavailable; cannot store OAuth tokens.'
+const CONFLICT_ERROR = 'Another device is already signing in to this MCP server.'
 
 export class McpOAuthManager {
   private readonly store: McpOAuthStore
@@ -108,25 +46,21 @@ export class McpOAuthManager {
     if (!isOAuthEligibleHttpServer(server)) return undefined
     const canonicalUrl = canonicalMcpServerUrl(server.url)
     if (!canonicalUrl) return undefined
-
     const inner = createMcpAuthProvider({
       serverUrl: canonicalUrl,
       store: this.store.forServer(canonicalUrl),
       clientName: 'OpenPi',
       settings: () => buildMcpOAuthSettings(server.oauth),
       onChallenge: (challenge) => {
-        // Only record challenge metadata; do NOT mark authRequired yet because auto-refresh may succeed.
         this.challengesByUrl.set(canonicalUrl, challenge)
       },
     })
-
     const wrapped: McpAuthProvider = {
       token: () => inner.token(),
       onUnauthorized: async (ctx) => {
         try {
           await inner.onUnauthorized?.(ctx)
-          this.authRequiredUrls.delete(canonicalUrl)
-          this.challengesByUrl.delete(canonicalUrl)
+          this.clearAuthFlags(canonicalUrl)
         } catch (error) {
           if (error instanceof McpOAuthAuthorizationRequiredError) {
             this.authRequiredUrls.add(canonicalUrl)
@@ -146,9 +80,7 @@ export class McpOAuthManager {
 
   onServerConnected(serverUrl: string): void {
     const canonicalUrl = canonicalMcpServerUrl(serverUrl)
-    if (!canonicalUrl) return
-    this.authRequiredUrls.delete(canonicalUrl)
-    this.challengesByUrl.delete(canonicalUrl)
+    if (canonicalUrl) this.clearAuthFlags(canonicalUrl)
   }
 
   onAuthRequired(serverUrl: string): void {
@@ -156,100 +88,169 @@ export class McpOAuthManager {
     if (canonicalUrl) this.authRequiredUrls.add(canonicalUrl)
   }
 
+  getInFlightOwnerByServerName(serverName: string): string | undefined {
+    return findEntriesByServerName(this.inFlightByUrl, serverName)[0]?.ownerId
+  }
+
+  hasOtherOwnerByServerName(serverName: string, ownerId: string): boolean {
+    return findEntriesByServerName(this.inFlightByUrl, serverName).some(
+      (e) => e.ownerId !== ownerId
+    )
+  }
+
+  getInFlightOwnerByCanonicalUrl(canonicalUrl: string): string | undefined {
+    return this.inFlightByUrl.get(canonicalUrl)?.ownerId
+  }
+
+  resolveCanonicalUrl(
+    serverName: string,
+    ctx: Pick<McpOAuthActionContext, 'agentDir' | 'cwd' | 'workspaceTrusted'>
+  ): string | null {
+    const resolved = resolveHttpServerByName(serverName, ctx)
+    return 'error' in resolved ? null : resolved.canonicalUrl
+  }
+
   cancelSignIn(serverName: string): void {
-    for (const entry of this.inFlightByUrl.values()) {
-      if (entry.serverName === serverName) entry.controller.abort()
+    for (const entry of findEntriesByServerName(this.inFlightByUrl, serverName)) {
+      entry.controller.abort()
     }
+  }
+
+  cancelSignInForOwner(
+    serverName: string,
+    ownerId: string
+  ): 'cancelled' | 'forbidden' | 'not_found' {
+    return cancelEntriesForOwner(this.inFlightByUrl, serverName, ownerId)
+  }
+
+  async cancelSignInAndWait(serverName: string): Promise<void> {
+    const matches = findEntriesByServerName(this.inFlightByUrl, serverName)
+    for (const entry of matches) entry.controller.abort()
+    await Promise.allSettled(matches.map((entry) => entry.done))
+  }
+
+  cancelSignInsByOwner(ownerId: string): void {
+    for (const entry of this.inFlightByUrl.values()) {
+      if (entry.ownerId === ownerId) entry.controller.abort()
+    }
+  }
+
+  private clearAuthFlags(canonicalUrl: string): void {
+    this.authRequiredUrls.delete(canonicalUrl)
+    this.challengesByUrl.delete(canonicalUrl)
+  }
+
+  private createEntry(serverName: string, canonicalUrl: string, ownerId?: string) {
+    const created = createInFlightSignIn(serverName, canonicalUrl, ownerId)
+    this.inFlightByUrl.set(canonicalUrl, created.entry)
+    return created
+  }
+
+  private countOwnerSignIns(ownerId: string): number {
+    let count = 0
+    for (const entry of this.inFlightByUrl.values()) {
+      if (entry.ownerId === ownerId) count += 1
+    }
+    return count
+  }
+
+  private releaseEntry(canonicalUrl: string, entry: InFlightSignIn): void {
+    if (this.inFlightByUrl.get(canonicalUrl) === entry) this.inFlightByUrl.delete(canonicalUrl)
+  }
+
+  async startAsyncSignIn(
+    serverName: string,
+    ctx: McpOAuthActionContext,
+    opts: {
+      ownerId: string
+      onEvent: (event: McpOAuthEvent) => void
+      startupTimeoutMs?: number
+      shouldAbort?: () => boolean
+    }
+  ): Promise<McpAsyncSignInStartResult> {
+    if (!(await this.store.isCipherAvailable())) {
+      return { kind: 'error', error: CIPHER_UNAVAILABLE_ERROR }
+    }
+    const resolved = resolveHttpServerByName(serverName, ctx)
+    if ('error' in resolved) return { kind: 'error', error: resolved.error }
+    const { server, canonicalUrl } = resolved
+    const prior = this.inFlightByUrl.get(canonicalUrl)
+    if (prior) {
+      if (prior.ownerId !== opts.ownerId) return { kind: 'conflict', error: CONFLICT_ERROR }
+      prior.controller.abort()
+      await prior.done
+    }
+    if (this.inFlightByUrl.has(canonicalUrl)) return { kind: 'conflict', error: CONFLICT_ERROR }
+    if (
+      this.inFlightByUrl.size >= MAX_ACTIVE_SIGN_INS_GLOBAL ||
+      this.countOwnerSignIns(opts.ownerId) >= MAX_ACTIVE_SIGN_INS_PER_DEVICE
+    ) {
+      return { kind: 'too_many', error: 'Too many MCP sign-ins are already in progress.' }
+    }
+    const { entry, resolveDone } = this.createEntry(serverName, canonicalUrl, opts.ownerId)
+    return executeAsyncMcpSignIn({
+      entry,
+      serverName,
+      canonicalUrl,
+      serverStore: this.store.forServer(canonicalUrl),
+      settings: buildMcpOAuthSettings(server.oauth),
+      clientSecret: server.oauth?.clientSecret,
+      challenge: this.challengesByUrl.get(canonicalUrl),
+      startupTimeoutMs: opts.startupTimeoutMs,
+      shouldAbort: opts.shouldAbort,
+      reloadMcp: ctx.reloadMcp,
+      onAuthorized: () => this.clearAuthFlags(canonicalUrl),
+      onEvent: opts.onEvent,
+      releaseEntry: () => this.releaseEntry(canonicalUrl, entry),
+      resolveDone,
+    })
+  }
+
+  submitRedirectUrl(serverName: string, rawUrl: string, ownerId: string): McpSubmitRedirectResult {
+    const matching = findEntriesByServerName(this.inFlightByUrl, serverName)
+    if (matching.length === 0) return { kind: 'not_found' }
+    const entry = matching.find((e) => e.ownerId === ownerId)
+    if (!entry) return { kind: 'forbidden' }
+    if (entry.phase === 'completing') return { kind: 'ok' }
+    if (entry.phase !== 'waiting' || !entry.authorization || !entry.resolveManualUrl) {
+      return { kind: 'error', error: 'Sign-in is not ready for a redirect URL yet.' }
+    }
+    try {
+      responseFromRedirectUrl(rawUrl, entry.authorization)
+    } catch (error) {
+      return { kind: 'error', error: sanitizeOAuthError(error) }
+    }
+    entry.phase = 'completing'
+    const resolveManual = entry.resolveManualUrl
+    entry.resolveManualUrl = undefined
+    resolveManual(rawUrl)
+    return { kind: 'ok' }
   }
 
   async signIn(serverName: string, ctx: McpOAuthActionContext): Promise<McpMutationResult> {
     if (!(await this.store.isCipherAvailable())) {
-      return {
-        ok: false,
-        error: 'OS credential encryption (safeStorage) is unavailable; cannot store OAuth tokens.',
-      }
+      return { ok: false, error: CIPHER_UNAVAILABLE_ERROR }
     }
     const resolved = resolveHttpServerByName(serverName, ctx)
     if ('error' in resolved) return { ok: false, error: resolved.error }
     const { server, canonicalUrl } = resolved
-
     const prior = this.inFlightByUrl.get(canonicalUrl)
     if (prior) {
       prior.controller.abort()
       await prior.done
     }
-
-    const controller = new AbortController()
-    let resolveDone: () => void = () => undefined
-    const done = new Promise<void>((r) => {
-      resolveDone = r
+    const { entry, resolveDone } = this.createEntry(serverName, canonicalUrl)
+    return executeSyncMcpSignIn({
+      entry,
+      server,
+      canonicalUrl,
+      serverStore: this.store.forServer(canonicalUrl),
+      challenge: this.challengesByUrl.get(canonicalUrl),
+      ctx,
+      onAuthorized: () => this.clearAuthFlags(canonicalUrl),
+      releaseEntry: () => this.releaseEntry(canonicalUrl, entry),
+      resolveDone,
     })
-    const entry: InFlightSignIn = { serverName, controller, done }
-    this.inFlightByUrl.set(canonicalUrl, entry)
-
-    const timer = setTimeout(() => controller.abort(), SIGN_IN_TIMEOUT_MS)
-    try {
-      const settings = buildMcpOAuthSettings(server.oauth)
-      const serverStore = this.store.forServer(canonicalUrl)
-      const loopback = await listenForLoopbackSignIn({
-        serverUrl: canonicalUrl,
-        store: serverStore,
-        settings,
-      })
-      try {
-        const start = await startMcpSignIn({
-          serverUrl: canonicalUrl,
-          store: serverStore,
-          settings,
-          clientName: 'OpenPi',
-          redirectUrl: loopback.redirectUrl,
-          challenge: this.challengesByUrl.get(canonicalUrl),
-          signal: controller.signal,
-        })
-        if (start.kind === 'redirect') {
-          if (!isSafeOAuthAuthorizationUrl(start.authorizationUrl)) {
-            return {
-              ok: false,
-              error: 'Authorization server returned an unsafe redirect URL (HTTPS required).',
-            }
-          }
-          if (!ctx.openExternal) {
-            return { ok: false, error: 'Desktop browser launcher is unavailable.' }
-          }
-          await ctx.openExternal(start.authorizationUrl)
-          const response = await waitForLoopbackSignIn({
-            callback: loopback.callback,
-            authorization: start,
-            signal: controller.signal,
-          })
-          await completeMcpSignIn({
-            serverUrl: canonicalUrl,
-            store: serverStore,
-            settings,
-            clientName: 'OpenPi',
-            redirectUrl: loopback.redirectUrl,
-            authorization: start,
-            response,
-            signal: controller.signal,
-          })
-        }
-      } finally {
-        await loopback.callback.close().catch(() => undefined)
-      }
-      this.authRequiredUrls.delete(canonicalUrl)
-      this.challengesByUrl.delete(canonicalUrl)
-      await ctx.reloadMcp({ forceWorkspaces: true })
-      return { ok: true }
-    } catch (error) {
-      if (error instanceof McpSignInCancelledError || controller.signal.aborted) {
-        return { ok: false, cancelled: true }
-      }
-      return { ok: false, error: sanitizeOAuthError(error, server.oauth?.clientSecret) }
-    } finally {
-      clearTimeout(timer)
-      if (this.inFlightByUrl.get(canonicalUrl) === entry) this.inFlightByUrl.delete(canonicalUrl)
-      resolveDone()
-    }
   }
 
   async signOut(serverName: string, ctx: McpOAuthActionContext): Promise<McpMutationResult> {
@@ -262,8 +263,7 @@ export class McpOAuthManager {
       await prior.done
     }
     await this.store.clearServer(canonicalUrl)
-    this.authRequiredUrls.delete(canonicalUrl)
-    this.challengesByUrl.delete(canonicalUrl)
+    this.clearAuthFlags(canonicalUrl)
     await ctx.reloadMcp({ forceWorkspaces: true })
     return { ok: true }
   }

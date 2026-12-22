@@ -5,6 +5,7 @@ import {
   agentReviewSummarySchema,
   gitChangedFileSchema,
   gitStatusResultSchema,
+  mcpOAuthEventSchema,
   notificationSnapshotSchema,
   providerLoginEventSchema,
   sideQuestionEventSchema,
@@ -12,6 +13,7 @@ import {
   type AgentReviewSummary,
   type GitChangedFile,
   type GitStatusResult,
+  type McpOAuthEvent,
   type NotificationSnapshot,
   type ProviderLoginEvent,
   type SideQuestionEvent,
@@ -19,6 +21,7 @@ import {
 import { daemonCapabilitiesSchema } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseFrame } from './sseStream'
+import type { KeyedReplayChannel } from './webOpenPiHelpers'
 
 const extensionUiDismissedSchema = z.object({
   id: z.string().min(1),
@@ -60,6 +63,7 @@ export interface GlobalFrameTarget {
   readonly agentReviewChanged: Set<(summary: AgentReviewSummary) => void>
   readonly sideQuestionEvents: Set<(event: SideQuestionEvent) => void>
   readonly providerLoginEvents: Set<(event: ProviderLoginEvent) => void>
+  readonly mcpOAuthEvents: KeyedReplayChannel<McpOAuthEvent>
   emitSessionEvent(raw: unknown): void
   onActiveGitStatusEvent?: (status: GitStatusResult) => void
   onActiveReviewEvent?: (summary: AgentReviewSummary) => void
@@ -163,6 +167,16 @@ export function dispatchGlobalFrame(target: GlobalFrameTarget, frame: SseFrame):
       const parsed = providerLoginEventSchema.safeParse(frame.data)
       if (parsed.success) {
         for (const cb of [...target.providerLoginEvents]) cb(parsed.data)
+      }
+      return
+    }
+    case 'mcp_oauth_event': {
+      const parsed = mcpOAuthEventSchema.safeParse(frame.data)
+      if (parsed.success) {
+        target.mcpOAuthEvents.emit(parsed.data, {
+          key: parsed.data.serverName,
+          persist: parsed.data.type === 'auth',
+        })
       }
       return
     }

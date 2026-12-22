@@ -68,7 +68,14 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
             'unknown'
           if (input.enabled === false) {
             const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
-            oauthManager?.cancelSignIn(input.name)
+            if (oauthManager?.hasOtherOwnerByServerName(input.name, String(context.deviceId))) {
+              throw new RpcError(
+                409,
+                'sign_in_in_progress',
+                'MCP sign-in is in progress on another device.'
+              )
+            }
+            await oauthManager?.cancelSignInAndWait(input.name)
           }
           await updateGlobalMcpServer(deps.agentDir, input)
           await deps.host.reloadMcp()
@@ -83,6 +90,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
           )
           return mcpMutationResultSchema.parse({ ok: true })
         } catch (error) {
+          if (error instanceof RpcError) throw error
           return errorResult(error)
         }
       }),
@@ -94,7 +102,14 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
         async ({ name }, context): Promise<McpMutationResult> => {
           try {
             const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
-            oauthManager?.cancelSignIn(name)
+            if (oauthManager?.hasOtherOwnerByServerName(name, String(context.deviceId))) {
+              throw new RpcError(
+                409,
+                'sign_in_in_progress',
+                'MCP sign-in is in progress on another device.'
+              )
+            }
+            await oauthManager?.cancelSignInAndWait(name)
             await removeGlobalMcpServer(deps.agentDir, name)
             await deps.host.reloadMcp()
             deps.onAudit?.(
@@ -102,6 +117,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
             )
             return mcpMutationResultSchema.parse({ ok: true })
           } catch (error) {
+            if (error instanceof RpcError) throw error
             return errorResult(error)
           }
         }
@@ -128,13 +144,25 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
             const safeCwd =
               cwd && isRemoteWorkspaceKey(cwd) ? null : await resolveOptionalWorkspace(deps, cwd)
             const oauthManager = await deps.host.getMcpOAuth()
+            const actionCtx = {
+              agentDir: deps.agentDir,
+              cwd: safeCwd,
+              workspaceTrusted: safeCwd ? deps.sessionIndex.isWorkspaceTrusted(safeCwd) : false,
+              reloadMcp: (opts?: { forceWorkspaces?: boolean }) => deps.host.reloadMcp(opts),
+            }
+            const canonicalUrl = oauthManager.resolveCanonicalUrl(name, actionCtx)
+            if (canonicalUrl) {
+              const owner = oauthManager.getInFlightOwnerByCanonicalUrl(canonicalUrl)
+              if (owner && owner !== String(context.deviceId)) {
+                throw new RpcError(
+                  409,
+                  'sign_in_in_progress',
+                  'MCP sign-in is in progress on another device.'
+                )
+              }
+            }
             const result = mcpMutationResultSchema.parse(
-              await oauthManager.signOut(name, {
-                agentDir: deps.agentDir,
-                cwd: safeCwd,
-                workspaceTrusted: safeCwd ? deps.sessionIndex.isWorkspaceTrusted(safeCwd) : false,
-                reloadMcp: (opts) => deps.host.reloadMcp(opts),
-              })
+              await oauthManager.signOut(name, actionCtx)
             )
             deps.onAudit?.(
               `[openpi:daemon:mcp] signOut server="${name}" ok=${String(result.ok)} device=#${context.deviceId}`

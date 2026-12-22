@@ -46,6 +46,10 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     const notificationStore = createNotificationStore(db)
     const audits: string[] = []
     const cancelSignIn = vi.fn()
+    const cancelSignInAndWait = vi.fn(async () => undefined)
+    const hasOtherOwnerByServerName = vi.fn(() => false)
+    const getInFlightOwnerByCanonicalUrl = vi.fn(() => undefined)
+    const resolveCanonicalUrl = vi.fn(() => null)
     const signOut = vi.fn(async () => ({ ok: true as const }))
     const reloadMcp = vi.fn(async () => undefined)
     let controlEnabled = false
@@ -58,7 +62,14 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
       notificationStore,
       host: {
         reloadMcp,
-        getMcpOAuth: async () => ({ cancelSignIn, signOut }),
+        getMcpOAuth: async () => ({
+          cancelSignIn,
+          cancelSignInAndWait,
+          hasOtherOwnerByServerName,
+          getInFlightOwnerByCanonicalUrl,
+          resolveCanonicalUrl,
+          signOut,
+        }),
       } as unknown as DurableMainHost,
       onNotificationsChanged: async () => undefined,
       onPermissionsChanged: () => undefined,
@@ -168,12 +179,12 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
       expect(
         audits.some((a) => a.includes('update server="local"') && a.includes('transport=stdio'))
       ).toBe(true)
-      expect(cancelSignIn).toHaveBeenCalledWith('local')
+      expect(cancelSignInAndWait).toHaveBeenCalledWith('local')
 
       expect(
         (await rpc.dispatch('mcp.removeServer', { name: 'local' }, { deviceId: 7 })).status
       ).toBe(200)
-      expect(cancelSignIn).toHaveBeenCalledTimes(2)
+      expect(cancelSignInAndWait).toHaveBeenCalledTimes(2)
       expect(reloadMcp).toHaveBeenCalledWith({ forceWorkspaces: true })
       expect(reloadMcp).toHaveBeenCalledTimes(4)
     } finally {
@@ -181,7 +192,7 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     }
   })
 
-  it('requires confirmation modal in Web mode for adding/enabling stdio servers and disables Sign in while keeping Sign out enabled', async () => {
+  it('requires confirmation modal in Web mode for adding/enabling stdio servers and enables OAuth controls', async () => {
     setRuntimeCapabilities({ isWebMode: true })
     const saveMcpServer = vi.fn(async () => ({ ok: true as const }))
     const updateMcpServer = vi.fn(async () => ({ ok: true as const }))
@@ -278,9 +289,9 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(updateMcpServer).toHaveBeenCalledTimes(1)
 
-    // Web mode disables Reconnect/Sign in but keeps Sign out enabled.
+    // Web mode now enables Reconnect/Sign in alongside Sign out.
     const reconnectBtn = getByRole('button', { name: 'Reconnect' }) as HTMLButtonElement
-    expect(reconnectBtn.disabled).toBe(true)
+    expect(reconnectBtn.disabled).toBe(false)
     const signOutBtn = getByRole('button', { name: 'Sign out' }) as HTMLButtonElement
     expect(signOutBtn.disabled).toBe(false)
     await fireEvent.click(signOutBtn)

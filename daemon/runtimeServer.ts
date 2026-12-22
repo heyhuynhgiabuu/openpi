@@ -13,10 +13,11 @@ import type { FileSessionStore } from './fileSession'
 import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
 import { createDaemonSideQuestionController } from './rpc/sideQuestionMethods'
 import { createInteractiveDaemonHandles, type InteractiveDaemonHandles } from './runtimeInteractive'
-import type { DaemonProviderOAuthHooks } from './runtimeStores'
+import type { DaemonMcpOAuthHooks, DaemonProviderOAuthHooks } from './runtimeStores'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import { buildWebUiManifest, serveWebUiRequest } from './webUi'
 
@@ -43,6 +44,7 @@ export interface StartDaemonHttpOptions {
   readonly db: SqliteDatabase
   readonly onDeviceRevoked?: (deviceId: number) => void
   readonly bindProviderOAuth?: (hooks: DaemonProviderOAuthHooks | null) => void
+  readonly bindMcpOAuth?: (hooks: DaemonMcpOAuthHooks | null) => void
   readonly shellDir?: string
   readonly webUiDir?: string
   readonly log: (level: 'info' | 'warn' | 'error', text: string) => void
@@ -79,18 +81,30 @@ export async function startDaemonHttpServer(
     host: options.host,
     hub: options.hub,
   })
+  const mcpOAuth = createDaemonMcpOAuthController({
+    agentDir: options.hostConfig.agentDir,
+    dataDir: options.hostConfig.dataDir,
+    sessionIndex: options.sessionIndex,
+    host: options.host,
+    hub: options.hub,
+    onAudit: (line) => options.log('info', line),
+  })
   options.bindProviderOAuth?.(providerOAuth)
+  options.bindMcpOAuth?.(mcpOAuth)
   const wrappedInteractive: InteractiveDaemonHandles = {
     ...interactive,
     dropDevice: (deviceId) => {
       sideQuestion.dropDevice(deviceId)
       providerOAuth.dropDevice(deviceId)
+      mcpOAuth.dropDevice(deviceId)
       interactive.dropDevice(deviceId)
     },
     closeAll: () => {
       options.bindProviderOAuth?.(null)
+      options.bindMcpOAuth?.(null)
       sideQuestion.close()
       providerOAuth.close()
+      mcpOAuth.close()
       interactive.closeAll()
     },
   }
@@ -121,7 +135,7 @@ export async function startDaemonHttpServer(
         options.hub.broadcastGitStatusChanged(cwd, status),
       uploads: interactive.uploads,
       db: options.db,
-      extraRpcMethods: [...sideQuestion.methods, ...providerOAuth.methods],
+      extraRpcMethods: [...sideQuestion.methods, ...providerOAuth.methods, ...mcpOAuth.methods],
       log: options.log,
     }
     const webUiManifest = options.webUiDir ? buildWebUiManifest(options.webUiDir) : null

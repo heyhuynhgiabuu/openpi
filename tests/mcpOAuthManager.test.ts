@@ -48,7 +48,7 @@ describe('McpOAuthManager', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-mcp-oauth-mgr-'))
+    tmpDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-mcp-oauth-mgr-')))
     agentDir = path.join(tmpDir, 'agent')
     fs.mkdirSync(agentDir, { recursive: true })
     unifiedDb = await openUnifiedDatabase(path.join(tmpDir, 'openpi.sqlite'))
@@ -56,7 +56,7 @@ describe('McpOAuthManager', () => {
 
   afterEach(async () => {
     await unifiedDb.close()
-    fs.rmSync(tmpDir, { recursive: true, force: true })
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('skips OAuth for static Authorization header HTTP servers', async () => {
@@ -249,5 +249,23 @@ describe('McpOAuthManager', () => {
 
     expect(settledA).not.toHaveBeenCalled()
     expect(settledB).toHaveBeenCalledTimes(1)
+  })
+
+  it('scrubs OAuth query strings and code/state/token params in sanitizeOAuthError', async () => {
+    const { sanitizeOAuthError } = await import('../electron/services/mcpOAuthManager')
+    const cleaned = sanitizeOAuthError(
+      new Error(
+        'Failed redirect https://auth.example.test/cb?code=secretCode&state=secretState access_token=tok123 client_secret=cs999'
+      ),
+      'custom-secret-val'
+    )
+    expect(cleaned).not.toContain('secretCode')
+    expect(cleaned).not.toContain('secretState')
+    expect(cleaned).not.toContain('tok123')
+    expect(cleaned).not.toContain('cs999')
+    expect(cleaned).toContain('https://auth.example.test/cb?[REDACTED]')
+    expect(
+      sanitizeOAuthError(new Error('leak custom-secret-val here'), 'custom-secret-val')
+    ).not.toContain('custom-secret-val')
   })
 })

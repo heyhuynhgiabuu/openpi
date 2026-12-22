@@ -215,6 +215,7 @@ export async function startOpenPiDaemon(
           }
         : undefined,
       bindProviderOAuth: wired.bindProviderOAuth,
+      bindMcpOAuth: wired.bindMcpOAuth,
       shellDir: options.shellDir,
       webUiDir: options.webUiDir,
       log,

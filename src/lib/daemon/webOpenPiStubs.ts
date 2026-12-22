@@ -25,8 +25,6 @@ const EMPTY_CONTEXT: WorkbenchContextPayload = {
 export function createWebDesktopStubs() {
   return {
     sendPrompt: unavailable('Legacy prompt channel'),
-    signInMcpServer: unavailable('MCP OAuth'),
-    cancelMcpSignIn: unavailable('MCP OAuth'),
     exportSessionBundle: unavailable('Session bundle export'),
     revealFile: unavailable('Reveal in file manager'),
     setHtmlPreview: unavailable('Sandboxed HTML preview'),

@@ -1,4 +1,5 @@
 import { contextBridge } from 'electron'
+import type { McpCompleteSignInRequest, McpMutationResult, McpOAuthEvent } from '../src/lib/ipc'
 import { api } from './preload/api'
 
 /**
@@ -14,4 +15,6 @@ export type OpenPiAPI = typeof api & {
     command: string
     cwd?: string
   } | null>
+  completeMcpSignIn?: (payload: McpCompleteSignInRequest) => Promise<McpMutationResult>
+  onMcpOAuthEvent?: (cb: (event: McpOAuthEvent) => void) => () => void
 }
