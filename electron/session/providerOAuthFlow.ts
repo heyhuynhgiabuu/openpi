@@ -52,7 +52,7 @@ function formatUserFacingOAuthError(raw: string): string {
 export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOAuthFlow {
   let activeLogin: ActiveLogin | null = null
   let pendingPrompt: PendingPrompt | null = null
-  const inFlightRuns = new Map<string, { promise: Promise<void> }>()
+  const inFlightRuns = new Map<string, Set<Promise<void>>>()
 
   const isCurrent = (controller: AbortController): boolean =>
     activeLogin?.controller === controller && !controller.signal.aborted
@@ -134,8 +134,8 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
       const controller = new AbortController()
       activeLogin = { providerId, controller }
 
-      const runEntry = { promise: Promise.resolve() }
-      runEntry.promise = (async () => {
+      let run!: Promise<void>
+      run = (async () => {
         try {
           const runtime = await deps.getModelsRuntime()
           if (!isCurrent(controller)) return
@@ -220,10 +220,19 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
             activeLogin = null
             deps.onSettled?.(providerId)
           }
-          if (inFlightRuns.get(providerId) === runEntry) inFlightRuns.delete(providerId)
+          const set = inFlightRuns.get(providerId)
+          if (set) {
+            set.delete(run)
+            if (set.size === 0) inFlightRuns.delete(providerId)
+          }
         }
       })()
-      inFlightRuns.set(providerId, runEntry)
+      let set = inFlightRuns.get(providerId)
+      if (!set) {
+        set = new Set<Promise<void>>()
+        inFlightRuns.set(providerId, set)
+      }
+      set.add(run)
     },
 
     resolveProviderPrompt(providerId: string, value: string): void {
@@ -236,8 +245,12 @@ export function createProviderOAuthFlow(deps: ProviderOAuthFlowDeps): ProviderOA
 
     cancelProviderLogin,
 
-    waitForLoginSettled(providerId: string): Promise<void> {
-      return inFlightRuns.get(providerId)?.promise ?? Promise.resolve()
+    async waitForLoginSettled(providerId: string): Promise<void> {
+      while (true) {
+        const set = inFlightRuns.get(providerId)
+        if (!set || set.size === 0) return
+        await Promise.allSettled([...set])
+      }
     },
 
     cancelAllLogins(): void {

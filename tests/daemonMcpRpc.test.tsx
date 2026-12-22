@@ -88,7 +88,17 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
               name: 'local',
               transport: 'stdio',
               command: 'npx',
-              args: ['-y', 'srv', '--token', 'tok123', 'GITHUB_TOKEN=ghp_1234567890'],
+              args: [
+                '-y',
+                'srv',
+                '--token',
+                'tok123',
+                '--github-token=ghflag999',
+                'TOKEN=baretok999',
+                'SECRET=baresec999',
+                'PASSWORD=barepw999',
+                'GITHUB_TOKEN=ghp_1234567890',
+              ],
               cwd: '/tmp/mcp-dir',
             },
             { deviceId: 7 }
@@ -109,6 +119,10 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
       expect(confirmInfo.status).toBe(200)
       const confirmData = (confirmInfo.body as { data: { command: string; cwd?: string } }).data
       expect(confirmData.command).not.toContain('tok123')
+      expect(confirmData.command).not.toContain('ghflag999')
+      expect(confirmData.command).not.toContain('baretok999')
+      expect(confirmData.command).not.toContain('baresec999')
+      expect(confirmData.command).not.toContain('barepw999')
       expect(confirmData.command).not.toContain('ghp_1234567890')
       expect(confirmData.command).toContain('[REDACTED]')
       expect(confirmData.cwd).toBe('/tmp/mcp-dir')
@@ -129,10 +143,19 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
       ).toBe(200)
       expect(audits.some((a) => a.includes('signOut server="local" ok=true'))).toBe(true)
 
+      signOut.mockResolvedValueOnce({ ok: false } as unknown as { ok: true })
+      expect((await rpc.dispatch('mcp.signOut', { name: 'local' }, { deviceId: 7 })).status).toBe(
+        200
+      )
+      expect(audits.some((a) => a.includes('signOut server="local" ok=false'))).toBe(true)
+
       expect(
         (await rpc.dispatch('mcp.updateServer', { name: 'local', enabled: false }, { deviceId: 7 }))
           .status
       ).toBe(200)
+      expect(
+        audits.some((a) => a.includes('update server="local"') && a.includes('transport=stdio'))
+      ).toBe(true)
       expect(cancelSignIn).toHaveBeenCalledWith('local')
 
       expect(
@@ -190,8 +213,9 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
       errors: [],
     }
 
+    const onError = vi.fn()
     const { getByText, getByPlaceholderText, getByRole } = render(() => (
-      <McpStatusSection status={status} />
+      <McpStatusSection status={status} onError={onError} />
     ))
 
     // Add stdio server shows confirm dialog first and scrubs secrets in args.
@@ -223,10 +247,23 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
       expect(updateMcpServer).toHaveBeenCalledWith({ name: 'off_stdio', enabled: true })
     )
 
-    // Fails closed if getMcpStdioConfirmInfo returns null.
+    // Fails closed if getMcpStdioConfirmInfo returns null, rejects, or is undefined.
     getMcpStdioConfirmInfo.mockResolvedValueOnce(null as never)
     await fireEvent.click(getByRole('switch', { name: 'Enable off_stdio' }))
     await vi.waitFor(() => expect(getMcpStdioConfirmInfo).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onError).toHaveBeenCalled()
+    expect(updateMcpServer).toHaveBeenCalledTimes(1)
+
+    getMcpStdioConfirmInfo.mockRejectedValueOnce(new Error('rpc boom'))
+    await fireEvent.click(getByRole('switch', { name: 'Enable off_stdio' }))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('rpc boom'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(updateMcpServer).toHaveBeenCalledTimes(1)
+
+    delete (window as unknown as { openpi: Record<string, unknown> }).openpi.getMcpStdioConfirmInfo
+    await fireEvent.click(getByRole('switch', { name: 'Enable off_stdio' }))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(3))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(updateMcpServer).toHaveBeenCalledTimes(1)
 

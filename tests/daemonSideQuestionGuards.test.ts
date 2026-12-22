@@ -78,6 +78,7 @@ describe('daemon sideQuestion race & attachment guards', () => {
     let authGate: (() => void) | null = null
     const contexts: Context[] = []
     const streamSignals: AbortSignal[] = []
+    const delivered: Array<{ type: string; requestId: string }> = []
     const controller = createDaemonSideQuestionController({
       dataDir,
       agentDir,
@@ -114,7 +115,10 @@ describe('daemon sideQuestion race & attachment guards', () => {
       } as unknown as DurableMainHost,
       hub: {
         hasGlobalDeviceClient: (id) => connected.has(id),
-        sendToDevice: () => undefined,
+        sendToDevice: (_id, _type, data) => {
+          const ev = data as { type: string; requestId: string }
+          delivered.push({ type: ev.type, requestId: ev.requestId })
+        },
       },
       getDb: () => db,
     })
@@ -154,12 +158,76 @@ describe('daemon sideQuestion race & attachment guards', () => {
       )
       await vi.waitFor(() => expect(streamSignals.length).toBe(2))
       expect(streamSignals[0]?.aborted).toBe(true)
+      await vi.waitFor(() =>
+        expect(delivered.some((d) => d.requestId === 'dup' && d.type === 'done')).toBe(true)
+      )
       expect(contexts[0]?.systemPrompt).not.toContain('hello\0world')
       expect(contexts[0]?.systemPrompt).not.toContain('a'.repeat(100))
       expect(contexts[0]?.systemPrompt).toContain('…(truncated)')
 
       controller.dropDevice(1)
       expect(streamSignals[1]?.aborted).toBe(true)
+    } finally {
+      controller.close()
+      await db.close()
+    }
+  })
+
+  it('skips streamSimple when aborted while getModelsRuntime is pending', async () => {
+    const dataDir = makeTempDir('openpi-btw-data3-')
+    const agentDir = makeTempDir('openpi-btw-agent3-')
+    const db = await openNodeSqliteDatabase(':memory:')
+    const sessionIndex = await SessionIndexStore.open(db)
+    const streamSimple = vi.fn()
+    let releaseRuntime: (() => void) | null = null
+    const runtimePromise = new Promise<void>((resolve) => {
+      releaseRuntime = resolve
+    })
+    const emitted: Array<{ type: string; requestId: string }> = []
+    const controller = createDaemonSideQuestionController({
+      dataDir,
+      agentDir,
+      sessionIndex,
+      host: {
+        getModelsRuntime: async () => {
+          await runtimePromise
+          return {
+            models: { getModel: () => fakeModel, streamSimple },
+            chooseModel: async () => ({ provider: fakeModel.provider, modelId: fakeModel.id }),
+          }
+        },
+      } as unknown as DurableMainHost,
+      hub: {
+        hasGlobalDeviceClient: () => true,
+        sendToDevice: (_id, _type, data) => {
+          emitted.push(data as { type: string; requestId: string })
+        },
+      },
+      getDb: () => db,
+    })
+    const rpc = createRpcDispatcher({
+      methods: new Map(controller.methods),
+      isControlEnabled: () => true,
+    })
+    try {
+      expect(
+        (
+          await rpc.dispatch(
+            'sideQuestion.ask',
+            { requestId: 'early-abort', question: 'q' },
+            { deviceId: 1 }
+          )
+        ).status
+      ).toBe(200)
+      expect(
+        (await rpc.dispatch('sideQuestion.abort', { requestId: 'early-abort' }, { deviceId: 1 }))
+          .status
+      ).toBe(200)
+      ;(releaseRuntime as unknown as () => void)()
+      await vi.waitFor(() =>
+        expect(emitted.some((e) => e.requestId === 'early-abort' && e.type === 'done')).toBe(true)
+      )
+      expect(streamSimple).not.toHaveBeenCalled()
     } finally {
       controller.close()
       await db.close()

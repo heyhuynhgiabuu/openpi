@@ -1,8 +1,9 @@
-const SECRET_FLAG_NAME_RE = /^--?(?:token|api[-_]?key|secret|password|auth|bearer|credential)$/i
+const SECRET_FLAG_NAME_RE =
+  /^--?[A-Za-z0-9_-]*(?:token|api[-_]?key|secret|password|auth|bearer|credential)$/i
 const SECRET_FLAG_EQ_RE =
-  /^(--?(?:token|api[-_]?key|secret|password|auth|bearer|credential)[^=]*=)(.+)$/i
+  /^(--?[A-Za-z0-9_-]*(?:token|api[-_]?key|secret|password|auth|bearer|credential)[^=]*=)(.+)$/i
 const SECRET_ENV_ASSIGN_RE =
-  /\b([A-Za-z_][A-Za-z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD|AUTH|BEARER|CREDENTIAL)[A-Za-z0-9_]*)=([^\s]+)/gi
+  /\b([A-Za-z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD|AUTH|BEARER|CREDENTIAL)[A-Za-z0-9_]*)=([^\s]+)/gi
 const BEARER_RE = /\bBearer\s+\S+/gi
 const TOKEN_PREFIX_RE =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{12,})/g
