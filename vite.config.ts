@@ -18,14 +18,15 @@ function isLoopbackViteOrigin(origin: string, port: number): boolean {
   return origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`
 }
 
-function createDaemonProxy(port: number): Record<string, ProxyOptions> {
-  const rewriteOrigin = (proxyReq: {
-    getHeader(name: string): unknown
-    setHeader(name: string, value: string): void
-  }) => {
+function createDaemonProxy(): Record<string, ProxyOptions> {
+  const rewriteOrigin = (
+    proxyReq: { getHeader(name: string): unknown; setHeader(name: string, value: string): void },
+    req: { socket?: { localPort?: number } }
+  ) => {
+    const port = req.socket?.localPort
     const raw = proxyReq.getHeader('origin')
     const origin = typeof raw === 'string' ? raw : undefined
-    if (origin && isLoopbackViteOrigin(origin, port)) {
+    if (port && origin && isLoopbackViteOrigin(origin, port)) {
       proxyReq.setHeader('origin', daemonOrigin)
     }
   }
@@ -54,14 +55,12 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
-    strictPort: true,
-    proxy: createDaemonProxy(5173),
+    proxy: createDaemonProxy(),
   },
   preview: {
     host: '127.0.0.1',
     port: 4173,
-    strictPort: true,
-    proxy: createDaemonProxy(4173),
+    proxy: createDaemonProxy(),
   },
   build: {
     outDir: 'out/renderer',
