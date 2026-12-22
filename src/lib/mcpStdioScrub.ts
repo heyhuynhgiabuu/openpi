@@ -2,7 +2,6 @@ const FLAG_NAME_RE = /^--?[A-Za-z0-9_-]+$/
 const SECRET_KEYWORD_RE = /(?:token|api[-_]?key|secret|password|auth|bearer|credential)/i
 const KEY_WORD_FLAG_RE = /(?:^--?|[-_])key(?:$|[-_])/i
 const ENV_KEY_WORD_RE = /(?:^|_)key(?:$|_)/i
-const BEARER_PREFIX_RE = /\bBearer\s+/gi
 const TOKEN_PREFIX_RE =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{12,})/g
 const MAX_DISPLAY_CHARS = 300
@@ -16,7 +15,8 @@ function isSecretEnvKey(key: string): boolean {
     SECRET_KEYWORD_RE.test(key) ||
     ENV_KEY_WORD_RE.test(key) ||
     /[a-zA-Z0-9]Key(?:$|[A-Z0-9_])/.test(key) ||
-    /^key[A-Z]/.test(key)
+    /(?:^|_)[Kk]ey[A-Z0-9]/.test(key) ||
+    /^KEY[0-9]/.test(key)
   )
 }
 
@@ -24,7 +24,7 @@ function findClosingQuote(input: string, quoteIdx: number): number {
   const quote = input[quoteIdx]
   for (let i = quoteIdx + 1; i < input.length; i += 1) {
     const ch = input[i]
-    if (ch === '\\') {
+    if (quote === '"' && ch === '\\') {
       i += 1
       continue
     }
@@ -33,27 +33,69 @@ function findClosingQuote(input: string, quoteIdx: number): number {
   return -1
 }
 
+function advanceQuoteState(
+  input: string,
+  from: number,
+  to: number,
+  openQuote: '' | '"' | "'"
+): '' | '"' | "'" {
+  let quote = openQuote
+  for (let i = from; i < to; i += 1) {
+    const ch = input[i]
+    if (quote === '"') {
+      if (ch === '\\') {
+        i += 1
+        continue
+      }
+      if (ch === '"') quote = ''
+    } else if (quote === "'") {
+      if (ch === "'") quote = ''
+    } else if (ch === '"' || ch === "'") {
+      const prev = i > 0 ? (input[i - 1] ?? '') : ''
+      if (i === 0 || /[\s=:,([{-]/.test(prev)) quote = ch
+    }
+  }
+  return quote
+}
+
 function scrubBearerTokens(input: string): string {
-  BEARER_PREFIX_RE.lastIndex = 0
+  const re = /\bBearer\s+/gi
   const out: string[] = []
   let cursor = 0
+  let quotePos = 0
+  let openQuote: '' | '"' | "'" = ''
 
-  let match = BEARER_PREFIX_RE.exec(input)
+  let match = re.exec(input)
   while (match !== null) {
     const valueStart = match.index + match[0].length
     if (valueStart >= input.length) break
-    const prev = match.index > 0 ? input[match.index - 1] : ''
-    const enclosingQuote = prev === '"' || prev === "'" ? prev : ''
+    openQuote = advanceQuoteState(input, quotePos, match.index, openQuote)
+    const enclosingQuote = openQuote
     const first = input[valueStart]
 
     let valueEnd = valueStart
     if (!enclosingQuote && (first === '"' || first === "'")) {
       const close = findClosingQuote(input, valueStart)
       valueEnd = close !== -1 ? close + 1 : input.length
+    } else if (enclosingQuote !== "'" && first === '\\' && input[valueStart + 1] === '"') {
+      valueEnd = valueStart + 2
+      while (valueEnd < input.length) {
+        const ch = input[valueEnd] ?? ''
+        if (ch === '\\') {
+          if (input[valueEnd + 1] === '"') {
+            valueEnd += 2
+            break
+          }
+          valueEnd += valueEnd + 1 < input.length ? 2 : 1
+          continue
+        }
+        if (enclosingQuote && ch === enclosingQuote) break
+        valueEnd += 1
+      }
     } else {
       while (valueEnd < input.length) {
         const ch = input[valueEnd] ?? ''
-        if (ch === '\\' && valueEnd + 1 < input.length) {
+        if (enclosingQuote !== "'" && ch === '\\' && valueEnd + 1 < input.length) {
           valueEnd += 2
           continue
         }
@@ -65,9 +107,10 @@ function scrubBearerTokens(input: string): string {
     if (valueEnd > valueStart) {
       out.push(input.slice(cursor, valueStart), '[REDACTED]')
       cursor = valueEnd
-      BEARER_PREFIX_RE.lastIndex = valueEnd
+      quotePos = valueEnd
+      re.lastIndex = valueEnd
     }
-    match = BEARER_PREFIX_RE.exec(input)
+    match = re.exec(input)
   }
 
   if (cursor === 0) return input
