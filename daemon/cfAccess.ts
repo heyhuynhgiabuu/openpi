@@ -148,6 +148,7 @@ export function createCfAccessVerifier(
   let keysByKid = new Map<string, CfJwk>()
   let cacheExpiresAt = 0
   let lastFetchAttemptAt = 0
+  let lastRefreshFailed = false
   let inFlight: Promise<boolean> | null = null
 
   const refreshKeys = async (force: boolean): Promise<boolean> => {
@@ -155,7 +156,7 @@ export function createCfAccessVerifier(
     if (inFlight) return inFlight
     if (!force && ts < cacheExpiresAt && keysByKid.size > 0) return true
     if (force && lastFetchAttemptAt > 0 && ts - lastFetchAttemptAt < minRefreshIntervalMs) {
-      return keysByKid.size > 0 && ts < cacheExpiresAt
+      return !lastRefreshFailed && keysByKid.size > 0 && ts < cacheExpiresAt
     }
     lastFetchAttemptAt = ts
     inFlight = (async () => {
@@ -167,11 +168,15 @@ export function createCfAccessVerifier(
         })
         if (!response.ok) {
           void response.body?.cancel().catch(() => undefined)
+          lastRefreshFailed = true
           return false
         }
         const text = await readBoundedText(response, MAX_JWKS_BYTES)
         const parsed = jwksResponseSchema.safeParse(JSON.parse(text))
-        if (!parsed.success) return false
+        if (!parsed.success) {
+          lastRefreshFailed = true
+          return false
+        }
         const next = new Map<string, CfJwk>()
         for (const key of parsed.data.keys) {
           const validAlg = key.alg === undefined || key.alg === 'RS256'
@@ -180,11 +185,16 @@ export function createCfAccessVerifier(
             next.set(key.kid, key)
           }
         }
-        if (next.size === 0) return false
+        if (next.size === 0) {
+          lastRefreshFailed = true
+          return false
+        }
         keysByKid = next
         cacheExpiresAt = now() + cacheTtlMs
+        lastRefreshFailed = false
         return true
       } catch {
+        lastRefreshFailed = true
         return false
       } finally {
         inFlight = null
@@ -239,7 +249,10 @@ export function createCfAccessVerifier(
           return { ok: false, status: 503, error: 'cf_access_unavailable' }
         }
         jwk = keysByKid.get(header.kid)
-        if (!jwk) return { ok: false, status: 403, error: 'cf_access_invalid' }
+        if (!jwk) {
+          if (!refreshed) return { ok: false, status: 503, error: 'cf_access_unavailable' }
+          return { ok: false, status: 403, error: 'cf_access_invalid' }
+        }
       }
 
       if (!/^[A-Za-z0-9_-]+$/.test(sigPart)) {

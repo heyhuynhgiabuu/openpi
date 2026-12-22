@@ -198,6 +198,39 @@ describe('daemon/cfAccess verifier', () => {
     expect(await verifier.verifyRequest(mockReq(k2Jwt))).toEqual({ ok: true })
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
+    // Unknown kid while cache is still valid: failed refresh returns 503 (even inside 30s backoff)
+    // while already-cached k2 remains valid.
+    failFetch = true
+    clockMs += 31_000
+    const k3Jwt = makeJwt(
+      { alg: 'RS256', kid: 'k3' },
+      { iss: verifier.issuer, aud: 'aud-expected', exp: Math.floor(clockMs / 1000) + 300 },
+      keys1.privateKey
+    )
+    expect(await verifier.verifyRequest(mockReq(k3Jwt))).toEqual({
+      ok: false,
+      status: 503,
+      error: 'cf_access_unavailable',
+    })
+    expect(await verifier.verifyRequest(mockReq(k3Jwt))).toEqual({
+      ok: false,
+      status: 503,
+      error: 'cf_access_unavailable',
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(
+      await verifier.verifyRequest(
+        mockReq(
+          makeJwt(
+            { alg: 'RS256', kid: 'k2' },
+            { iss: verifier.issuer, aud: 'aud-expected', exp: Math.floor(clockMs / 1000) + 300 },
+            keys2.privateKey
+          )
+        )
+      )
+    ).toEqual({ ok: true })
+    failFetch = false
+
     // Oversized JWKS body fails closed with 503 once cache expires.
     jwksBody = 'x'.repeat(256 * 1024 + 64)
     clockMs += 31 * 60_000
