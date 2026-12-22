@@ -53,8 +53,7 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
 
     // /resume focuses the sidebar's session search (the resume picker).
     // The Homescreen overlay unmounts the sidebar, so close it first, expand
-    // the rail if collapsed, and focus after the remounted input exists —
-    // same reach-into-the-DOM pattern as the browser-address focus below.
+    // the rail if collapsed, and focus after the remounted input exists.
     const focusSidebarSearchViaEvent = () => {
       deps.setHomescreenOpen(false)
       deps.expandSidebar()
@@ -78,37 +77,7 @@ export function registerAppGlobalListeners(deps: AppGlobalListenerDeps): void {
     const openConnectProviderViaEvent = () => deps.setConnectProviderOpen(true)
     document.addEventListener('openpi:connect-provider', openConnectProviderViaEvent)
 
-    // Shortcuts forwarded from the Browser guest view (⌘⇧P, ⌘W, ⌘L, ⌘R).
-    const removeBrowserShortcut = window.openpi.browser.onBrowserShortcut((shortcut) => {
-      switch (shortcut.key) {
-        case 'command-palette':
-          deps.setCommandPaletteOpen(true)
-          break
-        case 'close-tab': {
-          const tabs = deps.fileManager.openFiles()
-          const active = tabs[deps.fileManager.activeFileIdx()]
-          if (active !== undefined) deps.fileManager.closeTabById(active)
-          break
-        }
-        case 'focus-url': {
-          const input = document.querySelector<HTMLInputElement>('.browser-address')
-          input?.focus()
-          input?.select()
-          break
-        }
-        // ⌘R/ctrl+r inside the guest reloads the page, not the workbench.
-        case 'reload-page':
-          void window.openpi.browser.browserHistory('reload').catch(() => undefined)
-          break
-        default: {
-          const neverKey: never = shortcut.key
-          void neverKey
-        }
-      }
-    })
-
     return () => {
-      removeBrowserShortcut()
       removePrefs()
       removeKeydown()
       removeFileFindShortcut?.()

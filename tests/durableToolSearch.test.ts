@@ -118,13 +118,6 @@ describe('filtered tool_search & deferred background subagent tools', () => {
       },
       (ctx) => {
         contexts.push(ctx)
-        return fauxAssistantMessage(
-          [fauxToolCall('tool_search', { query: 'browser navigate' }, { id: 'ts2' })],
-          { stopReason: 'toolUse' }
-        )
-      },
-      (ctx) => {
-        contexts.push(ctx)
         return fauxAssistantMessage([fauxText('loaded')], { stopReason: 'stop' })
       },
     ])
@@ -134,7 +127,6 @@ describe('filtered tool_search & deferred background subagent tools', () => {
       useLocalDaemon: false,
       codemode: false,
       policy: false,
-      browserAgent: { getBridge: () => null },
     })
     try {
       const conv = await harness.createConversation({ cwd: ws, model: modelRef })
@@ -146,7 +138,6 @@ describe('filtered tool_search & deferred background subagent tools', () => {
         'subagent_message',
         'subagent_stop',
         'subagent_list',
-        'browser_navigate_page',
         'exit_plan_mode',
         'enter_plan_mode',
       ]
@@ -161,7 +152,6 @@ describe('filtered tool_search & deferred background subagent tools', () => {
           'subagent_list',
         ])
       )
-      expect(offeredTools(contexts[2])).toContain('browser_navigate_page')
     } finally {
       await harness.close()
     }
@@ -196,7 +186,7 @@ describe('filtered tool_search & deferred background subagent tools', () => {
       { name: 'subagent_list' },
       { name: 'exit_plan_mode' },
       { name: 'enter_plan_mode' },
-      { name: 'browser_navigate_page' },
+      { name: 'custom_deferred_tool' },
     ]
     const specA: OrchestratorModelSpec = { provider: 'p', modelId: 'a', thinkingLevel: 'medium' }
     const specB: OrchestratorModelSpec = { provider: 'p', modelId: 'b', thinkingLevel: 'medium' }
@@ -204,14 +194,14 @@ describe('filtered tool_search & deferred background subagent tools', () => {
       modelTools: Parameters<typeof filterDeferredCandidates>[1],
       orch: Parameters<typeof filterDeferredCandidates>[2]
     ) => filterDeferredCandidates(all, modelTools, orch).map((t) => t.name)
-    const normal = ['subagent_spawn', 'subagent_message', 'subagent_list', 'browser_navigate_page']
+    const normal = ['subagent_spawn', 'subagent_message', 'subagent_list', 'custom_deferred_tool']
     expect(names(undefined, undefined)).toEqual(normal)
     expect(
       names(undefined, { enabled: true, phase: 'plan', planner: specA, executor: specA })
     ).toEqual(normal)
     expect(
       names(undefined, { enabled: true, phase: 'plan', planner: specA, executor: specB })
-    ).toEqual(['subagent_list', 'exit_plan_mode', 'browser_navigate_page'])
+    ).toEqual(['subagent_list', 'exit_plan_mode', 'custom_deferred_tool'])
     expect(
       names(undefined, { enabled: true, phase: 'execute', planner: specA, executor: specB })
     ).toEqual([
@@ -219,10 +209,10 @@ describe('filtered tool_search & deferred background subagent tools', () => {
       'subagent_message',
       'subagent_list',
       'enter_plan_mode',
-      'browser_navigate_page',
+      'custom_deferred_tool',
     ])
     expect(names(['read'], undefined)).toEqual([])
-    expect(names({ remove: ['browser_navigate_page'] }, undefined)).toEqual(normal.slice(0, 3))
+    expect(names({ remove: ['custom_deferred_tool'] }, undefined)).toEqual(normal.slice(0, 3))
   })
 
   it('keeps filtered tool_search intact when MCP controller syncs an enabled server', async () => {

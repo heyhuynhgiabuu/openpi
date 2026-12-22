@@ -55,8 +55,7 @@ export async function openMultiDurableHarness(
         if (parentCwd) childWorkspaces.set(Number(conversation.id), parentCwd)
         await env.envController.inheritOnCreate(tx, conversation)
         await onForkOrchestratorReset(tx, conversation)
-        const inherited = await inheritConversationPolicyOnCreate(tx, conversation)
-        if (inherited) env.permissions.syncFromPolicyDoc(Number(conversation.id), inherited)
+        await inheritConversationPolicyOnCreate(tx, conversation)
       },
       onReport: (report) => options.onReport?.(report),
     },

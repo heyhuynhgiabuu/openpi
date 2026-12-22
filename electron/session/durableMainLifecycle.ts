@@ -19,7 +19,6 @@ import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { WebSearchStore } from '../services/webSearchStore'
 import { createDurableWebToolsWiring } from '../pi/durable/webTools'
-import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
 import { listInactiveDurableConversationIds } from './durableSessionQueries'
 import type { ActiveDurableContext } from './durableMainCommands'
@@ -70,9 +69,7 @@ export async function openMainMultiHarness(deps: {
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }): Promise<MultiDurableHarness> {
   const initialWorkspacePath = await deps.sessionIndex.getLastWorkspace().catch(() => null)
-  // The wiring's settle watcher resolves the harness lazily — it is only
-  // called from inside tool execution, long after open resolves.
-  const harnessPromise = openMultiDurableHarness({
+  return openMultiDurableHarness({
     storage: deps.unifiedDb.storage,
     models: deps.runtime.models,
     userAgentDir: deps.getAgentDir(),
@@ -92,12 +89,6 @@ export async function openMainMultiHarness(deps: {
       ask: deps.uiGate.ask,
       timeoutMs: DURABLE_REVIEW_TIMEOUT_MS,
     },
-    browserAgent: {
-      getBridge: getBrowserAgentBridge,
-      ask: deps.uiGate.ask,
-      watchRunSettled: (conversationId, onSettled) =>
-        harnessPromise.then((harness) => harness.watchRunSettled(conversationId, onSettled)),
-    },
     webTools: createDurableWebToolsWiring({
       webSearchStore: deps.webSearchStore,
       permissionStore: deps.permissionStore,
@@ -112,7 +103,6 @@ export async function openMainMultiHarness(deps: {
         `[durable] ${r.kind}: ${r.error instanceof Error ? r.error.message : String(r.error)}`
       ),
   })
-  return harnessPromise
 }
 
 export function metaForDurableConversation(

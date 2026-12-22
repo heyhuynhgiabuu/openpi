@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { startLocalSiteServer, startOpenAiStubServer } from './helpers/openaiStubServer'
+import { startOpenAiStubServer } from './helpers/openaiStubServer'
 
 /**
  * Real Electron E2E covering post-v0.8.0 surfaces without live LLM keys or prod test backdoors:
@@ -13,7 +13,7 @@ import { startLocalSiteServer, startOpenAiStubServer } from './helpers/openaiStu
  *      `127.0.0.1` OpenAI-SSE stub via `models.json`, surviving a real `app.close()` + relaunch.
  *   3. Approving the rehydrated gate BEFORE opening the session from the sidebar — proving the
  *      restart-gate background orphan fix writes the file, runs Turn 2, and syncs `sessions`.
- *   4. `AppRail`, `TopBarSessionTabs` (`Home` <-> session tab), and Browser tab localhost routing.
+ *   4. `AppRail` and `TopBarSessionTabs` (`Home` <-> session tab).
  */
 
 const GATE_WITNESS_TYPE = 'gate-body-completed'
@@ -72,7 +72,7 @@ function launchOpenPi(userDataDir: string, homeDir: string) {
   })
 }
 
-test('verifies permissions UI, durable parkAtGate across real restart, and shell/browser surfaces', async () => {
+test('verifies permissions UI, durable parkAtGate across real restart, and shell surfaces', async () => {
   test.skip(
     process.env.OPENPI_E2E_DURABLE !== '1',
     'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real Electron permissions + restart gate)'
@@ -89,7 +89,6 @@ test('verifies permissions UI, durable parkAtGate across real restart, and shell
   const deniedRulePattern = path.join(profile, 'denied-e2e-target')
   let app: Awaited<ReturnType<typeof electron.launch>> | undefined
   let stub: Awaited<ReturnType<typeof startOpenAiStubServer>> | undefined
-  let site: Awaited<ReturnType<typeof startLocalSiteServer>> | undefined
   try {
     fs.mkdirSync(agentDir, { recursive: true })
     stub = await startOpenAiStubServer({
@@ -97,7 +96,6 @@ test('verifies permissions UI, durable parkAtGate across real restart, and shell
       outsideFileContent: OUTSIDE_CONTENT,
       completionHalves: COMPLETION_HALVES,
     })
-    site = await startLocalSiteServer()
 
     fs.writeFileSync(
       path.join(agentDir, 'models.json'),
@@ -234,24 +232,10 @@ test('verifies permissions UI, durable parkAtGate across real restart, and shell
       timeout: 15_000,
     })
 
-    // 8. Browser tab localhost routing via Overview -> Browser.
-    if (!(await page2.locator('.rp-overview-item', { hasText: 'Browser' }).isVisible())) {
-      await page2.getByRole('button', { name: 'Toggle Overview Panel' }).click()
-    }
-    await page2.locator('.rp-overview-item', { hasText: 'Browser' }).click()
-    const addressInput = page2.locator('input.browser-address')
-    await expect(addressInput).toBeVisible({ timeout: 15_000 })
-    await addressInput.fill(site.url)
-    await addressInput.press('Enter')
-    await expect.poll(() => site?.getHits() ?? 0, { timeout: 20_000 }).toBeGreaterThanOrEqual(1)
-    await expect(addressInput).toHaveAttribute('title', 'OpenPi E2E Localhost', { timeout: 20_000 })
-    await expect(addressInput).toHaveValue(site.url, { timeout: 20_000 })
-    await expect(page2.locator('.browser-blocked')).toHaveCount(0)
-
     test.info().annotations.push({ type: GATE_WITNESS_TYPE, description: GATE_WITNESS })
   } finally {
     await app?.close()
-    await Promise.allSettled([stub?.close(), site?.close()])
+    await Promise.allSettled([stub?.close()])
     fs.rmSync(profile, { recursive: true, force: true })
     fs.rmSync(workspace, { recursive: true, force: true })
   }

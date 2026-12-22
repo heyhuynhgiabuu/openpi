@@ -1,4 +1,3 @@
-import { browserApi } from './browser'
 import { eventsApi } from './events'
 import { gitApi } from './git'
 import { permissionsApi } from './permissions'
@@ -17,5 +16,4 @@ export const api = {
   ...permissionsApi,
   ...resourcesApi,
   ...eventsApi,
-  browser: browserApi,
 } as const

@@ -7,7 +7,7 @@ import type {
   PermissionScope,
 } from '../../src/lib/permissionTypes'
 import { isWindowsRemotePath } from '../git/remotePath'
-import { userNavigationAllowed } from './browser/browserPolicy'
+import { userNavigationAllowed } from './urlPolicy'
 import { matchesNetworkHostPattern, normalizeNetworkHostPattern } from './egressPolicy'
 import { sanitizeMcpSegment, uniqueServerSegment } from './mcpNaming'
 import { canonicalizeLocalPath, isUnder, normalizeForCompare } from './protectedPathsNorm'

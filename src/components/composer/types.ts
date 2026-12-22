@@ -1,8 +1,6 @@
 import type { AwaitingPrompt } from '../../hooks/useOpenPiSession'
 import type { CoreSlashCommand } from '../../lib/coreCommands'
-import type { BrowserConsoleItem, BrowserSelectionItem } from '../../lib/browserContext'
 import type { AttachedImage } from '../../lib/attachedImages'
-import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import type {
   ConversationPermissionState,
@@ -48,15 +46,6 @@ export interface ComposerProps {
   /** File line comments captured from the file preview modal */
   lineComments: FileLineComment[]
   onRemoveLineComment: (id: string) => void
-  /** Elements picked in the in-app browser (untrusted page context) */
-  browserElements: BrowserElementItem[]
-  onRemoveBrowserElement: (id: string) => void
-  /** Text selections added from the in-app browser context menu */
-  browserSelections: BrowserSelectionItem[]
-  onRemoveBrowserSelection: (id: string) => void
-  /** Attached browser console error/warning snapshot, if any */
-  browserConsole: BrowserConsoleItem | null
-  onRemoveBrowserConsole: (id: string) => void
   /** Pasted/dropped image attachments */
   attachedImages: AttachedImage[]
   imageError: string | null

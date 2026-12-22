@@ -58,7 +58,6 @@ export function usePreviewTabState(input: PreviewTabStateInput) {
   const hasHistoryTab = createMemo(() => input.openFiles().some(pt.isHistoryPreviewTab))
   const hasNewTab = createMemo(() => input.openFiles().some(pt.isNewPreviewTab))
   const hasSideQuestionTab = createMemo(() => input.openFiles().some(pt.isSideQuestionTab))
-  const hasBrowserTab = createMemo(() => input.openFiles().some(pt.isBrowserTab))
 
   const isFilesEmptyActive = createMemo(() => pt.isFilesPreviewTab(input.activePreviewTab()))
   const activeRealFilePath = createMemo(() => {
@@ -72,7 +71,6 @@ export function usePreviewTabState(input: PreviewTabStateInput) {
   const isHistoryActive = createMemo(() => pt.isHistoryPreviewTab(input.activePreviewTab()))
   const isNewTabActive = createMemo(() => pt.isNewPreviewTab(input.activePreviewTab()))
   const isSideQuestionActive = createMemo(() => pt.isSideQuestionTab(input.activePreviewTab()))
-  const isBrowserActive = createMemo(() => pt.isBrowserTab(input.activePreviewTab()))
   const activeSubagentId = createMemo(() => pt.parseSubagentPreviewTab(input.activePreviewTab()))
   const showSubagentRailToggle = createMemo(
     () =>
@@ -110,7 +108,6 @@ export function usePreviewTabState(input: PreviewTabStateInput) {
     hasHistoryTab,
     hasNewTab,
     hasSideQuestionTab,
-    hasBrowserTab,
     isFilesEmptyActive,
     activeRealFilePath,
     isFileOrFilesActive,
@@ -118,7 +115,6 @@ export function usePreviewTabState(input: PreviewTabStateInput) {
     isHistoryActive,
     isNewTabActive,
     isSideQuestionActive,
-    isBrowserActive,
     activeSubagentId,
     showSubagentRailToggle,
     fileRailVisible,

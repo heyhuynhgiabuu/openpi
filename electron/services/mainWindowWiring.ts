@@ -12,7 +12,6 @@ import { getPtyHost, hasPtyHost } from './mainHosts'
 import { attachMainWindowLifecycle, hydrateRenderer } from './mainWindowLifecycle'
 import { clearPreviewSlotsForOwner } from './previewProtocol'
 import { createMainWindow, isRendererDocumentUrl } from './windowHost'
-import { closeBrowserViewForRenderer } from './browser/browserView'
 
 export interface MainWindowWiringDeps {
   currentDir: string
@@ -33,8 +32,6 @@ export function openMainWindow(deps: MainWindowWiringDeps): void {
       // Single-window app: every PTY belongs to the renderer being torn down.
       if (hasPtyHost()) void getPtyHost().then((pty) => pty.closeAll())
       clearPreviewSlotsForOwner(webContentsId)
-      // The reloaded renderer has no Browser tab — destroy the native view.
-      closeBrowserViewForRenderer(webContentsId)
       void deps.getDurableMainHost()?.cleanupSender(webContentsId)
     },
     onRendererLoaded: (win) =>

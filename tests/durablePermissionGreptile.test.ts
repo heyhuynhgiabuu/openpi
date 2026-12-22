@@ -11,7 +11,6 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openMultiDurableHarness } from '../electron/pi/durable/multiHarness'
 import { planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
-import { createBrowserAgentBridge } from '../electron/services/browser/browserAgentBridge'
 import { openPermissionStore } from '../electron/services/permissionStore'
 import { openUnifiedDatabase } from '../electron/services/unifiedDb'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
@@ -31,23 +30,6 @@ afterEach(() => {
 })
 
 describe('durablePermissionModes — PR #356 Greptile hardening regressions', () => {
-  it('blocks loopback guest click/redirect when browser_url ask rule exists unless allowOnceNav is active', () => {
-    const bridge = createBrowserAgentBridge({ getController: () => null, emit: vi.fn() })
-    bridge.setOriginPolicy?.({
-      isDenied: () => false,
-      isAllowed: () => false,
-      requiresAsk: (_id, origin) => origin === 'http://localhost:3000',
-    })
-    expect(bridge.acquireControl(1)).toEqual({ type: 'ok' })
-    expect(bridge.agentNavigationCheck('http://localhost:3000/dashboard').type).toBe('block')
-    bridge.allowOnceNav(1, 'http://localhost:3000')
-    expect(bridge.agentNavigationCheck('http://localhost:3000/dashboard')).toEqual({
-      type: 'allow',
-    })
-    bridge.finishNav(1)
-    expect(bridge.agentNavigationCheck('http://localhost:3000/other').type).toBe('block')
-  })
-
   it('does not allow remote symlink escaping an allow-ruled dir', async () => {
     const dir = makeTempDir('openpi-perm-remote-allow-sym-')
     const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))

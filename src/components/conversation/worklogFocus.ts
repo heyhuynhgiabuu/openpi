@@ -57,7 +57,6 @@ function focusForCard(card: ToolCard): string {
   }
   if (card.toolName === 'codemode') return 'Running codemode'
   if (card.toolName === 'ask_question') return 'Asking question'
-  if (card.toolName.startsWith('browser_')) return 'Using browser'
   if (isSubagentToolName(card.toolName)) {
     const raw =
       readStr(card.details, 'title') ??

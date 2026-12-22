@@ -24,8 +24,7 @@ export interface ComposerToolbarProps {
   attachedPaths: Set<string>
   attachedFilesCount: number
   lineCommentsCount: number
-  browserElementsCount: number
-  browserContextCount: number
+  terminalSelectionsCount: number
   attachedImagesCount: number
   loadedSkillsCount: number
   input: string
@@ -175,8 +174,7 @@ export const ComposerToolbar: Component<ComposerToolbarProps> = (props) => {
           input={props.input}
           attachedFilesCount={props.attachedFilesCount}
           lineCommentsCount={props.lineCommentsCount}
-          browserElementsCount={props.browserElementsCount}
-          browserContextCount={props.browserContextCount}
+          terminalSelectionsCount={props.terminalSelectionsCount}
           attachedImagesCount={props.attachedImagesCount}
           loadedSkillsCount={props.loadedSkillsCount}
           onSend={props.onSend}

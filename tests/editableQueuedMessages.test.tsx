@@ -12,8 +12,6 @@ import { formatQueuedTexts, stripInjectedContextPrefix } from '../electron/pi/du
 import { QueueList } from '../src/components/composer/QueueList'
 import { createQueueActions } from '../src/hooks/session/queueActions'
 import type { QueueMode } from '../src/hooks/session/sessionEventPipe'
-import { formatBrowserSelectionsPrompt, formatConsoleErrorsPrompt } from '../src/lib/browserContext'
-import { formatBrowserElementsPrompt } from '../src/lib/browserElements'
 import type { AbortSubmissionResult, OpenPiQueuedItem } from '../src/lib/ipc'
 
 const dirs: string[] = []
@@ -46,22 +44,12 @@ describe('Editable / withdrawable queued messages (Phase 10 P2)', () => {
       displayText: '<file>example</file>\n\nExplain this',
       draftText: '<file>example</file>\n\nExplain this',
     })
-    const browserCtx = [
-      formatBrowserElementsPrompt([
-        {
-          url: 'http://localhost',
-          title: 'App',
-          selector: '#save',
-          tag: 'button',
-          html: '<button>Save</button>',
-        },
-      ]),
-      formatBrowserSelectionsPrompt([
-        { id: 's1', url: 'http://localhost', title: 'App', text: 'selected text' },
-      ]),
-      formatConsoleErrorsPrompt([{ level: 'error', text: 'boom', location: 'app.ts:1' }]),
+    const legacyBrowserCtx = [
+      'Elements picked in the in-app browser:\n<browser_element url="http://localhost"><button>Save</button></browser_element>',
+      'Text selected in the in-app browser:\n<browser_selection url="http://localhost">selected text</browser_selection>',
+      'Console errors and warnings from the in-app browser:\n<browser_console>[error] boom (app.ts:1)</browser_console>',
     ].join('\n\n')
-    expect(formatQueuedTexts(browserCtx, 0)).toEqual({
+    expect(formatQueuedTexts(legacyBrowserCtx, 0)).toEqual({
       displayText: '(attached context)',
       draftText: '',
     })

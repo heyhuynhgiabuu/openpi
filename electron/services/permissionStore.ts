@@ -55,7 +55,7 @@ function rowToRule(row: RuleRow): PermissionRule | null {
 /**
  * Electron-main authority for global permission defaults (`policy.mode.local` / `policy.mode.remote`)
  * and `permission_rules` persisted in `openpi.sqlite`. Keeps a synchronous in-memory cache so
- * `ToolTask.beforeTool` and `browserSession` guards read rules without extra DB roundtrips.
+ * `ToolTask.beforeTool` guards read rules without extra DB roundtrips.
  */
 export async function openPermissionStore(
   db: SqliteDatabase,

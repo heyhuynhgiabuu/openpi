@@ -4,7 +4,6 @@ import {
   FilePen,
   FolderOpen,
   GitBranch,
-  Globe,
   Loader2,
   MessageCircle,
   Search,
@@ -23,7 +22,6 @@ export interface NewTabLauncherProps {
   onOpenChanges: () => void
   onOpenHistory: () => void
   onOpenSideQuestion?: () => void
-  onOpenBrowser?: () => void
   onOpenSubagent: (childConversationId: number) => void
 }
 
@@ -71,16 +69,6 @@ export function NewTabLauncher(props: NewTabLauncherProps) {
       hint: 'Browse commit log and file diffs',
       run: props.onOpenHistory,
     },
-    ...(props.onOpenBrowser
-      ? [
-          {
-            id: 'browser',
-            label: 'Browser',
-            hint: 'In-app web view for checking dev servers',
-            run: () => props.onOpenBrowser?.(),
-          },
-        ]
-      : []),
     ...(props.onOpenSideQuestion
       ? [
           {
@@ -139,8 +127,6 @@ export function NewTabLauncher(props: NewTabLauncherProps) {
         return <GitBranch size={14} />
       case 'side-question':
         return <MessageCircle size={14} />
-      case 'browser':
-        return <Globe size={14} />
       default:
         return <Clock3 size={14} />
     }

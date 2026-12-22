@@ -40,7 +40,6 @@ import { threadCwdRegistry } from '../session/threadCwd'
 import { registerAgentReviewIpc } from './agentReview'
 import { registerArchiveIpc } from './archive'
 import { getCommitAgentContext } from './commitContext'
-import { registerBrowserIpc } from './browser'
 import { registerConversationViewIpc } from './conversationView'
 import { registerCustomizationsIpc } from './customizations'
 import { registerDiagnosticsIpc } from './diagnostics'
@@ -186,7 +185,6 @@ export function registerMainIpcHandlers(rawDeps: RegisterMainIpcHandlersDeps): v
     confirmHighRiskMutation: deps.confirmHighRiskMutation,
   })
   registerHtmlPreviewIpc(deps.ipcMain)
-  registerBrowserIpc({ ipcMain: deps.ipcMain, getMainWindow: deps.getMainWindow })
   registerSettingsIpc({
     ipcMain: deps.ipcMain,
     getAgentDir,

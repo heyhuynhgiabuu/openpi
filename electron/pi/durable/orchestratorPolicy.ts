@@ -10,15 +10,7 @@ import type { ReviewDecision } from './reviewVerdict'
  * and non-readonly subagents can never bypass read-only planning.
  */
 
-const PLAN_HARD_BLOCKED_TOOLS = new Set([
-  'write',
-  'edit',
-  'subagent_spawn',
-  'subagent_message',
-  'browser_click',
-  'browser_fill',
-  'browser_press_key',
-])
+const PLAN_HARD_BLOCKED_TOOLS = new Set(['write', 'edit', 'subagent_spawn', 'subagent_message'])
 
 const MCP_EVALUATE_SCRIPT_RE = /^mcp__([A-Za-z0-9_-]+)__evaluate_script$/
 const PREVIEW_MAX = 2048

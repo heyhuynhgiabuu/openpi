@@ -1,13 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { planUnifiedPolicy } from '../electron/pi/durable/policyEvaluation'
 import { checkRemoteProtectedPath } from '../electron/pi/durable/policyPath'
-import {
-  guardBrowserContents,
-  setBrowserAgentNavGuard,
-} from '../electron/services/browser/browserSession'
 import { discoverDurableCustomizationsInventory } from '../electron/services/durableInventory'
 import { highRiskShellReason } from '../electron/services/highRisk'
 import { openPermissionStore } from '../electron/services/permissionStore'
@@ -28,7 +24,6 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
-  setBrowserAgentNavGuard(null)
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
     if (dir) fs.rmSync(dir, { recursive: true, force: true })
@@ -252,49 +247,5 @@ describe('workspaceTrustManifest & .pi config / highRisk hardening', () => {
     expect(inventory.projectTrustItems).toEqual([
       { kind: 'mcp', label: '.pi/mcp.json (project MCP servers)' },
     ])
-  })
-
-  it('blocks same-origin-opener window.open via agentNavGuard and skips guard for cross-origin opener', () => {
-    const guard = vi.fn((url: string) =>
-      url.startsWith('https://evil.example')
-        ? ({ type: 'block', reason: 'denied' } as const)
-        : ({ type: 'allow' } as const)
-    )
-    setBrowserAgentNavGuard(guard)
-    const openHandlers: Array<
-      (details: { url: string; referrer: { url: string } }) => { action: string }
-    > = []
-    const wc = {
-      on: vi.fn(),
-      setWebRTCIPHandlingPolicy: vi.fn(),
-      setWindowOpenHandler: vi.fn((fn) => {
-        openHandlers.push(fn)
-      }),
-      getURL: () => 'http://localhost:3000/app',
-      isDestroyed: () => false,
-      loadURL: vi.fn(async () => {}),
-    }
-    // SAFETY: minimal WebContents fake exercising setWindowOpenHandler guard order.
-    guardBrowserContents(wc as never)
-    const openHandler = openHandlers[0]
-    expect(openHandler).toBeDefined()
-
-    expect(
-      openHandler?.({
-        url: 'https://evil.example/ad',
-        referrer: { url: 'https://ads.example/frame' },
-      })
-    ).toEqual({ action: 'deny' })
-    expect(guard).not.toHaveBeenCalled()
-    expect(wc.loadURL).not.toHaveBeenCalled()
-
-    expect(
-      openHandler?.({
-        url: 'https://evil.example/phish',
-        referrer: { url: 'http://localhost:3000/app' },
-      })
-    ).toEqual({ action: 'deny' })
-    expect(guard).toHaveBeenCalledWith('https://evil.example/phish')
-    expect(wc.loadURL).not.toHaveBeenCalled()
   })
 })
