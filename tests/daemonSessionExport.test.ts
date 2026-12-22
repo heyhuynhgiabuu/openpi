@@ -114,7 +114,7 @@ describe('GET /api/files/export/:id', () => {
     expect(ok.status).toBe(200)
     expect(ok.headers.get('content-type')).toBe('application/x-ndjson; charset=utf-8')
     expect(ok.headers.get('content-disposition')).toBe(
-      'attachment; filename="openpi-session-7.jsonl"'
+      'attachment; filename="coca-session-7.jsonl"'
     )
     expect(ok.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'")
     expect(ok.headers.get('cross-origin-resource-policy')).toBe('same-origin')
@@ -172,7 +172,7 @@ describe('createWebExportMethods', () => {
       async () =>
         new Response('{"type":"session"}\n', {
           status: 200,
-          headers: { 'content-disposition': 'attachment; filename="openpi-session-5.jsonl"' },
+          headers: { 'content-disposition': 'attachment; filename="coca-session-5.jsonl"' },
         })
     )
     vi.stubGlobal('fetch', fetchSpy)
@@ -193,7 +193,7 @@ describe('createWebExportMethods', () => {
       credentials: 'same-origin',
       redirect: 'manual',
     })
-    expect(result).toEqual({ status: 'downloaded', filename: 'openpi-session-5.jsonl' })
+    expect(result).toEqual({ status: 'downloaded', filename: 'coca-session-5.jsonl' })
 
     fetchSpy.mockResolvedValueOnce(new Response('{}', { status: 429 }))
     expect(await methods.exportSessionBundle()).toEqual({

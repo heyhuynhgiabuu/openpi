@@ -4,15 +4,15 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import os from 'node:os'
 import path from 'node:path'
 
-const dataDir = mkdtempSync(path.join(os.tmpdir(), 'openpi-daemon-smoke-'))
+const dataDir = mkdtempSync(path.join(os.tmpdir(), 'coca-daemon-smoke-'))
 const keyFile = path.join(dataDir, 'master.key')
 writeFileSync(keyFile, randomBytes(32).toString('hex'), { mode: 0o600 })
 chmodSync(keyFile, 0o600)
 
 const env = {
   ...process.env,
-  OPENPI_DATA_DIR: dataDir,
-  OPENPI_KEY_FILE: keyFile,
+  COCA_DATA_DIR: dataDir,
+  COCA_KEY_FILE: keyFile,
 }
 
 function waitForDaemonStartup(child) {
@@ -87,8 +87,25 @@ try {
   if (shellRes.status !== 200 || !shellRes.headers.get('content-type')?.includes('text/html')) {
     throw new Error(`Expected 200 text/html on /, got ${shellRes.status}`)
   }
-  if (!shellHtml.includes('OpenPi')) {
-    throw new Error('Expected OpenPi title in default renderer index.html')
+  if (!shellHtml.includes('<title>Coca</title>')) {
+    throw new Error('Expected Coca title in default renderer index.html')
+  }
+  const manifestRes = await fetch(`${started.endpoint}/manifest.webmanifest`)
+  if (manifestRes.status !== 200) {
+    throw new Error(`Expected 200 on /manifest.webmanifest, got ${manifestRes.status}`)
+  }
+  const manifestJson = await manifestRes.json()
+  if (manifestJson?.name !== 'Coca') {
+    throw new Error(`Expected Coca manifest name, got ${JSON.stringify(manifestJson?.name)}`)
+  }
+  const faviconRes = await fetch(`${started.endpoint}/favicon.svg`)
+  if (
+    faviconRes.status !== 200 ||
+    !faviconRes.headers.get('content-type')?.includes('image/svg+xml')
+  ) {
+    throw new Error(
+      `Expected 200 image/svg+xml on /favicon.svg, got ${faviconRes.status} (${faviconRes.headers.get('content-type')})`
+    )
   }
   const assetMatch = /\.?(\/assets\/[A-Za-z0-9._-]+\.js)/.exec(shellHtml)
   if (!assetMatch) {
@@ -177,7 +194,7 @@ try {
     throw new Error(`Expected 401 for unauthenticated POST, got ${res.status}`)
   }
 
-  // Single-writer lock: second daemon targeting same OPENPI_DATA_DIR must exit non-zero.
+  // Single-writer lock: second daemon targeting same COCA_DATA_DIR must exit non-zero.
   const second = await runAndWaitExit(['out/daemon/index.js', '--port', '0'])
   if (second.code === 0 || !/already using/i.test(second.stderr)) {
     throw new Error(

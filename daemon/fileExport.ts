@@ -137,7 +137,7 @@ export function createSessionExportHandler(options: DaemonSessionExportOptions) 
         throw err
       }
 
-      const filename = `openpi-session-${conversationId}.jsonl`
+      const filename = `coca-session-${conversationId}.jsonl`
       const headers = {
         'content-type': 'application/x-ndjson; charset=utf-8',
         'content-disposition': `attachment; filename="${filename}"`,

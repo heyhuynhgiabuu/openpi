@@ -105,7 +105,7 @@ async function stopDaemon(child: ChildProcess | undefined): Promise<void> {
   clearTimeout(timer)
 }
 
-test('pairs full src/ Web UI against openpi-daemon in Chromium with clean CSP, workspace pick, settings gating, and unpair', async ({
+test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, workspace pick, settings gating, and unpair', async ({
   page,
 }) => {
   test.skip(
@@ -162,10 +162,16 @@ test('pairs full src/ Web UI against openpi-daemon in Chromium with clean CSP, w
     await page.goto(`${started.endpoint}/`, { waitUntil: 'domcontentloaded' })
 
     // 1. Pairing gate renders and accepts the startup 6-digit code.
-    await expect(page.getByRole('heading', { name: 'Connect to OpenPi Daemon' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Connect to Coca Daemon' })).toBeVisible({
       timeout: 15_000,
     })
     await page.getByPlaceholder('000000').fill(started.pairCode)
+    const manifestStatus = await page.evaluate(
+      async () => (await fetch('/manifest.webmanifest')).status
+    )
+    const faviconStatus = await page.evaluate(async () => (await fetch('/favicon.svg')).status)
+    expect(manifestStatus).toBe(200)
+    expect(faviconStatus).toBe(200)
     await page.getByRole('button', { name: 'Pair device' }).click()
 
     // 2. Full workbench boots on the welcome screen with device token saved.
@@ -187,7 +193,7 @@ test('pairs full src/ Web UI against openpi-daemon in Chromium with clean CSP, w
     const settingsBtn = page.getByRole('button', { name: 'Settings' })
     await expect(settingsBtn).toBeVisible({ timeout: 15_000 })
     await settingsBtn.click()
-    const settingsDialog = page.getByRole('dialog', { name: 'OpenPi Settings' })
+    const settingsDialog = page.getByRole('dialog', { name: 'Coca Settings' })
     await expect(settingsDialog).toBeVisible({ timeout: 10_000 })
     await settingsDialog.getByRole('button', { name: 'Remote & Network' }).click()
     await expect(
@@ -203,7 +209,7 @@ test('pairs full src/ Web UI against openpi-daemon in Chromium with clean CSP, w
 
     // 5. Sign out / Unpair clears both storages and returns to the pairing gate.
     await settingsDialog.getByRole('button', { name: 'Sign out / Unpair' }).click()
-    await expect(page.getByRole('heading', { name: 'Connect to OpenPi Daemon' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Connect to Coca Daemon' })).toBeVisible({
       timeout: 10_000,
     })
     expect(await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeNull()

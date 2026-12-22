@@ -109,9 +109,7 @@ export function GeneralPane(props: GeneralPaneProps) {
         </section>
       </Show>
 
-      <div class="osp-footer">
-        Desktop timeline and update preferences are stored locally in OpenPi.
-      </div>
+      <div class="osp-footer">Web timeline and update preferences are stored locally in Coca.</div>
     </div>
   )
 }

@@ -62,8 +62,8 @@ export function WebPairingGate(props: WebPairingGateProps) {
     <div class="web-pair-screen">
       <form class="web-pair-card" onSubmit={(e) => void submit(e)}>
         <div class="web-pair-brand">
-          <OpenPiLogo class="web-pair-logo" aria-label="OpenPi" />
-          <h1>Connect to OpenPi Daemon</h1>
+          <OpenPiLogo class="web-pair-logo" aria-label="Coca" />
+          <h1>Connect to Coca Daemon</h1>
           <p>Pair this browser with your running host to access workspaces and live sessions.</p>
         </div>
 
@@ -109,7 +109,7 @@ export function WebPairingGate(props: WebPairingGateProps) {
         </button>
 
         <div class="web-pair-hint">
-          Mint a code on the host with <code>openpi pair</code> or start with{' '}
+          Mint a code on the host with <code>coca pair</code> or start with{' '}
           <code>--print-pair-code</code>.
         </div>
       </form>

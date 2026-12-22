@@ -123,9 +123,10 @@ export async function setupRpcTestServer(options: {
   if (options.withWebUi) {
     const webDir = makeDir('openpi-rpc-web-')
     mkdirSync(path.join(webDir, 'assets'))
-    writeFileSync(path.join(webDir, 'index.html'), '<!doctype html><title>OpenPi Web</title>')
+    writeFileSync(path.join(webDir, 'index.html'), '<!doctype html><title>Coca Web</title>')
     writeFileSync(path.join(webDir, 'favicon.ico'), 'ico')
-    writeFileSync(path.join(webDir, 'manifest.webmanifest'), '{"name":"OpenPi"}')
+    writeFileSync(path.join(webDir, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    writeFileSync(path.join(webDir, 'manifest.webmanifest'), '{"name":"Coca"}')
     writeFileSync(path.join(webDir, 'assets', 'app-123.js'), 'console.log(1)')
     const manifest = buildWebUiManifest(webDir)
     if (!manifest) throw new Error('expected manifest')

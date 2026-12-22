@@ -31,7 +31,7 @@ export const STATIC_SEEDS: readonly SearchSeed[] = [
     'version',
     'Version',
     'App version',
-    'Installed OpenPi desktop version and release notes.',
+    'Installed Coca version and release notes.',
     'version build release about changelog',
   ],
   [

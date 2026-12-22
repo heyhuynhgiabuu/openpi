@@ -228,7 +228,7 @@ export function ThemesPane(props: ThemesPaneProps) {
             <span class="thm-toolbar-eyebrow">Appearance</span>
           </Show>
           <p>
-            Applying a theme updates Pi settings and recolors the OpenPi interface when theme tokens
+            Applying a theme updates Pi settings and recolors the Coca interface when theme tokens
             are available.
           </p>
         </div>
@@ -237,7 +237,7 @@ export function ThemesPane(props: ThemesPaneProps) {
             type="button"
             class="thm-reset-btn"
             onClick={handleReset}
-            title="Reset OpenPi UI to default colors"
+            title="Reset Coca UI to default colors"
           >
             <RotateCcw size={12} />
             Reset UI colors
@@ -284,7 +284,7 @@ export function ThemesPane(props: ThemesPaneProps) {
       <Show when={props.items.length > 0}>
         <div class="thm-footer">
           Active theme is stored in <code>~/.pi/agent/settings.json</code> →{' '}
-          <code>"theme": "name"</code>. Use <strong>Reset UI colors</strong> to restore OpenPi
+          <code>"theme": "name"</code>. Use <strong>Reset UI colors</strong> to restore Coca
           defaults.
         </div>
       </Show>

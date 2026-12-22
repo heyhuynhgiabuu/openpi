@@ -126,7 +126,7 @@ describe('Cloudflare Access Web expiry detection', () => {
     )
     const { unmount } = render(() => <WebBootstrap />)
     try {
-      await screen.findByText(/Unable to connect to OpenPi Daemon/i)
+      await screen.findByText(/Unable to connect to Coca Daemon/i)
       expect(localStorage.getItem('openpi:web:deviceToken')).toBe('keep-on-html-401')
     } finally {
       unmount()

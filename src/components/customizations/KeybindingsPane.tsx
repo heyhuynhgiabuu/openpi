@@ -282,7 +282,7 @@ export function KeybindingsPane() {
       <div class="kbd-footer">
         <Keyboard size={12} />
         <span>
-          Keybindings are stored in OpenPi preferences. Supported app-level shortcuts take effect
+          Keybindings are stored in Coca preferences. Supported app-level shortcuts take effect
           immediately.
         </span>
       </div>

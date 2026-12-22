@@ -79,9 +79,9 @@ export function CustomizationsModal(props: CustomizationsModalProps) {
             aria-describedby="customizations-description"
             onEscapeKeyDown={state.handleEscapeKeyDown}
           >
-            <Dialog.Title style={VISUALLY_HIDDEN_STYLE}>OpenPi Settings</Dialog.Title>
+            <Dialog.Title style={VISUALLY_HIDDEN_STYLE}>Coca Settings</Dialog.Title>
             <Dialog.Description id="customizations-description" style={VISUALLY_HIDDEN_STYLE}>
-              Manage OpenPi preferences, agent models, permissions, resources, and system settings.
+              Manage Coca preferences, agent models, permissions, resources, and system settings.
             </Dialog.Description>
 
             <CustomizationsRail

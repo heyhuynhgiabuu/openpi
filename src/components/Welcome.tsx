@@ -14,7 +14,7 @@ export function Welcome(props: WelcomeProps) {
   return (
     <div class="welcome-screen">
       <div class="welcome-logo-stage">
-        <OpenPiLogo class="welcome-logo" aria-label="OpenPi" />
+        <OpenPiLogo class="welcome-logo" aria-label="Coca" />
         <span class="welcome-logo-scan" aria-hidden="true" />
       </div>
       <div class="eyebrow">{props.appName}</div>

@@ -152,7 +152,7 @@ export const APPEARANCE_PREFERENCE_ITEMS: readonly AppearancePreferenceMeta[] = 
     sectionId: 'accessibility',
     sectionLabel: 'Accessibility',
     label: 'Reduce motion',
-    description: 'Disable animations and smooth transitions across OpenPi.',
+    description: 'Disable animations and smooth transitions across Coca.',
     keywords: 'accessibility reduce motion animation transitions advanced',
   },
   {

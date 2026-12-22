@@ -10,6 +10,13 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
 
 ### Shipped
 
+- **Coca Zero-Electron transition (PRs `#492`, `#494`, `#497`, `#498`, `#500`, `#502`, `#504`, Issue `#505`):**
+  - **PR 3A–3C (`#492`, `#494`, `#497`, `#498`):** removed browser panel (`openpi.browser` / `WebContentsView`), legacy IPC/desktop surfaces, and prepared headless-first runtime.
+  - **PR 4A-1 (`#500`):** removed 100% of Electron dependencies and legacy `pwa/` shell (`-340` npm packages, `0` new packages); added authenticated Web session export (`GET /api/files/export/:id`), plain `vite.config.ts` loopback `/api` proxy, Chromium `daemonWebUi.spec.ts` E2E + Zod witness, and OS-qualified `release.yml` tarballs.
+  - **PR 4A-2 (`#502`):** mechanically moved `electron/` → `server/` (301 renamed files) and enforced zero-`electron*` confinement across `server/`, `daemon/`, `src/`, `scripts/`, `tests/`, and `tsconfig.json`.
+  - **PR 4B-1 (`#504`):** added `coca` CLI + `openpi` compat alias (`package.json` `name: "coca"`), centralized `COCA_*` / `OPENPI_*` env handling (`daemon/envVars.ts`) with unconditional dual secret erasure and dual `envScrub.ts` stripping, moved default `dataDir` to `~/.coca` (POSIX) / `%APPDATA%\Coca` (Windows) while hard-protecting legacy roots in policy and OS sandboxes, added non-destructive `coca migrate`, renamed OS services to `com.coca.daemon` / `coca-daemon.service` with fail-closed legacy guards, `uninstall --legacy`, `doctor` warnings, and `coca-*` release archives.
+  - **PR 4B-2 (Issue `#505`):** added SVG favicon + Web App Manifest (`manifest-src 'self'` CSP in `index.html` and `daemon/webUi.ts`), pixel `C` `CocaLogo`, `app.info` / `diagnostics.getBundle` `'Coca'`, `coca-session-*` / `coca-usage-*` exports, visible UI copy rebrand, and updated `AGENTS.md` / `STATUS.md` / smoke / Chromium E2E checks.
+
 - **Full `src/` Web UI on `openpi-daemon` & Electron thin-shell attach mode (PRs `#458`, `#460`, `#462`, `#464`, Issue `#465`):**
   - **Web UI static server & core RPC (`#458`):** startup-manifest `daemon/webUi.ts` serving `out/renderer/` (`connect-src 'self';`), multi-client SSE fan-out, and core allowlisted RPC.
   - **Web adapter & default renderer UI (`#460`):** zero-DOM `DaemonClient`, `WebOpenPiAdapter`, pairing gate, registered workspace picker, capability gating, and default `openpi-daemon --ui renderer` (keeping `--ui pwa` intact).

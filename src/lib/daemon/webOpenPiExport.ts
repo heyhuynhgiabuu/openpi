@@ -45,7 +45,7 @@ export function createWebExportMethods(state: WebTabState) {
           message: `Session export failed (HTTP ${response.status}).`,
         }
       }
-      const fallback = `openpi-session-${conversationId}.jsonl`
+      const fallback = `coca-session-${conversationId}.jsonl`
       const filename = parseAttachmentFilename(
         response.headers.get('content-disposition'),
         fallback

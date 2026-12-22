@@ -54,7 +54,7 @@ export function NotificationsPane(props: NotificationsPaneProps) {
       </Show>
 
       <div class="osp-footer">
-        Notification and sound alert preferences are stored locally in OpenPi.
+        Notification and sound alert preferences are stored locally in Coca.
       </div>
     </div>
   )

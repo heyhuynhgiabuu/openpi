@@ -71,7 +71,7 @@ function walk(suite) {
 }
 for (const suite of parsed.data.suites) walk(suite)
 
-const targets = allSpecs.filter((spec) => /openpi-daemon in Chromium/i.test(spec.title))
+const targets = allSpecs.filter((spec) => /(?:coca|openpi)-daemon in Chromium/i.test(spec.title))
 if (targets.length < 1) {
   console.error(
     `Expected daemonWebUi Chromium spec in ${reportPath}, got: ${allSpecs.map((s) => s.title).join(', ')}`

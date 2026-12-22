@@ -34,7 +34,7 @@ export function RemotePane(props: RemotePaneProps) {
 
       <div class="osp-footer">
         {canManageHost()
-          ? 'Remote access stays off unless enabled here or served by openpi-daemon behind HTTPS.'
+          ? 'Remote access stays off unless enabled here or served by coca-daemon behind HTTPS.'
           : 'New device pairing codes can only be minted locally on the daemon host.'}
       </div>
     </div>

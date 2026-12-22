@@ -13,7 +13,7 @@ afterEach(async () => {
 })
 
 describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
-  it('serves all webUi manifest routes including /index.html, /favicon.ico, and /manifest.webmanifest', async () => {
+  it('serves all webUi manifest routes including /index.html, /favicon.ico, /favicon.svg, and /manifest.webmanifest', async () => {
     const ctx = await setupRpcTestServer({ withWebUi: true })
     contexts.push(ctx)
     for (const route of [
@@ -21,12 +21,16 @@ describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
       '/index.html',
       '/assets/app-123.js',
       '/favicon.ico',
+      '/favicon.svg',
       '/manifest.webmanifest',
     ]) {
       const resp = await sendRaw(ctx.server.port, 'GET', route, {})
       expect(resp.status).toBe(200)
       expect(resp.headers['content-security-policy']).toBe(WEB_UI_CSP)
       expect(resp.headers['x-content-type-options']).toBe('nosniff')
+      if (route === '/favicon.svg') {
+        expect(resp.headers['content-type']).toContain('image/svg+xml')
+      }
     }
     const js = await sendRaw(ctx.server.port, 'GET', '/assets/app-123.js', {})
     expect(js.headers['cache-control']).toBe('public, max-age=31536000, immutable')

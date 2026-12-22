@@ -53,13 +53,13 @@ export function ExtensionsPane(props: ExtensionsPaneProps) {
           <summary class="legacy-extensions-summary">
             <span class="legacy-extensions-summary-main">
               <ChevronRight size={13} class="legacy-extensions-chevron" />
-              <span>Legacy CLI extensions (not loaded in Durable-native OpenPi)</span>
+              <span>Legacy CLI extensions (not loaded in Durable-native Coca)</span>
             </span>
             <Badge>{props.items.length}</Badge>
           </summary>
           <p class="legacy-extensions-note">
             TypeScript CLI extensions in <code>~/.pi/agent/extensions</code> or{' '}
-            <code>.pi/extensions</code> are not executed by OpenPi&apos;s durable runtime.
+            <code>.pi/extensions</code> are not executed by Coca&apos;s durable runtime.
           </p>
           <div class="extension-group-list">
             <For each={props.items}>{(item) => <ExtensionCard item={item} />}</For>

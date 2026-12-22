@@ -226,7 +226,7 @@ export function AppearanceAdvancedSection(props: AppearanceAdvancedSectionProps)
           <div class="osp-card">
             <ToggleRow
               label="Reduce motion"
-              description="Disable animations and smooth transitions across OpenPi."
+              description="Disable animations and smooth transitions across Coca."
               checked={props.prefs.reduceMotion}
               defaultValue={DEFAULT_APPEARANCE_PREFERENCES.reduceMotion}
               saved={props.savedKey === 'reduceMotion'}

@@ -97,7 +97,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
       .mockRejectedValue(new Error('Daemon unreachable'))
 
     const view = render(() => <WebBootstrap />)
-    await waitFor(() => expect(view.getByText('Unable to connect to OpenPi Daemon')).toBeTruthy())
+    await waitFor(() => expect(view.getByText('Unable to connect to Coca Daemon')).toBeTruthy())
     expect(localStorage.getItem('openpi:web:deviceToken')).toBe('persisted-tok')
 
     await fireEvent.click(view.getByRole('button', { name: 'Retry' }))
@@ -107,7 +107,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
     )
 
     await fireEvent.click(view.getByRole('button', { name: 'Sign out / use another code' }))
-    await waitFor(() => expect(view.getByText('Connect to OpenPi Daemon')).toBeTruthy())
+    await waitFor(() => expect(view.getByText('Connect to Coca Daemon')).toBeTruthy())
     expect(localStorage.getItem('openpi:web:deviceToken')).toBeNull()
     expect(sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull()
   })

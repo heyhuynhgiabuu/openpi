@@ -42,6 +42,24 @@ describe('assertDaemonWebUiE2eRan', () => {
     const res = runChecker(JSON.stringify(validReport))
     expect(res.status).toBe(0)
     expect(res.stdout).toContain('passed (expected=1)')
+
+    const cocaReport = {
+      ...validReport,
+      suites: [
+        {
+          specs: [
+            {
+              title: 'pairs full src/ Web UI against coca-daemon in Chromium',
+              ok: true,
+              tests: [{ results: [{ status: 'passed' }] }],
+            },
+          ],
+        },
+      ],
+    }
+    const cocaRes = runChecker(JSON.stringify(cocaReport))
+    expect(cocaRes.status).toBe(0)
+    expect(cocaRes.stdout).toContain('passed (expected=1)')
   })
 
   it('rejects malformed JSON, string/non-int counts, missing spec, skipped, unexpected, or non-passed results', () => {

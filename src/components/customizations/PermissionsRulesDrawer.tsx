@@ -207,7 +207,7 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
 
       <Show when={props.view === 'trust'}>
         <div class="osp-perm-note">
-          OpenPi runs on the durable runtime: legacy CLI <code>.ts</code> extensions are inactive.
+          Coca runs on the durable runtime: legacy CLI <code>.ts</code> extensions are inactive.
           Project-local <code>.pi/mcp.json</code>, <code>.pi/agents/*.md</code>, and project
           settings require Workspace Trust (managed per workspace in the Customizations modal).
           Remote mobile clients cannot modify permission modes or persistent rules.

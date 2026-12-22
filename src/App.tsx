@@ -96,7 +96,7 @@ export default function App() {
   })
   const [appInfo, setAppInfo] = createSignal<AppInfo | null>(null)
   const appPrefs = useAppPrefs({ setAppInfo, setDisplayPreferences, setCustomKeybindings })
-  const appName = createMemo(() => appInfo()?.name ?? 'OpenPi')
+  const appName = createMemo(() => appInfo()?.name ?? 'Coca')
   const appVersionLabel = createMemo(() => {
     const info = appInfo()
     return info ? `v${info.version}${info.releaseChannel ? ` · ${info.releaseChannel}` : ''}` : null
