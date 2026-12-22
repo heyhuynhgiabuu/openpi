@@ -21,9 +21,13 @@ describe('durableMainProviders remote ssh: workspace guard', () => {
     tempDirs.push(root)
     const agentDir = path.join(root, 'agent')
     const hostWs = path.join(root, 'host-ws')
-    fs.mkdirSync(path.join(agentDir), { recursive: true })
-    fs.mkdirSync(path.join(hostWs, '.pi', 'prompts'), { recursive: true })
-    fs.writeFileSync(path.join(hostWs, '.pi', 'prompts', 'secret-host.md'), 'host only')
+    fs.mkdirSync(agentDir, { recursive: true })
+    fs.mkdirSync(path.join(hostWs, '.git'), { recursive: true })
+    fs.mkdirSync(path.join(hostWs, '.agents', 'skills', 'secret-host'), { recursive: true })
+    fs.writeFileSync(
+      path.join(hostWs, '.agents', 'skills', 'secret-host', 'SKILL.md'),
+      '---\nname: secret-host\ndescription: host only\n---\nhost secret skill\n'
+    )
 
     const db: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
     const prevCwd = process.cwd()
@@ -32,6 +36,8 @@ describe('durableMainProviders remote ssh: workspace guard', () => {
       const remoteTargetStore = createRemoteTargetStore(db.db, path.join(root, 'known_hosts'))
       const target = await remoteTargetStore.saveTarget({ host: 'dev.test', label: 'Dev' })
       const sshKey = await remoteTargetStore.upsertRemoteWorkspace(target.id, '/srv/app')
+      await sessionIndex.upsertWorkspace(hostWs)
+      await sessionIndex.setWorkspaceTrust(hostWs, true)
       await sessionIndex.setWorkspaceTrust(sshKey, true)
 
       const providers = createDurableMainProviders({
@@ -44,10 +50,13 @@ describe('durableMainProviders remote ssh: workspace guard', () => {
       })
 
       process.chdir(hostWs)
-      const sshCmds = providers.listSlashCommands(sshKey)
-      expect(sshCmds.some((cmd) => cmd.name.includes('secret-host'))).toBe(false)
+      expect(providers.listSkills(hostWs).some((skill) => skill.name === 'secret-host')).toBe(true)
       expect(
-        providers.listPromptTemplates(sshKey).some((p) => p.name.includes('secret-host'))
+        providers.listSlashCommands(hostWs).some((cmd) => cmd.name === 'skill:secret-host')
+      ).toBe(true)
+      expect(providers.listSkills(sshKey).some((skill) => skill.name === 'secret-host')).toBe(false)
+      expect(
+        providers.listSlashCommands(sshKey).some((cmd) => cmd.name === 'skill:secret-host')
       ).toBe(false)
     } finally {
       process.chdir(prevCwd)
