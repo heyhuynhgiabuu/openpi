@@ -76,7 +76,6 @@ describe('tool-search disable flag (-builtin:tool-search)', () => {
         isWorkspaceTrusted: () => true,
         useLocalDaemon: false,
         policy: false,
-        browserAgent: { getBridge: () => null },
       },
       () => null,
       BACKGROUND_CONTEXT
@@ -90,7 +89,6 @@ describe('tool-search disable flag (-builtin:tool-search)', () => {
         .snapshot()
         .installed()
         .map((ext) => ext.name)
-      expect(names).toContain('openpi.browser')
       expect(names).not.toContain(TOOL_SEARCH_EXTENSION_NAME)
     } finally {
       await closeMcp?.()
@@ -196,7 +194,6 @@ describe('tool-search disable flag (-builtin:tool-search)', () => {
         userAgentDir: agentDir,
         useLocalDaemon: false,
         policy: false,
-        browserAgent: { getBridge: () => null },
       },
       () => null,
       BACKGROUND_CONTEXT

@@ -45,8 +45,7 @@ export const Composer: Component<ComposerProps> = (props) => {
   })
 
   const attachedSet = createMemo(() => new Set(props.attachedFiles))
-  const browserContextCount = () =>
-    props.browserSelections.length + (props.browserConsole ? 1 : 0) + terminalSelections().length
+  const terminalSelectionsCount = () => terminalSelections().length
 
   // Wrap onSend to prepend agent mention tokens, then clear chips
   const handleSend = () => {
@@ -196,12 +195,6 @@ export const Composer: Component<ComposerProps> = (props) => {
             onRemoveSkill={props.onRemoveSkill}
             onRemoveFile={props.onRemoveFile}
             onRemoveLineComment={props.onRemoveLineComment}
-            browserElements={props.browserElements}
-            onRemoveBrowserElement={props.onRemoveBrowserElement}
-            browserSelections={props.browserSelections}
-            onRemoveBrowserSelection={props.onRemoveBrowserSelection}
-            browserConsole={props.browserConsole}
-            onRemoveBrowserConsole={props.onRemoveBrowserConsole}
             attachedImages={props.attachedImages}
             onRemoveImage={props.onRemoveImage}
           />
@@ -236,8 +229,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             attachedPaths={attachedSet()}
             attachedFilesCount={props.attachedFiles.length}
             lineCommentsCount={props.lineComments.length}
-            browserElementsCount={props.browserElements.length}
-            browserContextCount={browserContextCount()}
+            terminalSelectionsCount={terminalSelectionsCount()}
             attachedImagesCount={props.attachedImages.length}
             loadedSkillsCount={props.loadedSkills.length}
             input={props.input}

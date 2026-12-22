@@ -27,9 +27,6 @@ describe('Orchestrator plan-mode policy enforcement', () => {
       call('edit', { path: 'a.ts', oldText: 'a', newText: 'b' }),
       call('subagent_spawn', { name: 'worker', task: 'edit' }),
       call('subagent_message', { name: 'worker', message: 'go' }),
-      call('browser_click', { uid: 'btn-1' }),
-      call('browser_fill', { uid: 'in-1', value: 'hi' }),
-      call('browser_press_key', { key: 'Enter' }),
       call('mcp__chrome__evaluate_script', { function: '() => 1' }),
     ]
 

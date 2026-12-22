@@ -10,7 +10,6 @@ function installBridge() {
     openpi: {
       getPref: vi.fn(async () => null),
       onFileFindShortcut: vi.fn(() => () => undefined),
-      browser: { onBrowserShortcut: vi.fn(() => () => undefined) },
     },
   })
 }

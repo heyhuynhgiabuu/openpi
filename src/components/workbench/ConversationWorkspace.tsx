@@ -136,7 +136,6 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
                 onOpenHistory={() => props.overviewHandlers.onOpenHistory()}
                 onOpenFileSearch={() => props.overviewHandlers.onOpenFileSearch()}
                 onOpenTerminal={props.overviewHandlers.onOpenTerminal}
-                onOpenBrowser={props.overviewHandlers.onOpenBrowser}
                 onOpenSideQuestion={props.overviewHandlers.onOpenSideQuestion}
                 onOpenSubagent={(id) => props.overviewHandlers.onOpenSubagent(id)}
                 onOpenFile={props.fm.openFile}
@@ -197,12 +196,6 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             onRemoveFile={props.fm.removeAttachedFile}
             lineComments={props.fm.lineComments()}
             onRemoveLineComment={props.fm.removeLineComment}
-            browserElements={props.fm.browserElements()}
-            onRemoveBrowserElement={props.fm.removeBrowserElement}
-            browserSelections={props.fm.browserSelections()}
-            onRemoveBrowserSelection={props.fm.removeBrowserSelection}
-            browserConsole={props.fm.browserConsole()}
-            onRemoveBrowserConsole={props.fm.removeBrowserConsole}
             attachedImages={props.fm.attachedImages()}
             imageError={props.fm.imageError()}
             onAddImageFiles={props.fm.addAttachedImageFiles}

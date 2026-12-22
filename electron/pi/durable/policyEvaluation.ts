@@ -7,7 +7,7 @@ import type {
   ExtensionUiResponse,
 } from '../../../src/lib/extensionUiTypes'
 import type { PermissionMode, PermissionScope } from '../../../src/lib/permissionTypes'
-import { isLoopbackHost, userNavigationAllowed } from '../../services/browser/browserPolicy'
+import { isLoopbackHost, userNavigationAllowed } from '../../services/urlPolicy'
 import { highRiskShellReason } from '../../services/highRisk'
 import { matchPermissionRule } from '../../services/permissionStore'
 import {
@@ -161,7 +161,7 @@ export function evaluateHardPolicy(
 }
 
 /**
- * Unified async policy evaluation (`openpi.policy` + `openpi.review` + `openpi.browser`):
+ * Unified async policy evaluation (`openpi.policy` + `openpi.review` + legacy `browser_url` gate):
  * Hard invariants > Explicit rules (`deny` > `ask` > `allow`) > Conversation grants > Mode default.
  */
 export async function planUnifiedPolicy(

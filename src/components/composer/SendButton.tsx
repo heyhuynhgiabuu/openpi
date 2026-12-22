@@ -8,8 +8,7 @@ interface SendButtonProps {
   input: string
   attachedFilesCount: number
   lineCommentsCount: number
-  browserElementsCount: number
-  browserContextCount: number
+  terminalSelectionsCount: number
   attachedImagesCount: number
   loadedSkillsCount: number
   onSend: () => void
@@ -32,8 +31,7 @@ export const SendButton: Component<SendButtonProps> = (props) => {
               : !props.input.trim() &&
                 props.attachedFilesCount === 0 &&
                 props.lineCommentsCount === 0 &&
-                props.browserElementsCount === 0 &&
-                props.browserContextCount === 0 &&
+                props.terminalSelectionsCount === 0 &&
                 props.attachedImagesCount === 0 &&
                 props.loadedSkillsCount === 0
           }

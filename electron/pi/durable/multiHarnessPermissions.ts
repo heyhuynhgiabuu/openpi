@@ -6,14 +6,12 @@ import {
   type PermissionMode,
   type PermissionScope,
 } from '../../../src/lib/permissionTypes'
-import type { BrowserAgentBridge } from '../../services/browser/browserAgentBridge'
-import { matchPermissionRule, type PermissionStore } from '../../services/permissionStore'
+import type { PermissionStore } from '../../services/permissionStore'
 import {
   grantConversationPermission,
   readConversationPolicy,
   setConversationModeOverride,
   setTurnSkipPreApply,
-  type ConversationPolicyState,
   type PolicyGrantMeta,
 } from './policyDoc'
 
@@ -30,60 +28,19 @@ export interface HarnessPermissionController {
     isRemote: boolean
   ): Promise<ConversationPermissionState>
   clearTurnSkipPreApply(conversationId: number): Promise<void>
-  syncFromPolicyDoc(conversationId: number, doc: ConversationPolicyState): void
   onGrantConversation(conversationId: number, grant: PolicyGrantMeta): Promise<void>
   onGrantAlways(grant: PolicyGrantMeta): Promise<void>
   onSkipPreApplyTurn(conversationId: number): Promise<void>
-  attachBrowserBridge(bridge: BrowserAgentBridge | null): void
 }
 
 export function createHarnessPermissionController(deps: {
   getHarness: () => Harness | null
   permissionStore?: PermissionStore
-  getBrowserBridge?: () => BrowserAgentBridge | null
   resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
   ctx: Context
 }): HarnessPermissionController {
-  const modeCache = new Map<number, PermissionMode | null>()
-  const conversationOrigins = new Map<number, Set<string>>()
-  const childrenByRoot = new Map<number, Set<number>>()
-
-  const trackChild = (rootId: number, childId: number): void => {
-    if (rootId === childId) return
-    let set = childrenByRoot.get(rootId)
-    if (!set) childrenByRoot.set(rootId, (set = new Set()))
-    set.add(childId)
-  }
-
-  const recordOrigin = (conversationId: number, origin: string): void => {
-    let set = conversationOrigins.get(conversationId)
-    if (!set) conversationOrigins.set(conversationId, (set = new Set()))
-    set.add(origin)
-  }
-
   const defaultModeFor = (scope: PermissionScope): PermissionMode =>
     deps.permissionStore?.getDefaultMode(scope) ?? DEFAULT_PERMISSION_MODE
-
-  const effectiveModeSync = (conversationId: number, scope: PermissionScope): PermissionMode =>
-    modeCache.get(conversationId) ?? defaultModeFor(scope)
-
-  const attachBrowserBridge = (bridge: BrowserAgentBridge | null): void => {
-    if (!bridge?.setOriginPolicy) return
-    const rules = () => deps.permissionStore?.listRules('local') ?? []
-    bridge.setOriginPolicy({
-      isDenied: (_id, origin) =>
-        matchPermissionRule(rules(), 'local', 'browser_url', origin) === 'deny',
-      requiresAsk: (_id, origin) =>
-        matchPermissionRule(rules(), 'local', 'browser_url', origin) === 'ask',
-      isAllowed(conversationId, origin) {
-        const matched = matchPermissionRule(rules(), 'local', 'browser_url', origin)
-        if (matched === 'deny' || matched === 'ask') return false
-        if (matched === 'allow') return true
-        if (conversationOrigins.get(conversationId)?.has(origin)) return true
-        return effectiveModeSync(conversationId, 'local') === 'yolo'
-      },
-    })
-  }
 
   const toState = (
     conversationId: number,
@@ -114,11 +71,8 @@ export function createHarnessPermissionController(deps: {
         deps.resolveOwnerRootId
       )
       const overrideMode = doc.modeOverride ?? null
-      if (doc.rootConversationId !== undefined) trackChild(doc.rootConversationId, conversationId)
       const effectiveDefault: PermissionMode =
         doc.presetBounds?.readonly === true && defaultMode === 'yolo' ? 'scoped' : defaultMode
-      modeCache.set(conversationId, overrideMode)
-      for (const origin of doc.allowedOrigins ?? []) recordOrigin(conversationId, origin)
       return toState(conversationId, scope, overrideMode, effectiveDefault)
     },
 
@@ -134,10 +88,6 @@ export function createHarnessPermissionController(deps: {
       if (harness) {
         await setConversationModeOverride(harness, conversationId, normalized, deps.ctx)
       }
-      modeCache.set(conversationId, normalized)
-      for (const childId of childrenByRoot.get(conversationId) ?? []) {
-        modeCache.set(childId, normalized)
-      }
       return toState(conversationId, scope, normalized, defaultMode)
     },
 
@@ -147,24 +97,10 @@ export function createHarnessPermissionController(deps: {
       await setTurnSkipPreApply(harness, conversationId, false, deps.ctx).catch(() => undefined)
     },
 
-    syncFromPolicyDoc(conversationId: number, doc: ConversationPolicyState): void {
-      if (doc.rootConversationId !== undefined) trackChild(doc.rootConversationId, conversationId)
-      modeCache.set(conversationId, doc.modeOverride ?? null)
-      if (doc.allowedOrigins?.length) {
-        for (const origin of doc.allowedOrigins) recordOrigin(conversationId, origin)
-      }
-    },
-
     async onGrantConversation(conversationId: number, grant: PolicyGrantMeta): Promise<void> {
       const harness = deps.getHarness()
       if (harness) {
         await grantConversationPermission(harness, conversationId, grant, deps.ctx)
-      }
-      if (grant.kind === 'origin') {
-        recordOrigin(conversationId, grant.origin)
-        for (const childId of childrenByRoot.get(conversationId) ?? []) {
-          recordOrigin(childId, grant.origin)
-        }
       }
     },
 
@@ -215,7 +151,5 @@ export function createHarnessPermissionController(deps: {
       const harness = deps.getHarness()
       if (harness) await setTurnSkipPreApply(harness, conversationId, true, deps.ctx)
     },
-
-    attachBrowserBridge,
   }
 }

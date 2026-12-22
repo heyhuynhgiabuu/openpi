@@ -29,7 +29,6 @@ import type { SshTarget } from './executionEnv'
 import type { DurableMcpOAuthHooks } from './mcpTransport'
 import type {
   CreateConversationInput,
-  DurableBrowserAgentWiring,
   DurableCompaction,
   DurableModelRef,
   DurableNavigation,
@@ -83,8 +82,6 @@ export interface MultiDurableHarnessOptions {
   policy?: boolean | DurablePolicyWiring
   /** Install pre-apply review `beforeTool` gate. */
   review?: DurableReviewWiring
-  /** Install the `openpi.browser` agent tools (deferred) + the fit-images hook. */
-  browserAgent?: DurableBrowserAgentWiring
   webTools?: WebToolsWiring
   /** Compaction overrides. */
   compaction?: { keepRecentTokens?: number }

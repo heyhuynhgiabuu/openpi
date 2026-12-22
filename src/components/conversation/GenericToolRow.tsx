@@ -1,4 +1,4 @@
-import { Blocks, Code2, Globe, MessageCircleQuestion, Wrench } from '@/lib/icons'
+import { Blocks, Code2, MessageCircleQuestion, Wrench } from '@/lib/icons'
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
 import { labelForTool } from '../../lib/sessionView'
 import type { ToolCard } from '../../types/session'
@@ -14,8 +14,6 @@ type GenericToolRowProps = {
 
 function renderToolIcon(toolName: string) {
   if (toolName === 'codemode') return <Code2 size={13} class="tool-row-icon" aria-hidden="true" />
-  if (toolName.startsWith('browser_'))
-    return <Globe size={13} class="tool-row-icon" aria-hidden="true" />
   if (toolName === 'ask_question')
     return <MessageCircleQuestion size={13} class="tool-row-icon" aria-hidden="true" />
   if (formatMcpToolName(toolName))

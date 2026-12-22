@@ -10,11 +10,9 @@ import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createOpenPiSettingsStore } from '../../services/settingsStore'
 import { createAskQuestionExtension } from './askQuestion'
-import { createBrowserToolsExtension } from './browserTools'
 import { createOpenPiCodingTools } from './codingTools'
 import type { MultiHarnessEnvController } from './multiHarnessEnv'
 import { resolveRegistryExtensions } from './multiHarnessMcp'
-import type { HarnessPermissionController } from './multiHarnessPermissions'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
 import { createOrchestratorExtension } from './orchestrator'
 import { policyToolHooks } from './policy'
@@ -94,7 +92,6 @@ export function installPolicyAndReviewExtensions(params: {
               canonicalizeRemotePath,
               permissionStore: options.permissionStore,
               review: unifiedReview,
-              gateBrowserNavigation: Boolean(options.browserAgent && options.tools !== false),
               isSandboxNetworkEgressEnabled: options.webTools?.isSandboxNetworkEgressEnabled,
               getWebSearchTarget: options.webTools?.getSearchTarget,
               onWebSearchApproved: options.webTools?.onSearchApproved,
@@ -121,13 +118,7 @@ export function createMultiHarnessToolInstallers(deps: {
   options: MultiDurableHarnessOptions
   hookBridge: DurableUiGateHookBridge
   envController: MultiHarnessEnvController
-  permissions: HarnessPermissionController
   getImageProcessor: () => Promise<ImageProcessor | undefined>
-  resolveToolContext: (
-    conversationId: number,
-    read: DocumentReader,
-    hookCtx: Context
-  ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
 }) {
   deps.registry.install(createOrchestratorExtension())
   let webReloadGen = 0
@@ -165,22 +156,6 @@ export function createMultiHarnessToolInstallers(deps: {
     reloadWebTools: installWebTools,
     async installDesktopTools(): Promise<void> {
       await installWebTools()
-      const wiring = deps.options.browserAgent
-      if (!wiring || deps.options.tools === false) return
-      deps.permissions.attachBrowserBridge(wiring.getBridge())
-      deps.registry.install(
-        createBrowserToolsExtension({
-          getBridge: wiring.getBridge,
-          ask: wiring.ask,
-          durableOriginGate: deps.options.policy !== false,
-          isRemoteConversation: async (id, read, hookCtx) =>
-            (await deps.resolveToolContext(id, read, hookCtx)).isRemote,
-          watchRunSettled: wiring.watchRunSettled,
-        })
-      )
-      if (hasDeferredTools(deps.registry)) {
-        ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
-      }
     },
   }
 }

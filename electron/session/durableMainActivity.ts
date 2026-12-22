@@ -6,7 +6,6 @@
 import path from 'node:path'
 import type { ExtensionUiContext } from '../../src/lib/extensionUiTypes'
 import type { SidecarMessage } from '../pi/hostProtocol'
-import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { durableSessionPath } from './durablePath'
 import { createDurableActivity, type DurableActivity } from './durableActivity'
@@ -47,7 +46,6 @@ export function createDurableMainActivity(deps: {
     showSystemNotification: deps.hostDeps.showSystemNotification,
     log: deps.hostDeps.log,
     onRunSettled: (conversationId) => {
-      getBrowserAgentBridge()?.endRun(conversationId)
       void deps
         .getHarness()
         .then(async (harness) => {

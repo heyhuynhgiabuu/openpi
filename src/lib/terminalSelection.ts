@@ -1,5 +1,19 @@
 import { createSignal } from 'solid-js'
-import { escapeAttr, untrustedFence } from './browserContext'
+
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/** Fence longer than the longest backtick run in `payload` (min 3) so untrusted text cannot close it. */
+function untrustedFence(payload: string): string {
+  let longest = 0
+  for (const match of payload.matchAll(/`+/g)) longest = Math.max(longest, match[0].length)
+  return '`'.repeat(Math.max(3, longest + 1))
+}
 
 export interface TerminalSelectionItem {
   id: string

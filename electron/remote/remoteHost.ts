@@ -17,7 +17,6 @@ import {
 } from './extensionUiBridge'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type { SessionTrajectoryResponse } from '../../src/lib/ipc'
-import { getBrowserAgentBridge } from '../services/browser/browserAgentBridge'
 import type { RemoteCapabilities } from './protocol'
 import { createRemoteHandlers } from './handlers'
 import { SseHub, type RemoteViewSubscriber } from './sse'
@@ -138,7 +137,7 @@ export class RemoteHost {
       controlEnabled:
         this.server !== null && this.controlEnabled && Boolean(this.deps.dispatchCommand),
       hasActiveSession: this.deps.sessionAuth.getSessionState() !== null,
-      browserAvailable: getBrowserAgentBridge() !== null,
+      browserAvailable: false,
     }
   }
 
@@ -220,7 +219,7 @@ export class RemoteHost {
         ? {
             isControlEnabled: () => this.server !== null && this.controlEnabled,
             hasActiveSession: () => this.deps.sessionAuth.getSessionState() !== null,
-            isBrowserAvailable: () => getBrowserAgentBridge() !== null,
+            isBrowserAvailable: () => false,
             dispatchCommand: this.deps.dispatchCommand,
             onAudit: this.deps.onAudit,
           }
@@ -231,7 +230,7 @@ export class RemoteHost {
         getDurableTrajectory: this.deps.getDurableTrajectory,
         registry,
         control,
-        isBrowserAvailable: () => getBrowserAgentBridge() !== null,
+        isBrowserAvailable: () => false,
       })
       const server = await startRemoteServer({
         auth,

@@ -1,8 +1,7 @@
 /**
- * browserPolicy.ts — pure navigation policy for the in-app Browser tab.
- * No Electron imports: unit-testable in isolation. Every user-facing
- * navigation decision funnels through userNavigationAllowed so the URL bar,
- * the window.open handler and the will-navigate guards share one rule set.
+ * urlPolicy.ts — pure URL navigation policy shared by permission rule
+ * normalization and policy evaluation. Zero Electron imports so it is
+ * unit-testable in isolation.
  */
 
 export interface NavigationOk {
@@ -35,8 +34,8 @@ function isCanonicalIpv4(host: string): number[] | null {
 }
 
 /**
- * Loopback hosts the Browser may treat as local services. Canonical forms
- * only — anything ambiguous (integer/hex/octal IPv4, IDN) is NOT loopback.
+ * Loopback hosts treated as local services. Canonical forms only — anything
+ * ambiguous (integer/hex/octal IPv4, IDN) is NOT loopback.
  */
 export function isLoopbackHost(host: string): boolean {
   const normalized = host.trim().toLowerCase().replace(/\.+$/, '')
@@ -54,10 +53,9 @@ function looksLoopbackWithoutScheme(input: string): boolean {
 }
 
 /**
- * Decide whether the user may navigate the guest view to `input`.
- * http/https only, no userinfo, no empty host. Bare input without a scheme
- * is prefixed: loopback-looking targets get http:// (dev servers), anything
- * else https://.
+ * Decide whether a URL target is allowed under http/https-only rules:
+ * no userinfo, no empty host. Bare input without a scheme is prefixed:
+ * loopback-looking targets get http:// (dev servers), anything else https://.
  */
 export function userNavigationAllowed(input: string): NavigationVerdict {
   const trimmed = input.trim()

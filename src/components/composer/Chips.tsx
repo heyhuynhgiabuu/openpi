@@ -1,17 +1,7 @@
-import {
-  AlertTriangle,
-  BookOpen,
-  Bot,
-  Globe,
-  MessageSquare,
-  Terminal,
-  TextQuote,
-} from '@/lib/icons'
+import { BookOpen, Bot, MessageSquare, Terminal } from '@/lib/icons'
 import type { Component } from 'solid-js'
 import { Show } from 'solid-js'
 import { FileIcon } from '../../lib/fileIcons'
-import type { BrowserConsoleItem, BrowserSelectionItem } from '../../lib/browserContext'
-import type { BrowserElementItem } from '../../lib/browserElements'
 import type { FileLineComment } from '../../lib/fileLineComments'
 import { formatCompactLineRange } from '../../lib/fileLineComments'
 import type { AttachedImage } from '../../lib/attachedImages'
@@ -73,75 +63,6 @@ export const LineCommentChip: Component<LineCommentChipProps> = (props) => {
     </span>
   )
 }
-
-type BrowserElementChipProps = { element: BrowserElementItem; onRemove: () => void }
-
-export const BrowserElementChip: Component<BrowserElementChipProps> = (props) => (
-  <span class="ctx-chip" title={`${props.element.url} — ${props.element.selector}`}>
-    <span class="ctx-chip-icon">
-      <Globe size={11} />
-    </span>
-    <span class="ctx-chip-name">{`<${props.element.tag}> ${props.element.selector}`}</span>
-    <button
-      type="button"
-      class="ctx-chip-remove"
-      onClick={props.onRemove}
-      tabindex={-1}
-      aria-label={`Remove element ${props.element.selector}`}
-    >
-      ×
-    </button>
-  </span>
-)
-
-interface BrowserSelectionChipProps {
-  selection: BrowserSelectionItem
-  onRemove: () => void
-}
-
-export const BrowserSelectionChip: Component<BrowserSelectionChipProps> = (props) => {
-  const preview = () => `"${props.selection.text.replace(/\s+/g, ' ').trim().slice(0, 40)}"`
-  return (
-    <span class="ctx-chip" title={`${props.selection.url} — ${preview()}`}>
-      <span class="ctx-chip-icon">
-        <TextQuote size={11} />
-      </span>
-      <span class="ctx-chip-name">{preview()}</span>
-      <button
-        type="button"
-        class="ctx-chip-remove"
-        onClick={props.onRemove}
-        tabindex={-1}
-        aria-label="Remove selection"
-      >
-        ×
-      </button>
-    </span>
-  )
-}
-
-interface BrowserConsoleChipProps {
-  item: BrowserConsoleItem
-  onRemove: () => void
-}
-
-export const BrowserConsoleChip: Component<BrowserConsoleChipProps> = (props) => (
-  <span class="ctx-chip" title="Browser console errors and warnings">
-    <span class="ctx-chip-icon">
-      <AlertTriangle size={11} />
-    </span>
-    <span class="ctx-chip-name">{`Console · ${props.item.entries.length} errors`}</span>
-    <button
-      type="button"
-      class="ctx-chip-remove"
-      onClick={props.onRemove}
-      tabindex={-1}
-      aria-label="Remove console errors"
-    >
-      ×
-    </button>
-  </span>
-)
 
 interface ImageChipProps {
   image: AttachedImage

@@ -66,7 +66,6 @@ export async function openDurableHarness(options: DurableHarnessOptions): Promis
     subagents: options.subagents,
     policy: options.policy,
     review: options.review,
-    browserAgent: options.browserAgent,
     remote: options.remote,
   })
   const workspace = options.workspacePath ?? process.cwd()

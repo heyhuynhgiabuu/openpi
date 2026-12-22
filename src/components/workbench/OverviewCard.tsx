@@ -30,7 +30,6 @@ export interface OverviewCardProps {
   onOpenHistory: () => void
   onOpenFileSearch: () => void
   onOpenTerminal?: () => void
-  onOpenBrowser?: () => void
   onOpenSideQuestion?: () => void
   onOpenSubagent: (childConversationId: number) => void
   onOpenFile?: (relPath: string) => void
@@ -195,7 +194,6 @@ export function OverviewCard(props: OverviewCardProps) {
           onOpenHistory={props.onOpenHistory}
           onOpenFileSearch={props.onOpenFileSearch}
           onOpenTerminal={props.onOpenTerminal}
-          onOpenBrowser={props.onOpenBrowser}
           onOpenSideQuestion={props.onOpenSideQuestion}
           onOpenSubagent={props.onOpenSubagent}
           onOpenFile={props.onOpenFile}

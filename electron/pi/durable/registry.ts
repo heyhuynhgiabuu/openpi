@@ -11,14 +11,13 @@ import {
 } from './toolSearch'
 import { loadCustomizationsExtension } from './sections'
 import type { DurableCustomizations } from './customizations'
-import { createBrowserToolsExtension } from './browserTools'
 import { policyToolHooks } from './policy'
 import { reviewToolHooks } from './review'
 import { createOpenPiSettingsStore } from '../../services/settingsStore'
 import { discoverSubagentPresets } from './subagentAgents'
 import { createSubagentsExtension } from './subagents'
 import type { SshTarget } from './executionEnv'
-import type { DurableBrowserAgentWiring, DurablePolicyWiring, DurableReviewWiring } from './types'
+import type { DurablePolicyWiring, DurableReviewWiring } from './types'
 
 /**
  * The extensions an open installs before the harness exists, and the customizations they came from.
@@ -45,7 +44,6 @@ export async function prepareRegistry(
     subagents?: boolean
     policy?: boolean | DurablePolicyWiring
     review?: DurableReviewWiring
-    browserAgent?: DurableBrowserAgentWiring
     remote?: SshTarget
   }
 ): Promise<PreparedRegistry> {
@@ -105,16 +103,6 @@ export async function prepareRegistry(
           }).getSubagentsSettings()
       : undefined
     registry.install(createSubagentsExtension(presets, undefined, settingsFor))
-  }
-  if (options.browserAgent) {
-    const wiring = options.browserAgent
-    registry.install(
-      createBrowserToolsExtension({
-        getBridge: wiring.getBridge,
-        ask: wiring.ask,
-        isRemoteConversation: async () => options.remote !== undefined,
-      })
-    )
   }
   return { customizations, diagnostics }
 }

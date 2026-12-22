@@ -39,17 +39,11 @@ describe('Terminal selection composer UI & file manager consumption', () => {
           loadedSkills={[]}
           attachedFiles={[]}
           lineComments={[]}
-          browserElements={[]}
-          browserSelections={[]}
-          browserConsole={null}
           attachedImages={[]}
           onRemoveAgent={() => {}}
           onRemoveSkill={() => {}}
           onRemoveFile={() => {}}
           onRemoveLineComment={() => {}}
-          onRemoveBrowserElement={() => {}}
-          onRemoveBrowserSelection={() => {}}
-          onRemoveBrowserConsole={() => {}}
           onRemoveImage={() => {}}
         />
       ),

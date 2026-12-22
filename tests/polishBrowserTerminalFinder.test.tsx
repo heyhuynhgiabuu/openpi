@@ -3,7 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BrowserToolbar } from '../src/components/browser/BrowserToolbar'
 import { FilePreviewToolbar } from '../src/components/FilePreviewToolbar'
 import { TopBarMoreMenu } from '../src/components/TopBarMoreMenu'
 import { sanitizeTerminalTitle } from '../src/components/terminal/shellIntegration'
@@ -26,54 +25,7 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
 })
 
-describe('Slice 5: Browser controls, Terminal live title, and Reveal in Finder', () => {
-  it('BrowserToolbar resets URL on Escape with stopPropagation and toggles mute', async () => {
-    const parentKeyDown = vi.fn()
-    const onToggleMute = vi.fn()
-    const state = {
-      url: 'https://example.test',
-      title: 'Example',
-      loading: false,
-      canGoBack: false,
-      canGoForward: false,
-      consoleErrorCount: 0,
-      muted: false,
-    }
-    render(() => (
-      <div onKeyDown={parentKeyDown}>
-        <BrowserToolbar
-          state={() => state}
-          blockedReason={() => null}
-          onNavigate={vi.fn()}
-          onHistory={vi.fn()}
-          onDevice={vi.fn()}
-          onToggleMute={onToggleMute}
-          onDevTools={vi.fn()}
-          picking={() => false}
-          onPickToggle={vi.fn()}
-          capturing={() => false}
-          onCapture={vi.fn()}
-          agentControlling={() => false}
-          onStopAgent={vi.fn()}
-          onAttachConsole={vi.fn()}
-        />
-      </div>
-    ))
-
-    const input = screen.getByRole('textbox', { name: 'Address' }) as HTMLInputElement
-    fireEvent.input(input, { target: { value: 'https://typed.test' } })
-    await Promise.resolve()
-    expect(input.value).toBe('https://typed.test')
-    fireEvent.keyDown(input, { key: 'Escape' })
-    await Promise.resolve()
-    expect(input.value).toBe('https://example.test')
-    expect(parentKeyDown).not.toHaveBeenCalled()
-
-    const muteBtn = screen.getByRole('button', { name: 'Mute browser audio' })
-    fireEvent.click(muteBtn)
-    expect(onToggleMute).toHaveBeenCalledTimes(1)
-  })
-
+describe('Slice 5: Terminal live title and Reveal in Finder', () => {
   it('sanitizes terminal OSC titles and respects tab.renamed and prompt-time CWD re-emits', () => {
     expect(sanitizeTerminalTitle('  vim\u0007\u202e  file.ts  ')).toBe('vim file.ts')
     expect(sanitizeTerminalTitle('   \u0000\u001b  ')).toBeNull()

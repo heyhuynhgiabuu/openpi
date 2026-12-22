@@ -3,7 +3,6 @@ import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComment
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, PromptImage, SkillItem } from '../lib/ipc'
 import { makeDiffPreviewTab } from '../lib/previewTabs'
-import { useBrowserContext } from './useBrowserContext'
 import { useImageAttachments } from './useImageAttachments'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 import {
@@ -26,7 +25,6 @@ interface UseAppFileManagerOptions {
 export function useAppFileManager(options: UseAppFileManagerOptions) {
   const [attachedFiles, setAttachedFiles] = createSignal<string[]>([])
   const [lineComments, setLineComments] = createSignal<FileLineComment[]>([])
-  const browserCtx = useBrowserContext()
   const imageCtx = useImageAttachments()
   const [loadedSkills, setLoadedSkills] = createSignal<SkillItem[]>([])
   const [hiddenModels, setHiddenModels] = createSignal<Set<string>>(new Set())
@@ -113,8 +111,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       prefix = prefix ? `${prefix}\n\n${commentsPrefix}` : commentsPrefix
       setLineComments([])
     }
-    const browserPrefix = browserCtx.collectPrefix()
-    if (browserPrefix) prefix = prefix ? `${prefix}\n\n${browserPrefix}` : browserPrefix
     if (termSelections.length > 0) {
       const termPrefix = formatTerminalSelectionsPrompt(termSelections)
       prefix = prefix ? `${prefix}\n\n${termPrefix}` : termPrefix
@@ -133,7 +129,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
       loadedSkills().length > 0 ||
       attachedFiles().length > 0 ||
       lineComments().length > 0 ||
-      browserCtx.hasContext() ||
       terminalSelections().length > 0 ||
       imageCtx.hasImages()
     if (!options.input().trim() && !hasContext) return
@@ -197,9 +192,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     // state
     attachedFiles,
     lineComments,
-    browserElements: browserCtx.browserElements,
-    browserSelections: browserCtx.browserSelections,
-    browserConsole: browserCtx.browserConsole,
     loadedSkills,
     hiddenModels,
     openFiles: tabs.openFiles,
@@ -233,10 +225,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     openHistoryTab: tabs.openHistoryTab,
     openNewTab: tabs.openNewTab,
     openSideQuestionTab: tabs.openSideQuestionTab,
-    openBrowserTab: tabs.openBrowserTab,
-    openBrowserUrl: tabs.openBrowserUrl,
-    pendingBrowserUrl: tabs.pendingBrowserUrl,
-    consumePendingBrowserUrl: tabs.consumePendingBrowserUrl,
     openSubagentTab: tabs.openSubagentTab,
     closeTabById: tabs.closeTabById,
     closeFile: tabs.closeFile,
@@ -253,10 +241,6 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
     removeAttachedImage: imageCtx.removeAttachedImage,
     trackPendingImage: imageCtx.trackPending,
     clearImageError: imageCtx.clearImageError,
-    removeBrowserElement: browserCtx.removeBrowserElement,
-    removeBrowserSelection: browserCtx.removeBrowserSelection,
-    removeBrowserConsole: browserCtx.removeBrowserConsole,
-    addBrowserConsole: browserCtx.addBrowserConsole,
     addLoadedSkill,
     removeLoadedSkill,
     handleSend,

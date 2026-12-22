@@ -1,5 +1,4 @@
 import { app, session } from 'electron'
-import { BROWSER_PARTITION } from './browser/browserSession'
 import { resolveNetworkProxyFromEnv, type NetworkProxyStatus } from './networkProxyRules'
 
 /**
@@ -7,7 +6,7 @@ import { resolveNetworkProxyFromEnv, type NetworkProxyStatus } from './networkPr
  * behind `globalThis.fetch` for `http:`/`https:` requests so providers, OAuth flows,
  * HTTP MCP servers, and update checks honor OS system proxies (PAC/WPAD/SOCKS5),
  * OS root CAs, and corporate proxy environment variables without sharing cookies
- * with BrowserView or `defaultSession`.
+ * with `defaultSession`.
  */
 
 export const API_NET_PARTITION = 'openpi-api-net'
@@ -120,7 +119,6 @@ export async function installNetworkProxy(options?: {
   if (resolved.config.mode !== 'system') {
     // Match electron-updater's `{ cache: false }` partition options before initAutoUpdater.
     await session.fromPartition(UPDATER_PARTITION, { cache: false }).setProxy(resolved.config)
-    await session.fromPartition(BROWSER_PARTITION).setProxy(resolved.config)
   }
 
   originalFetch ??= globalThis.fetch

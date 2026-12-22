@@ -5,33 +5,13 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createRegistry } from '@earendil-works/pi-durable'
 import { describe, expect, it, vi } from 'vitest'
 import { createWorkspaceMcpController } from '../electron/pi/durable/mcpWiring'
-import { createHarnessPermissionController } from '../electron/pi/durable/multiHarnessPermissions'
 import { readConversationPolicy } from '../electron/pi/durable/policyDoc'
-import type { BrowserOriginPolicy } from '../electron/services/browser/browserAgentBridge'
 import { mcpToolName } from '../electron/services/mcpNaming'
 import { matchPermissionRule } from '../electron/services/permissionMatch'
 import { verifyWorkspaceTrustManifest } from '../electron/services/workspaceTrustManifest'
 import { createMainExtensionUiGate } from '../electron/session/durableMainUiGate'
 
-describe('durableHardeningGates — browser child mode propagation & volatile ask attribution', () => {
-  it('updates browserAgentBridge effectiveModeSync for child subagents when parent downgrades (P1-4)', async () => {
-    const policies: BrowserOriginPolicy[] = []
-    const ctrl = createHarnessPermissionController({
-      getHarness: () => null,
-      ctx: BACKGROUND_CONTEXT,
-    })
-    // SAFETY: minimal BrowserAgentBridge stub exercising setOriginPolicy wiring.
-    ctrl.attachBrowserBridge({
-      setOriginPolicy: (p: BrowserOriginPolicy) => {
-        policies.push(p)
-      },
-    } as never)
-    ctrl.syncFromPolicyDoc(42, { rootConversationId: 10, modeOverride: 'yolo' })
-    expect(policies[0]?.isAllowed(42, 'https://example.com')).toBe(true)
-    await ctrl.setConversationPermissionMode(10, 'strict', false)
-    expect(policies[0]?.isAllowed(42, 'https://example.com')).toBe(false)
-  })
-
+describe('durableHardeningGates — volatile ask attribution & policy hardening', () => {
   it('enriches volatile ask() requests with resolveGateContext attribution (P2-7)', async () => {
     const emitted: Array<{ type: string; request?: { context?: unknown } }> = []
     const gate = createMainExtensionUiGate({

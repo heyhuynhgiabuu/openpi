@@ -55,8 +55,7 @@ describe('SendButton with images', () => {
           input={overrides.input ?? ''}
           attachedFilesCount={0}
           lineCommentsCount={0}
-          browserElementsCount={0}
-          browserContextCount={0}
+          terminalSelectionsCount={0}
           attachedImagesCount={overrides.count ?? 0}
           loadedSkillsCount={0}
           onSend={() => {}}

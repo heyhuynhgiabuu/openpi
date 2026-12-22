@@ -63,8 +63,9 @@ describe('permissions & restart gate e2e CI wiring', () => {
     expect(runner).toContain("const WITNESS_TYPE = 'gate-body-completed'")
     expect(runner).toContain("const WITNESS = 'permissions-restart-e2e'")
     expect(runner).toContain("const GATE_FILE = 'permissionsAndRestart.spec.ts'")
-    expect(runner).toContain(
-      "'verifies permissions UI, durable parkAtGate across real restart, and shell/browser surfaces'"
-    )
+    const gateTitle =
+      "'verifies permissions UI, durable parkAtGate across real restart, and shell surfaces'"
+    expect(spec).toContain(`test(${gateTitle},`)
+    expect(runner).toContain(gateTitle)
   })
 })

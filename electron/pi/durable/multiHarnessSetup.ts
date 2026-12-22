@@ -88,7 +88,6 @@ export function createMultiHarnessEnvironment(
   const permissions = createHarnessPermissionController({
     getHarness: () => harnessRef,
     permissionStore: options.permissionStore,
-    getBrowserBridge: options.browserAgent?.getBridge,
     resolveOwnerRootId,
     ctx,
   })
@@ -181,7 +180,6 @@ export function createMultiHarnessEnvironment(
       envController.canonicalizeRemotePath(id, p, hookCtx),
     readRemoteFile: (id, filePath, _s, hookCtx) =>
       envController.readRemoteFileForReview(id, filePath, hookCtx ?? ctx),
-    onPolicyDocRead: (id, doc) => permissions.syncFromPolicyDoc(id, doc),
     resolveOwnerRootId,
     resolveSubagentPresetReadonly: async (id, presetName, read, hookCtx) => {
       const toolCtx = await resolveToolContext(id, read, hookCtx)
@@ -286,9 +284,7 @@ export function createMultiHarnessEnvironment(
       options,
       hookBridge: uiGate.hookBridge,
       envController,
-      permissions,
       getImageProcessor,
-      resolveToolContext,
     }),
     cancelAllBash() {
       for (const runner of bashRunners.values()) runner.cancelAll()

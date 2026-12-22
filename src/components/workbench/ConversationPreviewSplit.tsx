@@ -1,7 +1,6 @@
 /** Unified Side Panel: resize handle, tabbed header, context-scoped rails. */
 
 import { createMemo, createSignal, createTrackedEffect, lazy, Loading, Show } from 'solid-js'
-import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import { useFileContentCache } from '../../hooks/useFileContentCache'
 import { useGitHistoryState } from '../../hooks/useGitHistoryState'
 import { useAppearanceState } from '../../lib/useAppearanceState'
@@ -25,9 +24,6 @@ const SubagentInspectorTab = lazy(() =>
 )
 const SideQuestionTab = lazy(() =>
   import('./SideQuestionTab').then((m) => ({ default: m.SideQuestionTab }))
-)
-const BrowserTab = lazy(() =>
-  import('../browser/BrowserTab').then((m) => ({ default: m.BrowserTab }))
 )
 
 export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
@@ -78,7 +74,6 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
       props.sidePanelOpen &&
       props.sidePanelExpanded &&
       appearance().floatingChatInput &&
-      !tabs.isBrowserActive() &&
       !tabs.isSideQuestionActive() &&
       tabs.activeSubagentId() === null
   )
@@ -195,23 +190,7 @@ export function ConversationPreviewSplit(props: ConversationPreviewSplitProps) {
                   onOpenChanges={props.onOpenChanges}
                   onOpenHistory={fm.openHistoryTab}
                   onOpenSideQuestion={() => props.onOpenSideQuestion()}
-                  onOpenBrowser={
-                    runtimeCapabilities().browserAvailable ? fm.openBrowserTab : undefined
-                  }
                   onOpenSubagent={(childId) => fm.openSubagentTab(childId)}
-                />
-              </div>
-            </Show>
-
-            <Show when={tabs.hasBrowserTab()}>
-              <div class="preview-tab-panel" hidden={!tabs.isBrowserActive()}>
-                <BrowserTab
-                  active={tabs.isBrowserActive}
-                  onAttachConsole={fm.addBrowserConsole}
-                  onAttachImage={fm.addAttachedImage}
-                  onTrackPendingImage={fm.trackPendingImage}
-                  pendingUrl={fm.pendingBrowserUrl}
-                  onConsumePendingUrl={fm.consumePendingBrowserUrl}
                 />
               </div>
             </Show>

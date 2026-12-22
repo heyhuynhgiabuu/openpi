@@ -14,7 +14,7 @@ export interface RuntimeCapabilities {
 export const DESKTOP_RUNTIME_CAPABILITIES: Readonly<RuntimeCapabilities> = {
   isWebMode: false,
   controlEnabled: true,
-  browserAvailable: true,
+  browserAvailable: false,
   canRevealFile: true,
   canPickNativeWorkspace: true,
   canManageRemoteHost: true,

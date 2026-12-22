@@ -3,7 +3,6 @@ import { Marked } from 'marked'
 import markedShiki from 'marked-shiki'
 import { type Component, createTrackedEffect, createSignal, onCleanup, untrack } from 'solid-js'
 import { useColorScheme } from '../../lib/colorScheme'
-import { isLoopbackHttpUrl, requestOpenInBrowserTab } from '../../lib/localBrowserUrl'
 import { hydrateMarkdownFileIcons } from '../../lib/markdownFileIcons'
 import { resolveLang, wrapCodeBlock, wrapTables } from '../../lib/markdownHtmlHelpers'
 import { enhanceMarkdownLinks } from '../../lib/markdownLinks'
@@ -190,7 +189,6 @@ export const MarkdownContent: Component<Props> = (props) => {
       const href = linkEl.getAttribute('data-external-url') ?? linkEl.getAttribute('href') ?? ''
       if (/^https?:\/\//i.test(href)) {
         e.preventDefault()
-        if (isLoopbackHttpUrl(href) && requestOpenInBrowserTab(href)) return
         void window.openpi?.openExternal?.(href)
         return
       }
