@@ -19,12 +19,13 @@ describe('release artifact contract', () => {
     expect(releaseWorkflow).toContain('Tag version $VERSION does not match package metadata')
     expect(releaseWorkflow).toContain(`release/\${{ steps.release_meta.outputs.version }}/`)
     expect(releaseWorkflow).not.toContain('release/**/OpenPi')
+    expect(releaseWorkflow).not.toContain('release/**/Coca')
     expect(releaseWorkflow).not.toContain('electron-builder')
     expect(releaseWorkflow).toContain('fail_on_unmatched_files: true')
   })
 
   it('packages distinct OS-qualified daemon and web tarballs for every target architecture', () => {
-    expect(releaseWorkflow).toContain('openpi-${VERSION}-${{ matrix.artifactTarget }}.tar.gz')
+    expect(releaseWorkflow).toContain('coca-${VERSION}-${{ matrix.artifactTarget }}.tar.gz')
     expect(releaseWorkflow).toContain('cp -R out/cli out/daemon out/renderer')
     expect(releaseWorkflow).toContain('npm ci --omit=dev --ignore-scripts')
     expect(releaseWorkflow).toContain('node "$STAGE_DIR/out/daemon/index.js" --help')

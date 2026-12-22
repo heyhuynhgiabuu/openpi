@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { normalizeAllowedOrigins, resolveDaemonBind } from '../bind'
 import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
+import { readMasterKeyEnvMeta } from '../envVars'
 import { parseMasterKeyMaterial, readMasterKeyFile } from '../keyFile'
 import { resolveConfiguredKeySource } from './pathsCommand'
 export {
@@ -72,12 +73,13 @@ export function runServicePreflight(opts: {
       errors.push(`Master key (${keySource.source}) invalid: ${msg}`)
     }
   } else if (keySource.kind === 'env') {
+    const meta = readMasterKeyEnvMeta(opts.env)
     try {
-      const key = parseMasterKeyMaterial((opts.env.OPENPI_MASTER_KEY ?? '').trim())
+      const key = parseMasterKeyMaterial(meta?.value ?? '')
       key.fill(0)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      errors.push(`OPENPI_MASTER_KEY invalid: ${msg}`)
+      errors.push(`${keySource.source} invalid: ${msg}`)
     }
   }
   return errors.length === 0 ? { ok: true } : { ok: false, errors }

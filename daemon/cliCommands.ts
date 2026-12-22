@@ -12,6 +12,7 @@ import { SessionIndexStore } from '../server/session/sessionIndex'
 import { openUnifiedDatabase } from '../server/services/unifiedDb'
 import { hasControlChars, readDataDirFlag, takeFlagValue } from './cliFlags'
 import { readDaemonConfig } from './daemonConfig'
+import { readKeyFileEnv, withDataDirOverride } from './envVars'
 import { resolveHeadlessHostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher } from './keyFile'
 import { acquireDaemonLock } from './lock'
@@ -55,7 +56,7 @@ async function withLockedDb<T>(
 ): Promise<T> {
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
-  const effectiveEnv = dataDirOverride ? { ...env, OPENPI_DATA_DIR: dataDirOverride } : env
+  const effectiveEnv = dataDirOverride ? withDataDirOverride(env, dataDirOverride) : env
   const hostConfig = resolveHeadlessHostConfig({
     env: effectiveEnv,
     platform,
@@ -100,13 +101,13 @@ export function runKeyInitCommand(
       throw new Error(`Unknown option for key init: ${arg}`)
     }
   }
-  const effectiveEnv = dataDir ? { ...env, OPENPI_DATA_DIR: dataDir } : env
+  const effectiveEnv = dataDir ? withDataDirOverride(env, dataDir) : env
   const hostConfig = resolveHeadlessHostConfig({
     env: effectiveEnv,
     platform,
     version: options.version ?? '0.11.1',
   })
-  const envKeyFile = env.OPENPI_KEY_FILE?.trim()
+  const envKeyFile = readKeyFileEnv(env)?.filePath
   const targetPath = path.resolve(
     keyFile ?? (envKeyFile || path.join(hostConfig.dataDir, 'master.key'))
   )
@@ -154,7 +155,7 @@ export async function runWorkspaceAddCommand(
   const { dataDir, rest: rawRest } = readDataDirFlag(argv)
   const rest = rawRest.filter((arg) => arg !== '--json')
   if (rest.length !== 1 || rest[0].startsWith('--')) {
-    throw new Error('Usage: openpi workspace add <path> [--data-dir <path>] [--json]')
+    throw new Error('Usage: coca workspace add <path> [--data-dir <path>] [--json]')
   }
   const canonical = await withLockedDb(options, dataDir, async (ctx) => {
     const validated = validateLocalWorkspacePath(rest[0], ctx.dataDir)
@@ -173,7 +174,7 @@ function requireConfiguredCipher(
   const loaded = loadHeadlessCredentialCipher({ env, platform, keyFile })
   if (loaded.source === 'unavailable') {
     throw new Error(
-      'No master key configured; run `openpi key init` and set OPENPI_KEY_FILE=<path> or `openpi config set keyFile <path>`'
+      'No master key configured; run `coca key init` and set COCA_KEY_FILE=<path> or `coca config set keyFile <path>`'
     )
   }
   return loaded
@@ -190,7 +191,7 @@ export async function runAuthCommand(
   const rest = subcommand === 'list' ? rawRest.filter((arg) => arg !== '--json') : rawRest
 
   if (subcommand === 'list') {
-    if (rest.length > 0) throw new Error('Usage: openpi-daemon auth list [--data-dir <path>]')
+    if (rest.length > 0) throw new Error('Usage: coca-daemon auth list [--data-dir <path>]')
     await withLockedDb(options, dataDir, async (ctx) => {
       const config = readDaemonConfig(ctx.dataDir, { platform: ctx.platform })
       const loaded = loadHeadlessCredentialCipher({
@@ -229,7 +230,7 @@ export async function runAuthCommand(
   if (subcommand === 'set-key') {
     if (rest.length !== 1 || rest[0].startsWith('--')) {
       throw new Error(
-        'Usage: openpi-daemon auth set-key <provider> [--data-dir <path>] (reads key from stdin only)'
+        'Usage: coca-daemon auth set-key <provider> [--data-dir <path>] (reads key from stdin only)'
       )
     }
     const provider = rest[0].trim()
@@ -278,5 +279,5 @@ export async function runAuthCommand(
     return
   }
 
-  throw new Error('Usage: openpi-daemon auth <set-key|import|list> [options]')
+  throw new Error('Usage: coca-daemon auth <set-key|import|list> [options]')
 }

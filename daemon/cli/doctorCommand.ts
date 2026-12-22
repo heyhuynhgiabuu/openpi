@@ -11,10 +11,18 @@ const { DatabaseSync } = nodeRequire('node:sqlite') as {
 import { readDataDirAndJsonFlags } from '../cliFlags'
 import { sendControlRequest } from '../controlClient'
 import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
+import { readMasterKeyEnvMeta } from '../envVars'
 import { parseMasterKeyMaterial, readMasterKeyFile } from '../keyFile'
 import { errorCodeOf } from '../lockGuard'
 import { inspectDaemonLock } from '../lock'
-import { checkAllowedOrigins, checkCfAccessConfig, checkCloudflared } from './doctorChecks'
+import os from 'node:os'
+import {
+  checkAllowedOrigins,
+  checkCfAccessConfig,
+  checkCloudflared,
+  checkLegacyDataDirs,
+  checkLegacyService,
+} from './doctorChecks'
 import {
   buildOpenPiPaths,
   resolveConfiguredKeySource,
@@ -115,7 +123,7 @@ export async function runDoctorCommand(
   const env = opts.env ?? process.env
   const platform = opts.platform ?? process.platform
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(argv)
-  if (rest.length > 0) throw new Error('Usage: openpi doctor [--data-dir <path>] [--json]')
+  if (rest.length > 0) throw new Error('Usage: coca doctor [--data-dir <path>] [--json]')
   const paths = buildOpenPiPaths(opts.repoRoot, opts, override)
   const checks: DoctorCheck[] = [checkNodeVersion(opts.nodeVersion ?? process.version)]
 
@@ -196,15 +204,16 @@ export async function runDoctorCommand(
   if (keySource.kind === 'file') {
     checks.push(checkKeyFile(keySource.filePath, keySource.source, platform))
   } else if (keySource.kind === 'env') {
+    const meta = readMasterKeyEnvMeta(env)
     try {
-      const key = parseMasterKeyMaterial((env.OPENPI_MASTER_KEY ?? '').trim())
+      const key = parseMasterKeyMaterial(meta?.value ?? '')
       key.fill(0)
-      checks.push({ name: 'master_key', status: 'ok', detail: 'OPENPI_MASTER_KEY (env)' })
+      checks.push({ name: 'master_key', status: 'ok', detail: `${keySource.source} (env)` })
     } catch (err) {
       checks.push({
         name: 'master_key',
         status: 'fail',
-        detail: `OPENPI_MASTER_KEY: ${err instanceof Error ? err.message : String(err)}`,
+        detail: `${keySource.source}: ${err instanceof Error ? err.message : String(err)}`,
       })
     }
   } else {
@@ -269,6 +278,11 @@ export async function runDoctorCommand(
         : 'not installed',
     })
   }
+  const homeDir = opts.homeDir ?? (env.HOME || env.USERPROFILE || os.homedir())
+  const legacySvc = checkLegacyService(platform, homeDir)
+  if (legacySvc) checks.push(legacySvc)
+  const legacyDirs = checkLegacyDataDirs(paths.dataDir, { env, platform, homeDir })
+  if (legacyDirs) checks.push(legacyDirs)
   checks.push(checkCloudflared(env, platform))
   checks.push(checkAllowedOrigins(parsedConfig))
   checks.push(checkCfAccessConfig(parsedConfig))

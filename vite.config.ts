@@ -5,11 +5,14 @@ import solidPlugin from '@solidjs/vite-plugin'
 import { defineConfig, type ProxyOptions } from 'vite'
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url))
-const daemonTarget = process.env.OPENPI_DAEMON_URL?.trim() || 'http://127.0.0.1:8787'
+const cocaDaemonUrl = process.env.COCA_DAEMON_URL?.trim()
+const openpiDaemonUrl = process.env.OPENPI_DAEMON_URL?.trim()
+const daemonTarget = cocaDaemonUrl || openpiDaemonUrl || 'http://127.0.0.1:8787'
+const daemonUrlEnvName = cocaDaemonUrl ? 'COCA_DAEMON_URL' : 'OPENPI_DAEMON_URL'
 const daemonUrl = new URL(daemonTarget)
 if (daemonUrl.protocol !== 'http:' && daemonUrl.protocol !== 'https:') {
   throw new Error(
-    `Invalid OPENPI_DAEMON_URL protocol "${daemonUrl.protocol}" (expected http: or https:)`
+    `Invalid ${daemonUrlEnvName} protocol "${daemonUrl.protocol}" (expected http: or https:)`
   )
 }
 const daemonOrigin = daemonUrl.origin

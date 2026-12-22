@@ -74,6 +74,9 @@ describe('serviceOps', () => {
         env: { HOME: home, OPENPI_KEY_FILE: shellKeyPath },
         runner: (cmd: string, args: readonly string[]) => {
           calls.push(`${cmd} ${args.join(' ')}`)
+          if (args.includes('openpi-daemon.service')) {
+            return { ok: false, stdout: 'inactive', stderr: '' }
+          }
           return { ok: true, stdout: 'active', stderr: '' }
         },
         stdout: () => {},
@@ -174,7 +177,10 @@ describe('serviceOps', () => {
         uid: 501,
         env: { HOME: home },
         // Loaded job without PID field must NOT be treated as running for restart --if-running.
-        runner: () => ({ ok: true, stdout: '"Label" = "com.openpi.daemon";', stderr: '' }),
+        runner: (_cmd: string, args: readonly string[]) =>
+          args.includes('com.openpi.daemon')
+            ? { ok: false, stdout: '', stderr: '' }
+            : { ok: true, stdout: '"Label" = "com.coca.daemon";', stderr: '' },
         stdout: (line: string) => darwinOut.push(line),
         stderr: () => {},
       }

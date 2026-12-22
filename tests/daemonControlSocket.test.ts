@@ -69,7 +69,7 @@ describe('daemon/controlSocket', () => {
     const xdg = makeDir('op-xdg-')
     fs.chmodSync(xdg, 0o700)
     const fallback = resolveControlSocketPath(deep, { env: { XDG_RUNTIME_DIR: xdg } })
-    expect(fallback).toContain(path.join(xdg, 'openpi'))
+    expect(fallback).toContain(path.join(xdg, 'coca'))
     expect(Buffer.byteLength(fallback ?? '', 'utf8')).toBeLessThanOrEqual(103)
   })
 

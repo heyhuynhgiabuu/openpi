@@ -58,7 +58,7 @@ export async function runStatusCommand(
 ): Promise<number> {
   const writeOut = opts.stdout ?? ((line: string) => console.log(line))
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(argv)
-  if (rest.length > 0) throw new Error('Usage: openpi status [--data-dir <path>] [--json]')
+  if (rest.length > 0) throw new Error('Usage: coca status [--data-dir <path>] [--json]')
   const dataDir = resolveCliDataDir(opts, override)
   const lock = inspectDaemonLock(dataDir)
   if (lock.status !== 'live') {
@@ -145,12 +145,12 @@ export async function runStopCommand(
   }
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(filtered)
   if (json || rest.length > 0) {
-    throw new Error('Usage: openpi stop [--wait <s>] [--data-dir <path>]')
+    throw new Error('Usage: coca stop [--wait <s>] [--data-dir <path>]')
   }
   const dataDir = resolveCliDataDir(opts, override)
   const lock = inspectDaemonLock(dataDir)
   if (lock.status !== 'live') {
-    writeOut(`OpenPi daemon is not running (${dataDir}).`)
+    writeOut(`Coca daemon is not running (${dataDir}).`)
     return
   }
   const pid = lock.info.pid
@@ -174,9 +174,7 @@ export async function runStopCommand(
   }
   const exited = await waitForDaemonExit(dataDir, pid, waitSeconds * 1_000)
   if (!exited) {
-    throw new Error(
-      `Timed out after ${waitSeconds}s waiting for OpenPi daemon (PID ${pid}) to stop`
-    )
+    throw new Error(`Timed out after ${waitSeconds}s waiting for Coca daemon (PID ${pid}) to stop`)
   }
   writeOut(JSON.stringify({ event: 'stopped', pid, dataDir }))
 }
@@ -208,7 +206,7 @@ export async function runPairCommand(
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(filtered)
   if (rest.length > 0) {
     throw new Error(
-      'Usage: openpi pair [--qr] [--open] [--url <https-origin>] [--data-dir <path>] [--json]'
+      'Usage: coca pair [--qr] [--open] [--url <https-origin>] [--data-dir <path>] [--json]'
     )
   }
   // Validate --url before contacting the daemon so invalid origins never mint a pairing code.
@@ -225,9 +223,7 @@ export async function runPairCommand(
   const dataDir = resolveCliDataDir(opts, override)
   const lock = inspectDaemonLock(dataDir)
   if (lock.status !== 'live') {
-    throw new Error(
-      `OpenPi daemon is not running (${dataDir}). Start it first with \`openpi daemon\`.`
-    )
+    throw new Error(`Coca daemon is not running (${dataDir}). Start it first with \`coca daemon\`.`)
   }
   const controlSocketPath = resolveLiveControlSocket(dataDir, lock.info.controlSocketPath, opts)
   if (platform === 'win32' || !controlSocketPath) {

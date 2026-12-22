@@ -1,7 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { canonicalPath } from '../backupManifest'
 import type { DaemonConfig } from '../daemonConfig'
+import { legacyDefaultDataDir } from '../hostConfig'
 import type { DoctorCheck } from './doctorCommand'
+import { defaultServiceRunner, type ServiceRunner } from './serviceBackends'
+import { inspectLegacyService } from './serviceLegacy'
 
 function findInPath(
   binaryName: string,
@@ -80,4 +84,50 @@ export function checkCfAccessConfig(config: DaemonConfig | null): DoctorCheck {
     }
   }
   return { name: 'cf_access', status: 'ok', detail: config.cfAccessTeam ?? 'configured' }
+}
+
+export function checkLegacyService(
+  platform: NodeJS.Platform,
+  homeDir: string,
+  runner: ServiceRunner = defaultServiceRunner
+): DoctorCheck | null {
+  if (platform !== 'darwin' && platform !== 'linux') return null
+  const legacy = inspectLegacyService({ platform, homeDir, runner })
+  if (!legacy || (!legacy.installed && !legacy.loaded)) return null
+  const dirNote = legacy.dataDir ? ` (dataDir: ${legacy.dataDir})` : ''
+  return {
+    name: 'legacy_service',
+    status: 'warn',
+    detail: `Legacy OpenPi service found at ${legacy.filePath}${dirNote}; run 'coca service uninstall --legacy' after migrating`,
+  }
+}
+
+export function checkLegacyDataDirs(
+  activeDataDir: string,
+  options: {
+    readonly env: NodeJS.ProcessEnv
+    readonly platform: NodeJS.Platform
+    readonly homeDir: string
+  }
+): DoctorCheck | null {
+  const activeCanonical = canonicalPath(activeDataDir)
+  const pathApi = options.platform === 'win32' ? path.win32 : path.posix
+  const candidates = [
+    ...new Set([pathApi.join(options.homeDir, '.openpi-daemon'), legacyDefaultDataDir(options)]),
+  ]
+  const found = candidates.filter((candidate) => {
+    try {
+      if (canonicalPath(candidate) === activeCanonical) return false
+      fs.lstatSync(candidate)
+      return true
+    } catch {
+      return false
+    }
+  })
+  if (found.length === 0) return null
+  return {
+    name: 'legacy_data_dir',
+    status: 'warn',
+    detail: `Legacy data dir(s) present (${found.join(', ')}); rollback copy holds master.key/credentials and stays protected by Coca's default sandbox roots`,
+  }
 }

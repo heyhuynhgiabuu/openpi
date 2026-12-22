@@ -235,6 +235,9 @@ describe('resolveRemoteBind', () => {
       expect(() => resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: badHost })).toThrow(
         /Invalid OPENPI_REMOTE_HOST/
       )
+      expect(() => resolveRemoteBind(undefined, { COCA_REMOTE_HOST: badHost })).toThrow(
+        /Invalid COCA_REMOTE_HOST/
+      )
     }
   })
 

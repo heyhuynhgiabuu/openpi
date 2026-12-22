@@ -161,8 +161,8 @@ describe('release dry run', () => {
       .filter((line) => /github\.ref|GITHUB_REF/.test(line))
     expect(refLines).toEqual([
       'VERSION="${{ github.ref_name }}"',
-      'echo "# SHA-256 checksums for OpenPi ${{ github.ref_name }} (${{ matrix.name }})" > "$CHECKSUMS_FILE"',
-      'name: openpi-${{ matrix.name }}-${{ github.ref_name }}',
+      'echo "# SHA-256 checksums for Coca ${{ github.ref_name }} (${{ matrix.name }})" > "$CHECKSUMS_FILE"',
+      'name: coca-${{ matrix.name }}-${{ github.ref_name }}',
     ])
     const resolveOutput = 'VERSION="${{ steps.release_meta.outputs.version }}"'
     const versionAssignments = build

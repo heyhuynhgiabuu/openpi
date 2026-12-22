@@ -4,6 +4,7 @@ import {
   readDaemonConfig,
   writeDaemonConfig,
 } from '../daemonConfig'
+import { withDataDirOverride } from '../envVars'
 import { resolveHeadlessHostConfig } from '../hostConfig'
 
 export interface ConfigCommandOptions {
@@ -47,11 +48,11 @@ export function runConfigCommand(
   const platform = options.platform ?? process.platform
   const writeOut = options.stdout ?? ((line: string) => console.log(line))
   const { dataDir, json, rest } = readDataDirAndFlags(argv)
-  const effectiveEnv = dataDir ? { ...env, OPENPI_DATA_DIR: dataDir } : env
+  const effectiveEnv = dataDir ? withDataDirOverride(env, dataDir) : env
   const hostConfig = resolveHeadlessHostConfig({ env: effectiveEnv, platform })
 
   if (subcommand === 'show') {
-    if (rest.length > 0) throw new Error('Usage: openpi config show [--data-dir <path>] [--json]')
+    if (rest.length > 0) throw new Error('Usage: coca config show [--data-dir <path>] [--json]')
     const config = readDaemonConfig(hostConfig.dataDir, { platform }) ?? {}
     if (json) {
       writeOut(JSON.stringify({ dataDir: hostConfig.dataDir, config }))
@@ -68,7 +69,7 @@ export function runConfigCommand(
 
   if (subcommand === 'set') {
     if (rest.length !== 2) {
-      throw new Error('Usage: openpi config set <key> <value> [--data-dir <path>]')
+      throw new Error('Usage: coca config set <key> <value> [--data-dir <path>]')
     }
     const [rawKey, rawValue] = rest
     if (!isDaemonConfigKey(rawKey)) {
@@ -81,5 +82,5 @@ export function runConfigCommand(
     return
   }
 
-  throw new Error('Usage: openpi config <show|set <key> <value>> [--data-dir <path>] [--json]')
+  throw new Error('Usage: coca config <show|set <key> <value>> [--data-dir <path>] [--json]')
 }

@@ -105,26 +105,82 @@ describe('openpi CLI doctor and shim safety', () => {
         stdout: (line) => badEnvOut.push(line),
       })
     ).toBe(1)
+    const fakeRepo = makeDir('openpi-doc-repo-')
+    for (const rel of ['out/cli/index.js', 'out/daemon/index.js', 'out/renderer/index.html']) {
+      const full = path.join(fakeRepo, rel)
+      fs.mkdirSync(path.dirname(full), { recursive: true })
+      fs.writeFileSync(full, '// stub\n')
+    }
+    const legacyData = path.join(dir, '.openpi-daemon')
+    fs.mkdirSync(legacyData, { mode: 0o700 })
+    const legacyPlist = path.join(dir, 'Library', 'LaunchAgents', 'com.openpi.daemon.plist')
+    if (process.platform === 'darwin') {
+      fs.mkdirSync(path.dirname(legacyPlist), { recursive: true })
+      fs.writeFileSync(
+        legacyPlist,
+        `<plist><dict><string>--data-dir</string><string>${legacyData}</string></dict></plist>`
+      )
+    }
+    const warnOut: string[] = []
+    expect(
+      await runDoctorCommand(['--data-dir', okData, '--json'], {
+        repoRoot: fakeRepo,
+        env: { HOME: dir },
+        homeDir: dir,
+        nodeVersion: 'v22.19.0',
+        stdout: (line) => warnOut.push(line),
+      })
+    ).toBe(0)
+    const warnChecks = (
+      JSON.parse(warnOut[0]) as { checks: Array<{ name: string; status: string }> }
+    ).checks
+    expect(warnChecks.find((c) => c.name === 'legacy_data_dir')?.status).toBe('warn')
+    if (process.platform === 'darwin') {
+      expect(warnChecks.find((c) => c.name === 'legacy_service')?.status).toBe('warn')
+    }
   })
 
-  it('install-cli-shim refuses overwrite without --force and replaces symlinks without touching target', () => {
+  it('install-cli-shim installs coca, leaves legacy openpi untouched without --legacy-alias, and replaces symlinks safely', () => {
     if (process.platform === 'win32') return
     const binDir = makeDir('openpi-shim-')
     const targetFile = path.join(binDir, 'original-target')
     fs.writeFileSync(targetFile, 'do-not-clobber\n', { mode: 0o755 })
-    const shimPath = path.join(binDir, 'openpi')
-    fs.symlinkSync(targetFile, shimPath)
+    const cocaShim = path.join(binDir, 'coca')
+    const legacyShim = path.join(binDir, 'openpi')
+    fs.symlinkSync(targetFile, legacyShim)
     const script = path.join(REPO_ROOT, 'scripts', 'install-cli-shim.mjs')
+    const hasCliBundle = fs.existsSync(path.join(REPO_ROOT, 'out', 'cli', 'index.js'))
 
-    const denied = spawnSync(process.execPath, [script, '--bin-dir', binDir], { encoding: 'utf8' })
+    // Without --legacy-alias, installs coca and leaves legacy openpi symlink untouched.
+    // CI runs tests before `npm run build`, so pass --force only when out/cli/index.js is absent.
+    const primaryArgs = hasCliBundle
+      ? [script, '--bin-dir', binDir]
+      : [script, '--bin-dir', binDir, '--force']
+    const primaryOnly = spawnSync(process.execPath, primaryArgs, {
+      encoding: 'utf8',
+    })
+    expect(primaryOnly.status).toBe(0)
+    expect(fs.existsSync(cocaShim)).toBe(true)
+    expect(fs.lstatSync(legacyShim).isSymbolicLink()).toBe(true)
+    expect(fs.readFileSync(targetFile, 'utf8')).toBe('do-not-clobber\n')
+    expect(primaryOnly.stdout).toContain('left untouched')
+
+    // With --legacy-alias without --force, refuses overwrite.
+    const denied = spawnSync(process.execPath, [script, '--bin-dir', binDir, '--legacy-alias'], {
+      encoding: 'utf8',
+    })
     expect(denied.status).toBe(1)
     expect(fs.readFileSync(targetFile, 'utf8')).toBe('do-not-clobber\n')
 
-    const forced = spawnSync(process.execPath, [script, '--bin-dir', binDir, '--force'], {
-      encoding: 'utf8',
-    })
+    // With --legacy-alias --force, atomically replaces both without touching symlink target.
+    const forced = spawnSync(
+      process.execPath,
+      [script, '--bin-dir', binDir, '--legacy-alias', '--force'],
+      { encoding: 'utf8' }
+    )
     expect(forced.status).toBe(0)
-    expect(fs.lstatSync(shimPath).isSymbolicLink()).toBe(false)
+    expect(fs.lstatSync(cocaShim).isSymbolicLink()).toBe(false)
+    expect(fs.lstatSync(legacyShim).isSymbolicLink()).toBe(false)
     expect(fs.readFileSync(targetFile, 'utf8')).toBe('do-not-clobber\n')
   })
 })

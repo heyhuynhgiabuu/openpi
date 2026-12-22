@@ -4,6 +4,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { MAX_UNIX_SOCKET_PATH_BYTES } from './bind'
 import { controlRequestSchema, type ControlRequest, type ControlResponse } from './controlProtocol'
+import { readControlSocketEnv } from './envVars'
 import { errorCodeOf, withFileMutex } from './lockGuard'
 
 const MAX_REQUEST_BYTES = 32 * 1024
@@ -82,14 +83,15 @@ export function resolveControlSocketPath(
   const expectedUid = options?.uid ?? process.getuid?.()
   const createDir = options?.createDir !== false
 
-  const explicit = env.OPENPI_CONTROL_SOCKET?.trim()
+  const explicitEnv = readControlSocketEnv(env)
+  const explicit = explicitEnv?.value
   if (explicit) {
     if (!path.isAbsolute(explicit)) {
-      throw new Error(`OPENPI_CONTROL_SOCKET must be an absolute path: ${explicit}`)
+      throw new Error(`${explicitEnv.source} must be an absolute path: ${explicit}`)
     }
     if (Buffer.byteLength(explicit, 'utf8') > MAX_UNIX_SOCKET_PATH_BYTES) {
       throw new Error(
-        `OPENPI_CONTROL_SOCKET exceeds ${MAX_UNIX_SOCKET_PATH_BYTES} bytes (macOS sun_path limit): ${explicit}`
+        `${explicitEnv.source} exceeds ${MAX_UNIX_SOCKET_PATH_BYTES} bytes (macOS sun_path limit): ${explicit}`
       )
     }
     assertPrivateDir(path.dirname(explicit), expectedUid, 'Control socket parent directory', false)
@@ -98,7 +100,7 @@ export function resolveControlSocketPath(
 
   const resolvedDataDir = path.resolve(dataDir)
   if (createDir || fs.existsSync(resolvedDataDir)) {
-    assertPrivateDir(resolvedDataDir, expectedUid, 'OPENPI_DATA_DIR', true)
+    assertPrivateDir(resolvedDataDir, expectedUid, 'COCA_DATA_DIR', true)
   }
   const runDir = path.join(resolvedDataDir, 'run')
   const candidate = path.join(runDir, 'ctl.sock')
@@ -117,7 +119,7 @@ export function resolveControlSocketPath(
       // Keep resolved path when dataDir does not yet exist in read-only lookups.
     }
     const hash = createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 16)
-    const fallbackDir = path.join(runtimeDir, 'openpi')
+    const fallbackDir = path.join(runtimeDir, 'coca')
     const fallback = path.join(fallbackDir, `ctl-${hash}.sock`)
     if (Buffer.byteLength(fallback, 'utf8') <= MAX_UNIX_SOCKET_PATH_BYTES) {
       if (createDir)
@@ -127,7 +129,7 @@ export function resolveControlSocketPath(
   }
 
   throw new Error(
-    `Control socket path exceeds ${MAX_UNIX_SOCKET_PATH_BYTES} bytes (${candidate}); set OPENPI_CONTROL_SOCKET to a shorter path inside a 0700 directory or use a shorter --data-dir`
+    `Control socket path exceeds ${MAX_UNIX_SOCKET_PATH_BYTES} bytes (${candidate}); set COCA_CONTROL_SOCKET to a shorter path inside a 0700 directory or use a shorter --data-dir`
   )
 }
 

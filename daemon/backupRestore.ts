@@ -54,7 +54,7 @@ export function formatKeyFileFixCmd(
     if (platform !== 'win32') return `'${val.replaceAll("'", "'\\''")}'`
     return `"${val.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
   }
-  return `openpi config set keyFile ${quoteArg(restoredKeyPath)} --data-dir ${quoteArg(targetDir)}`
+  return `coca config set keyFile ${quoteArg(restoredKeyPath)} --data-dir ${quoteArg(targetDir)}`
 }
 
 function verifySqliteQuickCheck(dbPath: string): void {
@@ -188,7 +188,7 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
         )
       } else if (!stagedCfg?.keyFile) {
         notices.push(
-          `Master key restored to ${restoredKeyPath}, but daemon.json does not set keyFile. Run: ${fixCmd} (or set OPENPI_KEY_FILE) before starting the daemon.`
+          `Master key restored to ${restoredKeyPath}, but daemon.json does not set keyFile. Run: ${fixCmd} (or set COCA_KEY_FILE) before starting the daemon.`
         )
       }
     }

@@ -48,7 +48,7 @@ jobs:
             arch: x64
             artifactTarget: linux-x86_64
     env:
-      OPENPI_RELEASE_CHANNEL: beta
+      COCA_RELEASE_CHANNEL: beta
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -108,7 +108,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.release_meta.outputs.version }}"
           RELEASE_DIR="release/${VERSION}"
-          PKG_NAME="openpi-${VERSION}-${{ matrix.artifactTarget }}"
+          PKG_NAME="coca-${VERSION}-${{ matrix.artifactTarget }}"
           STAGE_ROOT="$(mktemp -d)"
           trap 'rm -rf "$STAGE_ROOT"' EXIT
           STAGE_DIR="${STAGE_ROOT}/${PKG_NAME}"
@@ -128,7 +128,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.release_meta.outputs.version }}"
           RELEASE_DIR="release/${VERSION}"
-          ARCHIVE="${RELEASE_DIR}/openpi-${VERSION}-${{ matrix.artifactTarget }}.tar.gz"
+          ARCHIVE="${RELEASE_DIR}/coca-${VERSION}-${{ matrix.artifactTarget }}.tar.gz"
           MIN_BYTES=102400
           if [ ! -f "$ARCHIVE" ]; then
             echo "::error::Missing required release artifact: $ARCHIVE"
@@ -148,7 +148,7 @@ jobs:
           VERSION="${{ steps.release_meta.outputs.version }}"
           RELEASE_DIR="release/${VERSION}"
           CHECKSUMS_FILE="$RELEASE_DIR/checksums-${{ matrix.name }}.txt"
-          echo "# SHA-256 checksums for OpenPi ${{ github.ref_name }} (${{ matrix.name }})" > "$CHECKSUMS_FILE"
+          echo "# SHA-256 checksums for Coca ${{ github.ref_name }} (${{ matrix.name }})" > "$CHECKSUMS_FILE"
           echo "# Generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$CHECKSUMS_FILE"
           echo "" >> "$CHECKSUMS_FILE"
           find "$RELEASE_DIR" -maxdepth 1 -name "*.tar.gz" | sort | while IFS= read -r f; do
@@ -169,9 +169,9 @@ jobs:
       - name: Upload release archives
         uses: actions/upload-artifact@v5
         with:
-          name: openpi-${{ matrix.name }}-${{ github.ref_name }}
+          name: coca-${{ matrix.name }}-${{ github.ref_name }}
           path: |
-            release/${{ steps.release_meta.outputs.version }}/openpi-${{ steps.release_meta.outputs.version }}-${{ matrix.artifactTarget }}.tar.gz
+            release/${{ steps.release_meta.outputs.version }}/coca-${{ steps.release_meta.outputs.version }}-${{ matrix.artifactTarget }}.tar.gz
             release/${{ steps.release_meta.outputs.version }}/checksums-*.txt
           if-no-files-found: error
 
@@ -198,7 +198,7 @@ jobs:
       - name: Merge platform checksums into combined checksums.txt
         run: |
           COMBINED="dist-artifacts/checksums.txt"
-          echo "# SHA-256 checksums for OpenPi ${{ github.ref_name }}" > "$COMBINED"
+          echo "# SHA-256 checksums for Coca ${{ github.ref_name }}" > "$COMBINED"
           echo "# Generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$COMBINED"
           echo "" >> "$COMBINED"
           for f in dist-artifacts/checksums-*.txt; do
@@ -213,7 +213,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2.2.1
         with:
-          name: OpenPi ${{ github.ref_name }}
+          name: Coca ${{ github.ref_name }}
           body_path: release-notes.generated.md
           draft: false
           prerelease: false

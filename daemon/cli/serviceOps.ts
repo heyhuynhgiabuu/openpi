@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readDataDirAndJsonFlags } from '../cliFlags'
+import { readDataDirEnv } from '../envVars'
 import { inspectDaemonLock } from '../lock'
 import { rotateLogIfStopped } from '../logRotation'
 import {
@@ -26,11 +27,11 @@ import {
   SYSTEMD_UNIT,
 } from './serviceFiles'
 import { installServiceFiles, removeServiceFile } from './serviceInstall'
+import { handleLegacyUninstall, inspectLegacyService } from './serviceLegacy'
 import { runLogsCommand } from './serviceLogs'
 import {
   readInstalledServiceDataDir,
   reportPreflightFailure,
-  resolveEffectiveServiceDataDir,
   resolveServiceDataDir,
   runServicePreflight,
 } from './servicePreflight'
@@ -48,7 +49,7 @@ export interface ServiceOptions {
 }
 
 const SERVICE_USAGE =
-  'Usage: openpi service <install [--dry-run] | start | stop | restart [--if-running] | status [--json] | logs [-f] [-n <lines>] | uninstall>'
+  'Usage: coca service <install [--dry-run] | start | stop | restart [--if-running] | status [--json] | logs [-f] [-n <lines>] | uninstall [--legacy]>'
 
 function handleInstall(
   rest: readonly string[],
@@ -61,8 +62,20 @@ function handleInstall(
   const dryRun = rest.includes('--dry-run')
   const unknown = rest.filter((arg) => arg !== '--dry-run')
   if (unknown.length > 0) {
-    ctx.writeErr(`Unknown option for 'openpi service install': ${unknown[0]}`)
+    ctx.writeErr(`Unknown option for 'coca service install': ${unknown[0]}`)
     return 2
+  }
+  const legacy = inspectLegacyService({ platform: ctx.platform, homeDir, runner: ctx.runner })
+  const legacyActive = Boolean(legacy && (legacy.installed || legacy.loaded))
+  if (legacyActive && legacy) {
+    const legacyDetail = legacy.dataDir ? ` (dataDir: ${legacy.dataDir})` : ''
+    const msg = `Legacy OpenPi service is still installed/loaded at ${legacy.filePath}${legacyDetail}; it may conflict on the same port. Run 'coca service uninstall --legacy' first.`
+    if (dryRun) {
+      ctx.writeErr(`Warning: ${msg}`)
+    } else {
+      ctx.writeErr(msg)
+      return 1
+    }
   }
   if (!dryRun) {
     // Validate against the empty service env (units pass only --data-dir and PATH, never shell secrets).
@@ -100,7 +113,7 @@ function handleRestart(
   if (!fs.existsSync(ctx.filePath)) {
     if (ifRunning) return 2
     ctx.writeErr(
-      `OpenPi background service is not installed (${ctx.filePath}). Run 'openpi service install' first.`
+      `Coca background service is not installed (${ctx.filePath}). Run 'coca service install' first.`
     )
     return 1
   }
@@ -138,21 +151,16 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
   }
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(rawRest)
   const effectiveEnv = options.homeDir ? { ...env, HOME: homeDir } : env
-  const effectiveDataDir = resolveEffectiveServiceDataDir({
-    env: effectiveEnv,
-    platform,
-    homeDir,
-    override,
-  })
+  const unitFallbackDataDir = resolveServiceDataDir(effectiveEnv, platform, override)
   const resolveUnitDataDir = (): string | null => {
     const installed = readInstalledServiceDataDir(platform, homeDir)
-    if (!installed) return effectiveDataDir
-    const hasExplicitOverride = Boolean(override?.trim() || env.OPENPI_DATA_DIR?.trim())
+    if (!installed) return unitFallbackDataDir
+    const hasExplicitOverride = Boolean(override?.trim() || readDataDirEnv(env))
     if (hasExplicitOverride) {
       const requested = resolveServiceDataDir(effectiveEnv, platform, override)
       if (canonicalizePath(requested) !== canonicalizePath(installed)) {
         writeErr(
-          `Installed service uses --data-dir ${installed}; re-run 'openpi service install --data-dir ${requested}' to switch directories.`
+          `Installed service uses --data-dir ${installed}; re-run 'coca service install --data-dir ${requested}' to switch directories.`
         )
         return null
       }
@@ -162,7 +170,7 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
 
   if (sub === 'install') {
     if (json) {
-      writeErr(`Unknown option for 'openpi service install': --json`)
+      writeErr(`Unknown option for 'coca service install': --json`)
       return 2
     }
     const installDataDir = resolveServiceDataDir(effectiveEnv, platform, override)
@@ -170,12 +178,12 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
   }
   if (sub === 'start') {
     if (rest.length > 0 || json) {
-      writeErr(`Unknown option for 'openpi start': ${json ? '--json' : rest[0]}`)
+      writeErr(`Unknown option for 'coca start': ${json ? '--json' : rest[0]}`)
       return 2
     }
     if (!fs.existsSync(filePath)) {
       writeErr(
-        `OpenPi background service is not installed (${filePath}). Run 'openpi service install' first.`
+        `Coca background service is not installed (${filePath}). Run 'coca service install' first.`
       )
       return 1
     }
@@ -197,11 +205,11 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
   }
   if (sub === 'stop') {
     if (rest.length > 0 || json) {
-      writeErr(`Unknown option for 'openpi service stop': ${json ? '--json' : rest[0]}`)
+      writeErr(`Unknown option for 'coca service stop': ${json ? '--json' : rest[0]}`)
       return 2
     }
     if (!fs.existsSync(filePath)) {
-      writeOut(`OpenPi background service is not installed (${filePath}).`)
+      writeOut(`Coca background service is not installed (${filePath}).`)
       return 0
     }
     return stopServiceBackend(ctx)
@@ -209,7 +217,7 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
   if (sub === 'restart') {
     const unknown = rest.filter((arg) => arg !== '--if-running')
     if (json || unknown.length > 0) {
-      writeErr(`Unknown option for 'openpi restart': ${json ? '--json' : unknown[0]}`)
+      writeErr(`Unknown option for 'coca restart': ${json ? '--json' : unknown[0]}`)
       return 2
     }
     const unitDataDir = resolveUnitDataDir()
@@ -217,9 +225,22 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
     return handleRestart(rest.includes('--if-running'), ctx, unitDataDir, options.repoRoot)
   }
   if (sub === 'uninstall') {
-    if (rest.length > 0 || json) {
-      writeErr(`Unknown option for 'openpi service uninstall': ${json ? '--json' : rest[0]}`)
+    const legacy = rest.includes('--legacy')
+    const unknown = rest.filter((arg) => arg !== '--legacy')
+    if (unknown.length > 0 || json) {
+      writeErr(`Unknown option for 'coca service uninstall': ${json ? '--json' : unknown[0]}`)
       return 2
+    }
+    if (legacy) {
+      return handleLegacyUninstall({
+        platform,
+        homeDir,
+        repoRoot: options.repoRoot,
+        uid: ctx.uid,
+        runner: ctx.runner,
+        writeOut,
+        writeErr,
+      })
     }
     if (!unloadServiceBackend(ctx)) return 1
     const { removed } = removeServiceFile(platform, homeDir)
@@ -229,11 +250,12 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
   }
   if (sub === 'status') {
     if (rest.length > 0) {
-      writeErr(`Unknown option for 'openpi service status': ${rest[0]}`)
+      writeErr(`Unknown option for 'coca service status': ${rest[0]}`)
       return 2
     }
     const installed = fs.existsSync(filePath)
-    const logPath = serviceLogPath(effectiveDataDir)
+    const unitDataDir = readInstalledServiceDataDir(platform, homeDir) ?? unitFallbackDataDir
+    const logPath = serviceLogPath(unitDataDir)
     const state = installed ? queryServiceState(ctx) : 'not_installed'
     if (json) {
       writeOut(JSON.stringify({ platform, installed, state, serviceFile: filePath, logPath }))

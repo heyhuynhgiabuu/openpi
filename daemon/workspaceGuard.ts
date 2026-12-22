@@ -56,7 +56,7 @@ export function validateLocalWorkspacePath(rawPath: string, dataDir: string): st
   }
   const canonicalDataDir = resolveCanonicalDirOrFallback(dataDir)
   if (isPathInside(canonicalDataDir, canonical)) {
-    throw new Error('Refusing to register a workspace inside OPENPI_DATA_DIR')
+    throw new Error('Refusing to register a workspace inside COCA_DATA_DIR')
   }
   return canonical
 }

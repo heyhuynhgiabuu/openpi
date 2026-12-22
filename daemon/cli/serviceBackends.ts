@@ -62,14 +62,14 @@ export function loadInstalledService(ctx: BackendCtx): number {
       ctx.runner('launchctl', ['bootout', `${target}/${LAUNCHD_LABEL}`])
       const boot = ctx.runner('launchctl', ['bootstrap', target, ctx.filePath])
       if (boot.ok) {
-        ctx.writeOut('Started OpenPi background service (launchd).')
+        ctx.writeOut('Started Coca background service (launchd).')
         return 0
       }
       bootErr = boot.stderr
     }
     const loaded = ctx.runner('launchctl', ['load', '-w', ctx.filePath])
     if (loaded.ok) {
-      ctx.writeOut('Started OpenPi background service (launchd).')
+      ctx.writeOut('Started Coca background service (launchd).')
       return 0
     }
     if (loaded.stderr && loaded.stderr !== bootErr) ctx.writeErr(loaded.stderr)
@@ -87,7 +87,7 @@ export function loadInstalledService(ctx: BackendCtx): number {
     ? ctx.runner('systemctl', ['--user', 'restart', SYSTEMD_UNIT])
     : enabled
   if (restarted.ok) {
-    ctx.writeOut('Started OpenPi background service (systemd --user).')
+    ctx.writeOut('Started Coca background service (systemd --user).')
     return 0
   }
   if (restarted.stderr) ctx.writeErr(restarted.stderr)
@@ -106,14 +106,14 @@ export function startServiceBackend(ctx: BackendCtx): number {
         : ['bootstrap', target, ctx.filePath]
       const res = ctx.runner('launchctl', action)
       if (res.ok) {
-        ctx.writeOut('OpenPi background service is running (launchd).')
+        ctx.writeOut('Coca background service is running (launchd).')
         return 0
       }
       if (res.stderr) ctx.writeErr(res.stderr)
     }
     const loaded = ctx.runner('launchctl', ['load', '-w', ctx.filePath])
     if (loaded.ok) {
-      ctx.writeOut('Started OpenPi background service (launchd).')
+      ctx.writeOut('Started Coca background service (launchd).')
       return 0
     }
     if (loaded.stderr) ctx.writeErr(loaded.stderr)
@@ -124,7 +124,7 @@ export function startServiceBackend(ctx: BackendCtx): number {
     ? ctx.runner('systemctl', ['--user', 'start', SYSTEMD_UNIT])
     : reloaded
   if (started.ok) {
-    ctx.writeOut('Started OpenPi background service (systemd --user).')
+    ctx.writeOut('Started Coca background service (systemd --user).')
     return 0
   }
   if (started.stderr) ctx.writeErr(started.stderr)
@@ -134,7 +134,7 @@ export function startServiceBackend(ctx: BackendCtx): number {
 export function stopServiceBackend(ctx: BackendCtx): number {
   if (ctx.platform === 'darwin') {
     if (!ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok) {
-      ctx.writeOut('OpenPi background service is already stopped.')
+      ctx.writeOut('Coca background service is already stopped.')
       return 0
     }
     if (
@@ -142,14 +142,14 @@ export function stopServiceBackend(ctx: BackendCtx): number {
       ctx.runner('launchctl', ['bootout', `gui/${ctx.uid}/${LAUNCHD_LABEL}`]).ok
     ) {
       ctx.writeOut(
-        `Stopped OpenPi background service (launchd). Service file kept at ${ctx.filePath}.`
+        `Stopped Coca background service (launchd). Service file kept at ${ctx.filePath}.`
       )
       return 0
     }
     const unloaded = ctx.runner('launchctl', ['unload', ctx.filePath])
     if (unloaded.ok) {
       ctx.writeOut(
-        `Stopped OpenPi background service (launchd). Service file kept at ${ctx.filePath}.`
+        `Stopped Coca background service (launchd). Service file kept at ${ctx.filePath}.`
       )
       return 0
     }
@@ -159,7 +159,7 @@ export function stopServiceBackend(ctx: BackendCtx): number {
   const stopped = ctx.runner('systemctl', ['--user', 'stop', SYSTEMD_UNIT])
   if (stopped.ok) {
     ctx.writeOut(
-      `Stopped OpenPi background service (systemd --user). Service file kept at ${ctx.filePath}.`
+      `Stopped Coca background service (systemd --user). Service file kept at ${ctx.filePath}.`
     )
     return 0
   }
@@ -173,17 +173,17 @@ export function restartServiceBackend(ctx: BackendCtx, ifRunning: boolean): numb
     if (target) {
       const kicked = ctx.runner('launchctl', ['kickstart', '-k', `${target}/${LAUNCHD_LABEL}`])
       if (kicked.ok) {
-        ctx.writeOut('Restarted OpenPi background service (launchd).')
+        ctx.writeOut('Restarted Coca background service (launchd).')
         return 0
       }
       if (!ifRunning && ctx.runner('launchctl', ['bootstrap', target, ctx.filePath]).ok) {
-        ctx.writeOut('Started OpenPi background service (launchd).')
+        ctx.writeOut('Started Coca background service (launchd).')
         return 0
       }
       if (kicked.stderr) ctx.writeErr(kicked.stderr)
     }
     if (!ifRunning && ctx.runner('launchctl', ['load', '-w', ctx.filePath]).ok) {
-      ctx.writeOut('Started OpenPi background service (launchd).')
+      ctx.writeOut('Started Coca background service (launchd).')
       return 0
     }
     return 1
@@ -194,7 +194,7 @@ export function restartServiceBackend(ctx: BackendCtx, ifRunning: boolean): numb
     ? ctx.runner('systemctl', ['--user', action, SYSTEMD_UNIT])
     : reloaded
   if (restarted.ok) {
-    ctx.writeOut('Restarted OpenPi background service (systemd --user).')
+    ctx.writeOut('Restarted Coca background service (systemd --user).')
     return 0
   }
   if (restarted.stderr) ctx.writeErr(restarted.stderr)

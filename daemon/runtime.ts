@@ -8,6 +8,7 @@ import { normalizeAllowedOrigins, resolveDaemonBind } from './bind'
 import { normalizeCfAccessTeam } from './cfAccess'
 import { hasControlChars } from './cliFlags'
 import type { RunningControlSocket } from './controlSocket'
+import { withDataDirOverride } from './envVars'
 import { FileSessionStore } from './fileSession'
 import { resolveHeadlessHostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher } from './keyFile'
@@ -36,7 +37,7 @@ export async function startOpenPiDaemon(
     })
 
   const effectiveEnv: NodeJS.ProcessEnv = options.dataDir
-    ? { ...env, OPENPI_DATA_DIR: options.dataDir }
+    ? withDataDirOverride(env, options.dataDir)
     : env
   const hostConfig = resolveHeadlessHostConfig({
     env: effectiveEnv,
@@ -131,7 +132,7 @@ export async function startOpenPiDaemon(
     if (loadedCipher.source === 'unavailable') {
       log(
         'warn',
-        '[daemon] No master key configured (OPENPI_KEY_FILE / OPENPI_MASTER_KEY); encrypted credential stores are locked.'
+        '[daemon] No master key configured (COCA_KEY_FILE / COCA_MASTER_KEY); encrypted credential stores are locked.'
       )
     }
 
