@@ -193,8 +193,8 @@ export async function testSshTargetOp(
       error: 'Host key is not yet trusted. Scan and verify the SHA-256 fingerprint first.',
     })
   }
+  const signal = AbortSignal.timeout(timeoutMs)
   try {
-    const signal = AbortSignal.timeout(timeoutMs)
     const detected = await detectPlatform(toSshTargetConfig(target, store.knownHostsFile), signal)
     await store.updateDetectedPlatform(target.id, detected)
     return testSshTargetResultSchema.parse({
@@ -203,8 +203,10 @@ export async function testSshTargetOp(
       hostKeyStatus: 'trusted',
     })
   } catch (err) {
+    // pi-env rejects aborted probes with SshError (name === 'Error'), not AbortError/TimeoutError.
     const timedOut =
-      err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')
+      signal.aborted ||
+      (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'))
     const message = timedOut
       ? 'SSH connection check timed out.'
       : err instanceof Error

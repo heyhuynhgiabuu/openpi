@@ -83,7 +83,7 @@ async function setupServer(nowFn: () => number) {
 describe('daemon sandboxed HTML preview store and HTTP route', () => {
   it('enforces read-only access, 4 MiB JSON body vs 2 MiB UTF-8 cap, strict headers, cookie/Fetch-Site/owner guards, caps, TTL, and dropDevice', async () => {
     let clock = 1_000_000
-    const { base, auth, devA, devB } = await setupServer(() => clock)
+    const { base, auth, previewStore, devA, devB } = await setupServer(() => clock)
 
     const setPreview = async (token: string, html: string, previousToken?: string) => {
       const res = await fetch(`${base}/api/rpc/preview.set`, {
@@ -170,7 +170,45 @@ describe('daemon sandboxed HTML preview store and HTTP route', () => {
       404
     )
 
-    // Device revocation invalidates preview slot immediately.
+    // previousToken replaces prior slot; preview.dispose removes slot.
+    const r1 = await setPreview(devA.token, '<p>r1</p>')
+    const r2 = await setPreview(devA.token, '<p>r2</p>', r1.json.data?.token)
+    expect(
+      (await fetch(`${base}${r1.json.data?.url}`, { headers: { cookie: devA.cookie } })).status
+    ).toBe(404)
+    expect(
+      (await fetch(`${base}${r2.json.data?.url}`, { headers: { cookie: devA.cookie } })).status
+    ).toBe(200)
+    const dispRes = await fetch(`${base}/api/rpc/preview.dispose`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${devA.token}`,
+        origin: base,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ token: r2.json.data?.token }),
+    })
+    expect(dispRes.status).toBe(200)
+    expect(
+      (await fetch(`${base}${r2.json.data?.url}`, { headers: { cookie: devA.cookie } })).status
+    ).toBe(404)
+
+    // dropDevice removes slot independently while devA cookie stays valid -> 404.
+    const dropTarget = await setPreview(devA.token, '<p>drop</p>')
+    previewStore.dropDevice(devA.id)
+    expect(
+      (await fetch(`${base}${dropTarget.json.data?.url}`, { headers: { cookie: devA.cookie } }))
+        .status
+    ).toBe(404)
+
+    // clear() empties remaining slots.
+    const clr = await setPreview(devA.token, '<p>clr</p>')
+    previewStore.clear()
+    expect(
+      (await fetch(`${base}${clr.json.data?.url}`, { headers: { cookie: devA.cookie } })).status
+    ).toBe(404)
+
+    // Device revocation invalidates preview slot and cookie immediately.
     const freshB = await setPreview(devB.token, '<p>B2</p>')
     const freshBUrl = freshB.json.data?.url ?? ''
     expect((await fetch(`${base}${freshBUrl}`, { headers: { cookie: devB.cookie } })).status).toBe(

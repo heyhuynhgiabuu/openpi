@@ -8,15 +8,15 @@ import { buildSessionRpcMethods } from '../daemon/rpc/sessionMethods'
 import { resolveAuthorizedCwd } from '../daemon/rpc/authorizedCwd'
 import type { DaemonUiEventController } from '../daemon/runtimeUiEvents'
 import type { DurableMainHost } from '../electron/session/durableMainTypes'
-import { isHostKeyTrusted } from '../electron/session/remoteTargetService'
+import { isHostKeyTrusted, testSshTargetOp } from '../electron/session/remoteTargetService'
 import { createRemoteTargetStore } from '../electron/session/remoteTargetStore'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../electron/services/unifiedDb'
 
 const envMocks = vi.hoisted(() => ({
   scanHostKey: vi.fn(),
-  acceptHostKey: vi.fn(),
-  forgetHostKey: vi.fn(),
+  acceptHostKey: vi.fn(async () => undefined),
+  forgetHostKey: vi.fn(async () => undefined),
   detectPlatform: vi.fn(),
 }))
 
@@ -179,10 +179,24 @@ describe('daemon SSH remote targets RPC & workspace guards', () => {
         ).status
       ).toBe(400)
 
-      // isHostKeyTrusted: tab delimiter, # comments, no prefix match, reject symlink.
+      // Reject control chars in host & invalid ID on delete.
+      expect(
+        (
+          await rpc.dispatch(
+            'remoteTargets.save',
+            { host: 'bad\nhost', label: 'X' },
+            { deviceId: 1 }
+          )
+        ).status
+      ).toBe(400)
+      expect(
+        (await rpc.dispatch('remoteTargets.delete', { id: 'a.b' }, { deviceId: 1 })).status
+      ).toBe(400)
+
+      // isHostKeyTrusted: tab delimiter, # comments, <3 fields, no prefix match, reject symlink.
       fs.writeFileSync(
         knownHosts,
-        `# ${saved.hostKeyAlias} ssh-ed25519 AAAA\n${saved.hostKeyAlias}-other ssh-ed25519 BBBB\n`
+        `# ${saved.hostKeyAlias} ssh-ed25519 AAAA\n${saved.hostKeyAlias} ssh-ed25519\n${saved.hostKeyAlias}-other ssh-ed25519 BBBB\n`
       )
       expect(isHostKeyTrusted(knownHosts, saved.hostKeyAlias)).toBe(false)
       fs.writeFileSync(knownHosts, `${saved.hostKeyAlias}\tssh-ed25519\tCCCC\n`)
@@ -193,22 +207,52 @@ describe('daemon SSH remote targets RPC & workspace guards', () => {
         expect(isHostKeyTrusted(linkHosts, saved.hostKeyAlias)).toBe(false)
       }
 
-      // test passes AbortSignal and maps TimeoutError cleanly.
-      let receivedSignal: AbortSignal | undefined
+      // Real pi-env-style aborted Error (name === 'Error') maps to timeout via signal.aborted.
       envMocks.detectPlatform.mockImplementationOnce(
-        async (_cfg: unknown, signal?: AbortSignal) => {
-          receivedSignal = signal
-          const err = new Error('aborted')
-          err.name = 'TimeoutError'
-          throw err
-        }
+        (_cfg: unknown, signal?: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(new Error('ssh box.test was stopped')), {
+              once: true,
+            })
+          })
       )
-      const testRes = await rpc.dispatch('remoteTargets.test', { id: saved.id }, { deviceId: 1 })
-      expect(receivedSignal).toBeDefined()
-      expect((testRes.body as { data: { ok: boolean; error: string } }).data).toEqual({
+      expect(await testSshTargetOp(remoteTargetStore, saved.id, 20)).toEqual({
         ok: false,
         error: 'SSH connection check timed out.',
       })
+      envMocks.detectPlatform.mockResolvedValueOnce({
+        platform: 'linux',
+        arch: 'x64',
+        home: '/home/u',
+        warnings: [],
+      })
+      const testRes = await rpc.dispatch('remoteTargets.test', { id: saved.id }, { deviceId: 1 })
+      expect(testRes.status).toBe(200)
+      expect((testRes.body as { data: { ok: boolean } }).data.ok).toBe(true)
+
+      // Desktop configFile blocks remote host/port change; scan/forget/delete round-trip.
+      const cfgT = await remoteTargetStore.saveTarget({
+        host: 'cfg.test',
+        label: 'Cfg',
+        configFile: '/etc/ssh/custom_cfg',
+      })
+      const cfgBody = {
+        id: cfgT.id,
+        host: 'cfg2.test',
+        label: 'Cfg',
+        configFile: '/etc/ssh/custom_cfg',
+      }
+      expect((await rpc.dispatch('remoteTargets.save', cfgBody, { deviceId: 1 })).status).toBe(403)
+      envMocks.scanHostKey.mockResolvedValueOnce({ lines: ['k1'], fingerprints: ['SHA256:x'] })
+      expect(
+        (await rpc.dispatch('remoteTargets.scanHostKey', { id: saved.id }, { deviceId: 1 })).status
+      ).toBe(200)
+      expect(
+        (await rpc.dispatch('remoteTargets.forgetHostKey', { id: cfgT.id }, { deviceId: 1 })).status
+      ).toBe(200)
+      expect(
+        (await rpc.dispatch('remoteTargets.delete', { id: cfgT.id }, { deviceId: 1 })).status
+      ).toBe(200)
 
       // addWorkspace registers ssh: key, fires onSessionIndexChanged, unblocks sessions.create, keeps authorizedCwd blocked.
       const wsRes = await rpc.dispatch(

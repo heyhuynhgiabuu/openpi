@@ -8,6 +8,7 @@ import {
   remoteTargetIdRequestSchema,
   saveRemoteTargetRequestSchema,
 } from '../../src/lib/ipc'
+import { hasControlChars } from '../cliFlags'
 import { isPathInside } from '../hostConfig'
 import type { DurableMainHost } from '../../electron/session/durableMainTypes'
 import {
@@ -35,11 +36,18 @@ export interface RemoteTargetRpcDeps {
 
 const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const strictSaveSchema = saveRemoteTargetRequestSchema.strict()
-const strictIdSchema = remoteTargetIdRequestSchema.strict()
-const strictAcceptSchema = acceptSshHostKeyRequestSchema
-  .extend({ lines: z.array(z.string().min(1).max(4096)).min(1).max(16) })
+const strictIdSchema = remoteTargetIdRequestSchema
+  .extend({ id: z.string().regex(SAFE_ID_RE, 'Invalid SSH target ID.') })
   .strict()
-const strictAddWorkspaceSchema = addRemoteWorkspaceRequestSchema.strict()
+const strictAcceptSchema = acceptSshHostKeyRequestSchema
+  .extend({
+    id: z.string().regex(SAFE_ID_RE, 'Invalid SSH target ID.'),
+    lines: z.array(z.string().min(1).max(4096)).min(1).max(16),
+  })
+  .strict()
+const strictAddWorkspaceSchema = addRemoteWorkspaceRequestSchema
+  .extend({ targetId: z.string().regex(SAFE_ID_RE, 'Invalid SSH target ID.') })
+  .strict()
 
 function expandLocalTilde(filePath: string, homeDir: string): string {
   if (filePath === '~') return homeDir
@@ -114,6 +122,9 @@ export function buildRemoteTargetRpcMethods(
         if (input.id !== undefined && !SAFE_ID_RE.test(input.id)) {
           throw new RpcError(400, 'invalid_target_id', 'SSH target ID contains invalid characters.')
         }
+        if (hasControlChars(input.host)) {
+          throw new RpcError(400, 'invalid_host', 'SSH host contains invalid control characters.')
+        }
         const previous = input.id ? await deps.remoteTargetStore.getTarget(input.id) : null
         if (input.id !== undefined && !previous) {
           throw new RpcError(404, 'target_not_found', 'SSH target not found.')
@@ -158,7 +169,7 @@ export function buildRemoteTargetRpcMethods(
           )
         }
         deps.onAudit?.(
-          `[openpi:daemon:ssh] save target="${saved.id}" host="${saved.host}" device=#${context.deviceId}`
+          `[openpi:daemon:ssh] save target=${JSON.stringify(saved.id)} host=${JSON.stringify(saved.host)} device=#${context.deviceId}`
         )
         return saved
       }),
@@ -169,7 +180,7 @@ export function buildRemoteTargetRpcMethods(
         const deleted = await deleteRemoteTargetOp(opsDeps, id)
         if (deleted) deps.onSessionIndexChanged()
         deps.onAudit?.(
-          `[openpi:daemon:ssh] delete target="${id}" deleted=${String(deleted)} device=#${context.deviceId}`
+          `[openpi:daemon:ssh] delete target=${JSON.stringify(id)} deleted=${String(deleted)} device=#${context.deviceId}`
         )
         return deleted
       }),
@@ -180,7 +191,7 @@ export function buildRemoteTargetRpcMethods(
         try {
           const res = await scanSshHostKeyOp(deps.remoteTargetStore, id)
           deps.onAudit?.(
-            `[openpi:daemon:ssh] scanHostKey target="${id}" device=#${context.deviceId}`
+            `[openpi:daemon:ssh] scanHostKey target=${JSON.stringify(id)} device=#${context.deviceId}`
           )
           return res
         } catch (err) {
@@ -196,7 +207,7 @@ export function buildRemoteTargetRpcMethods(
         try {
           const saved = await acceptSshHostKeyOp(deps.remoteTargetStore, id, lines)
           deps.onAudit?.(
-            `[openpi:daemon:ssh] acceptHostKey target="${id}" device=#${context.deviceId}`
+            `[openpi:daemon:ssh] acceptHostKey target=${JSON.stringify(id)} device=#${context.deviceId}`
           )
           return saved
         } catch (err) {
@@ -212,7 +223,7 @@ export function buildRemoteTargetRpcMethods(
         try {
           const saved = await forgetSshHostKeyOp(opsDeps, id)
           deps.onAudit?.(
-            `[openpi:daemon:ssh] forgetHostKey target="${id}" device=#${context.deviceId}`
+            `[openpi:daemon:ssh] forgetHostKey target=${JSON.stringify(id)} device=#${context.deviceId}`
           )
           return saved
         } catch (err) {
@@ -228,7 +239,7 @@ export function buildRemoteTargetRpcMethods(
         try {
           const res = await testSshTargetOp(deps.remoteTargetStore, id)
           deps.onAudit?.(
-            `[openpi:daemon:ssh] test target="${id}" ok=${String(res.ok)} device=#${context.deviceId}`
+            `[openpi:daemon:ssh] test target=${JSON.stringify(id)} ok=${String(res.ok)} device=#${context.deviceId}`
           )
           return res
         } catch (err) {
@@ -244,7 +255,7 @@ export function buildRemoteTargetRpcMethods(
         try {
           const res = await addRemoteWorkspaceOp(opsDeps, targetId, remoteCwd)
           deps.onAudit?.(
-            `[openpi:daemon:ssh] addWorkspace target="${targetId}" device=#${context.deviceId}`
+            `[openpi:daemon:ssh] addWorkspace target=${JSON.stringify(targetId)} device=#${context.deviceId}`
           )
           return res
         } catch (err) {
