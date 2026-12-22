@@ -16,7 +16,7 @@ const WITNESS_TYPE = 'gate-body-completed'
 const WITNESS = 'permissions-restart-e2e'
 const GATE_FILE = 'permissionsAndRestart.spec.ts'
 const GATE_TITLE =
-  'verifies permissions UI, durable parkAtGate across real restart, and shell/browser surfaces'
+  'verifies permissions UI, durable parkAtGate across real restart, and shell surfaces'
 
 const statsSchema = z
   .object({
