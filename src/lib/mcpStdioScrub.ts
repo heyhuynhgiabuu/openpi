@@ -21,152 +21,25 @@ function isSecretEnvKey(key: string): boolean {
   )
 }
 
-function findClosingQuote(input: string, quoteIdx: number): number {
-  const quote = input[quoteIdx]
-  for (let i = quoteIdx + 1; i < input.length; i += 1) {
-    const ch = input[i]
-    if (quote === '"' && ch === '\\') {
-      i += 1
-      continue
-    }
-    if (ch === quote) return i
-  }
-  return -1
-}
-
-function advanceQuoteState(
-  input: string,
-  from: number,
-  to: number,
-  openQuote: '' | '"' | "'"
-): '' | '"' | "'" {
-  let quote = openQuote
-  for (let i = from; i < to; i += 1) {
-    const ch = input[i]
-    if (quote === '"') {
-      if (ch === '\\') {
-        i += 1
-        continue
-      }
-      if (ch === '"') quote = ''
-    } else if (quote === "'") {
-      if (ch === "'") quote = ''
-    } else if (ch === '"') {
-      quote = '"'
-    } else if (ch === "'") {
-      const prev = i > 0 ? (input[i - 1] ?? '') : ''
-      const next = input[i + 1] ?? ''
-      if (!(/[a-z]/.test(prev) && /[a-z]/.test(next))) quote = "'"
-    }
-  }
-  return quote
-}
-
-function scrubBearerTokens(input: string): string {
-  const re = /\bBearer\s+/gi
-  const out: string[] = []
-  let cursor = 0
-  let quotePos = 0
-  let openQuote: '' | '"' | "'" = ''
-
-  let match = re.exec(input)
-  while (match !== null) {
-    const valueStart = match.index + match[0].length
-    if (valueStart >= input.length) break
-    openQuote = advanceQuoteState(input, quotePos, match.index, openQuote)
-    quotePos = valueStart
-    const enclosingQuote = openQuote
-    const first = input[valueStart]
-
-    let valueEnd = valueStart
-    if (!enclosingQuote && (first === '"' || first === "'")) {
-      const close = findClosingQuote(input, valueStart)
-      if (close !== -1 && /\bBearer\s/i.test(input.slice(valueStart + 1, close))) {
-        valueEnd = valueStart
-        quotePos = valueStart + 1
-      } else {
-        valueEnd = close !== -1 ? close + 1 : input.length
-      }
-    } else if (enclosingQuote === "'" && input.startsWith("'\\''", valueStart)) {
-      const closeIdx = input.indexOf("'\\''", valueStart + 4)
-      if (closeIdx !== -1) {
-        valueEnd = closeIdx + 4
-      } else {
-        const outerClose = input.indexOf("'", valueStart + 4)
-        valueEnd = outerClose !== -1 ? outerClose : input.length
-      }
-    } else if (first === '\\' && input[valueStart + 1] === '"') {
-      valueEnd = valueStart + 2
-      while (valueEnd < input.length) {
-        const ch = input[valueEnd] ?? ''
-        if (ch === '\\') {
-          if (input[valueEnd + 1] === '"') {
-            const after = input[valueEnd + 2]
-            if (after === undefined || /[\s"']/.test(after)) {
-              valueEnd += 2
-              break
-            }
-            valueEnd += 2
-            continue
-          }
-          if (enclosingQuote !== "'") {
-            valueEnd += valueEnd + 1 < input.length ? 2 : 1
-            continue
-          }
-        }
-        if (enclosingQuote && ch === enclosingQuote) break
-        valueEnd += 1
-      }
-    } else {
-      while (valueEnd < input.length) {
-        const ch = input[valueEnd] ?? ''
-        if (enclosingQuote !== "'" && ch === '\\' && valueEnd + 1 < input.length) {
-          valueEnd += 2
-          continue
-        }
-        if (/\s/.test(ch) || (enclosingQuote && ch === enclosingQuote)) break
-        valueEnd += 1
-      }
-    }
-
-    if (valueEnd > valueStart) {
-      out.push(input.slice(cursor, valueStart), '[REDACTED]')
-      cursor = valueEnd
-      quotePos = valueEnd
-      re.lastIndex = valueEnd
-    }
-    match = re.exec(input)
-  }
-
-  if (cursor === 0) return input
-  out.push(input.slice(cursor))
-  return out.join('')
-}
-
-function scanSimpleValueEnd(input: string, start: number): number {
-  const first = input[start]
-  if (first === '"' || first === "'") {
-    const close = findClosingQuote(input, start)
-    return close !== -1 ? close + 1 : input.length
-  }
-  let end = start
-  while (end < input.length && !/\s/.test(input[end] ?? '')) end += 1
-  return end
-}
-
 function scanEnvValueEnd(input: string, valueStart: number): number {
-  let valueEnd = scanSimpleValueEnd(input, valueStart)
+  const first = input[valueStart]
+  if (first === '"' || first === "'") {
+    const close = input.indexOf(first, valueStart + 1)
+    // Fail closed to end-of-arg on unclosed quotes, backslash-before-quote (JSON/Windows), or POSIX `'\''`.
+    const isSimpleClosed =
+      close !== -1 &&
+      input[close - 1] !== '\\' &&
+      !(first === "'" && input.startsWith("'\\''", close))
+    return isSimpleClosed ? close + 1 : input.length
+  }
+  let valueEnd = valueStart
+  while (valueEnd < input.length && !/\s/.test(input[valueEnd] ?? '')) valueEnd += 1
   if (
     valueEnd > valueStart &&
     input.slice(valueStart, valueEnd).toLowerCase() === 'bearer' &&
-    valueEnd < input.length &&
-    /\s/.test(input[valueEnd] ?? '')
+    valueEnd < input.length
   ) {
-    let nextStart = valueEnd
-    while (nextStart < input.length && /\s/.test(input[nextStart] ?? '')) nextStart += 1
-    if (nextStart < input.length) {
-      valueEnd = scanSimpleValueEnd(input, nextStart)
-    }
+    return input.length
   }
   return valueEnd
 }
@@ -184,7 +57,6 @@ function scrubEnvAssignments(input: string): string {
       match = re.exec(input)
       continue
     }
-
     const valueEnd = scanEnvValueEnd(input, valueStart)
     if (valueEnd > valueStart) {
       out.push(input.slice(cursor, valueStart), '[REDACTED]')
@@ -197,6 +69,14 @@ function scrubEnvAssignments(input: string): string {
   if (cursor === 0) return input
   out.push(input.slice(cursor))
   return out.join('')
+}
+
+function scrubBearerTokens(input: string): string {
+  const match = /\bBearer\s+/i.exec(input)
+  if (!match) return input
+  const valueStart = match.index + match[0].length
+  if (valueStart >= input.length) return input
+  return `${input.slice(0, valueStart)}[REDACTED]`
 }
 
 export function scrubStdioToken(raw: string): string {
