@@ -60,8 +60,29 @@ describe('scrubStdioCommand', () => {
     expect(scrubStdioCommand('npx', ['keyId=s11'])).toBe('npx keyId=[REDACTED]')
     expect(scrubStdioCommand('npx', ['key2=s1'])).toBe('npx key2=[REDACTED]')
     expect(scrubStdioCommand('npx', ['KEY2=s2'])).toBe('npx KEY2=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['SSH_KEY2=s9'])).toBe('npx SSH_KEY2=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['PRIVATE_KEY2=s9'])).toBe('npx PRIVATE_KEY2=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['SIGNING_KEY2=s9'])).toBe('npx SIGNING_KEY2=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['KEYID=s9'])).toBe('npx KEYID=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['KEYId=s9'])).toBe('npx KEYId=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['SSH_KEYID=s9'])).toBe('npx SSH_KEYID=[REDACTED]')
     expect(scrubStdioCommand('npx', ['KeyId=s3'])).toBe('npx KeyId=[REDACTED]')
     expect(scrubStdioCommand('npx', ['_keyId=s4'])).toBe('npx _keyId=[REDACTED]')
+    expect(scrubStdioCommand('npx', ['FOO="Bearer " X="a b " Bearer "secret1"'])).toBe(
+      'npx FOO="Bearer " X="a b " Bearer [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ['FOO="Bearer " X="a b " Bearer "s1 s2"'])).toBe(
+      'npx FOO="Bearer " X="a b " Bearer [REDACTED]'
+    )
+    expect(scrubStdioCommand('npx', ["FOO='Bearer ' X='a b ' Bearer 'secret1'"])).toBe(
+      "npx FOO='Bearer ' X='a b ' Bearer [REDACTED]"
+    )
+    expect(
+      scrubStdioCommand('npx', ['sh -c \'curl -H "Authorization: Bearer \\"my secret\\""\''])
+    ).toBe('npx sh -c \'curl -H "Authorization: Bearer [REDACTED]"\'')
+    expect(scrubStdioCommand('npx', ["HEADER='Bearer \\\"foo\\'PASSWORD='supersecret'"])).toBe(
+      "npx HEADER='Bearer [REDACTED]'PASSWORD=[REDACTED]"
+    )
     expect(scrubStdioCommand('npx', ['keyboard=ok'])).toBe('npx keyboard=ok')
     expect(scrubStdioCommand('npx', ['keyword=ok'])).toBe('npx keyword=ok')
     expect(scrubStdioCommand('npx', ["PASSWORD='foo\\' API_KEY='supersecret'"])).toBe(
@@ -157,6 +178,7 @@ describe('scrubStdioCommand', () => {
     scrubStdioCommand('npx', ['TOKEN="a ' + 'PASSWORD=b '.repeat(12_000)])
     scrubStdioCommand('npx', ['Bearer "' + 'x'.repeat(20_000)])
     scrubStdioCommand('npx', ['Bearer ' + 'a '.repeat(20_000)])
+    scrubStdioCommand('npx', ['FOO="Bearer " ' + 'Bearer " " '.repeat(12_000)])
     scrubStdioCommand('npx', ['A=x'.repeat(30_000)])
     expect(performance.now() - start).toBeLessThan(250)
   })

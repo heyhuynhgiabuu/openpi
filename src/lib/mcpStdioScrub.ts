@@ -16,7 +16,8 @@ function isSecretEnvKey(key: string): boolean {
     ENV_KEY_WORD_RE.test(key) ||
     /[a-zA-Z0-9]Key(?:$|[A-Z0-9_])/.test(key) ||
     /(?:^|_)[Kk]ey[A-Z0-9]/.test(key) ||
-    /^KEY[0-9]/.test(key)
+    /(?:^|_)KEY[0-9]/.test(key) ||
+    /(?:^|_)KEYID(?:$|_)/i.test(key)
   )
 }
 
@@ -70,6 +71,7 @@ function scrubBearerTokens(input: string): string {
     const valueStart = match.index + match[0].length
     if (valueStart >= input.length) break
     openQuote = advanceQuoteState(input, quotePos, match.index, openQuote)
+    quotePos = valueStart
     const enclosingQuote = openQuote
     const first = input[valueStart]
 
@@ -77,7 +79,7 @@ function scrubBearerTokens(input: string): string {
     if (!enclosingQuote && (first === '"' || first === "'")) {
       const close = findClosingQuote(input, valueStart)
       valueEnd = close !== -1 ? close + 1 : input.length
-    } else if (enclosingQuote !== "'" && first === '\\' && input[valueStart + 1] === '"') {
+    } else if (first === '\\' && input[valueStart + 1] === '"') {
       valueEnd = valueStart + 2
       while (valueEnd < input.length) {
         const ch = input[valueEnd] ?? ''
@@ -86,8 +88,10 @@ function scrubBearerTokens(input: string): string {
             valueEnd += 2
             break
           }
-          valueEnd += valueEnd + 1 < input.length ? 2 : 1
-          continue
+          if (enclosingQuote !== "'") {
+            valueEnd += valueEnd + 1 < input.length ? 2 : 1
+            continue
+          }
         }
         if (enclosingQuote && ch === enclosingQuote) break
         valueEnd += 1
