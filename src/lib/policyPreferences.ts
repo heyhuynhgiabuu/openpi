@@ -44,8 +44,6 @@ export const DEFAULT_POLICY_PREFERENCES: PolicyPreferences = {
   sandboxNetworkEgress: false,
 }
 
-export const POLICY_PREFERENCES_CHANGED_EVENT = 'openpi:policy-preferences-changed'
-
 function parsePref(raw: string | null, meta: PolicyPreferenceMeta): boolean {
   return raw == null || raw === '' ? meta.defaultValue : raw === 'true'
 }

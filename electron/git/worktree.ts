@@ -104,19 +104,6 @@ export async function removeWorktree(
   }
 }
 
-/** List all Git worktrees for a repo, returning their paths. */
-export async function listWorktreePaths(repoPath: string): Promise<string[]> {
-  const git = simpleGit({ baseDir: repoPath })
-  const output = await git.raw(['worktree', 'list', '--porcelain'])
-  const paths: string[] = []
-  for (const line of output.split('\n')) {
-    if (line.startsWith('worktree ')) {
-      paths.push(line.slice('worktree '.length).trim())
-    }
-  }
-  return paths
-}
-
 /**
  * Check whether a directory is a valid Git worktree (has a `.git` file pointing
  * to the repo's `.git` directory, or is the main worktree with a `.git` dir).

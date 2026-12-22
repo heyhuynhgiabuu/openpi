@@ -32,11 +32,3 @@ export const TabsTrigger: Component<{ value: string; class?: string; children: J
     {props.children}
   </KTabs.Trigger>
 )
-
-export const TabsContent: Component<{ value: string; class?: string; children: JSX.Element }> = (
-  props
-) => (
-  <KTabs.Content value={props.value} class={cn('outline-none', props.class)}>
-    {props.children}
-  </KTabs.Content>
-)

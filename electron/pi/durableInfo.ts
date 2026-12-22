@@ -87,14 +87,6 @@ export type InfoCommand = Extract<
   { type: 'get_stats' | 'get_session_info' | 'copy_last_assistant_text' }
 >
 
-export function isInfoCommand(cmd: SidecarCommand): cmd is InfoCommand {
-  return (
-    cmd.type === 'get_stats' ||
-    cmd.type === 'get_session_info' ||
-    cmd.type === 'copy_last_assistant_text'
-  )
-}
-
 /**
  * Answer one of the read-only info commands from the harness's stats.
  *

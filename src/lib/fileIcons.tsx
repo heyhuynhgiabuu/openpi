@@ -125,10 +125,6 @@ export const FolderIcon: Component<{ name?: string; size?: number; open?: boolea
   )
 }
 
-export const GenericFileIcon: Component<{ size?: number }> = (props) => (
-  <FileIcon name="" size={props.size} />
-)
-
 export function getCachedFileIconUrl(name: string): string | null {
   const mod = untrack(loaderModule)
   if (!mod) return null

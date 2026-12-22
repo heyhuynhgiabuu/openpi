@@ -87,19 +87,6 @@ export function isBackgroundHandoff(
   )
 }
 
-export function parseStreamingToolCount(output: string): number | undefined {
-  const m = output.match(/(\d+)\s+tool\s*calls?/i)
-  if (m) return Number.parseInt(m[1], 10)
-  return undefined
-}
-
-export function taskResultPreview(text: string, max = 120): string {
-  const trimmed = text.trim()
-  if (!trimmed) return ''
-  const oneLine = trimmed.split('\n')[0] ?? trimmed
-  return oneLine.length > max ? `${oneLine.slice(0, max)}…` : oneLine
-}
-
 /**
  * pi-task only accepts IDs it generated itself (short base-36 + short suffix)
  * or a user-supplied conversation_id. Full or partial UUIDs are invalid.

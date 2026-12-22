@@ -15,10 +15,6 @@ export function overlaysOpen(): boolean {
   return overlayCount() > 0
 }
 
-export function overlayDepth(): number {
-  return overlayCount()
-}
-
 /**
  * Track an overlay's open lifetime. Call once at the seam component's top
  * level with an accessor that is true while the overlay is on screen.

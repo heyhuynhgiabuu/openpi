@@ -159,8 +159,3 @@ const CORE_SECTIONS: SettingSection[] = [
 ]
 
 export const SECTIONS: SettingSection[] = [...CORE_SECTIONS, ...EXTRA_SECTIONS]
-
-export interface SettingsPaneProps {
-  hasCwd: boolean
-  onError: (message: string) => void
-}
