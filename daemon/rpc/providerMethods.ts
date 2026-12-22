@@ -9,10 +9,9 @@ import {
 } from '../../src/lib/ipc'
 import { customProviderEntry } from '../../electron/pi/customProviderEntry'
 import { discoverCustomizations } from '../../electron/services/customizations'
-import type { ConfigRpcDeps } from './configMethods'
+import { createRpcBuilders, resolveOptionalWorkspace, type ConfigRpcDeps } from './configMethods'
 import { listThemeFiles, readThemeTokensFromRoots } from './themeReader'
-import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
-import { validateLocalWorkspacePath } from '../workspaceGuard'
+import type { RpcMethodSpec } from './types'
 
 const modelsJsonProviderEntrySchema = z
   .object({
@@ -62,31 +61,10 @@ function writeModelsJson(agentDir: string, data: ModelsJsonFile): void {
   }
 }
 
-async function resolveOptionalWorkspace(
-  deps: ConfigRpcDeps,
-  rawCwd: string | undefined
-): Promise<string | null> {
-  if (!rawCwd) return null
-  let canonical: string
-  try {
-    canonical = validateLocalWorkspacePath(rawCwd, deps.dataDir)
-  } catch {
-    throw new RpcError(403, 'workspace_not_allowed')
-  }
-  const list = await deps.sessionIndex.listWorkspaces()
-  if (!list.some((ws) => ws.path === canonical)) {
-    throw new RpcError(403, 'workspace_not_allowed')
-  }
-  return canonical
-}
-
 export function buildProviderAndResourceRpcMethods(
   deps: ConfigRpcDeps
 ): ReadonlyArray<[string, RpcMethodSpec]> {
-  const read = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
-    defineRpcMethod({ access: 'read', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
-  const mutate = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
-    defineRpcMethod({ access: 'mutate', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
+  const { read, mutate } = createRpcBuilders()
 
   return [
     ['providers.list', read(z.object({}).strict(), () => deps.host.providers.getProviders())],

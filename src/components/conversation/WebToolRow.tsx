@@ -1,15 +1,8 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  ExternalLink,
-  Globe,
-  Loader2,
-  Search,
-} from '@/lib/icons'
+import { ExternalLink, Globe, Search } from '@/lib/icons'
 import { type Component, createMemo, createSignal, For, Show } from 'solid-js'
 import type { ToolCard } from '../../types/session'
 import { ToolCopyButton } from './ToolCopyButton'
+import { readStrArg, ToolChevron, ToolFailedBadge, ToolRowStatusIcon } from './ToolRowPrimitives'
 import {
   cleanErrorBody,
   extractErrorHint,
@@ -24,11 +17,6 @@ export interface WebToolRowProps {
   shimmerActive?: boolean
 }
 
-function readStr(obj: Record<string, unknown>, key: string): string {
-  const val = obj[key]
-  return typeof val === 'string' ? val.trim() : ''
-}
-
 function openExternalSafely(raw: string | null): void {
   const parsed = safeHttpUrl(raw)
   if (!parsed) return
@@ -38,8 +26,8 @@ function openExternalSafely(raw: string | null): void {
 export const WebToolRow: Component<WebToolRowProps> = (props) => {
   const [open, setOpen] = createSignal(false)
   const isSearch = () => props.card.toolName === 'web_search'
-  const query = createMemo(() => readStr(props.card.args, 'query'))
-  const rawUrl = createMemo(() => readStr(props.card.args, 'url'))
+  const query = createMemo(() => readStrArg(props.card.args, 'query'))
+  const rawUrl = createMemo(() => readStrArg(props.card.args, 'url'))
   const urlInfo = createMemo(() => formatWebUrl(rawUrl()))
   const cleanedError = createMemo(() => cleanErrorBody(props.card.output ?? ''))
   const errorHint = createMemo(() =>
@@ -104,43 +92,29 @@ export const WebToolRow: Component<WebToolRowProps> = (props) => {
           style={{ cursor: canExpand() ? 'pointer' : 'default' }}
           onClick={() => canExpand() && setOpen((v) => !v)}
         >
-          <Show
-            when={props.card.isError && !props.card.streaming}
+          <ToolRowStatusIcon
+            isError={props.card.isError}
+            streaming={props.card.streaming}
             fallback={
               <Show
-                when={props.card.streaming}
-                fallback={
-                  <Show
-                    when={isSearch()}
-                    fallback={<Globe size={13} class="tool-row-icon" aria-hidden="true" />}
-                  >
-                    <Search size={13} class="tool-row-icon" aria-hidden="true" />
-                  </Show>
-                }
+                when={isSearch()}
+                fallback={<Globe size={13} class="tool-row-icon" aria-hidden="true" />}
               >
-                <Loader2 size={13} class="tool-row-icon is-running" aria-hidden="true" />
+                <Search size={13} class="tool-row-icon" aria-hidden="true" />
               </Show>
             }
-          >
-            <CircleAlert size={13} class="tool-row-icon is-error" aria-hidden="true" />
-          </Show>
+          />
           <span class="tool-ran-label">{verb()}</span>
           <span class="tool-row-subject">{subject()}</span>
           <Show when={meta()}>
             {(label) => <span class="tool-row-meta-inline">{label()}</span>}
           </Show>
-          <Show when={props.card.isError && !props.card.streaming}>
-            <span class="tool-failed-pill">Failed</span>
-            <Show when={errorHint()}>
-              {(hint) => <span class="tool-error-hint">{hint()}</span>}
-            </Show>
-          </Show>
+          <ToolFailedBadge
+            show={!!(props.card.isError && !props.card.streaming)}
+            hint={errorHint()}
+          />
           <Show when={canExpand()}>
-            <span class="tool-chevron" data-open={open() ? 'true' : 'false'} aria-hidden="true">
-              <Show when={open()} fallback={<ChevronRight size={13} />}>
-                <ChevronDown size={13} />
-              </Show>
-            </span>
+            <ToolChevron open={open()} />
           </Show>
         </button>
 

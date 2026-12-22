@@ -98,17 +98,60 @@ export function listThemeFiles(
   return entries
 }
 
+function loadThemeSections(
+  filePath: string,
+  agentDir: string,
+  cwd?: string | null
+): { rawVars: Record<string, unknown>; rawColors: Record<string, unknown> } | null {
+  const json = readThemeJson(filePath, agentDir, cwd)
+  if (!json) return null
+  const varsParsed = sectionRecordSchema.safeParse(json.vars)
+  const colorsParsed = sectionRecordSchema.safeParse(json.colors)
+  return {
+    rawVars: varsParsed.success ? varsParsed.data : {},
+    rawColors: colorsParsed.success ? colorsParsed.data : {},
+  }
+}
+
+export interface ThemeColors {
+  accent: string | null
+  border: string | null
+  userMessageBg: string | null
+  toolSuccessBg: string | null
+  toolErrorBg: string | null
+  syntaxKeyword: string | null
+  syntaxString: string | null
+  mdHeading: string | null
+}
+
+export function readThemeColorsFromRoots(
+  filePath: string,
+  agentDir: string,
+  cwd?: string | null
+): ThemeColors | null {
+  const sections = loadThemeSections(filePath, agentDir, cwd)
+  if (!sections) return null
+  const { rawVars, rawColors } = sections
+  return {
+    accent: resolveHex(rawColors.accent, rawVars),
+    border: resolveHex(rawColors.border, rawVars),
+    userMessageBg: resolveHex(rawColors.userMessageBg, rawVars),
+    toolSuccessBg: resolveHex(rawColors.toolSuccessBg, rawVars),
+    toolErrorBg: resolveHex(rawColors.toolErrorBg, rawVars),
+    syntaxKeyword: resolveHex(rawColors.syntaxKeyword, rawVars),
+    syntaxString: resolveHex(rawColors.syntaxString, rawVars),
+    mdHeading: resolveHex(rawColors.mdHeading, rawVars),
+  }
+}
+
 export function readThemeTokensFromRoots(
   filePath: string,
   agentDir: string,
   cwd?: string | null
 ): { vars: Record<string, string>; colors: Record<string, string> } | null {
-  const json = readThemeJson(filePath, agentDir, cwd)
-  if (!json) return null
-  const varsParsed = sectionRecordSchema.safeParse(json.vars)
-  const colorsParsed = sectionRecordSchema.safeParse(json.colors)
-  const rawVars = varsParsed.success ? varsParsed.data : {}
-  const rawColors = colorsParsed.success ? colorsParsed.data : {}
+  const sections = loadThemeSections(filePath, agentDir, cwd)
+  if (!sections) return null
+  const { rawVars, rawColors } = sections
 
   const vars: Record<string, string> = {}
   for (const [key, value] of Object.entries(rawVars)) {

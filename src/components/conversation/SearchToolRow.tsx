@@ -1,23 +1,20 @@
-import { ChevronDown, ChevronRight, CircleAlert, Folder, Loader2, Search } from '@/lib/icons'
+import { Folder, Search } from '@/lib/icons'
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
 import type { ToolCard } from '../../types/session'
 import { extractFilePath } from './toolCardHelpers'
 import { ToolCopyButton } from './ToolCopyButton'
+import {
+  fileBasename,
+  readStrArg,
+  ToolChevron,
+  ToolFailedBadge,
+  ToolRowStatusIcon,
+} from './ToolRowPrimitives'
 import { cleanErrorBody, extractErrorHint } from './webToolHelpers'
 
 export interface SearchToolRowProps {
   card: ToolCard
   shimmerActive?: boolean
-}
-
-function readStr(obj: Record<string, unknown>, key: string): string {
-  const val = obj[key]
-  return typeof val === 'string' ? val.trim() : ''
-}
-
-function basename(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, '/')
-  return normalized.split('/').pop() || filePath
 }
 
 export const SearchToolRow: Component<SearchToolRowProps> = (props) => {
@@ -26,9 +23,9 @@ export const SearchToolRow: Component<SearchToolRowProps> = (props) => {
   const isFind = () => props.card.toolName === 'find' || props.card.toolName === 'glob'
   const pattern = createMemo(
     () =>
-      readStr(props.card.args, 'pattern') ||
-      readStr(props.card.args, 'query') ||
-      readStr(props.card.args, 'name')
+      readStrArg(props.card.args, 'pattern') ||
+      readStrArg(props.card.args, 'query') ||
+      readStrArg(props.card.args, 'name')
   )
   const rawPath = createMemo(() => extractFilePath(props.card)?.trim() ?? '')
   const body = createMemo(() =>
@@ -47,15 +44,15 @@ export const SearchToolRow: Component<SearchToolRowProps> = (props) => {
   }
 
   const subject = () => {
-    if (isList()) return rawPath() ? basename(rawPath()) : '.'
-    if (isFind()) return pattern() || (rawPath() ? basename(rawPath()) : 'files')
-    return pattern() ? `"${pattern()}"` : rawPath() ? basename(rawPath()) : 'files'
+    if (isList()) return rawPath() ? fileBasename(rawPath()) : '.'
+    if (isFind()) return pattern() || (rawPath() ? fileBasename(rawPath()) : 'files')
+    return pattern() ? `"${pattern()}"` : rawPath() ? fileBasename(rawPath()) : 'files'
   }
 
   const pathMeta = () => {
     if (isList() || !rawPath()) return ''
     if (!pattern()) return ''
-    return basename(rawPath())
+    return fileBasename(rawPath())
   }
 
   return (
@@ -68,41 +65,29 @@ export const SearchToolRow: Component<SearchToolRowProps> = (props) => {
         style={{ cursor: canExpand() ? 'pointer' : 'default' }}
         onClick={() => canExpand() && setOpen((v) => !v)}
       >
-        <Show
-          when={props.card.isError && !props.card.streaming}
+        <ToolRowStatusIcon
+          isError={props.card.isError}
+          streaming={props.card.streaming}
           fallback={
             <Show
-              when={props.card.streaming}
-              fallback={
-                <Show
-                  when={isList()}
-                  fallback={<Search size={13} class="tool-row-icon" aria-hidden="true" />}
-                >
-                  <Folder size={13} class="tool-row-icon" aria-hidden="true" />
-                </Show>
-              }
+              when={isList()}
+              fallback={<Search size={13} class="tool-row-icon" aria-hidden="true" />}
             >
-              <Loader2 size={13} class="tool-row-icon is-running" aria-hidden="true" />
+              <Folder size={13} class="tool-row-icon" aria-hidden="true" />
             </Show>
           }
-        >
-          <CircleAlert size={13} class="tool-row-icon is-error" aria-hidden="true" />
-        </Show>
+        />
         <span class="tool-ran-label">{verb()}</span>
         <span class="tool-row-subject">{subject()}</span>
         <Show when={pathMeta()}>
           {(meta) => <span class="tool-row-meta-inline">{meta()}</span>}
         </Show>
-        <Show when={props.card.isError && !props.card.streaming}>
-          <span class="tool-failed-pill">Failed</span>
-          <Show when={errorHint()}>{(hint) => <span class="tool-error-hint">{hint()}</span>}</Show>
-        </Show>
+        <ToolFailedBadge
+          show={!!(props.card.isError && !props.card.streaming)}
+          hint={errorHint()}
+        />
         <Show when={canExpand()}>
-          <span class="tool-chevron" data-open={open() ? 'true' : 'false'} aria-hidden="true">
-            <Show when={open()} fallback={<ChevronRight size={13} />}>
-              <ChevronDown size={13} />
-            </Show>
-          </span>
+          <ToolChevron open={open()} />
         </Show>
       </button>
 
