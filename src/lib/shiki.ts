@@ -160,10 +160,6 @@ export function highlightCodeLines(code: string, filename: string): string[] {
   return extracted.length === rawLines.length ? extracted : rawLines.map(escHtml)
 }
 
-export function getHighlighter(): HighlighterInstance | null {
-  return _highlighter
-}
-
 // ── Code-block highlight cache ────────────────────────────────────────────
 // Bounded LRU Map shared across all MarkdownContent and FilePreviewPane
 // instances. Key: `theme:lang:code` — correctness requires full code in key.
@@ -200,9 +196,4 @@ export function cachedCodeToHtml(
   }
   _codeCache.set(key, result)
   return result
-}
-
-/** Invalidate the code cache (e.g. on theme change). */
-export function invalidateCodeCache(): void {
-  _codeCache.clear()
 }

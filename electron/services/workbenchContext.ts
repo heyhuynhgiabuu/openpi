@@ -50,11 +50,6 @@ export function setActiveWorkbenchSession(sessionKey: string | null): void {
   broadcast(readContext(activeSessionKey))
 }
 
-export function updateCwd(cwd: string | null, sessionKey?: string | null): void {
-  const current = readContext(sessionKey)
-  writeContext({ ...current, cwd, updatedAt: new Date().toISOString() }, sessionKey)
-}
-
 export function updateVisibleFile(
   relPath: string | null,
   absPath: string | null,

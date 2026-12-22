@@ -66,23 +66,6 @@ export async function deleteSessionWorktree(
   await db.run('delete from session_worktrees where session_path = ?', sessionPath)
 }
 
-export async function listSessionWorktrees(
-  db: SqliteDatabase,
-  rootCwd?: string
-): Promise<SessionWorktreeRecord[]> {
-  const rows = rootCwd
-    ? await db.all<SessionWorktreeRow>(
-        `select session_path, root_cwd, worktree_path, branch_name, created_at
-         from session_worktrees where root_cwd = ? order by created_at desc`,
-        canonicalizePath(rootCwd)
-      )
-    : await db.all<SessionWorktreeRow>(
-        `select session_path, root_cwd, worktree_path, branch_name, created_at
-         from session_worktrees order by created_at desc`
-      )
-  return rows.map(toRecord)
-}
-
 /** Active worktrees joined with non-deleted sessions (for authorized daemon file/git RPCs). */
 export async function listLiveSessionWorktrees(
   db: SqliteDatabase

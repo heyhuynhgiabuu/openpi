@@ -110,10 +110,6 @@ export function enrichEnvFromLoginShell(options?: {
   }
 }
 
-export function enrichPathFromLoginShell(): void {
-  enrichEnvFromLoginShell()
-}
-
 export function resolveAppAssetPath(...segments: string[]): string {
   const candidates = app.isPackaged
     ? [path.join(process.resourcesPath, ...segments)]

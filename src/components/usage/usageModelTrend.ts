@@ -57,15 +57,6 @@ export function pickModelColor(index: number, key: string): string {
   return MODEL_COLORS[index % MODEL_COLORS.length]!
 }
 
-export function modelColorMap(models: { model: string; provider?: string }[]): Map<string, string> {
-  const order = getRankOrder(
-    models.map((m, index) => ({ key: modelKey(m.model, m.provider), value: 1, index }))
-  )
-  const map = new Map<string, string>()
-  for (const [key, index] of order) map.set(key, pickModelColor(index, key))
-  return map
-}
-
 export function modelKey(model: string, provider?: string): string {
   const m = model.trim()
   const p = provider?.trim()

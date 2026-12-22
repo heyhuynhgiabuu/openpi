@@ -222,17 +222,6 @@ export function previewForWrite(
   }
 }
 
-export function previewForToolCall(
-  toolName: string,
-  input: unknown,
-  cwd: string
-): PreApplyPreview | null {
-  const record = asRecord(input)
-  if (toolName === 'edit') return previewForEdit(record, cwd)
-  if (toolName === 'write') return previewForWrite(record, cwd)
-  return null
-}
-
 /** Everything the hunk-review modal needs for a `write` call. */
 export interface WriteReviewParts {
   shownPath: string

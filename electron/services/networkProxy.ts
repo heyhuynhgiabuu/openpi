@@ -160,11 +160,3 @@ export function getNetworkProxyStatus(): NetworkProxyStatus {
     warnings: [...currentStatus.warnings],
   }
 }
-
-export function restoreNetworkFetchForTests(): void {
-  if (originalFetch) {
-    globalThis.fetch = originalFetch
-    originalFetch = null
-  }
-  currentStatus = { ...DEFAULT_STATUS }
-}

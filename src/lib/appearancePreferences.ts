@@ -247,13 +247,6 @@ export async function saveAppearancePreferences(
   return seq === saveSeq ? next : latestPrefs
 }
 
-export async function saveAppearancePreference<K extends keyof AppearancePreferences>(
-  key: K,
-  value: AppearancePreferences[K]
-): Promise<AppearancePreferences> {
-  return saveAppearancePreferences({ [key]: value } as Partial<AppearancePreferences>)
-}
-
 export function resolvedColorScheme(colorScheme: ColorSchemePreference): 'light' | 'dark' {
   if (colorScheme !== 'system') return colorScheme
   if (typeof window === 'undefined' || !window.matchMedia) return 'dark'
