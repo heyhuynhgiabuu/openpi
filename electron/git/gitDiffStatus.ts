@@ -81,13 +81,16 @@ function isUnmergedStatus(index: string, workingDir: string): boolean {
 }
 
 export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
+  if (isExistingNonGitDir(cwd)) {
+    throw new Error('fatal: not a git repository (or any of the parent directories): .git')
+  }
   return withGitLock(cwd, async () => {
     const git = simpleGit({ baseDir: cwd })
     // Paths are workspace-relative and limited to the workspace (#217); `--relative` matches.
     // `-z` numstat keys renames by their new path unambiguously; `--stat` strings can be
     // ambiguous when a file name itself contains " => " (#288 follow-up).
-    const [{ status, files: statusFiles }, unstagedNumstat, stagedNumstat, operation, stashList] =
-      await Promise.all([
+    const [workspaceRes, unstagedRes, stagedRes, operationRes, stashRes] = await Promise.allSettled(
+      [
         getWorkspaceStatus(git),
         git.raw(['diff', '--numstat', '-z', '--no-color', '--relative']).catch(() => ''),
         git
@@ -95,7 +98,15 @@ export async function getGitStatus(cwd: string): Promise<GitStatusResult> {
           .catch(() => ''),
         detectGitOperation(cwd),
         git.stashList().catch(() => ({ total: 0 })),
-      ])
+      ]
+    )
+    if (workspaceRes.status === 'rejected') throw workspaceRes.reason
+    if (operationRes.status === 'rejected') throw operationRes.reason
+    const { status, files: statusFiles } = workspaceRes.value
+    const unstagedNumstat = unstagedRes.status === 'fulfilled' ? unstagedRes.value : ''
+    const stagedNumstat = stagedRes.status === 'fulfilled' ? stagedRes.value : ''
+    const operation = operationRes.value
+    const stashList = stashRes.status === 'fulfilled' ? stashRes.value : { total: 0 }
 
     const unstagedMap = new Map<string, { added: number; removed: number }>()
     for (const entry of parseNumstatZEntries(unstagedNumstat)) {

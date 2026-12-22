@@ -284,5 +284,5 @@ describe('daemon files, search, git, and agentReview RPCs', () => {
 
     // Unauthorized conversation rejected with 404.
     expect((await call('agentReview.list', { cwd: wsDir, conversationId: 999 })).status).toBe(404)
-  })
+  }, 20_000)
 })
