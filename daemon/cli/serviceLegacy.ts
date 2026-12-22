@@ -32,9 +32,18 @@ export function legacyServiceFilePath(platform: NodeJS.Platform, homeDir: string
 
 function readLegacyFileIfRegular(filePath: string): string | null {
   try {
-    const stat = fs.lstatSync(filePath)
-    if (stat.isSymbolicLink() || !stat.isFile()) return null
-    return fs.readFileSync(filePath, 'utf8')
+    const linkStat = fs.lstatSync(filePath, { bigint: true })
+    if (linkStat.isSymbolicLink() || !linkStat.isFile()) return null
+    const flags =
+      fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
+    const fd = fs.openSync(filePath, flags)
+    try {
+      const stat = fs.fstatSync(fd, { bigint: true })
+      if (!stat.isFile() || stat.dev !== linkStat.dev || stat.ino !== linkStat.ino) return null
+      return fs.readFileSync(fd, 'utf8')
+    } finally {
+      fs.closeSync(fd)
+    }
   } catch {
     return null
   }

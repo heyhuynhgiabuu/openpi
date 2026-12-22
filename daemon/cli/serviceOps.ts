@@ -32,7 +32,6 @@ import { runLogsCommand } from './serviceLogs'
 import {
   readInstalledServiceDataDir,
   reportPreflightFailure,
-  resolveEffectiveServiceDataDir,
   resolveServiceDataDir,
   runServicePreflight,
 } from './servicePreflight'
@@ -152,15 +151,10 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
   }
   const { dataDir: override, json, rest } = readDataDirAndJsonFlags(rawRest)
   const effectiveEnv = options.homeDir ? { ...env, HOME: homeDir } : env
-  const effectiveDataDir = resolveEffectiveServiceDataDir({
-    env: effectiveEnv,
-    platform,
-    homeDir,
-    override,
-  })
+  const unitFallbackDataDir = resolveServiceDataDir(effectiveEnv, platform, override)
   const resolveUnitDataDir = (): string | null => {
     const installed = readInstalledServiceDataDir(platform, homeDir)
-    if (!installed) return effectiveDataDir
+    if (!installed) return unitFallbackDataDir
     const hasExplicitOverride = Boolean(override?.trim() || readDataDirEnv(env))
     if (hasExplicitOverride) {
       const requested = resolveServiceDataDir(effectiveEnv, platform, override)
@@ -260,7 +254,8 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
       return 2
     }
     const installed = fs.existsSync(filePath)
-    const logPath = serviceLogPath(effectiveDataDir)
+    const unitDataDir = readInstalledServiceDataDir(platform, homeDir) ?? unitFallbackDataDir
+    const logPath = serviceLogPath(unitDataDir)
     const state = installed ? queryServiceState(ctx) : 'not_installed'
     if (json) {
       writeOut(JSON.stringify({ platform, installed, state, serviceFile: filePath, logPath }))

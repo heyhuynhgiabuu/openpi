@@ -157,6 +157,26 @@ describe('daemon/migrateCore', () => {
     expect(res.warnings.some((w) => w.includes('External daemon.json keyFile'))).toBe(true)
   })
 
+  it.skipIf(process.platform !== 'darwin' && process.platform !== 'win32')(
+    'avoids duplicate EEXIST when daemon.json keyFile differs only in case on case-insensitive FS',
+    async () => {
+      const fromDir = makeDir('coca-case-src-')
+      const db = new DatabaseSync(path.join(fromDir, 'openpi.sqlite'))
+      db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY);')
+      db.close()
+      const upperKey = path.join(fromDir, 'MASTER.KEY')
+      const keyHex = randomBytes(32).toString('hex')
+      writePrivate(upperKey, `${keyHex}\n`)
+      writePrivate(path.join(fromDir, 'daemon.json'), JSON.stringify({ keyFile: upperKey }))
+      const toDir = path.join(makeDir('coca-case-dst-'), '.coca')
+
+      const res = await migrateDataDir({ fromDir, toDir, version: '0.11.1' })
+      expect(res.files).toEqual(['MASTER.KEY', 'daemon.json', 'openpi.sqlite'])
+      expect(readDaemonConfig(toDir)?.keyFile).toBe(path.join(toDir, 'MASTER.KEY'))
+      expect(fs.readFileSync(path.join(toDir, 'MASTER.KEY'), 'utf8')).toBe(`${keyHex}\n`)
+    }
+  )
+
   it('fails closed on live lock, existing target, overlap, socketPath inside source, and symlinks', async () => {
     const { fromDir } = seedLegacyDir()
     const targetParent = makeDir('coca-fail-dst-')

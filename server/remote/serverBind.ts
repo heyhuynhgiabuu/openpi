@@ -64,13 +64,15 @@ export function resolveRemoteBind(
   explicitPort?: number,
   env: NodeJS.ProcessEnv = process.env
 ): { host: string; port: number } {
-  const rawHost = env.COCA_REMOTE_HOST?.trim() || env.OPENPI_REMOTE_HOST?.trim()
+  const cocaHost = env.COCA_REMOTE_HOST?.trim()
+  const rawHost = cocaHost || env.OPENPI_REMOTE_HOST?.trim()
+  const hostEnvName = cocaHost ? 'COCA_REMOTE_HOST' : 'OPENPI_REMOTE_HOST'
   let host = DEFAULT_REMOTE_HOST
   if (rawHost) {
     const allowed = LOOPBACK_HOSTS.get(rawHost.toLowerCase())
     if (!allowed) {
       throw new Error(
-        `Invalid COCA_REMOTE_HOST "${rawHost}": only loopback hosts (127.0.0.1, localhost, ::1) are allowed`
+        `Invalid ${hostEnvName} "${rawHost}": only loopback hosts (127.0.0.1, localhost, ::1) are allowed`
       )
     }
     host = allowed

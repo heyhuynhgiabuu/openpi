@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { errorCodeOf } from '../lockGuard'
 import { readDataDirEnv, withDataDirOverride } from '../envVars'
 import { resolveHeadlessHostConfig } from '../hostConfig'
 import { parseServiceDataDir, serviceFilePath, type ServicePlatform } from './serviceFiles'
@@ -41,10 +42,23 @@ export function resolveEffectiveServiceDataDir(opts: {
   }
   if (opts.platform === 'darwin' || opts.platform === 'linux') {
     const homeDir = opts.homeDir ?? (opts.env.HOME || opts.env.USERPROFILE || os.homedir())
-    const installed = readInstalledServiceDataDir(opts.platform, homeDir)
-    if (installed) return installed
-    const legacyInstalled = readLegacyServiceDataDir(opts.platform, homeDir)
-    if (legacyInstalled) return legacyInstalled
+    const cocaUnitPath = serviceFilePath(opts.platform, homeDir)
+    let cocaUnitPresent = false
+    if (cocaUnitPath) {
+      try {
+        fs.lstatSync(cocaUnitPath)
+        cocaUnitPresent = true
+      } catch (err) {
+        cocaUnitPresent = errorCodeOf(err) !== 'ENOENT'
+      }
+    }
+    if (cocaUnitPresent) {
+      const installed = readInstalledServiceDataDir(opts.platform, homeDir)
+      if (installed) return installed
+    } else {
+      const legacyInstalled = readLegacyServiceDataDir(opts.platform, homeDir)
+      if (legacyInstalled) return legacyInstalled
+    }
   }
   return resolveServiceDataDir(opts.env, opts.platform)
 }

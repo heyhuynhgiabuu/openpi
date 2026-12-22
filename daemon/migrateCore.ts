@@ -191,8 +191,11 @@ export async function migrateDataDir(options: MigrateDataDirOptions): Promise<Mi
   }
 
   const defaultMasterKey = path.join(fromDir, 'master.key')
+  const sameKeyName = (a: string, b: string): boolean =>
+    platform === 'darwin' || platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
   const copyDefaultMasterKey =
-    isRegularContainedFile(defaultMasterKey, realFrom) && inTreeKeyPlan?.rel !== 'master.key'
+    isRegularContainedFile(defaultMasterKey, realFrom) &&
+    !(inTreeKeyPlan && sameKeyName(inTreeKeyPlan.rel, 'master.key'))
   if (copyDefaultMasterKey) {
     readMasterKeyFile(defaultMasterKey, { platform }).fill(0)
     files.push('master.key')
@@ -225,10 +228,13 @@ export async function migrateDataDir(options: MigrateDataDirOptions): Promise<Mi
   let stageCreated = false
   try {
     fs.mkdirSync(path.dirname(toDir), { recursive: true, mode: 0o700 })
-    fs.mkdirSync(stageDir, { recursive: true, mode: 0o700 })
+    fs.mkdirSync(stageDir, { mode: 0o700 })
     stageCreated = true
     chmodPrivate(stageDir, 0o700, platform)
 
+    if (!isRegularContainedFile(srcDbPath, realFrom)) {
+      throw new Error(`Source database not found or not a regular file: ${srcDbPath}`)
+    }
     const stageDbPath = path.join(stageDir, 'openpi.sqlite')
     const db = new DatabaseSync(srcDbPath, { readOnly: true, timeout: 5_000 })
     try {
