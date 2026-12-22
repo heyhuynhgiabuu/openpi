@@ -152,13 +152,13 @@ export const STATIC_SEEDS: readonly SearchSeed[] = [
     'prompts templates slash command markdown',
   ],
   [
-    'remote-pwa',
+    'remote-devices',
     'remote',
     'remote',
-    'Remote Access (Mobile PWA)',
-    'Mobile companion server',
-    'Enable local network server, pair mobile devices, and revoke access.',
-    'remote pwa mobile phone pair token control revoke',
+    'Paired Devices',
+    'Paired Devices',
+    'Inspect and revoke paired remote devices.',
+    'remote devices pair token control revoke',
   ],
   [
     'remote-network-proxy',

@@ -1,15 +1,7 @@
-import type { OpenPiAPI } from '../../electron/preload'
-
-export interface OpenPiAttachAPI {
-  readonly isLocalSocket?: boolean
-  loadToken(): Promise<string | null>
-  saveToken(token: string): Promise<void>
-  clearToken(): Promise<void>
-}
+import type { OpenPiAPI } from '../lib/ipc/api'
 
 declare global {
   interface Window {
     openpi: OpenPiAPI
-    openpiAttach?: OpenPiAttachAPI
   }
 }

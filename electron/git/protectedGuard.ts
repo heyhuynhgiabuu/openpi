@@ -1,4 +1,14 @@
-import type { GitIpcDeps } from './ipc'
+interface BlockedPathResult {
+  blocked: Array<{ path: string; violation: { reason: string } }>
+}
+
+interface ProtectedGuardDeps {
+  filterBlockedPaths: (paths: string[], cwd: string) => BlockedPathResult
+}
+
+interface PathspecExpander {
+  filesUnderPathspecs: (cwd: string, paths: string[]) => Promise<string[]>
+}
 
 /**
  * Refuses a Git action when any path it reaches is covered by a hard protected-path rule.
@@ -8,7 +18,7 @@ import type { GitIpcDeps } from './ipc'
  * accidentally staged protected file gets taken back out.
  */
 export function assertNotProtected(
-  deps: Pick<GitIpcDeps, 'filterBlockedPaths'>,
+  deps: ProtectedGuardDeps,
   paths: string[],
   cwd: string,
   action: string
@@ -19,12 +29,10 @@ export function assertNotProtected(
   }
 }
 
-type GitHost = Awaited<ReturnType<GitIpcDeps['getGitHost']>>
-
 /** `assertNotProtected` over the paths plus every file they reach (a directory's contents). */
 export async function assertReachNotProtected(
-  deps: Pick<GitIpcDeps, 'filterBlockedPaths'>,
-  git: Pick<GitHost, 'filesUnderPathspecs'>,
+  deps: ProtectedGuardDeps,
+  git: PathspecExpander,
   paths: string[],
   cwd: string,
   action: string

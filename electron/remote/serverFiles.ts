@@ -12,6 +12,11 @@ export interface RemoteFileRouteOptions {
   readonly fileSessions: FileSessionStore
   readonly serveFile: (request: IncomingMessage, response: ServerResponse) => Promise<void>
   readonly servePreview?: (token: string, deviceId: number, response: ServerResponse) => void
+  readonly serveExport?: (
+    conversationIdParam: string,
+    deviceId: number,
+    response: ServerResponse
+  ) => Promise<void>
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
   readonly trustProxy?: boolean
   readonly allowedOrigins?: readonly string[]
@@ -74,7 +79,7 @@ export async function handleFileRead(
   state: BoundServerState,
   request: IncomingMessage,
   response: ServerResponse,
-  previewToken?: string
+  target?: { kind: 'preview'; token: string } | { kind: 'export'; id: string }
 ): Promise<void> {
   if (checkServerHost(fileOpts, request, state) !== null) {
     respond(response, 403, { error: 'forbidden_host' }, { closeConnection: true })
@@ -92,19 +97,27 @@ export async function handleFileRead(
     respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
     return
   }
-  if (previewToken !== undefined) {
+  if (target?.kind === 'preview') {
     if (!fileOpts.servePreview) {
       respond(response, 501, { error: 'not_in_allowlist' })
       return
     }
-    fileOpts.servePreview(previewToken, deviceId, response)
+    fileOpts.servePreview(target.token, deviceId, response)
+    return
+  }
+  if (target?.kind === 'export') {
+    if (!fileOpts.serveExport) {
+      respond(response, 501, { error: 'not_in_allowlist' })
+      return
+    }
+    await fileOpts.serveExport(target.id, deviceId, response)
     return
   }
   await fileOpts.serveFile(request, response)
 }
 
 export async function dispatchFileRoute(
-  handler: 'file-session' | 'file-logout' | 'files' | 'files-preview',
+  handler: 'file-session' | 'file-logout' | 'files' | 'files-preview' | 'files-export',
   options: {
     fileRoutes?: Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>
     trustProxy?: boolean
@@ -115,7 +128,7 @@ export async function dispatchFileRoute(
   request: IncomingMessage,
   response: ServerResponse,
   deviceId?: number,
-  previewToken?: string
+  params?: { token?: string; id?: string }
 ): Promise<void> {
   if (!options.fileRoutes) {
     respond(response, 501, { error: 'not_in_allowlist' })
@@ -131,14 +144,14 @@ export async function dispatchFileRoute(
     handleFileSessionLogout(fullOpts, state, request, response)
     return
   }
-  if (handler === 'files' || handler === 'files-preview') {
-    await handleFileRead(
-      fullOpts,
-      state,
-      request,
-      response,
-      handler === 'files-preview' ? (previewToken ?? '') : undefined
-    )
+  if (handler === 'files' || handler === 'files-preview' || handler === 'files-export') {
+    const target =
+      handler === 'files-preview'
+        ? { kind: 'preview' as const, token: params?.token ?? '' }
+        : handler === 'files-export'
+          ? { kind: 'export' as const, id: params?.id ?? '' }
+          : undefined
+    await handleFileRead(fullOpts, state, request, response, target)
     return
   }
   if (deviceId === undefined) {

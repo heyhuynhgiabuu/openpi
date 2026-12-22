@@ -3,17 +3,52 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test, type _electron as ElectronApi, type Page } from '@playwright/test'
-import { launchOpenPiForE2e, openSandboxedPwaWindow } from './helpers/remotePwaActions'
-import {
-  attachRuntimeTripwire,
-  buildCleanE2eEnv,
-  seedRemotePwaAgentConfig,
-} from './helpers/remotePwaStub'
+import { expect, test, type Page } from '@playwright/test'
 
 interface StartedDaemon {
   endpoint: string
   pairCode: string
+}
+
+function buildCleanE2eEnv(overrides: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (/(?:API_KEY|TOKEN|SECRET|PASSWORD|COOKIE)$/i.test(key)) delete env[key]
+  }
+  return { ...env, ...overrides }
+}
+
+function seedAgentConfig(agentDir: string, baseUrl: string): void {
+  fs.mkdirSync(agentDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(agentDir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        e2e: {
+          baseUrl,
+          api: 'openai-completions',
+          apiKey: 'OPENPI_E2E_STUB_KEY',
+          models: [{ id: 'stub-model', name: 'Stub Model', reasoning: false }],
+        },
+      },
+    })
+  )
+}
+
+function attachRuntimeTripwire(page: Page, label: string): () => Promise<void> {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(`[${label}] pageerror: ${err.message}`))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      const text = msg.text()
+      // Ignore expected 401/403 probe logs from auth checks during pairing.
+      if (/status of 401|Failed to load resource.*401/i.test(text)) return
+      errors.push(`[${label}] console.error: ${text}`)
+    }
+  })
+  return async () => {
+    expect(errors).toEqual([])
+  }
 }
 
 function waitForDaemon(child: ChildProcess): Promise<StartedDaemon> {
@@ -70,23 +105,24 @@ async function stopDaemon(child: ChildProcess | undefined): Promise<void> {
   clearTimeout(timer)
 }
 
-test('pairs full src/ Web UI against openpi-daemon with clean CSP, workspace pick, settings gating, and unpair', async () => {
+test('pairs full src/ Web UI against openpi-daemon in Chromium with clean CSP, workspace pick, settings gating, and unpair', async ({
+  page,
+}) => {
   test.skip(
     process.env.OPENPI_E2E_DURABLE !== '1',
-    'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real openpi-daemon + sandboxed Chromium Web UI)'
+    'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real openpi-daemon + Chromium)'
   )
 
   test.setTimeout(60_000)
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-web-e2e-')))
   const dataDir = path.join(root, 'data')
   const homeDir = path.join(root, 'home')
-  const userDataDir = path.join(root, 'user-data')
   const workspace = path.join(root, 'demo-repo')
   const keyFile = path.join(dataDir, 'master.key')
   fs.mkdirSync(dataDir, { recursive: true })
   fs.mkdirSync(homeDir, { recursive: true })
   fs.mkdirSync(workspace, { recursive: true })
-  seedRemotePwaAgentConfig(path.join(homeDir, '.pi', 'agent'), 'http://127.0.0.1:1/v1')
+  seedAgentConfig(path.join(homeDir, '.pi', 'agent'), 'http://127.0.0.1:1/v1')
   fs.writeFileSync(keyFile, randomBytes(32).toString('hex'), { mode: 0o600 })
   fs.chmodSync(keyFile, 0o600)
 
@@ -99,9 +135,6 @@ test('pairs full src/ Web UI against openpi-daemon with clean CSP, workspace pic
   })
 
   let daemon: ChildProcess | undefined
-  let app: Awaited<ReturnType<typeof ElectronApi.launch>> | undefined
-  let webPage: Page | undefined
-
   try {
     execFileSync(
       process.execPath,
@@ -124,60 +157,60 @@ test('pairs full src/ Web UI against openpi-daemon with clean CSP, workspace pic
     )
     const started = await waitForDaemon(daemon)
 
-    app = await launchOpenPiForE2e(userDataDir, homeDir, {})
-    webPage = await openSandboxedPwaWindow(app, `${started.endpoint}/`)
-    const checkErrors = attachRuntimeTripwire(webPage, 'daemon-web')
-    await webPage.setViewportSize({ width: 1280, height: 800 })
+    const checkErrors = attachRuntimeTripwire(page, 'daemon-web')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`${started.endpoint}/`, { waitUntil: 'domcontentloaded' })
 
     // 1. Pairing gate renders and accepts the startup 6-digit code.
-    await expect(webPage.getByRole('heading', { name: 'Connect to OpenPi Daemon' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Connect to OpenPi Daemon' })).toBeVisible({
       timeout: 15_000,
     })
-    await webPage.getByPlaceholder('000000').fill(started.pairCode)
-    await webPage.getByRole('button', { name: 'Pair device' }).click()
+    await page.getByPlaceholder('000000').fill(started.pairCode)
+    await page.getByRole('button', { name: 'Pair device' }).click()
 
     // 2. Full workbench boots on the welcome screen with device token saved.
-    const openWsBtn = webPage.getByRole('button', { name: 'Open workspace' })
+    const openWsBtn = page.getByRole('button', { name: 'Open workspace' })
     await expect(openWsBtn).toBeVisible({ timeout: 20_000 })
-    await expect(webPage.getByText(/v[\d.]+ · daemon/)).toBeVisible()
-    expect(
-      await webPage.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))
-    ).toBeTruthy()
+    await expect(page.getByText(/v[\d.]+ · daemon/)).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeTruthy()
 
     // 3. Clicking Open workspace opens the registered picker, starts a durable session, and persists activeSession.
     await openWsBtn.click()
-    const wsDialog = webPage.getByRole('dialog', { name: 'Open registered workspace' })
+    const wsDialog = page.getByRole('dialog', { name: 'Open registered workspace' })
     await expect(wsDialog).toBeVisible({ timeout: 10_000 })
     await wsDialog.getByRole('button', { name: new RegExp(path.basename(workspace)) }).click()
     await expect
-      .poll(() => webPage?.evaluate(() => sessionStorage.getItem('openpi:web:activeSession')))
+      .poll(() => page.evaluate(() => sessionStorage.getItem('openpi:web:activeSession')))
       .toMatch(/^durable:\/\/[1-9]\d*$/)
 
-    // 4. Settings hides desktop-only sections and Sign out / Unpair clears both storages.
-    const settingsBtn = webPage.getByRole('button', { name: 'Settings' })
+    // 4. Settings exposes Paired Devices under Remote & Network while hiding host-only controls.
+    const settingsBtn = page.getByRole('button', { name: 'Settings' })
     await expect(settingsBtn).toBeVisible({ timeout: 15_000 })
     await settingsBtn.click()
-    const settingsDialog = webPage.getByRole('dialog', { name: 'OpenPi Settings' })
+    const settingsDialog = page.getByRole('dialog', { name: 'OpenPi Settings' })
     await expect(settingsDialog).toBeVisible({ timeout: 10_000 })
-    await expect(settingsDialog.getByText('Remote & Network')).toHaveCount(0)
+    await settingsDialog.getByRole('button', { name: 'Remote & Network' }).click()
+    await expect(
+      settingsDialog.getByRole('heading', { name: 'Paired Devices', exact: true })
+    ).toBeVisible()
+    await expect(settingsDialog.getByText('Remote monitoring')).toHaveCount(0)
+    await expect(settingsDialog.getByText('Network Proxy')).toHaveCount(0)
+    await settingsDialog.getByRole('button', { name: 'General' }).click()
     await expect(settingsDialog.getByRole('heading', { name: 'Updates', exact: true })).toHaveCount(
       0
     )
     await expect(settingsDialog.getByText('Daemon Connection')).toBeVisible()
 
+    // 5. Sign out / Unpair clears both storages and returns to the pairing gate.
     await settingsDialog.getByRole('button', { name: 'Sign out / Unpair' }).click()
-    await expect(webPage.getByRole('heading', { name: 'Connect to OpenPi Daemon' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Connect to OpenPi Daemon' })).toBeVisible({
       timeout: 10_000,
     })
-    expect(await webPage.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeNull()
-    expect(
-      await webPage.evaluate(() => sessionStorage.getItem('openpi:web:activeSession'))
-    ).toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeNull()
+    expect(await page.evaluate(() => sessionStorage.getItem('openpi:web:activeSession'))).toBeNull()
 
     await checkErrors()
   } finally {
-    await webPage?.close().catch(() => undefined)
-    await app?.close().catch(() => undefined)
     await stopDaemon(daemon)
     fs.rmSync(root, { recursive: true, force: true })
   }

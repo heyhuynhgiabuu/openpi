@@ -37,7 +37,7 @@ describe('brace-expansion override', () => {
       key.endsWith('node_modules/brace-expansion')
     )
     const fiveLine = braceEntries.filter(([, entry]) => entry.version?.startsWith('5.'))
-    expect(fiveLine.length).toBeGreaterThan(0)
+    // Removing electron-builder eliminated the transitive 5.x entry; keep pinning any future 5.x entry.
     for (const [key, entry] of fiveLine) {
       expect({ key, version: entry.version }).toEqual({ key, version: FIXED })
     }

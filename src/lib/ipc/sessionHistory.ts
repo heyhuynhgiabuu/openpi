@@ -129,6 +129,10 @@ export type ExportedFile = z.infer<typeof exportedFileSchema>
 export const exportSessionBundleResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('cancelled') }),
   z.object({
+    status: z.literal('downloaded'),
+    filename: z.string(),
+  }),
+  z.object({
     status: z.literal('exported'),
     outDir: z.string(),
     sessionId: z.string(),

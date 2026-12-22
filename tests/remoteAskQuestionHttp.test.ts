@@ -11,7 +11,7 @@ import {
 } from '../src/lib/askQuestionTypes'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
 import { clearPending, resolveFromRenderer } from '../electron/remote/extensionUiBridge'
-import { RemoteHost } from '../electron/remote/remoteHost'
+import { RemoteServerHarness } from './helpers/remoteServerHarness'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
 const sessionAuth = {
@@ -46,7 +46,7 @@ interface PairedClient {
   }>
 }
 
-async function pairClient(host: RemoteHost, name: string): Promise<PairedClient> {
+async function pairClient(host: RemoteServerHarness, name: string): Promise<PairedClient> {
   let base = `http://127.0.0.1:${(await host.enable()).port}`
   const { code } = host.beginPairing()
   const pairResponse = await fetch(`${base}/api/pair`, {
@@ -82,14 +82,14 @@ async function pairClient(host: RemoteHost, name: string): Promise<PairedClient>
 
 describe('ask_question over HTTP', () => {
   let db: SqliteDatabase
-  let host: RemoteHost
+  let host: RemoteServerHarness
   let client: PairedClient
   let audits: string[]
 
   beforeEach(async () => {
     audits = []
     db = await openNodeSqliteDatabase(':memory:')
-    host = new RemoteHost({
+    host = new RemoteServerHarness({
       sessionIndex: () => ({ database: db }) as SessionIndexStore,
       sessionAuth,
       port: 0,
@@ -258,7 +258,7 @@ describe('ask_question over HTTP', () => {
     const nowSpy = vi.spyOn(Date, 'now')
     const baseNow = 1_700_000_000_000
     nowSpy.mockReturnValue(baseNow)
-    const noControlHost = new RemoteHost({
+    const noControlHost = new RemoteServerHarness({
       sessionIndex: () => ({ database: db }) as SessionIndexStore,
       sessionAuth,
       port: 0,

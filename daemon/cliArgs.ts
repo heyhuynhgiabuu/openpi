@@ -5,8 +5,7 @@ export interface ParsedCliArgs {
   port?: number
   socketPath?: string
   localAttachToken: boolean
-  ui: 'pwa' | 'renderer'
-  shellDir?: string
+  ui: 'renderer'
   webDir?: string
   noShell: boolean
   workspaces: string[]
@@ -30,8 +29,7 @@ Options:
   --port <port>             Bind port (default: 8787; 0 for ephemeral)
   --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)
   --local-attach-token      Write/reuse 0600 local-attach.token for Electron attach (requires --socket)
-  --ui <pwa|renderer>       Static UI mode: renderer (default) or pwa (lightweight mobile shell)
-  --shell-dir <path>        Override static PWA shell directory (default: ../pwa)
+  --ui <renderer>           Static UI mode: renderer (default)
   --web-dir <path>          Override full renderer UI directory (default: ../renderer)
   --no-shell                Disable serving any static web shell
   --workspace <path>        Register allowed local workspace directory (repeatable)
@@ -76,7 +74,6 @@ export function parseDaemonCliArgsWithExplicit(
     controlEnabled: false,
   }
   const explicitFlags = new Set<string>()
-  let uiExplicit = false
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     switch (arg) {
@@ -116,19 +113,13 @@ export function parseDaemonCliArgsWithExplicit(
       case '--ui': {
         const raw = requireValue(argv, i, arg)
         i += 1
-        if (raw !== 'pwa' && raw !== 'renderer') {
-          throw new Error(`Invalid --ui value: "${raw}" (expected pwa or renderer)`)
+        if (raw !== 'renderer') {
+          throw new Error(`Invalid --ui value: "${raw}" (expected renderer)`)
         }
         parsed.ui = raw
         explicitFlags.add('ui')
-        uiExplicit = true
         break
       }
-      case '--shell-dir':
-        parsed.shellDir = requireValue(argv, i, arg)
-        explicitFlags.add('shellDir')
-        i += 1
-        break
       case '--web-dir':
         parsed.webDir = requireValue(argv, i, arg)
         explicitFlags.add('webDir')
@@ -168,9 +159,6 @@ export function parseDaemonCliArgsWithExplicit(
   }
   if (!options?.deferSocketCheck && parsed.localAttachToken && !parsed.socketPath) {
     throw new Error('--local-attach-token requires --socket')
-  }
-  if (!uiExplicit && parsed.shellDir !== undefined && parsed.webDir === undefined) {
-    parsed.ui = 'pwa'
   }
   return { args: parsed, explicitFlags }
 }

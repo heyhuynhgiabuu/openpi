@@ -99,6 +99,16 @@ export function useCoreSlashCommands(
               window.alert(result.message)
               return
             }
+            if (result.status === 'downloaded') {
+              window.alert(
+                [
+                  `Session downloaded: ${result.filename}`,
+                  '',
+                  '⚠ This file contains raw conversation data: prompts, tool output, and file contents may include secrets, credentials, or private information.',
+                ].join('\n')
+              )
+              return
+            }
             const lines = [
               `Session exported to:`,
               result.outDir,

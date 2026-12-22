@@ -23,6 +23,6 @@
       "@icons/*": ["icons/*"]
     }
   },
-  "include": ["src", "electron", "daemon", "tests", "scripts", "pwa", "vite.pwa.config.ts"],
+  "include": ["src", "electron", "daemon", "tests", "scripts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

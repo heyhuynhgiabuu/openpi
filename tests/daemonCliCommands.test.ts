@@ -224,23 +224,15 @@ describe('daemon/cliCommands', () => {
     expect(added).toBe(fs.realpathSync.native(wsDir))
   })
 
-  it('parses --shell-dir, --no-shell, and repeatable --workspace flags without registering SIGUSR1', () => {
+  it('parses --web-dir, --no-shell, and repeatable --workspace flags without registering SIGUSR1', () => {
     expect(parseDaemonCliArgs([]).ui).toBe('renderer')
-    expect(parseDaemonCliArgs(['--ui', 'pwa']).ui).toBe('pwa')
+    expect(() => parseDaemonCliArgs(['--ui', 'pwa'])).toThrow(/Invalid --ui/)
     expect(parseDaemonCliArgs(['--ui', 'renderer', '--web-dir', '/tmp/renderer'])).toMatchObject({
       ui: 'renderer',
       webDir: '/tmp/renderer',
     })
-    const parsed = parseDaemonCliArgs([
-      '--shell-dir',
-      '/tmp/pwa',
-      '--workspace',
-      '/tmp/a',
-      '--workspace',
-      '/tmp/b',
-    ])
-    expect(parsed.ui).toBe('pwa')
-    expect(parsed.shellDir).toBe('/tmp/pwa')
+    const parsed = parseDaemonCliArgs(['--workspace', '/tmp/a', '--workspace', '/tmp/b'])
+    expect(parsed.ui).toBe('renderer')
     expect(parsed.noShell).toBe(false)
     expect(parsed.workspaces).toEqual(['/tmp/a', '/tmp/b'])
     expect(parseDaemonCliArgs(['--no-shell']).noShell).toBe(true)

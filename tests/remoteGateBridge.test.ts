@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { RemoteHost } from '../electron/remote/remoteHost'
+import { RemoteServerHarness } from './helpers/remoteServerHarness'
 import { GateRegistry } from '../electron/remote/gates'
 import { runGatedConfirm } from '../electron/remote/gateBridge'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
@@ -87,13 +87,13 @@ describe('runGatedConfirm against a bare registry', () => {
 })
 
 describe('bridged confirm over real HTTP (shipped path)', () => {
-  let host: RemoteHost
+  let host: RemoteServerHarness
   let base = ''
   let token = ''
 
   beforeEach(async () => {
     db = await openNodeSqliteDatabase(':memory:')
-    host = new RemoteHost({ sessionIndex: () => stubIndex(), sessionAuth, port: 0 })
+    host = new RemoteServerHarness({ sessionIndex: () => stubIndex(), sessionAuth, port: 0 })
     const { port } = await host.enable()
     base = `http://127.0.0.1:${port}`
     const { code } = host.beginPairing()

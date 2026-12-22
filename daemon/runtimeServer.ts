@@ -55,7 +55,6 @@ export interface StartDaemonHttpOptions {
   readonly onDeviceRevoked?: (deviceId: number) => void
   readonly bindProviderOAuth?: (hooks: DaemonProviderOAuthHooks | null) => void
   readonly bindMcpOAuth?: (hooks: DaemonMcpOAuthHooks | null) => void
-  readonly shellDir?: string
   readonly webUiDir?: string
   readonly log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
@@ -182,7 +181,6 @@ export async function startDaemonHttpServer(
       authorizeConversationEvents: (conversationId: number) =>
         options.host.isConversationAuthorized(conversationId),
       hub: options.hub,
-      shellDir: options.shellDir,
       serveWebUi: webUiManifest
         ? (request, pathname: string, response: ServerResponse) =>
             serveWebUiRequest(webUiManifest, pathname, response, request)
@@ -191,8 +189,10 @@ export async function startDaemonHttpServer(
       fileRoutes: buildDaemonFileRoutes({
         fileSessions: options.fileSessions,
         auth: options.auth,
+        agentDir: options.hostConfig.agentDir,
         dataDir: options.hostConfig.dataDir,
         sessionIndex: options.sessionIndex,
+        host: options.host,
         getDb: options.getDb,
         servePreview: (token, deviceId, response) =>
           previewStore.servePreview(token, deviceId, response),

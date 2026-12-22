@@ -68,10 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Verify both supported macOS architectures on arm64 and x64 respectively.
-        # macos-14 is retired (2026-11-02) and its jobs were cancelled before running a
-        # single step, so the arm64 data point now comes from macos-15.
-        # Keep Windows pinned until node-gyp supports VS2026.
+        # macos-14 is retired (2026-11-02); arm64 comes from macos-15.
         os: [macos-15, macos-15-intel, ubuntu-latest, windows-2022]
     steps:
       - name: Checkout
@@ -89,133 +86,30 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Launch smoke on one platform: the built app must boot headless and stay
-      # alive through the script's liveness window. xvfb is preinstalled on
-      # Ubuntu runners; ELECTRON_DISABLE_SANDBOX covers the SUID sandbox gap.
-      - name: Electron launch smoke (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: xvfb-run --auto-servernum node scripts/smoke-electron.mjs
-        env:
-          ELECTRON_DISABLE_SANDBOX: '1'
-
       - name: Standalone daemon launch smoke (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: node scripts/smoke-daemon.mjs
 
-      # The Phase 8 cutover gate requires the durable runtime's own e2e witness to run
-      # automatically rather than by manual dispatch. It rides this leg because the app is
-      # already built here and xvfb is the same recipe the smoke above uses. Only the
-      # shell-turn spec is automated: it needs no model and no secret. The prompt-turn spec
-      # needs a model key and the developer's own models.json, so it stays a manual
-      # pre-release check (see ROADMAP Phase 8, item 8).
-      - name: Durable runtime e2e (Linux)
+      - name: Install Chromium for Web UI E2E (Linux)
         if: matrix.os == 'ubuntu-latest'
-        # The exit code cannot distinguish "the gate ran" from "the gate skipped itself", because a
-        # suite where everything skips still exits 0. So the run writes a JSON report and the next
-        # line requires the facts a real run produces. See scripts/assertGateRan.mjs.
-        #
-        # The report is deleted first and its path is forced with PLAYWRIGHT_JSON_OUTPUT_FILE, not
-        # _OUTPUT_NAME. Playwright's resolveOutputFile reads FILE, then options, then DIR, then
-        # NAME (node_modules/playwright/lib/runner/index.js), so an _OUTPUT_NAME set here loses to
-        # an _OUTPUT_DIR that a later edit could add to this step's `env:` -- and reading that file
-        # without deleting it first would accept a report left over from an earlier run. Either
-        # one lets a spec that returned early pass on a report that proves nothing.
-        run: |
-          rm -f durable-gate.json
-          PLAYWRIGHT_JSON_OUTPUT_FILE=durable-gate.json \
-            xvfb-run --auto-servernum npx playwright test \
-              tests/e2e/durableGate.spec.ts --reporter=json
-          node scripts/assertGateRan.mjs durable-gate.json
-        env:
-          ELECTRON_DISABLE_SANDBOX: '1'
-          OPENPI_E2E_DURABLE: '1'
+        run: npx playwright install --with-deps chromium
 
-      - name: ADE surfaces e2e (Linux)
+      - name: Daemon Web UI e2e (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          xvfb-run --auto-servernum npx playwright test \
-            tests/e2e/adeSurfaces.spec.ts
+          rm -f daemon-web-ui-gate.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE=daemon-web-ui-gate.json \
+            npx playwright test tests/e2e/daemonWebUi.spec.ts --reporter=json
+          node scripts/assertDaemonWebUiE2eRan.mjs daemon-web-ui-gate.json
         env:
-          ELECTRON_DISABLE_SANDBOX: '1'
-          OPENPI_E2E_DURABLE: '1'
-
-      - name: Permissions & restart gate e2e (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          rm -f permissions-restart-gate.json
-          PLAYWRIGHT_JSON_OUTPUT_FILE=permissions-restart-gate.json \
-            xvfb-run --auto-servernum npx playwright test \
-              tests/e2e/permissionsAndRestart.spec.ts --reporter=json
-          node scripts/assertPermissionsRestartGateRan.mjs permissions-restart-gate.json
-        env:
-          ELECTRON_DISABLE_SANDBOX: '1'
-          OPENPI_E2E_DURABLE: '1'
-
-      - name: Orchestrator & surfaces e2e (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          rm -f orchestrator-surfaces-gate.json
-          PLAYWRIGHT_JSON_OUTPUT_FILE=orchestrator-surfaces-gate.json \
-            xvfb-run --auto-servernum npx playwright test \
-              tests/e2e/orchestratorAndSurfaces.spec.ts --reporter=json
-          node scripts/assertOrchestratorE2eRan.mjs orchestrator-surfaces-gate.json
-        env:
-          ELECTRON_DISABLE_SANDBOX: '1'
-          OPENPI_E2E_DURABLE: '1'
-
-      - name: Install GNOME Keyring (Linux web tools e2e)
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus-x11 gnome-keyring libsecret-1-0 libsecret-tools
-
-      - name: Web tools e2e (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          rm -f web-tools-gate.json
-          dbus-run-session -- bash -c '
-            set -euo pipefail
-            export XDG_CURRENT_DESKTOP=GNOME
-            mkdir -p "${HOME}/.local/share/keyrings"
-            if [ ! -f "${HOME}/.local/share/keyrings/default" ]; then
-              printf "login" > "${HOME}/.local/share/keyrings/default"
-              printf "[keyring]\ndisplay-name=Login\nctime=0\nmtime=0\nlock-on-idle=false\nlock-after=false\n" > "${HOME}/.local/share/keyrings/login.keyring"
-            fi
-            keyring_env="$(printf "\n" | gnome-keyring-daemon --unlock --replace --daemonize --components=secrets || gnome-keyring-daemon --start --components=secrets)"
-            eval "${keyring_env}"
-            export GNOME_KEYRING_CONTROL DBUS_SESSION_BUS_ADDRESS
-            printf "preflight-ok" | secret-tool store --label="OpenPi CI Preflight" service openpi-ci key probe
-            test "$(secret-tool lookup service openpi-ci key probe)" = "preflight-ok"
-            PLAYWRIGHT_JSON_OUTPUT_FILE=web-tools-gate.json \
-              xvfb-run --auto-servernum npx playwright test \
-                tests/e2e/webTools.spec.ts --reporter=json
-          '
-          node scripts/assertWebToolsE2eRan.mjs web-tools-gate.json
-        env:
-          ELECTRON_DISABLE_SANDBOX: '1'
-          OPENPI_E2E_DURABLE: '1'
-          OPENPI_E2E_KEYRING: 'gnome'
-
-      - name: Remote PWA & Git review e2e (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          rm -f remote-pwa-git-gate.json
-          PLAYWRIGHT_JSON_OUTPUT_FILE=remote-pwa-git-gate.json \
-            xvfb-run --auto-servernum npx playwright test \
-              tests/e2e/remotePwaAndGitReview.spec.ts --reporter=json
-          node scripts/assertRemotePwaGitE2eRan.mjs remote-pwa-git-gate.json
-        env:
-          ELECTRON_DISABLE_SANDBOX: '1'
           OPENPI_E2E_DURABLE: '1'
 
       - name: Upload Playwright traces on failure
         if: failure() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-durable-gate
+          name: playwright-traces-daemon-web-ui
           path: |
             test-results/
-            durable-gate.json
-            permissions-restart-gate.json
-            orchestrator-surfaces-gate.json
-            web-tools-gate.json
-            remote-pwa-git-gate.json
+            daemon-web-ui-gate.json
           retention-days: 7

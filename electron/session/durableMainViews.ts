@@ -1,11 +1,9 @@
-import type { WebContents } from 'electron'
-import {
-  IPC,
-  type ConversationViewLoadOlderResult,
-  type ConversationViewPatch,
-  type SessionHistoryPage,
-  type SessionTrajectoryResponse,
-  type SessionTreeResponse,
+import type {
+  ConversationViewLoadOlderResult,
+  ConversationViewPatch,
+  SessionHistoryPage,
+  SessionTrajectoryResponse,
+  SessionTreeResponse,
 } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
@@ -28,11 +26,6 @@ export interface DurableMainViewManager extends DurableConversationControl {
     conversationId: number,
     options?: { limit?: number; beforeEntryId?: string }
   ): Promise<SessionHistoryPage>
-  subscribeConversationView(
-    conversationId: number,
-    sender: WebContents
-  ): Promise<{ conversationId: number; subscribed: boolean }>
-  unsubscribeConversationView(conversationId: number, senderId: number): Promise<void>
   subscribeConversationViewListener(
     conversationId: number,
     listener: (patch: ConversationViewPatch) => void
@@ -44,7 +37,6 @@ export interface DurableMainViewManager extends DurableConversationControl {
   ): Promise<ConversationViewLoadOlderResult>
   getSessionTree(conversationId: number, leafId?: string): Promise<SessionTreeResponse>
   getSessionTrajectory(conversationId: number, leafId?: string): Promise<SessionTrajectoryResponse>
-  cleanupSender(senderId: number): Promise<void>
   closeAll(): Promise<void>
 }
 
@@ -62,16 +54,8 @@ export function createDurableMainViewManager(deps: {
   onSessionIndexChanged?: () => void
   assertOpen: () => void
 }): DurableMainViewManager {
-  const viewSubs = new Map<string, () => Promise<void>>()
   const listenerSubs = new Set<() => Promise<void>>()
-  const subGenerations = new Map<string, number>()
   let closed = false
-
-  const bumpGen = (key: string): number => {
-    const next = (subGenerations.get(key) ?? 0) + 1
-    subGenerations.set(key, next)
-    return next
-  }
 
   async function ensureOpen(harness: MultiDurableHarness, conversationId: number) {
     const sessionPath = durableSessionPath(conversationId)
@@ -139,46 +123,6 @@ export function createDurableMainViewManager(deps: {
         view.beforeEntryId,
         limit
       )
-    },
-
-    async subscribeConversationView(conversationId, sender) {
-      if (closed) return { conversationId, subscribed: false }
-      const key = `${sender.id}:${conversationId}`
-      const gen = bumpGen(key)
-      const existing = viewSubs.get(key)
-      if (existing) {
-        viewSubs.delete(key)
-        await existing().catch(() => undefined)
-      }
-      const harness = await deps.getHarness()
-      await ensureOpen(harness, conversationId)
-      if (closed || subGenerations.get(key) !== gen || sender.isDestroyed()) {
-        return { conversationId, subscribed: false }
-      }
-      const stop = await harness.subscribeView(
-        conversationId,
-        () => deps.metaForConversation(conversationId),
-        (patch) => {
-          if (!sender.isDestroyed()) {
-            sender.send(IPC.CONVERSATION_VIEW_PATCH, patch)
-          }
-        }
-      )
-      if (closed || subGenerations.get(key) !== gen || sender.isDestroyed()) {
-        await stop().catch(() => undefined)
-        return { conversationId, subscribed: false }
-      }
-      viewSubs.set(key, stop)
-      return { conversationId, subscribed: true }
-    },
-
-    async unsubscribeConversationView(conversationId, senderId) {
-      const key = `${senderId}:${conversationId}`
-      bumpGen(key)
-      const stop = viewSubs.get(key)
-      if (!stop) return
-      viewSubs.delete(key)
-      await stop().catch(() => undefined)
     },
 
     async subscribeConversationViewListener(conversationId, listener) {
@@ -249,30 +193,10 @@ export function createDurableMainViewManager(deps: {
       )
     },
 
-    async cleanupSender(senderId: number): Promise<void> {
-      const prefix = `${senderId}:`
-      for (const key of subGenerations.keys()) {
-        if (key.startsWith(prefix)) bumpGen(key)
-      }
-      const stops: Array<() => Promise<void>> = []
-      for (const [key, stop] of viewSubs) {
-        if (key.startsWith(prefix)) {
-          viewSubs.delete(key)
-          stops.push(stop)
-        }
-      }
-      await Promise.all(stops.map((s) => s().catch(() => undefined)))
-    },
-
     async closeAll(): Promise<void> {
       closed = true
-      await Promise.all([
-        ...[...viewSubs.values()].map((s) => s().catch(() => undefined)),
-        ...[...listenerSubs].map((s) => s().catch(() => undefined)),
-      ])
-      viewSubs.clear()
+      await Promise.all([...listenerSubs].map((s) => s().catch(() => undefined)))
       listenerSubs.clear()
-      subGenerations.clear()
     },
   }
 }

@@ -58,7 +58,6 @@ export interface OpenPiPaths {
   readonly cliBundle: string
   readonly daemonBundle: string
   readonly rendererDir: string
-  readonly pwaDir: string
   readonly dataDir: string
   readonly daemonConfig: string
   readonly sqliteDb: string
@@ -111,7 +110,6 @@ export function buildOpenPiPaths(
     cliBundle: path.join(repoRoot, 'out', 'cli', 'index.js'),
     daemonBundle: path.join(repoRoot, 'out', 'daemon', 'index.js'),
     rendererDir: path.join(repoRoot, 'out', 'renderer'),
-    pwaDir: path.join(repoRoot, 'out', 'pwa'),
     dataDir: hostConfig.dataDir,
     daemonConfig: daemonConfigPath(hostConfig.dataDir),
     sqliteDb: path.join(hostConfig.dataDir, 'openpi.sqlite'),
@@ -138,7 +136,6 @@ export function runPathsCommand(argv: readonly string[], opts: PathsCommandOptio
     ['cliBundle', paths.cliBundle],
     ['daemonBundle', paths.daemonBundle],
     ['rendererDir', paths.rendererDir],
-    ['pwaDir', paths.pwaDir],
     ['dataDir', paths.dataDir],
     ['daemonConfig', paths.daemonConfig],
     ['sqliteDb', paths.sqliteDb],

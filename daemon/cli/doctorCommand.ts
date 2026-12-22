@@ -123,14 +123,13 @@ export async function runDoctorCommand(
     ['out/cli/index.js', paths.cliBundle],
     ['out/daemon/index.js', paths.daemonBundle],
     ['out/renderer/index.html', path.join(paths.rendererDir, 'index.html')],
-    ['out/pwa/index.html', path.join(paths.pwaDir, 'index.html')],
   ].filter(([, file]) => !fs.existsSync(file))
   checks.push(
     missingBuilds.length === 0
       ? {
           name: 'build',
           status: 'ok',
-          detail: 'CLI, daemon, renderer, and PWA bundles ready (source checkout)',
+          detail: 'CLI, daemon, and renderer bundles ready (source checkout)',
         }
       : {
           name: 'build',

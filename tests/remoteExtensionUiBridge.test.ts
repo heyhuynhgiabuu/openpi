@@ -14,7 +14,7 @@ import {
   pendingIds,
   resolveFromRenderer,
 } from '../electron/remote/extensionUiBridge'
-import { RemoteHost } from '../electron/remote/remoteHost'
+import { RemoteServerHarness } from './helpers/remoteServerHarness'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
 const sessionAuth = {
@@ -158,13 +158,13 @@ describe('settlement races', () => {
 })
 
 describe('shipped path over HTTP', () => {
-  let host: RemoteHost
+  let host: RemoteServerHarness
   let base = ''
   let token = ''
 
   beforeEach(async () => {
     db = await openNodeSqliteDatabase(':memory:')
-    host = new RemoteHost({
+    host = new RemoteServerHarness({
       sessionIndex: () => ({ database: db }) as SessionIndexStore,
       sessionAuth,
       port: 0,

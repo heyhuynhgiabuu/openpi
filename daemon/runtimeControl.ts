@@ -28,7 +28,7 @@ export interface DaemonControlDeps {
   readonly port: number
   readonly socketPath?: string
   readonly controlSocketPath: string
-  readonly ui: 'renderer' | 'pwa' | 'none'
+  readonly ui: 'renderer' | 'none'
   readonly isControlEnabled: () => boolean
   readonly allowedOrigins: readonly string[]
   readonly cipherSource: HeadlessCipherSource
@@ -152,7 +152,7 @@ export interface StartDaemonControlOptions {
   readonly platform: NodeJS.Platform
   readonly bind: DaemonBindSpec
   readonly port: number
-  readonly uiMode: 'renderer' | 'pwa' | 'none'
+  readonly uiMode: 'renderer' | 'none'
   readonly deps: Omit<
     DaemonControlDeps,
     'endpoint' | 'host' | 'port' | 'socketPath' | 'controlSocketPath' | 'ui'

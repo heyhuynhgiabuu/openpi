@@ -11,12 +11,6 @@ import {
 } from '../electron/git/worktree'
 import { captureAgentReviewEvent, clearAgentReviewChanges } from '../electron/services/agentReview'
 import { getAgentReviewSummary } from '../electron/services/agentReviewStore'
-import {
-  getWorkbenchContext,
-  setActiveWorkbenchSession,
-  updateTerminalOutput,
-  updateVisibleFile,
-} from '../electron/services/workbenchContext'
 import { SessionIndexStore } from '../electron/session/sessionIndex'
 import {
   cleanupSessionWorktree,
@@ -134,7 +128,7 @@ describe('Git worktree hardening', () => {
   }, 20_000)
 })
 
-describe('session-scoped agentReviewStore & workbenchContext isolation', () => {
+describe('session-scoped agentReviewStore isolation', () => {
   it('isolates agentReviewStore changes per sessionKey in the same workspace', () => {
     const ws = makeTempDir('openpi-review-scope-')
     const fileA = path.join(ws, 'a.ts')
@@ -183,22 +177,5 @@ describe('session-scoped agentReviewStore & workbenchContext isolation', () => {
       clearAgentReviewChanges(ws, 'durable://1')
       clearAgentReviewChanges(ws, 'durable://2')
     }
-  })
-
-  it('isolates workbenchContext visibleFile and terminalOutput across sessions', () => {
-    setActiveWorkbenchSession('durable://10')
-    updateVisibleFile('src/one.ts', '/repo/src/one.ts')
-    updateTerminalOutput('npm test ok')
-
-    setActiveWorkbenchSession('durable://20')
-    expect(getWorkbenchContext().visibleFile).toBeNull()
-    expect(getWorkbenchContext().terminalOutput).toBeNull()
-    updateVisibleFile('src/two.ts', '/repo/src/two.ts')
-
-    setActiveWorkbenchSession('durable://10')
-    expect(getWorkbenchContext().visibleFile).toBe('src/one.ts')
-    expect(getWorkbenchContext().terminalOutput).toBe('npm test ok')
-
-    setActiveWorkbenchSession(null)
   })
 })

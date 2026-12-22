@@ -20,15 +20,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Build app
         run: npm run build
 
-      # Electron has no display on the runner; xvfb-run supplies one and
-      # ELECTRON_DISABLE_SANDBOX covers the SUID sandbox gap.
       - name: Run Playwright E2E
-        run: xvfb-run --auto-servernum npx playwright test
+        run: npx playwright test
         env:
-          ELECTRON_DISABLE_SANDBOX: '1'
+          OPENPI_E2E_DURABLE: '1'
 
       - name: Upload traces on failure
         if: failure()

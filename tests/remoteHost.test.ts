@@ -3,7 +3,7 @@ import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RemoteAuth } from '../electron/remote/auth'
 import { RemoteDeviceStore } from '../electron/remote/devices'
-import { RemoteHost, REMOTE_PORT } from '../electron/remote/remoteHost'
+import { REMOTE_PORT, RemoteServerHarness } from './helpers/remoteServerHarness'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
 // RemoteHost owns the full enable/disable lifecycle: device store over the
@@ -29,10 +29,10 @@ const sessionAuth = {
   activeWorkspacePath: () => null,
 }
 
-describe('RemoteHost lifecycle', () => {
+describe('RemoteServer lifecycle', () => {
   it('is inert until enabled and reports inactive after disable', async () => {
     db = await openNodeSqliteDatabase(':memory:')
-    const host = new RemoteHost({
+    const host = new RemoteServerHarness({
       sessionIndex: () => stubIndex(),
       sessionAuth,
       port: 0,
@@ -51,7 +51,7 @@ describe('RemoteHost lifecycle', () => {
 
   it('is idempotent: double enable binds once, double disable is safe', async () => {
     db = await openNodeSqliteDatabase(':memory:')
-    const host = new RemoteHost({
+    const host = new RemoteServerHarness({
       sessionIndex: () => stubIndex(),
       sessionAuth,
       port: 0,
@@ -67,7 +67,7 @@ describe('RemoteHost lifecycle', () => {
 
   it('refuses to start without the session index store', async () => {
     db = await openNodeSqliteDatabase(':memory:')
-    const host = new RemoteHost({
+    const host = new RemoteServerHarness({
       sessionIndex: () => null,
       sessionAuth,
       port: 0,
@@ -82,7 +82,7 @@ describe('RemoteHost lifecycle', () => {
 
   it('pairs and serves requests through the enabled host, then dies on disable', async () => {
     db = await openNodeSqliteDatabase(':memory:')
-    const host = new RemoteHost({
+    const host = new RemoteServerHarness({
       sessionIndex: () => stubIndex(),
       sessionAuth,
       port: 0,

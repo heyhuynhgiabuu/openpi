@@ -7,10 +7,18 @@
  */
 import path from 'node:path'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
-import type { SessionState } from './sessionHost'
 import type { SessionIndexStore } from './sessionIndex'
 import { parseDurableSessionPath } from './durablePath'
 import { resolveAuthorizedFile } from './sessionPath'
+
+export interface SessionState {
+  cwd: string
+  sessionFile: string | null
+  sessionId: string | null
+  runtime?: 'sdk' | 'durable'
+  rootCwd?: string | null
+  worktreeBranch?: string | null
+}
 
 export interface SessionAuthDeps {
   getAgentDir: () => string
