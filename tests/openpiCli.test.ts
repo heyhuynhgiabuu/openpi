@@ -6,7 +6,6 @@ import os from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync as NodeDatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resolveElectronBinary } from '../daemon/cli/attachAndMigrate'
 import { runConfigCommand } from '../daemon/cli/configCommand'
 import { runDoctorCommand } from '../daemon/cli/doctorCommand'
 import { runPathsCommand } from '../daemon/cli/pathsCommand'
@@ -193,20 +192,6 @@ describe('openpi CLI modules', () => {
     } finally {
       lock.release()
     }
-  })
-
-  it('resolveElectronBinary honors OPENPI_ELECTRON_PATH and fails clearly when missing', () => {
-    const dir = makeDir()
-    const fakeBin = path.join(dir, 'electron')
-    fs.writeFileSync(fakeBin, '')
-    expect(resolveElectronBinary(dir, { OPENPI_ELECTRON_PATH: fakeBin }, 'linux')).toEqual({
-      executable: fakeBin,
-      isDevElectron: false,
-    })
-    expect(() =>
-      resolveElectronBinary(dir, { OPENPI_ELECTRON_PATH: path.join(dir, 'missing') }, 'linux')
-    ).toThrow(/does not exist/)
-    expect(() => resolveElectronBinary(dir, {}, 'linux')).toThrow(/Could not find an Electron/)
   })
 
   it('built out/cli/index.js is a thin fast bundle with working --help, daemon --help, version, and paths', () => {

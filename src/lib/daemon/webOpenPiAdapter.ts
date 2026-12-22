@@ -1,4 +1,4 @@
-import type { OpenPiAPI } from '../../../electron/preload'
+import type { OpenPiAPI } from '../ipc/api'
 import { parseDurableConversationId } from '../conversationViewAdapter'
 import type { ExtensionUiRequest, ExtensionUiResponse } from '../extensionUiTypes'
 import type {
@@ -12,6 +12,7 @@ import { DaemonRpcError, type DaemonClient } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
 import { createWebDeviceMethods } from './webOpenPiDevices'
+import { createWebExportMethods } from './webOpenPiExport'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
 import { createWebParityMethods } from './webOpenPiParity'
@@ -59,6 +60,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const resourceMethods = createWebResourceMethods(state)
   const fileMethods = createWebFileMethods(state)
   const deviceMethods = createWebDeviceMethods(state)
+  const exportMethods = createWebExportMethods(state)
   const gitMethods = createWebGitMethods(state)
   const parityMethods = createWebParityMethods(state)
   const previewMethods = createWebPreviewMethods(state)
@@ -87,6 +89,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...resourceMethods,
     ...fileMethods,
     ...deviceMethods,
+    ...exportMethods,
     ...gitMethods,
     ...parityMethods,
     ...previewMethods,

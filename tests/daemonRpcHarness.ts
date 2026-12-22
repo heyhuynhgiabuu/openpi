@@ -54,7 +54,6 @@ export function sendRaw(
 
 export async function setupRpcTestServer(options: {
   withWebUi?: boolean
-  withShellDir?: boolean
 }): Promise<RpcTestContext> {
   const dirs: string[] = []
   const makeDir = (prefix: string): string => {
@@ -133,12 +132,6 @@ export async function setupRpcTestServer(options: {
     serveWebUi = (req, pathname, res) => serveWebUiRequest(manifest, pathname, res, req)
   }
 
-  let shellDir: string | undefined
-  if (options.withShellDir) {
-    shellDir = makeDir('openpi-shell-fallback-')
-    writeFileSync(path.join(shellDir, 'index.html'), '<html></html>')
-  }
-
   const rows: Array<{
     id: number
     name: string
@@ -179,7 +172,6 @@ export async function setupRpcTestServer(options: {
     host: '127.0.0.1',
     rpc,
     serveWebUi,
-    shellDir,
   })
   const origin = `http://127.0.0.1:${server.port}`
   const headers = {

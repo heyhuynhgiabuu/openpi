@@ -1,4 +1,4 @@
-import type { OpenPiAPI } from '../../../electron/preload'
+import type { OpenPiAPI } from '../ipc/api'
 import { setHtmlPreviewResultSchema, type SetHtmlPreviewResult } from '../ipc'
 import type { WebTabState } from './webOpenPiState'
 

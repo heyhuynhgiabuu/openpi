@@ -45,6 +45,7 @@ export type RemoteHandlerId =
   | 'file-logout'
   | 'files'
   | 'files-preview'
+  | 'files-export'
   | 'pty-ticket'
   | 'upload-ticket'
   | 'upload-put'
@@ -64,13 +65,11 @@ export interface RemoteRoute {
 
 export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'POST', pattern: '/api/pair', handler: 'pair', auth: 'pairing' },
-  // The PWA / Web UI shell: fixed public files, served without a token —
+  // Web UI shell: fixed public files served from out/renderer without a token —
   // every route that carries data stays bearer-gated. Never a request-derived
-  // filesystem path (see remote/shell.ts and daemon/webUi.ts).
+  // filesystem path (see daemon/webUi.ts).
   { method: 'GET', pattern: '/', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/index.html', handler: 'shell', auth: 'none' },
-  { method: 'GET', pattern: '/app.js', handler: 'shell', auth: 'none' },
-  { method: 'GET', pattern: '/app.css', handler: 'shell', auth: 'none' },
   { method: 'GET', pattern: '/favicon.ico', handler: 'web-asset', auth: 'none' },
   { method: 'GET', pattern: '/manifest.webmanifest', handler: 'web-asset', auth: 'none' },
   { method: 'GET', pattern: '/assets/:file', handler: 'web-asset', auth: 'none' },
@@ -83,6 +82,12 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
     method: 'GET',
     pattern: '/api/files/preview/:token',
     handler: 'files-preview',
+    auth: 'file-cookie',
+  },
+  {
+    method: 'GET',
+    pattern: '/api/files/export/:id',
+    handler: 'files-export',
     auth: 'file-cookie',
   },
   { method: 'POST', pattern: '/api/pty/ticket', handler: 'pty-ticket', auth: 'bearer' },

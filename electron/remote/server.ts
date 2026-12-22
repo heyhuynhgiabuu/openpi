@@ -68,7 +68,6 @@ export interface RemoteServerOptions {
   trustProxy?: boolean
   authorizeConversationEvents?: (conversationId: number) => boolean | Promise<boolean>
   hub?: SseHub
-  shellDir?: string
   serveWebUi?: (
     request: IncomingMessage,
     pathname: string,
@@ -146,17 +145,13 @@ async function handleRequest(
     if (
       match.route.handler === 'file-logout' ||
       match.route.handler === 'files' ||
-      match.route.handler === 'files-preview'
+      match.route.handler === 'files-preview' ||
+      match.route.handler === 'files-export'
     ) {
-      await dispatchFileRoute(
-        match.route.handler,
-        options,
-        state,
-        request,
-        response,
-        undefined,
-        match.params.token
-      )
+      await dispatchFileRoute(match.route.handler, options, state, request, response, undefined, {
+        token: match.params.token,
+        id: match.params.id,
+      })
       return
     }
     if (match.route.handler === 'upload-put') {

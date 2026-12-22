@@ -6,7 +6,6 @@ export const DAEMON_CONFIG_KEYS = [
   'socketPath',
   'localAttachToken',
   'ui',
-  'shellDir',
   'webDir',
   'noShell',
   'allowNonLoopback',
@@ -42,7 +41,6 @@ export function applyDaemonConfigSet(
   switch (key) {
     case 'host':
     case 'socketPath':
-    case 'shellDir':
     case 'webDir':
     case 'keyFile':
     case 'cfAccessTeam':

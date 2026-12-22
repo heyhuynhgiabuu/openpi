@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createConversationDeltaBroadcaster } from '../electron/pi/durable/viewProjector'
 import { GateRegistry } from '../electron/remote/gates'
 import { SseHub } from '../electron/remote/sse'
-import { SseParser } from '../pwa/sse'
+import { SseParser } from '../src/lib/daemon/sseStream'
 import { createConversationViewClient } from '../src/lib/conversationViewClient'
 import {
   conversationViewPatchSchema,

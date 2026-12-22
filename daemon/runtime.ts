@@ -194,7 +194,6 @@ export async function startOpenPiDaemon(
         : undefined,
       bindProviderOAuth: wired.bindProviderOAuth,
       bindMcpOAuth: wired.bindMcpOAuth,
-      shellDir: options.shellDir,
       webUiDir: options.webUiDir,
       log,
     })
@@ -205,8 +204,7 @@ export async function startOpenPiDaemon(
     // Warm up durable harness before replaying saved gates so parked approvals are immediately visible.
     await hostRef.warmup()
     await hostRef.replayPendingUiGates()
-    const uiMode =
-      options.uiMode ?? (options.webUiDir ? 'renderer' : options.shellDir ? 'pwa' : 'none')
+    const uiMode = options.uiMode ?? (options.webUiDir ? 'renderer' : 'none')
     daemonState = 'running'
     let stopPromise: Promise<void> | null = null
     const stop = (): Promise<void> => {

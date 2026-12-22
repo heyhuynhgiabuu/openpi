@@ -1,4 +1,4 @@
-import type { OpenPiAPI } from '../../../electron/preload'
+import type { OpenPiAPI } from '../ipc/api'
 import type { AppUpdateStatus, WorkbenchContextPayload } from '../ipc'
 
 const noop = () => {}
@@ -25,7 +25,6 @@ const EMPTY_CONTEXT: WorkbenchContextPayload = {
 export function createWebDesktopStubs() {
   return {
     sendPrompt: unavailable('Legacy prompt channel'),
-    exportSessionBundle: unavailable('Session bundle export'),
     revealFile: unavailable('Reveal in file manager'),
     playSoundEffect: async () => undefined,
     checkPiUpdate: async () => ({

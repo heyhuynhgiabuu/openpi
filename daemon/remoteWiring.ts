@@ -12,6 +12,7 @@ import type { NotificationStore } from '../electron/session/notificationStore'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 import type { PermissionStore } from '../electron/services/permissionStore'
 import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
+import { createSessionExportHandler } from './fileExport'
 import { serveAuthorizedFileRequest } from './fileServe'
 import type { FileSessionStore } from './fileSession'
 import type { HeadlessCipherSource } from './keyFile'
@@ -144,14 +145,23 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
 export function buildDaemonFileRoutes(options: {
   fileSessions: FileSessionStore
   auth: RemoteAuth
+  agentDir: string
   dataDir: string
   sessionIndex: SessionIndexStore
+  host: DurableMainHost
   getDb: () => SqliteDatabase | undefined
   servePreview?: (token: string, deviceId: number, response: ServerResponse) => void
 }): Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'> {
   return {
     fileSessions: options.fileSessions,
     servePreview: options.servePreview,
+    serveExport: createSessionExportHandler({
+      agentDir: options.agentDir,
+      isAuthorizedWritableSession: (conversationId) =>
+        isAuthorizedWritableSession(options.sessionIndex, conversationId),
+      exportConversation: (conversationId, targetPath) =>
+        options.host.exportConversation(conversationId, targetPath),
+    }),
     isDeviceActive: (deviceId: number) => options.auth.isDeviceActive(deviceId),
     serveFile: (request: IncomingMessage, response: ServerResponse) =>
       serveAuthorizedFileRequest(

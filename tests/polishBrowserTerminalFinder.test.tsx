@@ -1,6 +1,3 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FilePreviewToolbar } from '../src/components/FilePreviewToolbar'
@@ -11,21 +8,12 @@ import {
   applyTerminalTitleChange,
   type TermTab,
 } from '../src/components/terminal/terminalTabs'
-import { IPC } from '../src/lib/ipc'
 
-const { showItemInFolder } = vi.hoisted(() => ({ showItemInFolder: vi.fn() }))
-vi.mock('electron', () => ({ shell: { showItemInFolder } }))
-
-import { registerRevealFileIpc } from '../electron/ipc/fileReveal'
-
-const tempDirs: string[] = []
 afterEach(() => {
   cleanup()
-  showItemInFolder.mockReset()
-  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
 })
 
-describe('Slice 5: Terminal live title and Reveal in Finder', () => {
+describe('Slice 5: Terminal live title and Reveal in Finder UI', () => {
   it('sanitizes terminal OSC titles and respects tab.renamed and prompt-time CWD re-emits', () => {
     expect(sanitizeTerminalTitle('  vim\u0007\u202e  file.ts  ')).toBe('vim file.ts')
     expect(sanitizeTerminalTitle('   \u0000\u001b  ')).toBeNull()
@@ -38,51 +26,15 @@ describe('Slice 5: Terminal live title and Reveal in Finder', () => {
     expect(titled[0]?.label).toBe('npm test')
     expect(titled[0]?.hasLiveTitle).toBe(true)
 
-    // Same-cwd prompt re-emit preserves live OSC title.
     const sameCwd = applyTerminalCwdChange(titled, 't1', '/tmp/openpi')
     expect(sameCwd[0]?.label).toBe('npm test')
 
-    // Real cd clears live title.
     const changedCwd = applyTerminalCwdChange(titled, 't1', '/tmp/other')
     expect(changedCwd[0]?.label).toBe('shell · other')
     expect(changedCwd[0]?.hasLiveTitle).toBe(false)
 
-    // Renamed tab ignores OSC title changes.
     const renamed = applyTerminalTitleChange(tabs, 't2', 'ignored')
     expect(renamed[1]?.label).toBe('My Custom')
-  })
-
-  it('REVEAL_FILE enforces local workspace confinement and reveals valid paths', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-reveal-'))
-    tempDirs.push(dir)
-    const file = path.join(dir, 'hello.txt')
-    fs.writeFileSync(file, 'hi')
-
-    let activeCwd: string | null = dir
-    const handlers = new Map<string, (e: unknown, raw: unknown) => Promise<void>>()
-    registerRevealFileIpc({
-      ipcMain: {
-        handle: (ch: string, fn: (e: unknown, raw: unknown) => Promise<void>) =>
-          handlers.set(ch, fn),
-      } as never,
-      getCwd: () => activeCwd,
-      getMainWindow: () => null,
-      getGitHost: vi.fn(),
-      confirmHighRiskMutation: vi.fn(),
-    })
-
-    const handler = handlers.get(IPC.REVEAL_FILE)
-    expect(handler).toBeDefined()
-    await handler?.({}, { path: 'hello.txt' })
-    expect(showItemInFolder).toHaveBeenCalledWith(path.resolve(dir, 'hello.txt'))
-
-    await handler?.({}, { path: './' })
-    expect(showItemInFolder).toHaveBeenCalledWith(fs.realpathSync(dir))
-
-    await expect(handler?.({}, { path: '../outside.txt' })).rejects.toThrow('outside workspace')
-
-    activeCwd = 'ssh://box//srv/app'
-    await expect(handler?.({}, { path: 'hello.txt' })).rejects.toThrow('local workspaces')
   })
 
   it('hides Reveal in Finder for remote/readOnly surfaces and shows it for local files', async () => {

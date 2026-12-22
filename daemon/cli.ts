@@ -12,10 +12,6 @@ import { resolveHeadlessHostConfig } from './hostConfig'
 import { attachLogRotationObserver } from './logObserver'
 import { startOpenPiDaemon } from './runtime'
 
-function defaultShellDirFromBundle(): string {
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../pwa')
-}
-
 function defaultWebDirFromBundle(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../renderer')
 }
@@ -109,11 +105,8 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     throw new Error('--local-attach-token requires --socket')
   }
   const noShell = explicitFlags.has('noShell') ? args.noShell : (cfg?.noShell ?? false)
-  const shellDirFlag = explicitFlags.has('shellDir') ? args.shellDir : cfg?.shellDir
   const webDirFlag = explicitFlags.has('webDir') ? args.webDir : cfg?.webDir
-  const ui = explicitFlags.has('ui')
-    ? args.ui
-    : (cfg?.ui ?? (shellDirFlag !== undefined && webDirFlag === undefined ? 'pwa' : 'renderer'))
+  const ui = explicitFlags.has('ui') ? args.ui : (cfg?.ui ?? 'renderer')
   const allowNonLoopback = explicitFlags.has('allowNonLoopback')
     ? args.allowNonLoopback
     : (cfg?.allowNonLoopback ?? false)
@@ -127,9 +120,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
   const cfAccess = resolveCfAccessPair(cfg?.cfAccessTeam, cfg?.cfAccessAud)
 
   const useRendererUi = !noShell && ui === 'renderer'
-  const uiMode: 'renderer' | 'pwa' | 'none' = noShell ? 'none' : useRendererUi ? 'renderer' : 'pwa'
-  const shellDir =
-    noShell || useRendererUi ? undefined : (shellDirFlag ?? defaultShellDirFromBundle())
+  const uiMode: 'renderer' | 'none' = useRendererUi ? 'renderer' : 'none'
   const webUiDir = useRendererUi ? (webDirFlag ?? defaultWebDirFromBundle()) : undefined
 
   let shuttingDown = false
@@ -176,7 +167,6 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
       port,
       socketPath,
       localAttachToken,
-      shellDir,
       webUiDir,
       uiMode,
       workspaces: args.workspaces,

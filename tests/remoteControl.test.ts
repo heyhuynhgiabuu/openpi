@@ -2,11 +2,11 @@ import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SidecarCommand } from '../electron/pi/hostProtocol'
-import { RemoteHost } from '../electron/remote/remoteHost'
-import type { SessionState } from '../electron/session/sessionHost'
+import { RemoteServerHarness } from './helpers/remoteServerHarness'
+import type { SessionState } from '../electron/session/sessionAuth'
 import type { SessionIndexStore } from '../electron/session/sessionIndex'
 
-let activeHost: RemoteHost | null = null
+let activeHost: RemoteServerHarness | null = null
 let activeDb: SqliteDatabase | null = null
 
 afterEach(async () => {
@@ -26,7 +26,7 @@ async function bootRemote(options: { hasSession: boolean; sidecarConnected?: boo
     ? ({ cwd: '/tmp/ws', sessionId: 's1' } as SessionState)
     : null
 
-  const host = new RemoteHost({
+  const host = new RemoteServerHarness({
     sessionIndex: () => ({ database: db }) as unknown as SessionIndexStore,
     sessionAuth: {
       getAgentDir: () => '/nonexistent-agent-dir',

@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isPathInside } from '../electron/services/shellEnv'
+import { isPathInside } from '../daemon/hostConfig'
 
 describe('isPathInside', () => {
   it.each([

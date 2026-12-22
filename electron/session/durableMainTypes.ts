@@ -1,4 +1,3 @@
-import type { WebContents } from 'electron'
 import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
 import type {
   AbortSubmissionResult,
@@ -116,11 +115,6 @@ export interface DurableMainHost {
     conversationId: number,
     options?: { limit?: number; beforeEntryId?: string }
   ): Promise<SessionHistoryPage>
-  subscribeConversationView(
-    conversationId: number,
-    sender: WebContents
-  ): Promise<{ conversationId: number; subscribed: boolean }>
-  unsubscribeConversationView(conversationId: number, senderId: number): Promise<void>
   subscribeActiveConversationView(
     listener: (patch: ConversationViewPatch) => void
   ): Promise<(() => Promise<void>) | null>
@@ -174,7 +168,6 @@ export interface DurableMainHost {
     beforeEntryId: number,
     limit?: number
   ): Promise<ConversationViewLoadOlderResult>
-  cleanupSender(senderId: number): Promise<void>
   authorizeSubagentConversation(
     conversationId: number
   ): Promise<{ rootConversationId: number; ownerTaskId: number; cwd: string } | null>

@@ -22,10 +22,9 @@ export interface OpenPiDaemonOptions {
   readonly controlEnabled?: boolean
   readonly keyFile?: string
   readonly controlSocket?: boolean
-  readonly uiMode?: 'renderer' | 'pwa' | 'none'
+  readonly uiMode?: 'renderer' | 'none'
   readonly workspaces?: readonly string[]
   readonly version?: string
-  readonly shellDir?: string
   readonly webUiDir?: string
   readonly env?: NodeJS.ProcessEnv
   readonly platform?: NodeJS.Platform

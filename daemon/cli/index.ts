@@ -1,7 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pkg from '../../package.json' with { type: 'json' }
-import { runAttachCommand, runMigrateKeyCommand } from './attachAndMigrate'
 import { runBackupCommand, runRestoreCommand } from './backupCommand'
 import { runConfigCommand } from './configCommand'
 import { runDoctorCommand } from './doctorCommand'
@@ -14,7 +13,7 @@ import { runPairCommand, runStatusCommand, runStopCommand } from './statusAndPai
 
 export const OPENPI_USAGE = `Usage: openpi <command> [options]
 
-Everyday CLI for OpenPi headless daemon and desktop thin-shell (source checkout).
+Everyday CLI for OpenPi headless daemon and web workbench (source checkout).
 
 Lifecycle & Pairing:
   daemon [flags]                         Run the daemon in the foreground
@@ -39,11 +38,9 @@ Configuration & Resources:
   devices list [--data-dir <path>] [--json]
   devices revoke <device-id> [--data-dir <path>]
 
-Desktop & Diagnostics:
-  attach [<url|unix://path>] [--data-dir <path>] [--token-file <path>]
+Diagnostics & Backups:
   backup <dest-dir> [--data-dir <path>] [--include-key] [--json]
   restore <backup-dir> [--data-dir <path>] [--force] [--skip-key] [--json]
-  migrate-key <key-file> [--data-dir <path>]
   paths [--data-dir <path>] [--json]
   doctor [--data-dir <path>] [--json]
   version
@@ -123,15 +120,10 @@ async function main(): Promise<number> {
       }
       return 0
     }
-    case 'attach':
-      await runAttachCommand(argv.slice(1), { repoRoot })
-      return 0
     case 'backup':
       return runBackupCommand(argv.slice(1), { version: pkg.version })
     case 'restore':
       return runRestoreCommand(argv.slice(1), { version: pkg.version })
-    case 'migrate-key':
-      return runMigrateKeyCommand(argv.slice(1), { repoRoot })
     case 'paths':
       runPathsCommand(argv.slice(1), { repoRoot, version: pkg.version })
       return 0

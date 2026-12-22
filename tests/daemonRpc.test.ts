@@ -34,11 +34,12 @@ describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
     expect(idx.headers['cache-control']).toBe('no-store')
   })
 
-  it('keeps /index.html returning 501 with no-store and nosniff in PWA shell mode', async () => {
-    const ctx = await setupRpcTestServer({ withShellDir: true })
+  it('returns 404 shell_not_built with no-store and nosniff when web UI is not built', async () => {
+    const ctx = await setupRpcTestServer({})
     contexts.push(ctx)
     const resp = await sendRaw(ctx.server.port, 'GET', '/index.html', {})
-    expect(resp.status).toBe(501)
+    expect(resp.status).toBe(404)
+    expect(JSON.parse(resp.text).error).toBe('shell_not_built')
     expect(resp.headers['cache-control']).toBe('no-store')
     expect(resp.headers['x-content-type-options']).toBe('nosniff')
   })

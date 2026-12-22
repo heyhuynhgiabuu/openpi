@@ -106,7 +106,6 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
 afterEach(() => {
   cleanup()
   resetRuntimeCapabilities()
-  delete window.openpiAttach
   setWindowWidth(1280)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -127,7 +126,7 @@ describe('TopBar web-browser attribute', () => {
       />
     ))
 
-  it('sets data-web-browser only for non-attach web browsers while keeping .topbar-left-zone', () => {
+  it('sets data-web-browser in web mode while keeping .topbar-left-zone', () => {
     setRuntimeCapabilities({ isWebMode: true })
     const web = renderTopBar()
     expect(web.container.querySelector('.topbar')?.getAttribute('data-web-browser')).toBe('true')
@@ -135,17 +134,6 @@ describe('TopBar web-browser attribute', () => {
     expect(web.container.querySelectorAll('.topbar-left-zone button')).toHaveLength(0)
     web.unmount()
 
-    window.openpiAttach = {
-      isLocalSocket: true,
-      loadToken: async () => null,
-      saveToken: asyncNoop,
-      clearToken: asyncNoop,
-    }
-    const attach = renderTopBar()
-    expect(attach.container.querySelector('.topbar')?.getAttribute('data-web-browser')).toBeNull()
-    attach.unmount()
-
-    delete window.openpiAttach
     setRuntimeCapabilities({ isWebMode: false })
     const desktop = renderTopBar()
     expect(desktop.container.querySelector('.topbar')?.getAttribute('data-web-browser')).toBeNull()

@@ -64,7 +64,7 @@ export const controlStatusResultSchema = z.object({
   port: z.number().int().nonnegative(),
   socketPath: z.string().optional(),
   controlSocketPath: z.string(),
-  ui: z.enum(['renderer', 'pwa', 'none']),
+  ui: z.enum(['renderer', 'none']),
   controlEnabled: z.boolean(),
   allowedOrigins: z.array(z.string()),
   cipherSource: z.enum(['key_file', 'credentials_dir', 'env', 'unavailable']),

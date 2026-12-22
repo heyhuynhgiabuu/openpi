@@ -44,8 +44,7 @@ export function TopBar(props: Props) {
     setEditing(false)
   }
 
-  const isWebBrowser = () =>
-    runtimeCapabilities().isWebMode && typeof window !== 'undefined' && !window.openpiAttach
+  const isWebBrowser = () => runtimeCapabilities().isWebMode
 
   return (
     <header class="topbar drag" data-web-browser={isWebBrowser() ? 'true' : undefined}>

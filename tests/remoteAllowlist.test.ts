@@ -59,10 +59,19 @@ describe('remote allowlist', () => {
       ['POST', '/api/files/preview/11111111-1111-4111-8111-111111111111'],
       ['GET', '/api/files/preview/a/b'],
       ['GET', '/api/files/preview/..'],
+      ['POST', '/api/files/export/1'],
+      ['GET', '/api/files/export/1/extra'],
+      ['GET', '/api/files/export/..'],
+      ['GET', '/app.js'],
+      ['GET', '/app.css'],
     ]
     for (const [method, path] of forbidden) {
       expect(matchRemoteRoute(method, path)).toBeNull()
     }
+    const exportMatch = matchRemoteRoute('GET', '/api/files/export/42')
+    expect(exportMatch?.route.handler).toBe('files-export')
+    expect(exportMatch?.route.auth).toBe('file-cookie')
+    expect(exportMatch?.params.id).toBe('42')
   })
 })
 

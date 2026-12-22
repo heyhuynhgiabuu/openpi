@@ -9,12 +9,10 @@
     "openpi": "out/cli/index.js"
   },
   "type": "module",
-  "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build && vite build --config vite.pwa.config.ts && node scripts/build-daemon.mjs",
-    "preview": "electron-vite preview",
-    "package": "npm run build && electron-builder --config electron-builder.json",
+    "dev": "vite",
+    "build": "vite build && node scripts/build-daemon.mjs",
+    "preview": "vite preview",
     "prepare": "git config core.hooksPath .githooks",
     "precommit": "npm run lint",
     "lint": "oxlint && oxfmt --check .",
@@ -22,7 +20,6 @@
     "format": "oxfmt .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke:electron": "npm run build && node scripts/smoke-electron.mjs",
     "smoke:daemon": "npm run build && node scripts/smoke-daemon.mjs",
     "cli:install": "node scripts/install-cli-shim.mjs",
     "test:e2e": "npm run build && playwright test",
@@ -30,9 +27,7 @@
     "release:patch": "node scripts/release.mjs patch",
     "release:minor": "node scripts/release.mjs minor",
     "release:major": "node scripts/release.mjs major",
-    "release:prerelease": "node scripts/release.mjs prerelease",
-    "brew:update": "node scripts/update-brew.mjs",
-    "postinstall": "node scripts/ensure-electron.mjs"
+    "release:prerelease": "node scripts/release.mjs prerelease"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.3",
@@ -68,8 +63,6 @@
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",
     "dompurify": "^3.4.13",
-    "electron-log": "^5.4.3",
-    "electron-updater": "^6.8.9",
     "fuzzysort": "^3.1.0",
     "lucide": "^1.88.0",
     "marked": "^15.0.12",
@@ -87,7 +80,6 @@
     "zod": "^3.25.28"
   },
   "devDependencies": {
-    "@electron/rebuild": "^4.0.4",
     "@oxlint/plugins": "1.81.0",
     "@playwright/test": "^1.59.1",
     "@solidjs/testing-library": "1.0.0-rc.2",
@@ -95,9 +87,6 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.16.0",
     "@types/ws": "^8.18.2",
-    "electron": "^45.6.1",
-    "electron-builder": "^26.8.1",
-    "electron-vite": "^6.0.0",
     "esbuild": "^0.28.2",
     "jsdom": "^26.1.0",
     "oxfmt": "0.66.0",
