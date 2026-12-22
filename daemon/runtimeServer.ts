@@ -106,8 +106,8 @@ export async function startDaemonHttpServer(
       hub: options.hub,
       shellDir: options.shellDir,
       serveWebUi: webUiManifest
-        ? (pathname: string, response: ServerResponse) =>
-            serveWebUiRequest(webUiManifest, pathname, response)
+        ? (request, pathname: string, response: ServerResponse) =>
+            serveWebUiRequest(webUiManifest, pathname, response, request)
         : undefined,
       rpc: buildDaemonRpc(wiringDeps),
       fileRoutes: buildDaemonFileRoutes({
