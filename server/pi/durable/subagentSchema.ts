@@ -17,6 +17,8 @@ const FORBIDDEN_SCHEMA_KEYS: ReadonlySet<string> = new Set([
   '$ref',
   '$dynamicRef',
   '$recursiveRef',
+  'pattern',
+  'patternProperties',
   '__proto__',
   'constructor',
   'prototype',
@@ -39,29 +41,26 @@ function inspectSchemaNode(node: unknown, depth: number, seen: WeakSet<object>):
   if (node === null || typeof node !== 'object') return null
   if (seen.has(node)) return 'Subagent schema must not contain circular references'
   seen.add(node)
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      const err = inspectSchemaNode(item, depth + 1, seen)
+  try {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        const err = inspectSchemaNode(item, depth + 1, seen)
+        if (err) return err
+      }
+      return null
+    }
+    for (const key of Object.getOwnPropertyNames(node)) {
+      if (FORBIDDEN_SCHEMA_KEYS.has(key)) {
+        return `Subagent schema keyword "${key}" is not allowed`
+      }
+      const child = (node as Record<string, unknown>)[key]
+      const err = inspectSchemaNode(child, depth + 1, seen)
       if (err) return err
     }
     return null
+  } finally {
+    seen.delete(node)
   }
-  for (const key of Object.getOwnPropertyNames(node)) {
-    if (FORBIDDEN_SCHEMA_KEYS.has(key)) {
-      return `Subagent schema keyword "${key}" is not allowed`
-    }
-    const child = (node as Record<string, unknown>)[key]
-    if (
-      key === 'pattern' &&
-      typeof child === 'string' &&
-      child.length > SUBAGENT_SCHEMA_MAX_PATTERN_LEN
-    ) {
-      return `Subagent schema regex pattern exceeds ${SUBAGENT_SCHEMA_MAX_PATTERN_LEN} characters`
-    }
-    const err = inspectSchemaNode(child, depth + 1, seen)
-    if (err) return err
-  }
-  return null
 }
 
 /**

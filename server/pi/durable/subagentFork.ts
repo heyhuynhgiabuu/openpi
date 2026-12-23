@@ -48,8 +48,6 @@ export async function findSafeSubagentForkEntry(
 ): Promise<EntryId | undefined> {
   let cursor: Cursor | undefined
   let callEntryId: EntryId | undefined
-  let candidate: EntryId | undefined
-  let latestHeadEntryId: EntryId | undefined
 
   for (let pageIndex = 0; pageIndex < MAX_FORK_SCAN_PAGES; pageIndex += 1) {
     const page = await tx.scanEntries(
@@ -58,9 +56,6 @@ export async function findSafeSubagentForkEntry(
       cursor
     )
     for (const entry of page.items) {
-      if (entry.head !== undefined && latestHeadEntryId === undefined) {
-        latestHeadEntryId = entry.id
-      }
       if (callEntryId === undefined) {
         if (entryHasToolCallId(entry, callId)) {
           callEntryId = entry.id
@@ -69,22 +64,13 @@ export async function findSafeSubagentForkEntry(
       }
       if (entry.id >= callEntryId) continue
       // Skip any assistant entry carrying unresolved tool calls; pick the newest prior safe entry.
-      if (candidate === undefined && !entryHasAssistantToolCalls(entry)) {
-        candidate = entry.id
-        return candidate
+      if (!entryHasAssistantToolCalls(entry)) {
+        return entry.id
       }
     }
     if (!page.next || page.items.length === 0) break
     cursor = page.next
   }
 
-  if (candidate !== undefined) return candidate
-  if (
-    callEntryId !== undefined &&
-    latestHeadEntryId !== undefined &&
-    latestHeadEntryId < callEntryId
-  ) {
-    return latestHeadEntryId
-  }
   return undefined
 }

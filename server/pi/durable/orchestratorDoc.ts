@@ -271,7 +271,7 @@ export async function onForkOrchestratorReset(
   tx: Tx,
   conversation: ConversationRecord
 ): Promise<void> {
-  if (conversation.parent === undefined) return
+  if (conversation.parent === undefined || conversation.owner !== undefined) return
   const orch = await tx.doc(OrchestratorDoc, conversation.id)
   if (!orch.enabled) return
   await applyOrchestratorPhaseInTx(tx, conversation.id, orch, 'plan')
