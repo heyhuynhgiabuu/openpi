@@ -2,11 +2,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
 import { buildSearchRpcMethods } from '../daemon/rpc/searchMethods'
+import { createCocaSearchExtension } from '../server/pi/durable/sessionSearch'
 import { purgeDeletedDurableConversations } from '../server/services/durablePurge'
 import { runMigrations } from '../server/session/sessionMigration'
 import { createSessionSearchIndex } from '../server/session/sessionSearchIndex'
@@ -196,5 +198,86 @@ describe('coca.search edge regressions (SQL join, archived pre-LIMIT, !piExists 
     )
     expect(await findByText('BEST_SNIPPET')).toBeTruthy()
     expect(queryByText('WORSE_SNIPPET')).toBeNull()
+  })
+
+  it('deduplicates chatty conversations pre-LIMIT and denies cross-workspace session_read', async () => {
+    const dir = makeTempDir('coca-fts-sec-')
+    const wsA = path.join(dir, 'wsA')
+    const wsB = path.join(dir, 'wsB')
+    fs.mkdirSync(wsA, { recursive: true })
+    fs.mkdirSync(wsB, { recursive: true })
+    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    try {
+      await runMigrations(db)
+      await db.exec(
+        'create table pi_entries (id integer primary key, conversation_id integer not null, record text not null)'
+      )
+      await db.run(
+        'insert into workspaces(path, display_name) values (?, ?), (?, ?)',
+        wsA,
+        'wsA',
+        wsB,
+        'wsB'
+      )
+      await db.run(
+        `insert into sessions(path, session_id, cwd, workspace_path, title, created_at, updated_at, durable_conversation_id)
+           values ('durable://1', 's1', ?, ?, 'Chatty', '2026-01-01', '2026-01-01', 1),
+                  ('durable://2', 's2', ?, ?, 'Second', '2026-01-01', '2026-01-01', 2),
+                  ('durable://3', 's3', ?, ?, 'OtherWs', '2026-01-01', '2026-01-01', 3)`,
+        wsA,
+        wsA,
+        wsA,
+        wsA,
+        wsB,
+        wsB
+      )
+      for (let i = 1; i <= 4; i += 1) {
+        await db.run(
+          'insert into pi_entries(id, conversation_id, record) values (?, 1, ?)',
+          i,
+          JSON.stringify({
+            kind: 'pi.user',
+            model: [{ role: 'user', content: 'dedup_term dedup_term' }],
+          })
+        )
+      }
+      await db.run(
+        'insert into pi_entries(id, conversation_id, record) values (5, 2, ?), (6, 3, ?)',
+        JSON.stringify({ kind: 'pi.user', model: [{ role: 'user', content: 'dedup_term' }] }),
+        JSON.stringify({ kind: 'pi.user', model: [{ role: 'user', content: 'secret_other_ws' }] })
+      )
+      const index = createSessionSearchIndex(db)
+      const hits = await index.search({ query: 'dedup_term', workspacePath: wsA, limit: 2 })
+      expect(hits.map((h) => h.conversationId).sort((a, b) => a - b)).toEqual([1, 2])
+
+      const wsByConv = new Map<number, string>([
+        [1, wsA],
+        [2, wsA],
+        [3, wsB],
+      ])
+      const ext = createCocaSearchExtension({
+        searchIndex: index,
+        getWorkspacePath: (id) => wsByConv.get(id) ?? null,
+        isAuthorizedConversation: (id) => wsByConv.has(id),
+      })
+      const readTool = ext.tools?.find((t) => t.name === 'session_read')
+      const searchTool = ext.tools?.find((t) => t.name === 'session_search')
+      expect(JSON.stringify(searchTool?.parameters)).not.toContain('"all"')
+      const fakeApi = { conversationId: 1 } as never
+      // SAFETY: `readTool` was matched strictly by `name === 'session_read'`.
+      const readExec = readTool?.execute as unknown as (
+        args: { conversationId?: number; startEntryId?: number; limit?: number },
+        api: typeof fakeApi,
+        ctx: typeof BACKGROUND_CONTEXT
+      ) => Promise<{ isError?: boolean; output: unknown }>
+      const denied = await readExec({ conversationId: 3, limit: 5 }, fakeApi, BACKGROUND_CONTEXT)
+      expect(denied.isError).toBe(true)
+      expect(JSON.stringify(denied.output)).not.toContain('secret_other_ws')
+      const allowed = await readExec({ conversationId: 2, limit: 5 }, fakeApi, BACKGROUND_CONTEXT)
+      expect(allowed.isError).toBeFalsy()
+      expect(JSON.stringify(allowed.output)).toContain('dedup_term')
+    } finally {
+      await db.close()
+    }
   })
 })

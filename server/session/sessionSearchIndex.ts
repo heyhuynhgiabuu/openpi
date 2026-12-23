@@ -66,6 +66,9 @@ export interface SessionSearchIndex {
 }
 
 export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): SessionSearchIndex {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(prefix)) {
+    throw new Error(`Invalid SQLite schema prefix: ${prefix}`)
+  }
   const entriesTable = `${prefix}entries`
   const conversationsTable = `${prefix}conversations`
   let syncChain: Promise<number> = Promise.resolve(0)
@@ -199,21 +202,30 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
         )
       }
       params.push(limit)
-      const sql = hasSessions
+      const innerSql = hasSessions
         ? `select session_search_fts.conversation_id, session_search_fts.entry_id,
                   s.workspace_path, session_search_fts.role, s.title,
-                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet
+                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet,
+                  bm25(session_search_fts) as score
            from session_search_fts
            join sessions s on s.durable_conversation_id = session_search_fts.conversation_id
-           where ${clauses.join(' and ')}
-           order by bm25(session_search_fts)
-           limit ?`
+           where ${clauses.join(' and ')}`
         : `select conversation_id, entry_id, workspace_path, role, title,
-                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet
+                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet,
+                  bm25(session_search_fts) as score
            from session_search_fts
-           where ${clauses.join(' and ')}
-           order by bm25(session_search_fts)
-           limit ?`
+           where ${clauses.join(' and ')}`
+      const sql =
+        input.conversationId !== undefined
+          ? `${innerSql} order by score asc limit ?`
+          : `select conversation_id, entry_id, workspace_path, role, title, snippet
+             from (
+               select *, row_number() over (partition by conversation_id order by score asc) as rn
+               from (${innerSql})
+             )
+             where rn = 1
+             order by score asc, entry_id desc
+             limit ?`
       const rows = await db.all<Record<string, unknown>>(sql, ...params)
       const hits: SessionSearchHit[] = []
       for (const row of rows) {
@@ -248,6 +260,7 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
         if (rows.length === 0) break
         let lastId = minId
         for (const row of rows) {
+          if (typeof row.id === 'number' && Number.isInteger(row.id)) lastId = row.id
           const parsed = entryRowSchema.safeParse(row)
           if (!parsed.success) continue
           lastId = parsed.data.id

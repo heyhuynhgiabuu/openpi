@@ -12,23 +12,24 @@ export interface SessionSearchToolDeps {
 
 /**
  * First-party durable extension `coca.search`:
- * - `session_search`: searches past durable entries (defaulting to current conversation or
- *   workspace; explicit `scope: 'all'` searches all non-deleted, non-subagent sessions).
+ * - `session_search`: searches past durable entries strictly within the current conversation or
+ *   caller workspace (cross-workspace `scope: 'all'` is intentionally omitted so prompt injection
+ *   cannot exfiltrate other workspaces).
  * - `session_read`: reads bounded entry history (including pre-compaction entries) strictly
- *   authorized for active, non-deleted, non-subagent conversations.
+ *   authorized for active, non-deleted, non-subagent conversations in the caller's workspace.
  */
 export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
   const searchTool = defineTool({
     name: 'session_search',
     description:
-      'Search prior messages (including pre-compaction history) using SQLite FTS5. Defaults to the current conversation; pass scope="workspace" or scope="all" to search across sessions.',
+      'Search prior messages (including pre-compaction history) using SQLite FTS5. Defaults to the current conversation; pass scope="workspace" to search other sessions in the current workspace.',
     deferred: true,
     callers: ['model'],
     replay: 'safe',
     parameters: obj({
       query: str({ description: 'Search terms (matched literally).', minLength: 1 }),
       scope: opt(
-        oneOf(['conversation', 'workspace', 'all'], {
+        oneOf(['conversation', 'workspace'], {
           description: 'Search scope (default: "conversation").',
         })
       ),
@@ -44,20 +45,25 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
         workspacePath?: string
         limit: number
       } = { query: params.query, limit }
+      let callerWs: string | null = null
       if (scope === 'conversation') {
         queryInput.conversationId = convId
-      } else if (scope === 'workspace') {
-        const ws = deps.getWorkspacePath(convId)
-        if (!ws) {
+      } else {
+        callerWs = deps.getWorkspacePath(convId)
+        if (!callerWs) {
           return {
             output: [{ type: 'text', text: 'Current conversation has no workspace path.' }],
             isError: true,
           }
         }
-        queryInput.workspacePath = ws
+        queryInput.workspacePath = callerWs
       }
       const hits = await deps.searchIndex.search(queryInput)
-      const filtered = hits.filter((hit) => deps.isAuthorizedConversation(hit.conversationId))
+      const filtered = hits.filter(
+        (hit) =>
+          deps.isAuthorizedConversation(hit.conversationId) &&
+          (scope === 'conversation' || deps.getWorkspacePath(hit.conversationId) === callerWs)
+      )
       const text =
         filtered.length === 0
           ? 'No matching session entries found.'
@@ -77,7 +83,7 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
   const readTool = defineTool({
     name: 'session_read',
     description:
-      'Read a bounded range of entries (including pre-compaction history) from an authorized non-deleted session.',
+      'Read a bounded range of entries (including pre-compaction history) from an authorized non-deleted session in the current workspace.',
     deferred: true,
     callers: ['model'],
     replay: 'safe',
@@ -87,11 +93,22 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
       limit: opt(int({ description: 'Max entries to return (1-20, default 10).' })),
     }),
     execute: async (params, api) => {
-      const targetId = params.conversationId ?? Number(api.conversationId)
+      const callerId = Number(api.conversationId)
+      const targetId = params.conversationId ?? callerId
       if (!deps.isAuthorizedConversation(targetId)) {
         return {
           output: [{ type: 'text', text: `Conversation ${targetId} is not authorized.` }],
           isError: true,
+        }
+      }
+      if (targetId !== callerId) {
+        const callerWs = deps.getWorkspacePath(callerId)
+        const targetWs = deps.getWorkspacePath(targetId)
+        if (!callerWs || !targetWs || callerWs !== targetWs) {
+          return {
+            output: [{ type: 'text', text: 'Cross-workspace session reads are not permitted.' }],
+            isError: true,
+          }
         }
       }
       const limit = Math.min(Math.max(params.limit ?? 10, 1), 20)

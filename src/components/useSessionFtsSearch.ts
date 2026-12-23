@@ -1,5 +1,6 @@
 import { createSignal, createTrackedEffect, onSettled } from 'solid-js'
 import type { SessionSearchHit } from '../lib/ipc/sessionSearch'
+import { SESSION_SEARCH_MAX_QUERY_LEN } from '../lib/ipc/sessionSearch'
 
 const SEARCH_DEBOUNCE_MS = 120
 
@@ -26,8 +27,9 @@ export function useSessionFtsSearch(getQuery: () => string, getCwd: () => string
     const searchFn = window.openpi.searchSessionsFts
     setHits([])
     if (!q || q.length < 2 || !searchFn) return
+    const boundedQuery = q.slice(0, SESSION_SEARCH_MAX_QUERY_LEN)
     const timer = setTimeout(() => {
-      void searchFn({ query: q, workspacePath: cwd ?? undefined, limit: 8 })
+      void searchFn({ query: boundedQuery, workspacePath: cwd || undefined, limit: 8 })
         .then((next) => {
           if (!mounted || currentId !== requestId) return
           setHits(next)

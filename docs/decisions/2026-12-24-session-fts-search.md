@@ -23,5 +23,5 @@
 3. **UI RPC & First-Party Durable Extension (`coca.search`):**
    - `sessions.searchFts` (`access: 'read'`, Zod-validated) powers workbench session content search.
    - `coca.search` exposes `session_search` and `session_read` (`deferred: true`, `callers: ['model']`).
-   - `session_search` defaults to the active conversation or workspace (explicit `scope: 'conversation' | 'workspace' | 'all'`), capping hit count and snippet length to limit prompt-injection blast radius.
-   - `session_read` reads bounded entry ranges (including pre-compaction history) strictly authorized for active, non-deleted, non-subagent conversations.
+   - `session_search` restricts recall strictly to the caller's conversation or workspace (`scope: 'conversation' | 'workspace'`; cross-workspace `scope: 'all'` is not exposed to the model) and caps hit count and snippet length to limit prompt-injection blast radius.
+   - `session_read` reads bounded entry ranges (including pre-compaction history) strictly authorized for active, non-deleted, non-subagent conversations inside the caller's workspace (cross-workspace reads fail closed).
