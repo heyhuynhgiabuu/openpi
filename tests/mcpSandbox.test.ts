@@ -176,6 +176,7 @@ describe('stdio MCP sandbox confinement', () => {
       probe: () => ({ active: true, backend: 'linux-bwrap', scope: 'filesystem' }),
     })
     expect(linuxWrapped.sandboxed).toBe(true)
+    expect(linuxWrapped.cwd).toContain('coca-mcp-')
     expect(linuxWrapped.command).toBe(fakeBwrap)
     expect(linuxWrapped.args).toContain('--die-with-parent')
     expect(linuxWrapped.args.slice(-3)).toEqual(['--', 'uvx', 'mcp-server'])
@@ -191,7 +192,10 @@ describe('stdio MCP sandbox confinement', () => {
       const wrapped = wrapStdioMcpCommand({
         name: 'real-global',
         command: process.execPath,
-        args: ['-e', 'process.stdout.write("OK:" + process.env.TMPDIR)'],
+        args: [
+          '-e',
+          'process.stdout.write(JSON.stringify({ tmp: process.env.TMPDIR, cwd: process.cwd(), canary: process.env.COCA_CANARY ?? null }))',
+        ],
         cwd: undefined,
         processEnv: { PATH: process.env.PATH ?? '/usr/bin', COCA_CANARY: 'hidden' },
         serverEnv: {},
@@ -200,10 +204,15 @@ describe('stdio MCP sandbox confinement', () => {
         baseTmpDir: tmp,
       })
       const out = execFileSync(wrapped.command, wrapped.args, {
+        cwd: wrapped.cwd,
         env: wrapped.env,
         encoding: 'utf8',
       })
-      expect(out).toBe(`OK:${wrapped.env.TMPDIR}`)
+      expect(JSON.parse(out)).toEqual({
+        tmp: wrapped.env.TMPDIR,
+        cwd: wrapped.cwd,
+        canary: null,
+      })
     }
   )
 })

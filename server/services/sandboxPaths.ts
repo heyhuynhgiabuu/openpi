@@ -127,7 +127,9 @@ function errorCode(error: unknown): string | undefined {
 export function assertSafeOwnedDir(dir: string, realRoot: string, label = 'sandbox'): string {
   const st = fs.lstatSync(dir)
   if (st.isSymbolicLink() || !st.isDirectory()) {
-    throw new Error(`Refusing unsafe ${label} directory "${dir}" (symlink or non-directory)`)
+    throw new Error(
+      `Refusing unsafe ${label} directory "${dir}" (must be a real directory, not a symlink)`
+    )
   }
   const currentUid = typeof process.getuid === 'function' ? process.getuid() : null
   if (currentUid !== null && st.uid !== currentUid) {
