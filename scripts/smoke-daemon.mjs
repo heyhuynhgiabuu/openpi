@@ -107,6 +107,14 @@ try {
       `Expected 200 image/svg+xml on /favicon.svg, got ${faviconRes.status} (${faviconRes.headers.get('content-type')})`
     )
   }
+  for (const iconRoute of ['/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']) {
+    const iconRes = await fetch(`${started.endpoint}${iconRoute}`)
+    if (iconRes.status !== 200 || iconRes.headers.get('content-type') !== 'image/png') {
+      throw new Error(
+        `Expected 200 image/png on ${iconRoute}, got ${iconRes.status} (${iconRes.headers.get('content-type')})`
+      )
+    }
+  }
   const assetMatch = /\.?(\/assets\/[A-Za-z0-9._-]+\.js)/.exec(shellHtml)
   if (!assetMatch) {
     throw new Error(`Expected hashed JS asset link in renderer index.html:\n${shellHtml}`)

@@ -57,6 +57,7 @@ describe('usageExport', () => {
     }
 
     const csv = buildUsageCsvContent(summary, 'All projects')
+    expect(csv).toContain('# Coca usage export')
     expect(csv).toContain('section,date,model')
     expect(csv).toContain('daily,2026-06-01')
     expect(csv).toContain('model,,gpt-4o,openai')

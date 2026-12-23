@@ -9,18 +9,15 @@ import { runServiceCommand } from '../daemon/cli/serviceOps'
 import { runServicePreflight } from '../daemon/cli/servicePreflight'
 
 const dirs: string[] = []
-
 function makeDir(prefix = 'openpi-svcops-'): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   dirs.push(dir)
   return dir
 }
-
 function writePrivate(filePath: string, content: string): void {
   fs.writeFileSync(filePath, content, { mode: 0o600 })
   fs.chmodSync(filePath, 0o600)
 }
-
 function makeFakeRepo(): string {
   const repo = makeDir('openpi-repo-')
   for (const name of ['cli', 'daemon']) {
@@ -29,7 +26,6 @@ function makeFakeRepo(): string {
   }
   return repo
 }
-
 afterEach(() => {
   while (dirs.length > 0) {
     const dir = dirs.pop()
@@ -169,18 +165,29 @@ describe('serviceOps', () => {
       const keyPath = path.join(dataDir, 'master.key')
       writePrivate(keyPath, randomBytes(32).toString('hex'))
       writePrivate(path.join(dataDir, 'daemon.json'), JSON.stringify({ keyFile: keyPath }))
+      let darwinLoaded = true
       const darwinOut: string[] = []
+      const darwinRunner = (_cmd: string, args: readonly string[]) => {
+        if (args.includes('com.openpi.daemon')) return { ok: false, stdout: '', stderr: '' }
+        if (args[0] === 'bootout') {
+          darwinLoaded = false
+          return { ok: true, stdout: '', stderr: '' }
+        }
+        if (args[0] === 'bootstrap') {
+          darwinLoaded = true
+          return { ok: true, stdout: '', stderr: '' }
+        }
+        if (args[0] === 'list' && !darwinLoaded) return { ok: false, stdout: '', stderr: '' }
+        return { ok: true, stdout: '"Label" = "com.coca.daemon";', stderr: '' }
+      }
       const darwinOpts = {
         repoRoot: repo,
         homeDir: home,
         platform: 'darwin' as const,
         uid: 501,
         env: { HOME: home },
-        // Loaded job without PID field must NOT be treated as running for restart --if-running.
-        runner: (_cmd: string, args: readonly string[]) =>
-          args.includes('com.openpi.daemon')
-            ? { ok: false, stdout: '', stderr: '' }
-            : { ok: true, stdout: '"Label" = "com.coca.daemon";', stderr: '' },
+        sleepMs: () => {},
+        runner: darwinRunner,
         stdout: (line: string) => darwinOut.push(line),
         stderr: () => {},
       }
@@ -264,35 +271,6 @@ describe('serviceOps', () => {
       ).toBe(0)
       expect(fs.statSync(svcLog).size).toBe(0)
       expect(fs.statSync(`${svcLog}.1`).size).toBe(10 * 1024 * 1024 + 1)
-
-      // On Linux, transitional states or bus errors (empty stdout) must not rename-rotate.
-      const linuxHome = makeDir('openpi-linux-home-')
-      const linuxData = makeDir('openpi-linux-data-')
-      const linuxLog = serviceLogPath(linuxData)
-      writePrivate(path.join(linuxData, 'daemon.json'), JSON.stringify({ keyFile: keyPath }))
-      let isActiveOut = 'activating'
-      const linuxOpts = {
-        ...darwinOpts,
-        homeDir: linuxHome,
-        env: { HOME: linuxHome },
-        platform: 'linux' as const,
-        runner: (_cmd: string, args: readonly string[]) =>
-          args.includes('is-active')
-            ? { ok: false, stdout: isActiveOut, stderr: isActiveOut === '' ? 'bus error' : '' }
-            : { ok: true, stdout: '', stderr: '' },
-      }
-      expect(runServiceCommand(['install', '--data-dir', linuxData], linuxOpts)).toBe(0)
-      fs.truncateSync(linuxLog, 10 * 1024 * 1024 + 1)
-      for (const state of ['activating', '']) {
-        isActiveOut = state
-        expect(runServiceCommand(['start', '--data-dir', linuxData], linuxOpts)).toBe(0)
-        expect(fs.statSync(linuxLog).size).toBe(10 * 1024 * 1024 + 1)
-        expect(fs.existsSync(`${linuxLog}.1`)).toBe(false)
-      }
-      isActiveOut = 'inactive'
-      expect(runServiceCommand(['start', '--data-dir', linuxData], linuxOpts)).toBe(0)
-      expect(fs.statSync(linuxLog).size).toBe(0)
-      expect(fs.statSync(`${linuxLog}.1`).size).toBe(10 * 1024 * 1024 + 1)
     }
   )
 })

@@ -121,7 +121,8 @@ async function parseErrorPayload(response: Response): Promise<{ code: string; me
  */
 export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
   const baseUrl = normalizeBaseUrl(options.baseUrl)
-  const fetchFn = options.fetchImpl ?? globalThis.fetch
+  const fetchFn: typeof fetch =
+    options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
 
   const authHeaders = (includeJson: boolean): Record<string, string> => {
     const headers: Record<string, string> = {}

@@ -217,4 +217,81 @@ describe('createDaemonClient against real startRemoteServer + SseHub', () => {
     await expect(client.rpc('app.info', {})).rejects.toBeInstanceOf(DaemonRpcError)
     expect(onUnauthorized).toHaveBeenCalledTimes(1)
   })
+
+  it('does not invoke default fetch with an illegal receiver on ticket, upload, or SSE requests', async () => {
+    const json = (payload: Record<string, unknown>) =>
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    function strictFetch(
+      this: typeof globalThis | undefined,
+      input: RequestInfo | URL
+    ): Promise<Response> {
+      if (this !== globalThis) {
+        return Promise.reject(
+          new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+        )
+      }
+      const url = input instanceof URL ? input.href : typeof input === 'string' ? input : input.url
+      if (url.endsWith('/api/pty/ticket')) {
+        return Promise.resolve(
+          json({ ok: true, ticket: 't-pty', expiresAt: 1_900_000_000, ttlSeconds: 30 })
+        )
+      }
+      if (url.endsWith('/api/uploads/ticket')) {
+        return Promise.resolve(
+          json({
+            ok: true,
+            ticket: 't-up',
+            uploadUrl: '/api/uploads/t-up',
+            expiresAt: 1_900_000_000,
+            ttlSeconds: 30,
+            maxBytes: 8_388_608,
+          })
+        )
+      }
+      if (url.endsWith('/api/uploads/t-up')) {
+        return Promise.resolve(json({ ok: true, uploadId: 'u-1', mimeType: 'image/png', size: 3 }))
+      }
+      if (url.endsWith('/api/events')) {
+        return Promise.resolve(new Response('not found', { status: 404 }))
+      }
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    }
+    vi.stubGlobal('fetch', strictFetch)
+    try {
+      const client = createDaemonClient({ baseUrl: 'https://coca.example', getToken: () => 'tok' })
+      expect((await client.requestPtyTicket('/repo', 80, 24)).ticket).toBe('t-pty')
+      expect(
+        (
+          await client.requestUploadTicket({
+            cwd: '/repo',
+            fileName: 'a.png',
+            mimeType: 'image/png',
+            size: 3,
+          })
+        ).ticket
+      ).toBe('t-up')
+      expect(
+        (await client.uploadTicketBytes('t-up', 'image/png', new Uint8Array([1, 2, 3]))).uploadId
+      ).toBe('u-1')
+      const { openDaemonSseStream } = await import('../src/lib/daemon/sseStream')
+      const sseFrames: SseFrame[] = []
+      const stop = openDaemonSseStream({
+        url: 'https://coca.example/api/events',
+        getToken: () => 'tok',
+        onFrame: (frame) => sseFrames.push(frame),
+      })
+      try {
+        await vi.waitFor(() => {
+          expect(sseFrames).toEqual([{ event: 'not_found', data: {} }])
+        })
+      } finally {
+        stop()
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

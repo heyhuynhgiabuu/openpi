@@ -14,8 +14,21 @@ export interface BackendCtx {
   readonly filePath: string
   readonly uid: number | undefined
   readonly runner: ServiceRunner
+  readonly sleepMs?: (ms: number) => void
   readonly writeOut: (line: string) => void
   readonly writeErr: (line: string) => void
+}
+
+const LAUNCHD_UNLOAD_POLL_MS = 100
+const LAUNCHD_UNLOAD_MAX_POLLS = 25
+const LAUNCHD_BOOTSTRAP_RETRY_MS = 200
+const MAX_SYNC_SLEEP_MS = 5_000
+
+const SYNC_SLEEP_ARRAY = new Int32Array(new SharedArrayBuffer(4))
+
+function defaultSleepMs(ms: number): void {
+  if (!Number.isFinite(ms) || ms <= 0) return
+  Atomics.wait(SYNC_SLEEP_ARRAY, 0, 0, Math.min(Math.ceil(ms), MAX_SYNC_SLEEP_MS))
 }
 
 export function defaultServiceRunner(cmd: string, args: readonly string[]): ServiceCommandResult {
@@ -56,26 +69,49 @@ export function queryServiceState(ctx: BackendCtx): string {
 
 export function loadInstalledService(ctx: BackendCtx): number {
   if (ctx.platform === 'darwin') {
+    const sleep = ctx.sleepMs ?? defaultSleepMs
+    const isLoaded = () => ctx.runner('launchctl', ['list', LAUNCHD_LABEL]).ok
     const target = ctx.uid !== undefined ? `gui/${ctx.uid}` : null
     let bootErr = ''
     if (target) {
-      ctx.runner('launchctl', ['bootout', `${target}/${LAUNCHD_LABEL}`])
-      const boot = ctx.runner('launchctl', ['bootstrap', target, ctx.filePath])
-      if (boot.ok) {
+      if (isLoaded()) {
+        const out = ctx.runner('launchctl', ['bootout', `${target}/${LAUNCHD_LABEL}`])
+        let unloaded = !isLoaded()
+        for (let attempt = 0; !unloaded && attempt < LAUNCHD_UNLOAD_MAX_POLLS; attempt += 1) {
+          sleep(LAUNCHD_UNLOAD_POLL_MS)
+          unloaded = !isLoaded()
+        }
+        if (!unloaded) {
+          if (out.stderr) ctx.writeErr(out.stderr)
+          ctx.writeErr(
+            `Failed to unload existing LaunchAgent (${LAUNCHD_LABEL}) before reload; try again after launchctl bootout ${target}/${LAUNCHD_LABEL}.`
+          )
+          return 1
+        }
+      }
+      let boot = ctx.runner('launchctl', ['bootstrap', target, ctx.filePath])
+      if (!boot.ok) {
+        sleep(LAUNCHD_BOOTSTRAP_RETRY_MS)
+        boot = ctx.runner('launchctl', ['bootstrap', target, ctx.filePath])
+      }
+      if (boot.ok && isLoaded()) {
         ctx.writeOut('Started Coca background service (launchd).')
         return 0
       }
-      bootErr = boot.stderr
+      bootErr = boot.stderr || `LaunchAgent (${LAUNCHD_LABEL}) did not register after bootstrap.`
     }
     const loaded = ctx.runner('launchctl', ['load', '-w', ctx.filePath])
-    if (loaded.ok) {
+    if (loaded.ok && isLoaded()) {
       ctx.writeOut('Started Coca background service (launchd).')
       return 0
     }
     if (loaded.stderr && loaded.stderr !== bootErr) ctx.writeErr(loaded.stderr)
     if (bootErr) ctx.writeErr(bootErr)
+    if (loaded.ok) {
+      ctx.writeErr(`LaunchAgent (${LAUNCHD_LABEL}) is still not loaded after launchctl load -w.`)
+    }
     ctx.writeErr(
-      `Could not load LaunchAgent. Run: launchctl load -w ${JSON.stringify(ctx.filePath)}`
+      `Could not load LaunchAgent. Run: launchctl bootstrap gui/${ctx.uid ?? '$(id -u)'} ${JSON.stringify(ctx.filePath)}`
     )
     return 1
   }
