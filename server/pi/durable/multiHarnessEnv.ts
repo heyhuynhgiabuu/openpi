@@ -134,8 +134,13 @@ export function createMultiHarnessEnvController(
       if (parentId === undefined) return
       let parentState = envStates.get(Number(parentId))
       if (!parentState) {
-        const parentDoc = await tx.doc(WorkspaceEnvDoc, parentId)
-        parentState = parentDoc.env
+        if (conversation.parent?.conversationId === parentId) {
+          const forkedDoc = await tx.doc(WorkspaceEnvDoc, conversation.id)
+          parentState = forkedDoc.env
+        } else {
+          const parentDoc = await tx.doc(WorkspaceEnvDoc, parentId)
+          parentState = parentDoc.env
+        }
         envStates.set(Number(parentId), parentState)
       }
       const childId = Number(conversation.id)

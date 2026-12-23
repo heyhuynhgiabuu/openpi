@@ -1,12 +1,19 @@
+import type { JsonValue } from '@earendil-works/chord/json'
 import {
-  AssistantEntry,
   configure,
   defineExtension,
   defineTool,
   type Extension,
   type ToolRegistration,
 } from '@earendil-works/pi-durable'
-import { num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
+import { num, obj, oneOf, opt, str, unknown } from '@earendil-works/pi-schema'
+import { findSafeSubagentForkEntry } from './subagentFork'
+import {
+  appendSchemaInstruction,
+  compileSubagentOutputSchema,
+  readSubagentAnswer,
+  validateAndRepairSubagentOutput,
+} from './subagentSchema'
 import {
   buildChildAgentChange,
   SUBAGENTS_EXTENSION_NAME,
@@ -37,26 +44,28 @@ import {
 } from './subagentForeground'
 import { parseThinkingLevel, resolveSubagentModelPlan } from './subagentModels'
 import { writeSubagentPresetBounds } from './subagentPolicy'
-import { messageText } from './text'
 
 export { SubagentAnchorTask, SubagentRegistryDoc }
 
 const runParams = obj({
-  title: opt(
-    str({
-      description:
-        'Short 2-5 word Title Case role/display title shown in the UI (e.g. "Codebase Explorer", "PR Diff Reviewer", "CSS Layout Auditor"). Always provide a distinct title so sibling subagents are easy to tell apart.',
-    })
-  ),
+  title: opt(str({ description: 'Short 2-5 word Title Case role/display title for the UI.' })),
   task: str({ description: 'Task prompt for the foreground subagent', minLength: 1 }),
   preset: opt(str({ description: 'Optional agent preset name from .pi/agents/*.md' })),
+  context: opt(
+    oneOf(['fresh', 'fork'], {
+      description: '"fresh" (default) starts clean; "fork" inherits history before this call.',
+    })
+  ),
+  schema: opt(
+    unknown({ description: 'Optional JSON Schema for reply (no $ref, <=16 KiB, depth <=8).' })
+  ),
   thinking: opt(
     oneOf(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], {
       description: 'Optional thinking level applied only when preset/settings omit thinking',
     })
   ),
 })
-const runOutput = obj({ status: str(), conversationId: num(), answer: str() })
+const runOutput = obj({ status: str(), conversationId: num(), answer: str(), data: opt(unknown()) })
 
 /**
  * Native Durable subagents extension (`openpi.subagents`):
@@ -107,30 +116,45 @@ export function createSubagentsExtension(
       const presetName = preset?.name ?? args.preset ?? null
       const title = normalizeSubagentTitle(args.title)
       const taskPreview = summarizeTaskPreview(args.task)
+      const compiledSchema =
+        args.schema !== undefined ? compileSubagentOutputSchema(args.schema) : undefined
+      if (compiledSchema && !compiledSchema.ok) {
+        return { output: [{ type: 'text', text: compiledSchema.error }], isError: true }
+      }
+      const effectiveTask = compiledSchema?.ok
+        ? appendSchemaInstruction(args.task, compiledSchema.json)
+        : args.task
+      const wantsFork = args.context === 'fork'
       // Resolve before `api.commit` because `ensureState` reads snapshots on the Session line.
       const foreign = foreignExtensionsFor
         ? await foreignExtensionsFor(parentAgent.cwd, resolveCtx)
         : undefined
       const childId = await api.commit(async (tx) => {
         const existing = (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0]
-        const targetId =
-          existing !== undefined
-            ? existing.id
-            : (await tx.createConversation({ ownership: { kind: 'task', taskId: api.taskId } })).id
-        if (existing === undefined) {
-          const modelOverride = primary
-            ? { model: primary.ref, thinkingLevel: primary.thinkingLevel }
-            : undefined
-          await configure(
-            tx,
-            targetId,
-            buildChildAgentChange(preset, parentAgent, foreign, modelOverride)
-          )
-          await writeSubagentPresetBounds(tx, targetId, preset)
-        }
+        if (existing !== undefined) return existing.id
+        const ownership = { kind: 'task' as const, taskId: api.taskId }
+        const forkAt = wantsFork
+          ? await findSafeSubagentForkEntry(tx, api.conversationId, api.callId)
+          : undefined
+        const created =
+          forkAt !== undefined
+            ? await tx.forkConversation(api.conversationId, forkAt, { ownership })
+            : await tx.createConversation({ ownership })
+        const modelOverride = primary
+          ? { model: primary.ref, thinkingLevel: primary.thinkingLevel }
+          : undefined
+        await configure(
+          tx,
+          created.id,
+          buildChildAgentChange(preset, parentAgent, foreign, modelOverride)
+        )
+        await writeSubagentPresetBounds(tx, created.id, preset)
+        return created.id
+      }, context)
+      await api.commit(async (tx) => {
         const runEntry: ForegroundSubagentEntry = {
           taskId: api.taskId,
-          conversationId: targetId,
+          conversationId: childId,
           preset: presetName,
           taskPreview,
           status: 'running',
@@ -142,7 +166,6 @@ export function createSubagentsExtension(
           runEntry.thinkingLevel = primary.thinkingLevel
         }
         await recordForegroundRunStart(tx, api.conversationId, runEntry)
-        return targetId
       }, context)
 
       const startDetails: Record<string, string | number | null> = {
@@ -165,33 +188,44 @@ export function createSubagentsExtension(
         }
       }
 
-      const { settled, usedCandidate, trail } = await runForegroundWithFailover({
+      const initialRun = await runForegroundWithFailover({
         child,
         childId,
-        task: args.task,
+        task: effectiveTask,
         candidates: plan.candidates,
         startDetails,
         api,
         context,
       })
+      const { usedCandidate, trail } = initialRun
+      const checked = compiledSchema?.ok
+        ? await validateAndRepairSubagentOutput({
+            compiledSchema,
+            settled: initialRun.settled,
+            child,
+            api,
+            context,
+          })
+        : {
+            settled: initialRun.settled,
+            answer: await readSubagentAnswer(initialRun.settled, api, context),
+            data: undefined,
+            schemaError: undefined,
+          }
+      const { settled, answer, data: structuredData, schemaError } = checked
 
       const runStatus: Exclude<ForegroundSubagentStatus, 'running'> =
-        settled.status === 'done'
+        settled.status === 'done' && !schemaError
           ? 'completed'
           : settled.status === 'unanswered' && settled.reason === 'aborted'
             ? 'aborted'
             : 'failed'
       const failure =
-        settled.status === 'unanswered' && settled.reason !== 'aborted' ? settled.reason : undefined
-      const answer = await api.commit(async (tx) => {
-        let text = ''
-        if (settled.status === 'done' && settled.type === 'input') {
-          const entry = await tx.entry(AssistantEntry, settled.answer)
-          text = messageText(entry?.model?.[0]) ?? ''
-        } else if (settled.status === 'done' && settled.type === 'continue') {
-          const entry = await tx.entry(AssistantEntry, settled.answer)
-          text = messageText(entry?.model?.[0]) ?? ''
-        }
+        schemaError ??
+        (settled.status === 'unanswered' && settled.reason !== 'aborted'
+          ? settled.reason
+          : undefined)
+      await api.commit(async (tx) => {
         const settledUpdate: {
           status: Exclude<ForegroundSubagentStatus, 'running'>
           completedAt: number
@@ -207,14 +241,19 @@ export function createSubagentsExtension(
         }
         if (trail.length > 0) settledUpdate.failoverTrail = trail
         await recordForegroundRunSettled(tx, api.conversationId, api.taskId, settledUpdate)
-        return text
       }, context)
 
       const finalAnswer =
         settled.status === 'done' && trail.length > 0 && usedCandidate
           ? `${answer}\n\n${fallbackSuccessNotice(usedCandidate.label, trail)}`.trim()
           : answer
-      const payload = { status: settled.status, conversationId: childId, answer: finalAnswer }
+      const payload: {
+        status: string
+        conversationId: number
+        answer: string
+        data?: JsonValue
+      } = { status: settled.status, conversationId: childId, answer: finalAnswer }
+      if (structuredData !== undefined) payload.data = structuredData
       const endDetails: Record<string, string | number | null> = {
         conversationId: childId,
         preset: presetName,
@@ -225,6 +264,15 @@ export function createSubagentsExtension(
       if (usedCandidate) {
         endDetails.model = usedCandidate.label
         endDetails.thinkingLevel = usedCandidate.thinkingLevel
+      }
+      if (schemaError) {
+        return {
+          output: [
+            { type: 'text', text: `Subagent output failed schema validation: ${schemaError}` },
+          ],
+          isError: true,
+          details: endDetails,
+        }
       }
       return {
         output: [{ type: 'text', text: finalAnswer || settled.status }],
