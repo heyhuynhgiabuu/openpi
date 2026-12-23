@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildMacosSeatbeltProfile,
   ensureSandboxTmpDir,
+  escapeSeatbeltString,
   MACOS_SANDBOX_EXEC_PATH,
 } from '../server/services/macosSandbox'
 
@@ -41,7 +42,7 @@ describe('macOS Seatbelt strictHomeReads', () => {
       strictHomeReads: false,
     })
     expect(omitted).toBe(disabled)
-    expect(omitted).not.toContain('Library/Keychains')
+    expect(omitted).not.toContain(escapeSeatbeltString(path.join(base, 'Library/Keychains')))
   })
 
   it('orders personal-dir denies before workspace re-allow and keeps secret denies last', () => {
@@ -56,8 +57,8 @@ describe('macOS Seatbelt strictHomeReads', () => {
       homeDir: home,
       strictHomeReads: true,
     })
-    const personalDenyIdx = profile.indexOf('Library/Safari')
-    const wsAllowIdx = profile.indexOf(`(allow file-read* (subpath "${ws}")`)
+    const personalDenyIdx = profile.indexOf(escapeSeatbeltString(path.join(home, 'Library/Safari')))
+    const wsAllowIdx = profile.indexOf(`(allow file-read* (subpath "${escapeSeatbeltString(ws)}")`)
     const envDenyIdx = profile.indexOf(
       '(deny file-read* file-write* file-link file-clone (regex #"/\\.[eE][nN][vV]'
     )
