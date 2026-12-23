@@ -16,7 +16,7 @@ const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'patch', 'apply_patch'
 const FILE_TOOLS = new Set(['read'])
 const SEARCH_TOOLS = new Set(['grep', 'find', 'glob', 'ls', 'list_dir'])
 const WEB_TOOLS = new Set(['web_fetch', 'web_search'])
-const ARTIFACT_TOOLS = new Set(['artifact_publish', 'artifact_list', 'artifact_get'])
+const ARTIFACT_TOOLS = new Set(['artifact_publish'])
 const TASK_TOOLS = new Set(['task'])
 const SUBAGENT_TOOLS = new Set([
   'subagent',

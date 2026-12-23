@@ -18,15 +18,15 @@ const incomingSetStateSchema = z
     state: z.unknown(),
   })
   .strict()
+  .refine((v) => Object.hasOwn(v, 'state') && v.state !== undefined, {
+    message: 'state is required',
+  })
 
-const incomingArtifactMessageSchema = z.discriminatedUnion('type', [
-  incomingGetStateSchema,
-  incomingSetStateSchema,
-])
+const incomingArtifactMessageSchema = z.union([incomingGetStateSchema, incomingSetStateSchema])
 
 export type ValidatedArtifactBridgeEvent =
-  | { readonly kind: 'getState' }
-  | { readonly kind: 'setState'; readonly state: unknown }
+  | { readonly type: 'getState' }
+  | { readonly type: 'setState'; readonly state: unknown }
 
 export function createArtifactBridgeNonce(): string {
   const bytes = new Uint8Array(18)
@@ -56,9 +56,9 @@ export function parseArtifactBridgeMessage(
   if (!parsed.success) return null
   if (parsed.data.nonce !== expectedNonce) return null
   if (parsed.data.type === 'coca:artifact:getState') {
-    return { kind: 'getState' }
+    return { type: 'getState' }
   }
   const checked = validateArtifactStateJson(parsed.data.state)
   if (!checked.ok) return null
-  return { kind: 'setState', state: checked.normalized }
+  return { type: 'setState', state: checked.normalized }
 }

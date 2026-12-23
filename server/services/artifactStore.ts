@@ -118,91 +118,96 @@ export function createArtifactStore(
         if (!ARTIFACT_ID_RE.test(input.artifactId)) {
           throw new ArtifactStoreError(400, 'invalid_artifact_id', 'Invalid artifact id')
         }
-        const existing = await db.get<Record<string, unknown>>(
-          `select id, conversation_id, title, version, created_at, updated_at
-           from conversation_artifacts where id = ?`,
-          input.artifactId
-        )
-        const parsedExisting = existing ? summaryRowSchema.safeParse(existing) : null
-        if (
-          !parsedExisting?.success ||
-          parsedExisting.data.conversation_id !== input.conversationId
-        ) {
-          throw new ArtifactStoreError(
-            404,
-            'artifact_not_found',
-            'Artifact not found in this conversation'
+        const artifactId = input.artifactId
+        return db.transaction(async (tx) => {
+          const existing = await tx.get<Record<string, unknown>>(
+            `select id, conversation_id, title, version, created_at, updated_at
+             from conversation_artifacts where id = ?`,
+            artifactId
           )
-        }
-        const nextVersion = parsedExisting.data.version + 1
-        if (stateCheck) {
-          await db.run(
-            `update conversation_artifacts
-             set title = ?, html = ?, state_json = ?, version = ?, updated_at = ?
-             where id = ? and conversation_id = ?`,
+          const parsedExisting = existing ? summaryRowSchema.safeParse(existing) : null
+          if (
+            !parsedExisting?.success ||
+            parsedExisting.data.conversation_id !== input.conversationId
+          ) {
+            throw new ArtifactStoreError(
+              404,
+              'artifact_not_found',
+              'Artifact not found in this conversation'
+            )
+          }
+          const nextVersion = parsedExisting.data.version + 1
+          if (stateCheck) {
+            await tx.run(
+              `update conversation_artifacts
+               set title = ?, html = ?, state_json = ?, version = ?, updated_at = ?
+               where id = ? and conversation_id = ?`,
+              title,
+              input.html,
+              stateCheck.json,
+              nextVersion,
+              ts,
+              artifactId,
+              input.conversationId
+            )
+          } else {
+            await tx.run(
+              `update conversation_artifacts
+               set title = ?, html = ?, version = ?, updated_at = ?
+               where id = ? and conversation_id = ?`,
+              title,
+              input.html,
+              nextVersion,
+              ts,
+              artifactId,
+              input.conversationId
+            )
+          }
+          return toSummary({
+            ...parsedExisting.data,
             title,
-            input.html,
-            stateCheck.json,
-            nextVersion,
-            ts,
-            input.artifactId,
-            input.conversationId
-          )
-        } else {
-          await db.run(
-            `update conversation_artifacts
-             set title = ?, html = ?, version = ?, updated_at = ?
-             where id = ? and conversation_id = ?`,
-            title,
-            input.html,
-            nextVersion,
-            ts,
-            input.artifactId,
-            input.conversationId
-          )
-        }
-        return toSummary({
-          ...parsedExisting.data,
-          title,
-          version: nextVersion,
-          updated_at: ts,
+            version: nextVersion,
+            updated_at: ts,
+          })
         })
       }
 
-      const countRow = await db.get<Record<string, unknown>>(
-        'select count(*) as count from conversation_artifacts where conversation_id = ?',
-        input.conversationId
-      )
-      const count = countRow ? countRowSchema.safeParse(countRow) : null
-      if (count?.success && count.data.count >= ARTIFACT_MAX_PER_CONVERSATION) {
-        throw new ArtifactStoreError(
-          429,
-          'artifact_quota_exceeded',
-          `Conversation reached max ${ARTIFACT_MAX_PER_CONVERSATION} artifacts`
+      return db.transaction(async (tx) => {
+        const countRow = await tx.get<Record<string, unknown>>(
+          'select count(*) as count from conversation_artifacts where conversation_id = ?',
+          input.conversationId
         )
-      }
+        const count = countRow ? countRowSchema.safeParse(countRow) : null
+        if (count?.success && count.data.count >= ARTIFACT_MAX_PER_CONVERSATION) {
+          throw new ArtifactStoreError(
+            429,
+            'artifact_quota_exceeded',
+            `Conversation reached max ${ARTIFACT_MAX_PER_CONVERSATION} artifacts`
+          )
+        }
 
-      const id = randomBytes(12).toString('base64url')
-      const stateJson = stateCheck?.json ?? '{}'
-      await db.run(
-        `insert into conversation_artifacts
-           (id, conversation_id, title, html, state_json, version, created_at, updated_at)
-         values (?, ?, ?, ?, ?, 1, ?, ?)`,
-        id,
-        input.conversationId,
-        title,
-        input.html,
-        stateJson,
-        ts,
-        ts
-      )
-      return toSummary({
-        id,
-        conversation_id: input.conversationId,
-        title,
-        version: 1,
-        created_at: ts,
-        updated_at: ts,
+        const id = randomBytes(12).toString('base64url')
+        const stateJson = stateCheck?.json ?? '{}'
+        await tx.run(
+          `insert into conversation_artifacts
+             (id, conversation_id, title, html, state_json, version, created_at, updated_at)
+           values (?, ?, ?, ?, ?, 1, ?, ?)`,
+          id,
+          input.conversationId,
+          title,
+          input.html,
+          stateJson,
+          ts,
+          ts
+        )
+        return toSummary({
+          id,
+          conversation_id: input.conversationId,
+          title,
+          version: 1,
+          created_at: ts,
+          updated_at: ts,
+        })
       })
     },
 

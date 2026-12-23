@@ -11,7 +11,7 @@ const publishedMetaSchema = z.object({
 })
 
 function extractArtifactMeta(card: ToolCard): z.infer<typeof publishedMetaSchema> | null {
-  if (card.toolName !== 'artifact_publish') return null
+  if (card.isError || card.toolName !== 'artifact_publish') return null
   const detailsParsed = publishedMetaSchema.safeParse(card.details)
   if (detailsParsed.success) return detailsParsed.data
   const outputMatch = /\(id:\s*([A-Za-z0-9_-]{8,64}),\s*v(\d+)\)/.exec(card.output ?? '')

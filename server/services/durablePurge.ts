@@ -136,6 +136,13 @@ export async function purgeDeletedDurableConversations(
   }
 
   if (!piExists) {
+    if (await hasTable(db, 'conversation_artifacts')) {
+      await runChunked(
+        db,
+        (ph) => `delete from conversation_artifacts where conversation_id in (${ph})`,
+        rootIds
+      )
+    }
     await db.run('delete from sessions where deleted_at is not null')
     return 0
   }

@@ -67,6 +67,10 @@ describe('coca.artifact persisted sandboxed artifacts', () => {
 
   it('validates state size, depth, and rejects prototype keys', () => {
     expect(validateArtifactStateJson({ count: 1, nested: ['ok'] }).ok).toBe(true)
+    const shared = { ok: true }
+    expect(validateArtifactStateJson({ a: shared, b: shared }).ok).toBe(true)
+    expect(validateArtifactStateJson(undefined).ok).toBe(false)
+    expect(validateArtifactStateJson(null).ok).toBe(true)
     const protoPayload = JSON.parse('{"__proto__":{"polluted":true}}') as unknown
     expect(validateArtifactStateJson(protoPayload).ok).toBe(false)
     expect(validateArtifactStateJson({ constructor: {} }).ok).toBe(false)
@@ -118,6 +122,13 @@ describe('coca.artifact persisted sandboxed artifacts', () => {
     ).toBeNull()
     expect(
       parseArtifactBridgeMessage(
+        { source: iframeWin, origin: 'null', data: { type: 'coca:artifact:setState', nonce } },
+        iframeWin,
+        nonce
+      )
+    ).toBeNull()
+    expect(
+      parseArtifactBridgeMessage(
         {
           source: iframeWin,
           origin: 'null',
@@ -126,7 +137,7 @@ describe('coca.artifact persisted sandboxed artifacts', () => {
         iframeWin,
         nonce
       )
-    ).toEqual({ kind: 'setState', state: { step: 2 } })
+    ).toEqual({ type: 'setState', state: { step: 2 } })
   })
 
   it('stores HTML outside pi_entries, serves with strict CSP, supports RPC state updates, and purges on delete', async () => {

@@ -19,11 +19,14 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const [detail, setDetail] = createSignal<SandboxedArtifactDetail | null>(null)
   const [error, setError] = createSignal<string | null>(null)
   const [reloadTick, setReloadTick] = createSignal(0)
+  const [frameToken, setFrameToken] = createSignal(0)
   const [saveError, setSaveError] = createSignal<string | null>(null)
 
   let iframeRef: HTMLIFrameElement | undefined
   let activeNonce = ''
+  let didInit = false
   let currentState: unknown = {}
+  let pendingSave: { id: string; state: unknown } | null = null
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
 
@@ -32,6 +35,28 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
       clearTimeout(saveTimer)
       saveTimer = undefined
     }
+  }
+
+  const persistState = (id: string, nextState: unknown) => {
+    const save = window.openpi?.setSandboxedArtifactState
+    if (!save) return Promise.resolve()
+    return save(id, nextState)
+      .then(() => {
+        if (!disposed) setSaveError(null)
+      })
+      .catch((err: unknown) => {
+        if (!disposed) {
+          setSaveError(err instanceof Error ? err.message : 'Failed to save artifact state.')
+        }
+      })
+  }
+
+  const flushPendingSave = () => {
+    clearSaveTimer()
+    const pending = pendingSave
+    pendingSave = null
+    if (!pending) return Promise.resolve()
+    return persistState(pending.id, pending.state)
   }
 
   const postToFrame = (type: string, state: unknown) => {
@@ -43,20 +68,13 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   }
 
   const schedulePersist = (id: string, nextState: unknown) => {
+    pendingSave = { id, state: nextState }
     clearSaveTimer()
     saveTimer = setTimeout(() => {
       saveTimer = undefined
-      const save = window.openpi?.setSandboxedArtifactState
-      if (!save) return
-      void save(id, nextState)
-        .then(() => {
-          if (!disposed) setSaveError(null)
-        })
-        .catch((err: unknown) => {
-          if (!disposed) {
-            setSaveError(err instanceof Error ? err.message : 'Failed to save artifact state.')
-          }
-        })
+      const pending = pendingSave
+      pendingSave = null
+      if (pending) void persistState(pending.id, pending.state)
     }, STATE_SAVE_DEBOUNCE_MS)
   }
 
@@ -67,17 +85,21 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     setError(null)
     setSaveError(null)
     activeNonce = ''
+    didInit = false
     const load = window.openpi?.getSandboxedArtifact
     if (!load) {
       setError('Artifact bridge is unavailable.')
       return
     }
-    void load(id)
+    void flushPendingSave()
+      .then(() => load(id))
       .then((loaded) => {
         if (disposed || cancelled) return
         currentState = loaded.state ?? {}
         activeNonce = createArtifactBridgeNonce()
+        didInit = false
         setDetail(loaded)
+        setFrameToken((n) => n + 1)
       })
       .catch((err: unknown) => {
         if (disposed || cancelled) return
@@ -93,7 +115,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
         activeNonce
       )
       if (!validated) return
-      if (validated.kind === 'getState') {
+      if (validated.type === 'getState') {
         postToFrame(ARTIFACT_STATE_MESSAGE, currentState)
         return
       }
@@ -103,14 +125,14 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     window.addEventListener('message', onMessage)
     return () => {
       cancelled = true
-      clearSaveTimer()
+      void flushPendingSave()
       window.removeEventListener('message', onMessage)
     }
   })
 
   onCleanup(() => {
     disposed = true
-    clearSaveTimer()
+    void flushPendingSave()
   })
 
   return (
@@ -161,9 +183,13 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
             ref={iframeRef}
             class="fv-html-iframe"
             sandbox="allow-scripts"
-            src={`${loaded().url}?v=${loaded().version}&r=${reloadTick()}`}
+            src={`${loaded().url}?v=${loaded().version}&r=${frameToken()}`}
             title={`Artifact: ${loaded().title}`}
-            onLoad={() => postToFrame(ARTIFACT_INIT_MESSAGE, currentState)}
+            onLoad={() => {
+              if (didInit || !activeNonce) return
+              didInit = true
+              postToFrame(ARTIFACT_INIT_MESSAGE, currentState)
+            }}
           />
         )}
       </Show>

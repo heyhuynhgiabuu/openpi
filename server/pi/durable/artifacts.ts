@@ -4,6 +4,7 @@ import { ArtifactStoreError, type ArtifactStore } from '../../services/artifactS
 
 export const COCA_ARTIFACT_EXTENSION = 'coca.artifact'
 
+// `type` (not `interface`) is required so `ArtifactSummaryPayload` satisfies `JsonValue`'s index signature.
 export type ArtifactSummaryPayload = {
   artifactId: string
   title: string

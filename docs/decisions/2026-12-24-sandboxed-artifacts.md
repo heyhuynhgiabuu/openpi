@@ -27,8 +27,8 @@ Inspired by Pi Roam's ephemeral team/personal utilities while rejecting self-mod
    - Emits `content-security-policy: sandbox allow-scripts; ${PREVIEW_CSP}`, `permissions-policy: ${PREVIEW_PERMISSIONS_POLICY}`, `cross-origin-resource-policy: same-origin`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, and `cache-control: private, no-store`.
 4. **Hardened opaque-origin `postMessage` state bridge (`src/lib/artifactBridge.ts`):**
    - Because `sandbox="allow-scripts"` omits `allow-same-origin`, every artifact iframe has opaque origin `'null'`.
-   - On iframe `load`, the host generates a random per-mount `nonce` bound to `(artifactId, version)` and posts `{ type: 'coca:artifact:init', nonce, state }` strictly to `iframe.contentWindow`.
-   - Every incoming message MUST satisfy `event.source === iframe.contentWindow`, `event.origin === 'null'`, exact `nonce` match, strict Zod schema (`coca:artifact:getState` | `coca:artifact:setState`), JSON byte cap (≤ 64 KiB), depth cap (≤ 16), prototype-key rejection, and write rate-limiting.
+   - On load/reload, the host generates a random per-mount `nonce` bound to that load cycle, updates `<iframe src>` only after the nonce is minted, flushes any pending debounced state write before reloading, and posts `{ type: 'coca:artifact:init', nonce, state }` strictly once per mount to `iframe.contentWindow`.
+   - Every incoming message MUST satisfy `event.source === iframe.contentWindow`, `event.origin === 'null'`, exact `nonce` match, strict Zod schema (`coca:artifact:getState` | `coca:artifact:setState` requiring an explicit `state` key), JSON byte cap (≤ 64 KiB), depth cap (≤ 16), and prototype-key rejection. State persistence is debounced on the host (250ms) and rate-limited server-side (120 writes/min/device in `daemon/rpc/artifactMethods.ts`).
    - Zero RPC, filesystem, shell, network, or navigation access is exposed to artifact scripts.
 
 ## Non-Goals
