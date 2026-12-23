@@ -20,10 +20,11 @@ export function sanitizeCfSubject(raw: string | undefined): string | undefined {
   if (typeof raw !== 'string') return undefined
   let out = ''
   for (const ch of raw) {
-    const code = ch.charCodeAt(0)
-    if (code >= 0x20 && code !== 0x7f) out += ch
+    const code = ch.codePointAt(0) ?? 0
+    const isControl = code < 0x20 || (code >= 0x7f && code <= 0x9f)
+    if (!isControl && !/\s/.test(ch)) out += ch
   }
-  const cleaned = out.trim().slice(0, 256)
+  const cleaned = out.slice(0, 256)
   return cleaned.length > 0 ? cleaned : undefined
 }
 
@@ -75,7 +76,7 @@ export async function enforceCfAccessHttp(
   verifier: CfAccessVerifier | undefined,
   request: IncomingMessage,
   response: ServerResponse
-): Promise<CfAccessResult | null> {
+): Promise<Extract<CfAccessResult, { readonly ok: true }> | null> {
   if (!verifier) return { ok: true }
   const check = await verifier.verifyRequest(request)
   if (check.ok) return check

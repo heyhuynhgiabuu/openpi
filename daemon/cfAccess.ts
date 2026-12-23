@@ -62,7 +62,7 @@ const jwtPayloadSchema = z
     exp: z.number().finite(),
     nbf: z.number().finite().optional(),
     iat: z.number().finite().optional(),
-    sub: z.string().min(1).max(256).optional(),
+    sub: z.string().optional(),
   })
   .passthrough()
 

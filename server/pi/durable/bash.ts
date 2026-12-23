@@ -106,12 +106,19 @@ export function createBashRunner(
   const running = new Set<() => void>()
   return {
     async run(command, cwd) {
-      const activeEnv = options.resolveEnv ? await options.resolveEnv() : env
-      const output = new OutputBuffer({ maxBytes: MAX_BYTES, maxLines: MAX_LINES, retain: 'tail' })
-      const cleaner = createOutputCleaner()
       const { context, cancel } = withCancel(ctx)
       running.add(cancel)
       try {
+        const activeEnv = options.resolveEnv ? await options.resolveEnv() : env
+        if (context.abortSignal?.aborted) {
+          return { output: '', cancelled: true, truncated: false }
+        }
+        const output = new OutputBuffer({
+          maxBytes: MAX_BYTES,
+          maxLines: MAX_LINES,
+          retain: 'tail',
+        })
+        const cleaner = createOutputCleaner()
         const execOptions: Parameters<ExecutionEnv['exec']>[1] = {
           cwd,
           onOutput: (text) => void output.push(cleaner.clean(text)),

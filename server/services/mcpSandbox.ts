@@ -14,7 +14,7 @@ import {
   type ProbeMacosSandboxOptions,
   type SandboxStatus,
 } from './macosSandbox'
-import { canonicalizeLocalPath } from './protectedPathsNorm'
+import { canonicalizeLocalPath, isUnder } from './protectedPathsNorm'
 
 export interface WrapStdioMcpInput {
   readonly name: string
@@ -47,15 +47,40 @@ function buildMcpSandboxEnv(
 ): Record<string, string> {
   const cacheRoot = path.join(sandboxTmpDir, 'cache')
   return {
+    ...scrubLocalBashEnv(processEnv),
     npm_config_cache: path.join(cacheRoot, 'npm'),
     GOCACHE: path.join(cacheRoot, 'go-build'),
     PIP_CACHE_DIR: path.join(cacheRoot, 'pip'),
     UV_CACHE_DIR: path.join(cacheRoot, 'uv'),
     XDG_CACHE_HOME: path.join(cacheRoot, 'xdg'),
-    ...scrubLocalBashEnv(processEnv),
     ...serverEnv,
     TMPDIR: sandboxTmpDir,
   }
+}
+
+function errorCode(error: unknown): string | undefined {
+  return typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : undefined
+}
+
+function assertSafeOwnedDir(dir: string, realRoot: string): string {
+  const st = fs.lstatSync(dir)
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    throw new Error(`Refusing unsafe MCP sandbox directory "${dir}" (symlink or non-directory)`)
+  }
+  const currentUid = typeof process.getuid === 'function' ? process.getuid() : null
+  if (currentUid !== null && st.uid !== currentUid) {
+    throw new Error(`Refusing MCP sandbox directory "${dir}" owned by another user`)
+  }
+  const canonical = canonicalizeLocalPath(dir)
+  if (!isUnder(canonical, realRoot) || isUnsafeWorkspaceRoot(canonical)) {
+    throw new Error(`Refusing MCP sandbox directory "${dir}" outside temp root`)
+  }
+  return canonical
 }
 
 function resolveMcpWorkspaceDir(
@@ -69,10 +94,19 @@ function resolveMcpWorkspaceDir(
     if (!isUnsafeWorkspaceRoot(canonical)) return canonical
   }
   const tag = createHash('sha256').update(name).digest('hex').slice(0, 12)
-  const root = path.resolve(baseTmpDir ?? os.tmpdir())
-  const dir = path.join(root, `coca-mcp-${tag}`)
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-  return canonicalizeLocalPath(dir)
+  const rawRoot = path.resolve(baseTmpDir ?? os.tmpdir())
+  const realRoot = canonicalizeLocalPath(rawRoot)
+  if (isUnsafeWorkspaceRoot(realRoot)) {
+    throw new Error('Refusing to create MCP sandbox directory under unsafe root')
+  }
+  const dir = path.join(realRoot, `coca-mcp-${tag}`)
+  try {
+    return assertSafeOwnedDir(dir, realRoot)
+  } catch (error) {
+    if (errorCode(error) !== 'ENOENT') throw error
+  }
+  fs.mkdirSync(dir, { mode: 0o700 })
+  return assertSafeOwnedDir(dir, realRoot)
 }
 
 /**

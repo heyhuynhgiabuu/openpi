@@ -96,8 +96,10 @@ export function readReleaseChannelEnv(env: NodeJS.ProcessEnv): string | undefine
 }
 
 export function readSandboxFailClosed(env: NodeJS.ProcessEnv): boolean {
-  const raw = (env.COCA_SANDBOX_FAIL_CLOSED ?? env.OPENPI_SANDBOX_FAIL_CLOSED ?? '')
-    .trim()
-    .toLowerCase()
+  const raw = (
+    env.COCA_SANDBOX_FAIL_CLOSED?.trim() ||
+    env.OPENPI_SANDBOX_FAIL_CLOSED?.trim() ||
+    ''
+  ).toLowerCase()
   return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on'
 }

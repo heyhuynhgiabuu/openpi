@@ -48,7 +48,7 @@ export async function getOrCreateBashRunner(deps: {
   }
   const initialEnv = isRemote
     ? await envController.resolveExecutionEnvForConversation(conversationId, cwd)
-    : await resolveLocalBashEnv()
+    : envController.manager.envForLocal(cwd)
   const runner = createBashRunner(
     initialEnv,
     ctx,
