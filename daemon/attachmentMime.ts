@@ -205,13 +205,36 @@ function matchesBinaryMagic(mime: string, h: Uint8Array): boolean {
   }
 }
 
-const HTML_OR_SVG_PREFIX_RE =
-  /^\s*(?:<\?[\s\S]*?\?>\s*)*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html|<html[\s>]|<svg[\s>])/i
+const HTML_OR_SVG_ROOT_RE = /^(?:<!doctype\s+(?:html|svg)\b|<html[\s/>]|<svg[\s/>])/i
+const WS_STICKY_RE = /\s+/y
 const lenientTextDecoder = new TextDecoder('utf-8', { fatal: false })
+
+function hasHtmlOrSvgPrefix(sample: string): boolean {
+  let i = 0
+  while (i < sample.length) {
+    WS_STICKY_RE.lastIndex = i
+    const ws = WS_STICKY_RE.exec(sample)
+    if (ws) i = WS_STICKY_RE.lastIndex
+    if (sample.startsWith('<?', i)) {
+      const close = sample.indexOf('?>', i + 2)
+      if (close === -1) return false
+      i = close + 2
+      continue
+    }
+    if (sample.startsWith('<!--', i)) {
+      const close = sample.indexOf('-->', i + 4)
+      if (close === -1) return false
+      i = close + 3
+      continue
+    }
+    break
+  }
+  return HTML_OR_SVG_ROOT_RE.test(sample.slice(i, i + 32))
+}
 
 /** Prefix-only HTML/SVG sniff that tolerates multi-byte UTF-8 truncated at the sniff window boundary. */
 export function isHtmlOrSvgTextPrefix(bytes: Uint8Array): boolean {
-  return HTML_OR_SVG_PREFIX_RE.test(lenientTextDecoder.decode(bytes))
+  return hasHtmlOrSvgPrefix(lenientTextDecoder.decode(bytes))
 }
 
 export function validateAttachmentContent(mimeType: string, bytes: Uint8Array): boolean {
@@ -223,61 +246,39 @@ export function validateAttachmentContent(mimeType: string, bytes: Uint8Array): 
   try {
     const sample = textDecoder.decode(bytes)
     // Reject disguised HTML/SVG payloads even when uploaded as text/plain (incl. XML/comment prefixes).
-    if (HTML_OR_SVG_PREFIX_RE.test(sample)) return false
+    if (hasHtmlOrSvgPrefix(sample)) return false
     return true
   } catch {
     return false
   }
 }
 
+const EXT_MIME_MAP = new Map<string, string>([
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
+  ['.pdf', 'application/pdf'],
+  ['.mp3', 'audio/mpeg'],
+  ['.wav', 'audio/wav'],
+  ['.ogg', 'audio/ogg'],
+  ['.flac', 'audio/flac'],
+  ['.m4a', 'audio/mp4'],
+  ['.mp4', 'video/mp4'],
+  ['.mov', 'video/quicktime'],
+  ['.webm', 'video/webm'],
+  ['.zip', 'application/zip'],
+  ['.gz', 'application/gzip'],
+  ['.json', 'application/json'],
+  ['.csv', 'text/csv'],
+  ['.tsv', 'text/tab-separated-values'],
+  ['.md', 'text/markdown'],
+  ['.xml', 'application/xml'],
+  ['.yaml', 'application/yaml'],
+  ['.yml', 'application/yaml'],
+])
+
 export function inferMimeFromAttachmentName(id: string): string {
-  const ext = path.extname(id).toLowerCase()
-  switch (ext) {
-    case '.png':
-      return 'image/png'
-    case '.jpg':
-    case '.jpeg':
-      return 'image/jpeg'
-    case '.webp':
-      return 'image/webp'
-    case '.gif':
-      return 'image/gif'
-    case '.pdf':
-      return 'application/pdf'
-    case '.mp3':
-      return 'audio/mpeg'
-    case '.wav':
-      return 'audio/wav'
-    case '.ogg':
-      return 'audio/ogg'
-    case '.flac':
-      return 'audio/flac'
-    case '.m4a':
-      return 'audio/mp4'
-    case '.mp4':
-      return 'video/mp4'
-    case '.mov':
-      return 'video/quicktime'
-    case '.webm':
-      return 'video/webm'
-    case '.zip':
-      return 'application/zip'
-    case '.gz':
-      return 'application/gzip'
-    case '.json':
-      return 'application/json'
-    case '.csv':
-      return 'text/csv'
-    case '.tsv':
-      return 'text/tab-separated-values'
-    case '.md':
-      return 'text/markdown'
-    case '.xml':
-      return 'application/xml'
-    case '.yaml':
-    case '.yml':
-      return 'application/yaml'
-    default:
-      return 'text/plain; charset=utf-8'
-  }
+  return EXT_MIME_MAP.get(path.extname(id).toLowerCase()) ?? 'text/plain; charset=utf-8'
 }
