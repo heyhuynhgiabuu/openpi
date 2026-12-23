@@ -9,6 +9,7 @@ import {
   isDevPath,
   isUnsafeWorkspaceRoot,
   resolveWorkspaceGitDirs,
+  resolveWorkspaceGitMetadata,
   SAFE_ENV_TEMPLATE_SUFFIXES,
   SSH_PRIVATE_KEY_NAMES,
   STRICT_HOME_READ_DENY_SUBPATHS,
@@ -103,7 +104,8 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
   const ciGit = asciiCaseInsensitiveRegex('.git')
   const safeEnvSuffix = SAFE_ENV_TEMPLATE_SUFFIXES.map(asciiCaseInsensitiveRegex).join('|')
 
-  const gitDirs = options.gitDirs ?? resolveWorkspaceGitDirs(canonicalWs)
+  const gitMeta = resolveWorkspaceGitMetadata(canonicalWs)
+  const gitDirs = options.gitDirs ?? gitMeta.gitDirs
   const homes = uniqueHomes(options.homeDir)
   const hardRoots = (options.hardProtectedRoots ?? getHardProtectedRoots())
     .map((r) => canonicalizeLocalPath(r))
@@ -128,10 +130,12 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     }
   }
   const canDenyCanonical = (p: string): boolean => !isUnsafeWorkspaceRoot(p) && !isDevPath(p)
+  let strictReadReallows: Set<string> | null = null
   if (options.strictHomeReads === true) {
     // Emit personal-dir denies BEFORE re-allowing workspace/git/tmp, and keep secret/hardRoot
     // denies LAST so SBPL last-match keeps .env, SSH keys, and Coca data denied even inside ~/Documents.
     const deniedPersonalDirs: string[] = []
+    const personalPairs: Array<{ joined: string; canonical: string }> = []
     const personalSet = new Set<string>()
     for (const home of homes) {
       for (const rel of STRICT_HOME_READ_DENY_SUBPATHS) {
@@ -142,6 +146,7 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
         if (canDenyCanonical(canonical)) {
           personalSet.add(quoteSubpath(canonical))
           deniedPersonalDirs.push(canonical)
+          personalPairs.push({ joined, canonical })
         }
       }
     }
@@ -157,26 +162,52 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       const canonical = canonicalizeLocalPath(extra)
       if (!isUnsafeWorkspaceRoot(canonical)) readReallows.add(canonical)
     }
+    strictReadReallows = readReallows
     // Allow lstat metadata strictly on literal ancestor dirs inside denied personal folders so
     // `realpathSync(process.cwd())` works inside ~/Documents/<repo> without exposing sibling files.
+    const isInsideDenied = (p: string): boolean =>
+      deniedPersonalDirs.some((denied) => p === denied || isUnder(p, denied))
     const metaAncestors = new Set<string>()
-    for (const target of readReallows) {
-      let cursor = path.dirname(target)
+    const addAncestors = (start: string, includeSelf: boolean): void => {
+      let cursor = includeSelf ? start : path.dirname(start)
       while (cursor && cursor !== path.dirname(cursor)) {
-        if (deniedPersonalDirs.some((denied) => cursor === denied || isUnder(cursor, denied))) {
-          metaAncestors.add(cursor)
-        }
+        if (isInsideDenied(cursor)) metaAncestors.add(cursor)
         cursor = path.dirname(cursor)
+      }
+    }
+    for (const target of readReallows) addAncestors(target, false)
+    for (const { joined, canonical } of personalPairs) {
+      if (joined === canonical) continue
+      if ([...readReallows].some((t) => t === canonical || isUnder(t, canonical))) {
+        addAncestors(joined, true)
       }
     }
     if (metaAncestors.size > 0) {
       lines.push(`(allow file-read-metadata ${[...metaAncestors].map(quoteLiteral).join(' ')})`)
     }
     lines.push(`(allow file-read* ${[...readReallows].map(quoteSubpath).join(' ')})`)
+    // Monorepo subdirs need `file-read-data` on the literal git root so `getcwd()` works after git chdirs there.
+    const repoRoot = gitMeta.dotGitFile
+      ? path.dirname(gitMeta.dotGitFile)
+      : gitMeta.gitDirs[0]
+        ? path.dirname(gitMeta.gitDirs[0])
+        : null
+    if (
+      repoRoot &&
+      repoRoot !== canonicalWs &&
+      isUnder(canonicalWs, repoRoot) &&
+      !isUnsafeWorkspaceRoot(repoRoot) &&
+      isInsideDenied(repoRoot)
+    ) {
+      lines.push(`(allow file-read-data ${quoteLiteral(repoRoot)})`)
+    }
   }
+  const safeEnvReadRule = strictReadReallows
+    ? `(allow file-read* (require-all (require-any ${[...strictReadReallows].map(quoteSubpath).join(' ')}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`
+    : `(allow file-read* (regex #"/${ciEnv}\\.(${safeEnvSuffix})$"))`
   lines.push(
     `(deny file-read* file-write* file-link file-clone (regex #"/${ciEnv}($|\\.|/)"))`,
-    `(allow file-read* (regex #"/${ciEnv}\\.(${safeEnvSuffix})$"))`,
+    safeEnvReadRule,
     `(allow file-write* (require-all (require-any ${safeEnvWriteRoots}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`,
     `(deny file-write* file-link file-clone (regex #"/${ciGit}(/|$)"))`
   )

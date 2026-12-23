@@ -38,11 +38,13 @@ Inspired by Gondolin's placeholder secret injection, a future daemon-hosted prox
      - Verify DNS resolution of target hostname rejects loopback/RFC1918/link-local/metadata IPs (existing `egressProxy` SSRF guard).
      - Restrict injection to configured HTTP headers (`Authorization`, `x-api-key`, `Private-Token`, etc.) by default; never perform blind request-body string replacement unless explicitly opted in per secret rule.
      - Strip placeholder values from requests going to non-matching hosts and return `403` with audit log (never echoing secret or placeholder).
+     - Strip injected `Authorization` / secret headers on HTTP redirects (`301`/`302`/`303`/`307`/`308`) to any non-allowed or cross-origin host before following.
 4. **Trust store wiring (macOS & Linux):**
    - Pass generated CA cert via env (`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `CARGO_HTTP_CAINFO`) rather than mutating the host OS System/User Keychain.
    - Note tools that ignore env CA bundles (e.g. statically linked Go binaries using macOS Security.framework or pinned clients) will fail closed with TLS errors unless documented per toolchain.
 5. **Failure modes & kill switch:**
-   - Proxy unavailable -> fail closed when `sandboxNetworkEgress` is enabled (never fall back to direct network with placeholders).
+   - Independent kill switch preference `policy.sandbox_secret_proxy` (default `false`, separate from `sandboxNetworkEgress`) disables placeholder issuance and MITM termination immediately.
+   - Proxy unavailable -> fail closed when `policy.sandbox_secret_proxy` or `sandboxNetworkEgress` is enabled (never fall back to direct network with placeholders).
    - Placeholder leaked to stdout/stderr -> useless outside this daemon session and immediately revocable by rotating placeholders per conversation or daemon restart.
    - Response scrubbing: redact accidental echoed real secret values (exact match + base64/URL-encoded forms) from upstream HTTP responses before forwarding to the child.
 6. **Prerequisites before implementation:**

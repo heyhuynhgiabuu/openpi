@@ -110,11 +110,15 @@ describe('macOS Seatbelt strictHomeReads', () => {
         spawnSync(MACOS_SANDBOX_EXEC_PATH, ['-p', profile, '--', '/bin/cat', target], {
           encoding: 'utf8',
         })
+      const expectDenied = (res: { status: number | null; stderr: string }) => {
+        expect(res.status).not.toBe(0)
+        expect(res.stderr).toMatch(/Operation not permitted/i)
+      }
 
-      expect(runCat(secretDoc).status).not.toBe(0)
-      expect(runCat(chromeCookie).status).not.toBe(0)
-      expect(runCat(wsEnv).status).not.toBe(0)
-      expect(runCat(wsKey).status).not.toBe(0)
+      expectDenied(runCat(secretDoc))
+      expectDenied(runCat(chromeCookie))
+      expectDenied(runCat(wsEnv))
+      expectDenied(runCat(wsKey))
       expect(runCat(wsFile).stdout).toBe('WS_OK')
       expect(runCat(gitCfg).stdout).toContain('Test')
 
@@ -141,11 +145,64 @@ describe('macOS Seatbelt strictHomeReads', () => {
       expect(realCwdRes.status).toBe(0)
       expect(realCwdRes.stdout).toBe(ws)
       // Sibling directory listing in ~/Documents MUST still be denied.
-      expect(
+      expectDenied(
         spawnSync(MACOS_SANDBOX_EXEC_PATH, ['-p', profile, '--', '/bin/ls', docs], {
           encoding: 'utf8',
-        }).status
-      ).not.toBe(0)
+        })
+      )
+    }
+  )
+
+  it.skipIf(process.platform !== 'darwin')(
+    'supports monorepo subdir git, symlinked personal dirs, hardRoots inside ~/Documents, and scoped .env.example',
+    () => {
+      const home = makeTempDir('coca-seatbelt-edge-')
+      const realDocs = makeTempDir('coca-seatbelt-realdocs-')
+      const tmpBase = makeTempDir('coca-seatbelt-etmp-')
+      const symDocs = path.join(home, 'Documents')
+      fs.symlinkSync(realDocs, symDocs)
+
+      const repoRoot = path.join(realDocs, 'std-repo')
+      const pkgDir = path.join(repoRoot, 'packages', 'web')
+      const hardDir = path.join(pkgDir, 'coca-data')
+      fs.mkdirSync(hardDir, { recursive: true })
+      execFileSync('git', ['init'], { cwd: repoRoot, stdio: 'ignore' })
+      fs.writeFileSync(path.join(repoRoot, 'root-note.txt'), 'ROOT_NOTE')
+      fs.writeFileSync(path.join(realDocs, '.env.example'), 'DOC_ENV_EX')
+      fs.writeFileSync(path.join(realDocs, 'other.txt'), 'OTHER_SECRET')
+      fs.writeFileSync(path.join(pkgDir, 'ok.txt'), 'PKG_OK')
+      fs.writeFileSync(path.join(pkgDir, '.env.example'), 'WS_ENV_EX')
+      fs.writeFileSync(path.join(hardDir, 'secret.sqlite'), 'HARD_SECRET')
+
+      const tmp = ensureSandboxTmpDir(pkgDir, tmpBase)
+      const profile = buildMacosSeatbeltProfile({
+        workspacePath: pkgDir,
+        sandboxTmpDir: tmp,
+        homeDir: home,
+        hardProtectedRoots: [hardDir],
+        strictHomeReads: true,
+      })
+      const run = (cmd: string, args: string[], cwd?: string) =>
+        spawnSync(MACOS_SANDBOX_EXEC_PATH, ['-p', profile, '--', cmd, ...args], {
+          cwd,
+          encoding: 'utf8',
+        })
+      const expectDenied = (res: { status: number | null; stderr: string }) => {
+        expect(res.status).not.toBe(0)
+        expect(res.stderr).toMatch(/Operation not permitted/i)
+      }
+
+      expect(run('git', ['status', '--short'], pkgDir).status).toBe(0)
+      expectDenied(run('/bin/ls', [symDocs]))
+      expectDenied(run('/bin/ls', [path.join(repoRoot, 'packages')]))
+      expectDenied(run('/bin/cat', [path.join(repoRoot, 'root-note.txt')]))
+      expect(
+        run('/bin/cat', [path.join(symDocs, 'std-repo', 'packages', 'web', 'ok.txt')]).stdout
+      ).toBe('PKG_OK')
+      expectDenied(run('/bin/cat', [path.join(symDocs, 'other.txt')]))
+      expectDenied(run('/bin/cat', [path.join(hardDir, 'secret.sqlite')]))
+      expectDenied(run('/bin/cat', [path.join(realDocs, '.env.example')]))
+      expect(run('/bin/cat', [path.join(pkgDir, '.env.example')]).stdout).toBe('WS_ENV_EX')
     }
   )
 })
