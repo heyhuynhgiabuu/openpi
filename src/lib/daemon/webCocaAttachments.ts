@@ -46,18 +46,9 @@ const EXTENSION_MIME_FALLBACKS = new Map<string, string>([
 export function resolveUploadAttachmentMime(fileName: string, browserType: string): string {
   const trimmed = browserType.trim()
   if (trimmed) return trimmed
-  const dot = fileName
-    .trim()
-    .replace(/[.\s]+$/, '')
-    .lastIndexOf('.')
-  const ext =
-    dot >= 0
-      ? fileName
-          .trim()
-          .replace(/[.\s]+$/, '')
-          .slice(dot)
-          .toLowerCase()
-      : ''
+  const normalized = fileName.trim().replace(/[.\s]+$/, '')
+  const dot = normalized.lastIndexOf('.')
+  const ext = dot > 0 ? normalized.slice(dot).toLowerCase() : ''
   return EXTENSION_MIME_FALLBACKS.get(ext) ?? 'application/octet-stream'
 }
 

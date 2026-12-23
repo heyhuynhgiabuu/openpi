@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  inferMimeFromAttachmentName,
   isBlockedAttachmentFile,
   isExecutableMagic,
   sanitizeAttachmentBaseName,
@@ -46,8 +47,12 @@ describe('coca universal per-conversation attachments', () => {
     expect(isBlockedAttachmentFile('notes.md', 'text/markdown')).toBe(false)
     expect(isBlockedAttachmentFile('report.pdf', 'application/pdf')).toBe(false)
     expect(resolveUploadAttachmentMime('notes.md', '')).toBe('text/markdown')
+    expect(resolveUploadAttachmentMime('.md', '')).toBe('application/octet-stream')
     expect(resolveUploadAttachmentMime('config.yaml', '')).toBe('application/yaml')
     expect(resolveUploadAttachmentMime('blob.unknown', '')).toBe('application/octet-stream')
+    expect(inferMimeFromAttachmentName('aaaaaaaaaaaaaaaa-data.tsv')).toBe(
+      'text/tab-separated-values'
+    )
     for (const magic of [
       [0xfe, 0xed, 0xfa, 0xce],
       [0xce, 0xfa, 0xed, 0xfe],
@@ -59,6 +64,12 @@ describe('coca universal per-conversation attachments', () => {
     }
     expect(
       validateAttachmentContent('text/plain', Buffer.from('<?xml version="1.0"?><svg></svg>'))
+    ).toBe(false)
+    expect(
+      validateAttachmentContent(
+        'text/plain',
+        Buffer.from('<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="x"?><svg></svg>')
+      )
     ).toBe(false)
     expect(
       validateAttachmentContent('application/pdf', Uint8Array.from([0x7f, 0x45, 0x4c, 0x46]))
@@ -244,6 +255,27 @@ describe('coca universal per-conversation attachments', () => {
       expect(txtRes.headers.get('content-disposition')).toContain('attachment')
       expect(txtRes.headers.get('x-content-type-options')).toBe('nosniff')
 
+      // >4096-byte UTF-8 upload with multi-byte 'é' straddling byte offset 4096 MUST succeed.
+      const utf8Bytes = Buffer.from(`${'a'.repeat(4095)}é${'b'.repeat(100)}`, 'utf8')
+      const mdTicket = (await (
+        await fetch(`${origin}/api/attachments/ticket`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            conversationId: 1,
+            fileName: 'long.md',
+            mimeType: 'text/markdown',
+            size: utf8Bytes.length,
+          }),
+        })
+      ).json()) as { ticket: string }
+      const mdPutRes = await fetch(`${origin}/api/attachments/${mdTicket.ticket}`, {
+        method: 'PUT',
+        headers: { origin, 'content-type': 'text/markdown' },
+        body: utf8Bytes,
+      })
+      expect(mdPutRes.status).toBe(200)
+
       // Orphan sweep removes conv-99 while keeping conv-1 (and ignores symlinks).
       fs.mkdirSync(store.conversationDir(99), { recursive: true })
       const external = makeTempDir('coca-att-ext-')
@@ -251,7 +283,7 @@ describe('coca universal per-conversation attachments', () => {
       expect(store.sweepOrphanedAttachmentDirs(new Set([1]))).toBe(1)
       expect(fs.existsSync(store.conversationDir(99))).toBe(false)
       expect(fs.existsSync(external)).toBe(true)
-      expect(store.list(1)).toHaveLength(2)
+      expect(store.list(1)).toHaveLength(3)
 
       // Direct conversation removal (wired into sessions.delete) removes conv-1 cleanly.
       store.removeConversationDir(1)

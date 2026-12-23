@@ -205,6 +205,15 @@ function matchesBinaryMagic(mime: string, h: Uint8Array): boolean {
   }
 }
 
+const HTML_OR_SVG_PREFIX_RE =
+  /^\s*(?:<\?[\s\S]*?\?>\s*)*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html|<html[\s>]|<svg[\s>])/i
+const lenientTextDecoder = new TextDecoder('utf-8', { fatal: false })
+
+/** Prefix-only HTML/SVG sniff that tolerates multi-byte UTF-8 truncated at the sniff window boundary. */
+export function isHtmlOrSvgTextPrefix(bytes: Uint8Array): boolean {
+  return HTML_OR_SVG_PREFIX_RE.test(lenientTextDecoder.decode(bytes))
+}
+
 export function validateAttachmentContent(mimeType: string, bytes: Uint8Array): boolean {
   const mime = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
   if (bytes.length === 0 || isExecutableMagic(bytes)) return false
@@ -214,13 +223,7 @@ export function validateAttachmentContent(mimeType: string, bytes: Uint8Array): 
   try {
     const sample = textDecoder.decode(bytes)
     // Reject disguised HTML/SVG payloads even when uploaded as text/plain (incl. XML/comment prefixes).
-    if (
-      /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html|<html[\s>]|<svg[\s>])/i.test(
-        sample
-      )
-    ) {
-      return false
-    }
+    if (HTML_OR_SVG_PREFIX_RE.test(sample)) return false
     return true
   } catch {
     return false
@@ -265,6 +268,8 @@ export function inferMimeFromAttachmentName(id: string): string {
       return 'application/json'
     case '.csv':
       return 'text/csv'
+    case '.tsv':
+      return 'text/tab-separated-values'
     case '.md':
       return 'text/markdown'
     case '.xml':

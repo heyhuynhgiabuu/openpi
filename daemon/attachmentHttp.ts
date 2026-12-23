@@ -9,6 +9,7 @@ import {
 import {
   isBlockedAttachmentFile,
   isExecutableMagic,
+  isHtmlOrSvgTextPrefix,
   validateAttachmentContent,
 } from './attachmentMime'
 import type { ConversationAttachmentStore } from './attachmentStore'
@@ -236,7 +237,7 @@ export async function handleAttachmentPutStream(
             done()
             return
           }
-          if (!validateAttachmentContent(mimeType, Uint8Array.from(textSample))) {
+          if (isHtmlOrSvgTextPrefix(Uint8Array.from(textSample))) {
             abortWith(415, 'unsupported_media_type')
             done()
             return
