@@ -104,8 +104,11 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
   const ciGit = asciiCaseInsensitiveRegex('.git')
   const safeEnvSuffix = SAFE_ENV_TEMPLATE_SUFFIXES.map(asciiCaseInsensitiveRegex).join('|')
 
-  const gitMeta = resolveWorkspaceGitMetadata(canonicalWs)
-  const gitDirs = options.gitDirs ?? gitMeta.gitDirs
+  const gitMeta =
+    options.gitDirs !== undefined
+      ? { gitDirs: [...options.gitDirs], dotGitFile: null }
+      : resolveWorkspaceGitMetadata(canonicalWs)
+  const gitDirs = gitMeta.gitDirs
   const homes = uniqueHomes(options.homeDir)
   const hardRoots = (options.hardProtectedRoots ?? getHardProtectedRoots())
     .map((r) => canonicalizeLocalPath(r))
@@ -186,7 +189,16 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       lines.push(`(allow file-read-metadata ${[...metaAncestors].map(quoteLiteral).join(' ')})`)
     }
     lines.push(`(allow file-read* ${[...readReallows].map(quoteSubpath).join(' ')})`)
-    // Monorepo subdirs need `file-read-data` on the literal git root so `getcwd()` works after git chdirs there.
+    if (
+      gitMeta.dotGitFile &&
+      !isUnsafeWorkspaceRoot(gitMeta.dotGitFile) &&
+      isUnder(canonicalWs, path.dirname(gitMeta.dotGitFile)) &&
+      !isUnder(gitMeta.dotGitFile, canonicalWs)
+    ) {
+      lines.push(`(allow file-read* ${quoteLiteral(gitMeta.dotGitFile)})`)
+    }
+    // Monorepo subdirs need `file-read-data` on the literal git root so `getcwd()` works after git chdirs there;
+    // never grant it when the git root is itself a top-level denied personal dir (e.g. `git init ~/Documents`).
     const repoRoot = gitMeta.dotGitFile
       ? path.dirname(gitMeta.dotGitFile)
       : gitMeta.gitDirs[0]
@@ -197,7 +209,8 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       repoRoot !== canonicalWs &&
       isUnder(canonicalWs, repoRoot) &&
       !isUnsafeWorkspaceRoot(repoRoot) &&
-      isInsideDenied(repoRoot)
+      deniedPersonalDirs.some((d) => isUnder(repoRoot, d)) &&
+      !deniedPersonalDirs.some((d) => repoRoot.toLowerCase() === d.toLowerCase())
     ) {
       lines.push(`(allow file-read-data ${quoteLiteral(repoRoot)})`)
     }

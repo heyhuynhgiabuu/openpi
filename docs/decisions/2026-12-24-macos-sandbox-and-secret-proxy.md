@@ -13,8 +13,11 @@ On macOS, Seatbelt runs with `(allow default)` and denies only known secret path
 Add opt-in preference `policy.sandbox_strict_home_reads` (default `false`):
 1. Deny `file-read*` on `STRICT_HOME_READ_DENY_SUBPATHS` (both lexical and canonicalized home paths).
 2. Immediately re-allow `file-read*` for `canonicalWs`, resolved `gitDirs`, `canonicalTmp`, and `extraWritableDirs` so a workspace located inside `~/Documents/my-repo` remains readable/writable while sibling `~/Documents/secret.txt` is kernel-denied.
+   - Allow `file-read-metadata` strictly on literal ancestor directories inside denied personal folders (including lexical symlink parents when a personal folder is symlinked) so `realpathSync(process.cwd())` succeeds without exposing sibling entries.
+   - For git worktree/submodule subdirectories inside a denied personal folder, allow literal `file-read*` on the enclosing `.git` pointer file (writes remain denied by the `.git` write-deny regex).
+   - For monorepo subdirectories strictly nested inside a denied personal folder, allow literal `file-read-data` on `<repoRoot>` so macOS `getcwd()` succeeds after `git` chdirs to the repo root (tradeoff: direct filenames in `<repoRoot>` are listable, though file contents and sibling subdirectories stay denied). Never grant `file-read-data` when `<repoRoot>` equals a top-level denied personal folder itself (e.g., `git init ~/Documents`).
 3. Preserve developer toolchain paths by **not** denying `~/.nvm`, `~/.cargo`, `~/.rustup`, `~/.pyenv`, `~/.local`, or `~/.config/git`.
-4. Emit `.env`, SSH private keys, `HOME_SECRET_SUBPATHS`, `HOME_SECRET_LITERALS`, `/etc/shadow`/`sudoers`, and Coca `hardRoots` **after** the re-allow so last-match SBPL rules keep secrets denied even inside `~/Documents/my-repo`.
+4. Emit `.env`, SSH private keys, `HOME_SECRET_SUBPATHS`, `HOME_SECRET_LITERALS`, `/etc/shadow`/`sudoers`, and Coca `hardRoots` **after** the re-allow so last-match SBPL rules keep secrets denied even inside `~/Documents/my-repo`. When `strictHomeReads` is enabled, scope safe `.env.{example,sample,template,dist}` read re-allows strictly to `readReallows` (workspace, git dirs, temp, extra writable dirs).
 
 ## Part B: TLS-MITM Placeholder Secret Proxy (RFC Only — Not Implemented)
 

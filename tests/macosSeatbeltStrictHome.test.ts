@@ -205,4 +205,63 @@ describe('macOS Seatbelt strictHomeReads', () => {
       expect(run('/bin/cat', [path.join(pkgDir, '.env.example')]).stdout).toBe('WS_ENV_EX')
     }
   )
+
+  it.skipIf(process.platform !== 'darwin')(
+    'supports git worktree subdirs inside ~/Documents and keeps top-level ~/Documents unlistable even when it is a git root',
+    () => {
+      const home = makeTempDir('coca-seatbelt-wt-')
+      const tmpBase = makeTempDir('coca-seatbelt-wttmp-')
+      const docs = path.join(home, 'Documents')
+      const mainRepo = path.join(docs, 'main-repo')
+      const wtDir = path.join(docs, 'wt-feature')
+      const wtSub = path.join(wtDir, 'packages', 'app')
+      fs.mkdirSync(mainRepo, { recursive: true })
+      execFileSync('git', ['init'], { cwd: mainRepo, stdio: 'ignore' })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: mainRepo })
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: mainRepo })
+      fs.mkdirSync(path.join(mainRepo, 'packages', 'app'), { recursive: true })
+      fs.writeFileSync(path.join(mainRepo, 'packages', 'app', 'a.txt'), 'A')
+      execFileSync('git', ['add', 'packages/app/a.txt'], { cwd: mainRepo })
+      execFileSync('git', ['commit', '-m', 'init'], { cwd: mainRepo, stdio: 'ignore' })
+      execFileSync('git', ['worktree', 'add', '-b', 'feat', wtDir], {
+        cwd: mainRepo,
+        stdio: 'ignore',
+      })
+      const wtTmp = ensureSandboxTmpDir(wtSub, tmpBase)
+      const wtProfile = buildMacosSeatbeltProfile({
+        workspacePath: wtSub,
+        sandboxTmpDir: wtTmp,
+        homeDir: home,
+        strictHomeReads: true,
+      })
+      const runWt = (cmd: string, args: string[], cwd?: string) =>
+        spawnSync(MACOS_SANDBOX_EXEC_PATH, ['-p', wtProfile, '--', cmd, ...args], {
+          cwd,
+          encoding: 'utf8',
+        })
+      const expectDenied = (res: { status: number | null; stderr: string }) => {
+        expect(res.status).not.toBe(0)
+        expect(res.stderr).toMatch(/Operation not permitted/i)
+      }
+      expect(runWt('git', ['status', '--short'], wtSub).status).toBe(0)
+      expectDenied(runWt('/bin/sh', ['-c', `printf x >> "${path.join(wtDir, '.git')}"`], wtSub))
+
+      // Top-level ~/Documents initialized as a git root MUST remain unlistable.
+      execFileSync('git', ['init'], { cwd: docs, stdio: 'ignore' })
+      const topWs = path.join(docs, 'docs-sub')
+      fs.mkdirSync(topWs, { recursive: true })
+      fs.writeFileSync(path.join(docs, 'tax-return.pdf'), 'PRIVATE')
+      const topTmp = ensureSandboxTmpDir(topWs, tmpBase)
+      const topProfile = buildMacosSeatbeltProfile({
+        workspacePath: topWs,
+        sandboxTmpDir: topTmp,
+        homeDir: home,
+        strictHomeReads: true,
+      })
+      const lsDocs = spawnSync(MACOS_SANDBOX_EXEC_PATH, ['-p', topProfile, '--', '/bin/ls', docs], {
+        encoding: 'utf8',
+      })
+      expectDenied(lsDocs)
+    }
+  )
 })
