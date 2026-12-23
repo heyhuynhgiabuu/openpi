@@ -24,10 +24,8 @@ export function useSessionFtsSearch(getQuery: () => string, getCwd: () => string
     const cwd = getCwd()
     const currentId = ++requestId
     const searchFn = window.openpi.searchSessionsFts
-    if (!q || q.length < 2 || !searchFn) {
-      setHits([])
-      return
-    }
+    setHits([])
+    if (!q || q.length < 2 || !searchFn) return
     const timer = setTimeout(() => {
       void searchFn({ query: q, workspacePath: cwd ?? undefined, limit: 8 })
         .then((next) => {

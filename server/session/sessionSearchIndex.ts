@@ -28,6 +28,10 @@ const sessionMetaRowSchema = z.object({
 })
 
 const watermarkRowSchema = z.object({ value: z.string() })
+const piConvRowSchema = z.object({
+  id: z.number().int(),
+  owner_task_id: z.number().int().nullable(),
+})
 
 const ftsHitRowSchema = z.object({
   conversation_id: z.number().int(),
@@ -94,23 +98,29 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
 
       const convIds = [...new Set(parsedRows.map((r) => r.conversation_id))]
       const ph = convIds.map(() => '?').join(', ')
-      const metaRows = await db.all<Record<string, unknown>>(
-        `select durable_conversation_id, workspace_path, title, deleted_at, owner_task_id
-         from sessions where durable_conversation_id in (${ph})`,
-        ...convIds
-      )
       const metaByConv = new Map<number, z.infer<typeof sessionMetaRowSchema>>()
-      for (const m of metaRows) {
-        const parsed = sessionMetaRowSchema.safeParse(m)
-        if (parsed.success) metaByConv.set(parsed.data.durable_conversation_id, parsed.data)
+      if (await hasTable(db, 'sessions')) {
+        const metaRows = await db.all<Record<string, unknown>>(
+          `select durable_conversation_id, workspace_path, title, deleted_at, owner_task_id
+           from sessions where durable_conversation_id in (${ph})`,
+          ...convIds
+        )
+        for (const m of metaRows) {
+          const parsed = sessionMetaRowSchema.safeParse(m)
+          if (parsed.success) metaByConv.set(parsed.data.durable_conversation_id, parsed.data)
+        }
       }
-      const piConvRows = await db.all<{ id: number; owner_task_id: number | null }>(
-        `select id, owner_task_id from ${conversationsTable} where id in (${ph})`,
-        ...convIds
-      )
-      const ownedConvIds = new Set<number>(
-        piConvRows.filter((c) => c.owner_task_id !== null).map((c) => c.id)
-      )
+      const ownedConvIds = new Set<number>()
+      if (await hasTable(db, conversationsTable)) {
+        const piConvRows = await db.all<Record<string, unknown>>(
+          `select id, owner_task_id from ${conversationsTable} where id in (${ph})`,
+          ...convIds
+        )
+        for (const row of piConvRows) {
+          const parsed = piConvRowSchema.safeParse(row)
+          if (parsed.success && parsed.data.owner_task_id !== null) ownedConvIds.add(parsed.data.id)
+        }
+      }
 
       const maxSeenId = parsedRows[parsedRows.length - 1].id
       const batchIndexed = await db.transaction(async (tx) => {
@@ -162,24 +172,22 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
       await sync()
       if (!(await hasTable(db, 'session_search_fts'))) return []
       const limit = Math.min(Math.max(input.limit ?? 15, 1), 50)
+      const hasSessions = await hasTable(db, 'sessions')
       const clauses = ['session_search_fts match ?']
       const params: Array<string | number> = [ftsQuery]
       if (input.conversationId !== undefined) {
-        clauses.push('conversation_id = ?')
+        clauses.push('session_search_fts.conversation_id = ?')
         params.push(input.conversationId)
       }
-      if (input.workspacePath !== undefined) {
-        clauses.push('workspace_path = ?')
+      if (hasSessions) {
+        clauses.push('s.deleted_at is null', 's.owner_task_id is null', 's.archived_at is null')
+        if (input.workspacePath !== undefined) {
+          clauses.push('s.workspace_path = ?')
+          params.push(input.workspacePath)
+        }
+      } else if (input.workspacePath !== undefined) {
+        clauses.push('session_search_fts.workspace_path = ?')
         params.push(input.workspacePath)
-      }
-      if (await hasTable(db, 'sessions')) {
-        clauses.push(
-          `not exists (
-            select 1 from sessions s
-            where s.durable_conversation_id = session_search_fts.conversation_id
-              and (s.deleted_at is not null or s.owner_task_id is not null)
-          )`
-        )
       }
       if (await hasTable(db, conversationsTable)) {
         clauses.push(
@@ -191,15 +199,22 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
         )
       }
       params.push(limit)
-      const rows = await db.all<Record<string, unknown>>(
-        `select conversation_id, entry_id, workspace_path, role, title,
-                snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet
-         from session_search_fts
-         where ${clauses.join(' and ')}
-         order by bm25(session_search_fts)
-         limit ?`,
-        ...params
-      )
+      const sql = hasSessions
+        ? `select session_search_fts.conversation_id, session_search_fts.entry_id,
+                  s.workspace_path, session_search_fts.role, s.title,
+                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet
+           from session_search_fts
+           join sessions s on s.durable_conversation_id = session_search_fts.conversation_id
+           where ${clauses.join(' and ')}
+           order by bm25(session_search_fts)
+           limit ?`
+        : `select conversation_id, entry_id, workspace_path, role, title,
+                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet
+           from session_search_fts
+           where ${clauses.join(' and ')}
+           order by bm25(session_search_fts)
+           limit ?`
+      const rows = await db.all<Record<string, unknown>>(sql, ...params)
       const hits: SessionSearchHit[] = []
       for (const row of rows) {
         const parsed = ftsHitRowSchema.safeParse(row)
@@ -218,22 +233,31 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
     async readEntries(input) {
       if (!(await hasTable(db, entriesTable))) return []
       const limit = Math.min(Math.max(input.limit ?? 20, 1), 40)
-      const minId = input.startEntryId ?? 0
-      const rows = await db.all<Record<string, unknown>>(
-        `select id, conversation_id, record from ${entriesTable}
-         where conversation_id = ? and id >= ?
-         order by id asc limit ?`,
-        input.conversationId,
-        minId,
-        limit
-      )
+      const pageSize = Math.max(limit, 20)
+      let minId = input.startEntryId ?? 0
       const out: Array<{ entryId: number; role: string; text: string }> = []
-      for (const row of rows) {
-        const parsed = entryRowSchema.safeParse(row)
-        if (!parsed.success) continue
-        const extracted = extractIndexedText(parsed.data.record)
-        if (!extracted) continue
-        out.push({ entryId: parsed.data.id, role: extracted.role, text: extracted.content })
+      for (let page = 0; page < 5 && out.length < limit; page += 1) {
+        const rows = await db.all<Record<string, unknown>>(
+          `select id, conversation_id, record from ${entriesTable}
+           where conversation_id = ? and id >= ?
+           order by id asc limit ?`,
+          input.conversationId,
+          minId,
+          pageSize
+        )
+        if (rows.length === 0) break
+        let lastId = minId
+        for (const row of rows) {
+          const parsed = entryRowSchema.safeParse(row)
+          if (!parsed.success) continue
+          lastId = parsed.data.id
+          if (out.length >= limit) continue
+          const extracted = extractIndexedText(parsed.data.record)
+          if (!extracted) continue
+          out.push({ entryId: parsed.data.id, role: extracted.role, text: extracted.content })
+        }
+        if (rows.length < pageSize) break
+        minId = lastId + 1
       }
       return out
     },

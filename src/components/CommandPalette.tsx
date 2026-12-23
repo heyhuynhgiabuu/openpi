@@ -15,6 +15,7 @@ export type { PaletteCommand }
 
 type CommandPaletteProps = {
   cwd: string | null
+  workspaceRoot?: string | null
   commands: PaletteCommand[]
   sessions: SessionListItem[]
   onClose: () => void
@@ -69,7 +70,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   })
 
   const normalizedQuery = createMemo(() => query().trim().toLowerCase())
-  const ftsHits = useSessionFtsSearch(query, () => props.cwd)
+  const ftsHits = useSessionFtsSearch(query, () => props.workspaceRoot ?? props.cwd)
 
   const commandResults = createMemo<PaletteResult[]>(() =>
     props.commands
@@ -106,8 +107,11 @@ export function CommandPalette(props: CommandPaletteProps) {
       })
     }
     const sessionLookup = new Map(props.sessions.map((s) => [s.path, s]))
+    const seenFts = new Set<string>()
     for (const hit of ftsHits()) {
       const key = `durable://${hit.conversationId}`
+      if (seenFts.has(key)) continue
+      seenFts.add(key)
       const existing = byPath.get(key)
       if (existing && existing.kind === 'session') {
         byPath.set(key, { ...existing, snippet: hit.snippet })

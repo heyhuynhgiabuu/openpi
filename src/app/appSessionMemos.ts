@@ -71,6 +71,7 @@ export function createAppSessionMemos(session: SessionMemoSource, getReady: Read
 
   return {
     cwd,
+    workspaceRoot,
     workspaceName,
     worktreeBranch,
     activeSessionPath,

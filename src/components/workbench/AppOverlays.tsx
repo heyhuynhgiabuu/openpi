@@ -28,6 +28,7 @@ interface ArchivePending {
 
 interface AppOverlaysProps {
   cwd: string | null
+  workspaceRoot?: string | null
   fileSearchOpen: boolean
   modals: ReturnType<typeof useAppModals>
   archivePending: ArchivePending | null
@@ -81,6 +82,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         <Loading>
           <CommandPalette
             cwd={props.cwd}
+            workspaceRoot={props.workspaceRoot}
             commands={props.commands}
             sessions={props.sessions}
             onClose={() => props.modals.setCommandPaletteOpen(false)}

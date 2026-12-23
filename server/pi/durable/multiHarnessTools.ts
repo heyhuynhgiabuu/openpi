@@ -156,7 +156,7 @@ export function createMultiHarnessToolInstallers(deps: {
     },
     reloadWebTools: installWebTools,
     async installDesktopTools(): Promise<void> {
-      if (deps.options.sessionSearch) {
+      if (deps.options.tools !== false && deps.options.sessionSearch) {
         deps.registry.install(createCocaSearchExtension(deps.options.sessionSearch))
         if (hasDeferredTools(deps.registry)) {
           ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
