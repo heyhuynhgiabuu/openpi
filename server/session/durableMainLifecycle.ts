@@ -4,6 +4,7 @@ import type { PermissionMode } from '../../src/lib/permissionTypes'
 import {
   readPolicyPreferences,
   SANDBOX_NETWORK_EGRESS_PREF_KEY,
+  SANDBOX_STRICT_HOME_READS_PREF_KEY,
 } from '../../src/lib/policyPreferences'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'
@@ -76,6 +77,8 @@ export async function openMainMultiHarness(deps: {
     initialWorkspacePath,
     permissionStore: deps.permissionStore,
     egressProxy: deps.egressProxy,
+    isStrictHomeReadsEnabled: () =>
+      deps.sessionIndex.getPref(SANDBOX_STRICT_HOME_READS_PREF_KEY) === 'true',
     mcpOAuth: deps.mcpOAuth,
     listInactiveConversationIds: () =>
       listInactiveDurableConversationIds(deps.sessionIndex.database),

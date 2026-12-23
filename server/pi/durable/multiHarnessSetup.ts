@@ -106,6 +106,7 @@ export function createMultiHarnessEnvironment(
     useLocalDaemon: options.useLocalDaemon ?? true,
     sandbox: options.sandbox,
     egressProxy: options.egressProxy,
+    isStrictHomeReadsEnabled: options.isStrictHomeReadsEnabled,
     resolveSshTarget: options.resolveSshTarget,
     resolveRemoteBinary: options.resolveRemoteBinary,
     createRemoteEnv: options.createRemoteEnv,

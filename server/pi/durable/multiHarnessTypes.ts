@@ -107,6 +107,8 @@ export interface MultiDurableHarnessOptions {
   sandbox?: 'auto' | 'off'
   /** Optional Phase 2C local HTTP/CONNECT egress proxy handle. */
   egressProxy?: EgressProxyHandle
+  /** Opt-in macOS Seatbelt personal-folder read restriction (`policy.sandbox_strict_home_reads`). */
+  isStrictHomeReadsEnabled?: () => boolean
   /** Report callback for faulted/interrupted durable tasks. */
   onReport?: (report: Report) => void
   /** Called when a durable `beforeTool` gate parks (or rehydrates on restart). */

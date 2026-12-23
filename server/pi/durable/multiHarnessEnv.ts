@@ -79,6 +79,7 @@ export function effectiveAgentCwd(workspaceKey: string): string {
 export function createMultiHarnessEnvController(
   options: MultiExecutionEnvOptions & {
     resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
+    isStrictHomeReadsEnabled?: () => boolean
   }
 ): MultiHarnessEnvController {
   const manager = createMultiExecutionEnvManager(options)
@@ -175,6 +176,7 @@ export function createMultiHarnessEnvController(
         workspacePath: target.cwd,
         readOnlyWorkspace,
         egressProxy: options.egressProxy,
+        strictHomeReads: options.isStrictHomeReadsEnabled?.() === true,
       })
     },
 

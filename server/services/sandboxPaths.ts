@@ -32,6 +32,39 @@ export const HOME_SECRET_LITERALS = [
   '.docker/config.json',
 ] as const
 
+/**
+ * Opt-in macOS Seatbelt read-side deny list (`policy.sandbox_strict_home_reads`).
+ * Preserves dev toolchains (`~/.config/git`, `~/.nvm`, `~/.cargo`, `~/.rustup`, `~/.pyenv`, `~/.local`).
+ */
+export const STRICT_HOME_READ_DENY_SUBPATHS = [
+  'Documents',
+  'Desktop',
+  'Downloads',
+  'Library/Keychains',
+  'Library/Mail',
+  'Library/Messages',
+  'Library/Safari',
+  'Library/Application Support/Google/Chrome',
+  'Library/Application Support/Firefox',
+  'Library/Application Support/Arc',
+  'Library/Application Support/BraveSoftware/Brave-Browser',
+  'Library/Application Support/Microsoft Edge',
+  'Library/Application Support/1Password',
+  '.config/gh',
+  '.config/gcloud',
+  '.config/op',
+  '.config/1Password',
+  '.config/hub',
+  '.config/rclone',
+  '.config/stripe',
+  '.config/vercel',
+  '.config/netlify',
+  '.config/supabase',
+  '.config/heroku',
+  '.config/doctl',
+  '.wrangler',
+] as const
+
 export const SAFE_ENV_TEMPLATE_SUFFIXES = ['example', 'sample', 'template', 'dist'] as const
 
 const SAFE_ENV_FILE_RE = /^\.env\.(?:example|sample|template|dist)$/i
