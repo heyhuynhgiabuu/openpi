@@ -17,7 +17,7 @@ import type { SessionListItem } from '../src/lib/ipc'
 
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
   tempDirs.push(dir)
   return dir
 }
@@ -36,7 +36,7 @@ describe('coca.search edge regressions (SQL join, archived pre-LIMIT, !piExists 
     const ws = path.join(dir, 'ws')
     fs.mkdirSync(ws, { recursive: true })
     const symlinkWs = path.join(dir, 'ws-link')
-    fs.symlinkSync(ws, symlinkWs)
+    fs.symlinkSync(ws, symlinkWs, process.platform === 'win32' ? 'junction' : 'dir')
     const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
     try {
       await runMigrations(db)
