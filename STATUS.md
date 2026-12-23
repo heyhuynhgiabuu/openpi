@@ -1,21 +1,22 @@
-# OpenPi — Current Status
+# Coca — Current Status
 
-Surface state of the desktop workbench as of the latest release. Not a rule surface; for project rules see `AGENTS.md`. For direction and phases see `ROADMAP.md`.
+Surface state of the Zero-Electron headless daemon and web workbench as of the latest release. Not a rule surface; for project rules see `AGENTS.md`. For direction and phases see `ROADMAP.md`.
 
 ## Mission
 
-OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
+Coca (formerly OpenPi) is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.11.1)
+## Beta (v0.12.0)
 
 ### Shipped
 
-- **Coca Zero-Electron transition (PRs `#492`, `#494`, `#497`, `#498`, `#500`, `#502`, `#504`, Issue `#505`):**
+- **Coca Zero-Electron transition & `v0.12.0` stabilization (PRs `#492`, `#494`, `#497`, `#498`, `#500`, `#502`, `#504`, `#506`, `#508`):**
   - **PR 3A–3C (`#492`, `#494`, `#497`, `#498`):** removed browser panel (`openpi.browser` / `WebContentsView`), legacy IPC/desktop surfaces, and prepared headless-first runtime.
   - **PR 4A-1 (`#500`):** removed 100% of Electron dependencies and legacy `pwa/` shell (`-340` npm packages, `0` new packages); added authenticated Web session export (`GET /api/files/export/:id`), plain `vite.config.ts` loopback `/api` proxy, Chromium `daemonWebUi.spec.ts` E2E + Zod witness, and OS-qualified `release.yml` tarballs.
   - **PR 4A-2 (`#502`):** mechanically moved `electron/` → `server/` (301 renamed files) and enforced zero-`electron*` confinement across `server/`, `daemon/`, `src/`, `scripts/`, `tests/`, and `tsconfig.json`.
   - **PR 4B-1 (`#504`):** added `coca` CLI + `openpi` compat alias (`package.json` `name: "coca"`), centralized `COCA_*` / `OPENPI_*` env handling (`daemon/envVars.ts`) with unconditional dual secret erasure and dual `envScrub.ts` stripping, moved default `dataDir` to `~/.coca` (POSIX) / `%APPDATA%\Coca` (Windows) while hard-protecting legacy roots in policy and OS sandboxes, added non-destructive `coca migrate`, renamed OS services to `com.coca.daemon` / `coca-daemon.service` with fail-closed legacy guards, `uninstall --legacy`, `doctor` warnings, and `coca-*` release archives.
-  - **PR 4B-2 (Issue `#505`):** added SVG favicon + Web App Manifest (`manifest-src 'self'` CSP in `index.html` and `daemon/webUi.ts`), pixel `C` `CocaLogo`, `app.info` / `diagnostics.getBundle` `'Coca'`, `coca-session-*` / `coca-usage-*` exports, visible UI copy rebrand, and updated `AGENTS.md` / `STATUS.md` / smoke / Chromium E2E checks.
+  - **PR 4B-2 (`#506`):** added SVG favicon + Web App Manifest (`crossorigin="use-credentials"`, `manifest-src 'self'` CSP in `index.html` and `daemon/webUi.ts`), `GET /favicon.svg` allowlist route, pixel `C` `CocaLogo`, `app.info` / `diagnostics.getBundle` `'Coca'`, `coca-session-*` / `coca-usage-*` exports, visible UI copy rebrand, and updated `AGENTS.md` / `STATUS.md` / smoke / Chromium E2E checks.
+  - **Pre-`v0.12.0` stabilization (`#508`):** fixed browser unbound `fetch` receiver (`Illegal invocation` on PTY ticket, image upload, and SSE), fixed macOS `launchctl bootout`→`bootstrap` reload race with fail-closed `list` verification, added opaque RGB PNG icons (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`), synced `index.html` CSP test, rebranded release scripts & `Welcome.tsx`, padded `.welcome-logo-stage`, and updated `docs/guides/cloudflare-access.md` (`coca`, `~/.coca`, `--protocol http2`).
 
 - **Full `src/` Web UI on `openpi-daemon` & Electron thin-shell attach mode (PRs `#458`, `#460`, `#462`, `#464`, Issue `#465`):**
   - **Web UI static server & core RPC (`#458`):** startup-manifest `daemon/webUi.ts` serving `out/renderer/` (`connect-src 'self';`), multi-client SSE fan-out, and core allowlisted RPC.
@@ -98,42 +99,20 @@ OpenPi is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-wo
  - CI: PR/main checks (lint, typecheck, 496 passed + 2 skipped test files / 2,937 passed + 2 skipped tests on macOS, with `tests/linuxSandboxKernel.test.ts` running against real `bubblewrap` on Ubuntu CI and Windows tests green, build on four platforms, Electron 45 launch smoke + 6 automated Linux Playwright E2E suites (`durableGate.spec.ts` + witness, `adeSurfaces.spec.ts`, `permissionsAndRestart.spec.ts` + witness, `orchestratorAndSurfaces.spec.ts` + witness, `webTools.spec.ts` + witness under real `dbus`/`gnome-keyring`, and `remotePwaAndGitReview.spec.ts` + witness)); tag-triggered beta releases (macOS/Windows/Linux, `dry_run` dispatch supported). **Signing/notarization not configured (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).**
 - **Phase 7 P0:** live token/cost per turn in the composer badge, hunk-level Keep/Revert for last-turn review, empty history page while Pi flushes a new session (#7).
 
-### Next (advisor-reviewed priority order)
+### Next
 
-1. **`openpi-daemon` Slice 1C (`OpenPiTransport` thin Electron shell + one-time `safeStorage` migration) & Slice 1D (WS PTY + `/api/files/` + `/api/uploads/`).**
-2. **Live VPS SSH verification & remote write UX (Phase 9.4).**
-3. **Signed/notarized auto-update rollout:** blocked on Apple Developer ID / Windows code signing (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`).
-
-## Open review follow-ups
-
-- Session totals count assistant messages, the summarization calls on `compaction`/`branch_summary` entries (attributed via parent chain in `sessionUsage.ts`), and `toolResult` nested usage, which is stored as its own `tool_result` row (tokens and cost, never a turn). Standalone Pi 0.86 `usage` entries are counted too. These are the same usage sources as Pi's `getSessionStats`. No `toolResult` entry in the repo's captured session corpus (`.pi/artifacts`) carries `usage`, so the path is pinned by `tests/sessionUsage.test.ts` and `tests/usageTurnCount.test.ts` rather than by live data.
-- The loader test runs the loaded `tool_call` handler through Pi's extension loader (the deny path), but `session_start` and `turn_end` are still only counted there, not executed; their behavior is covered by the direct unit tests.
-- Workspace grep (`electron/services/workspaceGrep.ts`) uses async `pi-env listFiles` with an async `fs.promises` fallback (zero `@ff-labs/fff-node`/`ffi-rs` native deps), treats `mode: 'fuzzy'` as literal smart-case search, skips binary files and >10 MB files, and checks the time budget per batch.
-- `isThemeApplied()` now returns `false` and skips inline `--shiki-*` mirroring when a palette maps zero tokens (and removes the stored snapshot so replacing an active theme clears DOM state). For a *sparse* theme that maps at least one token, unmapped `:root` defaults are still mirrored inline into `--shiki-*`, matching `tests/themeStorage.test.ts`.
-- "Collapse All Groups" is marked deferred in `ROADMAP.md` (Phase 1): the state that would have driven it was removed as dead code, so if it is still intended it has to be built, not re-wired.
-- `GitFileDiff.isNew` and `isDeleted` are derived consistently from patch headers via `detectPatchFileLifecycle` across local/remote tracked diffs and single-file commit diffs (untracked files set `isNew: true` directly; multi-file commit or directory diffs spanning more than one file stay `false`/`false`, while a directory path whose diff touches a single file reflects that file's headers). No UI badge renders them yet; `reviewCardHelpers.ts` compares them and `remoteGit.ts` reads `isNew`.
-- `getGitStatus` combines staged and working-tree line counts for files with index changes, so a file that is staged and then modified again (`MM`) shows both deltas in one row. Because `GitChangedFile` has one count pair, that row can differ from a scope-specific diff pane.
-- The line counters live in `src/lib/diffCount.ts`, shared by the Git host and the renderer. Hunk-state tracking replaced prefix sniffing, so content that is exactly `-- ` or `++ ` counts, and lines outside a hunk do not. A combined hunk from an unmerged path counts its first column, which is stage 2 ("ours") and matches `git diff HEAD --numstat` for the same path; the tests assert that agreement across three conflict shapes rather than a hand-picked total.
-- All diff/numstat/log/branch readers now pass `--no-color`, including `getGitCommitDiff`, pinned by a `color.ui=always` integration test in `tests/gitFileDiff.test.ts`.
-- `splitRawPatch` explicitly returns `[]` for combined (`@@@`, `diff --cc`, or `diff --combined`) conflict patches, which `git apply` cannot apply.
-- `EditToolRow` renders its own `+N/-N` from `extractDiffStats` (pinned by `tests/antigravityWorklogDiff.test.tsx`), which counts content lines rather than patch lines. `agentReviewDiff` counts its own `line.kind` values on purpose. Neither is a second patch counter.
-- Local `getGitStatus` reconciles unmerged paths via conditional `git diff HEAD --numstat -z --no-color --relative` (zero extra spawn on non-conflict repos) so panel counts match `getGitFileDiff` for unresolved `UU`, `AA`, and `UD` conflicts (including subfolder `UU`); `DU` (`* Unmerged path`), resolved-in-worktree conflicts, and `remoteGit.ts` still diverge.
-- For a conflict that has been resolved in the working tree but not staged, git emits a combined patch with headers and no hunk at all, so the pane shows no diff while `git diff HEAD --numstat` reports the deletion; `isDeleted` is now derived from the header (`true` when `deleted file mode` / `+++ /dev/null` is present). Diffing an unmerged path against `HEAD` or `AUTO_MERGE` instead would show the resolution; the counter is faithful to the patch it is given.
-- `resolveGitDir`'s relative-path branch cannot be pinned portably: `path.resolve` and `path.join` differ only on Windows, where `git rev-parse --git-dir` prints a drive-qualified absolute path, and the helper uses the ambient `node:path`.
-- 300-LOC modularization progress: **0** handwritten production files in `electron/` + `src/` exceed 300 LOC (all remaining overruns — `electron/session/sessionEntries.ts`, `src/components/CommandPalette.tsx`, `src/components/customizations/settingsSections.ts`, `src/components/customizations/KeybindingsPane.tsx`, `src/components/git/FileSearchModal.tsx` — were decomposed below 300 LOC in `#381`). The monotonic policy audit is recorded in `docs/audits/2026-09-15-monotonic-policy-audit.md`.
-- Nothing renders a workspace group label: the only caller that reads one is `Homescreen.tsx`, which groups by time. The workspace branch of `groupSessions` is exercised only by tests.
-- `src/components/FileTabBar.tsx` has no component test, so its diff-tab icon branch is only covered indirectly through `src/lib/previewTabs.ts`'s tests (which now pin the literal tab id).
-- `src/components/conversation/ConversationPane.tsx` keeps a second `formatRelativeTime` with a different style (`5 minutes ago` vs `5m`) and a non-finite guard the shared helper lacked before this change. Consolidating them means choosing one style for both surfaces.
-- Extension discovery (`electron/services/extensionFiles.ts`) now reads `package.json` `pi.extensions` manifests (Zod-validated with canonical path containment), suppresses siblings of a root-level `index.ts`/`index.js`, and accepts explicitly configured non-`.ts`/`.js` file paths from `settings.json`. `.gitignore` filtering for the inactive legacy CLI extensions drawer is intentionally omitted without adding an `ignore` dependency.
-- `gitCommitMessage.ts` keeps the `^electron/gitHost` rule (pinned by `tests/gitHostFileTree.test.ts`) and `^electron/pi/` `'sidecar'` label (deferred to PR B alongside `requestSidecar`/`SidecarMessage` renaming); dead `^electron/piSidecar` and `^src/components/session/` rules and stale `additions`/`deletions` test fixtures were removed.
+1. **Multi-day live dogfooding over Cloudflare Tunnel (`http2`) + Access** (SSE/WS idle timeout behavior, mobile Safari/Android Add-to-Home-Screen, provider & MCP OAuth manual redirect flow, live SSH remote workspace verification).
+2. **Inline shell mode (`⌘⇧X`) decision for Web mode** — wire a daemon RPC or hide the stub hint in `ComposerHint.tsx`.
+3. **Selective post-`v0.12.0` features** driven by daily usage rather than speculative parity.
 
 ## Known constraints
 
-- macOS primary; other platforms less tested.
-- `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.10.0` (zero `pi-coding-agent`, zero `pi-tui`, zero sidecar, zero `@ff-labs/fff-node`/`ffi-rs`). Built-in codemode and MCP load directly in Electron main with workspace trust guards, a global MCP server manager UI, and desktop HTTP MCP OAuth sign-in in **Customizations → Tools & MCP**.
-- Packaging via `electron-builder` (`package-lock.json` is the single authoritative lockfile); Pi package updates are limited to writable development installs because packaged `app.asar` bundles are read-only, while signed/notarized release artifacts remain deferred (`CSC_IDENTITY_AUTO_DISCOVERY: "false"` until Apple Developer ID / Windows signing is configured).
-- Single-user, local-only, no cloud sync.
-- Pi defaults to **YOLO**; OpenPi adds **optional** desktop policy rails — users can still install Pi [example extensions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions) for TUI-style gates.
+- Node `>=22.19.0 <25` (LTS); macOS primary, Linux/Windows tested in CI (`tests/linuxSandboxKernel.test.ts` runs against real `bubblewrap` on Ubuntu CI).
+- `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.10.0` (zero `pi-coding-agent`, zero `pi-tui`, zero `electron*`, zero `@ff-labs/fff-node`/`ffi-rs`).
+- Packaging ships OS-qualified `coca-<version>-<target>.tar.gz` tarballs via `.github/workflows/release.yml` (`package-lock.json` is the single authoritative lockfile); credentials use AES-256-GCM encryption (`COCA_KEY_FILE` / `COCA_MASTER_KEY`, fallback `OPENPI_*`).
+- Single-user, local-hosted (optionally exposed privately via `cloudflared` + Cloudflare Access), no cloud sync.
+- Inline shell mode (`⌘⇧X`) currently returns `'Inline shell execution is not available in Web mode'`; use interactive Terminal PTY (`⌘J` / `⇧⌘T`).
+- Pi defaults to **YOLO**; Coca adds **optional** host policy rails — users can still install Pi [example extensions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions) for TUI-style gates.
 
 ## References
 

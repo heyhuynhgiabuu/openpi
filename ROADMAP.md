@@ -1,8 +1,8 @@
-# OpenPi Roadmap
+# Coca Roadmap
 
-OpenPi is a **local-first desktop workbench** for the [Pi coding agent](https://pi.dev), running natively on **`@earendil-works/pi-durable`** and **`@earendil-works/pi-env`** directly in Electron Main — **not** a second agent runtime, **not** a VS Code / Warp clone, **not** a “Codex app replacement” installer.
+Coca (formerly OpenPi) is a **Zero-Electron headless daemon + web workbench** for the [Pi coding agent](https://pi.dev), running natively on **`@earendil-works/pi-durable`** and **`@earendil-works/pi-env`** directly in Node (`daemon/` + `server/`) — **not** a second agent runtime, **not** a VS Code / Warp clone, **not** a “Codex app replacement” installer.
 
-**Direction update (2026-10-27, owner decision, [#33](https://github.com/heyhuynhgiabuu/openpi/issues/33)):** OpenPi is migrating its agent runtime to **`@earendil-works/pi-durable`** (first-party, same monorepo as Pi) and adding staged **remote surfaces** — SSH connectivity and a mobile **client** (the desktop stays the host; the phone never runs the agent). See **Phase 8 — Durable Runtime Migration**, **Phase 9 — Remote Surfaces**, and `docs/decisions/2026-10-27-durable-runtime-remote-surfaces.md`.
+**Direction update (2026-12-23, `v0.12.0`):** Coca completed the Zero-Electron transition — removing 100% of Electron dependencies, legacy `pwa/`, and embedded browser views, moving `electron/` → `server/`, rebranding CLI/service/dataDir/UI to Coca (`~/.coca`, `com.coca.daemon`, `coca-daemon.service`), and adopting `cloudflared` + Cloudflare Access as the primary private remote access path (no VPN/Tailscale assumption).
 
 **North star UI:** workspace-grouped session sidebar (token/cost, timestamps) + conversation (model selector, steer/follow-up/abort, tool cards) + customizations (extensions, skills, prompts, themes, packages) + command palette (`⇧⌘P`) + persistent Git panel + split diff viewer + bottom terminal/output.
 
@@ -26,7 +26,11 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 
 ---
 
-## Current Status (beta) — v0.11.1
+## Current Status (beta) — v0.12.0
+
+**v0.12.0 highlights (2026-12-23, PRs `#444`–`#508`):**
+- **Coca Zero-Electron transition (`#492`, `#494`, `#497`, `#498`, `#500`, `#502`, `#504`, `#506`):** removed 100% of Electron dependencies, legacy `pwa/`, and `openpi.browser` / `WebContentsView`; moved `electron/` → `server/`; added `coca` CLI + OS service manager + `backup`/`restore` + non-destructive `coca migrate` (`~/.openpi-daemon` → `~/.coca`); added Web session export, PTY WS, streaming ticket uploads, async MCP OAuth, SSH targets RPC, Cloudflare Access RS256 verification, SVG/PNG PWA icons, and synced `manifest-src 'self'` CSP.
+- **Pre-`v0.12.0` stabilization (`#508`):** fixed browser unbound `fetch` receiver (`Illegal invocation` on PTY/uploads/SSE), macOS `launchctl bootout`→`bootstrap` reload race, opaque RGB PNG icons for iOS/PWA, release scripts, `Welcome.tsx` copy, `.welcome-logo-stage` padding, and `docs/guides/cloudflare-access.md` (`coca`, `~/.coca`, `--protocol http2`).
 
 **v0.11.1 highlights (2026-12-20, PRs `#434`–`#440`):**
 - **Stabilization (`#434`):** completed `--no-color` Git coverage (`getGitCommitDiff` + conflict numstat query), `detectPatchFileLifecycle`, unresolved conflict reconciliation, `splitRawPatch` combined-patch guard, `isThemeApplied()`/`--shiki-*` cleanup, dead `gitCommitMessage` + `no-unused-vars` cleanups, Windows `itWithGitTimeout`, and `ResizeHandle` keyboard a11y.
@@ -102,25 +106,26 @@ Test posture is solid: 2,937 passed tests (+ 2 skipped: Linux `bwrap` kernel sui
 
 ```
 ┌──────────────────────────────────────────────────┐
-│ SolidJS Renderer                                 │
+│ SolidJS Web Workbench (`src/`, render-only)      │
 │  sessions sidebar · conversation · customizations│
 │  command palette · terminal · diff panel · settings│
 │  xterm.js · Solid signals/memos · Zod            │
 └──────────────────┬───────────────────────────────┘
-                   │ contextBridge (preload)
+                   │ HTTP / SSE / WebSocket (`server/remote/`)
+                   │ (optionally behind `cloudflared` + CF Access)
 ┌──────────────────▼───────────────────────────────┐
-│ Electron Main                                    │
-│  app/window lifecycle · secure IPC routing       │
-│  MultiDurableHarness (pi-durable + pi-env)       │
-│  node-pty PTY bridge · Git read/stage/commit     │
+│ Node Headless Host (`daemon/` + `server/`)       │
+│  `coca` CLI · `launchd`/`systemd` · `daemon.lock`│
+│  MultiDurableHarness (`server/pi/durable/`)      │
+│  @lydell/node-pty PTY · Git read/stage/commit    │
 │  unified openpi.sqlite (node:sqlite) · policy    │
 └──────────────────────────────────────────────────┘
 ```
 
 **Key authority split:**
-- **Renderer**: render state, collect intent. No Node access. No Pi imports.
-- **Electron main**: IPC routing, app lifecycle, `MultiDurableHarness` (`electron/pi/durable/`), PTY, Git read/stage/commit, unified `openpi.sqlite`, OS keychain (`safeStorage`), permission gates.
-- **Remote execution (Phase 9.1–9.3)**: SSH remote workspaces delegate tool execution, remote terminal (`openTerminal`), read-only file tree (`listFiles`), and read-only Git inspection (`status`/`diff`/`branch`) via `@earendil-works/pi-env` while `Harness`, SQLite, and credentials stay local on desktop.
+- **Renderer (`src/`)**: render state, collect intent. No Node access, no secrets, no Pi imports. Served over HTTP by `daemon/webUi.ts`.
+- **Node host (`daemon/` + `server/`)**: HTTP/SSE/WS routing, `coca` CLI lifecycle, `MultiDurableHarness` (`server/pi/durable/`), PTY, Git read/stage/commit, unified `openpi.sqlite`, AES-256-GCM encrypted credentials (`COCA_KEY_FILE` / `COCA_MASTER_KEY`, fallback `OPENPI_*`), permission gates & OS sandboxes.
+- **Remote execution (Phase 9.1–9.3)**: SSH remote workspaces delegate tool execution, remote terminal (`openTerminal`), read-only file tree (`listFiles`), and read-only Git inspection (`status`/`diff`/`branch`) via `@earendil-works/pi-env` while `Harness`, SQLite, and credentials stay on the Coca host.
 
 ---
 
@@ -128,17 +133,19 @@ Test posture is solid: 2,937 passed tests (+ 2 skipped: Linux `bwrap` kernel sui
 
 | Layer | Choice |
 |---|---|
-| Shell | Electron + electron-vite + electron-builder |
-| Renderer | SolidJS + TypeScript + Vite |
+| Host runtime | Node `>=22.19.0 <25` (`daemon/` + `server/` + `coca` CLI) |
+| Remote access | `cloudflared` + Cloudflare Access + custom domain (optional) |
+| Renderer | SolidJS + TypeScript + Vite (served by `daemon/webUi.ts`) |
 | Styling | Tailwind CSS + Kobalte/Radix-style primitives + Lucide Icons |
-| State | Solid signals/memos plus Electron-main read models |
-| Validation | Zod at every IPC/JSON boundary |
-| Terminal | xterm.js + node-pty in main |
+| State | Solid signals/memos plus daemon RPC/SSE read models |
+| Validation | Zod at every HTTP/RPC/JSON boundary |
+| Terminal | xterm.js + `@lydell/node-pty` over `WS /api/pty/ws` |
 | Editor | Preview-first Shiki/Markdown reader + lazy CodeMirror 6 (Raw/Edit) |
 | Diff | @pierre/diffs (replaceable renderer only) |
-| Pi integration | `@earendil-works/pi-durable@1.10.0` `MultiDurableHarness` in Electron Main (confined to `electron/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env@1.10.0`, `@earendil-works/chord@1.10.0` |
+| Pi integration | `@earendil-works/pi-durable@1.10.0` `MultiDurableHarness` (`server/pi/durable/`), `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-env@1.10.0`, `@earendil-works/chord@1.10.0` |
 | Persistence | Unified `openpi.sqlite` via `node:sqlite` (`@earendil-works/chord/sqlite/node`, zero `better-sqlite3`) |
-| Secrets | OS keychain via Electron safeStorage |
+| Secrets | AES-256-GCM encrypted store (`COCA_KEY_FILE` / `COCA_MASTER_KEY`, fallback `OPENPI_*`) |
+| Packaging | OS-qualified `coca-<version>-<target>.tar.gz` tarballs via GitHub Actions |
 
 ---
 
