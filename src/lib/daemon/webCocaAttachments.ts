@@ -15,6 +15,52 @@ const uploadResponseSchema = z.object({
 
 const deleteResultSchema = z.object({ deleted: z.boolean() })
 
+const EXTENSION_MIME_FALLBACKS = new Map<string, string>([
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
+  ['.pdf', 'application/pdf'],
+  ['.mp3', 'audio/mpeg'],
+  ['.wav', 'audio/wav'],
+  ['.ogg', 'audio/ogg'],
+  ['.flac', 'audio/flac'],
+  ['.m4a', 'audio/mp4'],
+  ['.mp4', 'video/mp4'],
+  ['.mov', 'video/quicktime'],
+  ['.webm', 'video/webm'],
+  ['.zip', 'application/zip'],
+  ['.gz', 'application/gzip'],
+  ['.json', 'application/json'],
+  ['.csv', 'text/csv'],
+  ['.tsv', 'text/tab-separated-values'],
+  ['.txt', 'text/plain'],
+  ['.log', 'text/plain'],
+  ['.md', 'text/markdown'],
+  ['.xml', 'application/xml'],
+  ['.yaml', 'application/yaml'],
+  ['.yml', 'application/yaml'],
+])
+
+export function resolveUploadAttachmentMime(fileName: string, browserType: string): string {
+  const trimmed = browserType.trim()
+  if (trimmed) return trimmed
+  const dot = fileName
+    .trim()
+    .replace(/[.\s]+$/, '')
+    .lastIndexOf('.')
+  const ext =
+    dot >= 0
+      ? fileName
+          .trim()
+          .replace(/[.\s]+$/, '')
+          .slice(dot)
+          .toLowerCase()
+      : ''
+  return EXTENSION_MIME_FALLBACKS.get(ext) ?? 'application/octet-stream'
+}
+
 export function createWebAttachmentMethods(state: WebTabState) {
   return {
     listConversationAttachments: async (
@@ -39,7 +85,7 @@ export function createWebAttachmentMethods(state: WebTabState) {
       conversationId: number,
       file: File
     ): Promise<ConversationAttachment> => {
-      const mimeType = file.type || 'application/octet-stream'
+      const mimeType = resolveUploadAttachmentMime(file.name, file.type)
       const ticketRes = await state.client.requestJsonTicket(
         '/api/attachments/ticket',
         {

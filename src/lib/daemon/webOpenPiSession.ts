@@ -77,14 +77,14 @@ export function createWebSessionMethods(
       text: `${filesBlock}${joinPromptText(text, contextPrefix)}`,
       requestId: makeRequestId(),
     }
-    if (images && images.length > 0) {
-      if (state.activeCwd) {
-        params.uploadIds = await uploadPromptImages(client, state.activeCwd, images)
-      } else {
-        params.images = images
-      }
-    }
     try {
+      if (images && images.length > 0) {
+        if (state.activeCwd) {
+          params.uploadIds = await uploadPromptImages(client, state.activeCwd, images)
+        } else {
+          params.images = images
+        }
+      }
       await client.rpc(method, params)
     } catch (err) {
       restorePendingAttachments(conversationId, pendingFiles)

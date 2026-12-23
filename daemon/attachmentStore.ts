@@ -103,7 +103,6 @@ export class ConversationAttachmentStore {
     maxBytes: number
   ): AttachmentReserveResult | AttachmentQuotaError {
     const convDir = this.conversationDir(conversationId)
-    ensureStagingDir(convDir)
     const convUsed = sumAttachmentDirectory(convDir)
     const pendingConv = this.pendingByConv.get(conversationId) ?? { files: 0, bytes: 0 }
     if (
@@ -116,6 +115,7 @@ export class ConversationAttachmentStore {
     if (globalUsed.bytes + this.pendingGlobal.bytes + maxBytes > ATTACHMENT_MAX_GLOBAL_BYTES) {
       return { ok: false, status: 429, error: 'attachment_quota_exceeded' }
     }
+    ensureStagingDir(convDir)
     this.pendingByConv.set(conversationId, {
       files: pendingConv.files + 1,
       bytes: pendingConv.bytes + maxBytes,

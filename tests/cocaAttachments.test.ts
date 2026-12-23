@@ -4,9 +4,11 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   isBlockedAttachmentFile,
+  isExecutableMagic,
   sanitizeAttachmentBaseName,
   validateAttachmentContent,
 } from '../daemon/attachmentMime'
+import { resolveUploadAttachmentMime } from '../src/lib/daemon/webCocaAttachments'
 import { serveAuthorizedAttachmentRequest } from '../daemon/attachmentServe'
 import { ConversationAttachmentStore } from '../daemon/attachmentStore'
 import { FileSessionStore } from '../daemon/fileSession'
@@ -38,10 +40,26 @@ afterEach(() => {
 describe('coca universal per-conversation attachments', () => {
   it('blocks executables, HTML/SVG, NUL/invalid UTF-8, sanitizes names, and formats prompt XML safely', () => {
     expect(isBlockedAttachmentFile('evil.exe', 'application/octet-stream')).toBe(true)
+    expect(isBlockedAttachmentFile('page.html.', 'text/plain')).toBe(true)
     expect(isBlockedAttachmentFile('page.html', 'text/html')).toBe(true)
     expect(isBlockedAttachmentFile('vec.svg', 'image/svg+xml')).toBe(true)
     expect(isBlockedAttachmentFile('notes.md', 'text/markdown')).toBe(false)
     expect(isBlockedAttachmentFile('report.pdf', 'application/pdf')).toBe(false)
+    expect(resolveUploadAttachmentMime('notes.md', '')).toBe('text/markdown')
+    expect(resolveUploadAttachmentMime('config.yaml', '')).toBe('application/yaml')
+    expect(resolveUploadAttachmentMime('blob.unknown', '')).toBe('application/octet-stream')
+    for (const magic of [
+      [0xfe, 0xed, 0xfa, 0xce],
+      [0xce, 0xfa, 0xed, 0xfe],
+      [0xfe, 0xed, 0xfa, 0xcf],
+      [0xcf, 0xfa, 0xed, 0xfe],
+      [0xca, 0xfe, 0xba, 0xbe],
+    ]) {
+      expect(isExecutableMagic(Uint8Array.from(magic))).toBe(true)
+    }
+    expect(
+      validateAttachmentContent('text/plain', Buffer.from('<?xml version="1.0"?><svg></svg>'))
+    ).toBe(false)
     expect(
       validateAttachmentContent('application/pdf', Uint8Array.from([0x7f, 0x45, 0x4c, 0x46]))
     ).toBe(false) // ELF

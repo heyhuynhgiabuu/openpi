@@ -144,6 +144,9 @@ export async function serveAuthorizedAttachmentRequest(
         autoClose: true,
       })
       stream.on('error', () => response.destroy())
+      response.on('close', () => {
+        if (!stream.destroyed) stream.destroy()
+      })
       stream.pipe(response)
       return
     }
@@ -162,5 +165,8 @@ export async function serveAuthorizedAttachmentRequest(
   }
   const stream = fs.createReadStream('', { fd, autoClose: true })
   stream.on('error', () => response.destroy())
+  response.on('close', () => {
+    if (!stream.destroyed) stream.destroy()
+  })
   stream.pipe(response)
 }

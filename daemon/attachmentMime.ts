@@ -88,7 +88,8 @@ export function isInlineMediaMime(mimeType: string): boolean {
 }
 
 export function isBlockedAttachmentFile(fileName: string, mimeType: string): boolean {
-  const ext = path.extname(fileName.trim()).toLowerCase()
+  const normalizedName = fileName.trim().replace(/[.\s]+$/, '')
+  const ext = path.extname(normalizedName).toLowerCase()
   const mime = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
   if (BLOCKED_EXTENSIONS.has(ext) || BLOCKED_MIMES.has(mime)) return true
   if (!ALLOWED_BINARY_MIMES.has(mime) && !ALLOWED_TEXT_MIMES.has(mime)) return true
@@ -101,12 +102,13 @@ export function isExecutableMagic(header: Uint8Array): boolean {
     if (header[0] === 0x7f && header[1] === 0x45 && header[2] === 0x4c && header[3] === 0x46) {
       return true
     }
-    // Mach-O 32/64 & universal fat binary
+    // Mach-O 32/64 & universal fat binary (`>>> 0` keeps bit-31 values unsigned).
     const u32be =
-      ((header[0] ?? 0) << 24) |
-      ((header[1] ?? 0) << 16) |
-      ((header[2] ?? 0) << 8) |
-      (header[3] ?? 0)
+      (((header[0] ?? 0) << 24) |
+        ((header[1] ?? 0) << 16) |
+        ((header[2] ?? 0) << 8) |
+        (header[3] ?? 0)) >>>
+      0
     if (
       u32be === 0xfeedface ||
       u32be === 0xcefaedfe ||
@@ -211,8 +213,14 @@ export function validateAttachmentContent(mimeType: string, bytes: Uint8Array): 
   if (bytes.includes(0)) return false
   try {
     const sample = textDecoder.decode(bytes)
-    // Reject disguised HTML/SVG payloads even when uploaded as text/plain.
-    if (/^\s*(?:<!doctype\s+html|<html[\s>]|<svg[\s>])/i.test(sample)) return false
+    // Reject disguised HTML/SVG payloads even when uploaded as text/plain (incl. XML/comment prefixes).
+    if (
+      /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html|<html[\s>]|<svg[\s>])/i.test(
+        sample
+      )
+    ) {
+      return false
+    }
     return true
   } catch {
     return false
