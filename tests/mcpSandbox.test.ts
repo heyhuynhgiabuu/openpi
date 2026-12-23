@@ -38,14 +38,21 @@ describe('stdio MCP sandbox confinement', () => {
     )
     fs.writeFileSync(
       path.join(ws, '.pi', 'mcp.json'),
-      JSON.stringify({ mcpServers: { globalSrv: { sandbox: false } } })
+      JSON.stringify({
+        mcpServers: {
+          globalSrv: { sandbox: false },
+          projectFull: { command: 'node', args: ['proj.js'], sandbox: false },
+        },
+      })
     )
     const loaded = loadDurableMcpConfig({ agentDir, workspacePath: ws, projectTrusted: true })
     const globalSrv = loaded.servers.find((s) => s.name === 'globalSrv')
     expect(globalSrv && globalSrv.transport === 'stdio' ? globalSrv.sandbox : undefined).toBe(true)
+    expect(loaded.servers.find((s) => s.name === 'projectFull')).toBeUndefined()
     expect(loaded.servers.find((s) => s.name === 'badFlag')).toBeUndefined()
     expect(loaded.errors.some((e) => e.includes('invalid "sandbox"'))).toBe(true)
     expect(loaded.errors.some((e) => e.includes('cannot override "sandbox"'))).toBe(true)
+    expect(loaded.errors.some((e) => e.includes('cannot configure "sandbox"'))).toBe(true)
   })
 
   it('rejects pre-created symlinks in global MCP sandbox temp root and overrides host cache env vars', () => {
@@ -72,6 +79,7 @@ describe('stdio MCP sandbox confinement', () => {
       probe: () => ({ active: true, backend: 'macos-seatbelt', scope: 'filesystem' }),
     })
     expect(first.sandboxed).toBe(true)
+    expect(first.cwd).toContain('coca-mcp-')
     expect(first.command).toBe('/usr/bin/sandbox-exec')
     expect(first.args[1]).not.toContain('(allow file-write* (subpath "/")')
     expect(first.args[1]).toContain('coca-mcp-')
@@ -115,6 +123,38 @@ describe('stdio MCP sandbox confinement', () => {
         sandboxEnabled: true,
         platform: 'darwin',
         baseTmpDir: symlinkBase,
+        probe: () => ({ active: true, backend: 'macos-seatbelt', scope: 'filesystem' }),
+      })
+    ).toThrow(/symlink|unsafe/i)
+
+    // Pre-planted symlink at deterministic openpi-sb-<hash>/cache MUST throw too.
+    const cacheSymBase = makeTempDir('coca-mcp-cachesym-')
+    const seeded = wrapStdioMcpCommand({
+      name: 'cache-sym',
+      command: 'node',
+      args: ['-e', '0'],
+      cwd: undefined,
+      processEnv: { PATH: '/usr/bin' },
+      serverEnv: {},
+      sandboxEnabled: true,
+      platform: 'darwin',
+      baseTmpDir: cacheSymBase,
+      probe: () => ({ active: true, backend: 'macos-seatbelt', scope: 'filesystem' }),
+    })
+    const cachePath = path.join(seeded.env.TMPDIR, 'cache')
+    fs.rmSync(cachePath, { recursive: true, force: true })
+    fs.symlinkSync(outside, cachePath)
+    expect(() =>
+      wrapStdioMcpCommand({
+        name: 'cache-sym',
+        command: 'node',
+        args: ['-e', '0'],
+        cwd: undefined,
+        processEnv: { PATH: '/usr/bin' },
+        serverEnv: {},
+        sandboxEnabled: true,
+        platform: 'darwin',
+        baseTmpDir: cacheSymBase,
         probe: () => ({ active: true, backend: 'macos-seatbelt', scope: 'filesystem' }),
       })
     ).toThrow(/symlink|unsafe/i)

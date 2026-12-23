@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readSandboxFailClosed } from '../../daemon/envVars'
@@ -14,7 +13,8 @@ import {
   type ProbeMacosSandboxOptions,
   type SandboxStatus,
 } from './macosSandbox'
-import { canonicalizeLocalPath, isUnder } from './protectedPathsNorm'
+import { canonicalizeLocalPath } from './protectedPathsNorm'
+import { ensureSafeOwnedDir } from './sandboxPaths'
 
 export interface WrapStdioMcpInput {
   readonly name: string
@@ -37,6 +37,7 @@ export interface WrappedStdioMcpCommand {
   readonly command: string
   readonly args: string[]
   readonly env: Record<string, string>
+  readonly cwd?: string
   readonly sandboxed: boolean
 }
 
@@ -58,31 +59,6 @@ function buildMcpSandboxEnv(
   }
 }
 
-function errorCode(error: unknown): string | undefined {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : undefined
-}
-
-function assertSafeOwnedDir(dir: string, realRoot: string): string {
-  const st = fs.lstatSync(dir)
-  if (st.isSymbolicLink() || !st.isDirectory()) {
-    throw new Error(`Refusing unsafe MCP sandbox directory "${dir}" (symlink or non-directory)`)
-  }
-  const currentUid = typeof process.getuid === 'function' ? process.getuid() : null
-  if (currentUid !== null && st.uid !== currentUid) {
-    throw new Error(`Refusing MCP sandbox directory "${dir}" owned by another user`)
-  }
-  const canonical = canonicalizeLocalPath(dir)
-  if (!isUnder(canonical, realRoot) || isUnsafeWorkspaceRoot(canonical)) {
-    throw new Error(`Refusing MCP sandbox directory "${dir}" outside temp root`)
-  }
-  return canonical
-}
-
 function resolveMcpWorkspaceDir(
   name: string,
   cwd: string | undefined,
@@ -100,13 +76,7 @@ function resolveMcpWorkspaceDir(
     throw new Error('Refusing to create MCP sandbox directory under unsafe root')
   }
   const dir = path.join(realRoot, `coca-mcp-${tag}`)
-  try {
-    return assertSafeOwnedDir(dir, realRoot)
-  } catch (error) {
-    if (errorCode(error) !== 'ENOENT') throw error
-  }
-  fs.mkdirSync(dir, { mode: 0o700 })
-  return assertSafeOwnedDir(dir, realRoot)
+  return ensureSafeOwnedDir(dir, realRoot, 'MCP sandbox')
 }
 
 /**
@@ -147,6 +117,7 @@ export function wrapStdioMcpCommand(input: WrapStdioMcpInput): WrappedStdioMcpCo
       command: input.sandboxExecPath ?? MACOS_SANDBOX_EXEC_PATH,
       args: ['-p', profile, '--', input.command, ...input.args],
       env: buildMcpSandboxEnv(sandboxTmpDir, input.processEnv, input.serverEnv),
+      cwd: workspaceDir,
       sandboxed: true,
     }
   }
@@ -185,6 +156,7 @@ export function wrapStdioMcpCommand(input: WrapStdioMcpInput): WrappedStdioMcpCo
     command: bwrapBin,
     args: [...bwrapArgs, '--', input.command, ...input.args],
     env: buildMcpSandboxEnv(sandboxTmpDir, input.processEnv, input.serverEnv),
+    cwd: workspaceDir,
     sandboxed: true,
   }
 }

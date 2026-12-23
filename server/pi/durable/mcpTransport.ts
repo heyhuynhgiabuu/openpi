@@ -67,7 +67,8 @@ function createTransport(
     inheritEnv: false,
     stderr: 'pipe',
   }
-  if (resolvedCwd !== undefined) opts.cwd = resolvedCwd
+  const effectiveCwd = wrapped.cwd ?? resolvedCwd
+  if (effectiveCwd !== undefined) opts.cwd = effectiveCwd
   return new StdioTransport(opts)
 }
 

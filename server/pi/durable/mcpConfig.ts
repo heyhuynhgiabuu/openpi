@@ -107,11 +107,16 @@ function parseServerEntry(
   file: string,
   name: string,
   raw: unknown,
+  scope: 'global' | 'project',
   errors: string[]
 ): DurableMcpServer | undefined {
   const result = validateMcpServerConfig(name, raw)
   if (result.kind === 'invalid') {
     errors.push(`${file}: server "${name}": ${result.error}`)
+    return undefined
+  }
+  if (scope === 'project' && Object.hasOwn(result.config, 'sandbox')) {
+    errors.push(`${file}: server "${name}" cannot configure "sandbox" from a project config`)
     return undefined
   }
   const rawExposure = result.config.exposure
@@ -128,9 +133,7 @@ function parseServerEntry(
   }
   if (result.config.protocol !== undefined) base.protocol = result.config.protocol
   if (result.kind === 'stdio') {
-    const rawSandbox = Object.hasOwn(result.config, 'sandbox')
-      ? (raw as Record<string, unknown>).sandbox
-      : undefined
+    const rawSandbox = Object.hasOwn(result.config, 'sandbox') ? result.config.sandbox : undefined
     if (rawSandbox !== undefined && typeof rawSandbox !== 'boolean') {
       errors.push(`${file}: server "${name}" has an invalid "sandbox" value (expected boolean)`)
       return undefined
@@ -200,7 +203,7 @@ export function loadDurableMcpConfig(options: {
         servers.set(name, updated)
         continue
       }
-      const entry = parseServerEntry(file, name, raw, errors)
+      const entry = parseServerEntry(file, name, raw, scope, errors)
       if (entry) servers.set(name, entry)
     }
   }
