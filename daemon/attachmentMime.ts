@@ -205,7 +205,7 @@ function matchesBinaryMagic(mime: string, h: Uint8Array): boolean {
   }
 }
 
-const HTML_OR_SVG_ROOT_RE = /^(?:<!doctype\s+(?:html|svg)\b|<html[\s/>]|<svg[\s/>])/i
+const HTML_OR_SVG_ROOT_RE = /(?:<!doctype\s+(?:html|svg)\b|<html[\s/>]|<svg[\s/>])/iy
 const WS_STICKY_RE = /\s+/y
 const lenientTextDecoder = new TextDecoder('utf-8', { fatal: false })
 
@@ -229,7 +229,8 @@ function hasHtmlOrSvgPrefix(sample: string): boolean {
     }
     break
   }
-  return HTML_OR_SVG_ROOT_RE.test(sample.slice(i, i + 32))
+  HTML_OR_SVG_ROOT_RE.lastIndex = i
+  return HTML_OR_SVG_ROOT_RE.test(sample)
 }
 
 /** Prefix-only HTML/SVG sniff that tolerates multi-byte UTF-8 truncated at the sniff window boundary. */
