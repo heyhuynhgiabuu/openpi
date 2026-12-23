@@ -6,6 +6,7 @@ import {
   type ShellExecOptions,
   type ShellExecResult,
 } from '@earendil-works/pi-durable/env'
+import { readSandboxFailClosed } from '../../../daemon/envVars'
 import type { EgressProxyEndpoint, EgressProxyHandle } from '../../services/egressProxy'
 import {
   buildLinuxBwrapArgs,
@@ -35,6 +36,8 @@ export interface SandboxedExecutionEnvOptions {
   baseTmpDir?: string
   readOnlyWorkspace?: boolean
   egressProxy?: EgressProxyHandle
+  /** Fail closed on Linux when `bwrap` probe is inactive (defaults to `COCA_SANDBOX_FAIL_CLOSED`). */
+  failClosed?: boolean
 }
 
 function buildBaseSandboxEnv(
@@ -155,6 +158,16 @@ export function createSandboxedExecutionEnv(
       ? options.probe()
       : probeLinuxSandbox({ platform: options.platform, bwrapPath: options.bwrapPath })
     if (!status.active) {
+      const failClosed = options.failClosed ?? readSandboxFailClosed(process.env)
+      if (failClosed) {
+        return {
+          ok: false,
+          error: new ExecutionError(
+            'spawn_error',
+            `Linux bwrap sandbox unavailable: ${status.reason ?? 'startup probe failed'}`
+          ),
+        }
+      }
       // Honest degradation when bwrap is not installed or userns is blocked by AppArmor/kernel.
       return inner.exec(command, execOptions, context)
     }

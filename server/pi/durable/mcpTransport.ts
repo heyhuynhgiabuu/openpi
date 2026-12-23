@@ -8,7 +8,7 @@ import {
   type StreamableHttpTransportOptions,
 } from '@earendil-works/pi-mcp'
 import type { McpAuthProvider } from '@earendil-works/pi-mcp/oauth'
-import { scrubLocalBashEnv } from '../../services/envScrub'
+import { wrapStdioMcpCommand } from '../../services/mcpSandbox'
 import { mcpToolName, type DurableHttpMcpServer, type DurableMcpServer } from './mcpConfig'
 
 /**
@@ -50,14 +50,23 @@ function createTransport(
     if (authProvider) opts.authProvider = authProvider
     return new StreamableHttpTransport(opts)
   }
-  const opts: StdioTransportOptions = {
+  const resolvedCwd = server.cwd ?? cwd
+  const wrapped = wrapStdioMcpCommand({
+    name: server.name,
     command: server.command,
     args: server.args,
-    env: { ...scrubLocalBashEnv(process.env), ...server.env },
+    cwd: resolvedCwd,
+    processEnv: process.env,
+    serverEnv: server.env,
+    sandboxEnabled: server.sandbox !== false,
+  })
+  const opts: StdioTransportOptions = {
+    command: wrapped.command,
+    args: wrapped.args,
+    env: wrapped.env,
     inheritEnv: false,
     stderr: 'pipe',
   }
-  const resolvedCwd = server.cwd ?? cwd
   if (resolvedCwd !== undefined) opts.cwd = resolvedCwd
   return new StdioTransport(opts)
 }

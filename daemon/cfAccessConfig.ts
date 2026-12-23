@@ -12,9 +12,20 @@ export interface CfAccessConfig {
 }
 
 export type CfAccessResult =
-  | { readonly ok: true }
+  | { readonly ok: true; readonly subject?: string }
   | { readonly ok: false; readonly status: 403; readonly error: 'cf_access_invalid' }
   | { readonly ok: false; readonly status: 503; readonly error: 'cf_access_unavailable' }
+
+export function sanitizeCfSubject(raw: string | undefined): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  let out = ''
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0)
+    if (code >= 0x20 && code !== 0x7f) out += ch
+  }
+  const cleaned = out.trim().slice(0, 256)
+  return cleaned.length > 0 ? cleaned : undefined
+}
 
 export interface CfAccessVerifier {
   readonly team: string
@@ -64,12 +75,12 @@ export async function enforceCfAccessHttp(
   verifier: CfAccessVerifier | undefined,
   request: IncomingMessage,
   response: ServerResponse
-): Promise<boolean> {
-  if (!verifier) return true
+): Promise<CfAccessResult | null> {
+  if (!verifier) return { ok: true }
   const check = await verifier.verifyRequest(request)
-  if (check.ok) return true
+  if (check.ok) return check
   respond(response, check.status, { error: check.error }, { closeConnection: true })
-  return false
+  return null
 }
 
 export async function enforceCfAccessUpgrade(

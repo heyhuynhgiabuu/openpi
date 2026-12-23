@@ -7,6 +7,7 @@ import {
   enforceCfAccessUpgrade,
   normalizeCfAccessTeam,
   resolveCfAccessPair,
+  sanitizeCfSubject,
   type CfAccessConfig,
   type CfAccessResult,
   type CfAccessVerifier,
@@ -61,6 +62,7 @@ const jwtPayloadSchema = z
     exp: z.number().finite(),
     nbf: z.number().finite().optional(),
     iat: z.number().finite().optional(),
+    sub: z.string().min(1).max(256).optional(),
   })
   .passthrough()
 
@@ -260,7 +262,9 @@ export function createCfAccessVerifier(
       }
       const signature = Buffer.from(sigPart, 'base64url')
       const valid = verifyJwkSignature(jwk, `${headerPart}.${payloadPart}`, signature)
-      return valid ? { ok: true } : { ok: false, status: 403, error: 'cf_access_invalid' }
+      if (!valid) return { ok: false, status: 403, error: 'cf_access_invalid' }
+      const subject = sanitizeCfSubject(payload.sub)
+      return subject !== undefined ? { ok: true, subject } : { ok: true }
     },
   }
 }

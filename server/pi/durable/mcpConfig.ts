@@ -51,6 +51,8 @@ export interface DurableStdioMcpServer extends DurableMcpServerBase {
   args: string[]
   env: Record<string, string>
   cwd?: string
+  /** Wrap POSIX stdio server inside Seatbelt/`bwrap` (defaults to `true`). */
+  sandbox?: boolean
 }
 
 export interface DurableHttpMcpServer extends DurableMcpServerBase {
@@ -126,12 +128,20 @@ function parseServerEntry(
   }
   if (result.config.protocol !== undefined) base.protocol = result.config.protocol
   if (result.kind === 'stdio') {
+    const rawSandbox = Object.hasOwn(result.config, 'sandbox')
+      ? (raw as Record<string, unknown>).sandbox
+      : undefined
+    if (rawSandbox !== undefined && typeof rawSandbox !== 'boolean') {
+      errors.push(`${file}: server "${name}" has an invalid "sandbox" value (expected boolean)`)
+      return undefined
+    }
     const entry: DurableStdioMcpServer = {
       ...base,
       transport: 'stdio',
       command: result.config.command,
       args: result.config.args ? [...result.config.args] : [],
       env: result.config.env ? { ...result.config.env } : {},
+      sandbox: rawSandbox ?? true,
     }
     if (result.config.cwd !== undefined) entry.cwd = result.config.cwd
     return entry
@@ -173,6 +183,10 @@ export function loadDurableMcpConfig(options: {
         const existing = servers.get(name)
         if (!existing) {
           errors.push(`${file}: server "${name}" overrides a global server that does not exist`)
+          continue
+        }
+        if (Object.hasOwn(raw, 'sandbox')) {
+          errors.push(`${file}: server "${name}" cannot override "sandbox" from a project config`)
           continue
         }
         if (!overrideFieldsValidator.check(raw)) {
