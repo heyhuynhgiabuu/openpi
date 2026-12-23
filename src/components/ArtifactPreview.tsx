@@ -27,6 +27,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   let didInit = false
   let currentState: unknown = {}
   let pendingSave: { id: string; state: unknown } | null = null
+  let inFlightSave: Promise<void> = Promise.resolve()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
 
@@ -37,25 +38,29 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     }
   }
 
-  const persistState = (id: string, nextState: unknown) => {
+  const persistState = (id: string, nextState: unknown): Promise<void> => {
     const save = window.openpi?.setSandboxedArtifactState
-    if (!save) return Promise.resolve()
-    return save(id, nextState)
-      .then(() => {
-        if (!disposed) setSaveError(null)
-      })
-      .catch((err: unknown) => {
-        if (!disposed) {
-          setSaveError(err instanceof Error ? err.message : 'Failed to save artifact state.')
-        }
-      })
+    if (!save) return inFlightSave
+    const next = inFlightSave.then(() =>
+      save(id, nextState)
+        .then(() => {
+          if (!disposed && props.artifactId === id) setSaveError(null)
+        })
+        .catch((err: unknown) => {
+          if (!disposed && props.artifactId === id) {
+            setSaveError(err instanceof Error ? err.message : 'Failed to save artifact state.')
+          }
+        })
+    )
+    inFlightSave = next
+    return next
   }
 
-  const flushPendingSave = () => {
+  const flushPendingSave = (): Promise<void> => {
     clearSaveTimer()
     const pending = pendingSave
     pendingSave = null
-    if (!pending) return Promise.resolve()
+    if (!pending) return inFlightSave
     return persistState(pending.id, pending.state)
   }
 
@@ -95,7 +100,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
       .then(() => load(id))
       .then((loaded) => {
         if (disposed || cancelled) return
-        currentState = loaded.state ?? {}
+        currentState = loaded.state === undefined ? {} : loaded.state
         activeNonce = createArtifactBridgeNonce()
         didInit = false
         setDetail(loaded)

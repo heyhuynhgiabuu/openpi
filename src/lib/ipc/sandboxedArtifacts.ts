@@ -53,15 +53,26 @@ export function validateArtifactStateJson(
   value: unknown
 ): { ok: true; json: string; normalized: unknown } | { ok: false; error: string } {
   const seen = new WeakSet<object>()
+  // Bound expanded bytes across shared non-circular references so DAG bombs abort in <1ms.
+  let estimatedBytes = 0
+  const charge = (bytes: number): string | null => {
+    estimatedBytes += bytes
+    return estimatedBytes > ARTIFACT_MAX_STATE_BYTES
+      ? `Artifact state exceeds ${ARTIFACT_MAX_STATE_BYTES} byte limit`
+      : null
+  }
   const inspect = (node: unknown, depth: number): string | null => {
     if (depth > ARTIFACT_MAX_STATE_DEPTH) {
       return `Artifact state exceeds max nesting depth (${ARTIFACT_MAX_STATE_DEPTH})`
     }
-    if (node === null) return null
+    if (node === null) return charge(4)
     if (node === undefined) return 'Artifact state must not be undefined'
-    if (typeof node === 'string' || typeof node === 'boolean') return null
+    if (typeof node === 'string') return charge(node.length + 2)
+    if (typeof node === 'boolean') return charge(node ? 4 : 5)
     if (typeof node === 'number') {
-      return Number.isFinite(node) ? null : 'Artifact state must contain only finite numbers'
+      return Number.isFinite(node)
+        ? charge(String(node).length)
+        : 'Artifact state must contain only finite numbers'
     }
     if (typeof node !== 'object') {
       return 'Artifact state must be valid JSON'
@@ -69,10 +80,14 @@ export function validateArtifactStateJson(
     if (seen.has(node)) return 'Artifact state must not contain circular references'
     seen.add(node)
     try {
+      const openErr = charge(2)
+      if (openErr) return openErr
       if (Array.isArray(node)) {
         for (const item of node) {
           const err = inspect(item, depth + 1)
           if (err) return err
+          const commaErr = charge(1)
+          if (commaErr) return commaErr
         }
         return null
       }
@@ -80,6 +95,8 @@ export function validateArtifactStateJson(
         if (FORBIDDEN_KEYS.has(key)) {
           return `Artifact state contains forbidden key "${key}"`
         }
+        const keyErr = charge(key.length + 4)
+        if (keyErr) return keyErr
         const err = inspect((node as Record<string, unknown>)[key], depth + 1)
         if (err) return err
       }

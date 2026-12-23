@@ -33,7 +33,7 @@ afterEach(() => {
 })
 
 describe('coca.artifact HTTP, RPC, store invariants, and UI bridge', () => {
-  it('enforces file-cookie/Host/Sec-Fetch-Site/query-param auth over startRemoteServer, plus quotas, update versioning, and rate limit', async () => {
+  it('enforces file-cookie/Sec-Fetch-Site/query-param auth over startRemoteServer, plus quotas, update versioning, and rate limit', async () => {
     const dir = makeTempDir('coca-art-http-')
     const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
     const devices = await RemoteDeviceStore.open(db.db)
