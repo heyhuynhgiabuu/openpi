@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.12.0] - 2026-12-23
+
+- First Zero-Electron **Coca** release: standalone Node headless daemon (`daemon/` + `server/`) serving the full SolidJS web workbench (`src/`), unified `coca` CLI + OS service manager (`launchd` / `systemd`), `~/.coca` default data directory with non-destructive `coca migrate`, Cloudflare Tunnel + Access JWT verification, SVG/PNG PWA icons, and pre-release stabilization.
+
+### Added
+
+- **Standalone headless daemon & full Web UI** — startup-manifest static HTTP server (`daemon/webUi.ts`) with async Brotli/Gzip compression, multi-client SSE fan-out, allowlisted RPC, Files/Search/Git/Agent Review endpoints, cookie-authenticated `/api/files/` & Web session export (`GET /api/files/export/:id`), interactive PTY WebSocket (`WS /api/pty/ws`), streaming ticket image uploads (`POST /api/uploads/ticket` + `PUT /api/uploads/:ticket`), core resources/side question/MCP CRUD & provider/MCP OAuth with manual redirect paste, SSH remote targets RPC, and sandboxed HTML preview ([`#448`](https://github.com/heyhuynhgiabuu/openpi/pull/448), [`#450`](https://github.com/heyhuynhgiabuu/openpi/pull/450), [`#452`](https://github.com/heyhuynhgiabuu/openpi/pull/452), [`#454`](https://github.com/heyhuynhgiabuu/openpi/pull/454), [`#458`](https://github.com/heyhuynhgiabuu/openpi/pull/458), [`#460`](https://github.com/heyhuynhgiabuu/openpi/pull/460), [`#462`](https://github.com/heyhuynhgiabuu/openpi/pull/462), [`#464`](https://github.com/heyhuynhgiabuu/openpi/pull/464), [`#492`](https://github.com/heyhuynhgiabuu/openpi/pull/492), [`#494`](https://github.com/heyhuynhgiabuu/openpi/pull/494), [`#497`](https://github.com/heyhuynhgiabuu/openpi/pull/497); RFC [`#446`](https://github.com/heyhuynhgiabuu/openpi/pull/446); legacy `pwa/` UI from [`#456`](https://github.com/heyhuynhgiabuu/openpi/pull/456) and Electron attach files from [`#466`](https://github.com/heyhuynhgiabuu/openpi/pull/466) removed in [`#500`](https://github.com/heyhuynhgiabuu/openpi/pull/500)).
+- **`coca` CLI, OS service manager, backup/restore & migration** — unified `coca` CLI (with `openpi` compat alias), local Unix control socket, `daemon.json` config, QR pairing, `launchd`/`systemd` service manager with preflight checks and `uninstall --legacy`, stopped-daemon `backup`/`restore`, non-destructive `coca migrate` (`~/.openpi-daemon` → `~/.coca`) keeping legacy roots hard-protected in policy and OS sandboxes, and `COCA_*` / `OPENPI_*` dual env scrubbing & secret erasure ([`#470`](https://github.com/heyhuynhgiabuu/openpi/pull/470), [`#472`](https://github.com/heyhuynhgiabuu/openpi/pull/472), [`#474`](https://github.com/heyhuynhgiabuu/openpi/pull/474), [`#504`](https://github.com/heyhuynhgiabuu/openpi/pull/504)).
+- **Cloudflare Access hardening & Coca branding** — fail-closed RS256 `Cf-Access-Jwt-Assertion` verification on HTTP and WS upgrades, `devices` RPC, `crossorigin="use-credentials"` Web App Manifest, pixel `C` `CocaLogo`, SVG favicon + opaque RGB PNG icons (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`), synced `manifest-src 'self'` CSP, and `coca-*` release archives across macOS/Linux/Windows ([`#498`](https://github.com/heyhuynhgiabuu/openpi/pull/498), [`#506`](https://github.com/heyhuynhgiabuu/openpi/pull/506), [`#508`](https://github.com/heyhuynhgiabuu/openpi/pull/508)).
+
+### Changed
+
+- **Zero-Electron architecture & cleanup** — removed 100% of Electron dependencies, legacy `pwa/` shell, embedded `openpi.browser` (`WebContentsView`), dead `SingleDurableHarness`, unreachable code, and dead CSS; consolidated duplicated helpers; moved `electron/` → `server/` with zero-`electron*` confinement checks and Chromium `daemonWebUi.spec.ts` E2E CI gate ([`#480`](https://github.com/heyhuynhgiabuu/openpi/pull/480), [`#482`](https://github.com/heyhuynhgiabuu/openpi/pull/482), [`#484`](https://github.com/heyhuynhgiabuu/openpi/pull/484), [`#486`](https://github.com/heyhuynhgiabuu/openpi/pull/486), [`#490`](https://github.com/heyhuynhgiabuu/openpi/pull/490), [`#500`](https://github.com/heyhuynhgiabuu/openpi/pull/500), [`#502`](https://github.com/heyhuynhgiabuu/openpi/pull/502)).
+- **Daemon performance & mobile responsive UI** — dropped idle SSE timers, added stateless metrics and log rotation, and polished mobile responsive layout, safe-area insets, and touch overlays ([`#468`](https://github.com/heyhuynhgiabuu/openpi/pull/468), [`#476`](https://github.com/heyhuynhgiabuu/openpi/pull/476), [`#478`](https://github.com/heyhuynhgiabuu/openpi/pull/478)).
+
+### Fixed
+
+- **Browser `fetch` receiver (`Illegal invocation`)** — wrapped default `globalThis.fetch` in `daemonClient.ts` and `sseStream.ts` and destructured `fetchFn` in `daemonTickets.ts`, fixing Terminal PTY ticket creation and image uploads in real browsers ([`#508`](https://github.com/heyhuynhgiabuu/openpi/pull/508)).
+- **macOS `launchctl` reload race & release polish** — polled `launchctl list` until `bootout` completes before `bootstrap`, retried transient `bootstrap` failures, failed closed if the agent stays unloaded, updated `extract-release-notes.mjs`/`release.mjs`/`Welcome.tsx`/`cloudflare-access.md`, and padded `.welcome-logo-stage` ([`#508`](https://github.com/heyhuynhgiabuu/openpi/pull/508)).
+- **Startup resource release & image/tool_search wiring** — released resources on `openMultiDurableHarness` failure and wired image processor, filtered `tool_search`, and deferred background subagents ([`#444`](https://github.com/heyhuynhgiabuu/openpi/pull/444), [`#488`](https://github.com/heyhuynhgiabuu/openpi/pull/488)).
+
+### Known Limitations
+
+- Inline shell mode (`⌘⇧X` in the composer) is not yet available in Web mode; use the interactive Terminal PTY (`⌘J` / `⇧⌘T`) instead.
+
 ## [0.11.1] - 2026-12-20
 
 - Post-`v0.11.0` stabilization, Mobile PWA `ask_question` bridge, `ResizeHandle` ARIA bounds aligned with CSS layout caps, real Electron Playwright E2E CI gate for Mobile PWA + Git/Review + `ResizeHandle`, and fail-closed loopback bind & dual-SSE revocation race fixes.
