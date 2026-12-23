@@ -31,6 +31,7 @@ export type PaletteResult =
       kind: 'session'
       id: string
       session: SessionListItem
+      snippet?: string
       run: () => void
     }
 
@@ -94,7 +95,9 @@ export function PaletteItem(props: { item: PaletteResult }) {
         ) : (
           <>
             <span class="cpal-item-title">{props.item.session.title}</span>
-            <span class="cpal-item-subtitle">{sessionSubtitle(props.item.session)}</span>
+            <span class="cpal-item-subtitle">
+              {props.item.snippet ?? sessionSubtitle(props.item.session)}
+            </span>
           </>
         )}
       </span>

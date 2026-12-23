@@ -44,12 +44,16 @@ async function runChunked(
   }
 }
 
-async function hasPiTables(db: SqliteExecutor, prefix: string): Promise<boolean> {
+async function hasTable(db: SqliteExecutor, name: string): Promise<boolean> {
   const row = await db.get<Record<string, unknown>>(
     "select name from sqlite_master where type = 'table' and name = ?",
-    `${prefix}conversations`
+    name
   )
   return row !== undefined && tableRowSchema.safeParse(row).success
+}
+
+async function hasPiTables(db: SqliteExecutor, prefix: string): Promise<boolean> {
+  return hasTable(db, `${prefix}conversations`)
 }
 
 async function collectTransitiveConversationIds(
@@ -188,6 +192,13 @@ export async function purgeDeletedDurableConversations(
       (ph) => `delete from ${prefix}entries where conversation_id in (${ph})`,
       convIds
     )
+    if (await hasTable(tx, 'session_search_fts')) {
+      await runChunked(
+        tx,
+        (ph) => `delete from session_search_fts where conversation_id in (${ph})`,
+        convIds
+      )
+    }
     await runChunked(tx, (ph) => `delete from ${prefix}conversations where id in (${ph})`, convIds)
 
     const allRecordIds = [

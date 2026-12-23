@@ -15,6 +15,7 @@ import type { MultiHarnessEnvController } from './multiHarnessEnv'
 import { resolveRegistryExtensions } from './multiHarnessMcp'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
 import { createOrchestratorExtension } from './orchestrator'
+import { createCocaSearchExtension } from './sessionSearch'
 import { policyToolHooks } from './policy'
 import type { ConversationPolicyState } from './policyDoc'
 import { reviewToolHooks, type RemoteReviewReadResult } from './review'
@@ -155,6 +156,12 @@ export function createMultiHarnessToolInstallers(deps: {
     },
     reloadWebTools: installWebTools,
     async installDesktopTools(): Promise<void> {
+      if (deps.options.sessionSearch) {
+        deps.registry.install(createCocaSearchExtension(deps.options.sessionSearch))
+        if (hasDeferredTools(deps.registry)) {
+          ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
+        }
+      }
       await installWebTools()
     },
   }

@@ -10,6 +10,7 @@ import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
+import type { SessionSearchIndex } from '../server/session/sessionSearchIndex'
 import type { DaemonBindSpec } from './bind'
 import { createCfAccessVerifier, type CfAccessConfig } from './cfAccess'
 import type { FileSessionStore } from './fileSession'
@@ -18,6 +19,7 @@ import type { HeadlessCipherSource } from './keyFile'
 import { createDaemonPreviewStore } from './previewStore'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
 import { buildDeviceRpcMethods } from './rpc/deviceMethods'
+import { buildSearchRpcMethods } from './rpc/searchMethods'
 import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
 import { buildRemoteTargetRpcMethods } from './rpc/remoteTargetMethods'
@@ -35,6 +37,7 @@ export interface StartDaemonHttpOptions {
   readonly cipherSource: HeadlessCipherSource
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly sessionSearchIndex?: SessionSearchIndex
   readonly notificationStore: NotificationStore
   readonly remoteTargetStore: RemoteTargetStore
   readonly host: DurableMainHost
@@ -105,6 +108,18 @@ export async function startDaemonHttpServer(
     deviceStore: options.deviceStore,
     localAttachDeviceId: options.localAttachDeviceId,
   })
+  const searchMethods = options.sessionSearchIndex
+    ? buildSearchRpcMethods({
+        searchIndex: options.sessionSearchIndex,
+        isAuthorizedConversation: (conversationId) => {
+          const sessionPath = `durable://${conversationId}`
+          return (
+            options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
+            !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+          )
+        },
+      })
+    : []
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
     remoteTargetStore: options.remoteTargetStore,
     host: options.host,
@@ -165,6 +180,7 @@ export async function startDaemonHttpServer(
         ...mcpOAuth.methods,
         ...previewStore.methods,
         ...deviceMethods,
+        ...searchMethods,
         ...remoteTargetMethods,
       ],
       log: options.log,

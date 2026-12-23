@@ -171,6 +171,7 @@ export async function startOpenPiDaemon(
       cipherSource: loadedCipher.source,
       sessionIndex,
       permissionStore,
+      sessionSearchIndex: stores.sessionSearchIndex,
       notificationStore,
       remoteTargetStore: stores.remoteTargetStore,
       host: hostRef,

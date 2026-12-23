@@ -1,4 +1,5 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
+import type { SessionSearchHit } from './sessionSearch'
 import type {
   AcceptSshHostKeyRequest,
   AddPermissionRuleInput,
@@ -264,4 +265,9 @@ export interface OpenPiAPI
   } | null>
   completeMcpSignIn?(payload: McpCompleteSignInRequest): Promise<McpMutationResult>
   onMcpOAuthEvent?(cb: (event: McpOAuthEvent) => void): () => void
+  searchSessionsFts?(input: {
+    query: string
+    workspacePath?: string
+    limit?: number
+  }): Promise<SessionSearchHit[]>
 }

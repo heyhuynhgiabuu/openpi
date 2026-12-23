@@ -1,0 +1,118 @@
+import { defineExtension, defineTool } from '@earendil-works/pi-durable'
+import { int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
+import type { SessionSearchIndex } from '../../session/sessionSearchIndex'
+
+export const COCA_SEARCH_EXTENSION = 'coca.search'
+
+export interface SessionSearchToolDeps {
+  readonly searchIndex: SessionSearchIndex
+  readonly getWorkspacePath: (conversationId: number) => string | null
+  readonly isAuthorizedConversation: (conversationId: number) => boolean
+}
+
+/**
+ * First-party durable extension `coca.search`:
+ * - `session_search`: searches past durable entries (defaulting to current conversation or
+ *   workspace; explicit `scope: 'all'` searches all non-deleted, non-subagent sessions).
+ * - `session_read`: reads bounded entry history (including pre-compaction entries) strictly
+ *   authorized for active, non-deleted, non-subagent conversations.
+ */
+export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
+  const searchTool = defineTool({
+    name: 'session_search',
+    description:
+      'Search prior messages (including pre-compaction history) using SQLite FTS5. Defaults to the current conversation; pass scope="workspace" or scope="all" to search across sessions.',
+    deferred: true,
+    callers: ['model'],
+    replay: 'safe',
+    parameters: obj({
+      query: str({ description: 'Search terms (matched literally).', minLength: 1 }),
+      scope: opt(
+        oneOf(['conversation', 'workspace', 'all'], {
+          description: 'Search scope (default: "conversation").',
+        })
+      ),
+      limit: opt(int({ description: 'Max hits (1-20, default 10).' })),
+    }),
+    execute: async (params, api) => {
+      const convId = Number(api.conversationId)
+      const scope = params.scope ?? 'conversation'
+      const limit = Math.min(Math.max(params.limit ?? 10, 1), 20)
+      const queryInput: {
+        query: string
+        conversationId?: number
+        workspacePath?: string
+        limit: number
+      } = { query: params.query, limit }
+      if (scope === 'conversation') {
+        queryInput.conversationId = convId
+      } else if (scope === 'workspace') {
+        const ws = deps.getWorkspacePath(convId)
+        if (!ws) {
+          return {
+            output: [{ type: 'text', text: 'Current conversation has no workspace path.' }],
+            isError: true,
+          }
+        }
+        queryInput.workspacePath = ws
+      }
+      const hits = await deps.searchIndex.search(queryInput)
+      const filtered = hits.filter((hit) => deps.isAuthorizedConversation(hit.conversationId))
+      const text =
+        filtered.length === 0
+          ? 'No matching session entries found.'
+          : filtered
+              .map(
+                (hit) =>
+                  `[conv:${hit.conversationId} entry:${hit.entryId} ${hit.role}] ${hit.title}: ${hit.snippet}`
+              )
+              .join('\n')
+      return {
+        output: [{ type: 'text', text }],
+        details: { count: filtered.length, scope },
+      }
+    },
+  })
+
+  const readTool = defineTool({
+    name: 'session_read',
+    description:
+      'Read a bounded range of entries (including pre-compaction history) from an authorized non-deleted session.',
+    deferred: true,
+    callers: ['model'],
+    replay: 'safe',
+    parameters: obj({
+      conversationId: opt(int({ description: 'Target conversation ID (default: current).' })),
+      startEntryId: opt(int({ description: 'Minimum entry ID to read from (default: 0).' })),
+      limit: opt(int({ description: 'Max entries to return (1-20, default 10).' })),
+    }),
+    execute: async (params, api) => {
+      const targetId = params.conversationId ?? Number(api.conversationId)
+      if (!deps.isAuthorizedConversation(targetId)) {
+        return {
+          output: [{ type: 'text', text: `Conversation ${targetId} is not authorized.` }],
+          isError: true,
+        }
+      }
+      const limit = Math.min(Math.max(params.limit ?? 10, 1), 20)
+      const entries = await deps.searchIndex.readEntries({
+        conversationId: targetId,
+        startEntryId: params.startEntryId,
+        limit,
+      })
+      const text =
+        entries.length === 0
+          ? 'No entries found in range.'
+          : entries.map((e) => `[entry:${e.entryId} ${e.role}]\n${e.text}`).join('\n\n')
+      return {
+        output: [{ type: 'text', text }],
+        details: { conversationId: targetId, count: entries.length },
+      }
+    },
+  })
+
+  return defineExtension({
+    name: COCA_SEARCH_EXTENSION,
+    tools: [searchTool, readTool],
+  })
+}

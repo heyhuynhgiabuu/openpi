@@ -27,6 +27,7 @@ import type {
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
 import type { DurableMcpOAuthHooks } from './mcpTransport'
+import type { SessionSearchToolDeps } from './sessionSearch'
 import type {
   CreateConversationInput,
   DurableCompaction,
@@ -121,6 +122,8 @@ export interface MultiDurableHarnessOptions {
   listInactiveConversationIds?: () => Promise<number[]> | number[]
   /** Optional desktop-owned OAuth hooks for HTTP MCP servers. */
   mcpOAuth?: DurableMcpOAuthHooks
+  /** Optional `coca.search` SQLite FTS5 session recall wiring. */
+  sessionSearch?: SessionSearchToolDeps
 }
 
 export interface MultiDurableHarness {

@@ -9,6 +9,7 @@ import {
   type PaletteResult,
   type PaletteSection,
 } from './CommandPaletteItem'
+import { useSessionFtsSearch } from './useSessionFtsSearch'
 
 export type { PaletteCommand }
 
@@ -68,6 +69,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   })
 
   const normalizedQuery = createMemo(() => query().trim().toLowerCase())
+  const ftsHits = useSessionFtsSearch(query, () => props.cwd)
 
   const commandResults = createMemo<PaletteResult[]>(() =>
     props.commands
@@ -92,17 +94,37 @@ export function CommandPalette(props: CommandPaletteProps) {
     }))
   )
 
-  const sessionResults = createMemo<PaletteResult[]>(() =>
-    props.sessions
-      .filter((session) => sessionMatches(session, normalizedQuery()))
-      .slice(0, 8)
-      .map((session) => ({
-        kind: 'session' as const,
+  const sessionResults = createMemo<PaletteResult[]>(() => {
+    const byPath = new Map<string, PaletteResult>()
+    for (const session of props.sessions) {
+      if (!sessionMatches(session, normalizedQuery())) continue
+      byPath.set(session.path, {
+        kind: 'session',
         id: `session:${session.path}`,
         session,
         run: () => props.onOpenSession(session),
-      }))
-  )
+      })
+    }
+    const sessionLookup = new Map(props.sessions.map((s) => [s.path, s]))
+    for (const hit of ftsHits()) {
+      const key = `durable://${hit.conversationId}`
+      const existing = byPath.get(key)
+      if (existing && existing.kind === 'session') {
+        byPath.set(key, { ...existing, snippet: hit.snippet })
+        continue
+      }
+      const matched = sessionLookup.get(key)
+      if (!matched) continue
+      byPath.set(key, {
+        kind: 'session',
+        id: `session:${matched.path}`,
+        session: matched,
+        snippet: hit.snippet,
+        run: () => props.onOpenSession(matched),
+      })
+    }
+    return [...byPath.values()].slice(0, 8)
+  })
 
   const sections = createMemo<PaletteSection[]>(() => {
     const next: PaletteSection[] = []
