@@ -9,6 +9,7 @@ import {
 import { createFitImagesExtension } from '@earendil-works/pi-durable/images/fit'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import { createOpenPiSettingsStore } from '../../services/settingsStore'
+import { createCocaArtifactExtension } from './artifacts'
 import { createAskQuestionExtension } from './askQuestion'
 import { createOpenPiCodingTools } from './codingTools'
 import type { MultiHarnessEnvController } from './multiHarnessEnv'
@@ -155,6 +156,12 @@ export function createMultiHarnessToolInstallers(deps: {
     },
     reloadWebTools: installWebTools,
     async installDesktopTools(): Promise<void> {
+      if (deps.options.artifactStore) {
+        deps.registry.install(createCocaArtifactExtension(deps.options.artifactStore))
+        if (hasDeferredTools(deps.registry)) {
+          ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
+        }
+      }
       await installWebTools()
     },
   }

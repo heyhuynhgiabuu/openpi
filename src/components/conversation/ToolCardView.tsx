@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js'
 import type { DisplayPreferences } from '../../lib/displayPreferences'
 import type { ToolCard } from '../../types/session'
+import { ArtifactToolRow } from './ArtifactToolRow'
 import { EditToolRow } from './EditToolRow'
 import { FileToolRow } from './FileToolRow'
 import { GenericToolRow } from './GenericToolRow'
@@ -15,6 +16,7 @@ const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'patch', 'apply_patch'
 const FILE_TOOLS = new Set(['read'])
 const SEARCH_TOOLS = new Set(['grep', 'find', 'glob', 'ls', 'list_dir'])
 const WEB_TOOLS = new Set(['web_fetch', 'web_search'])
+const ARTIFACT_TOOLS = new Set(['artifact_publish', 'artifact_list', 'artifact_get'])
 const TASK_TOOLS = new Set(['task'])
 const SUBAGENT_TOOLS = new Set([
   'subagent',
@@ -99,6 +101,13 @@ export const ToolCardView: Component<ToolCardViewProps> = (props) => {
           shimmerActive={props.shimmerActive}
           onFileClick={props.onFileClick}
         />
+      </div>
+    )
+  }
+  if (ARTIFACT_TOOLS.has(props.card.toolName)) {
+    return (
+      <div class={shimmerClass()}>
+        <ArtifactToolRow card={props.card} shimmerActive={props.shimmerActive} />
       </div>
     )
   }
