@@ -18,7 +18,7 @@ export function Welcome(props: WelcomeProps) {
         <span class="welcome-logo-scan" aria-hidden="true" />
       </div>
       <div class="eyebrow">{props.appName}</div>
-      <h1>A desktop workbench for Pi coding agent</h1>
+      <h1>A web workbench for Pi coding agent</h1>
       <p>Local-first sessions, model controls, and recoverable agent state.</p>
 
       <div class="welcome-actions">

@@ -62,12 +62,13 @@ export interface DaemonTicketClientDeps {
 }
 
 export function createDaemonTicketMethods(deps: DaemonTicketClientDeps) {
+  const { fetchFn } = deps
   const postTicket = async <T>(
     endpoint: string,
     payload: Record<string, unknown> | RequestUploadTicketInput,
     schema: z.ZodType<T>
   ): Promise<T> => {
-    const response = await deps.fetchFn(`${deps.baseUrl}${endpoint}`, {
+    const response = await fetchFn(`${deps.baseUrl}${endpoint}`, {
       method: 'POST',
       headers: deps.authHeaders(true),
       body: JSON.stringify(payload),
@@ -100,16 +101,13 @@ export function createDaemonTicketMethods(deps: DaemonTicketClientDeps) {
       mimeType: string,
       bytes: Uint8Array
     ): Promise<UploadPutResponse> {
-      const response = await deps.fetchFn(
-        `${deps.baseUrl}/api/uploads/${encodeURIComponent(ticket)}`,
-        {
-          method: 'PUT',
-          headers: { 'content-type': mimeType },
-          credentials: 'same-origin',
-          redirect: 'manual',
-          body: bytes.slice(),
-        }
-      )
+      const response = await fetchFn(`${deps.baseUrl}/api/uploads/${encodeURIComponent(ticket)}`, {
+        method: 'PUT',
+        headers: { 'content-type': mimeType },
+        credentials: 'same-origin',
+        redirect: 'manual',
+        body: bytes.slice(),
+      })
       if (await isCfAccessInvalidResponse(response)) {
         deps.onCfAccessExpired?.()
         throw await deps.toError(response)

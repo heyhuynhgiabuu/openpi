@@ -21,7 +21,7 @@ if (start < 0) {
 const next = changelog.indexOf('\n## [', start + heading.length)
 const section = changelog.slice(start, next < 0 ? changelog.length : next).trim()
 const lines = section.split('\n')
-const title = lines[0].replace(/^## \[([^\]]+)\](.*)$/, '# OpenPi v$1$2')
+const title = lines[0].replace(/^## \[([^\]]+)\](.*)$/, '# Coca v$1$2')
 const body = `${[title, ...lines.slice(1)].join('\n').trimEnd()}\n`
 
 fs.writeFileSync(outputPath, body)

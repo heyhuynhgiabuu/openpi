@@ -68,6 +68,14 @@ const TOP_LEVEL_FILES: ReadonlyArray<{
     compressible: true,
   },
   {
+    route: '/apple-touch-icon.png',
+    file: 'apple-touch-icon.png',
+    contentType: 'image/png',
+    compressible: false,
+  },
+  { route: '/icon-192.png', file: 'icon-192.png', contentType: 'image/png', compressible: false },
+  { route: '/icon-512.png', file: 'icon-512.png', contentType: 'image/png', compressible: false },
+  {
     route: '/manifest.webmanifest',
     file: 'manifest.webmanifest',
     contentType: 'application/manifest+json; charset=utf-8',

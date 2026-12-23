@@ -43,6 +43,7 @@ export interface ServiceOptions {
   readonly homeDir?: string
   readonly uid?: number
   readonly runner?: ServiceRunner
+  readonly sleepMs?: (ms: number) => void
   readonly stdout?: (line: string) => void
   readonly stderr?: (line: string) => void
   readonly tailFn?: (logPath: string, lines: number) => number
@@ -146,6 +147,7 @@ export function runServiceCommand(argv: readonly string[], options: ServiceOptio
     filePath,
     uid: options.uid ?? process.getuid?.(),
     runner: options.runner ?? defaultServiceRunner,
+    sleepMs: options.sleepMs,
     writeOut,
     writeErr,
   }

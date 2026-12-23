@@ -112,7 +112,7 @@ jobs:
           STAGE_ROOT="$(mktemp -d)"
           trap 'rm -rf "$STAGE_ROOT"' EXIT
           STAGE_DIR="${STAGE_ROOT}/${PKG_NAME}"
-          ARCHIVE="${PWD}/${RELEASE_DIR}/${PKG_NAME}.tar.gz"
+          ARCHIVE="${RELEASE_DIR}/${PKG_NAME}.tar.gz"
           mkdir -p "$RELEASE_DIR" "$STAGE_DIR/out" "$STAGE_DIR/scripts"
           cp package.json package-lock.json LICENSE CHANGELOG.md "$STAGE_DIR/"
           cp scripts/prepare-hooks.mjs "$STAGE_DIR/scripts/"

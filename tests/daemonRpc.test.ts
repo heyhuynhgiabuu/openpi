@@ -13,15 +13,21 @@ afterEach(async () => {
 })
 
 describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
-  it('serves all webUi manifest routes including /index.html, /favicon.ico, /favicon.svg, and /manifest.webmanifest', async () => {
+  it('serves all webUi manifest routes including icons and keeps index.html CSP in sync', async () => {
     const ctx = await setupRpcTestServer({ withWebUi: true })
     contexts.push(ctx)
+    const html = readFileSync(path.join(process.cwd(), 'index.html'), 'utf8')
+    const metaCsp = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1]
+    expect(metaCsp).toBe(WEB_UI_CSP.replace("frame-ancestors 'none'; ", ''))
     for (const route of [
       '/',
       '/index.html',
       '/assets/app-123.js',
       '/favicon.ico',
       '/favicon.svg',
+      '/apple-touch-icon.png',
+      '/icon-192.png',
+      '/icon-512.png',
       '/manifest.webmanifest',
     ]) {
       const resp = await sendRaw(ctx.server.port, 'GET', route, {})
@@ -30,6 +36,9 @@ describe('buildDaemonRpcDispatcher + startRemoteServer integration', () => {
       expect(resp.headers['x-content-type-options']).toBe('nosniff')
       if (route === '/favicon.svg') {
         expect(resp.headers['content-type']).toContain('image/svg+xml')
+      }
+      if (route.endsWith('.png')) {
+        expect(resp.headers['content-type']).toBe('image/png')
       }
     }
     const js = await sendRaw(ctx.server.port, 'GET', '/assets/app-123.js', {})

@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/
 
 function usage() {
-  console.log(`OpenPi release helper
+  console.log(`Coca release helper
 
 Usage:
   npm run release:patch -- --notes "Fixes and improvements"
@@ -199,7 +199,7 @@ function main() {
 
   run('git', ['add', '--', 'package.json', 'package-lock.json', 'CHANGELOG.md'])
   run('git', ['commit', '-m', `chore(release): ${tag}`])
-  run('git', ['tag', '-a', tag, '-m', `OpenPi ${tag}`])
+  run('git', ['tag', '-a', tag, '-m', `Coca ${tag}`])
 
   console.log(`\nCreated ${tag}. Push with:\n  git push origin main --follow-tags`)
 }

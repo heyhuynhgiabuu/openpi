@@ -64,7 +64,8 @@ function parseBlock(block: string): SseFrame | null {
  * Stops retrying on `401` (calling `onUnauthorized`) and `404` (emitting `not_found`).
  */
 export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void {
-  const fetchFn = options.fetchImpl ?? globalThis.fetch
+  const fetchFn: typeof fetch =
+    options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
   const initialBackoffMs = options.initialBackoffMs ?? 1000
   const maxBackoffMs = options.maxBackoffMs ?? 15_000
   let closed = false
