@@ -34,6 +34,7 @@ export interface SandboxedExecutionEnvOptions {
   homeDir?: string
   baseTmpDir?: string
   readOnlyWorkspace?: boolean
+  extraReadOnlyDirs?: readonly string[]
   egressProxy?: EgressProxyHandle
 }
 
@@ -121,6 +122,7 @@ export function createSandboxedExecutionEnv(
         sandboxTmpDir,
         homeDir: options.homeDir,
         readOnlyWorkspace: options.readOnlyWorkspace,
+        extraReadOnlyDirs: options.extraReadOnlyDirs,
         networkProxyPort: proxyEndpoint?.port,
       })
     } catch (error) {
@@ -195,6 +197,7 @@ export function createSandboxedExecutionEnv(
         cwd: resolvedCwd,
         homeDir: options.homeDir,
         readOnlyWorkspace: options.readOnlyWorkspace,
+        extraReadOnlyDirs: options.extraReadOnlyDirs,
       })
     } catch (error) {
       return {

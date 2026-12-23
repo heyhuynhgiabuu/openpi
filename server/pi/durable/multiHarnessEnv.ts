@@ -79,6 +79,10 @@ export function effectiveAgentCwd(workspaceKey: string): string {
 export function createMultiHarnessEnvController(
   options: MultiExecutionEnvOptions & {
     resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
+    resolveConversationReadOnlyDirs?: (
+      conversationId: number,
+      rootConversationId?: number
+    ) => readonly string[]
   }
 ): MultiHarnessEnvController {
   const manager = createMultiExecutionEnvManager(options)
@@ -174,6 +178,7 @@ export function createMultiHarnessEnvController(
       return createSandboxedExecutionEnv(local, {
         workspacePath: target.cwd,
         readOnlyWorkspace,
+        extraReadOnlyDirs: options.resolveConversationReadOnlyDirs?.(id, rootId),
         egressProxy: options.egressProxy,
       })
     },

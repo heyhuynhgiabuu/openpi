@@ -37,6 +37,8 @@ import {
   parseConversationPath,
 } from './webOpenPiHelpers'
 import type { WebTabState } from './webOpenPiState'
+import { formatAttachedFilesPromptBlock } from '../ipc/attachments'
+import { restorePendingAttachments, takePendingAttachments } from '../pendingAttachments'
 import { uploadPromptImages } from './webOpenPiUploads'
 
 function requireActiveConversationId(state: WebTabState): number {
@@ -68,9 +70,11 @@ export function createWebSessionMethods(
     images?: PromptImage[]
   ): Promise<void> => {
     const conversationId = requireActiveConversationId(state)
+    const pendingFiles = takePendingAttachments(conversationId)
+    const filesBlock = formatAttachedFilesPromptBlock(pendingFiles)
     const params: Record<string, unknown> = {
       conversationId,
-      text: joinPromptText(text, contextPrefix),
+      text: `${filesBlock}${joinPromptText(text, contextPrefix)}`,
       requestId: makeRequestId(),
     }
     if (images && images.length > 0) {
@@ -80,7 +84,12 @@ export function createWebSessionMethods(
         params.images = images
       }
     }
-    await client.rpc(method, params)
+    try {
+      await client.rpc(method, params)
+    } catch (err) {
+      restorePendingAttachments(conversationId, pendingFiles)
+      throw err
+    }
   }
 
   const newSession = async (
@@ -211,12 +220,8 @@ export function createWebSessionMethods(
       if (!res.cancelled && res.activeConversationId !== conversationId) {
         await openConversationById(res.activeConversationId)
       }
-      const out: NavigateSessionTreeResult = {
-        cancelled: res.cancelled,
-        leafId: res.leafId,
-      }
-      if (res.editorText !== undefined) out.editorText = res.editorText
-      return out
+      if (res.editorText === undefined) return { cancelled: res.cancelled, leafId: res.leafId }
+      return { cancelled: res.cancelled, leafId: res.leafId, editorText: res.editorText }
     },
 
     getSessionTree: (sessionPath: string, leafId?: string) => {

@@ -37,6 +37,7 @@ export interface DaemonRemoteWiringDeps {
   isControlEnabled: () => boolean
   onSessionIndexChanged: () => void
   onNotificationsChanged: () => Promise<void>
+  onConversationDeleted?: (conversationId: number) => void
   onPermissionsChanged: () => void
   onFileTreeChanged?: (cwd: string) => void
   onGitStatusChanged?: (cwd: string, status: unknown) => void
@@ -130,6 +131,7 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
     isControlEnabled: deps.isControlEnabled,
     onSessionIndexChanged: deps.onSessionIndexChanged,
     onNotificationsChanged: deps.onNotificationsChanged,
+    onConversationDeleted: deps.onConversationDeleted,
     onPermissionsChanged: deps.onPermissionsChanged,
     onFileTreeChanged: deps.onFileTreeChanged,
     onGitStatusChanged: deps.onGitStatusChanged,
@@ -151,10 +153,17 @@ export function buildDaemonFileRoutes(options: {
   host: DurableMainHost
   getDb: () => SqliteDatabase | undefined
   servePreview?: (token: string, deviceId: number, response: ServerResponse) => void
+  serveAttachment?: (
+    conversationIdParam: string,
+    idParam: string,
+    request: IncomingMessage,
+    response: ServerResponse
+  ) => Promise<void>
 }): Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'> {
   return {
     fileSessions: options.fileSessions,
     servePreview: options.servePreview,
+    serveAttachment: options.serveAttachment,
     serveExport: createSessionExportHandler({
       agentDir: options.agentDir,
       isAuthorizedWritableSession: (conversationId) =>

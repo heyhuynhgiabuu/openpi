@@ -20,6 +20,7 @@ export interface SessionRpcDeps {
   readonly isControlEnabled: () => boolean
   readonly onSessionIndexChanged: () => void
   readonly onNotificationsChanged: () => Promise<void>
+  readonly onConversationDeleted?: (conversationId: number) => void
 }
 
 const convIdSchema = z.number().int().positive().safe()

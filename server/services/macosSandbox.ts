@@ -32,6 +32,8 @@ export interface MacosSeatbeltProfileOptions {
   hardProtectedRoots?: readonly string[]
   gitDirs?: readonly string[]
   extraWritableDirs?: readonly string[]
+  /** Read-only dirs carved back in AFTER `hardRoots` deny (per-conversation attachments only). */
+  extraReadOnlyDirs?: readonly string[]
   /** When true (Orchestrator plan phase), deny workspace writes while keeping temp writable. */
   readOnlyWorkspace?: boolean
   /** When set (Phase 2C), lock Seatbelt network access to `127.0.0.1:<port>` TCPv4 + temp Unix sockets. */
@@ -177,6 +179,26 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
 
   for (const root of new Set(hardRoots)) {
     lines.push(`(deny file-read* file-write* file-link file-clone ${quoteSubpath(root)})`)
+  }
+  const readOnlyAllows = (options.extraReadOnlyDirs ?? [])
+    .map((dir) => canonicalizeLocalPath(dir))
+    .filter((dir) => !isUnsafeWorkspaceRoot(dir))
+  if (readOnlyAllows.length > 0) {
+    // Emit literal metadata on ancestors inside hardRoots so `realpath` works without exposing dataDir.
+    const metaAncestors = new Set<string>()
+    for (const dir of readOnlyAllows) {
+      let cursor = path.dirname(dir)
+      while (cursor && cursor !== path.dirname(cursor)) {
+        if (hardRoots.some((root) => cursor === root || isUnder(cursor, root))) {
+          metaAncestors.add(cursor)
+        }
+        cursor = path.dirname(cursor)
+      }
+    }
+    if (metaAncestors.size > 0) {
+      lines.push(`(allow file-read-metadata ${[...metaAncestors].map(quoteLiteral).join(' ')})`)
+    }
+    lines.push(`(allow file-read* ${[...new Set(readOnlyAllows)].map(quoteSubpath).join(' ')})`)
   }
 
   return lines.join('\n')

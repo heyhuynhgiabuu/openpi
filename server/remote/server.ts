@@ -34,7 +34,7 @@ import {
   writeUpgradeRejection,
   type BodyParse,
 } from './serverHttp'
-import { dispatchFileRoute, type RemoteFileRouteOptions } from './serverFiles'
+import { dispatchFileRoute, isFileRouteHandler, type RemoteFileRouteOptions } from './serverFiles'
 import { handlePairRequest } from './serverPair'
 import { handleRpcHttpRequest, type RemoteRpcDispatcher } from './serverRpc'
 import { dispatchUploadPutRoute, type RemoteTicketRouteOptions } from './serverTickets'
@@ -142,20 +142,24 @@ async function handleRequest(
       await handlePairRequest(options, state, request, response)
       return
     }
-    if (
-      match.route.handler === 'file-logout' ||
-      match.route.handler === 'files' ||
-      match.route.handler === 'files-preview' ||
-      match.route.handler === 'files-export'
-    ) {
+    if (isFileRouteHandler(match.route.handler)) {
       await dispatchFileRoute(match.route.handler, options, state, request, response, undefined, {
         token: match.params.token,
         id: match.params.id,
+        conversationId: match.params.conversationId,
       })
       return
     }
-    if (match.route.handler === 'upload-put') {
-      await dispatchUploadPutRoute(options, state, match.params.ticket ?? '', request, response)
+    if (match.route.handler === 'upload-put' || match.route.handler === 'attachment-put') {
+      const kind = match.route.handler === 'attachment-put' ? 'attachment' : 'upload'
+      await dispatchUploadPutRoute(
+        options,
+        state,
+        match.params.ticket ?? '',
+        request,
+        response,
+        kind
+      )
       return
     }
 
@@ -235,7 +239,11 @@ async function handleRequest(
       return
     }
 
-    if (match.route.handler === 'pty-ticket' || match.route.handler === 'upload-ticket') {
+    if (
+      match.route.handler === 'pty-ticket' ||
+      match.route.handler === 'upload-ticket' ||
+      match.route.handler === 'attachment-ticket'
+    ) {
       if (!options.ticketRoutes) {
         respond(response, 501, { error: 'not_in_allowlist' })
         return
@@ -243,7 +251,11 @@ async function handleRequest(
       const res =
         match.route.handler === 'pty-ticket'
           ? await options.ticketRoutes.mintPtyTicket(device.id, body)
-          : await options.ticketRoutes.mintUploadTicket(device.id, body)
+          : match.route.handler === 'attachment-ticket'
+            ? options.ticketRoutes.mintAttachmentTicket
+              ? await options.ticketRoutes.mintAttachmentTicket(device.id, body)
+              : { status: 501, body: { error: 'not_in_allowlist' } }
+            : await options.ticketRoutes.mintUploadTicket(device.id, body)
       respond(response, res.status, res.body)
       return
     }

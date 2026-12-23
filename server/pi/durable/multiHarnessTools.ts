@@ -87,6 +87,7 @@ export function installPolicyAndReviewExtensions(params: {
               ...wiring,
               durableGate: hookBridge,
               userAgentDir: options.userAgentDir,
+              resolveAllowedReadRoots: options.resolveConversationReadOnlyDirs,
               requireWorkspaceScope: true,
               resolvePolicyContext: resolveToolContext,
               canonicalizeRemotePath,

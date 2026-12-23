@@ -1,6 +1,7 @@
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
 import { terminalSelections } from '../lib/terminalSelection'
 import { SkillPicker, SlashCommandPicker } from './composer/CommandPicker'
+import { ComposerAttachmentsRow } from './composer/ComposerAttachmentsRow'
 import { ComposerChipsRow } from './composer/ComposerChipsRow'
 import { ComposerHint } from './composer/ComposerHint'
 import { ComposerToolbar } from './composer/ComposerToolbar'
@@ -198,6 +199,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             attachedImages={props.attachedImages}
             onRemoveImage={props.onRemoveImage}
           />
+          <ComposerAttachmentsRow conversationId={props.conversationId ?? null} />
 
           <ShellBanner shellMode={shellMode()} onCancel={() => setShellMode(false)} />
 

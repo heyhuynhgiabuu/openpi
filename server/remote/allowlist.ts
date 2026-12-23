@@ -45,10 +45,13 @@ export type RemoteHandlerId =
   | 'file-logout'
   | 'files'
   | 'files-preview'
+  | 'files-attachment'
   | 'files-export'
   | 'pty-ticket'
   | 'upload-ticket'
   | 'upload-put'
+  | 'attachment-ticket'
+  | 'attachment-put'
 
 export interface RemoteRoute {
   method: 'GET' | 'POST' | 'PUT' | 'HEAD'
@@ -90,6 +93,18 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   },
   {
     method: 'GET',
+    pattern: '/api/files/attachment/:conversationId/:id',
+    handler: 'files-attachment',
+    auth: 'file-cookie',
+  },
+  {
+    method: 'HEAD',
+    pattern: '/api/files/attachment/:conversationId/:id',
+    handler: 'files-attachment',
+    auth: 'file-cookie',
+  },
+  {
+    method: 'GET',
     pattern: '/api/files/export/:id',
     handler: 'files-export',
     auth: 'file-cookie',
@@ -97,6 +112,18 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'POST', pattern: '/api/pty/ticket', handler: 'pty-ticket', auth: 'bearer' },
   { method: 'POST', pattern: '/api/uploads/ticket', handler: 'upload-ticket', auth: 'bearer' },
   { method: 'PUT', pattern: '/api/uploads/:ticket', handler: 'upload-put', auth: 'upload-ticket' },
+  {
+    method: 'POST',
+    pattern: '/api/attachments/ticket',
+    handler: 'attachment-ticket',
+    auth: 'bearer',
+  },
+  {
+    method: 'PUT',
+    pattern: '/api/attachments/:ticket',
+    handler: 'attachment-put',
+    auth: 'upload-ticket',
+  },
   { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },
   { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
   { method: 'GET', pattern: '/api/workspaces', handler: 'workspaces', auth: 'bearer' },

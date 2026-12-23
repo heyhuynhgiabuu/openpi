@@ -36,6 +36,10 @@ export interface DurablePolicyOptions {
   timeoutMs?: number
   /** Optional extra read-only roots allowed for `read` scope checks (e.g. discovered skill dirs). */
   allowedReadRoots?: readonly string[]
+  resolveAllowedReadRoots?: (
+    conversationId: number,
+    rootConversationId?: number
+  ) => readonly string[]
   /** User agent dir (`~/.pi/agent`) whose `skills/` and `prompts/` are read-only allowed. */
   userAgentDir?: string
   /** Fail closed on file tools if workspacePath cannot be resolved (prevents restart bypass). */
@@ -163,6 +167,12 @@ async function evaluateDurablePolicyHook(
 
   const plan = await planUnifiedPolicy(call, {
     ...options,
+    allowedReadRoots: options.resolveAllowedReadRoots
+      ? [
+          ...(options.allowedReadRoots ?? []),
+          ...options.resolveAllowedReadRoots(convId, policyDoc.rootConversationId),
+        ]
+      : options.allowedReadRoots,
     getWebSearchTarget:
       call.name === WEB_SEARCH_TOOL ? () => webSearchTarget : options.getWebSearchTarget,
     durable: Boolean(options.durableGate),

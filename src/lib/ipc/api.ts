@@ -1,4 +1,5 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
+import type { ConversationAttachment } from './attachments'
 import type {
   AcceptSshHostKeyRequest,
   AddPermissionRuleInput,
@@ -264,4 +265,7 @@ export interface OpenPiAPI
   } | null>
   completeMcpSignIn?(payload: McpCompleteSignInRequest): Promise<McpMutationResult>
   onMcpOAuthEvent?(cb: (event: McpOAuthEvent) => void): () => void
+  listConversationAttachments?(conversationId: number): Promise<ConversationAttachment[]>
+  uploadConversationAttachment?(conversationId: number, file: File): Promise<ConversationAttachment>
+  deleteConversationAttachment?(conversationId: number, id: string): Promise<boolean>
 }

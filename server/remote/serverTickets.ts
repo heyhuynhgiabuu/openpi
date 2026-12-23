@@ -16,6 +16,15 @@ export interface RemoteTicketRouteOptions {
     request: IncomingMessage,
     response: ServerResponse
   ) => Promise<void>
+  readonly mintAttachmentTicket?: (
+    deviceId: number,
+    body: unknown
+  ) => Promise<{ status: number; body: unknown }>
+  readonly handleAttachmentPut?: (
+    ticket: string,
+    request: IncomingMessage,
+    response: ServerResponse
+  ) => Promise<void>
 }
 
 function hasStrictSameOriginFetchSite(request: IncomingMessage): boolean {
@@ -35,9 +44,18 @@ export async function dispatchUploadPutRoute(
   state: BoundServerState,
   ticket: string,
   request: IncomingMessage,
-  response: ServerResponse
+  response: ServerResponse,
+  kind: 'upload' | 'attachment' = 'upload'
 ): Promise<void> {
   if (!options.ticketRoutes) {
+    respond(response, 501, { error: 'not_in_allowlist' })
+    return
+  }
+  const handler =
+    kind === 'attachment'
+      ? options.ticketRoutes.handleAttachmentPut
+      : options.ticketRoutes.handleUploadPut
+  if (!handler) {
     respond(response, 501, { error: 'not_in_allowlist' })
     return
   }
@@ -54,5 +72,5 @@ export async function dispatchUploadPutRoute(
     respond(response, 403, { error: 'forbidden_origin' }, { closeConnection: true })
     return
   }
-  await options.ticketRoutes.handleUploadPut(ticket, request, response)
+  await handler(ticket, request, response)
 }

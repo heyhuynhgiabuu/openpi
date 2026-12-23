@@ -48,6 +48,10 @@ export interface DurableMainHostDeps {
   sessionIndex: SessionIndexStore
   credentialCipher: CredentialCipher
   permissionStore?: PermissionStore
+  resolveConversationReadOnlyDirs?: (
+    conversationId: number,
+    rootConversationId?: number
+  ) => readonly string[]
   egressProxy?: EgressProxyHandle
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
