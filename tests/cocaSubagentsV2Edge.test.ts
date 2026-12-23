@@ -48,6 +48,13 @@ describe('Subagents v2 edge regressions', () => {
     expect(
       compileSubagentOutputSchema({ type: 'object', properties: { a: shared, b: shared } }).ok
     ).toBe(true)
+    expect(
+      compileSubagentOutputSchema({
+        type: 'object',
+        properties: { pattern: { type: 'string' } },
+        required: ['pattern'],
+      }).ok
+    ).toBe(true)
   })
 
   it('returns undefined from findSafeSubagentForkEntry when only unresolved toolCall entries precede callId', async () => {
@@ -81,7 +88,7 @@ describe('Subagents v2 edge regressions', () => {
   it('keeps write/edit tools on forked task-owned subagents when split-orchestrator parent is in execute phase and supports sibling forks', async () => {
     const dir = makeTempDir('coca-subv2-orch-')
     const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
-    const childToolLists: string[][] = []
+    const workerCalls: string[][] = []
     let parentResults = ''
     try {
       const parent = fauxProvider({
@@ -145,13 +152,13 @@ describe('Subagents v2 edge regressions', () => {
       ])
       worker.setResponses([
         () => {
-          childToolLists.push(['called'])
+          workerCalls.push(['called'])
           return fauxAssistantMessage([fauxText('{"tag":"A_OK"}')], {
             stopReason: 'stop' as const,
           })
         },
         () => {
-          childToolLists.push(['called'])
+          workerCalls.push(['called'])
           return fauxAssistantMessage([fauxText('{"tag":"B_OK"}')], {
             stopReason: 'stop' as const,
           })
@@ -189,7 +196,7 @@ describe('Subagents v2 edge regressions', () => {
         await harness.prompt(created.conversationId, 'remember SEED_FACT_42')
         const res = await harness.prompt(created.conversationId, 'exit plan and spawn siblings')
         expect(res.status).toBe('done')
-        expect(childToolLists, `parentResults=${parentResults}`).toHaveLength(2)
+        expect(workerCalls, `parentResults=${parentResults}`).toHaveLength(2)
         expect(parentResults).toContain('A_OK')
         expect(parentResults).toContain('B_OK')
         const childAgentDocs = await db.db.all<{ content: string }>(
@@ -204,12 +211,15 @@ describe('Subagents v2 edge regressions', () => {
         }
         const childOrchRows = await db.db.all<{ content: string }>(
           `select r.content from pi_documents d join pi_document_revisions r on r.document_id = d.id
-           where d.kind = 'openpi.orchestrator' and d.owner_id != ?`,
+           where d.kind = 'openpi.orchestrator.state' and d.owner_id != ?`,
           created.conversationId
         )
+        expect(childOrchRows.length).toBeGreaterThanOrEqual(2)
         expect(
-          childOrchRows.some((r) => (JSON.parse(r.content) as { phase?: string }).phase === 'plan')
-        ).toBe(false)
+          childOrchRows.every(
+            (r) => (JSON.parse(r.content) as { phase?: string }).phase === 'execute'
+          )
+        ).toBe(true)
       } finally {
         await harness.close()
       }

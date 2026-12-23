@@ -263,9 +263,10 @@ export async function resetOrchestratorToPlanInTx(
 }
 
 /**
- * Reset forked conversations back to `plan` phase with the Planner model.
- * Strictly guarded on `conversation.parent !== undefined` so normal new sessions and
- * task-owned subagents never allocate `OrchestratorDoc` rows.
+ * Reset forked user conversations back to `plan` phase with the Planner model.
+ * `OrchestratorDoc` uses `fork: 'current'`, so forked task-owned subagents inherit a snapshot row;
+ * guarding on `conversation.owner !== undefined` skips `applyOrchestratorPhaseInTx` so their
+ * worker tools are never reset to `plan`.
  */
 export async function onForkOrchestratorReset(
   tx: Tx,

@@ -11,18 +11,17 @@ import { messageText } from './text'
 
 export const SUBAGENT_SCHEMA_MAX_BYTES = 16 * 1024
 export const SUBAGENT_SCHEMA_MAX_DEPTH = 8
-export const SUBAGENT_SCHEMA_MAX_PATTERN_LEN = 256
+const SUBAGENT_SCHEMA_MAX_NODES = 2048
 
-const FORBIDDEN_SCHEMA_KEYS: ReadonlySet<string> = new Set([
+const ALWAYS_FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
   '$ref',
   '$dynamicRef',
   '$recursiveRef',
-  'pattern',
-  'patternProperties',
   '__proto__',
   'constructor',
   'prototype',
 ])
+const FORBIDDEN_KEYWORD_KEYS: ReadonlySet<string> = new Set(['pattern', 'patternProperties'])
 
 export type CompiledSubagentSchema =
   | {
@@ -34,7 +33,17 @@ export type CompiledSubagentSchema =
     }
   | { readonly ok: false; readonly error: string }
 
-function inspectSchemaNode(node: unknown, depth: number, seen: WeakSet<object>): string | null {
+function inspectSchemaNode(
+  node: unknown,
+  depth: number,
+  seen: WeakSet<object>,
+  counter: { nodes: number },
+  inPropertiesMap = false
+): string | null {
+  counter.nodes += 1
+  if (counter.nodes > SUBAGENT_SCHEMA_MAX_NODES) {
+    return `Subagent schema exceeds max node count (${SUBAGENT_SCHEMA_MAX_NODES})`
+  }
   if (depth > SUBAGENT_SCHEMA_MAX_DEPTH) {
     return `Subagent schema exceeds max nesting depth (${SUBAGENT_SCHEMA_MAX_DEPTH})`
   }
@@ -44,17 +53,23 @@ function inspectSchemaNode(node: unknown, depth: number, seen: WeakSet<object>):
   try {
     if (Array.isArray(node)) {
       for (const item of node) {
-        const err = inspectSchemaNode(item, depth + 1, seen)
+        const err = inspectSchemaNode(item, depth + 1, seen, counter, false)
         if (err) return err
       }
       return null
     }
     for (const key of Object.getOwnPropertyNames(node)) {
-      if (FORBIDDEN_SCHEMA_KEYS.has(key)) {
+      if (ALWAYS_FORBIDDEN_KEYS.has(key) || (!inPropertiesMap && FORBIDDEN_KEYWORD_KEYS.has(key))) {
         return `Subagent schema keyword "${key}" is not allowed`
       }
       const child = (node as Record<string, unknown>)[key]
-      const err = inspectSchemaNode(child, depth + 1, seen)
+      const err = inspectSchemaNode(
+        child,
+        depth + 1,
+        seen,
+        counter,
+        !inPropertiesMap && key === 'properties'
+      )
       if (err) return err
     }
     return null
@@ -66,13 +81,13 @@ function inspectSchemaNode(node: unknown, depth: number, seen: WeakSet<object>):
 /**
  * Safely validates and compiles a caller-supplied JSON Schema for foreground subagent structured
  * output using `@earendil-works/pi-schema`. Rejects `$ref`/`$dynamicRef`/`$recursiveRef`,
- * oversized schemas, deep nesting, and overly long regex patterns.
+ * `pattern`/`patternProperties` keywords, prototype keys, circular refs, and oversized/deep schemas.
  */
 export function compileSubagentOutputSchema(schema: unknown): CompiledSubagentSchema {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
     return { ok: false, error: 'Subagent schema must be a JSON Schema object' }
   }
-  const nodeErr = inspectSchemaNode(schema, 0, new WeakSet<object>())
+  const nodeErr = inspectSchemaNode(schema, 0, new WeakSet<object>(), { nodes: 0 })
   if (nodeErr) return { ok: false, error: nodeErr }
 
   let json: string
@@ -120,7 +135,7 @@ export function parseSubagentJsonText(
   } catch {
     // Fall through to single fenced block extraction.
   }
-  const fenceMatches = [...trimmed.matchAll(/```(?:json)?\s*\r?\n([\s\S]*?)```/gi)]
+  const fenceMatches = [...trimmed.matchAll(/```(?:json)?[ \t]*\r?\n([\s\S]*?)```/gi)]
   if (fenceMatches.length !== 1) {
     return { ok: false, error: 'Expected raw JSON or a single fenced ```json``` block' }
   }
