@@ -178,24 +178,18 @@ export function TerminalPane(props: Props) {
       const ptyApi = window.openpi.pty
       const connectPty =
         props.ptyId && ptyApi.attach
-          ? ptyApi.attach(props.ptyId).catch(() => ptyApi.create(props.cwd, cols, rows))
+          ? ptyApi.attach(props.ptyId).catch((e: unknown) => {
+              if (disposed) throw e
+              return ptyApi.create(props.cwd, cols, rows)
+            })
           : ptyApi.create(props.cwd, cols, rows)
       connectPty
         .then((id) => {
-          if (disposed) {
-            void window.openpi.pty.close(id)
-            return
-          }
+          if (disposed) return void ptyApi.close(id)
           ptyId = id
-          window.openpi.pty.resize(id, nextTerm.cols, nextTerm.rows)
-
-          // Register xterm → PTY input listener after ptyId is set to avoid race
-          onDataDisposable = nextTerm.onData((data) => {
-            if (ptyId) window.openpi.pty.write(ptyId, data)
-          })
-
-          // Register PTY → xterm output listener after ptyId is set
-          unsubData = window.openpi.pty.onData(({ id: msgId, data }) => {
+          ptyApi.resize(id, nextTerm.cols, nextTerm.rows)
+          onDataDisposable = nextTerm.onData((data) => ptyId && ptyApi.write(ptyId, data))
+          unsubData = ptyApi.onData(({ id: msgId, data }) => {
             if (msgId !== ptyId) return
             const parsed = parseTerminalIntegrationData(data)
             if (parsed.cwd) props.onCwdChange?.(props.id, parsed.cwd)

@@ -103,7 +103,9 @@ describe('PR 1d detached pty-host', () => {
       const scriptPath = await ensurePtyHostTestBundle()
 
       const prevMaster = process.env.COCA_MASTER_KEY
+      const prevShell = process.env.COCA_SHELL
       process.env.COCA_MASTER_KEY = 'MUST_NOT_LEAK_1D'
+      process.env.COCA_SHELL = '/bin/sh'
       try {
         const broker1 = createDetachedPtyBroker({
           dataDir,
@@ -183,6 +185,8 @@ describe('PR 1d detached pty-host', () => {
       } finally {
         if (prevMaster === undefined) delete process.env.COCA_MASTER_KEY
         else process.env.COCA_MASTER_KEY = prevMaster
+        if (prevShell === undefined) delete process.env.COCA_SHELL
+        else process.env.COCA_SHELL = prevShell
       }
     },
     20_000

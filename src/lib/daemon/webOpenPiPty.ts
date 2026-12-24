@@ -29,11 +29,7 @@ interface PtyClientEntry {
   flushTimer: ReturnType<typeof setTimeout> | null
 }
 
-/**
- * Browser/Web adapter for `OpenPiAPI['pty']` backed by persistent `pty.*` RPCs and
- * `WS /api/v1/pty/:ptyId/attach?ticket=...`. `dispose()` detaches cleanly without killing
- * running shells; unexpected WS drops reconnect with backoff; explicit `close(id)` kills.
- */
+/** Browser adapter for `OpenPiAPI['pty']`; `dispose()` detaches, dropped WS reconnects, `close()` kills. */
 export function createWebPtyClient(
   client: DaemonClient,
   options: WebPtyClientOptions = {}
@@ -41,7 +37,9 @@ export function createWebPtyClient(
   const WsCtor = options.webSocketCtor ?? globalThis.WebSocket
   const entries = new Map<string, PtyClientEntry>()
   const reconnecting = new Map<string, ReturnType<typeof setTimeout>>()
+  const closeGens = new Map<string, number>()
   const lastDims = new Map<string, { cols: number; rows: number }>()
+  const genOf = (id: string): number => closeGens.get(id) ?? 0
   const connecting = new Set<() => void>()
   const dataListeners = new Set<(payload: PtyData) => void>()
   const exitListeners = new Set<(payload: PtyExit) => void>()
@@ -55,10 +53,8 @@ export function createWebPtyClient(
   }
   const clearReconnect = (id: string): void => {
     const timer = reconnecting.get(id)
-    if (timer !== undefined) {
-      clearTimeout(timer)
-      reconnecting.delete(id)
-    }
+    if (timer !== undefined) clearTimeout(timer)
+    reconnecting.delete(id)
   }
   const sendJson = (entry: PtyClientEntry, payload: Record<string, unknown>): void => {
     if (entry.closed || entry.ws.readyState !== WsCtor.OPEN) return
@@ -69,10 +65,8 @@ export function createWebPtyClient(
   const teardownEntry = (id: string, entry: PtyClientEntry, killRemote: boolean): void => {
     if (entry.closed) return
     entry.closed = true
-    if (entry.flushTimer !== null) {
-      clearTimeout(entry.flushTimer)
-      entry.flushTimer = null
-    }
+    if (entry.flushTimer !== null) clearTimeout(entry.flushTimer)
+    entry.flushTimer = null
     if (entries.get(id) === entry) entries.delete(id)
     if (killRemote) {
       if (entry.ws.readyState === WsCtor.OPEN) {
@@ -87,8 +81,8 @@ export function createWebPtyClient(
     } catch {}
   }
 
-  const scheduleReconnect = (ptyId: string, attempt = 0): void => {
-    if (disposed || reconnecting.has(ptyId)) return
+  const scheduleReconnect = (ptyId: string, attempt = 0, gen = genOf(ptyId)): void => {
+    if (disposed || reconnecting.has(ptyId) || gen !== genOf(ptyId)) return
     if (attempt >= MAX_RECONNECT_ATTEMPTS) {
       lastDims.delete(ptyId)
       emitExit(ptyId, -1)
@@ -96,27 +90,31 @@ export function createWebPtyClient(
     }
     const timer = setTimeout(() => {
       reconnecting.delete(ptyId)
-      if (disposed || entries.has(ptyId)) return
-      void openAttached(ptyId, true).catch((err: unknown) => {
-        if (disposed) return
+      if (disposed || entries.has(ptyId) || gen !== genOf(ptyId)) return
+      void openAttached(ptyId, true, gen).catch((err: unknown) => {
+        if (disposed || gen !== genOf(ptyId)) return
         if (isPtyNotFoundError(err)) {
           lastDims.delete(ptyId)
           emitExit(ptyId, -1)
           return
         }
-        scheduleReconnect(ptyId, attempt + 1)
+        scheduleReconnect(ptyId, attempt + 1, gen)
       })
     }, reconnectDelayMs(attempt))
     reconnecting.set(ptyId, timer)
   }
 
-  const openAttached = async (ptyId: string, isReconnect = false): Promise<string> => {
+  const openAttached = async (
+    ptyId: string,
+    isReconnect = false,
+    gen = genOf(ptyId)
+  ): Promise<string> => {
     if (disposed) throw new Error('Terminal client has been disposed')
     if (!runtimeCapabilities().controlEnabled) {
       throw new Error('Interactive terminal requires control mode on the daemon host')
     }
     const ticketRes = await client.requestPtyAttachTicket(ptyId)
-    if (disposed) throw new Error('Terminal client has been disposed')
+    if (disposed || gen !== genOf(ptyId)) throw new Error('Terminal client has been disposed')
     const ws = new WsCtor(client.buildPtyAttachWsUrl(ptyId, ticketRes.ticket))
     const entry: PtyClientEntry = {
       ws,
@@ -176,7 +174,7 @@ export function createWebPtyClient(
         if (settled) return
         settled = true
         connecting.delete(abortConnecting)
-        if (disposed) {
+        if (disposed || gen !== genOf(ptyId)) {
           try {
             ws.close()
           } catch {}
@@ -276,6 +274,7 @@ export function createWebPtyClient(
       if (entry) sendJson(entry, { type: 'resize', cols: safeCols, rows: safeRows })
     },
     close(id: string): void {
+      closeGens.set(id, genOf(id) + 1)
       clearReconnect(id)
       lastDims.delete(id)
       const entry = entries.get(id)

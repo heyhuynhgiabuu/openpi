@@ -41,7 +41,9 @@ export function TerminalPanel(props: Props) {
   let dragState: { startY: number; startHeight: number } | null = null
   let tabCount = 0
   let lastTerminalRequest = 0
-  let restoring = false
+  let restoreGen = 0
+  let restoringCwd: string | null = null
+  let disposed = false
   let renameInputRef: HTMLInputElement | undefined
 
   onSettled(() => {
@@ -63,6 +65,7 @@ export function TerminalPanel(props: Props) {
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
     return () => {
+      disposed = true
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
@@ -103,19 +106,21 @@ export function TerminalPanel(props: Props) {
     if (!props.isOpen || untrack(termTabs).length > 0) return
     const listFn = window.openpi.pty.list
     if (isRemoteWorkspaceKey(props.cwd) || !listFn) return addTerminal()
-    if (restoring) return
     const cwd = props.cwd
-    restoring = true
+    if (restoringCwd === cwd) return
+    const gen = ++restoreGen
+    restoringCwd = cwd
     void restoreWorkspaceTerminals(cwd, listFn, () => `term-${++tabCount}`)
       .then((tabs) => {
-        restoring = false
-        if (untrack(termTabs).length > 0 || props.cwd !== cwd) return
+        if (gen !== restoreGen) return
+        restoringCwd = null
+        if (disposed || untrack(termTabs).length > 0 || props.cwd !== cwd) return
         if (tabs.length === 0) return addTerminal()
         setTermTabs(tabs)
         setActiveTab(tabs[0]?.id ?? 'output')
       })
       .catch(() => {
-        restoring = false
+        if (gen === restoreGen) restoringCwd = null
       })
   })
 

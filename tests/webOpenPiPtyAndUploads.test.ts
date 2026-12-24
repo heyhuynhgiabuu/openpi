@@ -8,6 +8,7 @@ import {
 import { createWebPtyClient } from '../src/lib/daemon/webOpenPiPty'
 import { createWebSessionMethods } from '../src/lib/daemon/webOpenPiSession'
 import { createWebTabState } from '../src/lib/daemon/webOpenPiState'
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 
 class FakeWebSocket {
   static OPEN = 1
@@ -36,14 +37,7 @@ class FakeWebSocket {
 
 function makeFakePtyHarness(
   rpcImpl: (method: string, params: Record<string, unknown>) => unknown,
-  ticketImpl?: (ptyId: string) => Promise<{
-    ok: true
-    ticket: string
-    expiresAt: number
-    ttlSeconds: number
-    ptyId: string
-    wsPath: string
-  }>
+  ticketImpl?: (ptyId: string) => Promise<ReturnType<typeof ticketReply>>
 ) {
   const sockets: FakeWebSocket[] = []
   class TrackedWs extends FakeWebSocket {
@@ -57,16 +51,7 @@ function makeFakePtyHarness(
   )
   const client = {
     rpc,
-    requestPtyAttachTicket:
-      ticketImpl ??
-      vi.fn(async (ptyId: string) => ({
-        ok: true as const,
-        ticket: 't-123',
-        expiresAt: Date.now() + 30_000,
-        ttlSeconds: 30,
-        ptyId,
-        wsPath: `/api/v1/pty/${encodeURIComponent(ptyId)}/attach`,
-      })),
+    requestPtyAttachTicket: ticketImpl ?? vi.fn(async (ptyId: string) => ticketReply(ptyId)),
     buildPtyAttachWsUrl: (ptyId: string, ticket: string) =>
       `ws://localhost:8788/api/v1/pty/${encodeURIComponent(ptyId)}/attach?ticket=${ticket}`,
   }
@@ -79,6 +64,14 @@ function makeFakePtyHarness(
   return { pty, rpc, sockets }
 }
 
+const ticketReply = (id: string) => ({
+  ok: true as const,
+  ticket: 't-123',
+  expiresAt: Date.now() + 30_000,
+  ttlSeconds: 30,
+  ptyId: id,
+  wsPath: `/api/v1/pty/${encodeURIComponent(id)}/attach`,
+})
 const ptyInfo = (id: string, cwd = '/repo') => ({
   id,
   cwd,
@@ -164,20 +157,8 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
 
   it('uploads prompt images via upload tickets and sends uploadIds over sessions.prompt', async () => {
     const rpcCalls: Array<{ method: string; params: Record<string, unknown> }> = []
-    const requestUploadTicket = vi.fn(async () => ({
-      ok: true as const,
-      ticket: 'up-ticket-1',
-      uploadUrl: '/api/uploads/up-ticket-1',
-      expiresAt: Date.now() + 30_000,
-      ttlSeconds: 30,
-      maxBytes: 12,
-    }))
-    const uploadTicketBytes = vi.fn(async () => ({
-      ok: true as const,
-      uploadId: 'uploaded-id-123456',
-      mimeType: 'image/png',
-      size: 4,
-    }))
+    const requestUploadTicket = vi.fn(STUB_DAEMON_TICKET_METHODS.requestUploadTicket)
+    const uploadTicketBytes = vi.fn(STUB_DAEMON_TICKET_METHODS.uploadTicketBytes)
     const client = {
       baseUrl: 'http://127.0.0.1:8788',
       requestUploadTicket,
@@ -188,9 +169,10 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
       }),
     }
     // SAFETY: test double supplies only methods exercised by `prompt`.
-    const state = createWebTabState(client as unknown as DaemonClient)
-    state.activeConversationId = 42
-    state.activeCwd = '/repo'
+    const state = Object.assign(createWebTabState(client as unknown as DaemonClient), {
+      activeConversationId: 42,
+      activeCwd: '/repo',
+    })
     const methods = createWebSessionMethods(state, async () => ({ cancelled: true }))
     await methods.prompt('look', undefined, [
       { data: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64'), mimeType: 'image/png' },
@@ -198,7 +180,7 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     expect(requestUploadTicket).toHaveBeenCalledTimes(1)
     expect(uploadTicketBytes).toHaveBeenCalledTimes(1)
     expect(rpcCalls[0]?.method).toBe('sessions.prompt')
-    expect(rpcCalls[0]?.params.uploadIds).toEqual(['uploaded-id-123456'])
+    expect(rpcCalls[0]?.params.uploadIds).toEqual(['stub-upload-id-0123456789abcdef'])
     expect(rpcCalls[0]?.params.images).toBeUndefined()
   })
 
@@ -245,14 +227,7 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
       () => ptyInfo(ptyId),
       async (id) => {
         if (failTicket) throw new DaemonRpcError(404, 'pty_not_found')
-        return {
-          ok: true,
-          ticket: 't-r',
-          expiresAt: Date.now() + 30_000,
-          ttlSeconds: 30,
-          ptyId: id,
-          wsPath: `/api/v1/pty/${id}/attach`,
-        }
+        return ticketReply(id)
       }
     )
     const data: string[] = []
@@ -280,6 +255,38 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     expect(rpc).toHaveBeenCalledWith('pty.kill', { ptyId })
     await vi.advanceTimersByTimeAsync(1_000)
     expect(sockets).toHaveLength(3)
+    pty.dispose()
+  })
+
+  it('cancels in-flight reconnect when close(id) runs while ticket fetch is pending', async () => {
+    vi.useFakeTimers()
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
+    flush()
+    const ptyId = '00000000-0000-4000-8000-000000000066'
+    const deferred: { reject?: (e: Error) => void } = {}
+    let calls = 0
+    const { pty, sockets } = makeFakePtyHarness(
+      () => ptyInfo(ptyId),
+      async (id) => {
+        calls += 1
+        return calls === 2
+          ? new Promise((_, reject) => (deferred.reject = reject))
+          : ticketReply(id)
+      }
+    )
+    const exits: number[] = []
+    pty.onExit((p) => exits.push(p.code))
+    const { ws } = await openAt(sockets, 0, pty.create('/repo', 80, 24))
+    ws.emit('close')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(calls).toBe(2)
+    pty.close(ptyId)
+    deferred.reject?.(new DaemonRpcError(404, 'pty_not_found'))
+    await Promise.resolve()
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(exits).toEqual([])
+    expect(calls).toBe(2)
     pty.dispose()
   })
 })

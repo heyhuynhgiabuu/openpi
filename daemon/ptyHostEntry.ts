@@ -175,8 +175,13 @@ async function main(): Promise<void> {
             else sendDataChunks(socket, req.attachId, req.ptyId, data)
           })
           att.onExit((code) => {
+            if (item.pauseBuffer.byteLength() > 0) {
+              const tail = item.pauseBuffer.snapshot()
+              item.pauseBuffer.clear()
+              item.paused = false
+              sendDataChunks(socket, req.attachId, req.ptyId, tail)
+            }
             sendFrame(socket, { type: 'exit', attachId: req.attachId, ptyId: req.ptyId, code })
-            item.pauseBuffer.clear()
             att.detach()
             attachments.delete(req.attachId)
             scheduleIdleCheck()
@@ -219,7 +224,7 @@ async function main(): Promise<void> {
               entry.pauseBuffer.clear()
               sendDataChunks(socket, req.attachId, entry.ptyId, buffered)
             }
-            entry.att.resume()
+            if (!socket.destroyed) entry.att.resume()
           }
           sendFrame(socket, { type: 'res', id: req.id, ok: true, data: { ok: true } })
         } else if (req.type === 'write') {
