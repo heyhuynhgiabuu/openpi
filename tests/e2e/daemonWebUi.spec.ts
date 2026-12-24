@@ -13,7 +13,8 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
   test.setTimeout(60_000)
   const fixture = await startE2eDaemon('http://127.0.0.1:1/v1')
   try {
-    const checkErrors = attachRuntimeTripwire(page, 'daemon-web')
+    const tripwire = attachRuntimeTripwire(page, 'daemon-web')
+    await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto(`${fixture.endpoint}/`, { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: 'Connect to Coca Daemon' })).toBeVisible({
       timeout: 15_000,
@@ -33,8 +34,10 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
       page,
       fixture.endpoint,
       fixture.pairCode,
-      path.basename(fixture.workspace)
+      path.basename(fixture.workspace),
+      { skipGoto: true }
     )
+    tripwire.setAllow401(false)
     await expect(page.getByText(/v[\d.]+ · daemon/)).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeTruthy()
 
@@ -62,7 +65,7 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
     expect(await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeNull()
     expect(await page.evaluate(() => sessionStorage.getItem('openpi:web:activeSession'))).toBeNull()
 
-    await checkErrors()
+    await tripwire.check()
   } finally {
     await fixture.cleanup()
   }

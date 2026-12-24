@@ -72,7 +72,10 @@ function walk(suite) {
 for (const suite of parsed.data.suites) walk(suite)
 
 const requiredMatchers = [
-  { label: 'daemonWebUi', re: /(?:coca|openpi)-daemon in Chromium/i },
+  {
+    label: 'daemonWebUi',
+    re: /pairs full src\/ Web UI against (?:coca|openpi)-daemon in Chromium/i,
+  },
   { label: 'v013Surfaces', re: /v0\.13 surfaces against coca-daemon in Chromium/i },
 ]
 for (const req of requiredMatchers) {

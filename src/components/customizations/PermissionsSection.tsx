@@ -256,6 +256,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
               scope={scopeTab()}
               rules={snapshot().rules}
               sandbox={snapshot().sandbox}
+              disabled={readOnly()}
               onScopeChange={setScopeTab}
               onBack={() => setSubView(null)}
               onAddRule={addRule}

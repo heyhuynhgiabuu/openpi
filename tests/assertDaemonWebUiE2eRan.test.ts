@@ -72,7 +72,7 @@ describe('assertDaemonWebUiE2eRan', () => {
     expect(cocaRes.stdout).toContain('passed (expected=2)')
   })
 
-  it('rejects a report missing the v0.13 surfaces spec', () => {
+  it('rejects a report missing the v0.13 surfaces spec or daemonWebUi spec', () => {
     const missingV013 = {
       stats: { expected: 2, skipped: 0, unexpected: 0, flaky: 0 },
       suites: [
@@ -88,6 +88,27 @@ describe('assertDaemonWebUiE2eRan', () => {
       ],
     }
     expect(runChecker(JSON.stringify(missingV013)).status).toBe(1)
+
+    const missingDaemonWebUi = {
+      stats: { expected: 2, skipped: 0, unexpected: 0, flaky: 0 },
+      suites: [
+        {
+          specs: [
+            {
+              title: 'exercises v0.13 surfaces against coca-daemon in Chromium',
+              ok: true,
+              tests: [{ results: [{ status: 'passed' }] }],
+            },
+            {
+              title: 'unrelated passing spec',
+              ok: true,
+              tests: [{ results: [{ status: 'passed' }] }],
+            },
+          ],
+        },
+      ],
+    }
+    expect(runChecker(JSON.stringify(missingDaemonWebUi)).status).toBe(1)
   })
 
   it('rejects malformed JSON, string/non-int counts, missing spec, skipped, unexpected, or non-passed results', () => {

@@ -87,10 +87,19 @@ export async function startStubOpenAiServer(options: {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
     req.on('end', () => {
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<
-        string,
-        unknown
-      >
+      if (req.method !== 'POST' || !req.url?.endsWith('/chat/completions')) {
+        res.writeHead(404)
+        res.end('Not found')
+        return
+      }
+      let body: Record<string, unknown>
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>
+      } catch {
+        res.writeHead(400)
+        res.end('Invalid JSON')
+        return
+      }
       const userText = collectUserText(body.messages)
       if (userText) capturedUserTexts.push(userText)
 
@@ -135,6 +144,10 @@ export async function startStubOpenAiServer(options: {
   return {
     baseUrl: `http://127.0.0.1:${address.port}/v1`,
     capturedUserTexts,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections?.()
+        server.close(() => resolve())
+      }),
   }
 }

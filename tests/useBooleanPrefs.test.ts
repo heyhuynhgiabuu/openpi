@@ -139,4 +139,46 @@ describe('useBooleanPrefs', () => {
     )
     root.dispose()
   })
+
+  it('rolls back to the last confirmed value after back-to-back failed saves', async () => {
+    const rejects: Array<(err: Error) => void> = []
+    vi.stubGlobal('openpi', {
+      setPref: vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejects.push(reject)
+          })
+      ),
+    })
+    const onError = vi.fn()
+    const root = createRoot((d) => {
+      const p = useBooleanPrefs({
+        metas: POLICY_PREFERENCES,
+        defaults: DEFAULT_POLICY_PREFERENCES,
+        load: async () => DEFAULT_POLICY_PREFERENCES,
+        markSaved: vi.fn(),
+        onError,
+      })
+      return { p, dispose: d }
+    })
+    root.p.save('sandboxStrictHomeReads', true)
+    root.p.save('sandboxStrictHomeReads', false)
+    flush()
+    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
+    rejects[0]?.(new Error('fail 1'))
+    rejects[1]?.(new Error('fail 2'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2))
+    flush()
+    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
+
+    // Now test the reversed order (true -> false) while server still holds false:
+    root.p.save('sandboxStrictHomeReads', true)
+    root.p.save('sandboxStrictHomeReads', true)
+    rejects[2]?.(new Error('fail 3'))
+    rejects[3]?.(new Error('fail 4'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(4))
+    flush()
+    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
+    root.dispose()
+  })
 })

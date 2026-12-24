@@ -16,6 +16,7 @@ interface PermissionsRulesDrawerProps {
   scope: PermissionScope
   rules: readonly PermissionRule[]
   sandbox?: SandboxStatus
+  disabled?: boolean
   onScopeChange: (scope: PermissionScope) => void
   onBack: () => void
   onAddRule: (input: AddPermissionRuleInput) => Promise<boolean>
@@ -121,6 +122,7 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
           scope={props.scope}
           actions={['allow', 'ask', 'deny']}
           rules={props.rules}
+          disabled={props.disabled}
           onAdd={props.onAddRule}
           onDelete={props.onDeleteRule}
         />
@@ -132,6 +134,7 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
           scope={props.scope}
           actions={['allow', 'ask', 'deny']}
           rules={props.rules}
+          disabled={props.disabled}
           onAdd={props.onAddRule}
           onDelete={props.onDeleteRule}
         />
@@ -146,6 +149,7 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
           scope={props.scope}
           actions={['allow', 'ask', 'deny']}
           rules={props.rules}
+          disabled={props.disabled}
           onAdd={props.onAddRule}
           onDelete={props.onDeleteRule}
         />
@@ -164,6 +168,7 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
           scope={props.scope}
           actions={['allow', 'deny']}
           rules={props.rules}
+          disabled={props.disabled}
           onAdd={props.onAddRule}
           onDelete={props.onDeleteRule}
         />
@@ -200,6 +205,7 @@ export function PermissionsRulesDrawer(props: PermissionsRulesDrawerProps) {
           scope="local"
           actions={['allow', 'deny']}
           rules={props.rules}
+          disabled={props.disabled}
           onAdd={props.onAddRule}
           onDelete={props.onDeleteRule}
         />

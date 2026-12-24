@@ -17,6 +17,7 @@ export interface PermissionsRuleCategoryListProps {
   scope: PermissionScope
   actions: readonly PermissionRuleAction[]
   rules: readonly PermissionRule[]
+  disabled?: boolean
   onAdd: (input: AddPermissionRuleInput) => Promise<boolean>
   onDelete: (id: string) => Promise<void>
 }
@@ -31,7 +32,7 @@ export function PermissionsRuleCategoryList(props: PermissionsRuleCategoryListPr
 
   const submit = () => {
     const trimmed = pattern().trim()
-    if (!trimmed || submitting()) return
+    if (props.disabled || !trimmed || submitting()) return
     setSubmitting(true)
     void props
       .onAdd({
@@ -58,6 +59,7 @@ export function PermissionsRuleCategoryList(props: PermissionsRuleCategoryListPr
       <div class="osp-perm-add-row">
         <select
           class="osp-select osp-perm-action-select"
+          disabled={props.disabled}
           value={action()}
           aria-label={`${props.title} action`}
           onChange={(e) => {
@@ -72,6 +74,7 @@ export function PermissionsRuleCategoryList(props: PermissionsRuleCategoryListPr
         <input
           type="text"
           class="osp-input osp-perm-pattern-input"
+          disabled={props.disabled}
           placeholder={props.placeholder}
           value={pattern()}
           onInput={(e) => setPattern(e.currentTarget.value)}
@@ -82,7 +85,7 @@ export function PermissionsRuleCategoryList(props: PermissionsRuleCategoryListPr
         <button
           type="button"
           class="osp-action-btn"
-          disabled={!pattern().trim() || submitting()}
+          disabled={props.disabled || !pattern().trim() || submitting()}
           onClick={submit}
         >
           Add
@@ -104,6 +107,7 @@ export function PermissionsRuleCategoryList(props: PermissionsRuleCategoryListPr
                 <button
                   type="button"
                   class="osp-reset-btn"
+                  disabled={props.disabled}
                   aria-label={`Remove rule ${rule.pattern}`}
                   onClick={() => void props.onDelete(rule.id)}
                 >

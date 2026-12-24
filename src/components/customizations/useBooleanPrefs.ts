@@ -24,13 +24,18 @@ interface UseBooleanPrefsOptions<Key extends string> {
  */
 export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOptions<Key>) {
   const [values, setValues] = createSignal<Record<Key, boolean>>(() => ({ ...options.defaults }))
+  let lastConfirmed: Record<Key, boolean> = { ...options.defaults }
   const saveSeqByKey = new Map<Key, number>()
+
+  const applyLoaded = (next: Record<Key, boolean>) => {
+    lastConfirmed = { ...next }
+    setValues(() => next)
+  }
 
   const save = (key: Key, value: boolean) => {
     const meta = options.metas.find((item) => item.key === key)
     if (!meta) return
 
-    const previous = values()[key]
     const seq = (saveSeqByKey.get(key) ?? 0) + 1
     saveSeqByKey.set(key, seq)
 
@@ -46,12 +51,14 @@ export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOpti
 
     void write
       .then(() => {
+        lastConfirmed = { ...lastConfirmed, [key]: value }
         if (saveSeqByKey.get(key) === seq) options.markSaved(key)
       })
       .catch((err) => {
         if (saveSeqByKey.get(key) === seq) {
+          const restored = lastConfirmed[key]
           setValues((prev) => {
-            const next = { ...prev, [key]: previous }
+            const next = { ...prev, [key]: restored }
             options.onChange?.(next)
             return next
           })
@@ -66,5 +73,11 @@ export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOpti
     save(key, meta.defaultValue)
   }
 
-  return { values, setValues, load: () => options.load().then(setValues), save, reset }
+  return {
+    values,
+    setValues: applyLoaded,
+    load: () => options.load().then(applyLoaded),
+    save,
+    reset,
+  }
 }
