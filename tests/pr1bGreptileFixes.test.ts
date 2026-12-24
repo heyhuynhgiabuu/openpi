@@ -5,6 +5,7 @@ import { createRoot, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
 import { buildReviewSeenRpcMethods } from '../daemon/rpc/reviewSeenMethods'
+import { DaemonRpcError } from '../src/lib/daemon/daemonClient'
 import { useReviewSeen } from '../src/hooks/useReviewSeen'
 import {
   attachReviewSeenBackend,
@@ -41,7 +42,7 @@ afterEach(async () => {
 describe('PR 1b Greptile fixes', () => {
   it('stops retrying denied backfillReviewDiffHash on viewer/control_disabled without looping', async () => {
     const mark = vi.fn(async () => {
-      throw new Error('403 insufficient_role')
+      throw new DaemonRpcError(403, 'insufficient_role')
     })
     const list = vi.fn(async () => [
       {
@@ -110,7 +111,7 @@ describe('PR 1b Greptile fixes', () => {
   it('bounds multi-file denied backfill to N marks and a single healing list resync', async () => {
     const names = ['a.ts', 'b.ts', 'c.ts', 'd.ts']
     const mark = vi.fn(async () => {
-      throw new Error('403 insufficient_role')
+      throw new DaemonRpcError(403, 'insufficient_role')
     })
     const list = vi.fn(async () => [
       {

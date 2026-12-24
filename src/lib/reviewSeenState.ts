@@ -1,8 +1,10 @@
 import { createSignal } from 'solid-js'
 import type { ReviewSource } from '../components/review/reviewCardHelpers'
+import { DaemonRpcError } from './daemon/daemonClient'
 import {
   buildBucketsFromSnapshot,
   classifyReviewItemSeen,
+  clearSkippedBackfillsForCwd,
   clearSkippedBackfillsForPaths,
   computeReviewItemFingerprint,
   hashReviewText,
@@ -35,11 +37,25 @@ const bucketQueue = new Map<string, Promise<void>>()
 const pendingBucketOps = new Map<string, number>()
 const bucketResyncNeeded = new Map<string, boolean>()
 const skippedBackfills = new Set<string>()
+const transientSkippedBackfills = new Set<string>()
 const inFlightBackfills = new Set<string>()
 const syncedCwds = new Set<string>()
 let storeGeneration = 0
 let boundBackend: ReviewSeenAPI | null = null
 let clockSeq = 0
+
+function isPermissionDenial(error: unknown): boolean {
+  return error instanceof DaemonRpcError && (error.status === 401 || error.status === 403)
+}
+
+function isBackfillSkipped(bfKey: string): boolean {
+  return skippedBackfills.has(bfKey) || transientSkippedBackfills.has(bfKey)
+}
+
+function clearSkippedForPaths(key: string, paths: ReadonlyArray<string>): void {
+  clearSkippedBackfillsForPaths(skippedBackfills, key, paths)
+  clearSkippedBackfillsForPaths(transientSkippedBackfills, key, paths)
+}
 
 function nextTimestamp(): number {
   clockSeq += 1
@@ -80,15 +96,6 @@ export function applyReviewSeenSnapshot(snapshot: ReviewSeenBucketSnapshot): voi
   )
 }
 
-function applyIfEpochCurrent(
-  key: string,
-  sentEpoch: number,
-  snapshot: ReviewSeenBucketSnapshot
-): void {
-  if ((bucketEpoch.get(key) ?? 0) !== sentEpoch) return
-  applyReviewSeenSnapshot(snapshot)
-}
-
 function bumpLocalEpoch(key: string): number {
   bumpEpoch(key)
   const next = (localMutationEpoch.get(key) ?? 0) + 1
@@ -109,15 +116,18 @@ function enqueueBucketOp(
   const next = prev
     .then(async () => {
       if (gen !== storeGeneration) return
-      if (backfillKey && skippedBackfills.has(backfillKey)) return
+      if (backfillKey && isBackfillSkipped(backfillKey)) return
       const snapshot = await run()
       if (gen === storeGeneration && (localMutationEpoch.get(key) ?? 0) === sentLocalEpoch) {
         applyReviewSeenSnapshot(snapshot)
       }
     })
-    .catch(() => {
+    .catch((error: unknown) => {
       if (gen !== storeGeneration) return
-      if (backfillKey) rememberSkippedBackfill(skippedBackfills, backfillKey)
+      if (backfillKey) {
+        const target = isPermissionDenial(error) ? skippedBackfills : transientSkippedBackfills
+        rememberSkippedBackfill(target, backfillKey)
+      }
       bucketResyncNeeded.set(key, true)
     })
     .finally(() => {
@@ -128,7 +138,7 @@ function enqueueBucketOp(
         pendingBucketOps.delete(key)
         if (bucketQueue.get(key) === next) bucketQueue.delete(key)
         const shouldResync = bucketResyncNeeded.delete(key)
-        if (shouldResync) void syncReviewSeenForCwd(cwd)
+        if (shouldResync) void syncReviewSeenForCwd(cwd, false)
       } else {
         pendingBucketOps.set(key, remaining)
       }
@@ -136,10 +146,11 @@ function enqueueBucketOp(
   bucketQueue.set(key, next)
 }
 
-export async function syncReviewSeenForCwd(cwd: string): Promise<void> {
+export async function syncReviewSeenForCwd(cwd: string, clearTransient = true): Promise<void> {
   if (!cwd) return
   const backend = getBackend()
   if (!backend) return
+  if (clearTransient) clearSkippedBackfillsForCwd(transientSkippedBackfills, cwd)
   recordSyncedCwd(syncedCwds, cwd)
   const gitKey = bucketKey(cwd, 'git')
   const lastTurnKey = bucketKey(cwd, 'last-turn')
@@ -147,11 +158,13 @@ export async function syncReviewSeenForCwd(cwd: string): Promise<void> {
     git: bucketEpoch.get(gitKey) ?? 0,
     'last-turn': bucketEpoch.get(lastTurnKey) ?? 0,
   }
+  const gen = storeGeneration
   try {
     const snapshots = await backend.list(cwd)
+    if (gen !== storeGeneration) return
     for (const snap of snapshots) {
       const key = bucketKey(snap.cwd, snap.source)
-      applyIfEpochCurrent(key, epochs[snap.source], snap)
+      if ((bucketEpoch.get(key) ?? 0) === epochs[snap.source]) applyReviewSeenSnapshot(snap)
     }
   } catch {
     // Keep in-memory state; next resync or cwd switch will retry.
@@ -167,7 +180,7 @@ export function attachReviewSeenBackend(
   const stopChanged = backend.onChanged((snapshot) => applyReviewSeenSnapshot(snapshot))
   const stopResync = subscribeResync
     ? subscribeResync(() => {
-        for (const cwd of [...syncedCwds]) void syncReviewSeenForCwd(cwd)
+        for (const cwd of [...syncedCwds]) void syncReviewSeenForCwd(cwd, true)
       })
     : () => undefined
   return () => {
@@ -192,7 +205,7 @@ export function markReviewPathSeen(
   backfillKey?: string
 ): void {
   const key = bucketKey(cwd, source)
-  if (!backfillKey) clearSkippedBackfillsForPaths(skippedBackfills, key, [path])
+  if (!backfillKey) clearSkippedForPaths(key, [path])
   const sentEpoch = bumpLocalEpoch(key)
   commitBuckets(
     upsertBucketEntries(
@@ -236,8 +249,7 @@ export function markAllReviewItemsSeen(
 ): void {
   if (entries.length === 0) return
   const key = bucketKey(cwd, source)
-  clearSkippedBackfillsForPaths(
-    skippedBackfills,
+  clearSkippedForPaths(
     key,
     entries.map((entry) => entry.path)
   )
@@ -265,7 +277,7 @@ export function backfillReviewDiffHash(
   const existing = latestBuckets.get(key)?.get(path)
   if (!existing || existing.diffHash !== null || existing.baseSig !== fingerprint.baseSig) return
   const bfKey = `${key}\0${path}\0${fingerprint.baseSig}`
-  if (skippedBackfills.has(bfKey) || inFlightBackfills.has(bfKey)) return
+  if (isBackfillSkipped(bfKey) || inFlightBackfills.has(bfKey)) return
   markReviewPathSeen(cwd, source, path, fingerprint, bfKey)
 }
 
@@ -279,6 +291,7 @@ export function resetReviewSeenStore(): void {
   pendingBucketOps.clear()
   bucketResyncNeeded.clear()
   skippedBackfills.clear()
+  transientSkippedBackfills.clear()
   inFlightBackfills.clear()
   syncedCwds.clear()
   commitBuckets(new Map())

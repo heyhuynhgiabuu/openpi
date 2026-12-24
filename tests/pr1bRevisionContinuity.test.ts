@@ -2,12 +2,16 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { flush } from 'solid-js'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   applyReviewSeenSnapshot,
+  attachReviewSeenBackend,
+  backfillReviewDiffHash,
   getReviewSeenMap,
   resetReviewSeenStore,
+  syncReviewSeenForCwd,
 } from '../src/lib/reviewSeenState'
+import { DaemonRpcError } from '../src/lib/daemon/daemonClient'
 import { rememberSkippedBackfill } from '../src/lib/reviewSeenStorage'
 import {
   createReviewSeenStore,
@@ -121,5 +125,82 @@ describe('PR 1b revision continuity and storage helpers', () => {
     expect([...set]).toEqual(['k1', 'k2'])
     rememberSkippedBackfill(set, 'k3', 2)
     expect([...set]).toEqual(['k2', 'k3'])
+  })
+
+  it('retries transient backfill failures on reopen and reconnect while keeping 403 denials skipped', async () => {
+    let transientCalls = 0
+    let deniedCalls = 0
+    const resyncCbs = new Set<() => void>()
+    const detach = attachReviewSeenBackend(
+      {
+        list: async () => [
+          {
+            cwd: '/repo',
+            source: 'git',
+            entries: [
+              { path: 't.ts', baseSig: 's1', diffHash: null },
+              { path: 'd.ts', baseSig: 's1', diffHash: null },
+            ],
+            revision: 10,
+          },
+        ],
+        mark: async (cwd, source, entries) => {
+          const p = entries[0]?.path
+          if (p === 'd.ts') {
+            deniedCalls += 1
+            throw new DaemonRpcError(403, 'insufficient_role')
+          }
+          transientCalls += 1
+          if (transientCalls <= 2) throw new Error('network timeout')
+          return { cwd, source, entries: [...entries], revision: 11 }
+        },
+        unmark: async (cwd, source) => ({ cwd, source, entries: [], revision: 12 }),
+        clear: async () => undefined,
+        onChanged: () => () => undefined,
+      },
+      (cb) => {
+        resyncCbs.add(cb)
+        return () => {
+          resyncCbs.delete(cb)
+        }
+      }
+    )
+    applyReviewSeenSnapshot({
+      cwd: '/repo',
+      source: 'git',
+      entries: [
+        { path: 't.ts', baseSig: 's1', diffHash: null },
+        { path: 'd.ts', baseSig: 's1', diffHash: null },
+      ],
+      revision: 10,
+    })
+    flush()
+    backfillReviewDiffHash('/repo', 'git', 't.ts', { baseSig: 's1', diffHash: 'h1' })
+    backfillReviewDiffHash('/repo', 'git', 'd.ts', { baseSig: 's1', diffHash: 'h2' })
+    await vi.waitFor(() => expect(deniedCalls).toBe(1))
+    await vi.waitFor(() => expect(transientCalls).toBe(1))
+    // Before reopen or reconnect, both stay suppressed (healing list uses clearTransient=false).
+    await new Promise((r) => setTimeout(r, 15))
+    backfillReviewDiffHash('/repo', 'git', 't.ts', { baseSig: 's1', diffHash: 'h1' })
+    backfillReviewDiffHash('/repo', 'git', 'd.ts', { baseSig: 's1', diffHash: 'h2' })
+    await new Promise((r) => setTimeout(r, 15))
+    expect(transientCalls).toBe(1)
+    expect(deniedCalls).toBe(1)
+    // Workspace reopen clears transient skip for /repo; 403 remains skipped.
+    await syncReviewSeenForCwd('/repo')
+    backfillReviewDiffHash('/repo', 'git', 't.ts', { baseSig: 's1', diffHash: 'h1' })
+    backfillReviewDiffHash('/repo', 'git', 'd.ts', { baseSig: 's1', diffHash: 'h2' })
+    await vi.waitFor(() => expect(transientCalls).toBe(2))
+    await new Promise((r) => setTimeout(r, 15))
+    expect(deniedCalls).toBe(1)
+    // SSE reconnect clears transient skip again and succeeds; 403 still remains skipped.
+    for (const cb of resyncCbs) cb()
+    await new Promise((r) => setTimeout(r, 15))
+    backfillReviewDiffHash('/repo', 'git', 't.ts', { baseSig: 's1', diffHash: 'h1' })
+    backfillReviewDiffHash('/repo', 'git', 'd.ts', { baseSig: 's1', diffHash: 'h2' })
+    await vi.waitFor(() => expect(transientCalls).toBe(3))
+    await new Promise((r) => setTimeout(r, 15))
+    expect(deniedCalls).toBe(1)
+    detach()
   })
 })

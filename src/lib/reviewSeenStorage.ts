@@ -113,6 +113,14 @@ export function clearSkippedBackfillsForPaths(
   }
 }
 
+export function clearSkippedBackfillsForCwd(skippedBackfills: Set<string>, cwd: string): void {
+  if (skippedBackfills.size === 0) return
+  const cwdPrefix = `${cwd}\0`
+  for (const key of [...skippedBackfills]) {
+    if (key.startsWith(cwdPrefix)) skippedBackfills.delete(key)
+  }
+}
+
 export function recordSyncedCwd(
   syncedCwds: Set<string>,
   cwd: string,
