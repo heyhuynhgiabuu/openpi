@@ -75,9 +75,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   state.onDispose.add(() => ptyClient.dispose())
   const stubs = createWebDesktopStubs()
 
-  let stopGlobalEvents: (() => void) | null = null
   let fileSessionTimer: ReturnType<typeof setInterval> | null = null
-  let lastSseStatus: SseStatus = 'closed'
   let disposed = false
 
   const refreshFileSession = async (): Promise<number | null> => {
@@ -130,18 +128,8 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   } satisfies OpenPiAPI
 
   const start = (): void => {
-    if (disposed || stopGlobalEvents) return
-    stopGlobalEvents = options.client.openGlobalEvents({
-      onFrame: (frame) => state.handleGlobalFrame(frame),
-      onStatus: (status) => {
-        const reconnected = status === 'connected' && lastSseStatus === 'reconnecting'
-        lastSseStatus = status
-        if (reconnected && !disposed) {
-          void refreshFileSession().catch(() => undefined)
-        }
-        state.handleSseStatus(status)
-      },
-    })
+    if (disposed) return
+    state.startEventsStream()
   }
 
   return {
@@ -209,8 +197,6 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         clearInterval(fileSessionTimer)
         fileSessionTimer = null
       }
-      stopGlobalEvents?.()
-      stopGlobalEvents = null
       state.dispose()
     },
   }

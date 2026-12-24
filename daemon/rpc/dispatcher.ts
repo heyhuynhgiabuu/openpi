@@ -1,8 +1,10 @@
 import { sanitizeCfSubject } from '../cfAccessConfig'
-import type {
-  RemoteRpcDispatcher,
-  RemoteRpcMethodMeta,
-  RemoteRpcResult,
+import type { DeviceRole } from '../../server/remote/devices'
+import {
+  checkRpcAccess,
+  type RemoteRpcDispatcher,
+  type RemoteRpcMethodMeta,
+  type RemoteRpcResult,
 } from '../../server/remote/serverRpc'
 import { formatRpcResult, RpcError, type RpcMethodSpec } from './types'
 
@@ -32,9 +34,10 @@ function mapRpcError(error: unknown): RemoteRpcResult | null {
 export function createRpcDispatcher(options: {
   readonly methods: ReadonlyMap<string, RpcMethodSpec>
   readonly isControlEnabled: () => boolean
+  readonly resolveDeviceRole?: (deviceId: number) => Promise<DeviceRole | null>
   readonly onAudit?: (line: string) => void
 }): RemoteRpcDispatcher {
-  const { methods, isControlEnabled, onAudit } = options
+  const { methods, isControlEnabled, resolveDeviceRole, onAudit } = options
   return {
     isControlEnabled,
     getMethodMeta(method: string): RemoteRpcMethodMeta | null {
@@ -49,9 +52,18 @@ export function createRpcDispatcher(options: {
     async dispatch(method, rawBody, context, dispatchOptions) {
       const spec = methods.get(method)
       if (!spec) return { status: 501, body: { error: 'not_in_allowlist' } }
-      if (spec.access === 'mutate' && !isControlEnabled()) {
-        return { status: 403, body: { error: 'remote_control_disabled' } }
+      let role: DeviceRole
+      if (context.role !== undefined) {
+        role = context.role
+      } else if (resolveDeviceRole) {
+        const lookedUp = await resolveDeviceRole(context.deviceId)
+        if (!lookedUp) return { status: 401, body: { error: 'unauthorized' } }
+        role = lookedUp
+      } else {
+        role = 'owner'
       }
+      const denied = checkRpcAccess(spec.access, role, isControlEnabled())
+      if (denied) return denied
       if (!dispatchOptions?.beforeBodyChecked) {
         const blocked = spec.beforeBody?.(context.deviceId) ?? null
         if (blocked) return blocked

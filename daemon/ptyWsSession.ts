@@ -38,6 +38,7 @@ export interface AttachPtySessionOptions {
   readonly releaseSlot: () => void
   readonly spawnPty: typeof spawnDaemonPty
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
+  readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
   readonly heartbeatMs?: number
   readonly idleTimeoutMs?: number
   readonly onRegister: (session: ActivePtySession) => void
@@ -251,8 +252,12 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
     }
     void options
       .isDeviceActive(deviceId)
-      .then((active) => {
-        if (!active && !cleaned) session.cleanup()
+      .then(async (active) => {
+        if (!active) return false
+        return options.canDeviceMutate ? options.canDeviceMutate(deviceId) : true
+      })
+      .then((allowed) => {
+        if (!allowed && !cleaned) session.cleanup()
       })
       .catch(() => {
         if (!cleaned) session.cleanup()

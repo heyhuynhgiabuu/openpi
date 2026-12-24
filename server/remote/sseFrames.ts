@@ -1,5 +1,67 @@
 import type { ExtensionUiRequest } from '../../src/lib/extensionUiTypes'
 import type { ConversationViewPatch } from '../../src/lib/ipc/conversationView'
+import type { SseRingBuffer } from './sseRingBuffer'
+
+export function sendAttachReplay(params: {
+  readonly ringBuffer: SseRingBuffer
+  readonly deviceId: number
+  readonly conversationId: number | null
+  readonly multiplexed: boolean
+  readonly cursor: string | null
+  readonly gates: unknown
+  readonly capabilities: unknown
+  readonly extra?: SseHubExtraOptions
+  readonly isAlive: () => boolean
+  readonly writeFrame: (frame: string) => void
+}): boolean {
+  const {
+    ringBuffer,
+    deviceId,
+    conversationId,
+    multiplexed,
+    cursor,
+    gates,
+    capabilities,
+    extra,
+    isAlive,
+    writeFrame,
+  } = params
+  const sendInit = (): boolean => {
+    writeFrame(formatSseFrame('gate_update', { gates }))
+    if (!isAlive()) return false
+    if (capabilities !== undefined) {
+      writeFrame(formatSseFrame('control_update', capabilities))
+      if (!isAlive()) return false
+    }
+    if (conversationId === null || multiplexed) {
+      replayInitialGlobalFrames({ deviceId, extra, isAlive, writeFrame })
+      if (!isAlive()) return false
+    }
+    return true
+  }
+  const replay = multiplexed
+    ? ringBuffer.replaySince(cursor, deviceId, conversationId)
+    : ({ kind: 'fresh' } as const)
+  if (replay.kind === 'resync') {
+    const cursorId = `${ringBuffer.bootId}:${ringBuffer.latestSeq()}`
+    writeFrame(
+      formatSseFrame(
+        'resync',
+        { reason: replay.reason, bootId: ringBuffer.bootId, latestSeq: ringBuffer.latestSeq() },
+        cursorId
+      )
+    )
+    return isAlive() && sendInit()
+  }
+  if (replay.kind === 'replay') {
+    for (const entry of replay.entries) {
+      writeFrame(formatSseFrame(entry.type, entry.data, entry.id))
+      if (!isAlive()) return false
+    }
+    return isAlive()
+  }
+  return sendInit()
+}
 
 /** P0 global event subset (kept minimal for existing `pwa/` desktop monitoring parity). */
 export const REMOTE_EVENT_TYPES = new Set<string>([
@@ -45,8 +107,9 @@ export interface SseHubExtraOptions {
   ) => ReadonlyArray<{ type: string; data: unknown }>
 }
 
-export function formatSseFrame(type: string, data: unknown): string {
-  return `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`
+export function formatSseFrame(type: string, data: unknown, id?: string): string {
+  const idLine = id !== undefined ? `id: ${id}\n` : ''
+  return `${idLine}event: ${type}\ndata: ${JSON.stringify(data)}\n\n`
 }
 
 export function replayInitialGlobalFrames(options: {

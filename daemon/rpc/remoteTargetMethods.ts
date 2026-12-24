@@ -103,7 +103,7 @@ function assertAllowedIdentityFile(rawPath: string, homeDir: string): void {
 export function buildRemoteTargetRpcMethods(
   deps: RemoteTargetRpcDeps
 ): ReadonlyArray<[string, RpcMethodSpec]> {
-  const { read, mutate } = createRpcBuilders()
+  const { read, admin } = createRpcBuilders()
   const homeDir = deps.sshHomeDir ?? os.homedir()
   const opsDeps: RemoteTargetOpsDeps = {
     store: deps.remoteTargetStore,
@@ -118,7 +118,7 @@ export function buildRemoteTargetRpcMethods(
     ],
     [
       'remoteTargets.save',
-      mutate(strictSaveSchema, async (input, context) => {
+      admin(strictSaveSchema, async (input, context) => {
         if (input.id !== undefined && !SAFE_ID_RE.test(input.id)) {
           throw new RpcError(400, 'invalid_target_id', 'SSH target ID contains invalid characters.')
         }
@@ -176,7 +176,7 @@ export function buildRemoteTargetRpcMethods(
     ],
     [
       'remoteTargets.delete',
-      mutate(strictIdSchema, async ({ id }, context) => {
+      admin(strictIdSchema, async ({ id }, context) => {
         const deleted = await deleteRemoteTargetOp(opsDeps, id)
         if (deleted) deps.onSessionIndexChanged()
         deps.onAudit?.(
@@ -187,7 +187,7 @@ export function buildRemoteTargetRpcMethods(
     ],
     [
       'remoteTargets.scanHostKey',
-      mutate(strictIdSchema, async ({ id }, context) => {
+      admin(strictIdSchema, async ({ id }, context) => {
         try {
           const res = await scanSshHostKeyOp(deps.remoteTargetStore, id)
           deps.onAudit?.(
@@ -203,7 +203,7 @@ export function buildRemoteTargetRpcMethods(
     ],
     [
       'remoteTargets.acceptHostKey',
-      mutate(strictAcceptSchema, async ({ id, lines }, context) => {
+      admin(strictAcceptSchema, async ({ id, lines }, context) => {
         try {
           const saved = await acceptSshHostKeyOp(deps.remoteTargetStore, id, lines)
           deps.onAudit?.(
@@ -219,7 +219,7 @@ export function buildRemoteTargetRpcMethods(
     ],
     [
       'remoteTargets.forgetHostKey',
-      mutate(strictIdSchema, async ({ id }, context) => {
+      admin(strictIdSchema, async ({ id }, context) => {
         try {
           const saved = await forgetSshHostKeyOp(opsDeps, id)
           deps.onAudit?.(
@@ -235,7 +235,7 @@ export function buildRemoteTargetRpcMethods(
     ],
     [
       'remoteTargets.test',
-      mutate(strictIdSchema, async ({ id }, context) => {
+      admin(strictIdSchema, async ({ id }, context) => {
         try {
           const res = await testSshTargetOp(deps.remoteTargetStore, id)
           deps.onAudit?.(
@@ -251,7 +251,7 @@ export function buildRemoteTargetRpcMethods(
     ],
     [
       'remoteTargets.addWorkspace',
-      mutate(strictAddWorkspaceSchema, async ({ targetId, remoteCwd }, context) => {
+      admin(strictAddWorkspaceSchema, async ({ targetId, remoteCwd }, context) => {
         try {
           const res = await addRemoteWorkspaceOp(opsDeps, targetId, remoteCwd)
           deps.onAudit?.(

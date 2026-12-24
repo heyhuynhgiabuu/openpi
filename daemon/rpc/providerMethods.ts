@@ -65,7 +65,7 @@ function writeModelsJson(agentDir: string, data: ModelsJsonFile): void {
 export function buildProviderAndResourceRpcMethods(
   deps: ConfigRpcDeps
 ): ReadonlyArray<[string, RpcMethodSpec]> {
-  const { read, mutate } = createRpcBuilders()
+  const { read, admin } = createRpcBuilders()
 
   return [
     ['providers.list', read(z.object({}).strict(), () => deps.host.providers.getProviders())],
@@ -98,14 +98,14 @@ export function buildProviderAndResourceRpcMethods(
     ],
     [
       'providers.setKey',
-      mutate(setProviderKeySchema, async ({ provider, apiKey }) => {
+      admin(setProviderKeySchema, async ({ provider, apiKey }) => {
         await deps.host.providers.setProviderKey(provider, apiKey)
         return { ok: true }
       }),
     ],
     [
       'providers.removeKey',
-      mutate(z.object({ provider: z.string().min(1) }).strict(), async ({ provider }) => {
+      admin(z.object({ provider: z.string().min(1) }).strict(), async ({ provider }) => {
         await deps.host.providers.removeProviderKey(provider)
         return { ok: true }
       }),
@@ -116,13 +116,13 @@ export function buildProviderAndResourceRpcMethods(
     ],
     [
       'providers.importAuthJson',
-      mutate(z.object({ overwrite: z.boolean().optional() }).strict(), ({ overwrite }) =>
+      admin(z.object({ overwrite: z.boolean().optional() }).strict(), ({ overwrite }) =>
         deps.host.providers.importAuthJson(overwrite)
       ),
     ],
     [
       'providers.addCustom',
-      mutate(customProviderSchema, async (provider) => {
+      admin(customProviderSchema, async (provider) => {
         const modelsJson = readModelsJson(deps.agentDir)
         modelsJson.providers ??= {}
         modelsJson.providers[provider.id] = customProviderEntry(provider)
@@ -133,7 +133,7 @@ export function buildProviderAndResourceRpcMethods(
     ],
     [
       'providers.removeCustom',
-      mutate(removeCustomProviderSchema, async ({ id }) => {
+      admin(removeCustomProviderSchema, async ({ id }) => {
         const modelsJson = readModelsJson(deps.agentDir)
         if (modelsJson.providers) delete modelsJson.providers[id]
         writeModelsJson(deps.agentDir, modelsJson)
@@ -150,7 +150,7 @@ export function buildProviderAndResourceRpcMethods(
     ],
     [
       'webTools.saveConfig',
-      mutate(saveWebSearchConfigRequestSchema, async (input) => {
+      admin(saveWebSearchConfigRequestSchema, async (input) => {
         const store = await deps.host.getWebSearchStore()
         const search = await store.saveConfig(input)
         await deps.host.reloadWebTools()
@@ -159,7 +159,7 @@ export function buildProviderAndResourceRpcMethods(
     ],
     [
       'webTools.clearConfig',
-      mutate(z.object({}).strict(), async () => {
+      admin(z.object({}).strict(), async () => {
         const store = await deps.host.getWebSearchStore()
         const search = await store.clear()
         await deps.host.reloadWebTools()

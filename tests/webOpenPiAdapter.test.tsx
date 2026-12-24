@@ -101,10 +101,13 @@ function makeFakeClient() {
     capabilities: vi.fn(async () => ({ controlEnabled: true, hasActiveSession: false })),
     // SAFETY: test double matches `DaemonClient.rpc` generic signature for invoked routes.
     rpc: rpc as DaemonClient['rpc'],
-    openGlobalEvents: vi.fn(({ onFrame }) => {
+    openEventsStream: vi.fn(({ conversationId, onFrame }) => {
       globalHandler = onFrame
-      return vi.fn()
+      const stop = vi.fn()
+      if (conversationId != null) convClosers.set(conversationId, stop)
+      return stop
     }),
+    openGlobalEvents: vi.fn(({ onFrame }) => ((globalHandler = onFrame), vi.fn())),
     openConversationEvents: vi.fn((id) => {
       const stop = vi.fn()
       convClosers.set(id, stop)

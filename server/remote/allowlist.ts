@@ -38,6 +38,7 @@ export type RemoteHandlerId =
   | 'gate-approve'
   | 'gate-deny'
   | 'events'
+  | 'events-v1'
   | 'shell'
   | 'web-asset'
   | 'rpc'
@@ -194,6 +195,7 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'POST', pattern: '/api/gates/:id/approve', handler: 'gate-approve', auth: 'bearer' },
   { method: 'POST', pattern: '/api/gates/:id/deny', handler: 'gate-deny', auth: 'bearer' },
   { method: 'GET', pattern: '/api/events', handler: 'events', auth: 'bearer' },
+  { method: 'GET', pattern: '/api/v1/events', handler: 'events-v1', auth: 'bearer' },
 ]
 
 export interface RemoteRouteMatch {

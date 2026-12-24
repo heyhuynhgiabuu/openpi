@@ -155,6 +155,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
           resolveCaps = resolve
         }),
       rpc,
+      openEventsStream: vi.fn(() => vi.fn()),
       openGlobalEvents,
       openConversationEvents: vi.fn(() => vi.fn()),
       openFileSession: vi.fn(async () => 1800),

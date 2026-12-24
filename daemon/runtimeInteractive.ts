@@ -85,6 +85,10 @@ export function createInteractiveDaemonHandles(
     db: options.getDb(),
   })
   const isDeviceActive = (deviceId: number) => options.auth.isDeviceActive(deviceId)
+  const canDeviceMutate = async (deviceId: number): Promise<boolean> => {
+    const role = await options.auth.getDeviceRole(deviceId)
+    return role === 'owner' || role === 'operator'
+  }
   const uploads = new DaemonUploadStore({ dataDir: options.dataDir })
   const attachments =
     options.attachmentStore ?? new ConversationAttachmentStore({ dataDir: options.dataDir })
@@ -102,6 +106,7 @@ export function createInteractiveDaemonHandles(
   const ptyWs = new PtyWsServer({
     isControlEnabled: options.isControlEnabled,
     isDeviceActive,
+    canDeviceMutate,
     authorizeCwd: (cwd) => resolveAuthorizedCwdOrNull(cwdDeps(), cwd),
     trustProxy: options.trustProxy,
     allowedOrigins: options.allowedOrigins,
@@ -171,7 +176,7 @@ export function createInteractiveDaemonHandles(
 
     handleUploadPut(ticket, request, response) {
       return handleUploadPutStream(
-        { uploads, isControlEnabled: options.isControlEnabled, isDeviceActive },
+        { uploads, isControlEnabled: options.isControlEnabled, isDeviceActive, canDeviceMutate },
         ticket,
         request,
         response
@@ -222,6 +227,7 @@ export function createInteractiveDaemonHandles(
           attachments,
           isControlEnabled: options.isControlEnabled,
           isDeviceActive,
+          canDeviceMutate,
           isAuthorizedConversation: (id) => isAuthorizedConv(id) && !isRemoteConv(id),
         },
         ticket,

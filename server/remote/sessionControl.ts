@@ -49,6 +49,7 @@ export function handleRemotePromptAction(
   deps: RemoteSessionControlDeps | undefined,
   context: RemoteRequestContext
 ): RemoteControlResult {
+  if (context.role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
   if (!deps || !deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }
@@ -73,6 +74,7 @@ export function handleRemoteAbort(
   deps: RemoteSessionControlDeps | undefined,
   context: RemoteRequestContext
 ): RemoteControlResult {
+  if (context.role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
   if (!deps || !deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }

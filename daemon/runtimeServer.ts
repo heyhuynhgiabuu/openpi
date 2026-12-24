@@ -174,12 +174,28 @@ export async function startDaemonHttpServer(
       interactive.closeAll()
     },
   }
-  const unsubRevoke = options.auth.onRevoke((deviceId) => {
+  const unsubRevokeRaw = options.auth.onRevoke((deviceId) => {
     options.hub.dropDevice(deviceId)
     options.fileSessions.dropDevice(deviceId)
     wrappedInteractive.dropDevice(deviceId)
     options.onDeviceRevoked?.(deviceId)
   })
+  const unsubRole = options.auth.onRoleChange((deviceId, role) => {
+    if (role === 'viewer') {
+      options.hub.dropDevice(deviceId)
+      options.fileSessions.dropDevice(deviceId)
+      wrappedInteractive.dropDevice(deviceId)
+      return
+    }
+    if (role === 'operator') {
+      providerOAuth.dropDevice(deviceId)
+      mcpOAuth.dropDevice(deviceId)
+    }
+  })
+  const unsubRevoke = () => {
+    unsubRevokeRaw()
+    unsubRole()
+  }
   try {
     const wiringDeps = {
       agentDir: options.hostConfig.agentDir,
@@ -203,6 +219,7 @@ export async function startDaemonHttpServer(
         options.hub.broadcastGitStatusChanged(cwd, status),
       uploads: interactive.uploads,
       db: options.db,
+      auth: options.auth,
       extraRpcMethods: [
         ...sideQuestion.methods,
         ...providerOAuth.methods,

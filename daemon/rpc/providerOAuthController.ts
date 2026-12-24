@@ -45,7 +45,7 @@ function isReplayableEvent(event: ProviderLoginEvent): boolean {
 export function createDaemonProviderOAuthController(
   deps: DaemonProviderOAuthDeps
 ): DaemonProviderOAuthController {
-  const { mutate } = createRpcBuilders()
+  const { admin } = createRpcBuilders()
   const timeoutMs = deps.timeoutMs ?? PROVIDER_LOGIN_TIMEOUT_MS
   const logoutsInFlight = new Set<string>()
   let active: ActiveProviderLogin | null = null
@@ -88,7 +88,7 @@ export function createDaemonProviderOAuthController(
   const methods: ReadonlyArray<[string, RpcMethodSpec]> = [
     [
       'providers.login',
-      mutate(loginProviderSchema.strict(), ({ providerId }, context) => {
+      admin(loginProviderSchema.strict(), ({ providerId }, context) => {
         if (!deps.hub.hasGlobalDeviceClient(context.deviceId)) {
           throw new RpcError(409, 'sse_not_connected', 'Live event stream is not connected')
         }
@@ -115,7 +115,7 @@ export function createDaemonProviderOAuthController(
     ],
     [
       'providers.resolvePrompt',
-      mutate(resolveProviderPromptSchema.strict(), ({ providerId, value }, context) => {
+      admin(resolveProviderPromptSchema.strict(), ({ providerId, value }, context) => {
         if (!active) {
           throw new RpcError(409, 'no_active_login', 'No provider sign-in is in progress')
         }
@@ -137,7 +137,7 @@ export function createDaemonProviderOAuthController(
     ],
     [
       'providers.cancelLogin',
-      mutate(
+      admin(
         z.object({ providerId: z.string().min(1).optional() }).strict(),
         ({ providerId }, context) => {
           if (!active) return { ok: true }
@@ -153,7 +153,7 @@ export function createDaemonProviderOAuthController(
     ],
     [
       'providers.logout',
-      mutate(z.object({ providerId: z.string().min(1) }).strict(), async ({ providerId }, ctx) => {
+      admin(z.object({ providerId: z.string().min(1) }).strict(), async ({ providerId }, ctx) => {
         if (logoutsInFlight.has(providerId)) {
           throw new RpcError(409, 'logout_in_progress', 'Provider sign-out is already in progress')
         }

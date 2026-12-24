@@ -29,6 +29,7 @@ export interface PtyTicketPayload {
 export interface PtyWsServerDeps {
   readonly isControlEnabled: () => boolean
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
+  readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
   readonly authorizeCwd: (cwd: string) => Promise<string | null>
   readonly trustProxy?: boolean
   readonly allowedOrigins?: readonly string[]
@@ -146,6 +147,13 @@ export class PtyWsServer {
         rejectUpgrade(socket, 401, 'Unauthorized')
         return
       }
+      if (this.deps.canDeviceMutate) {
+        const canMutate = await this.deps.canDeviceMutate(consumed.deviceId).catch(() => false)
+        if (!canMutate || socket.destroyed) {
+          rejectUpgrade(socket, 403, 'Forbidden')
+          return
+        }
+      }
       if (this.closed || !this.deps.isControlEnabled()) {
         rejectUpgrade(
           socket,
@@ -159,11 +167,18 @@ export class PtyWsServer {
         rejectUpgrade(socket, 403, 'Forbidden')
         return
       }
-      // Re-check revocation and shutdown right after async authorizeCwd with zero awaits before handleUpgrade.
+      // Re-check revocation, role, and shutdown right after async authorizeCwd with zero awaits before handleUpgrade.
       const stillActive = await this.deps.isDeviceActive(consumed.deviceId).catch(() => false)
       if (!stillActive || socket.destroyed) {
         rejectUpgrade(socket, 401, 'Unauthorized')
         return
+      }
+      if (this.deps.canDeviceMutate) {
+        const stillCanMutate = await this.deps.canDeviceMutate(consumed.deviceId).catch(() => false)
+        if (!stillCanMutate || socket.destroyed) {
+          rejectUpgrade(socket, 403, 'Forbidden')
+          return
+        }
       }
       if (this.closed || !this.deps.isControlEnabled()) {
         rejectUpgrade(
@@ -183,6 +198,7 @@ export class PtyWsServer {
           releaseSlot,
           spawnPty: this.spawnPty,
           isDeviceActive: this.deps.isDeviceActive,
+          canDeviceMutate: this.deps.canDeviceMutate,
           heartbeatMs: this.deps.heartbeatMs,
           idleTimeoutMs: this.deps.idleTimeoutMs,
           onRegister: (s) => this.sessions.add(s),

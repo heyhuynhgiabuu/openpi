@@ -34,3 +34,21 @@ export function validateUploadContentLength(
 export function isTextAttachmentMime(mime: string): boolean {
   return mime.startsWith('text/') || /\/(?:json|xml|yaml|x-yaml)$/.test(mime)
 }
+
+export async function checkUploadDeviceAccess(
+  deps: {
+    readonly isControlEnabled: () => boolean
+    readonly isDeviceActive: (deviceId: number) => Promise<boolean>
+    readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
+  },
+  deviceId: number
+): Promise<{ status: 401 | 403; error: string } | null> {
+  if (!deps.isControlEnabled()) return { status: 403, error: 'control_disabled' }
+  const active = await deps.isDeviceActive(deviceId).catch(() => false)
+  if (!active) return { status: 401, error: 'unauthorized' }
+  if (deps.canDeviceMutate) {
+    const allowed = await deps.canDeviceMutate(deviceId).catch(() => false)
+    if (!allowed) return { status: 403, error: 'insufficient_role' }
+  }
+  return deps.isControlEnabled() ? null : { status: 403, error: 'control_disabled' }
+}

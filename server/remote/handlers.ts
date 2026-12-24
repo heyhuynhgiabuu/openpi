@@ -60,6 +60,7 @@ async function handleConversationInput(
   deps: ConversationControlDeps | undefined,
   context: RemoteRequestContext
 ): Promise<RemoteHandlerResult> {
+  if (context.role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
   if (!deps || !deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }
@@ -80,6 +81,7 @@ async function handleConversationAbort(
   deps: ConversationControlDeps | undefined,
   context: RemoteRequestContext
 ): Promise<RemoteHandlerResult> {
+  if (context.role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
   if (!deps || !deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }
@@ -165,6 +167,7 @@ async function decideGate(
   approved: boolean,
   isControlEnabled: () => boolean
 ): Promise<RemoteHandlerResult> {
+  if (context.role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
   const decoded = gateDecisionSchema.safeParse(context.body)
   if (!decoded.success) return { status: 400, body: { error: 'invalid_request' } }
 

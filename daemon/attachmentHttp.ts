@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { respond } from '../server/remote/serverHttp'
 import {
+  checkUploadDeviceAccess,
   isTextAttachmentMime,
   parseUploadContentType,
   validateUploadContentLength,
@@ -23,6 +24,7 @@ export interface AttachmentPutDeps {
   readonly attachments: ConversationAttachmentStore
   readonly isControlEnabled: () => boolean
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
+  readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
   readonly isAuthorizedConversation: (conversationId: number) => boolean
 }
 
@@ -42,18 +44,9 @@ export async function handleAttachmentPutStream(
     respond(response, 401, { error: 'invalid_ticket' }, { closeConnection: true })
     return
   }
-  if (!deps.isControlEnabled()) {
-    respond(response, 403, { error: 'control_disabled' }, { closeConnection: true })
-    return
-  }
-  const active = await deps.isDeviceActive(consumed.deviceId).catch(() => false)
-  if (!active || !deps.isControlEnabled()) {
-    respond(
-      response,
-      active ? 403 : 401,
-      { error: active ? 'control_disabled' : 'unauthorized' },
-      { closeConnection: true }
-    )
+  const accessDenied = await checkUploadDeviceAccess(deps, consumed.deviceId)
+  if (accessDenied) {
+    respond(response, accessDenied.status, { error: accessDenied.error }, { closeConnection: true })
     return
   }
   const { conversationId, fileName, mimeType, maxBytes } = consumed.payload
@@ -245,17 +238,18 @@ export async function handleAttachmentPutStream(
         }
         finished = true
         closeFd()
-        const stillActive = await deps.isDeviceActive(consumed.deviceId).catch(() => false)
-        if (
-          revoked ||
-          !stillActive ||
-          !deps.isControlEnabled() ||
-          !deps.isAuthorizedConversation(conversationId)
-        ) {
+        const denied = revoked
+          ? { status: 401 as const, error: 'unauthorized' }
+          : await checkUploadDeviceAccess(deps, consumed.deviceId)
+        if (denied || !deps.isAuthorizedConversation(conversationId)) {
           unlinkQuietly(reserved.tempPath)
           reserved.release()
-          const status = revoked || !stillActive ? 401 : !deps.isControlEnabled() ? 403 : 404
-          respond(response, status, { error: 'upload_aborted' }, { closeConnection: true })
+          respond(
+            response,
+            denied ? denied.status : 404,
+            { error: 'upload_aborted' },
+            { closeConnection: true }
+          )
           done()
           return
         }

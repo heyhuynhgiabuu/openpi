@@ -43,6 +43,7 @@ export interface DaemonRemoteWiringDeps {
   onGitStatusChanged?: (cwd: string, status: unknown) => void
   uploads?: DaemonUploadStore
   db?: SqliteDatabase
+  auth?: RemoteAuth
   extraRpcMethods?: ReadonlyArray<[string, RpcMethodSpec]>
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
@@ -119,6 +120,7 @@ export function buildDaemonRemoteHandlers(deps: DaemonRemoteWiringDeps): RemoteH
 }
 
 export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatcher {
+  const auth = deps.auth
   return buildDaemonRpcDispatcher({
     agentDir: deps.agentDir,
     dataDir: deps.dataDir,
@@ -137,6 +139,7 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
     onGitStatusChanged: deps.onGitStatusChanged,
     uploads: deps.uploads,
     db: deps.db,
+    resolveDeviceRole: auth ? (deviceId) => auth.getDeviceRole(deviceId) : undefined,
     extraMethods: deps.extraRpcMethods,
     isConversationAuthorized: (conversationId) =>
       deps.host.isConversationAuthorized(conversationId),

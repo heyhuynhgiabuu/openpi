@@ -97,6 +97,7 @@ export async function handleDaemonCreateConversation(
   context: RemoteRequestContext,
   limiter: ConversationCreateLimiter
 ): Promise<RemoteHandlerResult> {
+  if (context.role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
   if (!deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }
@@ -122,6 +123,7 @@ export async function handleDaemonSetModel(
   deps: DaemonApiDeps,
   context: RemoteRequestContext
 ): Promise<RemoteHandlerResult> {
+  if (context.role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
   if (!deps.isControlEnabled()) {
     return { status: 403, body: { error: 'remote_control_disabled' } }
   }

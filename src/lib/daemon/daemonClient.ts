@@ -81,6 +81,12 @@ export interface DaemonClient extends DaemonTicketMethods {
     params?: Record<string, unknown>,
     schema?: z.ZodType<T, z.ZodTypeDef, unknown>
   ): Promise<T>
+  openEventsStream(
+    options: DaemonStreamHandlers & {
+      readonly conversationId?: number | null
+      readonly getLastEventId?: () => string | null
+    }
+  ): () => void
   openGlobalEvents(handlers: DaemonStreamHandlers): () => void
   openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
   openFileSession(): Promise<number>
@@ -166,6 +172,23 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     },
   })
 
+  const openStream = (
+    url: string,
+    handlers: DaemonStreamHandlers,
+    extra?: { readonly getUrl?: () => string; readonly getLastEventId?: () => string | null }
+  ): (() => void) =>
+    openDaemonSseStream({
+      url,
+      getUrl: extra?.getUrl,
+      getToken: options.getToken,
+      getLastEventId: extra?.getLastEventId,
+      onFrame: handlers.onFrame,
+      onStatus: handlers.onStatus,
+      onUnauthorized: options.onUnauthorized,
+      onCfAccessExpired: options.onCfAccessExpired,
+      fetchImpl: fetchFn,
+    })
+
   return {
     baseUrl,
 
@@ -221,29 +244,25 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
 
     ...ticketMethods,
 
-    openGlobalEvents(handlers: DaemonStreamHandlers): () => void {
-      return openDaemonSseStream({
-        url: `${baseUrl}/api/events`,
-        getToken: options.getToken,
-        onFrame: handlers.onFrame,
-        onStatus: handlers.onStatus,
-        onUnauthorized: options.onUnauthorized,
-        onCfAccessExpired: options.onCfAccessExpired,
-        fetchImpl: fetchFn,
+    openEventsStream(streamOpts): () => void {
+      const buildUrl = () => {
+        const params = new URLSearchParams()
+        if (streamOpts.conversationId != null) params.set('conv', String(streamOpts.conversationId))
+        const cursor = streamOpts.getLastEventId?.()
+        if (cursor) params.set('cursor', cursor)
+        const qs = params.toString()
+        return qs ? `${baseUrl}/api/v1/events?${qs}` : `${baseUrl}/api/v1/events`
+      }
+      return openStream(buildUrl(), streamOpts, {
+        getUrl: buildUrl,
+        getLastEventId: streamOpts.getLastEventId,
       })
     },
 
-    openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void {
-      return openDaemonSseStream({
-        url: `${baseUrl}/api/conversations/${conversationId}/events`,
-        getToken: options.getToken,
-        onFrame: handlers.onFrame,
-        onStatus: handlers.onStatus,
-        onUnauthorized: options.onUnauthorized,
-        onCfAccessExpired: options.onCfAccessExpired,
-        fetchImpl: fetchFn,
-      })
-    },
+    openGlobalEvents: (handlers) => openStream(`${baseUrl}/api/events`, handlers),
+
+    openConversationEvents: (conversationId, handlers) =>
+      openStream(`${baseUrl}/api/conversations/${conversationId}/events`, handlers),
 
     async openFileSession(): Promise<number> {
       const response = await fetchFn(`${baseUrl}/api/files/session`, {

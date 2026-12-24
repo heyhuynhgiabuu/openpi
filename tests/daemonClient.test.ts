@@ -73,28 +73,35 @@ async function startTestDaemon() {
   const rows: Array<{
     id: number
     name: string
+    role: 'owner' | 'operator' | 'viewer'
     tokenHash: string
     createdAt: string
     lastSeenAt: string
     revokedAt: string | null
   }> = []
   const store = {
-    create: async (name: string, tokenHash: string, now: Date) => {
-      const id = rows.length + 1
+    create: async (name: string, tokenHash: string, now: Date) =>
       rows.push({
-        id,
+        id: rows.length + 1,
         name,
+        role: 'owner',
         tokenHash,
         createdAt: now.toISOString(),
         lastSeenAt: now.toISOString(),
         revokedAt: null,
-      })
-      return id
-    },
+      }),
     list: async () => rows,
     touch: async () => undefined,
     findActiveByHash: async (hash: string) =>
       rows.find((r) => r.tokenHash === hash && r.revokedAt === null) ?? null,
+    getActiveRole: async (id: number) =>
+      rows.find((r) => r.id === id && r.revokedAt === null)?.role ?? null,
+    setRole: async (id: number, role: 'owner' | 'operator' | 'viewer') => {
+      const target = rows.find((r) => r.id === id && r.revokedAt === null)
+      if (!target) return 'not_found' as const
+      target.role = role
+      return 'ok' as const
+    },
     revoke: async () => true,
   }
   // SAFETY: fake device store implements every method called by `RemoteAuth`.

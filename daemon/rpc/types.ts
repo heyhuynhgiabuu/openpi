@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { DeviceRole } from '../../server/remote/devices'
 import type { RemoteRpcMethodMeta, RemoteRpcResult } from '../../server/remote/serverRpc'
 
 export const DEFAULT_RPC_MAX_BODY_BYTES = 64 * 1024
@@ -18,6 +19,7 @@ export class RpcError extends Error {
 
 export interface RpcCallContext {
   readonly deviceId: number
+  readonly role?: DeviceRole
   readonly cfSubject?: string
 }
 

@@ -9,6 +9,7 @@ export interface UploadPutHandlerDeps {
   readonly uploads: DaemonUploadStore
   readonly isControlEnabled: () => boolean
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
+  readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
 }
 
 function parseContentType(raw: string | string[] | undefined): string | null {
@@ -68,11 +69,16 @@ export async function handleUploadPutStream(
       response,
       active ? 403 : 401,
       { error: active ? 'control_disabled' : 'unauthorized' },
-      {
-        closeConnection: true,
-      }
+      { closeConnection: true }
     )
     return
+  }
+  if (deps.canDeviceMutate) {
+    const canMutate = await deps.canDeviceMutate(consumed.deviceId).catch(() => false)
+    if (!canMutate) {
+      respond(response, 403, { error: 'insufficient_role' }, { closeConnection: true })
+      return
+    }
   }
 
   const contentType = parseContentType(request.headers['content-type'])
@@ -246,6 +252,16 @@ export async function handleUploadPutStream(
           )
           finishResolve()
           return
+        }
+        if (deps.canDeviceMutate) {
+          const stillCanMutate = await deps.canDeviceMutate(consumed.deviceId).catch(() => false)
+          if (!stillCanMutate) {
+            unlinkQuietly(reserved.filePath)
+            reserved.release()
+            respond(response, 403, { error: 'insufficient_role' }, { closeConnection: true })
+            finishResolve()
+            return
+          }
         }
         committed = true
         const staged = deps.uploads.commitStaged({

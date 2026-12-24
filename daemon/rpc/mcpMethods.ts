@@ -31,12 +31,12 @@ function errorResult(error: unknown): McpMutationResult {
 }
 
 export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, RpcMethodSpec]> {
-  const { mutate } = createRpcBuilders()
+  const { admin } = createRpcBuilders()
 
   return [
     [
       'mcp.getStdioConfirmInfo',
-      mutate(mcpRemoveServerRequestSchema, ({ name }) => {
+      admin(mcpRemoveServerRequestSchema, ({ name }) => {
         const info = readGlobalMcpStdioInfo(deps.agentDir, name)
         if (!info) return null
         const command = scrubStdioCommand(info.command, info.args)
@@ -45,7 +45,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
     ],
     [
       'mcp.saveServer',
-      mutate(mcpSaveServerRequestSchema, async (input, context): Promise<McpMutationResult> => {
+      admin(mcpSaveServerRequestSchema, async (input, context): Promise<McpMutationResult> => {
         try {
           await saveGlobalMcpServer(deps.agentDir, input)
           await deps.host.reloadMcp()
@@ -60,7 +60,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
     ],
     [
       'mcp.updateServer',
-      mutate(mcpUpdateServerRequestSchema, async (input, context): Promise<McpMutationResult> => {
+      admin(mcpUpdateServerRequestSchema, async (input, context): Promise<McpMutationResult> => {
         try {
           const loaded = loadMcpFile(path.join(deps.agentDir, 'mcp.json'), 'global', false, [])
           const transport =
@@ -97,35 +97,30 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
     ],
     [
       'mcp.removeServer',
-      mutate(
-        mcpRemoveServerRequestSchema,
-        async ({ name }, context): Promise<McpMutationResult> => {
-          try {
-            const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
-            if (oauthManager?.hasOtherOwnerByServerName(name, String(context.deviceId))) {
-              throw new RpcError(
-                409,
-                'sign_in_in_progress',
-                'MCP sign-in is in progress on another device.'
-              )
-            }
-            await oauthManager?.cancelSignInAndWait(name)
-            await removeGlobalMcpServer(deps.agentDir, name)
-            await deps.host.reloadMcp()
-            deps.onAudit?.(
-              `[openpi:daemon:mcp] remove server="${name}" device=#${context.deviceId}`
+      admin(mcpRemoveServerRequestSchema, async ({ name }, context): Promise<McpMutationResult> => {
+        try {
+          const oauthManager = await deps.host.getMcpOAuth().catch(() => null)
+          if (oauthManager?.hasOtherOwnerByServerName(name, String(context.deviceId))) {
+            throw new RpcError(
+              409,
+              'sign_in_in_progress',
+              'MCP sign-in is in progress on another device.'
             )
-            return mcpMutationResultSchema.parse({ ok: true })
-          } catch (error) {
-            if (error instanceof RpcError) throw error
-            return errorResult(error)
           }
+          await oauthManager?.cancelSignInAndWait(name)
+          await removeGlobalMcpServer(deps.agentDir, name)
+          await deps.host.reloadMcp()
+          deps.onAudit?.(`[openpi:daemon:mcp] remove server="${name}" device=#${context.deviceId}`)
+          return mcpMutationResultSchema.parse({ ok: true })
+        } catch (error) {
+          if (error instanceof RpcError) throw error
+          return errorResult(error)
         }
-      ),
+      }),
     ],
     [
       'mcp.reload',
-      mutate(z.object({}).strict(), async (_input, context): Promise<McpMutationResult> => {
+      admin(z.object({}).strict(), async (_input, context): Promise<McpMutationResult> => {
         try {
           await deps.host.reloadMcp({ forceWorkspaces: true })
           deps.onAudit?.(`[openpi:daemon:mcp] reload device=#${context.deviceId}`)
@@ -137,7 +132,7 @@ export function buildMcpRpcMethods(deps: McpRpcDeps): ReadonlyArray<[string, Rpc
     ],
     [
       'mcp.signOut',
-      mutate(
+      admin(
         mcpOAuthServerRequestSchema.extend({ cwd: z.string().min(1).optional() }).strict(),
         async ({ name, cwd }, context): Promise<McpMutationResult> => {
           try {

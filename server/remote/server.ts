@@ -14,6 +14,7 @@ import {
 } from '../../daemon/cfAccess'
 import { matchRemoteRoute, type RemoteHandlerId } from './allowlist'
 import type { RemoteAuth } from './auth'
+import type { DeviceRole } from './devices'
 import {
   type BoundServerState,
   checkServerHost,
@@ -21,10 +22,9 @@ import {
   DEFAULT_REMOTE_HOST,
   DEFAULT_REMOTE_PORT,
   listenRemoteServer,
-  parseConversationIdParam,
   resolveRemoteBind,
-  SSE_HEADERS,
 } from './serverBind'
+import { handleEventsRoute, handleTicketMintRoute } from './serverEvents'
 import type { SseHub } from './sse'
 import { dispatchStaticRoute } from './serverShell'
 import {
@@ -56,6 +56,8 @@ export interface RemoteRequestContext {
   body: unknown
   /** The authenticated device, when the route is bearer-guarded. */
   deviceId: number
+  /** The authenticated device's live role, always populated by the HTTP server. */
+  role?: DeviceRole
 }
 
 export interface RemoteServerOptions {
@@ -195,6 +197,7 @@ async function handleRequest(
         options.rpc,
         match.params.method ?? '',
         device.id,
+        device.role,
         request,
         response,
         cfSubject
@@ -212,33 +215,20 @@ async function handleRequest(
       body = parsed.body
     }
 
-    if (match.route.handler === 'events') {
-      if (!options.hub) {
-        respond(response, 501, { error: 'not_in_allowlist' })
-        return
-      }
-      response.writeHead(200, SSE_HEADERS)
-      options.hub.attach(response, device.id)
-      return
-    }
-
-    if (match.route.handler === 'conversation-events') {
-      const convId = parseConversationIdParam(match.params.id ?? '')
-      if (convId === null) {
-        respond(response, 400, { error: 'invalid_conversation_id' })
-        return
-      }
-      if (!options.hub || !options.authorizeConversationEvents) {
-        respond(response, 501, { error: 'not_in_allowlist' })
-        return
-      }
-      if (!(await options.authorizeConversationEvents(convId))) {
-        respond(response, 404, { error: 'not_found' })
-        return
-      }
-      if (response.destroyed || response.writableEnded) return
-      response.writeHead(200, SSE_HEADERS)
-      options.hub.attachConversation(response, device.id, convId)
+    if (
+      match.route.handler === 'events' ||
+      match.route.handler === 'events-v1' ||
+      match.route.handler === 'conversation-events'
+    ) {
+      await handleEventsRoute({
+        handler: match.route.handler,
+        convIdParam: match.params.id,
+        deviceId: device.id,
+        hub: options.hub,
+        authorizeConversationEvents: options.authorizeConversationEvents,
+        request,
+        response,
+      })
       return
     }
 
@@ -247,19 +237,14 @@ async function handleRequest(
       match.route.handler === 'upload-ticket' ||
       match.route.handler === 'attachment-ticket'
     ) {
-      if (!options.ticketRoutes) {
-        respond(response, 501, { error: 'not_in_allowlist' })
-        return
-      }
-      const res =
-        match.route.handler === 'pty-ticket'
-          ? await options.ticketRoutes.mintPtyTicket(device.id, body)
-          : match.route.handler === 'attachment-ticket'
-            ? options.ticketRoutes.mintAttachmentTicket
-              ? await options.ticketRoutes.mintAttachmentTicket(device.id, body)
-              : { status: 501, body: { error: 'not_in_allowlist' } }
-            : await options.ticketRoutes.mintUploadTicket(device.id, body)
-      respond(response, res.status, res.body)
+      await handleTicketMintRoute({
+        handler: match.route.handler,
+        deviceId: device.id,
+        deviceRole: device.role,
+        body,
+        ticketRoutes: options.ticketRoutes,
+        response,
+      })
       return
     }
 
@@ -270,7 +255,12 @@ async function handleRequest(
       return
     }
 
-    const result = await handler({ params: match.params, body, deviceId: device.id })
+    const result = await handler({
+      params: match.params,
+      body,
+      deviceId: device.id,
+      role: device.role,
+    })
     if (isStatusResult(result)) {
       respond(response, result.status, result.body)
       return
@@ -290,11 +280,11 @@ async function handleRequest(
 async function authenticate(
   options: RemoteServerOptions,
   request: IncomingMessage
-): Promise<{ id: number } | null> {
+): Promise<{ id: number; role: DeviceRole } | null> {
   const header = request.headers.authorization
   if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null
   const token = header.slice('Bearer '.length)
   if (token.length === 0 || token.length > 512) return null
   const device = await options.auth.verify(token)
-  return device ? { id: device.id } : null
+  return device ? { id: device.id, role: device.role } : null
 }

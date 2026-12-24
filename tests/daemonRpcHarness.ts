@@ -139,6 +139,7 @@ export async function setupRpcTestServer(options: {
   const rows: Array<{
     id: number
     name: string
+    role: 'owner' | 'operator' | 'viewer'
     tokenHash: string
     createdAt: string
     lastSeenAt: string
@@ -150,6 +151,7 @@ export async function setupRpcTestServer(options: {
       rows.push({
         id,
         name,
+        role: 'owner',
         tokenHash,
         createdAt: now.toISOString(),
         lastSeenAt: now.toISOString(),
@@ -161,6 +163,14 @@ export async function setupRpcTestServer(options: {
     touch: async () => undefined,
     findActiveByHash: async (hash: string) =>
       rows.find((r) => r.tokenHash === hash && r.revokedAt === null) ?? null,
+    getActiveRole: async (id: number) =>
+      rows.find((r) => r.id === id && r.revokedAt === null)?.role ?? null,
+    setRole: async (id: number, role: 'owner' | 'operator' | 'viewer') => {
+      const target = rows.find((r) => r.id === id && r.revokedAt === null)
+      if (!target) return 'not_found' as const
+      target.role = role
+      return 'ok' as const
+    },
     revoke: async () => true,
   }
   // SAFETY: fake device store implements every method called by `RemoteAuth`.

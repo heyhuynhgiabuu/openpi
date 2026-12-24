@@ -168,6 +168,16 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
     create index if not exists idx_sessions_root_conv on sessions(root_conversation_id);
     create index if not exists idx_sessions_owner_task on sessions(owner_task_id);
   `)
+  await db.exec(`
+    create table if not exists file_sessions (
+      token_hash text primary key,
+      device_id integer not null,
+      created_at integer not null,
+      expires_at integer not null
+    );
+    create index if not exists idx_file_sessions_device on file_sessions(device_id);
+    create index if not exists idx_file_sessions_expires on file_sessions(expires_at);
+  `)
   await runSearchMigrations(db)
   await runArtifactMigrations(db)
 }

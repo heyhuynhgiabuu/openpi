@@ -42,7 +42,7 @@ function pendingKey(deviceId: number, serverName: string): string {
 }
 
 export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): DaemonMcpOAuthController {
-  const { mutate } = createRpcBuilders()
+  const { admin } = createRpcBuilders()
   const pendingAuthByKey = new Map<string, McpOAuthAuthEvent>()
   const recentTerminalByKey = new Map<string, { event: McpOAuthEvent; expiresAt: number }>()
   const revokedDevices = new Set<number>()
@@ -66,7 +66,7 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
   const methods: ReadonlyArray<[string, RpcMethodSpec]> = [
     [
       'mcp.signIn',
-      mutate(signInInputSchema, async ({ name, cwd }, context) => {
+      admin(signInInputSchema, async ({ name, cwd }, context) => {
         if (revokedDevices.has(context.deviceId)) {
           return mcpSignInResultSchema.parse({ ok: false, cancelled: true })
         }
@@ -153,7 +153,7 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
     ],
     [
       'mcp.completeSignIn',
-      mutate(mcpCompleteSignInRequestSchema, async ({ name, redirectUrl }, context) => {
+      admin(mcpCompleteSignInRequestSchema, async ({ name, redirectUrl }, context) => {
         const oauthManager = await deps.host.getMcpOAuth()
         const result = oauthManager.submitRedirectUrl(name, redirectUrl, String(context.deviceId))
         switch (result.kind) {
@@ -182,7 +182,7 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
     ],
     [
       'mcp.cancelSignIn',
-      mutate(mcpOAuthServerRequestSchema.strict(), async ({ name }, context) => {
+      admin(mcpOAuthServerRequestSchema.strict(), async ({ name }, context) => {
         const oauthManager = await deps.host.getMcpOAuth()
         const outcome = oauthManager.cancelSignInForOwner(name, String(context.deviceId))
         if (outcome === 'forbidden') {
