@@ -112,7 +112,12 @@ export function createInteractiveDaemonHandles(
     isRemoteWorkspaceKey(
       options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
     )
-  const ptyBroker = options.ptyBroker ?? createDetachedPtyBroker({ dataDir: options.dataDir })
+  const ptyBroker =
+    options.ptyBroker ??
+    createDetachedPtyBroker({
+      dataDir: options.dataDir,
+      allowLocalFallback: Boolean(process.env.VITEST),
+    })
   const ptyWs = new PtyWsServer({
     isControlEnabled: options.isControlEnabled,
     isDeviceActive,

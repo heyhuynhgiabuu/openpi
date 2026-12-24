@@ -6,6 +6,7 @@ export const PTY_EXIT_RETAIN_MS = 60_000
 export const PTY_MAX_RETAINED_SESSIONS = 32
 
 export const ptyIdSchema = z.string().regex(/^[0-9a-f-]{8,64}$/i)
+export const attachIdSchema = z.number().int().positive()
 
 export const ptyInfoSchema = z.object({
   id: ptyIdSchema,
@@ -66,16 +67,25 @@ export const ptyHostRequestSchema = z.discriminatedUnion('op', [
     })
     .strict(),
   z
-    .object({ id: z.number().int().positive(), op: z.literal('attach'), ptyId: ptyIdSchema })
+    .object({
+      id: z.number().int().positive(),
+      op: z.literal('attach'),
+      ptyId: ptyIdSchema,
+      attachId: attachIdSchema,
+    })
     .strict(),
   z
-    .object({ id: z.number().int().positive(), op: z.literal('detach'), ptyId: ptyIdSchema })
+    .object({
+      id: z.number().int().positive(),
+      op: z.literal('detach'),
+      attachId: attachIdSchema,
+    })
     .strict(),
   z
     .object({
       id: z.number().int().positive(),
       op: z.literal('write'),
-      ptyId: ptyIdSchema,
+      attachId: attachIdSchema,
       data: z.string().max(65_536),
     })
     .strict(),
@@ -83,7 +93,7 @@ export const ptyHostRequestSchema = z.discriminatedUnion('op', [
     .object({
       id: z.number().int().positive(),
       op: z.literal('resize'),
-      ptyId: ptyIdSchema,
+      attachId: attachIdSchema,
       cols: z.number().int().min(1).max(500),
       rows: z.number().int().min(1).max(500),
     })
@@ -113,6 +123,7 @@ export const ptyHostResponseSchema = z.union([
   z
     .object({
       type: z.literal('data'),
+      attachId: attachIdSchema,
       ptyId: ptyIdSchema,
       data: z.string(),
     })
@@ -120,6 +131,7 @@ export const ptyHostResponseSchema = z.union([
   z
     .object({
       type: z.literal('exit'),
+      attachId: attachIdSchema,
       ptyId: ptyIdSchema,
       code: z.number().int(),
     })

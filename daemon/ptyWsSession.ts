@@ -217,17 +217,19 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   if (preAttached && preAttached.scrollback.length > 0) {
     if (!pushOutput(preAttached.scrollback)) return session
   }
-  if (preAttached && !preAttached.alive) {
-    sendJson(ws, { type: 'exit', code: preAttached.exitCode ?? 0 })
-    gracefulClose(1000, 'pty_exit')
-    return session
-  }
 
   stopData = target.onData((data) => {
     if (cleaned) return
     resetIdle()
     pushOutput(data)
   })
+  if (cleaned) return session
+
+  if (preAttached && !preAttached.alive) {
+    sendJson(ws, { type: 'exit', code: preAttached.exitCode ?? 0 })
+    gracefulClose(1000, 'pty_exit')
+    return session
+  }
 
   stopExit = target.onExit((code) => {
     if (cleaned || exited) return

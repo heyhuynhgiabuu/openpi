@@ -3,7 +3,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { buildPtyHostEnv, createDetachedPtyBroker } from '../daemon/ptyHostClient'
 import type { PtyBroker } from '../daemon/ptyHostProtocol'
 import { PtyWsServer } from '../daemon/ptyWs'
@@ -14,6 +14,7 @@ import { buildPtyRpcMethods } from '../daemon/rpc/ptyMethods'
 import { resolvePtyHostSocketPath } from '../daemon/ptySocketPath'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 import { SessionIndexStore } from '../server/session/sessionIndex'
+import { cleanupPtyHostTestBundles, ensurePtyHostTestBundle } from './ptyHostTestBundle'
 
 const nodeRequire = createRequire(import.meta.url)
 const WebSocket = nodeRequire('ws') as typeof import('ws').default
@@ -27,6 +28,10 @@ function makeTempDir(prefix: string): string {
   tempDirs.push(dir)
   return dir
 }
+
+afterAll(() => {
+  cleanupPtyHostTestBundles()
+})
 
 afterEach(async () => {
   for (const item of brokersToKill.splice(0)) {
@@ -58,7 +63,7 @@ describe('PR 1d detached pty-host', () => {
     expect(buf.snapshot()).toBe('')
   })
 
-  it('allowlists pty-host env and strips secrets, and keeps out/pty-host/index.js zero-SQLite/zero-Pi', () => {
+  it('allowlists pty-host env and strips secrets, and keeps pty-host bundle zero-SQLite/zero-Pi', async () => {
     const env = buildPtyHostEnv('/tmp/pty.sock', {
       PATH: '/usr/bin',
       HOME: '/home/u',
@@ -76,13 +81,13 @@ describe('PR 1d detached pty-host', () => {
     expect(env.OPENPI_TOKEN).toBeUndefined()
     expect(env.AWS_SECRET_ACCESS_KEY).toBeUndefined()
 
-    const bundlePath = path.resolve(process.cwd(), 'out/pty-host/index.js')
-    if (fs.existsSync(bundlePath)) {
-      const code = fs.readFileSync(bundlePath, 'utf8')
-      expect(code).not.toContain('node:sqlite')
-      expect(code).not.toContain('@earendil-works/pi-durable')
-      expect(code).not.toContain('@earendil-works/pi-env')
-    }
+    const bundlePath = await ensurePtyHostTestBundle()
+    const code = fs.readFileSync(bundlePath, 'utf8')
+    expect(code).not.toContain('node:sqlite')
+    expect(code).not.toContain('better-sqlite3')
+    expect(code).not.toContain('@earendil-works/pi-durable')
+    expect(code).not.toContain('@earendil-works/pi-env')
+    expect(code).not.toContain('simple-git')
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -93,8 +98,7 @@ describe('PR 1d detached pty-host', () => {
       fs.chmodSync(dataDir, 0o700)
       const socketPath = resolvePtyHostSocketPath(dataDir, { createDir: true })
       if (!socketPath) throw new Error('expected POSIX socket path')
-      const scriptPath = path.resolve(process.cwd(), 'out/pty-host/index.js')
-      if (!fs.existsSync(scriptPath)) throw new Error('run npm run build before running this test')
+      const scriptPath = await ensurePtyHostTestBundle()
 
       const prevMaster = process.env.COCA_MASTER_KEY
       process.env.COCA_MASTER_KEY = 'MUST_NOT_LEAK_1D'
@@ -144,14 +148,16 @@ describe('PR 1d detached pty-host', () => {
         const list = await broker2.list()
         expect(list.some((p) => p.id === info.id && p.alive)).toBe(true)
         const att2a = await broker2.attach(info.id)
-        const att2b = await broker2.attach(info.id)
+        const pendingB = broker2.attach(info.id)
+        // Detach A synchronously while B's attach is still in flight.
+        att2a?.detach()
+        const att2b = await pendingB
         expect(att2a?.scrollback).toContain('COCA_PTY_SURVIVES_1D')
         expect(att2b?.scrollback).toContain('COCA_PTY_SURVIVES_1D')
         let out2 = ''
         att2b?.onData((d) => {
           out2 += d
         })
-        att2a?.detach()
         att2b?.write('echo SECOND_1D\r')
         await new Promise<void>((resolve, reject) => {
           const t = setTimeout(() => reject(new Error(`timeout waiting SECOND_1D: ${out2}`)), 8_000)

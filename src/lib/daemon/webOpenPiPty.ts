@@ -161,6 +161,8 @@ export function createWebPtyClient(
           reject(new Error('Terminal client has been disposed'))
           return
         }
+        const prev = entries.get(ptyId)
+        if (prev) teardownEntry(ptyId, prev, false)
         entries.set(ptyId, entry)
         entry.flushTimer = setTimeout(() => {
           entry.flushTimer = null

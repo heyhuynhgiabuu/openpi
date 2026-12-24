@@ -53,11 +53,16 @@ function toPtyInfo(entry: HostedPtyEntry): PtyInfo {
  */
 export function createLocalPtyBroker(
   spawnPty: typeof spawnDaemonPty = spawnDaemonPty,
-  options?: { readonly retainMs?: number; readonly maxGlobal?: number }
+  options?: {
+    readonly retainMs?: number
+    readonly maxGlobal?: number
+    readonly onLiveCountChange?: (liveCount: number) => void
+  }
 ): PtyRegistry {
   const entries = new Map<string, HostedPtyEntry>()
   const retainMs = options?.retainMs ?? PTY_EXIT_RETAIN_MS
   const maxGlobal = options?.maxGlobal ?? PTY_MAX_GLOBAL_SESSIONS
+  const notifyLiveCount = (): void => options?.onLiveCountChange?.(liveCount())
 
   const removeEntry = (id: string): void => {
     const entry = entries.get(id)
@@ -147,11 +152,13 @@ export function createLocalPtyBroker(
         entry.stopExit?.()
         entry.stopExit = null
         for (const listener of [...entry.exitListeners]) listener(code)
+        notifyLiveCount()
         entry.pruneTimer = setTimeout(() => removeEntry(id), retainMs)
         entry.pruneTimer.unref()
         pruneExited()
       })
       entries.set(id, entry)
+      notifyLiveCount()
       return toPtyInfo(entry)
     },
 
@@ -161,12 +168,32 @@ export function createLocalPtyBroker(
       if (!entry) return null
       const ownData = new Set<(data: string) => void>()
       const ownExit = new Set<(code: number) => void>()
+      const preSubBuffer = new PtyRingBuffer()
+      let liveAlive = entry.alive
+      let liveExitCode = entry.exitCode
       let detached = false
+      const internalData = (data: string): void => {
+        if (detached) return
+        if (ownData.size === 0) preSubBuffer.push(data)
+        else for (const listener of [...ownData]) listener(data)
+      }
+      const internalExit = (code: number): void => {
+        if (detached) return
+        liveAlive = false
+        liveExitCode = code
+        for (const listener of [...ownExit]) listener(code)
+      }
+      entry.dataListeners.add(internalData)
+      entry.exitListeners.add(internalExit)
       return {
         ptyId: entry.id,
         scrollback: entry.buffer.snapshot(),
-        alive: entry.alive,
-        exitCode: entry.exitCode,
+        get alive(): boolean {
+          return liveAlive
+        },
+        get exitCode(): number | null {
+          return liveExitCode
+        },
         write(data: string): void {
           if (detached || !entry.alive) return
           entry.proc?.write(data)
@@ -187,27 +214,29 @@ export function createLocalPtyBroker(
         },
         onData(listener: (data: string) => void): () => void {
           if (detached) return () => undefined
-          ownData.add(listener)
-          entry.dataListeners.add(listener)
+          if (preSubBuffer.byteLength() > 0) {
+            const buffered = preSubBuffer.snapshot()
+            preSubBuffer.clear()
+            listener(buffered)
+          }
+          if (!detached) ownData.add(listener)
           return () => {
             ownData.delete(listener)
-            entry.dataListeners.delete(listener)
           }
         },
         onExit(listener: (code: number) => void): () => void {
           if (detached) return () => undefined
           ownExit.add(listener)
-          entry.exitListeners.add(listener)
           return () => {
             ownExit.delete(listener)
-            entry.exitListeners.delete(listener)
           }
         },
         detach(): void {
           if (detached) return
           detached = true
-          for (const listener of ownData) entry.dataListeners.delete(listener)
-          for (const listener of ownExit) entry.exitListeners.delete(listener)
+          entry.dataListeners.delete(internalData)
+          entry.exitListeners.delete(internalExit)
+          preSubBuffer.clear()
           ownData.clear()
           ownExit.clear()
         },
@@ -231,6 +260,7 @@ export function createLocalPtyBroker(
         for (const listener of [...entry.exitListeners]) listener(-1)
       }
       removeEntry(ptyId)
+      notifyLiveCount()
       return true
     },
 
@@ -245,6 +275,7 @@ export function createLocalPtyBroker(
         }
         removeEntry(id)
       }
+      notifyLiveCount()
     },
 
     async disconnect(): Promise<void> {
