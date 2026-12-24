@@ -89,24 +89,44 @@ export interface BashRunner {
   cancelAll: () => void
 }
 
-export function createBashRunner(env: ExecutionEnv, ctx: Context): BashRunner {
+export interface BashRunnerOptions {
+  /** Dynamically resolve the `ExecutionEnv` per run (e.g. Orchestrator `readOnlyWorkspace` updates). */
+  resolveEnv?: () => Promise<ExecutionEnv>
+  /** Explicit env override for local executions (scrubbed host vars + quiet SSH defaults). */
+  prepareEnv?: (cwd: string) => Record<string, string>
+  /** Forwarded to `ExecutionEnv.exec`; `false` keeps host secrets out of local `!` commands. */
+  inheritEnv?: boolean
+}
+
+export function createBashRunner(
+  env: ExecutionEnv,
+  ctx: Context,
+  options: BashRunnerOptions = {}
+): BashRunner {
   const running = new Set<() => void>()
   return {
     async run(command, cwd) {
-      const output = new OutputBuffer({ maxBytes: MAX_BYTES, maxLines: MAX_LINES, retain: 'tail' })
-      const cleaner = createOutputCleaner()
       const { context, cancel } = withCancel(ctx)
       running.add(cancel)
       try {
-        const result = await env.exec(
-          command,
-          {
-            cwd,
-            onOutput: (text) => void output.push(cleaner.clean(text)),
-            spill: { afterBytes: MAX_BYTES, afterLines: MAX_LINES },
-          },
-          context
-        )
+        const activeEnv = options.resolveEnv ? await options.resolveEnv() : env
+        if (context.abortSignal?.aborted) {
+          return { output: '', cancelled: true, truncated: false }
+        }
+        const output = new OutputBuffer({
+          maxBytes: MAX_BYTES,
+          maxLines: MAX_LINES,
+          retain: 'tail',
+        })
+        const cleaner = createOutputCleaner()
+        const execOptions: Parameters<ExecutionEnv['exec']>[1] = {
+          cwd,
+          onOutput: (text) => void output.push(cleaner.clean(text)),
+          spill: { afterBytes: MAX_BYTES, afterLines: MAX_LINES },
+        }
+        if (options.inheritEnv !== undefined) execOptions.inheritEnv = options.inheritEnv
+        if (options.prepareEnv) execOptions.env = options.prepareEnv(cwd)
+        const result = await activeEnv.exec(command, execOptions, context)
         output.push(cleaner.flush())
         output.end()
         const kept = output.snapshot()

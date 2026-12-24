@@ -6,6 +6,7 @@ import type { RemoteCapabilities } from '../server/remote/protocol'
 import { SseHub } from '../server/remote/sse'
 import type { ProviderLoginEvent } from '../src/lib/ipc'
 import { onAgentReviewChanged } from '../server/services/agentReviewStore'
+import { createArtifactStore, type ArtifactStore } from '../server/services/artifactStore'
 import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 import { openPermissionStore, type PermissionStore } from '../server/services/permissionStore'
 import { registerHardProtectedRoots } from '../server/services/protectedPaths'
@@ -30,6 +31,7 @@ export interface OpenedDaemonStores {
   readonly unifiedDb: UnifiedDatabase
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly artifactStore: ArtifactStore
   readonly notificationStore: NotificationStore
   readonly remoteTargetStore: RemoteTargetStore
   readonly deviceStore: RemoteDeviceStore
@@ -58,6 +60,7 @@ export async function openDaemonCoreStores(params: {
     await sessionIndex.upsertWorkspace(canonical)
   }
   const permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
+  const artifactStore = createArtifactStore(unifiedDb.db)
   const notificationStore = createNotificationStore(unifiedDb.db)
   const remoteTargetStore = createRemoteTargetStore(
     unifiedDb.db,
@@ -77,6 +80,7 @@ export async function openDaemonCoreStores(params: {
     unifiedDb,
     sessionIndex,
     permissionStore,
+    artifactStore,
     notificationStore,
     remoteTargetStore,
     deviceStore,
@@ -134,6 +138,7 @@ export function createDaemonHostAndHub(params: {
     sessionIndex: params.stores.sessionIndex,
     credentialCipher: params.cipher,
     permissionStore: params.stores.permissionStore,
+    artifactStore: params.stores.artifactStore,
     getAgentDir: () => params.agentDir,
     emitSidecarMessage: (msg) => params.uiEvents.handleRuntimeMessage(msg, () => hostRef),
     emitLoginEvent: (event) => oauthHooks?.handleLoginEvent(event),

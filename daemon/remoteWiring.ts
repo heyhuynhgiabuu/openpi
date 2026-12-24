@@ -151,10 +151,12 @@ export function buildDaemonFileRoutes(options: {
   host: DurableMainHost
   getDb: () => SqliteDatabase | undefined
   servePreview?: (token: string, deviceId: number, response: ServerResponse) => void
+  serveArtifact?: (id: string, response: ServerResponse) => Promise<void>
 }): Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'> {
   return {
     fileSessions: options.fileSessions,
     servePreview: options.servePreview,
+    serveArtifact: options.serveArtifact,
     serveExport: createSessionExportHandler({
       agentDir: options.agentDir,
       isAuthorizedWritableSession: (conversationId) =>

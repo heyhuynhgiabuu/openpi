@@ -14,6 +14,7 @@ import type { SafeStorageCredentialStore } from '../services/credentials/credent
 import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
 import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { EgressProxyHandle } from '../services/egressProxy'
+import type { ArtifactStore } from '../services/artifactStore'
 import type { PermissionStore } from '../services/permissionStore'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
@@ -55,6 +56,7 @@ export async function openMainMultiHarness(deps: {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
   permissionStore?: PermissionStore
+  artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
   webSearchStore?: WebSearchStore
   getAgentDir: () => string
@@ -75,6 +77,7 @@ export async function openMainMultiHarness(deps: {
     userAgentDir: deps.getAgentDir(),
     initialWorkspacePath,
     permissionStore: deps.permissionStore,
+    artifactStore: deps.artifactStore,
     egressProxy: deps.egressProxy,
     mcpOAuth: deps.mcpOAuth,
     listInactiveConversationIds: () =>

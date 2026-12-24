@@ -151,39 +151,57 @@ describe('workspaceTrustManifest & .pi config / highRisk hardening', () => {
     expect(highRiskShellReason('sqlite3 /tmp/test/openpi.sqlite ".tables"')).toBeNull()
   })
 
+  it('ignores dead .pi/extensions in trust manifests and accepts legacy hashes.extensions rows', () => {
+    const dir = makeTempDir('openpi-legacy-ext-')
+    const ws = path.join(dir, 'repo')
+    fs.mkdirSync(path.join(ws, '.pi', 'extensions'), { recursive: true })
+    fs.writeFileSync(path.join(ws, '.pi', 'extensions', 'dead.ts'), 'export default 1')
+    const manifest = computeWorkspaceTrustManifest(ws)
+    expect(manifest.summaryItems).toEqual([])
+    expect(manifest.hashes).toEqual({})
+    expect(manifest.incompleteReasons).toEqual([])
+
+    const legacyJson = JSON.stringify({
+      version: 1,
+      hashes: { extensions: 'abc123deadbeef' },
+    })
+    const check = verifyWorkspaceTrustManifest(legacyJson, ws)
+    expect(check.valid).toBe(true)
+    expect(check.changedKinds).toEqual([])
+  })
+
   it('allows in-workspace symlinks with cycles and fails closed on external symlinks, oversized files, and >256 files (P0-1 + Greptile P1)', async () => {
     const dir = makeTempDir('openpi-trust-symlink-')
-    // 1) In-workspace symlink + cycle MUST hash cleanly and be trustable.
+    // 1) In-workspace symlink + cycle in active .pi/agents MUST hash cleanly and be trustable.
     const cleanWs = path.join(dir, 'clean-repo')
-    const internalDir = path.join(cleanWs, 'shared-ext')
-    fs.mkdirSync(path.join(cleanWs, '.pi', 'extensions'), { recursive: true })
+    const internalDir = path.join(cleanWs, 'shared-agents')
+    fs.mkdirSync(path.join(cleanWs, '.pi', 'agents'), { recursive: true })
     fs.mkdirSync(internalDir, { recursive: true })
-    fs.writeFileSync(path.join(internalDir, 'plugin.ts'), 'export default 1')
-    fs.symlinkSync(internalDir, path.join(cleanWs, '.pi', 'extensions', 'linked-in-ws'))
-    fs.symlinkSync(path.join(cleanWs, '.pi', 'extensions'), path.join(internalDir, 'cycle'))
+    fs.writeFileSync(path.join(internalDir, 'helper.md'), '# Helper')
+    fs.symlinkSync(internalDir, path.join(cleanWs, '.pi', 'agents', 'linked-in-ws'))
+    fs.symlinkSync(path.join(cleanWs, '.pi', 'agents'), path.join(internalDir, 'cycle'))
 
     const cleanManifest = computeWorkspaceTrustManifest(cleanWs)
     expect(cleanManifest.incompleteReasons).toEqual([])
     expect(cleanManifest.summaryItems.map((i) => i.label)).toContain(
-      '.pi/extensions/linked-in-ws/plugin.ts'
+      '.pi/agents/linked-in-ws/helper.md'
     )
 
-    // 2) External directory/file symlinks MUST NOT walk outside and MUST refuse trust.
+    // 2) External directory/file symlinks in .pi/agents MUST NOT walk outside and MUST refuse trust.
     const extWs = path.join(dir, 'ext-repo')
     const outside = path.join(dir, 'outside-agent.md')
     const externalDir = path.join(dir, 'external-dir')
     fs.mkdirSync(path.join(extWs, '.pi', 'agents'), { recursive: true })
-    fs.mkdirSync(path.join(extWs, '.pi', 'extensions'), { recursive: true })
     fs.mkdirSync(externalDir, { recursive: true })
     fs.writeFileSync(outside, '# External agent')
-    fs.writeFileSync(path.join(externalDir, 'never-walked.ts'), 'export default 99')
+    fs.writeFileSync(path.join(externalDir, 'never-walked.md'), '# Never')
     fs.symlinkSync(outside, path.join(extWs, '.pi', 'agents', 'linked.md'))
-    fs.symlinkSync(externalDir, path.join(extWs, '.pi', 'extensions', 'ext-outside'))
+    fs.symlinkSync(externalDir, path.join(extWs, '.pi', 'agents', 'ext-outside'))
 
     const extManifest = computeWorkspaceTrustManifest(extWs)
     expect(extManifest.incompleteReasons.length).toBeGreaterThanOrEqual(2)
     expect(extManifest.summaryItems.map((i) => i.label)).not.toContain(
-      '.pi/extensions/ext-outside/never-walked.ts'
+      '.pi/agents/ext-outside/never-walked.md'
     )
     expect(verifyWorkspaceTrustManifest(serializeTrustManifest(extManifest), extWs).valid).toBe(
       false

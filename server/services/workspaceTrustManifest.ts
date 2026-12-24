@@ -4,7 +4,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { isUnder } from './protectedPathsNorm'
 
-export type TrustConfigKind = 'mcp' | 'settings' | 'agents' | 'extensions'
+export type TrustConfigKind = 'mcp' | 'settings' | 'agents'
 
 export interface TrustConfigItem {
   kind: TrustConfigKind
@@ -27,7 +27,7 @@ export interface TrustManifestVerification {
   incompleteReasons: string[]
 }
 
-const TRUST_KINDS: readonly TrustConfigKind[] = ['mcp', 'settings', 'agents', 'extensions']
+const TRUST_KINDS: readonly TrustConfigKind[] = ['mcp', 'settings', 'agents']
 const MAX_MANIFEST_FILES = 256
 const MAX_MANIFEST_DEPTH = 8
 const MAX_FILE_HASH_BYTES = 1_048_576
@@ -234,7 +234,6 @@ export function computeWorkspaceTrustManifest(cwd: string): WorkspaceTrustManife
   }
   for (const [kind, sub, filter] of [
     ['agents', 'agents', (rel: string) => rel.endsWith('.md')],
-    ['extensions', 'extensions', undefined],
   ] as const) {
     const res = hashDirectory(path.join(piDir, sub), workspaceReal, `.pi/${sub}`, filter)
     if (!res) continue
@@ -254,7 +253,6 @@ const storedTrustManifestSchema = z.object({
     mcp: z.string().min(1).optional(),
     settings: z.string().min(1).optional(),
     agents: z.string().min(1).optional(),
-    extensions: z.string().min(1).optional(),
   }),
 })
 

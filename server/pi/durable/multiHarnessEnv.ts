@@ -53,7 +53,11 @@ export interface MultiHarnessEnvController {
     remotePath: string,
     ctx: Context
   ): Promise<string | null>
-  resolveExecutionEnvForConversation(conversationId: number, cwd: string): Promise<ExecutionEnv>
+  resolveExecutionEnvForConversation(
+    conversationId: number,
+    cwd: string,
+    options?: { readonly readOnlyWorkspace?: boolean }
+  ): Promise<ExecutionEnv>
   evictTarget(targetId: string): void
   close(): Promise<void>
 }
@@ -237,13 +241,20 @@ export function createMultiHarnessEnvController(
 
     async resolveExecutionEnvForConversation(
       conversationId: number,
-      cwd: string
+      cwd: string,
+      resolveOptions?: { readonly readOnlyWorkspace?: boolean }
     ): Promise<ExecutionEnv> {
       const state = envStates.get(conversationId) ?? workspaceEnvStateFromKey(cwd)
       if (state.kind === 'remote') {
         return manager.envForRemote(state.targetId, state.remoteCwd)
       }
-      return manager.envForLocal(cwd)
+      const local = manager.envForLocal(cwd)
+      if (options.sandbox === 'off') return local
+      return createSandboxedExecutionEnv(local, {
+        workspacePath: cwd,
+        readOnlyWorkspace: resolveOptions?.readOnlyWorkspace,
+        egressProxy: options.egressProxy,
+      })
     },
 
     evictTarget(targetId: string): void {

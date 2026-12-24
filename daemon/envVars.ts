@@ -94,3 +94,12 @@ export function readControlSocketEnv(
 export function readReleaseChannelEnv(env: NodeJS.ProcessEnv): string | undefined {
   return env.COCA_RELEASE_CHANNEL?.trim() || env.OPENPI_RELEASE_CHANNEL?.trim() || undefined
 }
+
+export function readSandboxFailClosed(env: NodeJS.ProcessEnv): boolean {
+  const raw = (
+    env.COCA_SANDBOX_FAIL_CLOSED?.trim() ||
+    env.OPENPI_SANDBOX_FAIL_CLOSED?.trim() ||
+    ''
+  ).toLowerCase()
+  return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on'
+}
