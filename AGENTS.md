@@ -1,7 +1,7 @@
 # Coca Project Rules
 
 Headless daemon + web workbench for [Pi](https://pi.dev) hosted on `@earendil-works/pi-durable@1.10.0` (formerly OpenPi; zero Electron).
-Read `ROADMAP.md`, `STATUS.md`, `docs/development/prWorkflow.md`, and `docs/development/agentReference.md` on demand for product history, Pi concepts, E2E policy, and release steps.
+Read `ROADMAP.md`, `STATUS.md`, `docs/decisions/2026-12-25-coca-ade-architecture.md`, `docs/plans/2026-12-25-coca-ade-roadmap.md`, `docs/development/prWorkflow.md`, and `docs/development/agentReference.md` on demand for product architecture, phased roadmap, Pi concepts, E2E policy, and release steps.
 
 ## Architecture & Authority
 
@@ -37,5 +37,5 @@ Read `ROADMAP.md`, `STATUS.md`, `docs/development/prWorkflow.md`, and `docs/deve
 - Do not let renderer code act as patch, secret, or Git authority.
 - Do not add a second agent runtime, reimplement Pi MCP/codemode/tool-search, or import `pi-coding-agent` / `better-sqlite3` / `electron*`.
 - Do not silently install or enable third-party packages or untrusted project configs.
-- Do not break compatibility invariants without explicit migration (`openpi.sqlite` filename, `KEY_ID_HASH_DOMAIN`, `FILE_SESSION_COOKIE_NAME`, browser `localStorage` keys, `backupManifestSchema.openpiVersion`).
-- Do not add features without a `ROADMAP.md` rationale.
+- Clean-slate pre-1.0 `openpi` → `coca` cutover is approved (`docs/decisions/2026-12-25-coca-ade-architecture.md`, `docs/plans/2026-12-25-coca-ade-roadmap.md`): legacy `openpi.*` storage/cookie/env/DB-migration compatibility shims are scheduled for removal in `PR 0b`, EXCEPT keep `OPENPI_*` env scrubbing (`server/services/envScrub.ts`) and legacy data roots (`knownProtectedDataRoots`) hard-protected while old directories may remain on disk.
+- Do not add features without a `ROADMAP.md` or `docs/decisions/2026-12-25-coca-ade-architecture.md` rationale.
