@@ -30,8 +30,10 @@ class FakeWebSocket {
     this.sent.push(data)
   }
   close() {
+    if (this.closed) return
     this.closed = true
     this.readyState = FakeWebSocket.CLOSED
+    queueMicrotask(() => this.emit('close'))
   }
 }
 
@@ -195,8 +197,10 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     await Promise.resolve()
     await Promise.resolve()
     sockets[0]?.emit('error')
+    sockets[0]?.emit('close')
     await expect(failCreate).rejects.toThrow(/Failed to connect/)
     expect(rpc).toHaveBeenCalledWith('pty.kill', { ptyId })
+    expect(sockets).toHaveLength(1)
 
     const { ws: ws1 } = await openAt(sockets, 1, pty.attach(ptyId))
     const { ws: ws2 } = await openAt(sockets, 2, pty.attach(ptyId))
@@ -282,11 +286,15 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     expect(calls).toBe(2)
     pty.close(ptyId)
     deferred.reject?.(new DaemonRpcError(404, 'pty_not_found'))
-    await Promise.resolve()
-    await Promise.resolve()
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(exits).toEqual([])
-    expect(calls).toBe(2)
+    expect({ exits, calls }).toEqual({ exits: [], calls: 2 })
+    const c2 = pty.attach(ptyId)
+    await Promise.resolve()
+    pty.close(ptyId)
+    sockets[1]?.emit('open')
+    await expect(c2).rejects.toThrow(/disposed/i)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect({ exits, calls }).toEqual({ exits: [], calls: 3 })
     pty.dispose()
   })
 })

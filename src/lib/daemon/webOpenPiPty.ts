@@ -151,7 +151,7 @@ export function createWebPtyClient(
       if (entries.get(ptyId) === entry) entries.delete(ptyId)
       if (!entry.exitedRemotely && !disposed) {
         if (entry.ready) teardownEntry(ptyId, entry, false)
-        scheduleReconnect(ptyId, 0)
+        scheduleReconnect(ptyId, 0, gen)
         return
       }
       if (entry.ready) teardownEntry(ptyId, entry, false)
@@ -175,6 +175,7 @@ export function createWebPtyClient(
         settled = true
         connecting.delete(abortConnecting)
         if (disposed || gen !== genOf(ptyId)) {
+          entry.closed = true
           try {
             ws.close()
           } catch {}
@@ -223,6 +224,7 @@ export function createWebPtyClient(
       ws.addEventListener('error', () => {
         if (!settled) {
           settled = true
+          entry.closed = true
           connecting.delete(abortConnecting)
           reject(new Error('Failed to connect terminal WebSocket'))
           return
@@ -232,6 +234,7 @@ export function createWebPtyClient(
       ws.addEventListener('close', () => {
         if (!settled) {
           settled = true
+          entry.closed = true
           connecting.delete(abortConnecting)
           reject(new Error('Terminal WebSocket closed before opening'))
           return
