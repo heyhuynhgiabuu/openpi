@@ -87,6 +87,22 @@ export async function inheritConversationPolicyOnCreate(
 ): Promise<ConversationPolicyState | null> {
   const parentId = conversation.owner?.conversationId
   if (parentId !== undefined) {
+    // Task-owned fork: `ConversationPolicyDoc` already forked from parent (`fork: 'current'`), and
+    // pi-durable forbids touching parent current-policy docs inside the fork transaction.
+    if (conversation.parent?.conversationId === parentId) {
+      const draft = await tx.doc(ConversationPolicyDoc, conversation.id)
+      const rootId = draft.rootConversationId ?? Number(parentId)
+      draft.rootConversationId = rootId
+      return {
+        rootConversationId: rootId,
+        modeOverride: draft.modeOverride,
+        allowedOrigins: draft.allowedOrigins ? [...draft.allowedOrigins] : undefined,
+        allowedWebHosts: draft.allowedWebHosts ? [...draft.allowedWebHosts] : undefined,
+        allowedMcpTools: draft.allowedMcpTools ? [...draft.allowedMcpTools] : undefined,
+        allowedReadPaths: draft.allowedReadPaths ? [...draft.allowedReadPaths] : undefined,
+        allowedWritePaths: draft.allowedWritePaths ? [...draft.allowedWritePaths] : undefined,
+      }
+    }
     const parentDoc = await tx.doc(ConversationPolicyDoc, parentId)
     const rootId = parentDoc.rootConversationId ?? Number(parentId)
     const rootDoc =
