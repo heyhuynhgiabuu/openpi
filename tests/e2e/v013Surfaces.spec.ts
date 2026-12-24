@@ -131,8 +131,12 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
     const fileUrl = `${fixture.endpoint}${uploaded?.url ?? ''}`
     const unauthFile = await fetch(fileUrl, { signal: AbortSignal.timeout(10_000) })
     expect(unauthFile.status).toBe(401)
-    const cookies = await page.context().cookies(fixture.endpoint)
+    expect(
+      (await page.context().cookies(fixture.endpoint)).some((c) => c.name === 'openpi_file_session')
+    ).toBe(false)
+    const cookies = await page.context().cookies(fileUrl)
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join('; ')
+    expect(cookieHeader).toContain('openpi_file_session=')
     const authFile = await fetch(fileUrl, {
       headers: { cookie: cookieHeader },
       signal: AbortSignal.timeout(10_000),

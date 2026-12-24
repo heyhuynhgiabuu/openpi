@@ -216,7 +216,7 @@ export async function pairAndOpenWorkspace(
   endpoint: string,
   pairCode: string,
   workspaceName: string,
-  options?: { skipGoto?: boolean }
+  options?: { skipGoto?: boolean; onWelcome?: (page: Page) => Promise<void> }
 ): Promise<string> {
   if (!options?.skipGoto) {
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -230,6 +230,7 @@ export async function pairAndOpenWorkspace(
 
   const openWsBtn = page.getByRole('button', { name: 'Open workspace' })
   await expect(openWsBtn).toBeVisible({ timeout: 20_000 })
+  await options?.onWelcome?.(page)
   await openWsBtn.click()
   const wsDialog = page.getByRole('dialog', { name: 'Open registered workspace' })
   await expect(wsDialog).toBeVisible({ timeout: 10_000 })

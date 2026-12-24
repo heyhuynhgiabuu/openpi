@@ -27,11 +27,13 @@ export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOpti
   let lastConfirmed: Record<Key, boolean> = { ...options.defaults }
   const saveSeqByKey = new Map<Key, number>()
   const lastConfirmedSeqByKey = new Map<Key, number>()
+  const rolledBackSeqByKey = new Map<Key, number>()
 
   const applyLoaded = (next: Record<Key, boolean>) => {
     lastConfirmed = { ...next }
     for (const meta of options.metas) {
       lastConfirmedSeqByKey.set(meta.key, saveSeqByKey.get(meta.key) ?? 0)
+      rolledBackSeqByKey.delete(meta.key)
     }
     setValues(() => next)
   }
@@ -58,11 +60,20 @@ export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOpti
         if (seq > (lastConfirmedSeqByKey.get(key) ?? 0)) {
           lastConfirmedSeqByKey.set(key, seq)
           lastConfirmed = { ...lastConfirmed, [key]: value }
-          if (saveSeqByKey.get(key) === seq) options.markSaved(key)
+          if (saveSeqByKey.get(key) === seq) {
+            options.markSaved(key)
+          } else if (rolledBackSeqByKey.get(key) === saveSeqByKey.get(key)) {
+            setValues((prev) => {
+              const next = { ...prev, [key]: value }
+              options.onChange?.(next)
+              return next
+            })
+          }
         }
       })
       .catch((err) => {
         if (saveSeqByKey.get(key) === seq) {
+          rolledBackSeqByKey.set(key, seq)
           const restored = lastConfirmed[key]
           setValues((prev) => {
             const next = { ...prev, [key]: restored }

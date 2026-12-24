@@ -35,11 +35,17 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
       fixture.endpoint,
       fixture.pairCode,
       path.basename(fixture.workspace),
-      { skipGoto: true }
+      {
+        skipGoto: true,
+        onWelcome: async (p) => {
+          await expect(p.getByText(/v[\d.]+ · daemon/)).toBeVisible()
+          expect(
+            await p.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))
+          ).toBeTruthy()
+        },
+      }
     )
     tripwire.setAllow401(false)
-    await expect(page.getByText(/v[\d.]+ · daemon/)).toBeVisible()
-    expect(await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeTruthy()
 
     const settingsBtn = page.getByRole('button', { name: 'Settings' })
     await expect(settingsBtn).toBeVisible({ timeout: 15_000 })

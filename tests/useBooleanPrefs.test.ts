@@ -140,60 +140,16 @@ describe('useBooleanPrefs', () => {
     root.dispose()
   })
 
-  it('rolls back to the last confirmed value after back-to-back failed saves', async () => {
-    const rejects: Array<(err: Error) => void> = []
-    vi.stubGlobal('openpi', {
-      setPref: vi.fn(
-        () =>
-          new Promise<void>((_resolve, reject) => {
-            rejects.push(reject)
-          })
-      ),
-    })
-    const onError = vi.fn()
-    const root = createRoot((d) => {
-      const p = useBooleanPrefs({
-        metas: POLICY_PREFERENCES,
-        defaults: DEFAULT_POLICY_PREFERENCES,
-        load: async () => DEFAULT_POLICY_PREFERENCES,
-        markSaved: vi.fn(),
-        onError,
-      })
-      return { p, dispose: d }
-    })
-    root.p.save('sandboxStrictHomeReads', true)
-    root.p.save('sandboxStrictHomeReads', false)
-    flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
-    rejects[0]?.(new Error('fail 1'))
-    rejects[1]?.(new Error('fail 2'))
-    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2))
-    flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
-
-    // Now test back-to-back identical writes (true -> true) while server still holds false:
-    root.p.save('sandboxStrictHomeReads', true)
-    root.p.save('sandboxStrictHomeReads', true)
-    rejects[2]?.(new Error('fail 3'))
-    rejects[3]?.(new Error('fail 4'))
-    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(4))
-    flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
-    root.dispose()
-  })
-
-  it('guards lastConfirmed against out-of-order acks and syncs on setValues', async () => {
+  function setupPending() {
     const pending: Array<{ resolve: () => void; reject: (err: Error) => void }> = []
     vi.stubGlobal('openpi', {
       setPref: vi.fn(
-        () =>
-          new Promise<void>((resolve, reject) => {
-            pending.push({ resolve, reject })
-          })
+        () => new Promise<void>((resolve, reject) => void pending.push({ resolve, reject }))
       ),
     })
     const markSaved = vi.fn()
     const onError = vi.fn()
+    const onChange = vi.fn()
     const root = createRoot((d) => {
       const p = useBooleanPrefs({
         metas: POLICY_PREFERENCES,
@@ -201,63 +157,129 @@ describe('useBooleanPrefs', () => {
         load: async () => DEFAULT_POLICY_PREFERENCES,
         markSaved,
         onError,
+        onChange,
       })
       return { p, dispose: d }
     })
+    return { ...root, pending, markSaved, onError, onChange }
+  }
+
+  it('rolls back to the last confirmed value after back-to-back failed saves', async () => {
+    const { p, dispose, pending, onError } = setupPending()
+    p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', false)
+    flush()
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
+    pending[0]?.reject(new Error('fail 1'))
+    pending[1]?.reject(new Error('fail 2'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2))
+    flush()
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
+
+    // Now test back-to-back identical writes (true -> true) while server still holds false:
+    p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', true)
+    pending[2]?.reject(new Error('fail 3'))
+    pending[3]?.reject(new Error('fail 4'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(4))
+    flush()
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
+    dispose()
+  })
+
+  it('guards lastConfirmed against out-of-order acks and syncs on setValues', async () => {
+    const { p, dispose, pending, markSaved, onError } = setupPending()
 
     // #2 resolves false before late #1 resolves true; failed #3 must restore #2's false.
-    root.p.save('sandboxStrictHomeReads', true)
-    root.p.save('sandboxStrictHomeReads', false)
+    p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', false)
     pending[1]?.resolve()
     await Promise.resolve()
     pending[0]?.resolve()
     await Promise.resolve()
-    root.p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', true)
     pending[2]?.reject(new Error('fail 3'))
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
     flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
 
     // #1 succeeds true after #2 starts false; failed #2 restores #1's confirmed true.
-    root.p.save('sandboxStrictHomeReads', true)
-    root.p.save('sandboxStrictHomeReads', false)
+    p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', false)
     pending[3]?.resolve()
     await Promise.resolve()
     pending[4]?.reject(new Error('fail 2'))
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2))
     flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(true)
+    expect(p.values().sandboxStrictHomeReads).toBe(true)
 
     // #1 fails while #2 succeeds false: reject #1 first so #2's guard must keep UI false.
-    root.p.save('sandboxStrictHomeReads', true)
-    root.p.save('sandboxStrictHomeReads', false)
+    p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', false)
     pending[5]?.reject(new Error('fail 1'))
     await Promise.resolve()
     pending[6]?.resolve()
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(3))
     flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
 
     // setValues superseding an in-flight save prevents the stale ack from marking saved or clobbering lastConfirmed.
     const markSavedBefore = markSaved.mock.calls.length
-    root.p.save('sandboxStrictHomeReads', true)
-    root.p.setValues({ ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: false })
+    p.save('sandboxStrictHomeReads', true)
+    p.setValues({ ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: false })
     pending[7]?.resolve()
     await Promise.resolve()
     expect(markSaved).toHaveBeenCalledTimes(markSavedBefore)
-    root.p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', true)
     pending[8]?.reject(new Error('fail after superseded save'))
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(4))
     flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
 
     // setValues updates lastConfirmed so a subsequent failed save restores the loaded value.
-    root.p.setValues({ ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: true })
-    root.p.save('sandboxStrictHomeReads', false)
+    p.setValues({ ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: true })
+    p.save('sandboxStrictHomeReads', false)
     pending[9]?.reject(new Error('fail after load'))
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(5))
     flush()
-    expect(root.p.values().sandboxStrictHomeReads).toBe(true)
-    root.dispose()
+    expect(p.values().sandboxStrictHomeReads).toBe(true)
+    dispose()
+  })
+
+  it('syncs visible value when older save succeeds after newer save failed', async () => {
+    const { p, dispose, pending, markSaved, onError, onChange } = setupPending()
+
+    // #2 fails first (restores false), then #1 succeeds true -> switch must converge to true.
+    p.save('sandboxStrictHomeReads', true)
+    p.save('sandboxStrictHomeReads', false)
+    pending[1]?.reject(new Error('fail 2'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    flush()
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
+    pending[0]?.resolve()
+    await new Promise<void>((r) => setTimeout(r, 0))
+    flush()
+    expect(p.values().sandboxStrictHomeReads).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_POLICY_PREFERENCES,
+      sandboxStrictHomeReads: true,
+    })
+    expect(markSaved).not.toHaveBeenCalled()
+
+    // #1 succeeds false after #2 failed and #3 started -> #3 stays optimistic until it fails.
+    p.save('sandboxStrictHomeReads', false)
+    p.save('sandboxStrictHomeReads', true)
+    pending[3]?.reject(new Error('fail 4'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2))
+    p.save('sandboxStrictHomeReads', true)
+    pending[2]?.resolve()
+    await new Promise<void>((r) => setTimeout(r, 0))
+    flush()
+    expect(p.values().sandboxStrictHomeReads).toBe(true)
+    pending[4]?.reject(new Error('fail 5'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(3))
+    flush()
+    expect(p.values().sandboxStrictHomeReads).toBe(false)
+    dispose()
   })
 })
