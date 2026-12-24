@@ -62,13 +62,9 @@ import type { SessionFileHeader, SessionFileResult } from './sessionFile'
 import type { DurableStats } from './stats'
 import type { ConversationViewMeta } from './viewProjector'
 
-/**
- * Contract for the single multi-conversation Durable Harness hosted in Electron Main (Stage 3.3).
- * Pure TypeScript + `@earendil-works/pi-durable` — zero `electron` or legacy SDK imports.
- */
+/** Multi-conversation Durable Harness contract (zero `electron` or legacy SDK imports). */
 
 export interface MultiDurableHarnessOptions {
-  /** Caller-owned storage, models, and agent dir. */
   storage: Storage
   models: Models
   userAgentDir?: string
@@ -85,9 +81,7 @@ export interface MultiDurableHarnessOptions {
   /** Install pre-apply review `beforeTool` gate. */
   review?: DurableReviewWiring
   webTools?: WebToolsWiring
-  /** Compaction overrides. */
   compaction?: { keepRecentTokens?: number }
-  /** Optional SSH remote target for `@earendil-works/pi-env`. */
   remote?: SshTarget
   /** Dynamic SSH target resolver for per-conversation remote workspaces (Phase 9.1). */
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>

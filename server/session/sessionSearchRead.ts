@@ -51,14 +51,13 @@ export async function readSearchEntriesPage(
       const parsed = entryRowSchema.safeParse(row)
       if (!parsed.success) continue
       lastId = parsed.data.id
+      const extracted = extractIndexedText(parsed.data.record)
+      if (!extracted) continue
       if (entries.length >= limit) {
         hitLimitAt = parsed.data.id
         break
       }
-      const extracted = extractIndexedText(parsed.data.record)
-      if (extracted) {
-        entries.push({ entryId: parsed.data.id, role: extracted.role, text: extracted.content })
-      }
+      entries.push({ entryId: parsed.data.id, role: extracted.role, text: extracted.content })
     }
     if (hitLimitAt !== null) {
       truncated = true

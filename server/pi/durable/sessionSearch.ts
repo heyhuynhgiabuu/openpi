@@ -139,7 +139,7 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
           : page.entries.map((e) => `[entry:${e.entryId} ${e.role}]\n${e.text}`).join('\n\n')
       const hint =
         page.truncated && page.nextStartEntryId !== null
-          ? `\n[Scan limit reached; continue with startEntryId=${page.nextStartEntryId}.]`
+          ? `\n[More entries remain; continue with startEntryId=${page.nextStartEntryId}.]`
           : ''
       return {
         output: [{ type: 'text', text: `${baseText}${hint}` }],
