@@ -29,7 +29,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   let pendingSave: { id: string; state: unknown } | null = null
   const unsavedById = new Map<string, unknown>()
   const latestSeqById = new Map<string, number>()
-  let activeSaveCount = 0
+  const activeSaveCountById = new Map<string, number>()
   let inFlightSave: Promise<void> = Promise.resolve()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
@@ -46,26 +46,28 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     if (!save) return inFlightSave
     const seq = (latestSeqById.get(id) ?? 0) + 1
     latestSeqById.set(id, seq)
-    activeSaveCount += 1
+    activeSaveCountById.set(id, (activeSaveCountById.get(id) ?? 0) + 1)
     const next = inFlightSave.then(() =>
       Promise.resolve()
         .then(() => save(id, nextState))
         .then(() => {
           if (latestSeqById.get(id) === seq) {
             unsavedById.delete(id)
+            if (!disposed && props.artifactId === id) setSaveError(null)
           }
-          if (!disposed && props.artifactId === id) setSaveError(null)
         })
         .catch((err: unknown) => {
           if (latestSeqById.get(id) === seq) {
             unsavedById.set(id, nextState)
-          }
-          if (!disposed && props.artifactId === id) {
-            setSaveError(err instanceof Error ? err.message : 'Failed to save artifact state.')
+            if (!disposed && props.artifactId === id) {
+              setSaveError(err instanceof Error ? err.message : 'Failed to save artifact state.')
+            }
           }
         })
         .finally(() => {
-          activeSaveCount -= 1
+          const left = (activeSaveCountById.get(id) ?? 1) - 1
+          if (left <= 0) activeSaveCountById.delete(id)
+          else activeSaveCountById.set(id, left)
         })
     )
     inFlightSave = next
@@ -82,7 +84,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
 
   const flushOrRetrySave = (id: string): Promise<void> => {
     if (pendingSave) return flushPendingSave()
-    if (activeSaveCount === 0 && unsavedById.has(id)) {
+    if ((activeSaveCountById.get(id) ?? 0) === 0 && unsavedById.has(id)) {
       return persistState(id, unsavedById.get(id))
     }
     return inFlightSave

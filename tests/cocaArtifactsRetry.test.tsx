@@ -74,16 +74,97 @@ describe('coca.artifact replay & reload-retry hardening', () => {
     )
     fireEvent.click(getByLabelText('Reload artifact'))
     await findByText('429 rate limited')
-    await waitFor(() => expect(getCalls).toBe(2))
+    await findByText('DraftPad (v2) · Sandboxed · Fetch blocked')
+    expect(getCalls).toBe(2)
     fireEvent.load(frame)
     expect(posted.at(-1)?.state).toEqual({ saved: 'draft' })
 
     failSave = false
     fireEvent.click(getByLabelText('Reload artifact'))
     await waitFor(() => expect(saveCalls).toBe(2))
-    await waitFor(() => expect(getCalls).toBe(3))
+    await findByText('DraftPad (v3) · Sandboxed · Fetch blocked')
+    expect(getCalls).toBe(3)
     fireEvent.load(frame)
     expect(posted.at(-1)?.state).toEqual({ saved: 'old' })
     expect(queryByText('429 rate limited')).toBeNull()
+  })
+
+  it('retries artifact A failed draft when switching A->B->A while B has an in-flight save', async () => {
+    let releaseB: (() => void) | undefined
+    const savedOrder: Array<{ id: string; state: unknown }> = []
+    let failA = true
+    vi.stubGlobal('openpi', {
+      getSandboxedArtifact: vi.fn(async (id: string) => ({
+        id,
+        conversationId: 1,
+        title: `Art-${id}`,
+        version: 1,
+        url: `/api/files/artifact/${id}`,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+        state: { base: id },
+      })),
+      setSandboxedArtifactState: vi.fn(async (id: string, state: unknown) => {
+        savedOrder.push({ id, state })
+        if (id === 'A' && failA) {
+          failA = false
+          throw new Error('A failed')
+        }
+        if (id === 'B') {
+          await new Promise<void>((resolve) => {
+            releaseB = resolve
+          })
+        }
+        return {
+          id,
+          conversationId: 1,
+          title: `Art-${id}`,
+          version: 1,
+          url: `/api/files/artifact/${id}`,
+          createdAt: '2026-01-01',
+          updatedAt: '2026-01-01',
+          state,
+        }
+      }),
+    })
+    const { createSignal } = await import('solid-js')
+    const [activeId, setActiveId] = createSignal('A')
+    const { findByTitle, findByText, getByLabelText } = render(() => (
+      <ArtifactPreview artifactId={activeId()} />
+    ))
+    const frameA = (await findByTitle('Artifact: Art-A')) as HTMLIFrameElement
+    const postedA: Array<{ nonce: string }> = []
+    const winA = { postMessage: (msg: { nonce: string }) => postedA.push(msg) } as unknown as Window
+    Object.defineProperty(frameA, 'contentWindow', { value: winA, configurable: true })
+    fireEvent.load(frameA)
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: winA,
+        origin: 'null',
+        data: { type: 'coca:artifact:setState', nonce: postedA[0].nonce, state: { draft: 'A1' } },
+      })
+    )
+    fireEvent.click(getByLabelText('Reload artifact'))
+    await findByText('A failed')
+
+    setActiveId('B')
+    const frameB = (await findByTitle('Artifact: Art-B')) as HTMLIFrameElement
+    const postedB: Array<{ nonce: string }> = []
+    const winB = { postMessage: (msg: { nonce: string }) => postedB.push(msg) } as unknown as Window
+    Object.defineProperty(frameB, 'contentWindow', { value: winB, configurable: true })
+    fireEvent.load(frameB)
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: winB,
+        origin: 'null',
+        data: { type: 'coca:artifact:setState', nonce: postedB[0].nonce, state: { draft: 'B1' } },
+      })
+    )
+    // Switch B -> A while B's save is pending/in-flight; A must still retry behind B.
+    setActiveId('A')
+    await waitFor(() => expect(savedOrder.map((s) => s.id)).toEqual(['A', 'B']))
+    releaseB?.()
+    await waitFor(() => expect(savedOrder.map((s) => s.id)).toEqual(['A', 'B', 'A']))
+    expect(savedOrder[2]?.state).toEqual({ draft: 'A1' })
   })
 })
