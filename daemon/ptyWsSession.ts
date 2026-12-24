@@ -1,6 +1,12 @@
 import type { WebSocket } from 'ws'
 import { z } from 'zod'
-import type { ManagedPty, spawnDaemonPty } from './ptyManager'
+import type { PtyAttachment, PtyBroker } from './ptyHostProtocol'
+import type { spawnDaemonPty } from './ptyManager'
+import {
+  wrapAttachmentPtyTarget,
+  wrapManagedPtyTarget,
+  type PtyStreamTarget,
+} from './ptyStreamTarget'
 import type { PtyTicketPayload } from './ptyWs'
 
 const SERVER_CHUNK_CHARS = 16 * 1024
@@ -22,6 +28,7 @@ const clientMessageSchema = z.discriminatedUnion('type', [
       rows: z.number().int().min(1).max(500),
     })
     .strict(),
+  z.object({ type: z.literal('detach') }).strict(),
   z.object({ type: z.literal('close') }).strict(),
 ])
 
@@ -37,6 +44,8 @@ export interface AttachPtySessionOptions {
   readonly payload: PtyTicketPayload
   readonly releaseSlot: () => void
   readonly spawnPty: typeof spawnDaemonPty
+  readonly broker?: PtyBroker
+  readonly preAttached?: PtyAttachment
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
   readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
   readonly heartbeatMs?: number
@@ -46,18 +55,17 @@ export interface AttachPtySessionOptions {
 }
 
 function sendJson(ws: WebSocket, payload: Record<string, unknown>): void {
-  if (ws.readyState === ws.OPEN) {
-    try {
-      ws.send(JSON.stringify(payload))
-    } catch {
-      // Socket closing.
-    }
+  if (ws.readyState !== ws.OPEN) return
+  try {
+    ws.send(JSON.stringify(payload))
+  } catch {
+    // Socket closing.
   }
 }
 
 export function attachPtySession(options: AttachPtySessionOptions): ActivePtySession {
-  const { ws, deviceId, cwd, payload, releaseSlot } = options
-  let ptyProc: ManagedPty | null = null
+  const { ws, deviceId, cwd, payload, releaseSlot, preAttached } = options
+  let target: PtyStreamTarget | null = null
   let stopData: (() => void) | null = null
   let stopExit: (() => void) | null = null
   let drainTimer: NodeJS.Timeout | null = null
@@ -69,7 +77,7 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   let exited = false
   let cleaned = false
 
-  const stopTimersAndPty = (): void => {
+  const stopTimersAndTarget = (killExplicit: boolean): void => {
     if (drainTimer) {
       clearInterval(drainTimer)
       drainTimer = null
@@ -86,8 +94,9 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
     stopData = null
     stopExit?.()
     stopExit = null
-    ptyProc?.kill()
-    ptyProc = null
+    if (killExplicit) target?.killExplicit()
+    else target?.closeOnDisconnect()
+    target = null
   }
 
   const session: ActivePtySession = {
@@ -100,7 +109,7 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
         clearTimeout(exitGraceTimer)
         exitGraceTimer = null
       }
-      stopTimersAndPty()
+      stopTimersAndTarget(false)
       if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) {
         try {
           ws.terminate()
@@ -113,10 +122,10 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   }
   options.onRegister(session)
 
-  const gracefulClose = (code: number, reason: string): void => {
+  const gracefulClose = (code: number, reason: string, killExplicit = false): void => {
     if (cleaned || exited) return
     exited = true
-    stopTimersAndPty()
+    stopTimersAndTarget(killExplicit)
     releaseSlot()
     if (ws.readyState === ws.OPEN) {
       try {
@@ -139,6 +148,7 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   ws.on('error', () => session.cleanup())
 
   if (ws.readyState !== ws.OPEN) {
+    preAttached?.detach()
     session.cleanup()
     return session
   }
@@ -150,27 +160,29 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
   }
   resetIdle()
 
-  try {
-    ptyProc = options.spawnPty({ cwd, cols: payload.cols, rows: payload.rows })
-  } catch {
-    sendJson(ws, { type: 'error', message: 'Failed to start terminal shell' })
-    gracefulClose(1011, 'spawn_failed')
-    return session
+  if (preAttached) {
+    target = wrapAttachmentPtyTarget(preAttached, options.broker)
+  } else {
+    try {
+      const cols = payload.mode === 'attach' ? 80 : payload.cols
+      const rows = payload.mode === 'attach' ? 24 : payload.rows
+      target = wrapManagedPtyTarget(options.spawnPty({ cwd, cols, rows }))
+    } catch {
+      sendJson(ws, { type: 'error', message: 'Failed to start terminal shell' })
+      gracefulClose(1011, 'spawn_failed')
+      return session
+    }
   }
   if (cleaned) {
-    ptyProc.kill()
-    ptyProc = null
-    return session
-  }
-  if (ws.readyState !== ws.OPEN) {
-    session.cleanup()
+    target.closeOnDisconnect()
+    target = null
     return session
   }
 
   const startDrainWatch = (): void => {
     if (drainTimer) return
     pausedAt = Date.now()
-    ptyProc?.pause()
+    target?.pause()
     drainTimer = setInterval(() => {
       if (cleaned) return
       if (
@@ -184,26 +196,40 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
         if (drainTimer) clearInterval(drainTimer)
         drainTimer = null
         pausedAt = null
-        ptyProc?.resume()
+        target?.resume()
       }
     }, DRAIN_POLL_MS)
     drainTimer.unref()
   }
 
-  stopData = ptyProc.onData((data) => {
-    if (cleaned) return
-    resetIdle()
+  const pushOutput = (data: string): boolean => {
     for (let i = 0; i < data.length; i += SERVER_CHUNK_CHARS) {
       sendJson(ws, { type: 'data', data: data.slice(i, i + SERVER_CHUNK_CHARS) })
       if (ws.bufferedAmount > KILL_WATER_BYTES) {
         session.cleanup()
-        return
+        return false
       }
       if (ws.bufferedAmount > HIGH_WATER_BYTES) startDrainWatch()
     }
+    return true
+  }
+
+  if (preAttached && preAttached.scrollback.length > 0) {
+    if (!pushOutput(preAttached.scrollback)) return session
+  }
+  if (preAttached && !preAttached.alive) {
+    sendJson(ws, { type: 'exit', code: preAttached.exitCode ?? 0 })
+    gracefulClose(1000, 'pty_exit')
+    return session
+  }
+
+  stopData = target.onData((data) => {
+    if (cleaned) return
+    resetIdle()
+    pushOutput(data)
   })
 
-  stopExit = ptyProc.onExit((code) => {
+  stopExit = target.onExit((code) => {
     if (cleaned || exited) return
     sendJson(ws, { type: 'exit', code })
     gracefulClose(1000, 'pty_exit')
@@ -228,13 +254,10 @@ export function attachPtySession(options: AttachPtySessionOptions): ActivePtySes
       gracefulClose(1008, 'invalid_message')
       return
     }
-    if (parsed.data.type === 'data') {
-      ptyProc?.write(parsed.data.data)
-    } else if (parsed.data.type === 'resize') {
-      ptyProc?.resize(parsed.data.cols, parsed.data.rows)
-    } else {
-      gracefulClose(1000, 'closed')
-    }
+    if (parsed.data.type === 'data') target?.write(parsed.data.data)
+    else if (parsed.data.type === 'resize') target?.resize(parsed.data.cols, parsed.data.rows)
+    else if (parsed.data.type === 'detach') gracefulClose(1000, 'detached', false)
+    else gracefulClose(1000, 'closed', true)
   })
 
   heartbeatTimer = setInterval(() => {

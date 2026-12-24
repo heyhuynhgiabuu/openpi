@@ -10,6 +10,12 @@ export const ptyTicketResponseSchema = z.object({
 })
 export type PtyTicketResponse = z.infer<typeof ptyTicketResponseSchema>
 
+export const ptyAttachTicketResponseSchema = ptyTicketResponseSchema.extend({
+  ptyId: z.string().min(1),
+  wsPath: z.string().min(1),
+})
+export type PtyAttachTicketResponse = z.infer<typeof ptyAttachTicketResponseSchema>
+
 export const uploadTicketResponseSchema = z.object({
   ok: z.literal(true),
   ticket: z.string().min(1),
@@ -38,6 +44,13 @@ export interface RequestUploadTicketInput {
 /** Pure zero-DOM helper deriving `ws:`/`wss:` PTY URL from `baseUrl` without `window.location`. */
 export function buildDaemonPtyWsUrl(baseUrl: string, ticket: string): string {
   const url = new URL('/api/pty/ws', baseUrl)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.searchParams.set('ticket', ticket)
+  return url.toString()
+}
+
+export function buildDaemonPtyAttachWsUrl(baseUrl: string, ptyId: string, ticket: string): string {
+  const url = new URL(`/api/v1/pty/${encodeURIComponent(ptyId)}/attach`, baseUrl)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('ticket', ticket)
   return url.toString()
@@ -90,8 +103,14 @@ export function createDaemonTicketMethods(deps: DaemonTicketClientDeps) {
     requestPtyTicket(cwd: string, cols: number, rows: number): Promise<PtyTicketResponse> {
       return postTicket('/api/pty/ticket', { cwd, cols, rows }, ptyTicketResponseSchema)
     },
+    requestPtyAttachTicket(ptyId: string): Promise<PtyAttachTicketResponse> {
+      return postTicket('/api/pty/ticket', { ptyId }, ptyAttachTicketResponseSchema)
+    },
     buildPtyWsUrl(ticket: string): string {
       return buildDaemonPtyWsUrl(deps.baseUrl, ticket)
+    },
+    buildPtyAttachWsUrl(ptyId: string, ticket: string): string {
+      return buildDaemonPtyAttachWsUrl(deps.baseUrl, ptyId, ticket)
     },
     requestUploadTicket(input: RequestUploadTicketInput): Promise<UploadTicketResponse> {
       return postTicket('/api/uploads/ticket', input, uploadTicketResponseSchema)

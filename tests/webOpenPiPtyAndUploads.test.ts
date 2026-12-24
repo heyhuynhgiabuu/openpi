@@ -56,14 +56,34 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
         sockets.push(this)
       }
     }
+    let seq = 0
+    const rpc = vi.fn(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'pty.create') {
+        seq += 1
+        return {
+          id: `00000000-0000-4000-8000-00000000000${seq}`,
+          cwd: String(params.cwd ?? '/repo'),
+          cols: 80,
+          rows: 24,
+          createdAt: Date.now(),
+          alive: true,
+          exitCode: null,
+        }
+      }
+      return { killed: true }
+    })
     const fakeClient = {
-      requestPtyTicket: vi.fn(async () => ({
+      rpc,
+      requestPtyAttachTicket: vi.fn(async (ptyId: string) => ({
         ok: true as const,
         ticket: 't-123',
         expiresAt: Date.now() + 30_000,
         ttlSeconds: 30,
+        ptyId,
+        wsPath: `/api/v1/pty/${encodeURIComponent(ptyId)}/attach`,
       })),
-      buildPtyWsUrl: (ticket: string) => `ws://localhost:8788/api/pty/ws?ticket=${ticket}`,
+      buildPtyAttachWsUrl: (ptyId: string, ticket: string) =>
+        `ws://localhost:8788/api/v1/pty/${encodeURIComponent(ptyId)}/attach?ticket=${ticket}`,
     }
     const pty = createWebPtyClient(
       // SAFETY: test double supplies only ticket methods called by `createWebPtyClient`.
@@ -126,6 +146,8 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
 
     pty.dispose()
     expect(ws2.closed).toBe(true)
+    expect(rpc).not.toHaveBeenCalledWith('pty.kill', expect.anything())
+    expect(ws2.sent.some((s) => s.includes('"type":"close"'))).toBe(false)
   })
 
   it('closes connecting sockets and rejects pending create() on dispose()', async () => {
@@ -139,13 +161,25 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
       }
     }
     const fakeClient = {
-      requestPtyTicket: vi.fn(async () => ({
+      rpc: vi.fn(async () => ({
+        id: '00000000-0000-4000-8000-000000000099',
+        cwd: '/repo',
+        cols: 80,
+        rows: 24,
+        createdAt: Date.now(),
+        alive: true,
+        exitCode: null,
+      })),
+      requestPtyAttachTicket: vi.fn(async (ptyId: string) => ({
         ok: true as const,
         ticket: 't-pending',
         expiresAt: Date.now() + 30_000,
         ttlSeconds: 30,
+        ptyId,
+        wsPath: `/api/v1/pty/${encodeURIComponent(ptyId)}/attach`,
       })),
-      buildPtyWsUrl: (ticket: string) => `ws://localhost:8788/api/pty/ws?ticket=${ticket}`,
+      buildPtyAttachWsUrl: (ptyId: string, ticket: string) =>
+        `ws://localhost:8788/api/v1/pty/${encodeURIComponent(ptyId)}/attach?ticket=${ticket}`,
     }
     const pty = createWebPtyClient(
       // SAFETY: test double supplies only ticket methods called by `createWebPtyClient`.
