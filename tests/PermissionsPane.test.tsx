@@ -73,14 +73,16 @@ afterEach(() => {
   resetRuntimeCapabilities()
 })
 
+const flushPromises = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 describe('PermissionsPane load/save concurrency', () => {
   it('discards a stale in-flight reload started before a save and refreshes after save', async () => {
     const { view, loads, saves, onError, emitChanged } = setupPane()
 
     loads[0]?.resolve(DEFAULT_POLICY_PREFERENCES)
-    const toggle = (await view.findByRole('switch', {
+    const toggle = await view.findByRole('switch', {
       name: /Restrict agent reads from personal folders/i,
-    })) as HTMLButtonElement
+    })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
 
     emitChanged()
@@ -91,36 +93,38 @@ describe('PermissionsPane load/save concurrency', () => {
     expect(saves).toHaveLength(1)
     expect(toggle.getAttribute('aria-checked')).toBe('true')
 
+    // Resolve the pre-save reload before the save settles so loadSeq invalidation must discard it.
+    loads[1]?.resolve(DEFAULT_POLICY_PREFERENCES)
+    await flushPromises()
+    flush()
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+
     const enabledPrefs = { ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: true }
     saves[0]?.resolve(enabledPrefs)
     await vi.waitFor(() => expect(loads).toHaveLength(3))
 
-    loads[1]?.resolve(DEFAULT_POLICY_PREFERENCES)
-    await Promise.resolve()
-    await Promise.resolve()
-    flush()
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
-
     loads[2]?.resolve(enabledPrefs)
-    await Promise.resolve()
-    await Promise.resolve()
+    await flushPromises()
     flush()
     expect(toggle.getAttribute('aria-checked')).toBe('true')
 
+    // With no load in flight after loads[2] settled, a failed save restores true without spawning a reload.
     fireEvent.click(toggle)
     saves[1]?.reject(new Error('save failed'))
     await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('save failed'))
+    await flushPromises()
     flush()
     expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(loads).toHaveLength(3)
   })
 
   it('defers reload events received while a save is in flight until save settles', async () => {
     const { view, loads, saves, emitChanged } = setupPane()
 
     loads[0]?.resolve(DEFAULT_POLICY_PREFERENCES)
-    const toggle = (await view.findByRole('switch', {
+    const toggle = await view.findByRole('switch', {
       name: /Restrict agent reads from personal folders/i,
-    })) as HTMLButtonElement
+    })
 
     fireEvent.click(toggle)
     expect(saves).toHaveLength(1)
@@ -132,20 +136,20 @@ describe('PermissionsPane load/save concurrency', () => {
     saves[0]?.resolve(enabledPrefs)
     await vi.waitFor(() => expect(loads).toHaveLength(2))
 
-    loads[1]?.resolve(enabledPrefs)
-    await Promise.resolve()
-    await Promise.resolve()
+    // Return false from the deferred reload to confirm it actually applies after settling.
+    loads[1]?.resolve(DEFAULT_POLICY_PREFERENCES)
+    await flushPromises()
     flush()
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
   })
 
   it('suppresses late errors and post-unmount reloads after disposal', async () => {
     const { view, loads, saves, onError, emitChanged } = setupPane()
 
     loads[0]?.resolve(DEFAULT_POLICY_PREFERENCES)
-    const toggle = (await view.findByRole('switch', {
+    const toggle = await view.findByRole('switch', {
       name: /Restrict agent reads from personal folders/i,
-    })) as HTMLButtonElement
+    })
 
     emitChanged()
     fireEvent.click(toggle)
@@ -155,9 +159,8 @@ describe('PermissionsPane load/save concurrency', () => {
     view.unmount()
     loads[1]?.reject(new Error('late load failure'))
     saves[0]?.resolve({ ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: true })
-    await Promise.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+    await flushPromises()
+    flush()
 
     expect(onError).not.toHaveBeenCalled()
     expect(loads).toHaveLength(2)

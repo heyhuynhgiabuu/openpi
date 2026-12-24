@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PermissionsSection } from '../src/components/customizations/PermissionsSection'
 import {
@@ -242,7 +243,7 @@ describe('PermissionsSection', () => {
       sandboxStrictHomeReads: true,
     }
     setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
-    const writable = render(() => (
+    const view = render(() => (
       <PermissionsSection
         policyPrefs={prefs}
         savedKey={null}
@@ -251,44 +252,40 @@ describe('PermissionsSection', () => {
         onError={vi.fn()}
       />
     ))
-    const strictSwitch = (await writable.findByRole('switch', {
+    const strictSwitch = (await view.findByRole('switch', {
       name: /Restrict agent reads from personal folders/i,
     })) as HTMLButtonElement
     expect(strictSwitch.disabled).toBe(false)
     expect(strictSwitch.getAttribute('aria-checked')).toBe('true')
-    writable.unmount()
+
+    fireEvent.click(view.getByText('Advanced'))
+    fireEvent.click((await view.findAllByText('Open'))[0])
+    const actionSel = (await view.findByLabelText('MCP tools action')) as HTMLSelectElement
+    const patternInput = view.getByPlaceholderText(/mcp__github__/i) as HTMLInputElement
+    const addBtn = view.getByText('Add') as HTMLButtonElement
+    const removeBtn = view.getByLabelText('Remove rule mcp__demo__*') as HTMLButtonElement
+    fireEvent.input(patternInput, { target: { value: 'mcp__test__*' } })
+    flush()
+    expect(addBtn.disabled).toBe(false)
 
     setRuntimeCapabilities({ isWebMode: true, controlEnabled: false })
-    const ro = render(() => (
-      <PermissionsSection
-        policyPrefs={prefs}
-        savedKey={null}
-        onSavePolicyPref={vi.fn()}
-        onResetPolicyPref={vi.fn()}
-        onError={vi.fn()}
-      />
-    ))
-    const roSwitch = (await ro.findByRole('switch', {
-      name: /Restrict agent reads from personal folders/i,
-    })) as HTMLButtonElement
-    const roReset = ro.getByTitle('Reset to default') as HTMLButtonElement
-    const roLocal = ro.getByLabelText('This computer permission mode') as HTMLSelectElement
-    const roRemote = ro.getByLabelText('Remote permission mode') as HTMLSelectElement
-    expect(roSwitch.disabled).toBe(true)
-    expect(roReset.disabled).toBe(true)
-    expect(roLocal.disabled).toBe(true)
-    expect(roRemote.disabled).toBe(true)
-
-    fireEvent.click(ro.getByText('Advanced'))
-    fireEvent.click((await ro.findAllByText('Open'))[0])
-    const actionSel = (await ro.findByLabelText('MCP tools action')) as HTMLSelectElement
-    const patternInput = ro.getByPlaceholderText(/mcp__github__/i) as HTMLInputElement
-    const addBtn = ro.getByText('Add') as HTMLButtonElement
-    const removeBtn = ro.getByLabelText('Remove rule mcp__demo__*') as HTMLButtonElement
-    fireEvent.input(patternInput, { target: { value: 'mcp__test__*' } })
+    flush()
     expect(actionSel.disabled).toBe(true)
     expect(patternInput.disabled).toBe(true)
     expect(addBtn.disabled).toBe(true)
     expect(removeBtn.disabled).toBe(true)
+
+    fireEvent.click(view.getByText('Back'))
+    flush()
+    const roSwitch = (await view.findByRole('switch', {
+      name: /Restrict agent reads from personal folders/i,
+    })) as HTMLButtonElement
+    const roReset = view.getByTitle('Reset to default') as HTMLButtonElement
+    const roLocal = view.getByLabelText('This computer permission mode') as HTMLSelectElement
+    const roRemote = view.getByLabelText('Remote permission mode') as HTMLSelectElement
+    expect(roSwitch.disabled).toBe(true)
+    expect(roReset.disabled).toBe(true)
+    expect(roLocal.disabled).toBe(true)
+    expect(roRemote.disabled).toBe(true)
   })
 })

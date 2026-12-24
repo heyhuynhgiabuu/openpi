@@ -25,6 +25,7 @@ export function PermissionsPane(props: PermissionsPaneProps) {
   let disposed = false
 
   const markSaved = (key: PolicyPreferenceKey) => {
+    if (disposed) return
     setSavedKey(key)
     if (savedTimer) clearTimeout(savedTimer)
     savedTimer = setTimeout(() => setSavedKey(null), 1800)
