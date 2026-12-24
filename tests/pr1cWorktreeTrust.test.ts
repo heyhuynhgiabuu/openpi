@@ -10,6 +10,7 @@ import type { DaemonUiEventController } from '../daemon/runtimeUiEvents'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../server/session/durableMainHost'
 import { SessionIndexStore } from '../server/session/sessionIndex'
+import { upsertSessionWorktree } from '../server/session/worktreeStore'
 import { createTestCredentialCipher } from './helpers/testCipher'
 
 const fauxHolder: { faux: ReturnType<typeof fauxProvider> | null } = vi.hoisted(() => ({
@@ -167,6 +168,9 @@ describe('PR 1c manifest-verified worktree trust inheritance', () => {
         .status
     ).toBe(200)
     expect(sessionIndex.isWorkspaceTrusted(clean.cwd)).toBe(false)
+    expect((await host.listSlashCommands(clean.cwd)).some((c) => c.name.includes('wt-check'))).toBe(
+      false
+    )
 
     // Re-trust root, dirty a worktree, delete its session: dir stays on disk but loses trust.
     await rpc.dispatch('workspaces.setTrust', { cwd: repo, trusted: true }, { deviceId: 1 })
@@ -178,5 +182,34 @@ describe('PR 1c manifest-verified worktree trust inheritance', () => {
     ).toBe(200)
     expect(fs.existsSync(clean.cwd)).toBe(true)
     expect(sessionIndex.isWorkspaceTrusted(clean.cwd)).toBe(false)
+
+    // Standalone .git clone or symlink replacing a worktree path must never inherit root trust.
+    const cloneDir = path.join(root, 'standalone-clone')
+    initTrustedRepo(cloneDir)
+    const symClone = path.join(root, 'symlinked-wt')
+    fs.symlinkSync(cloneDir, symClone)
+    for (const [idx, fakePath] of [cloneDir, symClone].entries()) {
+      const sp = `durable://${900 + idx}`
+      await sessionIndex.upsertDurableSession({
+        path: sp,
+        sessionId: `durable-${900 + idx}`,
+        cwd: fakePath,
+        workspacePath: repo,
+        title: 'fake',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        durableConversationId: 900 + idx,
+      })
+      await upsertSessionWorktree(sessionIndex.database, {
+        sessionPath: sp,
+        rootCwd: repo,
+        worktreePath: fakePath,
+        branchName: 'coca/fake',
+        createdAt: Date.now(),
+      })
+    }
+    await sessionIndex.refreshWorktreeRoots()
+    expect(sessionIndex.isWorkspaceTrusted(cloneDir)).toBe(false)
+    expect(sessionIndex.isWorkspaceTrusted(symClone)).toBe(false)
   }, 30_000)
 })

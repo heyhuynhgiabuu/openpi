@@ -65,6 +65,7 @@ export function createDurableCommandDeps(input: DurableCommandDepsInput): Durabl
       }
       const ready = await attachBranch(id, rootId, cwd, { workspacePath, parentSessionPath })
       if (validWt) {
+        await sessionIndex.refreshWorktreeRoots()
         return { ...ready, rootCwd: validWt.rootCwd, worktreeBranch: validWt.branchName }
       }
       return ready

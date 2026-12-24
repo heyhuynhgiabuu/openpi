@@ -4,7 +4,8 @@ import {
   withActivityRestoreOnFailure,
 } from '../../server/session/activityLifecycle'
 import { durableSessionPath } from '../../server/session/durablePath'
-import { cleanupSessionWorktree } from '../../server/session/worktreeStore'
+import { canonicalizePath } from '../../server/session/sessionEntryUtils'
+import { cleanupSessionWorktree, getSessionWorktree } from '../../server/session/worktreeStore'
 import type { SessionRpcDeps } from './sessionMethods'
 import { RpcError } from './types'
 
@@ -92,8 +93,18 @@ export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLif
             notificationPaths
           ),
         async (targetIds) => {
+          const prevWorktrees = new Set<string>()
+          for (const dp of paths) {
+            const wt = await getSessionWorktree(deps.sessionIndex.database, dp)
+            if (wt) prevWorktrees.add(canonicalizePath(wt.worktreePath))
+          }
           for (const dp of paths) await cleanupSessionWorktree(deps.sessionIndex.database, dp)
           await deps.sessionIndex.refreshWorktreeRoots()
+          for (const wt of prevWorktrees) {
+            if (!deps.sessionIndex.isWorkspaceTrusted(wt)) {
+              await deps.host.onWorkspaceTrustChanged(wt).catch(() => undefined)
+            }
+          }
           for (const id of targetIds) deps.onConversationDeleted?.(id)
         }
       )

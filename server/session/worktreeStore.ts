@@ -1,6 +1,7 @@
+import fs from 'node:fs'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
-import { isWorktree, removeWorktree } from '../git/worktree'
+import { isLinkedWorktreeOf, isWorktree, removeWorktree } from '../git/worktree'
 import { verifyWorkspaceTrustManifest } from '../services/workspaceTrustManifest'
 import { canonicalizePath } from './sessionEntryUtils'
 
@@ -126,7 +127,16 @@ export async function resolveReplacementCwd(
 export async function loadLiveWorktreeRootMap(db: SqliteDatabase): Promise<Map<string, string>> {
   const map = new Map<string, string>()
   for (const wt of await listLiveSessionWorktrees(db)) {
-    map.set(canonicalizePath(wt.worktreePath), canonicalizePath(wt.rootCwd))
+    try {
+      const wtStat = fs.lstatSync(wt.worktreePath)
+      if (wtStat.isSymbolicLink() || !wtStat.isDirectory()) continue
+    } catch {
+      continue
+    }
+    const wtCanonical = canonicalizePath(wt.worktreePath)
+    const rootCanonical = canonicalizePath(wt.rootCwd)
+    if (!isLinkedWorktreeOf(wtCanonical, rootCanonical)) continue
+    if (!map.has(wtCanonical)) map.set(wtCanonical, rootCanonical)
   }
   return map
 }
@@ -143,7 +153,7 @@ export function evaluateWorkspaceTrust(
     return { trusted: res.valid, changedKinds: res.changedKinds }
   }
   const rootCwd = worktreeRoots.get(canonical)
-  if (!rootCwd || !trustedWorkspaces.has(rootCwd) || !isWorktree(canonical)) {
+  if (!rootCwd || !trustedWorkspaces.has(rootCwd) || !isLinkedWorktreeOf(canonical, rootCwd)) {
     return { trusted: false, changedKinds: [] }
   }
   if (isRemoteWorkspaceKey(rootCwd)) return { trusted: false, changedKinds: [] }
@@ -152,6 +162,6 @@ export function evaluateWorkspaceTrust(
   const wtRes = verifyWorkspaceTrustManifest(storedJson, canonical)
   return {
     trusted: rootRes.valid && wtRes.valid,
-    changedKinds: wtRes.valid ? rootRes.changedKinds : wtRes.changedKinds,
+    changedKinds: [...new Set([...rootRes.changedKinds, ...wtRes.changedKinds])],
   }
 }

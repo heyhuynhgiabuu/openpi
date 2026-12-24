@@ -54,7 +54,7 @@ export async function resolveAuthorizedCwd(
         return {
           cwd: canonical,
           rootCwd: wt.rootCwd,
-          trusted: deps.sessionIndex.isWorkspaceTrusted(wt.rootCwd),
+          trusted: deps.sessionIndex.isWorkspaceTrusted(canonical),
         }
       }
     }

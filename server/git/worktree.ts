@@ -115,6 +115,29 @@ export function isWorktree(dir: string): boolean {
   return fs.statSync(gitPath).isDirectory() || fs.statSync(gitPath).isFile()
 }
 
+/**
+ * Verifies that `worktreePath` is a non-symlink linked Git worktree registered under
+ * `rootRepoPath/.git/worktrees/` (rejects standalone `.git` clones and symlink swaps).
+ */
+export function isLinkedWorktreeOf(worktreePath: string, rootRepoPath: string): boolean {
+  try {
+    const wtStat = fs.lstatSync(worktreePath)
+    if (wtStat.isSymbolicLink() || !wtStat.isDirectory()) return false
+    const dotGitPath = path.join(worktreePath, '.git')
+    const dotGitStat = fs.lstatSync(dotGitPath)
+    if (dotGitStat.isSymbolicLink() || !dotGitStat.isFile() || dotGitStat.size > 8192) return false
+    const content = fs.readFileSync(dotGitPath, 'utf8')
+    const match = /^gitdir:\s*(.+)$/m.exec(content)
+    if (!match?.[1]) return false
+    const realGitDir = fs.realpathSync.native(path.resolve(worktreePath, match[1].trim()))
+    const realWorktreesDir = fs.realpathSync.native(path.join(rootRepoPath, '.git', 'worktrees'))
+    const rel = path.relative(realWorktreesDir, realGitDir)
+    return rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel)
+  } catch {
+    return false
+  }
+}
+
 /** Get the default directory where Coca stores managed worktrees (strictly outside COCA_DATA_DIR). */
 export function getWorktreeStoreDir(): string {
   const home = process.env.HOME || process.env.USERPROFILE || os.homedir()

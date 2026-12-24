@@ -66,12 +66,13 @@ function assertStoreBoundary(candidate: string, canonicalDataDir: string): void 
   }
 }
 
-function assertOwnedNonSymlinkDir(stat: fs.Stats, label: string): void {
+function assertOwnedNonSymlinkDir(stat: fs.Stats, label: string, allowRoot = false): void {
   if (stat.isSymbolicLink() || !stat.isDirectory()) {
     throw new RpcError(403, 'forbidden_worktree_store', `${label} must be a non-symlink directory`)
   }
   if (typeof process.getuid === 'function') {
-    if (stat.uid !== process.getuid()) {
+    const uidOk = stat.uid === process.getuid() || (allowRoot && stat.uid === 0)
+    if (!uidOk) {
       throw new RpcError(403, 'forbidden_worktree_store', `${label} must be owned by current user`)
     }
     if ((stat.mode & 0o002) !== 0 && (stat.mode & 0o1000) === 0) {
@@ -81,6 +82,22 @@ function assertOwnedNonSymlinkDir(stat: fs.Stats, label: string): void {
         `${label} must not be world-writable without sticky bit`
       )
     }
+  }
+}
+
+function assertCanonicalParentChain(startDir: string): void {
+  let cursor = startDir
+  for (;;) {
+    let stat: fs.Stats
+    try {
+      stat = fs.statSync(cursor)
+    } catch {
+      throw new RpcError(403, 'forbidden_worktree_store', 'Cannot inspect worktree store parent')
+    }
+    assertOwnedNonSymlinkDir(stat, 'Worktree store parent directory', true)
+    const parent = path.dirname(cursor)
+    if (parent === cursor) break
+    cursor = parent
   }
 }
 
@@ -98,6 +115,7 @@ function resolveValidatedStoreDir(
   const existing = lstatOrNull(rawStoreDir)
   if (existing) {
     assertOwnedNonSymlinkDir(existing, 'Worktree store directory')
+    assertCanonicalParentChain(canonicalOrResolved(path.dirname(rawStoreDir)))
   } else {
     let cursor = path.dirname(rawStoreDir)
     while (cursor !== path.dirname(cursor)) {
@@ -128,6 +146,7 @@ function resolveValidatedStoreDir(
             'Worktree store ancestor directory is not allowed'
           )
         }
+        assertCanonicalParentChain(path.dirname(realCursor))
         break
       }
       cursor = path.dirname(cursor)
@@ -252,6 +271,7 @@ export function buildCreateWorktreeSessionMethod(
               ])
               .catch(() => undefined)
             await deps.sessionIndex.refreshWorktreeRoots().catch(() => undefined)
+            await deps.host.onWorkspaceTrustChanged(canonicalWorktreePath).catch(() => undefined)
             try {
               deps.onSessionIndexChanged()
             } catch {

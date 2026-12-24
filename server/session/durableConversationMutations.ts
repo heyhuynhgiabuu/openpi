@@ -160,7 +160,6 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
           branchName: validWt.branchName,
           createdAt: Date.now(),
         })
-        await deps.sessionIndex.refreshWorktreeRoots()
       }
       const now = new Date().toISOString()
       const [agent, stats] = await Promise.all([
@@ -187,6 +186,7 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
         messageCount: stats?.messageCount ?? 0,
         firstMessage: stats?.firstUserText ? truncate(stats.firstUserText, 140) : '',
       })
+      if (validWt) await deps.sessionIndex.refreshWorktreeRoots()
       deps.onSessionIndexChanged?.()
       await deps.admitConversation?.(forkedId).catch(() => false)
       const { ready } = await buildAttachedConversationState(
