@@ -1,4 +1,5 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
+import type { SandboxedArtifactDetail, SandboxedArtifactSummary } from './sandboxedArtifacts'
 import type {
   AcceptSshHostKeyRequest,
   AddPermissionRuleInput,
@@ -264,4 +265,8 @@ export interface OpenPiAPI
   } | null>
   completeMcpSignIn?(payload: McpCompleteSignInRequest): Promise<McpMutationResult>
   onMcpOAuthEvent?(cb: (event: McpOAuthEvent) => void): () => void
+  listSandboxedArtifacts?(conversationId: number): Promise<SandboxedArtifactSummary[]>
+  getSandboxedArtifact?(id: string): Promise<SandboxedArtifactDetail>
+  setSandboxedArtifactState?(id: string, state: unknown): Promise<SandboxedArtifactDetail>
+  deleteSandboxedArtifact?(id: string): Promise<boolean>
 }

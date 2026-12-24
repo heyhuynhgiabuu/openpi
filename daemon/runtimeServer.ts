@@ -5,11 +5,13 @@ import type { RemoteDeviceStore } from '../server/remote/devices'
 import type { GateRegistry } from '../server/remote/gates'
 import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
 import type { SseHub } from '../server/remote/sse'
+import type { ArtifactStore } from '../server/services/artifactStore'
 import type { PermissionStore } from '../server/services/permissionStore'
 import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
+import { serveAuthorizedArtifactRequest } from './artifactServe'
 import type { DaemonBindSpec } from './bind'
 import { createCfAccessVerifier, type CfAccessConfig } from './cfAccess'
 import type { FileSessionStore } from './fileSession'
@@ -17,6 +19,7 @@ import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
 import { createDaemonPreviewStore } from './previewStore'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import { buildArtifactRpcMethods } from './rpc/artifactMethods'
 import { buildDeviceRpcMethods } from './rpc/deviceMethods'
 import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
@@ -35,6 +38,7 @@ export interface StartDaemonHttpOptions {
   readonly cipherSource: HeadlessCipherSource
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly artifactStore?: ArtifactStore
   readonly notificationStore: NotificationStore
   readonly remoteTargetStore: RemoteTargetStore
   readonly host: DurableMainHost
@@ -105,6 +109,20 @@ export async function startDaemonHttpServer(
     deviceStore: options.deviceStore,
     localAttachDeviceId: options.localAttachDeviceId,
   })
+  const isAuthorizedArtifactConv = (conversationId: number): boolean => {
+    const sessionPath = `durable://${conversationId}`
+    return (
+      options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
+      !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+    )
+  }
+  const artifactStore = options.artifactStore
+  const artifactMethods = artifactStore
+    ? buildArtifactRpcMethods({
+        artifactStore,
+        isAuthorizedConversation: isAuthorizedArtifactConv,
+      })
+    : []
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
     remoteTargetStore: options.remoteTargetStore,
     host: options.host,
@@ -165,6 +183,7 @@ export async function startDaemonHttpServer(
         ...mcpOAuth.methods,
         ...previewStore.methods,
         ...deviceMethods,
+        ...artifactMethods,
         ...remoteTargetMethods,
       ],
       log: options.log,
@@ -196,6 +215,17 @@ export async function startDaemonHttpServer(
         getDb: options.getDb,
         servePreview: (token, deviceId, response) =>
           previewStore.servePreview(token, deviceId, response),
+        serveArtifact: artifactStore
+          ? (id, response) =>
+              serveAuthorizedArtifactRequest(
+                {
+                  artifactStore,
+                  isAuthorizedConversation: isAuthorizedArtifactConv,
+                },
+                id,
+                response
+              )
+          : undefined,
       }),
       ticketRoutes: interactive.ticketRoutes,
       cfAccess,

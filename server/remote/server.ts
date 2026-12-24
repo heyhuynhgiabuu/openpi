@@ -148,6 +148,7 @@ async function handleRequest(
       match.route.handler === 'file-logout' ||
       match.route.handler === 'files' ||
       match.route.handler === 'files-preview' ||
+      match.route.handler === 'files-artifact' ||
       match.route.handler === 'files-export'
     ) {
       await dispatchFileRoute(match.route.handler, options, state, request, response, undefined, {

@@ -25,6 +25,7 @@ export const PLAN_MODE_HIDDEN_TOOLS = [
   'edit',
   'subagent_spawn',
   'subagent_message',
+  'artifact_publish',
 ] as const
 
 const ORCHESTRATOR_MANAGED_TOOLS = new Set<string>([

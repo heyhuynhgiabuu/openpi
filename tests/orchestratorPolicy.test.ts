@@ -214,6 +214,7 @@ describe('Orchestrator plan-mode policy enforcement', () => {
           'edit',
           'subagent_spawn',
           'subagent_message',
+          'artifact_publish',
           'enter_plan_mode',
         ],
       })

@@ -4,9 +4,17 @@ import { mergeConversationBranches } from './branches'
 import type { TrackedConversation } from './multiHarnessOps'
 import type { CreateConversationInput, ManagedConversationState } from './multiHarnessTypes'
 import { ASK_EXTENSION_NAME } from './askQuestion'
+import { COCA_ARTIFACT_EXTENSION } from './artifacts'
 import { ORCHESTRATOR_EXTENSION_NAME } from './orchestratorDoc'
 import { createQueuedTexts } from './queued'
 import { SUBAGENTS_EXTENSION_NAME } from './subagentAgents'
+
+const CHILD_EXCLUDED_EXTENSIONS: readonly string[] = [
+  SUBAGENTS_EXTENSION_NAME,
+  ORCHESTRATOR_EXTENSION_NAME,
+  ASK_EXTENSION_NAME,
+  COCA_ARTIFACT_EXTENSION,
+]
 
 export function resolveRegistryExtensions(
   registry: Registry,
@@ -102,11 +110,7 @@ export function createMcpIsolationReconciler(deps: {
     const snap = deps.registry.snapshot()
     const out: Extension[] = []
     if (isChild) {
-      for (const name of [
-        SUBAGENTS_EXTENSION_NAME,
-        ORCHESTRATOR_EXTENSION_NAME,
-        ASK_EXTENSION_NAME,
-      ]) {
+      for (const name of CHILD_EXCLUDED_EXTENSIONS) {
         const ext = snap.extension(name)
         if (ext) out.push(ext)
       }
