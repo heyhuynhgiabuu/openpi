@@ -1,5 +1,5 @@
 import { render } from '@solidjs/web'
-import { flush, onSettled } from 'solid-js'
+import { createSignal, flush, onSettled } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DaemonRpcError, type DaemonClient } from '../src/lib/daemon/daemonClient'
 import {
@@ -56,6 +56,7 @@ vi.mock('../src/components/terminal/TerminalPane', () => ({
   },
 }))
 
+import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 import { TerminalPanel } from '../src/components/terminal/TerminalPanel'
 
 class FakeWs {
@@ -142,21 +143,16 @@ describe('PR 1d Option A on-demand PTY restore & detach', () => {
     await new Promise((r) => setTimeout(r, 0))
     flush()
 
-    // All 6 tabs are listed, yet only tab 1 mounts and attaches (staying within MAX_PTYS_PER_DEVICE = 4).
     const tabButtons = [...host.querySelectorAll<HTMLButtonElement>('.terminal-tab-label')]
     expect(tabButtons).toHaveLength(6)
     expect(attach).toHaveBeenCalledTimes(1)
     expect(attach).toHaveBeenLastCalledWith(sessions[0]?.id)
     expect(create).not.toHaveBeenCalled()
-
-    // Switching to tab 5 detaches tab 1 and attaches tab 5 (still 1 active WS slot).
     tabButtons[4]?.click()
     flush()
     expect(detach).toHaveBeenCalledWith(sessions[0]?.id)
     expect(attach).toHaveBeenCalledTimes(2)
     expect(attach).toHaveBeenLastCalledWith(sessions[4]?.id)
-
-    // Clicking X on hidden tab 3 explicitly kills its persistent PTY.
     const closeButtons = [...host.querySelectorAll<HTMLButtonElement>('.terminal-tab-close')]
     closeButtons[2]?.click()
     flush()
@@ -182,19 +178,7 @@ describe('PR 1d Option A on-demand PTY restore & detach', () => {
       }
     }
     const rpc = vi.fn(async () => ({ killed: true }))
-    const client = {
-      rpc,
-      requestPtyAttachTicket: vi.fn(async (id: string) => ({
-        ok: true as const,
-        ticket: 't',
-        expiresAt: Date.now() + 30_000,
-        ttlSeconds: 30,
-        ptyId: id,
-        wsPath: `/api/v1/pty/${id}/attach`,
-      })),
-      buildPtyAttachWsUrl: (id: string, t: string) =>
-        `ws://localhost:8788/api/v1/pty/${id}/attach?ticket=${t}`,
-    }
+    const client = { rpc, ...STUB_DAEMON_TICKET_METHODS }
     const pty = createWebPtyClient(
       // SAFETY: test double supplies only ticket methods called by `createWebPtyClient`.
       client as unknown as DaemonClient,
@@ -260,18 +244,30 @@ describe('PR 1d Option A on-demand PTY restore & detach', () => {
     })
     const host = document.createElement('div')
     document.body.appendChild(host)
+    const [livePtyId, setLivePtyId] = createSignal<string | undefined>(ptyId)
     const dispose = render(
       () => (
-        <TerminalPane id="t1" ptyId={ptyId} cwd="/repo" isVisible onPtyIdChange={onPtyIdChange} />
+        <TerminalPane
+          id="t1"
+          ptyId={livePtyId()}
+          cwd="/repo"
+          isVisible
+          onPtyIdChange={onPtyIdChange}
+        />
       ),
       host
     )
     await Promise.resolve()
+    // Simulate workspace switch clearing tab()?.ptyId before unmount cleanup reads props.ptyId.
+    setLivePtyId(undefined)
+    flush()
     dispose()
     flush()
+    expect(detach).toHaveBeenCalledTimes(1)
     expect(detach).toHaveBeenCalledWith(ptyId)
     deferred.resolve?.(ptyId)
     await new Promise((r) => setTimeout(r, 0))
+    expect(detach).toHaveBeenCalledTimes(1)
     expect(close).not.toHaveBeenCalled()
 
     const setMode = (err: Error) => {

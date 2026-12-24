@@ -94,7 +94,8 @@ export function TerminalPane(props: Props) {
 
   onSettled(() => {
     let disposed = false
-    let attachingExisting = false
+    let attachingPtyId: string | null = null
+    let detachedPtyId: string | null = null
     let onDataDisposable: { dispose: () => void } | null = null
     let onTitleDisposable: { dispose: () => void } | null = null
     let unsubData: (() => void) | null = null
@@ -172,13 +173,14 @@ export function TerminalPane(props: Props) {
 
       const { cols, rows } = nextTerm
       const ptyApi = window.openpi.pty
-      attachingExisting = Boolean(props.ptyId && ptyApi.attach)
-      let createdNew = !attachingExisting
+      const initialPtyId = props.ptyId
+      attachingPtyId = initialPtyId && ptyApi.attach ? initialPtyId : null
+      let createdNew = !attachingPtyId
       const connectPty =
-        props.ptyId && ptyApi.attach
-          ? ptyApi.attach(props.ptyId).catch((e: unknown) => {
+        initialPtyId && ptyApi.attach
+          ? ptyApi.attach(initialPtyId).catch((e: unknown) => {
               if (!disposed && isPtyNotFoundError(e)) {
-                attachingExisting = false
+                attachingPtyId = null
                 createdNew = true
                 return ptyApi.create(props.cwd, cols, rows)
               }
@@ -187,10 +189,11 @@ export function TerminalPane(props: Props) {
           : ptyApi.create(props.cwd, cols, rows)
       connectPty
         .then((id) => {
-          attachingExisting = false
+          attachingPtyId = null
           if (disposed) {
-            if (!createdNew && ptyApi.detach) ptyApi.detach(id)
-            else void ptyApi.close(id)
+            if (!createdNew && ptyApi.detach) {
+              if (detachedPtyId !== id) ptyApi.detach(id)
+            } else void ptyApi.close(id)
             return
           }
           ptyId = id
@@ -211,7 +214,7 @@ export function TerminalPane(props: Props) {
           if (ptyApi.detach) props.onPtyIdChange?.(props.id, id)
         })
         .catch((err: unknown) => {
-          attachingExisting = false
+          attachingPtyId = null
           if (!disposed) nextTerm.write(`\r\n[Failed to open terminal: ${String(err)}]\r\n`)
         })
     }
@@ -225,9 +228,11 @@ export function TerminalPane(props: Props) {
       clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()
-      const detachTarget = ptyId ?? (attachingExisting ? (props.ptyId ?? null) : null)
-      if (window.openpi.pty.detach && detachTarget) window.openpi.pty.detach(detachTarget)
-      else if (ptyId) void window.openpi.pty.close(ptyId)
+      const detachTarget = ptyId ?? attachingPtyId
+      if (window.openpi.pty.detach && detachTarget) {
+        detachedPtyId = detachTarget
+        window.openpi.pty.detach(detachTarget)
+      } else if (ptyId) void window.openpi.pty.close(ptyId)
       ptyId = null
       webglAddon?.dispose()
       nextTerm.dispose()
@@ -251,9 +256,7 @@ export function TerminalPane(props: Props) {
       try {
         fitAddon.fit()
         if (ptyId) window.openpi.pty.resize(ptyId, term.cols, term.rows)
-      } catch {
-        // ignore transient resize failures while the terminal is hidden.
-      }
+      } catch {}
     }
   })
 
@@ -264,21 +267,14 @@ export function TerminalPane(props: Props) {
       if (!fitAddon || !term || !containerRef.offsetWidth || !containerRef.offsetHeight) return
       try {
         fitAddon.fit()
-        if (ptyId) {
-          window.openpi.pty.resize(ptyId, term.cols, term.rows)
-        }
-      } catch {
-        // ignore transient fit failures while the panel is animating or hidden.
-      }
+        if (ptyId) window.openpi.pty.resize(ptyId, term.cols, term.rows)
+      } catch {}
     }
-
     const animationFrame = requestAnimationFrame(fit)
     const timer = setTimeout(fit, 80)
     const observer = new ResizeObserver(fit)
     observer.observe(containerRef)
-
     if (containerRef.parentElement) observer.observe(containerRef.parentElement)
-
     return () => {
       cancelAnimationFrame(animationFrame)
       clearTimeout(timer)

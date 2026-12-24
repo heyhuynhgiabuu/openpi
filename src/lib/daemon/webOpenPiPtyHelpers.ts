@@ -58,6 +58,34 @@ export function isPtyNotFoundError(err: unknown): boolean {
   return err instanceof DaemonRpcError && (err.status === 404 || err.code === 'pty_not_found')
 }
 
+export interface PtyClientEntry {
+  ws: WebSocket
+  ready: boolean
+  closed: boolean
+  remoteClosed: boolean
+  exitedRemotely: boolean
+  exitEmitted: boolean
+  needsClear: boolean
+  pendingData: string[]
+  pendingExitCode: number | null
+  flushTimer: ReturnType<typeof setTimeout> | null
+}
+
+export function createPtyClientEntry(ws: WebSocket, needsClear: boolean): PtyClientEntry {
+  return {
+    ws,
+    ready: false,
+    closed: false,
+    remoteClosed: false,
+    exitedRemotely: false,
+    exitEmitted: false,
+    needsClear,
+    pendingData: [],
+    pendingExitCode: null,
+    flushTimer: null,
+  }
+}
+
 export function reconnectDelayMs(attempt: number): number {
   return 500 * Math.min(8, 2 ** attempt)
 }

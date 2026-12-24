@@ -3,31 +3,20 @@ import type { PtyData, PtyExit } from '../ipc'
 import type { DaemonClient } from './daemonClient'
 import { runtimeCapabilities } from './runtimeCapabilities'
 import {
+  createPtyClientEntry,
   isPtyNotFoundError,
   MAX_RECONNECT_ATTEMPTS,
   ptyInfoSchema,
   reconnectDelayMs,
   serverMessageSchema,
   splitSurrogateSafeChunks,
+  type PtyClientEntry,
   type WebPtyClient,
   type WebPtyClientOptions,
   type WebPtyInfo,
 } from './webOpenPiPtyHelpers'
 
 export type { WebPtyClient, WebPtyClientOptions, WebPtyInfo }
-
-interface PtyClientEntry {
-  ws: WebSocket
-  ready: boolean
-  closed: boolean
-  remoteClosed: boolean
-  exitedRemotely: boolean
-  exitEmitted: boolean
-  needsClear: boolean
-  pendingData: string[]
-  pendingExitCode: number | null
-  flushTimer: ReturnType<typeof setTimeout> | null
-}
 
 /** Browser adapter for `OpenPiAPI['pty']`; `dispose()` detaches, dropped WS reconnects, `close()` kills. */
 export function createWebPtyClient(
@@ -46,20 +35,20 @@ export function createWebPtyClient(
   let disposed = false
 
   const emitData = (id: string, data: string): void => {
-    for (const listener of [...dataListeners]) listener({ id, data })
+    for (const cb of [...dataListeners]) cb({ id, data })
   }
   const emitExit = (id: string, code: number): void => {
-    for (const listener of [...exitListeners]) listener({ id, code })
+    for (const cb of [...exitListeners]) cb({ id, code })
   }
   const clearReconnect = (id: string): void => {
-    const timer = reconnecting.get(id)
-    if (timer !== undefined) clearTimeout(timer)
+    const t = reconnecting.get(id)
+    if (t !== undefined) clearTimeout(t)
     reconnecting.delete(id)
   }
-  const sendJson = (entry: PtyClientEntry, payload: Record<string, unknown>): void => {
-    if (entry.closed || entry.ws.readyState !== WsCtor.OPEN) return
+  const sendJson = (e: PtyClientEntry, payload: Record<string, unknown>): void => {
+    if (e.closed || e.ws.readyState !== WsCtor.OPEN) return
     try {
-      entry.ws.send(JSON.stringify(payload))
+      e.ws.send(JSON.stringify(payload))
     } catch {}
   }
   const closeWs = (ws: WebSocket): void => {
@@ -111,18 +100,7 @@ export function createWebPtyClient(
     const isDisposedOrStale = () => disposed || gen !== genOf(ptyId)
     if (isDisposedOrStale()) throw new Error('Terminal client has been disposed')
     const ws = new WsCtor(client.buildPtyAttachWsUrl(ptyId, ticketRes.ticket))
-    const entry: PtyClientEntry = {
-      ws,
-      ready: false,
-      closed: false,
-      remoteClosed: false,
-      exitedRemotely: false,
-      exitEmitted: false,
-      needsClear: isReconnect,
-      pendingData: [],
-      pendingExitCode: null,
-      flushTimer: null,
-    }
+    const entry = createPtyClientEntry(ws, isReconnect)
     const pushData = (raw: string): void => {
       const chunk = entry.needsClear ? `\x1b[2J\x1b[H${raw}` : raw
       entry.needsClear = false
@@ -154,11 +132,16 @@ export function createWebPtyClient(
 
     await new Promise<void>((resolve, reject) => {
       let settled = false
+      const dropConn = () => {
+        const s = connecting.get(ptyId)
+        s?.delete(abortConnecting)
+        if (s && s.size === 0) connecting.delete(ptyId)
+      }
       const abortConnecting = (): void => {
         if (settled) return
         settled = true
         entry.closed = true
-        connecting.get(ptyId)?.delete(abortConnecting)
+        dropConn()
         closeWs(ws)
         reject(new Error('Terminal client has been disposed'))
       }
@@ -168,7 +151,7 @@ export function createWebPtyClient(
       ws.addEventListener('open', () => {
         if (settled) return
         settled = true
-        connecting.get(ptyId)?.delete(abortConnecting)
+        dropConn()
         if (disposed || gen !== genOf(ptyId)) {
           entry.closed = true
           closeWs(ws)
@@ -218,7 +201,7 @@ export function createWebPtyClient(
         if (!settled) {
           settled = true
           entry.closed = true
-          connecting.get(ptyId)?.delete(abortConnecting)
+          dropConn()
           reject(new Error('Failed to connect terminal WebSocket'))
           return
         }
@@ -228,13 +211,14 @@ export function createWebPtyClient(
         if (!settled) {
           settled = true
           entry.closed = true
-          connecting.get(ptyId)?.delete(abortConnecting)
+          dropConn()
           reject(new Error('Terminal WebSocket closed before opening'))
           return
         }
         handleDrop()
       })
     })
+    if (isDisposedOrStale()) throw new Error('Terminal client has been disposed')
     return ptyId
   }
 
