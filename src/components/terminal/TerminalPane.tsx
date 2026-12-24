@@ -25,11 +25,8 @@ interface Props {
   isVisible: boolean
   onExit?: (id: string) => void
   onPtyIdChange?: (id: string, ptyId: string) => void
-  /** Called when shell integration reports a cwd change. */
   onCwdChange?: (id: string, cwd: string) => void
-  /** Called when xterm receives an OSC 0/2 title change. */
   onTitleChange?: (id: string, title: string) => void
-  /** Called when the user sends selected terminal output to the composer. */
   onSendSelectionToChat?: (id: string, text: string) => void
 }
 
@@ -97,22 +94,20 @@ export function TerminalPane(props: Props) {
 
   onSettled(() => {
     let disposed = false
+    let attachingExisting = false
     let onDataDisposable: { dispose: () => void } | null = null
     let onTitleDisposable: { dispose: () => void } | null = null
     let unsubData: (() => void) | null = null
     let unsubExit: (() => void) | null = null
-
-    const fontSize = TERMINAL_FONT_SIZE
     const nextTerm = new Terminal({
       theme: terminalThemeFor(getActiveColorScheme()),
       fontFamily: buildTerminalFontStack(''),
-      fontSize,
+      fontSize: TERMINAL_FONT_SIZE,
       lineHeight: 1.12,
       letterSpacing: 0,
       fontWeight: 400,
       fontWeightBold: 600,
       cursorStyle: 'block',
-
       cursorBlink: true,
       scrollback: 5000,
       customGlyphs: true,
@@ -177,18 +172,28 @@ export function TerminalPane(props: Props) {
 
       const { cols, rows } = nextTerm
       const ptyApi = window.openpi.pty
+      attachingExisting = Boolean(props.ptyId && ptyApi.attach)
+      let createdNew = !attachingExisting
       const connectPty =
         props.ptyId && ptyApi.attach
           ? ptyApi.attach(props.ptyId).catch((e: unknown) => {
-              if (!disposed && isPtyNotFoundError(e)) return ptyApi.create(props.cwd, cols, rows)
+              if (!disposed && isPtyNotFoundError(e)) {
+                attachingExisting = false
+                createdNew = true
+                return ptyApi.create(props.cwd, cols, rows)
+              }
               throw e
             })
           : ptyApi.create(props.cwd, cols, rows)
       connectPty
         .then((id) => {
-          if (disposed) return void ptyApi.close(id)
+          attachingExisting = false
+          if (disposed) {
+            if (!createdNew && ptyApi.detach) ptyApi.detach(id)
+            else void ptyApi.close(id)
+            return
+          }
           ptyId = id
-          if (ptyApi.detach) props.onPtyIdChange?.(props.id, id)
           ptyApi.resize(id, nextTerm.cols, nextTerm.rows)
           onDataDisposable = nextTerm.onData((data) => ptyId && ptyApi.write(ptyId, data))
           unsubData = ptyApi.onData(({ id: msgId, data }) => {
@@ -197,24 +202,20 @@ export function TerminalPane(props: Props) {
             if (parsed.cwd) props.onCwdChange?.(props.id, parsed.cwd)
             if (parsed.data) nextTerm.write(parsed.data)
           })
-
-          unsubExit = window.openpi.pty.onExit(({ id: msgId }) => {
-            if (msgId === ptyId) {
-              nextTerm.write('\r\n[Process exited]\r\n')
-              ptyId = null
-              props.onExit?.(props.id)
-            }
+          unsubExit = ptyApi.onExit(({ id: msgId }) => {
+            if (msgId !== ptyId) return
+            nextTerm.write('\r\n[Process exited]\r\n')
+            ptyId = null
+            props.onExit?.(props.id)
           })
+          if (ptyApi.detach) props.onPtyIdChange?.(props.id, id)
         })
         .catch((err: unknown) => {
-          if (!disposed) {
-            nextTerm.write(`\r\n[Failed to create terminal: ${String(err)}]\r\n`)
-          }
+          attachingExisting = false
+          if (!disposed) nextTerm.write(`\r\n[Failed to open terminal: ${String(err)}]\r\n`)
         })
     }
-
     void startTerminal()
-
     return () => {
       disposed = true
       onDataDisposable?.dispose()
@@ -224,10 +225,9 @@ export function TerminalPane(props: Props) {
       clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()
-      if (ptyId) {
-        if (window.openpi.pty.detach) window.openpi.pty.detach(ptyId)
-        else void window.openpi.pty.close(ptyId)
-      }
+      const detachTarget = ptyId ?? (attachingExisting ? (props.ptyId ?? null) : null)
+      if (window.openpi.pty.detach && detachTarget) window.openpi.pty.detach(detachTarget)
+      else if (ptyId) void window.openpi.pty.close(ptyId)
       ptyId = null
       webglAddon?.dispose()
       nextTerm.dispose()

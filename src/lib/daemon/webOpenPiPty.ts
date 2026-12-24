@@ -40,7 +40,7 @@ export function createWebPtyClient(
   const closeGens = new Map<string, number>()
   const lastDims = new Map<string, { cols: number; rows: number }>()
   const genOf = (id: string): number => closeGens.get(id) ?? 0
-  const connecting = new Set<() => void>()
+  const connecting = new Map<string, Set<() => void>>()
   const dataListeners = new Set<(payload: PtyData) => void>()
   const exitListeners = new Set<(payload: PtyExit) => void>()
   let disposed = false
@@ -90,12 +90,9 @@ export function createWebPtyClient(
       if (disposed || entries.has(ptyId) || gen !== genOf(ptyId)) return
       void openAttached(ptyId, true, gen).catch((err: unknown) => {
         if (disposed || gen !== genOf(ptyId)) return
-        if (isPtyNotFoundError(err)) {
-          lastDims.delete(ptyId)
-          emitExit(ptyId, -1)
-          return
-        }
-        scheduleReconnect(ptyId, attempt + 1, gen)
+        if (!isPtyNotFoundError(err)) return scheduleReconnect(ptyId, attempt + 1, gen)
+        lastDims.delete(ptyId)
+        emitExit(ptyId, -1)
       })
     }, reconnectDelayMs(attempt))
     reconnecting.set(ptyId, timer)
@@ -161,15 +158,17 @@ export function createWebPtyClient(
         if (settled) return
         settled = true
         entry.closed = true
-        connecting.delete(abortConnecting)
+        connecting.get(ptyId)?.delete(abortConnecting)
         closeWs(ws)
         reject(new Error('Terminal client has been disposed'))
       }
-      connecting.add(abortConnecting)
+      const connSet = connecting.get(ptyId) ?? new Set<() => void>()
+      connSet.add(abortConnecting)
+      connecting.set(ptyId, connSet)
       ws.addEventListener('open', () => {
         if (settled) return
         settled = true
-        connecting.delete(abortConnecting)
+        connecting.get(ptyId)?.delete(abortConnecting)
         if (disposed || gen !== genOf(ptyId)) {
           entry.closed = true
           closeWs(ws)
@@ -219,7 +218,7 @@ export function createWebPtyClient(
         if (!settled) {
           settled = true
           entry.closed = true
-          connecting.delete(abortConnecting)
+          connecting.get(ptyId)?.delete(abortConnecting)
           reject(new Error('Failed to connect terminal WebSocket'))
           return
         }
@@ -229,7 +228,7 @@ export function createWebPtyClient(
         if (!settled) {
           settled = true
           entry.closed = true
-          connecting.delete(abortConnecting)
+          connecting.get(ptyId)?.delete(abortConnecting)
           reject(new Error('Terminal WebSocket closed before opening'))
           return
         }
@@ -243,6 +242,8 @@ export function createWebPtyClient(
     closeGens.set(id, genOf(id) + 1)
     clearReconnect(id)
     lastDims.delete(id)
+    for (const abort of [...(connecting.get(id) ?? [])]) abort()
+    connecting.delete(id)
     const entry = entries.get(id)
     if (entry) teardownEntry(id, entry, killRemote)
     else if (killRemote) void client.rpc('pty.kill', { ptyId: id }).catch(() => undefined)
@@ -287,7 +288,7 @@ export function createWebPtyClient(
       disposed = true
       for (const timer of reconnecting.values()) clearTimeout(timer)
       reconnecting.clear()
-      for (const abort of [...connecting]) abort()
+      for (const set of connecting.values()) for (const abort of [...set]) abort()
       connecting.clear()
       for (const [id, entry] of [...entries]) teardownEntry(id, entry, false)
       dataListeners.clear()

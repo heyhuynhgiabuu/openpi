@@ -39,7 +39,7 @@ export function createTerminalTab(cwd: string, nextId: () => string): TermTab {
 }
 
 export function setTerminalTabPtyId(tabs: TermTab[], id: string, ptyId: string): TermTab[] {
-  return tabs.map((t) => (t.id === id && t.ptyId !== ptyId ? { ...t, ptyId } : t))
+  return tabs.map((t) => (t.id === id && t.ptyId !== ptyId ? { ...t, ptyId, exited: false } : t))
 }
 
 export function dropMismatchedWorkspaceTabs(tabs: TermTab[], cwd: string) {
