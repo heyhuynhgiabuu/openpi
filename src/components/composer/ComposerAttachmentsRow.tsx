@@ -8,28 +8,34 @@ import {
   removePendingAttachment,
   trackPendingUpload,
 } from '../../lib/pendingAttachments'
+import { isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 
-export function ComposerAttachmentsRow(props: { conversationId: number | null }) {
+export function ComposerAttachmentsRow(props: {
+  conversationId: number | null
+  cwd?: string | null
+}) {
   const [error, setError] = createSignal<string | null>(null)
   const [savedItems, setSavedItems] = createSignal<ConversationAttachment[]>([])
   let inputRef: HTMLInputElement | undefined
   let loadSeq = 0
 
+  const isRemote = () => isRemoteWorkspaceKey(props.cwd)
   const uploading = () => getUploadingAttachmentCount(props.conversationId) > 0
   const canUpload = () =>
     props.conversationId !== null &&
+    !isRemote() &&
     typeof window.openpi?.uploadConversationAttachment === 'function'
 
-  const refreshSaved = (convId: number | null) => {
+  const refreshSaved = (convId: number | null, remote = isRemote()) => {
     const list = window.openpi?.listConversationAttachments
     const seq = ++loadSeq
-    if (convId === null || typeof list !== 'function') {
+    if (convId === null || remote || typeof list !== 'function') {
       setSavedItems([])
       return
     }
     void list(convId)
       .then((items) => {
-        if (seq === loadSeq && props.conversationId === convId) setSavedItems(items)
+        if (seq === loadSeq && props.conversationId === convId && !isRemote()) setSavedItems(items)
       })
       .catch(() => {
         if (seq === loadSeq && props.conversationId === convId) setSavedItems([])
@@ -38,9 +44,10 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
 
   createTrackedEffect(() => {
     const convId = props.conversationId
+    const remote = isRemote()
     setError(null)
     setSavedItems([])
-    refreshSaved(convId)
+    refreshSaved(convId, remote)
   })
 
   const pendingItems = createMemo(() => getPendingAttachments(props.conversationId))
@@ -52,7 +59,7 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
   const handleFiles = async (files: FileList | null) => {
     const convId = props.conversationId
     const upload = window.openpi?.uploadConversationAttachment
-    if (!files || files.length === 0 || convId === null || !upload) return
+    if (!files || files.length === 0 || convId === null || isRemote() || !upload) return
     setError(null)
     const batch = (async () => {
       for (const file of Array.from(files)) {

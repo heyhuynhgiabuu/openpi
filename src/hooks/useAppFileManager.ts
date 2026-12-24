@@ -9,6 +9,7 @@ import {
   waitForPendingUploads,
 } from '../lib/pendingAttachments'
 import { makeDiffPreviewTab } from '../lib/previewTabs'
+import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import { useImageAttachments } from './useImageAttachments'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
 import {
@@ -21,7 +22,7 @@ import { usePreviewTabs } from './usePreviewTabs'
 interface UseAppFileManagerOptions {
   cwd: () => string
   input: () => string
-  send: (prefix?: string, images?: PromptImage[]) => void
+  send: (prefix?: string, images?: PromptImage[]) => Promise<void> | void
   /** Stable identity of the active conversation — a send abandons ship when it changes mid-flight. */
   sessionKey?: () => string | null
   onTabActivated?: () => void
@@ -127,24 +128,32 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
 
   const key = () => options.sessionKey?.() ?? null
 
+  const inFlightSendSessions = new Set<string | null>()
+
   const handleSend = async () => {
     const originSession = key()
-    await imageCtx.waitForPending()
-    const convId = parseConversationIdFromSessionKey(originSession)
-    if (hasActivePendingUploads(convId)) await waitForPendingUploads(convId)
-    if (key() !== originSession) return
-    const hasContext =
-      loadedSkills().length > 0 ||
-      attachedFiles().length > 0 ||
-      lineComments().length > 0 ||
-      terminalSelections().length > 0 ||
-      imageCtx.hasImages() ||
-      hasPendingAttachmentsForSession(originSession)
-    if (!options.input().trim() && !hasContext) return
-    const prefix = await collectContextPrefix(originSession)
-    if (prefix === null) return
-    const images = imageCtx.consumeImages()
-    options.send(prefix || undefined, images.length > 0 ? images : undefined)
+    if (inFlightSendSessions.has(originSession)) return
+    inFlightSendSessions.add(originSession)
+    try {
+      await imageCtx.waitForPending()
+      const convId = parseConversationIdFromSessionKey(originSession)
+      if (hasActivePendingUploads(convId)) await waitForPendingUploads(convId)
+      if (key() !== originSession) return
+      const hasContext =
+        loadedSkills().length > 0 ||
+        attachedFiles().length > 0 ||
+        lineComments().length > 0 ||
+        terminalSelections().length > 0 ||
+        imageCtx.hasImages() ||
+        (!isRemoteWorkspaceKey(options.cwd()) && hasPendingAttachmentsForSession(originSession))
+      if (!options.input().trim() && !hasContext) return
+      const prefix = await collectContextPrefix(originSession)
+      if (prefix === null) return
+      const images = imageCtx.consumeImages()
+      await options.send(prefix || undefined, images.length > 0 ? images : undefined)
+    } finally {
+      inFlightSendSessions.delete(originSession)
+    }
   }
 
   const toggleHiddenModel = (key: string) => {

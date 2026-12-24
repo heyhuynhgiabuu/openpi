@@ -11,6 +11,7 @@ import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
+import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 import { serveAuthorizedAttachmentRequest } from './attachmentServe'
 import type { ConversationAttachmentStore } from './attachmentStore'
 import type { SessionSearchIndex } from '../server/session/sessionSearchIndex'
@@ -119,9 +120,14 @@ export async function startDaemonHttpServer(
       !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
     )
   }
+  const isAuthorizedLocalAttachmentConv = (conversationId: number): boolean =>
+    isAuthorizedActiveConv(conversationId) &&
+    !isRemoteWorkspaceKey(
+      options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
+    )
   const attachmentMethods = buildAttachmentRpcMethods({
     attachmentStore: interactive.attachments,
-    isAuthorizedConversation: isAuthorizedActiveConv,
+    isAuthorizedConversation: isAuthorizedLocalAttachmentConv,
   })
   const deviceMethods = buildDeviceRpcMethods({
     auth: options.auth,
@@ -241,7 +247,7 @@ export async function startDaemonHttpServer(
           serveAuthorizedAttachmentRequest(
             {
               attachmentStore: interactive.attachments,
-              isAuthorizedConversation: isAuthorizedActiveConv,
+              isAuthorizedConversation: isAuthorizedLocalAttachmentConv,
             },
             convIdParam,
             idParam,

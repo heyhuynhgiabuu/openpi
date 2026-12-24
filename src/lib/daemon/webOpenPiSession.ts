@@ -39,6 +39,7 @@ import {
 import type { WebTabState } from './webOpenPiState'
 import { formatAttachedFilesPromptBlock } from '../ipc/attachments'
 import { restorePendingAttachments, waitAndTakePendingAttachments } from '../pendingAttachments'
+import { isRemoteWorkspaceKey } from '../workspaceLocation'
 import { uploadPromptImages } from './webOpenPiUploads'
 
 function requireActiveConversationId(state: WebTabState): number {
@@ -70,7 +71,10 @@ export function createWebSessionMethods(
     images?: PromptImage[]
   ): Promise<void> => {
     const conversationId = requireActiveConversationId(state)
-    const pendingFiles = await waitAndTakePendingAttachments(conversationId)
+    const pendingFiles =
+      isRemoteWorkspaceKey(state.activeCwd) || isRemoteWorkspaceKey(state.activeRootCwd)
+        ? []
+        : await waitAndTakePendingAttachments(conversationId)
     const filesBlock = formatAttachedFilesPromptBlock(pendingFiles)
     const params: Record<string, unknown> = {
       conversationId,
@@ -277,12 +281,8 @@ export function createWebSessionMethods(
     },
     getSessionInfo: async (): Promise<SessionInfo | null> => null,
     copyLastAssistantText: async (): Promise<string | null> => null,
-    subscribeConversationView: async (conversationId: number): Promise<void> => {
-      state.openConversationStream(conversationId)
-    },
-    unsubscribeConversationView: async (conversationId: number): Promise<void> => {
-      state.closeConversationStream(conversationId)
-    },
+    subscribeConversationView: async (id: number) => state.openConversationStream(id),
+    unsubscribeConversationView: async (id: number) => state.closeConversationStream(id),
     loadOlderConversationEntries: (
       conversationId: number,
       beforeEntryId: number,

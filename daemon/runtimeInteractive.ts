@@ -10,6 +10,7 @@ import {
   ATTACHMENT_MAX_FILE_BYTES,
   attachmentTicketRequestSchema,
 } from '../src/lib/ipc/attachments'
+import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 import { isBlockedAttachmentFile } from './attachmentMime'
 import { handleAttachmentPutStream } from './attachmentHttp'
 import { ConversationAttachmentStore } from './attachmentStore'
@@ -94,6 +95,10 @@ export function createInteractiveDaemonHandles(
       !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
     )
   }
+  const isRemoteConv = (conversationId: number): boolean =>
+    isRemoteWorkspaceKey(
+      options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
+    )
   const ptyWs = new PtyWsServer({
     isControlEnabled: options.isControlEnabled,
     isDeviceActive,
@@ -184,6 +189,9 @@ export function createInteractiveDaemonHandles(
       if (!isAuthorizedConv(parsed.data.conversationId)) {
         return { status: 404, body: { error: 'not_found' } }
       }
+      if (isRemoteConv(parsed.data.conversationId)) {
+        return { status: 400, body: { error: 'remote_attachments_unsupported' } }
+      }
       const mimeType = parsed.data.mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
       if (isBlockedAttachmentFile(parsed.data.fileName, mimeType)) {
         return { status: 415, body: { error: 'unsupported_media_type' } }
@@ -214,7 +222,7 @@ export function createInteractiveDaemonHandles(
           attachments,
           isControlEnabled: options.isControlEnabled,
           isDeviceActive,
-          isAuthorizedConversation: isAuthorizedConv,
+          isAuthorizedConversation: (id) => isAuthorizedConv(id) && !isRemoteConv(id),
         },
         ticket,
         request,

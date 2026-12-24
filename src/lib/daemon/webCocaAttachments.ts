@@ -6,6 +6,7 @@ import {
   type ConversationAttachment,
 } from '../ipc/attachments'
 import type { OpenPiAPI } from '../ipc/api'
+import { isRemoteWorkspaceKey } from '../workspaceLocation'
 import type { WebTabState } from './webOpenPiState'
 
 const uploadResponseSchema = z.object({
@@ -76,6 +77,12 @@ export function createWebAttachmentMethods(state: WebTabState) {
       conversationId: number,
       file: File
     ): Promise<ConversationAttachment> => {
+      if (
+        state.activeConversationId === conversationId &&
+        (isRemoteWorkspaceKey(state.activeCwd) || isRemoteWorkspaceKey(state.activeRootCwd))
+      ) {
+        throw new Error('File uploads are not supported for remote SSH conversations')
+      }
       const mimeType = resolveUploadAttachmentMime(file.name, file.type)
       const ticketRes = await state.client.requestJsonTicket(
         '/api/attachments/ticket',

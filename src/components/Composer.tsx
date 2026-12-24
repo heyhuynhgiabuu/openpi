@@ -1,6 +1,7 @@
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
 import { getPendingOrUploadingCount } from '../lib/pendingAttachments'
 import { terminalSelections } from '../lib/terminalSelection'
+import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
 import { SkillPicker, SlashCommandPicker } from './composer/CommandPicker'
 import { ComposerAttachmentsRow } from './composer/ComposerAttachmentsRow'
 import { ComposerChipsRow } from './composer/ComposerChipsRow'
@@ -200,7 +201,7 @@ export const Composer: Component<ComposerProps> = (props) => {
             attachedImages={props.attachedImages}
             onRemoveImage={props.onRemoveImage}
           />
-          <ComposerAttachmentsRow conversationId={props.conversationId ?? null} />
+          <ComposerAttachmentsRow conversationId={props.conversationId ?? null} cwd={props.cwd} />
 
           <ShellBanner shellMode={shellMode()} onCancel={() => setShellMode(false)} />
 
@@ -231,7 +232,10 @@ export const Composer: Component<ComposerProps> = (props) => {
             cwd={props.cwd}
             attachedPaths={attachedSet()}
             attachedFilesCount={
-              props.attachedFiles.length + getPendingOrUploadingCount(props.conversationId ?? null)
+              props.attachedFiles.length +
+              (isRemoteWorkspaceKey(props.cwd)
+                ? 0
+                : getPendingOrUploadingCount(props.conversationId ?? null))
             }
             lineCommentsCount={props.lineComments.length}
             terminalSelectionsCount={terminalSelectionsCount()}
