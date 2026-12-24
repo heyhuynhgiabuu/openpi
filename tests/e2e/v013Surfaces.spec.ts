@@ -163,12 +163,12 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
 
     // Open sandboxed artifact iframe before and after reload, and verify HTTP CSP headers.
     const openArtifactFromGroup = async () => {
-      const summaryBtn = page.locator('button.tool-group-summary').first()
-      await expect(summaryBtn).toBeVisible({ timeout: 10_000 })
-      if ((await summaryBtn.getAttribute('aria-expanded')) === 'false') {
-        await summaryBtn.click()
-      }
-      await page.getByRole('button', { name: 'Open artifact' }).click()
+      const turn = page.locator('.assistant-message-row').filter({ hasText: FTS_TOKEN })
+      const toggle = turn.getByRole('button', { name: /Used 2 tools/i })
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 10_000 })
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await turn.getByRole('button', { name: 'Open artifact' }).click()
     }
     await openArtifactFromGroup()
     const iframe = page.locator('iframe[sandbox="allow-scripts"]')
