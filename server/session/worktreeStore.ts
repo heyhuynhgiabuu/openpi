@@ -1,5 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
+import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { isWorktree, removeWorktree } from '../git/worktree'
+import { verifyWorkspaceTrustManifest } from '../services/workspaceTrustManifest'
 import { canonicalizePath } from './sessionEntryUtils'
 
 export interface SessionWorktreeRecord {
@@ -119,4 +121,37 @@ export async function resolveReplacementCwd(
   if (!db || !sessionPath) return fallbackCwd
   const wt = await getSessionWorktree(db, sessionPath)
   return wt?.rootCwd ?? fallbackCwd
+}
+
+export async function loadLiveWorktreeRootMap(db: SqliteDatabase): Promise<Map<string, string>> {
+  const map = new Map<string, string>()
+  for (const wt of await listLiveSessionWorktrees(db)) {
+    map.set(canonicalizePath(wt.worktreePath), canonicalizePath(wt.rootCwd))
+  }
+  return map
+}
+
+export function evaluateWorkspaceTrust(
+  cwd: string,
+  trustedWorkspaces: ReadonlyMap<string, string | null>,
+  worktreeRoots: ReadonlyMap<string, string>
+): { trusted: boolean; changedKinds: string[] } {
+  const canonical = canonicalizePath(cwd)
+  if (trustedWorkspaces.has(canonical)) {
+    if (isRemoteWorkspaceKey(canonical)) return { trusted: true, changedKinds: [] }
+    const res = verifyWorkspaceTrustManifest(trustedWorkspaces.get(canonical) ?? null, canonical)
+    return { trusted: res.valid, changedKinds: res.changedKinds }
+  }
+  const rootCwd = worktreeRoots.get(canonical)
+  if (!rootCwd || !trustedWorkspaces.has(rootCwd) || !isWorktree(canonical)) {
+    return { trusted: false, changedKinds: [] }
+  }
+  if (isRemoteWorkspaceKey(rootCwd)) return { trusted: false, changedKinds: [] }
+  const storedJson = trustedWorkspaces.get(rootCwd) ?? null
+  const rootRes = verifyWorkspaceTrustManifest(storedJson, rootCwd)
+  const wtRes = verifyWorkspaceTrustManifest(storedJson, canonical)
+  return {
+    trusted: rootRes.valid && wtRes.valid,
+    changedKinds: wtRes.valid ? rootRes.changedKinds : wtRes.changedKinds,
+  }
 }

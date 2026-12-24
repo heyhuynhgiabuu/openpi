@@ -93,6 +93,7 @@ export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLif
           ),
         async (targetIds) => {
           for (const dp of paths) await cleanupSessionWorktree(deps.sessionIndex.database, dp)
+          await deps.sessionIndex.refreshWorktreeRoots()
           for (const id of targetIds) deps.onConversationDeleted?.(id)
         }
       )

@@ -94,6 +94,9 @@ export function buildSessionRpcMethods(
           const canonical = await assertRegisteredWorkspace(deps, cwd)
           const res = await deps.sessionIndex.setWorkspaceTrust(canonical, trusted)
           await deps.host.onWorkspaceTrustChanged(canonical)
+          for (const wt of deps.sessionIndex.listLiveWorktreePathsForRoot(canonical)) {
+            await deps.host.onWorkspaceTrustChanged(wt)
+          }
           return res
         }
       ),

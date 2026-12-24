@@ -160,6 +160,7 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
           branchName: validWt.branchName,
           createdAt: Date.now(),
         })
+        await deps.sessionIndex.refreshWorktreeRoots()
       }
       const now = new Date().toISOString()
       const [agent, stats] = await Promise.all([

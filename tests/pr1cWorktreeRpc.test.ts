@@ -136,6 +136,7 @@ async function setupEnv(opts?: {
     createBackgroundConversation: createBackground,
     openConversationMeta: (id: number) => convOps.openConversationMeta(id),
     abortConversation: async () => undefined,
+    onWorkspaceTrustChanged: async () => undefined,
     removeActivityEntry: async () => null,
     restoreActivityEntry: async () => undefined,
   } as unknown as DurableMainHost
@@ -193,6 +194,17 @@ describe('PR 1c daemon sessions.createWorktree RPC', () => {
     fs.symlinkSync(symTarget, symStore)
     const symlinked = await setupEnv({ worktreeStoreDir: symStore })
     expect((await send(symlinked.rpc, { cwd: symlinked.repoDir })).status).toBe(403)
+
+    const symAncestor = await setupEnv({ worktreeStoreDir: path.join(symStore, 'new-wt') })
+    expect((await send(symAncestor.rpc, { cwd: symAncestor.repoDir })).status).toBe(403)
+
+    if (process.platform !== 'win32') {
+      const worldDir = makeTempDir('coca-ww-')
+      fs.chmodSync(worldDir, 0o777)
+      const wwEnv = await setupEnv({ worktreeStoreDir: path.join(worldDir, 'new-wt') })
+      expect((await send(wwEnv.rpc, { cwd: wwEnv.repoDir })).status).toBe(403)
+      fs.chmodSync(worldDir, 0o700)
+    }
   })
 
   it('creates worktree, attaches rootCwd/branch in openMeta, authorizes cwd, rolls back, and preserves dirty deletes', async () => {

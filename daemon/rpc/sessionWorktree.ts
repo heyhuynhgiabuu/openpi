@@ -66,6 +66,24 @@ function assertStoreBoundary(candidate: string, canonicalDataDir: string): void 
   }
 }
 
+function assertOwnedNonSymlinkDir(stat: fs.Stats, label: string): void {
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new RpcError(403, 'forbidden_worktree_store', `${label} must be a non-symlink directory`)
+  }
+  if (typeof process.getuid === 'function') {
+    if (stat.uid !== process.getuid()) {
+      throw new RpcError(403, 'forbidden_worktree_store', `${label} must be owned by current user`)
+    }
+    if ((stat.mode & 0o002) !== 0 && (stat.mode & 0o1000) === 0) {
+      throw new RpcError(
+        403,
+        'forbidden_worktree_store',
+        `${label} must not be world-writable without sticky bit`
+      )
+    }
+  }
+}
+
 function resolveValidatedStoreDir(
   rawDir: string,
   dataDir: string
@@ -79,25 +97,26 @@ function resolveValidatedStoreDir(
 
   const existing = lstatOrNull(rawStoreDir)
   if (existing) {
-    if (existing.isSymbolicLink() || !existing.isDirectory()) {
-      throw new RpcError(
-        403,
-        'forbidden_worktree_store',
-        'Worktree store directory must be a non-symlink directory'
-      )
-    }
-    if (typeof process.getuid === 'function' && existing.uid !== process.getuid()) {
-      throw new RpcError(
-        403,
-        'forbidden_worktree_store',
-        'Worktree store directory must be owned by the current user'
-      )
-    }
+    assertOwnedNonSymlinkDir(existing, 'Worktree store directory')
   } else {
     let cursor = path.dirname(rawStoreDir)
     while (cursor !== path.dirname(cursor)) {
-      if (lstatOrNull(cursor)) {
-        const realCursor = canonicalOrResolved(cursor)
+      const ancestor = lstatOrNull(cursor)
+      if (ancestor) {
+        assertOwnedNonSymlinkDir(ancestor, 'Worktree store ancestor directory')
+        let realCursor: string
+        let realStat: fs.Stats
+        try {
+          realCursor = fs.realpathSync.native(cursor)
+          realStat = fs.statSync(realCursor)
+        } catch {
+          throw new RpcError(
+            403,
+            'forbidden_worktree_store',
+            'Worktree store ancestor directory cannot be resolved'
+          )
+        }
+        assertOwnedNonSymlinkDir(realStat, 'Worktree store ancestor directory')
         if (
           path.parse(realCursor).root === realCursor ||
           isPathInside(canonicalDataDir, realCursor) ||
@@ -114,6 +133,11 @@ function resolveValidatedStoreDir(
       cursor = path.dirname(cursor)
     }
     fs.mkdirSync(rawStoreDir, { recursive: true, mode: 0o700 })
+    const postStat = lstatOrNull(rawStoreDir)
+    if (!postStat) {
+      throw new RpcError(403, 'forbidden_worktree_store', 'Worktree store directory missing')
+    }
+    assertOwnedNonSymlinkDir(postStat, 'Worktree store directory')
   }
 
   const canonicalStoreDir = fs.realpathSync.native(rawStoreDir)
@@ -205,6 +229,10 @@ export function buildCreateWorktreeSessionMethod(
             branchName: wt.branchName,
             createdAt: Date.now(),
           })
+          await deps.sessionIndex.refreshWorktreeRoots()
+          if (deps.sessionIndex.isWorkspaceTrusted(canonicalWorktreePath)) {
+            await deps.host.onWorkspaceTrustChanged(canonicalWorktreePath).catch(() => undefined)
+          }
           deps.onSessionIndexChanged()
           return { ...created, rootCwd: canonical, worktreeBranch: wt.branchName }
         } catch (error) {
@@ -223,6 +251,7 @@ export function buildCreateWorktreeSessionMethod(
                 created.sessionPath,
               ])
               .catch(() => undefined)
+            await deps.sessionIndex.refreshWorktreeRoots().catch(() => undefined)
             try {
               deps.onSessionIndexChanged()
             } catch {
