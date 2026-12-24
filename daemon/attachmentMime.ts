@@ -1,4 +1,6 @@
 import path from 'node:path'
+import { EXT_MIME_MAP } from './attachmentFs'
+export { sanitizeAttachmentBaseName } from './attachmentFs'
 
 const BLOCKED_EXTENSIONS: ReadonlySet<string> = new Set([
   '.exe',
@@ -72,16 +74,6 @@ const ALLOWED_BINARY_MIMES: ReadonlySet<string> = new Set([
 ])
 
 const textDecoder = new TextDecoder('utf-8', { fatal: true })
-
-export function sanitizeAttachmentBaseName(rawName: string): string {
-  const base = path.basename(rawName.trim())
-  const cleaned = base
-    .replace(/[^A-Za-z0-9._-]/g, '_')
-    .replace(/\.{2,}/g, '.')
-    .replace(/^[._-]+/, '')
-    .slice(0, 80)
-  return cleaned || 'file'
-}
 
 export function isInlineMediaMime(mimeType: string): boolean {
   return INLINE_MEDIA_MIMES.has(mimeType.toLowerCase())
@@ -253,32 +245,6 @@ export function validateAttachmentContent(mimeType: string, bytes: Uint8Array): 
     return false
   }
 }
-
-const EXT_MIME_MAP = new Map<string, string>([
-  ['.png', 'image/png'],
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-  ['.webp', 'image/webp'],
-  ['.gif', 'image/gif'],
-  ['.pdf', 'application/pdf'],
-  ['.mp3', 'audio/mpeg'],
-  ['.wav', 'audio/wav'],
-  ['.ogg', 'audio/ogg'],
-  ['.flac', 'audio/flac'],
-  ['.m4a', 'audio/mp4'],
-  ['.mp4', 'video/mp4'],
-  ['.mov', 'video/quicktime'],
-  ['.webm', 'video/webm'],
-  ['.zip', 'application/zip'],
-  ['.gz', 'application/gzip'],
-  ['.json', 'application/json'],
-  ['.csv', 'text/csv'],
-  ['.tsv', 'text/tab-separated-values'],
-  ['.md', 'text/markdown'],
-  ['.xml', 'application/xml'],
-  ['.yaml', 'application/yaml'],
-  ['.yml', 'application/yaml'],
-])
 
 export function inferMimeFromAttachmentName(id: string): string {
   return EXT_MIME_MAP.get(path.extname(id).toLowerCase()) ?? 'text/plain; charset=utf-8'

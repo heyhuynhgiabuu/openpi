@@ -1,19 +1,49 @@
 import { Paperclip, X } from '@/lib/icons'
-import { createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, createTrackedEffect, For, Show } from 'solid-js'
+import type { ConversationAttachment } from '../../lib/ipc/attachments'
 import {
   addPendingAttachment,
   getPendingAttachments,
   removePendingAttachment,
+  trackPendingUpload,
 } from '../../lib/pendingAttachments'
 
 export function ComposerAttachmentsRow(props: { conversationId: number | null }) {
   const [error, setError] = createSignal<string | null>(null)
   const [uploading, setUploading] = createSignal(false)
+  const [savedItems, setSavedItems] = createSignal<ConversationAttachment[]>([])
   let inputRef: HTMLInputElement | undefined
+  let loadSeq = 0
 
   const canUpload = () =>
     props.conversationId !== null &&
     typeof window.openpi?.uploadConversationAttachment === 'function'
+
+  const refreshSaved = (convId: number | null) => {
+    const list = window.openpi?.listConversationAttachments
+    const seq = ++loadSeq
+    if (convId === null || typeof list !== 'function') {
+      setSavedItems([])
+      return
+    }
+    void list(convId)
+      .then((items) => {
+        if (seq === loadSeq) setSavedItems(items)
+      })
+      .catch(() => {
+        if (seq === loadSeq) setSavedItems([])
+      })
+  }
+
+  createTrackedEffect(() => {
+    refreshSaved(props.conversationId)
+  })
+
+  const pendingItems = createMemo(() => getPendingAttachments(props.conversationId))
+  const savedOnlyItems = createMemo(() => {
+    const pendingIds = new Set(pendingItems().map((item) => item.id))
+    return savedItems().filter((item) => !pendingIds.has(item.id))
+  })
 
   const handleFiles = async (files: FileList | null) => {
     const convId = props.conversationId
@@ -21,17 +51,32 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
     if (!files || files.length === 0 || convId === null || !upload) return
     setError(null)
     setUploading(true)
-    try {
+    const batch = (async () => {
       for (const file of Array.from(files)) {
         const saved = await upload(convId, file)
         addPendingAttachment(saved)
       }
+    })()
+    try {
+      await trackPendingUpload(convId, batch)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload file')
     } finally {
+      refreshSaved(convId)
       setUploading(false)
       if (inputRef) inputRef.value = ''
     }
+  }
+
+  const handleDelete = (item: ConversationAttachment) => {
+    const convId = props.conversationId
+    if (convId === null) return
+    removePendingAttachment(convId, item.id)
+    setSavedItems((prev) => prev.filter((a) => a.id !== item.id))
+    void window.openpi
+      ?.deleteConversationAttachment?.(convId, item.id)
+      .then(() => refreshSaved(convId))
+      .catch(() => refreshSaved(convId))
   }
 
   return (
@@ -54,22 +99,28 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
           <Paperclip size={11} />
           <span class="ml-1">{uploading() ? 'Uploading…' : 'Attach file'}</span>
         </button>
-        <For each={getPendingAttachments(props.conversationId)}>
+        <For each={pendingItems()}>
           {(item) => (
             <span class="inline-flex items-center gap-1 rounded border border-border bg-surface-elevated px-1.5 py-0.5 text-[11px]">
               <span class="max-w-44 truncate">{item.name}</span>
               <button
                 type="button"
                 aria-label={`Remove ${item.name}`}
-                onClick={() => {
-                  const convId = props.conversationId
-                  if (convId !== null) {
-                    removePendingAttachment(convId, item.id)
-                    void window.openpi
-                      ?.deleteConversationAttachment?.(convId, item.id)
-                      .catch(() => {})
-                  }
-                }}
+                onClick={() => handleDelete(item)}
+              >
+                <X size={10} />
+              </button>
+            </span>
+          )}
+        </For>
+        <For each={savedOnlyItems()}>
+          {(item) => (
+            <span class="inline-flex items-center gap-1 rounded border border-border/70 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <span class="max-w-44 truncate">{item.name}</span>
+              <button
+                type="button"
+                aria-label={`Delete saved ${item.name}`}
+                onClick={() => handleDelete(item)}
               >
                 <X size={10} />
               </button>

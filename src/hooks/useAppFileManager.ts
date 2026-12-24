@@ -2,6 +2,12 @@ import { createSignal } from 'solid-js'
 import type { FileLineComment, NewFileLineComment } from '../lib/fileLineComments'
 import { formatFileLineCommentsPrompt } from '../lib/fileLineComments'
 import type { GitChangedFile, GitFileDiff, PromptImage, SkillItem } from '../lib/ipc'
+import {
+  hasActivePendingUploads,
+  hasPendingAttachmentsForSession,
+  parseConversationIdFromSessionKey,
+  waitForPendingUploads,
+} from '../lib/pendingAttachments'
 import { makeDiffPreviewTab } from '../lib/previewTabs'
 import { useImageAttachments } from './useImageAttachments'
 import { buildFileContextBlocks, buildSkillContextBlocks } from '../lib/promptContext'
@@ -124,13 +130,16 @@ export function useAppFileManager(options: UseAppFileManagerOptions) {
   const handleSend = async () => {
     const originSession = key()
     await imageCtx.waitForPending()
+    const convId = parseConversationIdFromSessionKey(originSession)
+    if (hasActivePendingUploads(convId)) await waitForPendingUploads(convId)
     if (key() !== originSession) return
     const hasContext =
       loadedSkills().length > 0 ||
       attachedFiles().length > 0 ||
       lineComments().length > 0 ||
       terminalSelections().length > 0 ||
-      imageCtx.hasImages()
+      imageCtx.hasImages() ||
+      hasPendingAttachmentsForSession(originSession)
     if (!options.input().trim() && !hasContext) return
     const prefix = await collectContextPrefix(originSession)
     if (prefix === null) return

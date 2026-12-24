@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fireEvent, render, waitFor } from '@solidjs/testing-library'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sanitizeAttachmentBaseName } from '../daemon/attachmentMime'
+import { ConversationAttachmentStore } from '../daemon/attachmentStore'
+import { ComposerAttachmentsRow } from '../src/components/composer/ComposerAttachmentsRow'
+import type { ConversationAttachment } from '../src/lib/ipc/attachments'
+import {
+  addPendingAttachment,
+  getPendingOrUploadingCount,
+  hasPendingAttachmentsForSession,
+  takePendingAttachments,
+  waitAndTakePendingAttachments,
+} from '../src/lib/pendingAttachments'
+
+const tempDirs: string[] = []
+function makeTempDir(prefix: string): string {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  takePendingAttachments(42)
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+describe('universal attachments Greptile hardening', () => {
+  it('preserves extensions on 80-char truncation and appends canonical ext for extensionless/mismatched binary uploads', () => {
+    const longPng = sanitizeAttachmentBaseName(`${'a'.repeat(100)}.png`, 'image/png')
+    expect(longPng.length).toBeLessThanOrEqual(80)
+    expect(longPng.endsWith('.png')).toBe(true)
+    expect(sanitizeAttachmentBaseName('screenshot', 'image/png')).toBe('screenshot.png')
+    expect(sanitizeAttachmentBaseName('notes.txt', 'image/png')).toBe('notes.txt.png')
+    expect(sanitizeAttachmentBaseName('pic.jpeg', 'image/jpeg')).toBe('pic.jpeg')
+    expect(sanitizeAttachmentBaseName('cfg.yml', 'application/yaml')).toBe('cfg.yml')
+    expect(sanitizeAttachmentBaseName('plain.txt', 'text/plain')).toBe('plain.txt')
+    expect(sanitizeAttachmentBaseName('fake.png', 'text/plain')).toBe('fake.png.txt')
+    expect(sanitizeAttachmentBaseName('README', 'text/plain')).toBe('README')
+  })
+
+  it('excludes .tmp- incoming files from listing/reads/quota and sweeps stale .tmp- files', () => {
+    const dataDir = makeTempDir('coca-att-tmp-')
+    const store = new ConversationAttachmentStore({ dataDir })
+    const maxBytes = 25 * 1024 * 1024
+    const r1 = store.reserveIncoming(1, 'image', maxBytes, 'image/png')
+    if (!r1.ok) throw new Error('reserve failed')
+    expect(path.basename(r1.tempPath).startsWith('.tmp-')).toBe(true)
+    expect(r1.id.endsWith('.png')).toBe(true)
+
+    // Write 10 MiB to tempPath (simulating partial streaming upload) — must NOT double-count quota or show in list/read.
+    fs.writeFileSync(r1.tempPath, '')
+    fs.truncateSync(r1.tempPath, 10 * 1024 * 1024)
+    expect(store.list(1)).toEqual([])
+    expect(store.resolveForRead(1, r1.id)).toBeNull()
+    expect(store.resolveForRead(1, path.basename(r1.tempPath))).toBeNull()
+
+    // With 50 MiB saved and 25 MiB reserved (10 MiB already on .tmp-), another 25 MiB reserve must succeed (50 + 25 + 25 = 100 MiB).
+    const savedId = 'aaaaaaaaaaaaaaaa-saved.bin'
+    const savedPath = path.join(store.conversationDir(1), savedId)
+    fs.writeFileSync(savedPath, '')
+    fs.truncateSync(savedPath, 50 * 1024 * 1024)
+    const r2 = store.reserveIncoming(1, 'second.bin', maxBytes)
+    expect(r2.ok).toBe(true)
+    if (r2.ok) r2.release()
+
+    // Active tempPath survives sweep; stale tempPath is deleted.
+    const staleTmp = path.join(store.conversationDir(1), '.tmp-bbbbbbbbbbbbbbbb-stale.png')
+    fs.writeFileSync(staleTmp, 'partial')
+    store.sweepOrphanedAttachmentDirs(new Set([1]))
+    expect(fs.existsSync(r1.tempPath)).toBe(true)
+    expect(fs.existsSync(staleTmp)).toBe(false)
+
+    // Atomic rename makes file visible with image/png MIME.
+    fs.renameSync(r1.tempPath, r1.filePath)
+    r1.release()
+    expect(store.resolveForRead(1, r1.id)?.mimeType).toBe('image/png')
+    expect(store.list(1).some((item) => item.id === r1.id && item.mimeType === 'image/png')).toBe(
+      true
+    )
+  })
+
+  it('tracks in-flight uploads for send gating, waits before taking pending attachments, and renders saved-file delete controls', async () => {
+    let finishUpload: ((att: ConversationAttachment) => void) | undefined
+    const savedItem: ConversationAttachment = {
+      id: 'cccccccccccccccc-report.txt',
+      conversationId: 42,
+      name: 'report.txt',
+      mimeType: 'text/plain',
+      size: 12,
+      path: '/tmp/report.txt',
+      url: '/api/files/attachment/42/cccccccccccccccc-report.txt',
+      createdAt: '2026-12-24T00:00:00.000Z',
+    }
+    const existingItem: ConversationAttachment = {
+      ...savedItem,
+      id: 'dddddddddddddddd-old.txt',
+      name: 'old.txt',
+    }
+    const deleteSpy = vi.fn(async () => undefined)
+    let serverList: ConversationAttachment[] = [existingItem]
+    vi.stubGlobal('openpi', {
+      uploadConversationAttachment: vi.fn(
+        () =>
+          new Promise<ConversationAttachment>((resolve) => {
+            finishUpload = (att) => {
+              serverList = [att, ...serverList]
+              resolve(att)
+            }
+          })
+      ),
+      listConversationAttachments: vi.fn(async () => serverList),
+      deleteConversationAttachment: deleteSpy,
+    })
+
+    const { findByLabelText, container } = render(() => (
+      <ComposerAttachmentsRow conversationId={42} />
+    ))
+    const deleteSavedBtn = await findByLabelText('Delete saved old.txt')
+    fireEvent.click(deleteSavedBtn)
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(42, existingItem.id))
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['hello'], 'report.txt', { type: 'text/plain' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    fireEvent.change(input)
+
+    await waitFor(() => expect(getPendingOrUploadingCount(42)).toBe(1))
+    expect(hasPendingAttachmentsForSession('durable://42')).toBe(true)
+
+    const takenPromise = waitAndTakePendingAttachments(42)
+    await waitFor(() => expect(finishUpload).toBeDefined())
+    finishUpload?.(savedItem)
+    const taken = await takenPromise
+    expect(taken.map((a) => a.id)).toEqual([savedItem.id])
+    expect(getPendingOrUploadingCount(42)).toBe(0)
+
+    // After send clears pending state, saved files remain listed with delete controls.
+    addPendingAttachment(savedItem)
+    takePendingAttachments(42)
+    await findByLabelText('Delete saved report.txt')
+  })
+})

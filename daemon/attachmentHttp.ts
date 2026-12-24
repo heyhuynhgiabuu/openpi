@@ -72,7 +72,7 @@ export async function handleAttachmentPutStream(
     return
   }
 
-  const reserved = deps.attachments.reserveIncoming(conversationId, fileName, maxBytes)
+  const reserved = deps.attachments.reserveIncoming(conversationId, fileName, maxBytes, mimeType)
   if (!reserved.ok) {
     respond(response, reserved.status, { error: reserved.error }, { closeConnection: true })
     return
@@ -80,7 +80,7 @@ export async function handleAttachmentPutStream(
   let fd = -1
   try {
     fd = fs.openSync(
-      reserved.filePath,
+      reserved.tempPath,
       fs.constants.O_WRONLY |
         fs.constants.O_CREAT |
         fs.constants.O_EXCL |
@@ -122,7 +122,7 @@ export async function handleAttachmentPutStream(
     finished = true
     clearIdle()
     closeFd()
-    if (!committed) unlinkQuietly(reserved.filePath)
+    if (!committed) unlinkQuietly(reserved.tempPath)
     reserved.release()
     respond(response, status, { error }, { closeConnection: true })
     const timer = setTimeout(() => request.destroy(), 1_000)
@@ -252,10 +252,19 @@ export async function handleAttachmentPutStream(
           !deps.isControlEnabled() ||
           !deps.isAuthorizedConversation(conversationId)
         ) {
-          unlinkQuietly(reserved.filePath)
+          unlinkQuietly(reserved.tempPath)
           reserved.release()
           const status = revoked || !stillActive ? 401 : !deps.isControlEnabled() ? 403 : 404
           respond(response, status, { error: 'upload_aborted' }, { closeConnection: true })
+          done()
+          return
+        }
+        try {
+          fs.renameSync(reserved.tempPath, reserved.filePath)
+        } catch {
+          unlinkQuietly(reserved.tempPath)
+          reserved.release()
+          respond(response, 500, { error: 'upload_commit_failed' }, { closeConnection: true })
           done()
           return
         }

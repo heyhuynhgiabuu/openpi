@@ -8,8 +8,15 @@ import {
   ATTACHMENT_MAX_GLOBAL_BYTES,
   type ConversationAttachment,
 } from '../src/lib/ipc/attachments'
-import { assertSafeAttachmentDir, CONV_DIR_RE, sumAttachmentDirectory } from './attachmentFs'
-import { inferMimeFromAttachmentName, sanitizeAttachmentBaseName } from './attachmentMime'
+import {
+  assertSafeAttachmentDir,
+  CONV_DIR_RE,
+  sanitizeAttachmentBaseName,
+  sumAttachmentDirectory,
+  sweepAttachmentRoot,
+  TEMP_UPLOAD_PREFIX,
+} from './attachmentFs'
+import { inferMimeFromAttachmentName } from './attachmentMime'
 import { TicketStore, type MintedTicket } from './ticketStore'
 import { ensureStagingDir, unlinkQuietly } from './uploadFiles'
 
@@ -31,10 +38,10 @@ export interface AttachmentUsage {
 export interface AttachmentReserveResult {
   readonly ok: true
   readonly id: string
+  readonly tempPath: string
   readonly filePath: string
   readonly release: () => void
 }
-
 export interface AttachmentQuotaError {
   readonly ok: false
   readonly status: 429
@@ -58,6 +65,7 @@ export class ConversationAttachmentStore {
   readonly rootDir: string
   readonly tickets: TicketStore<AttachmentTicketPayload>
   private readonly activeUploads = new Set<{ deviceId: number; abort: () => void }>()
+  private readonly activeTempPaths = new Set<string>()
   private readonly pendingByConv = new Map<number, AttachmentUsage>()
   private pendingGlobal: AttachmentUsage = { files: 0, bytes: 0 }
 
@@ -96,11 +104,11 @@ export class ConversationAttachmentStore {
     }
     return { files, bytes }
   }
-
   reserveIncoming(
     conversationId: number,
     fileName: string,
-    maxBytes: number
+    maxBytes: number,
+    mimeType?: string
   ): AttachmentReserveResult | AttachmentQuotaError {
     const convDir = this.conversationDir(conversationId)
     const convUsed = sumAttachmentDirectory(convDir)
@@ -124,12 +132,15 @@ export class ConversationAttachmentStore {
       files: this.pendingGlobal.files + 1,
       bytes: this.pendingGlobal.bytes + maxBytes,
     }
-    const id = `${randomBytes(8).toString('hex')}-${sanitizeAttachmentBaseName(fileName)}`
+    const id = `${randomBytes(8).toString('hex')}-${sanitizeAttachmentBaseName(fileName, mimeType)}`
     const filePath = path.join(convDir, id)
+    const tempPath = path.join(convDir, `${TEMP_UPLOAD_PREFIX}${id}`)
+    this.activeTempPaths.add(tempPath)
     let released = false
     const release = (): void => {
       if (released) return
       released = true
+      this.activeTempPaths.delete(tempPath)
       const cur = this.pendingByConv.get(conversationId)
       if (cur) {
         const files = Math.max(0, cur.files - 1)
@@ -142,9 +153,8 @@ export class ConversationAttachmentStore {
         bytes: Math.max(0, this.pendingGlobal.bytes - maxBytes),
       }
     }
-    return { ok: true, id, filePath, release }
+    return { ok: true, id, tempPath, filePath, release }
   }
-
   toSummary(
     conversationId: number,
     id: string,
@@ -188,7 +198,6 @@ export class ConversationAttachmentStore {
     }
     return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
-
   resolveForRead(
     conversationId: number,
     id: string
@@ -233,22 +242,7 @@ export class ConversationAttachmentStore {
   }
 
   sweepOrphanedAttachmentDirs(activeConvIds: ReadonlySet<number>): number {
-    if (!assertSafeAttachmentDir(this.rootDir)) return 0
-    let removed = 0
-    for (const entry of fs.readdirSync(this.rootDir, { withFileTypes: true })) {
-      if (entry.isSymbolicLink() || !entry.isDirectory()) continue
-      const match = CONV_DIR_RE.exec(entry.name)
-      if (!match) continue
-      const convId = Number(match[1])
-      if (activeConvIds.has(convId)) continue
-      try {
-        fs.rmSync(path.join(this.rootDir, entry.name), { recursive: true, force: true })
-        removed += 1
-      } catch {
-        // Best-effort orphan cleanup outside SQLite transaction.
-      }
-    }
-    return removed
+    return sweepAttachmentRoot(this.rootDir, activeConvIds, this.activeTempPaths, unlinkQuietly)
   }
 
   registerActiveUpload(deviceId: number, abort: () => void): () => void {

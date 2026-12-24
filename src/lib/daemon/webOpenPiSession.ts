@@ -38,7 +38,7 @@ import {
 } from './webOpenPiHelpers'
 import type { WebTabState } from './webOpenPiState'
 import { formatAttachedFilesPromptBlock } from '../ipc/attachments'
-import { restorePendingAttachments, takePendingAttachments } from '../pendingAttachments'
+import { restorePendingAttachments, waitAndTakePendingAttachments } from '../pendingAttachments'
 import { uploadPromptImages } from './webOpenPiUploads'
 
 function requireActiveConversationId(state: WebTabState): number {
@@ -70,7 +70,7 @@ export function createWebSessionMethods(
     images?: PromptImage[]
   ): Promise<void> => {
     const conversationId = requireActiveConversationId(state)
-    const pendingFiles = takePendingAttachments(conversationId)
+    const pendingFiles = await waitAndTakePendingAttachments(conversationId)
     const filesBlock = formatAttachedFilesPromptBlock(pendingFiles)
     const params: Record<string, unknown> = {
       conversationId,

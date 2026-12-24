@@ -1,4 +1,5 @@
 import { type Component, createMemo, createSignal, Show } from 'solid-js'
+import { getPendingOrUploadingCount } from '../lib/pendingAttachments'
 import { terminalSelections } from '../lib/terminalSelection'
 import { SkillPicker, SlashCommandPicker } from './composer/CommandPicker'
 import { ComposerAttachmentsRow } from './composer/ComposerAttachmentsRow'
@@ -229,7 +230,9 @@ export const Composer: Component<ComposerProps> = (props) => {
           <ComposerToolbar
             cwd={props.cwd}
             attachedPaths={attachedSet()}
-            attachedFilesCount={props.attachedFiles.length}
+            attachedFilesCount={
+              props.attachedFiles.length + getPendingOrUploadingCount(props.conversationId ?? null)
+            }
             lineCommentsCount={props.lineComments.length}
             terminalSelectionsCount={terminalSelectionsCount()}
             attachedImagesCount={props.attachedImages.length}
