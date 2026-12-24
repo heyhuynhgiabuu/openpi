@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { assertSafeBranchName } from '../../server/git/gitRef'
 import {
   createWorktree,
+  generateWorktreeBranchName,
   generateWorktreePath,
   getWorktreeStoreDir,
   isWorktree,
@@ -13,7 +14,7 @@ import {
 } from '../../server/git/worktree'
 import { checkProtectedPath } from '../../server/services/protectedPaths'
 import { BackgroundOpError } from '../../server/session/durableBackgroundOps'
-import { upsertSessionWorktree } from '../../server/session/worktreeStore'
+import { deleteSessionWorktree, upsertSessionWorktree } from '../../server/session/worktreeStore'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { isPathInside } from '../hostConfig'
 import type { SessionRpcDeps } from './sessionMethods'
@@ -46,8 +47,11 @@ function canonicalOrResolved(target: string): string {
 function lstatOrNull(target: string): fs.Stats | null {
   try {
     return fs.lstatSync(target)
-  } catch {
-    return null
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw new RpcError(403, 'forbidden_worktree_store', 'Cannot inspect worktree store path')
   }
 }
 
@@ -82,12 +86,23 @@ function resolveValidatedStoreDir(
         'Worktree store directory must be a non-symlink directory'
       )
     }
+    if (typeof process.getuid === 'function' && existing.uid !== process.getuid()) {
+      throw new RpcError(
+        403,
+        'forbidden_worktree_store',
+        'Worktree store directory must be owned by the current user'
+      )
+    }
   } else {
     let cursor = path.dirname(rawStoreDir)
     while (cursor !== path.dirname(cursor)) {
       if (lstatOrNull(cursor)) {
         const realCursor = canonicalOrResolved(cursor)
-        if (isPathInside(canonicalDataDir, realCursor) || checkProtectedPath(realCursor) !== null) {
+        if (
+          path.parse(realCursor).root === realCursor ||
+          isPathInside(canonicalDataDir, realCursor) ||
+          checkProtectedPath(realCursor) !== null
+        ) {
           throw new RpcError(
             403,
             'forbidden_worktree_store',
@@ -152,7 +167,12 @@ export function buildCreateWorktreeSessionMethod(
         }
         let wt: { worktreePath: string; branchName: string }
         try {
-          wt = await createWorktree({ repoPath: canonical, baseBranch, worktreePath })
+          wt = await createWorktree({
+            repoPath: canonical,
+            baseBranch,
+            worktreePath,
+            branchName: generateWorktreeBranchName(threadId),
+          })
         } catch {
           throw new RpcError(400, 'worktree_create_failed', 'Failed to create Git worktree')
         }
@@ -195,12 +215,19 @@ export function buildCreateWorktreeSessionMethod(
             .raw(['branch', '-D', wt.branchName])
             .catch(() => undefined)
           if (created) {
+            await deleteSessionWorktree(deps.sessionIndex.database, created.sessionPath).catch(
+              () => undefined
+            )
             await deps.sessionIndex
               .markDurableSessionsDeleted([created.sessionPath], new Date().toISOString(), [
                 created.sessionPath,
               ])
               .catch(() => undefined)
-            deps.onSessionIndexChanged()
+            try {
+              deps.onSessionIndexChanged()
+            } catch {
+              // Preserve the original failure during rollback.
+            }
           }
           if (error instanceof BackgroundOpError || error instanceof RpcError) throw error
           throw new RpcError(400, 'create_failed', 'Failed to create worktree conversation')

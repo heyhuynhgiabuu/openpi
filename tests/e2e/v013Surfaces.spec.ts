@@ -39,8 +39,8 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
     const convId = Number(sessionPath.replace('durable://', ''))
     expect(Number.isInteger(convId) && convId > 0).toBe(true)
 
-    // 1. Dead Web-mode stubs remain hidden and unintercepted.
-    await expect(page.getByRole('button', { name: 'New worktree session' })).toHaveCount(0)
+    // 1. Worktree creation is enabled; dead inline-shell stub remains hidden and unintercepted.
+    await expect(page.getByRole('button', { name: 'New worktree session' })).toBeVisible()
     await expect(page.locator('.composer-hint')).not.toContainText(/shell/i)
     const textarea = page.locator('.composer-box textarea')
     await expect(textarea).toBeVisible({ timeout: 15_000 })

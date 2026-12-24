@@ -89,10 +89,10 @@ export async function createBackgroundConversation(
   deps.assertOpen()
   const [harness, runtime] = await Promise.all([deps.getHarness(), deps.getModelsRuntime()])
   const workspacePath = input.workspacePath ?? input.cwd
-  const isRemote = isRemoteWorkspaceKey(workspacePath)
+  const isRemote = isRemoteWorkspaceKey(workspacePath) || isRemoteWorkspaceKey(input.cwd)
   const settings = createOpenPiSettingsStore({
     agentDir: deps.getAgentDir(),
-    cwd: isRemote ? null : input.cwd,
+    cwd: isRemote ? null : workspacePath,
     projectTrusted: isRemote ? false : deps.sessionIndex.isWorkspaceTrusted(workspacePath),
   })
 

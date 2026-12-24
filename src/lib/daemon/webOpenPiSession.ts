@@ -103,11 +103,12 @@ export function createWebSessionMethods(
   ): Promise<void> => {
     const targetCwd = cwd ?? state.activeRootCwd ?? state.activeCwd
     if (!targetCwd) throw new Error('Select a workspace first')
+    const trimmedBranch = baseBranch?.trim()
     const created =
       mode === 'worktree'
         ? await client.rpc(
             'sessions.createWorktree',
-            baseBranch ? { cwd: targetCwd, baseBranch } : { cwd: targetCwd },
+            trimmedBranch ? { cwd: targetCwd, baseBranch: trimmedBranch } : { cwd: targetCwd },
             createdConversationSchema
           )
         : await client.rpc('sessions.create', { cwd: targetCwd }, createdConversationSchema)

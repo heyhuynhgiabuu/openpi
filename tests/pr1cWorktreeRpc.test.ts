@@ -217,7 +217,7 @@ describe('PR 1c daemon sessions.createWorktree RPC', () => {
     expect(isWorktree(created.cwd)).toBe(true)
     expect(created.cwd.startsWith(env.storeDir)).toBe(true)
     expect(created.rootCwd).toBe(env.repoDir)
-    expect(created.worktreeBranch).toMatch(/^coca\//)
+    expect(created.worktreeBranch).toMatch(/^coca\/[0-9a-f]{8}$/)
     expect(env.sessionIndex.getDurableWorkspacePath(created.sessionPath)).toBe(env.repoDir)
     const wtRow = await getSessionWorktree(env.sessionIndex.database, created.sessionPath)
     expect(wtRow?.worktreePath).toBe(created.cwd)
