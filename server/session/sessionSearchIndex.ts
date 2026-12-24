@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { z } from 'zod'
 import type { SessionSearchHit } from '../../src/lib/ipc/sessionSearch'
+import { readSearchEntriesPage, type ReadEntriesPageResult } from './sessionSearchRead'
 import {
   buildSafeFtsQuery,
   extractIndexedText,
@@ -8,6 +9,8 @@ import {
   SEARCH_MAX_QUERY_LEN,
   SEARCH_MAX_TOKENS,
 } from './sessionSearchText'
+
+export type { ReadEntriesPageResult }
 
 export { buildSafeFtsQuery, SEARCH_MAX_ENTRY_BYTES, SEARCH_MAX_QUERY_LEN, SEARCH_MAX_TOKENS }
 export const SEARCH_BATCH_SIZE = 200
@@ -63,6 +66,11 @@ export interface SessionSearchIndex {
     startEntryId?: number
     limit?: number
   }): Promise<Array<{ entryId: number; role: string; text: string }>>
+  readEntriesPage(input: {
+    conversationId: number
+    startEntryId?: number
+    limit?: number
+  }): Promise<ReadEntriesPageResult>
 }
 
 export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): SessionSearchIndex {
@@ -167,8 +175,17 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
     return next
   }
 
+  const readEntriesPage = async (input: {
+    conversationId: number
+    startEntryId?: number
+    limit?: number
+  }): Promise<ReadEntriesPageResult> =>
+    readSearchEntriesPage(db, entriesTable, await hasTable(db, entriesTable), input)
+
   return {
     sync,
+    readEntriesPage,
+    readEntries: async (input) => (await readEntriesPage(input)).entries,
     async search(input) {
       const ftsQuery = buildSafeFtsQuery(input.query)
       if (!ftsQuery) return []
@@ -241,38 +258,6 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
         })
       }
       return hits
-    },
-    async readEntries(input) {
-      if (!(await hasTable(db, entriesTable))) return []
-      const limit = Math.min(Math.max(input.limit ?? 20, 1), 40)
-      const pageSize = Math.max(limit, 20)
-      let minId = input.startEntryId ?? 0
-      const out: Array<{ entryId: number; role: string; text: string }> = []
-      for (let page = 0; page < 5 && out.length < limit; page += 1) {
-        const rows = await db.all<Record<string, unknown>>(
-          `select id, conversation_id, record from ${entriesTable}
-           where conversation_id = ? and id >= ?
-           order by id asc limit ?`,
-          input.conversationId,
-          minId,
-          pageSize
-        )
-        if (rows.length === 0) break
-        let lastId = minId
-        for (const row of rows) {
-          if (typeof row.id === 'number' && Number.isInteger(row.id)) lastId = row.id
-          const parsed = entryRowSchema.safeParse(row)
-          if (!parsed.success) continue
-          lastId = parsed.data.id
-          if (out.length >= limit) continue
-          const extracted = extractIndexedText(parsed.data.record)
-          if (!extracted) continue
-          out.push({ entryId: parsed.data.id, role: extracted.role, text: extracted.content })
-        }
-        if (rows.length < pageSize) break
-        minId = lastId + 1
-      }
-      return out
     },
   }
 }

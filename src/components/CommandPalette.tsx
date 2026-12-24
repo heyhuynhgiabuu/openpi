@@ -4,11 +4,11 @@ import type { FffFileResult, SessionListItem } from '../lib/ipc'
 import {
   commandMatches,
   PaletteItem,
-  sessionMatches,
   type PaletteCommand,
   type PaletteResult,
   type PaletteSection,
 } from './CommandPaletteItem'
+import { buildPaletteSessionResults } from './paletteSessionItems'
 import { useSessionFtsSearch } from './useSessionFtsSearch'
 
 export type { PaletteCommand }
@@ -95,40 +95,9 @@ export function CommandPalette(props: CommandPaletteProps) {
     }))
   )
 
-  const sessionResults = createMemo<PaletteResult[]>(() => {
-    const byPath = new Map<string, PaletteResult>()
-    for (const session of props.sessions) {
-      if (!sessionMatches(session, normalizedQuery())) continue
-      byPath.set(session.path, {
-        kind: 'session',
-        id: `session:${session.path}`,
-        session,
-        run: () => props.onOpenSession(session),
-      })
-    }
-    const sessionLookup = new Map(props.sessions.map((s) => [s.path, s]))
-    const seenFts = new Set<string>()
-    for (const hit of ftsHits()) {
-      const key = `durable://${hit.conversationId}`
-      if (seenFts.has(key)) continue
-      seenFts.add(key)
-      const existing = byPath.get(key)
-      if (existing && existing.kind === 'session') {
-        byPath.set(key, { ...existing, snippet: hit.snippet })
-        continue
-      }
-      const matched = sessionLookup.get(key)
-      if (!matched) continue
-      byPath.set(key, {
-        kind: 'session',
-        id: `session:${matched.path}`,
-        session: matched,
-        snippet: hit.snippet,
-        run: () => props.onOpenSession(matched),
-      })
-    }
-    return [...byPath.values()].slice(0, 8)
-  })
+  const sessionResults = createMemo<PaletteResult[]>(() =>
+    buildPaletteSessionResults(props.sessions, ftsHits(), normalizedQuery(), props.onOpenSession)
+  )
 
   const sections = createMemo<PaletteSection[]>(() => {
     const next: PaletteSection[] = []

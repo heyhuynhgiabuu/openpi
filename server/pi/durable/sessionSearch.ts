@@ -37,6 +37,14 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
     }),
     execute: async (params, api) => {
       const convId = Number(api.conversationId)
+      if (!deps.isAuthorizedConversation(convId)) {
+        return {
+          output: [
+            { type: 'text', text: 'Current conversation is not authorized to search sessions.' },
+          ],
+          isError: true,
+        }
+      }
       const scope = params.scope ?? 'conversation'
       const limit = Math.min(Math.max(params.limit ?? 10, 1), 20)
       const queryInput: {
@@ -94,6 +102,14 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
     }),
     execute: async (params, api) => {
       const callerId = Number(api.conversationId)
+      if (!deps.isAuthorizedConversation(callerId)) {
+        return {
+          output: [
+            { type: 'text', text: 'Current conversation is not authorized to read sessions.' },
+          ],
+          isError: true,
+        }
+      }
       const targetId = params.conversationId ?? callerId
       if (!deps.isAuthorizedConversation(targetId)) {
         return {
@@ -112,18 +128,27 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
         }
       }
       const limit = Math.min(Math.max(params.limit ?? 10, 1), 20)
-      const entries = await deps.searchIndex.readEntries({
+      const page = await deps.searchIndex.readEntriesPage({
         conversationId: targetId,
         startEntryId: params.startEntryId,
         limit,
       })
-      const text =
-        entries.length === 0
+      const baseText =
+        page.entries.length === 0
           ? 'No entries found in range.'
-          : entries.map((e) => `[entry:${e.entryId} ${e.role}]\n${e.text}`).join('\n\n')
+          : page.entries.map((e) => `[entry:${e.entryId} ${e.role}]\n${e.text}`).join('\n\n')
+      const hint =
+        page.truncated && page.nextStartEntryId !== null
+          ? `\n[Scan limit reached; continue with startEntryId=${page.nextStartEntryId}.]`
+          : ''
       return {
-        output: [{ type: 'text', text }],
-        details: { conversationId: targetId, count: entries.length },
+        output: [{ type: 'text', text: `${baseText}${hint}` }],
+        details: {
+          conversationId: targetId,
+          count: page.entries.length,
+          truncated: page.truncated,
+          nextStartEntryId: page.nextStartEntryId,
+        },
       }
     },
   })
