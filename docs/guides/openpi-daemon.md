@@ -1,6 +1,6 @@
 # Running `openpi-daemon` Headless (Mac mini & Linux VPS)
 
-`openpi-daemon` (`out/daemon/index.js`) runs OpenPi's durable agent runtime, SQLite database (`openpi.sqlite`), encrypted credential store, and multi-session PWA HTTP/SSE server as a pure Node.js process with **zero Electron runtime dependency**.
+`coca-daemon` (`out/daemon/index.js`) runs Coca's durable agent runtime, SQLite database (`coca.sqlite`), encrypted credential store, and multi-session web HTTP/SSE server as a pure Node.js process with **zero Electron runtime dependency**.
 
 ## Prerequisites
 
@@ -16,14 +16,14 @@ This builds `out/daemon/index.js`, the full desktop-parity renderer UI at `out/r
 
 ## 1. Initialize the master key
 
-`openpi-daemon` encrypts stored provider credentials with a 32-byte AES-256-GCM master key loaded from `OPENPI_KEY_FILE` (refuses any file with group/world permissions: `mode & 0o077 !== 0`).
+`coca-daemon` encrypts stored provider credentials with a 32-byte AES-256-GCM master key loaded from `COCA_KEY_FILE` (refuses any file with group/world permissions: `mode & 0o077 !== 0`).
 
 ```bash
 node out/daemon/index.js key init --data-dir /var/lib/openpi
-export OPENPI_KEY_FILE=/var/lib/openpi/master.key
+export COCA_KEY_FILE=/var/lib/openpi/master.key
 ```
 
-Pass `--key-file <path>` to place the key elsewhere. `key init` writes the file with mode `0600` and refuses to overwrite an existing file or symlink. On Linux with `systemd`, you can alternatively supply the key via `LoadCredential=openpi-master-key:/path/to/master.key` (OpenPi scrubs `OPENPI_*` and `CREDENTIALS_DIRECTORY` from interactive PTY spawns).
+Pass `--key-file <path>` to place the key elsewhere. `key init` writes the file with mode `0600` and refuses to overwrite an existing file or symlink. On Linux with `systemd`, you can alternatively supply the key via `LoadCredential=coca-master-key:/path/to/master.key` (Coca scrubs `COCA_*`, `OPENPI_*`, and `CREDENTIALS_DIRECTORY` from interactive PTY spawns).
 
 ## 2. Configure provider credentials
 
@@ -56,7 +56,7 @@ node out/daemon/index.js workspace add /path/to/repo --data-dir /var/lib/openpi
 By default `openpi-daemon` binds to `127.0.0.1:8787` and serves the full OpenPi renderer UI from `out/renderer/` (`--ui renderer`). Pass `--ui pwa` to serve the lightweight mobile PWA shell from `out/pwa/` instead:
 
 ```bash
-OPENPI_KEY_FILE=/var/lib/openpi/master.key \
+COCA_KEY_FILE=/var/lib/openpi/master.key \
   node out/daemon/index.js \
   --data-dir /var/lib/openpi \
   --host 127.0.0.1 \
@@ -87,7 +87,7 @@ The daemon prints a JSON line to stdout:
 
 | Flag | Purpose |
 | --- | --- |
-| `--data-dir <path>` | Override `OPENPI_DATA_DIR` |
+| `--data-dir <path>` | Override `COCA_DATA_DIR` |
 | `--host <addr>` | Bind host (default: `127.0.0.1`) |
 | `--port <port>` | Bind port (default: `8787`; `0` for ephemeral) |
 | `--socket <path>` | Bind to POSIX Unix domain socket (`0600`) |
@@ -152,7 +152,7 @@ Then start the daemon with:
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>OPENPI_KEY_FILE</key>
+    <key>COCA_KEY_FILE</key>
     <string>/Users/you/.openpi-daemon/master.key</string>
   </dict>
   <key>RunAtLoad</key>
@@ -187,7 +187,7 @@ cd /opt/openpi
 sudo useradd --system --user-group --home-dir /var/lib/openpi --shell /usr/sbin/nologin openpi
 sudo install -d -o openpi -g openpi -m 700 /var/lib/openpi
 sudo -u openpi node /opt/openpi/out/daemon/index.js key init --data-dir /var/lib/openpi
-printf '%s\n' "$ANTHROPIC_API_KEY" | sudo -u openpi env OPENPI_KEY_FILE=/var/lib/openpi/master.key \
+printf '%s\n' "$ANTHROPIC_API_KEY" | sudo -u openpi env COCA_KEY_FILE=/var/lib/openpi/master.key \
   node /opt/openpi/out/daemon/index.js auth set-key anthropic --data-dir /var/lib/openpi
 sudo -u openpi node /opt/openpi/out/daemon/index.js workspace add /srv/repos/my-repo --data-dir /var/lib/openpi
 ```
@@ -206,7 +206,7 @@ User=openpi
 Group=openpi
 UMask=0077
 WorkingDirectory=/opt/openpi
-Environment=OPENPI_KEY_FILE=/var/lib/openpi/master.key
+Environment=COCA_KEY_FILE=/var/lib/openpi/master.key
 ExecStart=/usr/bin/node /opt/openpi/out/daemon/index.js \
   --data-dir /var/lib/openpi \
   --host 127.0.0.1 \
@@ -240,37 +240,7 @@ When serving `--ui renderer` (default), `openpi-daemon` keeps CSP strict at `con
 - **Image uploads:** `POST /api/uploads/ticket` + `PUT /api/uploads/:ticket` (8 MB max, auth-before-body, aborted immediately on device revocation) referenced via `uploadIds`.
 - **Workspace file preview/media:** cookie-authenticated `/api/files/` (`HttpOnly; SameSite=Strict; Path=/api/files/`, `Range` `206` support).
 
-### One-time credential migration (`safeStorage` → `OPENPI_KEY_FILE`)
-
-Stop any running OpenPi Desktop or `openpi-daemon` instance sharing Electron's `userData` directory (`~/Library/Application Support/OpenPi` on macOS, `~/.config/OpenPi` on Linux), initialize a `0600` keyfile first, then migrate all three encrypted SQLite tables (`provider_credentials`, `mcp_oauth_state`, `web_search_credentials`) in Electron's `userData/openpi.sqlite` **in place** (pass `--user-data-dir <dir>` if migrating a different data directory such as `~/.openpi-daemon`):
-
-```bash
-# Example sharing Electron's userData directory (or pass --user-data-dir ~/.openpi-daemon below)
-node out/daemon/index.js key init --data-dir "$HOME/Library/Application Support/OpenPi"
-npx electron . --migrate-credentials-to-key-file "$HOME/Library/Application Support/OpenPi/master.key"
-# Alternative env var:
-OPENPI_MIGRATE_KEY_FILE="$HOME/Library/Application Support/OpenPi/master.key" npx electron .
-```
-
-The migration runner fails closed if `safeStorage` is unavailable, `openpi.sqlite` is missing or fails `PRAGMA quick_check(1)`, the keyfile is not `0600`, or `daemon.lock` is held.
-
-### Attaching Electron as a thin shell
-
-Embedded mode remains the default (`openpi` / `npx electron .`). To attach Electron to an already running daemon without opening `openpi.sqlite` or acquiring `daemon.lock` (quitting Electron never stops the external daemon):
-
-```bash
-# Local Unix socket (recommended on macOS/Linux; auto-reads 0600 local-attach.token)
-node out/daemon/index.js --data-dir ~/.openpi-daemon --socket ~/.openpi-daemon/openpi.sock --local-attach-token --control-enabled
-npx electron . --attach unix://$HOME/.openpi-daemon/openpi.sock
-# Optional: --attach-token-file /path/to/local-attach.token (or OPENPI_DAEMON_SOCKET / OPENPI_DAEMON_TOKEN_FILE)
-
-# Loopback HTTP or remote HTTPS (tokens stored encrypted via safeStorage in attach-tokens.json)
-npx electron . --attach http://127.0.0.1:8787
-npx electron . --attach https://mac-mini.your-tailnet.ts.net
-# Alternative env var: OPENPI_DAEMON_URL
-```
-
-Plaintext non-loopback `http://` attach URLs, embedded URL credentials, and URL path/query/fragment suffixes are rejected at startup.
+> **Note:** Legacy Electron `safeStorage` migration and desktop attach mode were retired with the Zero-Electron `coca` cutover. Initialize a fresh `0600` keyfile (`coca key init`) and register provider credentials with `coca auth set-key`.
 
 ## Operational Notes & Constraints
 
