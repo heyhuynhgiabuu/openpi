@@ -8,6 +8,7 @@ import type { useAppArchive } from '../hooks/useAppArchive'
 import type { useAppFileManager } from '../hooks/useAppFileManager'
 import type { useOpenPiSession } from '../hooks/useOpenPiSession'
 import { usePrimaryTabs } from '../hooks/usePrimaryTabs'
+import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
 import type { ActivityEntry } from '../lib/ipc'
 import {
   buildKeybindingEntries,
@@ -56,7 +57,7 @@ export function createTopBarDerived(deps: {
   const gitUpstream = createMemo(() => deps.gitSyncLabel() || null)
   const onNewWorktreeSession = createMemo(() => {
     const target = session.newSessionTarget()
-    return target && !isRemoteWorkspaceKey(target)
+    return target && !isRemoteWorkspaceKey(target) && runtimeCapabilities().canCreateWorktree
       ? () => {
           exitHomescreen()
           void session.createNewSession('worktree').catch(() => undefined)

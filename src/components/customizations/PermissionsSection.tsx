@@ -36,6 +36,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
   const [subView, setSubView] = createSignal<PermissionSubView | null>(null)
   const [scopeTab, setScopeTab] = createSignal<PermissionScope>('local')
   const [savedScope, setSavedScope] = createSignal<PermissionScope | null>(null)
+  const readOnly = () => runtimeCapabilities().isWebMode && !runtimeCapabilities().controlEnabled
   let savedTimer: ReturnType<typeof setTimeout> | undefined
 
   const refresh = () => {
@@ -135,6 +136,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
                   <select
                     class="osp-select"
                     aria-label="This computer permission mode"
+                    disabled={readOnly()}
                     value={snapshot().localMode}
                     onChange={(e) => {
                       const parsed = permissionModeSchema.safeParse(e.currentTarget.value)
@@ -166,6 +168,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
                   <select
                     class="osp-select"
                     aria-label="Remote permission mode"
+                    disabled={readOnly()}
                     value={snapshot().remoteMode}
                     onChange={(e) => {
                       const parsed = permissionModeSchema.safeParse(e.currentTarget.value)
@@ -219,14 +222,13 @@ export function PermissionsSection(props: PermissionsSectionProps) {
                 }}
               </Show>
 
-              <Show when={!runtimeCapabilities().isWebMode}>
-                <PermissionsPolicyToggles
-                  policyPrefs={props.policyPrefs}
-                  savedKey={props.savedKey}
-                  onSavePolicyPref={props.onSavePolicyPref}
-                  onResetPolicyPref={props.onResetPolicyPref}
-                />
-              </Show>
+              <PermissionsPolicyToggles
+                policyPrefs={props.policyPrefs}
+                savedKey={props.savedKey}
+                disabled={readOnly()}
+                onSavePolicyPref={props.onSavePolicyPref}
+                onResetPolicyPref={props.onResetPolicyPref}
+              />
 
               <div class={`osp-row${advancedOpen() ? '' : ' osp-row-last'}`}>
                 <button
@@ -254,6 +256,7 @@ export function PermissionsSection(props: PermissionsSectionProps) {
               scope={scopeTab()}
               rules={snapshot().rules}
               sandbox={snapshot().sandbox}
+              disabled={readOnly()}
               onScopeChange={setScopeTab}
               onBack={() => setSubView(null)}
               onAddRule={addRule}

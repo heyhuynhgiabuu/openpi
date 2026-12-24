@@ -27,6 +27,7 @@ import {
   type ThemeTokens,
   type WorkspaceSummaryInfo,
 } from '../ipc'
+import { policyPreferencesSchema, type PolicyPreferenceKey } from '../policyPreferences'
 import type { WebTabState } from './webOpenPiState'
 
 const updatedCountSchema = z.object({ updated: z.number().int().nonnegative() })
@@ -207,5 +208,9 @@ export function createWebResourceMethods(state: WebTabState) {
         conversationPermissionStateSchema
       )
     },
+    getPolicyPreferences: () =>
+      client.rpc('permissions.getPolicyPreferences', {}, policyPreferencesSchema),
+    setPolicyPreference: (key: PolicyPreferenceKey, value: boolean) =>
+      client.rpc('permissions.setPolicyPreference', { key, value }, policyPreferencesSchema),
   }
 }

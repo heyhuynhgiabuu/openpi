@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PermissionsSection } from '../src/components/customizations/PermissionsSection'
+import {
+  resetRuntimeCapabilities,
+  setRuntimeCapabilities,
+} from '../src/lib/daemon/runtimeCapabilities'
 import type { PermissionSettingsSnapshot } from '../src/lib/permissionTypes'
+import { DEFAULT_POLICY_PREFERENCES } from '../src/lib/policyPreferences'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  resetRuntimeCapabilities()
 })
 
 describe('PermissionsSection', () => {
@@ -42,11 +49,7 @@ describe('PermissionsSection', () => {
 
     const { getByLabelText, getByText, findAllByText, findByPlaceholderText } = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: false,
-        }}
+        policyPrefs={DEFAULT_POLICY_PREFERENCES}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -101,11 +104,7 @@ describe('PermissionsSection', () => {
 
     const { findByText, getByLabelText } = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: false,
-        }}
+        policyPrefs={DEFAULT_POLICY_PREFERENCES}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -204,11 +203,7 @@ describe('PermissionsSection', () => {
 
     const { findByText } = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: false,
-        }}
+        policyPrefs={DEFAULT_POLICY_PREFERENCES}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -217,5 +212,80 @@ describe('PermissionsSection', () => {
     ))
 
     expect(await findByText('Linux FS active')).toBeTruthy()
+  })
+
+  it('shows policy toggles in Web mode and disables mutating controls when controlEnabled is false', async () => {
+    const current: PermissionSettingsSnapshot = {
+      localMode: 'scoped',
+      remoteMode: 'scoped',
+      rules: [
+        {
+          id: 'rule-ro',
+          scope: 'local',
+          category: 'mcp_tool',
+          action: 'allow',
+          pattern: 'mcp__demo__*',
+          createdAt: '2026-12-24T00:00:00Z',
+        },
+      ],
+    }
+    vi.stubGlobal('openpi', {
+      getPermissionSettings: vi.fn(async () => current),
+      setDefaultPermissionMode: vi.fn(async () => current),
+      addPermissionRule: vi.fn(),
+      deletePermissionRule: vi.fn(),
+      onPermissionsChanged: vi.fn(() => () => undefined),
+    })
+
+    const prefs = {
+      preApplyReview: false,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: true,
+    }
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
+    const view = render(() => (
+      <PermissionsSection
+        policyPrefs={prefs}
+        savedKey={null}
+        onSavePolicyPref={vi.fn()}
+        onResetPolicyPref={vi.fn()}
+        onError={vi.fn()}
+      />
+    ))
+    const strictSwitch = (await view.findByRole('switch', {
+      name: /Restrict agent reads from personal folders/i,
+    })) as HTMLButtonElement
+    expect(strictSwitch.disabled).toBe(false)
+    expect(strictSwitch.getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(view.getByText('Advanced'))
+    fireEvent.click((await view.findAllByText('Open'))[0])
+    const actionSel = (await view.findByLabelText('MCP tools action')) as HTMLSelectElement
+    const patternInput = view.getByPlaceholderText(/mcp__github__/i) as HTMLInputElement
+    const addBtn = view.getByText('Add') as HTMLButtonElement
+    const removeBtn = view.getByLabelText('Remove rule mcp__demo__*') as HTMLButtonElement
+    fireEvent.input(patternInput, { target: { value: 'mcp__test__*' } })
+    flush()
+    expect(addBtn.disabled).toBe(false)
+
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: false })
+    flush()
+    expect(actionSel.disabled).toBe(true)
+    expect(patternInput.disabled).toBe(true)
+    expect(addBtn.disabled).toBe(true)
+    expect(removeBtn.disabled).toBe(true)
+
+    fireEvent.click(view.getByText('Back'))
+    flush()
+    const roSwitch = (await view.findByRole('switch', {
+      name: /Restrict agent reads from personal folders/i,
+    })) as HTMLButtonElement
+    const roReset = view.getByTitle('Reset to default') as HTMLButtonElement
+    const roLocal = view.getByLabelText('This computer permission mode') as HTMLSelectElement
+    const roRemote = view.getByLabelText('Remote permission mode') as HTMLSelectElement
+    expect(roSwitch.disabled).toBe(true)
+    expect(roReset.disabled).toBe(true)
+    expect(roLocal.disabled).toBe(true)
+    expect(roRemote.disabled).toBe(true)
   })
 })

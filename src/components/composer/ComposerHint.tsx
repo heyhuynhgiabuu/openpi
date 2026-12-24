@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js'
 import { Show } from 'solid-js'
 import type { AwaitingPrompt } from '../../hooks/useOpenPiSession'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import { formatShortcut as shortcut } from '../../lib/shortcutFormat'
 import type { QueueMode } from './types'
 
@@ -25,7 +26,7 @@ export const ComposerHint: Component<ComposerHintProps> = (props) => (
               : props.queueMode === 'followup'
                 ? 'queue mode · delivers when agent stops · enter to send · alt+enter switch'
                 : 'enter to send · alt+enter switch delivery mode'
-            : `enter to send · shift+enter new line · ↑ recall last · ${shortcut('⌘/', 'Ctrl+/')} add context · ${shortcut('⌘⇧X', 'Ctrl+Shift+X')} shell`}
+            : `enter to send · shift+enter new line · ↑ recall last · ${shortcut('⌘/', 'Ctrl+/')} add context${runtimeCapabilities().canRunInlineShell ? ` · ${shortcut('⌘⇧X', 'Ctrl+Shift+X')} shell` : ''}`}
       </p>
     }
   >

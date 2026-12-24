@@ -5,6 +5,11 @@ import {
   permissionModeSchema,
   permissionScopeSchema,
 } from '../../src/lib/permissionTypes'
+import {
+  POLICY_PREFERENCES,
+  policyPreferenceKeySchema,
+  readPolicyPreferences,
+} from '../../src/lib/policyPreferences'
 import { probeLocalSandbox } from '../../server/services/localSandbox'
 import type { PermissionStore } from '../../server/services/permissionStore'
 import { getSettings, saveSettings, type PiSettings } from '../../server/services/settingsHost'
@@ -200,6 +205,25 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
           const state = await deps.host.setConversationPermissionModeById(conversationId, mode)
           deps.onPermissionsChanged()
           return { ...state, sandbox: localSandbox() }
+        }
+      ),
+    ],
+    [
+      'permissions.getPolicyPreferences',
+      read(z.object({}).strict(), () =>
+        readPolicyPreferences((key) => deps.sessionIndex.getPref(key))
+      ),
+    ],
+    [
+      'permissions.setPolicyPreference',
+      mutate(
+        z.object({ key: policyPreferenceKeySchema, value: z.boolean() }).strict(),
+        async ({ key, value }) => {
+          const meta = POLICY_PREFERENCES.find((item) => item.key === key)
+          if (!meta) throw new RpcError(400, 'invalid_request', 'Unknown policy preference key')
+          await deps.sessionIndex.setPref(meta.storageKey, String(value))
+          deps.onPermissionsChanged()
+          return readPolicyPreferences((k) => deps.sessionIndex.getPref(k))
         }
       ),
     ],

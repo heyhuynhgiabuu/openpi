@@ -1,6 +1,7 @@
 import { createMemo } from 'solid-js'
 import type { PaletteCommand } from '../components/CommandPalette'
 import type { ActiveTab } from '../components/customizations/CustomizationsModal'
+import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
 import {
   buildKeybindingEntries,
   eventMatchesBinding,
@@ -57,10 +58,12 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
 
     return [
       command('newSession', () => void options.createNewSession().catch(() => undefined)),
-      command(
-        'newWorktreeSession',
-        () => void options.createNewSession('worktree').catch(() => undefined)
-      ),
+      runtimeCapabilities().canCreateWorktree
+        ? command(
+            'newWorktreeSession',
+            () => void options.createNewSession('worktree').catch(() => undefined)
+          )
+        : null,
       command('openFileSearch', () => {
         options.setFileSearchOpen(true)
       }),
@@ -210,7 +213,10 @@ export function useAppKeybindings(options: UseAppKeybindingsOptions) {
         void options.createNewSession().catch(() => undefined)
         return
       }
-      if (eventMatchesBinding(event, binding('newWorktreeSession'))) {
+      if (
+        runtimeCapabilities().canCreateWorktree &&
+        eventMatchesBinding(event, binding('newWorktreeSession'))
+      ) {
         event.preventDefault()
         void options.createNewSession('worktree').catch(() => undefined)
         return

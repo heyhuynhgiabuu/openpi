@@ -1,4 +1,5 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
+import type { PolicyPreferenceKey, PolicyPreferences } from '../policyPreferences'
 import type { ConversationAttachment } from './attachments'
 import type { SessionSearchHit } from './sessionSearch'
 import type { SandboxedArtifactDetail, SandboxedArtifactSummary } from './sandboxedArtifacts'
@@ -212,6 +213,8 @@ export interface OpenPiPermissionsAPI {
   deletePermissionRule(id: string): Promise<boolean>
   getConversationPermission(): Promise<ConversationPermissionState>
   setConversationPermissionMode(mode: PermissionMode | null): Promise<ConversationPermissionState>
+  getPolicyPreferences?(): Promise<PolicyPreferences>
+  setPolicyPreference?(key: PolicyPreferenceKey, value: boolean): Promise<PolicyPreferences>
 }
 
 export interface OpenPiResourcesAPI {

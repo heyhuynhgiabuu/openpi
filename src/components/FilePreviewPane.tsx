@@ -2,6 +2,7 @@
 import { createMemo, createSignal, createTrackedEffect } from 'solid-js'
 import { type FindEditorHandle, useFilePreviewFind } from '../hooks/useFilePreviewFind'
 import { useFilePreviewSave } from '../hooks/useFilePreviewSave'
+import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
 import type { NewFileLineComment } from '../lib/fileLineComments'
 import { localFileUrl } from '../lib/localFileUrl'
 import { isRemoteWorkspaceKey } from '../lib/workspaceLocation'
@@ -203,8 +204,11 @@ export function FilePreviewPane(props: FilePreviewPaneProps) {
           onToggleFileRail={props.onToggleFileRail}
           onFormatOnSaveToggle={() => save.setFormatOnSave((v) => !v)}
           onOpenFind={() => find.openFindBar(false)}
-          onReveal={() =>
-            void window.openpi.revealFile(normalizedPath(), props.cwd).catch(() => undefined)
+          onReveal={
+            runtimeCapabilities().canRevealFile
+              ? () =>
+                  void window.openpi.revealFile(normalizedPath(), props.cwd).catch(() => undefined)
+              : undefined
           }
           onSave={() => void save.handleSave()}
           onSetMode={setMode}

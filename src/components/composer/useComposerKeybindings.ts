@@ -1,4 +1,5 @@
 import { type Accessor, createSignal, onSettled } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import {
   buildKeybindingEntries,
   eventMatchesBinding,
@@ -58,7 +59,10 @@ export function useComposerKeybindings(config: KeybindingConfig): Accessor<Keybi
         config.setModelOpen(false)
         return
       }
-      if (eventMatchesBinding(event, b('toggleShellMode'))) {
+      if (
+        runtimeCapabilities().canRunInlineShell &&
+        eventMatchesBinding(event, b('toggleShellMode'))
+      ) {
         event.preventDefault()
         config.setShellMode(true)
         config.setPickerOpen(false)
