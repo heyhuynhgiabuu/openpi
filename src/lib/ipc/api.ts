@@ -106,6 +106,7 @@ export interface OpenPiTerminalAPI {
     create(cwd: string, cols: number, rows: number): Promise<string>
     attach?(ptyId: string): Promise<string>
     list?(): Promise<PtySessionInfo[]>
+    detach?(ptyId: string): void
     write(id: string, data: string): void
     resize(id: string, cols: number, rows: number): void
     close(id: string): void

@@ -8,6 +8,7 @@ import { useAppearanceState } from '../../lib/useAppearanceState'
 import { parseTerminalIntegrationData } from './shellIntegration'
 import { terminalThemeFor } from './terminalTheme'
 import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
+import { isPtyNotFoundError } from '../../lib/daemon/webOpenPiPtyHelpers'
 import { clearActiveTerminalSelection } from '../../lib/terminalSelection'
 import { publishTerminalSnippet, snippetFromLines } from '../../lib/terminalSnippet'
 import {
@@ -22,8 +23,8 @@ interface Props {
   cwd: string
   label?: string
   isVisible: boolean
-  /** Called when the PTY process exits */
   onExit?: (id: string) => void
+  onPtyIdChange?: (id: string, ptyId: string) => void
   /** Called when shell integration reports a cwd change. */
   onCwdChange?: (id: string, cwd: string) => void
   /** Called when xterm receives an OSC 0/2 title change. */
@@ -179,14 +180,15 @@ export function TerminalPane(props: Props) {
       const connectPty =
         props.ptyId && ptyApi.attach
           ? ptyApi.attach(props.ptyId).catch((e: unknown) => {
-              if (disposed) throw e
-              return ptyApi.create(props.cwd, cols, rows)
+              if (!disposed && isPtyNotFoundError(e)) return ptyApi.create(props.cwd, cols, rows)
+              throw e
             })
           : ptyApi.create(props.cwd, cols, rows)
       connectPty
         .then((id) => {
           if (disposed) return void ptyApi.close(id)
           ptyId = id
+          if (ptyApi.detach) props.onPtyIdChange?.(props.id, id)
           ptyApi.resize(id, nextTerm.cols, nextTerm.rows)
           onDataDisposable = nextTerm.onData((data) => ptyId && ptyApi.write(ptyId, data))
           unsubData = ptyApi.onData(({ id: msgId, data }) => {
@@ -222,7 +224,10 @@ export function TerminalPane(props: Props) {
       clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()
-      if (ptyId) void window.openpi.pty.close(ptyId)
+      if (ptyId) {
+        if (window.openpi.pty.detach) window.openpi.pty.detach(ptyId)
+        else void window.openpi.pty.close(ptyId)
+      }
       ptyId = null
       webglAddon?.dispose()
       nextTerm.dispose()

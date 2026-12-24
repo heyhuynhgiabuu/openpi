@@ -33,6 +33,21 @@ export const DEFAULT_TERMINAL_HEIGHT = 260
 export const TERMINAL_HEIGHT_PREF_KEY = 'terminalHeight'
 export const clampTerminalHeight = (value: number): number => Math.min(800, Math.max(120, value))
 
+export function createTerminalTab(cwd: string, nextId: () => string): TermTab {
+  const isRemote = isRemoteWorkspaceKey(cwd)
+  return { id: nextId(), cwd, isRemote, label: terminalLabel(cwd, isRemote) }
+}
+
+export function setTerminalTabPtyId(tabs: TermTab[], id: string, ptyId: string): TermTab[] {
+  return tabs.map((t) => (t.id === id && t.ptyId !== ptyId ? { ...t, ptyId } : t))
+}
+
+export function dropMismatchedWorkspaceTabs(tabs: TermTab[], cwd: string) {
+  const isRemote = isRemoteWorkspaceKey(cwd)
+  const removedIds = new Set(tabs.filter((t) => Boolean(t.isRemote) !== isRemote).map((t) => t.id))
+  return { kept: tabs.filter((t) => !removedIds.has(t.id)), removedIds }
+}
+
 export function restoreWorkspaceTerminals(
   cwd: string,
   listFn: () => Promise<PtySessionInfo[]>,

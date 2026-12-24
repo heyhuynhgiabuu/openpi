@@ -62,23 +62,20 @@ export function createWebPtyClient(
       entry.ws.send(JSON.stringify(payload))
     } catch {}
   }
+  const closeWs = (ws: WebSocket): void => {
+    try {
+      ws.close()
+    } catch {}
+  }
   const teardownEntry = (id: string, entry: PtyClientEntry, killRemote: boolean): void => {
     if (entry.closed) return
+    if (killRemote) sendJson(entry, { type: 'close' })
     entry.closed = true
     if (entry.flushTimer !== null) clearTimeout(entry.flushTimer)
     entry.flushTimer = null
     if (entries.get(id) === entry) entries.delete(id)
-    if (killRemote) {
-      if (entry.ws.readyState === WsCtor.OPEN) {
-        try {
-          entry.ws.send(JSON.stringify({ type: 'close' }))
-        } catch {}
-      }
-      void client.rpc('pty.kill', { ptyId: id }).catch(() => undefined)
-    }
-    try {
-      entry.ws.close()
-    } catch {}
+    if (killRemote) void client.rpc('pty.kill', { ptyId: id }).catch(() => undefined)
+    closeWs(entry.ws)
   }
 
   const scheduleReconnect = (ptyId: string, attempt = 0, gen = genOf(ptyId)): void => {
@@ -114,7 +111,8 @@ export function createWebPtyClient(
       throw new Error('Interactive terminal requires control mode on the daemon host')
     }
     const ticketRes = await client.requestPtyAttachTicket(ptyId)
-    if (disposed || gen !== genOf(ptyId)) throw new Error('Terminal client has been disposed')
+    const isDisposedOrStale = () => disposed || gen !== genOf(ptyId)
+    if (isDisposedOrStale()) throw new Error('Terminal client has been disposed')
     const ws = new WsCtor(client.buildPtyAttachWsUrl(ptyId, ticketRes.ticket))
     const entry: PtyClientEntry = {
       ws,
@@ -164,9 +162,7 @@ export function createWebPtyClient(
         settled = true
         entry.closed = true
         connecting.delete(abortConnecting)
-        try {
-          ws.close()
-        } catch {}
+        closeWs(ws)
         reject(new Error('Terminal client has been disposed'))
       }
       connecting.add(abortConnecting)
@@ -176,9 +172,7 @@ export function createWebPtyClient(
         connecting.delete(abortConnecting)
         if (disposed || gen !== genOf(ptyId)) {
           entry.closed = true
-          try {
-            ws.close()
-          } catch {}
+          closeWs(ws)
           reject(new Error('Terminal client has been disposed'))
           return
         }
@@ -205,7 +199,7 @@ export function createWebPtyClient(
         resolve()
       })
       ws.addEventListener('message', (event: MessageEvent) => {
-        if (typeof event.data !== 'string') return
+        if (entry.closed || typeof event.data !== 'string') return
         let decoded: unknown
         try {
           decoded = JSON.parse(event.data)
@@ -245,6 +239,15 @@ export function createWebPtyClient(
     return ptyId
   }
 
+  const cancelAndTeardown = (id: string, killRemote: boolean): void => {
+    closeGens.set(id, genOf(id) + 1)
+    clearReconnect(id)
+    lastDims.delete(id)
+    const entry = entries.get(id)
+    if (entry) teardownEntry(id, entry, killRemote)
+    else if (killRemote) void client.rpc('pty.kill', { ptyId: id }).catch(() => undefined)
+  }
+
   return {
     async create(cwd: string, cols: number, rows: number): Promise<string> {
       if (disposed) throw new Error('Terminal client has been disposed')
@@ -276,14 +279,8 @@ export function createWebPtyClient(
       const entry = entries.get(id)
       if (entry) sendJson(entry, { type: 'resize', cols: safeCols, rows: safeRows })
     },
-    close(id: string): void {
-      closeGens.set(id, genOf(id) + 1)
-      clearReconnect(id)
-      lastDims.delete(id)
-      const entry = entries.get(id)
-      if (entry) teardownEntry(id, entry, true)
-      else void client.rpc('pty.kill', { ptyId: id }).catch(() => undefined)
-    },
+    detach: (id) => cancelAndTeardown(id, false),
+    close: (id) => cancelAndTeardown(id, true),
     onData: (cb) => (dataListeners.add(cb), () => void dataListeners.delete(cb)),
     onExit: (cb) => (exitListeners.add(cb), () => void exitListeners.delete(cb)),
     dispose(): void {

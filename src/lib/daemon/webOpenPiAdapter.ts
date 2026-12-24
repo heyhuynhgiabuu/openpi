@@ -106,6 +106,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
       create: ptyClient.create,
       attach: ptyClient.attach,
       list: ptyClient.list,
+      detach: ptyClient.detach,
       write: ptyClient.write,
       resize: ptyClient.resize,
       close: ptyClient.close,

@@ -17,10 +17,12 @@ import {
   applyTerminalCwdChange,
   applyTerminalTitleChange,
   clampTerminalHeight,
+  createTerminalTab,
   DEFAULT_TERMINAL_HEIGHT,
+  dropMismatchedWorkspaceTabs,
   restoreWorkspaceTerminals,
+  setTerminalTabPtyId,
   TERMINAL_HEIGHT_PREF_KEY,
-  terminalLabel,
   type TermTab,
 } from './terminalTabs'
 
@@ -78,23 +80,14 @@ export function TerminalPanel(props: Props) {
   const terminalIds = () => termTabs().map((tab) => tab.id)
   const terminalById = (id: string) => termTabs().find((tab) => tab.id === id)
   const addTerminal = () => {
-    const id = `term-${++tabCount}`
-    const isRemote = isRemoteWorkspaceKey(props.cwd)
-    setTermTabs((prev) => [
-      ...prev,
-      { id, cwd: props.cwd, isRemote, label: terminalLabel(props.cwd, isRemote) },
-    ])
-    setActiveTab(id)
+    const tab = createTerminalTab(props.cwd, () => `term-${++tabCount}`)
+    setTermTabs((prev) => [...prev, tab])
+    setActiveTab(tab.id)
   }
   createTrackedEffect(() => {
-    const isRemote = isRemoteWorkspaceKey(props.cwd)
-    const removedIds = new Set(
-      untrack(termTabs)
-        .filter((t) => Boolean(t.isRemote) !== isRemote)
-        .map((t) => t.id)
-    )
+    const { kept, removedIds } = dropMismatchedWorkspaceTabs(untrack(termTabs), props.cwd)
     if (removedIds.size === 0) return
-    setTermTabs((prev) => prev.filter((t) => !removedIds.has(t.id)))
+    setTermTabs(kept)
     if (removedIds.has(untrack(activeTab))) setActiveTab('output')
   })
   // Showing the panel restores surviving local shells once or starts one if none exist.
@@ -147,7 +140,11 @@ export function TerminalPanel(props: Props) {
     setRenamingTabId(null)
     setRenameValue('')
   }
+  const onPtyIdChange = (id: string, ptyId: string) =>
+    setTermTabs((prev) => setTerminalTabPtyId(prev, id, ptyId))
   const closeTerminal = (id: string) => {
+    const tab = terminalById(id)
+    if (tab?.ptyId) void window.openpi.pty.close(tab.ptyId)
     clearActiveTerminalSelection(id)
     setTermTabs((prev) => prev.filter((t) => t.id !== id))
     if (activeTab() === id) setActiveTab('output')
@@ -277,17 +274,20 @@ export function TerminalPanel(props: Props) {
                   class="terminal-pane-slot"
                   style={{ display: activeTab() === id ? 'flex' : 'none' }}
                 >
-                  <TerminalPane
-                    id={id}
-                    ptyId={tab()?.ptyId}
-                    cwd={tab()?.cwd ?? props.cwd}
-                    label={tab()?.label}
-                    isVisible={isVisible()}
-                    onExit={onTerminalExit}
-                    onCwdChange={onTerminalCwdChange}
-                    onTitleChange={onTerminalTitleChange}
-                    onSendSelectionToChat={sendSelectionToChat}
-                  />
+                  <Show when={isVisible() || !tab()?.ptyId}>
+                    <TerminalPane
+                      id={id}
+                      ptyId={tab()?.ptyId}
+                      cwd={tab()?.cwd ?? props.cwd}
+                      label={tab()?.label}
+                      isVisible={isVisible()}
+                      onExit={onTerminalExit}
+                      onPtyIdChange={onPtyIdChange}
+                      onCwdChange={onTerminalCwdChange}
+                      onTitleChange={onTerminalTitleChange}
+                      onSendSelectionToChat={sendSelectionToChat}
+                    />
+                  </Show>
                 </div>
               )
             }}
