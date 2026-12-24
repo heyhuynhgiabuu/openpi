@@ -115,24 +115,54 @@ export function resolveWorkspaceGitDirs(workspacePath: string): string[] {
   return resolveWorkspaceGitMetadata(workspacePath).gitDirs
 }
 
+function errorCode(error: unknown): string | undefined {
+  return typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : undefined
+}
+
+export function assertSafeOwnedDir(dir: string, realRoot: string, label = 'sandbox'): string {
+  const st = fs.lstatSync(dir)
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    throw new Error(
+      `Refusing unsafe ${label} directory "${dir}" (must be a real directory, not a symlink)`
+    )
+  }
+  const currentUid = typeof process.getuid === 'function' ? process.getuid() : null
+  if (currentUid !== null && st.uid !== currentUid) {
+    throw new Error(`Refusing ${label} directory "${dir}" owned by another user`)
+  }
+  const canonical = canonicalizeLocalPath(dir)
+  if (!isUnder(canonical, realRoot) || isUnsafeWorkspaceRoot(canonical)) {
+    throw new Error(`Refusing ${label} directory "${dir}" outside temp root`)
+  }
+  return canonical
+}
+
+export function ensureSafeOwnedDir(dir: string, realRoot: string, label = 'sandbox'): string {
+  try {
+    return assertSafeOwnedDir(dir, realRoot, label)
+  } catch (error) {
+    if (errorCode(error) !== 'ENOENT') throw error
+  }
+  try {
+    fs.mkdirSync(dir, { mode: 0o700 })
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw error
+  }
+  return assertSafeOwnedDir(dir, realRoot, label)
+}
+
 export function ensureSandboxTmpDir(workspacePath: string, baseTmpDir?: string): string {
   const canonicalWs = canonicalizeLocalPath(workspacePath)
   const realTmpBase = canonicalizeLocalPath(baseTmpDir ?? os.tmpdir())
   const hash = createHash('sha256').update(canonicalWs).digest('hex').slice(0, 12)
   const dir = path.join(realTmpBase, `openpi-sb-${hash}`)
-  try {
-    const stat = fs.lstatSync(dir)
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
-      throw new Error('Sandbox temp directory must be a real directory, not a symlink')
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
-  fs.mkdirSync(path.join(dir, 'cache'), { recursive: true, mode: 0o700 })
-  const canonicalDir = canonicalizeLocalPath(dir)
-  if (!isUnder(canonicalDir, realTmpBase)) {
-    throw new Error('Sandbox temp directory escaped temp base')
-  }
+  const canonicalDir = ensureSafeOwnedDir(dir, realTmpBase, 'sandbox temp')
+  ensureSafeOwnedDir(path.join(canonicalDir, 'cache'), canonicalDir, 'sandbox cache')
   return canonicalDir
 }
 

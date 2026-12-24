@@ -46,6 +46,7 @@ export type RemoteHandlerId =
   | 'files'
   | 'files-preview'
   | 'files-attachment'
+  | 'files-artifact'
   | 'files-export'
   | 'pty-ticket'
   | 'upload-ticket'
@@ -101,6 +102,12 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
     method: 'HEAD',
     pattern: '/api/files/attachment/:conversationId/:id',
     handler: 'files-attachment',
+    auth: 'file-cookie',
+  },
+  {
+    method: 'GET',
+    pattern: '/api/files/artifact/:id',
+    handler: 'files-artifact',
     auth: 'file-cookie',
   },
   {

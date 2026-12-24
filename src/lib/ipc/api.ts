@@ -1,5 +1,7 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
 import type { ConversationAttachment } from './attachments'
+import type { SessionSearchHit } from './sessionSearch'
+import type { SandboxedArtifactDetail, SandboxedArtifactSummary } from './sandboxedArtifacts'
 import type {
   AcceptSshHostKeyRequest,
   AddPermissionRuleInput,
@@ -268,4 +270,13 @@ export interface OpenPiAPI
   listConversationAttachments?(conversationId: number): Promise<ConversationAttachment[]>
   uploadConversationAttachment?(conversationId: number, file: File): Promise<ConversationAttachment>
   deleteConversationAttachment?(conversationId: number, id: string): Promise<boolean>
+  searchSessionsFts?(input: {
+    query: string
+    workspacePath?: string
+    limit?: number
+  }): Promise<SessionSearchHit[]>
+  listSandboxedArtifacts?(conversationId: number): Promise<SandboxedArtifactSummary[]>
+  getSandboxedArtifact?(id: string): Promise<SandboxedArtifactDetail>
+  setSandboxedArtifactState?(id: string, state: unknown): Promise<SandboxedArtifactDetail>
+  deleteSandboxedArtifact?(id: string): Promise<boolean>
 }

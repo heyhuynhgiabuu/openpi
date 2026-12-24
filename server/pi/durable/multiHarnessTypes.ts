@@ -11,6 +11,7 @@ import type {
 export type { OpenRemoteTerminalOptions, RemoteTerminalSession }
 import type { ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import type { ConversationPermissionState, PermissionMode } from '../../../src/lib/permissionTypes'
+import type { ArtifactStore } from '../../services/artifactStore'
 import type { EgressProxyHandle } from '../../services/egressProxy'
 import type { PermissionStore } from '../../services/permissionStore'
 import type {
@@ -27,6 +28,7 @@ import type {
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
 import type { DurableMcpOAuthHooks } from './mcpTransport'
+import type { SessionSearchToolDeps } from './sessionSearch'
 import type {
   CreateConversationInput,
   DurableCompaction,
@@ -60,13 +62,9 @@ import type { SessionFileHeader, SessionFileResult } from './sessionFile'
 import type { DurableStats } from './stats'
 import type { ConversationViewMeta } from './viewProjector'
 
-/**
- * Contract for the single multi-conversation Durable Harness hosted in Electron Main (Stage 3.3).
- * Pure TypeScript + `@earendil-works/pi-durable` — zero `electron` or legacy SDK imports.
- */
+/** Multi-conversation Durable Harness contract (zero `electron` or legacy SDK imports). */
 
 export interface MultiDurableHarnessOptions {
-  /** Caller-owned storage, models, and agent dir. */
   storage: Storage
   models: Models
   userAgentDir?: string
@@ -83,9 +81,7 @@ export interface MultiDurableHarnessOptions {
   /** Install pre-apply review `beforeTool` gate. */
   review?: DurableReviewWiring
   webTools?: WebToolsWiring
-  /** Compaction overrides. */
   compaction?: { keepRecentTokens?: number }
-  /** Optional SSH remote target for `@earendil-works/pi-env`. */
   remote?: SshTarget
   /** Dynamic SSH target resolver for per-conversation remote workspaces (Phase 9.1). */
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
@@ -120,8 +116,12 @@ export interface MultiDurableHarnessOptions {
   permissionStore?: PermissionStore
   /** Optional provider of archived/deleted conversation IDs to pre-abort before rehydrating gates. */
   listInactiveConversationIds?: () => Promise<number[]> | number[]
+  /** Optional store backing the `coca.artifact` durable extension. */
+  artifactStore?: ArtifactStore
   /** Optional desktop-owned OAuth hooks for HTTP MCP servers. */
   mcpOAuth?: DurableMcpOAuthHooks
+  /** Optional `coca.search` SQLite FTS5 session recall wiring. */
+  sessionSearch?: SessionSearchToolDeps
 }
 
 export interface MultiDurableHarness {

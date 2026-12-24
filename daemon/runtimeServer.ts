@@ -5,6 +5,7 @@ import type { RemoteDeviceStore } from '../server/remote/devices'
 import type { GateRegistry } from '../server/remote/gates'
 import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
 import type { SseHub } from '../server/remote/sse'
+import type { ArtifactStore } from '../server/services/artifactStore'
 import type { PermissionStore } from '../server/services/permissionStore'
 import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
@@ -12,6 +13,8 @@ import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
 import { serveAuthorizedAttachmentRequest } from './attachmentServe'
 import type { ConversationAttachmentStore } from './attachmentStore'
+import type { SessionSearchIndex } from '../server/session/sessionSearchIndex'
+import { serveAuthorizedArtifactRequest } from './artifactServe'
 import type { DaemonBindSpec } from './bind'
 import { createCfAccessVerifier, type CfAccessConfig } from './cfAccess'
 import type { FileSessionStore } from './fileSession'
@@ -20,7 +23,9 @@ import type { HeadlessCipherSource } from './keyFile'
 import { createDaemonPreviewStore } from './previewStore'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
 import { buildAttachmentRpcMethods } from './rpc/attachmentMethods'
+import { buildArtifactRpcMethods } from './rpc/artifactMethods'
 import { buildDeviceRpcMethods } from './rpc/deviceMethods'
+import { buildSearchRpcMethods } from './rpc/searchMethods'
 import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
 import { buildRemoteTargetRpcMethods } from './rpc/remoteTargetMethods'
@@ -39,6 +44,8 @@ export interface StartDaemonHttpOptions {
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
   readonly attachmentStore?: ConversationAttachmentStore
+  readonly sessionSearchIndex?: SessionSearchIndex
+  readonly artifactStore?: ArtifactStore
   readonly notificationStore: NotificationStore
   readonly remoteTargetStore: RemoteTargetStore
   readonly host: DurableMainHost
@@ -121,6 +128,26 @@ export async function startDaemonHttpServer(
     deviceStore: options.deviceStore,
     localAttachDeviceId: options.localAttachDeviceId,
   })
+  const isAuthorizedActiveConv = (conversationId: number): boolean => {
+    const sessionPath = `durable://${conversationId}`
+    return (
+      options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
+      !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+    )
+  }
+  const searchMethods = options.sessionSearchIndex
+    ? buildSearchRpcMethods({
+        searchIndex: options.sessionSearchIndex,
+        isAuthorizedConversation: isAuthorizedActiveConv,
+      })
+    : []
+  const artifactStore = options.artifactStore
+  const artifactMethods = artifactStore
+    ? buildArtifactRpcMethods({
+        artifactStore,
+        isAuthorizedConversation: isAuthorizedActiveConv,
+      })
+    : []
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
     remoteTargetStore: options.remoteTargetStore,
     host: options.host,
@@ -184,6 +211,8 @@ export async function startDaemonHttpServer(
         ...previewStore.methods,
         ...deviceMethods,
         ...attachmentMethods,
+        ...searchMethods,
+        ...artifactMethods,
         ...remoteTargetMethods,
       ],
       log: options.log,
@@ -219,13 +248,24 @@ export async function startDaemonHttpServer(
           serveAuthorizedAttachmentRequest(
             {
               attachmentStore: interactive.attachments,
-              isAuthorizedConversation: isAuthorizedConv,
+              isAuthorizedConversation: isAuthorizedActiveConv,
             },
             convIdParam,
             idParam,
             request,
             response
           ),
+        serveArtifact: artifactStore
+          ? (id, response) =>
+              serveAuthorizedArtifactRequest(
+                {
+                  artifactStore,
+                  isAuthorizedConversation: isAuthorizedActiveConv,
+                },
+                id,
+                response
+              )
+          : undefined,
       }),
       ticketRoutes: interactive.ticketRoutes,
       cfAccess,

@@ -18,6 +18,7 @@ export interface RemoteFileRouteOptions {
     request: IncomingMessage,
     response: ServerResponse
   ) => Promise<void>
+  readonly serveArtifact?: (id: string, response: ServerResponse) => Promise<void>
   readonly serveExport?: (
     conversationIdParam: string,
     deviceId: number,
@@ -88,6 +89,7 @@ export async function handleFileRead(
   target?:
     | { kind: 'preview'; token: string }
     | { kind: 'attachment'; conversationId: string; id: string }
+    | { kind: 'artifact'; id: string }
     | { kind: 'export'; id: string }
 ): Promise<void> {
   if (checkServerHost(fileOpts, request, state) !== null) {
@@ -122,6 +124,14 @@ export async function handleFileRead(
     await fileOpts.serveAttachment(target.conversationId, target.id, request, response)
     return
   }
+  if (target?.kind === 'artifact') {
+    if (!fileOpts.serveArtifact) {
+      respond(response, 501, { error: 'not_in_allowlist' })
+      return
+    }
+    await fileOpts.serveArtifact(target.id, response)
+    return
+  }
   if (target?.kind === 'export') {
     if (!fileOpts.serveExport) {
       respond(response, 501, { error: 'not_in_allowlist' })
@@ -139,6 +149,7 @@ export type FileRouteHandler =
   | 'files'
   | 'files-preview'
   | 'files-attachment'
+  | 'files-artifact'
   | 'files-export'
 
 export function isFileRouteHandler(
@@ -149,6 +160,7 @@ export function isFileRouteHandler(
     handler === 'files' ||
     handler === 'files-preview' ||
     handler === 'files-attachment' ||
+    handler === 'files-artifact' ||
     handler === 'files-export'
   )
 }
@@ -185,6 +197,7 @@ export async function dispatchFileRoute(
     handler === 'files' ||
     handler === 'files-preview' ||
     handler === 'files-attachment' ||
+    handler === 'files-artifact' ||
     handler === 'files-export'
   ) {
     const target =
@@ -196,9 +209,11 @@ export async function dispatchFileRoute(
               conversationId: params?.conversationId ?? '',
               id: params?.id ?? '',
             }
-          : handler === 'files-export'
-            ? { kind: 'export' as const, id: params?.id ?? '' }
-            : undefined
+          : handler === 'files-artifact'
+            ? { kind: 'artifact' as const, id: params?.id ?? '' }
+            : handler === 'files-export'
+              ? { kind: 'export' as const, id: params?.id ?? '' }
+              : undefined
     await handleFileRead(fullOpts, state, request, response, target)
     return
   }

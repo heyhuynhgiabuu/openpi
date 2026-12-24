@@ -1,3 +1,4 @@
+import { sanitizeCfSubject } from '../cfAccessConfig'
 import type {
   RemoteRpcDispatcher,
   RemoteRpcMethodMeta,
@@ -62,7 +63,9 @@ export function createRpcDispatcher(options: {
       try {
         const result = await spec.handler(decoded.data, context)
         if (spec.access !== 'read') {
-          onAudit?.(`[openpi:daemon:rpc] ${method} from device #${context.deviceId}`)
+          const cfSub = sanitizeCfSubject(context.cfSubject)
+          const subSuffix = cfSub ? ` cf_sub=${cfSub}` : ''
+          onAudit?.(`[openpi:daemon:rpc] ${method} from device #${context.deviceId}${subSuffix}`)
         }
         return formatRpcResult(result)
       } catch (error) {

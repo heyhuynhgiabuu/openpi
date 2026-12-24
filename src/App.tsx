@@ -246,6 +246,7 @@ export default function App() {
               />
               <AppOverlays
                 cwd={memos.cwd()}
+                workspaceRoot={memos.workspaceRoot()}
                 fileSearchOpen={fileManager.fileSearchOpen()}
                 modals={modals}
                 archivePending={archive.archivePending()}

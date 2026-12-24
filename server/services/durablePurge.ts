@@ -44,12 +44,16 @@ async function runChunked(
   }
 }
 
-async function hasPiTables(db: SqliteExecutor, prefix: string): Promise<boolean> {
+async function hasTable(db: SqliteExecutor, name: string): Promise<boolean> {
   const row = await db.get<Record<string, unknown>>(
     "select name from sqlite_master where type = 'table' and name = ?",
-    `${prefix}conversations`
+    name
   )
   return row !== undefined && tableRowSchema.safeParse(row).success
+}
+
+async function hasPiTables(db: SqliteExecutor, prefix: string): Promise<boolean> {
+  return hasTable(db, `${prefix}conversations`)
 }
 
 async function collectTransitiveConversationIds(
@@ -132,8 +136,24 @@ export async function purgeDeletedDurableConversations(
   }
 
   if (!piExists) {
-    await db.run('delete from sessions where deleted_at is not null')
-    return 0
+    return db.transaction(async (tx) => {
+      if (await hasTable(tx, 'session_search_fts')) {
+        await runChunked(
+          tx,
+          (ph) => `delete from session_search_fts where conversation_id in (${ph})`,
+          rootIds
+        )
+      }
+      if (await hasTable(tx, 'conversation_artifacts')) {
+        await runChunked(
+          tx,
+          (ph) => `delete from conversation_artifacts where conversation_id in (${ph})`,
+          rootIds
+        )
+      }
+      await tx.run('delete from sessions where deleted_at is not null')
+      return 0
+    })
   }
 
   return db.transaction(async (tx) => {
@@ -188,6 +208,20 @@ export async function purgeDeletedDurableConversations(
       (ph) => `delete from ${prefix}entries where conversation_id in (${ph})`,
       convIds
     )
+    if (await hasTable(tx, 'session_search_fts')) {
+      await runChunked(
+        tx,
+        (ph) => `delete from session_search_fts where conversation_id in (${ph})`,
+        convIds
+      )
+    }
+    if (await hasTable(tx, 'conversation_artifacts')) {
+      await runChunked(
+        tx,
+        (ph) => `delete from conversation_artifacts where conversation_id in (${ph})`,
+        convIds
+      )
+    }
     await runChunked(tx, (ph) => `delete from ${prefix}conversations where id in (${ph})`, convIds)
 
     const allRecordIds = [

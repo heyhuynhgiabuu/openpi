@@ -179,7 +179,8 @@ export async function runForegroundWithFailover(params: {
       const alreadyAdmitted = await tx.submissionByRequest(childId, nextRequestId)
       if (alreadyAdmitted) return true
       const page = await tx.scanEntries({ conversationId: childId }, 50)
-      if (assistantOutputProduced(page.items)) return false
+      const childOnlyEntries = page.items.filter((entry) => entry.conversationId === childId)
+      if (assistantOutputProduced(childOnlyEntries)) return false
       await configure(tx, childId, {
         model: nextCandidate.ref,
         thinkingLevel: nextCandidate.thinkingLevel,

@@ -159,11 +159,13 @@ export function buildDaemonFileRoutes(options: {
     request: IncomingMessage,
     response: ServerResponse
   ) => Promise<void>
+  serveArtifact?: (id: string, response: ServerResponse) => Promise<void>
 }): Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'> {
   return {
     fileSessions: options.fileSessions,
     servePreview: options.servePreview,
     serveAttachment: options.serveAttachment,
+    serveArtifact: options.serveArtifact,
     serveExport: createSessionExportHandler({
       agentDir: options.agentDir,
       isAuthorizedWritableSession: (conversationId) =>

@@ -11,12 +11,14 @@ import type {
 import { DaemonRpcError, type DaemonClient } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
+import { createWebArtifactMethods } from './webCocaArtifacts'
 import { createWebDeviceMethods } from './webOpenPiDevices'
 import { createWebExportMethods } from './webOpenPiExport'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
 import { createWebParityMethods } from './webOpenPiParity'
 import { createWebAttachmentMethods } from './webCocaAttachments'
+import { createWebSearchMethods } from './webCocaSearch'
 import { createWebPreviewMethods } from './webOpenPiPreview'
 import { createWebPtyClient } from './webOpenPiPty'
 import { createWebRemoteTargetMethods } from './webOpenPiRemoteTargets'
@@ -65,7 +67,9 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const gitMethods = createWebGitMethods(state)
   const parityMethods = createWebParityMethods(state)
   const attachmentMethods = createWebAttachmentMethods(state)
+  const searchMethods = createWebSearchMethods(state)
   const previewMethods = createWebPreviewMethods(state)
+  const artifactMethods = createWebArtifactMethods(state)
   const remoteTargetMethods = createWebRemoteTargetMethods(state)
   const ptyClient = createWebPtyClient(options.client)
   state.onDispose.add(() => ptyClient.dispose())
@@ -95,7 +99,9 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...gitMethods,
     ...parityMethods,
     ...attachmentMethods,
+    ...searchMethods,
     ...previewMethods,
+    ...artifactMethods,
     ...remoteTargetMethods,
     pty: {
       create: ptyClient.create,

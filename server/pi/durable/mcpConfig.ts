@@ -51,6 +51,8 @@ export interface DurableStdioMcpServer extends DurableMcpServerBase {
   args: string[]
   env: Record<string, string>
   cwd?: string
+  /** Wrap POSIX stdio server inside Seatbelt/`bwrap` (defaults to `true`). */
+  sandbox?: boolean
 }
 
 export interface DurableHttpMcpServer extends DurableMcpServerBase {
@@ -105,11 +107,16 @@ function parseServerEntry(
   file: string,
   name: string,
   raw: unknown,
+  scope: 'global' | 'project',
   errors: string[]
 ): DurableMcpServer | undefined {
   const result = validateMcpServerConfig(name, raw)
   if (result.kind === 'invalid') {
     errors.push(`${file}: server "${name}": ${result.error}`)
+    return undefined
+  }
+  if (scope === 'project' && Object.hasOwn(result.config, 'sandbox')) {
+    errors.push(`${file}: server "${name}" cannot configure "sandbox" from a project config`)
     return undefined
   }
   const rawExposure = result.config.exposure
@@ -126,12 +133,18 @@ function parseServerEntry(
   }
   if (result.config.protocol !== undefined) base.protocol = result.config.protocol
   if (result.kind === 'stdio') {
+    const rawSandbox = Object.hasOwn(result.config, 'sandbox') ? result.config.sandbox : undefined
+    if (rawSandbox !== undefined && typeof rawSandbox !== 'boolean') {
+      errors.push(`${file}: server "${name}" has an invalid "sandbox" value (expected boolean)`)
+      return undefined
+    }
     const entry: DurableStdioMcpServer = {
       ...base,
       transport: 'stdio',
       command: result.config.command,
       args: result.config.args ? [...result.config.args] : [],
       env: result.config.env ? { ...result.config.env } : {},
+      sandbox: rawSandbox ?? true,
     }
     if (result.config.cwd !== undefined) entry.cwd = result.config.cwd
     return entry
@@ -175,6 +188,10 @@ export function loadDurableMcpConfig(options: {
           errors.push(`${file}: server "${name}" overrides a global server that does not exist`)
           continue
         }
+        if (Object.hasOwn(raw, 'sandbox')) {
+          errors.push(`${file}: server "${name}" cannot override "sandbox" from a project config`)
+          continue
+        }
         if (!overrideFieldsValidator.check(raw)) {
           errors.push(`${file}: server "${name}" has an invalid override`)
           continue
@@ -186,7 +203,7 @@ export function loadDurableMcpConfig(options: {
         servers.set(name, updated)
         continue
       }
-      const entry = parseServerEntry(file, name, raw, errors)
+      const entry = parseServerEntry(file, name, raw, scope, errors)
       if (entry) servers.set(name, entry)
     }
   }

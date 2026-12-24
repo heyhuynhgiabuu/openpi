@@ -9,6 +9,8 @@ export const PRIMARY_KEYS: Array<[table: string, columns: string[]]> = [
   ['prefs', ['key']],
   ['notification_events', ['id']],
   ['permission_rules', ['id']],
+  ['session_search_state', ['key']],
+  ['conversation_artifacts', ['id']],
 ]
 
 /** [name, table, indexed columns, unique] — a unique index here would break inserts. */
@@ -22,5 +24,11 @@ export const EXPECTED_INDEXES: Array<[string, string, string[], boolean]> = [
   ['idx_session_entries_parent', 'session_entries', ['session_path', 'parent_id'], false],
   ['idx_permission_rules_scope_cat', 'permission_rules', ['scope', 'category'], false],
   ['idx_permission_rules_unique_key', 'permission_rules', ['scope', 'category', 'pattern'], true],
+  [
+    'idx_conversation_artifacts_conv_updated',
+    'conversation_artifacts',
+    ['conversation_id', 'updated_at'],
+    false,
+  ],
   ...NOTIFICATION_INDEXES,
 ]
