@@ -13,6 +13,11 @@ export function getPendingAttachments(conversationId: number | null): Conversati
   return pendingByConv()[conversationId] ?? []
 }
 
+export function getUploadingAttachmentCount(conversationId: number | null): number {
+  if (conversationId === null) return 0
+  return uploadingCountByConv()[conversationId] ?? 0
+}
+
 export function getPendingOrUploadingCount(conversationId: number | null): number {
   if (conversationId === null) return 0
   return (

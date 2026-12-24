@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sanitizeAttachmentBaseName } from '../daemon/attachmentMime'
 import { ConversationAttachmentStore } from '../daemon/attachmentStore'
@@ -43,6 +44,10 @@ describe('universal attachments Greptile hardening', () => {
     expect(sanitizeAttachmentBaseName('cfg.yml', 'application/yaml')).toBe('cfg.yml')
     expect(sanitizeAttachmentBaseName('plain.txt', 'text/plain')).toBe('plain.txt')
     expect(sanitizeAttachmentBaseName('fake.png', 'text/plain')).toBe('fake.png.txt')
+    expect(sanitizeAttachmentBaseName('fake.png.', 'text/plain')).toBe('fake.png.txt')
+    expect(sanitizeAttachmentBaseName('fake.png..', 'text/plain')).toBe('fake.png.txt')
+    expect(sanitizeAttachmentBaseName('fake.pdf.', 'text/plain')).toBe('fake.pdf.txt')
+    expect(sanitizeAttachmentBaseName('pic.png.', 'image/png')).toBe('pic.png')
     expect(sanitizeAttachmentBaseName('README', 'text/plain')).toBe('README')
   })
 
@@ -144,7 +149,59 @@ describe('universal attachments Greptile hardening', () => {
 
     // After send clears pending state, saved files remain listed with delete controls.
     addPendingAttachment(savedItem)
-    takePendingAttachments(42)
+    flush()
+    expect(takePendingAttachments(42).map((a) => a.id)).toEqual([savedItem.id])
     await findByLabelText('Delete saved report.txt')
+  })
+
+  it('ignores stale upload/refresh state and clears uploading indicator across conversation switches', async () => {
+    let finishConv1Upload: ((att: ConversationAttachment) => void) | undefined
+    const conv2Saved: ConversationAttachment = {
+      id: 'eeeeeeeeeeeeeeee-two.txt',
+      conversationId: 2,
+      name: 'two.txt',
+      mimeType: 'text/plain',
+      size: 5,
+      path: '/tmp/two.txt',
+      url: '/api/files/attachment/2/eeeeeeeeeeeeeeee-two.txt',
+      createdAt: '2026-12-24T00:00:00.000Z',
+    }
+    vi.stubGlobal('openpi', {
+      uploadConversationAttachment: vi.fn(
+        () =>
+          new Promise<ConversationAttachment>((resolve) => {
+            finishConv1Upload = resolve
+          })
+      ),
+      listConversationAttachments: vi.fn(async (cid: number) => (cid === 2 ? [conv2Saved] : [])),
+      deleteConversationAttachment: vi.fn(async () => true),
+    })
+    const [cid, setCid] = createSignal(1)
+    const { container, findByLabelText, queryByLabelText } = render(() => (
+      <ComposerAttachmentsRow conversationId={cid()} />
+    ))
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    Object.defineProperty(input, 'files', {
+      value: [new File(['a'], 'one.txt', { type: 'text/plain' })],
+      configurable: true,
+    })
+    fireEvent.change(input)
+    await waitFor(() => expect(getPendingOrUploadingCount(1)).toBe(1))
+
+    setCid(2)
+    await findByLabelText('Delete saved two.txt')
+    const attachBtn = (await findByLabelText('Upload file attachment')) as HTMLButtonElement
+    expect(attachBtn.disabled).toBe(false)
+
+    finishConv1Upload?.({
+      ...conv2Saved,
+      id: 'ffffffffffffffff-one.txt',
+      conversationId: 1,
+      name: 'one.txt',
+    })
+    await waitFor(() => expect(getPendingOrUploadingCount(1)).toBe(1))
+    expect(queryByLabelText('Delete saved one.txt')).toBeNull()
+    expect(await findByLabelText('Delete saved two.txt')).toBeTruthy()
+    takePendingAttachments(1)
   })
 })

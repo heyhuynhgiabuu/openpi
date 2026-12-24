@@ -51,7 +51,10 @@ export function createSessionActions(deps: SessionActionDeps) {
     const promptPayload = buildSessionPromptPayload(deps.input(), contextPrefix)
     const r = deps.ready()
     if (!r) return
-    if (r.runtime === 'durable') await waitForSessionUploads(r.sessionFile)
+    if (r.runtime === 'durable') {
+      await waitForSessionUploads(r.sessionFile)
+      if (deps.ready()?.sessionFile !== r.sessionFile) return
+    }
     const hasImages = (images?.length ?? 0) > 0
     if (!promptPayload.text && !hasImages && !hasPendingAttachmentsForSession(r.sessionFile)) return
 

@@ -4,17 +4,18 @@ import type { ConversationAttachment } from '../../lib/ipc/attachments'
 import {
   addPendingAttachment,
   getPendingAttachments,
+  getUploadingAttachmentCount,
   removePendingAttachment,
   trackPendingUpload,
 } from '../../lib/pendingAttachments'
 
 export function ComposerAttachmentsRow(props: { conversationId: number | null }) {
   const [error, setError] = createSignal<string | null>(null)
-  const [uploading, setUploading] = createSignal(false)
   const [savedItems, setSavedItems] = createSignal<ConversationAttachment[]>([])
   let inputRef: HTMLInputElement | undefined
   let loadSeq = 0
 
+  const uploading = () => getUploadingAttachmentCount(props.conversationId) > 0
   const canUpload = () =>
     props.conversationId !== null &&
     typeof window.openpi?.uploadConversationAttachment === 'function'
@@ -28,15 +29,17 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
     }
     void list(convId)
       .then((items) => {
-        if (seq === loadSeq) setSavedItems(items)
+        if (seq === loadSeq && props.conversationId === convId) setSavedItems(items)
       })
       .catch(() => {
-        if (seq === loadSeq) setSavedItems([])
+        if (seq === loadSeq && props.conversationId === convId) setSavedItems([])
       })
   }
 
   createTrackedEffect(() => {
-    refreshSaved(props.conversationId)
+    const convId = props.conversationId
+    setError(null)
+    refreshSaved(convId)
   })
 
   const pendingItems = createMemo(() => getPendingAttachments(props.conversationId))
@@ -50,7 +53,6 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
     const upload = window.openpi?.uploadConversationAttachment
     if (!files || files.length === 0 || convId === null || !upload) return
     setError(null)
-    setUploading(true)
     const batch = (async () => {
       for (const file of Array.from(files)) {
         const saved = await upload(convId, file)
@@ -60,10 +62,11 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
     try {
       await trackPendingUpload(convId, batch)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload file')
+      if (props.conversationId === convId) {
+        setError(err instanceof Error ? err.message : 'Failed to upload file')
+      }
     } finally {
-      refreshSaved(convId)
-      setUploading(false)
+      if (props.conversationId === convId) refreshSaved(convId)
       if (inputRef) inputRef.value = ''
     }
   }
@@ -73,10 +76,10 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
     if (convId === null) return
     removePendingAttachment(convId, item.id)
     setSavedItems((prev) => prev.filter((a) => a.id !== item.id))
-    void window.openpi
-      ?.deleteConversationAttachment?.(convId, item.id)
-      .then(() => refreshSaved(convId))
-      .catch(() => refreshSaved(convId))
+    const done = () => {
+      if (props.conversationId === convId) refreshSaved(convId)
+    }
+    void window.openpi?.deleteConversationAttachment?.(convId, item.id).then(done, done)
   }
 
   return (

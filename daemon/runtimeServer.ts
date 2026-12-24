@@ -112,7 +112,7 @@ export async function startDaemonHttpServer(
   })
   const previewStore = createDaemonPreviewStore()
   const cfAccess = options.cfAccess ? createCfAccessVerifier(options.cfAccess) : undefined
-  const isAuthorizedConv = (conversationId: number): boolean => {
+  const isAuthorizedActiveConv = (conversationId: number): boolean => {
     const sessionPath = `durable://${conversationId}`
     return (
       options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
@@ -121,20 +121,13 @@ export async function startDaemonHttpServer(
   }
   const attachmentMethods = buildAttachmentRpcMethods({
     attachmentStore: interactive.attachments,
-    isAuthorizedConversation: isAuthorizedConv,
+    isAuthorizedConversation: isAuthorizedActiveConv,
   })
   const deviceMethods = buildDeviceRpcMethods({
     auth: options.auth,
     deviceStore: options.deviceStore,
     localAttachDeviceId: options.localAttachDeviceId,
   })
-  const isAuthorizedActiveConv = (conversationId: number): boolean => {
-    const sessionPath = `durable://${conversationId}`
-    return (
-      options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
-      !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-    )
-  }
   const searchMethods = options.sessionSearchIndex
     ? buildSearchRpcMethods({
         searchIndex: options.sessionSearchIndex,

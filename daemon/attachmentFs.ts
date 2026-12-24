@@ -76,6 +76,7 @@ export function sanitizeAttachmentBaseName(rawName: string, validatedMime?: stri
     .replace(/[^A-Za-z0-9._-]/g, '_')
     .replace(/\.{2,}/g, '.')
     .replace(/^[._-]+/, '')
+    .replace(/[._\s-]+$/, '')
   const mime = validatedMime?.split(';')[0]?.trim().toLowerCase() ?? ''
   const canonicalExt = mime ? CANONICAL_MIME_EXT.get(mime) : undefined
   const rawExtCandidate = path.extname(cleaned).toLowerCase()
@@ -143,16 +144,20 @@ export function sweepAttachmentRoot(
     if (!match) continue
     const convDir = path.join(rootDir, entry.name)
     if (activeConvIds.has(Number(match[1]))) {
-      for (const f of fs.readdirSync(convDir, { withFileTypes: true })) {
-        const full = path.join(convDir, f.name)
-        if (
-          !f.isSymbolicLink() &&
-          f.isFile() &&
-          f.name.startsWith(TEMP_UPLOAD_PREFIX) &&
-          !activeTempPaths.has(full)
-        ) {
-          unlinkQuietly(full)
+      try {
+        for (const f of fs.readdirSync(convDir, { withFileTypes: true })) {
+          const full = path.join(convDir, f.name)
+          if (
+            !f.isSymbolicLink() &&
+            f.isFile() &&
+            f.name.startsWith(TEMP_UPLOAD_PREFIX) &&
+            !activeTempPaths.has(full)
+          ) {
+            unlinkQuietly(full)
+          }
         }
+      } catch {
+        // Best-effort sweep per conversation directory.
       }
       continue
     }
