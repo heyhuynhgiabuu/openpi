@@ -87,22 +87,18 @@ export function createWebPtyClient(
       clearTimeout(entry.flushTimer)
       entry.flushTimer = null
     }
-    entries.delete(id)
+    if (entries.get(id) === entry) entries.delete(id)
     if (killRemote) {
       if (entry.ws.readyState === WsCtor.OPEN) {
         try {
           entry.ws.send(JSON.stringify({ type: 'close' }))
-        } catch {
-          // Ignore send failure during close.
-        }
+        } catch {}
       }
       void client.rpc('pty.kill', { ptyId: id }).catch(() => undefined)
     }
     try {
       entry.ws.close()
-    } catch {
-      // Ignore already-closed socket.
-    }
+    } catch {}
   }
 
   const openAttached = async (ptyId: string): Promise<string> => {
@@ -166,7 +162,7 @@ export function createWebPtyClient(
         entries.set(ptyId, entry)
         entry.flushTimer = setTimeout(() => {
           entry.flushTimer = null
-          if (entry.closed) return
+          if (entry.closed || (entries.has(ptyId) && entries.get(ptyId) !== entry)) return
           entry.ready = true
           for (const chunk of entry.pendingData) emitData(ptyId, chunk)
           entry.pendingData.length = 0
@@ -208,7 +204,7 @@ export function createWebPtyClient(
         }
         if (!entry.closed && !entry.remoteClosed) {
           entry.remoteClosed = true
-          entries.delete(ptyId)
+          if (entries.get(ptyId) === entry) entries.delete(ptyId)
           queueOrEmitExit(-1)
           if (entry.ready) teardownEntry(ptyId, entry, false)
         }
@@ -222,7 +218,7 @@ export function createWebPtyClient(
         }
         if (!entry.closed && !entry.remoteClosed) {
           entry.remoteClosed = true
-          entries.delete(ptyId)
+          if (entries.get(ptyId) === entry) entries.delete(ptyId)
           queueOrEmitExit(0)
           if (entry.ready) teardownEntry(ptyId, entry, false)
         }

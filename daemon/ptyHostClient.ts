@@ -62,6 +62,7 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
   let connectingPromise: Promise<net.Socket> | null = null
   let nextReqId = 1
   let nextAttachId = 1
+  let disconnectGen = 0
   const pending = new Map<
     number,
     { resolve: (data: unknown) => void; reject: (err: Error) => void }
@@ -90,10 +91,14 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
     try {
       raw = JSON.parse(rawText)
     } catch {
+      resetSocket(new Error('Invalid PTY host JSON frame'))
       return
     }
     const parsed = ptyHostResponseSchema.safeParse(raw)
-    if (!parsed.success) return
+    if (!parsed.success) {
+      resetSocket(new Error('Invalid PTY host frame schema'))
+      return
+    }
     const frame = parsed.data
     if (frame.type === 'res') {
       const waiter = pending.get(frame.id)
@@ -120,6 +125,7 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
   const ensureConnected = async (): Promise<net.Socket> => {
     if (socket && !socket.destroyed) return socket
     if (connectingPromise) return connectingPromise
+    const gen = disconnectGen
     connectingPromise = connectOrSpawnPtyHostSocket({
       socketPath,
       scriptPath,
@@ -130,12 +136,16 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
       },
     })
       .then((conn) => {
+        if (gen !== disconnectGen) {
+          conn.destroy()
+          throw new Error('PTY broker disconnected')
+        }
         if (conn.destroyed) throw new Error('PTY host disconnected during connect')
         socket = conn
         return conn
       })
       .finally(() => {
-        connectingPromise = null
+        if (gen === disconnectGen) connectingPromise = null
       })
     return connectingPromise
   }
@@ -172,6 +182,7 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
     create: async (opts: PtyCreateOptions): Promise<PtyInfo> =>
       ptyInfoSchema.parse(await sendReq({ op: 'create', ...opts })),
     async attach(ptyId: string): Promise<PtyAttachment | null> {
+      const gen = disconnectGen
       const attachId = nextAttachId++
       const st: LocalAttachmentState = {
         alive: true,
@@ -189,6 +200,10 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
       } catch (err) {
         activeAttachments.delete(attachId)
         throw err
+      }
+      if (gen !== disconnectGen) {
+        activeAttachments.delete(attachId)
+        throw new Error('PTY broker disconnected')
       }
       let reply: z.infer<typeof attachReplySchema>
       try {
@@ -215,8 +230,20 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
         get exitCode(): number | null {
           return st.exitCode
         },
-        write: (d) =>
-          !st.detached && void sendReq({ op: 'write', attachId, data: d }).catch(() => {}),
+        write: (d) => {
+          if (st.detached || d.length === 0) return
+          for (let i = 0; i < d.length;) {
+            let end = Math.min(d.length, i + 65_536)
+            if (
+              end < d.length &&
+              d.charCodeAt(end - 1) >= 0xd800 &&
+              d.charCodeAt(end - 1) <= 0xdbff
+            )
+              end -= 1
+            void sendReq({ op: 'write', attachId, data: d.slice(i, end) }).catch(() => {})
+            i = end
+          }
+        },
         resize: (c, r) =>
           !st.detached &&
           void sendReq({ op: 'resize', attachId, cols: c, rows: r }).catch(() => {}),
@@ -251,6 +278,8 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
     kill: async (ptyId: string): Promise<boolean> =>
       z.object({ killed: z.boolean() }).parse(await sendReq({ op: 'kill', ptyId })).killed,
     async disconnect(): Promise<void> {
+      disconnectGen += 1
+      connectingPromise = null
       activeAttachments.clear()
       resetSocket(new Error('PTY broker disconnected'))
     },

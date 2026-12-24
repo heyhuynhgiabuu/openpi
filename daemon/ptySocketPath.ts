@@ -42,12 +42,10 @@ export function resolveDefaultPtyHostScript(): string | null {
       path.dirname(fileURLToPath(import.meta.url)),
       '../pty-host/index.js'
     )
-    if (fs.existsSync(nearby)) return nearby
+    return fs.existsSync(nearby) ? nearby : null
   } catch {
-    // Fall back to cwd resolution.
+    return null
   }
-  const built = path.resolve(process.cwd(), 'out/pty-host/index.js')
-  return fs.existsSync(built) ? built : null
 }
 
 export interface ResolvePtySocketOptions {

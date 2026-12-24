@@ -112,9 +112,9 @@ async function main(): Promise<void> {
   const registry = createLocalPtyBroker(undefined, { onLiveCountChange: scheduleIdleCheck })
 
   const shutdown = (idleOnly: boolean): Promise<void> =>
-    withFileMutex(lockPath, async () => {
-      if (shuttingDown) return
-      if (idleOnly && (sockets.size > 0 || registry.liveCount() > 0)) return
+    withFileMutex(lockPath, async (): Promise<boolean> => {
+      if (shuttingDown) return false
+      if (idleOnly && (sockets.size > 0 || registry.liveCount() > 0)) return false
       shuttingDown = true
       if (idleTimer) clearTimeout(idleTimer)
       idleTimer = null
@@ -126,17 +126,21 @@ async function main(): Promise<void> {
         const st = fs.lstatSync(socketPath)
         if (!st.isSymbolicLink() && st.isSocket()) fs.unlinkSync(socketPath)
       } catch {}
-      process.exit(0)
-    }).catch((err: unknown) => {
-      const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : ''
-      if (code === 'ENOENT') {
-        registry.killAll()
-        server?.close()
-        process.exit(0)
-      }
-      if (idleOnly) scheduleIdleCheck()
-      else process.exit(1)
+      return true
     })
+      .then((shouldExit) => {
+        if (shouldExit) process.exit(0)
+      })
+      .catch((err: unknown) => {
+        const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : ''
+        if (code === 'ENOENT') {
+          registry.killAll()
+          server?.close()
+          process.exit(0)
+        }
+        if (idleOnly) scheduleIdleCheck()
+        else process.exit(1)
+      })
 
   server = net.createServer((socket) => {
     sockets.add(socket)
@@ -182,6 +186,7 @@ async function main(): Promise<void> {
           attachments.delete(req.attachId)
           const att = await registry.attach(req.ptyId)
           if (!att) return sendFrame(socket, { type: 'res', id: req.id, ok: true, data: null })
+          if (socket.destroyed) return att.detach()
           attachments.set(req.attachId, { ptyId: req.ptyId, att })
           att.onData((data) => {
             for (let i = 0; i < data.length; i += DATA_CHUNK_CHARS) {

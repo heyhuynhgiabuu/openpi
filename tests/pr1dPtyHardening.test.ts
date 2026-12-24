@@ -179,12 +179,12 @@ describe('PR 1d hardening', () => {
       await new Promise<void>((resolve, reject) => {
         const deadline = Date.now() + 8_000
         const iv = setInterval(() => {
-          if (!fs.existsSync(socketPath)) {
+          if (!fs.existsSync(socketPath) && !fs.existsSync(`${socketPath}.lock`)) {
             clearInterval(iv)
             resolve()
           } else if (Date.now() > deadline) {
             clearInterval(iv)
-            reject(new Error('detached pty-host did not idle-exit after last PTY exited'))
+            reject(new Error('detached pty-host did not idle-exit and release lockfile'))
           }
         }, 50)
       })

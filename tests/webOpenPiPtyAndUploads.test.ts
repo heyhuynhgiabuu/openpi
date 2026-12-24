@@ -218,6 +218,7 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     ws1.readyState = FakeWebSocket.OPEN
     ws1.emit('open')
     await a1
+    // Live duplicate attach closes ws1 without calling pty.kill.
     const a2 = pty.attach(ptyId)
     await Promise.resolve()
     const ws2 = sockets[2]
@@ -226,6 +227,22 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     ws2.emit('open')
     await a2
     expect(ws1.closed).toBe(true)
+    // Pre-flush close on ws2 followed by ws3 must drop stale ws2 output and keep ws3 live.
+    ws2.emit('message', { data: JSON.stringify({ type: 'data', data: 'stale' }) })
+    ws2.emit('close')
+    const a3 = pty.attach(ptyId)
+    await Promise.resolve()
+    const ws3 = sockets[3]
+    if (!ws3) throw new Error('Expected ws3')
+    ws3.readyState = FakeWebSocket.OPEN
+    ws3.emit('open')
+    await a3
+    const seen: string[] = []
+    pty.onData((p) => seen.push(p.data))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(seen).toEqual([])
+    pty.write(ptyId, 'hi')
+    expect(ws3.sent.some((s) => s.includes('hi'))).toBe(true)
     expect(await pty.list()).toEqual([])
     expect(rpc).toHaveBeenCalledWith('pty.list', {}, expect.anything())
     pty.close('00000000-0000-4000-8000-000000000088')
