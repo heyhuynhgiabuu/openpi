@@ -66,6 +66,7 @@ async function readBucket(
 }
 
 export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
+  let seeded = false
   let lastTs = 0
   const nextTs = (nowMs: number): number => {
     lastTs = Math.max(lastTs + 1, nowMs * 1_000)
@@ -80,6 +81,13 @@ export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
 
     mark(cwd, source, entries, now = Date.now()) {
       return db.transaction(async (tx) => {
+        if (!seeded) {
+          const row = await tx.get<{ max_ts: number }>(
+            'select coalesce(max(updated_at), 0) as max_ts from review_seen_state'
+          )
+          lastTs = Math.max(lastTs, Number(row?.max_ts ?? 0))
+          seeded = true
+        }
         for (const entry of entries) {
           await tx.run(
             `insert into review_seen_state (cwd, source, path, base_sig, diff_hash, updated_at)

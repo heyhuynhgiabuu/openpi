@@ -5,6 +5,7 @@
  * for change notifications. Capture and review actions go through these
  * primitives, so the store stays the only writer of review state.
  */
+import { randomUUID } from 'node:crypto'
 import type { AgentReviewChange, AgentReviewSummary } from '../../src/lib/ipc'
 import { computeReviewHunks, createUnifiedDiff, type ReviewHunk } from './agentReviewDiff'
 
@@ -42,7 +43,6 @@ interface ChangeContent {
 const changes = new Map<string, StoredChange>()
 const listeners = new Set<AgentReviewChangedListener>()
 let persistence: AgentReviewPersistenceSink | null = null
-let changeSequence = 0
 
 export function setAgentReviewPersistence(sink: AgentReviewPersistenceSink | null): void {
   persistence = sink
@@ -56,7 +56,7 @@ export function onAgentReviewChanged(listener: AgentReviewChangedListener): () =
 }
 
 export function nextChangeId(): string {
-  return `${Date.now()}-${changeSequence++}`
+  return randomUUID()
 }
 
 export function findChange(

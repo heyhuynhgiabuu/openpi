@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
@@ -48,11 +48,10 @@ interface ActivePersistState {
   readonly log?: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
-let activeState: ActivePersistState | null = null
 let writeQueue: Promise<void> = Promise.resolve()
 
-export function blobNameForReviewId(id: string): string {
-  return `${createHash('sha256').update(id).digest('hex').slice(0, 32)}.json`
+function newBlobName(): string {
+  return `${randomBytes(16).toString('hex')}.json`
 }
 
 function ensureSafeBlobDir(dataDir: string): string {
@@ -62,6 +61,7 @@ function ensureSafeBlobDir(dataDir: string): string {
   if (stat.isSymbolicLink() || !stat.isDirectory()) {
     throw new Error(`Refusing non-directory review blob path: ${dir}`)
   }
+  if (process.platform !== 'win32') fs.chmodSync(dir, 0o700)
   return dir
 }
 
@@ -107,18 +107,27 @@ function writeBlobAtomic(blobDir: string, blobName: string, json: string): void 
   }
 }
 
+function parsePayloadJson(raw: string | null): ReviewPayload | null {
+  if (!raw) return null
+  try {
+    const parsed = payloadSchema.safeParse(JSON.parse(raw))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
 function readBlobSafe(blobDir: string, blobName: string): ReviewPayload | null {
   if (!SAFE_BLOB_NAME_RE.test(blobName)) return null
   const fullPath = path.join(blobDir, blobName)
   let fd = -1
   try {
+    const preStat = fs.lstatSync(fullPath)
+    if (preStat.isSymbolicLink() || !preStat.isFile()) return null
     fd = fs.openSync(fullPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
     const stat = fs.fstatSync(fd)
     if (!stat.isFile() || stat.size > MAX_BLOB_FILE_BYTES) return null
-    const raw = fs.readFileSync(fd, 'utf8')
-    const decoded: unknown = JSON.parse(raw)
-    const parsed = payloadSchema.safeParse(decoded)
-    return parsed.success ? parsed.data : null
+    return parsePayloadJson(fs.readFileSync(fd, 'utf8'))
   } catch {
     return null
   } finally {
@@ -135,17 +144,6 @@ function unlinkBlobSafe(blobDir: string, blobName: string): void {
     fs.unlinkSync(fullPath)
   } catch {
     // Missing or unreadable blob is ignored.
-  }
-}
-
-function readInlinePayload(raw: string | null): ReviewPayload | null {
-  if (!raw) return null
-  try {
-    const decoded: unknown = JSON.parse(raw)
-    const parsed = payloadSchema.safeParse(decoded)
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
   }
 }
 
@@ -186,47 +184,51 @@ function persistPut(state: ActivePersistState, change: StoredChange): void {
     }),
   }
   enqueue(state, async () => {
-    const spills = Buffer.byteLength(snapshot.payloadJson, 'utf8') > INLINE_PAYLOAD_MAX_BYTES
-    const blobName = spills ? blobNameForReviewId(snapshot.id) : null
+    const byteLen = Buffer.byteLength(snapshot.payloadJson, 'utf8')
+    if (byteLen > MAX_BLOB_FILE_BYTES) {
+      state.log?.(
+        'warn',
+        `[coca:review] skipping persistence for oversized review row ${snapshot.id}`
+      )
+      return
+    }
+    const blobName = byteLen > INLINE_PAYLOAD_MAX_BYTES ? newBlobName() : null
     if (blobName) writeBlobAtomic(state.blobDir, blobName, snapshot.payloadJson)
-    await state.db.run(
-      `insert into agent_review_changes (
-         id, cwd, session_key, path, tool_call_id, tool_name, status,
-         created_at, total_added, total_removed, truncated, inline_payload_json, blob_name
-       ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       on conflict(id) do update set
-         cwd = excluded.cwd,
-         session_key = excluded.session_key,
-         path = excluded.path,
-         tool_call_id = excluded.tool_call_id,
-         tool_name = excluded.tool_name,
-         status = excluded.status,
-         created_at = excluded.created_at,
-         total_added = excluded.total_added,
-         total_removed = excluded.total_removed,
-         truncated = excluded.truncated,
-         inline_payload_json = excluded.inline_payload_json,
-         blob_name = excluded.blob_name`,
-      snapshot.id,
-      snapshot.cwd,
-      snapshot.sessionKey,
-      snapshot.path,
-      snapshot.toolCallId,
-      snapshot.toolName,
-      snapshot.status,
-      snapshot.createdAt,
-      snapshot.totalAdded,
-      snapshot.totalRemoved,
-      snapshot.truncated,
-      blobName ? null : snapshot.payloadJson,
-      blobName
-    )
+    try {
+      await state.db.run(
+        `insert into agent_review_changes (
+           id, cwd, session_key, path, tool_call_id, tool_name, status,
+           created_at, total_added, total_removed, truncated, inline_payload_json, blob_name
+         ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         on conflict(id) do update set
+           cwd = excluded.cwd, session_key = excluded.session_key, path = excluded.path,
+           tool_call_id = excluded.tool_call_id, tool_name = excluded.tool_name,
+           status = excluded.status, created_at = excluded.created_at,
+           total_added = excluded.total_added, total_removed = excluded.total_removed,
+           truncated = excluded.truncated, inline_payload_json = excluded.inline_payload_json,
+           blob_name = excluded.blob_name`,
+        snapshot.id,
+        snapshot.cwd,
+        snapshot.sessionKey,
+        snapshot.path,
+        snapshot.toolCallId,
+        snapshot.toolName,
+        snapshot.status,
+        snapshot.createdAt,
+        snapshot.totalAdded,
+        snapshot.totalRemoved,
+        snapshot.truncated,
+        blobName ? null : snapshot.payloadJson,
+        blobName
+      )
+    } catch (err) {
+      if (blobName) unlinkBlobSafe(state.blobDir, blobName)
+      throw err
+    }
     const previousBlob = state.blobById.get(snapshot.id)
     if (blobName) state.blobById.set(snapshot.id, blobName)
-    else {
-      state.blobById.delete(snapshot.id)
-      if (previousBlob) unlinkBlobSafe(state.blobDir, previousBlob)
-    }
+    else state.blobById.delete(snapshot.id)
+    if (previousBlob && previousBlob !== blobName) unlinkBlobSafe(state.blobDir, previousBlob)
   })
 }
 
@@ -254,7 +256,7 @@ export async function initAgentReviewStore(options: {
   for (const row of rows) {
     const payload = row.blob_name
       ? readBlobSafe(blobDir, row.blob_name)
-      : readInlinePayload(row.inline_payload_json)
+      : parsePayloadJson(row.inline_payload_json)
     if (!payload) {
       options.log?.('warn', `[coca:review] dropping unreadable review row ${row.id}`)
       await options.db.run('delete from agent_review_changes where id = ?', row.id)
@@ -279,7 +281,6 @@ export async function initAgentReviewStore(options: {
   }
   sweepOrphanBlobs(blobDir, liveBlobs)
   const state: ActivePersistState = { db: options.db, blobDir, blobById, log: options.log }
-  activeState = state
   setAgentReviewPersistence({
     onPut: (change) => persistPut(state, change),
     onRemove: (id) => persistRemove(state, id),
@@ -293,6 +294,5 @@ export function flushAgentReviewPersistence(): Promise<void> {
 export async function detachAgentReviewStore(): Promise<void> {
   setAgentReviewPersistence(null)
   await writeQueue
-  activeState = null
   clearMemoryChanges()
 }

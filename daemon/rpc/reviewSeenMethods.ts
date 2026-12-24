@@ -13,6 +13,8 @@ export interface ReviewSeenRpcDeps extends AuthorizedCwdDeps {
   readonly onReviewSeenChanged?: (snapshot: ReviewSeenBucketSnapshot) => void
 }
 
+const REVIEW_SEEN_MARK_MAX_BODY_BYTES = 2 * 1024 * 1024
+
 const sourceSchema = z.enum(['git', 'last-turn'])
 const entrySchema = z
   .object({
@@ -67,11 +69,16 @@ export function buildReviewSeenRpcMethods(
     ],
     [
       'reviewSeen.mark',
-      mutate(markSchema, async ({ cwd: rawCwd, source, entries }) => {
-        const cwd = await resolveReviewSeenCwd(deps, rawCwd)
-        const snapshot = await deps.reviewSeenStore.mark(cwd, source, entries)
-        deps.onReviewSeenChanged?.(snapshot)
-        return snapshot
+      defineRpcMethod({
+        access: 'mutate',
+        maxBodyBytes: REVIEW_SEEN_MARK_MAX_BODY_BYTES,
+        schema: markSchema,
+        handler: async ({ cwd: rawCwd, source, entries }) => {
+          const cwd = await resolveReviewSeenCwd(deps, rawCwd)
+          const snapshot = await deps.reviewSeenStore.mark(cwd, source, entries)
+          deps.onReviewSeenChanged?.(snapshot)
+          return snapshot
+        },
       }),
     ],
     [

@@ -1,10 +1,13 @@
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
 import { buildReviewSeenRpcMethods } from '../daemon/rpc/reviewSeenMethods'
+import { handleRpcHttpRequest } from '../server/remote/serverRpc'
 import {
   createReviewSeenStore,
   type ReviewSeenBucketSnapshot as StoreSnapshot,
@@ -47,18 +50,14 @@ describe('reviewSeenState SQLite continuity and cross-device sync', () => {
     const getSpy = vi.spyOn(Storage.prototype, 'getItem')
     const setSpy = vi.spyOn(Storage.prototype, 'setItem')
     for (let i = 0; i < REVIEW_SEEN_MAX_BUCKETS + 4; i += 1) {
-      markReviewPathSeen(`/ws/repo-${i}`, 'git', 'README.md', {
-        baseSig: `git:M:${i}:0:0`,
-        diffHash: null,
-      })
+      markReviewPathSeen(`/ws/repo-${i}`, 'git', 'README.md', { baseSig: `s:${i}`, diffHash: null })
     }
     flush()
     expect(getReviewSeenMap('/ws/repo-0', 'git').size).toBe(0)
     expect(getReviewSeenMap(`/ws/repo-${REVIEW_SEEN_MAX_BUCKETS + 3}`, 'git').size).toBe(1)
-
-    const many = Array.from({ length: REVIEW_SEEN_MAX_PATHS_PER_BUCKET + 20 }, (_, idx) => ({
-      path: `src/f-${idx}.ts`,
-      fingerprint: { baseSig: `git:M:${idx}:0:0`, diffHash: null },
+    const many = Array.from({ length: REVIEW_SEEN_MAX_PATHS_PER_BUCKET + 20 }, (_, i) => ({
+      path: `src/f-${i}.ts`,
+      fingerprint: { baseSig: `s:${i}`, diffHash: null },
     }))
     markAllReviewItemsSeen('/ws/huge', 'git', many)
     flush()
@@ -121,6 +120,28 @@ describe('reviewSeenState SQLite continuity and cross-device sync', () => {
     )
     await reopened.clear('/ws/big', 'last-turn')
     expect((await reopened.list('/ws/big', 'last-turn'))[0]?.entries).toEqual([])
+    const futureTs = Date.now() * 1_000 + 500_000_000
+    await activeDb.db.run(
+      'insert into review_seen_state (cwd, source, path, base_sig, diff_hash, updated_at) values (?, ?, ?, ?, ?, ?)',
+      '/ws/future',
+      'git',
+      'old.ts',
+      's0',
+      null,
+      futureTs
+    )
+    await activeDb.close()
+    activeDb = await openUnifiedDatabase(dbPath)
+    const afterSkew = createReviewSeenStore(activeDb.db)
+    for (let i = 0; i < REVIEW_SEEN_MAX_BUCKETS + 1; i += 1) {
+      await afterSkew.mark(`/ws/after-${i}`, 'git', [
+        { path: 'new.ts', baseSig: 's1', diffHash: null },
+      ])
+    }
+    expect((await afterSkew.list('/ws/future', 'git'))[0]?.entries).toEqual([])
+    expect(
+      (await afterSkew.list(`/ws/after-${REVIEW_SEEN_MAX_BUCKETS}`, 'git'))[0]?.entries
+    ).toHaveLength(1)
   })
 
   it('syncs reviewSeen via RPC/SSE, blocks viewer mutations (403), and drops stale list responses', async () => {
@@ -143,6 +164,7 @@ describe('reviewSeenState SQLite continuity and cross-device sync', () => {
         })
       ),
       isControlEnabled: () => true,
+      resolveDeviceRole: async (id) => (id === 1 ? 'viewer' : 'owner'),
     })
 
     // Viewer can read but cannot mutate.
@@ -193,7 +215,40 @@ describe('reviewSeenState SQLite continuity and cross-device sync', () => {
     expect(getReviewSeenMap(ws, 'git').has('newer.ts')).toBe(true)
     expect(getReviewSeenMap(ws, 'git').has('stale.ts')).toBe(false)
 
-    // Remote SSE push updates cache immediately.
+    // Realistic 500-entry markAllSeen payload (>64 KiB) succeeds over HTTP.
+    const largeEntries = Array.from({ length: REVIEW_SEEN_MAX_PATHS_PER_BUCKET }, (_, i) => ({
+      path: `src/components/workbench/settings/providers/ExampleFile_${String(i).padStart(3, '0')}.tsx`,
+      baseSig: 'git:Modified:123:45:0',
+      diffHash: '1a2b3c4d',
+    }))
+    const rawBody = JSON.stringify({ cwd: ws, source: 'git', entries: largeEntries })
+    expect(Buffer.byteLength(rawBody, 'utf8')).toBeGreaterThan(65_536)
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      destroy: vi.fn(),
+    })
+    let httpStatus = 0
+    const res = Object.assign(new EventEmitter(), {
+      headersSent: false,
+      writeHead(code: number) {
+        httpStatus = code
+        this.headersSent = true
+      },
+      end: vi.fn(),
+    })
+    const httpCall = handleRpcHttpRequest(
+      rpc,
+      'reviewSeen.mark',
+      2,
+      'owner',
+      req as unknown as IncomingMessage,
+      res as unknown as ServerResponse
+    )
+    req.emit('data', Buffer.from(rawBody, 'utf8'))
+    req.emit('end')
+    await httpCall
+    expect(httpStatus).toBe(200)
     for (const cb of changedCbs) {
       cb({
         cwd: ws,
@@ -207,5 +262,39 @@ describe('reviewSeenState SQLite continuity and cross-device sync', () => {
     flush()
     expect(getReviewSeenMap(ws, 'git').size).toBe(0)
     detach()
+    let releaseUnmark!: (s: ReviewSeenBucketSnapshot) => void
+    const echoCbs = new Set<(snap: ReviewSeenBucketSnapshot) => void>()
+    const listSpy = vi.fn(async () => [
+      {
+        cwd: ws,
+        source: 'git' as const,
+        entries: [{ path: 'a.ts', baseSig: 's1', diffHash: null }],
+      },
+    ])
+    const detach2 = attachReviewSeenBackend({
+      list: listSpy,
+      mark: vi.fn().mockRejectedValueOnce(new Error('network')),
+      unmark: () => new Promise((r) => (releaseUnmark = r)),
+      clear: async () => undefined,
+      onChanged: (cb) => {
+        echoCbs.add(cb)
+        return () => echoCbs.delete(cb)
+      },
+    })
+    markReviewPathSeen(ws, 'git', 'fail.ts', { baseSig: 's1', diffHash: null })
+    await vi.waitFor(() => expect(listSpy).toHaveBeenCalledTimes(1))
+    flush()
+    expect(getReviewSeenMap(ws, 'git').has('a.ts')).toBe(true)
+    unmarkReviewPathSeen(ws, 'git', 'a.ts')
+    await vi.waitFor(() => expect(releaseUnmark).toBeDefined())
+    for (const cb of echoCbs) {
+      cb({ cwd: ws, source: 'git', entries: [{ path: 'a.ts', baseSig: 's1', diffHash: null }] })
+    }
+    releaseUnmark({ cwd: ws, source: 'git', entries: [] })
+    await vi.waitFor(() => {
+      flush()
+      expect(getReviewSeenMap(ws, 'git').size).toBe(0)
+    })
+    detach2()
   })
 })

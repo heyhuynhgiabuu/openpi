@@ -10,14 +10,14 @@ import {
   revertAgentReviewChange,
 } from '../server/services/agentReview'
 import {
-  blobNameForReviewId,
   detachAgentReviewStore,
   flushAgentReviewPersistence,
   INLINE_PAYLOAD_MAX_BYTES,
   initAgentReviewStore,
+  MAX_BLOB_FILE_BYTES,
   REVIEW_BLOBS_DIRNAME,
 } from '../server/services/agentReviewPersist'
-import { getAgentReviewSummary, putChange } from '../server/services/agentReviewStore'
+import { getAgentReviewSummary, nextChangeId, putChange } from '../server/services/agentReviewStore'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 
 let activeDb: UnifiedDatabase | null = null
@@ -99,93 +99,80 @@ describe('PR 1b agent_review_changes SQLite persistence and blob spill', () => {
     const { dataDir, ws, dbPath } = makeDirs()
     activeDb = await openUnifiedDatabase(dbPath)
     await initAgentReviewStore({ db: activeDb.db, dataDir })
-
-    const bigBefore = 'a'.repeat(INLINE_PAYLOAD_MAX_BYTES + 1024)
-    const bigAfter = 'b'.repeat(INLINE_PAYLOAD_MAX_BYTES + 1024)
-    const id = 'big-change-1'
-    putChange({
+    const mk = (id: string, beforeContent: string, afterContent: string, truncated = true) => ({
       id,
       cwd: ws,
       sessionKey: 'durable://9',
       path: 'big.txt',
       toolCallId: 't1',
       toolName: 'edit',
-      status: 'modified',
+      status: 'modified' as const,
       createdAt: Date.now(),
       diff: '',
-      beforeContent: bigBefore,
-      afterContent: bigAfter,
+      beforeContent,
+      afterContent,
       totalAdded: 1,
       totalRemoved: 1,
-      truncated: true,
+      truncated,
       hunks: [],
     })
+    const bigBefore = 'a'.repeat(INLINE_PAYLOAD_MAX_BYTES + 1024)
+    const bigAfter = 'b'.repeat(INLINE_PAYLOAD_MAX_BYTES + 1024)
+    const id = 'big-change-1'
+    putChange(mk(id, bigBefore, bigAfter))
     await flushAgentReviewPersistence()
-
     const row = await activeDb.db.get<{
       inline_payload_json: string | null
       blob_name: string | null
     }>('select inline_payload_json, blob_name from agent_review_changes where id = ?', id)
     expect(row?.inline_payload_json).toBeNull()
-    const blobName = blobNameForReviewId(id)
-    expect(row?.blob_name).toBe(blobName)
+    const blobName = row?.blob_name ?? ''
+    expect(blobName).toMatch(/^[a-f0-9]{32}\.json$/)
     const blobPath = path.join(dataDir, REVIEW_BLOBS_DIRNAME, blobName)
     expect(fs.existsSync(blobPath)).toBe(true)
-    if (process.platform !== 'win32') {
-      expect(fs.statSync(blobPath).mode & 0o777).toBe(0o600)
-    }
+    if (process.platform !== 'win32') expect(fs.statSync(blobPath).mode & 0o777).toBe(0o600)
 
-    // Restart preserves large blob-backed change.
+    const idBeforeRestart = nextChangeId()
     await detachAgentReviewStore()
     await activeDb.close()
     activeDb = await openUnifiedDatabase(dbPath)
     await initAgentReviewStore({ db: activeDb.db, dataDir })
+    expect(nextChangeId()).not.toBe(idBeforeRestart)
     expect(getAgentReviewSummary(ws, 'durable://9').changes[0]?.beforeContent).toBe(bigBefore)
 
-    // Shrinking back inline clears blob_name and unlinks the old blob.
-    putChange({
-      id,
-      cwd: ws,
-      sessionKey: 'durable://9',
-      path: 'big.txt',
-      toolCallId: 't1',
-      toolName: 'edit',
-      status: 'modified',
-      createdAt: Date.now(),
-      diff: '',
-      beforeContent: 'small-a',
-      afterContent: 'small-b',
-      totalAdded: 1,
-      totalRemoved: 1,
-      truncated: false,
-      hunks: [],
-    })
+    putChange(mk(id, bigBefore, `${bigAfter}!`))
     await flushAgentReviewPersistence()
+    const updatedRow = await activeDb.db.get<{ blob_name: string | null }>(
+      'select blob_name from agent_review_changes where id = ?',
+      id
+    )
+    expect(updatedRow?.blob_name).toMatch(/^[a-f0-9]{32}\.json$/)
+    expect(updatedRow?.blob_name).not.toBe(blobName)
     expect(fs.existsSync(blobPath)).toBe(false)
+    const updatedBlobPath = path.join(dataDir, REVIEW_BLOBS_DIRNAME, updatedRow?.blob_name ?? '')
+    expect(fs.existsSync(updatedBlobPath)).toBe(true)
 
-    // Spill again then clear via keep / clearAgentReviewChanges and verify unlink.
-    putChange({
-      id,
-      cwd: ws,
-      sessionKey: 'durable://9',
-      path: 'big.txt',
-      toolCallId: 't2',
-      toolName: 'edit',
-      status: 'modified',
-      createdAt: Date.now(),
-      diff: '',
-      beforeContent: bigBefore,
-      afterContent: bigAfter,
-      totalAdded: 1,
-      totalRemoved: 1,
-      truncated: true,
-      hunks: [],
-    })
+    putChange(mk(id, 'small-a', 'small-b', false))
     await flushAgentReviewPersistence()
-    expect(fs.existsSync(blobPath)).toBe(true)
+    expect(fs.existsSync(updatedBlobPath)).toBe(false)
+
+    putChange(mk('huge-skip', 'x'.repeat(MAX_BLOB_FILE_BYTES + 100), 'y'))
+    await flushAgentReviewPersistence()
+    expect(
+      await activeDb.db.get('select id from agent_review_changes where id = ?', 'huge-skip')
+    ).toBeUndefined()
+
+    putChange(mk(id, bigBefore, bigAfter))
+    await flushAgentReviewPersistence()
+    const finalRow = await activeDb.db.get<{ blob_name: string | null }>(
+      'select blob_name from agent_review_changes where id = ?',
+      id
+    )
+    const finalBlobPath = path.join(dataDir, REVIEW_BLOBS_DIRNAME, finalRow?.blob_name ?? '')
+    expect(fs.existsSync(finalBlobPath)).toBe(true)
     keepAgentReviewChange(id)
     await flushAgentReviewPersistence()
-    expect(fs.existsSync(blobPath)).toBe(false)
+    expect(fs.existsSync(finalBlobPath)).toBe(false)
     clearAgentReviewChanges(ws, 'durable://9')
   })
 
@@ -236,6 +223,28 @@ describe('PR 1b agent_review_changes SQLite persistence and blob spill', () => {
       'select count(*) as n from agent_review_changes'
     )
     expect(remaining?.n).toBe(0)
+
+    // Clearing a deleted session purges pending tool snapshots so late tool_end cannot resurrect it.
+    const note = path.join(ws, 'late.txt')
+    fs.writeFileSync(note, 'before\n', 'utf8')
+    captureAgentReviewEvent(
+      ws,
+      {
+        type: 'tool_execution_start',
+        toolCallId: 'late-1',
+        toolName: 'edit',
+        args: { path: 'late.txt' },
+      },
+      'durable://77'
+    )
+    clearAgentReviewChanges(undefined, 'durable://77')
+    fs.writeFileSync(note, 'after\n', 'utf8')
+    captureAgentReviewEvent(
+      ws,
+      { type: 'tool_execution_end', toolCallId: 'late-1', toolName: 'edit' },
+      'durable://77'
+    )
+    expect(getAgentReviewSummary(ws, 'durable://77').changes).toHaveLength(0)
   })
 
   it('removes legacy Electron bridge and openpi:review-seen:v1 key from source', () => {

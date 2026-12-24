@@ -3,6 +3,7 @@ import type { ReviewItem, ReviewSource } from '../components/review/reviewCardHe
 import type { GitFileDiff } from './ipc'
 import {
   capReviewSeenEntries,
+  hashReviewText,
   pruneReviewSeenBuckets,
   REVIEW_SEEN_MAX_BUCKETS,
   REVIEW_SEEN_MAX_PATHS_PER_BUCKET,
@@ -12,13 +13,14 @@ import {
   type ReviewSeenRecord,
 } from './reviewSeenStorage'
 
-export type { ReviewSeenRecord }
+export { hashReviewText, type ReviewSeenRecord }
 export type ReviewSeenStatus = 'new' | 'updated' | 'seen'
 
 let latestBuckets = new Map<string, ReadonlyMap<string, ReviewSeenRecord>>()
 const [seenBuckets, setSeenBuckets] = createSignal<ReviewSeenBucketMap>(latestBuckets)
 const bucketUpdatedAt = new Map<string, number>()
 const bucketEpoch = new Map<string, number>()
+const localMutationEpoch = new Map<string, number>()
 const bucketQueue = new Map<string, Promise<void>>()
 const syncedCwds = new Set<string>()
 let boundBackend: ReviewSeenAPI | null = null
@@ -78,18 +80,31 @@ function applyIfEpochCurrent(
   applyReviewSeenSnapshot(snapshot)
 }
 
+function bumpLocalEpoch(key: string): number {
+  bumpEpoch(key)
+  const next = (localMutationEpoch.get(key) ?? 0) + 1
+  localMutationEpoch.set(key, next)
+  return next
+}
+
 function enqueueBucketOp(
+  cwd: string,
   key: string,
-  sentEpoch: number,
+  sentLocalEpoch: number,
   run: () => Promise<ReviewSeenBucketSnapshot>
 ): void {
   const prev = bucketQueue.get(key) ?? Promise.resolve()
   const next = prev
     .then(async () => {
       const snapshot = await run()
-      applyIfEpochCurrent(key, sentEpoch, snapshot)
+      if ((localMutationEpoch.get(key) ?? 0) === sentLocalEpoch) applyReviewSeenSnapshot(snapshot)
     })
-    .catch(() => undefined)
+    .catch(() => {
+      void syncReviewSeenForCwd(cwd)
+    })
+    .finally(() => {
+      if (bucketQueue.get(key) === next) bucketQueue.delete(key)
+    })
   bucketQueue.set(key, next)
 }
 
@@ -138,16 +153,6 @@ export function attachReviewSeenBackend(
     stopResync()
     if (boundBackend === backend) boundBackend = null
   }
-}
-
-/** Fast deterministic FNV-1a 32-bit hex digest for diff change fingerprinting. */
-export function hashReviewText(value: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
 export function computeReviewItemFingerprint(
@@ -203,7 +208,7 @@ export function markReviewPathSeen(
   fingerprint: ReviewSeenRecord
 ): void {
   const key = bucketKey(cwd, source)
-  const sentEpoch = bumpEpoch(key)
+  const sentEpoch = bumpLocalEpoch(key)
   bucketUpdatedAt.set(key, nextTimestamp())
   const nextBuckets = new Map(latestBuckets)
   const nextMap = new Map(latestBuckets.get(key) ?? [])
@@ -214,7 +219,7 @@ export function markReviewPathSeen(
   commitBuckets(nextBuckets)
   const backend = getBackend()
   if (backend) {
-    enqueueBucketOp(key, sentEpoch, () =>
+    enqueueBucketOp(cwd, key, sentEpoch, () =>
       backend.mark(cwd, source, [
         { path, baseSig: fingerprint.baseSig, diffHash: fingerprint.diffHash },
       ])
@@ -226,7 +231,7 @@ export function unmarkReviewPathSeen(cwd: string, source: ReviewSource, path: st
   const key = bucketKey(cwd, source)
   const existing = latestBuckets.get(key)
   if (!existing || !existing.has(path)) return
-  const sentEpoch = bumpEpoch(key)
+  const sentEpoch = bumpLocalEpoch(key)
   const nextBuckets = new Map(latestBuckets)
   const nextMap = new Map(existing)
   nextMap.delete(path)
@@ -239,7 +244,7 @@ export function unmarkReviewPathSeen(cwd: string, source: ReviewSource, path: st
   }
   commitBuckets(nextBuckets)
   const backend = getBackend()
-  if (backend) enqueueBucketOp(key, sentEpoch, () => backend.unmark(cwd, source, path))
+  if (backend) enqueueBucketOp(cwd, key, sentEpoch, () => backend.unmark(cwd, source, path))
 }
 
 export function markAllReviewItemsSeen(
@@ -249,7 +254,7 @@ export function markAllReviewItemsSeen(
 ): void {
   if (entries.length === 0) return
   const key = bucketKey(cwd, source)
-  const sentEpoch = bumpEpoch(key)
+  const sentEpoch = bumpLocalEpoch(key)
   bucketUpdatedAt.set(key, nextTimestamp())
   const nextBuckets = new Map(latestBuckets)
   const nextMap = new Map(latestBuckets.get(key) ?? [])
@@ -267,7 +272,7 @@ export function markAllReviewItemsSeen(
       baseSig: e.fingerprint.baseSig,
       diffHash: e.fingerprint.diffHash,
     }))
-    enqueueBucketOp(key, sentEpoch, () => backend.mark(cwd, source, payload))
+    enqueueBucketOp(cwd, key, sentEpoch, () => backend.mark(cwd, source, payload))
   }
 }
 
@@ -287,6 +292,7 @@ export function backfillReviewDiffHash(
 export function resetReviewSeenStore(): void {
   bucketUpdatedAt.clear()
   bucketEpoch.clear()
+  localMutationEpoch.clear()
   bucketQueue.clear()
   syncedCwds.clear()
   commitBuckets(new Map())
