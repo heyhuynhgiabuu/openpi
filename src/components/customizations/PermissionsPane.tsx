@@ -1,5 +1,4 @@
 import { createSignal, onCleanup, onSettled, Show } from 'solid-js'
-import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import {
   DEFAULT_POLICY_PREFERENCES,
   loadPolicyPreferences,
@@ -19,6 +18,9 @@ export function PermissionsPane(props: PermissionsPaneProps) {
   const [savedKey, setSavedKey] = createSignal<PolicyPreferenceKey | null>(null)
   const [loading, setLoading] = createSignal(true)
   let savedTimer: ReturnType<typeof setTimeout> | undefined
+  let inFlightSaves = 0
+  let pendingReload = false
+  let loadSeq = 0
 
   const markSaved = (key: PolicyPreferenceKey) => {
     setSavedKey(key)
@@ -30,23 +32,58 @@ export function PermissionsPane(props: PermissionsPaneProps) {
     metas: POLICY_PREFERENCES,
     defaults: DEFAULT_POLICY_PREFERENCES,
     load: loadPolicyPreferences,
+    persist: async (key, value) => {
+      inFlightSaves += 1
+      try {
+        if (typeof window.openpi.setPolicyPreference === 'function') {
+          await window.openpi.setPolicyPreference(key, value)
+        } else {
+          const meta = POLICY_PREFERENCES.find((item) => item.key === key)
+          if (meta) await window.openpi.setPref(meta.storageKey, String(value))
+        }
+      } finally {
+        inFlightSaves -= 1
+        if (inFlightSaves === 0 && pendingReload) {
+          pendingReload = false
+          refreshPolicy()
+        }
+      }
+    },
     markSaved,
     onError: props.onError,
   })
 
-  onSettled(() => {
-    if (runtimeCapabilities().isWebMode) {
-      setLoading(false)
+  const refreshPolicy = () => {
+    if (inFlightSaves > 0) {
+      pendingReload = true
       return
     }
+    const seq = ++loadSeq
+    void loadPolicyPreferences()
+      .then((next) => {
+        if (seq !== loadSeq || inFlightSaves > 0) return
+        policy.setValues(next)
+      })
+      .catch((err) => props.onError(err instanceof Error ? err.message : String(err)))
+  }
+
+  const unsub = (
+    window.openpi as Partial<typeof window.openpi> | undefined
+  )?.onPermissionsChanged?.(() => refreshPolicy())
+
+  onSettled(() => {
+    const seq = ++loadSeq
     void policy
       .load()
-      .catch((err) => props.onError(err instanceof Error ? err.message : String(err)))
+      .catch((err) => {
+        if (seq === loadSeq) props.onError(err instanceof Error ? err.message : String(err))
+      })
       .finally(() => setLoading(false))
   })
 
   onCleanup(() => {
     if (savedTimer) clearTimeout(savedTimer)
+    unsub?.()
   })
 
   return (

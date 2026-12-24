@@ -1,19 +1,32 @@
+import { z } from 'zod'
+
 /**
- * OpenPi policy preferences: optional rails around what the agent may do.
+ * Coca policy preferences: optional rails around what the agent may do.
  *
- * These are OpenPi-owned (they configure OpenPi's own extension/host behaviour),
+ * These are host-owned (they configure Coca's own extension/host behaviour),
  * unlike the Pi settings in `settingsHost`, which Pi reads.
  */
 
 export const SANDBOX_NETWORK_EGRESS_PREF_KEY = 'policy.sandbox_network_egress'
 export const SANDBOX_STRICT_HOME_READS_PREF_KEY = 'policy.sandbox_strict_home_reads'
 
-export type PolicyPreferenceKey =
-  | 'preApplyReview'
-  | 'sandboxNetworkEgress'
-  | 'sandboxStrictHomeReads'
+export const policyPreferenceKeySchema = z.enum([
+  'preApplyReview',
+  'sandboxNetworkEgress',
+  'sandboxStrictHomeReads',
+])
 
-export type PolicyPreferences = Record<PolicyPreferenceKey, boolean>
+export type PolicyPreferenceKey = z.infer<typeof policyPreferenceKeySchema>
+
+export const policyPreferencesSchema = z
+  .object({
+    preApplyReview: z.boolean(),
+    sandboxNetworkEgress: z.boolean(),
+    sandboxStrictHomeReads: z.boolean(),
+  })
+  .strict()
+
+export type PolicyPreferences = z.infer<typeof policyPreferencesSchema>
 
 export interface PolicyPreferenceMeta {
   key: PolicyPreferenceKey
@@ -29,7 +42,7 @@ export const POLICY_PREFERENCES: PolicyPreferenceMeta[] = [
     storageKey: 'policy.pre_apply_review',
     label: 'Review file edits before they apply',
     description:
-      'Pi asks before it writes a file; inside Coca an edit opens a hunk review where you choose which parts to keep. Takes effect after Coca restarts.',
+      'Pi asks before it writes a file; inside Coca an edit opens a hunk review where you choose which parts to keep.',
     defaultValue: false,
   },
   {
@@ -45,7 +58,7 @@ export const POLICY_PREFERENCES: PolicyPreferenceMeta[] = [
     storageKey: SANDBOX_STRICT_HOME_READS_PREF_KEY,
     label: 'Restrict agent reads from personal folders (macOS)',
     description:
-      'Deny sandboxed shell reads of Documents, Desktop, Downloads, Keychains, Mail, Messages, Safari, browser profiles, and sensitive ~/.config subdirs while preserving workspace, git, temp, and dev toolchains (~/.config/git, ~/.nvm, ~/.cargo, ~/.rustup, ~/.pyenv, ~/.local).',
+      'Deny sandboxed shell reads of Documents, Desktop, Downloads, Movies, Pictures, Music, iCloud Drive (Mobile Documents), Keychains, Mail, Messages, Safari, Cookies, Group Containers, browser profiles, and sensitive ~/.config subdirs while preserving workspace, git, temp, and dev toolchains (~/.config/git, ~/.nvm, ~/.cargo, ~/.rustup, ~/.pyenv, ~/.local).',
     defaultValue: false,
   },
 ]
@@ -61,8 +74,11 @@ function parsePref(raw: string | null, meta: PolicyPreferenceMeta): boolean {
   return raw == null || raw === '' ? meta.defaultValue : raw === 'true'
 }
 
-/** Renderer-side read; the async sibling of `readPolicyPreferences`. */
+/** Renderer-side read; uses typed daemon RPC when present, falling back to `getPref`. */
 export async function loadPolicyPreferences(): Promise<PolicyPreferences> {
+  if (typeof window.openpi.getPolicyPreferences === 'function') {
+    return window.openpi.getPolicyPreferences()
+  }
   const entries = await Promise.all(
     POLICY_PREFERENCES.map(async (pref) => {
       const raw = await window.openpi.getPref(pref.storageKey)

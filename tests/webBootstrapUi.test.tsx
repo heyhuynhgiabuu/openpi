@@ -255,9 +255,10 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
     adapter2.dispose()
   })
 
-  it('hides host-only policy switches and search entries in Web mode', async () => {
+  it('shows typed policy switches and search entries in Web mode without calling generic getPref', async () => {
     setRuntimeCapabilities({
       isWebMode: true,
+      controlEnabled: true,
       canManageRemoteHost: false,
       canUpdateApp: false,
     })
@@ -266,11 +267,22 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
       searchSettings('egress').some((group) =>
         group.items.some((item) => item.id.startsWith('policy-'))
       )
-    ).toBe(false)
+    ).toBe(true)
     const getPref = vi.fn(async () => null)
+    const getPolicyPreferences = vi.fn(async () => ({
+      preApplyReview: false,
+      sandboxNetworkEgress: true,
+      sandboxStrictHomeReads: false,
+    }))
     vi.stubGlobal('openpi', {
       getPref,
       setPref: vi.fn(async () => undefined),
+      getPolicyPreferences,
+      setPolicyPreference: vi.fn(async () => ({
+        preApplyReview: false,
+        sandboxNetworkEgress: true,
+        sandboxStrictHomeReads: false,
+      })),
       getPermissionSettings: vi.fn(async () => ({
         localMode: 'scoped',
         remoteMode: 'scoped',
@@ -279,7 +291,8 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
     })
     const pane = render(() => <PermissionsPane highlightedSectionId={null} onError={vi.fn()} />)
     await waitFor(() => expect(pane.getByText('This computer')).toBeTruthy())
-    expect(pane.queryByText(/Sandbox agent network egress/)).toBeNull()
+    expect(pane.getByText(/Sandbox agent network egress/)).toBeTruthy()
+    expect(getPolicyPreferences).toHaveBeenCalledTimes(1)
     expect(getPref).not.toHaveBeenCalled()
   })
 })

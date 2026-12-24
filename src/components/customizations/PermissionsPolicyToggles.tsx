@@ -9,6 +9,7 @@ import {
 interface PermissionsPolicyTogglesProps {
   policyPrefs: PolicyPreferences
   savedKey: string | null
+  disabled?: boolean
   onSavePolicyPref: (key: PolicyPreferenceKey, value: boolean) => void
   onResetPolicyPref: (key: PolicyPreferenceKey) => void
 }
@@ -38,6 +39,7 @@ export function PermissionsPolicyToggles(props: PermissionsPolicyTogglesProps) {
                   type="button"
                   class="osp-reset-btn"
                   title="Reset to default"
+                  disabled={props.disabled}
                   onClick={() => props.onResetPolicyPref(meta.key)}
                 >
                   <RotateCcw size={11} />
@@ -46,6 +48,7 @@ export function PermissionsPolicyToggles(props: PermissionsPolicyTogglesProps) {
               <button
                 type="button"
                 class={`osp-toggle${val() ? ' is-on' : ''}`}
+                disabled={props.disabled}
                 onClick={() => props.onSavePolicyPref(meta.key, !val())}
                 role="switch"
                 aria-checked={val() ? 'true' : 'false'}

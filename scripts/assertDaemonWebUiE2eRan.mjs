@@ -57,7 +57,7 @@ if (!parsed.success) {
 }
 
 const { expected, skipped, unexpected, flaky } = parsed.data.stats
-if (expected < 1 || skipped > 0 || unexpected > 0 || flaky > 0) {
+if (expected < 2 || skipped > 0 || unexpected > 0 || flaky > 0) {
   console.error(
     `Daemon Web UI E2E gate did not pass cleanly: expected=${expected} skipped=${skipped} unexpected=${unexpected} flaky=${flaky}`
   )
@@ -71,25 +71,31 @@ function walk(suite) {
 }
 for (const suite of parsed.data.suites) walk(suite)
 
-const targets = allSpecs.filter((spec) => /(?:coca|openpi)-daemon in Chromium/i.test(spec.title))
-if (targets.length < 1) {
-  console.error(
-    `Expected daemonWebUi Chromium spec in ${reportPath}, got: ${allSpecs.map((s) => s.title).join(', ')}`
-  )
-  process.exit(1)
-}
-for (const target of targets) {
-  const tests = target.tests ?? []
-  const allTestsPassed =
-    target.ok &&
-    tests.length >= 1 &&
-    tests.every((t) => t.results.length >= 1 && t.results.every((r) => r.status === 'passed'))
-  if (!allTestsPassed) {
-    const statuses = tests.map((t) => t.results.map((r) => r.status))
+const requiredMatchers = [
+  { label: 'daemonWebUi', re: /(?:coca|openpi)-daemon in Chromium/i },
+  { label: 'v013Surfaces', re: /v0\.13 surfaces against coca-daemon in Chromium/i },
+]
+for (const req of requiredMatchers) {
+  const targets = allSpecs.filter((spec) => req.re.test(spec.title))
+  if (targets.length < 1) {
     console.error(
-      `Target spec "${target.title}" did not pass cleanly: ok=${target.ok} statuses=${JSON.stringify(statuses)}`
+      `Expected ${req.label} Chromium spec in ${reportPath}, got: ${allSpecs.map((s) => s.title).join(', ')}`
     )
     process.exit(1)
+  }
+  for (const target of targets) {
+    const tests = target.tests ?? []
+    const allTestsPassed =
+      target.ok &&
+      tests.length >= 1 &&
+      tests.every((t) => t.results.length >= 1 && t.results.every((r) => r.status === 'passed'))
+    if (!allTestsPassed) {
+      const statuses = tests.map((t) => t.results.map((r) => r.status))
+      console.error(
+        `Target spec "${target.title}" did not pass cleanly: ok=${target.ok} statuses=${JSON.stringify(statuses)}`
+      )
+      process.exit(1)
+    }
   }
 }
 console.log(`Daemon Web UI Chromium E2E gate passed (expected=${expected}).`)

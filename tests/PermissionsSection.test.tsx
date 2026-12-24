@@ -2,10 +2,15 @@
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PermissionsSection } from '../src/components/customizations/PermissionsSection'
+import {
+  resetRuntimeCapabilities,
+  setRuntimeCapabilities,
+} from '../src/lib/daemon/runtimeCapabilities'
 import type { PermissionSettingsSnapshot } from '../src/lib/permissionTypes'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  resetRuntimeCapabilities()
 })
 
 describe('PermissionsSection', () => {
@@ -217,5 +222,66 @@ describe('PermissionsSection', () => {
     ))
 
     expect(await findByText('Linux FS active')).toBeTruthy()
+  })
+
+  it('shows policy toggles in Web mode and disables mutating controls when controlEnabled is false', async () => {
+    const current: PermissionSettingsSnapshot = {
+      localMode: 'scoped',
+      remoteMode: 'scoped',
+      rules: [],
+    }
+    vi.stubGlobal('openpi', {
+      getPermissionSettings: vi.fn(async () => current),
+      setDefaultPermissionMode: vi.fn(async () => current),
+      addPermissionRule: vi.fn(),
+      deletePermissionRule: vi.fn(),
+      onPermissionsChanged: vi.fn(() => () => undefined),
+    })
+
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
+    const writable = render(() => (
+      <PermissionsSection
+        policyPrefs={{
+          preApplyReview: false,
+          sandboxNetworkEgress: false,
+          sandboxStrictHomeReads: true,
+        }}
+        savedKey={null}
+        onSavePolicyPref={vi.fn()}
+        onResetPolicyPref={vi.fn()}
+        onError={vi.fn()}
+      />
+    ))
+    const strictSwitch = (await writable.findByRole('switch', {
+      name: /Restrict agent reads from personal folders/i,
+    })) as HTMLButtonElement
+    expect(strictSwitch.disabled).toBe(false)
+    expect(strictSwitch.getAttribute('aria-checked')).toBe('true')
+    writable.unmount()
+
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: false })
+    const ro = render(() => (
+      <PermissionsSection
+        policyPrefs={{
+          preApplyReview: false,
+          sandboxNetworkEgress: false,
+          sandboxStrictHomeReads: true,
+        }}
+        savedKey={null}
+        onSavePolicyPref={vi.fn()}
+        onResetPolicyPref={vi.fn()}
+        onError={vi.fn()}
+      />
+    ))
+    const roSwitch = (await ro.findByRole('switch', {
+      name: /Restrict agent reads from personal folders/i,
+    })) as HTMLButtonElement
+    const roReset = ro.getByTitle('Reset to default') as HTMLButtonElement
+    const roLocal = ro.getByLabelText('This computer permission mode') as HTMLSelectElement
+    const roRemote = ro.getByLabelText('Remote permission mode') as HTMLSelectElement
+    expect(roSwitch.disabled).toBe(true)
+    expect(roReset.disabled).toBe(true)
+    expect(roLocal.disabled).toBe(true)
+    expect(roRemote.disabled).toBe(true)
   })
 })

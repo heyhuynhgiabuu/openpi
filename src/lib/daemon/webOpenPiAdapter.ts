@@ -155,6 +155,8 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
         controlEnabled: caps.controlEnabled,
         browserAvailable: false,
         canRevealFile: false,
+        canCreateWorktree: false,
+        canRunInlineShell: false,
         canPickNativeWorkspace: false,
         canManageRemoteHost: false,
         canManageDevices: true,

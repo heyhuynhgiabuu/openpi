@@ -23,12 +23,17 @@ afterEach(() => {
 })
 
 const validReport = {
-  stats: { expected: 1, skipped: 0, unexpected: 0, flaky: 0 },
+  stats: { expected: 2, skipped: 0, unexpected: 0, flaky: 0 },
   suites: [
     {
       specs: [
         {
           title: 'pairs full src/ Web UI against openpi-daemon in Chromium',
+          ok: true,
+          tests: [{ results: [{ status: 'passed' }] }],
+        },
+        {
+          title: 'exercises v0.13 surfaces against coca-daemon in Chromium',
           ok: true,
           tests: [{ results: [{ status: 'passed' }] }],
         },
@@ -41,10 +46,35 @@ describe('assertDaemonWebUiE2eRan', () => {
   it('passes for a valid green report', () => {
     const res = runChecker(JSON.stringify(validReport))
     expect(res.status).toBe(0)
-    expect(res.stdout).toContain('passed (expected=1)')
+    expect(res.stdout).toContain('passed (expected=2)')
 
     const cocaReport = {
       ...validReport,
+      suites: [
+        {
+          specs: [
+            {
+              title: 'pairs full src/ Web UI against coca-daemon in Chromium',
+              ok: true,
+              tests: [{ results: [{ status: 'passed' }] }],
+            },
+            {
+              title: 'exercises v0.13 surfaces against coca-daemon in Chromium',
+              ok: true,
+              tests: [{ results: [{ status: 'passed' }] }],
+            },
+          ],
+        },
+      ],
+    }
+    const cocaRes = runChecker(JSON.stringify(cocaReport))
+    expect(cocaRes.status).toBe(0)
+    expect(cocaRes.stdout).toContain('passed (expected=2)')
+  })
+
+  it('rejects a report missing the v0.13 surfaces spec', () => {
+    const missingV013 = {
+      stats: { expected: 2, skipped: 0, unexpected: 0, flaky: 0 },
       suites: [
         {
           specs: [
@@ -57,9 +87,7 @@ describe('assertDaemonWebUiE2eRan', () => {
         },
       ],
     }
-    const cocaRes = runChecker(JSON.stringify(cocaReport))
-    expect(cocaRes.status).toBe(0)
-    expect(cocaRes.stdout).toContain('passed (expected=1)')
+    expect(runChecker(JSON.stringify(missingV013)).status).toBe(1)
   })
 
   it('rejects malformed JSON, string/non-int counts, missing spec, skipped, unexpected, or non-passed results', () => {

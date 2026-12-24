@@ -105,13 +105,38 @@ describe('useBooleanPrefs', () => {
     dispose()
   })
 
-  it('reports a failed write without changing what was stored', async () => {
-    const { prefs, onError, markSaved, dispose } = setup({ fail: true })
+  it('reports a failed write, rolls back optimistic value, and supports custom persist', async () => {
+    const { prefs, onError, markSaved, onChange, dispose } = setup({ fail: true })
 
     prefs.save('preApplyReview', true)
 
     await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('disk full'))
+    flush()
     expect(markSaved).not.toHaveBeenCalled()
+    expect(prefs.values().preApplyReview).toBe(false)
+    expect(onChange).toHaveBeenLastCalledWith({
+      preApplyReview: false,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
+    })
     dispose()
+
+    const customPersist = vi.fn(async () => undefined)
+    const root = createRoot((d) => {
+      const p = useBooleanPrefs({
+        metas: POLICY_PREFERENCES,
+        defaults: DEFAULT_POLICY_PREFERENCES,
+        load: async () => DEFAULT_POLICY_PREFERENCES,
+        persist: customPersist,
+        markSaved: vi.fn(),
+        onError: vi.fn(),
+      })
+      return { p, dispose: d }
+    })
+    root.p.save('sandboxStrictHomeReads', true)
+    await vi.waitFor(() =>
+      expect(customPersist).toHaveBeenCalledWith('sandboxStrictHomeReads', true)
+    )
+    root.dispose()
   })
 })

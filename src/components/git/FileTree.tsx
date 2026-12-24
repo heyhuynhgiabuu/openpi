@@ -6,6 +6,7 @@
  */
 
 import { createTrackedEffect, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
+import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
 import type { FileTreeNode, FileTreeResult } from '../../lib/ipc'
 import { findTreeNode, IS_MAC_TREE, isEditableTreeTarget } from './fileTreeHelpers'
 import { TreeNode } from './FileTreeNode'
@@ -252,7 +253,7 @@ export function FileTree(props: FileTreeProps) {
                 onDelete={deleteNode}
                 onRename={startRename}
                 onCopy={copyNode}
-                onReveal={revealNode}
+                onReveal={runtimeCapabilities().canRevealFile ? revealNode : undefined}
                 onContextMenu={handleContextMenu}
                 renamingPath={renamingPath}
                 renamingDraft={renamingDraft}

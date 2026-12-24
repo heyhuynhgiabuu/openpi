@@ -1,5 +1,10 @@
+import { flush } from 'solid-js'
 import { describe, expect, it } from 'vitest'
 import { searchSettings } from '../src/components/customizations/settingsSearchIndex'
+import {
+  resetRuntimeCapabilities,
+  setRuntimeCapabilities,
+} from '../src/lib/daemon/runtimeCapabilities'
 
 describe('settingsSearchIndex', () => {
   it('returns empty array for blank queries', () => {
@@ -72,5 +77,17 @@ describe('settingsSearchIndex', () => {
         .flatMap((g) => g.items)
         .some((i) => i.id.startsWith('appearance-dark'))
     ).toBe(false)
+  })
+
+  it('keeps policy preference entries searchable in Web mode', () => {
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
+    flush()
+    try {
+      const items = searchSettings('personal folders').flatMap((g) => g.items)
+      expect(items.some((i) => i.tab === 'permissions' && i.id.startsWith('policy-'))).toBe(true)
+    } finally {
+      resetRuntimeCapabilities()
+      flush()
+    }
   })
 })

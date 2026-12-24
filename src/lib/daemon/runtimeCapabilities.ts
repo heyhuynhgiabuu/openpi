@@ -5,6 +5,8 @@ export interface RuntimeCapabilities {
   controlEnabled: boolean
   browserAvailable: boolean
   canRevealFile: boolean
+  canCreateWorktree: boolean
+  canRunInlineShell: boolean
   canPickNativeWorkspace: boolean
   canManageRemoteHost: boolean
   canManageDevices: boolean
@@ -17,6 +19,8 @@ export const DESKTOP_RUNTIME_CAPABILITIES: Readonly<RuntimeCapabilities> = {
   controlEnabled: true,
   browserAvailable: false,
   canRevealFile: true,
+  canCreateWorktree: true,
+  canRunInlineShell: true,
   canPickNativeWorkspace: true,
   canManageRemoteHost: true,
   canManageDevices: true,
