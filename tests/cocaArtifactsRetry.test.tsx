@@ -2,6 +2,8 @@
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCocaArtifactExtension } from '../server/pi/durable/artifacts'
+import { evaluateOrchestratorPlanHardPolicy } from '../server/pi/durable/orchestratorPolicy'
+import { filterDeferredCandidates } from '../server/pi/durable/toolSearch'
 import type { ArtifactStore } from '../server/services/artifactStore'
 import { ArtifactPreview } from '../src/components/ArtifactPreview'
 
@@ -17,6 +19,32 @@ describe('coca.artifact replay & reload-retry hardening', () => {
     expect(byName.get('artifact_publish')).toBe('unsafe')
     expect(byName.get('artifact_list')).toBe('safe')
     expect(byName.get('artifact_get')).toBe('safe')
+  })
+
+  it('hard-blocks and hides artifact_publish in split-Orchestrator plan mode while keeping read tools', () => {
+    const call = (name: string) => ({ type: 'toolCall' as const, id: name, name, arguments: {} })
+    expect(
+      evaluateOrchestratorPlanHardPolicy(call('artifact_publish'), true, undefined)?.block
+    ).toMatch(/plan mode/i)
+    expect(
+      evaluateOrchestratorPlanHardPolicy(call('artifact_list'), true, undefined)
+    ).toBeUndefined()
+    expect(
+      evaluateOrchestratorPlanHardPolicy(call('artifact_get'), true, undefined)
+    ).toBeUndefined()
+    const splitPlan = {
+      enabled: true,
+      phase: 'plan' as const,
+      planner: { provider: 'p', modelId: 'a', thinkingLevel: 'medium' as const },
+      executor: { provider: 'p', modelId: 'b', thinkingLevel: 'medium' as const },
+    }
+    expect(
+      filterDeferredCandidates(
+        [{ name: 'artifact_publish' }, { name: 'artifact_list' }, { name: 'artifact_get' }],
+        undefined,
+        splitPlan
+      ).map((t) => t.name)
+    ).toEqual(['artifact_list', 'artifact_get'])
   })
 
   it('preserves unsaved edits, shows Fetch blocked label, and retries failed save on reload', async () => {
