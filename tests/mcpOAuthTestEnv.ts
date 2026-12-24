@@ -73,6 +73,7 @@ export async function setupMcpOAuthTestEnv() {
   const rpc = createRpcDispatcher({
     methods: new Map([...mcpMethods, ...controller.methods]),
     isControlEnabled: () => true,
+    resolveDeviceRole: async () => 'owner',
   })
   const close = async () => {
     controller.close()

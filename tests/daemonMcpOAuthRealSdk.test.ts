@@ -138,6 +138,7 @@ describe('daemon async MCP OAuth real SDK loopback integration', () => {
     const rpc = createRpcDispatcher({
       methods: new Map(controller.methods),
       isControlEnabled: () => true,
+      resolveDeviceRole: async () => 'owner',
     })
     cleanups.push(async () => {
       controller.close()

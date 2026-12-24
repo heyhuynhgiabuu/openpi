@@ -48,6 +48,7 @@ describe('daemon provider OAuth controller & providerActions error handling', ()
     const rpc = createRpcDispatcher({
       methods: new Map(controller.methods),
       isControlEnabled: () => true,
+      resolveDeviceRole: async () => 'owner',
     })
 
     // No global SSE client -> 409.
@@ -251,6 +252,7 @@ describe('daemon provider OAuth controller & providerActions error handling', ()
     const rpc = createRpcDispatcher({
       methods: new Map(oauthCtrl.methods),
       isControlEnabled: () => controlEnabled,
+      resolveDeviceRole: async () => 'owner',
     })
 
     expect(

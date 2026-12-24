@@ -111,6 +111,7 @@ export async function setupRpcTestServer(options: {
     host: fakeHost as unknown as DurableMainHost,
     uiEvents,
     isControlEnabled: () => controlEnabled,
+    resolveDeviceRole: async () => 'owner',
     onSessionIndexChanged: () => undefined,
     onNotificationsChanged: async () => undefined,
     onPermissionsChanged: () => undefined,

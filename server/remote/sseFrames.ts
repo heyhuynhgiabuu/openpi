@@ -58,7 +58,8 @@ export function sendAttachReplay(params: {
       writeFrame(formatSseFrame(entry.type, entry.data, entry.id))
       if (!isAlive()) return false
     }
-    return isAlive()
+    // Restore current pending gates/prompts because reconnect cleared client-side caches.
+    return isAlive() && sendInit()
   }
   return sendInit()
 }

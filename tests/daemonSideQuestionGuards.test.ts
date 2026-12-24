@@ -125,6 +125,7 @@ describe('daemon sideQuestion race & attachment guards', () => {
     const rpc = createRpcDispatcher({
       methods: new Map(controller.methods),
       isControlEnabled: () => true,
+      resolveDeviceRole: async () => 'owner',
     })
 
     try {
@@ -208,6 +209,7 @@ describe('daemon sideQuestion race & attachment guards', () => {
     const rpc = createRpcDispatcher({
       methods: new Map(controller.methods),
       isControlEnabled: () => true,
+      resolveDeviceRole: async () => 'owner',
     })
     try {
       expect(

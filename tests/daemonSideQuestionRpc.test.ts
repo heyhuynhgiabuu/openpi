@@ -160,6 +160,7 @@ describe('daemon sideQuestion RPC & device isolation', () => {
     const rpc = createRpcDispatcher({
       methods: new Map(controller.methods),
       isControlEnabled: () => controlEnabled,
+      resolveDeviceRole: async () => 'owner',
     })
 
     try {

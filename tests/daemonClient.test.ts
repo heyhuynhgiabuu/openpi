@@ -65,6 +65,7 @@ async function startTestDaemon() {
     host: fakeHost as unknown as DurableMainHost,
     uiEvents,
     isControlEnabled: () => false,
+    resolveDeviceRole: async () => 'owner',
     onSessionIndexChanged: () => undefined,
     onNotificationsChanged: async () => undefined,
     onPermissionsChanged: () => undefined,

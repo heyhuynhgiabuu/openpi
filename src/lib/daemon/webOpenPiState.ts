@@ -17,6 +17,7 @@ import {
 import type { DaemonClient } from './daemonClient'
 import { setActiveWebCwd } from './runtimeCapabilities'
 import type { SseFrame, SseStatus } from './sseStream'
+import { createWebConvStreamManager } from './webOpenPiConvStreams'
 import { dispatchConversationFrame, dispatchGlobalFrame } from './webOpenPiEvents'
 import {
   ACTIVE_SESSION_STORAGE_KEY,
@@ -95,11 +96,6 @@ export function createWebTabState(
   const providerLoginEvents = new Set<(event: ProviderLoginEvent) => void>()
   const mcpOAuthEvents = createKeyedReplayChannel<McpOAuthEvent>()
   const onDispose = new Set<() => void>()
-  let stopEventsStream: (() => void) | null = null
-  let streamConversationId: number | null = null
-  let streamGeneration = 0
-  let lastEventId: string | null = null
-  let pendingReconnect = false
   let disposed = false
 
   const emitSessionEvent = (raw: unknown): void => {
@@ -108,54 +104,26 @@ export function createWebTabState(
     for (const cb of [...sessionEvents]) cb(parsed.data)
   }
 
-  const reconnectMultiplexedStream = (convId: number | null): void => {
-    if (disposed || (stopEventsStream && streamConversationId === convId)) return
-    const prev = stopEventsStream
-    stopEventsStream = null
-    streamConversationId = convId
-    const gen = ++streamGeneration
-    prev?.()
-    stopEventsStream = client.openEventsStream({
-      conversationId: convId,
-      getLastEventId: () => lastEventId,
-      onFrame: (frame) => {
-        if (disposed || gen !== streamGeneration) return
-        if (frame.id) lastEventId = frame.id
-        if (frame.event === 'not_found' && convId !== null) {
-          reconnectMultiplexedStream(null)
-          return
-        }
-        if (frame.event === 'resync') {
-          lastEventId = frame.id ?? null
-          for (const set of [indexUpdated, permissionsChanged, fileTreeChanged]) {
-            for (const cb of [...set]) cb()
-          }
-          return
-        }
-        if (
-          dispatchConversationFrame({
-            frame,
-            convId,
-            activeConversationId: state.activeConversationId,
-            viewPatches,
-            emitSessionEvent,
-          })
-        ) {
-          return
-        }
-        state.handleGlobalFrame(frame)
-      },
-      onStatus: (status) => {
-        if (disposed || gen !== streamGeneration) return
-        if (status === 'reconnecting') pendingReconnect = true
-        else if (status === 'connected' && pendingReconnect) {
-          pendingReconnect = false
-          void client.openFileSession().catch(() => undefined)
-        }
-        state.handleSseStatus(status)
-      },
-    })
-  }
+  const streams = createWebConvStreamManager({
+    client,
+    getActiveConversationId: () => state.activeConversationId,
+    isDisposed: () => disposed,
+    onResync: () => {
+      for (const set of [indexUpdated, permissionsChanged, fileTreeChanged]) {
+        for (const cb of [...set]) cb()
+      }
+    },
+    onConversationFrame: (frame, convId) =>
+      dispatchConversationFrame({
+        frame,
+        convId,
+        activeConversationId: state.activeConversationId,
+        viewPatches,
+        emitSessionEvent,
+      }),
+    onGlobalFrame: (frame) => state.handleGlobalFrame(frame),
+    onSseStatus: (status) => state.handleSseStatus(status),
+  })
 
   const state: WebTabState = {
     client,
@@ -200,15 +168,9 @@ export function createWebTabState(
       for (const cb of [...activeSessionChanged]) cb()
     },
 
-    startEventsStream: () => {
-      if (!disposed && !stopEventsStream) reconnectMultiplexedStream(state.activeConversationId)
-    },
-    openConversationStream: (conversationId) => {
-      if (!disposed) reconnectMultiplexedStream(conversationId)
-    },
-    closeConversationStream: (conversationId) => {
-      if (!disposed && streamConversationId === conversationId) reconnectMultiplexedStream(null)
-    },
+    startEventsStream: () => streams.startPrimary(),
+    openConversationStream: (conversationId) => streams.openConversation(conversationId),
+    closeConversationStream: (conversationId) => streams.closeConversation(conversationId),
 
     subscribeExtensionUi(listener: (req: ExtensionUiRequest) => void): () => void {
       extensionUiRequests.add(listener)
@@ -272,11 +234,7 @@ export function createWebTabState(
       state.reviewGeneration += 1
       state.lastReviewSummary = { changes: [] }
       setActiveWebCwd(null)
-      streamGeneration += 1
-      stopEventsStream?.()
-      stopEventsStream = null
-      streamConversationId = null
-      pendingReconnect = false
+      streams.dispose()
       sessionReady.clear()
       activeSessionChanged.clear()
       sessionEvents.clear()

@@ -58,7 +58,8 @@ export function createRpcDispatcher(options: {
         if (!lookedUp) return { status: 401, body: { error: 'unauthorized' } }
         role = lookedUp
       } else {
-        role = context.role ?? 'owner'
+        if (!context.role) return { status: 401, body: { error: 'unauthorized' } }
+        role = context.role
       }
       const denied = checkRpcAccess(spec.access, role, isControlEnabled())
       if (denied) return denied

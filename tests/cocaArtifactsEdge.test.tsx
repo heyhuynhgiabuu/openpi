@@ -160,6 +160,7 @@ describe('coca.artifact R2 regression checks', () => {
         })
       ),
       isControlEnabled: () => false,
+      resolveDeviceRole: async () => 'owner',
     })
     expect(
       (
@@ -182,6 +183,7 @@ describe('coca.artifact R2 regression checks', () => {
         })
       ),
       isControlEnabled: () => true,
+      resolveDeviceRole: async () => 'owner',
     })
     expect(
       (await crossRpc.dispatch('artifact.get', { id: art.id }, { deviceId: paired.device.id }))

@@ -78,6 +78,7 @@ describe('daemon MCP RPCs & Web stdio confirmation / OAuth guard', () => {
     const rpc = createRpcDispatcher({
       methods: new Map(methods),
       isControlEnabled: () => controlEnabled,
+      resolveDeviceRole: async () => 'owner',
     })
 
     try {

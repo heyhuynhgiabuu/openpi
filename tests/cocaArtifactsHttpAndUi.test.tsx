@@ -76,6 +76,7 @@ describe('coca.artifact HTTP, RPC, store invariants, and UI bridge', () => {
         })
       ),
       isControlEnabled: () => true,
+      resolveDeviceRole: async () => 'owner',
     })
     // Missing `state` key MUST fail with 400 (never wipe to {}).
     const missingState = await rpc.dispatch(

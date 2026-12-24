@@ -76,6 +76,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
         host: fakeHost as unknown as DurableMainHost,
         uiEvents: createDaemonUiEventController(new GateRegistry()),
         isControlEnabled: () => true,
+        resolveDeviceRole: async () => 'owner',
         onSessionIndexChanged: () => undefined,
         onNotificationsChanged: async () => undefined,
         onPermissionsChanged: () => undefined,

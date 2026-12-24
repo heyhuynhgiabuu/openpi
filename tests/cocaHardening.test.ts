@@ -266,6 +266,7 @@ describe('v0.12.1 Coca hardening (fail-closed, executeBash, CF Access sub)', () 
         ],
       ]),
       isControlEnabled: () => true,
+      resolveDeviceRole: (id) => auth.getDeviceRole(id),
       onAudit: (line) => auditLines.push(line),
     })
     const server = await startRemoteServer({ auth, handlers: {}, port: 0, cfAccess: verifier, rpc })

@@ -42,6 +42,7 @@ async function setupServer(nowFn: () => number, maxPerMinute?: number) {
   const rpc = createRpcDispatcher({
     methods: new Map(previewStore.methods),
     isControlEnabled: () => false,
+    resolveDeviceRole: async () => 'owner',
   })
   activeServer = await startRemoteServer({
     auth,

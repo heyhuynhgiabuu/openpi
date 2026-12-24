@@ -101,6 +101,7 @@ async function setupDispatcher() {
     host: fakeHost as unknown as DurableMainHost,
     uiEvents: createDaemonUiEventController(new GateRegistry()),
     isControlEnabled: () => controlEnabled,
+    resolveDeviceRole: async () => 'owner',
     onSessionIndexChanged: () => undefined,
     onNotificationsChanged: async () => undefined,
     onPermissionsChanged: () => undefined,
