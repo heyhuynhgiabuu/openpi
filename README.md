@@ -53,6 +53,8 @@ npm run dev          # starts Vite workbench with loopback /api proxy
 ```bash
 npm run cli:install                  # optional: installs local `coca` CLI shim
 coca key init
+coca config set keyFile "$HOME/.coca/master.key"
+coca config set controlEnabled true  # omit for monitoring-only mode (prompts disabled)
 coca auth set-key <provider>         # reads API key from stdin
 coca workspace add /path/to/repo
 coca service install

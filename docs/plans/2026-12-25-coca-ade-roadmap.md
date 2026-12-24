@@ -29,8 +29,8 @@ Ordered PR plan prioritizing continuity, security boundaries, and real daily eng
 - **Acceptance:** All `PR 0b`-scoped storage/cookie/env/doc-kind/coupled-policy identifiers are renamed (only the 2 security exceptions, the explicitly deferred items above, and upstream docs/history remain); full test suite + `smoke:daemon` green.
 - **2-minute Mac clean-reset runbook:**
   1. Optional: export any sessions you want to keep before stopping.
-  2. `coca stop`, back up or remove old `~/.coca/openpi.sqlite*` and `~/.coca/daemon.json` if incompatible.
-  3. `coca key init`, re-add provider keys via `coca auth set-key <provider>`, re-register workspaces via `coca workspace add <path>`.
+  2. `coca stop`, back up or remove old `~/.coca/openpi.sqlite*` and `~/.coca/daemon.json` if incompatible (keep `~/.coca/master.key` in place).
+  3. Reuse the existing `~/.coca/master.key` (run `coca key init` **only** if no key file exists), run `coca config set keyFile "$HOME/.coca/master.key"` if `daemon.json` was removed or lacks `keyFile`, and run `coca config set controlEnabled true` if you want paired devices to send prompts (default is monitoring-only). Re-add provider keys via `coca auth set-key <provider>` and re-register workspaces via `coca workspace add <path>`.
   4. `coca service restart`, re-pair Mac and iPhone with `coca pair --qr --url https://coca.hbuu.tech`.
 - **Depends on:** PR 0a.
 
@@ -73,7 +73,7 @@ Ordered PR plan prioritizing continuity, security boundaries, and real daily eng
 
 #### PR 1e — Legacy REST Cleanup & Direct Mac Local Listener
 - **Scope:**
-  - Remove dead legacy REST routes (`/api/events`, `/api/session/*`, `/api/gates*`, `/api/conversations`, `/api/conversations/:id/*`, plus audit/remove legacy read routes `/api/session-list`, `/api/turn-changes`, `/api/workspaces`, `/api/models`, `/api/providers` in `server/remote/allowlist.ts:171-189`) from `server/remote/allowlist.ts`, `server/remote/handlers.ts` (prompt/steer/follow-up/abort/gates), and `server/remote/daemonHandlers.ts` (`conversation-create`/`conversation-model` only — **keep `createConversationCreateLimiter`**, imported by `daemon/rpc/sessionMethods.ts:3`) once `src/lib/daemon/daemonClient.ts` uses `/api/v1/events`.
+  - Remove dead legacy REST routes (`/api/events`, `/api/session/*`, `/api/gates*`, `/api/conversations`, `/api/conversations/:id/*`, plus audit/remove legacy read routes `/api/session-list`, `/api/turn-changes`, `/api/workspaces`, `/api/models`, `/api/providers` in `server/remote/allowlist.ts:136-139,192`) from `server/remote/allowlist.ts`, `server/remote/handlers.ts` (prompt/steer/follow-up/abort/gates), and `server/remote/daemonHandlers.ts` (`conversation-create`/`conversation-model` only — **keep `createConversationCreateLimiter`**, imported by `daemon/rpc/sessionMethods.ts:3`) once `src/lib/daemon/daemonClient.ts` uses `/api/v1/events`.
   - Add a **second non-tunneled listener** for direct Mac access: `http://127.0.0.1:8789` (`trustProxy: false`, preserving `Host` + `Origin`/`Sec-Fetch-Site` on `POST`/WS/`PUT` via `server.ts`, `ptyWs.ts`, `serverTickets.ts`, and `Host` + Bearer/cookie + `/api/files*` `Sec-Fetch-Site` on `GET`/`HEAD`; separate browser origin with its own pairing token/push subscription) for Mac browsers, and optional Unix socket `0600` for CLI/native helper IPC only — never bypass CF Access on the tunneled port (default `8787`, host port `8788`).
 - **Acceptance:** All routes in `allowlist.ts` have live callers or tests; Mac direct browser access works without CF Access round-trips while the tunneled port stays fail-closed behind RS256 CF Access.
 - **Depends on:** PR 1a (and REST caller audit).
