@@ -20,13 +20,19 @@ These anchors come from Pi’s design and [Mario Zechner’s writing](https://ma
 | **Extensions** | Behavior ships as user/project extensions and packages | Customizations UI + trust; never silent install |
 | **Sustainability** | MIT core; commercial tiers may appear separately on pi.dev | Depend on **tier-1 SDK only**; track upstream `earendil-works/pi` |
 
-**Coca product bets (not Pi core):** built-in subagent tools, first-party `openpi.web` (SSRF-pinned `web_fetch` + opt-in BYOK `web_search` in `docs/decisions/2026-12-20-web-tools.md` to replace noisy `bash` `curl` under host egress/policy controls), and host-owned protected paths / high-risk shell prompts are **workbench and workflow opinions**. Prefer moving new agent semantics into **extensions** over growing a senpi-style builtin pile in the host.
+**Coca product bets (not Pi core):** built-in subagent tools, first-party `coca.*` / legacy `openpi.*` durable extensions (`openpi.web` SSRF-pinned `web_fetch` + opt-in BYOK `web_search` in `docs/decisions/2026-12-20-web-tools.md`, `coca.artifact` persisted sandboxed HTML artifacts in `docs/decisions/2026-12-24-sandboxed-artifacts.md`, and `coca.search` SQLite FTS5 session search & recall in `docs/decisions/2026-12-24-session-fts-search.md`), and host-owned protected paths / high-risk shell prompts are **workbench and workflow opinions**. Prefer moving new agent semantics into **extensions** over growing a senpi-style builtin pile in the host.
 
 **Explicit non-pursuits:** Kun-style custom runtime; requirement-first SDD wizards; influencer “extension stack” presets as product identity; senpi/OMO-style permission/todo/dynamic-prompt forks inside OpenPi; agent armies and velocity features that skip human review.
 
 ---
 
-## Current Status (beta) — v0.12.0
+## Current Status (beta) — v0.13.0
+
+**v0.13.0 highlights (2026-12-24, PRs `#517`–`#524`):**
+- **Security hardening (`#517`):** MCP stdio OS sandboxing (blocking untrusted project `sandbox` fields, writable cache defaults, tmp/cache ownership checks), `executeBash` env scrubbing, Linux fail-closed sandbox, Cloudflare Access `sub` claim handling, and dead extensions trust hash removal.
+- **Sandboxed artifacts (`#518`), subagents v2 (`#519`), FTS5 search (`#521`) & file attachments (`#522`):** `coca.artifact` persisted opaque-origin HTML iframes (`connect-src 'none'`, nonce-bound state persistence, plan-mode block), subagents `context: 'fork'` + structured JSON Schema output validation, `coca.search` SQLite FTS5 session search wired into Command Palette (`⇧⌘P`) with fork lineage, and universal per-conversation file attachments (streaming staging, `Path=/api/files/` cookie auth, O(N) HTML/SVG/UTF-8 sniffing, remote SSH rejection).
+- **Opt-in macOS `strictHomeReads` & secret proxy RFC (`#520`):** `policy.sandbox_strict_home_reads` (`server/services/macosSandboxStrictHome.ts`, default `false`) denies personal folder/PIM/browser/sensitive `~/.config` reads while keeping dev toolchains; Part B TLS-MITM secret proxy is RFC/docs-only (`docs/decisions/2026-12-24-macos-sandbox-and-secret-proxy.md`).
+- **Pre-`v0.13.0` Web stabilization & Chromium E2E gate (`#524`, issue `#523`):** typed `permissions.getPolicyPreferences` / `permissions.setPolicyPreference` RPC, Web-mode policy toggles with concurrency/rollback hardening and read-only rules drawer gating, capability-gated dead Web-mode stubs (`canCreateWorktree`, `canRunInlineShell`, `canRevealFile`), `AGENTS.md` `coca.* (and legacy openpi.*)` wording sync, and `tests/e2e/v013Surfaces.spec.ts` + `tests/e2e/daemonWebUi.spec.ts` (`expected >= 2`).
 
 **v0.12.0 highlights (2026-12-23, PRs `#444`–`#508`):**
 - **Coca Zero-Electron transition (`#486`, `#492`, `#494`, `#497`, `#498`, `#500`, `#502`, `#504`, `#506`):** removed `openpi.browser` / `WebContentsView` (`#486`); wired core resources/side question/MCP CRUD/provider OAuth (`#492`), async MCP OAuth (`#494`), SSH targets RPC and sandboxed HTML preview (`#497`), and Cloudflare Access RS256 verification + `devices` RPC + CLI data-dir auto-detect (`#498`); removed 100% of Electron dependencies and legacy `pwa/` (`#500`); moved `electron/` → `server/` (`#502`); added `coca` CLI + OS service manager + `backup`/`restore` + non-destructive `coca migrate` (`~/.openpi-daemon` → `~/.coca`) (`#504`); added SVG favicon, Web App Manifest (`crossorigin="use-credentials"`), `CocaLogo`, and synced `manifest-src 'self'` CSP (`#506`).
@@ -95,9 +101,9 @@ Done so far:
 **Phase 6 (trust & policy):** ✅ slices 1–9 shipped (workspace trust, provenance, extension/package gates, protected paths, high-risk mutation confirms, secrets/redaction, diagnostics export, SQLite hardening). Slice 10 (app signing/notarization) applied to legacy `electron-builder` packaging; `v0.12.0` ships SHA-256 checksummed `.tar.gz` archives instead.
 
 Still beta-blocking:
-- CI lint/typecheck/tests and Chromium `daemonWebUi.spec.ts` must stay green.
+- CI lint/typecheck/tests and Chromium E2E (`daemonWebUi.spec.ts` + `v013Surfaces.spec.ts`) must stay green.
 
-Test posture is solid: `2,642 passed | 1 skipped` tests (Linux `bwrap` kernel suite runs on Ubuntu CI) across `479 passed | 1 skipped` files plus `npm run smoke:daemon` and Chromium Playwright E2E (`tests/e2e/daemonWebUi.spec.ts` + `scripts/assertDaemonWebUiE2eRan.mjs`) run in CI on every push; current open items are tracked in `STATUS.md`.
+Test posture is solid: `2,714 passed | 1 skipped` tests (Linux `bwrap` kernel suite runs on Ubuntu CI) across `500 passed | 1 skipped` files plus `npm run smoke:daemon` and Chromium Playwright E2E (`tests/e2e/daemonWebUi.spec.ts` + `tests/e2e/v013Surfaces.spec.ts`, `scripts/assertDaemonWebUiE2eRan.mjs` enforcing `expected >= 2`) run in CI on every push; current open items are tracked in `STATUS.md`.
 
 ---
 

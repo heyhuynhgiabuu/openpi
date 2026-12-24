@@ -6,9 +6,18 @@ Surface state of the Zero-Electron headless daemon and web workbench as of the l
 
 Coca (formerly OpenPi) is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.12.0)
+## Beta (v0.13.0)
 
 ### Shipped
+
+- **`v0.13.0` features, security hardening & stabilization (PRs `#517`–`#524`):**
+  - **Security hardening (`#517`):** MCP stdio OS sandboxing (blocking untrusted project `sandbox` fields, writable cache defaults, tmp/cache ownership checks), `executeBash` env scrubbing, Linux fail-closed sandbox, Cloudflare Access `sub` claim handling, and dead extensions trust hash removal.
+  - **Persisted sandboxed artifacts (`#518`, `docs/decisions/2026-12-24-sandboxed-artifacts.md`):** `coca.artifact` durable extension serving opaque-origin `sandbox="allow-scripts"` HTML iframes (`connect-src 'none'`) with nonce-bound state persistence across reloads, replay-unsafe publish guard, DAG byte cap, subagent exclusion, and read-only Orchestrator plan-mode blocking.
+  - **Subagents v2 (`#519`):** `context: 'fork'` parent-lineage isolation with Orchestrator fork guard and structured JSON Schema output validation (ReDoS/keyword/node/size caps, banning `uniqueItems`).
+  - **SQLite FTS5 session search & recall (`#521`, `docs/decisions/2026-12-24-session-fts-search.md`):** `coca.search` durable extension + workspace-scoped `sessions.searchFts` wired into the Command Palette (`⇧⌘P`), `session_read` following `pi-durable` fork lineage, live-sessions join, purge FTS cleanup, and unauthorized-caller rejection.
+  - **Universal per-conversation file attachments (`#522`):** streaming ticket staging with atomic `.tmp` swap, `Path=/api/files/` cookie-authenticated serving (`Content-Disposition: attachment`, `nosniff`, `sandbox; default-src 'none'`), O(N) HTML/SVG/UTF-8 sniffing & canonical MIME extension preservation, saved-attachment delete UI, send-gate dedup, and remote SSH upload rejection.
+  - **Opt-in macOS Seatbelt `strictHomeReads` & secret proxy RFC (`#520`, `docs/decisions/2026-12-24-macos-sandbox-and-secret-proxy.md`):** `policy.sandbox_strict_home_reads` (`server/services/macosSandboxStrictHome.ts`, default `false`) denies sandboxed shell reads of personal folders/PIM/browser profiles/sensitive `~/.config` subdirs while preserving workspace, git/worktree metadata, temp, and dev toolchains; Part B TLS-MITM secret proxy is RFC/docs-only (no MITM code shipped).
+  - **Pre-`v0.13.0` Web stabilization & Chromium E2E gate (`#524`, issue `#523`):** typed `permissions.getPolicyPreferences` / `permissions.setPolicyPreference` RPC keeping `FORBIDDEN_PREF_PREFIXES` on generic `prefs.*`, Web-mode policy toggle exposure with `useBooleanPrefs` / `PermissionsPane` concurrency & rollback hardening and read-only rules drawer gating, capability gating of dead Web-mode stubs (`canCreateWorktree`, `canRunInlineShell`, `canRevealFile`), `AGENTS.md` `coca.* (and legacy openpi.*)` wording sync, and `tests/e2e/v013Surfaces.spec.ts` paired with `tests/e2e/daemonWebUi.spec.ts` (`expected >= 2`).
 
 - **Coca Zero-Electron transition & `v0.12.0` stabilization (PRs `#492`, `#494`, `#497`, `#498`, `#500`, `#502`, `#504`, `#506`, `#508`):**
   - **PR 3A–3C (`#492`, `#494`, `#497`, `#498`):** wired core resources, side question, MCP CRUD, and provider OAuth (`#492`), async MCP OAuth with manual redirect paste (`#494`), SSH remote targets RPC and sandboxed HTML preview (`#497`), and Cloudflare Access hardening, `devices` RPC, and CLI data-dir auto-detect (`#498`). Embedded `openpi.browser` / `WebContentsView` was removed in `#486` (`42d86dd`).
@@ -96,14 +105,14 @@ Coca (formerly OpenPi) is a **human-enabling workbench** for [Pi](https://pi.dev
  - Agent review: unified Review tab now has a source dropdown for `Git changes` vs `Last turn changes`; last-turn mode uses agent snapshots, file accordions, proper diff rendering, Keep/Revert/Revert all, coalesces repeated edits per file, and supports diff line comments with hover `+`, content-row multi-select, saved annotations, composer chips, and structured `<file_comment>` prompt context.
  - Pre-apply review (v0.2.11): opt-in gate (**Settings → General → Agent policy**, or `OPENPI_PREAPPLY_REVIEW=1`) implemented as a durable `beforeTool` hook that stops Pi's `edit`/`write` before the write lands. Inside OpenPi an `edit` opens a hunk review where unselected hunks are dropped from the call, so Pi's own tool applies exactly what was kept; `write` is whole-file allow/deny through a text confirm; `bash` writes stay ungated.
  - Session map (v0.2.10): `/map` opens the whole session tree as an overlay — every root-to-leaf branch, the current-leaf marker, jump to an entry, text filter, branch switching through Pi's tree navigation, and live refresh while Pi writes entries.
- - CI: PR/main checks (lint, typecheck, `479 passed | 1 skipped (480)` test files / `2,642 passed | 1 skipped (2,643)` tests on macOS, with `tests/linuxSandboxKernel.test.ts` running against real `bubblewrap` on Ubuntu CI and Windows tests green, build on four platforms, `node scripts/smoke-daemon.mjs`, and Chromium Playwright E2E gate `tests/e2e/daemonWebUi.spec.ts` + `scripts/assertDaemonWebUiE2eRan.mjs`); tag-triggered beta releases ship checksummed `coca-<version>-<target>.tar.gz` archives across macOS/Windows/Linux (`dry_run` dispatch supported).
+ - CI: PR/main checks (lint, typecheck, `500 passed | 1 skipped (501)` test files / `2,714 passed | 1 skipped (2,715)` tests on macOS, with `tests/linuxSandboxKernel.test.ts` running against real `bubblewrap` on Ubuntu CI and Windows tests green, build on four platforms, `node scripts/smoke-daemon.mjs`, and Chromium Playwright E2E gate `tests/e2e/daemonWebUi.spec.ts` + `tests/e2e/v013Surfaces.spec.ts` with `scripts/assertDaemonWebUiE2eRan.mjs` enforcing `expected >= 2`); tag-triggered beta releases ship checksummed `coca-<version>-<target>.tar.gz` archives across macOS/Windows/Linux (`dry_run` dispatch supported).
 - **Phase 7 P0:** live token/cost per turn in the composer badge, hunk-level Keep/Revert for last-turn review, empty history page while Pi flushes a new session (#7).
 
 ### Next
 
 1. **Multi-day live dogfooding over Cloudflare Tunnel (`http2`) + Access** (SSE/WS idle timeout behavior, mobile Safari/Android Add-to-Home-Screen, provider & MCP OAuth manual redirect flow, live SSH remote workspace verification).
-2. **Inline shell mode (`⌘⇧X`) decision for Web mode** — wire a daemon RPC or hide the stub hint in `ComposerHint.tsx`.
-3. **Selective post-`v0.12.0` features** driven by daily usage rather than speculative parity.
+2. **Scoped Viewer Link & TLS-MITM secret proxy implementation** (evaluate based on real usage; TLS-MITM design RFC lives in `docs/decisions/2026-12-24-macos-sandbox-and-secret-proxy.md`).
+3. **Selective post-`v0.13.0` features** driven by daily usage rather than speculative parity.
 
 ## Known constraints
 
@@ -111,7 +120,8 @@ Coca (formerly OpenPi) is a **human-enabling workbench** for [Pi](https://pi.dev
 - `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.10.0` (zero `pi-coding-agent`, zero `pi-tui`, zero `electron*`, zero `@ff-labs/fff-node`/`ffi-rs`).
 - Packaging ships OS-qualified `coca-<version>-<target>.tar.gz` tarballs via `.github/workflows/release.yml` (`package-lock.json` is the single authoritative lockfile); credentials use AES-256-GCM encryption (`COCA_KEY_FILE` / `COCA_MASTER_KEY`, fallback `OPENPI_*`).
 - Single-user, local-hosted (optionally exposed privately via `cloudflared` + Cloudflare Access), no cloud sync.
-- Inline shell mode (`⌘⇧X`) currently returns `'Inline shell execution is not available in Web mode'`; use interactive Terminal PTY (`⌘J` / `⇧⌘T`).
+- Inline shell mode (`⌘⇧X`) and Git worktree session creation are desktop-only and hidden/unintercepted in Web mode; use interactive Terminal PTY (`⌘J` / `⇧⌘T`).
+- Remote SSH workspaces do not support universal file attachment uploads; TLS-MITM secret proxy (`policy.sandbox_secret_proxy`) is RFC/docs-only.
 - Pi defaults to **YOLO**; Coca adds **optional** host policy rails — users can still install Pi [example extensions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions) for TUI-style gates.
 
 ## References
