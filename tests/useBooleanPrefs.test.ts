@@ -192,13 +192,14 @@ describe('useBooleanPrefs', () => {
           })
       ),
     })
+    const markSaved = vi.fn()
     const onError = vi.fn()
     const root = createRoot((d) => {
       const p = useBooleanPrefs({
         metas: POLICY_PREFERENCES,
         defaults: DEFAULT_POLICY_PREFERENCES,
         load: async () => DEFAULT_POLICY_PREFERENCES,
-        markSaved: vi.fn(),
+        markSaved,
         onError,
       })
       return { p, dispose: d }
@@ -227,20 +228,34 @@ describe('useBooleanPrefs', () => {
     flush()
     expect(root.p.values().sandboxStrictHomeReads).toBe(true)
 
-    // #1 fails while #2 succeeds false: final state stays false.
+    // #1 fails while #2 succeeds false: reject #1 first so #2's guard must keep UI false.
     root.p.save('sandboxStrictHomeReads', true)
     root.p.save('sandboxStrictHomeReads', false)
-    pending[6]?.resolve()
     pending[5]?.reject(new Error('fail 1'))
+    await Promise.resolve()
+    pending[6]?.resolve()
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(3))
+    flush()
+    expect(root.p.values().sandboxStrictHomeReads).toBe(false)
+
+    // setValues superseding an in-flight save prevents the stale ack from marking saved or clobbering lastConfirmed.
+    const markSavedBefore = markSaved.mock.calls.length
+    root.p.save('sandboxStrictHomeReads', true)
+    root.p.setValues({ ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: false })
+    pending[7]?.resolve()
+    await Promise.resolve()
+    expect(markSaved).toHaveBeenCalledTimes(markSavedBefore)
+    root.p.save('sandboxStrictHomeReads', true)
+    pending[8]?.reject(new Error('fail after superseded save'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(4))
     flush()
     expect(root.p.values().sandboxStrictHomeReads).toBe(false)
 
     // setValues updates lastConfirmed so a subsequent failed save restores the loaded value.
     root.p.setValues({ ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: true })
     root.p.save('sandboxStrictHomeReads', false)
-    pending[7]?.reject(new Error('fail after load'))
-    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(4))
+    pending[9]?.reject(new Error('fail after load'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(5))
     flush()
     expect(root.p.values().sandboxStrictHomeReads).toBe(true)
     root.dispose()

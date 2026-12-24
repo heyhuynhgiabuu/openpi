@@ -285,6 +285,7 @@ describe('PermissionsSection', () => {
     const patternInput = ro.getByPlaceholderText(/mcp__github__/i) as HTMLInputElement
     const addBtn = ro.getByText('Add') as HTMLButtonElement
     const removeBtn = ro.getByLabelText('Remove rule mcp__demo__*') as HTMLButtonElement
+    fireEvent.input(patternInput, { target: { value: 'mcp__test__*' } })
     expect(actionSel.disabled).toBe(true)
     expect(patternInput.disabled).toBe(true)
     expect(addBtn.disabled).toBe(true)

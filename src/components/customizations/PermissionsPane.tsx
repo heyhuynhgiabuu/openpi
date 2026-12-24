@@ -19,8 +19,10 @@ export function PermissionsPane(props: PermissionsPaneProps) {
   const [loading, setLoading] = createSignal(true)
   let savedTimer: ReturnType<typeof setTimeout> | undefined
   let inFlightSaves = 0
+  let inFlightLoads = 0
   let pendingReload = false
   let loadSeq = 0
+  let disposed = false
 
   const markSaved = (key: PolicyPreferenceKey) => {
     setSavedKey(key)
@@ -34,6 +36,10 @@ export function PermissionsPane(props: PermissionsPaneProps) {
     load: loadPolicyPreferences,
     persist: async (key, value) => {
       inFlightSaves += 1
+      if (inFlightLoads > 0) {
+        loadSeq += 1
+        pendingReload = true
+      }
       try {
         if (typeof window.openpi.setPolicyPreference === 'function') {
           await window.openpi.setPolicyPreference(key, value)
@@ -43,9 +49,9 @@ export function PermissionsPane(props: PermissionsPaneProps) {
         }
       } finally {
         inFlightSaves -= 1
-        if (inFlightSaves === 0 && pendingReload) {
+        if (inFlightSaves === 0 && pendingReload && !disposed) {
           pendingReload = false
-          refreshPolicy()
+          loadPolicy()
         }
       }
     },
@@ -54,37 +60,37 @@ export function PermissionsPane(props: PermissionsPaneProps) {
   })
 
   const loadPolicy = () => {
+    if (disposed) return
     if (inFlightSaves > 0) {
       pendingReload = true
       return
     }
     const seq = ++loadSeq
+    inFlightLoads += 1
     void loadPolicyPreferences()
       .then((next) => {
-        if (seq !== loadSeq) return
-        if (inFlightSaves > 0) {
-          pendingReload = true
-          return
-        }
+        if (disposed || seq !== loadSeq) return
         policy.setValues(next)
       })
       .catch((err) => {
-        if (seq === loadSeq) props.onError(err instanceof Error ? err.message : String(err))
+        if (!disposed && seq === loadSeq) {
+          props.onError(err instanceof Error ? err.message : String(err))
+        }
       })
       .finally(() => {
-        if (seq === loadSeq) setLoading(false)
+        inFlightLoads -= 1
+        if (!disposed && seq === loadSeq) setLoading(false)
       })
   }
 
-  const refreshPolicy = () => loadPolicy()
-
   const unsub = (
     window.openpi as Partial<typeof window.openpi> | undefined
-  )?.onPermissionsChanged?.(() => refreshPolicy())
+  )?.onPermissionsChanged?.(() => loadPolicy())
 
   onSettled(() => loadPolicy())
 
   onCleanup(() => {
+    disposed = true
     if (savedTimer) clearTimeout(savedTimer)
     unsub?.()
   })

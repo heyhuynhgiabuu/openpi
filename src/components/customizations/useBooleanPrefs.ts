@@ -58,8 +58,8 @@ export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOpti
         if (seq > (lastConfirmedSeqByKey.get(key) ?? 0)) {
           lastConfirmedSeqByKey.set(key, seq)
           lastConfirmed = { ...lastConfirmed, [key]: value }
+          if (saveSeqByKey.get(key) === seq) options.markSaved(key)
         }
-        if (saveSeqByKey.get(key) === seq) options.markSaved(key)
       })
       .catch((err) => {
         if (saveSeqByKey.get(key) === seq) {
