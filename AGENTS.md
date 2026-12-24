@@ -1,35 +1,35 @@
 # Coca Project Rules
 
-Headless daemon + web workbench for [Pi](https://pi.dev) hosted on `@earendil-works/pi-durable@1.10.0` (formerly OpenPi; zero Electron).
-Read `ROADMAP.md`, `STATUS.md`, `docs/decisions/2026-12-25-coca-ade-architecture.md`, `docs/plans/2026-12-25-coca-ade-roadmap.md`, `docs/development/prWorkflow.md`, and `docs/development/agentReference.md` on demand for product architecture, phased roadmap, Pi concepts, E2E policy, and release steps.
+Zero-Electron headless daemon + web workbench (**ADE — Agentic Development Environment**) for [Pi](https://pi.dev) hosted on `@earendil-works/pi-durable@1.10.0`. Strictly a coding ADE — personal Jarvis / non-tech life ops belong to `pot`, never Coca.
+Read `docs/decisions/2026-12-25-coca-ade-architecture.md`, `docs/plans/2026-12-25-coca-ade-roadmap.md`, `STATUS.md`, `ROADMAP.md`, `docs/development/prWorkflow.md`, and `docs/development/agentReference.md` on demand.
 
 ## Architecture & Authority
 
-- **Renderer is render-only** (`src/`, SolidJS + TypeScript + Vite + Tailwind + `@pierre/diffs`): renders state and collects intent only — zero filesystem, shell, processes, patches, Git mutations, SQLite, secrets, or Pi imports. Served over HTTP by `daemon/webUi.ts` (dev proxy via `vite.config.ts`).
-- **Node host owns runtime authority (`server/` + `daemon/`):** `coca` CLI (`daemon/cli/`), standalone daemon (`daemon/runtime.ts`), HTTP/SSE/WS server (`server/remote/`), `MultiDurableHarness` (`server/pi/durable/`), PTY (`xterm.js` + `@lydell/node-pty`), out-of-band permission/review gates (`openpi.policy`), **all Git mutations** (explicit paths only — never `git add .` / `-A`), unified `openpi.sqlite` (`node:sqlite` via `@earendil-works/chord/sqlite/node`, zero `better-sqlite3`), and AES-256-GCM encrypted credentials (`COCA_KEY_FILE` / `COCA_MASTER_KEY`, fallback `OPENPI_*`).
-- **Default data directory:** `~/.coca` (POSIX) and `%APPDATA%\Coca` (Windows). Active + legacy roots (`~/.coca`, `~/.openpi-daemon`, legacy OS-default `OpenPi`) are hard-protected in both `protectedPaths.ts` policy rules and OS sandboxes (`macosSandbox.ts`, `linuxSandbox.ts`).
-- **Pi durable owns agent semantics:** models (`@earendil-works/pi-ai`), schema (`@earendil-works/pi-schema`), MCP (`@earendil-works/pi-mcp`), env (`@earendil-works/pi-env`), codemode (`@earendil-works/pi-codemode`), session tree, compaction, message queues, and events. Zero `pi-coding-agent` / `pi-tui` / `electron*` imports (enforced by `tests/durableConfinement.test.ts` and `scripts/build-daemon.mjs`).
-- **Built-in tools:** keep Pi minimal. Register no custom built-in tools except approved first-party `coca.*` (and legacy `openpi.*`) durable extensions surfacing Coca-owned surfaces (each requires a decision doc, privileged work in `server/`, and `deferred` tools unless a decision doc records why direct availability is required).
-- **Remote access:** Cloudflare Tunnel (`cloudflared`) + Cloudflare Access + custom domain (no Tailscale/VPN assumption). Untrusted browser/mobile clients never run the agent.
+- **Renderer is render-only (`src/`):** SolidJS + TypeScript + Vite + Tailwind + `@pierre/diffs` — zero filesystem, shell, processes, patches, Git mutations, SQLite, secrets, or Pi imports. Served over HTTP by `daemon/webUi.ts`. Desktop ADE cockpit (`> 768px`) + dedicated Mobile Companion (`<= 768px`, never CSS-shrunk desktop chrome).
+- **Node host owns runtime authority (`daemon/` + `server/`):** `coca` CLI (`daemon/cli/`), standalone daemon (`daemon/runtime.ts`), HTTP/SSE/WS control plane (`server/remote/`), `MultiDurableHarness` (`server/pi/durable/`), PTY (`@lydell/node-pty`, moving to detached `pty-host` child process), out-of-band policy/gates (`parkAtGate`), **all Git mutations** (explicit paths only — never `git add .` / `-A`), unified SQLite (`node:sqlite` via `@earendil-works/chord/sqlite/node`, zero `better-sqlite3`), and AES-256-GCM credentials (`COCA_KEY_FILE` / `COCA_MASTER_KEY`).
+- **Data & worktree roots:** Default data dir `~/.coca` (POSIX) / `%APPDATA%\Coca` (Windows). Managed Git worktrees MUST live **outside** `COCA_DATA_DIR` (`~/.coca-worktrees/`). Active + legacy roots (`~/.coca`, `~/.openpi-daemon`, legacy OS-default `OpenPi`) stay hard-protected in `protectedPaths.ts` and OS sandboxes (`macosSandbox.ts`, `linuxSandbox.ts`).
+- **Pi durable owns agent semantics:** `@earendil-works/pi-*` only; zero `pi-coding-agent` / `pi-tui` / `electron*` imports (enforced by `tests/durableConfinement.test.ts` and `scripts/build-daemon.mjs`). Keep built-in tools minimal: only approved first-party `coca.*` (legacy `openpi.*` retiring in `PR 0b`) durable extensions backed by a decision doc, privileged work in `server/`, and `deferred` tools unless justified.
+- **Remote access:** `cloudflared` (`--protocol http2`) + Cloudflare Access + custom domain (no VPN/Tailscale assumption). Untrusted browser/mobile clients never run the agent.
 
 ## Security Boundaries (mandatory)
 
-- Authenticate every HTTP/SSE/WS endpoint; enforce `Host` / `Origin` / `Sec-Fetch-Site` checks, fail-closed `401`/`403`, and `HttpOnly; SameSite=Strict` cookies for file/export routes.
-- Strict CSP (`default-src 'none'`, `manifest-src 'self'`, `frame-ancestors 'none'`, no remote content by default) kept in sync across `index.html` and `daemon/webUi.ts`.
-- Never follow symlinks on secret, key, config, DB, backup, migration, or unit-file reads/writes (`lstatSync` + `O_NOFOLLOW` + `fstatSync` `dev`/`ino` checks, `0700` dirs / `0600` files).
-- Scrub `COCA_*`, `OPENPI_*`, `CREDENTIALS_DIRECTORY`, and secret-named env vars from agent `bash`, MCP servers, and PTYs (`server/services/envScrub.ts`). Erase `COCA_MASTER_KEY`/`OPENPI_MASTER_KEY` and `COCA_BACKUP_PASSPHRASE`/`OPENPI_BACKUP_PASSPHRASE` unconditionally on read.
+- Authenticate every HTTP/SSE/WS endpoint; enforce `Host` / `Origin` / `Sec-Fetch-Site`, fail-closed `401`/`403`, and `HttpOnly; SameSite=Strict` cookies for `/api/files/*`. Never bypass Cloudflare Access on the tunneled port (direct Mac access uses a separate non-tunneled Unix socket `0600` or `trustProxy: false` loopback listener).
+- Never proxy Live Dev Preview under the Coca origin — use a separate single-level hostname + dedicated CF Access app and strip `Cookie` / `Authorization` / `Cf-Access-Jwt-Assertion` upstream.
+- Strict CSP (`default-src 'none'`, `manifest-src 'self'`, `frame-ancestors 'none'`; add `worker-src 'self'` when shipping `/sw.js`) synced across `index.html` and `daemon/webUi.ts`.
+- Never relax macOS Seatbelt `.git` write denies; never follow symlinks on secret, key, config, DB, backup, or unit-file reads/writes (`lstatSync` + `O_NOFOLLOW` + `fstatSync` `dev`/`ino`, `0700` dirs / `0600` files).
+- Scrub `COCA_*`, `OPENPI_*`, `CREDENTIALS_DIRECTORY`, and secret-named env vars from agent `bash`, MCP servers, and PTYs (`server/services/envScrub.ts`). Erase master-key and backup-passphrase env vars unconditionally on read.
+- Never persist PTY scrollback or SSE token deltas in SQLite; never hot-reload agent-authored code into the host daemon; shared interactive execution requires Gondolin micro-VM (`viewer` links stay strictly read-only, zero PTY/mutate RPC).
 
-## Development Principles
+## Development Rules
 
 1. **SDK/durable first.** Use `@earendil-works/pi-durable` and `@earendil-works/pi-*` primitives before writing custom logic.
-2. **Small verified slices.** One vertical slice per PR; verify with `npm run format`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`, and `npm run smoke:daemon`.
-3. **Zod at every IPC/HTTP/JSON boundary; TypeScript at every contract.**
+2. **Small verified slices.** Verify with `npm run format`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`, and `npm run smoke:daemon`.
+3. **Zod at every IPC/HTTP/JSON boundary; strict TypeScript.** No `any` (`unknown` + Zod/predicates); `interface` for object shapes (`type` for unions/aliases and `defineDoc<T extends JsonObject>`); exhaustive `never` switches; no `!` assertions; discriminated unions with `type`; `import type` for type-only imports.
 4. **Permission before mutation.** Out-of-band policy lives in `server/` (`ToolTask.beforeTool` + durable `parkAtGate`), not in renderer or prompt prose.
 5. **Human is the quality gate.** Favor inspectability, mechanical proof, and review clarity over speculative features.
-6. **File size — max 300 LOC per handwritten file.** Split into focused modules (exempt: generated files, CSS, framework contracts, `AGENTS.md`, `ROADMAP.md`, `STATUS.md`).
-7. **File naming:** 1 word preferred — PascalCase components (`Sidebar.tsx`), `useX.ts` hooks, camelCase utils/types/constants, `<source>.test.ts` tests.
-8. **TypeScript quality:** no `any` (`unknown` + Zod/predicates); `interface` for object shapes (`type` for unions/aliases and `defineDoc<T extends JsonObject>`); exhaustive switches with `never`; no `!` assertions; discriminated unions with `type`; `import type` for type-only imports.
-9. **Issue-first PRs:** approved issue → branch from `origin/main` → tests → PR. No direct commits to `main`, no auto-merge, no AI approval in place of a human.
+6. **File size & naming.** Max 300 LOC per handwritten file (exempt: generated files, CSS, framework contracts, `AGENTS.md`, `ROADMAP.md`, `STATUS.md`). Prefer 1-word filenames (`Sidebar.tsx`, `useX.ts`, `<source>.test.ts`).
+7. **Issue-first PRs.** Approved issue → branch from `origin/main` → tests → PR. No direct commits to `main`, no auto-merge, no AI approval in place of a human.
+8. **Clean-slate `openpi` → `coca` cutover.** Approved pre-1.0 cutover (`PR 0b` removes legacy `openpi.*` storage/cookie/env/DB-migration shims), EXCEPT keep `OPENPI_*` scrubbing (`server/services/envScrub.ts`) and legacy roots (`knownProtectedDataRoots`) hard-protected while old directories may remain on disk.
 
 ## What Not To Do
 
@@ -37,5 +37,4 @@ Read `ROADMAP.md`, `STATUS.md`, `docs/decisions/2026-12-25-coca-ade-architecture
 - Do not let renderer code act as patch, secret, or Git authority.
 - Do not add a second agent runtime, reimplement Pi MCP/codemode/tool-search, or import `pi-coding-agent` / `better-sqlite3` / `electron*`.
 - Do not silently install or enable third-party packages or untrusted project configs.
-- Clean-slate pre-1.0 `openpi` → `coca` cutover is approved (`docs/decisions/2026-12-25-coca-ade-architecture.md`, `docs/plans/2026-12-25-coca-ade-roadmap.md`): legacy `openpi.*` storage/cookie/env/DB-migration compatibility shims are scheduled for removal in `PR 0b`, EXCEPT keep `OPENPI_*` env scrubbing (`server/services/envScrub.ts`) and legacy data roots (`knownProtectedDataRoots`) hard-protected while old directories may remain on disk.
-- Do not add features without a `ROADMAP.md` or `docs/decisions/2026-12-25-coca-ade-architecture.md` rationale.
+- Do not add non-ADE Jarvis features (`pot` scope) or features without a `docs/decisions/2026-12-25-coca-ade-architecture.md` or `ROADMAP.md` rationale.

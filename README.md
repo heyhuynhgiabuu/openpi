@@ -1,139 +1,92 @@
-# OpenPi
+# Coca
 
-A desktop workbench for the [Pi coding agent](https://github.com/earendil-works/pi).
+Zero-Electron headless daemon and web workbench (**ADE — Agentic Development Environment**) for the [Pi coding agent](https://pi.dev), built natively on `@earendil-works/pi-durable`.
 
 [![CI](https://github.com/heyhuynhgiabuu/openpi/actions/workflows/ci.yml/badge.svg)](https://github.com/heyhuynhgiabuu/openpi/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/heyhuynhgiabuu/openpi?include_prereleases&label=release)](https://github.com/heyhuynhgiabuu/openpi/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-OpenPi wraps Pi's sessions, agent events, customizations, file search, source control, diffs, and terminals in a local Electron app. It is not a fork of Pi's agent runtime; OpenPi hosts `@earendil-works/pi-coding-agent` in a main-supervised sidecar and presents it with a desktop UI.
+Coca runs as a standalone Node daemon (`daemon/` + `server/`) serving a render-only SolidJS web workbench (`src/`) for 24/7 coding work — locally on loopback or privately behind Cloudflare Tunnel + Cloudflare Access. It is not a second agent runtime; agent semantics, session trees, compaction, queues, MCP, and codemode stay inside `@earendil-works/pi-durable` and `@earendil-works/pi-env`.
 
-![OpenPi desktop workbench screenshot](media/demo.png)
+## Docs
 
-## What is Pi?
+- [`AGENTS.md`](AGENTS.md) — project rules and mandatory security boundaries
+- [`docs/decisions/2026-12-25-coca-ade-architecture.md`](docs/decisions/2026-12-25-coca-ade-architecture.md) — target ADE architecture, UX split, security model, and `openpi` → `coca` cutover
+- [`docs/plans/2026-12-25-coca-ade-roadmap.md`](docs/plans/2026-12-25-coca-ade-roadmap.md) — ordered implementation roadmap (`PR 0a` → `Phase 3`)
+- [`STATUS.md`](STATUS.md) — current release surface and test posture
+- [`docs/guides/cloudflare-access.md`](docs/guides/cloudflare-access.md) — running behind `cloudflared` (`--protocol http2`) + Cloudflare Access
 
-Pi is an open-source coding agent project by Earendil Works. Learn more from the upstream project:
+## What's shipped (v0.13.0)
 
-- [earendil-works/pi on GitHub](https://github.com/earendil-works/pi)
-- [Pi documentation](https://pi.dev/docs/latest)
-- [`@earendil-works/pi-coding-agent`](https://github.com/earendil-works/pi/tree/main/packages/coding-agent)
-
-OpenPi builds on Pi's SDK instead of reimplementing the agent runtime, session tree, tool execution, extensions, or model/provider behavior.
-
-## Current beta surface
-
-- **Pi sessions in a desktop shell** — session sidebar, workspace grouping, model selector, conversation stream, tool cards, and token/cost metadata.
-- **Command palette** — `Shift+Cmd+P` searches commands, files, and sessions.
-- **Customizations** — manage Pi Extensions, Skills, Prompts, Themes, Packages, Models, General settings, Notifications, Keybindings, Updates, and About. Provider setup supports API keys plus Pi 0.84.1 account sign-in for OpenRouter, Kimi Code, xAI, Anthropic, OpenAI Codex, and GitHub Copilot.
-- **Source control** — persistent Git panel, file tree, search, split diff viewer, and file viewer, with mutations owned by Electron main.
-- **Terminal/output panel** — local PTY lifecycle through Electron main, not the renderer.
-- **Pi-task delegation** — [`@heyhuynhgiabuu/pi-task`](https://github.com/heyhuynhgiabuu/pi-task) `task` tool (foreground/background, durable `conversation_id`). OpenPi tracks task state from `.pi/task-session-history.json` and resolves sub-sessions under `.pi/artifacts/tasks/sessions/`. Copy `.pi/settings.json.example` to `.pi/settings.json` (or run `pi install npm:@heyhuynhgiabuu/pi-task`) before delegating. The bundled `openpi-task-guard` extension rejects invalid or stale task IDs.
-- **Subagent widget** — live status tray with elapsed timer, expandable detail panel, real-time activity stream, and completion notification banner.
-- **@mention autocomplete** — `@` in composer shows subagents and files with visual chips, capital-case display, and keyboard navigation.
-- **Agent prompt tuning** — tool description tells Pi to delegate on `@agent_name` patterns; prompts with explicit subagent identity headers.
-- **OpenPi branding and release automation** — app icon, dynamic app version, CI, and tag-triggered beta builds.
+- **Durable multi-session host** — `MultiDurableHarness` on `@earendil-works/pi-durable@1.10.0` over unified SQLite (`node:sqlite`, zero `better-sqlite3`), crash-resumable runs, session tree/fork (`/map`), SQLite FTS5 session recall (`coca.search`), Orchestrator plan/execute mode, and subagents v2 (`context: 'fork'` + JSON Schema output).
+- **Review & source control** — `@pierre/diffs` split diff viewer, `Git changes` and `Last turn changes` review with hunk-level keep/revert and inline line comments, and host-owned explicit-path staging/commits.
+- **Out-of-band permissions & OS sandboxing** — `Strict` / `Scoped` / `YOLO` modes, durable `parkAtGate` approvals surviving restart, macOS Seatbelt + opt-in `strictHomeReads`, Linux `bwrap`, opt-in DNS-pinned HTTP/CONNECT egress proxy, and AES-256-GCM encrypted credentials.
+- **Interactive workbench surfaces** — multi-tab PTY terminal (`xterm.js` + `@lydell/node-pty`), persisted sandboxed HTML artifacts (`coca.artifact`), universal conversation attachments, Command Palette (`⇧⌘P`), and Skills/Prompts/Themes/MCP manager with OAuth.
+- **Remote workflows** — SSH remote workspaces via `@earendil-works/pi-env` (remote execution, terminal, file tree, read-only Git inspection) and private remote access behind Cloudflare Tunnel + RS256 Cloudflare Access JWT verification.
 
 ## Architecture boundaries
 
-OpenPi follows three hard boundaries:
+1. **Renderer is render-only (`src/`).** Displays state and collects intent only — zero filesystem, shell, processes, patches, Git mutations, SQLite, secrets, or Pi imports.
+2. **Node host owns runtime authority (`daemon/` + `server/`).** Owns HTTP/SSE/WS endpoints, Zod validation, `MultiDurableHarness`, PTY lifecycle, Git mutations, unified SQLite, OS sandboxes, and encrypted credentials.
+3. **Pi durable owns agent semantics.** Models, schema, MCP, env, codemode, session trees, compaction, and message queues stay in `@earendil-works/pi-*` (zero `pi-coding-agent`, `pi-tui`, or `electron*`).
 
-1. **Renderer renders only.** It collects intent and displays state. It does not access the filesystem, shell, Git, SQLite, secrets, or Pi internals directly.
-2. **Electron main owns desktop authority.** IPC handlers validate payloads with Zod and perform privileged actions: sidecar supervision, PTY, Git, SQLite, file search, app metadata, and native dialogs.
-3. **Pi SDK owns agent semantics.** Session trees, compaction, queues, tools, extensions, providers, and model behavior remain Pi's responsibility.
+## Quick start (from source)
 
-See [`AGENTS.md`](AGENTS.md) for the full project rules and [`ROADMAP.md`](ROADMAP.md) for the beta roadmap.
-
-## Install with Homebrew
-
-Recommended for macOS beta users on Apple silicon or Intel Macs:
-
-```sh
-brew tap heyhuynhgiabuu/openpi
-brew install --cask openpi
-```
-
-Upgrade later with:
-
-```sh
-brew update
-brew upgrade --cask openpi
-```
-
-## Install from source
-
-Requirements:
-
-- Node.js 22.19+
-- npm
-- macOS, Linux, or Windows for development builds
+Requirements: Node.js `>=22.19.0 <25` and npm.
 
 ```bash
 git clone https://github.com/heyhuynhgiabuu/openpi.git
 cd openpi
 npm ci
-npm run dev
+npm run build
 ```
 
-## Development
+**Local dev mode (two terminals):**
 
 ```bash
-npm run lint       # Biome checks
-npm run typecheck  # TypeScript
-npm test           # Vitest
-npm run test:e2e   # real Electron smoke via Playwright
-npm run build      # Electron/Vite production build
+npm run dev:daemon   # builds & starts headless daemon on 127.0.0.1:8787 with a pairing code
+npm run dev          # starts Vite workbench with loopback /api proxy
 ```
 
-Provider-authentication changes must also pass the [provider authentication smoke test](docs/provider-auth-smoke.md) with redacted, credential-free evidence.
-
-Package a local unsigned beta build:
+**Headless OS service setup:**
 
 ```bash
-CSC_IDENTITY_AUTO_DISCOVERY=false OPENPI_RELEASE_CHANNEL=beta \
-  npx electron-builder --config electron-builder.json --dir --publish never
+npm run cli:install                  # optional: installs local `coca` CLI shim
+coca key init
+coca auth set-key <provider>         # reads API key from stdin
+coca workspace add /path/to/repo
+coca service install
+coca pair --qr
+coca doctor
+```
+
+*(Without `npm run cli:install`, invoke `node out/cli/index.js <command>` instead of `coca`.)*
+
+## Verification & development
+
+```bash
+npm run format        # oxfmt formatting
+npm run lint          # oxlint + oxfmt --check
+npm run typecheck     # TypeScript strict check
+npm test              # Vitest suite
+npm run build         # Vite web workbench + esbuild daemon bundle
+npm run smoke:daemon  # build + headless daemon smoke check
+npm run test:e2e      # build + Playwright Chromium E2E tests
 ```
 
 ## Releases
 
-Tagged `v*` pushes run the beta release workflow and publish a GitHub release with installers attached.
+Tagged `v*` pushes run `.github/workflows/release.yml` and publish SHA-256 checksummed `coca-<version>-<target>.tar.gz` archives across macOS, Linux, and Windows.
 
 ```bash
 npm run release:patch -- --notes "Short release note"
-npm run release:prerelease -- --preid beta --notes-file /tmp/openpi-release-notes.md
-npm run release:version -- 0.2.0 --notes-file /tmp/openpi-release-notes.md
+npm run release:minor -- --notes "Short release note"
+npm run release:prerelease -- --preid beta --notes-file /tmp/coca-release-notes.md
 git push origin main --follow-tags
 ```
 
-`CHANGELOG.md` is the release-note source of truth. The beta release workflow extracts the matching `## [x.y.z]` section and publishes that body to GitHub Releases.
+`CHANGELOG.md` is the release-note source of truth.
 
-## Beta caveats
+## Contributing & License
 
-**macOS — app is not notarized yet.** Homebrew can handle download/install/upgrade, but macOS Gatekeeper may still block unsigned builds on first launch. If blocked, run this once in Terminal to remove the quarantine flag:
-
-```sh
-xattr -rd com.apple.quarantine /Applications/OpenPi.app
-```
-
-Then double-click the app as normal. This will no longer be required once notarization is configured.
-
-- macOS notarization and Windows code signing are not configured yet.
-- Workspace trust, protected-path policy, high-risk confirmations, and keychain-backed secrets are shipped; broader rollout still depends on signing/notarization and continued security regression coverage.
-- Some custom-widget accessibility diagnostics are warning-level while the desktop UI matures; concrete label/button checks remain enforced.
-
-## Contributing
-
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening issues or pull requests. Changes that cross renderer/main/Pi SDK boundaries need extra care and tests.
-
-## Star History
-
-<a href="https://www.star-history.com/#heyhuynhgiabuu/openpi&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=heyhuynhgiabuu/openpi&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=heyhuynhgiabuu/openpi&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=heyhuynhgiabuu/openpi&type=Date" />
-  </picture>
-</a>
-
-## License
-
-MIT — see [`LICENSE`](LICENSE).
+See [`docs/development/prWorkflow.md`](docs/development/prWorkflow.md) for the issue-first PR workflow and review gates. MIT — see [`LICENSE`](LICENSE).
