@@ -24,6 +24,9 @@ interface HostedPtyEntry {
   readonly buffer: PtyRingBuffer
   readonly dataListeners: Set<(data: string) => void>
   readonly exitListeners: Set<(code: number) => void>
+  readonly activeAttachments: Set<symbol>
+  readonly pausedAttachments: Set<symbol>
+  isPaused: boolean
   proc: ManagedPty | null
   stopData: (() => void) | null
   stopExit: (() => void) | null
@@ -132,6 +135,9 @@ export function createLocalPtyBroker(
         buffer: new PtyRingBuffer(),
         dataListeners: new Set(),
         exitListeners: new Set(),
+        activeAttachments: new Set(),
+        pausedAttachments: new Set(),
+        isPaused: false,
         proc,
         stopData: null,
         stopExit: null,
@@ -183,8 +189,21 @@ export function createLocalPtyBroker(
         liveExitCode = code
         for (const listener of [...ownExit]) listener(code)
       }
+      const tok = Symbol()
+      entry.activeAttachments.add(tok)
       entry.dataListeners.add(internalData)
       entry.exitListeners.add(internalExit)
+      const syncPauseState = (): void => {
+        if (!entry.alive || !entry.proc) return
+        const shouldPause =
+          entry.activeAttachments.size > 0 &&
+          entry.pausedAttachments.size === entry.activeAttachments.size
+        if (shouldPause === entry.isPaused) return
+        entry.isPaused = shouldPause
+        if (shouldPause) entry.proc.pause()
+        else entry.proc.resume()
+      }
+      syncPauseState()
       return {
         ptyId: entry.id,
         scrollback: entry.buffer.snapshot(),
@@ -194,25 +213,18 @@ export function createLocalPtyBroker(
         get exitCode(): number | null {
           return liveExitCode
         },
-        write(data: string): void {
-          if (detached || !entry.alive) return
-          entry.proc?.write(data)
-        },
-        resize(cols: number, rows: number): void {
+        write: (data) => !detached && entry.alive && entry.proc?.write(data),
+        resize: (cols, rows) => {
           if (detached || !entry.alive) return
           entry.cols = clampPtyDim(cols, 500)
           entry.rows = clampPtyDim(rows, 500)
           entry.proc?.resize(entry.cols, entry.rows)
         },
-        pause(): void {
-          if (detached || !entry.alive) return
-          entry.proc?.pause()
-        },
-        resume(): void {
-          if (detached || !entry.alive) return
-          entry.proc?.resume()
-        },
-        onData(listener: (data: string) => void): () => void {
+        pause: () =>
+          !detached && entry.alive && (entry.pausedAttachments.add(tok), syncPauseState()),
+        resume: () =>
+          !detached && entry.alive && (entry.pausedAttachments.delete(tok), syncPauseState()),
+        onData(listener) {
           if (detached) return () => undefined
           if (preSubBuffer.byteLength() > 0) {
             const buffered = preSubBuffer.snapshot()
@@ -220,20 +232,16 @@ export function createLocalPtyBroker(
             listener(buffered)
           }
           if (!detached) ownData.add(listener)
-          return () => {
-            ownData.delete(listener)
-          }
+          return () => void ownData.delete(listener)
         },
-        onExit(listener: (code: number) => void): () => void {
-          if (detached) return () => undefined
-          ownExit.add(listener)
-          return () => {
-            ownExit.delete(listener)
-          }
-        },
-        detach(): void {
+        onExit: (listener) =>
+          detached ? () => undefined : (ownExit.add(listener), () => void ownExit.delete(listener)),
+        detach() {
           if (detached) return
           detached = true
+          entry.activeAttachments.delete(tok)
+          entry.pausedAttachments.delete(tok)
+          syncPauseState()
           entry.dataListeners.delete(internalData)
           entry.exitListeners.delete(internalExit)
           preSubBuffer.clear()

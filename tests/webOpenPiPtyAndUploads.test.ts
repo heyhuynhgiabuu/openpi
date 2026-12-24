@@ -1,6 +1,6 @@
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DaemonClient } from '../src/lib/daemon/daemonClient'
+import { DaemonRpcError, type DaemonClient } from '../src/lib/daemon/daemonClient'
 import {
   resetRuntimeCapabilities,
   setRuntimeCapabilities,
@@ -34,7 +34,17 @@ class FakeWebSocket {
   }
 }
 
-function makeFakePtyHarness(rpcImpl: (method: string, params: Record<string, unknown>) => unknown) {
+function makeFakePtyHarness(
+  rpcImpl: (method: string, params: Record<string, unknown>) => unknown,
+  ticketImpl?: (ptyId: string) => Promise<{
+    ok: true
+    ticket: string
+    expiresAt: number
+    ttlSeconds: number
+    ptyId: string
+    wsPath: string
+  }>
+) {
   const sockets: FakeWebSocket[] = []
   class TrackedWs extends FakeWebSocket {
     constructor(url: string) {
@@ -47,14 +57,16 @@ function makeFakePtyHarness(rpcImpl: (method: string, params: Record<string, unk
   )
   const client = {
     rpc,
-    requestPtyAttachTicket: vi.fn(async (ptyId: string) => ({
-      ok: true as const,
-      ticket: 't-123',
-      expiresAt: Date.now() + 30_000,
-      ttlSeconds: 30,
-      ptyId,
-      wsPath: `/api/v1/pty/${encodeURIComponent(ptyId)}/attach`,
-    })),
+    requestPtyAttachTicket:
+      ticketImpl ??
+      vi.fn(async (ptyId: string) => ({
+        ok: true as const,
+        ticket: 't-123',
+        expiresAt: Date.now() + 30_000,
+        ttlSeconds: 30,
+        ptyId,
+        wsPath: `/api/v1/pty/${encodeURIComponent(ptyId)}/attach`,
+      })),
     buildPtyAttachWsUrl: (ptyId: string, ticket: string) =>
       `ws://localhost:8788/api/v1/pty/${encodeURIComponent(ptyId)}/attach?ticket=${ticket}`,
   }
@@ -76,6 +88,15 @@ const ptyInfo = (id: string, cwd = '/repo') => ({
   alive: true,
   exitCode: null,
 })
+const openAt = async (sockets: FakeWebSocket[], idx: number, p?: Promise<unknown>) => {
+  await Promise.resolve()
+  await Promise.resolve()
+  const ws = sockets[idx]
+  if (!ws) throw new Error(`expected socket ${idx}`)
+  ws.readyState = FakeWebSocket.OPEN
+  ws.emit('open')
+  return { ws, id: (await p) as string }
+}
 
 afterEach(() => {
   resetRuntimeCapabilities()
@@ -97,16 +118,7 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     await expect(pty.create('/repo', 80, 24)).rejects.toThrow(/control mode/i)
     setRuntimeCapabilities({ controlEnabled: true })
     flush()
-    const createPromise = pty.create('/repo', 80, 24)
-    await Promise.resolve()
-    await Promise.resolve()
-    const ws = sockets[0]
-    if (!ws) throw new Error('Expected first fake WebSocket')
-    ws.readyState = FakeWebSocket.OPEN
-    ws.emit('open')
-    const id = await createPromise
-
-    // Emit prompt and immediate exit BEFORE listeners run inside `.then()`.
+    const { ws, id } = await openAt(sockets, 0, pty.create('/repo', 80, 24))
     ws.emit('message', { data: JSON.stringify({ type: 'data', data: 'early$' }) })
     ws.emit('message', { data: JSON.stringify({ type: 'exit', code: 7 }) })
     ws.emit('close')
@@ -119,14 +131,7 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     expect(seenData).toEqual(['early$'])
     expect(seenExit).toEqual([7])
 
-    const create2 = pty.create('/repo', 80, 24)
-    await Promise.resolve()
-    await Promise.resolve()
-    const ws2 = sockets[1]
-    if (!ws2) throw new Error('Expected second fake WebSocket')
-    ws2.readyState = FakeWebSocket.OPEN
-    ws2.emit('open')
-    const id2 = await create2
+    const { ws: ws2, id: id2 } = await openAt(sockets, 1, pty.create('/repo', 80, 24))
     pty.write(id2, `${'x'.repeat(8_191)}😀${'y'.repeat(9_000)}`)
     expect(ws2.sent.length).toBe(3)
     for (const raw of ws2.sent) {
@@ -211,32 +216,12 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     await expect(failCreate).rejects.toThrow(/Failed to connect/)
     expect(rpc).toHaveBeenCalledWith('pty.kill', { ptyId })
 
-    const a1 = pty.attach(ptyId)
-    await Promise.resolve()
-    const ws1 = sockets[1]
-    if (!ws1) throw new Error('Expected ws1')
-    ws1.readyState = FakeWebSocket.OPEN
-    ws1.emit('open')
-    await a1
-    // Live duplicate attach closes ws1 without calling pty.kill.
-    const a2 = pty.attach(ptyId)
-    await Promise.resolve()
-    const ws2 = sockets[2]
-    if (!ws2) throw new Error('Expected ws2')
-    ws2.readyState = FakeWebSocket.OPEN
-    ws2.emit('open')
-    await a2
+    const { ws: ws1 } = await openAt(sockets, 1, pty.attach(ptyId))
+    const { ws: ws2 } = await openAt(sockets, 2, pty.attach(ptyId))
     expect(ws1.closed).toBe(true)
-    // Pre-flush close on ws2 followed by ws3 must drop stale ws2 output and keep ws3 live.
     ws2.emit('message', { data: JSON.stringify({ type: 'data', data: 'stale' }) })
     ws2.emit('close')
-    const a3 = pty.attach(ptyId)
-    await Promise.resolve()
-    const ws3 = sockets[3]
-    if (!ws3) throw new Error('Expected ws3')
-    ws3.readyState = FakeWebSocket.OPEN
-    ws3.emit('open')
-    await a3
+    const { ws: ws3 } = await openAt(sockets, 3, pty.attach(ptyId))
     const seen: string[] = []
     pty.onData((p) => seen.push(p.data))
     await new Promise((r) => setTimeout(r, 10))
@@ -247,6 +232,54 @@ describe('webOpenPiPty & webOpenPiUploads', () => {
     expect(rpc).toHaveBeenCalledWith('pty.list', {}, expect.anything())
     pty.close('00000000-0000-4000-8000-000000000088')
     expect(rpc).toHaveBeenCalledWith('pty.kill', { ptyId: '00000000-0000-4000-8000-000000000088' })
+    pty.dispose()
+  })
+
+  it('reconnects surviving PTY on dropped WS, clears before replay, cancels on close, and exits on 404', async () => {
+    vi.useFakeTimers()
+    setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
+    flush()
+    const ptyId = '00000000-0000-4000-8000-000000000055'
+    let failTicket = false
+    const { pty, rpc, sockets } = makeFakePtyHarness(
+      () => ptyInfo(ptyId),
+      async (id) => {
+        if (failTicket) throw new DaemonRpcError(404, 'pty_not_found')
+        return {
+          ok: true,
+          ticket: 't-r',
+          expiresAt: Date.now() + 30_000,
+          ttlSeconds: 30,
+          ptyId: id,
+          wsPath: `/api/v1/pty/${id}/attach`,
+        }
+      }
+    )
+    const data: string[] = []
+    const exits: number[] = []
+    pty.onData((p) => data.push(p.data))
+    pty.onExit((p) => exits.push(p.code))
+    const { ws: ws1 } = await openAt(sockets, 0, pty.create('/repo', 90, 30))
+    pty.resize(ptyId, 120, 40)
+    ws1.emit('close')
+    expect(exits).toEqual([])
+    await vi.advanceTimersByTimeAsync(500)
+    const { ws: ws2 } = await openAt(sockets, 1)
+    expect(ws2.sent.some((s) => s.includes('"cols":120') && s.includes('"rows":40'))).toBe(true)
+    ws2.emit('message', { data: JSON.stringify({ type: 'data', data: 'REPLAY' }) })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(data).toEqual(['\x1b[2J\x1b[HREPLAY'])
+    ws2.emit('close')
+    failTicket = true
+    await vi.advanceTimersByTimeAsync(500)
+    expect(exits).toEqual([-1])
+    failTicket = false
+    const { ws: ws3 } = await openAt(sockets, 2, pty.attach(ptyId))
+    ws3.emit('close')
+    pty.close(ptyId)
+    expect(rpc).toHaveBeenCalledWith('pty.kill', { ptyId })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sockets).toHaveLength(3)
     pty.dispose()
   })
 })

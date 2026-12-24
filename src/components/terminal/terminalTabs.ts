@@ -1,14 +1,46 @@
+import type { PtySessionInfo } from '../../lib/ipc/api'
 import { displayNameForWorkspaceLocation, isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
 import { sanitizeTerminalTitle, terminalCwdLabel } from './shellIntegration'
 
 export interface TermTab {
   id: string
+  ptyId?: string
   label: string
   cwd: string
   isRemote?: boolean
   renamed?: boolean
   hasLiveTitle?: boolean
   exited?: boolean
+}
+
+export function buildRestoredTerminalTabs(
+  cwd: string,
+  sessions: readonly PtySessionInfo[],
+  nextId: () => string
+): TermTab[] {
+  return sessions
+    .filter((s) => s.alive && s.cwd === cwd)
+    .map((s) => ({
+      id: nextId(),
+      ptyId: s.id,
+      cwd: s.cwd,
+      isRemote: false,
+      label: terminalLabel(s.cwd, false),
+    }))
+}
+
+export const DEFAULT_TERMINAL_HEIGHT = 260
+export const TERMINAL_HEIGHT_PREF_KEY = 'terminalHeight'
+export const clampTerminalHeight = (value: number): number => Math.min(800, Math.max(120, value))
+
+export function restoreWorkspaceTerminals(
+  cwd: string,
+  listFn: () => Promise<PtySessionInfo[]>,
+  nextId: () => string
+): Promise<TermTab[]> {
+  return listFn()
+    .then((sessions) => buildRestoredTerminalTabs(cwd, sessions, nextId))
+    .catch(() => [])
 }
 
 export function terminalLabel(cwd: string, isRemote = isRemoteWorkspaceKey(cwd)): string {

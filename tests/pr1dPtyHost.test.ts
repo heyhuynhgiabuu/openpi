@@ -68,6 +68,7 @@ describe('PR 1d detached pty-host', () => {
       PATH: '/usr/bin',
       HOME: '/home/u',
       LC_ALL: 'en_US.UTF-8',
+      COCA_SHELL: '/bin/sh',
       COCA_MASTER_KEY: 'top-secret',
       COCA_KEY_FILE: '/tmp/key',
       OPENPI_TOKEN: 'legacy-secret',
@@ -76,6 +77,7 @@ describe('PR 1d detached pty-host', () => {
     expect(env.COCA_PTY_HOST_SOCKET).toBe('/tmp/pty.sock')
     expect(env.PATH).toBe('/usr/bin')
     expect(env.LC_ALL).toBe('en_US.UTF-8')
+    expect(env.COCA_SHELL).toBe('/bin/sh')
     expect(env.COCA_MASTER_KEY).toBeUndefined()
     expect(env.COCA_KEY_FILE).toBeUndefined()
     expect(env.OPENPI_TOKEN).toBeUndefined()
@@ -121,11 +123,17 @@ describe('PR 1d detached pty-host', () => {
         att1?.onData((d) => {
           out1 += d
         })
-        att1?.write('echo COCA_PTY_SURVIVES_1D; echo KEY=${COCA_MASTER_KEY:-ABSENT}\r')
+        att1?.write(
+          'echo COCA_PTY_SURVIVES_1D; echo KEY=${COCA_MASTER_KEY:-ABSENT}; echo SH=${COCA_SHELL:-ABSENT}\r'
+        )
         await new Promise<void>((resolve, reject) => {
           const t = setTimeout(() => reject(new Error(`timeout waiting output: ${out1}`)), 8_000)
           const iv = setInterval(() => {
-            if (out1.includes('COCA_PTY_SURVIVES_1D') && out1.includes('KEY=ABSENT')) {
+            if (
+              out1.includes('COCA_PTY_SURVIVES_1D') &&
+              out1.includes('KEY=ABSENT') &&
+              out1.includes('SH=ABSENT')
+            ) {
               clearTimeout(t)
               clearInterval(iv)
               resolve()

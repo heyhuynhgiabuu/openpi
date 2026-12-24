@@ -54,13 +54,13 @@ export class PtyLimitError extends Error {
   }
 }
 
-export const ptyHostRequestSchema = z.discriminatedUnion('op', [
-  z.object({ id: z.number().int().positive(), op: z.literal('ping') }).strict(),
-  z.object({ id: z.number().int().positive(), op: z.literal('list') }).strict(),
+export const ptyHostRequestSchema = z.discriminatedUnion('type', [
+  z.object({ id: z.number().int().positive(), type: z.literal('ping') }).strict(),
+  z.object({ id: z.number().int().positive(), type: z.literal('list') }).strict(),
   z
     .object({
       id: z.number().int().positive(),
-      op: z.literal('create'),
+      type: z.literal('create'),
       cwd: z.string().min(1).max(4096),
       cols: z.number().int().min(1).max(500),
       rows: z.number().int().min(1).max(500),
@@ -69,7 +69,7 @@ export const ptyHostRequestSchema = z.discriminatedUnion('op', [
   z
     .object({
       id: z.number().int().positive(),
-      op: z.literal('attach'),
+      type: z.literal('attach'),
       ptyId: ptyIdSchema,
       attachId: attachIdSchema,
     })
@@ -77,14 +77,28 @@ export const ptyHostRequestSchema = z.discriminatedUnion('op', [
   z
     .object({
       id: z.number().int().positive(),
-      op: z.literal('detach'),
+      type: z.literal('detach'),
       attachId: attachIdSchema,
     })
     .strict(),
   z
     .object({
       id: z.number().int().positive(),
-      op: z.literal('write'),
+      type: z.literal('pause'),
+      attachId: attachIdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      id: z.number().int().positive(),
+      type: z.literal('resume'),
+      attachId: attachIdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      id: z.number().int().positive(),
+      type: z.literal('write'),
       attachId: attachIdSchema,
       data: z.string().max(65_536),
     })
@@ -92,13 +106,15 @@ export const ptyHostRequestSchema = z.discriminatedUnion('op', [
   z
     .object({
       id: z.number().int().positive(),
-      op: z.literal('resize'),
+      type: z.literal('resize'),
       attachId: attachIdSchema,
       cols: z.number().int().min(1).max(500),
       rows: z.number().int().min(1).max(500),
     })
     .strict(),
-  z.object({ id: z.number().int().positive(), op: z.literal('kill'), ptyId: ptyIdSchema }).strict(),
+  z
+    .object({ id: z.number().int().positive(), type: z.literal('kill'), ptyId: ptyIdSchema })
+    .strict(),
 ])
 export type PtyHostRequest = z.infer<typeof ptyHostRequestSchema>
 

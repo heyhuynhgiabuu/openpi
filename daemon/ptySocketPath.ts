@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MAX_UNIX_SOCKET_PATH_BYTES } from './bind'
+
+const STALE_PROBE_MS = 300
 
 const ALLOWLIST_ENV_KEYS = [
   'PATH',
@@ -32,6 +35,10 @@ export function buildPtyHostEnv(
   }
   if (idleExitMs !== undefined && Number.isFinite(idleExitMs)) {
     env.COCA_PTY_HOST_IDLE_MS = String(Math.floor(idleExitMs))
+  }
+  const shell = baseEnv.COCA_SHELL
+  if (typeof shell === 'string' && shell.trim().length > 0 && !/[\r\n\0]/.test(shell)) {
+    env.COCA_SHELL = shell.trim()
   }
   return env
 }
@@ -151,4 +158,48 @@ export function assertOwnedSocketFile(socketPath: string, expectedUid = process.
   if ((stat.mode & 0o077) !== 0) {
     throw new Error(`PTY host socket has unsafe permissions (expected 0600): ${socketPath}`)
   }
+}
+
+export function assertPrivateParentDir(socketPath: string): void {
+  const dir = path.dirname(socketPath)
+  const stat = fs.lstatSync(dir)
+  if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(`Invalid PTY dir: ${dir}`)
+  const uid = process.getuid?.()
+  if (uid !== undefined && stat.uid !== uid) throw new Error(`Unowned PTY dir: ${dir}`)
+  if ((stat.mode & 0o077) !== 0) throw new Error(`PTY host parent dir must be 0700: ${dir}`)
+}
+
+function isSocketLive(socketPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const client = net.createConnection(socketPath)
+    const timer = setTimeout(() => {
+      client.destroy()
+      resolve(true)
+    }, STALE_PROBE_MS)
+    timer.unref()
+    client.once('connect', () => {
+      clearTimeout(timer)
+      client.destroy()
+      resolve(true)
+    })
+    client.once('error', (err: NodeJS.ErrnoException) => {
+      clearTimeout(timer)
+      resolve(err.code !== 'ECONNREFUSED' && err.code !== 'ENOENT')
+    })
+  })
+}
+
+export async function prepareSocketPath(socketPath: string): Promise<void> {
+  let stat: fs.Stats
+  try {
+    stat = fs.lstatSync(socketPath)
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') return
+    throw err
+  }
+  if (stat.isSymbolicLink() || !stat.isSocket()) throw new Error(`Non-socket file: ${socketPath}`)
+  const uid = process.getuid?.()
+  if (uid !== undefined && stat.uid !== uid) throw new Error(`Unowned socket: ${socketPath}`)
+  if (await isSocketLive(socketPath)) throw new Error(`PTY host socket live: ${socketPath}`)
+  fs.unlinkSync(socketPath)
 }

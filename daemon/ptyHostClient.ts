@@ -173,14 +173,14 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
       : ensureConnected().then((conn) => writeOnSocket(conn, body))
 
   const sendDetachBestEffort = (attachId: number): void => {
-    if (socket && !socket.destroyed) void sendReq({ op: 'detach', attachId }).catch(() => {})
+    if (socket && !socket.destroyed) void sendReq({ type: 'detach', attachId }).catch(() => {})
   }
 
   return {
     list: async (): Promise<PtyInfo[]> =>
-      z.array(ptyInfoSchema).parse(await sendReq({ op: 'list' })),
+      z.array(ptyInfoSchema).parse(await sendReq({ type: 'list' })),
     create: async (opts: PtyCreateOptions): Promise<PtyInfo> =>
-      ptyInfoSchema.parse(await sendReq({ op: 'create', ...opts })),
+      ptyInfoSchema.parse(await sendReq({ type: 'create', ...opts })),
     async attach(ptyId: string): Promise<PtyAttachment | null> {
       const gen = disconnectGen
       const attachId = nextAttachId++
@@ -196,7 +196,7 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
       activeAttachments.set(attachId, st)
       let raw: unknown
       try {
-        raw = await sendReq({ op: 'attach', ptyId, attachId })
+        raw = await sendReq({ type: 'attach', ptyId, attachId })
       } catch (err) {
         activeAttachments.delete(attachId)
         throw err
@@ -231,7 +231,7 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
           return st.exitCode
         },
         write: (d) => {
-          if (st.detached || d.length === 0) return
+          if (st.detached || !st.alive || d.length === 0) return
           for (let i = 0; i < d.length;) {
             let end = Math.min(d.length, i + 65_536)
             if (
@@ -240,15 +240,20 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
               d.charCodeAt(end - 1) <= 0xdbff
             )
               end -= 1
-            void sendReq({ op: 'write', attachId, data: d.slice(i, end) }).catch(() => {})
+            void sendReq({ type: 'write', attachId, data: d.slice(i, end) }).catch(() => {})
             i = end
           }
         },
         resize: (c, r) =>
           !st.detached &&
-          void sendReq({ op: 'resize', attachId, cols: c, rows: r }).catch(() => {}),
-        pause: () => undefined,
-        resume: () => undefined,
+          st.alive &&
+          void sendReq({ type: 'resize', attachId, cols: c, rows: r }).catch(() => {}),
+        pause: () => {
+          if (!st.detached && st.alive) void sendReq({ type: 'pause', attachId }).catch(() => {})
+        },
+        resume: () => {
+          if (!st.detached && st.alive) void sendReq({ type: 'resume', attachId }).catch(() => {})
+        },
         onData: (cb) => {
           if (st.detached) return () => undefined
           if (st.preSubBuffer.byteLength() > 0) {
@@ -276,7 +281,7 @@ export function createDetachedPtyBroker(options: DetachedPtyBrokerOptions): PtyB
       }
     },
     kill: async (ptyId: string): Promise<boolean> =>
-      z.object({ killed: z.boolean() }).parse(await sendReq({ op: 'kill', ptyId })).killed,
+      z.object({ killed: z.boolean() }).parse(await sendReq({ type: 'kill', ptyId })).killed,
     async disconnect(): Promise<void> {
       disconnectGen += 1
       connectingPromise = null

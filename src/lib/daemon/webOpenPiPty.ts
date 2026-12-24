@@ -2,58 +2,37 @@ import { z } from 'zod'
 import type { PtyData, PtyExit } from '../ipc'
 import type { DaemonClient } from './daemonClient'
 import { runtimeCapabilities } from './runtimeCapabilities'
+import {
+  isPtyNotFoundError,
+  MAX_RECONNECT_ATTEMPTS,
+  ptyInfoSchema,
+  reconnectDelayMs,
+  serverMessageSchema,
+  splitSurrogateSafeChunks,
+  type WebPtyClient,
+  type WebPtyClientOptions,
+  type WebPtyInfo,
+} from './webOpenPiPtyHelpers'
 
-// Worst-case JSON-escaped control chars: 8_192 * 6 = 49_152 bytes (< 64 KiB WS maxPayload).
-const MAX_CLIENT_DATA_CHUNK = 8_192
-
-const ptyInfoSchema = z.object({
-  id: z.string().min(1),
-  cwd: z.string().min(1),
-  cols: z.number().int().min(1).max(500),
-  rows: z.number().int().min(1).max(500),
-  createdAt: z.number().int().nonnegative(),
-  alive: z.boolean(),
-  exitCode: z.number().int().nullable(),
-})
-export type WebPtyInfo = z.infer<typeof ptyInfoSchema>
-
-const serverMessageSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('data'), data: z.string() }),
-  z.object({ type: z.literal('exit'), code: z.number() }),
-  z.object({ type: z.literal('error'), message: z.string() }),
-])
+export type { WebPtyClient, WebPtyClientOptions, WebPtyInfo }
 
 interface PtyClientEntry {
   ws: WebSocket
   ready: boolean
   closed: boolean
   remoteClosed: boolean
+  exitedRemotely: boolean
   exitEmitted: boolean
+  needsClear: boolean
   pendingData: string[]
   pendingExitCode: number | null
   flushTimer: ReturnType<typeof setTimeout> | null
 }
 
-export interface WebPtyClient {
-  create(cwd: string, cols: number, rows: number): Promise<string>
-  attach(ptyId: string): Promise<string>
-  list(): Promise<WebPtyInfo[]>
-  write(id: string, data: string): void
-  resize(id: string, cols: number, rows: number): void
-  close(id: string): void
-  onData(cb: (payload: PtyData) => void): () => void
-  onExit(cb: (payload: PtyExit) => void): () => void
-  dispose(): void
-}
-
-export interface WebPtyClientOptions {
-  readonly webSocketCtor?: typeof WebSocket
-}
-
 /**
  * Browser/Web adapter for `OpenPiAPI['pty']` backed by persistent `pty.*` RPCs and
  * `WS /api/v1/pty/:ptyId/attach?ticket=...`. `dispose()` detaches cleanly without killing
- * running shells; explicit `close(id)` kills the remote PTY.
+ * running shells; unexpected WS drops reconnect with backoff; explicit `close(id)` kills.
  */
 export function createWebPtyClient(
   client: DaemonClient,
@@ -61,6 +40,8 @@ export function createWebPtyClient(
 ): WebPtyClient {
   const WsCtor = options.webSocketCtor ?? globalThis.WebSocket
   const entries = new Map<string, PtyClientEntry>()
+  const reconnecting = new Map<string, ReturnType<typeof setTimeout>>()
+  const lastDims = new Map<string, { cols: number; rows: number }>()
   const connecting = new Set<() => void>()
   const dataListeners = new Set<(payload: PtyData) => void>()
   const exitListeners = new Set<(payload: PtyExit) => void>()
@@ -72,13 +53,18 @@ export function createWebPtyClient(
   const emitExit = (id: string, code: number): void => {
     for (const listener of [...exitListeners]) listener({ id, code })
   }
+  const clearReconnect = (id: string): void => {
+    const timer = reconnecting.get(id)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      reconnecting.delete(id)
+    }
+  }
   const sendJson = (entry: PtyClientEntry, payload: Record<string, unknown>): void => {
     if (entry.closed || entry.ws.readyState !== WsCtor.OPEN) return
     try {
       entry.ws.send(JSON.stringify(payload))
-    } catch {
-      // Socket closed concurrently.
-    }
+    } catch {}
   }
   const teardownEntry = (id: string, entry: PtyClientEntry, killRemote: boolean): void => {
     if (entry.closed) return
@@ -101,7 +87,30 @@ export function createWebPtyClient(
     } catch {}
   }
 
-  const openAttached = async (ptyId: string): Promise<string> => {
+  const scheduleReconnect = (ptyId: string, attempt = 0): void => {
+    if (disposed || reconnecting.has(ptyId)) return
+    if (attempt >= MAX_RECONNECT_ATTEMPTS) {
+      lastDims.delete(ptyId)
+      emitExit(ptyId, -1)
+      return
+    }
+    const timer = setTimeout(() => {
+      reconnecting.delete(ptyId)
+      if (disposed || entries.has(ptyId)) return
+      void openAttached(ptyId, true).catch((err: unknown) => {
+        if (disposed) return
+        if (isPtyNotFoundError(err)) {
+          lastDims.delete(ptyId)
+          emitExit(ptyId, -1)
+          return
+        }
+        scheduleReconnect(ptyId, attempt + 1)
+      })
+    }, reconnectDelayMs(attempt))
+    reconnecting.set(ptyId, timer)
+  }
+
+  const openAttached = async (ptyId: string, isReconnect = false): Promise<string> => {
     if (disposed) throw new Error('Terminal client has been disposed')
     if (!runtimeCapabilities().controlEnabled) {
       throw new Error('Interactive terminal requires control mode on the daemon host')
@@ -114,10 +123,18 @@ export function createWebPtyClient(
       ready: false,
       closed: false,
       remoteClosed: false,
+      exitedRemotely: false,
       exitEmitted: false,
+      needsClear: isReconnect,
       pendingData: [],
       pendingExitCode: null,
       flushTimer: null,
+    }
+    const pushData = (raw: string): void => {
+      const chunk = entry.needsClear ? `\x1b[2J\x1b[H${raw}` : raw
+      entry.needsClear = false
+      if (!entry.ready) entry.pendingData.push(chunk)
+      else emitData(ptyId, chunk)
     }
     const queueOrEmitExit = (code: number): void => {
       if (entry.exitEmitted) return
@@ -126,7 +143,20 @@ export function createWebPtyClient(
         return
       }
       entry.exitEmitted = true
+      lastDims.delete(ptyId)
+      clearReconnect(ptyId)
       emitExit(ptyId, code)
+    }
+    const handleDrop = (): void => {
+      if (entry.closed || entry.remoteClosed) return
+      entry.remoteClosed = true
+      if (entries.get(ptyId) === entry) entries.delete(ptyId)
+      if (!entry.exitedRemotely && !disposed) {
+        if (entry.ready) teardownEntry(ptyId, entry, false)
+        scheduleReconnect(ptyId, 0)
+        return
+      }
+      if (entry.ready) teardownEntry(ptyId, entry, false)
     }
 
     await new Promise<void>((resolve, reject) => {
@@ -138,9 +168,7 @@ export function createWebPtyClient(
         connecting.delete(abortConnecting)
         try {
           ws.close()
-        } catch {
-          // Ignore.
-        }
+        } catch {}
         reject(new Error('Terminal client has been disposed'))
       }
       connecting.add(abortConnecting)
@@ -151,15 +179,16 @@ export function createWebPtyClient(
         if (disposed) {
           try {
             ws.close()
-          } catch {
-            // Ignore.
-          }
+          } catch {}
           reject(new Error('Terminal client has been disposed'))
           return
         }
+        clearReconnect(ptyId)
         const prev = entries.get(ptyId)
         if (prev) teardownEntry(ptyId, prev, false)
         entries.set(ptyId, entry)
+        const dims = lastDims.get(ptyId)
+        if (isReconnect && dims) sendJson(entry, { type: 'resize', ...dims })
         entry.flushTimer = setTimeout(() => {
           entry.flushTimer = null
           if (entry.closed || (entries.has(ptyId) && entries.get(ptyId) !== entry)) return
@@ -168,6 +197,8 @@ export function createWebPtyClient(
           entry.pendingData.length = 0
           if (entry.pendingExitCode !== null && !entry.exitEmitted) {
             entry.exitEmitted = true
+            lastDims.delete(ptyId)
+            clearReconnect(ptyId)
             emitExit(ptyId, entry.pendingExitCode)
           }
           if (entry.remoteClosed) teardownEntry(ptyId, entry, false)
@@ -184,14 +215,10 @@ export function createWebPtyClient(
         }
         const parsed = serverMessageSchema.safeParse(decoded)
         if (!parsed.success) return
-        if (parsed.data.type === 'data') {
-          if (!entry.ready) entry.pendingData.push(parsed.data.data)
-          else emitData(ptyId, parsed.data.data)
-        } else if (parsed.data.type === 'error') {
-          const msg = `\r\n[${parsed.data.message}]\r\n`
-          if (!entry.ready) entry.pendingData.push(msg)
-          else emitData(ptyId, msg)
-        } else {
+        if (parsed.data.type === 'data') pushData(parsed.data.data)
+        else if (parsed.data.type === 'error') pushData(`\r\n[${parsed.data.message}]\r\n`)
+        else {
+          entry.exitedRemotely = true
           queueOrEmitExit(parsed.data.code)
         }
       })
@@ -202,12 +229,7 @@ export function createWebPtyClient(
           reject(new Error('Failed to connect terminal WebSocket'))
           return
         }
-        if (!entry.closed && !entry.remoteClosed) {
-          entry.remoteClosed = true
-          if (entries.get(ptyId) === entry) entries.delete(ptyId)
-          queueOrEmitExit(-1)
-          if (entry.ready) teardownEntry(ptyId, entry, false)
-        }
+        handleDrop()
       })
       ws.addEventListener('close', () => {
         if (!settled) {
@@ -216,12 +238,7 @@ export function createWebPtyClient(
           reject(new Error('Terminal WebSocket closed before opening'))
           return
         }
-        if (!entry.closed && !entry.remoteClosed) {
-          entry.remoteClosed = true
-          if (entries.get(ptyId) === entry) entries.delete(ptyId)
-          queueOrEmitExit(0)
-          if (entry.ready) teardownEntry(ptyId, entry, false)
-        }
+        handleDrop()
       })
     })
     return ptyId
@@ -234,56 +251,43 @@ export function createWebPtyClient(
         throw new Error('Interactive terminal requires control mode on the daemon host')
       }
       const info = await client.rpc('pty.create', { cwd, cols, rows }, ptyInfoSchema)
+      lastDims.set(info.id, { cols, rows })
       try {
-        return await openAttached(info.id)
+        return await openAttached(info.id, false)
       } catch (err) {
+        lastDims.delete(info.id)
         void client.rpc('pty.kill', { ptyId: info.id }).catch(() => undefined)
         throw err
       }
     },
-    attach: openAttached,
+    attach: (ptyId) => openAttached(ptyId, false),
     list: () => client.rpc('pty.list', {}, z.array(ptyInfoSchema)),
     write(id: string, data: string): void {
       const entry = entries.get(id)
       if (!entry || data.length === 0) return
-      for (let i = 0; i < data.length;) {
-        let end = Math.min(data.length, i + MAX_CLIENT_DATA_CHUNK)
-        if (end < data.length) {
-          const code = data.charCodeAt(end - 1)
-          if (code >= 0xd800 && code <= 0xdbff) end -= 1
-        }
-        sendJson(entry, { type: 'data', data: data.slice(i, end) })
-        i = end
-      }
+      for (const chunk of splitSurrogateSafeChunks(data))
+        sendJson(entry, { type: 'data', data: chunk })
     },
     resize(id: string, cols: number, rows: number): void {
+      const safeCols = Math.max(1, Math.min(500, Math.floor(cols)))
+      const safeRows = Math.max(1, Math.min(500, Math.floor(rows)))
+      lastDims.set(id, { cols: safeCols, rows: safeRows })
       const entry = entries.get(id)
-      if (!entry) return
-      sendJson(entry, {
-        type: 'resize',
-        cols: Math.max(1, Math.min(500, Math.floor(cols))),
-        rows: Math.max(1, Math.min(500, Math.floor(rows))),
-      })
+      if (entry) sendJson(entry, { type: 'resize', cols: safeCols, rows: safeRows })
     },
     close(id: string): void {
+      clearReconnect(id)
+      lastDims.delete(id)
       const entry = entries.get(id)
       if (entry) teardownEntry(id, entry, true)
       else void client.rpc('pty.kill', { ptyId: id }).catch(() => undefined)
     },
-    onData(cb: (payload: PtyData) => void): () => void {
-      dataListeners.add(cb)
-      return () => {
-        dataListeners.delete(cb)
-      }
-    },
-    onExit(cb: (payload: PtyExit) => void): () => void {
-      exitListeners.add(cb)
-      return () => {
-        exitListeners.delete(cb)
-      }
-    },
+    onData: (cb) => (dataListeners.add(cb), () => void dataListeners.delete(cb)),
+    onExit: (cb) => (exitListeners.add(cb), () => void exitListeners.delete(cb)),
     dispose(): void {
       disposed = true
+      for (const timer of reconnecting.values()) clearTimeout(timer)
+      reconnecting.clear()
       for (const abort of [...connecting]) abort()
       connecting.clear()
       for (const [id, entry] of [...entries]) teardownEntry(id, entry, false)

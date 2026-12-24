@@ -18,6 +18,7 @@ import 'nerdfonts-web/nf.css'
 
 interface Props {
   id: string
+  ptyId?: string
   cwd: string
   label?: string
   isVisible: boolean
@@ -62,10 +63,7 @@ export function TerminalPane(props: Props) {
     }
   })
 
-  // Workbench context bridge: while this pane is the visible one, periodically
-  // publish its last lines as the terminal snippet for steering context. The
-  // interval only runs while visible, and a publish is skipped when the text
-  // has not changed, so a quiet terminal costs nothing.
+  // Publish visible terminal's last lines periodically when content changes.
   let lastPublished: string | null = null
   const publishSnapshot = (): void => {
     if (!term) return
@@ -177,8 +175,12 @@ export function TerminalPane(props: Props) {
       setTerminalReady(true)
 
       const { cols, rows } = nextTerm
-      window.openpi.pty
-        .create(props.cwd, cols, rows)
+      const ptyApi = window.openpi.pty
+      const connectPty =
+        props.ptyId && ptyApi.attach
+          ? ptyApi.attach(props.ptyId).catch(() => ptyApi.create(props.cwd, cols, rows))
+          : ptyApi.create(props.cwd, cols, rows)
+      connectPty
         .then((id) => {
           if (disposed) {
             void window.openpi.pty.close(id)

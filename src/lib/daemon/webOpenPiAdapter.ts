@@ -104,6 +104,8 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...remoteTargetMethods,
     pty: {
       create: ptyClient.create,
+      attach: ptyClient.attach,
+      list: ptyClient.list,
       write: ptyClient.write,
       resize: ptyClient.resize,
       close: ptyClient.close,

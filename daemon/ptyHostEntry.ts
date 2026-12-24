@@ -11,14 +11,18 @@ import {
 } from './ptyHostProtocol'
 import { createNdjsonLineReader } from './ptyNdjson'
 import { createLocalPtyBroker } from './ptyRegistry'
+import { PtyRingBuffer } from './ptyRingBuffer'
+import { assertPrivateParentDir, prepareSocketPath } from './ptySocketPath'
 
 const DEFAULT_IDLE_EXIT_MS = 60_000
-const STALE_PROBE_MS = 300
 const DATA_CHUNK_CHARS = 16 * 1024
+export const MAX_SOCKET_BUFFERED_BYTES = 4 * 1024 * 1024
 
 interface AttachedEntry {
   readonly ptyId: string
   readonly att: PtyAttachment
+  paused: boolean
+  readonly pauseBuffer: PtyRingBuffer
 }
 
 function parseIdleMs(raw: string | undefined): number {
@@ -27,55 +31,21 @@ function parseIdleMs(raw: string | undefined): number {
   return Number.isFinite(n) && n >= 100 && n <= 3_600_000 ? Math.floor(n) : DEFAULT_IDLE_EXIT_MS
 }
 
-function assertPrivateParentDir(socketPath: string): void {
-  const dir = path.dirname(socketPath)
-  const stat = fs.lstatSync(dir)
-  if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(`Invalid PTY dir: ${dir}`)
-  const uid = process.getuid?.()
-  if (uid !== undefined && stat.uid !== uid) throw new Error(`Unowned PTY dir: ${dir}`)
-  if ((stat.mode & 0o077) !== 0) throw new Error(`PTY host parent dir must be 0700: ${dir}`)
-}
-
-function isSocketLive(socketPath: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const client = net.createConnection(socketPath)
-    const timer = setTimeout(() => {
-      client.destroy()
-      resolve(true)
-    }, STALE_PROBE_MS)
-    timer.unref()
-    client.once('connect', () => {
-      clearTimeout(timer)
-      client.destroy()
-      resolve(true)
-    })
-    client.once('error', (err: NodeJS.ErrnoException) => {
-      clearTimeout(timer)
-      resolve(err.code !== 'ECONNREFUSED' && err.code !== 'ENOENT')
-    })
-  })
-}
-
-async function prepareSocketPath(socketPath: string): Promise<void> {
-  let stat: fs.Stats
-  try {
-    stat = fs.lstatSync(socketPath)
-  } catch (err) {
-    if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') return
-    throw err
-  }
-  if (stat.isSymbolicLink() || !stat.isSocket()) throw new Error(`Non-socket file: ${socketPath}`)
-  const uid = process.getuid?.()
-  if (uid !== undefined && stat.uid !== uid) throw new Error(`Unowned socket: ${socketPath}`)
-  if (await isSocketLive(socketPath)) throw new Error(`PTY host socket live: ${socketPath}`)
-  fs.unlinkSync(socketPath)
-}
-
 function sendFrame(socket: net.Socket, frame: PtyHostFrame): void {
   if (socket.destroyed || !socket.writable) return
+  if (socket.writableLength > MAX_SOCKET_BUFFERED_BYTES) {
+    socket.destroy()
+    return
+  }
   try {
     socket.write(`${JSON.stringify(frame)}\n`)
   } catch {}
+}
+
+function sendDataChunks(socket: net.Socket, attachId: number, ptyId: string, data: string): void {
+  for (let i = 0; i < data.length; i += DATA_CHUNK_CHARS) {
+    sendFrame(socket, { type: 'data', attachId, ptyId, data: data.slice(i, i + DATA_CHUNK_CHARS) })
+  }
 }
 
 async function main(): Promise<void> {
@@ -95,10 +65,8 @@ async function main(): Promise<void> {
   const scheduleIdleCheck = (): void => {
     if (shuttingDown) return
     if (sockets.size > 0 || registry.liveCount() > 0) {
-      if (idleTimer) {
-        clearTimeout(idleTimer)
-        idleTimer = null
-      }
+      if (idleTimer) clearTimeout(idleTimer)
+      idleTimer = null
       return
     }
     if (idleTimer) return
@@ -143,13 +111,17 @@ async function main(): Promise<void> {
       })
 
   server = net.createServer((socket) => {
+    if (shuttingDown) return void socket.destroy()
     sockets.add(socket)
     scheduleIdleCheck()
     const attachments = new Map<number, AttachedEntry>()
     let lineChain = Promise.resolve()
 
     const detachAll = (): void => {
-      for (const entry of attachments.values()) entry.att.detach()
+      for (const entry of attachments.values()) {
+        entry.pauseBuffer.clear()
+        entry.att.detach()
+      }
       attachments.clear()
       sockets.delete(socket)
       scheduleIdleCheck()
@@ -173,33 +145,38 @@ async function main(): Promise<void> {
       }
       const req = parsed.data
       try {
-        if (req.op === 'ping')
+        if (req.type === 'ping') {
           sendFrame(socket, { type: 'res', id: req.id, ok: true, data: { pong: true } })
-        else if (req.op === 'list')
+        } else if (req.type === 'list') {
           sendFrame(socket, { type: 'res', id: req.id, ok: true, data: await registry.list() })
-        else if (req.op === 'create') {
+        } else if (req.type === 'create') {
           const info = await registry.create({ cwd: req.cwd, cols: req.cols, rows: req.rows })
           scheduleIdleCheck()
           sendFrame(socket, { type: 'res', id: req.id, ok: true, data: info })
-        } else if (req.op === 'attach') {
-          attachments.get(req.attachId)?.att.detach()
-          attachments.delete(req.attachId)
+        } else if (req.type === 'attach') {
+          const prev = attachments.get(req.attachId)
+          if (prev) {
+            prev.pauseBuffer.clear()
+            prev.att.detach()
+            attachments.delete(req.attachId)
+          }
           const att = await registry.attach(req.ptyId)
           if (!att) return sendFrame(socket, { type: 'res', id: req.id, ok: true, data: null })
           if (socket.destroyed) return att.detach()
-          attachments.set(req.attachId, { ptyId: req.ptyId, att })
+          const item: AttachedEntry = {
+            ptyId: req.ptyId,
+            att,
+            paused: false,
+            pauseBuffer: new PtyRingBuffer(),
+          }
+          attachments.set(req.attachId, item)
           att.onData((data) => {
-            for (let i = 0; i < data.length; i += DATA_CHUNK_CHARS) {
-              sendFrame(socket, {
-                type: 'data',
-                attachId: req.attachId,
-                ptyId: req.ptyId,
-                data: data.slice(i, i + DATA_CHUNK_CHARS),
-              })
-            }
+            if (item.paused) item.pauseBuffer.push(data)
+            else sendDataChunks(socket, req.attachId, req.ptyId, data)
           })
           att.onExit((code) => {
             sendFrame(socket, { type: 'exit', attachId: req.attachId, ptyId: req.ptyId, code })
+            item.pauseBuffer.clear()
             att.detach()
             attachments.delete(req.attachId)
             scheduleIdleCheck()
@@ -215,8 +192,9 @@ async function main(): Promise<void> {
               exitCode: att.exitCode,
             },
           })
-        } else if (req.op === 'detach') {
+        } else if (req.type === 'detach') {
           const entry = attachments.get(req.attachId)
+          entry?.pauseBuffer.clear()
           entry?.att.detach()
           attachments.delete(req.attachId)
           sendFrame(socket, {
@@ -225,16 +203,36 @@ async function main(): Promise<void> {
             ok: true,
             data: { detached: Boolean(entry) },
           })
-        } else if (req.op === 'write') {
+        } else if (req.type === 'pause') {
+          const entry = attachments.get(req.attachId)
+          if (entry) {
+            entry.paused = true
+            entry.att.pause()
+          }
+          sendFrame(socket, { type: 'res', id: req.id, ok: true, data: { ok: true } })
+        } else if (req.type === 'resume') {
+          const entry = attachments.get(req.attachId)
+          if (entry) {
+            entry.paused = false
+            if (entry.pauseBuffer.byteLength() > 0) {
+              const buffered = entry.pauseBuffer.snapshot()
+              entry.pauseBuffer.clear()
+              sendDataChunks(socket, req.attachId, entry.ptyId, buffered)
+            }
+            entry.att.resume()
+          }
+          sendFrame(socket, { type: 'res', id: req.id, ok: true, data: { ok: true } })
+        } else if (req.type === 'write') {
           attachments.get(req.attachId)?.att.write(req.data)
           sendFrame(socket, { type: 'res', id: req.id, ok: true, data: { ok: true } })
-        } else if (req.op === 'resize') {
+        } else if (req.type === 'resize') {
           attachments.get(req.attachId)?.att.resize(req.cols, req.rows)
           sendFrame(socket, { type: 'res', id: req.id, ok: true, data: { ok: true } })
-        } else if (req.op === 'kill') {
+        } else if (req.type === 'kill') {
           const killed = await registry.kill(req.ptyId)
           for (const [id, e] of [...attachments]) {
             if (e.ptyId === req.ptyId) {
+              e.pauseBuffer.clear()
               e.att.detach()
               attachments.delete(id)
             }

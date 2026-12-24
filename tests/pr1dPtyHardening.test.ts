@@ -199,8 +199,8 @@ describe('PR 1d hardening', () => {
         const reader = createNdjsonLineReader({
           maxLineBytes: 65_536,
           onLine: (line) => {
-            const req = JSON.parse(line) as { id: number; op: string }
-            if (req.op === 'attach') {
+            const req = JSON.parse(line) as { id: number; type: string }
+            if (req.type === 'attach') {
               sock.write(
                 `${JSON.stringify({ type: 'res', id: req.id, ok: true, data: { ptyId, scrollback: '', alive: true, exitCode: null } })}\n`
               )
@@ -245,4 +245,38 @@ describe('PR 1d hardening', () => {
     },
     15_000
   )
+
+  it('pauses underlying PTY only when all attachments pause (multi-attach safe)', async () => {
+    let pauses = 0
+    let resumes = 0
+    const broker = createLocalPtyBroker(() => ({
+      write: () => {},
+      resize: () => {},
+      pause: () => (pauses += 1),
+      resume: () => (resumes += 1),
+      kill: () => {},
+      onData: () => () => {},
+      onExit: () => () => {},
+    }))
+    const info = await broker.create({ cwd: '/tmp', cols: 80, rows: 24 })
+    const a1 = await broker.attach(info.id)
+    const a2 = await broker.attach(info.id)
+    if (!a1 || !a2) throw new Error('expected two attachments')
+    pauses = 0
+    resumes = 0
+    a1.pause()
+    expect(pauses).toBe(0)
+    expect(resumes).toBe(0)
+    a2.pause()
+    expect(pauses).toBe(1)
+    a1.resume()
+    expect(resumes).toBe(1)
+    a1.pause()
+    expect(pauses).toBe(2)
+    a1.detach()
+    expect(resumes).toBe(1)
+    a2.detach()
+    expect(resumes).toBe(2)
+    broker.killAll()
+  })
 })
