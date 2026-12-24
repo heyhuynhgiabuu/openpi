@@ -15,7 +15,7 @@ Read `docs/decisions/2026-12-25-coca-ade-architecture.md`, `docs/plans/2026-12-2
 
 - Authenticate every HTTP/SSE/WS endpoint; enforce `Host` / `Origin` / `Sec-Fetch-Site`, fail-closed `401`/`403`, and `HttpOnly; SameSite=Strict` cookies for `/api/files/*`. Never bypass Cloudflare Access on the tunneled port (direct Mac access uses a separate non-tunneled Unix socket `0600` or `trustProxy: false` loopback listener).
 - Never proxy Live Dev Preview under the Coca origin — use a separate single-level hostname + dedicated CF Access app and strip `Cookie` / `Authorization` / `Cf-Access-Jwt-Assertion` upstream.
-- Strict CSP (`default-src 'none'`, `manifest-src 'self'`, `frame-ancestors 'none'`; add `worker-src 'self'` when shipping `/sw.js`) synced across `index.html` and `daemon/webUi.ts`.
+- Strict CSP (`default-src 'none'`, `manifest-src 'self'`, `frame-ancestors 'none'` HTTP-header only; omitted from `index.html` meta; add `worker-src 'self'` when shipping `/sw.js`) synced across `index.html` and `daemon/webUi.ts`.
 - Never relax macOS Seatbelt `.git` write denies; never follow symlinks on secret, key, config, DB, backup, or unit-file reads/writes (`lstatSync` + `O_NOFOLLOW` + `fstatSync` `dev`/`ino`, `0700` dirs / `0600` files).
 - Scrub `COCA_*`, `OPENPI_*`, `CREDENTIALS_DIRECTORY`, and secret-named env vars from agent `bash`, MCP servers, and PTYs (`server/services/envScrub.ts`). Erase master-key and backup-passphrase env vars unconditionally on read.
 - Never persist PTY scrollback or SSE token deltas in SQLite; never hot-reload agent-authored code into the host daemon; shared interactive execution requires Gondolin micro-VM (`viewer` links stay strictly read-only, zero PTY/mutate RPC).

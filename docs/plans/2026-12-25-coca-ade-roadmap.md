@@ -18,13 +18,15 @@ Ordered PR plan prioritizing continuity, security boundaries, and real daily eng
 
 ### PR 0b — Clean-Slate `openpi` → `coca` Cutover (Storage, Cookie, Env, Doc Kinds)
 - **Scope:**
-  - Rename `openpi.sqlite` → `coca.sqlite` with a single clean v1 schema in `server/session/sessionMigration.ts` (delete `ADDITIVE_COLUMNS`).
-  - Delete `daemon/migrateCore.ts` / `coca migrate` and the `openpi` CLI alias in `package.json`; read `COCA_*` only in `daemon/envVars.ts`.
-  - Rename `KEY_ID_HASH_DOMAIN` → `coca-key-id:` (`daemon/credentialCipher.ts`), `FILE_SESSION_COOKIE_NAME` → `coca_file_session` (`daemon/fileSession.ts`), `openpiVersion` → `cocaVersion` (`daemon/backupManifest.ts`), `openpi:web:*` → `coca:web:*`.
-  - Rename durable doc/extension kinds `openpi.policy*`, `openpi.ui_gates.pending`, `openpi.subagents*`, `openpi.web`, `openpi.ask` → `coca.*`.
+  - Rename `openpi.sqlite` → `coca.sqlite` across all callers (`daemon/backupManifest.ts:13`, `daemon/runtimeStores.ts:59`, etc.) with a single clean v1 schema in `server/session/sessionMigration.ts` (delete `ADDITIVE_COLUMNS`).
+  - Delete `daemon/migrateCore.ts`, `daemon/cli/migrateCommand.ts`, `coca migrate`, `OPENPI_USAGE`, and the `openpi` CLI alias (`package.json`, `scripts/install-cli-shim.mjs`); read `COCA_*` only and drop `openpi-master-key` fallback in `daemon/envVars.ts:41`.
+  - Rename `KEY_ID_HASH_DOMAIN` → `coca-key-id:` (`daemon/credentialCipher.ts`), `KEY_AAD` → `coca-backup-key-v1` (`daemon/backupCrypto.ts:7`), `FILE_SESSION_COOKIE_NAME` → `coca_file_session` (`daemon/fileSession.ts`), `openpiVersion` → `cocaVersion` (`daemon/backupManifest.ts`).
+  - Rename UI/policy/proxy/shell literals: `openpi:web:*` → `coca:web:*`, `openpi-active-theme-vars` (`src/lib/themeApply.ts:19`), `openpi-keybindings` (`src/lib/keybindings.ts:78`), `openpi-preview` (`server/services/previewPolicy.ts:6`), `openpi-app-data` (`server/services/protectedPaths.ts:163`), proxy Basic auth username `openpi` (`server/services/egressProxy.ts:189`, `server/services/macosSandboxNetwork.ts:48`), `OPENPI_TERMINAL` / `OPENPI_USER_ZDOTDIR` (`server/services/ptyShellIntegration.ts`).
+  - Rename all durable extension/doc/entry/header kinds → `coca.*`: `openpi.policy*`, `openpi.ui_gates.pending`, `openpi.ui_gate.response`, `openpi.review`, `openpi.subagents*`, singular `openpi.subagent.*` (`settled`/`anchor`/`foreground`/`stop`/`wake`), `openpi.orchestrator*`, `openpi.web`, `openpi.ask`, `openpi.bash`, `openpi.mcp`, `openpi.customizations`, `openpi.workspace.env`, `openpi.session_name`, `openpi.branch`, `openpi.durable`.
   - Switch worktree branch naming to `coca/<shortId>` and default root to `~/.coca-worktrees/` (`server/git/worktree.ts`), strictly outside `COCA_DATA_DIR`.
-  - **Keep:** `OPENPI_*` stripping in `server/services/envScrub.ts` and legacy paths in `knownProtectedDataRoots` (`daemon/hostConfig.ts`). Keep upstream Pi CLI JSONL v3 import (`~/.pi/agent/sessions/`).
-- **Acceptance:** Zero runtime/persisted `openpi` identifiers remain outside the 2 security exceptions and upstream docs/history; full test suite + `smoke:daemon` green.
+  - **Keep:** `OPENPI_*` stripping in `server/services/envScrub.ts`, legacy paths in `knownProtectedDataRoots` (`daemon/hostConfig.ts`), and upstream Pi CLI JSONL v3 import (`~/.pi/agent/sessions/`).
+  - **Explicitly deferred (not in `PR 0b`):** `openpi:review-seen:v1` (`src/lib/reviewSeenStorage.ts:3`, retired in `PR 1b`), `daemon/cli/serviceLegacy.ts` (`com.openpi.daemon` / `openpi-daemon.service`, retained for `uninstall --legacy` / `doctor`), and internal TS symbols (`window.openpi`, `src/lib/daemon/webOpenPi*.ts`, `startOpenPiDaemon`).
+- **Acceptance:** Zero runtime/persisted `openpi` identifiers remain outside the 2 security exceptions, the explicitly deferred items above, and upstream docs/history; full test suite + `smoke:daemon` green.
 - **2-minute Mac clean-reset runbook:**
   1. Optional: export any sessions you want to keep before stopping.
   2. `coca stop`, back up or remove old `~/.coca/openpi.sqlite*` and `~/.coca/daemon.json` if incompatible.
@@ -38,7 +40,7 @@ Ordered PR plan prioritizing continuity, security boundaries, and real daily eng
 
 #### PR 1a — Device Roles, Multiplexed SSE, Wake-Up Watchdog & DB File Sessions
 - **Scope:**
-  - Add `role` (`owner` | `operator` | `viewer`) to `remote_devices` (`server/remote/devices.ts`), enforced in `daemon/rpc/dispatcher.ts` AND-ed with global `controlEnabled` kill switch (`viewer` read-only, zero mutate RPC, zero PTY tickets).
+  - Add `role` (`owner` | `operator` | `viewer`) to `remote_devices` (`server/remote/devices.ts`), enforced across **all three** entry surfaces AND-ed with global `controlEnabled` kill switch: (a) `daemon/rpc/dispatcher.ts` + `server/remote/serverRpc.ts` (add `'admin'` access level separating `owner` vs `operator` for device/secret/permission admin; block `viewer` on `gate`/`mutate`/`admin` and honor `controlEnabled` on `gate`/`mutate`/`admin`), (b) all ticket routes in `server/remote/server.ts` (`pty-ticket`, `upload-ticket`, `attachment-ticket` — block `viewer`), and (c) non-RPC legacy REST handlers (`server/remote/handlers.ts`, `server/remote/daemonHandlers.ts`) until removed in `PR 1e`.
   - Add single multiplexed `GET /api/v1/events?cursor=<bootId:seq>&conv=<id>` in `server/remote/sse.ts` backed by a **RAM** ring buffer (never writing token deltas to SQLite WAL) with `id:`, `Last-Event-ID`, and `resync` reset frame.
   - Upgrade `src/lib/daemon/sseStream.ts` with `visibilitychange`, `pageshow`, `online` listeners and a 30s silence watchdog (reset backoff on wake).
   - Persist SHA-256 hashes + TTL of `coca_file_session` in `coca.sqlite` (`daemon/fileSession.ts`) so previews/files survive restarts while keeping instant revocation on logout/device revoke.
@@ -55,7 +57,7 @@ Ordered PR plan prioritizing continuity, security boundaries, and real daily eng
 
 #### PR 1c — Restore Git Worktrees on Daemon RPC & Web UI
 - **Scope:**
-  - Ensure managed worktrees live under `~/.coca-worktrees/` (outside `COCA_DATA_DIR`, preserving `daemon/workspaceGuard.ts:59` and `hardProtectedRoots` at `daemon/runtimeStores.ts:58`).
+  - Ensure managed worktrees live under `~/.coca-worktrees/` (outside `COCA_DATA_DIR`, preserving `daemon/workspaceGuard.ts:59` and `registerHardProtectedRoots(...)` at `daemon/runtimeStores.ts:58` feeding sandbox `hardProtectedRoots`).
   - Wire `sessions.createWorktree` RPC in `daemon/rpc/sessionMethods.ts` (owner/operator only); flip `canCreateWorktree: true` in `src/lib/daemon/webOpenPiAdapter.ts`.
   - Verify `server/services/macosSandboxStrictHome.ts` allows reading parent `<repo>/.git/worktrees/<id>` metadata while keeping `.git` writes denied.
 - **Acceptance:** Creating a worktree session works end-to-end from Web/macOS UI; dirty-safe cleanup holds; Seatbelt still blocks `.git` writes.
@@ -71,9 +73,9 @@ Ordered PR plan prioritizing continuity, security boundaries, and real daily eng
 
 #### PR 1e — Legacy REST Cleanup & Direct Mac Local Listener
 - **Scope:**
-  - Remove dead legacy REST routes (`/api/session/*`, `/api/conversations/:id/*`) from `server/remote/allowlist.ts` and `server/remote/daemonHandlers.ts` once `src/lib/daemon/daemonClient.ts` uses `/api/v1/events`.
-  - Add a **second non-tunneled listener** for direct Mac access (Unix socket `0600` or loopback `127.0.0.1:8789` with `trustProxy: false` enforcing `Host` + `Origin` + `Sec-Fetch-Site` + Bearer) — never bypass CF Access on tunneled port `8788`.
-- **Acceptance:** All routes in `allowlist.ts` have live callers or tests; Mac direct access works without CF Access round-trips while port `8788` stays fail-closed behind RS256 CF Access.
+  - Remove dead legacy REST routes (`/api/session/*`, `/api/gates*`, `/api/conversations`, `/api/conversations/:id/*`) from `server/remote/allowlist.ts`, `server/remote/handlers.ts` (prompt/steer/follow-up/abort/gates), and `server/remote/daemonHandlers.ts` (`conversation-create`/`conversation-model` only — **keep `createConversationCreateLimiter`**, imported by `daemon/rpc/sessionMethods.ts:3`) once `src/lib/daemon/daemonClient.ts` uses `/api/v1/events`.
+  - Add a **second non-tunneled listener** for direct Mac access: `http://127.0.0.1:8789` (`trustProxy: false`, enforcing `Host` + `Origin`/`Sec-Fetch-Site` on `POST`/WS and `Host` + Bearer/cookie on `GET`/`HEAD`; separate browser origin with its own pairing token/push subscription) for Mac browsers, and optional Unix socket `0600` for CLI/native helper IPC only — never bypass CF Access on the tunneled port (default `8787`, host port `8788`).
+- **Acceptance:** All routes in `allowlist.ts` have live callers or tests; Mac direct browser access works without CF Access round-trips while the tunneled port stays fail-closed behind RS256 CF Access.
 - **Depends on:** PR 1a (and REST caller audit).
 
 ---
@@ -105,7 +107,7 @@ Ordered PR plan prioritizing continuity, security boundaries, and real daily eng
 ### Phase 3 — Safe Live Dev Preview, Gondolin Micro-VM & Thin Native Apple Shell
 
 #### PR 3a — Separate-Origin Live Dev Preview (before SwiftUI)
-- **Scope:** Route registered dev servers through a single-level hostname (`preview-coca.hbuu.tech` or `p-<slug>.hbuu.tech`) with a dedicated CF Access app (host-only cookie), stripping `Cookie`/`Authorization`/`Cf-Access-Jwt-Assertion` upstream, blocking daemon ports (`8787`/`8788`) and IMDS, rewriting `Host`/`Origin` for HMR WS, and opening top-level (`target="_blank"`).
+- **Scope:** Route registered dev servers through **per-app single-level** hostnames (`p-<slug>.hbuu.tech`, avoiding both second-level Universal SSL gaps and cross-app origin bleed) with a dedicated CF Access app (host-only cookie), stripping `Cookie`/`Authorization`/`Cf-Access-Jwt-Assertion` upstream, **stripping/rejecting `Domain=` on downstream `Set-Cookie` headers** to prevent sibling-subdomain cookie tossing into `coca.hbuu.tech`, dynamically blocking **all active bound daemon listener ports** (default `8787`, tunnel port `8788`, direct loopback `8789`, or any configured port) plus IMDS, rewriting `Host`/`Origin` for HMR WS, and opening top-level (`target="_blank"`).
 - **Acceptance:** Dev server JS cannot read Coca device tokens or cookies; HMR works on Mac and iPhone; unregistered ports fail closed.
 - **Depends on:** PR 1e, PR 2a.
 
@@ -133,7 +135,7 @@ Run before opening the corresponding PR:
 
 ## Explicit Non-Goals (Do Not Build Now)
 - No greenfield rewrite from an empty repo (preserves 2,714 tests, Seatbelt/`bwrap`, egress proxy, durable runtime).
-- No one-shot 336-file internal TS symbol rename (`window.openpi`, `webOpenPi*.ts`) mixed into `PR 0b`; strangle incrementally.
+- No one-shot 331-file internal TS symbol rename (`window.openpi`, `webOpenPi*.ts`, `src/`+`daemon/`+`server/`) mixed into `PR 0b`; strangle incrementally.
 - No process-per-session agent Node workers (isolate `pty-host` only).
 - No hot-reloaded agent-authored plugins inside the privileged host daemon.
 - No Jarvis/non-tech features (calendar, email, personal vault, daily voice assistant — owned by `pot`).
