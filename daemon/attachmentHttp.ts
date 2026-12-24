@@ -129,7 +129,8 @@ export async function handleAttachmentPutStream(
   await new Promise<void>((resolve) => {
     const unregister = deps.attachments.registerActiveUpload(consumed.deviceId, () => {
       revoked = true
-      if (!finished) abortWith(401, 'unauthorized')
+      if (finished) return
+      abortWith(401, 'unauthorized')
       clearIdle()
       resolve()
     })

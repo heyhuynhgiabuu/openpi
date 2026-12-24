@@ -20,12 +20,14 @@ export async function handleEventsRoute(params: {
   handler: 'events' | 'events-v1' | 'conversation-events'
   convIdParam?: string
   deviceId: number
+  isDeviceActive?: (deviceId: number) => Promise<boolean>
   hub: SseHub | undefined
   authorizeConversationEvents: ((conversationId: number) => boolean | Promise<boolean>) | undefined
   request: IncomingMessage
   response: ServerResponse
 }): Promise<void> {
-  const { handler, deviceId, hub, authorizeConversationEvents, request, response } = params
+  const { handler, deviceId, isDeviceActive, hub, authorizeConversationEvents, request, response } =
+    params
   if (!hub) {
     respond(response, 501, { error: 'not_in_allowlist' })
     return
@@ -47,6 +49,10 @@ export async function handleEventsRoute(params: {
     }
     if (!(await authorizeConversationEvents(convId))) {
       respond(response, 404, { error: 'not_found' })
+      return
+    }
+    if (isDeviceActive && !(await isDeviceActive(deviceId).catch(() => false))) {
+      respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
       return
     }
     if (response.destroyed || response.writableEnded) return
@@ -72,6 +78,10 @@ export async function handleEventsRoute(params: {
     }
     if (!(await authorizeConversationEvents(convId))) {
       respond(response, 404, { error: 'not_found' })
+      return
+    }
+    if (isDeviceActive && !(await isDeviceActive(deviceId).catch(() => false))) {
+      respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
       return
     }
     if (response.destroyed || response.writableEnded) return

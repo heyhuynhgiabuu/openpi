@@ -161,6 +161,7 @@ export async function setupRpcTestServer(options: {
     },
     list: async () => rows,
     touch: async () => undefined,
+    isActive: async (id: number) => rows.some((r) => r.id === id && r.revokedAt === null),
     findActiveByHash: async (hash: string) =>
       rows.find((r) => r.tokenHash === hash && r.revokedAt === null) ?? null,
     getActiveRole: async (id: number) =>

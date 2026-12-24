@@ -99,7 +99,7 @@ export function createWebTabState(
   let streamConversationId: number | null = null
   let streamGeneration = 0
   let lastEventId: string | null = null
-  let lastSseStatus: SseStatus = 'closed'
+  let pendingReconnect = false
   let disposed = false
 
   const emitSessionEvent = (raw: unknown): void => {
@@ -109,9 +109,7 @@ export function createWebTabState(
   }
 
   const reconnectMultiplexedStream = (convId: number | null): void => {
-    if (disposed) return
-    if (stopEventsStream && streamConversationId === convId) return
-    const preserveReconnect = lastSseStatus === 'reconnecting'
+    if (disposed || (stopEventsStream && streamConversationId === convId)) return
     const prev = stopEventsStream
     stopEventsStream = null
     streamConversationId = convId
@@ -149,10 +147,11 @@ export function createWebTabState(
       },
       onStatus: (status) => {
         if (disposed || gen !== streamGeneration) return
-        const reconnected =
-          status === 'connected' && (lastSseStatus === 'reconnecting' || preserveReconnect)
-        lastSseStatus = status
-        if (reconnected) void client.openFileSession().catch(() => undefined)
+        if (status === 'reconnecting') pendingReconnect = true
+        else if (status === 'connected' && pendingReconnect) {
+          pendingReconnect = false
+          void client.openFileSession().catch(() => undefined)
+        }
         state.handleSseStatus(status)
       },
     })
@@ -277,6 +276,7 @@ export function createWebTabState(
       stopEventsStream?.()
       stopEventsStream = null
       streamConversationId = null
+      pendingReconnect = false
       sessionReady.clear()
       activeSessionChanged.clear()
       sessionEvents.clear()

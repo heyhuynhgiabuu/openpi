@@ -79,7 +79,7 @@ export class FileSessionStore {
         expiresAt: Number(row.expires_at),
       })
     }
-    this.enforceGlobalCap()
+    this.enforceGlobalCap(MAX_GLOBAL_SESSIONS)
   }
 
   mint(deviceId: number): { token: string; ttlSeconds: number } {
@@ -224,8 +224,8 @@ export class FileSessionStore {
     }
   }
 
-  private enforceGlobalCap(): void {
-    while (this.entries.size >= MAX_GLOBAL_SESSIONS) {
+  private enforceGlobalCap(maxSize = MAX_GLOBAL_SESSIONS - 1): void {
+    while (this.entries.size > maxSize) {
       const oldest = this.entries.keys().next().value
       if (typeof oldest !== 'string') break
       this.entries.delete(oldest)

@@ -47,6 +47,8 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
   const pendingAuthByKey = new Map<string, McpOAuthAuthEvent>()
   const recentTerminalByKey = new Map<string, { event: McpOAuthEvent; expiresAt: number }>()
   const revokedDevices = new Set<number>()
+  const deviceEpoch = new Map<number, number>()
+  const lastSignInAfterCancel = new Map<number, number>()
 
   const pruneExpiredTerminals = (now = Date.now()): void => {
     for (const [key, item] of recentTerminalByKey.entries()) {
@@ -71,16 +73,22 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
         if (revokedDevices.has(context.deviceId)) {
           return mcpSignInResultSchema.parse({ ok: false, cancelled: true })
         }
+        const epoch = deviceEpoch.get(context.deviceId) ?? 0
+        lastSignInAfterCancel.set(context.deviceId, epoch)
+        const isStale = () =>
+          revokedDevices.has(context.deviceId) || (deviceEpoch.get(context.deviceId) ?? 0) !== epoch
         if (!deps.hub.hasGlobalDeviceClient(context.deviceId)) {
           throw new RpcError(409, 'sse_not_connected', 'Live event stream is not connected')
         }
         const safeCwd =
           cwd && isRemoteWorkspaceKey(cwd) ? null : await resolveOptionalWorkspace(deps, cwd)
+        if (isStale()) return mcpSignInResultSchema.parse({ ok: false, cancelled: true })
         recentTerminalByKey.delete(pendingKey(context.deviceId, name))
         const oauthManager = await deps.host.getMcpOAuth()
+        if (isStale()) return mcpSignInResultSchema.parse({ ok: false, cancelled: true })
         const onEvent = (event: McpOAuthEvent): void => {
           const key = pendingKey(context.deviceId, event.serverName)
-          if (revokedDevices.has(context.deviceId)) {
+          if (isStale()) {
             pendingAuthByKey.delete(key)
             recentTerminalByKey.delete(key)
             return
@@ -116,7 +124,7 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
           {
             ownerId: String(context.deviceId),
             onEvent,
-            shouldAbort: () => revokedDevices.has(context.deviceId),
+            shouldAbort: isStale,
           }
         )
         switch (result.kind) {
@@ -217,13 +225,21 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
       return out
     },
     cancelDevice(deviceId: number): void {
+      const targetEpoch = (deviceEpoch.get(deviceId) ?? 0) + 1
+      deviceEpoch.set(deviceId, targetEpoch)
       deleteDevicePending(deviceId)
       void deps.host
         .getMcpOAuth()
-        .then((manager) => manager.cancelSignInsByOwner(String(deviceId)))
+        .then((manager) => {
+          if (revokedDevices.has(deviceId)) return
+          if ((deviceEpoch.get(deviceId) ?? 0) !== targetEpoch) return
+          if ((lastSignInAfterCancel.get(deviceId) ?? -1) >= targetEpoch) return
+          manager.cancelSignInsByOwner(String(deviceId))
+        })
         .catch(() => undefined)
     },
     dropDevice(deviceId: number): void {
+      deviceEpoch.set(deviceId, (deviceEpoch.get(deviceId) ?? 0) + 1)
       revokedDevices.add(deviceId)
       deleteDevicePending(deviceId)
       void deps.host

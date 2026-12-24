@@ -156,15 +156,23 @@ export async function executeAsyncMcpSignIn(
       clearTimeout(timer)
       // Release entry/done only after reloadMcp settles so close()/signOut() and re-sign-in serialize.
       void Promise.resolve()
-        .then(() => params.reloadMcp({ forceWorkspaces: true }))
+        .then(() => {
+          if (entry.controller.signal.aborted || params.shouldAbort?.()) return false
+          return params.reloadMcp({ forceWorkspaces: true }).then(() => true)
+        })
         .then(
-          () => params.onEvent({ type: 'success', serverName }),
-          (error) =>
+          (reloaded) => {
+            if (!reloaded || entry.controller.signal.aborted || params.shouldAbort?.()) return
+            params.onEvent({ type: 'success', serverName })
+          },
+          (error) => {
+            if (entry.controller.signal.aborted || params.shouldAbort?.()) return
             params.onEvent({
               type: 'error',
               serverName,
               message: sanitizeOAuthError(error, params.clientSecret),
             })
+          }
         )
         .finally(() => {
           params.releaseEntry()

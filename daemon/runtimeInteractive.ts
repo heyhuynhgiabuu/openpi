@@ -127,6 +127,12 @@ export function createInteractiveDaemonHandles(
         if (!options.isControlEnabled()) {
           return { status: 403, body: { error: 'control_disabled' } }
         }
+        if (!(await isDeviceActive(deviceId).catch(() => false))) {
+          return { status: 401, body: { error: 'unauthorized' } }
+        }
+        if (!(await canDeviceMutate(deviceId).catch(() => false))) {
+          return { status: 403, body: { error: 'insufficient_role' } }
+        }
         const minted = ptyWs.mintTicket(deviceId, {
           cwd: authz.cwd,
           cols: parsed.data.cols,
@@ -150,6 +156,12 @@ export function createInteractiveDaemonHandles(
         const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
         if (!options.isControlEnabled()) {
           return { status: 403, body: { error: 'control_disabled' } }
+        }
+        if (!(await isDeviceActive(deviceId).catch(() => false))) {
+          return { status: 401, body: { error: 'unauthorized' } }
+        }
+        if (!(await canDeviceMutate(deviceId).catch(() => false))) {
+          return { status: 403, body: { error: 'insufficient_role' } }
         }
         const maxBytes = Math.min(parsed.data.size, MAX_IMAGE_FILE_BYTES)
         const minted = uploads.mintTicket(deviceId, {

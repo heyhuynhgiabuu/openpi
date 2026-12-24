@@ -231,6 +231,7 @@ async function handleRequest(
         handler: match.route.handler,
         convIdParam: match.params.id,
         deviceId: device.id,
+        isDeviceActive: (id) => options.auth.isDeviceActive(id),
         hub: options.hub,
         authorizeConversationEvents: options.authorizeConversationEvents,
         request,
