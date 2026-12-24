@@ -81,10 +81,7 @@ export async function handleRpcHttpRequest(
     respond(response, parsed.status, { error: parsed.error })
     return
   }
-  const context =
-    cfSubject !== undefined
-      ? { deviceId, role: deviceRole, cfSubject }
-      : { deviceId, role: deviceRole }
+  const context = cfSubject !== undefined ? { deviceId, cfSubject } : { deviceId }
   const result = await rpc.dispatch(method, parsed.body, context, { beforeBodyChecked: true })
   respond(response, result.status, result.body)
 }

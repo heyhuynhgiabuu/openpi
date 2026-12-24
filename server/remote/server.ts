@@ -206,6 +206,7 @@ async function handleRequest(
     }
 
     let body: unknown = undefined
+    let liveRole: DeviceRole = device.role
     if (match.route.method === 'POST') {
       const parsed = await readJsonBody(request)
       if (!parsed.ok) {
@@ -213,6 +214,12 @@ async function handleRequest(
         return
       }
       body = parsed.body
+      const refreshed = await options.auth.getDeviceRole(device.id)
+      if (!refreshed) {
+        respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
+        return
+      }
+      liveRole = refreshed
     }
 
     if (
@@ -240,7 +247,7 @@ async function handleRequest(
       await handleTicketMintRoute({
         handler: match.route.handler,
         deviceId: device.id,
-        deviceRole: device.role,
+        deviceRole: liveRole,
         body,
         ticketRoutes: options.ticketRoutes,
         response,
@@ -259,7 +266,7 @@ async function handleRequest(
       params: match.params,
       body,
       deviceId: device.id,
-      role: device.role,
+      role: liveRole,
     })
     if (isStatusResult(result)) {
       respond(response, result.status, result.body)

@@ -75,6 +75,14 @@ export class SseRingBuffer {
     return entry
   }
 
+  purgeTargetDevice(deviceId: number): void {
+    for (let i = this.entries.length - 1; i >= 0; i -= 1) {
+      if (this.entries[i]?.targetDeviceId === deviceId) {
+        this.entries.splice(i, 1)
+      }
+    }
+  }
+
   replaySince(
     cursorRaw: string | null | undefined,
     deviceId: number,

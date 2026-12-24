@@ -8,7 +8,9 @@ import type { SseHub } from './sse'
 function parseSingleQueryParam(request: IncomingMessage, key: string): string | null {
   try {
     const url = new URL(request.url ?? '/', 'http://localhost')
-    return url.searchParams.get(key)
+    const values = url.searchParams.getAll(key)
+    if (values.length > 1) return '__duplicate__'
+    return values[0] ?? null
   } catch {
     return null
   }
@@ -53,6 +55,10 @@ export async function handleEventsRoute(params: {
     return
   }
   const rawConv = parseSingleQueryParam(request, 'conv')
+  if (rawConv === '__duplicate__') {
+    respond(response, 400, { error: 'invalid_conversation_id' })
+    return
+  }
   let convId: number | null = null
   if (rawConv !== null && rawConv.trim() !== '') {
     convId = parseConversationIdParam(rawConv.trim())
@@ -74,7 +80,7 @@ export async function handleEventsRoute(params: {
   const rawHeaderCursor = request.headers['last-event-id']
   const headerCursor = Array.isArray(rawHeaderCursor) ? rawHeaderCursor[0] : rawHeaderCursor
   const cursor =
-    queryCursor !== null && queryCursor.trim() !== ''
+    queryCursor !== null && queryCursor !== '__duplicate__' && queryCursor.trim() !== ''
       ? queryCursor.trim()
       : typeof headerCursor === 'string' && headerCursor.trim() !== ''
         ? headerCursor.trim()

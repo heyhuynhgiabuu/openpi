@@ -79,6 +79,7 @@ export class FileSessionStore {
         expiresAt: Number(row.expires_at),
       })
     }
+    this.enforceGlobalCap()
   }
 
   mint(deviceId: number): { token: string; ttlSeconds: number } {
@@ -111,6 +112,11 @@ export class FileSessionStore {
       } catch (err) {
         this.entries.delete(minted.hash)
         throw err
+      }
+      if (!this.entries.has(minted.hash)) {
+        void this.db
+          .run('delete from file_sessions where token_hash = ?', minted.hash)
+          .catch(() => undefined)
       }
     }
     return { token: minted.token, ttlSeconds: minted.ttlSeconds }
@@ -206,14 +212,13 @@ export class FileSessionStore {
   }
 
   private enforceCapForDevice(deviceId: number): void {
-    let count = 0
-    let oldestHash: string | null = null
+    const hashes: string[] = []
     for (const [hash, entry] of this.entries) {
-      if (entry.deviceId !== deviceId) continue
-      count += 1
-      if (oldestHash === null) oldestHash = hash
+      if (entry.deviceId === deviceId) hashes.push(hash)
     }
-    if (count >= MAX_SESSIONS_PER_DEVICE && oldestHash !== null) {
+    while (hashes.length >= MAX_SESSIONS_PER_DEVICE) {
+      const oldestHash = hashes.shift()
+      if (!oldestHash) break
       this.entries.delete(oldestHash)
       this.deleteHashFromDb(oldestHash)
     }

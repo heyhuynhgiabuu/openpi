@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { respond } from '../server/remote/serverHttp'
+import { parseUploadContentType, validateUploadContentLength } from './attachmentHttpHelpers'
 import { detectImageMagicMime, unlinkQuietly, type DaemonUploadStore } from './uploadStore'
 
 const UPLOAD_BODY_IDLE_MS = 30_000
@@ -10,37 +11,6 @@ export interface UploadPutHandlerDeps {
   readonly isControlEnabled: () => boolean
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
   readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
-}
-
-function parseContentType(raw: string | string[] | undefined): string | null {
-  const header = Array.isArray(raw) ? raw[0] : raw
-  if (typeof header !== 'string') return null
-  const mime = header.split(';')[0]?.trim().toLowerCase() ?? ''
-  return mime.length > 0 ? mime : null
-}
-
-function validateContentLength(
-  request: IncomingMessage,
-  maxBytes: number
-): { ok: true; value: number | null } | { ok: false; status: 400 | 413; error: string } {
-  let count = 0
-  let rawValue: string | null = null
-  for (let i = 0; i < request.rawHeaders.length; i += 2) {
-    if (request.rawHeaders[i]?.toLowerCase() === 'content-length') {
-      count += 1
-      rawValue = request.rawHeaders[i + 1] ?? ''
-    }
-  }
-  if (count === 0) return { ok: true, value: null }
-  if (count > 1 || rawValue === null || !/^\d+$/.test(rawValue.trim())) {
-    return { ok: false, status: 400, error: 'invalid_content_length' }
-  }
-  const parsed = Number(rawValue.trim())
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    return { ok: false, status: 400, error: 'invalid_content_length' }
-  }
-  if (parsed > maxBytes) return { ok: false, status: 413, error: 'upload_too_large' }
-  return { ok: true, value: parsed }
 }
 
 /**
@@ -75,20 +45,27 @@ export async function handleUploadPutStream(
   }
   if (deps.canDeviceMutate) {
     const canMutate = await deps.canDeviceMutate(consumed.deviceId).catch(() => false)
-    if (!canMutate) {
-      respond(response, 403, { error: 'insufficient_role' }, { closeConnection: true })
+    if (!canMutate || !deps.isControlEnabled()) {
+      respond(
+        response,
+        403,
+        { error: canMutate ? 'control_disabled' : 'insufficient_role' },
+        { closeConnection: true }
+      )
       return
     }
   }
 
-  const contentType = parseContentType(request.headers['content-type'])
+  const contentType = parseUploadContentType(request.headers['content-type'])
   if (contentType !== consumed.payload.mimeType) {
     respond(response, 415, { error: 'unsupported_media_type' }, { closeConnection: true })
     return
   }
-  const lengthCheck = validateContentLength(request, consumed.payload.maxBytes)
+  const lengthCheck = validateUploadContentLength(request, consumed.payload.maxBytes)
   if (!lengthCheck.ok) {
-    respond(response, lengthCheck.status, { error: lengthCheck.error }, { closeConnection: true })
+    const err =
+      lengthCheck.error === 'attachment_too_large' ? 'upload_too_large' : lengthCheck.error
+    respond(response, lengthCheck.status, { error: err }, { closeConnection: true })
     return
   }
 
@@ -254,11 +231,13 @@ export async function handleUploadPutStream(
           return
         }
         if (deps.canDeviceMutate) {
-          const stillCanMutate = await deps.canDeviceMutate(consumed.deviceId).catch(() => false)
-          if (!stillCanMutate) {
+          const ok = await deps.canDeviceMutate(consumed.deviceId).catch(() => false)
+          if (revoked || !ok || !deps.isControlEnabled()) {
             unlinkQuietly(reserved.filePath)
             reserved.release()
-            respond(response, 403, { error: 'insufficient_role' }, { closeConnection: true })
+            const st = revoked ? 401 : 403
+            const err = revoked ? 'unauthorized' : ok ? 'control_disabled' : 'insufficient_role'
+            respond(response, st, { error: err }, { closeConnection: true })
             finishResolve()
             return
           }

@@ -130,6 +130,7 @@ export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void
     }
     if (
       forceAbortIfStale &&
+      silenceTimeoutMs > 0 &&
       status === 'connected' &&
       Date.now() - lastChunkAt >= silenceTimeoutMs / 2
     ) {

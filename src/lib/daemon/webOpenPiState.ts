@@ -111,6 +111,7 @@ export function createWebTabState(
   const reconnectMultiplexedStream = (convId: number | null): void => {
     if (disposed) return
     if (stopEventsStream && streamConversationId === convId) return
+    const preserveReconnect = lastSseStatus === 'reconnecting'
     const prev = stopEventsStream
     stopEventsStream = null
     streamConversationId = convId
@@ -122,10 +123,15 @@ export function createWebTabState(
       onFrame: (frame) => {
         if (disposed || gen !== streamGeneration) return
         if (frame.id) lastEventId = frame.id
+        if (frame.event === 'not_found' && convId !== null) {
+          reconnectMultiplexedStream(null)
+          return
+        }
         if (frame.event === 'resync') {
           lastEventId = frame.id ?? null
-          for (const cb of [...indexUpdated]) cb()
-          for (const cb of [...permissionsChanged]) cb()
+          for (const set of [indexUpdated, permissionsChanged, fileTreeChanged]) {
+            for (const cb of [...set]) cb()
+          }
           return
         }
         if (
@@ -143,7 +149,8 @@ export function createWebTabState(
       },
       onStatus: (status) => {
         if (disposed || gen !== streamGeneration) return
-        const reconnected = status === 'connected' && lastSseStatus === 'reconnecting'
+        const reconnected =
+          status === 'connected' && (lastSseStatus === 'reconnecting' || preserveReconnect)
         lastSseStatus = status
         if (reconnected) void client.openFileSession().catch(() => undefined)
         state.handleSseStatus(status)
@@ -194,19 +201,14 @@ export function createWebTabState(
       for (const cb of [...activeSessionChanged]) cb()
     },
 
-    startEventsStream(): void {
-      if (disposed || stopEventsStream) return
-      reconnectMultiplexedStream(state.activeConversationId)
+    startEventsStream: () => {
+      if (!disposed && !stopEventsStream) reconnectMultiplexedStream(state.activeConversationId)
     },
-
-    openConversationStream(conversationId: number): void {
-      if (disposed) return
-      reconnectMultiplexedStream(conversationId)
+    openConversationStream: (conversationId) => {
+      if (!disposed) reconnectMultiplexedStream(conversationId)
     },
-
-    closeConversationStream(conversationId: number): void {
-      if (disposed || streamConversationId !== conversationId) return
-      reconnectMultiplexedStream(null)
+    closeConversationStream: (conversationId) => {
+      if (!disposed && streamConversationId === conversationId) reconnectMultiplexedStream(null)
     },
 
     subscribeExtensionUi(listener: (req: ExtensionUiRequest) => void): () => void {

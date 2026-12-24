@@ -155,16 +155,25 @@ export class RemoteAuth {
   /** Revokes a paired device immediately; its token stops verifying. */
   async revokeDevice(deviceId: number): Promise<boolean> {
     const revoked = await this.store.revoke(deviceId, new Date(this.now()))
-    if (revoked) {
-      for (const listener of [...this.revokeListeners]) {
-        try {
-          listener(deviceId)
-        } catch {
-          // One failing listener must not prevent other stores from revoking.
-        }
+    if (revoked) this.notifyRevoke(deviceId)
+    return revoked
+  }
+
+  /** Revokes a paired device over RPC while refusing to remove the last active owner. */
+  async revokeDeviceGuarded(deviceId: number): Promise<'ok' | 'not_found' | 'last_owner'> {
+    const result = await this.store.revokeGuarded(deviceId, new Date(this.now()))
+    if (result === 'ok') this.notifyRevoke(deviceId)
+    return result
+  }
+
+  private notifyRevoke(deviceId: number): void {
+    for (const listener of [...this.revokeListeners]) {
+      try {
+        listener(deviceId)
+      } catch {
+        // One failing listener must not prevent other stores from revoking.
       }
     }
-    return revoked
   }
 
   private isRateLimited(ip: string): boolean {

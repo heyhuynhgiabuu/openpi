@@ -146,8 +146,14 @@ export class SseHub {
     }
   }
 
+  /** Removes buffered device-targeted events (e.g. OAuth prompts) on downgrade or revoke. */
+  purgeDeviceEvents(deviceId: number): void {
+    this.ringBuffer.purgeTargetDevice(deviceId)
+  }
+
   /** Closes every stream belonging to a device — revocation is immediate. */
   dropDevice(deviceId: number): void {
+    this.ringBuffer.purgeTargetDevice(deviceId)
     for (const client of [...this.clients]) {
       if (client.deviceId === deviceId) this.detach(client)
     }

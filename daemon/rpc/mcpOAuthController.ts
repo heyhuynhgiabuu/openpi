@@ -26,6 +26,7 @@ export interface DaemonMcpOAuthDeps {
 export interface DaemonMcpOAuthController {
   readonly methods: ReadonlyArray<[string, RpcMethodSpec]>
   getPendingEventsForDevice(deviceId: number): ReadonlyArray<{ type: string; data: unknown }>
+  cancelDevice(deviceId: number): void
   dropDevice(deviceId: number): void
   close(): void
 }
@@ -214,6 +215,13 @@ export function createDaemonMcpOAuthController(deps: DaemonMcpOAuthDeps): Daemon
         out.push({ type: 'mcp_oauth_event', data: item.event })
       }
       return out
+    },
+    cancelDevice(deviceId: number): void {
+      deleteDevicePending(deviceId)
+      void deps.host
+        .getMcpOAuth()
+        .then((manager) => manager.cancelSignInsByOwner(String(deviceId)))
+        .catch(() => undefined)
     },
     dropDevice(deviceId: number): void {
       revokedDevices.add(deviceId)

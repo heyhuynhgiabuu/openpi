@@ -54,6 +54,12 @@ export class RemoteDeviceStore {
 
   static async open(db: SqliteDatabase): Promise<RemoteDeviceStore> {
     await db.exec(CREATE_TABLE)
+    const columns = await db.all<{ name: string }>('pragma table_info(remote_devices)')
+    if (!columns.some((col) => col.name === 'role')) {
+      await db.exec(
+        "alter table remote_devices add column role text not null default 'owner' check (role in ('owner', 'operator', 'viewer'))"
+      )
+    }
     return new RemoteDeviceStore(db)
   }
 
@@ -167,5 +173,28 @@ export class RemoteDeviceStore {
       id
     )
     return changes > 0
+  }
+
+  /** Atomically revokes a device while refusing to remove the last active owner. */
+  async revokeGuarded(id: number, now: Date): Promise<'ok' | 'not_found' | 'last_owner'> {
+    return this.db.transaction(async (tx) => {
+      const target = await tx.get<{ role: string }>(
+        'select role from remote_devices where id = ? and revoked_at is null',
+        id
+      )
+      if (!target) return 'not_found'
+      if (target.role === 'owner') {
+        const owners = await tx.get<{ count: number }>(
+          "select count(*) as count from remote_devices where role = 'owner' and revoked_at is null"
+        )
+        if (Number(owners?.count ?? 0) <= 1) return 'last_owner'
+      }
+      await tx.run(
+        'update remote_devices set revoked_at = ? where id = ? and revoked_at is null',
+        now.toISOString(),
+        id
+      )
+      return 'ok'
+    })
   }
 }

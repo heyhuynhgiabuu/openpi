@@ -85,9 +85,16 @@ export function buildDeviceRpcMethods(deps: DeviceRpcDeps): ReadonlyArray<[strin
               'Cannot revoke the currently authenticated device.'
             )
           }
-          const revoked = await deps.auth.revokeDevice(deviceId)
-          if (!revoked) {
+          const result = await deps.auth.revokeDeviceGuarded(deviceId)
+          if (result === 'not_found') {
             throw new RpcError(404, 'device_not_found', 'Device not found or already revoked.')
+          }
+          if (result === 'last_owner') {
+            throw new RpcError(
+              409,
+              'cannot_revoke_last_owner',
+              'Cannot revoke the last active owner device.'
+            )
           }
           return { ok: true, deviceId }
         },

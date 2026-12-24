@@ -53,14 +53,12 @@ export function createRpcDispatcher(options: {
       const spec = methods.get(method)
       if (!spec) return { status: 501, body: { error: 'not_in_allowlist' } }
       let role: DeviceRole
-      if (context.role !== undefined) {
-        role = context.role
-      } else if (resolveDeviceRole) {
+      if (resolveDeviceRole) {
         const lookedUp = await resolveDeviceRole(context.deviceId)
         if (!lookedUp) return { status: 401, body: { error: 'unauthorized' } }
         role = lookedUp
       } else {
-        role = 'owner'
+        role = context.role ?? 'owner'
       }
       const denied = checkRpcAccess(spec.access, role, isControlEnabled())
       if (denied) return denied

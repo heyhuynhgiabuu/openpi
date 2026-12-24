@@ -241,15 +241,11 @@ export async function handleAttachmentPutStream(
         const denied = revoked
           ? { status: 401 as const, error: 'unauthorized' }
           : await checkUploadDeviceAccess(deps, consumed.deviceId)
-        if (denied || !deps.isAuthorizedConversation(conversationId)) {
+        if (revoked || denied || !deps.isAuthorizedConversation(conversationId)) {
           unlinkQuietly(reserved.tempPath)
           reserved.release()
-          respond(
-            response,
-            denied ? denied.status : 404,
-            { error: 'upload_aborted' },
-            { closeConnection: true }
-          )
+          const status = revoked ? 401 : denied ? denied.status : 404
+          respond(response, status, { error: 'upload_aborted' }, { closeConnection: true })
           done()
           return
         }
