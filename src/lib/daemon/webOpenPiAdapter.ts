@@ -17,6 +17,7 @@ import { createWebExportMethods } from './webOpenPiExport'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
 import { createWebParityMethods } from './webOpenPiParity'
+import { createWebSearchMethods } from './webCocaSearch'
 import { createWebPreviewMethods } from './webOpenPiPreview'
 import { createWebPtyClient } from './webOpenPiPty'
 import { createWebRemoteTargetMethods } from './webOpenPiRemoteTargets'
@@ -64,6 +65,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const exportMethods = createWebExportMethods(state)
   const gitMethods = createWebGitMethods(state)
   const parityMethods = createWebParityMethods(state)
+  const searchMethods = createWebSearchMethods(state)
   const previewMethods = createWebPreviewMethods(state)
   const artifactMethods = createWebArtifactMethods(state)
   const remoteTargetMethods = createWebRemoteTargetMethods(state)
@@ -94,6 +96,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...exportMethods,
     ...gitMethods,
     ...parityMethods,
+    ...searchMethods,
     ...previewMethods,
     ...artifactMethods,
     ...remoteTargetMethods,

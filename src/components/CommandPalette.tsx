@@ -4,16 +4,18 @@ import type { FffFileResult, SessionListItem } from '../lib/ipc'
 import {
   commandMatches,
   PaletteItem,
-  sessionMatches,
   type PaletteCommand,
   type PaletteResult,
   type PaletteSection,
 } from './CommandPaletteItem'
+import { buildPaletteSessionResults } from './paletteSessionItems'
+import { useSessionFtsSearch } from './useSessionFtsSearch'
 
 export type { PaletteCommand }
 
 type CommandPaletteProps = {
   cwd: string | null
+  workspaceRoot?: string | null
   commands: PaletteCommand[]
   sessions: SessionListItem[]
   onClose: () => void
@@ -68,6 +70,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   })
 
   const normalizedQuery = createMemo(() => query().trim().toLowerCase())
+  const ftsHits = useSessionFtsSearch(query, () => props.workspaceRoot ?? props.cwd)
 
   const commandResults = createMemo<PaletteResult[]>(() =>
     props.commands
@@ -93,15 +96,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   )
 
   const sessionResults = createMemo<PaletteResult[]>(() =>
-    props.sessions
-      .filter((session) => sessionMatches(session, normalizedQuery()))
-      .slice(0, 8)
-      .map((session) => ({
-        kind: 'session' as const,
-        id: `session:${session.path}`,
-        session,
-        run: () => props.onOpenSession(session),
-      }))
+    buildPaletteSessionResults(props.sessions, ftsHits(), normalizedQuery(), props.onOpenSession)
   )
 
   const sections = createMemo<PaletteSection[]>(() => {

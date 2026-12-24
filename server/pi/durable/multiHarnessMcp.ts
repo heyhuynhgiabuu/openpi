@@ -5,6 +5,7 @@ import type { TrackedConversation } from './multiHarnessOps'
 import type { CreateConversationInput, ManagedConversationState } from './multiHarnessTypes'
 import { ASK_EXTENSION_NAME } from './askQuestion'
 import { COCA_ARTIFACT_EXTENSION } from './artifacts'
+import { COCA_SEARCH_EXTENSION } from './sessionSearch'
 import { ORCHESTRATOR_EXTENSION_NAME } from './orchestratorDoc'
 import { createQueuedTexts } from './queued'
 import { SUBAGENTS_EXTENSION_NAME } from './subagentAgents'
@@ -14,6 +15,7 @@ const CHILD_EXCLUDED_EXTENSIONS: readonly string[] = [
   ORCHESTRATOR_EXTENSION_NAME,
   ASK_EXTENSION_NAME,
   COCA_ARTIFACT_EXTENSION,
+  COCA_SEARCH_EXTENSION,
 ]
 
 export function resolveRegistryExtensions(

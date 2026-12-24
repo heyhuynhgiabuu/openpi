@@ -9,6 +9,7 @@ export const PRIMARY_KEYS: Array<[table: string, columns: string[]]> = [
   ['prefs', ['key']],
   ['notification_events', ['id']],
   ['permission_rules', ['id']],
+  ['session_search_state', ['key']],
   ['conversation_artifacts', ['id']],
 ]
 

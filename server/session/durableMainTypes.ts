@@ -41,6 +41,7 @@ import type {
 } from './durableBackgroundOps'
 import type { DurableMainProviders } from './durableMainProviders'
 import type { NotificationCapture } from './notificationCapture'
+import type { SessionSearchIndex } from './sessionSearchIndex'
 import type { SessionIndexStore } from './sessionIndex'
 import type { ActivityEntry } from './sessionActivity'
 
@@ -49,6 +50,7 @@ export interface DurableMainHostDeps {
   sessionIndex: SessionIndexStore
   credentialCipher: CredentialCipher
   permissionStore?: PermissionStore
+  sessionSearchIndex?: SessionSearchIndex
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
   getAgentDir: () => string

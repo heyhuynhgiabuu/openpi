@@ -21,6 +21,10 @@ import {
   type RemoteTargetStore,
 } from '../server/session/remoteTargetStore'
 import { SessionIndexStore } from '../server/session/sessionIndex'
+import {
+  createSessionSearchIndex,
+  type SessionSearchIndex,
+} from '../server/session/sessionSearchIndex'
 import type { DaemonBindSpec } from './bind'
 import { knownProtectedDataRoots } from './hostConfig'
 import { ensureLocalAttachToken } from './localAttach'
@@ -31,6 +35,7 @@ export interface OpenedDaemonStores {
   readonly unifiedDb: UnifiedDatabase
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly sessionSearchIndex: SessionSearchIndex
   readonly artifactStore: ArtifactStore
   readonly notificationStore: NotificationStore
   readonly remoteTargetStore: RemoteTargetStore
@@ -60,6 +65,7 @@ export async function openDaemonCoreStores(params: {
     await sessionIndex.upsertWorkspace(canonical)
   }
   const permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
+  const sessionSearchIndex = createSessionSearchIndex(unifiedDb.db)
   const artifactStore = createArtifactStore(unifiedDb.db)
   const notificationStore = createNotificationStore(unifiedDb.db)
   const remoteTargetStore = createRemoteTargetStore(
@@ -80,6 +86,7 @@ export async function openDaemonCoreStores(params: {
     unifiedDb,
     sessionIndex,
     permissionStore,
+    sessionSearchIndex,
     artifactStore,
     notificationStore,
     remoteTargetStore,
@@ -138,6 +145,7 @@ export function createDaemonHostAndHub(params: {
     sessionIndex: params.stores.sessionIndex,
     credentialCipher: params.cipher,
     permissionStore: params.stores.permissionStore,
+    sessionSearchIndex: params.stores.sessionSearchIndex,
     artifactStore: params.stores.artifactStore,
     getAgentDir: () => params.agentDir,
     emitSidecarMessage: (msg) => params.uiEvents.handleRuntimeMessage(msg, () => hostRef),

@@ -1,4 +1,5 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
+import type { SessionSearchHit } from './sessionSearch'
 import type { SandboxedArtifactDetail, SandboxedArtifactSummary } from './sandboxedArtifacts'
 import type {
   AcceptSshHostKeyRequest,
@@ -265,6 +266,11 @@ export interface OpenPiAPI
   } | null>
   completeMcpSignIn?(payload: McpCompleteSignInRequest): Promise<McpMutationResult>
   onMcpOAuthEvent?(cb: (event: McpOAuthEvent) => void): () => void
+  searchSessionsFts?(input: {
+    query: string
+    workspacePath?: string
+    limit?: number
+  }): Promise<SessionSearchHit[]>
   listSandboxedArtifacts?(conversationId: number): Promise<SandboxedArtifactSummary[]>
   getSandboxedArtifact?(id: string): Promise<SandboxedArtifactDetail>
   setSandboxedArtifactState?(id: string, state: unknown): Promise<SandboxedArtifactDetail>

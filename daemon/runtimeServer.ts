@@ -11,6 +11,7 @@ import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
+import type { SessionSearchIndex } from '../server/session/sessionSearchIndex'
 import { serveAuthorizedArtifactRequest } from './artifactServe'
 import type { DaemonBindSpec } from './bind'
 import { createCfAccessVerifier, type CfAccessConfig } from './cfAccess'
@@ -21,6 +22,7 @@ import { createDaemonPreviewStore } from './previewStore'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
 import { buildArtifactRpcMethods } from './rpc/artifactMethods'
 import { buildDeviceRpcMethods } from './rpc/deviceMethods'
+import { buildSearchRpcMethods } from './rpc/searchMethods'
 import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
 import { buildRemoteTargetRpcMethods } from './rpc/remoteTargetMethods'
@@ -38,6 +40,7 @@ export interface StartDaemonHttpOptions {
   readonly cipherSource: HeadlessCipherSource
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly sessionSearchIndex?: SessionSearchIndex
   readonly artifactStore?: ArtifactStore
   readonly notificationStore: NotificationStore
   readonly remoteTargetStore: RemoteTargetStore
@@ -109,18 +112,24 @@ export async function startDaemonHttpServer(
     deviceStore: options.deviceStore,
     localAttachDeviceId: options.localAttachDeviceId,
   })
-  const isAuthorizedArtifactConv = (conversationId: number): boolean => {
+  const isAuthorizedActiveConv = (conversationId: number): boolean => {
     const sessionPath = `durable://${conversationId}`
     return (
       options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
       !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
     )
   }
+  const searchMethods = options.sessionSearchIndex
+    ? buildSearchRpcMethods({
+        searchIndex: options.sessionSearchIndex,
+        isAuthorizedConversation: isAuthorizedActiveConv,
+      })
+    : []
   const artifactStore = options.artifactStore
   const artifactMethods = artifactStore
     ? buildArtifactRpcMethods({
         artifactStore,
-        isAuthorizedConversation: isAuthorizedArtifactConv,
+        isAuthorizedConversation: isAuthorizedActiveConv,
       })
     : []
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
@@ -183,6 +192,7 @@ export async function startDaemonHttpServer(
         ...mcpOAuth.methods,
         ...previewStore.methods,
         ...deviceMethods,
+        ...searchMethods,
         ...artifactMethods,
         ...remoteTargetMethods,
       ],
@@ -220,7 +230,7 @@ export async function startDaemonHttpServer(
               serveAuthorizedArtifactRequest(
                 {
                   artifactStore,
-                  isAuthorizedConversation: isAuthorizedArtifactConv,
+                  isAuthorizedConversation: isAuthorizedActiveConv,
                 },
                 id,
                 response

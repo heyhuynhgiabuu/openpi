@@ -16,6 +16,7 @@ import type { MultiHarnessEnvController } from './multiHarnessEnv'
 import { resolveRegistryExtensions } from './multiHarnessMcp'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
 import { createOrchestratorExtension } from './orchestrator'
+import { createCocaSearchExtension, COCA_SEARCH_EXTENSION } from './sessionSearch'
 import { policyToolHooks } from './policy'
 import type { ConversationPolicyState } from './policyDoc'
 import { reviewToolHooks, type RemoteReviewReadResult } from './review'
@@ -156,11 +157,18 @@ export function createMultiHarnessToolInstallers(deps: {
     },
     reloadWebTools: installWebTools,
     async installDesktopTools(): Promise<void> {
+      if (deps.options.tools !== false && deps.options.sessionSearch) {
+        deps.registry.install(createCocaSearchExtension(deps.options.sessionSearch))
+      }
       if (deps.options.tools !== false && deps.options.artifactStore) {
         deps.registry.install(createCocaArtifactExtension(deps.options.artifactStore))
-        if (hasDeferredTools(deps.registry)) {
-          ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
-        }
+      }
+      if (
+        deps.options.tools !== false &&
+        (deps.options.sessionSearch || deps.options.artifactStore) &&
+        hasDeferredTools(deps.registry)
+      ) {
+        ensureToolSearchInstalled(deps.registry, { userAgentDir: deps.options.userAgentDir })
       }
       await installWebTools()
     },
@@ -185,6 +193,7 @@ export function installSubagentsExtensionIfEnabled(params: {
         resolveRegistryExtensions(registry, [
           ...params.foreignExtensionsFor((await isRemoteSub(cwd, sub)) ? '' : (cwd ?? '')),
           ...(options.artifactStore ? [COCA_ARTIFACT_EXTENSION] : []),
+          ...(options.sessionSearch ? [COCA_SEARCH_EXTENSION] : []),
         ]),
       async (cwd, sub) => {
         if (!options.userAgentDir) return {}
