@@ -46,12 +46,12 @@ function buildBaseSandboxEnv(
 ): Record<string, string> {
   const cacheRoot = path.join(sandboxTmpDir, 'cache')
   return {
+    ...callerEnv,
     npm_config_cache: path.join(cacheRoot, 'npm'),
     GOCACHE: path.join(cacheRoot, 'go-build'),
     PIP_CACHE_DIR: path.join(cacheRoot, 'pip'),
     UV_CACHE_DIR: path.join(cacheRoot, 'uv'),
     XDG_CACHE_HOME: path.join(cacheRoot, 'xdg'),
-    ...callerEnv,
     TMPDIR: sandboxTmpDir,
   }
 }

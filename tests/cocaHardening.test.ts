@@ -114,6 +114,37 @@ describe('v0.12.1 Coca hardening (fail-closed, executeBash, CF Access sub)', () 
     expect(calls).toHaveLength(1)
   })
 
+  it('overrides inherited read-only cache vars with writable sandbox cache dirs', async () => {
+    const ws = makeTempDir('coca-cache-env-')
+    const sbTmp = makeTempDir('coca-cache-tmp-')
+    const fakeBwrap = path.join(sbTmp, 'fake-bwrap')
+    fs.writeFileSync(fakeBwrap, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    const calls: Array<{ cmd: string | readonly string[]; opts?: ShellExecOptions }> = []
+    const env = createSandboxedExecutionEnv(makeFakeExecutionEnv(ws, calls), {
+      workspacePath: ws,
+      baseTmpDir: sbTmp,
+      platform: 'linux',
+      bwrapPath: fakeBwrap,
+      probe: () => ({ active: true, backend: 'linux-bwrap', scope: 'filesystem' }),
+    })
+    const roCaches = {
+      UV_CACHE_DIR: '/host/ro/uv',
+      npm_config_cache: '/host/ro/npm',
+      GOCACHE: '/host/ro/go',
+      PIP_CACHE_DIR: '/host/ro/pip',
+      XDG_CACHE_HOME: '/host/ro/xdg',
+    }
+    const execEnv = { ...roCaches, CUSTOM_KEEP: 'ok' }
+    expect((await env.exec('true', { env: execEnv }, BACKGROUND_CONTEXT)).ok).toBe(true)
+    const sent = calls[0]?.opts?.env
+    expect(sent?.CUSTOM_KEEP).toBe('ok')
+    expect(sent?.TMPDIR).toBeDefined()
+    for (const k of Object.keys(roCaches)) {
+      expect(sent?.[k]).toContain(sent?.TMPDIR ?? 'missing')
+      expect(sent?.[k]).not.toContain('/host/ro')
+    }
+  })
+
   it('scrubs env and re-resolves readOnlyWorkspace across plan->execute on cached executeBash runner', async () => {
     const ws = makeTempDir('coca-bash-iso-')
     const prevKey = process.env.COCA_CANARY_KEY
