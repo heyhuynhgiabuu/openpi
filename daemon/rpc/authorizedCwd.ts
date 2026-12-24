@@ -1,5 +1,7 @@
+import fs from 'node:fs'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
-import { isWorktree } from '../../server/git/worktree'
+import { isLinkedWorktreeOf } from '../../server/git/worktree'
+import { canonicalizePath } from '../../server/session/sessionEntryUtils'
 import type { SessionIndexStore } from '../../server/session/sessionIndex'
 import { listLiveSessionWorktrees } from '../../server/session/worktreeStore'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
@@ -43,13 +45,20 @@ export async function resolveAuthorizedCwd(
   }
   if (deps.db) {
     for (const wt of await listLiveSessionWorktrees(deps.db)) {
-      if (!registeredSet.has(wt.rootCwd) || !isWorktree(wt.worktreePath)) continue
+      if (!registeredSet.has(wt.rootCwd)) continue
+      try {
+        const st = fs.lstatSync(wt.worktreePath)
+        if (st.isSymbolicLink() || !st.isDirectory()) continue
+      } catch {
+        continue
+      }
       let wtCanonical: string
       try {
         wtCanonical = validateLocalWorkspacePath(wt.worktreePath, deps.dataDir)
       } catch {
         continue
       }
+      if (!isLinkedWorktreeOf(wtCanonical, canonicalizePath(wt.rootCwd))) continue
       if (wtCanonical === canonical) {
         return {
           cwd: canonical,

@@ -115,24 +115,54 @@ export function isWorktree(dir: string): boolean {
   return fs.statSync(gitPath).isDirectory() || fs.statSync(gitPath).isFile()
 }
 
+function readNoFollowSmallUtf8(filePath: string, maxBytes = 8192): string | null {
+  let lst: fs.Stats
+  try {
+    lst = fs.lstatSync(filePath)
+  } catch {
+    return null
+  }
+  if (lst.isSymbolicLink() || !lst.isFile() || lst.size > maxBytes) return null
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  const fd = fs.openSync(filePath, flags)
+  try {
+    const fst = fs.fstatSync(fd)
+    if (!fst.isFile() || fst.dev !== lst.dev || fst.ino !== lst.ino || fst.size > maxBytes) {
+      return null
+    }
+    const buf = Buffer.allocUnsafe(maxBytes + 1)
+    let offset = 0
+    while (offset < buf.length) {
+      const n = fs.readSync(fd, buf, offset, buf.length - offset, offset)
+      if (n <= 0) break
+      offset += n
+    }
+    return offset > maxBytes ? null : buf.subarray(0, offset).toString('utf8')
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 /**
- * Verifies that `worktreePath` is a non-symlink linked Git worktree registered under
- * `rootRepoPath/.git/worktrees/` (rejects standalone `.git` clones and symlink swaps).
+ * Verifies that `worktreePath` is a non-symlink linked Git worktree registered bidirectionally
+ * under `rootRepoPath/.git/worktrees/<entry>` (rejects clones, symlinks, subdirs, forged files).
  */
 export function isLinkedWorktreeOf(worktreePath: string, rootRepoPath: string): boolean {
   try {
     const wtStat = fs.lstatSync(worktreePath)
     if (wtStat.isSymbolicLink() || !wtStat.isDirectory()) return false
     const dotGitPath = path.join(worktreePath, '.git')
-    const dotGitStat = fs.lstatSync(dotGitPath)
-    if (dotGitStat.isSymbolicLink() || !dotGitStat.isFile() || dotGitStat.size > 8192) return false
-    const content = fs.readFileSync(dotGitPath, 'utf8')
-    const match = /^gitdir:\s*(.+)$/m.exec(content)
+    const content = readNoFollowSmallUtf8(dotGitPath)
+    if (content === null) return false
+    const match = /^gitdir:\s*([^\r\n]+)$/.exec(content.trim())
     if (!match?.[1]) return false
     const realGitDir = fs.realpathSync.native(path.resolve(worktreePath, match[1].trim()))
     const realWorktreesDir = fs.realpathSync.native(path.join(rootRepoPath, '.git', 'worktrees'))
-    const rel = path.relative(realWorktreesDir, realGitDir)
-    return rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel)
+    if (path.dirname(realGitDir) !== realWorktreesDir) return false
+    const backPtr = readNoFollowSmallUtf8(path.join(realGitDir, 'gitdir'))
+    if (backPtr === null) return false
+    const realBackTarget = fs.realpathSync.native(path.resolve(realGitDir, backPtr.trim()))
+    return realBackTarget === fs.realpathSync.native(dotGitPath)
   } catch {
     return false
   }

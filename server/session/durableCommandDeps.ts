@@ -4,7 +4,7 @@
  * and reload flows that compose them.
  */
 import type { SessionReady } from '../../src/lib/ipc'
-import { isWorktree } from '../git/worktree'
+import { isLinkedWorktreeOf } from '../git/worktree'
 import type { SidecarMessage } from '../pi/hostProtocol'
 import type { ActiveDurableContext, DurableMainCommandDeps } from './durableMainCommands'
 import type { AttachConversationParams } from './durableMainLifecycle'
@@ -52,7 +52,8 @@ export function createDurableCommandDeps(input: DurableCommandDepsInput): Durabl
     syncActiveSessionRow: input.syncActiveSessionRow,
     openForkedConversation: async (id, rootId, cwd, parentSessionPath, activeWorkspacePath) => {
       const parentWt = await getSessionWorktree(sessionIndex.database, parentSessionPath)
-      const validWt = parentWt && isWorktree(parentWt.worktreePath) ? parentWt : null
+      const validWt =
+        parentWt && isLinkedWorktreeOf(parentWt.worktreePath, parentWt.rootCwd) ? parentWt : null
       const workspacePath = validWt?.rootCwd ?? activeWorkspacePath
       if (validWt) {
         await upsertSessionWorktree(sessionIndex.database, {

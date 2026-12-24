@@ -1,3 +1,4 @@
+import path from 'node:path'
 import {
   createLifecycleSerializer,
   removeActivityEntries,
@@ -96,7 +97,10 @@ export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLif
           const prevWorktrees = new Set<string>()
           for (const dp of paths) {
             const wt = await getSessionWorktree(deps.sessionIndex.database, dp)
-            if (wt) prevWorktrees.add(canonicalizePath(wt.worktreePath))
+            if (wt) {
+              prevWorktrees.add(path.resolve(wt.worktreePath))
+              prevWorktrees.add(canonicalizePath(wt.worktreePath))
+            }
           }
           for (const dp of paths) await cleanupSessionWorktree(deps.sessionIndex.database, dp)
           await deps.sessionIndex.refreshWorktreeRoots()

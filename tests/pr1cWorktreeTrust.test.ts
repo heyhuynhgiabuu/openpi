@@ -4,9 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolveAuthorizedCwd } from '../daemon/rpc/authorizedCwd'
 import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
 import { buildSessionRpcMethods } from '../daemon/rpc/sessionMethods'
 import type { DaemonUiEventController } from '../daemon/runtimeUiEvents'
+import { isLinkedWorktreeOf } from '../server/git/worktree'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../server/session/durableMainHost'
 import { SessionIndexStore } from '../server/session/sessionIndex'
@@ -211,5 +213,34 @@ describe('PR 1c manifest-verified worktree trust inheritance', () => {
     await sessionIndex.refreshWorktreeRoots()
     expect(sessionIndex.isWorkspaceTrusted(cloneDir)).toBe(false)
     expect(sessionIndex.isWorkspaceTrusted(symClone)).toBe(false)
+    await expect(
+      resolveAuthorizedCwd({ dataDir, sessionIndex, db: sessionIndex.database }, cloneDir)
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      resolveAuthorizedCwd({ dataDir, sessionIndex, db: sessionIndex.database }, symClone)
+    ).rejects.toMatchObject({ status: 403 })
+    const tamperedAuth = await resolveAuthorizedCwd(
+      { dataDir, sessionIndex, db: sessionIndex.database },
+      wt.cwd
+    )
+    expect(tamperedAuth.trusted).toBe(false)
+
+    // Bidirectional isLinkedWorktreeOf rejects subdir gitdir, leading garbage, and forged dir.
+    expect(isLinkedWorktreeOf(wt.cwd, repo)).toBe(true)
+    const realGitDir = fs
+      .readFileSync(path.join(wt.cwd, '.git'), 'utf8')
+      .trim()
+      .replace(/^gitdir:\s*/, '')
+    const forgedDir = path.join(root, 'forged-wt')
+    fs.mkdirSync(forgedDir, { recursive: true })
+    fs.mkdirSync(path.join(realGitDir, 'logs'), { recursive: true })
+    fs.writeFileSync(path.join(forgedDir, '.git'), `gitdir: ${realGitDir}\n`)
+    expect(isLinkedWorktreeOf(forgedDir, repo)).toBe(false)
+    fs.writeFileSync(path.join(forgedDir, '.git'), `gitdir: ${path.join(realGitDir, 'logs')}\n`)
+    expect(isLinkedWorktreeOf(forgedDir, repo)).toBe(false)
+    fs.writeFileSync(path.join(forgedDir, '.git'), `garbage\ngitdir: ${realGitDir}\n`)
+    expect(isLinkedWorktreeOf(forgedDir, repo)).toBe(false)
+    expect(isLinkedWorktreeOf(cloneDir, repo)).toBe(false)
+    expect(isLinkedWorktreeOf(symClone, repo)).toBe(false)
   }, 30_000)
 })
