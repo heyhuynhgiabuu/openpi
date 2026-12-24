@@ -38,7 +38,7 @@ describe('workspaceTrustManifest & .pi config / highRisk hardening', () => {
     fs.writeFileSync(path.join(ws, '.pi', 'mcp.json'), JSON.stringify({ mcpServers: {} }))
     fs.writeFileSync(path.join(ws, '.pi', 'agents', 'reviewer.md'), '# Reviewer')
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       expect(index.isWorkspaceTrusted(ws)).toBe(false)
@@ -111,7 +111,7 @@ describe('workspaceTrustManifest & .pi config / highRisk hardening', () => {
       rule: 'remote-pi-project-config',
     })
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -132,23 +132,23 @@ describe('workspaceTrustManifest & .pi config / highRisk hardening', () => {
     }
   })
 
-  it('blocks /etc/sudoers and app-data openpi.sqlite in highRiskShellReason without false positives on repo searches', () => {
+  it('blocks /etc/sudoers and app-data coca.sqlite in highRiskShellReason without false positives on repo searches', () => {
     expect(highRiskShellReason('cat /etc/sudoers')).not.toBeNull()
     expect(highRiskShellReason('cat /private/etc/shadow')).not.toBeNull()
     expect(
       highRiskShellReason(
-        'sqlite3 "/Users/dev/Library/Application Support/OpenPi/openpi.sqlite" "select * from prefs"'
+        'sqlite3 "/Users/dev/Library/Application Support/OpenPi/coca.sqlite" "select * from prefs"'
       )
     ).not.toBeNull()
     expect(
-      highRiskShellReason('cat ~/Library/Application\\ Support/OpenPi/openpi.sqlite')
+      highRiskShellReason('cat ~/Library/Application\\ Support/OpenPi/coca.sqlite')
     ).not.toBeNull()
     expect(highRiskShellReason('cat ~/.config/OpenPi/ssh_known_hosts')).not.toBeNull()
 
     // Must NOT false-positive on normal repo searches or temp test DBs.
-    expect(highRiskShellReason('rg openpi.sqlite electron/')).toBeNull()
-    expect(highRiskShellReason('npx vitest run -t openpi.sqlite')).toBeNull()
-    expect(highRiskShellReason('sqlite3 /tmp/test/openpi.sqlite ".tables"')).toBeNull()
+    expect(highRiskShellReason('rg coca.sqlite electron/')).toBeNull()
+    expect(highRiskShellReason('npx vitest run -t coca.sqlite')).toBeNull()
+    expect(highRiskShellReason('sqlite3 /tmp/test/coca.sqlite ".tables"')).toBeNull()
   })
 
   it('ignores dead .pi/extensions in trust manifests and accepts legacy hashes.extensions rows', () => {
@@ -231,7 +231,7 @@ describe('workspaceTrustManifest & .pi config / highRisk hardening', () => {
     fs.symlinkSync(outsidePi, path.join(symlinkPiWs, '.pi'))
     expect(computeWorkspaceTrustManifest(symlinkPiWs).incompleteReasons.length).toBeGreaterThan(0)
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       await index.setWorkspaceTrust(cleanWs, true)

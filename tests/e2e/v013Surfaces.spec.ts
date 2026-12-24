@@ -15,8 +15,8 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
   page,
 }) => {
   test.skip(
-    process.env.OPENPI_E2E_DURABLE !== '1',
-    'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real coca-daemon + Chromium)'
+    process.env.COCA_E2E_DURABLE !== '1',
+    'manual/CI run: set COCA_E2E_DURABLE=1 (drives real coca-daemon + Chromium)'
   )
 
   test.setTimeout(90_000)
@@ -79,7 +79,7 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
     await page.keyboard.press('Escape')
     await expect(reloadedDialog).toBeHidden({ timeout: 5_000 })
 
-    const token = await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))
+    const token = await page.evaluate(() => localStorage.getItem('coca:web:deviceToken'))
     expect(token).toBeTruthy()
     const rpcHeaders = {
       authorization: `Bearer ${token ?? ''}`,
@@ -132,11 +132,11 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
     const unauthFile = await fetch(fileUrl, { signal: AbortSignal.timeout(10_000) })
     expect(unauthFile.status).toBe(401)
     expect(
-      (await page.context().cookies(fixture.endpoint)).some((c) => c.name === 'openpi_file_session')
+      (await page.context().cookies(fixture.endpoint)).some((c) => c.name === 'coca_file_session')
     ).toBe(false)
     const cookies = await page.context().cookies(fileUrl)
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join('; ')
-    expect(cookieHeader).toContain('openpi_file_session=')
+    expect(cookieHeader).toContain('coca_file_session=')
     const authFile = await fetch(fileUrl, {
       headers: { cookie: cookieHeader },
       signal: AbortSignal.timeout(10_000),

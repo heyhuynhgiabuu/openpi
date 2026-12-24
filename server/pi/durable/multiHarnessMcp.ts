@@ -96,7 +96,7 @@ export async function toManagedConversationState(
 /**
  * Per-conversation project MCP isolation helper for `openMultiDurableHarness`.
  * Excludes foreign workspaces' project `.pi/mcp.json` extensions via `extensions: { remove }`,
- * preserves `openpi.subagents` removal on child conversations, and reconciles live children.
+ * preserves `coca.subagents` removal on child conversations, and reconciles live children.
  */
 export function createMcpIsolationReconciler(deps: {
   registry: Registry

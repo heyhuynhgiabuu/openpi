@@ -105,7 +105,7 @@ export function classifyStorageError(error: unknown): ClassifiedStorageError {
     return {
       kind: 'disk_full',
       title: 'Disk Full — Coca Cannot Start',
-      message: `Your disk is full and Coca cannot write to openpi.sqlite.\n\nFree up disk space and restart Coca.\n\nDetails: ${detail}`,
+      message: `Your disk is full and Coca cannot write to coca.sqlite.\n\nFree up disk space and restart Coca.\n\nDetails: ${detail}`,
     }
   }
   if (
@@ -115,7 +115,7 @@ export function classifyStorageError(error: unknown): ClassifiedStorageError {
     return {
       kind: 'busy',
       title: 'Database Locked — Coca Cannot Start',
-      message: `openpi.sqlite is currently locked by another process.\n\nStop any other Coca daemon or process accessing the database and try again.\n\nDetails: ${detail}`,
+      message: `coca.sqlite is currently locked by another process.\n\nStop any other Coca daemon or process accessing the database and try again.\n\nDetails: ${detail}`,
     }
   }
   if (
@@ -133,7 +133,7 @@ export function classifyStorageError(error: unknown): ClassifiedStorageError {
     return {
       kind: 'corrupt',
       title: 'Local Database Corrupted',
-      message: `Coca detected corruption in openpi.sqlite and could not recover automatically.\n\nDetails: ${detail}`,
+      message: `Coca detected corruption in coca.sqlite and could not recover automatically.\n\nDetails: ${detail}`,
     }
   }
   return {
@@ -195,11 +195,11 @@ export function notifyCorruptRecovery(
     detail: string
   }) => Promise<unknown> | void
 ): void {
-  if (!backupPath || process.env.OPENPI_E2E_DURABLE === '1') return
+  if (!backupPath || process.env.COCA_E2E_DURABLE === '1') return
   void showWarning({
     type: 'warning',
     title: 'Recovered From Corrupted Local Database',
-    message: 'Coca detected corruption in openpi.sqlite and initialized a clean database.',
+    message: 'Coca detected corruption in coca.sqlite and initialized a clean database.',
     detail: `Your previous database files were preserved without deletion at:\n${backupPath}`,
   })
 }

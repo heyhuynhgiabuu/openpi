@@ -85,7 +85,7 @@ describe('DurableMainHost child activity', () => {
 
   beforeEach(() => {
     rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-child-activity-'))
-    dbPath = path.join(rootDir, 'openpi.sqlite')
+    dbPath = path.join(rootDir, 'coca.sqlite')
     agentDir = path.join(rootDir, 'agent')
     workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(rootDir, 'ws-')))
     fs.mkdirSync(agentDir, { recursive: true })

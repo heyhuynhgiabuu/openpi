@@ -10,7 +10,7 @@ import { errorCodeOf } from './lockGuard'
 export const BACKUP_MANIFEST_VERSION = 1
 export const MAX_BACKUP_METADATA_BYTES = 64 * 1024
 export const ALLOWED_BACKUP_PATHS = new Set([
-  'openpi.sqlite',
+  'coca.sqlite',
   'daemon.json',
   'ssh_known_hosts',
   'master.key.enc',
@@ -32,7 +32,7 @@ export const backupManifestSchema = z
   .object({
     version: z.literal(BACKUP_MANIFEST_VERSION),
     createdAt: z.string().min(1),
-    openpiVersion: z.string().min(1),
+    cocaVersion: z.string().min(1),
     includes: z.object({ key: z.boolean() }).strict(),
     keyLocation: z.enum(['in_data_dir', 'external', 'none']),
     files: z.array(backupFileEntrySchema),
@@ -164,8 +164,8 @@ export function readAndValidateManifest(backupDir: string): BackupManifest {
     if (seen.has(entry.path)) throw new Error(`Duplicate backup manifest entry: ${entry.path}`)
     seen.add(entry.path)
   }
-  if (!seen.has('openpi.sqlite')) {
-    throw new Error('Invalid backup manifest: missing openpi.sqlite entry.')
+  if (!seen.has('coca.sqlite')) {
+    throw new Error('Invalid backup manifest: missing coca.sqlite entry.')
   }
   if (manifest.includes.key && manifest.keyLocation === 'none') {
     throw new Error('Invalid backup manifest: includes.key is true with keyLocation none.')

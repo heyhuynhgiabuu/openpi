@@ -89,7 +89,7 @@ describe('Subagents v2 (context: fork + structured schema)', () => {
 
   it('forks parent history before invoking toolCall, keeps owner_task_id, triggers failover on child, and retries schema once', async () => {
     const dir = makeTempDir('coca-subv2-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const seenChildContexts: string[] = []
     let parentToolResult = ''
     let brokenCalls = 0
@@ -201,7 +201,7 @@ describe('Subagents v2 (context: fork + structured schema)', () => {
         expect(owned[0].owner_task_id).not.toBeNull()
         const policyRow = await db.db.get<{ content: string }>(
           `select r.content from pi_documents d join pi_document_revisions r on r.document_id = d.id
-           where d.kind = 'openpi.policy.conversation' and d.scope_kind = 'conversation' and d.owner_id = ?
+           where d.kind = 'coca.policy.conversation' and d.scope_kind = 'conversation' and d.owner_id = ?
            order by r.seq desc limit 1`,
           owned[0].id
         )
@@ -222,7 +222,7 @@ describe('Subagents v2 (context: fork + structured schema)', () => {
 
   it('returns isError=true cleanly when structured schema validation still fails after 1 repair retry', async () => {
     const dir = makeTempDir('coca-subv2-fail-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     let capturedToolMessage = ''
     try {
       const parent = fauxProvider({

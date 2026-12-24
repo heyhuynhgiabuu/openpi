@@ -75,7 +75,7 @@ describe('daemon/cfAccess HTTP & WS server enforcement', () => {
   it('blocks all HTTP routes including loopback and returns exact 403/503 on WS without burning PTY tickets', async () => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-cfsrv-')))
     tempDirs.push(root)
-    activeDb = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
+    activeDb = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
     const devices = await RemoteDeviceStore.open(activeDb.db)
     const auth = new RemoteAuth(devices)
     const nowSec = Math.floor(Date.now() / 1000)

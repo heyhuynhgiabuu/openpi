@@ -28,7 +28,7 @@ describe('HtmlPreview component', () => {
     const setHtmlPreview = vi.fn(async (_html: string, _prev?: string) => {
       counter++
       const token = `00000000-0000-4000-8000-00000000000${counter}`
-      return { token, url: `openpi-preview://${token}/` }
+      return { token, url: `coca-preview://${token}/` }
     })
     const disposeHtmlPreview = vi.fn(async () => {})
     window.openpi = { setHtmlPreview, disposeHtmlPreview } as never
@@ -40,7 +40,7 @@ describe('HtmlPreview component', () => {
     await vi.waitFor(() => {
       const iframe = container.querySelector('iframe.fv-html-iframe')
       expect(iframe?.getAttribute('src')).toBe(
-        'openpi-preview://00000000-0000-4000-8000-000000000001/'
+        'coca-preview://00000000-0000-4000-8000-000000000001/'
       )
       expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts')
     })
@@ -67,7 +67,7 @@ describe('HtmlPreview component', () => {
       if (html === 'FAIL') throw new Error('Preview too large')
       counter++
       const token = `11111111-1111-4111-8111-11111111111${counter}`
-      return { token, url: `openpi-preview://${token}/` }
+      return { token, url: `coca-preview://${token}/` }
     })
     const disposeHtmlPreview = vi.fn(async () => {})
     window.openpi = { setHtmlPreview, disposeHtmlPreview } as never

@@ -105,7 +105,7 @@ export function createEgressProxy(options: CreateEgressProxyOptions): EgressProx
       !verifyBasicProxyAuth(req.headers['proxy-authorization'], expectedAuthBuf)
     ) {
       res.writeHead(407, {
-        'Proxy-Authenticate': 'Basic realm="openpi"',
+        'Proxy-Authenticate': 'Basic realm="coca"',
         'Content-Type': 'text/plain; charset=utf-8',
         Connection: 'close',
       })
@@ -143,7 +143,7 @@ export function createEgressProxy(options: CreateEgressProxyOptions): EgressProx
         clientSocket,
         '407 Proxy Authentication Required',
         'Proxy authentication required',
-        [['Proxy-Authenticate', 'Basic realm="openpi"']]
+        [['Proxy-Authenticate', 'Basic realm="coca"']]
       )
       return
     }
@@ -159,7 +159,7 @@ export function createEgressProxy(options: CreateEgressProxyOptions): EgressProx
         clientSocket,
         '403 Forbidden',
         `Blocked outbound request to ${decision.host}:${authority.port} (${decision.reason})`,
-        [['X-OpenPi-Blocked-Host', decision.host]]
+        [['X-Coca-Blocked-Host', decision.host]]
       )
       return
     }
@@ -185,10 +185,7 @@ export function createEgressProxy(options: CreateEgressProxyOptions): EgressProx
 
   async function startInternal(startEpoch: number): Promise<EgressProxyEndpoint> {
     const token = randomBytes(24).toString('hex')
-    const authBuf = Buffer.from(
-      `Basic ${Buffer.from(`openpi:${token}`).toString('base64')}`,
-      'utf8'
-    )
+    const authBuf = Buffer.from(`Basic ${Buffer.from(`coca:${token}`).toString('base64')}`, 'utf8')
     const srv = http.createServer((req, res) => {
       void handleHttpRequest(req, res).catch(() => {
         if (!res.destroyed) res.destroy()

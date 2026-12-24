@@ -78,7 +78,7 @@ describe('openpi CLI modules', () => {
 
     // Populated SQLite DB + valid 0600 key passes sqlite_db and master_key checks.
     const dataDir = makeDir('openpi-doc-')
-    const dbPath = path.join(dataDir, 'openpi.sqlite')
+    const dbPath = path.join(dataDir, 'coca.sqlite')
     const db = new DatabaseSync(dbPath)
     db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1);')
     db.close()
@@ -89,7 +89,7 @@ describe('openpi CLI modules', () => {
     const okOut: string[] = []
     await runDoctorCommand(['--data-dir', dataDir, '--json'], {
       repoRoot: REPO_ROOT,
-      env: { HOME: dataDir, OPENPI_KEY_FILE: keyFile },
+      env: { HOME: dataDir, COCA_KEY_FILE: keyFile },
       nodeVersion: 'v22.19.0',
       stdout: (line) => okOut.push(line),
     })
@@ -102,7 +102,7 @@ describe('openpi CLI modules', () => {
       const badOut: string[] = []
       const badCode = await runDoctorCommand(['--data-dir', dataDir, '--json'], {
         repoRoot: REPO_ROOT,
-        env: { HOME: dataDir, OPENPI_KEY_FILE: keyFile },
+        env: { HOME: dataDir, COCA_KEY_FILE: keyFile },
         nodeVersion: 'v22.19.0',
         stdout: (line) => badOut.push(line),
       })

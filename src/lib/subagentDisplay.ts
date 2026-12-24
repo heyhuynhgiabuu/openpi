@@ -168,10 +168,10 @@ export function subagentDisplayName(node: OpenPiSubagentNode): string {
     name ??
     (node.taskPreview ? summarizeSubagentTask(node.taskPreview) : undefined) ??
     preset ??
-    (node.kind.startsWith('openpi.subagent.') &&
-    node.kind !== 'openpi.subagent.foreground' &&
-    node.kind !== 'openpi.subagent.anchor'
-      ? node.kind.slice('openpi.subagent.'.length)
+    (node.kind.startsWith('coca.subagent.') &&
+    node.kind !== 'coca.subagent.foreground' &&
+    node.kind !== 'coca.subagent.anchor'
+      ? node.kind.slice('coca.subagent.'.length)
       : childId !== undefined
         ? `Subagent #${childId}`
         : `Task #${node.taskId}`)

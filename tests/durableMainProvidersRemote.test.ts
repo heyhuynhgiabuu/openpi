@@ -29,7 +29,7 @@ describe('durableMainProviders remote ssh: workspace guard', () => {
       '---\nname: secret-host\ndescription: host only\n---\nhost secret skill\n'
     )
 
-    const db: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
+    const db: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
     const prevCwd = process.cwd()
     try {
       const sessionIndex = await SessionIndexStore.open(db.db)

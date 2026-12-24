@@ -30,7 +30,7 @@ describe('McpOAuthStore', () => {
 
   beforeEach(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-mcp-oauth-store-'))
-    unifiedDb = await openUnifiedDatabase(path.join(tmpDir, 'openpi.sqlite'))
+    unifiedDb = await openUnifiedDatabase(path.join(tmpDir, 'coca.sqlite'))
   })
 
   afterEach(async () => {

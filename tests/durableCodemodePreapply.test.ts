@@ -36,7 +36,7 @@ describe('codemode concurrent preapply_review sibling wakeup', () => {
     fs.writeFileSync(path.join(ws, 'src', 'a.ts'), 'export const a = 1\n')
     fs.writeFileSync(path.join(ws, 'src', 'b.ts'), 'export const b = 1\n')
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -113,7 +113,7 @@ describe('codemode concurrent preapply_review sibling wakeup', () => {
     fs.writeFileSync(path.join(ws, 'src', 'a.ts'), 'export const a = 1\n')
     fs.writeFileSync(path.join(ws, '.pi', 'mcp.json'), '{"servers":{}}\n')
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -203,7 +203,7 @@ describe('codemode concurrent preapply_review sibling wakeup', () => {
     fs.writeFileSync(path.join(ws, 'src', 'a.ts'), 'export const a = 1\n')
     fs.writeFileSync(path.join(ws, 'src', 'b.ts'), 'export const b = 1\n')
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

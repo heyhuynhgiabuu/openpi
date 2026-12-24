@@ -33,14 +33,14 @@ describe('egressProxy loopback HTTP & CONNECT enforcement', () => {
       'GET http://registry.npmjs.org/pkg HTTP/1.1\r\nHost: registry.npmjs.org\r\nConnection: close\r\n\r\n'
     )
     expect(httpNoAuth.statusCode).toBe(407)
-    expect(httpNoAuth.headers['proxy-authenticate']).toBe('Basic realm="openpi"')
+    expect(httpNoAuth.headers['proxy-authenticate']).toBe('Basic realm="coca"')
 
     const connectBadAuth = await sendRawProxyRequest(
       port,
       'CONNECT registry.npmjs.org:443 HTTP/1.1\r\nHost: registry.npmjs.org:443\r\nProxy-Authorization: Basic d3Jvbmc6d3Jvbmc=\r\n\r\n'
     )
     expect(connectBadAuth.statusCode).toBe(407)
-    expect(connectBadAuth.headers['proxy-authenticate']).toBe('Basic realm="openpi"')
+    expect(connectBadAuth.headers['proxy-authenticate']).toBe('Basic realm="coca"')
   })
 
   it('blocks disallowed hosts, explicit deny rules, non-80/443 ports, and SSRF DNS responses with 403 + header + callback', async () => {
@@ -81,14 +81,14 @@ describe('egressProxy loopback HTTP & CONNECT enforcement', () => {
       `GET http://evil.example.com/steal HTTP/1.1\r\nHost: evil.example.com\r\nProxy-Authorization: ${auth}\r\nConnection: close\r\n\r\n`
     )
     expect(unknown.statusCode).toBe(403)
-    expect(unknown.headers['x-openpi-blocked-host']).toBe('evil.example.com')
+    expect(unknown.headers['x-coca-blocked-host']).toBe('evil.example.com')
 
     const deniedCurated = await sendRawProxyRequest(
       port,
       `CONNECT registry.npmjs.org:443 HTTP/1.1\r\nHost: registry.npmjs.org:443\r\nProxy-Authorization: ${auth}\r\n\r\n`
     )
     expect(deniedCurated.statusCode).toBe(403)
-    expect(deniedCurated.headers['x-openpi-blocked-host']).toBe('registry.npmjs.org')
+    expect(deniedCurated.headers['x-coca-blocked-host']).toBe('registry.npmjs.org')
 
     const badPort = await sendRawProxyRequest(
       port,
@@ -101,7 +101,7 @@ describe('egressProxy loopback HTTP & CONNECT enforcement', () => {
       `CONNECT ssrf.example.com:443 HTTP/1.1\r\nHost: ssrf.example.com:443\r\nProxy-Authorization: ${auth}\r\n\r\n`
     )
     expect(ssrf.statusCode).toBe(403)
-    expect(ssrf.headers['x-openpi-blocked-host']).toBe('ssrf.example.com')
+    expect(ssrf.headers['x-coca-blocked-host']).toBe('ssrf.example.com')
     expect(lookupSpy).toHaveBeenCalledTimes(1)
     expect(
       blocked.some((b) => b.host === 'ssrf.example.com' && b.reason.includes('169.254.169.254'))
@@ -255,6 +255,6 @@ describe('egressProxy loopback HTTP & CONNECT enforcement', () => {
       `GET http://registry.npmjs.org/x HTTP/1.1\r\nHost: registry.npmjs.org\r\nProxy-Authorization: ${authHeader(ssrfProxy.token)}\r\nConnection: close\r\n\r\n`
     )
     expect(ssrfRes.statusCode).toBe(403)
-    expect(ssrfRes.headers['x-openpi-blocked-host']).toBe('registry.npmjs.org')
+    expect(ssrfRes.headers['x-coca-blocked-host']).toBe('registry.npmjs.org')
   })
 })

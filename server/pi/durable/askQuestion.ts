@@ -19,12 +19,12 @@ import { ConversationPolicyDoc } from './policyDoc'
 import type { DurableUiGateHookBridge } from './uiGate'
 
 /**
- * First-party `openpi.ask` durable extension (docs/decisions/2026-12-18-ask-question.md):
+ * First-party `coca.ask` durable extension (docs/decisions/2026-12-18-ask-question.md):
  * Exposes `ask_question` for root conversations, parking durably via `ToolPark` +
  * `PendingUiGatesDoc` so pending clarifying questions survive reloads and app restarts.
  */
 
-export const ASK_EXTENSION_NAME = 'openpi.ask'
+export const ASK_EXTENSION_NAME = 'coca.ask'
 export const ASK_QUESTION_TOOL = 'ask_question'
 
 const askQuestionParams = obj({

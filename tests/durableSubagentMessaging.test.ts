@@ -40,7 +40,7 @@ describe('durable foreground subagent persistence & direct messaging boundaries'
       '---\nname: explore\ndescription: Read-only codebase explorer\nreadonly: true\n---\nExplore concisely.\n'
     )
 
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const faux = fauxProvider()
     faux.setResponses([
       fauxAssistantMessage(

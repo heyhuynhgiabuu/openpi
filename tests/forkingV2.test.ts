@@ -121,7 +121,7 @@ describe('Slice 4: Forking v2 backend', () => {
 
   it('persists parent_session_path across upserts, branch head shifts, archive, and delete', async () => {
     const dir = makeTempDir('openpi-fork-db-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const store = await SessionIndexStore.open(db.db)
       const parentPath = durableSessionPath(1)

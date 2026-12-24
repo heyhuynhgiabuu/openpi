@@ -51,7 +51,7 @@ function viewMeta(id: number, cwd: string) {
   return { sessionId: `durable-${id}`, sessionName: null, cwd, model: null, thinkingLevel: null }
 }
 
-describe('openpi.orchestrator safety nets, isolation, fork & settings', () => {
+describe('coca.orchestrator safety nets, isolation, fork & settings', () => {
   it('resets execute -> plan on next prompt when a prior run failed with model_error (no afterRun)', async () => {
     const { cwd } = makeEnv()
     const storage = new MemoryStorage()
@@ -119,7 +119,7 @@ describe('openpi.orchestrator safety nets, isolation, fork & settings', () => {
     }
   })
 
-  it('survives reloadMcp without wiping Orchestrator and excludes openpi.orchestrator from child subagents', async () => {
+  it('survives reloadMcp without wiping Orchestrator and excludes coca.orchestrator from child subagents', async () => {
     const { agentDir, cwd } = makeEnv()
     writeFileSync(
       path.join(agentDir, 'agents', 'scout.md'),

@@ -38,13 +38,13 @@ afterEach(async () => {
 
 describe('macosSandboxNetwork unit contracts', () => {
   it('emits verified SBPL network deny + tcp4 localhost proxy + tmp unix-socket rules', () => {
-    const rules = buildMacosNetworkSandboxRules(41234, '/private/tmp/openpi-sb-abc')
+    const rules = buildMacosNetworkSandboxRules(41234, '/private/tmp/coca-sb-abc')
     expect(rules).toContain('(deny network-outbound)')
     expect(rules).toContain('(deny network-inbound)')
     expect(rules).toContain('(deny network-bind)')
     expect(rules).toContain('(allow network-outbound (remote tcp4 "localhost:41234"))')
     expect(rules).toContain(
-      '(allow network-outbound (remote unix-socket (subpath "/private/tmp/openpi-sb-abc")))'
+      '(allow network-outbound (remote unix-socket (subpath "/private/tmp/coca-sb-abc")))'
     )
     expect(() => buildMacosNetworkSandboxRules(0, '/tmp/x')).toThrow()
     expect(() => buildMacosNetworkSandboxRules(41234, '/')).toThrow()
@@ -53,7 +53,7 @@ describe('macosSandboxNetwork unit contracts', () => {
   it('builds child proxy env with NODE_USE_ENV_PROXY=1 and clears bypass vars without setting ALL_PROXY', () => {
     const token = 'a1b2c3d4e5f60718293a4b5c'
     const env = buildEgressProxyChildEnv(41234, token)
-    const expected = `http://openpi:${token}@127.0.0.1:41234`
+    const expected = `http://coca:${token}@127.0.0.1:41234`
     expect(env.HTTP_PROXY).toBe(expected)
     expect(env.HTTPS_PROXY).toBe(expected)
     expect(env.http_proxy).toBe(expected)
@@ -100,9 +100,7 @@ describe('macosSandboxNetwork unit contracts', () => {
     )
     expect(execSpy).toHaveBeenCalledTimes(1)
     const passedOpts = execSpy.mock.calls[0]?.[1]
-    expect(passedOpts?.env?.HTTP_PROXY).toBe(
-      'http://openpi:0123456789abcdef01234567@127.0.0.1:51234'
-    )
+    expect(passedOpts?.env?.HTTP_PROXY).toBe('http://coca:0123456789abcdef01234567@127.0.0.1:51234')
     expect(passedOpts?.env?.NO_PROXY).toBe('')
     expect(passedOpts?.env?.NODE_USE_ENV_PROXY).toBe('1')
 

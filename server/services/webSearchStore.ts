@@ -14,7 +14,7 @@ import { isAllowedSearxngIp, validateSearxngUrl } from './webSearchUrl'
 export { isAllowedSearxngIp, validateSearxngUrl }
 
 /**
- * SQLite + `safeStorage`-encrypted BYOK configuration store for `openpi.web` `web_search`.
+ * SQLite + `safeStorage`-encrypted BYOK configuration store for `coca.web` `web_search`.
  *
  * Security invariants:
  * - `getStatus()` reads only prefs and `SELECT 1` existence, never decrypting `payload`.

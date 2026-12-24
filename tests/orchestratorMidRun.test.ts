@@ -60,7 +60,7 @@ function createGate() {
   return { promise, resolve }
 }
 
-describe('openpi.orchestrator mid-run transitions & deferred tool sync', () => {
+describe('coca.orchestrator mid-run transitions & deferred tool sync', () => {
   it('blocks enter_plan_mode and restores direct tools when switching split(execute) -> direct mid-run', async () => {
     const cwd = makeTempDir()
     const { models, faux } = setupModels()

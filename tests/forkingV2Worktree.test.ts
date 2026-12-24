@@ -104,7 +104,7 @@ describe('Slice 4: Forking v2 guards and worktree propagation', () => {
     const rootDir = makeTempDir('openpi-wt-root-')
     const wtDir = makeTempDir('openpi-wt-dir-')
     fs.writeFileSync(path.join(wtDir, '.git'), 'gitdir: /tmp/fake-gitdir\n')
-    const db = await openUnifiedDatabase(path.join(rootDir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(rootDir, 'coca.sqlite'))
     try {
       const store = await SessionIndexStore.open(db.db)
       const parentPath = durableSessionPath(1)

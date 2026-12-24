@@ -110,7 +110,7 @@ describe('Subagents v2 edge regressions', () => {
 
   it('keeps write/edit tools on forked task-owned subagents when split-orchestrator parent is in execute phase and supports sibling forks', async () => {
     const dir = makeTempDir('coca-subv2-orch-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const workerCalls: string[][] = []
     let parentResults = ''
     try {
@@ -234,7 +234,7 @@ describe('Subagents v2 edge regressions', () => {
         }
         const childOrchRows = await db.db.all<{ content: string }>(
           `select r.content from pi_documents d join pi_document_revisions r on r.document_id = d.id
-           where d.kind = 'openpi.orchestrator.state' and d.owner_id != ?`,
+           where d.kind = 'coca.orchestrator.state' and d.owner_id != ?`,
           created.conversationId
         )
         expect(childOrchRows.length).toBeGreaterThanOrEqual(2)

@@ -25,7 +25,7 @@ describe('durable UI gate P0 hardening (restart scope, resume without open, abor
   beforeEach(() => {
     clearPending()
     rootDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-gate-hard-')))
-    dbPath = path.join(rootDir, 'openpi.sqlite')
+    dbPath = path.join(rootDir, 'coca.sqlite')
     wsA = path.join(rootDir, 'ws-a')
     wsB = path.join(rootDir, 'ws-b')
     fs.mkdirSync(wsA, { recursive: true })

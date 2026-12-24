@@ -25,7 +25,7 @@ describe('daemon/daemonMetrics and status formatting', () => {
   it('clamps non-finite/overshoot ELU values, handles missing WAL/log, refuses symlink log, and creates no timers', async () => {
     const dataDir = makeDir()
     const outside = makeDir('openpi-metrics-out-')
-    fs.writeFileSync(path.join(dataDir, 'openpi.sqlite'), 'x'.repeat(2048))
+    fs.writeFileSync(path.join(dataDir, 'coca.sqlite'), 'x'.repeat(2048))
     const secretLog = path.join(outside, 'secret.log')
     fs.writeFileSync(secretLog, 'secret')
     fs.symlinkSync(secretLog, path.join(dataDir, 'daemon.log'))

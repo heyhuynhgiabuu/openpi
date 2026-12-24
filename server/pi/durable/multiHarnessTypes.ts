@@ -74,7 +74,7 @@ export interface MultiDurableHarnessOptions {
   tools?: boolean
   /** Install QuickJS codemode extension. Defaults to `tools !== false`. */
   codemode?: boolean
-  /** Install native `openpi.subagents` extension. Defaults to `tools !== false`. */
+  /** Install native `coca.subagents` extension. Defaults to `tools !== false`. */
   subagents?: boolean
   /** Install desktop policy `beforeTool` gate. Defaults to true. */
   policy?: boolean | DurablePolicyWiring

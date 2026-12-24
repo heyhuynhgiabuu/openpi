@@ -12,7 +12,7 @@ import { writeStoredActiveSession } from '../../lib/daemon/webOpenPiState'
 import { WebPairingGate } from './WebPairingGate'
 import { WebWorkspacePickerModal } from './WebWorkspacePickerModal'
 
-const DEVICE_TOKEN_STORAGE_KEY = 'openpi:web:deviceToken'
+const DEVICE_TOKEN_STORAGE_KEY = 'coca:web:deviceToken'
 
 function readStoredToken(): string | null {
   try {

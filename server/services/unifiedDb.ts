@@ -12,7 +12,7 @@ import {
 } from './sqliteErrors'
 
 /**
- * Single owner of unified `openpi.sqlite` in Electron Main (Stage 3.1).
+ * Single owner of unified `coca.sqlite` in Electron Main (Stage 3.1).
  *
  * Enforces:
  * - Startup integrity check (`PRAGMA quick_check(1)`) strictly BEFORE migrations or purges,
@@ -43,7 +43,7 @@ export interface OpenUnifiedDatabaseOptions {
 
 /**
  * Delegating `SqliteDatabase` view whose `close()` is a no-op so `SqliteStorage.close()` cannot
- * close the shared `openpi.sqlite` handle underneath OpenPi host stores.
+ * close the shared `coca.sqlite` handle underneath OpenPi host stores.
  */
 export function createNonClosingSqliteView(db: SqliteDatabase): SqliteDatabase {
   return {

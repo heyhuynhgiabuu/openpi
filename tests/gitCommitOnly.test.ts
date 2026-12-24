@@ -23,7 +23,7 @@ function git(cwd: string, args: string[]): string {
 
 /** A repo with one commit holding `README.md` and `old.txt`. */
 function makeRepo(): string {
-  tmp = mkdtempSync(join(tmpdir(), 'openpi-commit-only-'))
+  tmp = mkdtempSync(join(tmpdir(), 'coca-commit-only-'))
   git(tmp, ['init', '-b', 'main'])
   writeFileSync(join(tmp, 'README.md'), 'initial\n')
   writeFileSync(join(tmp, 'old.txt'), 'old\n')

@@ -6,8 +6,8 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
   page,
 }) => {
   test.skip(
-    process.env.OPENPI_E2E_DURABLE !== '1',
-    'manual/CI run: set OPENPI_E2E_DURABLE=1 (drives real openpi-daemon + Chromium)'
+    process.env.COCA_E2E_DURABLE !== '1',
+    'manual/CI run: set COCA_E2E_DURABLE=1 (drives real openpi-daemon + Chromium)'
   )
 
   test.setTimeout(60_000)
@@ -39,9 +39,7 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
         skipGoto: true,
         onWelcome: async (p) => {
           await expect(p.getByText(/v[\d.]+ · daemon/)).toBeVisible()
-          expect(
-            await p.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))
-          ).toBeTruthy()
+          expect(await p.evaluate(() => localStorage.getItem('coca:web:deviceToken'))).toBeTruthy()
         },
       }
     )
@@ -68,8 +66,8 @@ test('pairs full src/ Web UI against coca-daemon in Chromium with clean CSP, wor
     await expect(page.getByRole('heading', { name: 'Connect to Coca Daemon' })).toBeVisible({
       timeout: 10_000,
     })
-    expect(await page.evaluate(() => localStorage.getItem('openpi:web:deviceToken'))).toBeNull()
-    expect(await page.evaluate(() => sessionStorage.getItem('openpi:web:activeSession'))).toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('coca:web:deviceToken'))).toBeNull()
+    expect(await page.evaluate(() => sessionStorage.getItem('coca:web:activeSession'))).toBeNull()
 
     await tripwire.check()
   } finally {

@@ -6,7 +6,7 @@ import {
 import { z } from 'zod'
 
 /**
- * Startup-only purge of soft-deleted durable conversations from unified `openpi.sqlite`
+ * Startup-only purge of soft-deleted durable conversations from unified `coca.sqlite`
  * (Invariant #1 in `docs/decisions/2026-12-08-durable-native-architecture.md`).
  *
  * `pi-durable@1.9.0` has no `deleteConversation()` API and caches `#tails`/`#documents` in memory.

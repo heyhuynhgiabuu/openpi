@@ -42,7 +42,7 @@ describe('durable native subagents backend & Invariant #4 auth', () => {
   it('emits tool details, enriches view.subagents via SubagentRegistryDoc, enforces Invariant #4 auth, and stops cleanly', async () => {
     const dir = makeTempDir('openpi-subagent-ui-')
     const workspace = makeTempDir('openpi-ws-')
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const faux = fauxProvider()
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall('tool_search', { query: 'subagent' })], {
@@ -198,7 +198,7 @@ describe('SubagentsBar & SubagentToolRow UI', () => {
 
     const node: OpenPiSubagentNode = {
       taskId: 7,
-      kind: 'openpi.subagent.anchor',
+      kind: 'coca.subagent.anchor',
       conversationId: 1,
       childConversationIds: [42],
       status: 'sleeping',

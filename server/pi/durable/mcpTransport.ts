@@ -82,7 +82,7 @@ export async function connectMcpServer(
   }
 ): Promise<ServerSession> {
   const clientOptions: ConstructorParameters<typeof McpClient>[0] = {
-    name: 'openpi',
+    name: 'coca',
     version: '1.0.0',
   }
   if (server.protocol !== undefined) clientOptions.protocol = server.protocol

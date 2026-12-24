@@ -43,7 +43,7 @@ export async function buildDiagnosticsBundle(
 ): Promise<z.infer<typeof diagnosticsBundleSchema>> {
   const { cwd } = input.workspace
   const localCwd = cwd && !isRemoteWorkspaceKey(cwd) ? cwd : null
-  const dbPath = path.join(input.dataDir, 'openpi.sqlite')
+  const dbPath = path.join(input.dataDir, 'coca.sqlite')
   const trusted = cwd ? input.isWorkspaceTrusted(cwd) : false
   const notes = input.notes ?? [
     'Secrets and sensitive paths are redacted on the host before this bundle reaches the client.',
@@ -108,7 +108,7 @@ export async function buildDiagnosticsBundle(
   })
 
   const redactionRoots = [
-    { from: input.dataDir, to: '$OPENPI_USER_DATA' },
+    { from: input.dataDir, to: '$COCA_USER_DATA' },
     { from: input.agentDir, to: '$PI_AGENT_DIR' },
     { from: cwd ?? '', to: '$WORKSPACE' },
     { from: os.homedir(), to: '~' },

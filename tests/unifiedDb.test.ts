@@ -16,7 +16,7 @@ const openDbs: UnifiedDatabase[] = []
 function makeEnv(): { dbPath: string; wsDir: string } {
   const root = mkdtempSync(path.join(tmpdir(), 'openpi-unified-db-'))
   dirs.push(root)
-  return { dbPath: path.join(root, 'openpi.sqlite'), wsDir: path.join(root, 'ws') }
+  return { dbPath: path.join(root, 'coca.sqlite'), wsDir: path.join(root, 'ws') }
 }
 
 const testCipher = {
@@ -37,7 +37,7 @@ afterEach(async () => {
 })
 
 describe('unifiedDb (Stage 3.1)', () => {
-  it('shares one openpi.sqlite queue across host stores and pi_* durable storage (Invariant #3)', async () => {
+  it('shares one coca.sqlite queue across host stores and pi_* durable storage (Invariant #3)', async () => {
     const { dbPath, wsDir } = makeEnv()
     const unified = await openUnifiedDatabase(dbPath)
     openDbs.push(unified)

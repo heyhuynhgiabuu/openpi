@@ -45,7 +45,7 @@ export function buildEgressProxyChildEnv(port: number, token: string): Record<st
   if (!/^[a-f0-9]{16,}$/i.test(token)) {
     throw new Error('Invalid egress proxy auth token')
   }
-  const proxyUrl = `http://openpi:${token}@127.0.0.1:${port}`
+  const proxyUrl = `http://coca:${token}@127.0.0.1:${port}`
   return {
     HTTP_PROXY: proxyUrl,
     HTTPS_PROXY: proxyUrl,

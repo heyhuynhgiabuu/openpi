@@ -51,7 +51,7 @@ describe('McpOAuthManager', () => {
     tmpDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-mcp-oauth-mgr-')))
     agentDir = path.join(tmpDir, 'agent')
     fs.mkdirSync(agentDir, { recursive: true })
-    unifiedDb = await openUnifiedDatabase(path.join(tmpDir, 'openpi.sqlite'))
+    unifiedDb = await openUnifiedDatabase(path.join(tmpDir, 'coca.sqlite'))
   })
 
   afterEach(async () => {

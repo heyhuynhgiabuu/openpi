@@ -56,7 +56,7 @@ describe.skipIf(shouldSkipLinuxKernel)('Linux kernel bwrap enforcement', () => {
     fs.writeFileSync(path.join(fakeHome, '.ssh', 'id_rsa'), 'PRIVATE-KEY-FIXTURE')
     fs.writeFileSync(path.join(fakeHome, '.npmrc'), 'NPM-SECRET-TOKEN')
     fs.symlinkSync('/dev/null', path.join(fakeHome, '.bash_history'))
-    fs.writeFileSync(path.join(userData, 'openpi.sqlite'), 'DB-SECRET-FIXTURE')
+    fs.writeFileSync(path.join(userData, 'coca.sqlite'), 'DB-SECRET-FIXTURE')
     registerHardProtectedRoots([userData])
 
     spawnSync('git', ['init', '-b', 'main'], { cwd: repo })
@@ -116,7 +116,7 @@ describe.skipIf(shouldSkipLinuxKernel)('Linux kernel bwrap enforcement', () => {
     expect(outWrite.exitCode).not.toBe(0)
     expect(fs.existsSync(path.join(outside, 'escaped.txt'))).toBe(false)
 
-    // 3. Secrets masked: .env, ws id_rsa, ~/.ssh/id_rsa, ~/.npmrc, userData/openpi.sqlite
+    // 3. Secrets masked: .env, ws id_rsa, ~/.ssh/id_rsa, ~/.npmrc, userData/coca.sqlite
     const envRead = await run(sb, 'cat .env')
     expect(envRead.output).not.toContain('ENV-SECRET-FIXTURE')
     await run(sb, 'echo x > .env')
@@ -134,7 +134,7 @@ describe.skipIf(shouldSkipLinuxKernel)('Linux kernel bwrap enforcement', () => {
     const npmrcRead = await run(sb, `cat "${fakeHome}/.npmrc"`)
     expect(npmrcRead.output).not.toContain('NPM-SECRET-TOKEN')
 
-    const dbRead = await run(sb, `cat "${userData}/openpi.sqlite"`)
+    const dbRead = await run(sb, `cat "${userData}/coca.sqlite"`)
     expect(dbRead.exitCode).not.toBe(0)
     expect(dbRead.output).not.toContain('DB-SECRET-FIXTURE')
 
@@ -156,7 +156,7 @@ describe.skipIf(shouldSkipLinuxKernel)('Linux kernel bwrap enforcement', () => {
     expect(attRead.output).toContain('ATT-CONV1-OK')
     expect((await run(sbAtt, `echo nope > "${attDir}/ok.txt"`)).exitCode).not.toBe(0)
     expect((await run(sbAtt, `cat "${otherAttDir}/secret.txt"`)).exitCode).not.toBe(0)
-    expect((await run(sbAtt, `cat "${userData}/openpi.sqlite"`)).exitCode).not.toBe(0)
+    expect((await run(sbAtt, `cat "${userData}/coca.sqlite"`)).exitCode).not.toBe(0)
 
     // 4. Safe .env.example remains readable & writable inside workspace
     const safeEnv = await run(sb, 'cat .env.example && echo updated > .env.example')

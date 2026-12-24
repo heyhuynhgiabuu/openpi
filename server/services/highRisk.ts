@@ -34,8 +34,8 @@ export const HIGH_RISK_COMMAND_PATTERNS: Array<{ pattern: RegExp; reason: string
   },
   {
     pattern:
-      /(?:Application\\?\s+Support[\\/]+|\.config[\\/]+|AppData[\\/]+[^\\/\s]+[\\/]+)(?:OpenPi|Electron)[\\/]+(?:openpi\.sqlite(?:-(?:wal|shm))?|ssh_known_hosts)\b/i,
-    reason: 'accessing OpenPi application database or known_hosts via shell is blocked',
+      /(?:(?:~\/|\/|\$\{?HOME\}?\/)(?:\.coca|\.openpi-daemon)[\\/]+|(?:Application\\?\s+Support[\\/]+|\.config[\\/]+|AppData[\\/]+[^\\/\s]+[\\/]+)(?:Coca|OpenPi|Electron)[\\/]+)(?:(?:coca|openpi)\.sqlite(?:-(?:wal|shm))?|ssh_known_hosts)\b/i,
+    reason: 'accessing Coca application database or known_hosts via shell is blocked',
   },
   {
     pattern:

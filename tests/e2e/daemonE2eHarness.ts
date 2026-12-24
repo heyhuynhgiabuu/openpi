@@ -53,7 +53,7 @@ function seedAgentConfig(agentDir: string, baseUrl: string): void {
         e2e: {
           baseUrl,
           api: 'openai-completions',
-          apiKey: '$OPENPI_E2E_STUB_KEY',
+          apiKey: '$COCA_E2E_STUB_KEY',
           models: [{ id: 'stub-model', name: 'Stub Model', reasoning: false }],
         },
       },
@@ -162,9 +162,9 @@ export async function startE2eDaemon(modelBaseUrl: string): Promise<E2eDaemonFix
     const daemonEnv = buildCleanE2eEnv({
       HOME: homeDir,
       USERPROFILE: homeDir,
-      OPENPI_DATA_DIR: dataDir,
-      OPENPI_KEY_FILE: keyFile,
-      OPENPI_E2E_STUB_KEY: 'e2e-web-stub',
+      COCA_DATA_DIR: dataDir,
+      COCA_KEY_FILE: keyFile,
+      COCA_E2E_STUB_KEY: 'e2e-web-stub',
     })
 
     execFileSync(
@@ -236,8 +236,8 @@ export async function pairAndOpenWorkspace(
   await expect(wsDialog).toBeVisible({ timeout: 10_000 })
   await wsDialog.getByRole('button', { name: new RegExp(escapeRegex(workspaceName)) }).click()
   await expect
-    .poll(() => page.evaluate(() => sessionStorage.getItem('openpi:web:activeSession')))
+    .poll(() => page.evaluate(() => sessionStorage.getItem('coca:web:activeSession')))
     .toMatch(/^durable:\/\/[1-9]\d*$/)
-  const sessionPath = await page.evaluate(() => sessionStorage.getItem('openpi:web:activeSession'))
+  const sessionPath = await page.evaluate(() => sessionStorage.getItem('coca:web:activeSession'))
   return sessionPath ?? ''
 }

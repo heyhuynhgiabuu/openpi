@@ -22,7 +22,7 @@ function git(cwd: string, args: string[]): string {
 
 /** A repo with one commit holding `f.txt` ("a") and `g.txt` ("g"), under `sub/` when asked. */
 function makeRepo(dir = ''): { repo: string; cwd: string } {
-  tmp = mkdtempSync(join(tmpdir(), 'openpi-commit-index-'))
+  tmp = mkdtempSync(join(tmpdir(), 'coca-commit-index-'))
   const cwd = join(tmp, dir)
   git(tmp, ['init', '-b', 'main'])
   mkdirSync(cwd, { recursive: true })
@@ -112,7 +112,7 @@ describe('commitFiles keeps hunk-level staging (#262)', () => {
   })
 
   itGit('makes the first commit on an unborn branch from staged content', async () => {
-    tmp = mkdtempSync(join(tmpdir(), 'openpi-commit-index-'))
+    tmp = mkdtempSync(join(tmpdir(), 'coca-commit-index-'))
     const cwd = tmp
     git(cwd, ['init', '-b', 'main'])
     writeFileSync(join(cwd, 'f.txt'), 'first\n')

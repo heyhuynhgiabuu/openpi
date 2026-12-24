@@ -61,7 +61,7 @@ export function makeRequestId(): string {
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export const ACTIVE_SESSION_STORAGE_KEY = 'openpi:web:activeSession'
+export const ACTIVE_SESSION_STORAGE_KEY = 'coca:web:activeSession'
 
 export interface ReplayChannel<T> {
   emit(payload: T): void

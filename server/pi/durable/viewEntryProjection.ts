@@ -167,7 +167,7 @@ export function projectEntryRecord(record: EntryRecord): OpenPiConversationEntry
     return entry
   }
 
-  if (record.kind === 'openpi.subagent.settled') {
+  if (record.kind === 'coca.subagent.settled') {
     const data: Record<string, unknown> =
       record.data !== null && typeof record.data === 'object' && !Array.isArray(record.data)
         ? (record.data as Record<string, unknown>)

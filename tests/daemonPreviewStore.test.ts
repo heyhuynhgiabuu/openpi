@@ -28,9 +28,9 @@ afterEach(async () => {
 })
 
 async function setupServer(nowFn: () => number, maxPerMinute?: number) {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-preview-')))
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coca-preview-')))
   tempDirs.push(root)
-  activeDb = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
+  activeDb = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
   const devices = await RemoteDeviceStore.open(activeDb.db)
   const auth = new RemoteAuth(devices)
   const fileSessions = new FileSessionStore()

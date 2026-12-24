@@ -54,7 +54,7 @@ export function sendRawProxyRequest(
 }
 
 export function authHeader(token: string): string {
-  return `Basic ${Buffer.from(`openpi:${token}`).toString('base64')}`
+  return `Basic ${Buffer.from(`coca:${token}`).toString('base64')}`
 }
 
 export async function startProxy(

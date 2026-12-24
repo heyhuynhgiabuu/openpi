@@ -30,7 +30,7 @@ describe('codingTools write wrapper diff stats', () => {
   it('emits created/added/removed for newly created files and overwrites', async () => {
     const dir = makeTempDir('openpi-write-stats-')
     const ws = makeTempDir('openpi-write-ws-')
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const faux = fauxProvider()
     faux.setResponses([
       fauxAssistantMessage(

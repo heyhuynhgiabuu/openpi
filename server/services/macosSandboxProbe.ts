@@ -54,7 +54,7 @@ export function probeMacosSandbox(options: ProbeMacosSandboxOptions = {}): Sandb
 
   let probeBase: string | null = null
   try {
-    probeBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-sb-probe-')))
+    probeBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coca-sb-probe-')))
     const allowedDir = path.join(probeBase, 'allowed')
     const deniedDir = path.join(probeBase, 'denied')
     fs.mkdirSync(allowedDir, { recursive: true })

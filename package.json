@@ -6,8 +6,7 @@
   "license": "MIT",
   "author": "Coca contributors",
   "bin": {
-    "coca": "out/cli/index.js",
-    "openpi": "out/cli/index.js"
+    "coca": "out/cli/index.js"
   },
   "type": "module",
   "scripts": {

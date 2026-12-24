@@ -51,7 +51,7 @@ export function probeLinuxSandbox(options: ProbeLinuxSandboxOptions = {}): Sandb
   const shell = resolveLinuxShell()
   let probeBase: string | null = null
   try {
-    probeBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-bwrap-probe-')))
+    probeBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coca-bwrap-probe-')))
     const allowedDir = path.join(probeBase, 'allowed')
     const deniedDir = path.join(probeBase, 'denied')
     const secretDir = path.join(probeBase, 'secret-dir')

@@ -30,7 +30,7 @@ describe('Orchestrator post-abort deferred modelTools reconciliation', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'openpi-orch-abort-'))
     dirs.push(root)
     const cwd = path.join(root, 'ws')
-    const dbPath = path.join(root, 'openpi.sqlite')
+    const dbPath = path.join(root, 'coca.sqlite')
     mkdirSync(cwd, { recursive: true })
 
     const makeModels = () => {

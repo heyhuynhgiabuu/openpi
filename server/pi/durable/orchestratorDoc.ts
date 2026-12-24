@@ -9,16 +9,16 @@ import {
 import { isDirectOrchestratorSlots } from '../../../src/lib/ipc/orchestrator'
 
 /**
- * Durable per-conversation state and transaction helpers for opt-in `openpi.orchestrator` mode.
+ * Durable per-conversation state and transaction helpers for opt-in `coca.orchestrator` mode.
  * Uses `type` (not `interface`) for `OrchestratorState` because `defineDoc<T extends JsonObject>`
  * requires index-signature compatibility with `JsonObject`.
  */
 
-export const ORCHESTRATOR_EXTENSION_NAME = 'openpi.orchestrator'
+export const ORCHESTRATOR_EXTENSION_NAME = 'coca.orchestrator'
 export const EXIT_PLAN_MODE_TOOL = 'exit_plan_mode'
 export const ENTER_PLAN_MODE_TOOL = 'enter_plan_mode'
 export const DEFAULT_REVIEW_CADENCE = 25
-export const ORCHESTRATOR_REVIEW_ENTRY_KIND = 'openpi.orchestrator.review'
+export const ORCHESTRATOR_REVIEW_ENTRY_KIND = 'coca.orchestrator.review'
 
 export const PLAN_MODE_HIDDEN_TOOLS = [
   'write',
@@ -60,7 +60,7 @@ export type OrchestratorState = {
 }
 
 export const OrchestratorDoc = defineDoc<OrchestratorState>({
-  kind: 'openpi.orchestrator.state',
+  kind: 'coca.orchestrator.state',
   version: 1,
   scope: 'conversation',
   history: 'latest',

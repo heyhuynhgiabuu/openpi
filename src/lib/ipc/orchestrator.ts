@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * Shared Zod schemas & types for opt-in `openpi.orchestrator` mode across IPC,
+ * Shared Zod schemas & types for opt-in `coca.orchestrator` mode across IPC,
  * preload, durable main host, and SolidJS renderer.
  */
 

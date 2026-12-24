@@ -35,7 +35,7 @@ afterEach(() => {
 describe('permissionStore — SQLite persistence, normalization & precedence', () => {
   it('defaults to scoped for local & remote, persists mode changes and CRUD rules', async () => {
     const dir = makeTempDir('openpi-perm-store-')
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const unified = await openUnifiedDatabase(dbPath)
     try {
       const index = await SessionIndexStore.open(unified.db)
@@ -150,12 +150,12 @@ describe('permissionStore — SQLite persistence, normalization & precedence', (
     expect(matchPermissionRule(rules, 'local', 'file_read', file)).toBe('ask')
   })
 
-  it('hard-blocks registered userData / openpi.sqlite paths even inside a workspace', () => {
+  it('hard-blocks registered userData / coca.sqlite paths even inside a workspace', () => {
     const userData = makeTempDir('openpi-userdata-')
     registerHardProtectedRoots([userData])
 
-    const dbFile = path.join(userData, 'openpi.sqlite')
-    const walFile = path.join(userData, 'openpi.sqlite-wal')
+    const dbFile = path.join(userData, 'coca.sqlite')
+    const walFile = path.join(userData, 'coca.sqlite-wal')
     const knownHosts = path.join(userData, 'ssh_known_hosts')
 
     expect(isHardBlocked(dbFile)).toBe(true)
@@ -163,7 +163,7 @@ describe('permissionStore — SQLite persistence, normalization & precedence', (
     expect(isHardBlocked(knownHosts)).toBe(true)
     expect(checkProtectedPath(dbFile, userData)).toMatchObject({
       level: 'hard',
-      rule: 'openpi-app-data',
+      rule: 'coca-app-data',
     })
   })
 
@@ -231,7 +231,7 @@ describe('permissionStore — SQLite persistence, normalization & precedence', (
 
   it('deduplicates concurrent addRule calls via serialized upsert + unique index', async () => {
     const dir = makeTempDir('openpi-perm-parallel-add-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -284,7 +284,7 @@ describe('permissionStore — SQLite persistence, normalization & precedence', (
 
   it('persists local network_host Allow/Deny rules and rejects ask action or remote scope', async () => {
     const dir = makeTempDir('openpi-perm-net-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

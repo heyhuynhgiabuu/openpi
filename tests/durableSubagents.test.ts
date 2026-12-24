@@ -64,7 +64,7 @@ describe('subagent preset discovery', () => {
     expect(trusted).toHaveLength(1)
     expect(trusted[0]?.description).toBe('Project reviewer')
 
-    const subagentsExt = defineExtension({ name: 'openpi.subagents' })
+    const subagentsExt = defineExtension({ name: 'coca.subagents' })
     const readTool = defineTool({
       name: 'read',
       description: 'read',
@@ -88,7 +88,7 @@ describe('subagent preset discovery', () => {
   })
 })
 
-describe('native openpi.subagents durable extension', () => {
+describe('native coca.subagents durable extension', () => {
   it('runs a foreground subagent in a child conversation with preset tool restrictions', async () => {
     const { agentDir, workspace } = makeEnv()
     writeFileSync(
@@ -266,7 +266,7 @@ describe('native openpi.subagents durable extension', () => {
       )
       expect(snap.status).toBe('idle')
       expect(snap.subagents.find((s) => s.name === 'parked-worker')).toMatchObject({
-        kind: 'openpi.subagent.anchor',
+        kind: 'coca.subagent.anchor',
       })
     } finally {
       await harness.close()

@@ -94,7 +94,7 @@ describe('daemon PR 3A live HTTP/RPC/SSE integration', () => {
       host: '127.0.0.1',
       port: 0,
       keyFile,
-      env: { ...process.env, HOME: dataDir, USERPROFILE: dataDir, OPENPI_KEY_FILE: keyFile },
+      env: { ...process.env, HOME: dataDir, USERPROFILE: dataDir, COCA_KEY_FILE: keyFile },
       controlEnabled: true,
       controlSocket: false,
       uiMode: 'none',

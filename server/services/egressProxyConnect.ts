@@ -170,7 +170,7 @@ export async function handleAllowedConnect(ctx: ConnectTunnelContext): Promise<v
         ctx.clientSocket,
         '403 Forbidden',
         `Blocked ${ctx.host}: ${error.message}`,
-        [['X-OpenPi-Blocked-Host', ctx.host]]
+        [['X-Coca-Blocked-Host', ctx.host]]
       )
       return
     }

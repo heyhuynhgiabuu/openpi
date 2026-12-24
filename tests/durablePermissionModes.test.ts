@@ -50,7 +50,7 @@ describe('durablePermissionModes — Strict / Scoped / YOLO, hard locks & parall
     fs.writeFileSync(outside, 'secret-outside')
     registerHardProtectedRoots([userData])
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -103,13 +103,13 @@ describe('durablePermissionModes — Strict / Scoped / YOLO, hard locks & parall
       )
       expect(yoloOutside.kind).toBe('allow')
 
-      // ...but STILL hard-blocks userData/openpi.sqlite, curl|sh, and explicit Deny rules!
+      // ...but STILL hard-blocks userData/coca.sqlite, curl|sh, and explicit Deny rules!
       const yoloDb = await planUnifiedPolicy(
         {
           type: 'toolCall',
           id: 'c6',
           name: 'read',
-          arguments: { path: path.join(userData, 'openpi.sqlite') },
+          arguments: { path: path.join(userData, 'coca.sqlite') },
         },
         { workspacePath: ws, mode: 'yolo', permissionStore: store }
       )
@@ -149,7 +149,7 @@ describe('durablePermissionModes — Strict / Scoped / YOLO, hard locks & parall
     fs.mkdirSync(ws, { recursive: true })
     fs.writeFileSync(outside, 'shared-outside-content')
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

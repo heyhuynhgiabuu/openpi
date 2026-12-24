@@ -162,7 +162,7 @@ describe('subagent compartmentalization — out-of-band policy bounds & scoped p
       '---\nname: reviewer\nreadonly: true\n---\nAudit only.\n'
     )
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -309,7 +309,7 @@ describe('subagent compartmentalization — out-of-band policy bounds & scoped p
       ].join('\n')
     )
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

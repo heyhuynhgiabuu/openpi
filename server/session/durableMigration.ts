@@ -10,7 +10,7 @@ import type { SessionIndexStore } from './sessionIndex'
 
 /**
  * Stage 3.3 one-time idempotent migrations in Electron Main:
- * 1. JSONL v3 sessions -> unified `openpi.sqlite` durable conversations (originals untouched).
+ * 1. JSONL v3 sessions -> unified `coca.sqlite` durable conversations (originals untouched).
  * 2. One-way `~/.pi/agent/auth.json` -> `SafeStorageCredentialStore` (originals untouched,
  *    fail-closed when OS encryption is unavailable, surfaces `ROTATING_OAUTH_WARNING`).
  */
@@ -122,7 +122,7 @@ export async function migrateJsonlSessionsOnce(options: {
   if (imported > 0) {
     log?.(
       'info',
-      `[migration] imported ${imported} legacy JSONL session(s) into unified openpi.sqlite (originals preserved)`
+      `[migration] imported ${imported} legacy JSONL session(s) into unified coca.sqlite (originals preserved)`
     )
   }
   return { alreadyDone: false, imported, skipped, failed }

@@ -92,7 +92,7 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
         {
           id: 14 as unknown as EntryId,
           conversationId: convId,
-          kind: 'openpi.bash',
+          kind: 'coca.bash',
           data: { command: 'echo hi', output: 'hi\n', exitCode: 0, timestamp: 1300 },
         },
       ],
@@ -136,7 +136,7 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
       tasks: {
         '60': {
           id: 60 as unknown as TaskId,
-          kind: 'openpi.subagent.anchor',
+          kind: 'coca.subagent.anchor',
           conversationId: convId,
           background: true,
           abortRequested: false,
@@ -145,7 +145,7 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
         },
         '61': {
           id: 61 as unknown as TaskId,
-          kind: 'openpi.subagent.worker',
+          kind: 'coca.subagent.worker',
           conversationId: 2 as unknown as ConversationView['conversation']['id'],
           owner: 60 as unknown as TaskId,
           background: false,
@@ -155,7 +155,7 @@ describe('viewProjector + chord/delta round-trip (Stage 3.2)', () => {
         },
         '99': {
           id: 99 as unknown as TaskId,
-          kind: 'openpi.subagent.anchor',
+          kind: 'coca.subagent.anchor',
           conversationId: 999 as unknown as ConversationView['conversation']['id'],
           background: false,
           abortRequested: false,

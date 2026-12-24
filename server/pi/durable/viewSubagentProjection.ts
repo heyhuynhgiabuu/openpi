@@ -32,7 +32,7 @@ function reconcileTerminalStatus(
 }
 
 function isSubagentTaskNode(node: TaskGraphNode): boolean {
-  return node.kind.startsWith('openpi.subagent') || node.conversations.length > 0
+  return node.kind.startsWith('coca.subagent') || node.conversations.length > 0
 }
 
 function isRegistryState(
@@ -117,7 +117,7 @@ export function projectSubagents(
     const regEntry =
       byAnchorTask.get(taskId) ??
       childConversationIds.map((cid) => byChildConv.get(cid)).find((e) => e !== undefined)
-    if (regEntry?.status === 'stopped' && node.kind === 'openpi.subagent.anchor') continue
+    if (regEntry?.status === 'stopped' && node.kind === 'coca.subagent.anchor') continue
 
     const primaryChild = childConversationIds[0]
     const fgEntry =
@@ -175,7 +175,7 @@ export function projectSubagents(
     const status = reconcileTerminalStatus(run, hint)
     const projected: OpenPiSubagentNode = {
       taskId,
-      kind: 'openpi.subagent.foreground',
+      kind: 'coca.subagent.foreground',
       conversationId: rootConversationId,
       childConversationIds: [childConvId],
       status,
@@ -211,7 +211,7 @@ export function projectSubagents(
           : 'completed'
     const projected: OpenPiSubagentNode = {
       taskId: -hint.entryId,
-      kind: 'openpi.subagent.foreground',
+      kind: 'coca.subagent.foreground',
       conversationId: rootConversationId,
       childConversationIds: [childConvId],
       status,

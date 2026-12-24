@@ -34,8 +34,8 @@ function orchestratorSectionText(ctx: TranscriptContext): string {
   let active = ''
   for (const msg of ctx.messages) {
     if (msg.role !== 'system' || !msg.sections) continue
-    if (Object.hasOwn(msg.sections, 'openpi-orchestrator')) {
-      active = msg.sections['openpi-orchestrator'] ?? ''
+    if (Object.hasOwn(msg.sections, 'coca-orchestrator')) {
+      active = msg.sections['coca-orchestrator'] ?? ''
     }
   }
   return active
@@ -77,7 +77,7 @@ function openTestHarness(models: ReturnType<typeof createModels>, withPolicy = f
   })
 }
 
-describe('openpi.orchestrator mid-execution steer hand-back & reconfigure safety', () => {
+describe('coca.orchestrator mid-execution steer hand-back & reconfigure safety', () => {
   it('hands back to Planner on user steer during execution, preserves pendingReview across read tools, and clears afterRun', async () => {
     const cwd = makeTempDir()
     const { models, faux } = setupModels()

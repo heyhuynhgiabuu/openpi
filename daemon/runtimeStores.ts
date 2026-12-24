@@ -56,7 +56,7 @@ export async function openDaemonCoreStores(params: {
   onOpenedDb: (db: UnifiedDatabase) => void
 }): Promise<OpenedDaemonStores> {
   registerHardProtectedRoots(knownProtectedDataRoots(params.dataDir, { platform: params.platform }))
-  const unifiedDb = await openUnifiedDatabase(path.join(params.dataDir, 'openpi.sqlite'), {
+  const unifiedDb = await openUnifiedDatabase(path.join(params.dataDir, 'coca.sqlite'), {
     recoverOnCorrupt: false,
     onWarn: (message) => params.log('warn', message),
   })

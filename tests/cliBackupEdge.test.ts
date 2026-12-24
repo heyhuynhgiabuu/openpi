@@ -31,7 +31,7 @@ function writePrivate(filePath: string, content: string): void {
 
 function seedInDataKeyDir(keyHex: string): string {
   const dataDir = makeDir()
-  const db = new DatabaseSync(path.join(dataDir, 'openpi.sqlite'))
+  const db = new DatabaseSync(path.join(dataDir, 'coca.sqlite'))
   db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1);')
   db.close()
   const keyPath = path.join(dataDir, 'master.key')
@@ -96,7 +96,7 @@ describe('openpi backup & restore security edges', () => {
     expect(res.notices.join('\n')).toContain('daemon.json:keyFile still points to')
   })
 
-  it('rejects tampered master.key.enc and rogue openpi.sqlite-wal in backupDir', async () => {
+  it('rejects tampered master.key.enc and rogue coca.sqlite-wal in backupDir', async () => {
     const dataDir = seedInDataKeyDir(randomBytes(32).toString('hex'))
     const bakDir = path.join(makeDir(), 'bak-wal')
     await createBackup({
@@ -121,8 +121,8 @@ describe('openpi backup & restore security edges', () => {
     ).rejects.toThrow(/SHA-256 mismatch/)
     fs.writeFileSync(encPath, origEnc)
 
-    // Corrupt openpi.sqlite bytes while placing a valid WAL sidecar (manifest updated to corrupt db).
-    const dbPath = path.join(bakDir, 'openpi.sqlite')
+    // Corrupt coca.sqlite bytes while placing a valid WAL sidecar (manifest updated to corrupt db).
+    const dbPath = path.join(bakDir, 'coca.sqlite')
     fs.writeFileSync(dbPath, Buffer.from('corrupt-db-bytes'))
     fs.writeFileSync(`${dbPath}-wal`, Buffer.from('fake-wal'))
     const manifestPath = path.join(bakDir, 'manifest.json')
@@ -130,7 +130,7 @@ describe('openpi backup & restore security edges', () => {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
       files: Array<{ path: string; sha256: string; bytes: number }>
     }
-    const dbEntry = manifest.files.find((f) => f.path === 'openpi.sqlite')
+    const dbEntry = manifest.files.find((f) => f.path === 'coca.sqlite')
     if (dbEntry) Object.assign(dbEntry, sha256File(dbPath))
     fs.writeFileSync(manifestPath, JSON.stringify(manifest))
     await expect(
@@ -141,7 +141,7 @@ describe('openpi backup & restore security edges', () => {
         version: '0.11.1',
       })
     ).rejects.toThrow()
-    expect(fs.existsSync(path.join(bakDir, 'openpi.sqlite-shm'))).toBe(false)
+    expect(fs.existsSync(path.join(bakDir, 'coca.sqlite-shm'))).toBe(false)
   })
 
   it('reports preRestoreDir when target is concurrently recreated during swap failure', async () => {
@@ -184,7 +184,7 @@ describe('openpi backup & restore security edges', () => {
   it('warns when restored daemon.json omits keyFile for an in_data_dir key', async () => {
     const keyHex = randomBytes(32).toString('hex')
     const dataDir = makeDir()
-    const db = new DatabaseSync(path.join(dataDir, 'openpi.sqlite'))
+    const db = new DatabaseSync(path.join(dataDir, 'coca.sqlite'))
     db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY);')
     db.close()
     const keyPath = path.join(dataDir, 'master.key')
@@ -197,7 +197,7 @@ describe('openpi backup & restore security edges', () => {
       destDir: bakDir,
       includeKey: true,
       passphrase: 'strong-passphrase-1',
-      env: { OPENPI_KEY_FILE: keyPath },
+      env: { COCA_KEY_FILE: keyPath },
       version: '0.11.1',
     })
     expect(readAndValidateManifest(bakDir).keyLocation).toBe('in_data_dir')
@@ -229,7 +229,7 @@ describe('openpi backup & restore security edges', () => {
 
   it('captures committed rows residing only in WAL without copying WAL sidecars', async () => {
     const dataDir = makeDir()
-    const dbPath = path.join(dataDir, 'openpi.sqlite')
+    const dbPath = path.join(dataDir, 'coca.sqlite')
     const writer = new DatabaseSync(dbPath)
     writer.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;')
     writer.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);')
@@ -247,20 +247,20 @@ describe('openpi backup & restore security edges', () => {
 
       expect(fs.statSync(`${dbPath}-wal`).size).toBeGreaterThan(0)
       const plainCopyDir = makeDir('openpi-plain-')
-      fs.copyFileSync(dbPath, path.join(plainCopyDir, 'openpi.sqlite'))
-      const plainDb = new DatabaseSync(path.join(plainCopyDir, 'openpi.sqlite'), { readOnly: true })
+      fs.copyFileSync(dbPath, path.join(plainCopyDir, 'coca.sqlite'))
+      const plainDb = new DatabaseSync(path.join(plainCopyDir, 'coca.sqlite'), { readOnly: true })
       const plainRows = plainDb.prepare('SELECT name FROM items').all() as Array<{ name: string }>
       plainDb.close()
       expect(plainRows.some((r) => r.name === 'wal-only-row')).toBe(false)
 
       const bakDir = path.join(makeDir(), 'bak-wal-rows')
       await createBackup({ dataDir, destDir: bakDir, version: '0.11.1' })
-      expect(fs.existsSync(path.join(bakDir, 'openpi.sqlite-wal'))).toBe(false)
-      expect(fs.existsSync(path.join(bakDir, 'openpi.sqlite-shm'))).toBe(false)
+      expect(fs.existsSync(path.join(bakDir, 'coca.sqlite-wal'))).toBe(false)
+      expect(fs.existsSync(path.join(bakDir, 'coca.sqlite-shm'))).toBe(false)
 
       const targetDir = path.join(makeDir(), 'restored-wal')
       await restoreBackup({ backupDir: bakDir, targetDir, version: '0.11.1' })
-      const restoredDb = new DatabaseSync(path.join(targetDir, 'openpi.sqlite'), { readOnly: true })
+      const restoredDb = new DatabaseSync(path.join(targetDir, 'coca.sqlite'), { readOnly: true })
       const restoredRows = restoredDb.prepare('SELECT name FROM items').all() as Array<{
         name: string
       }>

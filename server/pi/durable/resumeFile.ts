@@ -7,12 +7,12 @@ import { z } from 'zod'
  * sidebar reads. To resume one after a restart, the sidecar has to find that store again: its id
  * (the store is a directory named after it) and which conversations of it make up the session.
  *
- * Both are written on the `session` header line, under `openpi.durable`. They are additive fields:
+ * Both are written on the `session` header line, under `coca.durable`. They are additive fields:
  * a v3 file without them is a session the SDK path wrote (or one from before this slice), and the
  * SDK ignores what it does not read.
  */
 
-export const DURABLE_HEADER_KEY = 'openpi.durable'
+export const DURABLE_HEADER_KEY = 'coca.durable'
 
 /** What the export is asked for; the counts below are derived from the lines it writes. */
 export interface DurableHeader {

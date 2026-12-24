@@ -1,6 +1,6 @@
 /**
  * remoteAskQuestionHttp.test.ts — HTTP end-to-end tests for bridging
- * `openpi.ask` (`ask_question`) gates over `/api/gates/:id/{approve,deny}`.
+ * `coca.ask` (`ask_question`) gates over `/api/gates/:id/{approve,deny}`.
  */
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'

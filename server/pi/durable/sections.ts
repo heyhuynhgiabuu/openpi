@@ -98,7 +98,7 @@ export function memorySection(files: DurableCustomizations['memoryFiles']): Prom
 /** The customizations extension, built from already-discovered resources. */
 export function customizationsExtension(found: DurableCustomizations): Extension<ToolRegistration> {
   return defineExtension({
-    name: 'openpi.customizations',
+    name: 'coca.customizations',
     sections: [
       contextFilesSection(found.contextFiles),
       memorySection(found.memoryFiles),
@@ -116,7 +116,7 @@ export function dynamicCustomizationsExtension(
   ) => Promise<DurableCustomizations>
 ): Extension<ToolRegistration> {
   return defineExtension({
-    name: 'openpi.customizations',
+    name: 'coca.customizations',
     sections: [
       section('context_files', async (input, context) => {
         const found = await resolve(input.agent.cwd, {

@@ -3,7 +3,7 @@ import type { Storage } from '@earendil-works/pi-durable'
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
 
 /**
- * Open durable storage on an existing shared `SqliteDatabase` adapter (unified `openpi.sqlite`)
+ * Open durable storage on an existing shared `SqliteDatabase` adapter (unified `coca.sqlite`)
  * with an isolated table prefix (`pi_` by default). Callers must pass a non-closing adapter view
  * if host tables share the same underlying SQLite connection.
  */

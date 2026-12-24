@@ -127,7 +127,7 @@ describe('stdio MCP sandbox confinement', () => {
       })
     ).toThrow(/symlink|unsafe/i)
 
-    // Pre-planted symlink at deterministic openpi-sb-<hash>/cache MUST throw too.
+    // Pre-planted symlink at deterministic coca-sb-<hash>/cache MUST throw too.
     const cacheSymBase = makeTempDir('coca-mcp-cachesym-')
     const seeded = wrapStdioMcpCommand({
       name: 'cache-sym',

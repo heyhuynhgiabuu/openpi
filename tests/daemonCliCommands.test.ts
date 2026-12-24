@@ -91,7 +91,7 @@ describe('daemon/cliCommands', () => {
       env: { HOME: dataDir },
       stdout: () => undefined,
     })
-    const env = { HOME: dataDir, OPENPI_DATA_DIR: dataDir, OPENPI_KEY_FILE: keyPath }
+    const env = { HOME: dataDir, COCA_DATA_DIR: dataDir, COCA_KEY_FILE: keyPath }
 
     // Rejects argv secret and empty stdin.
     await expect(
@@ -111,13 +111,13 @@ describe('daemon/cliCommands', () => {
     ).rejects.toThrow(/4096/)
     await expect(
       runAuthCommand('set-key', ['openai'], {
-        env: { HOME: dataDir, OPENPI_DATA_DIR: dataDir },
+        env: { HOME: dataDir, COCA_DATA_DIR: dataDir },
         readStdin: async () => 'sk-valid',
       })
     ).rejects.toThrow(/COCA_KEY_FILE=/)
 
     // Seed disconnected pref so we verify set-key clears it.
-    const preDb = await openUnifiedDatabase(path.join(dataDir, 'openpi.sqlite'))
+    const preDb = await openUnifiedDatabase(path.join(dataDir, 'coca.sqlite'))
     const preIndex = await SessionIndexStore.open(preDb.db)
     await preIndex.setPref(AUTH_DISCONNECTED_PREF_KEY, JSON.stringify(['openai']))
     await preDb.close()
@@ -142,7 +142,7 @@ describe('daemon/cliCommands', () => {
     })
     expect(out.join('\n')).not.toContain(secret)
 
-    const verifyDb = await openUnifiedDatabase(path.join(dataDir, 'openpi.sqlite'))
+    const verifyDb = await openUnifiedDatabase(path.join(dataDir, 'coca.sqlite'))
     try {
       const row = await verifyDb.db.get<{ payload: Uint8Array }>(
         'SELECT payload FROM provider_credentials WHERE provider_id = ?',
@@ -184,7 +184,7 @@ describe('daemon/cliCommands', () => {
     })
     const authPath = path.join(agentDir, 'auth.json')
     fs.writeFileSync(authPath, authJson)
-    const env = { HOME: dataDir, OPENPI_DATA_DIR: dataDir, OPENPI_KEY_FILE: keyPath }
+    const env = { HOME: dataDir, COCA_DATA_DIR: dataDir, COCA_KEY_FILE: keyPath }
 
     const out: string[] = []
     const err: string[] = []
@@ -213,7 +213,7 @@ describe('daemon/cliCommands', () => {
   it('workspace add enforces daemon.lock and registers canonical local directory', async () => {
     const dataDir = makeDir()
     const wsDir = makeDir('openpi-cli-ws-')
-    const env = { HOME: dataDir, OPENPI_DATA_DIR: dataDir }
+    const env = { HOME: dataDir, COCA_DATA_DIR: dataDir }
     const live = acquireDaemonLock(dataDir, { version: '0.11.1' })
     try {
       await expect(runWorkspaceAddCommand([wsDir], { env })).rejects.toThrow(/already using/)

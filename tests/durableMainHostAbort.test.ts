@@ -61,7 +61,7 @@ describe('DurableMainHost commandChain serialization & immediate abort bypass', 
 
   beforeEach(() => {
     rootDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-cmd-abort-')))
-    dbPath = path.join(rootDir, 'openpi.sqlite')
+    dbPath = path.join(rootDir, 'coca.sqlite')
     agentDir = path.join(rootDir, 'agent')
     workspace = path.join(rootDir, 'ws')
     fs.mkdirSync(agentDir, { recursive: true })

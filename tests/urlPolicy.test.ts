@@ -18,7 +18,7 @@ describe('userNavigationAllowed', () => {
     'data:text/html,<h1>x</h1>',
     'chrome://settings',
     'devtools://devtools/bundled/inspector.html',
-    'openpi-preview://abc/page.html',
+    'coca-preview://abc/page.html',
     'ftp://example.com',
     'localfile:///?path=/etc/hosts',
   ])('blocks %s', (url) => {

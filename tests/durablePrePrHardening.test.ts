@@ -28,10 +28,10 @@ afterEach(() => {
 })
 
 describe('Pre-PR P1 hardening regressions', () => {
-  it('Finding 1: subagent buildChildAgentChange + reconciler preserve openpi.subagents removal and foreign MCP isolation', async () => {
+  it('Finding 1: subagent buildChildAgentChange + reconciler preserve coca.subagents removal and foreign MCP isolation', async () => {
     const registry = createRegistry()
     const subagentsExt = defineExtension({ name: SUBAGENTS_EXTENSION_NAME })
-    const foreignMcpB = defineExtension({ name: 'openpi.mcp.ws_b.secret' })
+    const foreignMcpB = defineExtension({ name: 'coca.mcp.ws_b.secret' })
     registry.install(subagentsExt)
     registry.install(foreignMcpB)
 
@@ -45,9 +45,9 @@ describe('Pre-PR P1 hardening regressions', () => {
         ? (change.extensions.remove ?? []).map((e) => e.name)
         : []
     expect(removedNames).toContain(SUBAGENTS_EXTENSION_NAME)
-    expect(removedNames).toContain('openpi.mcp.ws_b.secret')
+    expect(removedNames).toContain('coca.mcp.ws_b.secret')
 
-    // Reconciler must reconcile untracked child conversations AND keep openpi.subagents removed.
+    // Reconciler must reconcile untracked child conversations AND keep coca.subagents removed.
     const configured: Array<{ id: number; remove: string[] }> = []
     const makeConv = (id: number, ownerKind: 'ownerless' | 'task'): Conversation =>
       ({
@@ -68,7 +68,7 @@ describe('Pre-PR P1 hardening regressions', () => {
     const childWorkspaces = new Map<number, string>([[42, '/ws-a']])
     const reconciler = createMcpIsolationReconciler({
       registry,
-      foreignMcpExtensionsFor: (cwd) => (cwd === '/ws-a' ? ['openpi.mcp.ws_b.secret'] : []),
+      foreignMcpExtensionsFor: (cwd) => (cwd === '/ws-a' ? ['coca.mcp.ws_b.secret'] : []),
       childWorkspaces,
       getConversation: async (id) => (id === 42 ? childConv : undefined),
       ctx: BACKGROUND_CONTEXT,
@@ -78,7 +78,7 @@ describe('Pre-PR P1 hardening regressions', () => {
     expect(configured).toHaveLength(1)
     expect(configured[0]?.id).toBe(42)
     expect(configured[0]?.remove).toEqual(
-      expect.arrayContaining([SUBAGENTS_EXTENSION_NAME, 'openpi.mcp.ws_b.secret'])
+      expect.arrayContaining([SUBAGENTS_EXTENSION_NAME, 'coca.mcp.ws_b.secret'])
     )
   })
 
@@ -150,10 +150,10 @@ describe('Pre-PR P1 hardening regressions', () => {
 
       expect(diagnostics.some((d) => d.message.includes('does not exist'))).toBe(false)
       const globalExtName = mcpExtensionName('shared')
-      // Disabled & overridden workspaces exclude global `openpi.mcp.shared` so it cannot shadow.
+      // Disabled & overridden workspaces exclude global `coca.mcp.shared` so it cannot shadow.
       expect(ctrl.foreignExtensionsFor(wsDisable)).toContain(globalExtName)
       expect(ctrl.foreignExtensionsFor(wsOverride)).toContain(globalExtName)
-      // Unrelated workspace keeps global `openpi.mcp.shared` active (not in foreign list).
+      // Unrelated workspace keeps global `coca.mcp.shared` active (not in foreign list).
       expect(ctrl.foreignExtensionsFor(wsDefault)).not.toContain(globalExtName)
     } finally {
       await ctrl.close()

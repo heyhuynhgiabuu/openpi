@@ -37,7 +37,7 @@ describe('coca.search edge regressions (SQL join, archived pre-LIMIT, !piExists 
     fs.mkdirSync(ws, { recursive: true })
     const symlinkWs = path.join(dir, 'ws-link')
     fs.symlinkSync(ws, symlinkWs, process.platform === 'win32' ? 'junction' : 'dir')
-    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openNodeSqliteDatabase(path.join(dir, 'coca.sqlite'))
     try {
       await runMigrations(db)
       await db.exec(
@@ -206,7 +206,7 @@ describe('coca.search edge regressions (SQL join, archived pre-LIMIT, !piExists 
     const wsB = path.join(dir, 'wsB')
     fs.mkdirSync(wsA, { recursive: true })
     fs.mkdirSync(wsB, { recursive: true })
-    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openNodeSqliteDatabase(path.join(dir, 'coca.sqlite'))
     try {
       await runMigrations(db)
       await db.exec(

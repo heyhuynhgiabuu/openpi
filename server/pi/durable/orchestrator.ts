@@ -44,7 +44,7 @@ export {
 }
 
 /**
- * Opt-in first-party `openpi.orchestrator` durable extension:
+ * Opt-in first-party `coca.orchestrator` durable extension:
  * Antigravity-style single-conversation Planner ↔ Executor routing with deferred sequential
  * phase-transition tools, turn-cadence review steer, and automatic reset to plan mode.
  */
@@ -187,7 +187,7 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
     },
   })
 
-  const promptSection = section('openpi-orchestrator', async (input, context) => {
+  const promptSection = section('coca-orchestrator', async (input, context) => {
     const [policySnap, orch] = await Promise.all([
       input.read.snapshot(ConversationPolicyDoc, input.conversationId, context),
       input.read.snapshot(OrchestratorDoc, input.conversationId, context),

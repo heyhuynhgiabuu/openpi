@@ -20,7 +20,7 @@ describe('durableActivity — subagent prompt roll-up without sessions row (Inva
   it('attributes parked subagent gate to root conversation via resolveSubagentOwnership', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-subagent-activity-'))
     tempDirs.push(dir)
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const sessionIndex = await SessionIndexStore.open(unified.db)
       // Root conversation 1 exists in `sessions`; subagent child 99 does NOT (Invariant #4).

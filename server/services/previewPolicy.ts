@@ -3,7 +3,7 @@
  * Zero `electron` imports.
  */
 
-export const PREVIEW_SCHEME = 'openpi-preview'
+export const PREVIEW_SCHEME = 'coca-preview'
 export const MAX_PREVIEW_SLOTS = 32
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 

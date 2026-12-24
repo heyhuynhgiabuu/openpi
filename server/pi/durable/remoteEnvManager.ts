@@ -41,7 +41,7 @@ export type WorkspaceEnvDocState = {
 
 /** Persisted per-conversation execution environment binding (survives restarts & forks). */
 export const WorkspaceEnvDoc = defineDoc<WorkspaceEnvDocState>({
-  kind: 'openpi.workspace.env',
+  kind: 'coca.workspace.env',
   version: 1,
   scope: 'conversation',
   history: 'latest',
@@ -234,7 +234,7 @@ export function createMultiExecutionEnvManager(
             env: {
               TERM: 'xterm-256color',
               COLORTERM: 'truecolor',
-              OPENPI_TERMINAL: '1',
+              COCA_TERMINAL: '1',
             },
             onData: onBytes,
           }),

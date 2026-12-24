@@ -218,7 +218,7 @@ describe('the durable runtime branch marker', () => {
   const entries = [
     entry('q1', null, { message: user }),
     entry('a1', 'q1', { message: { role: 'assistant', content: 'ok' } }),
-    entry('m', 'a1', { type: 'custom', customType: 'openpi.branch' }),
+    entry('m', 'a1', { type: 'custom', customType: 'coca.branch' }),
     entry('q3', 'm', { message: user }),
   ]
 

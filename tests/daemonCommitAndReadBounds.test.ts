@@ -21,7 +21,7 @@ function git(cwd: string, ...args: string[]): string {
 
 describe('subfolder commit diff scoping and bounded file preview reads', () => {
   it('excludes sibling files outside a subfolder workspace in getGitCommitDiff', async () => {
-    const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-commit-sub-')))
+    const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coca-commit-sub-')))
     dirs.push(repo)
     const appDir = path.join(repo, 'app')
     fs.mkdirSync(appDir, { recursive: true })

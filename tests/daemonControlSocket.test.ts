@@ -114,7 +114,7 @@ describe('daemon/controlSocket', () => {
       dataDir,
       port: 0,
       controlEnabled: true,
-      env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
+      env: { COCA_KEY_FILE: keyFile, HOME: dataDir },
       log: () => undefined,
     })
     running.push(daemon)

@@ -101,7 +101,7 @@ describe('Cloudflare Access Web expiry detection', () => {
   })
 
   it('keeps localStorage deviceToken and renders Reload action on CF expiry during boot', async () => {
-    localStorage.setItem('openpi:web:deviceToken', 'keep-this-token')
+    localStorage.setItem('coca:web:deviceToken', 'keep-this-token')
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -112,14 +112,14 @@ describe('Cloudflare Access Web expiry detection', () => {
     try {
       await screen.findByText(/Cloudflare Access session expired/i)
       expect(screen.getByRole('button', { name: 'Reload to sign in' })).toBeTruthy()
-      expect(localStorage.getItem('openpi:web:deviceToken')).toBe('keep-this-token')
+      expect(localStorage.getItem('coca:web:deviceToken')).toBe('keep-this-token')
     } finally {
       unmount()
     }
   })
 
   it('preserves localStorage deviceToken on boot-time HTML 401 from an edge proxy', async () => {
-    localStorage.setItem('openpi:web:deviceToken', 'keep-on-html-401')
+    localStorage.setItem('coca:web:deviceToken', 'keep-on-html-401')
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('<html>Edge Auth Required</html>', { status: 401 }))
@@ -127,7 +127,7 @@ describe('Cloudflare Access Web expiry detection', () => {
     const { unmount } = render(() => <WebBootstrap />)
     try {
       await screen.findByText(/Unable to connect to Coca Daemon/i)
-      expect(localStorage.getItem('openpi:web:deviceToken')).toBe('keep-on-html-401')
+      expect(localStorage.getItem('coca:web:deviceToken')).toBe('keep-on-html-401')
     } finally {
       unmount()
     }

@@ -181,7 +181,7 @@ function firstUserText(entries: readonly EntryRecord[]): string | null {
 }
 
 /** Entry kind of a session-name write; the exporter turns it into a JSONL v3 `session_info` line. */
-export const SESSION_NAME_KIND = 'openpi.session_name'
+export const SESSION_NAME_KIND = 'coca.session_name'
 
 const sessionNameData = z.object({ name: z.string() })
 

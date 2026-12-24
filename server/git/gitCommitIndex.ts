@@ -111,7 +111,7 @@ export async function commitFromIndex(
   commitArgs: string[]
 ): Promise<void> {
   const gitPath = gitLine(
-    await git.raw(['rev-parse', '--git-path', `openpi-commit-${randomUUID()}.index`])
+    await git.raw(['rev-parse', '--git-path', `coca-commit-${randomUUID()}.index`])
   )
   const tempIndex = path.resolve(cwd, gitPath)
   const top = gitLine(await git.raw(['rev-parse', '--show-toplevel']))

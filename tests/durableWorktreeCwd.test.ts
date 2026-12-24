@@ -75,7 +75,7 @@ describe('durable worktree cwd across re-open', () => {
     fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${repo}/.git/worktrees/wt\n`)
     const agentDir = path.join(rootDir, 'agent')
     fs.mkdirSync(agentDir, { recursive: true })
-    unified = await openUnifiedDatabase(path.join(rootDir, 'openpi.sqlite'))
+    unified = await openUnifiedDatabase(path.join(rootDir, 'coca.sqlite'))
     index = await SessionIndexStore.open(unified.db)
     host = createDurableMainHost({
       unifiedDb: unified,

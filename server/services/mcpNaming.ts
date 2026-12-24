@@ -24,7 +24,7 @@ export function mcpNamespace(server: string): string {
 /** Per-server durable extension name for isolated namespace registration. */
 export function mcpExtensionName(server: string, scopeTag?: string): string {
   const seg = uniqueServerSegment(server)
-  return scopeTag ? `openpi.mcp.${scopeTag}.${seg}` : `openpi.mcp.${seg}`
+  return scopeTag ? `coca.mcp.${scopeTag}.${seg}` : `coca.mcp.${seg}`
 }
 
 /** Tool name as the model and code-mode scripts see it: `mcp__<server>__<tool>`, sanitized. */

@@ -24,7 +24,7 @@ export const DAEMON_USAGE = `Usage: coca-daemon [options]
        coca-daemon workspace add <path> [--data-dir <path>]
 
 Options:
-  --data-dir <path>         Override COCA_DATA_DIR (legacy: OPENPI_DATA_DIR)
+  --data-dir <path>         Override COCA_DATA_DIR
   --host <addr>             Bind host (default: 127.0.0.1)
   --port <port>             Bind port (default: 8787; 0 for ephemeral)
   --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)

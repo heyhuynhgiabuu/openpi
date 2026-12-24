@@ -105,7 +105,7 @@ export function assertWebSearchConfigAllowed(
 }
 
 /**
- * Unconditional hard-invariant checks for `openpi.web` (evaluated across ALL modes including YOLO).
+ * Unconditional hard-invariant checks for `coca.web` (evaluated across ALL modes including YOLO).
  * Always reads `network_host` rules under `scope: 'local'` because `web_fetch`/`web_search`
  * execute on the desktop host network (even inside remote SSH conversations).
  */

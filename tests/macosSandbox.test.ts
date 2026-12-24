@@ -50,7 +50,7 @@ describe('macosSandbox profile & git-dir helpers', () => {
   })
 
   it('builds a Seatbelt profile with file-link/file-clone denies and hard roots last', () => {
-    const base = makeTempDir('openpi-sb-unit-')
+    const base = makeTempDir('coca-sb-unit-')
     const ws = path.join(base, 'my ws')
     const sbTmp = path.join(base, 'sb-tmp')
     const userData = path.join(base, 'userData')
@@ -73,7 +73,7 @@ describe('macosSandbox profile & git-dir helpers', () => {
   })
 
   it('rejects empty or root workspace paths', () => {
-    const tmp = makeTempDir('openpi-sb-root-')
+    const tmp = makeTempDir('coca-sb-root-')
     expect(() => buildMacosSeatbeltProfile({ workspacePath: '/', sandboxTmpDir: tmp })).toThrow(
       /root workspace/i
     )
@@ -83,7 +83,7 @@ describe('macosSandbox profile & git-dir helpers', () => {
   })
 
   it('resolves standard .git dirs and worktree gitdir + commondir', () => {
-    const base = makeTempDir('openpi-sb-git-')
+    const base = makeTempDir('coca-sb-git-')
     const repo = path.join(base, 'repo')
     const sub = path.join(repo, 'nested', 'dir')
     const wt = path.join(base, 'wt')
@@ -104,7 +104,7 @@ describe('macosSandbox profile & git-dir helpers', () => {
   })
 
   it('rejects symlinked sandbox temp directory replacement', () => {
-    const base = makeTempDir('openpi-sb-symlink-')
+    const base = makeTempDir('coca-sb-symlink-')
     const ws = path.join(base, 'ws')
     const tmpBase = path.join(base, 'tmp')
     const target = path.join(base, 'outside-target')
@@ -120,7 +120,7 @@ describe('macosSandbox profile & git-dir helpers', () => {
   })
 
   it('does not deny /dev/null when ~/.bash_history symlinks to /dev/null', () => {
-    const base = makeTempDir('openpi-sb-devnull-')
+    const base = makeTempDir('coca-sb-devnull-')
     const ws = path.join(base, 'ws')
     const sbTmp = path.join(base, 'sb-tmp')
     const home = path.join(base, 'home')
@@ -161,7 +161,7 @@ describe('createSandboxedExecutionEnv wrapper contract', () => {
   }
 
   it('passes through unchanged on unsupported platforms (win32)', async () => {
-    const ws = makeTempDir('openpi-sb-win32-')
+    const ws = makeTempDir('coca-sb-win32-')
     const { env: inner, execSpy } = makeStubEnv(ws)
     const sb = createSandboxedExecutionEnv(inner, { workspacePath: ws, platform: 'win32' })
     const res = await sb.exec('echo hi', undefined, BACKGROUND_CONTEXT)
@@ -170,7 +170,7 @@ describe('createSandboxedExecutionEnv wrapper contract', () => {
   })
 
   it('fails closed on darwin when probe is unhealthy without calling inner.exec', async () => {
-    const ws = makeTempDir('openpi-sb-fail-')
+    const ws = makeTempDir('coca-sb-fail-')
     const { env: inner, execSpy } = makeStubEnv(ws)
     const sb = createSandboxedExecutionEnv(inner, {
       workspacePath: ws,
@@ -201,7 +201,7 @@ describe('createSandboxedExecutionEnv wrapper contract', () => {
 
 describe.skipIf(process.platform !== 'darwin')('macOS kernel sandbox-exec enforcement', () => {
   it('enforces workspace writes, denies outside/secrets/APFS-CI/hardlink/clone, and preserves worktree git status', async () => {
-    const base = makeTempDir('openpi-sb-kernel-')
+    const base = makeTempDir('coca-sb-kernel-')
     const repo = path.join(base, 'repo')
     const wt = path.join(base, 'wt')
     const outside = path.join(base, 'outside')
@@ -213,7 +213,7 @@ describe.skipIf(process.platform !== 'darwin')('macOS kernel sandbox-exec enforc
     }
     fs.writeFileSync(path.join(fakeHome, '.ssh', 'id_rsa'), 'PRIVATE-KEY-FIXTURE')
     fs.writeFileSync(path.join(fakeHome, '.npmrc'), 'registry=https://registry.npmjs.org/\n')
-    fs.writeFileSync(path.join(userData, 'openpi.sqlite'), 'DB-FIXTURE')
+    fs.writeFileSync(path.join(userData, 'coca.sqlite'), 'DB-FIXTURE')
     registerHardProtectedRoots([userData])
 
     spawnSync('git', ['init', '-b', 'main'], { cwd: repo })
@@ -284,10 +284,10 @@ describe.skipIf(process.platform !== 'darwin')('macOS kernel sandbox-exec enforc
 
     // 5. Fake ~/.ssh and OpenPi userData hard root denied
     expect((await run(`cat "${fakeHome}/.ssh/id_rsa"`)).exitCode).not.toBe(0)
-    expect((await run(`cat "${userData}/openpi.sqlite"`)).exitCode).not.toBe(0)
+    expect((await run(`cat "${userData}/coca.sqlite"`)).exitCode).not.toBe(0)
 
     // 6. Nested sandbox-exec escape fails
-    const nestedCmd = `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /bin/bash -c 'cat "${userData}/openpi.sqlite"'`
+    const nestedCmd = `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /bin/bash -c 'cat "${userData}/coca.sqlite"'`
     expect((await run(nestedCmd)).exitCode).not.toBe(0)
 
     // 7. Worktree git status succeeds on stat-dirty file; git add / .git write denied

@@ -283,5 +283,5 @@ export async function loadMcpExtension(
   }
   return tools.length === 0
     ? { close, errors }
-    : { extension: defineExtension({ name: 'openpi.mcp', namespaces, tools }), close, errors }
+    : { extension: defineExtension({ name: 'coca.mcp', namespaces, tools }), close, errors }
 }

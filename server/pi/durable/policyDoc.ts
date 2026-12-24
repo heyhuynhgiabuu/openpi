@@ -43,7 +43,7 @@ export type PolicyGrantMeta =
   | { kind: 'file_write'; path: string; scope: PermissionScope }
 
 export const ConversationPolicyDoc = defineDoc<ConversationPolicyState>({
-  kind: 'openpi.policy.conversation',
+  kind: 'coca.policy.conversation',
   version: 1,
   scope: 'conversation',
   history: 'latest',
@@ -54,7 +54,7 @@ export const ConversationPolicyDoc = defineDoc<ConversationPolicyState>({
 
 /** Turn-scoped pre-apply skip flag (`fork: 'initial'` so forks never inherit it). */
 export const TurnPolicyDoc = defineDoc<TurnPolicyState>({
-  kind: 'openpi.policy.turn',
+  kind: 'coca.policy.turn',
   version: 1,
   scope: 'conversation',
   history: 'latest',
