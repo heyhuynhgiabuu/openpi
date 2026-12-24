@@ -25,7 +25,7 @@ export function createCocaArtifactExtension(store: ArtifactStore) {
       'Create or update a persisted sandboxed HTML artifact attached to this conversation. HTML executes in an opaque-origin iframe with network disabled (connect-src none). For state persistence across reloads, listen for { type: "coca:artifact:init", nonce, state } and post { type: "coca:artifact:setState", nonce, state } back to window.parent.',
     deferred: true,
     callers: ['model'],
-    replay: 'safe',
+    replay: 'unsafe',
     parameters: obj({
       title: str({ description: 'Short human-readable artifact title.', minLength: 1 }),
       html: str({ description: 'Complete self-contained HTML document (<= 2 MiB).' }),

@@ -27,6 +27,9 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   let didInit = false
   let currentState: unknown = {}
   let pendingSave: { id: string; state: unknown } | null = null
+  const unsavedById = new Map<string, unknown>()
+  const latestSeqById = new Map<string, number>()
+  let activeSaveCount = 0
   let inFlightSave: Promise<void> = Promise.resolve()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
@@ -41,15 +44,28 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const persistState = (id: string, nextState: unknown): Promise<void> => {
     const save = window.openpi?.setSandboxedArtifactState
     if (!save) return inFlightSave
+    const seq = (latestSeqById.get(id) ?? 0) + 1
+    latestSeqById.set(id, seq)
+    activeSaveCount += 1
     const next = inFlightSave.then(() =>
-      save(id, nextState)
+      Promise.resolve()
+        .then(() => save(id, nextState))
         .then(() => {
+          if (latestSeqById.get(id) === seq) {
+            unsavedById.delete(id)
+          }
           if (!disposed && props.artifactId === id) setSaveError(null)
         })
         .catch((err: unknown) => {
+          if (latestSeqById.get(id) === seq) {
+            unsavedById.set(id, nextState)
+          }
           if (!disposed && props.artifactId === id) {
             setSaveError(err instanceof Error ? err.message : 'Failed to save artifact state.')
           }
+        })
+        .finally(() => {
+          activeSaveCount -= 1
         })
     )
     inFlightSave = next
@@ -62,6 +78,14 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     pendingSave = null
     if (!pending) return inFlightSave
     return persistState(pending.id, pending.state)
+  }
+
+  const flushOrRetrySave = (id: string): Promise<void> => {
+    if (pendingSave) return flushPendingSave()
+    if (activeSaveCount === 0 && unsavedById.has(id)) {
+      return persistState(id, unsavedById.get(id))
+    }
+    return inFlightSave
   }
 
   const postToFrame = (type: string, state: unknown) => {
@@ -88,7 +112,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     void reloadTick()
     let cancelled = false
     setError(null)
-    setSaveError(null)
+    if (!unsavedById.has(id)) setSaveError(null)
     activeNonce = ''
     didInit = false
     const load = window.openpi?.getSandboxedArtifact
@@ -96,11 +120,15 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
       setError('Artifact bridge is unavailable.')
       return
     }
-    void flushPendingSave()
+    void flushOrRetrySave(id)
       .then(() => load(id))
       .then((loaded) => {
         if (disposed || cancelled) return
-        currentState = loaded.state === undefined ? {} : loaded.state
+        if (unsavedById.has(id)) {
+          currentState = unsavedById.get(id)
+        } else {
+          currentState = loaded.state === undefined ? {} : loaded.state
+        }
         activeNonce = createArtifactBridgeNonce()
         didInit = false
         setDetail(loaded)
@@ -146,8 +174,10 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
         <span class="fv-html-bar-status">
           <Shield size={12} strokeWidth={1.8} />
           <span>
-            {detail() ? `${detail()?.title} (v${detail()?.version})` : 'Sandboxed artifact'} ·
-            Network blocked
+            {detail()
+              ? `${detail()?.title} (v${detail()?.version}) · Sandboxed`
+              : 'Sandboxed artifact'}{' '}
+            · Fetch blocked
           </span>
         </span>
         <div class="flex items-center gap-1.5">

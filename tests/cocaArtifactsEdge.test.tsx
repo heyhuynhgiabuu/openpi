@@ -75,7 +75,7 @@ describe('coca.artifact R2 regression checks', () => {
   })
 
   it('waits for in-flight save before reload fetch and preserves saved null state', async () => {
-    let resolveSave!: () => void
+    let resolveSave: (() => void) | undefined
     let getCalls = 0
     const callOrder: string[] = []
     vi.stubGlobal('openpi', {
@@ -136,7 +136,7 @@ describe('coca.artifact R2 regression checks', () => {
     await waitFor(() => expect(callOrder).toContain('save:start'))
     expect(getCalls).toBe(1)
 
-    resolveSave()
+    resolveSave?.()
     await waitFor(() => expect(getCalls).toBe(2))
     expect(callOrder).toEqual(['get:1', 'save:start', 'save:end', 'get:2'])
   })
