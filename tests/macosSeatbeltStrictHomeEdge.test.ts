@@ -130,4 +130,45 @@ describe('macOS Seatbelt strictHomeReads edge hardening', () => {
       expect(wtStatus.status).toBe(0)
     }
   )
+
+  it.skipIf(process.platform !== 'darwin')(
+    'keeps extraReadOnlyDirs readable when nested inside hardProtectedRoots and a denied personal dir',
+    () => {
+      const home = makeTempDir('coca-seatbelt-att-')
+      const tmpBase = makeTempDir('coca-seatbelt-att-tmp-')
+      const docs = path.join(home, 'Documents')
+      const cocaDataDir = path.join(docs, 'coca-data')
+      const convAttachDir = path.join(cocaDataDir, 'attachments', 'conv-1')
+      const project = path.join(home, 'project')
+      for (const dir of [convAttachDir, project]) fs.mkdirSync(dir, { recursive: true })
+      const docSecret = path.join(docs, 'secret.txt')
+      const dbSecret = path.join(cocaDataDir, 'openpi.sqlite')
+      const attachFile = path.join(convAttachDir, 'note.txt')
+      fs.writeFileSync(docSecret, 'DOC_SECRET')
+      fs.writeFileSync(dbSecret, 'DB_SECRET')
+      fs.writeFileSync(attachFile, 'ATTACHMENT_OK')
+
+      const tmp = ensureSandboxTmpDir(project, tmpBase)
+      const profile = buildMacosSeatbeltProfile({
+        workspacePath: project,
+        sandboxTmpDir: tmp,
+        homeDir: home,
+        hardProtectedRoots: [cocaDataDir],
+        extraReadOnlyDirs: [convAttachDir],
+        strictHomeReads: true,
+      })
+      const runCat = (target: string) =>
+        spawnSync(MACOS_SANDBOX_EXEC_PATH, ['-p', profile, '--', '/bin/cat', target], {
+          encoding: 'utf8',
+        })
+      const allowed = runCat(attachFile)
+      expect(allowed.status).toBe(0)
+      expect(allowed.stdout).toBe('ATTACHMENT_OK')
+      for (const deniedTarget of [docSecret, dbSecret]) {
+        const res = runCat(deniedTarget)
+        expect(res.status, `expected deny for ${deniedTarget}`).not.toBe(0)
+        expect(res.stderr).toMatch(/Operation not permitted/i)
+      }
+    }
+  )
 })

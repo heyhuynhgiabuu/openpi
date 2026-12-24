@@ -1,18 +1,23 @@
 import path from 'node:path'
 import type { SandboxStatus } from '../../src/lib/permissionTypes'
 import { buildMacosNetworkSandboxRules } from './macosSandboxNetwork'
+import {
+  buildMacosStrictHomeRules,
+  canDenyCanonicalPath,
+  escapeSeatbeltString,
+  quoteLiteral,
+  quoteSubpath,
+} from './macosSandboxStrictHome'
 import { canonicalizeLocalPath, getHardProtectedRoots, isUnder } from './protectedPathsNorm'
 import {
   ensureSandboxTmpDir,
   HOME_SECRET_LITERALS,
   HOME_SECRET_SUBPATHS,
-  isDevPath,
   isUnsafeWorkspaceRoot,
   resolveWorkspaceGitDirs,
   resolveWorkspaceGitMetadata,
   SAFE_ENV_TEMPLATE_SUFFIXES,
   SSH_PRIVATE_KEY_NAMES,
-  STRICT_HOME_READ_DENY_SUBPATHS,
   uniqueHomes,
 } from './sandboxPaths'
 export {
@@ -21,7 +26,7 @@ export {
   warmMacosSandbox,
   type ProbeMacosSandboxOptions,
 } from './macosSandboxProbe'
-export { ensureSandboxTmpDir, isUnsafeWorkspaceRoot, resolveWorkspaceGitDirs }
+export { ensureSandboxTmpDir, escapeSeatbeltString, isUnsafeWorkspaceRoot, resolveWorkspaceGitDirs }
 
 export type { SandboxStatus }
 
@@ -34,17 +39,14 @@ export interface MacosSeatbeltProfileOptions {
   hardProtectedRoots?: readonly string[]
   gitDirs?: readonly string[]
   extraWritableDirs?: readonly string[]
+  /** Read-only dirs carved back in AFTER `hardRoots` deny (per-conversation attachments only). */
+  extraReadOnlyDirs?: readonly string[]
   /** When true (Orchestrator plan phase), deny workspace writes while keeping temp writable. */
   readOnlyWorkspace?: boolean
   /** When set (Phase 2C), lock Seatbelt network access to `127.0.0.1:<port>` TCPv4 + temp Unix sockets. */
   networkProxyPort?: number
   /** Opt-in (`policy.sandbox_strict_home_reads`): deny personal-folder reads while preserving workspace/git/tmp. */
   strictHomeReads?: boolean
-}
-
-export function escapeSeatbeltString(value: string): string {
-  const trimmed = value.length > 1 ? value.replace(/\/+$/, '') : value
-  return trimmed.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
 /**
@@ -63,14 +65,6 @@ export function asciiCaseInsensitiveRegex(literal: string): string {
     }
   }
   return out
-}
-
-function quoteSubpath(p: string): string {
-  return `(subpath "${escapeSeatbeltString(p)}")`
-}
-
-function quoteLiteral(p: string): string {
-  return `(literal "${escapeSeatbeltString(p)}")`
 }
 
 export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions): string {
@@ -132,93 +126,19 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       lines.push(`(allow file-write* file-link file-clone ${quoteSubpath(canonicalTmp)})`)
     }
   }
-  const canDenyCanonical = (p: string): boolean => !isUnsafeWorkspaceRoot(p) && !isDevPath(p)
   let strictReadReallows: Set<string> | null = null
+  let deniedPersonalDirs: string[] = []
   if (options.strictHomeReads === true) {
-    // Emit personal-dir denies BEFORE re-allowing workspace/git/tmp, and keep secret/hardRoot
-    // denies LAST so SBPL last-match keeps .env, SSH keys, and Coca data denied even inside ~/Documents.
-    const deniedPersonalDirs: string[] = []
-    const personalPairs: Array<{ joined: string; canonical: string }> = []
-    const personalSet = new Set<string>()
-    for (const home of homes) {
-      for (const rel of STRICT_HOME_READ_DENY_SUBPATHS) {
-        const joined = path.join(home, rel)
-        personalSet.add(quoteSubpath(joined))
-        deniedPersonalDirs.push(joined)
-        const canonical = canonicalizeLocalPath(joined)
-        if (canDenyCanonical(canonical)) {
-          personalSet.add(quoteSubpath(canonical))
-          deniedPersonalDirs.push(canonical)
-          personalPairs.push({ joined, canonical })
-        }
-      }
-    }
-    if (personalSet.size > 0) {
-      lines.push(`(deny file-read* ${[...personalSet].join(' ')})`)
-    }
-    const readReallows = new Set<string>([canonicalWs, canonicalTmp])
-    for (const gitDir of gitDirs) {
-      const canonicalGit = canonicalizeLocalPath(gitDir)
-      if (
-        !isUnsafeWorkspaceRoot(canonicalGit) &&
-        !deniedPersonalDirs.some((d) => canonicalGit.toLowerCase() === d.toLowerCase())
-      ) {
-        readReallows.add(canonicalGit)
-      }
-    }
-    for (const extra of options.extraWritableDirs ?? []) {
-      const canonical = canonicalizeLocalPath(extra)
-      if (!isUnsafeWorkspaceRoot(canonical)) readReallows.add(canonical)
-    }
-    strictReadReallows = readReallows
-    // Allow lstat metadata strictly on literal ancestor dirs inside denied personal folders so
-    // `realpathSync(process.cwd())` works inside ~/Documents/<repo> without exposing sibling files.
-    const isInsideDenied = (p: string): boolean =>
-      deniedPersonalDirs.some((denied) => p === denied || isUnder(p, denied))
-    const metaAncestors = new Set<string>()
-    const addAncestors = (start: string, includeSelf: boolean): void => {
-      let cursor = includeSelf ? start : path.dirname(start)
-      while (cursor && cursor !== path.dirname(cursor)) {
-        if (isInsideDenied(cursor)) metaAncestors.add(cursor)
-        cursor = path.dirname(cursor)
-      }
-    }
-    for (const target of readReallows) addAncestors(target, false)
-    for (const { joined, canonical } of personalPairs) {
-      if (joined === canonical) continue
-      if ([...readReallows].some((t) => t === canonical || isUnder(t, canonical))) {
-        addAncestors(joined, true)
-      }
-    }
-    if (metaAncestors.size > 0) {
-      lines.push(`(allow file-read-metadata ${[...metaAncestors].map(quoteLiteral).join(' ')})`)
-    }
-    lines.push(`(allow file-read* ${[...readReallows].map(quoteSubpath).join(' ')})`)
-    if (
-      gitMeta.dotGitFile &&
-      !isUnsafeWorkspaceRoot(gitMeta.dotGitFile) &&
-      isUnder(canonicalWs, path.dirname(gitMeta.dotGitFile)) &&
-      !isUnder(gitMeta.dotGitFile, canonicalWs)
-    ) {
-      lines.push(`(allow file-read* ${quoteLiteral(gitMeta.dotGitFile)})`)
-    }
-    // Monorepo subdirs need `file-read-data` on the literal git root so `getcwd()` works after git chdirs there;
-    // never grant it when the git root is itself a top-level denied personal dir (e.g. `git init ~/Documents`).
-    const repoRoot = gitMeta.dotGitFile
-      ? path.dirname(gitMeta.dotGitFile)
-      : gitMeta.gitDirs[0]
-        ? path.dirname(gitMeta.gitDirs[0])
-        : null
-    if (
-      repoRoot &&
-      repoRoot !== canonicalWs &&
-      isUnder(canonicalWs, repoRoot) &&
-      !isUnsafeWorkspaceRoot(repoRoot) &&
-      deniedPersonalDirs.some((d) => isUnder(repoRoot, d)) &&
-      !deniedPersonalDirs.some((d) => repoRoot.toLowerCase() === d.toLowerCase())
-    ) {
-      lines.push(`(allow file-read-data ${quoteLiteral(repoRoot)})`)
-    }
+    const strict = buildMacosStrictHomeRules({
+      homes,
+      canonicalWs,
+      canonicalTmp,
+      gitMeta,
+      extraWritableDirs: options.extraWritableDirs,
+    })
+    lines.push(...strict.lines)
+    strictReadReallows = strict.readReallows
+    deniedPersonalDirs = strict.deniedPersonalDirs
   }
   const safeEnvReadRule = strictReadReallows
     ? `(allow file-read* (require-all (require-any ${[...strictReadReallows].map(quoteSubpath).join(' ')}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`
@@ -250,13 +170,13 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       const joined = path.join(home, rel)
       homeSubpathSet.add(quoteSubpath(joined))
       const canonical = canonicalizeLocalPath(joined)
-      if (canDenyCanonical(canonical)) homeSubpathSet.add(quoteSubpath(canonical))
+      if (canDenyCanonicalPath(canonical)) homeSubpathSet.add(quoteSubpath(canonical))
     }
     for (const rel of HOME_SECRET_LITERALS) {
       const joined = path.join(home, rel)
       homeLiteralSet.add(quoteLiteral(joined))
       const canonical = canonicalizeLocalPath(joined)
-      if (canDenyCanonical(canonical)) homeLiteralSet.add(quoteLiteral(canonical))
+      if (canDenyCanonicalPath(canonical)) homeLiteralSet.add(quoteLiteral(canonical))
     }
   }
   if (homeSubpathSet.size > 0 || homeLiteralSet.size > 0) {
@@ -275,6 +195,27 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
 
   for (const root of new Set(hardRoots)) {
     lines.push(`(deny file-read* file-write* file-link file-clone ${quoteSubpath(root)})`)
+  }
+  const readOnlyAllows = (options.extraReadOnlyDirs ?? [])
+    .map((dir) => canonicalizeLocalPath(dir))
+    .filter((dir) => !isUnsafeWorkspaceRoot(dir))
+  if (readOnlyAllows.length > 0) {
+    // Emit literal metadata on ancestors inside hardRoots and deniedPersonalDirs so `realpath` works.
+    const protectedAncestors = [...hardRoots, ...deniedPersonalDirs]
+    const metaAncestors = new Set<string>()
+    for (const dir of readOnlyAllows) {
+      let cursor = path.dirname(dir)
+      while (cursor && cursor !== path.dirname(cursor)) {
+        if (protectedAncestors.some((root) => cursor === root || isUnder(cursor, root))) {
+          metaAncestors.add(cursor)
+        }
+        cursor = path.dirname(cursor)
+      }
+    }
+    if (metaAncestors.size > 0) {
+      lines.push(`(allow file-read-metadata ${[...metaAncestors].map(quoteLiteral).join(' ')})`)
+    }
+    lines.push(`(allow file-read* ${[...new Set(readOnlyAllows)].map(quoteSubpath).join(' ')})`)
   }
 
   return lines.join('\n')

@@ -191,6 +191,7 @@ export function ConversationWorkspace(props: ConversationWorkspaceProps) {
             onDeleteQueued={props.session.deleteQueuedMessage}
             setTextareaRef={props.session.setTextareaRef}
             cwd={props.cwd}
+            conversationId={activeParentConversationId()}
             attachedFiles={props.fm.attachedFiles()}
             onAddFile={props.fm.addAttachedFile}
             onRemoveFile={props.fm.removeAttachedFile}

@@ -53,7 +53,11 @@ export interface MultiHarnessEnvController {
     remotePath: string,
     ctx: Context
   ): Promise<string | null>
-  resolveExecutionEnvForConversation(conversationId: number, cwd: string): Promise<ExecutionEnv>
+  resolveExecutionEnvForConversation(
+    conversationId: number,
+    cwd: string,
+    options?: { readonly readOnlyWorkspace?: boolean }
+  ): Promise<ExecutionEnv>
   evictTarget(targetId: string): void
   close(): Promise<void>
 }
@@ -80,6 +84,10 @@ export function createMultiHarnessEnvController(
   options: MultiExecutionEnvOptions & {
     resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
     isStrictHomeReadsEnabled?: () => boolean
+    resolveConversationReadOnlyDirs?: (
+      conversationId: number,
+      rootConversationId?: number
+    ) => readonly string[]
   }
 ): MultiHarnessEnvController {
   const manager = createMultiExecutionEnvManager(options)
@@ -135,8 +143,13 @@ export function createMultiHarnessEnvController(
       if (parentId === undefined) return
       let parentState = envStates.get(Number(parentId))
       if (!parentState) {
-        const parentDoc = await tx.doc(WorkspaceEnvDoc, parentId)
-        parentState = parentDoc.env
+        if (conversation.parent?.conversationId === parentId) {
+          const forkedDoc = await tx.doc(WorkspaceEnvDoc, conversation.id)
+          parentState = forkedDoc.env
+        } else {
+          const parentDoc = await tx.doc(WorkspaceEnvDoc, parentId)
+          parentState = parentDoc.env
+        }
         envStates.set(Number(parentId), parentState)
       }
       const childId = Number(conversation.id)
@@ -175,6 +188,7 @@ export function createMultiHarnessEnvController(
       return createSandboxedExecutionEnv(local, {
         workspacePath: target.cwd,
         readOnlyWorkspace,
+        extraReadOnlyDirs: options.resolveConversationReadOnlyDirs?.(id, rootId),
         egressProxy: options.egressProxy,
         strictHomeReads: options.isStrictHomeReadsEnabled?.() === true,
       })
@@ -234,13 +248,21 @@ export function createMultiHarnessEnvController(
 
     async resolveExecutionEnvForConversation(
       conversationId: number,
-      cwd: string
+      cwd: string,
+      resolveOptions?: { readonly readOnlyWorkspace?: boolean }
     ): Promise<ExecutionEnv> {
       const state = envStates.get(conversationId) ?? workspaceEnvStateFromKey(cwd)
       if (state.kind === 'remote') {
         return manager.envForRemote(state.targetId, state.remoteCwd)
       }
-      return manager.envForLocal(cwd)
+      const local = manager.envForLocal(cwd)
+      if (options.sandbox === 'off') return local
+      return createSandboxedExecutionEnv(local, {
+        workspacePath: cwd,
+        readOnlyWorkspace: resolveOptions?.readOnlyWorkspace,
+        egressProxy: options.egressProxy,
+        strictHomeReads: options.isStrictHomeReadsEnabled?.() === true,
+      })
     },
 
     evictTarget(targetId: string): void {

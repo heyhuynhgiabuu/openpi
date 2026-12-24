@@ -1,11 +1,10 @@
-/**
- * Session actions: user-initiated commands (prompt send, shell, model and
- * thinking selection, compaction, fork/navigate, session info). Pure command
- * dispatch into window.openpi; state folding lives in the event pipe.
- */
-
+/** Session actions: prompt send, shell, model/thinking, compaction, fork/navigate, info. */
 import { flush } from 'solid-js'
 import { parseDurableConversationId } from '../../lib/conversationViewAdapter'
+import {
+  hasPendingAttachmentsForSession,
+  waitForSessionUploads,
+} from '../../lib/pendingAttachments'
 import type {
   BashExecutionResult,
   ModelInfo,
@@ -51,8 +50,13 @@ export function createSessionActions(deps: SessionActionDeps) {
   const send = async (contextPrefix?: string, images?: PromptImage[]) => {
     const promptPayload = buildSessionPromptPayload(deps.input(), contextPrefix)
     const r = deps.ready()
+    if (!r) return
+    if (r.runtime === 'durable') {
+      await waitForSessionUploads(r.sessionFile)
+      if (deps.ready()?.sessionFile !== r.sessionFile) return
+    }
     const hasImages = (images?.length ?? 0) > 0
-    if ((!promptPayload.text && !hasImages) || !r) return
+    if (!promptPayload.text && !hasImages && !hasPendingAttachmentsForSession(r.sessionFile)) return
 
     deps.setInput('')
     if (refs.textareaEl) refs.textareaEl.style.height = 'auto'

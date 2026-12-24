@@ -52,6 +52,8 @@ export interface LinuxBwrapArgsOptions {
   gitDirs?: readonly string[]
   dotGitFile?: string | null
   extraWritableDirs?: readonly string[]
+  /** Read-only dirs re-bound AFTER Phase 4 masks (per-conversation attachments only). */
+  extraReadOnlyDirs?: readonly string[]
   /** When true (Orchestrator plan phase), mount workspace read-only while keeping temp writable. */
   readOnlyWorkspace?: boolean
   scanMaxDepth?: number
@@ -262,6 +264,12 @@ export function buildLinuxBwrapArgs(options: LinuxBwrapArgsOptions): string[] {
     (file) => !isCoveredByAnyDir(file, maskedDirs)
   )
   for (const file of maskedFiles) args.push('--ro-bind', '/dev/null', file)
+  for (const rawRo of options.extraReadOnlyDirs ?? []) {
+    const target = resolveMaskableTarget(rawRo)
+    if (target?.kind === 'dir' && !isUnsafeWorkspaceRoot(target.canonical)) {
+      args.push('--ro-bind', target.canonical, target.canonical)
+    }
+  }
 
   // Effective working directory inside the sandbox.
   const rawCwd = options.cwd?.trim() ? canonicalizeLocalPath(options.cwd) : canonicalWs

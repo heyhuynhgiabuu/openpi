@@ -2,7 +2,12 @@ import type { DaemonClient } from '../src/lib/daemon/daemonClient'
 
 export const STUB_DAEMON_TICKET_METHODS: Pick<
   DaemonClient,
-  'requestPtyTicket' | 'buildPtyWsUrl' | 'requestUploadTicket' | 'uploadTicketBytes'
+  | 'requestPtyTicket'
+  | 'buildPtyWsUrl'
+  | 'requestUploadTicket'
+  | 'uploadTicketBytes'
+  | 'requestJsonTicket'
+  | 'putTicketBytes'
 > = {
   requestPtyTicket: async () => ({
     ok: true,
@@ -25,4 +30,10 @@ export const STUB_DAEMON_TICKET_METHODS: Pick<
     mimeType,
     size: bytes.byteLength,
   }),
+  requestJsonTicket: async () => {
+    throw new Error('requestJsonTicket not stubbed')
+  },
+  putTicketBytes: async () => {
+    throw new Error('putTicketBytes not stubbed')
+  },
 }

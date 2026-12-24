@@ -138,6 +138,26 @@ describe.skipIf(shouldSkipLinuxKernel)('Linux kernel bwrap enforcement', () => {
     expect(dbRead.exitCode).not.toBe(0)
     expect(dbRead.output).not.toContain('DB-SECRET-FIXTURE')
 
+    // 3b. Per-conversation read-only attachment dir inside hardProtectedRoots (`userData`)
+    const attDir = path.join(userData, 'attachments', 'conv-1')
+    const otherAttDir = path.join(userData, 'attachments', 'conv-2')
+    fs.mkdirSync(attDir, { recursive: true })
+    fs.mkdirSync(otherAttDir, { recursive: true })
+    fs.writeFileSync(path.join(attDir, 'ok.txt'), 'ATT-CONV1-OK')
+    fs.writeFileSync(path.join(otherAttDir, 'secret.txt'), 'ATT-CONV2-SECRET')
+    const sbAtt = createSandboxedExecutionEnv(inner, {
+      workspacePath: wt,
+      homeDir: fakeHome,
+      baseTmpDir: sbTmpBase,
+      extraReadOnlyDirs: [attDir],
+    })
+    const attRead = await run(sbAtt, `cat "${attDir}/ok.txt"`)
+    expect(attRead.exitCode).toBe(0)
+    expect(attRead.output).toContain('ATT-CONV1-OK')
+    expect((await run(sbAtt, `echo nope > "${attDir}/ok.txt"`)).exitCode).not.toBe(0)
+    expect((await run(sbAtt, `cat "${otherAttDir}/secret.txt"`)).exitCode).not.toBe(0)
+    expect((await run(sbAtt, `cat "${userData}/openpi.sqlite"`)).exitCode).not.toBe(0)
+
     // 4. Safe .env.example remains readable & writable inside workspace
     const safeEnv = await run(sb, 'cat .env.example && echo updated > .env.example')
     expect(safeEnv.exitCode).toBe(0)

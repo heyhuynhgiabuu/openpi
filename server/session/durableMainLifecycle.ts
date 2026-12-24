@@ -15,7 +15,9 @@ import type { SafeStorageCredentialStore } from '../services/credentials/credent
 import { SqliteModelsStore } from '../services/credentials/modelsCacheStore'
 import { createOpenPiModels, type OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { EgressProxyHandle } from '../services/egressProxy'
+import type { ArtifactStore } from '../services/artifactStore'
 import type { PermissionStore } from '../services/permissionStore'
+import type { SessionSearchIndex } from './sessionSearchIndex'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
 import type { WebSearchStore } from '../services/webSearchStore'
@@ -56,6 +58,9 @@ export async function openMainMultiHarness(deps: {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
   permissionStore?: PermissionStore
+  resolveConversationReadOnlyDirs?: (cid: number, rootId?: number) => readonly string[]
+  sessionSearchIndex?: SessionSearchIndex
+  artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
   webSearchStore?: WebSearchStore
   getAgentDir: () => string
@@ -76,6 +81,22 @@ export async function openMainMultiHarness(deps: {
     userAgentDir: deps.getAgentDir(),
     initialWorkspacePath,
     permissionStore: deps.permissionStore,
+    resolveConversationReadOnlyDirs: deps.resolveConversationReadOnlyDirs,
+    sessionSearch: deps.sessionSearchIndex
+      ? {
+          searchIndex: deps.sessionSearchIndex,
+          getWorkspacePath: (conversationId) =>
+            deps.sessionIndex.getDurableWorkspacePath(durableSessionPath(conversationId)),
+          isAuthorizedConversation: (conversationId) => {
+            const sessionPath = durableSessionPath(conversationId)
+            return (
+              deps.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
+              !deps.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+            )
+          },
+        }
+      : undefined,
+    artifactStore: deps.artifactStore,
     egressProxy: deps.egressProxy,
     isStrictHomeReadsEnabled: () =>
       deps.sessionIndex.getPref(SANDBOX_STRICT_HOME_READS_PREF_KEY) === 'true',

@@ -50,7 +50,7 @@ export default function App() {
   const fileManager = useAppFileManager({
     cwd: () => session.selectedWorkspacePath ?? '',
     input: () => session.input,
-    send: (prefix, images) => void session.send(prefix, images),
+    send: (prefix, images) => session.send(prefix, images),
     sessionKey: () => session.ready?.sessionFile ?? null,
     onTabActivated: chrome.openSidePanel,
     onLastTabClosed: chrome.closeSidePanel,
@@ -246,6 +246,7 @@ export default function App() {
               />
               <AppOverlays
                 cwd={memos.cwd()}
+                workspaceRoot={memos.workspaceRoot()}
                 fileSearchOpen={fileManager.fileSearchOpen()}
                 modals={modals}
                 archivePending={archive.archivePending()}
