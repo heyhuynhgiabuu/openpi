@@ -43,6 +43,7 @@ export interface PolicyEvalContext extends WebPolicyOptions {
   shellTool?: string
   timeoutMs?: number
   allowedReadRoots?: readonly string[]
+  isReadOnlyAttachmentCall?: boolean
   userAgentDir?: string
   requireWorkspaceScope?: boolean
   durable?: boolean
@@ -134,7 +135,8 @@ export function evaluateHardPolicy(
         return { block: 'Blocked by desktop policy: workspace scope unavailable' }
       }
       const resolved = resolveToolPath(target, options.workspacePath, options.isRemote)
-      const violation = checkPathViolation(resolved, options)
+      const evalCtx = { ...options, isReadOnlyAttachmentCall: call.name === 'read' }
+      const violation = checkPathViolation(resolved, evalCtx)
       if (violation && violation.level === 'hard') {
         return { block: `Blocked by desktop policy: ${violation.reason} (${violation.rule})` }
       }

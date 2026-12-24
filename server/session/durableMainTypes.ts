@@ -50,6 +50,10 @@ export interface DurableMainHostDeps {
   sessionIndex: SessionIndexStore
   credentialCipher: CredentialCipher
   permissionStore?: PermissionStore
+  resolveConversationReadOnlyDirs?: (
+    conversationId: number,
+    rootConversationId?: number
+  ) => readonly string[]
   sessionSearchIndex?: SessionSearchIndex
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle

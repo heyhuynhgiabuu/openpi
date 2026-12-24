@@ -6,6 +6,14 @@ import type { BoundServerState } from '../server/remote/serverBind'
 import type { RemoteTicketRouteOptions } from '../server/remote/serverTickets'
 import { MAX_IMAGE_FILE_BYTES } from '../src/lib/attachedImages'
 import { promptImageMimeTypeSchema } from '../src/lib/ipc'
+import {
+  ATTACHMENT_MAX_FILE_BYTES,
+  attachmentTicketRequestSchema,
+} from '../src/lib/ipc/attachments'
+import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
+import { isBlockedAttachmentFile } from './attachmentMime'
+import { handleAttachmentPutStream } from './attachmentHttp'
+import { ConversationAttachmentStore } from './attachmentStore'
 import { PtyWsServer } from './ptyWs'
 import { resolveAuthorizedCwd, resolveAuthorizedCwdOrNull } from './rpc/authorizedCwd'
 import { RpcError } from './rpc/types'
@@ -34,6 +42,7 @@ export interface InteractiveDaemonOptions {
   readonly dataDir: string
   readonly auth: RemoteAuth
   readonly sessionIndex: SessionIndexStore
+  readonly attachmentStore?: ConversationAttachmentStore
   readonly getDb: () => SqliteDatabase | undefined
   readonly isControlEnabled: () => boolean
   readonly trustProxy?: boolean
@@ -44,6 +53,7 @@ export interface InteractiveDaemonOptions {
 export interface InteractiveDaemonHandles {
   readonly ptyWs: PtyWsServer
   readonly uploads: DaemonUploadStore
+  readonly attachments: ConversationAttachmentStore
   readonly ticketRoutes: RemoteTicketRouteOptions
   readonly handleUpgrade: (
     request: IncomingMessage,
@@ -76,6 +86,19 @@ export function createInteractiveDaemonHandles(
   })
   const isDeviceActive = (deviceId: number) => options.auth.isDeviceActive(deviceId)
   const uploads = new DaemonUploadStore({ dataDir: options.dataDir })
+  const attachments =
+    options.attachmentStore ?? new ConversationAttachmentStore({ dataDir: options.dataDir })
+  const isAuthorizedConv = (conversationId: number): boolean => {
+    const sessionPath = `durable://${conversationId}`
+    return (
+      options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
+      !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+    )
+  }
+  const isRemoteConv = (conversationId: number): boolean =>
+    isRemoteWorkspaceKey(
+      options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
+    )
   const ptyWs = new PtyWsServer({
     isControlEnabled: options.isControlEnabled,
     isDeviceActive,
@@ -154,21 +177,76 @@ export function createInteractiveDaemonHandles(
         response
       )
     },
+
+    async mintAttachmentTicket(deviceId, rawBody) {
+      if (!options.isControlEnabled()) {
+        return { status: 403, body: { error: 'control_disabled' } }
+      }
+      const parsed = attachmentTicketRequestSchema.safeParse(rawBody)
+      if (!parsed.success) {
+        return { status: 400, body: { error: 'invalid_request' } }
+      }
+      if (!isAuthorizedConv(parsed.data.conversationId)) {
+        return { status: 404, body: { error: 'not_found' } }
+      }
+      if (isRemoteConv(parsed.data.conversationId)) {
+        return { status: 400, body: { error: 'remote_attachments_unsupported' } }
+      }
+      const mimeType = parsed.data.mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
+      if (isBlockedAttachmentFile(parsed.data.fileName, mimeType)) {
+        return { status: 415, body: { error: 'unsupported_media_type' } }
+      }
+      const maxBytes = Math.min(parsed.data.size, ATTACHMENT_MAX_FILE_BYTES)
+      const minted = attachments.mintTicket(deviceId, {
+        conversationId: parsed.data.conversationId,
+        fileName: parsed.data.fileName,
+        mimeType,
+        maxBytes,
+      })
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          ticket: minted.ticket,
+          uploadUrl: `/api/attachments/${minted.ticket}`,
+          expiresAt: minted.expiresAt,
+          ttlSeconds: minted.ttlSeconds,
+          maxBytes,
+        },
+      }
+    },
+
+    handleAttachmentPut(ticket, request, response) {
+      return handleAttachmentPutStream(
+        {
+          attachments,
+          isControlEnabled: options.isControlEnabled,
+          isDeviceActive,
+          isAuthorizedConversation: (id) => isAuthorizedConv(id) && !isRemoteConv(id),
+        },
+        ticket,
+        request,
+        response
+      )
+    },
   }
 
   return {
     ptyWs,
     uploads,
+    attachments,
     ticketRoutes,
     handleUpgrade: (request, socket, head, state) =>
       ptyWs.handleUpgrade(request, socket, head, state),
     dropDevice: (deviceId) => {
       ptyWs.dropDevice(deviceId)
       uploads.dropDevice(deviceId)
+      attachments.dropDevice(deviceId)
     },
     closeAll: () => {
       ptyWs.closeAll()
       uploads.clear()
+      attachments.closeAll()
     },
   }
 }

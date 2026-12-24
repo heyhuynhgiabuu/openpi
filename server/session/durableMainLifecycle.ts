@@ -57,6 +57,7 @@ export async function openMainMultiHarness(deps: {
   unifiedDb: UnifiedDatabase
   sessionIndex: SessionIndexStore
   permissionStore?: PermissionStore
+  resolveConversationReadOnlyDirs?: (cid: number, rootId?: number) => readonly string[]
   sessionSearchIndex?: SessionSearchIndex
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
@@ -79,6 +80,7 @@ export async function openMainMultiHarness(deps: {
     userAgentDir: deps.getAgentDir(),
     initialWorkspacePath,
     permissionStore: deps.permissionStore,
+    resolveConversationReadOnlyDirs: deps.resolveConversationReadOnlyDirs,
     sessionSearch: deps.sessionSearchIndex
       ? {
           searchIndex: deps.sessionSearchIndex,

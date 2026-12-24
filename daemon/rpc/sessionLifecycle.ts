@@ -42,7 +42,7 @@ export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLif
   async function abortAndApply(
     paths: readonly string[],
     apply: (notificationPaths: string[]) => Promise<number>,
-    after?: () => Promise<void>
+    after?: (targetIds: readonly number[]) => Promise<void>
   ): Promise<number> {
     return serializeLifecycle(async () => {
       assertAuthorizedDurablePaths(deps, paths)
@@ -57,7 +57,7 @@ export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLif
         () => apply([...targetPathSet])
       )
       await deps.onNotificationsChanged().catch(() => undefined)
-      await after?.()
+      await after?.(targetIds)
       deps.onSessionIndexChanged()
       return changed
     })
@@ -91,8 +91,9 @@ export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLif
             new Date().toISOString(),
             notificationPaths
           ),
-        async () => {
+        async (targetIds) => {
           for (const dp of paths) await cleanupSessionWorktree(deps.sessionIndex.database, dp)
+          for (const id of targetIds) deps.onConversationDeleted?.(id)
         }
       )
       return { deleted }

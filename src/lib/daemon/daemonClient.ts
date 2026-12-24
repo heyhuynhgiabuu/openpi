@@ -4,13 +4,7 @@ import {
   isCfAccessInvalidResponse,
   isDeviceUnauthorizedResponse,
 } from './cfAccessResponse'
-import {
-  createDaemonTicketMethods,
-  type PtyTicketResponse,
-  type RequestUploadTicketInput,
-  type UploadPutResponse,
-  type UploadTicketResponse,
-} from './daemonTickets'
+import { createDaemonTicketMethods, type DaemonTicketMethods } from './daemonTickets'
 import { openDaemonSseStream, type SseFrame, type SseStatus } from './sseStream'
 
 export class DaemonRpcError extends Error {
@@ -77,7 +71,7 @@ export interface DaemonStreamHandlers {
   readonly onStatus?: (status: SseStatus) => void
 }
 
-export interface DaemonClient {
+export interface DaemonClient extends DaemonTicketMethods {
   readonly baseUrl: string
   pair(code: string, name: string): Promise<DaemonPairResponse>
   health(): Promise<DaemonHealth>
@@ -87,10 +81,6 @@ export interface DaemonClient {
     params?: Record<string, unknown>,
     schema?: z.ZodType<T, z.ZodTypeDef, unknown>
   ): Promise<T>
-  requestPtyTicket(cwd: string, cols: number, rows: number): Promise<PtyTicketResponse>
-  buildPtyWsUrl(ticket: string): string
-  requestUploadTicket(input: RequestUploadTicketInput): Promise<UploadTicketResponse>
-  uploadTicketBytes(ticket: string, mimeType: string, bytes: Uint8Array): Promise<UploadPutResponse>
   openGlobalEvents(handlers: DaemonStreamHandlers): () => void
   openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
   openFileSession(): Promise<number>

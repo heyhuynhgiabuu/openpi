@@ -11,6 +11,9 @@ import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
+import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
+import { serveAuthorizedAttachmentRequest } from './attachmentServe'
+import type { ConversationAttachmentStore } from './attachmentStore'
 import type { SessionSearchIndex } from '../server/session/sessionSearchIndex'
 import { serveAuthorizedArtifactRequest } from './artifactServe'
 import type { DaemonBindSpec } from './bind'
@@ -20,6 +23,7 @@ import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
 import { createDaemonPreviewStore } from './previewStore'
 import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import { buildAttachmentRpcMethods } from './rpc/attachmentMethods'
 import { buildArtifactRpcMethods } from './rpc/artifactMethods'
 import { buildDeviceRpcMethods } from './rpc/deviceMethods'
 import { buildSearchRpcMethods } from './rpc/searchMethods'
@@ -40,6 +44,7 @@ export interface StartDaemonHttpOptions {
   readonly cipherSource: HeadlessCipherSource
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly attachmentStore?: ConversationAttachmentStore
   readonly sessionSearchIndex?: SessionSearchIndex
   readonly artifactStore?: ArtifactStore
   readonly notificationStore: NotificationStore
@@ -79,6 +84,7 @@ export async function startDaemonHttpServer(
     dataDir: options.hostConfig.dataDir,
     auth: options.auth,
     sessionIndex: options.sessionIndex,
+    attachmentStore: options.attachmentStore,
     getDb: options.getDb,
     isControlEnabled: options.isControlEnabled,
     trustProxy: options.trustProxy,
@@ -107,11 +113,6 @@ export async function startDaemonHttpServer(
   })
   const previewStore = createDaemonPreviewStore()
   const cfAccess = options.cfAccess ? createCfAccessVerifier(options.cfAccess) : undefined
-  const deviceMethods = buildDeviceRpcMethods({
-    auth: options.auth,
-    deviceStore: options.deviceStore,
-    localAttachDeviceId: options.localAttachDeviceId,
-  })
   const isAuthorizedActiveConv = (conversationId: number): boolean => {
     const sessionPath = `durable://${conversationId}`
     return (
@@ -119,6 +120,20 @@ export async function startDaemonHttpServer(
       !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
     )
   }
+  const isAuthorizedLocalAttachmentConv = (conversationId: number): boolean =>
+    isAuthorizedActiveConv(conversationId) &&
+    !isRemoteWorkspaceKey(
+      options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
+    )
+  const attachmentMethods = buildAttachmentRpcMethods({
+    attachmentStore: interactive.attachments,
+    isAuthorizedConversation: isAuthorizedLocalAttachmentConv,
+  })
+  const deviceMethods = buildDeviceRpcMethods({
+    auth: options.auth,
+    deviceStore: options.deviceStore,
+    localAttachDeviceId: options.localAttachDeviceId,
+  })
   const searchMethods = options.sessionSearchIndex
     ? buildSearchRpcMethods({
         searchIndex: options.sessionSearchIndex,
@@ -180,6 +195,8 @@ export async function startDaemonHttpServer(
       isControlEnabled: options.isControlEnabled,
       onSessionIndexChanged: options.onSessionIndexChanged,
       onNotificationsChanged: options.onNotificationsChanged,
+      onConversationDeleted: (conversationId: number) =>
+        interactive.attachments.removeConversationDir(conversationId),
       onPermissionsChanged: options.onPermissionsChanged,
       onFileTreeChanged: (cwd: string) => options.hub.broadcastFileTreeChanged(cwd),
       onGitStatusChanged: (cwd: string, status: unknown) =>
@@ -192,6 +209,7 @@ export async function startDaemonHttpServer(
         ...mcpOAuth.methods,
         ...previewStore.methods,
         ...deviceMethods,
+        ...attachmentMethods,
         ...searchMethods,
         ...artifactMethods,
         ...remoteTargetMethods,
@@ -225,6 +243,17 @@ export async function startDaemonHttpServer(
         getDb: options.getDb,
         servePreview: (token, deviceId, response) =>
           previewStore.servePreview(token, deviceId, response),
+        serveAttachment: (convIdParam, idParam, request, response) =>
+          serveAuthorizedAttachmentRequest(
+            {
+              attachmentStore: interactive.attachments,
+              isAuthorizedConversation: isAuthorizedLocalAttachmentConv,
+            },
+            convIdParam,
+            idParam,
+            request,
+            response
+          ),
         serveArtifact: artifactStore
           ? (id, response) =>
               serveAuthorizedArtifactRequest(

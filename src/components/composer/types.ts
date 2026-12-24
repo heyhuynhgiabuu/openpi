@@ -39,6 +39,8 @@ export interface ComposerProps {
   setTextareaRef: (el: HTMLTextAreaElement) => void
   /** Workspace root path — used to fetch the file list for the context picker */
   cwd: string | null
+  /** Active durable conversation ID for per-conversation file uploads (Web mode). */
+  conversationId?: number | null
   /** Relative paths of files currently attached as context */
   attachedFiles: string[]
   onAddFile: (relPath: string) => void

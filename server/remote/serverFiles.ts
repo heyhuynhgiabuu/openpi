@@ -12,6 +12,12 @@ export interface RemoteFileRouteOptions {
   readonly fileSessions: FileSessionStore
   readonly serveFile: (request: IncomingMessage, response: ServerResponse) => Promise<void>
   readonly servePreview?: (token: string, deviceId: number, response: ServerResponse) => void
+  readonly serveAttachment?: (
+    conversationIdParam: string,
+    idParam: string,
+    request: IncomingMessage,
+    response: ServerResponse
+  ) => Promise<void>
   readonly serveArtifact?: (id: string, response: ServerResponse) => Promise<void>
   readonly serveExport?: (
     conversationIdParam: string,
@@ -82,6 +88,7 @@ export async function handleFileRead(
   response: ServerResponse,
   target?:
     | { kind: 'preview'; token: string }
+    | { kind: 'attachment'; conversationId: string; id: string }
     | { kind: 'artifact'; id: string }
     | { kind: 'export'; id: string }
 ): Promise<void> {
@@ -109,6 +116,14 @@ export async function handleFileRead(
     fileOpts.servePreview(target.token, deviceId, response)
     return
   }
+  if (target?.kind === 'attachment') {
+    if (!fileOpts.serveAttachment) {
+      respond(response, 501, { error: 'not_in_allowlist' })
+      return
+    }
+    await fileOpts.serveAttachment(target.conversationId, target.id, request, response)
+    return
+  }
   if (target?.kind === 'artifact') {
     if (!fileOpts.serveArtifact) {
       respond(response, 501, { error: 'not_in_allowlist' })
@@ -128,14 +143,30 @@ export async function handleFileRead(
   await fileOpts.serveFile(request, response)
 }
 
+export type FileRouteHandler =
+  | 'file-session'
+  | 'file-logout'
+  | 'files'
+  | 'files-preview'
+  | 'files-attachment'
+  | 'files-artifact'
+  | 'files-export'
+
+export function isFileRouteHandler(
+  handler: string
+): handler is Exclude<FileRouteHandler, 'file-session'> {
+  return (
+    handler === 'file-logout' ||
+    handler === 'files' ||
+    handler === 'files-preview' ||
+    handler === 'files-attachment' ||
+    handler === 'files-artifact' ||
+    handler === 'files-export'
+  )
+}
+
 export async function dispatchFileRoute(
-  handler:
-    | 'file-session'
-    | 'file-logout'
-    | 'files'
-    | 'files-preview'
-    | 'files-artifact'
-    | 'files-export',
+  handler: FileRouteHandler,
   options: {
     fileRoutes?: Omit<RemoteFileRouteOptions, 'trustProxy' | 'allowedOrigins' | 'socketPath'>
     trustProxy?: boolean
@@ -146,7 +177,7 @@ export async function dispatchFileRoute(
   request: IncomingMessage,
   response: ServerResponse,
   deviceId?: number,
-  params?: { token?: string; id?: string }
+  params?: { token?: string; id?: string; conversationId?: string }
 ): Promise<void> {
   if (!options.fileRoutes) {
     respond(response, 501, { error: 'not_in_allowlist' })
@@ -165,17 +196,24 @@ export async function dispatchFileRoute(
   if (
     handler === 'files' ||
     handler === 'files-preview' ||
+    handler === 'files-attachment' ||
     handler === 'files-artifact' ||
     handler === 'files-export'
   ) {
     const target =
       handler === 'files-preview'
         ? { kind: 'preview' as const, token: params?.token ?? '' }
-        : handler === 'files-artifact'
-          ? { kind: 'artifact' as const, id: params?.id ?? '' }
-          : handler === 'files-export'
-            ? { kind: 'export' as const, id: params?.id ?? '' }
-            : undefined
+        : handler === 'files-attachment'
+          ? {
+              kind: 'attachment' as const,
+              conversationId: params?.conversationId ?? '',
+              id: params?.id ?? '',
+            }
+          : handler === 'files-artifact'
+            ? { kind: 'artifact' as const, id: params?.id ?? '' }
+            : handler === 'files-export'
+              ? { kind: 'export' as const, id: params?.id ?? '' }
+              : undefined
     await handleFileRead(fullOpts, state, request, response, target)
     return
   }

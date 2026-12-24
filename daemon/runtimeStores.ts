@@ -21,6 +21,7 @@ import {
   type RemoteTargetStore,
 } from '../server/session/remoteTargetStore'
 import { SessionIndexStore } from '../server/session/sessionIndex'
+import { ConversationAttachmentStore } from './attachmentStore'
 import {
   createSessionSearchIndex,
   type SessionSearchIndex,
@@ -35,6 +36,7 @@ export interface OpenedDaemonStores {
   readonly unifiedDb: UnifiedDatabase
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly attachmentStore: ConversationAttachmentStore
   readonly sessionSearchIndex: SessionSearchIndex
   readonly artifactStore: ArtifactStore
   readonly notificationStore: NotificationStore
@@ -60,6 +62,16 @@ export async function openDaemonCoreStores(params: {
   })
   params.onOpenedDb(unifiedDb)
   const sessionIndex = await SessionIndexStore.open(unifiedDb.db)
+  const attachmentStore = new ConversationAttachmentStore({ dataDir: params.dataDir })
+  try {
+    const activeRows = await unifiedDb.db.all<{ id: number }>(
+      'select durable_conversation_id as id from sessions where deleted_at is null and durable_conversation_id is not null'
+    )
+    const activeIds = new Set<number>(activeRows.map((row) => row.id))
+    attachmentStore.sweepOrphanedAttachmentDirs(activeIds)
+  } catch {
+    // Best-effort startup orphan sweep outside SQLite transactions.
+  }
   for (const rawWorkspace of params.workspaces) {
     const canonical = validateLocalWorkspacePath(rawWorkspace, params.dataDir)
     await sessionIndex.upsertWorkspace(canonical)
@@ -86,6 +98,7 @@ export async function openDaemonCoreStores(params: {
     unifiedDb,
     sessionIndex,
     permissionStore,
+    attachmentStore,
     sessionSearchIndex,
     artifactStore,
     notificationStore,
@@ -145,6 +158,12 @@ export function createDaemonHostAndHub(params: {
     sessionIndex: params.stores.sessionIndex,
     credentialCipher: params.cipher,
     permissionStore: params.stores.permissionStore,
+    resolveConversationReadOnlyDirs: (conversationId, rootConversationId) => {
+      const dir = params.stores.attachmentStore.existingConversationDir(
+        rootConversationId ?? conversationId
+      )
+      return dir ? [dir] : []
+    },
     sessionSearchIndex: params.stores.sessionSearchIndex,
     artifactStore: params.stores.artifactStore,
     getAgentDir: () => params.agentDir,

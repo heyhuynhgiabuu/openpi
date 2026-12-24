@@ -48,11 +48,29 @@ function isAllowedSkillRead(resolved: string, options: PolicyEvalContext): boole
   return roots.some((root) => isUnderRoot(resolved, root))
 }
 
+export function isAllowedAttachmentRead(resolved: string, options: PolicyEvalContext): boolean {
+  if (options.isRemote || !options.allowedReadRoots?.length) return false
+  return options.allowedReadRoots.some((root) => isUnderRoot(resolved, root))
+}
+
 export function checkPathViolation(
   resolved: string,
   options: PolicyEvalContext
 ): PathViolation | null {
-  if (!options.isRemote) return checkProtectedPath(resolved, options.workspacePath ?? null)
+  if (!options.isRemote) {
+    const violation = checkProtectedPath(resolved, options.workspacePath ?? null)
+    // Narrow read-only carve-out: only waive `openpi-app-data` / `outside-workspace` for explicit
+    // per-conversation attachment dirs on `read` calls (never write/edit, never .env/SSH keys).
+    if (
+      violation &&
+      options.isReadOnlyAttachmentCall &&
+      (violation.rule === 'openpi-app-data' || violation.rule === 'outside-workspace') &&
+      isAllowedAttachmentRead(resolved, options)
+    ) {
+      return null
+    }
+    return violation
+  }
   const lexical = checkRemoteProtectedPath(resolved, options.workspacePath ?? null)
   if (lexical?.level === 'hard') return lexical
   if (options.canonicalRemotePath && options.canonicalRemotePath !== resolved) {

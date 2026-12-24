@@ -96,6 +96,33 @@ export function createDaemonTicketMethods(deps: DaemonTicketClientDeps) {
     requestUploadTicket(input: RequestUploadTicketInput): Promise<UploadTicketResponse> {
       return postTicket('/api/uploads/ticket', input, uploadTicketResponseSchema)
     },
+    requestJsonTicket<T>(
+      endpoint: string,
+      payload: Record<string, unknown>,
+      schema: z.ZodType<T>
+    ): Promise<T> {
+      return postTicket(endpoint, payload, schema)
+    },
+    async putTicketBytes<T>(
+      pathWithTicket: string,
+      mimeType: string,
+      bytes: Uint8Array,
+      schema: z.ZodType<T>
+    ): Promise<T> {
+      const response = await fetchFn(`${deps.baseUrl}${pathWithTicket}`, {
+        method: 'PUT',
+        headers: { 'content-type': mimeType },
+        credentials: 'same-origin',
+        redirect: 'manual',
+        body: bytes.slice(),
+      })
+      if (await isCfAccessInvalidResponse(response)) {
+        deps.onCfAccessExpired?.()
+        throw await deps.toError(response)
+      }
+      if (!response.ok) throw await deps.toError(response)
+      return schema.parse(await response.json())
+    },
     async uploadTicketBytes(
       ticket: string,
       mimeType: string,
@@ -117,3 +144,5 @@ export function createDaemonTicketMethods(deps: DaemonTicketClientDeps) {
     },
   }
 }
+
+export type DaemonTicketMethods = ReturnType<typeof createDaemonTicketMethods>

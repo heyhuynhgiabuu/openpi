@@ -37,6 +37,9 @@ import {
   parseConversationPath,
 } from './webOpenPiHelpers'
 import type { WebTabState } from './webOpenPiState'
+import { formatAttachedFilesPromptBlock } from '../ipc/attachments'
+import { restorePendingAttachments, waitAndTakePendingAttachments } from '../pendingAttachments'
+import { isRemoteWorkspaceKey } from '../workspaceLocation'
 import { uploadPromptImages } from './webOpenPiUploads'
 
 function requireActiveConversationId(state: WebTabState): number {
@@ -68,19 +71,29 @@ export function createWebSessionMethods(
     images?: PromptImage[]
   ): Promise<void> => {
     const conversationId = requireActiveConversationId(state)
+    const pendingFiles =
+      isRemoteWorkspaceKey(state.activeCwd) || isRemoteWorkspaceKey(state.activeRootCwd)
+        ? []
+        : await waitAndTakePendingAttachments(conversationId)
+    const filesBlock = formatAttachedFilesPromptBlock(pendingFiles)
     const params: Record<string, unknown> = {
       conversationId,
-      text: joinPromptText(text, contextPrefix),
+      text: `${filesBlock}${joinPromptText(text, contextPrefix)}`,
       requestId: makeRequestId(),
     }
-    if (images && images.length > 0) {
-      if (state.activeCwd) {
-        params.uploadIds = await uploadPromptImages(client, state.activeCwd, images)
-      } else {
-        params.images = images
+    try {
+      if (images && images.length > 0) {
+        if (state.activeCwd) {
+          params.uploadIds = await uploadPromptImages(client, state.activeCwd, images)
+        } else {
+          params.images = images
+        }
       }
+      await client.rpc(method, params)
+    } catch (err) {
+      restorePendingAttachments(conversationId, pendingFiles)
+      throw err
     }
-    await client.rpc(method, params)
   }
 
   const newSession = async (
@@ -211,12 +224,8 @@ export function createWebSessionMethods(
       if (!res.cancelled && res.activeConversationId !== conversationId) {
         await openConversationById(res.activeConversationId)
       }
-      const out: NavigateSessionTreeResult = {
-        cancelled: res.cancelled,
-        leafId: res.leafId,
-      }
-      if (res.editorText !== undefined) out.editorText = res.editorText
-      return out
+      if (res.editorText === undefined) return { cancelled: res.cancelled, leafId: res.leafId }
+      return { cancelled: res.cancelled, leafId: res.leafId, editorText: res.editorText }
     },
 
     getSessionTree: (sessionPath: string, leafId?: string) => {
@@ -272,12 +281,8 @@ export function createWebSessionMethods(
     },
     getSessionInfo: async (): Promise<SessionInfo | null> => null,
     copyLastAssistantText: async (): Promise<string | null> => null,
-    subscribeConversationView: async (conversationId: number): Promise<void> => {
-      state.openConversationStream(conversationId)
-    },
-    unsubscribeConversationView: async (conversationId: number): Promise<void> => {
-      state.closeConversationStream(conversationId)
-    },
+    subscribeConversationView: async (id: number) => state.openConversationStream(id),
+    unsubscribeConversationView: async (id: number) => state.closeConversationStream(id),
     loadOlderConversationEntries: (
       conversationId: number,
       beforeEntryId: number,
