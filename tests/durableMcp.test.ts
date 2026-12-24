@@ -200,7 +200,7 @@ describe('durable mcp exposure through tool_search', () => {
 
 describe('durable mcp bridge cleanup', () => {
   it('kills the server process when listing its tools fails', async () => {
-    const marker = join(root, 'started.log')
+    const marker = join(workspacePath, 'started.log')
     const bridge = await loadMcpExtension(
       [
         {

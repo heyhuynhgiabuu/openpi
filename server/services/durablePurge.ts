@@ -144,6 +144,13 @@ export async function purgeDeletedDurableConversations(
           rootIds
         )
       }
+      if (await hasTable(tx, 'conversation_artifacts')) {
+        await runChunked(
+          tx,
+          (ph) => `delete from conversation_artifacts where conversation_id in (${ph})`,
+          rootIds
+        )
+      }
       await tx.run('delete from sessions where deleted_at is not null')
       return 0
     })
@@ -205,6 +212,13 @@ export async function purgeDeletedDurableConversations(
       await runChunked(
         tx,
         (ph) => `delete from session_search_fts where conversation_id in (${ph})`,
+        convIds
+      )
+    }
+    if (await hasTable(tx, 'conversation_artifacts')) {
+      await runChunked(
+        tx,
+        (ph) => `delete from conversation_artifacts where conversation_id in (${ph})`,
         convIds
       )
     }

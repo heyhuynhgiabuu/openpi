@@ -25,6 +25,7 @@ import type {
   SshConnectOptions,
 } from '../pi/durable/remoteEnvManager'
 import type { SidecarCommand, SidecarMessage } from '../pi/hostProtocol'
+import type { ArtifactStore } from '../services/artifactStore'
 import type { CredentialCipher } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { EgressProxyHandle } from '../services/egressProxy'
@@ -50,6 +51,7 @@ export interface DurableMainHostDeps {
   credentialCipher: CredentialCipher
   permissionStore?: PermissionStore
   sessionSearchIndex?: SessionSearchIndex
+  artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void

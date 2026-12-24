@@ -25,6 +25,7 @@ export const PLAN_MODE_HIDDEN_TOOLS = [
   'edit',
   'subagent_spawn',
   'subagent_message',
+  'artifact_publish',
 ] as const
 
 const ORCHESTRATOR_MANAGED_TOOLS = new Set<string>([
@@ -263,15 +264,16 @@ export async function resetOrchestratorToPlanInTx(
 }
 
 /**
- * Reset forked conversations back to `plan` phase with the Planner model.
- * Strictly guarded on `conversation.parent !== undefined` so normal new sessions and
- * task-owned subagents never allocate `OrchestratorDoc` rows.
+ * Reset forked user conversations back to `plan` phase with the Planner model.
+ * `OrchestratorDoc` uses `fork: 'current'`, so forked task-owned subagents inherit a snapshot row;
+ * guarding on `conversation.owner !== undefined` skips `applyOrchestratorPhaseInTx` so their
+ * worker tools are never reset to `plan`.
  */
 export async function onForkOrchestratorReset(
   tx: Tx,
   conversation: ConversationRecord
 ): Promise<void> {
-  if (conversation.parent === undefined) return
+  if (conversation.parent === undefined || conversation.owner !== undefined) return
   const orch = await tx.doc(OrchestratorDoc, conversation.id)
   if (!orch.enabled) return
   await applyOrchestratorPhaseInTx(tx, conversation.id, orch, 'plan')

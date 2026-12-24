@@ -20,7 +20,7 @@ export interface RemoteRpcDispatcher {
   dispatch(
     method: string,
     rawBody: unknown,
-    context: { readonly deviceId: number },
+    context: { readonly deviceId: number; readonly cfSubject?: string },
     options?: { readonly beforeBodyChecked?: boolean }
   ): Promise<RemoteRpcResult>
 }
@@ -35,7 +35,8 @@ export async function handleRpcHttpRequest(
   method: string,
   deviceId: number,
   request: IncomingMessage,
-  response: ServerResponse
+  response: ServerResponse,
+  cfSubject?: string
 ): Promise<void> {
   const meta = rpc?.getMethodMeta(method) ?? null
   if (!rpc || !meta) {
@@ -56,6 +57,7 @@ export async function handleRpcHttpRequest(
     respond(response, parsed.status, { error: parsed.error })
     return
   }
-  const result = await rpc.dispatch(method, parsed.body, { deviceId }, { beforeBodyChecked: true })
+  const context = cfSubject !== undefined ? { deviceId, cfSubject } : { deviceId }
+  const result = await rpc.dispatch(method, parsed.body, context, { beforeBodyChecked: true })
   respond(response, result.status, result.body)
 }

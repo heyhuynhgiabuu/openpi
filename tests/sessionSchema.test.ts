@@ -50,6 +50,7 @@ describe('session index schema', () => {
       )
     ).map((row) => row.name)
     expect(names).toEqual([
+      'conversation_artifacts',
       'notification_events',
       'permission_rules',
       'prefs',

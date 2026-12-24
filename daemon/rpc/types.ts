@@ -18,6 +18,7 @@ export class RpcError extends Error {
 
 export interface RpcCallContext {
   readonly deviceId: number
+  readonly cfSubject?: string
 }
 
 export interface RpcMethodSpec<

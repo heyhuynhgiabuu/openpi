@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 
 import { runSearchMigrations } from './searchMigration'
+import { runArtifactMigrations } from './artifactMigration'
 
 /**
  * Columns added to tables that predate them. Exported so a test can walk the
@@ -208,4 +209,5 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
     create index if not exists idx_sessions_owner_task on sessions(owner_task_id);
   `)
   await runSearchMigrations(db)
+  await runArtifactMigrations(db)
 }

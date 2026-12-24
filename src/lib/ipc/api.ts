@@ -1,5 +1,6 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
 import type { SessionSearchHit } from './sessionSearch'
+import type { SandboxedArtifactDetail, SandboxedArtifactSummary } from './sandboxedArtifacts'
 import type {
   AcceptSshHostKeyRequest,
   AddPermissionRuleInput,
@@ -270,4 +271,8 @@ export interface OpenPiAPI
     workspacePath?: string
     limit?: number
   }): Promise<SessionSearchHit[]>
+  listSandboxedArtifacts?(conversationId: number): Promise<SandboxedArtifactSummary[]>
+  getSandboxedArtifact?(id: string): Promise<SandboxedArtifactDetail>
+  setSandboxedArtifactState?(id: string, state: unknown): Promise<SandboxedArtifactDetail>
+  deleteSandboxedArtifact?(id: string): Promise<boolean>
 }

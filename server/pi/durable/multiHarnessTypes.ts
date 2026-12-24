@@ -11,6 +11,7 @@ import type {
 export type { OpenRemoteTerminalOptions, RemoteTerminalSession }
 import type { ExtensionUiResponse } from '../../../src/lib/extensionUiTypes'
 import type { ConversationPermissionState, PermissionMode } from '../../../src/lib/permissionTypes'
+import type { ArtifactStore } from '../../services/artifactStore'
 import type { EgressProxyHandle } from '../../services/egressProxy'
 import type { PermissionStore } from '../../services/permissionStore'
 import type {
@@ -120,6 +121,8 @@ export interface MultiDurableHarnessOptions {
   permissionStore?: PermissionStore
   /** Optional provider of archived/deleted conversation IDs to pre-abort before rehydrating gates. */
   listInactiveConversationIds?: () => Promise<number[]> | number[]
+  /** Optional store backing the `coca.artifact` durable extension. */
+  artifactStore?: ArtifactStore
   /** Optional desktop-owned OAuth hooks for HTTP MCP servers. */
   mcpOAuth?: DurableMcpOAuthHooks
   /** Optional `coca.search` SQLite FTS5 session recall wiring. */
