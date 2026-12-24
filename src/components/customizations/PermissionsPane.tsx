@@ -53,32 +53,36 @@ export function PermissionsPane(props: PermissionsPaneProps) {
     onError: props.onError,
   })
 
-  const loadPolicy = (initial = false) => {
-    if (!initial && inFlightSaves > 0) {
+  const loadPolicy = () => {
+    if (inFlightSaves > 0) {
       pendingReload = true
       return
     }
     const seq = ++loadSeq
     void loadPolicyPreferences()
       .then((next) => {
-        if (seq !== loadSeq || inFlightSaves > 0) return
+        if (seq !== loadSeq) return
+        if (inFlightSaves > 0) {
+          pendingReload = true
+          return
+        }
         policy.setValues(next)
       })
       .catch((err) => {
         if (seq === loadSeq) props.onError(err instanceof Error ? err.message : String(err))
       })
       .finally(() => {
-        if (initial) setLoading(false)
+        if (seq === loadSeq) setLoading(false)
       })
   }
 
-  const refreshPolicy = () => loadPolicy(false)
+  const refreshPolicy = () => loadPolicy()
 
   const unsub = (
     window.openpi as Partial<typeof window.openpi> | undefined
   )?.onPermissionsChanged?.(() => refreshPolicy())
 
-  onSettled(() => loadPolicy(true))
+  onSettled(() => loadPolicy())
 
   onCleanup(() => {
     if (savedTimer) clearTimeout(savedTimer)

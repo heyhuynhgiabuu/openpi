@@ -26,9 +26,13 @@ export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOpti
   const [values, setValues] = createSignal<Record<Key, boolean>>(() => ({ ...options.defaults }))
   let lastConfirmed: Record<Key, boolean> = { ...options.defaults }
   const saveSeqByKey = new Map<Key, number>()
+  const lastConfirmedSeqByKey = new Map<Key, number>()
 
   const applyLoaded = (next: Record<Key, boolean>) => {
     lastConfirmed = { ...next }
+    for (const meta of options.metas) {
+      lastConfirmedSeqByKey.set(meta.key, saveSeqByKey.get(meta.key) ?? 0)
+    }
     setValues(() => next)
   }
 
@@ -51,7 +55,10 @@ export function useBooleanPrefs<Key extends string>(options: UseBooleanPrefsOpti
 
     void write
       .then(() => {
-        lastConfirmed = { ...lastConfirmed, [key]: value }
+        if (seq > (lastConfirmedSeqByKey.get(key) ?? 0)) {
+          lastConfirmedSeqByKey.set(key, seq)
+          lastConfirmed = { ...lastConfirmed, [key]: value }
+        }
         if (saveSeqByKey.get(key) === seq) options.markSaved(key)
       })
       .catch((err) => {

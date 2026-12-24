@@ -7,6 +7,7 @@ import {
   setRuntimeCapabilities,
 } from '../src/lib/daemon/runtimeCapabilities'
 import type { PermissionSettingsSnapshot } from '../src/lib/permissionTypes'
+import { DEFAULT_POLICY_PREFERENCES } from '../src/lib/policyPreferences'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -47,11 +48,7 @@ describe('PermissionsSection', () => {
 
     const { getByLabelText, getByText, findAllByText, findByPlaceholderText } = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: false,
-        }}
+        policyPrefs={DEFAULT_POLICY_PREFERENCES}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -106,11 +103,7 @@ describe('PermissionsSection', () => {
 
     const { findByText, getByLabelText } = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: false,
-        }}
+        policyPrefs={DEFAULT_POLICY_PREFERENCES}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -209,11 +202,7 @@ describe('PermissionsSection', () => {
 
     const { findByText } = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: false,
-        }}
+        policyPrefs={DEFAULT_POLICY_PREFERENCES}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -228,7 +217,16 @@ describe('PermissionsSection', () => {
     const current: PermissionSettingsSnapshot = {
       localMode: 'scoped',
       remoteMode: 'scoped',
-      rules: [],
+      rules: [
+        {
+          id: 'rule-ro',
+          scope: 'local',
+          category: 'mcp_tool',
+          action: 'allow',
+          pattern: 'mcp__demo__*',
+          createdAt: '2026-12-24T00:00:00Z',
+        },
+      ],
     }
     vi.stubGlobal('openpi', {
       getPermissionSettings: vi.fn(async () => current),
@@ -238,14 +236,15 @@ describe('PermissionsSection', () => {
       onPermissionsChanged: vi.fn(() => () => undefined),
     })
 
+    const prefs = {
+      preApplyReview: false,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: true,
+    }
     setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
     const writable = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: true,
-        }}
+        policyPrefs={prefs}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -262,11 +261,7 @@ describe('PermissionsSection', () => {
     setRuntimeCapabilities({ isWebMode: true, controlEnabled: false })
     const ro = render(() => (
       <PermissionsSection
-        policyPrefs={{
-          preApplyReview: false,
-          sandboxNetworkEgress: false,
-          sandboxStrictHomeReads: true,
-        }}
+        policyPrefs={prefs}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -283,5 +278,16 @@ describe('PermissionsSection', () => {
     expect(roReset.disabled).toBe(true)
     expect(roLocal.disabled).toBe(true)
     expect(roRemote.disabled).toBe(true)
+
+    fireEvent.click(ro.getByText('Advanced'))
+    fireEvent.click((await ro.findAllByText('Open'))[0])
+    const actionSel = (await ro.findByLabelText('MCP tools action')) as HTMLSelectElement
+    const patternInput = ro.getByPlaceholderText(/mcp__github__/i) as HTMLInputElement
+    const addBtn = ro.getByText('Add') as HTMLButtonElement
+    const removeBtn = ro.getByLabelText('Remove rule mcp__demo__*') as HTMLButtonElement
+    expect(actionSel.disabled).toBe(true)
+    expect(patternInput.disabled).toBe(true)
+    expect(addBtn.disabled).toBe(true)
+    expect(removeBtn.disabled).toBe(true)
   })
 })
