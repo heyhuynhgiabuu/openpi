@@ -11,6 +11,7 @@ import type {
 import { DaemonRpcError, type DaemonClient } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
+import { attachReviewSeenBackend } from '../reviewSeenState'
 import { createWebArtifactMethods } from './webCocaArtifacts'
 import { createWebDeviceMethods } from './webOpenPiDevices'
 import { createWebExportMethods } from './webOpenPiExport'
@@ -131,6 +132,9 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     if (disposed) return
     state.startEventsStream()
   }
+  const detachReviewSeen = attachReviewSeenBackend(api.reviewSeen, (cb) =>
+    subscribeSet(state.reviewSeenResync, cb)
+  )
 
   return {
     api,
@@ -193,6 +197,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     },
     dispose(): void {
       disposed = true
+      detachReviewSeen()
       if (fileSessionTimer !== null) {
         clearInterval(fileSessionTimer)
         fileSessionTimer = null

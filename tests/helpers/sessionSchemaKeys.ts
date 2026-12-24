@@ -12,6 +12,8 @@ export const PRIMARY_KEYS: Array<[table: string, columns: string[]]> = [
   ['session_search_state', ['key']],
   ['conversation_artifacts', ['id']],
   ['file_sessions', ['token_hash']],
+  ['review_seen_state', ['cwd', 'source', 'path']],
+  ['agent_review_changes', ['id']],
 ]
 
 /** [name, table, indexed columns, unique] — a unique index here would break inserts. */
@@ -33,5 +35,7 @@ export const EXPECTED_INDEXES: Array<[string, string, string[], boolean]> = [
   ],
   ['idx_file_sessions_device', 'file_sessions', ['device_id'], false],
   ['idx_file_sessions_expires', 'file_sessions', ['expires_at'], false],
+  ['idx_review_seen_updated', 'review_seen_state', ['cwd', 'source', 'updated_at'], false],
+  ['idx_agent_review_scope', 'agent_review_changes', ['cwd', 'session_key', 'created_at'], false],
   ...NOTIFICATION_INDEXES,
 ]

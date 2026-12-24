@@ -7,6 +7,7 @@ import {
   getReviewSeenMap,
   markAllReviewItemsSeen,
   markReviewPathSeen,
+  syncReviewSeenForCwd,
   type ReviewSeenRecord,
   type ReviewSeenStatus,
   unmarkReviewPathSeen,
@@ -37,6 +38,11 @@ export function useReviewSeen(options: UseReviewSeenOptions) {
   })
 
   const seenMap = createMemo(() => getReviewSeenMap(options.cwd(), options.source()))
+
+  createTrackedEffect(() => {
+    const cwd = options.cwd()
+    if (cwd) void syncReviewSeenForCwd(cwd)
+  })
 
   const seenStatusFor = (path: string): ReviewSeenStatus => {
     const fp = fingerprintsByPath().get(path)

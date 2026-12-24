@@ -11,6 +11,7 @@ import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
 import type { PermissionStore } from '../server/services/permissionStore'
+import type { ReviewSeenBucketSnapshot, ReviewSeenStore } from '../server/services/reviewSeenStore'
 import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 import { createSessionExportHandler } from './fileExport'
 import { serveAuthorizedFileRequest } from './fileServe'
@@ -44,11 +45,13 @@ export interface DaemonRemoteWiringDeps {
   uploads?: DaemonUploadStore
   db?: SqliteDatabase
   auth?: RemoteAuth
+  reviewSeenStore?: ReviewSeenStore
+  onReviewSeenChanged?: (snapshot: ReviewSeenBucketSnapshot) => void
   extraRpcMethods?: ReadonlyArray<[string, RpcMethodSpec]>
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
 
-function isAuthorizedWritableSession(
+export function isAuthorizedWritableSession(
   sessionIndex: SessionIndexStore,
   conversationId: number
 ): boolean {
@@ -56,6 +59,16 @@ function isAuthorizedWritableSession(
   return (
     sessionIndex.isAuthorizedDurableSession(sessionPath) &&
     !sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
+  )
+}
+
+export function isAuthorizedLocalAttachmentSession(
+  sessionIndex: SessionIndexStore,
+  conversationId: number
+): boolean {
+  return (
+    isAuthorizedWritableSession(sessionIndex, conversationId) &&
+    !isRemoteWorkspaceKey(sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`))
   )
 }
 
@@ -140,6 +153,8 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
     uploads: deps.uploads,
     db: deps.db,
     resolveDeviceRole: auth ? (deviceId) => auth.getDeviceRole(deviceId) : undefined,
+    reviewSeenStore: deps.reviewSeenStore,
+    onReviewSeenChanged: deps.onReviewSeenChanged,
     extraMethods: deps.extraRpcMethods,
     isConversationAuthorized: (conversationId) =>
       deps.host.isConversationAuthorized(conversationId),

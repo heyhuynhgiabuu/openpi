@@ -154,9 +154,7 @@ export class SseHub {
   /** Closes every stream belonging to a device — revocation is immediate. */
   dropDevice(deviceId: number): void {
     this.ringBuffer.purgeTargetDevice(deviceId)
-    for (const client of [...this.clients]) {
-      if (client.deviceId === deviceId) this.detach(client)
-    }
+    for (const client of [...this.clients]) if (client.deviceId === deviceId) this.detach(client)
   }
 
   /** Fan-out hook called by main for global (non-pinned) session event streams only. */
@@ -183,6 +181,9 @@ export class SseHub {
   broadcastPermissionsChanged(): void {
     this.broadcastGlobal('permissions_changed', {})
   }
+  broadcastReviewSeenChanged(snapshot: unknown): void {
+    this.broadcastGlobal('review_seen_changed', snapshot)
+  }
   broadcastExtensionUiRequest(request: ExtensionUiRequest): void {
     this.broadcastGlobal('extension_ui_request', request)
   }
@@ -198,7 +199,6 @@ export class SseHub {
   broadcastAgentChangedFiles(cwd: string, count: number, files: readonly unknown[]): void {
     this.broadcastGlobal('agent_changed_files', { cwd, count, files })
   }
-
   broadcastAgentReviewChanged(
     cwd: string | null | undefined,
     sessionKey: string | null | undefined,

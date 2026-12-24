@@ -50,12 +50,14 @@ describe('session index schema', () => {
       )
     ).map((row) => row.name)
     expect(names).toEqual([
+      'agent_review_changes',
       'conversation_artifacts',
       'file_sessions',
       'notification_events',
       'permission_rules',
       'prefs',
       'remote_targets',
+      'review_seen_state',
       'session_entries',
       'session_search_fts',
       'session_search_fts_config',

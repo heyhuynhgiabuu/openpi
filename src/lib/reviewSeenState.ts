@@ -2,21 +2,26 @@ import { createSignal } from 'solid-js'
 import type { ReviewItem, ReviewSource } from '../components/review/reviewCardHelpers'
 import type { GitFileDiff } from './ipc'
 import {
-  createReviewSeenPersister,
-  loadPersistedReviewSeen,
+  capReviewSeenEntries,
+  pruneReviewSeenBuckets,
   REVIEW_SEEN_MAX_BUCKETS,
   REVIEW_SEEN_MAX_PATHS_PER_BUCKET,
+  type ReviewSeenAPI,
   type ReviewSeenBucketMap,
+  type ReviewSeenBucketSnapshot,
   type ReviewSeenRecord,
 } from './reviewSeenStorage'
 
 export type { ReviewSeenRecord }
 export type ReviewSeenStatus = 'new' | 'updated' | 'seen'
 
-const initialHydrated = loadPersistedReviewSeen()
-let latestBuckets = new Map<string, ReadonlyMap<string, ReviewSeenRecord>>(initialHydrated.buckets)
+let latestBuckets = new Map<string, ReadonlyMap<string, ReviewSeenRecord>>()
 const [seenBuckets, setSeenBuckets] = createSignal<ReviewSeenBucketMap>(latestBuckets)
-const bucketUpdatedAt = new Map<string, number>(initialHydrated.timestamps)
+const bucketUpdatedAt = new Map<string, number>()
+const bucketEpoch = new Map<string, number>()
+const bucketQueue = new Map<string, Promise<void>>()
+const syncedCwds = new Set<string>()
+let boundBackend: ReviewSeenAPI | null = null
 let clockSeq = 0
 
 function nextTimestamp(): number {
@@ -24,44 +29,115 @@ function nextTimestamp(): number {
   return Date.now() * 1_000 + (clockSeq % 1_000)
 }
 
-const persister = createReviewSeenPersister(() => ({
-  buckets: latestBuckets,
-  timestamps: bucketUpdatedAt,
-}))
+function getBackend(): ReviewSeenAPI | null {
+  if (boundBackend) return boundBackend
+  if (typeof window !== 'undefined') return window.openpi?.reviewSeen ?? null
+  return null
+}
+
+function bumpEpoch(key: string): number {
+  const next = (bucketEpoch.get(key) ?? 0) + 1
+  bucketEpoch.set(key, next)
+  return next
+}
 
 function commitBuckets(next: Map<string, ReadonlyMap<string, ReviewSeenRecord>>): void {
   latestBuckets = next
   setSeenBuckets(next)
 }
 
-function pruneInMemoryBuckets(nextBuckets: Map<string, ReadonlyMap<string, ReviewSeenRecord>>) {
-  if (nextBuckets.size <= REVIEW_SEEN_MAX_BUCKETS) return
-  const keysByAge = [...nextBuckets.keys()].sort(
-    (a, b) => (bucketUpdatedAt.get(a) ?? 0) - (bucketUpdatedAt.get(b) ?? 0)
-  )
-  const excess = nextBuckets.size - REVIEW_SEEN_MAX_BUCKETS
-  for (let i = 0; i < excess; i += 1) {
-    const oldest = keysByAge[i]
-    if (!oldest) continue
-    nextBuckets.delete(oldest)
-    bucketUpdatedAt.delete(oldest)
-  }
-}
-
-function capBucketEntries(map: Map<string, ReviewSeenRecord>): Map<string, ReviewSeenRecord> {
-  if (map.size <= REVIEW_SEEN_MAX_PATHS_PER_BUCKET) return map
-  const excess = map.size - REVIEW_SEEN_MAX_PATHS_PER_BUCKET
-  let removed = 0
-  for (const key of map.keys()) {
-    if (removed >= excess) break
-    map.delete(key)
-    removed += 1
-  }
-  return map
-}
-
 function bucketKey(cwd: string, source: ReviewSource): string {
   return `${cwd}\0${source}`
+}
+
+export function applyReviewSeenSnapshot(snapshot: ReviewSeenBucketSnapshot): void {
+  const key = bucketKey(snapshot.cwd, snapshot.source)
+  bumpEpoch(key)
+  const nextBuckets = new Map(latestBuckets)
+  if (snapshot.entries.length === 0) {
+    nextBuckets.delete(key)
+    bucketUpdatedAt.delete(key)
+  } else {
+    const nextMap = new Map<string, ReviewSeenRecord>()
+    for (const entry of snapshot.entries) {
+      nextMap.set(entry.path, { baseSig: entry.baseSig, diffHash: entry.diffHash })
+    }
+    bucketUpdatedAt.set(key, nextTimestamp())
+    nextBuckets.set(key, capReviewSeenEntries(nextMap))
+    pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
+  }
+  commitBuckets(nextBuckets)
+}
+
+function applyIfEpochCurrent(
+  key: string,
+  sentEpoch: number,
+  snapshot: ReviewSeenBucketSnapshot
+): void {
+  if ((bucketEpoch.get(key) ?? 0) !== sentEpoch) return
+  applyReviewSeenSnapshot(snapshot)
+}
+
+function enqueueBucketOp(
+  key: string,
+  sentEpoch: number,
+  run: () => Promise<ReviewSeenBucketSnapshot>
+): void {
+  const prev = bucketQueue.get(key) ?? Promise.resolve()
+  const next = prev
+    .then(async () => {
+      const snapshot = await run()
+      applyIfEpochCurrent(key, sentEpoch, snapshot)
+    })
+    .catch(() => undefined)
+  bucketQueue.set(key, next)
+}
+
+export async function syncReviewSeenForCwd(cwd: string): Promise<void> {
+  if (!cwd) return
+  const backend = getBackend()
+  if (!backend) return
+  syncedCwds.delete(cwd)
+  syncedCwds.add(cwd)
+  while (syncedCwds.size > REVIEW_SEEN_MAX_BUCKETS) {
+    const oldest = syncedCwds.values().next().value
+    if (!oldest) break
+    syncedCwds.delete(oldest)
+  }
+  const gitKey = bucketKey(cwd, 'git')
+  const lastTurnKey = bucketKey(cwd, 'last-turn')
+  const epochs = {
+    git: bucketEpoch.get(gitKey) ?? 0,
+    'last-turn': bucketEpoch.get(lastTurnKey) ?? 0,
+  }
+  try {
+    const snapshots = await backend.list(cwd)
+    for (const snap of snapshots) {
+      const key = bucketKey(snap.cwd, snap.source)
+      applyIfEpochCurrent(key, epochs[snap.source], snap)
+    }
+  } catch {
+    // Keep in-memory state; next resync or cwd switch will retry.
+  }
+}
+
+export function attachReviewSeenBackend(
+  backend: ReviewSeenAPI | undefined,
+  subscribeResync?: (cb: () => void) => () => void
+): () => void {
+  if (!backend) return () => undefined
+  boundBackend = backend
+  const stopChanged = backend.onChanged((snapshot) => applyReviewSeenSnapshot(snapshot))
+  const stopResync = subscribeResync
+    ? subscribeResync(() => {
+        for (const cwd of [...syncedCwds]) void syncReviewSeenForCwd(cwd)
+      })
+    : () => undefined
+  return () => {
+    stopChanged()
+    stopResync()
+    if (boundBackend === backend) boundBackend = null
+  }
 }
 
 /** Fast deterministic FNV-1a 32-bit hex digest for diff change fingerprinting. */
@@ -84,7 +160,6 @@ export function computeReviewItemFingerprint(
     const diffText = change?.diff ?? `${change?.beforeContent ?? ''}\0${change?.afterContent ?? ''}`
     return { baseSig, diffHash: hashReviewText(diffText) }
   }
-
   const stagedFlag = item.gitFile?.staged ? 1 : 0
   const baseSig = `git:${item.statusLabel}:${item.added}:${item.removed}:${stagedFlag}`
   if (!loadedGitDiff) return { baseSig, diffHash: null }
@@ -128,22 +203,30 @@ export function markReviewPathSeen(
   fingerprint: ReviewSeenRecord
 ): void {
   const key = bucketKey(cwd, source)
+  const sentEpoch = bumpEpoch(key)
   bucketUpdatedAt.set(key, nextTimestamp())
   const nextBuckets = new Map(latestBuckets)
   const nextMap = new Map(latestBuckets.get(key) ?? [])
-  // Re-insert so recently touched paths stay at the tail of insertion order.
   nextMap.delete(path)
   nextMap.set(path, fingerprint)
-  nextBuckets.set(key, capBucketEntries(nextMap))
-  pruneInMemoryBuckets(nextBuckets)
+  nextBuckets.set(key, capReviewSeenEntries(nextMap))
+  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
   commitBuckets(nextBuckets)
-  persister.schedule()
+  const backend = getBackend()
+  if (backend) {
+    enqueueBucketOp(key, sentEpoch, () =>
+      backend.mark(cwd, source, [
+        { path, baseSig: fingerprint.baseSig, diffHash: fingerprint.diffHash },
+      ])
+    )
+  }
 }
 
 export function unmarkReviewPathSeen(cwd: string, source: ReviewSource, path: string): void {
   const key = bucketKey(cwd, source)
   const existing = latestBuckets.get(key)
   if (!existing || !existing.has(path)) return
+  const sentEpoch = bumpEpoch(key)
   const nextBuckets = new Map(latestBuckets)
   const nextMap = new Map(existing)
   nextMap.delete(path)
@@ -155,7 +238,8 @@ export function unmarkReviewPathSeen(cwd: string, source: ReviewSource, path: st
     nextBuckets.set(key, nextMap)
   }
   commitBuckets(nextBuckets)
-  persister.schedule()
+  const backend = getBackend()
+  if (backend) enqueueBucketOp(key, sentEpoch, () => backend.unmark(cwd, source, path))
 }
 
 export function markAllReviewItemsSeen(
@@ -165,6 +249,7 @@ export function markAllReviewItemsSeen(
 ): void {
   if (entries.length === 0) return
   const key = bucketKey(cwd, source)
+  const sentEpoch = bumpEpoch(key)
   bucketUpdatedAt.set(key, nextTimestamp())
   const nextBuckets = new Map(latestBuckets)
   const nextMap = new Map(latestBuckets.get(key) ?? [])
@@ -172,16 +257,20 @@ export function markAllReviewItemsSeen(
     nextMap.delete(entry.path)
     nextMap.set(entry.path, entry.fingerprint)
   }
-  nextBuckets.set(key, capBucketEntries(nextMap))
-  pruneInMemoryBuckets(nextBuckets)
+  nextBuckets.set(key, capReviewSeenEntries(nextMap))
+  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
   commitBuckets(nextBuckets)
-  persister.schedule()
+  const backend = getBackend()
+  if (backend) {
+    const payload = entries.slice(-REVIEW_SEEN_MAX_PATHS_PER_BUCKET).map((e) => ({
+      path: e.path,
+      baseSig: e.fingerprint.baseSig,
+      diffHash: e.fingerprint.diffHash,
+    }))
+    enqueueBucketOp(key, sentEpoch, () => backend.mark(cwd, source, payload))
+  }
 }
 
-/**
- * Quietly fill in `diffHash` once a previously-collapsed seen Git diff finishes loading
- * with the same `baseSig`, so subsequent same-line-count content edits register as `updated`.
- */
 export function backfillReviewDiffHash(
   cwd: string,
   source: ReviewSource,
@@ -195,19 +284,10 @@ export function backfillReviewDiffHash(
   markReviewPathSeen(cwd, source, path, fingerprint)
 }
 
-export function flushReviewSeenPersistence(): void {
-  persister.flush()
-}
-
-export function hydrateReviewSeenFromStorage(): void {
-  const hydrated = loadPersistedReviewSeen()
-  bucketUpdatedAt.clear()
-  for (const [k, ts] of hydrated.timestamps) bucketUpdatedAt.set(k, ts)
-  commitBuckets(new Map(hydrated.buckets))
-}
-
 export function resetReviewSeenStore(): void {
-  persister.clear()
   bucketUpdatedAt.clear()
+  bucketEpoch.clear()
+  bucketQueue.clear()
+  syncedCwds.clear()
   commitBuckets(new Map())
 }

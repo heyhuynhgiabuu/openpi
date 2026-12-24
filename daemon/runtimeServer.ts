@@ -5,8 +5,11 @@ import type { RemoteDeviceStore } from '../server/remote/devices'
 import type { GateRegistry } from '../server/remote/gates'
 import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
 import type { SseHub } from '../server/remote/sse'
+import { clearAgentReviewChanges } from '../server/services/agentReview'
 import type { ArtifactStore } from '../server/services/artifactStore'
 import type { PermissionStore } from '../server/services/permissionStore'
+import type { ReviewSeenStore } from '../server/services/reviewSeenStore'
+import { durableSessionPath } from '../server/session/durablePath'
 import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
@@ -22,7 +25,13 @@ import type { FileSessionStore } from './fileSession'
 import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
 import { createDaemonPreviewStore } from './previewStore'
-import { buildDaemonFileRoutes, buildDaemonRemoteHandlers, buildDaemonRpc } from './remoteWiring'
+import {
+  buildDaemonFileRoutes,
+  buildDaemonRemoteHandlers,
+  buildDaemonRpc,
+  isAuthorizedLocalAttachmentSession,
+  isAuthorizedWritableSession,
+} from './remoteWiring'
 import { buildAttachmentRpcMethods } from './rpc/attachmentMethods'
 import { buildArtifactRpcMethods } from './rpc/artifactMethods'
 import { buildDeviceRpcMethods } from './rpc/deviceMethods'
@@ -44,6 +53,7 @@ export interface StartDaemonHttpOptions {
   readonly cipherSource: HeadlessCipherSource
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly reviewSeenStore?: ReviewSeenStore
   readonly attachmentStore?: ConversationAttachmentStore
   readonly sessionSearchIndex?: SessionSearchIndex
   readonly artifactStore?: ArtifactStore
@@ -113,18 +123,10 @@ export async function startDaemonHttpServer(
   })
   const previewStore = createDaemonPreviewStore()
   const cfAccess = options.cfAccess ? createCfAccessVerifier(options.cfAccess) : undefined
-  const isAuthorizedActiveConv = (conversationId: number): boolean => {
-    const sessionPath = `durable://${conversationId}`
-    return (
-      options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
-      !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-    )
-  }
-  const isAuthorizedLocalAttachmentConv = (conversationId: number): boolean =>
-    isAuthorizedActiveConv(conversationId) &&
-    !isRemoteWorkspaceKey(
-      options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
-    )
+  const isAuthorizedActiveConv = (id: number) =>
+    isAuthorizedWritableSession(options.sessionIndex, id)
+  const isAuthorizedLocalAttachmentConv = (id: number) =>
+    isAuthorizedLocalAttachmentSession(options.sessionIndex, id)
   const attachmentMethods = buildAttachmentRpcMethods({
     attachmentStore: interactive.attachments,
     isAuthorizedConversation: isAuthorizedLocalAttachmentConv,
@@ -142,10 +144,7 @@ export async function startDaemonHttpServer(
     : []
   const artifactStore = options.artifactStore
   const artifactMethods = artifactStore
-    ? buildArtifactRpcMethods({
-        artifactStore,
-        isAuthorizedConversation: isAuthorizedActiveConv,
-      })
+    ? buildArtifactRpcMethods({ artifactStore, isAuthorizedConversation: isAuthorizedActiveConv })
     : []
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
     remoteTargetStore: options.remoteTargetStore,
@@ -212,8 +211,10 @@ export async function startDaemonHttpServer(
       isControlEnabled: options.isControlEnabled,
       onSessionIndexChanged: options.onSessionIndexChanged,
       onNotificationsChanged: options.onNotificationsChanged,
-      onConversationDeleted: (conversationId: number) =>
-        interactive.attachments.removeConversationDir(conversationId),
+      onConversationDeleted: (conversationId: number) => {
+        interactive.attachments.removeConversationDir(conversationId)
+        clearAgentReviewChanges(undefined, durableSessionPath(conversationId))
+      },
       onPermissionsChanged: options.onPermissionsChanged,
       onFileTreeChanged: (cwd: string) => options.hub.broadcastFileTreeChanged(cwd),
       onGitStatusChanged: (cwd: string, status: unknown) =>
@@ -221,6 +222,8 @@ export async function startDaemonHttpServer(
       uploads: interactive.uploads,
       db: options.db,
       auth: options.auth,
+      reviewSeenStore: options.reviewSeenStore,
+      onReviewSeenChanged: (snap: unknown) => options.hub.broadcastReviewSeenChanged(snap),
       extraRpcMethods: [
         ...sideQuestion.methods,
         ...providerOAuth.methods,

@@ -3,6 +3,7 @@ import type { PolicyPreferenceKey, PolicyPreferences } from '../policyPreference
 import type { ConversationAttachment } from './attachments'
 import type { SessionSearchHit } from './sessionSearch'
 import type { SandboxedArtifactDetail, SandboxedArtifactSummary } from './sandboxedArtifacts'
+import type { ReviewSeenAPI } from '../reviewSeenStorage'
 import type {
   AcceptSshHostKeyRequest,
   AddPermissionRuleInput,
@@ -282,4 +283,5 @@ export interface OpenPiAPI
   getSandboxedArtifact?(id: string): Promise<SandboxedArtifactDetail>
   setSandboxedArtifactState?(id: string, state: unknown): Promise<SandboxedArtifactDetail>
   deleteSandboxedArtifact?(id: string): Promise<boolean>
+  reviewSeen?: ReviewSeenAPI
 }
