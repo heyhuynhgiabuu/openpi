@@ -162,7 +162,15 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
     )
 
     // Open sandboxed artifact iframe before and after reload, and verify HTTP CSP headers.
-    await page.getByRole('button', { name: 'Open artifact' }).click()
+    const openArtifactFromGroup = async () => {
+      const summaryBtn = page.locator('button.tool-group-summary').first()
+      await expect(summaryBtn).toBeVisible({ timeout: 10_000 })
+      if ((await summaryBtn.getAttribute('aria-expanded')) === 'false') {
+        await summaryBtn.click()
+      }
+      await page.getByRole('button', { name: 'Open artifact' }).click()
+    }
+    await openArtifactFromGroup()
     const iframe = page.locator('iframe[sandbox="allow-scripts"]')
     await expect(page.frameLocator('iframe[sandbox="allow-scripts"]').locator('#art')).toHaveText(
       'ARTIFACT_LIVE_OK',
@@ -181,7 +189,7 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
 
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.getByText(new RegExp(FTS_TOKEN))).toBeVisible({ timeout: 15_000 })
-    await page.getByRole('button', { name: 'Open artifact' }).click()
+    await openArtifactFromGroup()
     await expect(page.frameLocator('iframe[sandbox="allow-scripts"]').locator('#art')).toHaveText(
       'ARTIFACT_LIVE_OK',
       { timeout: 10_000 }
