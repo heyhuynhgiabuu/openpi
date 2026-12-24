@@ -1,5 +1,6 @@
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { ModelInfo, PromptImage, SessionReady, SlashCommandItem } from '../../src/lib/ipc'
+import { isWorktree } from '../git/worktree'
 import { prepareActivePromptInput } from '../pi/durable/inputImages'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { formatQueuedTexts } from '../pi/durable/queueText'
@@ -16,6 +17,7 @@ import {
 } from './durableOpen'
 import { durableSessionPath } from './durablePath'
 import type { SessionIndexStore } from './sessionIndex'
+import { getSessionWorktree } from './worktreeStore'
 
 export interface ConversationOpsDeps {
   getHarness: () => Promise<MultiDurableHarness>
@@ -138,7 +140,15 @@ export function createStatelessConversationOps(deps: ConversationOpsDeps) {
         deps.sessionIndex,
         getAgentDir
       )
-      return ready
+      const rootPath = durableSessionPath(target.rootConversationId)
+      const wt =
+        (await getSessionWorktree(deps.sessionIndex.database, target.sessionPath)) ??
+        (rootPath !== target.sessionPath
+          ? await getSessionWorktree(deps.sessionIndex.database, rootPath)
+          : null)
+      return wt && isWorktree(wt.worktreePath)
+        ? { ...ready, rootCwd: wt.rootCwd, worktreeBranch: wt.branchName }
+        : ready
     },
 
     async submitConversationWithOptions(

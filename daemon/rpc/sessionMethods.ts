@@ -9,11 +9,13 @@ import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { DaemonUiEventController } from '../runtimeUiEvents'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
 import { createDurableLifecycleHandlers } from './sessionLifecycle'
+import { buildCreateWorktreeSessionMethod } from './sessionWorktree'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 
 export interface SessionRpcDeps {
   readonly dataDir: string
   readonly version: string
+  readonly worktreeStoreDir?: string
   readonly sessionIndex: SessionIndexStore
   readonly host: DurableMainHost
   readonly uiEvents: DaemonUiEventController
@@ -167,6 +169,7 @@ export function buildSessionRpcMethods(
         }
       ),
     ],
+    buildCreateWorktreeSessionMethod(deps, createLimiter, assertRegisteredWorkspace),
     [
       'sessions.rename',
       mutate(

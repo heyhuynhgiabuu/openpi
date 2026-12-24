@@ -99,18 +99,18 @@ export function createWebSessionMethods(
   const newSession = async (
     cwd?: string,
     mode?: 'local' | 'worktree',
-    _baseBranch?: string
+    baseBranch?: string
   ): Promise<void> => {
-    if (mode === 'worktree') {
-      throw new Error('Git worktree session creation is not yet available in Web mode')
-    }
     const targetCwd = cwd ?? state.activeRootCwd ?? state.activeCwd
     if (!targetCwd) throw new Error('Select a workspace first')
-    const created = await client.rpc(
-      'sessions.create',
-      { cwd: targetCwd },
-      createdConversationSchema
-    )
+    const created =
+      mode === 'worktree'
+        ? await client.rpc(
+            'sessions.createWorktree',
+            baseBranch ? { cwd: targetCwd, baseBranch } : { cwd: targetCwd },
+            createdConversationSchema
+          )
+        : await client.rpc('sessions.create', { cwd: targetCwd }, createdConversationSchema)
     await openConversationById(created.conversationId)
   }
 
