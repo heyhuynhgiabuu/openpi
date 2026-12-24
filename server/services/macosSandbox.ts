@@ -159,7 +159,12 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     const readReallows = new Set<string>([canonicalWs, canonicalTmp])
     for (const gitDir of gitDirs) {
       const canonicalGit = canonicalizeLocalPath(gitDir)
-      if (!isUnsafeWorkspaceRoot(canonicalGit)) readReallows.add(canonicalGit)
+      if (
+        !isUnsafeWorkspaceRoot(canonicalGit) &&
+        !deniedPersonalDirs.some((d) => canonicalGit.toLowerCase() === d.toLowerCase())
+      ) {
+        readReallows.add(canonicalGit)
+      }
     }
     for (const extra of options.extraWritableDirs ?? []) {
       const canonical = canonicalizeLocalPath(extra)
