@@ -1,13 +1,16 @@
 import { createSignal } from 'solid-js'
 import type { ReviewSource } from '../components/review/reviewCardHelpers'
 import {
-  capReviewSeenEntries,
+  buildBucketsFromSnapshot,
   classifyReviewItemSeen,
+  clearSkippedBackfillsForPaths,
   computeReviewItemFingerprint,
   hashReviewText,
-  pruneReviewSeenBuckets,
-  REVIEW_SEEN_MAX_BUCKETS,
+  recordSyncedCwd,
+  rememberSkippedBackfill,
+  removeBucketEntry,
   REVIEW_SEEN_MAX_PATHS_PER_BUCKET,
+  upsertBucketEntries,
   type ReviewSeenAPI,
   type ReviewSeenBucketMap,
   type ReviewSeenBucketSnapshot,
@@ -22,7 +25,6 @@ export {
 }
 export type ReviewSeenStatus = 'new' | 'updated' | 'seen'
 
-const MAX_SKIPPED_BACKFILLS = 2_000
 let latestBuckets = new Map<string, ReadonlyMap<string, ReviewSeenRecord>>()
 const [seenBuckets, setSeenBuckets] = createSignal<ReviewSeenBucketMap>(latestBuckets)
 const bucketUpdatedAt = new Map<string, number>()
@@ -30,8 +32,12 @@ const bucketEpoch = new Map<string, number>()
 const localMutationEpoch = new Map<string, number>()
 const bucketRevision = new Map<string, number>()
 const bucketQueue = new Map<string, Promise<void>>()
+const pendingBucketOps = new Map<string, number>()
+const bucketResyncNeeded = new Map<string, boolean>()
 const skippedBackfills = new Set<string>()
+const inFlightBackfills = new Set<string>()
 const syncedCwds = new Set<string>()
+let storeGeneration = 0
 let boundBackend: ReviewSeenAPI | null = null
 let clockSeq = 0
 
@@ -69,20 +75,9 @@ export function applyReviewSeenSnapshot(snapshot: ReviewSeenBucketSnapshot): voi
     bucketRevision.set(key, snapshot.revision)
   }
   bumpEpoch(key)
-  const nextBuckets = new Map(latestBuckets)
-  if (snapshot.entries.length === 0) {
-    nextBuckets.delete(key)
-    bucketUpdatedAt.delete(key)
-  } else {
-    const nextMap = new Map<string, ReviewSeenRecord>()
-    for (const entry of snapshot.entries) {
-      nextMap.set(entry.path, { baseSig: entry.baseSig, diffHash: entry.diffHash })
-    }
-    bucketUpdatedAt.set(key, nextTimestamp())
-    nextBuckets.set(key, capReviewSeenEntries(nextMap))
-    pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
-  }
-  commitBuckets(nextBuckets)
+  commitBuckets(
+    buildBucketsFromSnapshot(latestBuckets, key, snapshot.entries, bucketUpdatedAt, nextTimestamp())
+  )
 }
 
 function applyIfEpochCurrent(
@@ -92,14 +87,6 @@ function applyIfEpochCurrent(
 ): void {
   if ((bucketEpoch.get(key) ?? 0) !== sentEpoch) return
   applyReviewSeenSnapshot(snapshot)
-}
-
-function rememberSkippedBackfill(bfKey: string): void {
-  if (skippedBackfills.size >= MAX_SKIPPED_BACKFILLS) {
-    const oldest = skippedBackfills.values().next().value
-    if (oldest) skippedBackfills.delete(oldest)
-  }
-  skippedBackfills.add(bfKey)
 }
 
 function bumpLocalEpoch(key: string): number {
@@ -116,18 +103,35 @@ function enqueueBucketOp(
   run: () => Promise<ReviewSeenBucketSnapshot>,
   backfillKey?: string
 ): void {
+  const gen = storeGeneration
+  pendingBucketOps.set(key, (pendingBucketOps.get(key) ?? 0) + 1)
   const prev = bucketQueue.get(key) ?? Promise.resolve()
   const next = prev
     .then(async () => {
+      if (gen !== storeGeneration) return
+      if (backfillKey && skippedBackfills.has(backfillKey)) return
       const snapshot = await run()
-      if ((localMutationEpoch.get(key) ?? 0) === sentLocalEpoch) applyReviewSeenSnapshot(snapshot)
+      if (gen === storeGeneration && (localMutationEpoch.get(key) ?? 0) === sentLocalEpoch) {
+        applyReviewSeenSnapshot(snapshot)
+      }
     })
     .catch(() => {
-      if (backfillKey) rememberSkippedBackfill(backfillKey)
-      void syncReviewSeenForCwd(cwd)
+      if (gen !== storeGeneration) return
+      if (backfillKey) rememberSkippedBackfill(skippedBackfills, backfillKey)
+      bucketResyncNeeded.set(key, true)
     })
     .finally(() => {
-      if (bucketQueue.get(key) === next) bucketQueue.delete(key)
+      if (gen !== storeGeneration) return
+      if (backfillKey) inFlightBackfills.delete(backfillKey)
+      const remaining = (pendingBucketOps.get(key) ?? 1) - 1
+      if (remaining <= 0) {
+        pendingBucketOps.delete(key)
+        if (bucketQueue.get(key) === next) bucketQueue.delete(key)
+        const shouldResync = bucketResyncNeeded.delete(key)
+        if (shouldResync) void syncReviewSeenForCwd(cwd)
+      } else {
+        pendingBucketOps.set(key, remaining)
+      }
     })
   bucketQueue.set(key, next)
 }
@@ -136,13 +140,7 @@ export async function syncReviewSeenForCwd(cwd: string): Promise<void> {
   if (!cwd) return
   const backend = getBackend()
   if (!backend) return
-  syncedCwds.delete(cwd)
-  syncedCwds.add(cwd)
-  while (syncedCwds.size > REVIEW_SEEN_MAX_BUCKETS) {
-    const oldest = syncedCwds.values().next().value
-    if (!oldest) break
-    syncedCwds.delete(oldest)
-  }
+  recordSyncedCwd(syncedCwds, cwd)
   const gitKey = bucketKey(cwd, 'git')
   const lastTurnKey = bucketKey(cwd, 'last-turn')
   const epochs = {
@@ -194,21 +192,20 @@ export function markReviewPathSeen(
   backfillKey?: string
 ): void {
   const key = bucketKey(cwd, source)
-  if (!backfillKey) {
-    const prefix = `${key}\0${path}\0`
-    for (const k of [...skippedBackfills]) if (k.startsWith(prefix)) skippedBackfills.delete(k)
-  }
+  if (!backfillKey) clearSkippedBackfillsForPaths(skippedBackfills, key, [path])
   const sentEpoch = bumpLocalEpoch(key)
-  bucketUpdatedAt.set(key, nextTimestamp())
-  const nextBuckets = new Map(latestBuckets)
-  const nextMap = new Map(latestBuckets.get(key) ?? [])
-  nextMap.delete(path)
-  nextMap.set(path, fingerprint)
-  nextBuckets.set(key, capReviewSeenEntries(nextMap))
-  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
-  commitBuckets(nextBuckets)
+  commitBuckets(
+    upsertBucketEntries(
+      latestBuckets,
+      key,
+      [{ path, fingerprint }],
+      bucketUpdatedAt,
+      nextTimestamp()
+    )
+  )
   const backend = getBackend()
   if (backend) {
+    if (backfillKey) inFlightBackfills.add(backfillKey)
     enqueueBucketOp(
       cwd,
       key,
@@ -224,19 +221,9 @@ export function markReviewPathSeen(
 
 export function unmarkReviewPathSeen(cwd: string, source: ReviewSource, path: string): void {
   const key = bucketKey(cwd, source)
-  const existing = latestBuckets.get(key)
-  if (!existing || !existing.has(path)) return
+  const nextBuckets = removeBucketEntry(latestBuckets, key, path, bucketUpdatedAt, nextTimestamp())
+  if (!nextBuckets) return
   const sentEpoch = bumpLocalEpoch(key)
-  const nextBuckets = new Map(latestBuckets)
-  const nextMap = new Map(existing)
-  nextMap.delete(path)
-  if (nextMap.size === 0) {
-    nextBuckets.delete(key)
-    bucketUpdatedAt.delete(key)
-  } else {
-    bucketUpdatedAt.set(key, nextTimestamp())
-    nextBuckets.set(key, nextMap)
-  }
   commitBuckets(nextBuckets)
   const backend = getBackend()
   if (backend) enqueueBucketOp(cwd, key, sentEpoch, () => backend.unmark(cwd, source, path))
@@ -249,17 +236,13 @@ export function markAllReviewItemsSeen(
 ): void {
   if (entries.length === 0) return
   const key = bucketKey(cwd, source)
+  clearSkippedBackfillsForPaths(
+    skippedBackfills,
+    key,
+    entries.map((entry) => entry.path)
+  )
   const sentEpoch = bumpLocalEpoch(key)
-  bucketUpdatedAt.set(key, nextTimestamp())
-  const nextBuckets = new Map(latestBuckets)
-  const nextMap = new Map(latestBuckets.get(key) ?? [])
-  for (const entry of entries) {
-    nextMap.delete(entry.path)
-    nextMap.set(entry.path, entry.fingerprint)
-  }
-  nextBuckets.set(key, capReviewSeenEntries(nextMap))
-  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
-  commitBuckets(nextBuckets)
+  commitBuckets(upsertBucketEntries(latestBuckets, key, entries, bucketUpdatedAt, nextTimestamp()))
   const backend = getBackend()
   if (backend) {
     const payload = entries.slice(-REVIEW_SEEN_MAX_PATHS_PER_BUCKET).map((e) => ({
@@ -282,17 +265,21 @@ export function backfillReviewDiffHash(
   const existing = latestBuckets.get(key)?.get(path)
   if (!existing || existing.diffHash !== null || existing.baseSig !== fingerprint.baseSig) return
   const bfKey = `${key}\0${path}\0${fingerprint.baseSig}`
-  if (skippedBackfills.has(bfKey)) return
+  if (skippedBackfills.has(bfKey) || inFlightBackfills.has(bfKey)) return
   markReviewPathSeen(cwd, source, path, fingerprint, bfKey)
 }
 
 export function resetReviewSeenStore(): void {
+  storeGeneration += 1
   bucketUpdatedAt.clear()
   bucketEpoch.clear()
   localMutationEpoch.clear()
   bucketRevision.clear()
   bucketQueue.clear()
+  pendingBucketOps.clear()
+  bucketResyncNeeded.clear()
   skippedBackfills.clear()
+  inFlightBackfills.clear()
   syncedCwds.clear()
   commitBuckets(new Map())
 }

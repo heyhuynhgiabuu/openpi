@@ -84,6 +84,113 @@ export function capReviewSeenEntries(
   return map
 }
 
+export function rememberSkippedBackfill(
+  skippedBackfills: Set<string>,
+  bfKey: string,
+  maxEntries = 2_000
+): void {
+  if (skippedBackfills.has(bfKey)) return
+  if (skippedBackfills.size >= maxEntries) {
+    const oldest = skippedBackfills.values().next().value
+    if (oldest) skippedBackfills.delete(oldest)
+  }
+  skippedBackfills.add(bfKey)
+}
+
+export function clearSkippedBackfillsForPaths(
+  skippedBackfills: Set<string>,
+  bucketKeyPrefix: string,
+  paths: ReadonlyArray<string>
+): void {
+  if (paths.length === 0 || skippedBackfills.size === 0) return
+  const bucketPrefix = `${bucketKeyPrefix}\0`
+  const pathSet = new Set(paths)
+  for (const key of [...skippedBackfills]) {
+    if (!key.startsWith(bucketPrefix)) continue
+    const rest = key.slice(bucketPrefix.length)
+    const sep = rest.lastIndexOf('\0')
+    if (sep > 0 && pathSet.has(rest.slice(0, sep))) skippedBackfills.delete(key)
+  }
+}
+
+export function recordSyncedCwd(
+  syncedCwds: Set<string>,
+  cwd: string,
+  maxBuckets = REVIEW_SEEN_MAX_BUCKETS
+): void {
+  syncedCwds.delete(cwd)
+  syncedCwds.add(cwd)
+  while (syncedCwds.size > maxBuckets) {
+    const oldest = syncedCwds.values().next().value
+    if (!oldest) break
+    syncedCwds.delete(oldest)
+  }
+}
+
+export function buildBucketsFromSnapshot(
+  current: ReviewSeenBucketMap,
+  key: string,
+  entries: ReadonlyArray<ReviewSeenEntry>,
+  bucketUpdatedAt: Map<string, number>,
+  timestamp: number
+): Map<string, ReadonlyMap<string, ReviewSeenRecord>> {
+  const nextBuckets = new Map(current)
+  if (entries.length === 0) {
+    nextBuckets.delete(key)
+    bucketUpdatedAt.delete(key)
+    return nextBuckets
+  }
+  const nextMap = new Map<string, ReviewSeenRecord>()
+  for (const entry of entries) {
+    nextMap.set(entry.path, { baseSig: entry.baseSig, diffHash: entry.diffHash })
+  }
+  bucketUpdatedAt.set(key, timestamp)
+  nextBuckets.set(key, capReviewSeenEntries(nextMap))
+  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
+  return nextBuckets
+}
+
+export function upsertBucketEntries(
+  current: ReviewSeenBucketMap,
+  key: string,
+  entries: ReadonlyArray<{ path: string; fingerprint: ReviewSeenRecord }>,
+  bucketUpdatedAt: Map<string, number>,
+  timestamp: number
+): Map<string, ReadonlyMap<string, ReviewSeenRecord>> {
+  bucketUpdatedAt.set(key, timestamp)
+  const nextBuckets = new Map(current)
+  const nextMap = new Map(current.get(key) ?? [])
+  for (const entry of entries) {
+    nextMap.delete(entry.path)
+    nextMap.set(entry.path, entry.fingerprint)
+  }
+  nextBuckets.set(key, capReviewSeenEntries(nextMap))
+  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
+  return nextBuckets
+}
+
+export function removeBucketEntry(
+  current: ReviewSeenBucketMap,
+  key: string,
+  path: string,
+  bucketUpdatedAt: Map<string, number>,
+  timestamp: number
+): Map<string, ReadonlyMap<string, ReviewSeenRecord>> | null {
+  const existing = current.get(key)
+  if (!existing || !existing.has(path)) return null
+  const nextBuckets = new Map(current)
+  const nextMap = new Map(existing)
+  nextMap.delete(path)
+  if (nextMap.size === 0) {
+    nextBuckets.delete(key)
+    bucketUpdatedAt.delete(key)
+  } else {
+    bucketUpdatedAt.set(key, timestamp)
+    nextBuckets.set(key, nextMap)
+  }
+  return nextBuckets
+}
+
 /** Fast deterministic FNV-1a 32-bit hex digest for diff change fingerprinting. */
 export function hashReviewText(value: string): string {
   let hash = 0x811c9dc5

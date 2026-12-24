@@ -2,6 +2,7 @@ import type { SqliteDatabase, SqliteExecutor } from '@earendil-works/chord/sqlit
 
 export const REVIEW_SEEN_MAX_BUCKETS = 32
 export const REVIEW_SEEN_MAX_PATHS_PER_BUCKET = 500
+const REVIEW_SEEN_REVISION_PREF_KEY = 'durable.review_seen_revision'
 
 export type ReviewSeenSource = 'git' | 'last-turn'
 
@@ -79,22 +80,40 @@ async function readBucket(
   }
 }
 
-export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
-  let seeded = false
-  let lastTs = 0
-  const ensureSeeded = async (exec: SqliteExecutor): Promise<void> => {
-    if (seeded) return
-    const row = await exec.get<{ max_ts: number }>(
-      'select coalesce(max(updated_at), 0) as max_ts from review_seen_state'
-    )
-    lastTs = Math.max(lastTs, Number(row?.max_ts ?? 0))
-    seeded = true
-  }
-  const nextTs = (nowMs: number): number => {
-    lastTs = Math.max(lastTs + 1, nowMs * 1_000)
-    return lastTs
-  }
+function parseRevision(raw: string | undefined): number {
+  if (!raw) return 0
+  const parsed = Number(raw)
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0
+}
 
+async function readRevision(exec: SqliteExecutor): Promise<number> {
+  const pref = await exec.get<{ value: string }>(
+    'select value from prefs where key = ?',
+    REVIEW_SEEN_REVISION_PREF_KEY
+  )
+  const row = await exec.get<{ max_ts: number }>(
+    'select coalesce(max(updated_at), 0) as max_ts from review_seen_state'
+  )
+  return Math.max(parseRevision(pref?.value), Number(row?.max_ts ?? 0))
+}
+
+async function writeRevision(exec: SqliteExecutor, revision: number): Promise<void> {
+  await exec.run(
+    `insert into prefs (key, value) values (?, ?)
+     on conflict(key) do update set value = excluded.value`,
+    REVIEW_SEEN_REVISION_PREF_KEY,
+    String(revision)
+  )
+}
+
+async function bumpRevision(exec: SqliteExecutor, nowMs: number): Promise<number> {
+  const cur = await readRevision(exec)
+  const next = Math.max(cur + 1, nowMs * 1_000)
+  await writeRevision(exec, next)
+  return next
+}
+
+export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
   const markWithEvictions = (
     cwd: string,
     source: ReviewSeenSource,
@@ -102,10 +121,9 @@ export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
     now = Date.now()
   ): Promise<ReviewSeenMarkResult> =>
     db.transaction(async (tx) => {
-      await ensureSeeded(tx)
-      let rev = lastTs
+      let rev = await readRevision(tx)
       for (const entry of entries) {
-        rev = nextTs(now)
+        rev = Math.max(rev + 1, now * 1_000)
         await tx.run(
           `insert into review_seen_state (cwd, source, path, base_sig, diff_hash, updated_at)
            values (?, ?, ?, ?, ?, ?)
@@ -121,6 +139,7 @@ export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
           rev
         )
       }
+      if (entries.length > 0) await writeRevision(tx, rev)
       await tx.run(
         `delete from review_seen_state
          where cwd = ? and source = ? and path not in (
@@ -155,11 +174,12 @@ export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
     })
 
   return {
-    async list(cwd, source) {
-      await ensureSeeded(db)
-      const rev = lastTs
-      if (source) return [await readBucket(db, cwd, source, rev)]
-      return [await readBucket(db, cwd, 'git', rev), await readBucket(db, cwd, 'last-turn', rev)]
+    list(cwd, source) {
+      return db.transaction(async (tx) => {
+        const rev = await readRevision(tx)
+        if (source) return [await readBucket(tx, cwd, source, rev)]
+        return [await readBucket(tx, cwd, 'git', rev), await readBucket(tx, cwd, 'last-turn', rev)]
+      })
     },
 
     markWithEvictions,
@@ -170,21 +190,20 @@ export function createReviewSeenStore(db: SqliteDatabase): ReviewSeenStore {
 
     unmark(cwd, source, filePath) {
       return db.transaction(async (tx) => {
-        await ensureSeeded(tx)
+        const rev = await bumpRevision(tx, Date.now())
         await tx.run(
           'delete from review_seen_state where cwd = ? and source = ? and path = ?',
           cwd,
           source,
           filePath
         )
-        return readBucket(tx, cwd, source, nextTs(Date.now()))
+        return readBucket(tx, cwd, source, rev)
       })
     },
 
     clear(cwd, source) {
       return db.transaction(async (tx) => {
-        await ensureSeeded(tx)
-        const rev = nextTs(Date.now())
+        const rev = await bumpRevision(tx, Date.now())
         if (source) {
           await tx.run('delete from review_seen_state where cwd = ? and source = ?', cwd, source)
           return [{ cwd, source, entries: [], revision: rev }]

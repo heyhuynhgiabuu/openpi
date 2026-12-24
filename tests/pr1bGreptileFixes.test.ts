@@ -93,6 +93,9 @@ describe('PR 1b Greptile fixes', () => {
     })
     await vi.waitFor(() => expect(mark).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() =>
+      expect(getReviewSeenMap('/repo', 'git').get('a.ts')?.diffHash).toBeNull()
+    )
     // Further backfill invocations for the same (cwd, source, path, baseSig) must be skipped.
     backfillReviewDiffHash('/repo', 'git', 'a.ts', {
       baseSig: 'git:Modified:1:0:0',
@@ -100,6 +103,82 @@ describe('PR 1b Greptile fixes', () => {
     })
     await new Promise((r) => setTimeout(r, 20))
     expect(mark).toHaveBeenCalledTimes(1)
+    dispose()
+    detach()
+  })
+
+  it('bounds multi-file denied backfill to N marks and a single healing list resync', async () => {
+    const names = ['a.ts', 'b.ts', 'c.ts', 'd.ts']
+    const mark = vi.fn(async () => {
+      throw new Error('403 insufficient_role')
+    })
+    const list = vi.fn(async () => [
+      {
+        cwd: '/repo',
+        source: 'git' as const,
+        entries: names.map((p) => ({ path: p, baseSig: 'git:Modified:1:0:0', diffHash: null })),
+        revision: 10,
+      },
+    ])
+    const detach = attachReviewSeenBackend({
+      list,
+      mark,
+      unmark: async (cwd, source) => ({ cwd, source, entries: [], revision: 11 }),
+      clear: async () => undefined,
+      onChanged: () => () => undefined,
+    })
+    const items = names.map((p) => ({
+      id: `git:${p}`,
+      path: p,
+      statusLabel: 'Modified' as const,
+      added: 1,
+      removed: 0,
+      kind: 'git' as const,
+      gitFile: { path: p, status: 'M' as const, staged: false, added: 1, removed: 0 },
+    }))
+    const gitDiffs = Object.fromEntries(
+      names.map((p) => [
+        p,
+        {
+          status: 'loaded' as const,
+          diff: {
+            path: p,
+            oldContent: 'old',
+            newContent: `new-${p}`,
+            rawPatch: `@@ -1 +1 @@\n-old\n+new-${p}`,
+            isNew: false,
+            isDeleted: false,
+            totalAdded: 1,
+            totalRemoved: 0,
+          },
+        },
+      ])
+    )
+    const dispose = createRoot((d) => {
+      useReviewSeen({
+        cwd: () => '/repo',
+        source: () => 'git',
+        items: () => items,
+        gitDiffs: () => gitDiffs,
+      })
+      return d
+    })
+    await vi.waitFor(() => expect(mark).toHaveBeenCalledTimes(names.length))
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => {
+      const map = getReviewSeenMap('/repo', 'git')
+      for (const p of names) expect(map.get(p)?.diffHash).toBeNull()
+    })
+    await new Promise((r) => setTimeout(r, 25))
+    for (const p of names) {
+      backfillReviewDiffHash('/repo', 'git', p, {
+        baseSig: 'git:Modified:1:0:0',
+        diffHash: 'deadbeef',
+      })
+    }
+    await new Promise((r) => setTimeout(r, 20))
+    expect(mark).toHaveBeenCalledTimes(names.length)
+    expect(list).toHaveBeenCalledTimes(2)
     dispose()
     detach()
   })
