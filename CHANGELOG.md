@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.13.0] - 2026-12-24
+
+- Post-`v0.12.0` feature and hardening release: persisted sandboxed HTML artifacts (`coca.artifact`), subagents v2 (`context: 'fork'` and structured schema output), SQLite FTS5 session search & context recall (`coca.search`), universal per-conversation file attachments, opt-in macOS Seatbelt `strictHomeReads`, `v0.12.1` security hardening, typed policy-prefs RPC with Web-mode stub gating, and an expanded real-Chromium E2E CI gate.
+
+### Added
+
+- **Persisted sandboxed artifacts (`coca.artifact`)** — durable conversation-scoped interactive HTML artifacts (`docs/decisions/2026-12-24-sandboxed-artifacts.md`) served under opaque-origin `sandbox="allow-scripts"` with `connect-src 'none'`, nonce-bound state persistence across reloads, replay-unsafe publish guard, DAG byte cap, subagent exclusion, and read-only Orchestrator plan-mode blocking ([`#518`](https://github.com/heyhuynhgiabuu/openpi/pull/518)).
+- **Subagents v2** — `context: 'fork'` parent-lineage isolation with Orchestrator fork guard and structured JSON Schema output validation (ReDoS/keyword/node/size caps, banning `uniqueItems`) ([`#519`](https://github.com/heyhuynhgiabuu/openpi/pull/519)).
+- **SQLite FTS5 session search & context recall (`coca.search`)** — workspace-scoped `sessions.searchFts` wired into the Command Palette (`⇧⌘P`) (`docs/decisions/2026-12-24-session-fts-search.md`), `session_read` following `pi-durable` fork lineage, live-sessions join, purge FTS cleanup, and unauthorized-caller rejection ([`#521`](https://github.com/heyhuynhgiabuu/openpi/pull/521)).
+- **Universal per-conversation file attachments** — streaming ticket staging with atomic `.tmp` swap, `Path=/api/files/` cookie-authenticated serving (`Content-Disposition: attachment`, `nosniff`, `sandbox; default-src 'none'`), O(N) HTML/SVG/UTF-8 sniffing with canonical MIME extension preservation, saved-attachment delete UI, send-gate dedup, and remote SSH upload rejection ([`#522`](https://github.com/heyhuynhgiabuu/openpi/pull/522)).
+- **Opt-in macOS Seatbelt `strictHomeReads`** — `policy.sandbox_strict_home_reads` (`server/services/macosSandboxStrictHome.ts`, default `false`) denies sandboxed shell reads of personal folders (`Documents`, `Desktop`, `Downloads`, `Movies`, `Pictures`, `Music`, `iCloud Drive (Mobile Documents)`, `Keychains`, `Mail`, `Messages`, `Safari`, `Cookies`, `Group Containers`, browser profiles, and sensitive `~/.config` subdirs) while preserving workspace, git/worktree metadata, temp, and dev toolchains ([`#520`](https://github.com/heyhuynhgiabuu/openpi/pull/520)).
+- **Typed policy-prefs RPC & expanded Chromium E2E CI gate** — added `permissions.getPolicyPreferences` and `permissions.setPolicyPreference` (strict 3-key enum calling `onPermissionsChanged()`) plus `tests/e2e/v013Surfaces.spec.ts` paired with `tests/e2e/daemonWebUi.spec.ts` and `scripts/assertDaemonWebUiE2eRan.mjs` (`expected >= 2`) ([`#524`](https://github.com/heyhuynhgiabuu/openpi/pull/524), [`#523`](https://github.com/heyhuynhgiabuu/openpi/issues/523)).
+
+### Fixed
+
+- **Security hardening (`v0.12.1`)** — MCP stdio OS sandboxing (blocking untrusted project `sandbox` fields, writable cache defaults, tmp/cache ownership checks), `executeBash` env scrubbing, Linux fail-closed sandbox, Cloudflare Access `sub` claim handling, and dead extensions trust hash removal ([`#517`](https://github.com/heyhuynhgiabuu/openpi/pull/517)).
+- **Pre-`v0.13.0` Web UI stabilization** — exposed policy toggles in Web mode while keeping `FORBIDDEN_PREF_PREFIXES` intact on generic `prefs.*`, hardened `useBooleanPrefs` and `PermissionsPane` load/save/rollback concurrency and read-only rules drawer gating, capability-gated dead Web-mode stubs (`canCreateWorktree`, `canRunInlineShell`, `canRevealFile`), and synced `AGENTS.md` `coca.* (and legacy openpi.*)` wording ([`#524`](https://github.com/heyhuynhgiabuu/openpi/pull/524), [`#523`](https://github.com/heyhuynhgiabuu/openpi/issues/523)).
+
+### Documentation
+
+- Added TLS-MITM secret proxy design RFC (`docs/decisions/2026-12-24-macos-sandbox-and-secret-proxy.md`, Part B — RFC/docs-only; no MITM proxy code shipped) ([`#520`](https://github.com/heyhuynhgiabuu/openpi/pull/520)).
+
+### Known Limitations
+
+- Inline shell mode (`⌘⇧X`) and Git worktree session creation are desktop-only and hidden/unintercepted in Web mode; use the interactive Terminal PTY (`⌘J` / `⇧⌘T`) instead.
+- Remote SSH workspaces do not support universal file attachment uploads.
+- TLS-MITM secret proxy (`policy.sandbox_secret_proxy`) is currently an unimplemented design RFC.
+
 ## [0.12.0] - 2026-12-23
 
 - First Zero-Electron **Coca** release: standalone Node headless daemon (`daemon/` + `server/`) serving the full SolidJS web workbench (`src/`), unified `coca` CLI + OS service manager (`launchd` / `systemd`), `~/.coca` default data directory with non-destructive `coca migrate`, Cloudflare Tunnel + Access JWT verification, SVG/PNG PWA icons, and pre-release stabilization.

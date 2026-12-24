@@ -1,6 +1,6 @@
 {
   "name": "coca",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "Coca web workbench and headless daemon for the Pi coding agent.",
   "license": "MIT",
