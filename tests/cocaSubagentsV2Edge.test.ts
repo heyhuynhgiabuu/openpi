@@ -13,7 +13,11 @@ import type { ConversationId, EntryId, EntryRecord, Tx } from '@earendil-works/p
 import { afterEach, describe, expect, it } from 'vitest'
 import { openMultiDurableHarness } from '../server/pi/durable/multiHarness'
 import { findSafeSubagentForkEntry } from '../server/pi/durable/subagentFork'
-import { compileSubagentOutputSchema } from '../server/pi/durable/subagentSchema'
+import {
+  compileSubagentOutputSchema,
+  parseSubagentJsonText,
+  SUBAGENT_SCHEMA_MAX_OUTPUT_BYTES,
+} from '../server/pi/durable/subagentSchema'
 import { openUnifiedDatabase } from '../server/services/unifiedDb'
 
 const tempDirs: string[] = []
@@ -55,6 +59,25 @@ describe('Subagents v2 edge regressions', () => {
         required: ['pattern'],
       }).ok
     ).toBe(true)
+    expect(
+      compileSubagentOutputSchema({ type: 'array', items: { type: 'integer' }, uniqueItems: true })
+        .ok
+    ).toBe(false)
+    expect(
+      compileSubagentOutputSchema({ enum: [{ pattern: 'plain', uniqueItems: true }] }).ok
+    ).toBe(true)
+    expect(compileSubagentOutputSchema({ const: { patternProperties: { a: 1 } } }).ok).toBe(true)
+    expect(
+      compileSubagentOutputSchema({
+        type: 'object',
+        properties: { enum: { type: 'string', pattern: '^(a+)+$' } },
+      }).ok
+    ).toBe(false)
+    expect(
+      compileSubagentOutputSchema(JSON.parse('{"const":{"__proto__":{"polluted":true}}}')).ok
+    ).toBe(false)
+    const bigJson = JSON.stringify({ data: 'x'.repeat(SUBAGENT_SCHEMA_MAX_OUTPUT_BYTES + 1) })
+    expect(parseSubagentJsonText(bigJson).ok).toBe(false)
   })
 
   it('returns undefined from findSafeSubagentForkEntry when only unresolved toolCall entries precede callId', async () => {

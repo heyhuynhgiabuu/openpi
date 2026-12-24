@@ -11,6 +11,7 @@ import { messageText } from './text'
 
 export const SUBAGENT_SCHEMA_MAX_BYTES = 16 * 1024
 export const SUBAGENT_SCHEMA_MAX_DEPTH = 8
+export const SUBAGENT_SCHEMA_MAX_OUTPUT_BYTES = 256 * 1024
 const SUBAGENT_SCHEMA_MAX_NODES = 2048
 
 const ALWAYS_FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
@@ -21,7 +22,14 @@ const ALWAYS_FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
   'constructor',
   'prototype',
 ])
-const FORBIDDEN_KEYWORD_KEYS: ReadonlySet<string> = new Set(['pattern', 'patternProperties'])
+const FORBIDDEN_KEYWORD_KEYS: ReadonlySet<string> = new Set([
+  'pattern',
+  'patternProperties',
+  'uniqueItems',
+])
+const LITERAL_KEYWORD_KEYS: ReadonlySet<string> = new Set(['enum', 'const', 'default', 'examples'])
+
+type SchemaInspectMode = 'schema' | 'properties' | 'literal'
 
 export type CompiledSubagentSchema =
   | {
@@ -38,7 +46,7 @@ function inspectSchemaNode(
   depth: number,
   seen: WeakSet<object>,
   counter: { nodes: number },
-  inPropertiesMap = false
+  mode: SchemaInspectMode = 'schema'
 ): string | null {
   counter.nodes += 1
   if (counter.nodes > SUBAGENT_SCHEMA_MAX_NODES) {
@@ -53,23 +61,27 @@ function inspectSchemaNode(
   try {
     if (Array.isArray(node)) {
       for (const item of node) {
-        const err = inspectSchemaNode(item, depth + 1, seen, counter, false)
+        const err = inspectSchemaNode(item, depth + 1, seen, counter, mode)
         if (err) return err
       }
       return null
     }
     for (const key of Object.getOwnPropertyNames(node)) {
-      if (ALWAYS_FORBIDDEN_KEYS.has(key) || (!inPropertiesMap && FORBIDDEN_KEYWORD_KEYS.has(key))) {
+      if (
+        ALWAYS_FORBIDDEN_KEYS.has(key) ||
+        (mode === 'schema' && FORBIDDEN_KEYWORD_KEYS.has(key))
+      ) {
         return `Subagent schema keyword "${key}" is not allowed`
       }
+      let nextMode: SchemaInspectMode = 'schema'
+      if (mode === 'literal') {
+        nextMode = 'literal'
+      } else if (mode === 'schema') {
+        if (key === 'properties') nextMode = 'properties'
+        else if (LITERAL_KEYWORD_KEYS.has(key)) nextMode = 'literal'
+      }
       const child = (node as Record<string, unknown>)[key]
-      const err = inspectSchemaNode(
-        child,
-        depth + 1,
-        seen,
-        counter,
-        !inPropertiesMap && key === 'properties'
-      )
+      const err = inspectSchemaNode(child, depth + 1, seen, counter, nextMode)
       if (err) return err
     }
     return null
@@ -81,7 +93,8 @@ function inspectSchemaNode(
 /**
  * Safely validates and compiles a caller-supplied JSON Schema for foreground subagent structured
  * output using `@earendil-works/pi-schema`. Rejects `$ref`/`$dynamicRef`/`$recursiveRef`,
- * `pattern`/`patternProperties` keywords, prototype keys, circular refs, and oversized/deep schemas.
+ * `pattern`/`patternProperties`/`uniqueItems` keywords, prototype keys, circular refs, and
+ * oversized/deep schemas.
  */
 export function compileSubagentOutputSchema(schema: unknown): CompiledSubagentSchema {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
@@ -130,6 +143,12 @@ export function parseSubagentJsonText(
 ): { ok: true; value: unknown } | { ok: false; error: string } {
   const trimmed = text.trim()
   if (!trimmed) return { ok: false, error: 'Subagent returned empty output' }
+  if (Buffer.byteLength(trimmed, 'utf8') > SUBAGENT_SCHEMA_MAX_OUTPUT_BYTES) {
+    return {
+      ok: false,
+      error: `Subagent output exceeds ${SUBAGENT_SCHEMA_MAX_OUTPUT_BYTES} byte limit`,
+    }
+  }
   try {
     return { ok: true, value: JSON.parse(trimmed) }
   } catch {
