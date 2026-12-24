@@ -4,7 +4,8 @@ import { AgentDoc, createRegistry } from '@earendil-works/pi-durable'
 import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
-import { createBashRunner, type BashRunner } from './bash'
+import type { BashRunner } from './bash'
+import { getOrCreateBashRunner } from './bashRunnerFactory'
 import { installDurableCodemode } from './codemodeWiring'
 import { disabledBuiltinExtensionsFor } from './toolSearch'
 import {
@@ -21,7 +22,6 @@ import { createWorkspaceMcpController, warnUntrustedProjectConfig } from './mcpW
 import {
   createMultiHarnessEnvController,
   effectiveAgentCwd,
-  workspaceEnvStateFromKey,
   type MultiHarnessEnvController,
 } from './multiHarnessEnv'
 import type { MultiDurableHarnessOptions } from './multiHarnessTypes'
@@ -232,22 +232,18 @@ export function createMultiHarnessEnvironment(
     },
     getImageProcessor,
     resolveCustomizations,
-    async bashRunnerFor(conversationId: number, cwd: string): Promise<BashRunner> {
-      const state = envController.stateOf(conversationId) ?? workspaceEnvStateFromKey(cwd)
-      const runnerKey =
-        state.kind === 'remote' ? `${state.targetId}\u0000${state.remoteCwd}` : `local\u0000${cwd}`
-      let runner = bashRunners.get(runnerKey)
-      if (!runner) {
-        runner = createBashRunner(
-          await envController.resolveExecutionEnvForConversation(conversationId, cwd),
-          ctx
-        )
-        bashRunners.set(runnerKey, runner)
-      }
-      return runner
-    },
+    bashRunnerFor: (conversationId: number, cwd: string): Promise<BashRunner> =>
+      getOrCreateBashRunner({
+        conversationId,
+        cwd,
+        envController,
+        bashRunners,
+        getHarness: () => harnessRef,
+        resolveOwnerRootId,
+        ctx,
+      }),
     evictRemoteTarget(targetId: string): void {
-      const prefix = `${targetId}\u0000`
+      const prefix = `remote\u0000${targetId}\u0000`
       for (const [key, runner] of bashRunners.entries()) {
         if (!key.startsWith(prefix)) continue
         runner.cancelAll()

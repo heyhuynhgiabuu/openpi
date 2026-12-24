@@ -124,7 +124,9 @@ async function handleRequest(
   let routeLabel = '<unmatched>'
   try {
     // Enforce Cloudflare Access before allowlist matching so unauthenticated probes see uniform 403.
-    if (!(await enforceCfAccessHttp(options.cfAccess, request, response))) return
+    const cfAccessCheck = await enforceCfAccessHttp(options.cfAccess, request, response)
+    if (!cfAccessCheck) return
+    const cfSubject = cfAccessCheck.subject
     const pathname = (request.url ?? '/').split('?')[0]
     const match = matchRemoteRoute(request.method ?? 'GET', pathname)
     if (!match) {
@@ -191,7 +193,8 @@ async function handleRequest(
         match.params.method ?? '',
         device.id,
         request,
-        response
+        response,
+        cfSubject
       )
       return
     }
