@@ -205,6 +205,88 @@ describe('coca.search Greptile hardening', () => {
       expect(more.entries).toHaveLength(20)
       expect(more.truncated).toBe(true)
       expect(more.nextStartEntryId).toBe(21)
+
+      // Trailing non-text rows after readable limit=10 must not falsely report truncation.
+      await db.run('delete from pi_entries')
+      for (let i = 1; i <= 10; i += 1) {
+        await db.run(
+          'insert into pi_entries(id, conversation_id, record) values (?, 9, ?)',
+          i,
+          JSON.stringify({ kind: 'pi.user', model: [{ role: 'user', content: `r ${i}` }] })
+        )
+      }
+      for (let i = 11; i <= 15; i += 1) {
+        await db.run(
+          'insert into pi_entries(id, conversation_id, record) values (?, 9, ?)',
+          i,
+          JSON.stringify({ kind: 'pi.toolResult', model: [{ role: 'toolResult', content: 'x' }] })
+        )
+      }
+      const tail = await index.readEntriesPage({ conversationId: 9, startEntryId: 1, limit: 10 })
+      expect(tail.entries).toHaveLength(10)
+      expect(tail.truncated).toBe(false)
+      expect(tail.nextStartEntryId).toBeNull()
+    } finally {
+      await db.close()
+    }
+  })
+
+  it('follows 2-level fork lineage up to each fork point and excludes post-fork parent entries', async () => {
+    const dir = makeTempDir('coca-fts-fork-')
+    const ws = path.join(dir, 'ws')
+    fs.mkdirSync(ws, { recursive: true })
+    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    try {
+      await runMigrations(db)
+      await db.exec(
+        `create table pi_conversations (id integer primary key, owner_task_id integer, record text not null);
+         create table pi_entries (id integer primary key, conversation_id integer not null, record text not null)`
+      )
+      await db.run('insert into workspaces(path, display_name) values (?, ?)', ws, 'ws')
+      await db.run(
+        `insert into sessions(path, session_id, cwd, workspace_path, title, created_at, updated_at, durable_conversation_id, archived_at)
+         values ('durable://1', 's1', ?, ?, 'Root', '2026-01-01', '2026-01-01', 1, '2026-01-02'),
+                ('durable://2', 's2', ?, ?, 'Mid', '2026-01-01', '2026-01-01', 2, null),
+                ('durable://3', 's3', ?, ?, 'Leaf', '2026-01-01', '2026-01-01', 3, null)`,
+        ws,
+        ws,
+        ws,
+        ws,
+        ws,
+        ws
+      )
+      await db.run(
+        `insert into pi_conversations(id, owner_task_id, record) values (1, null, '{}'), (2, null, ?), (3, null, ?)`,
+        JSON.stringify({ parent: { conversationId: 1, at: 2 } }),
+        JSON.stringify({ parent: { conversationId: 2, at: 5 } })
+      )
+      const entry = (text: string) =>
+        JSON.stringify({ kind: 'pi.user', model: [{ role: 'user', content: text }] })
+      await db.run(
+        `insert into pi_entries(id, conversation_id, record) values
+           (1, 1, ?), (2, 1, ?), (3, 1, ?),
+           (4, 2, ?), (5, 2, ?), (6, 2, ?),
+           (7, 3, ?)`,
+        entry('ancestor_secret'),
+        entry('at_fork_1'),
+        entry('parent_after_fork_excluded'),
+        entry('mid_branch'),
+        entry('at_fork_2'),
+        entry('mid_after_fork_excluded'),
+        entry('leaf_entry')
+      )
+      const index = createSessionSearchIndex(db)
+      const page = await index.readEntriesPage({ conversationId: 3, startEntryId: 1, limit: 20 })
+      expect(page.entries.map((e) => e.entryId)).toEqual([1, 2, 4, 5, 7])
+      expect(page.truncated).toBe(false)
+
+      for (const term of ['ancestor_secret', 'mid_branch', 'leaf_entry']) {
+        const hits = await index.search({ query: term, conversationId: 3 })
+        expect(hits.map((h) => h.conversationId)).toEqual([3])
+      }
+      for (const excluded of ['parent_after_fork_excluded', 'mid_after_fork_excluded']) {
+        expect(await index.search({ query: excluded, conversationId: 3 })).toEqual([])
+      }
     } finally {
       await db.close()
     }

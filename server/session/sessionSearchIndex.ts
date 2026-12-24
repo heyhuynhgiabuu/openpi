@@ -1,7 +1,12 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { z } from 'zod'
 import type { SessionSearchHit } from '../../src/lib/ipc/sessionSearch'
-import { readSearchEntriesPage, type ReadEntriesPageResult } from './sessionSearchRead'
+import {
+  buildLineageWhereClause,
+  readSearchEntriesPage,
+  resolveForkLineageSegments,
+  type ReadEntriesPageResult,
+} from './sessionSearchRead'
 import {
   buildSafeFtsQuery,
   extractIndexedText,
@@ -180,7 +185,14 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
     startEntryId?: number
     limit?: number
   }): Promise<ReadEntriesPageResult> =>
-    readSearchEntriesPage(db, entriesTable, await hasTable(db, entriesTable), input)
+    readSearchEntriesPage(
+      db,
+      entriesTable,
+      await hasTable(db, entriesTable),
+      conversationsTable,
+      await hasTable(db, conversationsTable),
+      input
+    )
 
   return {
     sync,
@@ -193,11 +205,26 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
       if (!(await hasTable(db, 'session_search_fts'))) return []
       const limit = Math.min(Math.max(input.limit ?? 15, 1), 50)
       const hasSessions = await hasTable(db, 'sessions')
+      const hasConvs = await hasTable(db, conversationsTable)
+      const targetConvId = input.conversationId
+      const isConvScoped = targetConvId !== undefined
       const clauses = ['session_search_fts match ?']
-      const params: Array<string | number> = [ftsQuery]
-      if (input.conversationId !== undefined) {
-        clauses.push('session_search_fts.conversation_id = ?')
-        params.push(input.conversationId)
+      const params: Array<string | number> =
+        targetConvId !== undefined ? [targetConvId, ftsQuery] : [ftsQuery]
+      if (targetConvId !== undefined) {
+        const segments = await resolveForkLineageSegments(
+          db,
+          conversationsTable,
+          hasConvs,
+          targetConvId
+        )
+        const lineage = buildLineageWhereClause(
+          segments,
+          'session_search_fts.conversation_id',
+          'session_search_fts.entry_id'
+        )
+        clauses.push(lineage.clause)
+        params.push(...lineage.params)
       }
       if (hasSessions) {
         clauses.push('s.deleted_at is null', 's.owner_task_id is null', 's.archived_at is null')
@@ -209,33 +236,42 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
         clauses.push('session_search_fts.workspace_path = ?')
         params.push(input.workspacePath)
       }
-      if (await hasTable(db, conversationsTable)) {
-        clauses.push(
-          `not exists (
-            select 1 from ${conversationsTable} c
-            where c.id = session_search_fts.conversation_id
-              and c.owner_task_id is not null
-          )`
-        )
+      if (hasConvs) {
+        if (targetConvId !== undefined) {
+          clauses.push(
+            `not exists (select 1 from ${conversationsTable} c where c.id = ? and c.owner_task_id is not null)`
+          )
+          params.push(targetConvId)
+        } else {
+          clauses.push(
+            `not exists (select 1 from ${conversationsTable} c where c.id = session_search_fts.conversation_id and c.owner_task_id is not null)`
+          )
+        }
       }
       params.push(limit)
-      const innerSql = hasSessions
-        ? `select session_search_fts.conversation_id, session_search_fts.entry_id,
-                  s.workspace_path, session_search_fts.role, s.title,
-                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet,
-                  bm25(session_search_fts) as score
-           from session_search_fts
-           join sessions s on s.durable_conversation_id = session_search_fts.conversation_id
-           where ${clauses.join(' and ')}`
-        : `select conversation_id, entry_id, workspace_path, role, title,
-                  snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet,
-                  bm25(session_search_fts) as score
-           from session_search_fts
-           where ${clauses.join(' and ')}`
-      const sql =
-        input.conversationId !== undefined
-          ? `${innerSql} order by score asc limit ?`
-          : `select conversation_id, entry_id, workspace_path, role, title, snippet
+      const convSelect = isConvScoped
+        ? hasSessions
+          ? 's.durable_conversation_id as conversation_id'
+          : '? as conversation_id'
+        : hasSessions
+          ? 'session_search_fts.conversation_id'
+          : 'conversation_id'
+      const entrySelect = hasSessions
+        ? 'session_search_fts.entry_id, s.workspace_path, session_search_fts.role, s.title'
+        : 'entry_id, workspace_path, role, title'
+      const joinClause = hasSessions
+        ? isConvScoped
+          ? 'join sessions s on s.durable_conversation_id = ?'
+          : 'join sessions s on s.durable_conversation_id = session_search_fts.conversation_id'
+        : ''
+      const innerSql = `select ${convSelect}, ${entrySelect},
+          snippet(session_search_fts, 5, '[', ']', '…', 20) as snippet,
+          bm25(session_search_fts) as score
+        from session_search_fts ${joinClause}
+        where ${clauses.join(' and ')}`
+      const sql = isConvScoped
+        ? `${innerSql} order by score asc limit ?`
+        : `select conversation_id, entry_id, workspace_path, role, title, snippet
              from (
                select *, row_number() over (partition by conversation_id order by score asc) as rn
                from (${innerSql})
