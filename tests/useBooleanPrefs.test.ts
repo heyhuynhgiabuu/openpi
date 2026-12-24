@@ -27,6 +27,7 @@ function setup(options: { load?: boolean; fail?: boolean } = {}) {
       load: async () => ({
         preApplyReview: options.load ?? false,
         sandboxNetworkEgress: false,
+        sandboxStrictHomeReads: false,
       }),
       markSaved,
       onError,
@@ -45,7 +46,11 @@ afterEach(() => {
 describe('useBooleanPrefs', () => {
   it('starts at the defaults', () => {
     const { prefs, dispose } = setup()
-    expect(prefs.values()).toEqual({ preApplyReview: false, sandboxNetworkEgress: false })
+    expect(prefs.values()).toEqual({
+      preApplyReview: false,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
+    })
     dispose()
   })
 
@@ -55,8 +60,16 @@ describe('useBooleanPrefs', () => {
     prefs.save('preApplyReview', true)
     flush()
 
-    expect(prefs.values()).toEqual({ preApplyReview: true, sandboxNetworkEgress: false })
-    expect(onChange).toHaveBeenCalledWith({ preApplyReview: true, sandboxNetworkEgress: false })
+    expect(prefs.values()).toEqual({
+      preApplyReview: true,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
+    })
+    expect(onChange).toHaveBeenCalledWith({
+      preApplyReview: true,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
+    })
     await vi.waitFor(() => expect(writes).toEqual([['policy.pre_apply_review', 'true']]))
     await vi.waitFor(() => expect(markSaved).toHaveBeenCalledWith('preApplyReview'))
     dispose()
@@ -69,7 +82,11 @@ describe('useBooleanPrefs', () => {
     prefs.reset('preApplyReview')
     flush()
 
-    expect(prefs.values()).toEqual({ preApplyReview: false, sandboxNetworkEgress: false })
+    expect(prefs.values()).toEqual({
+      preApplyReview: false,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
+    })
     await vi.waitFor(() => expect(writes.at(-1)).toEqual(['policy.pre_apply_review', 'false']))
     dispose()
   })
@@ -80,7 +97,11 @@ describe('useBooleanPrefs', () => {
     await prefs.load()
     flush()
 
-    expect(prefs.values()).toEqual({ preApplyReview: true, sandboxNetworkEgress: false })
+    expect(prefs.values()).toEqual({
+      preApplyReview: true,
+      sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
+    })
     dispose()
   })
 

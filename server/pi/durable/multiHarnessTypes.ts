@@ -103,6 +103,7 @@ export interface MultiDurableHarnessOptions {
   sandbox?: 'auto' | 'off'
   /** Optional Phase 2C local HTTP/CONNECT egress proxy handle. */
   egressProxy?: EgressProxyHandle
+  isStrictHomeReadsEnabled?: () => boolean
   resolveConversationReadOnlyDirs?: (convId: number, rootConvId?: number) => readonly string[]
   /** Report callback for faulted/interrupted durable tasks. */
   onReport?: (report: Report) => void

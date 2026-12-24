@@ -6,8 +6,12 @@
  */
 
 export const SANDBOX_NETWORK_EGRESS_PREF_KEY = 'policy.sandbox_network_egress'
+export const SANDBOX_STRICT_HOME_READS_PREF_KEY = 'policy.sandbox_strict_home_reads'
 
-export type PolicyPreferenceKey = 'preApplyReview' | 'sandboxNetworkEgress'
+export type PolicyPreferenceKey =
+  | 'preApplyReview'
+  | 'sandboxNetworkEgress'
+  | 'sandboxStrictHomeReads'
 
 export type PolicyPreferences = Record<PolicyPreferenceKey, boolean>
 
@@ -36,12 +40,21 @@ export const POLICY_PREFERENCES: PolicyPreferenceMeta[] = [
       'Route local agent shell traffic through a loopback HTTP/CONNECT proxy allowing only curated dev registries and your Network egress rules (applies in all modes including YOLO; blocks SSH git remotes and local dev servers).',
     defaultValue: false,
   },
+  {
+    key: 'sandboxStrictHomeReads',
+    storageKey: SANDBOX_STRICT_HOME_READS_PREF_KEY,
+    label: 'Restrict agent reads from personal folders (macOS)',
+    description:
+      'Deny sandboxed shell reads of Documents, Desktop, Downloads, Keychains, Mail, Messages, Safari, browser profiles, and sensitive ~/.config subdirs while preserving workspace, git, temp, and dev toolchains (~/.config/git, ~/.nvm, ~/.cargo, ~/.rustup, ~/.pyenv, ~/.local).',
+    defaultValue: false,
+  },
 ]
 
 /** Kept in step with POLICY_PREFERENCES by policyPreferences.test.ts. */
 export const DEFAULT_POLICY_PREFERENCES: PolicyPreferences = {
   preApplyReview: false,
   sandboxNetworkEgress: false,
+  sandboxStrictHomeReads: false,
 }
 
 function parsePref(raw: string | null, meta: PolicyPreferenceMeta): boolean {

@@ -42,7 +42,11 @@ describe('PermissionsSection', () => {
 
     const { getByLabelText, getByText, findAllByText, findByPlaceholderText } = render(() => (
       <PermissionsSection
-        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: false }}
+        policyPrefs={{
+          preApplyReview: false,
+          sandboxNetworkEgress: false,
+          sandboxStrictHomeReads: false,
+        }}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -97,7 +101,11 @@ describe('PermissionsSection', () => {
 
     const { findByText, getByLabelText } = render(() => (
       <PermissionsSection
-        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: false }}
+        policyPrefs={{
+          preApplyReview: false,
+          sandboxNetworkEgress: false,
+          sandboxStrictHomeReads: false,
+        }}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -141,7 +149,11 @@ describe('PermissionsSection', () => {
       findByPlaceholderText,
     } = render(() => (
       <PermissionsSection
-        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: true }}
+        policyPrefs={{
+          preApplyReview: false,
+          sandboxNetworkEgress: true,
+          sandboxStrictHomeReads: false,
+        }}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}
@@ -192,7 +204,11 @@ describe('PermissionsSection', () => {
 
     const { findByText } = render(() => (
       <PermissionsSection
-        policyPrefs={{ preApplyReview: false, sandboxNetworkEgress: false }}
+        policyPrefs={{
+          preApplyReview: false,
+          sandboxNetworkEgress: false,
+          sandboxStrictHomeReads: false,
+        }}
         savedKey={null}
         onSavePolicyPref={vi.fn()}
         onResetPolicyPref={vi.fn()}

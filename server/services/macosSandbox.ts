@@ -1,14 +1,21 @@
 import path from 'node:path'
 import type { SandboxStatus } from '../../src/lib/permissionTypes'
 import { buildMacosNetworkSandboxRules } from './macosSandboxNetwork'
+import {
+  buildMacosStrictHomeRules,
+  canDenyCanonicalPath,
+  escapeSeatbeltString,
+  quoteLiteral,
+  quoteSubpath,
+} from './macosSandboxStrictHome'
 import { canonicalizeLocalPath, getHardProtectedRoots, isUnder } from './protectedPathsNorm'
 import {
   ensureSandboxTmpDir,
   HOME_SECRET_LITERALS,
   HOME_SECRET_SUBPATHS,
-  isDevPath,
   isUnsafeWorkspaceRoot,
   resolveWorkspaceGitDirs,
+  resolveWorkspaceGitMetadata,
   SAFE_ENV_TEMPLATE_SUFFIXES,
   SSH_PRIVATE_KEY_NAMES,
   uniqueHomes,
@@ -19,7 +26,7 @@ export {
   warmMacosSandbox,
   type ProbeMacosSandboxOptions,
 } from './macosSandboxProbe'
-export { ensureSandboxTmpDir, isUnsafeWorkspaceRoot, resolveWorkspaceGitDirs }
+export { ensureSandboxTmpDir, escapeSeatbeltString, isUnsafeWorkspaceRoot, resolveWorkspaceGitDirs }
 
 export type { SandboxStatus }
 
@@ -38,11 +45,8 @@ export interface MacosSeatbeltProfileOptions {
   readOnlyWorkspace?: boolean
   /** When set (Phase 2C), lock Seatbelt network access to `127.0.0.1:<port>` TCPv4 + temp Unix sockets. */
   networkProxyPort?: number
-}
-
-export function escapeSeatbeltString(value: string): string {
-  const trimmed = value.length > 1 ? value.replace(/\/+$/, '') : value
-  return trimmed.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  /** Opt-in (`policy.sandbox_strict_home_reads`): deny personal-folder reads while preserving workspace/git/tmp. */
+  strictHomeReads?: boolean
 }
 
 /**
@@ -61,14 +65,6 @@ export function asciiCaseInsensitiveRegex(literal: string): string {
     }
   }
   return out
-}
-
-function quoteSubpath(p: string): string {
-  return `(subpath "${escapeSeatbeltString(p)}")`
-}
-
-function quoteLiteral(p: string): string {
-  return `(literal "${escapeSeatbeltString(p)}")`
 }
 
 export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions): string {
@@ -102,7 +98,11 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
   const ciGit = asciiCaseInsensitiveRegex('.git')
   const safeEnvSuffix = SAFE_ENV_TEMPLATE_SUFFIXES.map(asciiCaseInsensitiveRegex).join('|')
 
-  const gitDirs = options.gitDirs ?? resolveWorkspaceGitDirs(canonicalWs)
+  const gitMeta =
+    options.gitDirs !== undefined
+      ? { gitDirs: [...options.gitDirs], dotGitFile: null }
+      : resolveWorkspaceGitMetadata(canonicalWs)
+  const gitDirs = gitMeta.gitDirs
   const homes = uniqueHomes(options.homeDir)
   const hardRoots = (options.hardProtectedRoots ?? getHardProtectedRoots())
     .map((r) => canonicalizeLocalPath(r))
@@ -126,9 +126,26 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       lines.push(`(allow file-write* file-link file-clone ${quoteSubpath(canonicalTmp)})`)
     }
   }
+  let strictReadReallows: Set<string> | null = null
+  let deniedPersonalDirs: string[] = []
+  if (options.strictHomeReads === true) {
+    const strict = buildMacosStrictHomeRules({
+      homes,
+      canonicalWs,
+      canonicalTmp,
+      gitMeta,
+      extraWritableDirs: options.extraWritableDirs,
+    })
+    lines.push(...strict.lines)
+    strictReadReallows = strict.readReallows
+    deniedPersonalDirs = strict.deniedPersonalDirs
+  }
+  const safeEnvReadRule = strictReadReallows
+    ? `(allow file-read* (require-all (require-any ${[...strictReadReallows].map(quoteSubpath).join(' ')}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`
+    : `(allow file-read* (regex #"/${ciEnv}\\.(${safeEnvSuffix})$"))`
   lines.push(
     `(deny file-read* file-write* file-link file-clone (regex #"/${ciEnv}($|\\.|/)"))`,
-    `(allow file-read* (regex #"/${ciEnv}\\.(${safeEnvSuffix})$"))`,
+    safeEnvReadRule,
     `(allow file-write* (require-all (require-any ${safeEnvWriteRoots}) (regex #"/${ciEnv}\\.(${safeEnvSuffix})$")))`,
     `(deny file-write* file-link file-clone (regex #"/${ciGit}(/|$)"))`
   )
@@ -146,7 +163,6 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     )
   }
 
-  const canDenyCanonical = (p: string): boolean => !isUnsafeWorkspaceRoot(p) && !isDevPath(p)
   const homeSubpathSet = new Set<string>()
   const homeLiteralSet = new Set<string>()
   for (const home of homes) {
@@ -154,13 +170,13 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
       const joined = path.join(home, rel)
       homeSubpathSet.add(quoteSubpath(joined))
       const canonical = canonicalizeLocalPath(joined)
-      if (canDenyCanonical(canonical)) homeSubpathSet.add(quoteSubpath(canonical))
+      if (canDenyCanonicalPath(canonical)) homeSubpathSet.add(quoteSubpath(canonical))
     }
     for (const rel of HOME_SECRET_LITERALS) {
       const joined = path.join(home, rel)
       homeLiteralSet.add(quoteLiteral(joined))
       const canonical = canonicalizeLocalPath(joined)
-      if (canDenyCanonical(canonical)) homeLiteralSet.add(quoteLiteral(canonical))
+      if (canDenyCanonicalPath(canonical)) homeLiteralSet.add(quoteLiteral(canonical))
     }
   }
   if (homeSubpathSet.size > 0 || homeLiteralSet.size > 0) {
@@ -184,12 +200,13 @@ export function buildMacosSeatbeltProfile(options: MacosSeatbeltProfileOptions):
     .map((dir) => canonicalizeLocalPath(dir))
     .filter((dir) => !isUnsafeWorkspaceRoot(dir))
   if (readOnlyAllows.length > 0) {
-    // Emit literal metadata on ancestors inside hardRoots so `realpath` works without exposing dataDir.
+    // Emit literal metadata on ancestors inside hardRoots and deniedPersonalDirs so `realpath` works.
+    const protectedAncestors = [...hardRoots, ...deniedPersonalDirs]
     const metaAncestors = new Set<string>()
     for (const dir of readOnlyAllows) {
       let cursor = path.dirname(dir)
       while (cursor && cursor !== path.dirname(cursor)) {
-        if (hardRoots.some((root) => cursor === root || isUnder(cursor, root))) {
+        if (protectedAncestors.some((root) => cursor === root || isUnder(cursor, root))) {
           metaAncestors.add(cursor)
         }
         cursor = path.dirname(cursor)

@@ -32,6 +32,45 @@ export const HOME_SECRET_LITERALS = [
   '.docker/config.json',
 ] as const
 
+/**
+ * Opt-in macOS Seatbelt read-side deny list (`policy.sandbox_strict_home_reads`).
+ * Preserves dev toolchains (`~/.config/git`, `~/.nvm`, `~/.cargo`, `~/.rustup`, `~/.pyenv`, `~/.local`).
+ */
+export const STRICT_HOME_READ_DENY_SUBPATHS = [
+  'Documents',
+  'Desktop',
+  'Downloads',
+  'Movies',
+  'Pictures',
+  'Music',
+  'Library/Keychains',
+  'Library/Mail',
+  'Library/Messages',
+  'Library/Safari',
+  'Library/Mobile Documents',
+  'Library/Cookies',
+  'Library/Group Containers',
+  'Library/Application Support/Google/Chrome',
+  'Library/Application Support/Firefox',
+  'Library/Application Support/Arc',
+  'Library/Application Support/BraveSoftware/Brave-Browser',
+  'Library/Application Support/Microsoft Edge',
+  'Library/Application Support/1Password',
+  '.config/gh',
+  '.config/gcloud',
+  '.config/op',
+  '.config/1Password',
+  '.config/hub',
+  '.config/rclone',
+  '.config/stripe',
+  '.config/vercel',
+  '.config/netlify',
+  '.config/supabase',
+  '.config/heroku',
+  '.config/doctl',
+  '.wrangler',
+] as const
+
 export const SAFE_ENV_TEMPLATE_SUFFIXES = ['example', 'sample', 'template', 'dist'] as const
 
 const SAFE_ENV_FILE_RE = /^\.env\.(?:example|sample|template|dist)$/i
@@ -66,6 +105,28 @@ function readBoundedText(filePath: string): string | null {
   }
 }
 
+function isGenuineGitDir(dirPath: string): boolean {
+  try {
+    const dirStat = fs.lstatSync(dirPath)
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return false
+    const headPath = path.join(dirPath, 'HEAD')
+    const headStat = fs.lstatSync(headPath)
+    if (headStat.isSymbolicLink() || !headStat.isFile()) return false
+    const headText = readBoundedText(headPath)
+    if (!headText || !/^(ref:\s+\S+|[0-9a-f]{40,64})\s*$/.test(headText)) return false
+    try {
+      const objectsStat = fs.lstatSync(path.join(dirPath, 'objects'))
+      if (!objectsStat.isSymbolicLink() && objectsStat.isDirectory()) return true
+    } catch {
+      // Fall through to commondir check for linked worktrees.
+    }
+    const commonStat = fs.lstatSync(path.join(dirPath, 'commondir'))
+    return !commonStat.isSymbolicLink() && commonStat.isFile()
+  } catch {
+    return false
+  }
+}
+
 export interface ResolvedWorkspaceGit {
   gitDirs: string[]
   dotGitFile: string | null
@@ -94,11 +155,13 @@ export function resolveWorkspaceGitMetadata(workspacePath: string): ResolvedWork
         const rawGitDir = match[1].trim()
         if (!rawGitDir) return { gitDirs: [], dotGitFile: canonicalDotGit }
         const gitDir = canonicalizeLocalPath(path.resolve(cursor, rawGitDir))
+        if (!isGenuineGitDir(gitDir)) return { gitDirs: [], dotGitFile: canonicalDotGit }
         const result = new Set<string>([gitDir])
         const commonText = readBoundedText(path.join(gitDir, 'commondir'))
         const rawCommon = commonText?.trim()
         if (rawCommon) {
-          result.add(canonicalizeLocalPath(path.resolve(gitDir, rawCommon)))
+          const commonDir = canonicalizeLocalPath(path.resolve(gitDir, rawCommon))
+          if (isGenuineGitDir(commonDir)) result.add(commonDir)
         }
         return { gitDirs: [...result], dotGitFile: canonicalDotGit }
       }

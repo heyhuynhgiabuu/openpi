@@ -35,6 +35,7 @@ export interface SandboxedExecutionEnvOptions {
   homeDir?: string
   baseTmpDir?: string
   readOnlyWorkspace?: boolean
+  strictHomeReads?: boolean
   extraReadOnlyDirs?: readonly string[]
   egressProxy?: EgressProxyHandle
   /** Fail closed on Linux when `bwrap` probe is inactive (defaults to `COCA_SANDBOX_FAIL_CLOSED`). */
@@ -127,6 +128,7 @@ export function createSandboxedExecutionEnv(
         readOnlyWorkspace: options.readOnlyWorkspace,
         extraReadOnlyDirs: options.extraReadOnlyDirs,
         networkProxyPort: proxyEndpoint?.port,
+        strictHomeReads: options.strictHomeReads,
       })
     } catch (error) {
       return {

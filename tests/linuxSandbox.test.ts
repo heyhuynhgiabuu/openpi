@@ -63,6 +63,7 @@ describe('linuxSandbox argument builder & BFS secret scanner', () => {
     fs.writeFileSync(dotGitFile, `gitdir: ${worktreeGit}\n`)
     fs.mkdirSync(path.join(commonGit, 'objects'), { recursive: true })
     fs.writeFileSync(path.join(commonGit, 'HEAD'), 'ref: refs/heads/main\n')
+    fs.writeFileSync(path.join(worktreeGit, 'HEAD'), 'ref: refs/heads/wt\n')
     fs.writeFileSync(path.join(worktreeGit, 'commondir'), '../..\n')
     fs.writeFileSync(path.join(ws, '.env'), 'SECRET=1\n')
     fs.writeFileSync(path.join(ws, '.env.example'), 'SAFE=1\n')
@@ -141,6 +142,8 @@ describe('linuxSandbox argument builder & BFS secret scanner', () => {
     for (const d of [deepBigDir, pkgDir, nestedGit, nestedWt, nestedStore, nodeMods]) {
       fs.mkdirSync(d, { recursive: true })
     }
+    fs.mkdirSync(path.join(nestedStore, 'objects'), { recursive: true })
+    fs.writeFileSync(path.join(nestedStore, 'HEAD'), 'ref: refs/heads/main\n')
     fs.writeFileSync(path.join(nestedWt, '.git'), `gitdir: ${nestedStore}\n`)
     for (let i = 0; i < 40; i += 1) {
       fs.writeFileSync(path.join(deepBigDir, `f-${String(i).padStart(3, '0')}.txt`), 'x')

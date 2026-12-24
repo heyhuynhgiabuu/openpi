@@ -91,7 +91,10 @@ describe('macosSandbox profile & git-dir helpers', () => {
     fs.mkdirSync(sub, { recursive: true })
     fs.mkdirSync(fakeGitDir, { recursive: true })
     fs.mkdirSync(wt, { recursive: true })
+    fs.mkdirSync(path.join(repo, '.git', 'objects'), { recursive: true })
+    fs.writeFileSync(path.join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n')
     fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${fakeGitDir}\n`)
+    fs.writeFileSync(path.join(fakeGitDir, 'HEAD'), 'ref: refs/heads/wt\n')
     fs.writeFileSync(path.join(fakeGitDir, 'commondir'), '../..\n')
 
     expect(resolveWorkspaceGitDirs(sub)).toEqual([path.join(repo, '.git')])

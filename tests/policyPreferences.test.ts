@@ -21,6 +21,7 @@ describe('policy preferences', () => {
     expect(readPolicyPreferences(prefs())).toEqual({
       preApplyReview: false,
       sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
     })
   })
 
@@ -30,22 +31,26 @@ describe('policy preferences', () => {
         prefs({
           'policy.pre_apply_review': 'true',
           'policy.sandbox_network_egress': 'true',
+          'policy.sandbox_strict_home_reads': 'true',
         })
       )
     ).toEqual({
       preApplyReview: true,
       sandboxNetworkEgress: true,
+      sandboxStrictHomeReads: true,
     })
     expect(
       readPolicyPreferences(
         prefs({
           'policy.pre_apply_review': 'false',
           'policy.sandbox_network_egress': 'false',
+          'policy.sandbox_strict_home_reads': 'false',
         })
       )
     ).toEqual({
       preApplyReview: false,
       sandboxNetworkEgress: false,
+      sandboxStrictHomeReads: false,
     })
   })
 })
