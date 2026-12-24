@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { ReviewItem } from '../components/review/reviewCardHelpers'
+import type { GitFileDiff } from './ipc'
 
 export const REVIEW_SEEN_MAX_BUCKETS = 32
 export const REVIEW_SEEN_MAX_PATHS_PER_BUCKET = 500
@@ -33,6 +35,7 @@ export const reviewSeenBucketSnapshotSchema = z
     cwd: z.string().min(1),
     source: reviewSeenSourceSchema,
     entries: z.array(reviewSeenEntrySchema),
+    revision: z.number().int().nonnegative().optional(),
   })
   .strict()
 
@@ -89,4 +92,43 @@ export function hashReviewText(value: string): string {
     hash = Math.imul(hash, 0x01000193)
   }
   return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+export function computeReviewItemFingerprint(
+  item: ReviewItem,
+  loadedGitDiff: GitFileDiff | null
+): ReviewSeenRecord {
+  if (item.kind === 'agent') {
+    const change = item.agentChange
+    const baseSig = `agent:${item.statusLabel}:${item.added}:${item.removed}:${change?.id ?? ''}`
+    const diffText = change?.diff ?? `${change?.beforeContent ?? ''}\0${change?.afterContent ?? ''}`
+    return { baseSig, diffHash: hashReviewText(diffText) }
+  }
+  const stagedFlag = item.gitFile?.staged ? 1 : 0
+  const baseSig = `git:${item.statusLabel}:${item.added}:${item.removed}:${stagedFlag}`
+  if (!loadedGitDiff) return { baseSig, diffHash: null }
+  const diffPayload =
+    loadedGitDiff.rawPatch || `${loadedGitDiff.oldContent ?? ''}\0${loadedGitDiff.newContent ?? ''}`
+  return { baseSig, diffHash: hashReviewText(diffPayload) }
+}
+
+/**
+ * Classify a review item against the last seen snapshot.
+ * Handles lazy Git diffs asymmetrically: expanding a file that was marked seen while
+ * collapsed (`record.diffHash === null`) does NOT falsely mark it `updated`.
+ */
+export function classifyReviewItemSeen(
+  record: ReviewSeenRecord | undefined,
+  current: ReviewSeenRecord
+): 'new' | 'updated' | 'seen' {
+  if (!record) return 'new'
+  if (record.baseSig !== current.baseSig) return 'updated'
+  if (
+    record.diffHash !== null &&
+    current.diffHash !== null &&
+    record.diffHash !== current.diffHash
+  ) {
+    return 'updated'
+  }
+  return 'seen'
 }

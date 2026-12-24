@@ -75,7 +75,12 @@ export function buildReviewSeenRpcMethods(
         schema: markSchema,
         handler: async ({ cwd: rawCwd, source, entries }) => {
           const cwd = await resolveReviewSeenCwd(deps, rawCwd)
-          const snapshot = await deps.reviewSeenStore.mark(cwd, source, entries)
+          const { snapshot, evicted } = await deps.reviewSeenStore.markWithEvictions(
+            cwd,
+            source,
+            entries
+          )
+          for (const empty of evicted) deps.onReviewSeenChanged?.(empty)
           deps.onReviewSeenChanged?.(snapshot)
           return snapshot
         },

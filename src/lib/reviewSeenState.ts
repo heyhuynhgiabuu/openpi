@@ -1,8 +1,9 @@
 import { createSignal } from 'solid-js'
-import type { ReviewItem, ReviewSource } from '../components/review/reviewCardHelpers'
-import type { GitFileDiff } from './ipc'
+import type { ReviewSource } from '../components/review/reviewCardHelpers'
 import {
   capReviewSeenEntries,
+  classifyReviewItemSeen,
+  computeReviewItemFingerprint,
   hashReviewText,
   pruneReviewSeenBuckets,
   REVIEW_SEEN_MAX_BUCKETS,
@@ -13,15 +14,23 @@ import {
   type ReviewSeenRecord,
 } from './reviewSeenStorage'
 
-export { hashReviewText, type ReviewSeenRecord }
+export {
+  classifyReviewItemSeen,
+  computeReviewItemFingerprint,
+  hashReviewText,
+  type ReviewSeenRecord,
+}
 export type ReviewSeenStatus = 'new' | 'updated' | 'seen'
 
+const MAX_SKIPPED_BACKFILLS = 2_000
 let latestBuckets = new Map<string, ReadonlyMap<string, ReviewSeenRecord>>()
 const [seenBuckets, setSeenBuckets] = createSignal<ReviewSeenBucketMap>(latestBuckets)
 const bucketUpdatedAt = new Map<string, number>()
 const bucketEpoch = new Map<string, number>()
 const localMutationEpoch = new Map<string, number>()
+const bucketRevision = new Map<string, number>()
 const bucketQueue = new Map<string, Promise<void>>()
+const skippedBackfills = new Set<string>()
 const syncedCwds = new Set<string>()
 let boundBackend: ReviewSeenAPI | null = null
 let clockSeq = 0
@@ -54,6 +63,11 @@ function bucketKey(cwd: string, source: ReviewSource): string {
 
 export function applyReviewSeenSnapshot(snapshot: ReviewSeenBucketSnapshot): void {
   const key = bucketKey(snapshot.cwd, snapshot.source)
+  if (snapshot.revision !== undefined) {
+    const currentRev = bucketRevision.get(key) ?? -1
+    if (snapshot.revision < currentRev) return
+    bucketRevision.set(key, snapshot.revision)
+  }
   bumpEpoch(key)
   const nextBuckets = new Map(latestBuckets)
   if (snapshot.entries.length === 0) {
@@ -80,6 +94,14 @@ function applyIfEpochCurrent(
   applyReviewSeenSnapshot(snapshot)
 }
 
+function rememberSkippedBackfill(bfKey: string): void {
+  if (skippedBackfills.size >= MAX_SKIPPED_BACKFILLS) {
+    const oldest = skippedBackfills.values().next().value
+    if (oldest) skippedBackfills.delete(oldest)
+  }
+  skippedBackfills.add(bfKey)
+}
+
 function bumpLocalEpoch(key: string): number {
   bumpEpoch(key)
   const next = (localMutationEpoch.get(key) ?? 0) + 1
@@ -91,7 +113,8 @@ function enqueueBucketOp(
   cwd: string,
   key: string,
   sentLocalEpoch: number,
-  run: () => Promise<ReviewSeenBucketSnapshot>
+  run: () => Promise<ReviewSeenBucketSnapshot>,
+  backfillKey?: string
 ): void {
   const prev = bucketQueue.get(key) ?? Promise.resolve()
   const next = prev
@@ -100,6 +123,7 @@ function enqueueBucketOp(
       if ((localMutationEpoch.get(key) ?? 0) === sentLocalEpoch) applyReviewSeenSnapshot(snapshot)
     })
     .catch(() => {
+      if (backfillKey) rememberSkippedBackfill(backfillKey)
       void syncReviewSeenForCwd(cwd)
     })
     .finally(() => {
@@ -155,45 +179,6 @@ export function attachReviewSeenBackend(
   }
 }
 
-export function computeReviewItemFingerprint(
-  item: ReviewItem,
-  loadedGitDiff: GitFileDiff | null
-): ReviewSeenRecord {
-  if (item.kind === 'agent') {
-    const change = item.agentChange
-    const baseSig = `agent:${item.statusLabel}:${item.added}:${item.removed}:${change?.id ?? ''}`
-    const diffText = change?.diff ?? `${change?.beforeContent ?? ''}\0${change?.afterContent ?? ''}`
-    return { baseSig, diffHash: hashReviewText(diffText) }
-  }
-  const stagedFlag = item.gitFile?.staged ? 1 : 0
-  const baseSig = `git:${item.statusLabel}:${item.added}:${item.removed}:${stagedFlag}`
-  if (!loadedGitDiff) return { baseSig, diffHash: null }
-  const diffPayload =
-    loadedGitDiff.rawPatch || `${loadedGitDiff.oldContent ?? ''}\0${loadedGitDiff.newContent ?? ''}`
-  return { baseSig, diffHash: hashReviewText(diffPayload) }
-}
-
-/**
- * Classify a review item against the last seen snapshot.
- * Handles lazy Git diffs asymmetrically: expanding a file that was marked seen while
- * collapsed (`record.diffHash === null`) does NOT falsely mark it `updated`.
- */
-export function classifyReviewItemSeen(
-  record: ReviewSeenRecord | undefined,
-  current: ReviewSeenRecord
-): ReviewSeenStatus {
-  if (!record) return 'new'
-  if (record.baseSig !== current.baseSig) return 'updated'
-  if (
-    record.diffHash !== null &&
-    current.diffHash !== null &&
-    record.diffHash !== current.diffHash
-  ) {
-    return 'updated'
-  }
-  return 'seen'
-}
-
 export function getReviewSeenMap(
   cwd: string,
   source: ReviewSource
@@ -205,9 +190,14 @@ export function markReviewPathSeen(
   cwd: string,
   source: ReviewSource,
   path: string,
-  fingerprint: ReviewSeenRecord
+  fingerprint: ReviewSeenRecord,
+  backfillKey?: string
 ): void {
   const key = bucketKey(cwd, source)
+  if (!backfillKey) {
+    const prefix = `${key}\0${path}\0`
+    for (const k of [...skippedBackfills]) if (k.startsWith(prefix)) skippedBackfills.delete(k)
+  }
   const sentEpoch = bumpLocalEpoch(key)
   bucketUpdatedAt.set(key, nextTimestamp())
   const nextBuckets = new Map(latestBuckets)
@@ -219,10 +209,15 @@ export function markReviewPathSeen(
   commitBuckets(nextBuckets)
   const backend = getBackend()
   if (backend) {
-    enqueueBucketOp(cwd, key, sentEpoch, () =>
-      backend.mark(cwd, source, [
-        { path, baseSig: fingerprint.baseSig, diffHash: fingerprint.diffHash },
-      ])
+    enqueueBucketOp(
+      cwd,
+      key,
+      sentEpoch,
+      () =>
+        backend.mark(cwd, source, [
+          { path, baseSig: fingerprint.baseSig, diffHash: fingerprint.diffHash },
+        ]),
+      backfillKey
     )
   }
 }
@@ -286,14 +281,18 @@ export function backfillReviewDiffHash(
   const key = bucketKey(cwd, source)
   const existing = latestBuckets.get(key)?.get(path)
   if (!existing || existing.diffHash !== null || existing.baseSig !== fingerprint.baseSig) return
-  markReviewPathSeen(cwd, source, path, fingerprint)
+  const bfKey = `${key}\0${path}\0${fingerprint.baseSig}`
+  if (skippedBackfills.has(bfKey)) return
+  markReviewPathSeen(cwd, source, path, fingerprint, bfKey)
 }
 
 export function resetReviewSeenStore(): void {
   bucketUpdatedAt.clear()
   bucketEpoch.clear()
   localMutationEpoch.clear()
+  bucketRevision.clear()
   bucketQueue.clear()
+  skippedBackfills.clear()
   syncedCwds.clear()
   commitBuckets(new Map())
 }
