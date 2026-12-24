@@ -274,7 +274,7 @@ export function TerminalPanel(props: Props) {
                   class="terminal-pane-slot"
                   style={{ display: activeTab() === id ? 'flex' : 'none' }}
                 >
-                  <Show when={isVisible() || !tab()?.ptyId}>
+                  <Show when={isVisible() || !tab()?.ptyId || tab()?.exited}>
                     <TerminalPane
                       id={id}
                       ptyId={tab()?.ptyId}

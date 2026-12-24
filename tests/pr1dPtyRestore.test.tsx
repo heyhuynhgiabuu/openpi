@@ -15,10 +15,10 @@ vi.mock('@xterm/xterm', () => ({
     rows = 24
     options: Record<string, unknown> = {}
     buffer = { active: { length: 0, getLine: () => null } }
-    loadAddon() {}
-    open() {}
-    write() {}
-    dispose() {}
+    loadAddon = () => {}
+    open = () => {}
+    write = () => {}
+    dispose = () => {}
     onData = () => ({ dispose() {} })
     onTitleChange = () => ({ dispose() {} })
   },
@@ -38,21 +38,28 @@ vi.mock('@xterm/addon-webgl', () => ({
 vi.mock('../src/components/terminal/terminalSelectionBridge', () => ({
   attachTerminalSelectionBridge: () => ({ sync() {}, dispose() {} }),
 }))
-vi.mock('../src/components/terminal/OutputPane', () => ({
-  OutputPane: () => <div class="output-stub" />,
-}))
+vi.mock('../src/components/terminal/OutputPane', () => ({ OutputPane: () => <div /> }))
 vi.mock('../src/components/terminal/TerminalSelectionAction', () => ({
   TerminalSelectionAction: () => null,
 }))
 vi.mock('../src/components/terminal/TerminalPane', () => ({
-  TerminalPane: (props: { id: string; ptyId?: string; isVisible: boolean }) => {
+  TerminalPane: (props: {
+    id: string
+    ptyId?: string
+    isVisible: boolean
+    onExit?: (id: string) => void
+  }) => {
     onSettled(() => {
       if (props.ptyId) void window.openpi.pty.attach?.(props.ptyId)
       return () => {
         if (props.ptyId) window.openpi.pty.detach?.(props.ptyId)
       }
     })
-    return <div data-pane-id={props.id} data-pty-id={props.ptyId ?? ''} />
+    return (
+      <div data-pane-id={props.id} data-pty-id={props.ptyId ?? ''}>
+        <button class="stub-exit" onClick={() => props.onExit?.(props.id)} />
+      </div>
+    )
   },
 }))
 
@@ -67,16 +74,14 @@ class FakeWs {
   sent: string[] = []
   private listeners = new Map<string, Array<(ev: unknown) => void>>()
   constructor(readonly url: string) {}
-  addEventListener(type: string, cb: (ev: unknown) => void) {
+  addEventListener = (type: string, cb: (ev: unknown) => void) => {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), cb])
   }
-  emit(type: string, ev: unknown = {}) {
+  emit = (type: string, ev: unknown = {}) => {
     for (const cb of [...(this.listeners.get(type) ?? [])]) cb(ev)
   }
-  send(data: string) {
-    this.sent.push(data)
-  }
-  close() {
+  send = (data: string) => this.sent.push(data)
+  close = () => {
     if (this.closed) return
     this.closed = true
     this.readyState = FakeWs.CLOSED
@@ -98,6 +103,22 @@ afterEach(() => {
   flush()
 })
 
+function mockOpenPiPty(pty: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  Object.defineProperty(window, 'openpi', {
+    configurable: true,
+    value: {
+      ...extra,
+      pty: {
+        write: vi.fn(),
+        resize: vi.fn(),
+        onData: () => () => {},
+        onExit: () => () => {},
+        ...pty,
+      },
+    },
+  })
+}
+
 describe('PR 1d Option A on-demand PTY restore & detach', () => {
   it('mounts only the active restored tab when >4 surviving shells exist, detaches on switch, and kills hidden tab on close', async () => {
     const sessions = Array.from({ length: 6 }, (_, i) => ({
@@ -109,29 +130,12 @@ describe('PR 1d Option A on-demand PTY restore & detach', () => {
       alive: true,
       exitCode: null,
     }))
-    const list = vi.fn(async () => sessions)
-    const attach = vi.fn(async (id: string) => id)
-    const detach = vi.fn()
-    const close = vi.fn()
-    const create = vi.fn(async () => 'new-pty')
-    Object.defineProperty(window, 'openpi', {
-      configurable: true,
-      value: {
-        getPref: vi.fn(async () => null),
-        setPref: vi.fn(async () => undefined),
-        pty: {
-          create,
-          attach,
-          list,
-          detach,
-          close,
-          write: vi.fn(),
-          resize: vi.fn(),
-          onData: () => () => {},
-          onExit: () => () => {},
-        },
-      },
-    })
+    const [list, attach] = [vi.fn(async () => sessions), vi.fn(async (id: string) => id)]
+    const [detach, close, create] = [vi.fn(), vi.fn(), vi.fn(async () => 'new-pty')]
+    mockOpenPiPty(
+      { create, attach, list, detach, close },
+      { getPref: vi.fn(async () => null), setPref: vi.fn(async () => undefined) }
+    )
 
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -153,6 +157,12 @@ describe('PR 1d Option A on-demand PTY restore & detach', () => {
     expect(detach).toHaveBeenCalledWith(sessions[0]?.id)
     expect(attach).toHaveBeenCalledTimes(2)
     expect(attach).toHaveBeenLastCalledWith(sessions[4]?.id)
+    // Exiting tab 5 and switching to tab 1 keeps tab 5's pane mounted (preserving output).
+    host.querySelector<HTMLButtonElement>('.stub-exit')?.click()
+    flush()
+    tabButtons[0]?.click()
+    flush()
+    expect(host.querySelector(`[data-pty-id="${sessions[4]?.id}"]`)).not.toBeNull()
     const closeButtons = [...host.querySelectorAll<HTMLButtonElement>('.terminal-tab-close')]
     closeButtons[2]?.click()
     flush()
@@ -227,20 +237,11 @@ describe('PR 1d Option A on-demand PTY restore & detach', () => {
     const close = vi.fn()
     const create = vi.fn(async () => 'fresh-id')
     const onPtyIdChange = vi.fn()
-    Object.defineProperty(window, 'openpi', {
-      configurable: true,
-      value: {
-        pty: {
-          attach: vi.fn(() => new Promise<string>((r) => (deferred.resolve = r))),
-          detach,
-          close,
-          create,
-          write: vi.fn(),
-          resize: vi.fn(),
-          onData: () => () => {},
-          onExit: () => () => {},
-        },
-      },
+    mockOpenPiPty({
+      attach: vi.fn(() => new Promise<string>((r) => (deferred.resolve = r))),
+      detach,
+      close,
+      create,
     })
     const host = document.createElement('div')
     document.body.appendChild(host)
