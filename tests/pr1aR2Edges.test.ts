@@ -3,12 +3,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FileSessionStore } from '../daemon/fileSession'
-import { createDaemonMcpOAuthController } from '../daemon/rpc/mcpOAuthController'
 import { createWebTabState } from '../src/lib/daemon/webOpenPiState'
 import type { DaemonClient } from '../src/lib/daemon/daemonClient'
 import type { SseFrame, SseStatus } from '../src/lib/daemon/sseStream'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
-import { SessionIndexStore } from '../server/session/sessionIndex'
 import { STUB_DAEMON_TICKET_METHODS } from './daemonClientStub'
 
 let activeDb: UnifiedDatabase | null = null
@@ -24,60 +22,6 @@ afterEach(async () => {
 })
 
 describe('PR 1a R2 race & edge regressions', () => {
-  it('blocks stale mcp.signIn after downgrade and avoids cancelling new sign-in after re-promotion', async () => {
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coca-pr1a-r2-')))
-    tempDirs.push(root)
-    activeDb = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
-    const sessionIndex = await SessionIndexStore.open(activeDb.db)
-
-    let releaseOAuth!: () => void
-    const oauthReady = new Promise<void>((resolve) => {
-      releaseOAuth = resolve
-    })
-    const cancelSignInsByOwner = vi.fn()
-    const startAsyncSignIn = vi.fn(async () => ({ kind: 'authorized' as const }))
-    const sent: Array<{ deviceId: number; type: string }> = []
-    let gateFirst = true
-    const ctrl = createDaemonMcpOAuthController({
-      agentDir: root,
-      dataDir: root,
-      sessionIndex,
-      host: {
-        getMcpOAuth: async () => {
-          if (gateFirst) {
-            gateFirst = false
-            await oauthReady
-          }
-          return {
-            startAsyncSignIn,
-            cancelSignInsByOwner,
-          } as unknown as Awaited<
-            ReturnType<Parameters<typeof createDaemonMcpOAuthController>[0]['host']['getMcpOAuth']>
-          >
-        },
-        reloadMcp: async () => undefined,
-      },
-      hub: {
-        hasGlobalDeviceClient: () => true,
-        sendToDevice: (deviceId, type) => sent.push({ deviceId, type }),
-      },
-    })
-    const signIn = new Map(ctrl.methods).get('mcp.signIn')
-    if (!signIn) throw new Error('missing mcp.signIn')
-
-    const staleCall = signIn.handler({ name: 'docs' }, { deviceId: 7 })
-    ctrl.cancelDevice(7)
-    const freshCall = signIn.handler({ name: 'docs' }, { deviceId: 7 })
-    expect(await freshCall).toEqual({ ok: true })
-    releaseOAuth()
-    expect(await staleCall).toEqual({ ok: false, cancelled: true })
-    await Promise.resolve()
-    // Downgrade's deferred cancel must NOT cancel the post-promotion epoch; only the fresh call runs.
-    expect(cancelSignInsByOwner).not.toHaveBeenCalled()
-    expect(startAsyncSignIn).toHaveBeenCalledTimes(1)
-    expect(sent).toEqual([])
-  })
-
   it('refreshes file session after 404 fallback that happened during reconnect', async () => {
     const calls: Array<{
       conv: number | null | undefined

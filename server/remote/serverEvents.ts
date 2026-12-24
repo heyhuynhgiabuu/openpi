@@ -20,7 +20,7 @@ export async function handleEventsRoute(params: {
   handler: 'events' | 'events-v1' | 'conversation-events'
   convIdParam?: string
   deviceId: number
-  isDeviceActive?: (deviceId: number) => Promise<boolean>
+  isDeviceActive: (deviceId: number) => Promise<boolean>
   hub: SseHub | undefined
   authorizeConversationEvents: ((conversationId: number) => boolean | Promise<boolean>) | undefined
   request: IncomingMessage
@@ -51,7 +51,7 @@ export async function handleEventsRoute(params: {
       respond(response, 404, { error: 'not_found' })
       return
     }
-    if (isDeviceActive && !(await isDeviceActive(deviceId).catch(() => false))) {
+    if (!(await isDeviceActive(deviceId).catch(() => false))) {
       respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
       return
     }
@@ -80,7 +80,7 @@ export async function handleEventsRoute(params: {
       respond(response, 404, { error: 'not_found' })
       return
     }
-    if (isDeviceActive && !(await isDeviceActive(deviceId).catch(() => false))) {
+    if (!(await isDeviceActive(deviceId).catch(() => false))) {
       respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
       return
     }

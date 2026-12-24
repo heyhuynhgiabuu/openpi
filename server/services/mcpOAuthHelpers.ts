@@ -1,5 +1,6 @@
 import type { McpOAuthConfig } from '@earendil-works/pi-mcp'
 import type { McpOAuthSettings, McpSignInRedirect } from '@earendil-works/pi-mcp/oauth'
+import type { McpOAuthStatus } from '../../src/lib/ipc'
 import { loadDurableMcpConfig, type DurableHttpMcpServer } from '../pi/durable/mcpConfig'
 import { canonicalMcpServerUrl, isOAuthEligibleHttpServer } from './mcpOAuthUrl'
 import { redact } from './secretRedact'
@@ -18,6 +19,7 @@ export interface InFlightSignIn {
   readonly serverName: string
   readonly canonicalUrl: string
   readonly ownerId?: string
+  readonly shouldAbort?: () => boolean
   readonly controller: AbortController
   readonly done: Promise<void>
   authorization?: McpSignInRedirect
@@ -49,7 +51,8 @@ export type McpSubmitRedirectResult =
 export function createInFlightSignIn(
   serverName: string,
   canonicalUrl: string,
-  ownerId?: string
+  ownerId?: string,
+  shouldAbort?: () => boolean
 ): { entry: InFlightSignIn; resolveDone: () => void } {
   const controller = new AbortController()
   let resolveDone: () => void = () => undefined
@@ -61,6 +64,7 @@ export function createInFlightSignIn(
     serverName,
     canonicalUrl,
     ownerId,
+    shouldAbort,
     controller,
     done,
   }
@@ -89,6 +93,46 @@ export function cancelEntriesForOwner(
   if (owned.length === 0) return 'forbidden'
   for (const entry of owned) entry.controller.abort()
   return 'cancelled'
+}
+
+export function abortEntriesForOwner(
+  inFlightByUrl: ReadonlyMap<string, InFlightSignIn>,
+  ownerId: string,
+  onlyStale = false
+): void {
+  for (const entry of inFlightByUrl.values()) {
+    if (entry.ownerId === ownerId && (!onlyStale || Boolean(entry.shouldAbort?.()))) {
+      entry.controller.abort()
+    }
+  }
+}
+
+export function countEntriesForOwner(
+  inFlightByUrl: ReadonlyMap<string, InFlightSignIn>,
+  ownerId: string
+): number {
+  let count = 0
+  for (const entry of inFlightByUrl.values()) {
+    if (entry.ownerId === ownerId) count += 1
+  }
+  return count
+}
+
+export function buildOAuthStatusMap(
+  meta: ReadonlyMap<string, { signedIn: boolean }>,
+  authRequiredUrls: ReadonlySet<string>,
+  inFlightUrls: Iterable<string>
+): Map<string, McpOAuthStatus> {
+  const inFlight = new Set(inFlightUrls)
+  const statuses = new Map<string, McpOAuthStatus>()
+  const allUrls = new Set<string>([...meta.keys(), ...authRequiredUrls, ...inFlight])
+  for (const url of allUrls) {
+    if (inFlight.has(url)) statuses.set(url, 'signing_in')
+    else if (authRequiredUrls.has(url)) statuses.set(url, 'sign_in_required')
+    else if (meta.get(url)?.signedIn) statuses.set(url, 'signed_in')
+    else statuses.set(url, 'signed_out')
+  }
+  return statuses
 }
 
 export function buildMcpOAuthSettings(oauth?: McpOAuthConfig): McpOAuthSettings {

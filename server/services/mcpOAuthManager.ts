@@ -9,8 +9,11 @@ import type { McpMutationResult, McpOAuthEvent, McpOAuthStatus } from '../../src
 import type { DurableHttpMcpServer } from '../pi/durable/mcpConfig'
 import { executeAsyncMcpSignIn } from './mcpOAuthAsync'
 import {
+  abortEntriesForOwner,
   buildMcpOAuthSettings,
+  buildOAuthStatusMap,
   cancelEntriesForOwner,
+  countEntriesForOwner,
   createInFlightSignIn,
   findEntriesByServerName,
   MAX_ACTIVE_SIGN_INS_GLOBAL,
@@ -129,10 +132,8 @@ export class McpOAuthManager {
     await Promise.allSettled(matches.map((entry) => entry.done))
   }
 
-  cancelSignInsByOwner(ownerId: string): void {
-    for (const entry of this.inFlightByUrl.values()) {
-      if (entry.ownerId === ownerId) entry.controller.abort()
-    }
+  cancelSignInsByOwner(ownerId: string, onlyStale = false): void {
+    abortEntriesForOwner(this.inFlightByUrl, ownerId, onlyStale)
   }
 
   private clearAuthFlags(canonicalUrl: string): void {
@@ -140,18 +141,15 @@ export class McpOAuthManager {
     this.challengesByUrl.delete(canonicalUrl)
   }
 
-  private createEntry(serverName: string, canonicalUrl: string, ownerId?: string) {
-    const created = createInFlightSignIn(serverName, canonicalUrl, ownerId)
+  private createEntry(
+    serverName: string,
+    canonicalUrl: string,
+    ownerId?: string,
+    shouldAbort?: () => boolean
+  ) {
+    const created = createInFlightSignIn(serverName, canonicalUrl, ownerId, shouldAbort)
     this.inFlightByUrl.set(canonicalUrl, created.entry)
     return created
-  }
-
-  private countOwnerSignIns(ownerId: string): number {
-    let count = 0
-    for (const entry of this.inFlightByUrl.values()) {
-      if (entry.ownerId === ownerId) count += 1
-    }
-    return count
   }
 
   private releaseEntry(canonicalUrl: string, entry: InFlightSignIn): void {
@@ -168,9 +166,11 @@ export class McpOAuthManager {
       shouldAbort?: () => boolean
     }
   ): Promise<McpAsyncSignInStartResult> {
+    if (opts.shouldAbort?.()) return { kind: 'cancelled' }
     if (!(await this.store.isCipherAvailable())) {
       return { kind: 'error', error: CIPHER_UNAVAILABLE_ERROR }
     }
+    if (opts.shouldAbort?.()) return { kind: 'cancelled' }
     const resolved = resolveHttpServerByName(serverName, ctx)
     if ('error' in resolved) return { kind: 'error', error: resolved.error }
     const { server, canonicalUrl } = resolved
@@ -179,15 +179,21 @@ export class McpOAuthManager {
       if (prior.ownerId !== opts.ownerId) return { kind: 'conflict', error: CONFLICT_ERROR }
       prior.controller.abort()
       await prior.done
+      if (opts.shouldAbort?.()) return { kind: 'cancelled' }
     }
     if (this.inFlightByUrl.has(canonicalUrl)) return { kind: 'conflict', error: CONFLICT_ERROR }
     if (
       this.inFlightByUrl.size >= MAX_ACTIVE_SIGN_INS_GLOBAL ||
-      this.countOwnerSignIns(opts.ownerId) >= MAX_ACTIVE_SIGN_INS_PER_DEVICE
+      countEntriesForOwner(this.inFlightByUrl, opts.ownerId) >= MAX_ACTIVE_SIGN_INS_PER_DEVICE
     ) {
       return { kind: 'too_many', error: 'Too many MCP sign-ins are already in progress.' }
     }
-    const { entry, resolveDone } = this.createEntry(serverName, canonicalUrl, opts.ownerId)
+    const { entry, resolveDone } = this.createEntry(
+      serverName,
+      canonicalUrl,
+      opts.ownerId,
+      opts.shouldAbort
+    )
     return executeAsyncMcpSignIn({
       entry,
       serverName,
@@ -211,6 +217,10 @@ export class McpOAuthManager {
     if (matching.length === 0) return { kind: 'not_found' }
     const entry = matching.find((e) => e.ownerId === ownerId)
     if (!entry) return { kind: 'forbidden' }
+    if (entry.shouldAbort?.()) {
+      entry.controller.abort()
+      return { kind: 'not_found' }
+    }
     if (entry.phase === 'completing') return { kind: 'ok' }
     if (entry.phase !== 'waiting' || !entry.authorization || !entry.resolveManualUrl) {
       return { kind: 'error', error: 'Sign-in is not ready for a redirect URL yet.' }
@@ -270,19 +280,7 @@ export class McpOAuthManager {
 
   async listStatuses(): Promise<Map<string, McpOAuthStatus>> {
     const meta = await this.store.listServerAuthMeta()
-    const statuses = new Map<string, McpOAuthStatus>()
-    const allUrls = new Set<string>([
-      ...meta.keys(),
-      ...this.authRequiredUrls,
-      ...this.inFlightByUrl.keys(),
-    ])
-    for (const url of allUrls) {
-      if (this.inFlightByUrl.has(url)) statuses.set(url, 'signing_in')
-      else if (this.authRequiredUrls.has(url)) statuses.set(url, 'sign_in_required')
-      else if (meta.get(url)?.signedIn) statuses.set(url, 'signed_in')
-      else statuses.set(url, 'signed_out')
-    }
-    return statuses
+    return buildOAuthStatusMap(meta, this.authRequiredUrls, this.inFlightByUrl.keys())
   }
 
   async close(): Promise<void> {

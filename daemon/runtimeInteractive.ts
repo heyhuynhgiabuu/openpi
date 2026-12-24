@@ -113,6 +113,21 @@ export function createInteractiveDaemonHandles(
     socketPath: options.socketPath,
   })
 
+  const checkTicketDeviceAccess = async (
+    deviceId: number
+  ): Promise<{ status: number; body: unknown } | null> => {
+    if (!options.isControlEnabled()) {
+      return { status: 403, body: { error: 'control_disabled' } }
+    }
+    const role = await options.auth.getDeviceRole(deviceId).catch(() => null)
+    if (!role) return { status: 401, body: { error: 'unauthorized' } }
+    if (role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
+    if (!options.isControlEnabled()) {
+      return { status: 403, body: { error: 'control_disabled' } }
+    }
+    return null
+  }
+
   const ticketRoutes: RemoteTicketRouteOptions = {
     async mintPtyTicket(deviceId, rawBody) {
       if (!options.isControlEnabled()) {
@@ -124,15 +139,8 @@ export function createInteractiveDaemonHandles(
       }
       try {
         const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
-        if (!options.isControlEnabled()) {
-          return { status: 403, body: { error: 'control_disabled' } }
-        }
-        if (!(await isDeviceActive(deviceId).catch(() => false))) {
-          return { status: 401, body: { error: 'unauthorized' } }
-        }
-        if (!(await canDeviceMutate(deviceId).catch(() => false))) {
-          return { status: 403, body: { error: 'insufficient_role' } }
-        }
+        const denied = await checkTicketDeviceAccess(deviceId)
+        if (denied) return denied
         const minted = ptyWs.mintTicket(deviceId, {
           cwd: authz.cwd,
           cols: parsed.data.cols,
@@ -154,15 +162,8 @@ export function createInteractiveDaemonHandles(
       }
       try {
         const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
-        if (!options.isControlEnabled()) {
-          return { status: 403, body: { error: 'control_disabled' } }
-        }
-        if (!(await isDeviceActive(deviceId).catch(() => false))) {
-          return { status: 401, body: { error: 'unauthorized' } }
-        }
-        if (!(await canDeviceMutate(deviceId).catch(() => false))) {
-          return { status: 403, body: { error: 'insufficient_role' } }
-        }
+        const denied = await checkTicketDeviceAccess(deviceId)
+        if (denied) return denied
         const maxBytes = Math.min(parsed.data.size, MAX_IMAGE_FILE_BYTES)
         const minted = uploads.mintTicket(deviceId, {
           cwd: authz.cwd,

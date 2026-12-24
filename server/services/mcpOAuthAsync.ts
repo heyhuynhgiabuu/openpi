@@ -28,6 +28,7 @@ export interface DetachedMcpSignInParams {
   readonly settings: McpOAuthSettings
   readonly clientSecret?: string
   readonly timer: NodeJS.Timeout
+  readonly shouldAbort?: () => boolean
   readonly reloadMcp: (options?: { forceWorkspaces?: boolean }) => Promise<void>
   readonly onAuthorized: () => void
   readonly onEvent: (event: McpOAuthEvent) => void
@@ -56,13 +57,23 @@ function createManualRedirectPromise(entry: InFlightSignIn, signal: AbortSignal)
 
 export async function runDetachedMcpSignIn(params: DetachedMcpSignInParams): Promise<void> {
   const { entry, loopback, authorization, serverStore, settings } = params
+  const stopIfAborted = (): boolean => {
+    if (params.shouldAbort?.()) return true
+    if (entry.controller.signal.aborted) {
+      params.onEvent({ type: 'cancelled', serverName: entry.serverName })
+      return true
+    }
+    return false
+  }
   try {
+    if (stopIfAborted()) return
     const response = await waitForLoopbackSignIn({
       callback: loopback.callback,
       authorization,
       promptForRedirectUrl: (signal) => createManualRedirectPromise(entry, signal),
       signal: entry.controller.signal,
     })
+    if (stopIfAborted()) return
     entry.phase = 'completing'
     entry.resolveManualUrl = undefined
     await completeMcpSignIn({
@@ -76,10 +87,13 @@ export async function runDetachedMcpSignIn(params: DetachedMcpSignInParams): Pro
       response,
       signal: entry.controller.signal,
     })
+    if (stopIfAborted()) return
     params.onAuthorized()
     await params.reloadMcp({ forceWorkspaces: true })
+    if (stopIfAborted()) return
     params.onEvent({ type: 'success', serverName: entry.serverName })
   } catch (error) {
+    if (params.shouldAbort?.()) return
     if (error instanceof McpSignInCancelledError || entry.controller.signal.aborted) {
       params.onEvent({ type: 'cancelled', serverName: entry.serverName })
     } else {
@@ -129,13 +143,16 @@ export async function executeAsyncMcpSignIn(
   startupTimer.unref?.()
   let loopback: McpLoopbackCallback | null = null
   let detached = false
+  const aborted = () => entry.controller.signal.aborted || Boolean(params.shouldAbort?.())
   try {
+    if (aborted()) return { kind: 'cancelled' }
     const startSignal = AbortSignal.any([entry.controller.signal, startupTimeout.signal])
     loopback = await listenForLoopbackSignIn({
       serverUrl: canonicalUrl,
       store: serverStore,
       settings,
     })
+    if (aborted()) return { kind: 'cancelled' }
     const start = await startMcpSignIn({
       serverUrl: canonicalUrl,
       store: serverStore,
@@ -146,10 +163,11 @@ export async function executeAsyncMcpSignIn(
       signal: startSignal,
     })
     clearTimeout(startupTimer)
-    if (entry.controller.signal.aborted || params.shouldAbort?.()) return { kind: 'cancelled' }
+    if (aborted()) return { kind: 'cancelled' }
     if (start.kind === 'authorized') {
       await loopback.callback.close().catch(() => undefined)
       loopback = null
+      if (aborted()) return { kind: 'cancelled' }
       params.onAuthorized()
       entry.phase = 'completing'
       detached = true
@@ -157,16 +175,16 @@ export async function executeAsyncMcpSignIn(
       // Release entry/done only after reloadMcp settles so close()/signOut() and re-sign-in serialize.
       void Promise.resolve()
         .then(() => {
-          if (entry.controller.signal.aborted || params.shouldAbort?.()) return false
+          if (aborted()) return false
           return params.reloadMcp({ forceWorkspaces: true }).then(() => true)
         })
         .then(
           (reloaded) => {
-            if (!reloaded || entry.controller.signal.aborted || params.shouldAbort?.()) return
+            if (!reloaded || aborted()) return
             params.onEvent({ type: 'success', serverName })
           },
           (error) => {
-            if (entry.controller.signal.aborted || params.shouldAbort?.()) return
+            if (aborted()) return
             params.onEvent({
               type: 'error',
               serverName,
@@ -195,7 +213,7 @@ export async function executeAsyncMcpSignIn(
           : 'Authorization server returned an unsafe redirect URL (HTTPS required).',
       }
     }
-    if (entry.controller.signal.aborted || params.shouldAbort?.()) return { kind: 'cancelled' }
+    if (aborted()) return { kind: 'cancelled' }
     entry.phase = 'waiting'
     entry.authorization = start
     params.onEvent(authEvent.data)
@@ -208,6 +226,7 @@ export async function executeAsyncMcpSignIn(
       settings,
       clientSecret: params.clientSecret,
       timer,
+      shouldAbort: params.shouldAbort,
       reloadMcp: params.reloadMcp,
       onAuthorized: params.onAuthorized,
       onEvent: params.onEvent,
@@ -224,7 +243,7 @@ export async function executeAsyncMcpSignIn(
     if (startupTimeout.signal.aborted && !entry.controller.signal.aborted) {
       return { kind: 'error', error: 'Timed out starting MCP OAuth sign-in.' }
     }
-    if (error instanceof McpSignInCancelledError || entry.controller.signal.aborted) {
+    if (error instanceof McpSignInCancelledError || aborted()) {
       return { kind: 'cancelled' }
     }
     return { kind: 'error', error: sanitizeOAuthError(error, params.clientSecret) }
