@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { EXT_MIME_MAP } from './attachmentFs'
+import { EXT_MIME_MAP, sanitizeAttachmentBaseName } from './attachmentFs'
 export { sanitizeAttachmentBaseName } from './attachmentFs'
 
 const BLOCKED_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -80,12 +80,13 @@ export function isInlineMediaMime(mimeType: string): boolean {
 }
 
 export function isBlockedAttachmentFile(fileName: string, mimeType: string): boolean {
-  const normalizedName = fileName.trim().replace(/[.\s]+$/, '')
-  const ext = path.extname(normalizedName).toLowerCase()
   const mime = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
-  if (BLOCKED_EXTENSIONS.has(ext) || BLOCKED_MIMES.has(mime)) return true
+  if (BLOCKED_MIMES.has(mime)) return true
   if (!ALLOWED_BINARY_MIMES.has(mime) && !ALLOWED_TEXT_MIMES.has(mime)) return true
-  return false
+  const rawExt = path.extname(fileName.trim().replace(/[.\s]+$/, '')).toLowerCase()
+  if (BLOCKED_EXTENSIONS.has(rawExt)) return true
+  const sanitizedExt = path.extname(sanitizeAttachmentBaseName(fileName, mime)).toLowerCase()
+  return BLOCKED_EXTENSIONS.has(sanitizedExt)
 }
 
 export function isExecutableMagic(header: Uint8Array): boolean {

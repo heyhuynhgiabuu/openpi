@@ -67,6 +67,20 @@ describe('universal attachments Greptile hardening', () => {
       expect(sanitized).not.toMatch(/\.(html|svg|exe|dmg|bat)$/i)
       expect(isBlockedAttachmentFile(sanitized, 'text/plain')).toBe(false)
     }
+    for (const longSpoof of [
+      `${'a'.repeat(74)}.html.${'a'.repeat(16)}`,
+      `${'a'.repeat(75)}.html!${'x'.repeat(15)}`,
+      `${'a'.repeat(75)}.html_${'x'.repeat(11)}`,
+      `${'a'.repeat(75)}.html.${'!'.repeat(20)}`,
+      `${'a'.repeat(75)}.svg.${'x'.repeat(16)}`,
+      `${'a'.repeat(75)}.exe!${'x'.repeat(16)}`,
+      `${'a'.repeat(75)}.png.${'x'.repeat(16)}`,
+    ]) {
+      const sanitized = sanitizeAttachmentBaseName(longSpoof, 'text/plain')
+      expect(sanitized.endsWith('.txt')).toBe(true)
+      expect(sanitized.length).toBeLessThanOrEqual(80)
+      expect(isBlockedAttachmentFile(sanitized, 'text/plain')).toBe(false)
+    }
   })
 
   it('excludes .tmp- incoming files from listing/reads/quota and sweeps stale .tmp- files', () => {
@@ -126,6 +140,7 @@ describe('universal attachments Greptile hardening', () => {
       ...savedItem,
       id: 'dddddddddddddddd-old.txt',
       name: 'old.txt',
+      url: '/api/files/attachment/42/dddddddddddddddd-old.txt',
     }
     const deleteSpy = vi.fn(async () => undefined)
     let serverList: ConversationAttachment[] = [existingItem]
@@ -202,6 +217,7 @@ describe('universal attachments Greptile hardening', () => {
       id: 'ffffffffffffffff-one.txt',
       conversationId: 1,
       name: 'one.txt',
+      url: '/api/files/attachment/1/ffffffffffffffff-one.txt',
     }
     vi.stubGlobal('openpi', {
       uploadConversationAttachment: vi.fn(

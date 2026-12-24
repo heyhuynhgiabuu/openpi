@@ -85,15 +85,22 @@ export function sanitizeAttachmentBaseName(rawName: string, validatedMime?: stri
   const textSpoofsMappedExt = mime === 'text/plain' && rawExt !== '' && EXT_MIME_MAP.has(rawExt)
   const needsCanonical =
     Boolean(canonicalExt) && canonicalExt !== rawExt && !(acceptable?.has(rawExt) ?? false)
-  const finalExt = textSpoofsMappedExt ? '.txt' : needsCanonical ? (canonicalExt ?? '') : rawExt
+  let finalExt = textSpoofsMappedExt ? '.txt' : needsCanonical ? (canonicalExt ?? '') : rawExt
   const preserveFullName = textSpoofsMappedExt || needsCanonical
   const stemRaw = preserveFullName
     ? cleaned
     : rawExt && cleaned.length > rawExt.length
       ? cleaned.slice(0, -rawExt.length)
       : cleaned
-  const maxStem = Math.max(1, 80 - finalExt.length)
-  const stem = (stemRaw.slice(0, maxStem).replace(/[._-]+$/, '') || 'file').slice(0, maxStem)
+  const clampStem = (ext: string): string => {
+    const maxStem = Math.max(1, 80 - ext.length)
+    return (stemRaw.slice(0, maxStem).replace(/[._-]+$/, '') || 'file').slice(0, maxStem)
+  }
+  let stem = clampStem(finalExt)
+  if (!finalExt && path.extname(stem) !== '') {
+    finalExt = '.txt'
+    stem = clampStem(finalExt)
+  }
   return finalExt ? `${stem}${finalExt}` : stem
 }
 
